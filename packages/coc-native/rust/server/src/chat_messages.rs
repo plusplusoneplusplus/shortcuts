@@ -2,8 +2,7 @@
 //! and tool calls in timeline order, with stable part ids. Was the mapping in
 //! coc's `server/rpc/chat-service.ts` (`turnsToMessages`, `turnToMessage`),
 //! which Node still uses for its streams, and its helpers there and in
-//! coc-api. A stored value Node would refuse or read in a way of its own
-//! declines the whole answer.
+//! coc-api. A stored value that can't be read is an error that names it.
 
 mod file_edits;
 mod steer;
@@ -21,6 +20,8 @@ use coc_api::v1::{
     Attachment, Compaction, CompactionPhase, CompactionSource, ContextKind, Message, Part,
     ProjectAccess, Question, RelatedChat, Role, ThreadResult, ToolCall, ToolCallStatus, Usage,
 };
+use coc_native_core::comments::page::node_base64_decode;
+use coc_native_core::language_servers::uri_mapping::decode_uri_component;
 use coc_native_core::llm_tools::{run_ready, Host, HostFuture, ToolError};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_groups::project_access;
@@ -36,10 +37,8 @@ pub use turns::{token_usage, turn as whole_turn};
 pub use values::{date, timestamp, Read};
 use values::{
     date_or_epoch, int32, is_true, items, number, produced_at, rounded, slice, string, text,
-    text_of, text_or_empty, Millis,
+    text_of, text_or_empty, unreadable, Millis,
 };
-
-use crate::services::Answer;
 
 const COMPACTION_RESULT: &str = "Context compacted";
 /// The argument that says best what a call is about, first one set.
@@ -64,7 +63,7 @@ impl Host for NoHost {
 
 fn ask_user(op: &str, args: Vec<(&str, Js)>) -> Read<Js> {
     let result = run_ready(op, &Js::obj(args), &Js::Undef, &NoHost);
-    result.and_then(Result::ok).ok_or(Answer::Decline)
+    result.and_then(Result::ok).ok_or_else(|| unreadable("askUserAnswers"))
 }
 
 /// What a message needs of its chat.
@@ -148,7 +147,7 @@ impl<'a> Chat<'a> {
                 if in_item {
                     place = place.and_then(|item| field_mut(item, "toolCall"));
                 }
-                place.ok_or(Answer::Decline)?.set("result", result);
+                place.ok_or_else(|| unreadable(list))?.set("result", result);
             }
         }
         Ok(out)
@@ -241,7 +240,7 @@ fn plain_failure(content: &str) -> Read<Cow<'_, str>> {
     }
     match shared_runtime::call("plainChatFailure", &serde_json::json!([content])) {
         Ok(serde_json::Value::String(text)) => Ok(Cow::Owned(text)),
-        _ => Err(Answer::Decline),
+        _ => Err(unreadable("content")),
     }
 }
 
@@ -333,11 +332,13 @@ impl Parts {
             } else if matches!(kind, "tool-start" | "tool-complete" | "tool-failed") {
                 let Some(call) = item.get("toolCall") else { continue };
                 let id = text_of(call, "id")?;
-                let args = call.get("args").ok_or(Answer::Decline)?;
+                // A tool can also take plain text (a patch).
+                let args = call.get("args").unwrap_or(&Js::Undef);
                 let empty = match args {
                     Js::Obj(fields) => fields.is_empty(),
                     Js::Arr(items) => items.is_empty(),
-                    _ => return Err(Answer::Decline),
+                    Js::Str(text) => text.is_empty(),
+                    _ => true,
                 };
                 let earlier = calls.get(id).copied();
                 // Copilot's finished rows carry no arguments: keep the ones
@@ -367,18 +368,20 @@ fn tool_part(id: &str, call: &Js, args: &Js) -> Read<Part> {
         "failed" => ToolCallStatus::Failed,
         _ => ToolCallStatus::Running,
     };
-    let output = match call.get("error").filter(|error| !error.is_nullish()) {
-        Some(_) => text_of(call, "error")?,
-        None => text_or_empty(call, "result")?,
+    let said = |key: &str| call.get(key).filter(|value| !value.is_nullish());
+    let output = match said("error").or_else(|| said("result")) {
+        None => String::new(),
+        Some(Js::Str(text)) => text.clone(),
+        Some(value) => value.to_json(),
     };
     Ok(Part {
         id: format!("tool-{id}"),
         created_at: None,
         kind: Some(Kind::ToolCall(ToolCall {
             name: text_of(call, "name")?.to_owned(),
-            title: slice(title.unwrap_or_default(), 200)?.to_owned(),
-            input_json: args.to_json(),
-            output: output.to_owned(),
+            title: slice(title.unwrap_or_default(), 200).into_owned(),
+            input_json: if args.is_nullish() { "{}".to_owned() } else { args.to_json() },
+            output,
             status: status as i32,
             ..Default::default()
         })),
@@ -413,7 +416,11 @@ fn command_compaction(turn: &Js, index: i32) -> Read<Part> {
         let digits = pattern.find(content)?.group(1).map(|range| &content[range])?;
         // `Number('')` is 0.
         let digits = digits.replace(',', "");
-        Some(if digits.is_empty() { Ok(0) } else { digits.parse().map_err(|_| Answer::Decline) })
+        Some(if digits.is_empty() {
+            Ok(0)
+        } else {
+            digits.parse().map_err(|_| unreadable("content"))
+        })
     };
     Ok(Part {
         id: "compaction".to_owned(),
@@ -446,7 +453,7 @@ fn access(approval: &Js) -> Read<ProjectAccess> {
         "github" => ContextKind::Github,
         "ado" => ContextKind::Ado,
         "git" => ContextKind::Git,
-        _ => return Err(Answer::Decline),
+        _ => ContextKind::Unspecified,
     };
     Ok(ProjectAccess {
         kind: kind as i32,
@@ -482,8 +489,8 @@ pub fn open_question(question: &Js) -> Read<Question> {
     };
     let select = kind == "select" || kind == "multi-select";
     let recommended = match question.get("recommended").filter(|value| !value.is_nullish()) {
-        Some(Js::Num(n)) if select => int32(*n)?,
-        Some(_) if select => return Err(Answer::Decline),
+        Some(Js::Num(n)) if select => int32("recommended", *n)?,
+        Some(_) if select => return Err(unreadable("recommended")),
         _ => -1,
     };
     Ok(Question {
@@ -543,7 +550,7 @@ fn answered_questions(turn: &Js, asked: &mut HashSet<String>, parts: &mut Vec<Pa
         };
         let input = vec![("questions", questions), ("result", call.prop("result"))];
         let answered = ask_user("askUser.answeredQuestions", input)?;
-        let Js::Arr(answered) = answered else { return Err(Answer::Decline) };
+        let Js::Arr(answered) = answered else { return Err(unreadable("questions")) };
         for question in &answered {
             let id = text_of(question, "questionId")?;
             if !asked.insert(id.to_owned()) {
@@ -553,7 +560,7 @@ fn answered_questions(turn: &Js, asked: &mut HashSet<String>, parts: &mut Vec<Pa
                 matches!(text(question, "type"), "yes-no" | "confirm" | "select" | "multi-select");
             let options = items(question, "options")?.iter().map(|option| match option {
                 Js::Str(label) => Ok(label.clone()),
-                _ => Err(Answer::Decline),
+                _ => Err(unreadable("options")),
             });
             parts.push(question_part(Question {
                 id: id.to_owned(),
@@ -577,7 +584,7 @@ fn usage(turn: &Js) -> Read<Option<Usage>> {
     let count = |key: &str| match usage.get(key) {
         None | Some(Js::Undef | Js::Null) => Ok(0),
         Some(Js::Num(n)) if n.is_finite() => Ok(rounded(*n)),
-        Some(_) => Err(Answer::Decline),
+        Some(_) => Err(unreadable(key)),
     };
     Ok(Some(Usage {
         input_tokens: count("inputTokens")?,
@@ -591,7 +598,7 @@ fn usage(turn: &Js) -> Read<Option<Usage>> {
 pub fn attachments(turn: &Js) -> Read<Vec<Attachment>> {
     let mut attachments = Vec::new();
     for (index, image) in items(turn, "images")?.iter().enumerate() {
-        let Js::Str(url) = image else { return Err(Answer::Decline) };
+        let Js::Str(url) = image else { continue };
         attachments.extend(image_attachment(url, index)?);
     }
     for block in attached_file_blocks(&units(text(turn, "content"))) {
@@ -615,9 +622,14 @@ pub fn image_attachment(url: &str, index: usize) -> Read<Option<Attachment>> {
     let Some(found) = DATA_URL.find(url) else { return Ok(None) };
     let group = |n| found.group(n).map(|range| &url[range]);
     let mime_type = group(1).unwrap_or_default();
-    // Node reads base64 that is not quite right, and plain data URLs.
-    let data = group(2).and_then(|_| BASE64_STANDARD.decode(group(3)?).ok());
-    let data = data.ok_or(Answer::Decline)?;
+    let stored = group(3).unwrap_or_default();
+    let data = match group(2) {
+        // Well-formed almost always, and then the fast way.
+        Some(_) => {
+            BASE64_STANDARD.decode(stored).unwrap_or_else(|_| node_base64_decode(&units(stored)))
+        }
+        None => decode_uri_component(stored).ok_or_else(|| unreadable("images"))?.into_bytes(),
+    };
     let kind = mime_type.split('/').nth(1).unwrap_or_default();
     let mut extension: String = kind.chars().filter(char::is_ascii_alphanumeric).collect();
     if extension.is_empty() {
@@ -675,7 +687,8 @@ fn thread_results(turn: &Js) -> Read<Vec<ThreadResult>> {
     let Some(payload) = shared_reference::thread_json(&units(content)) else {
         return Ok(vec![tools::thread_result(&Js::Undef)]);
     };
-    let payload = Js::parse(&String::from_utf16_lossy(&payload)).ok_or(Answer::Decline)?;
+    let payload =
+        Js::parse(&String::from_utf16_lossy(&payload)).ok_or_else(|| unreadable("content"))?;
     Ok(match payload.get("results") {
         Some(Js::Arr(results)) => {
             let objects = results.iter().filter(|entry| matches!(entry, Js::Obj(_)));

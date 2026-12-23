@@ -252,7 +252,7 @@ fn tokens(usage: &Js) -> Read<TokenUsage> {
 
 /// `toProjectUsageResponse`.
 fn response(usage: &Js, now: f64) -> Read<GetProjectUsageResponse> {
-    let count = |of: &Js, key: &str| int32(number(of, key).unwrap_or(0.0));
+    let count = |of: &Js, key: &str| int32(key, number(of, key).unwrap_or(0.0));
     let model = |row: &Js| {
         Ok(ProjectUsageModel { model: text(row, "model"), usage: Some(tokens(&row.prop("usage"))?) })
     };

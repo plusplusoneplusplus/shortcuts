@@ -11,6 +11,8 @@ import type { OpenUnifiedTabInput } from './unifiedPanelTabsModel';
 import { tr } from '../../../../i18n';
 
 export const OPEN_PANEL_DIRECTORY_EVENT = 'coc-open-panel-directory';
+/** Shows the Explorer of the panel scoped to `detail.workspaceId`, full width when the panel is narrow. */
+export const SHOW_PANEL_EXPLORER_EVENT = 'coc-show-panel-explorer';
 
 export interface OpenPanelDirectoryDetail {
     scopeWorkspaceId: string;

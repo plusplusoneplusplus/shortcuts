@@ -167,6 +167,13 @@ impl Front {
         Self::start_with("SERVER_SERVICE", stores, answers, None).await
     }
 
+    /// The setting methods, with Node's `settings-context`.
+    pub async fn with_settings(context: Value) -> Front {
+        let stores = Stores { settings: true, ..Stores::default() };
+        let answers = Answers::from([("settings-context", context.into())]);
+        Self::start_with("SETTING_SERVICE", stores, answers, None).await
+    }
+
     /// The terminals, with Node's answer to `terminal-context`.
     pub async fn with_terminals(terminals: Terminals, context: Value) -> Front {
         let stores = Stores { terminals: Some(terminals), ..Stores::default() };

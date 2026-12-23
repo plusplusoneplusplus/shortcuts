@@ -38,7 +38,7 @@ import { UnifiedRightPanel, type UnifiedPanelHostTab } from '../repo-detail/unif
 import { CanvasTabGuestProvider, UnifiedPanelHostProvider, useUnifiedPanelHost } from '../repo-detail/unified-right-panel/unifiedPanelHost';
 import { useWorkspaceDock } from '../repo-detail/useWorkspaceDock';
 import { useViewportWidth } from '../../hooks/ui/useViewportWidth';
-import { subscribeWorkspaceDockReveal } from '../repo-detail/WorkspaceDockToggle';
+import { DockToggleIcon, setWorkspaceDockOpen, subscribeWorkspaceDockReveal } from '../repo-detail/WorkspaceDockToggle';
 import { closeOwnerFileTabs } from '../repo-detail/unified-right-panel/unifiedPanelStore';
 import { repoGroupDockTargets } from '../../repos/repoGroupDockTargets';
 import { useApp } from '../../contexts/AppContext';
@@ -74,6 +74,7 @@ import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import { ProjectFilesPanel } from './ProjectFilesPanel';
 import { ProjectContextPanel } from './ProjectContextPanel';
 import { historyStepsToLeave } from '../../hooks/ui/useHistoryStep';
+import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { WORKSPACE_PREVIEW_PREFIX } from '../../shared/file-viewer/workspacePreview';
 import {
     GLOBAL_WORKSPACE_ID,
@@ -956,7 +957,7 @@ export function scopeHasThreads(scope: ChatScope): boolean {
  * The classic right panel, with Threads and Context as its first two tabs (local and remote projects alike: a remote
  * one routes through its server).
  */
-function ResourcePanel({ scope, chats, chatsTruncated, chatsLoad, taskId, choices, onClose, open, panelChatId = taskId, layoutWidth, threadLookupRef, threadsRequest = 0 }: PanelProps & { open: boolean; panelChatId?: string | null; layoutWidth?: number }) {
+function ResourcePanel({ scope, chats, chatsTruncated, chatsLoad, taskId, choices, onClose, open, panelChatId = taskId, layoutWidth, threadLookupRef, threadsRequest = 0, covers = false }: PanelProps & { open: boolean; covers?: boolean; panelChatId?: string | null; layoutWidth?: number }) {
     const workspaceId = scopeWorkspace(scope);
     const project = scope.kind === 'project' ? scope.project : null;
     const { members } = useGroupMembers(project);
@@ -1001,12 +1002,15 @@ function ResourcePanel({ scope, chats, chatsTruncated, chatsLoad, taskId, choice
     // Without host tabs the panel shows and hides itself, as in the classic look.
     return (
         <>
-        <div className="hidden h-full flex-none lg:flex" data-testid="projects-side-panel" style={!withThreads || open ? undefined : { display: 'none' }}>
+        <div className={covers ? 'absolute inset-0 z-20 flex min-w-0 bg-white dark:bg-[#1e1e1e]' : 'flex h-full flex-none'} data-testid="projects-side-panel"
+            data-covers={covers ? 'true' : undefined} style={open || !(withThreads || covers) ? undefined : { display: 'none' }}
+            onKeyDown={covers ? event => backOnEscape(event, onClose) : undefined}>
             <UnifiedRightPanel
                 workspaceId={workspaceId}
                 routingRef={scopeRoutingRef(scope)}
                 chatId={panelChatId}
-                dock={withThreads ? { ...dock, isOpen: open } : dock}
+                dock={withThreads || covers ? { ...dock, isOpen: open } : dock}
+                fullWidth={covers}
                 workspaceRootPath={project?.kind === 'repo' ? project.rootPath : undefined}
                 targets={targets}
                 filesPlaceholder={noFiles ? tr('projects.attachARepoOrFolderTo') : undefined}
@@ -1022,7 +1026,7 @@ function ResourcePanel({ scope, chats, chatsTruncated, chatsLoad, taskId, choice
                 } : undefined}
                 hostTabs={hostTabs}
                 hostActiveRequest={hostActiveRequest}
-                onHide={withThreads ? onClose : undefined}
+                onHide={withThreads || covers ? onClose : undefined}
                 appDispatch={appDispatch}
                 gitNavigator={project ? <ProjectGitNavigator project={project} members={members} chatId={panelChatId} routingRef={routingRef} /> : undefined}
             />
@@ -1091,7 +1095,7 @@ export function ProjectChip({ scope, choices }: { scope: ChatScope; choices: Pro
             <span className="text-[#616161] dark:text-[#a0a0a0]">{tr('projects.project')}</span>
             <select value={value} data-testid="projects-chip"
                 onChange={e => { window.location.hash = newChatHash(e.target.value); }}
-                className="max-w-[220px] truncate border-0 bg-transparent font-semibold text-[#1e1e1e] outline-none dark:text-[#e0e0e0]">
+                className="tap-target max-w-[220px] truncate border-0 bg-transparent font-semibold text-[#1e1e1e] outline-none dark:text-[#e0e0e0]">
                 <option value={GLOBAL_WORKSPACE_ID}>{tr('projects.noProject')}</option>
                 {scope.kind === 'project' && !choices.some(c => c.selectionId === value) && (
                     <option value={value}>{scope.project.serverLabel ? `${scope.project.name} · ${scope.project.serverLabel}` : scope.project.name}</option>
@@ -1108,13 +1112,26 @@ export function ProjectChip({ scope, choices }: { scope: ChatScope; choices: Pro
 }
 
 /** Above an open repo chat: back to the repo's chat list. */
-function RepoBackBar({ project }: { project: ShellProject }) {
+function RepoBackBar({ project, onOpenPanel }: { project: ShellProject; onOpenPanel?: () => void }) {
+    const navMenu = useHostedNavMenu();
     return (
-        <div className="flex flex-none items-center border-b border-[#e0e0e0] px-3 py-1 text-[12.5px] dark:border-[#2b2b2b]" data-testid="projects-repo-back">
-            <a href={projectHash(project.selectionId)} className="rounded-md px-1.5 py-0.5 text-[#616161] no-underline hover:bg-[#ececec] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e]">
+        <div className={cn('flex flex-none items-center border-b border-[#e0e0e0] text-[12.5px] dark:border-[#2b2b2b]', navMenu ? 'h-11 gap-1 px-1' : 'px-3 py-1')} data-testid="projects-repo-back">
+            {navMenu && <NavMenuButton menu={navMenu} />}
+            <a href={projectHash(project.selectionId)} className={cn('min-w-0 truncate rounded-md px-1.5 py-0.5 text-[#616161] no-underline hover:bg-[#ececec] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e]', navMenu && 'py-2 text-[14px]')}>
                 {tr('projects.nameChats', { name: project.name })}
             </a>
+            {onOpenPanel && <><span className="flex-1" /><NarrowPanelButton onOpen={onOpenPanel} /></>}
         </div>
+    );
+}
+
+/** Below 1024px: opens the right panel (files, diffs, Automation) over the chat. */
+function NarrowPanelButton({ onOpen }: { onOpen: () => void }) {
+    return (
+        <button type="button" onClick={onOpen} aria-label={tr('repoDetail.showRightPanel')} title={tr('repoDetail.showRightPanel')} data-testid="projects-narrow-panel-open"
+            className="flex h-9 w-9 flex-none items-center justify-center rounded-md text-[#555] hover:bg-[#eaeaea] dark:text-[#b0b0b0] dark:hover:bg-[#2f2f2f]">
+            <DockToggleIcon />
+        </button>
     );
 }
 
@@ -1122,20 +1139,34 @@ function RepoBackBar({ project }: { project: ShellProject }) {
  * Above a thread opened in a project's center column (where the project chat
  * normally is): which project it belongs to, its title, and a way back.
  */
-export function ProjectThreadBar({ project, title, onBack }: { project: ShellProject; title: string | null; onBack: () => void }) {
+export function ProjectThreadBar({ project, title, onBack, onOpenPanel, actionsRef }: {
+    project: ShellProject;
+    title: string | null;
+    onBack: () => void;
+    /** Below 1024px: opens the right panel, which has no room beside the thread. */
+    onOpenPanel?: () => void;
+    /** On phones: where a sandbox thread puts its actions, so they need no row of their own. */
+    actionsRef?: (element: HTMLDivElement | null) => void;
+}) {
+    // On phones this is the page's top row: the menu joins it, and the chat's own header below names the thread.
+    const navMenu = useHostedNavMenu();
     return (
-        <nav aria-label={tr('projects.thread')} className="flex h-9 flex-none items-center gap-1.5 border-b border-[#e5e5e5] px-2.5 text-[13px] dark:border-[#2b2b2b]" data-testid="projects-thread-bar">
+        <nav aria-label={tr('projects.thread')} className={cn('flex flex-none items-center gap-1.5 border-b border-[#e5e5e5] text-[13px] dark:border-[#2b2b2b]', navMenu ? 'h-11 px-1' : 'h-9 px-2.5')} data-testid="projects-thread-bar">
+            {navMenu && <NavMenuButton menu={navMenu} />}
             <button type="button" onClick={onBack} aria-label={tr('projects.backToNameChat', { name: project.name })} title={tr('projects.backToNameChatEsc', { name: project.name })} data-testid="projects-thread-bar-back"
-                className="flex h-7 w-7 flex-none items-center justify-center rounded-md text-[#555] hover:bg-[#eaeaea] dark:text-[#b0b0b0] dark:hover:bg-[#2f2f2f]">
+                className="flex h-7 w-7 max-md:h-9 max-md:w-9 flex-none items-center justify-center rounded-md text-[#555] hover:bg-[#eaeaea] dark:text-[#b0b0b0] dark:hover:bg-[#2f2f2f]">
                 <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M13 8H3.5M7.5 3.5 3 8l4.5 4.5" /></svg>
             </button>
             <button type="button" onClick={onBack} data-testid="projects-thread-bar-project"
-                className="flex min-w-0 flex-none items-center gap-1.5 rounded-md px-1 py-0.5 text-[#616161] hover:bg-[#eaeaea] hover:text-[#1e1e1e] dark:text-[#a0a0a0] dark:hover:bg-[#2f2f2f] dark:hover:text-[#e0e0e0]">
+                className="flex min-w-0 flex-none items-center gap-1.5 rounded-md px-1 py-0.5 text-[#616161] max-md:min-h-9 max-md:shrink max-md:text-[14px] hover:bg-[#eaeaea] hover:text-[#1e1e1e] dark:text-[#a0a0a0] dark:hover:bg-[#2f2f2f] dark:hover:text-[#e0e0e0]">
                 <ProjectIcon icon={project.icon} color={project.color} size="sm" />
-                <span className="max-w-[160px] truncate">{project.name}</span>
+                <span className={cn('truncate', !navMenu && 'max-w-[160px]')}>{project.name}</span>
             </button>
-            <span aria-hidden="true" className="flex-none text-[#9a9a9a]">›</span>
-            <span className="min-w-0 truncate font-medium text-[#1e1e1e] dark:text-[#e0e0e0]" aria-current="page" data-testid="projects-thread-bar-title">{title || tr('projects.thread')}</span>
+            {!navMenu && <span aria-hidden="true" className="flex-none text-[#9a9a9a]">›</span>}
+            <span className={navMenu ? 'sr-only' : 'min-w-0 truncate font-medium text-[#1e1e1e] dark:text-[#e0e0e0]'} aria-current="page" data-testid="projects-thread-bar-title">{title || tr('projects.thread')}</span>
+            {(onOpenPanel || actionsRef) && <span className="flex-1" />}
+            {actionsRef && <div ref={actionsRef} className="flex flex-none items-center gap-1.5 empty:hidden" />}
+            {onOpenPanel && <NarrowPanelButton onOpen={onOpenPanel} />}
         </nav>
     );
 }
@@ -1175,7 +1206,7 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
                     {isRepo && (
                         <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={tr('projects.searchChats')} aria-label={tr('projects.searchChats')}
                             data-testid="projects-repo-chat-search"
-                            className="w-48 rounded-md border border-[#e0e0e0] bg-white px-2 py-0.5 text-[12px] font-normal outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />
+                            className="tap-target w-48 rounded-md border border-[#e0e0e0] bg-white px-2 py-0.5 text-[12px] font-normal outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />
                     )}
                 </div>
                 {isRepo && matched.length === 0 && <div className="px-1 py-2 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">{tr('projects.noChatsMatch')}</div>}
@@ -1503,12 +1534,25 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
     const chatWorkspace = taskWorkspaceId(chats, taskId, workspaceId);
     // The classic right panel hosts this chat: file links, diffs and canvases
     // open as its tabs instead of squeezing the chat.
+    const wide = useWideLayout();
+    const { isMobile } = useBreakpoint();
+    const [threadBarActions, setThreadBarActions] = useState<HTMLDivElement | null>(null);
     const routingRef = scopeRoutingRef(scope);
-    const unifiedHost = useMemo(() => (showPanel ? { workspaceId, chatId: panelChatId, routingRef } : null),
-        [showPanel, workspaceId, panelChatId, routingRef]);
+    const unifiedHost = useMemo(() => (showPanel ? { workspaceId, chatId: panelChatId, routingRef, covers: !wide } : null),
+        [showPanel, workspaceId, panelChatId, routingRef, wide]);
     // Anything revealing the panel (a file link, a canvas) shows it again.
-    useEffect(() => hasThreads ? subscribeWorkspaceDockReveal(workspaceId, () => setPanelOpen(true)) : undefined,
-        [hasThreads, workspaceId, setPanelOpen]);
+    // Below 1024px the panel covers the chat instead, so it starts closed on every chat and is never remembered.
+    const [narrowPanelOpen, setNarrowPanelOpen] = useState(false);
+    useEffect(() => {
+        if (!wide) return subscribeWorkspaceDockReveal(workspaceId, () => setNarrowPanelOpen(true));
+        return hasThreads ? subscribeWorkspaceDockReveal(workspaceId, () => setPanelOpen(true)) : undefined;
+    }, [wide, hasThreads, workspaceId, setPanelOpen]);
+    useEffect(() => setNarrowPanelOpen(false), [wide, selection, linkedTaskId, remoteChatId, remoteChatProcessId]);
+    const openNarrowPanel = useCallback(() => setNarrowPanelOpen(true), []);
+    const closeNarrowPanel = useCallback(() => {
+        setNarrowPanelOpen(false);
+        setWorkspaceDockOpen(workspaceId, false);
+    }, [workspaceId]);
     // Without a Context tab, moving the chat lives in the chat header's ⋯ menu.
     const [movingId, setMovingId] = useState<string | null>(null);
     useEffect(() => setMovingId(null), [taskId]);
@@ -1519,6 +1563,7 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
     const [threadsRequest, setThreadsRequest] = useState(0);
     // A thread opened where the project chat normally is: say so, and offer the way back.
     const groupProject = groupScope;
+    const repoProject = scope.kind === 'project' && scope.project.kind === 'repo' ? scope.project : null;
     const showsThread = !!groupProject && (taskId ? taskId !== orchestratorId : remoteChatId !== null);
     const centerThreadTitle = useMemo(() => {
         if (!showsThread) return null;
@@ -1619,10 +1664,8 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
     } : null;
     // Narrow screens hide the Threads panel: a `?thread=` link (a shared link, a
     // narrow Threads list row) opens that thread's full page instead.
-    const wide = useWideLayout();
-    const [narrowThreadsOpen, setNarrowThreadsOpen] = useState(false);
     useEffect(() => {
-        if (!groupProject || showsThread || wide) return undefined;
+        if (!groupProject || wide) return undefined;
         const follow = () => {
             const threadId = panelThreadFromHash(window.location.hash);
             if (!threadId) return;
@@ -1630,20 +1673,15 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
             const page = threadId.startsWith('sandbox:') ? panelThreadPageHash(selection, threadId)
                 : projectThreadPageHash(selection, threadId, chats, sandboxLinks ?? [])
                     ?? (sandboxLinks || sandboxLinksError ? panelThreadPageHash(selection, threadId) : null);
-            if (page) window.location.replace(page);
+            if (!page) return;
+            setNarrowPanelOpen(false);
+            window.location.replace(page);
         };
         follow();
         window.addEventListener('hashchange', follow);
         return () => window.removeEventListener('hashchange', follow);
-    }, [groupProject, showsThread, wide, selection, chats, sandboxLinks, sandboxLinksError]);
-    // Leaving the page (a row opened, Back) closes the full-width list.
-    useEffect(() => {
-        if (!narrowThreadsOpen) return undefined;
-        const close = () => setNarrowThreadsOpen(false);
-        window.addEventListener('hashchange', close);
-        return () => window.removeEventListener('hashchange', close);
-    }, [narrowThreadsOpen]);
-    const narrowThreads = useMemo<NarrowThreadsEntry | undefined>(() => (groupProject ? { status, onOpen: () => setNarrowThreadsOpen(true) } : undefined), [groupProject, status]);
+    }, [groupProject, wide, selection, chats, sandboxLinks, sandboxLinksError]);
+    const narrowThreads = useMemo<NarrowThreadsEntry | undefined>(() => (groupProject ? { status, onOpen: () => { setNarrowPanelOpen(true); setThreadsRequest(n => n + 1); } } : undefined), [groupProject, status]);
     const headerActions = useMemo<ChatHeaderExtraActions | null>(() => (hasThreads || baseUrl || !canMove ? null : id => [
         { key: 'move-to-project', label: tr('projects.moveToProject'), icon: <MoveIcon />, onClick: () => setMovingId(id) },
     ]), [hasThreads, baseUrl, canMove]);
@@ -1655,13 +1693,16 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
             <div ref={rowRef} className="relative flex h-full min-w-0" data-testid="projects-view" data-scope={scope.kind} onClickCapture={onChatLinkClick}>
                 <div className="flex min-w-0 flex-1 flex-col" onKeyDown={showsThread ? event => backOnEscape(event, backToProjectChat) : undefined}>
                     {scope.kind === 'project' && scope.project.baseUrl && <ProjectServerOfflineBanner project={scope.project} onRetry={listStatus.retry} />}
-                    {groupProject && showsThread && <ProjectThreadBar project={groupProject} title={centerThreadTitle} onBack={backToProjectChat} />}
+                    {groupProject && showsThread && <ProjectThreadBar project={groupProject} title={centerThreadTitle} onBack={backToProjectChat} onOpenPanel={wide ? undefined : openNarrowPanel} actionsRef={remoteChatId && isMobile ? setThreadBarActions : undefined} />}
                     {remoteChatId && scope.kind === 'project'
-                        ? <RemoteChatPane key={`${remoteChatId}|${remoteChatProcessId ?? ''}`} project={scope.project} linkId={remoteChatId} processId={remoteChatProcessId} />
+                        ? <RemoteChatPane key={`${remoteChatId}|${remoteChatProcessId ?? ''}`} project={scope.project} linkId={remoteChatId} processId={remoteChatProcessId} headerActions={isMobile ? threadBarActions : undefined} />
                         : taskId
                         ? <>
-                            {scope.kind === 'project' && scope.project.kind === 'repo' && <RepoBackBar project={scope.project} />}
-                            <ChatHeaderAccessoryProvider accessory={<RunLocationIcon location={projectRunLocation(scope.kind === 'project' ? scope.project : null)} focusable testId="chat-header-location" />}>
+                            {repoProject && <RepoBackBar project={repoProject} onOpenPanel={wide ? undefined : openNarrowPanel} />}
+                            <ChatHeaderAccessoryProvider accessory={<>
+                                <RunLocationIcon location={projectRunLocation(scope.kind === 'project' ? scope.project : null)} focusable testId="chat-header-location" />
+                                {!wide && !showsThread && !repoProject && <NarrowPanelButton onOpen={openNarrowPanel} />}
+                            </>}>
                                 <ChatDetail key={`${selection}|${taskId}|${chatWorkspace}`} taskId={taskId} workspaceId={chatWorkspace} sourceBaseUrl={baseUrl} sourceSelectionId={selection} onOpenProcess={id => { window.location.hash = chatHash(selection, id); }}
                                     onChatDeleted={() => { window.location.hash = newChatHash(selection); }} />
                             </ChatHeaderAccessoryProvider>
@@ -1670,27 +1711,8 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
                         ? <OrchestratorPane project={scope.project} menu={projectMenu} threads={narrowThreads} />
                         : <NewChatPane scope={scope} chats={chats} choices={choices} />}
                 </div>
-                {showPanel && <ResourcePanel scope={scope} chats={chats} chatsTruncated={chatsTruncated} chatsLoad={chatsLoad} taskId={taskId} panelChatId={panelChatId} choices={choices} open={panelOpen} onClose={() => setPanelOpen(false)} layoutWidth={rowWidth || undefined}
+                {showPanel && <ResourcePanel scope={scope} chats={chats} chatsTruncated={chatsTruncated} chatsLoad={chatsLoad} taskId={taskId} panelChatId={panelChatId} choices={choices} open={wide ? panelOpen : narrowPanelOpen} onClose={wide ? () => setPanelOpen(false) : closeNarrowPanel} covers={!wide} layoutWidth={rowWidth || undefined}
                     threadLookupRef={threadLookupRef} threadsRequest={threadsRequest} />}
-                {groupProject && narrowThreadsOpen && !wide && (
-                    <div className="absolute inset-0 z-20 flex min-h-0 flex-col bg-white dark:bg-[#1e1e1e]" data-testid="projects-narrow-threads"
-                        onKeyDown={event => backOnEscape(event, () => setNarrowThreadsOpen(false))}>
-                        <nav aria-label={tr('projects.threads')} className="flex h-[52px] flex-none items-center gap-1.5 border-b border-[#e5e5e5] px-2.5 text-[13px] dark:border-[#2b2b2b]">
-                            <button type="button" onClick={() => setNarrowThreadsOpen(false)} aria-label={tr('projects.backToNameChat', { name: groupProject.name })} title={tr('projects.backToNameChatEsc', { name: groupProject.name })}
-                                data-testid="projects-narrow-threads-back"
-                                className="flex h-8 w-8 flex-none items-center justify-center rounded-md text-[#555] hover:bg-[#eaeaea] dark:text-[#b0b0b0] dark:hover:bg-[#2f2f2f]">
-                                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M13 8H3.5M7.5 3.5 3 8l4.5 4.5" /></svg>
-                            </button>
-                            <ProjectIcon icon={groupProject.icon} color={groupProject.color} size="sm" />
-                            <span className="min-w-0 truncate text-[#616161] dark:text-[#a0a0a0]">{groupProject.name}</span>
-                            <span aria-hidden="true" className="flex-none text-[#9a9a9a]">›</span>
-                            <h2 className="m-0 flex-none text-[14px] font-medium text-[#1e1e1e] dark:text-[#e0e0e0]">{tr('projects.threads')}</h2>
-                        </nav>
-                        <div className="flex min-h-0 flex-1 flex-col">
-                            <ThreadsPane scope={scope} chats={chats} chatsTruncated={chatsTruncated} chatsLoad={chatsLoad} taskId={taskId} />
-                        </div>
-                    </div>
-                )}
                 {hasThreads && !panelOpen && (
                     <button type="button" onClick={() => setPanelOpen(true)} data-testid="projects-panel-open"
                         className="absolute right-3 top-14 z-10 hidden rounded-full border border-[#d4d4d4] bg-white px-3 py-1 text-[12px] shadow-sm hover:border-[#a0a0a0] lg:block dark:border-[#3c3c3c] dark:bg-[#252526]">

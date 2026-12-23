@@ -863,7 +863,7 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
     /** Inside the Threads panel: the host draws the header and owns the route. */
     embedded?: boolean;
     /**
-     * Inside the Threads panel: the header row's actions slot. The sandbox's
+     * The host header's actions slot (the Threads panel, or the thread bar on phones). The sandbox's
      * actions go there, and the run location (the header shows it) is not repeated.
      */
     headerActions?: HTMLElement | null;
@@ -922,7 +922,7 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
             <RunLocationIcon location={sandboxRunLocation(project, chat)} size={14} focusable testId="projects-remote-chat-location" />
         </>
     );
-    const slot = embedded ? headerActions : undefined;
+    const slot = headerActions;
     const canForget = owned && (chat.state === SandboxThreadState.FAILED || chat.chatLost || chat.sandboxState === SandboxState.REMOVED);
     const canStartAgain = owned && chat.chatLost && !!chat.brief;
     const startAgainButton = canStartAgain && (

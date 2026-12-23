@@ -40,6 +40,7 @@ import { decodeSegment, tokenizeHash } from '../../../layout/routePath';
  */
 
 import { useBreakpoint } from '../../../hooks/ui/useBreakpoint';
+import { useViewportWidth } from '../../../hooks/ui/useViewportWidth';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import type { AppAction } from '../../../contexts/AppContext';
 import { WorkspaceOwnerContext } from '../../../repos/workspaceOwnerContext';
@@ -91,9 +92,9 @@ import {
 import { explorerFileTabInput } from './unifiedExplorerFiles';
 import {
     UNIFIED_TREE_MIN_WIDTH,
-    UNIFIED_TREE_MIN_PANEL_WIDTH,
-    clampUnifiedTreeWidth,
     isUnifiedTreeVisible,
+    unifiedTreeFits,
+    clampUnifiedTreeWidth,
     maxUnifiedTreeWidth,
     useUnifiedPanelTree,
 } from './unifiedPanelTree';
@@ -164,7 +165,7 @@ import {
     dirtyCloseLabel,
     needsDirtyCloseConfirm,
 } from './unifiedDirtyClose';
-import { OPEN_PANEL_DIRECTORY_EVENT, type OpenPanelDirectoryDetail } from './resolveChatFileLink';
+import { OPEN_PANEL_DIRECTORY_EVENT, SHOW_PANEL_EXPLORER_EVENT, type OpenPanelDirectoryDetail } from './resolveChatFileLink';
 import {
     WORKSPACE_SCOPE_KEY,
     unifiedTabId,
@@ -242,6 +243,11 @@ export interface UnifiedRightPanelProps {
     hostTabs?: readonly UnifiedPanelHostTab[];
     /** Renders a hide (×) button at the end of the strip. */
     onHide?: () => void;
+    /**
+     * The panel covers its host instead of sitting beside the chat (the Projects view below 1024px). The host then owns
+     * its visibility, so opening a chat that has tabs does not hide the chat.
+     */
+    fullWidth?: boolean;
     /** The Git list (commits, branch changes) for a host with no left rail of its own (the Projects view). */
     gitNavigator?: ReactNode;
     /** Selects a host tab from outside the strip (e.g. "View thread" in a chat selects Threads). */
@@ -274,10 +280,16 @@ export function UnifiedRightPanel({
     appDispatch,
     hostTabs,
     onHide,
+    fullWidth = false,
     gitNavigator,
     hostActiveRequest = null,
 }: UnifiedRightPanelProps) {
-    const { isOpen, mode, target, width, maxWidth, isDragging, handleMouseDown, handleTouchStart } = dock;
+    const { isOpen, mode, target, maxWidth, isDragging, handleMouseDown, handleTouchStart } = dock;
+    const { isMobile } = useBreakpoint();
+    const viewportWidth = useViewportWidth();
+    // A panel that fills the screen is as wide as the screen, whatever width the user dragged on a desktop.
+    const fillsScreen = isMobile || fullWidth;
+    const width = fillsScreen ? viewportWidth : dock.width;
     const { toasts, addToast, removeToast } = useToast();
     const settingsOwner = useWorkspaceSettingsOwner();
     // Every hosted chat shows its Automation tab: crons and CI auto-fix.
@@ -304,12 +316,12 @@ export function UnifiedRightPanel({
     hasVisibleTabsRef.current = userTabCount > 0;
     const hostOwnsVisibility = (hostTabs?.length ?? 0) > 0;
     useEffect(() => {
-        if (hostOwnsVisibility) return;
+        if (hostOwnsVisibility || fullWidth) return;
         setWorkspaceDockOpen(workspaceId, hasVisibleTabsRef.current);
-    }, [workspaceId, chatId, hostOwnsVisibility]);
+    }, [workspaceId, chatId, hostOwnsVisibility, fullWidth]);
     // Which host tab is selected, or null for the resource tab `activeId`.
     const [hostActiveId, setHostActiveId] = useState<string | null>(() => hostTabs?.[0]?.id ?? null);
-    const [showNarrowExplorer, setShowNarrowExplorer] = useState(false);
+    const [navigatorRequested, setNavigatorRequested] = useState(false);
     const hostActive = hostActiveId !== null && (hostTabs ?? []).some(tab => tab.id === hostActiveId) ? hostActiveId : null;
     const [visitedHostTabs, setVisitedHostTabs] = useState<ReadonlySet<string>>(() => new Set());
     const requestedHostSeq = hostActiveRequest?.seq;
@@ -330,13 +342,13 @@ export function UnifiedRightPanel({
         // The always-there Automation tab loading in is not something the user opened.
         if (prev.chatId !== chatId || rememberedId === null || rememberedId !== activeId || rememberedId === automationId) return;
         if (prev.rememberedId !== rememberedId) {
-            setShowNarrowExplorer(false);
+            setNavigatorRequested(false);
             if (hostOwnsVisibility) setHostActiveId(null);
         }
     }, [hostOwnsVisibility, chatId, rememberedId, activeId, automationId]);
     useEffect(() => {
         return subscribeWorkspaceDockReveal(workspaceId, () => {
-            setShowNarrowExplorer(false);
+            setNavigatorRequested(false);
             if (hostOwnsVisibility) setHostActiveId(null);
         });
     }, [hostOwnsVisibility, workspaceId]);
@@ -351,8 +363,7 @@ export function UnifiedRightPanel({
     // Expanded covers the workspace row; only an open panel can be expanded, and
     // closing the panel drops the flag so the next open starts at its own width.
     const expandedFlag = useWorkspaceDockExpanded(workspaceId);
-    const { isMobile } = useBreakpoint();
-    const expanded = isOpen && (isMobile || expandedFlag);
+    const expanded = isOpen && (fillsScreen || expandedFlag);
     useEffect(() => {
         if (!isOpen) setWorkspaceDockExpanded(workspaceId, false);
     }, [isOpen, workspaceId]);
@@ -539,11 +550,13 @@ export function UnifiedRightPanel({
     useEffect(() => {
         migrateUnifiedPanelState(workspaceId);
     }, [workspaceId]);
-    const narrowExplorerVisible = showNarrowExplorer && tree.state.open && mode === 'explorer' && !isUnifiedTreeVisible(tree.state, width);
-    const modeColumnVisible = isUnifiedTreeVisible(tree.state, width) || narrowExplorerVisible;
+    // Too narrow for Explorer/Search beside the tab: they take the whole panel when asked for.
+    const navigatorFillsPanel = !unifiedTreeFits(width, fillsScreen);
+    const navigatorCoversPanel = navigatorRequested && tree.state.open && navigatorFillsPanel;
+    const modeColumnVisible = isUnifiedTreeVisible(tree.state, width, fillsScreen) || navigatorCoversPanel;
     useEffect(() => {
-        if (width >= UNIFIED_TREE_MIN_PANEL_WIDTH) setShowNarrowExplorer(false);
-    }, [width]);
+        if (!navigatorFillsPanel) setNavigatorRequested(false);
+    }, [navigatorFillsPanel]);
     // Nothing left to show (no resource tab, no Explorer/Search column): fall back to the first host tab.
     useEffect(() => {
         if (hostOwnsVisibility && hostActive === null && activeId === null && !modeColumnVisible) setHostActiveId(hostTabs?.[0]?.id ?? null);
@@ -560,11 +573,13 @@ export function UnifiedRightPanel({
     // Opens (never toggles) the Explorer navigator. `selectMode` closes the whole panel when its mode is already
     // selected, which is what the To-do tab leaves behind after hiding the tree.
     const showExplorer = useCallback(() => {
-        if (!isOpen || mode !== 'explorer') dock.selectMode('explorer');
+        // First: opening leaves a covering Explorer, and `selectMode` on an open panel only switches the mode.
+        setWorkspaceDockOpen(workspaceId, true);
+        if (mode !== 'explorer') dock.selectMode('explorer');
         tree.setOpen(true);
-        setShowNarrowExplorer(width < UNIFIED_TREE_MIN_PANEL_WIDTH);
+        setNavigatorRequested(navigatorFillsPanel);
         setHostActiveId(null);
-    }, [dock, isOpen, mode, tree, width]);
+    }, [dock, mode, tree, navigatorFillsPanel, workspaceId]);
 
     // The column's drag.
     const treeResize = useResizablePanel({
@@ -623,26 +638,28 @@ export function UnifiedRightPanel({
         if (commitTarget) openPanelGitCommit(appDispatch, commitTarget, hash);
     }, [appDispatch, workspaceId, chatId, routingRef]);
 
+    const toggleNavigator = useCallback((next: typeof mode) => {
+        if (modeColumnVisible && mode === next) {
+            tree.setOpen(false);
+            return;
+        }
+        if (mode !== next) dock.selectMode(next);
+        tree.setOpen(true);
+        setNavigatorRequested(navigatorFillsPanel);
+    }, [dock, mode, modeColumnVisible, navigatorFillsPanel, tree]);
     const explorerToggle = useCallback(
         (placement: 'toolbar' | 'strip') => (
             <UnifiedPanelTreeToggle
-                open={tree.state.open && mode === 'explorer'}
-                onToggle={() => {
-                    if (mode === 'explorer') {
-                        tree.toggleOpen();
-                        return;
-                    }
-                    dock.selectMode('explorer');
-                    tree.setOpen(true);
-                }}
+                open={modeColumnVisible && mode === 'explorer'}
+                onToggle={() => toggleNavigator('explorer')}
                 placement={placement}
             />
         ),
-        [dock, mode, tree],
+        [mode, modeColumnVisible, toggleNavigator],
     );
     const navigatorControls = useCallback(
         (placement: 'toolbar' | 'strip') => {
-            const active = tree.state.open && mode === 'search';
+            const active = modeColumnVisible && mode === 'search';
             const label = active ? tr('repoDetail.hideSearch') : tr('repoDetail.showSearch');
             return (
                 <div className="flex flex-shrink-0 items-center" data-testid="unified-panel-navigator-controls">
@@ -653,14 +670,7 @@ export function UnifiedRightPanel({
                         title={label}
                         data-testid="unified-panel-search-toggle"
                         data-placement={placement}
-                        onClick={() => {
-                            if (active) {
-                                tree.setOpen(false);
-                                return;
-                            }
-                            if (mode !== 'search') dock.selectMode('search');
-                            tree.setOpen(true);
-                        }}
+                        onClick={() => toggleNavigator('search')}
                         className={cn(
                             'flex flex-shrink-0 cursor-pointer items-center justify-center border-none bg-transparent p-0',
                             'text-[#616161] hover:text-[#1f1f1f] focus-visible:outline-none focus-visible:ring-1',
@@ -668,7 +678,7 @@ export function UnifiedRightPanel({
                             'dark:focus-visible:ring-[#8577f5]',
                             placement === 'strip'
                                 ? 'h-[35px] w-8 border-l border-[#e5e5e5] dark:border-[#333]'
-                                : 'h-5 w-5',
+                                : 'tap-target h-5 w-5',
                             active && 'text-[#5b4bdb] dark:text-[#8577f5]',
                         )}
                     >
@@ -678,7 +688,7 @@ export function UnifiedRightPanel({
                 </div>
             );
         },
-        [dock, explorerToggle, mode, tree],
+        [explorerToggle, mode, modeColumnVisible, toggleNavigator],
     );
 
     // What the tree column should track. Breadcrumbs may browse through the active file's owner even when that is not
@@ -700,7 +710,7 @@ export function UnifiedRightPanel({
     const fileIdentity = useFileIdentityOpen(JSON.stringify([workspaceId, routingRef, chatId]));
 
     const activateWithNavigation = useCallback((tabId: string) => {
-        setShowNarrowExplorer(false);
+        setNavigatorRequested(false);
         const target = tabsRef.current.find(tab => tab.id === tabId);
         if (tabId === activeIdRef.current) return;
         if (target?.kind === 'file') prepareFileNavigation(tabId, 'navigation');
@@ -1022,9 +1032,10 @@ export function UnifiedRightPanel({
         collapseCheckPending.current = false;
         if (shouldCollapseAfterClose({ visibleTabCount: userTabCount, navigatorVisible: modeColumnVisible })) {
             if (hostOwnsVisibility) setHostActiveId(hostTabs?.[0]?.id ?? null);
+            else if (fullWidth) onHide?.();
             else setWorkspaceDockOpen(workspaceId, false);
         }
-    }, [tabs, userTabCount, modeColumnVisible, workspaceId, hostOwnsVisibility, hostTabs]);
+    }, [tabs, userTabCount, modeColumnVisible, workspaceId, hostOwnsVisibility, hostTabs, fullWidth, onHide]);
 
     // "Reveal in Explorer" asks the tree to reveal a specific tab's file even when
     // the passive tracking above already points at it (and so would not re-fire).
@@ -1054,6 +1065,13 @@ export function UnifiedRightPanel({
         window.addEventListener(OPEN_PANEL_DIRECTORY_EVENT, onOpenDirectory);
         return () => window.removeEventListener(OPEN_PANEL_DIRECTORY_EVENT, onOpenDirectory);
     }, [workspaceId, chatId, routingRef, dock, showExplorer, target, targetOptions]);
+    useEffect(() => {
+        const onShowExplorer = (event: Event) => {
+            if ((event as CustomEvent<{ workspaceId: string }>).detail.workspaceId === workspaceId) showExplorer();
+        };
+        window.addEventListener(SHOW_PANEL_EXPLORER_EVENT, onShowExplorer);
+        return () => window.removeEventListener(SHOW_PANEL_EXPLORER_EVENT, onShowExplorer);
+    }, [workspaceId, showExplorer]);
 
     // A tab opened from a keyboard or menu gesture (a reopened or duplicated web
     // tab) takes focus in the strip once it renders.
@@ -1252,7 +1270,7 @@ export function UnifiedRightPanel({
             file: { path: string; name: string; line?: number },
             options: { preview: boolean },
         ) => {
-            setShowNarrowExplorer(false);
+            setNavigatorRequested(false);
             openFileForOwner(file, options, target, targetRoutingRef, targetLabel);
         },
         [openFileForOwner, target, targetRoutingRef, targetLabel],
@@ -1275,7 +1293,6 @@ export function UnifiedRightPanel({
             if (explorerRouteRef.current === location.hash) return;
             explorerRouteRef.current = location.hash;
             showExplorer();
-            setWorkspaceDockOpen(workspaceId, true);
             const path = decodeSegment(segments.slice(3).join('/'));
             if (!path) return;
             const name = path.split('/').pop() ?? '';
@@ -1882,6 +1899,9 @@ export function UnifiedRightPanel({
         setMenuOpen(prev => !prev);
     }, []);
 
+    // A phone has no room for the Git list beside the diff: the list goes on top.
+    const gitNavigatorStacked = isMobile && !navigatorCoversPanel && !!gitNavigator && cocPageKindOf(active?.browserUrl) === 'git';
+
     return (
         <ChatAutomationContext.Provider value={automationView}>
         <div
@@ -1928,13 +1948,13 @@ export function UnifiedRightPanel({
                 <UnifiedPanelTabStrip
                     hideBrowserRepoLabels={isRepoGroupWorkspaceId(workspaceId)}
                     tabs={tabs}
-                    activeId={hostActive === null && !narrowExplorerVisible ? activeId : null}
+                    activeId={hostActive === null && !navigatorCoversPanel ? activeId : null}
                     dirtyIds={dirtyIds}
                     errorIds={errorIds}
                     onActivate={hostOwnsVisibility ? (id => { setHostActiveId(null); activateWithNavigation(id); }) : activateWithNavigation}
                     hostTabs={hostTabs}
                     activeHostId={hostActive}
-                    onActivateHost={id => { setShowNarrowExplorer(false); setHostActiveId(id); }}
+                    onActivateHost={id => { setNavigatorRequested(false); setHostActiveId(id); }}
                     onClose={requestClose}
                     onCloseMany={requestBulkClose}
                     onMove={move}
@@ -1978,7 +1998,7 @@ export function UnifiedRightPanel({
                             settingsAvailable={settingsAvailable}
                             onOpenCocAddress={address => {
                                 const result = openCocPage(address);
-                                if (!result) { setShowNarrowExplorer(false); setHostActiveId(null); }
+                                if (!result) { setNavigatorRequested(false); setHostActiveId(null); }
                                 return result;
                             }}
                             gitAvailable={gitMenuTarget !== null || groupRootGitAvailable}
@@ -1988,7 +2008,7 @@ export function UnifiedRightPanel({
                             targetRoutingRef={targetRoutingRef}
                             targets={targetOptions}
                             browserOwner={browserOwner}
-                            onOpenResource={input => { setShowNarrowExplorer(false); setHostActiveId(null); openResource(input); }}
+                            onOpenResource={input => { setNavigatorRequested(false); setHostActiveId(null); openResource(input); }}
                             onOpenWorkspaceResource={kind => {
                                 setMenuOpen(false);
                                 // Explorer is a panel mode, not a resource tab.
@@ -1996,7 +2016,7 @@ export function UnifiedRightPanel({
                                     showExplorer();
                                     return;
                                 }
-                                setShowNarrowExplorer(false);
+                                setNavigatorRequested(false);
                                 setHostActiveId(null);
                                 if (kind === 'git') {
                                     if (appDispatch && gitMenuTarget) {
@@ -2027,21 +2047,22 @@ export function UnifiedRightPanel({
                     </div>
                 ))}
                 {/* Hidden, not unmounted, behind a host tab: terminals and drafts survive. */}
-                <div className="flex min-h-0 min-w-0 flex-1" data-testid="unified-panel-content"
+                <div className={cn('flex min-h-0 min-w-0 flex-1', gitNavigatorStacked && 'flex-col')} data-testid="unified-panel-content"
                     style={hostActive === null ? undefined : { display: 'none' }}>
                     {gitNavigator && (
                         // Mounted once a Git tab exists (so its detail keeps portaling),
                         // shown only while that tab is selected.
                         tabs.some(tab => cocPageKindOf(tab.browserUrl) === 'git') && (
-                            <div className="flex w-[240px] min-w-[200px] flex-shrink-0 flex-col overflow-hidden border-r border-[#e5e5e5] dark:border-[#333]"
+                            <div className={cn('flex flex-shrink-0 flex-col overflow-hidden border-[#e5e5e5] dark:border-[#333]',
+                                gitNavigatorStacked ? 'h-[40%] border-b' : 'w-[240px] min-w-[200px] border-r')}
                                 data-testid="unified-panel-git-navigator"
-                                style={!narrowExplorerVisible && cocPageKindOf(active?.browserUrl) === 'git' ? undefined : { display: 'none' }}>
+                                style={!navigatorCoversPanel && cocPageKindOf(active?.browserUrl) === 'git' ? undefined : { display: 'none' }}>
                                 {gitNavigator}
                             </div>
                         )
                     )}
                     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-                        style={narrowExplorerVisible ? { display: 'none' } : undefined}>
+                        style={navigatorCoversPanel ? { display: 'none' } : undefined}>
                     {toolbar !== null && (
                         <UnifiedPanelToolbar
                             breadcrumbs={toolbar}
@@ -2319,7 +2340,7 @@ export function UnifiedRightPanel({
                         first use and then stays mounted so switching never loses Search or tree state. */}
                     {mountedModes.size > 0 && (
                         <div
-                            className={cn('flex min-h-0', narrowExplorerVisible ? 'min-w-0 flex-1' : 'flex-shrink-0')}
+                            className={cn('flex min-h-0', navigatorCoversPanel ? 'min-w-0 flex-1' : 'flex-shrink-0')}
                             style={{ display: modeColumnVisible ? undefined : 'none' }}
                             data-testid={tree.state.open ? 'unified-panel-tree' : 'unified-panel-mode-column'}
                             data-mode={mode}
@@ -2331,7 +2352,7 @@ export function UnifiedRightPanel({
                                     'hover:bg-[#5b4bdb]/15 active:bg-[#5b4bdb]/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/40 transition-colors',
                                     treeResize.isDragging && 'bg-[#5b4bdb]/20',
                                 )}
-                                style={narrowExplorerVisible ? { display: 'none' } : undefined}
+                                style={navigatorCoversPanel ? { display: 'none' } : undefined}
                                 onMouseDown={treeResize.handleMouseDown}
                                 onTouchStart={treeResize.handleTouchStart}
                                 data-testid="unified-panel-tree-resize-handle"
@@ -2344,8 +2365,8 @@ export function UnifiedRightPanel({
                                 tabIndex={0}
                             />
                             <div
-                                className={cn('flex min-h-0 flex-col overflow-hidden', narrowExplorerVisible ? 'min-w-0 flex-1' : 'flex-shrink-0')}
-                                style={narrowExplorerVisible ? undefined : { width: treeWidth }}
+                                className={cn('flex min-h-0 flex-col overflow-hidden', navigatorCoversPanel ? 'min-w-0 flex-1' : 'flex-shrink-0')}
+                                style={navigatorCoversPanel ? undefined : { width: treeWidth }}
                                 data-tree-width={treeWidth}
                             >
                                 {filesPlaceholder ? (
@@ -2391,7 +2412,7 @@ export function UnifiedRightPanel({
                                             routingRef={targetRoutingRef}
                                             stateKey={targetRoutingRef ?? target}
                                             onOpenMatch={openSearchMatch}
-                                            narrow={treeWidth < 300}
+                                            narrow={!navigatorCoversPanel && treeWidth < 300}
                                         />
                                     </div>
                                 )}

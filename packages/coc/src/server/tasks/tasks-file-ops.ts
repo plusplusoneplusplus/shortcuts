@@ -31,6 +31,8 @@ export interface TasksFileOps {
     archive(workspaceId: string, itemPath: string, archived: boolean, root: string): Promise<{ path: string }>;
     settings(workspaceId: string): Promise<TaskFolderSettings>;
     setFolderPaths(workspaceId: string, folderPaths: string[]): Promise<string[]>;
+    /** The extra task folders were saved: drops the cached tree and refreshes the dashboard's. */
+    foldersChanged(workspaceId: string): void;
 }
 
 export interface TasksFileOpsDeps {
@@ -55,6 +57,11 @@ export function createTasksFileOps({ store, dataDir, onTasksChanged }: TasksFile
         const result = await work(await files(id));
         taskCache.invalidateWorkspace(id);
         return result;
+    }
+
+    function foldersChanged(id: string): void {
+        taskCache.invalidateWorkspace(id);
+        onTasksChanged?.(id);
     }
 
     return {
@@ -86,9 +93,10 @@ export function createTasksFileOps({ store, dataDir, onTasksChanged }: TasksFile
         archive: async (id, itemPath, archived, root) => ({ path: await change(id, f => f.archive(itemPath, archived, root)) }),
         settings: async id => (await files(id)).settings(),
         async setFolderPaths(id, folderPaths) {
-            await change(id, f => f.saveFolderPaths(folderPaths));
-            onTasksChanged?.(id);
+            await (await files(id)).saveFolderPaths(folderPaths);
+            foldersChanged(id);
             return (await (await files(id)).settings()).folderPaths;
         },
+        foldersChanged,
     };
 }
