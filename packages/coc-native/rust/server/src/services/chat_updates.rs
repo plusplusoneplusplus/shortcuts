@@ -8,9 +8,8 @@
 //! `message-marked`, `server/processes/front-chat-events.ts`): it updates the
 //! open pages, the services that follow chats and a renamed queue task.
 //!
-//! Left to Node, whole request: every other field, because it needs a live
-//! setting, a timer or the queue (`chat_queue` takes a waiting chat's place); a message's text, which runs a turn; and a chat
-//! whose reply is streaming.
+//! With the task queues here too, `chat_edits` takes the other fields and a
+//! message's text. Without them they are left to Node, whole request.
 
 use std::sync::Arc;
 
@@ -39,7 +38,7 @@ use crate::chat_messages::{pinned_at, turn_index, Chat as Messages, Read};
 use crate::chats::Entry;
 use crate::rpc::send_event;
 
-const CHAT_FIELDS: [&str; 6] = ["archived", "title", "pinned", "unread", "folder_id", "state"];
+pub(super) const CHAT_FIELDS: [&str; 6] = ["archived", "title", "pinned", "unread", "folder_id", "state"];
 const MESSAGE_FIELDS: [&str; 2] = ["pinned", "archived"];
 
 fn invalid(message: impl Into<String>) -> Answer {
@@ -124,7 +123,13 @@ impl ChatReads {
         if paths.is_empty() {
             return Err(invalid("update_mask is required"));
         }
-        if !paths.iter().all(|path| MESSAGE_FIELDS.contains(&path.as_str())) {
+        // The text runs a turn.
+        let known = |path: &String| path == "text" || MESSAGE_FIELDS.contains(&path.as_str());
+        let unknown: Vec<&str> = paths.iter().filter(|p| !known(p)).map(String::as_str).collect();
+        if !unknown.is_empty() {
+            return Err(invalid(format!("can't update {}", unknown.join(", "))));
+        }
+        if paths.iter().any(|path| path == "text") {
             return Err(Answer::Decline);
         }
         let store = self.store()?;
@@ -184,7 +189,7 @@ impl ChatReads {
 }
 
 /// The turn a message id (`t12`, `t12.3`) names.
-fn message_turn(id: &str) -> Option<i32> {
+pub(super) fn message_turn(id: &str) -> Option<i32> {
     let digits = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
     let id = id.strip_prefix('t')?;
     let (turn, part) = id.split_once('.').unwrap_or((id, "0"));
