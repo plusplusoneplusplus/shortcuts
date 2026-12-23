@@ -16,7 +16,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { gunzipSync } from 'zlib';
 import { create, fromJson, toBinary, type JsonObject, type MessageInitShape } from '@bufbuild/protobuf';
 import {
-    CheckClaudeProxyRequestSchema, GetFileRequestSchema, GitService, ListFilesRequestSchema, ProjectService, RootKind, createCocClient, createCocTransport,
+    CheckClaudeProxyRequestSchema, GetFileRequestSchema, GetWorkItemRequestSchema, GitService, ListFilesRequestSchema, ListWorkItemsRequestSchema, ProjectService, RootKind, createCocClient, createCocTransport,
 } from '@plusplusoneplusplus/coc-api';
 import { waitForChange } from '../helpers/watch-changes';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
@@ -123,8 +123,8 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         // Both servers' commits get the same shas.
         const dates = { GIT_AUTHOR_DATE: '2026-02-03T04:05:06Z', GIT_COMMITTER_DATE: '2026-02-03T04:05:06Z' };
         [node, rust, proxy] = await Promise.all([
-            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'node', COC_SERVICE_OWNER_GIT_SERVICE: 'node', COC_SERVICE_OWNER_FILE_SERVICE: 'node' }),
-            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'server', COC_SERVICE_OWNER_GIT_SERVICE: 'server', COC_SERVICE_OWNER_FILE_SERVICE: 'server', COC_STORE_OWNER_GIT_OPS: 'server' }),
+            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'node', COC_SERVICE_OWNER_GIT_SERVICE: 'node', COC_SERVICE_OWNER_FILE_SERVICE: 'node', COC_SERVICE_OWNER_WORK_ITEM_SERVICE: 'node' }),
+            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'server', COC_SERVICE_OWNER_GIT_SERVICE: 'server', COC_SERVICE_OWNER_FILE_SERVICE: 'server', COC_SERVICE_OWNER_WORK_ITEM_SERVICE: 'server', COC_STORE_OWNER_GIT_OPS: 'server' }),
             fakeProxy(),
         ]);
     }, 120_000);
@@ -434,6 +434,52 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             fs.rmSync(dir, { recursive: true, force: true });
         }
     }, 180_000);
+
+    it('reads the My Work lists like the Node server', async () => {
+        const LIST = '/rpc/coc.v1.WorkItemService/ListWorkItems';
+        const GET = '/rpc/coc.v1.WorkItemService/GetWorkItem';
+        const compare = async (name: string, method: string, headers: Record<string, string>, body: Buffer | string): Promise<Answer> => {
+            const [fromNode, fromRust] = await Promise.all([post(node.url, method, headers, body), post(rust.url, method, headers, body)]);
+            expect({ name, ...fromRust }).toEqual({ name, ...fromNode });
+            return fromRust;
+        };
+        const repoId = 'my_work';
+        const write = (actionItems: string, followUps: string) => {
+            for (const front of [node, rust]) {
+                const notes = path.join(front.dataDir, 'repos', repoId, 'notes');
+                fs.mkdirSync(notes, { recursive: true });
+                fs.writeFileSync(path.join(notes, 'Action Items.md'), actionItems);
+                fs.writeFileSync(path.join(notes, 'Follow Ups.md'), followUps);
+            }
+        };
+        const list = (req: object) => compare(`list ${JSON.stringify(req)}`, LIST, json, JSON.stringify({ repoId, ...req }));
+        const get = (id: string) => compare(`get ${id}`, GET, json, JSON.stringify({ repoId, id }));
+
+        write('', '');
+        await list({});
+        await get('');
+        write([
+            '# Action Items', '- [ ] No date', '## Synced Aug 12', '- [ ] Ship the slice @due(2026-08-19) #contoso #two [↗](https://x.test/t?a=1&b=2)', '- [x] Écrire "le" parser 🎉 <b>',
+            '- [ ] Same', '- [ ] Same', '## Synced Dec 31, 2025', '  - [X] Indented\u2028', '## Synced 2026-02-31', '- [ ] Rolled over', '## Synced Smarch 3', '- [ ] Kept', '- [ ]  ', '## Archive', '- [x] Archived',
+        ].join('\n'), '# Follow Ups\r\n## Sarah\r\n- [ ] API timeline #x\r\n### Bob B.\r\n- [x] Review\r\n## Synced Jan 2\r\n- [ ] Nobody\r\n');
+        for (const req of [
+            {}, { repoId: '' }, { repoId: 'other' }, { repoId: 'a"b' }, { statuses: ['WORK_ITEM_STATUS_DONE'] }, { statuses: ['WORK_ITEM_STATUS_CREATED', 'WORK_ITEM_STATUS_DONE'] },
+            { statuses: [0] }, { statuses: [8] }, { query: ' SAME ' }, { query: 'écrire' }, { query: '\ufeffship' }, { query: '\u0085ship' }, { query: 'nothing' }, { query: 'contoso' },
+            { pageSize: 2 }, { pageSize: 2, pageToken: '2' }, { pageSize: 2, pageToken: '99' }, { pageSize: 5000 }, { pageSize: -1 }, { pageToken: 'x' }, { pageToken: '-1' }, { pageToken: '007' }, { pageSize: 'x' },
+        ]) {await list(req);}
+        const all = JSON.parse(Buffer.from((await list({})).body, 'base64').toString()) as { workItems: Array<{ id: string; title: string }>; total: number };
+        // 13 checkbox lines less the archived one and the one that ends in U+2028, which the parser's `.` never matches.
+        expect(all.total).toBe(11);
+        for (const { id } of all.workItems) {await get(id);}
+        for (const id of ['', 'missing', 'a"b']) {await get(id);}
+        const proto = { list: (init: MessageInitShape<typeof ListWorkItemsRequestSchema>) => Buffer.from(toBinary(ListWorkItemsRequestSchema, create(ListWorkItemsRequestSchema, init))) };
+        await compare('proto list', LIST, protoHeaders, proto.list({ repoId }));
+        await compare('proto page', LIST, protoHeaders, proto.list({ repoId, statuses: [1], pageSize: 3 }));
+        await compare('proto elsewhere', LIST, protoHeaders, proto.list({ repoId: 'x' }));
+        await compare('proto get', GET, protoHeaders, Buffer.from(toBinary(GetWorkItemRequestSchema, create(GetWorkItemRequestSchema, { repoId, id: all.workItems[0].id }))));
+        write(Array.from({ length: 450 }, (_, n) => `- [ ] Item ${n}`).join('\n'), '');
+        for (const req of [{}, { pageToken: '200' }, { pageToken: '400' }, { pageToken: '450' }]) {await list(req);}
+    }, 60_000);
 
     describe('FileService reads', () => {
         const REPO = 'ws-rust-front-files';
