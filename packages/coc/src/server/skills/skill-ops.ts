@@ -168,7 +168,7 @@ export function createSkillOps(deps: SkillOpsDeps) {
 
     const folderConfig = () => readSkillFolderConfig(config);
     const writeFolderConfig = async (patch: Partial<SkillFolderConfig>) => {
-        await config.updateConfigFile(config.getConfigFilePath(), withSkillFolders(patch), { replaceInvalid: true });
+        await config.updateConfigFile(config.getConfigFilePath(), existing => ({ ...existing, skills: { ...existing?.skills, ...patch } }), { replaceInvalid: true });
         skillCache.clear();
     };
 

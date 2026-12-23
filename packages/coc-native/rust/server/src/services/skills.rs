@@ -551,7 +551,6 @@ impl Context {
             extension: Some(extension),
             file_content: content,
             file_size: size,
-            ..Default::default()
         })
     }
 
@@ -966,14 +965,19 @@ impl Skills {
         let id = repo_id.to_owned();
         with_database(chats, move |database, data_dir| {
             let missing = || not_found(format!("repo {id} not found"));
-            let known = Known::read(database, data_dir)?;
-            let mut list = string_list(known.get(&id).ok_or_else(missing)?, key);
-            change(&mut list);
-            let list = Js::Arr(list.into_iter().map(Js::Str).collect());
-            let updates = Js::obj(vec![(key, list)]).stringify().unwrap_or_default();
-            update_workspace_json(database, &id, &updates, &[key.to_owned()])
-                .map_err(|error| failed("saving the repo's skill settings", error))?
-                .ok_or_else(missing)?;
+            let save = |error| failed("saving the repo's skill settings", error);
+            // One step with the read, so that no change undoes another.
+            let saved = database.transaction_with(|| {
+                let known = Known::read(database, data_dir)?;
+                let mut list = string_list(known.get(&id).ok_or_else(missing)?, key);
+                change(&mut list);
+                let list = Js::Arr(list.into_iter().map(Js::Str).collect());
+                let updates = Js::obj(vec![(key, list)]).stringify().unwrap_or_default();
+                update_workspace_json(database, &id, &updates, &[key.to_owned()])
+                    .map_err(save)?
+                    .ok_or_else(missing)
+            });
+            saved.map_err(save)??;
             Ok(())
         })
         .await
