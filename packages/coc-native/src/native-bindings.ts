@@ -319,6 +319,23 @@ export declare class NativeCanvasExtensionHost {
   cancelScripts(): void
 }
 
+/** A staged and journalled candidate package. */
+export declare class NativeCanvasPublication {
+  /**
+   * Recover the owner's packages, stage the candidate and journal it.
+   * `args` is the tool's arguments as JSON text.
+   */
+  static begin(store: NativeCanvasStore, workspaceId: string, processId: string, cwd: string, roots: Array<string>, args: string): NativeCanvasPublication
+  plan(): CanvasPublicationPlan
+  /**
+   * Save the opened instances (`titles` in plan order) and commit. The
+   * published record comes first.
+   */
+  commit(titles: Array<string>): CanvasPublicationWrites
+  /** Remove the candidate; the records returned now ask for a reload. */
+  rollback(retired: boolean, active: boolean, refresh: boolean): CanvasPublicationWrites
+}
+
 /** The canvas and artifact record store over one data directory. */
 export declare class NativeCanvasStore {
   constructor(dataDir: string)
@@ -326,6 +343,10 @@ export declare class NativeCanvasStore {
   createCanvas(inputJson: string, now: string): string
   /** `{ ok, ... }` as JSON text; `now` is `new Date().toISOString()`. */
   updateCanvas(workspaceId: string, canvasId: string, inputJson: string, now: string): string
+  /** A user's save as JSON text: `{ kind, ... }` (`CanvasSaveOutcome`). */
+  saveCanvas(workspaceId: string, canvasId: string, inputJson: string, now: string): string
+  /** Add a comment from `{ selectedText?, comment }`. */
+  addComment(workspaceId: string, canvasId: string, bodyJson: string, now: string): AddCanvasCommentResult
   getCanvas(workspaceId: string, canvasId: string): string | null
   retireUnsupportedCanvas(workspaceId: string, canvasId: string): void
   listCanvases(workspaceId: string, processId?: string | undefined | null): string
@@ -2166,6 +2187,13 @@ export interface AcpTurnOutput {
   noLoadSession?: boolean
 }
 
+/** The added comment as JSON text, or why it was refused. */
+export interface AddCanvasCommentResult {
+  comment?: string
+  error?: string
+  notFound: boolean
+}
+
 /** Check a root path to add to the configured roots. */
 export declare function addNotesRoot(rootPath: string, existing: Array<string>): NativeNotesRootChange
 
@@ -2588,11 +2616,20 @@ export interface CanvasCorruptionReport {
 /** `assertManagedPath`. */
 export declare function canvasExtAssertManagedPath(dataDir: string, target: string): void
 
+/** Mark a generated package as being deleted; the package as JSON text. */
+export declare function canvasExtBeginDeletion(store: NativeCanvasStore, workspaceId: string, processId: string, extensionKey: string): string
+
 /**
  * `readCanvasExtensionInstance`'s verdict: `ok`, `not-extension`, `syntax`
  * (the caller lets `JSON.parse` throw) or `invalid`.
  */
 export declare function canvasExtCheckInstance(canvasType: string, content: string): string
+
+/** A successful open clears a generated package's failed replacement. */
+export declare function canvasExtConfirmPackage(store: NativeCanvasStore, workspaceId: string, processId: string, extensionKey: string): void
+
+/** Remove the records of every package generated for the owner; their ids. */
+export declare function canvasExtDeleteGeneratedRecords(store: NativeCanvasStore, workspaceId: string, processId: string): Array<string>
 
 /** One extensions directory's folders (`discoverDirectory`), on a worker. */
 export declare function canvasExtDiscoverDirectory(directory: string, ownerWorkspaceId: string, repoRoot?: string | undefined | null): Promise<Array<DiscoveredCanvasExtensionEntry>>
@@ -2645,11 +2682,11 @@ export interface CanvasExtensionOwnerRef {
   processId: string
 }
 
+/** Remove a marked package with its state and records; the records as JSON text. */
+export declare function canvasExtFinishDeletion(store: NativeCanvasStore, workspaceId: string, processId: string, id: string): Array<string>
+
 /** `generatedExtensionKey`. */
 export declare function canvasExtGeneratedExtensionKey(workspaceId: string, processId: string, id: string): string
-
-/** The extension-key prefix of an owner's generated packages. */
-export declare function canvasExtGeneratedKeyPrefix(workspaceId: string, processId: string): string
 
 /** `generatedOwnerRoot`. */
 export declare function canvasExtGeneratedOwnerRoot(dataDir: string, workspaceId: string, processId: string): string
@@ -2666,6 +2703,12 @@ export declare function canvasExtIsScriptTool(name: string): boolean
 /** `listGeneratedPackages` as a JSON array. */
 export declare function canvasExtListGeneratedPackages(dataDir: string, workspaceId: string, processId: string): string
 
+/**
+ * Every saved instance of a conversation, newest first: a JSON array of
+ * `{ canvas, instance }`.
+ */
+export declare function canvasExtListInstances(store: NativeCanvasStore, workspaceId: string, processId: string): string
+
 /** `listSessionWorkspaceOwners(dataDir)`, on a worker. */
 export declare function canvasExtListSessionOwners(dataDir: string): Promise<Array<CanvasExtensionOwnerRef>>
 
@@ -2675,8 +2718,14 @@ export declare function canvasExtReadGeneratedPackage(dataDir: string, workspace
 /** `readSource`; `source` is `null` when the caller's value is not a string. */
 export declare function canvasExtReadSource(source: string | undefined | null, roots: Array<string>, limit: number): Buffer
 
+/** Undo or finish the publications and deletions a stopped server left. */
+export declare function canvasExtReconcilePublications(store: NativeCanvasStore, workspaceId: string, processId: string): void
+
 /** `removeManagedPath`. */
 export declare function canvasExtRemoveManagedPath(dataDir: string, target: string): void
+
+/** The saved `{ canvas, instance }` an open request means, as JSON text. */
+export declare function canvasExtResolveInstance(store: NativeCanvasStore, workspaceId: string, processId: string, extensionKey: string, canvasId: string, instanceId?: string | undefined | null): string | null
 
 /**
  * The problem with an extension's declared script tools (JSON text), or
@@ -2711,6 +2760,32 @@ export interface CanvasMcpServerSource {
 
 /** `session.mcp.list`'s servers from a resolution and `enabledMcpServers`. */
 export declare function canvasMcpServerStatuses(servers: Array<CanvasMcpServerSource>, enabled?: Array<string> | undefined | null): Array<CanvasMcpServerEntry>
+
+/** An instance to open on a candidate package. `input` is JSON text. */
+export interface CanvasPublicationOpening {
+  canvasId: string
+  instanceId: string
+  input?: string
+  title?: string
+}
+
+/**
+ * What coc runs between staging a candidate and committing it.
+ * `candidate` and `previous` are packages as JSON text.
+ */
+export interface CanvasPublicationPlan {
+  candidate: string
+  previous?: string
+  declaredCanvasId: string
+  requiredCanvasIds: Array<string>
+  openings: Array<CanvasPublicationOpening>
+}
+
+/** Canvas records written, as JSON text, and why the cleanup after them stopped. */
+export interface CanvasPublicationWrites {
+  canvases: Array<string>
+  cleanupError?: string
+}
 
 export interface CanvasReference {
   canvasId: string
@@ -10366,9 +10441,6 @@ export declare function workspaceEnsureRoot(root: string, seedMyWork: boolean): 
 
 /** True when a workspace root holds `.git`. */
 export declare function workspaceHasGitDirectory(root: string): boolean
-
-/** `writeFileAtomic`: one file through a temp and a rename. */
-export declare function writeCanvasFileAtomic(filePath: string, data: string | Buffer): void
 
 /**
  * Validates and stores a configuration (`{ definitions?, searchPaths?,

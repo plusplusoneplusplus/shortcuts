@@ -12,9 +12,7 @@ use coc_native_core::canvas::fsx;
 use coc_native_core::canvas::js;
 use coc_native_core::canvas_extensions::discovery::{discover_directory, DiscoveredExtension};
 use coc_native_core::canvas_extensions::generated::{self, SourceContext};
-use coc_native_core::canvas_extensions::instances::{
-    check_instance, generated_key_prefix, InstanceCheck,
-};
+use coc_native_core::canvas_extensions::instances::{check_instance, InstanceCheck};
 use coc_native_core::canvas_extensions::mcp::canvas_mcp_servers;
 use coc_native_core::canvas_extensions::paths::{process_cwd, Flavor};
 use coc_native_core::canvas_extensions::session_workspace::{
@@ -26,7 +24,7 @@ use napi::bindgen_prelude::Buffer;
 use napi::{Error, Result, Status};
 use napi_derive::napi;
 
-fn thrown(failure: Failure) -> Error {
+pub(crate) fn thrown(failure: Failure) -> Error {
     let code = failure.code.map(|c| format!(":{c}")).unwrap_or_default();
     Error::new(
         Status::GenericFailure,
@@ -34,11 +32,11 @@ fn thrown(failure: Failure) -> Error {
     )
 }
 
-fn owner(workspace_id: String, process_id: String) -> Owner {
+pub(crate) fn owner(workspace_id: String, process_id: String) -> Owner {
     Owner { workspace_id, process_id }
 }
 
-fn parse(text: &str) -> Result<Json> {
+pub(crate) fn parse(text: &str) -> Result<Json> {
     js::parse(text).ok_or_else(|| Error::new(Status::InvalidArg, "invalid JSON"))
 }
 
@@ -155,12 +153,6 @@ pub fn canvas_ext_check_instance(canvas_type: String, content: String) -> String
         InstanceCheck::Invalid => "invalid",
     }
     .to_owned()
-}
-
-/// The extension-key prefix of an owner's generated packages.
-#[napi]
-pub fn canvas_ext_generated_key_prefix(workspace_id: String, process_id: String) -> String {
-    generated_key_prefix(&owner(workspace_id, process_id))
 }
 
 /// `generatedOwnerRoot`.

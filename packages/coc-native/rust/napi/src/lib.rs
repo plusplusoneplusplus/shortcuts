@@ -22,6 +22,7 @@ mod api_core;
 mod base;
 mod canvas_extension_host;
 mod canvas_extensions;
+mod canvas_publication;
 mod canvas_store;
 mod claude_cli;
 mod claude_options;

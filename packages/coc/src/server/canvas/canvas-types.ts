@@ -16,8 +16,6 @@ export {
     MAX_ARTIFACT_FILE_BYTES,
     MAX_CANVAS_VERSIONS,
     MAX_IMAGE_VERSIONS,
-    MAX_COMMENT_ANCHOR_LENGTH,
-    MAX_COMMENT_BODY_LENGTH,
     isValidCanvasId,
     normalizeCanvasLanguage,
     generateCanvasId,
