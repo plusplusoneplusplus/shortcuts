@@ -23,7 +23,7 @@ import {
     writeRestartIntent,
 } from '@plusplusoneplusplus/coc-native';
 import { sweepOrphanedRunningProcesses } from '../../src/server/processes/finalize-orphaned-turn';
-import { MAX_RESTART_RESUMES, RESTART_RESUME_DELAY_MS, RestartResumeService } from '../../src/server/agent-providers/restart-resume';
+import { RESTART_RESUME_DELAY_MS, RestartResumeService } from '../../src/server/agent-providers/restart-resume';
 import type { WakeupEnqueueOptions } from '../../src/server/cron/enqueue-wakeup';
 import { toProcessSummary } from '../../src/server/streaming/websocket';
 
@@ -350,11 +350,12 @@ describe('restart intent', () => {
 
         it('repeated restarts during the resume count up and stop at the limit', async () => {
             await store.addProcess(chat('queue_live', { endTime: new Date(now + 360) }));
-            for (let round = 1; round <= MAX_RESTART_RESUMES + 1; round++) {
+            const maxResumes = 2;
+            for (let round = 1; round <= maxResumes + 1; round++) {
                 recordRestartIntent(dir, { getRunning: () => [task({ id: 'live' })], getHistory: () => [] }, 'restart', now);
                 await startup();
                 const state = readRestartResumeState((await store.getProcess('queue_live'))?.metadata);
-                if (round <= MAX_RESTART_RESUMES) {
+                if (round <= maxResumes) {
                     expect(state?.attempt).toBe(round);
                     // The resume starts when due, then the next restart cuts it off too.
                     now += RESTART_RESUME_DELAY_MS;
@@ -367,7 +368,7 @@ describe('restart intent', () => {
                     expect(state).toBeUndefined();
                 }
             }
-            expect(enqueued).toHaveLength(MAX_RESTART_RESUMES);
+            expect(enqueued).toHaveLength(maxResumes);
         });
 
         it('resumes a running chat the intent missed, and a chat both list only once', async () => {

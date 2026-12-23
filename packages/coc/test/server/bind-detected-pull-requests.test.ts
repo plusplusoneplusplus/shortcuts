@@ -13,7 +13,7 @@ import {
     bareTaskIdForProcess,
     type PrBindingProcessStore,
 } from '../../src/server/processes/bind-detected-pull-requests';
-import { PullRequestChatBindingStore } from '../../src/server/processes/pull-request-chat-binding-store';
+import { PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
 
 const WORKSPACE_ID = 'ws-shortcuts';
 const REMOTE_URL = 'https://github.com/plusplusoneplusplus/shortcuts.git';

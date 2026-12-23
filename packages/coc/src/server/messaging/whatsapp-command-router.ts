@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { toQueueProcessId, type ProcessStore, type QueuedTask } from '@plusplusoneplusplus/forge';
 import type { BotControlMetadata } from '@plusplusoneplusplus/forge/ai';
-import { isMessagingControlCommand, parseMessagingCommand, type MessagingChatMode } from '@plusplusoneplusplus/coc-native';
+import { isMessagingControlCommand, parseMessagingCommand, type MessagingChatMode, cleanupTempDir } from '@plusplusoneplusplus/coc-native';
 import { ImageDownloadError, MAX_MESSAGING_IMAGES, PendingImages, PendingImagesError, type PendingImageScope } from '@plusplusoneplusplus/coc-native';
 import type { InboundWAMessage } from '@plusplusoneplusplus/coc-native';
 import { chunkWhatsAppText } from '@plusplusoneplusplus/coc-native';
@@ -15,7 +15,6 @@ import { admitBotControlledFollowUp } from './bot-control-admission';
 import { createBotControlMetadata, validateBotControlMetadata } from './bot-control-metadata';
 import type { ProjectOrchestratorLookup } from './project-orchestrator';
 import { IncomingImagesError, prepareIncomingImages, type PreparedIncomingImages } from './incoming-images';
-import { cleanupTempDir } from '../core/image-utils';
 import { createCache } from '../cache';
 import { safeErrorDiagnostics } from './safe-error-diagnostics';
 

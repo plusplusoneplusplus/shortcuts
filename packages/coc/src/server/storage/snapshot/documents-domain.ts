@@ -1,4 +1,4 @@
-import { DOCUMENTS_TABLE, noteDocumentsWritten } from '../document-collection';
+import { DOCUMENTS_TABLE, noteDocumentsWritten } from '@plusplusoneplusplus/coc-native';
 import { EMPTY_COLLECT_RESULT, type StorageSnapshotDomain } from './types';
 import { getErrorMessage } from './snapshot-fs';
 

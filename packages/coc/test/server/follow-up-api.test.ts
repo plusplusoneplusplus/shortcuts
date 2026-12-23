@@ -22,11 +22,11 @@ import { createMockBridge } from '../helpers/mock-sdk-service';
 import { STOPPED_CHAT_STRICT_RESUME_FAILED_MESSAGE, STOPPED_CHAT_STRICT_RESUME_FAILED_REASON } from '@plusplusoneplusplus/coc-shared/coc';
 import { setServerLogger } from '../../src/server/logging/server-logger';
 import { clearLogBuffer, getLogHistory } from '../../src/server/logging/server-log-capture';
-import { processMessageAttachments } from '../../src/server/core/attachment-utils';
+import { processMessageAttachments } from '@plusplusoneplusplus/coc-native';
 import { registerChatReadTestRoutes } from '../helpers/chat-read-routes';
 
-vi.mock('../../src/server/core/attachment-utils', async importOriginal => {
-    const actual = await importOriginal<typeof import('../../src/server/core/attachment-utils')>();
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return { ...actual, processMessageAttachments: vi.fn(actual.processMessageAttachments) };
 });
 

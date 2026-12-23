@@ -80,26 +80,32 @@ pub fn default_notes_root(np: NodePath, data_dir: &str, workspace_id: &str) -> S
 }
 
 /// The `folderPaths` of `<dataDir>/repos/<id>/tasks-settings.json`; empty
-/// when the file is missing, is not JSON, or is not `{ folderPaths: string[] }`.
+/// when there are no valid settings.
 pub fn read_task_folder_paths(
     np: NodePath,
     fs: &dyn RootFs,
     data_dir: &str,
     workspace_id: &str,
 ) -> Vec<String> {
+    read_task_folder_settings(np, fs, data_dir, workspace_id).unwrap_or_default()
+}
+
+/// [`read_task_folder_paths`], or `None` when the file is missing, is not
+/// JSON, or is not `{ folderPaths: string[] }`.
+pub fn read_task_folder_settings(
+    np: NodePath,
+    fs: &dyn RootFs,
+    data_dir: &str,
+    workspace_id: &str,
+) -> Option<Vec<String>> {
     let path = np.join(&[data_dir, "repos", workspace_id, TASKS_SETTINGS_FILE]);
-    let Some(raw) = fs.read_to_string(&path) else { return Vec::new() };
-    let Ok(serde_json::Value::Object(parsed)) = serde_json::from_str::<serde_json::Value>(&raw)
-    else {
-        return Vec::new();
-    };
+    let raw = fs.read_to_string(&path)?;
+    let parsed = serde_json::from_str::<serde_json::Value>(&raw).ok()?;
     match parsed.get("folderPaths") {
-        Some(serde_json::Value::Array(items)) => items
-            .iter()
-            .map(|item| item.as_str().map(str::to_owned))
-            .collect::<Option<Vec<_>>>()
-            .unwrap_or_default(),
-        _ => Vec::new(),
+        Some(serde_json::Value::Array(items)) => {
+            items.iter().map(|item| item.as_str().map(str::to_owned)).collect()
+        }
+        _ => None,
     }
 }
 
