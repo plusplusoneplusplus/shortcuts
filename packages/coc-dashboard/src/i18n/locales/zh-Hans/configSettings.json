@@ -167,5 +167,11 @@
     "group.teamsReactionDelegation": "表情回应委派",
     "group.teamsOutboundCompliance": "出站合规",
     "group.sandboxes": "沙盒",
-    "group.voice": "语音听写"
+    "group.voice": "语音听写",
+    "sandboxes.diskWarningsEnabled.label": "沙盒磁盘警告",
+    "sandboxes.diskWarningsEnabled.hint": "在仪表板显示磁盘可用空间不足和单个沙盒占用过大的警告。",
+    "sandboxes.diskWarningMinFreeGb.label": "可用空间低于此值时警告（GB）",
+    "sandboxes.diskWarningMinFreeGb.hint": "当沙盒所在磁盘的可用空间低于此值时发出警告。",
+    "sandboxes.diskWarningMaxSandboxGb.label": "沙盒超过此大小时警告（GB）",
+    "sandboxes.diskWarningMaxSandboxGb.hint": "当单个沙盒占用的已分配磁盘空间超过此值时发出警告。"
 }

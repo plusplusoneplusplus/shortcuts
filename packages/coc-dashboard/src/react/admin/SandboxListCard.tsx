@@ -98,6 +98,11 @@ export function SandboxListCard() {
     const [actionError, setActionError] = useState<string | null>(null);
 
     useEffect(() => {
+        const timer = window.setInterval(() => setRefresh(value => value + 1), 60_000);
+        return () => window.clearInterval(timer);
+    }, []);
+
+    useEffect(() => {
         const controller = new AbortController();
         void (async () => {
             try {
@@ -195,7 +200,12 @@ export function SandboxListCard() {
                                                 <span className={`ar-badge whitespace-nowrap ${STATE_BADGES[state]}`}>{STATE_LABELS[state]}</span>
                                             </td>
                                             <td className="border-b border-[var(--ar-border)] px-2 py-2"><SandboxStartupCell row={row} /></td>
-                                            <td className="border-b border-[var(--ar-border)] px-2 py-2 whitespace-nowrap">{row.sizeBytes > 0n && state !== 'parked' ? formatGb(Number(row.sizeBytes)) : '—'}</td>
+                                            <td className="border-b border-[var(--ar-border)] px-2 py-2 whitespace-nowrap" data-testid="sandbox-measured-size">
+                                                {row.measuredSizeBytes === undefined ? <><div>{tr('common.unknown')}</div>{row.measuredAt && <div className="text-[11.5px] text-[var(--ar-text-mute)]">{formatRelativeTime(timestampDate(row.measuredAt).toISOString())}</div>}</> : <>
+                                                    <div>{formatGb(Number(row.measuredSizeBytes))}</div>
+                                                    <div className="text-[11.5px] text-[var(--ar-text-mute)]">{formatRelativeTime(row.measuredAt ? timestampDate(row.measuredAt).toISOString() : null)}</div>
+                                                </>}
+                                            </td>
                                             <td className="border-b border-[var(--ar-border)] px-2 py-2 whitespace-nowrap">{formatRelativeTime(row.activityAt ? timestampDate(row.activityAt).toISOString() : null)}</td>
                                             <td className="border-b border-[var(--ar-border)] px-2 py-2 whitespace-nowrap">
                                                 {chat && !server.isRemote && row.state === SandboxState.READY && (

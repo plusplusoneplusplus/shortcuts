@@ -52,6 +52,7 @@ import { getServerLogger } from '../logging/server-logger';
 import { sandboxExecutionPath } from './sandbox-execution-path';
 import { cleanupSandboxSimulators } from './sandbox-simulators';
 import { parseSandboxPluginSnapshot, saveSandboxPluginSnapshot } from './sandbox-plugins';
+import { createSingleFlightScan, measureAllocatedBytes, updateLowDiskWarning } from './sandbox-disk-usage';
 
 export { SandboxError } from './sandbox-manager';
 export type { SandboxCopySource, SandboxGitRunner, SandboxSetupRunner } from './sandbox-manager';
@@ -81,6 +82,10 @@ export interface SandboxServiceOptions {
     machine?: () => MachineLoad;
     /** Free bytes on the disk holding `dir` (tests replace it); undefined when unknown. */
     freeBytes?: (dir: string) => Promise<number | undefined>;
+    diskWarningsEnabled?: () => boolean;
+    diskWarningMinFreeBytes?: () => number;
+    diskWarningMaxSandboxBytes?: () => number;
+    hostName?: () => string;
     /** `sandboxes.location` setting; empty means `<dataDir>/sandboxes`. Read for each new sandbox. */
     location?: () => string | undefined;
     /** Runs before the location is used; a throw says why no sandbox can be made there now. */
@@ -162,6 +167,9 @@ export class SandboxService {
     private canvases?: CanvasStore;
     /** Recent artifact listings per workspace, shared by calls close together. */
     private readonly artifactLists = new Map<string, { at: number; read: Promise<CanvasDescriptor[]> }>();
+    private readonly diskMeasurements = new Map<string, { sizeBytes?: number; measuredAt: string; lastKnownSizeBytes?: number; lastKnownAt?: string }>();
+    private readonly scanDiskUsageOnce: () => Promise<void | undefined>;
+    private lowDiskWarning = false;
 
     constructor(private readonly options: SandboxServiceOptions) {
         this.now = options.now ?? (() => new Date().toISOString());
@@ -215,6 +223,24 @@ export class SandboxService {
                 void Promise.resolve().then(() => cleanup(sandbox.id)).catch(() => undefined);
             },
         });
+        this.scanDiskUsageOnce = createSingleFlightScan(async () => {
+            const records = this.manager.list();
+            const next = new Map<string, { sizeBytes?: number; measuredAt: string; lastKnownSizeBytes?: number; lastKnownAt?: string }>();
+            for (const record of records) {
+                try {
+                    const sizeBytes = await measureAllocatedBytes(record.rootPath);
+                    const measuredAt = this.now();
+                    next.set(record.id, { sizeBytes, measuredAt, lastKnownSizeBytes: sizeBytes, lastKnownAt: measuredAt });
+                } catch (error) {
+                    getServerLogger().warn({ sandboxId: record.id, error: error instanceof Error ? error.message : String(error) }, 'Could not measure sandbox disk usage');
+                    const previous = this.diskMeasurements.get(record.id);
+                    next.set(record.id, { measuredAt: this.now(),
+                        ...(previous?.lastKnownSizeBytes !== undefined ? { lastKnownSizeBytes: previous.lastKnownSizeBytes, lastKnownAt: previous.lastKnownAt } : {}) });
+                }
+            }
+            this.diskMeasurements.clear();
+            for (const [id, measurement] of next) this.diskMeasurements.set(id, measurement);
+        });
     }
 
     /** Folder new sandboxes and shared clones go in. */
@@ -241,7 +267,45 @@ export class SandboxService {
      * `forThisServer` answers for this server's own projects, which hosting off doesn't block.
      */
     async status(options: { forThisServer?: boolean } = {}): Promise<SandboxManagerStatus> {
-        return this.manager.status(options.forThisServer === true || this.options.isEnabled());
+        const status = await this.manager.status(options.forThisServer === true || this.options.isEnabled());
+        const enabled = this.options.diskWarningsEnabled?.() ?? true;
+        const minFreeBytes = this.options.diskWarningMinFreeBytes?.() ?? 25 * 1024 ** 3;
+        const maxSandboxBytes = this.options.diskWarningMaxSandboxBytes?.() ?? 30 * 1024 ** 3;
+        this.observeDiskSpace(status.disk.freeBytes, enabled, minFreeBytes);
+        const largestRecords = (enabled ? this.manager.list() : [])
+            .map(record => ({ record, measurement: this.diskMeasurements.get(record.id) }))
+            .filter((entry): entry is { record: SandboxInfo; measurement: { sizeBytes?: number; measuredAt: string; lastKnownSizeBytes: number; lastKnownAt: string } } => entry.measurement?.lastKnownSizeBytes !== undefined && !!entry.measurement.lastKnownAt)
+            .sort((a, b) => b.measurement.lastKnownSizeBytes - a.measurement.lastKnownSizeBytes)
+            .slice(0, 3);
+        const largest = await Promise.all(largestRecords.map(async ({ record, measurement }) => {
+            const process = (await this.processes(record.workspaceId))[0];
+            return { id: record.id, title: record.title, sizeBytes: measurement.lastKnownSizeBytes, measuredAt: measurement.lastKnownAt,
+                ...(process?.id ? { processId: process.id } : {}) };
+        }));
+        return { ...status, diskWarnings: {
+            enabled, hostName: this.options.hostName?.() ?? '', minFreeBytes, maxSandboxBytes, lowFree: this.lowDiskWarning, largest,
+        } };
+    }
+
+    /** Free-space-only poll; does not rescan the shared clone cache or Git sign-ins. */
+    async checkDiskWarnings(): Promise<void> {
+        const enabled = this.options.diskWarningsEnabled?.() ?? true;
+        const minFreeBytes = this.options.diskWarningMinFreeBytes?.() ?? 25 * 1024 ** 3;
+        const freeBytes = await this.manager.diskFreeBytes();
+        this.observeDiskSpace(freeBytes, enabled, minFreeBytes);
+    }
+
+    private observeDiskSpace(freeBytes: number | undefined, enabled: boolean, minFreeBytes: number): void {
+        const transition = updateLowDiskWarning(this.lowDiskWarning, enabled, freeBytes, minFreeBytes);
+        this.lowDiskWarning = transition.low;
+        if (transition.started) {
+            void this.scanDiskUsage().catch(error => getServerLogger().warn({ error }, 'Sandbox disk scan failed'));
+        }
+    }
+
+    /** A serialized, best-effort scan of each sandbox's allocated bytes. Failed folders remain unknown. */
+    async scanDiskUsage(): Promise<void> {
+        await this.scanDiskUsageOnce();
     }
 
     /**
@@ -348,7 +412,12 @@ export class SandboxService {
             projectName: record.local && record.origin?.project ? this.options.projectName?.(record.origin.project) : undefined,
             serverLabel: !record.local && record.origin?.server ? this.options.serverLabel?.(record.origin.server) : undefined,
         })));
-        return runSandboxOpSync('host.overview', { sandboxes });
+        const rows = runSandboxOpSync<SandboxOverviewRow[]>('host.overview', { sandboxes });
+        return rows.map(row => {
+            const measurement = this.diskMeasurements.get(row.id);
+            return { ...row, ...(measurement ? { measuredAt: measurement.measuredAt } : {}),
+                ...(measurement?.sizeBytes !== undefined ? { measuredSizeBytes: measurement.sizeBytes } : {}) };
+        });
     }
 
     /**

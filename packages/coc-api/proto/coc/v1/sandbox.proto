@@ -272,6 +272,9 @@ message Sandbox {
   SandboxStartup startup = 28;
   // Commits on its branches that no remote branch has, as last counted (0: none, or its pull request merged).
   int32 unpushed_commits = 29;
+  // Allocated bytes measured on the host; absent when the scan could not measure this sandbox.
+  optional int64 measured_size_bytes = 30;
+  google.protobuf.Timestamp measured_at = 31;
 }
 
 message ListSandboxesRequest {
@@ -317,6 +320,21 @@ message GetSandboxCapacityResponse {
   repeated SandboxHostSignIn sign_ins = 14;
   // The machine's live load; unset from older servers.
   SandboxHostLoad host_load = 15;
+  bool disk_warnings_enabled = 16;
+  string disk_warning_host_name = 17;
+  int64 disk_warning_min_free_bytes = 18;
+  int64 disk_warning_max_sandbox_bytes = 19;
+  repeated SandboxDiskUsage largest_sandboxes = 20;
+  bool free_bytes_known = 21;
+  bool disk_warning_low_free = 22;
+}
+
+message SandboxDiskUsage {
+  string id = 1;
+  string title = 2;
+  int64 measured_size_bytes = 3;
+  google.protobuf.Timestamp measured_at = 4;
+  string chat_id = 5;
 }
 
 // How loaded the machine is, so a caller can avoid stacking heavy threads on it.
