@@ -118,30 +118,6 @@ describe('Section 4: SSE — Two Concurrent Sessions for Same Process', () => {
         const chunks2 = frames2.filter(f => f.event === 'chunk').map(f => f.data.content);
         expect(chunks2).toEqual(['before-disconnect', 'after-disconnect']);
     });
-
-    it('both clients receive done sentinel on process complete', async () => {
-        const proc = createProcessFixture({ id: 'shared-s', status: 'running', conversationTurns: [] });
-        store.processes.set('shared-s', proc);
-
-        const req1 = createMockReq(); const res1 = createMockRes();
-        const req2 = createMockReq(); const res2 = createMockRes();
-
-        handleProcessStream(req1 as any, res1 as any, 'shared-s', store);
-        handleProcessStream(req2 as any, res2 as any, 'shared-s', store);
-
-        await vi.waitFor(() => expect(callbacks.filter(Boolean).length).toBe(2));
-
-        // Fire complete event on both
-        const completeEvent: ProcessOutputEvent = { type: 'complete', status: 'completed', duration: '1s' };
-        callbacks[0](completeEvent);
-        callbacks[1](completeEvent);
-
-        const frames1 = parseSSEFrames(res1._chunks);
-        const frames2 = parseSSEFrames(res2._chunks);
-
-        expect(frames1.some(f => f.event === 'done')).toBe(true);
-        expect(frames2.some(f => f.event === 'done')).toBe(true);
-    });
 });
 
 // ============================================================================

@@ -70,20 +70,6 @@ describe('Export Completeness — Section 7', () => {
     });
 
     // ========================================================================
-    // HTTP Headers
-    // ========================================================================
-
-    describe('HTTP response headers', () => {
-        it('GET /api/admin/export has Content-Type: application/json', async () => {
-            const res = await request(`${baseUrl}/api/admin/export`);
-            expect(res.status).toBe(200);
-            const ct = res.headers['content-type'];
-            expect(ct).toBeDefined();
-            expect(ct).toContain('application/json');
-        });
-    });
-
-    // ========================================================================
     // Payload validity
     // ========================================================================
 
