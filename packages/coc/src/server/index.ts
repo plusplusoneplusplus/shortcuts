@@ -1132,7 +1132,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         registerRpcServices(router, rpcContext);
     }, undefined, queueLink && (() => queueLink.stored()));
     const handleFrontEvent = createFrontEventHandler(frontRegistrations({
-        dataDir, store, scheduleManager, repoTreeService,
+        admin: rpcDeps.admin, dataDir, store, scheduleManager, repoTreeService,
         getWsServer: () => wsServer,
         bridge,
         comments: { queues: bridge, sendMessage: rpcDeps.chatMessages.sendMessage },
@@ -1152,6 +1152,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         teamsChats: frontTeamsChats,
         queueLink,
         chatTimers: cronInfra?.frontTimers,
+        prWatches: triggerInfra?.frontWatches,
         remoteServers: frontRemoteServers,
         onRemoteServerChanged,
         turns: {

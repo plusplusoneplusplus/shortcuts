@@ -35,6 +35,7 @@ function writer(owned: Set<string>) {
             return { turnIndex: 7, allTurns: ['all'] };
         },
         approval(id, record) { if (!owned.has(id)) return false; calls.push(['approval', id, record]); return true; },
+        nested(id, event) { if (owned.has(id)) calls.push(['nested', id, event]); },
         turnEnded(id) { calls.push(['turnEnded', id]); },
     };
     return { fake, calls, bus: () => bus };
@@ -76,6 +77,7 @@ it('routes an owned chat\'s turn to the writer and feeds the bus from it', async
     s.emitProcessComplete('owned', 'completed', '1ms');
     s.noteToolApproval('owned', { toolName: 'ask_user', toolCallId: 't1', outcome: 'allow' });
     s.noteToolApproval('other', { toolName: 'ask_user', outcome: 'deny' });
+    s.noteNestedToolEvent('owned', { type: 'tool-start', toolCallId: 'n1' });
     expect(heard).toEqual([]);
     // The writer's events reach the bus.
     bus().event('owned', { type: 'chunk', content: 'y' } as ProcessOutputEvent);
@@ -100,6 +102,7 @@ it('routes an owned chat\'s turn to the writer and feeds the bus from it', async
         ['emit', 'owned', { type: 'suggestions', suggestions: ['a'] }],
         ['complete', 'owned', 'completed', '1ms'],
         ['approval', 'owned', { toolName: 'ask_user', toolCallId: 't1', outcome: 'allow' }],
+        ['nested', 'owned', { type: 'tool-start', toolCallId: 'n1' }],
         ['finish', 'owned', -1, { status: 'completed', result: 'head' }],
         ['turnEnded', 'owned'],
     ]);

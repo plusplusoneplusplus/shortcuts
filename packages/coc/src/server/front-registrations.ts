@@ -9,6 +9,7 @@ import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ISDKService } from '../agents';
 import { accountsFrontRegistration } from './accounts/front-registration';
+import { importFrontRegistration, type ImportFrontDeps } from './admin/import-front';
 import { agentProvidersFrontRegistration } from './agent-providers/front-agent-providers';
 import type { CanvasMutationService } from './canvas/canvas-mutation-service';
 import { artifactsFrontRegistration } from './canvas/front-registration';
@@ -54,6 +55,7 @@ import type { RemoteServerTopologyAction } from './servers/remote-servers';
 import { skillsFrontRegistration } from './skills/front-registration';
 import { diffCommentsFrontRegistration } from './tasks/comments/front-registration';
 import { terminalFrontRegistration } from './terminal/front-terminals';
+import { prWatchesFrontRegistration, type FrontPrWatches } from './triggers/front-pr-watches';
 import { voiceFrontRegistration } from './voice/front-voice';
 import { projectFrontRegistration, type ProjectFrontDeps } from './workspaces/front-projects';
 import { projectClonesFrontRegistration, type ProjectClonesFrontDeps } from './workspaces/front-registration';
@@ -63,6 +65,8 @@ import type { ProcessWebSocketServer } from './streaming/websocket';
 
 /** What the registrations are made from; `index.ts` builds it once. */
 export interface FrontRegistrationDeps {
+    /** The steps of an import that are this server's. */
+    admin: ImportFrontDeps['admin'];
     dataDir: string;
     store: ProcessStore;
     scheduleManager: ScheduleManager;
@@ -113,6 +117,8 @@ export interface FrontRegistrationDeps {
     queueLink: QueueLink | undefined;
     /** The crons and wake-ups when `coc-server` owns their timers. */
     chatTimers: FrontChatTimers | undefined;
+    /** The pull request watches when `coc-server` owns them. */
+    prWatches: FrontPrWatches | undefined;
     /** The artifact and canvas records. */
     canvases: Pick<CanvasMutationService, 'announceSaved'>;
     /** The remote servers when `coc-server` owns them, and how the pages hear of a change. */
@@ -145,6 +151,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         dreamsFrontRegistration(deps),
         extensionContextFrontRegistration({ dataDir, store, config, cronEnabled }),
         gitFrontRegistration(deps),
+        importFrontRegistration(deps),
         languageServerContextFrontRegistration(deps),
         languageServersFrontRegistration(deps),
         mcpFrontRegistration(deps),
@@ -154,6 +161,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         projectFrontRegistration(deps.projects),
         deps.projectUpkeep,
         promptCompletionFrontRegistration(deps),
+        prWatchesFrontRegistration(deps),
         pullRequestFrontRegistration(deps),
         queueFrontRegistration({ queueLink: deps.queueLink, queue: deps.chats.queue?.front }),
         remoteServersFrontRegistration(deps),

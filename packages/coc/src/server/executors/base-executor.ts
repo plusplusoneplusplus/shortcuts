@@ -18,7 +18,7 @@ import type { ConversationTurn, GenericProcessMetadata, ProcessStore, TimelineIt
 import type { ToolEvent, BackgroundTasksInfo, ProviderCompactionEvent } from '../../agents';
 import type { MidTurnTokenUsage } from '../../agents';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
-import { currentChecklistStep, formatResidualTasksStatus, isChecklistToolName, isResidualTasksStatus, toolActivityStatus } from '@plusplusoneplusplus/coc-native';
+import { currentChecklistStep, formatResidualTasksStatus, isChecklistToolName, isResidualTasksStatus, toolActivityStatus, turnWrites } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { mergeConsecutiveContentItems, getProcessInfo, USER_STOP_INTERRUPTION_REASON, type LiveStreamingTurn } from '@plusplusoneplusplus/forge';
 import { OutputFileManager } from '../processes/output-file-manager';
@@ -749,7 +749,28 @@ export abstract class BaseExecutor {
                         && !buffer.some(item => item.toolCall?.id === tc.id && item.toolCall.status !== 'running'))?.id ?? parentId;
                 parentIds.set(parentId, resolved);
             }
-            handler({ ...event, parentToolCallId: resolved });
+            const nested = { ...event, parentToolCallId: resolved };
+            handler(nested);
+            // A turn coc-server writes takes the row there; the event above is not its own.
+            this.store.noteNestedToolEvent?.(processId, nested);
+        };
+    }
+
+    /**
+     * Where a turn's tools note what they did on its timeline: this process's,
+     * or `coc-server`'s for a turn that runs there.
+     */
+    protected timelineNotes(processId: string, elsewhere: boolean | undefined): {
+        onLlmToolApprovalDecision: (record: LlmToolApprovalRecord) => void;
+        onNestedToolEvent: (event: ToolEvent) => void;
+    } {
+        if (elsewhere) {
+            const { approval, nested } = turnWrites().noteOn(processId);
+            return { onLlmToolApprovalDecision: approval, onNestedToolEvent: nested };
+        }
+        return {
+            onLlmToolApprovalDecision: record => this.recordLlmToolApproval(processId, record),
+            onNestedToolEvent: this.buildNestedToolEventHandler(processId),
         };
     }
 
