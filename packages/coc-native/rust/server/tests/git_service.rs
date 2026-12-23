@@ -1,0 +1,328 @@
+//! With `COC_SERVICE_OWNER_GIT_SERVICE=server` the front answers a repo's Git
+//! reads itself: the only thing it asks the (fake) Node server for is the
+//! repo's folder. That the answers equal Node's is checked by coc's
+//! `test/conformance/rust-front-services.conformance.test.ts`.
+
+use std::convert::Infallible;
+use std::net::SocketAddr;
+use std::process::Command;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use bytes::Bytes;
+use coc_api::v1::{GetStatusRequest, GetStatusResponse};
+use coc_api::Message;
+use coc_base::service_owner::ServiceOwners;
+use coc_base::store_owner::StoreOwners;
+use coc_server::internal::ErrorCode;
+use coc_server::rpc::Upstream;
+use coc_server::services::{self, Answer, Codec, Registry};
+use coc_server::stores::Stores;
+use http_body_util::{BodyExt, Full};
+use hyper::body::Incoming;
+use hyper::header::{HeaderMap, HeaderValue, CONTENT_LENGTH, CONTENT_TYPE};
+use hyper::{Method, Request, Response, StatusCode};
+use hyper_util::rt::TokioIo;
+use serde_json::json;
+use tokio::net::TcpListener;
+
+/// The path of each request the fake Node server got; an event's trigger.
+type Seen = Arc<Mutex<Vec<String>>>;
+
+const EVENT: &str = "/__coc_internal/v1/event/git-changed";
+
+fn upstream(addr: SocketAddr) -> Upstream {
+    Upstream { addr, secret: HeaderValue::from_static("s") }
+}
+
+/// A Node server that knows one repo, `r`, at `root`.
+async fn fake_node(root: String) -> (SocketAddr, Seen) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let seen = Seen::default();
+    let record = seen.clone();
+    tokio::spawn(async move {
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (record, root) = (record.clone(), root.clone());
+            let service = hyper::service::service_fn(move |req: Request<Incoming>| {
+                let (record, root) = (record.clone(), root.clone());
+                async move {
+                    let path = req.uri().path().to_owned();
+                    let secret = req.headers().get("x-coc-front").cloned();
+                    let body = req.into_body().collect().await.unwrap().to_bytes();
+                    if path == EVENT {
+                        assert_eq!(secret.unwrap(), "s");
+                        let event: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                        assert_eq!(event["repoId"], "r");
+                        record.lock().unwrap().push(event["trigger"].as_str().unwrap().to_owned());
+                        return Ok(Response::new(Full::new(Bytes::from_static(b"{}"))));
+                    }
+                    record.lock().unwrap().push(path);
+                    let known = GetStatusRequest::decode(body).unwrap().repo_id == "r";
+                    let status = if known { StatusCode::OK } else { StatusCode::NOT_FOUND };
+                    let reply = GetStatusResponse { root_path: root, ..Default::default() };
+                    let body = Full::new(Bytes::from(reply.encode_to_vec()));
+                    Ok::<_, Infallible>(Response::builder().status(status).body(body).unwrap())
+                }
+            });
+            tokio::spawn(
+                hyper::server::conn::http1::Builder::new()
+                    .serve_connection(TokioIo::new(stream), service),
+            );
+        }
+    });
+    (addr, seen)
+}
+
+fn git(root: &std::path::Path, args: &[&str]) {
+    let config =
+        ["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "core.autocrlf=false"];
+    let status = Command::new("git").current_dir(root).args(config).args(args).status().unwrap();
+    assert!(status.success(), "git {args:?}");
+}
+
+async fn call(registry: &Registry, method: &str, body: &str) -> Answer {
+    let mut headers = HeaderMap::new();
+    headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    headers.insert(CONTENT_LENGTH, HeaderValue::from(body.len()));
+    let uri = format!("/rpc/coc.v1.GitService/{method}").parse().unwrap();
+    let peer = "127.0.0.1:5000".parse().unwrap();
+    let (handler, codec) = registry.route(&Method::POST, &uri, &headers, peer).unwrap();
+    assert_eq!(codec, Codec::Json);
+    handler(codec, Bytes::copy_from_slice(body.as_bytes())).await
+}
+
+#[tokio::test]
+async fn answers_a_repos_reads_without_asking_node_for_more_than_its_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    git(&root, &["init", "-q", "-b", "main"]);
+    std::fs::write(root.join("a.txt"), "one\n").unwrap();
+    git(&root, &["add", "-A"]);
+    git(&root, &["commit", "-q", "-m", "first"]);
+    std::fs::write(root.join("a.txt"), "two\n").unwrap();
+
+    let owners = [("COC_SERVICE_OWNER_GIT_SERVICE".to_owned(), "server".to_owned())];
+    let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
+    let folder = root.to_string_lossy().trim_start_matches(r"\\?\").to_owned();
+    let (node, seen) = fake_node(folder).await;
+    let registry = Registry::for_owners(&owners, &upstream(node), &Stores::default());
+
+    for (method, body, expected) in [
+        ("Diff", r#"{"repoId":"r","path":"a.txt","stage":"CHANGE_STAGE_UNSTAGED"}"#, "+two"),
+        ("ListCommits", r#"{"repoId":"r"}"#, r#""subject":"first""#),
+        ("ListCommits", r#"{"repoId":"r","path":"a.txt"}"#, r#""status":"FILE_STATUS_ADDED""#),
+        ("Compare", r#"{"repoId":"r"}"#, r#"{"onBase":true,"branch":"main""#),
+        ("Blame", r#"{"repoId":"r","path":"a.txt"}"#, r#""text":"one""#),
+        ("ListBranches", r#"{"repoId":"r"}"#, r#""name":"main","current":true"#),
+    ] {
+        let Answer::Message(bytes) = call(&registry, method, body).await else {
+            panic!("{method} {body} was not answered here")
+        };
+        let text = String::from_utf8(bytes.to_vec()).unwrap();
+        assert!(text.contains(expected), "{method}: {text}");
+    }
+    let asked = std::mem::take(&mut *seen.lock().unwrap());
+    assert_eq!(asked, ["/rpc/coc.v1.GitService/GetStatus"; 6]);
+
+    // Notes, patch export and unknown repos are Node's to answer.
+    for body in [r#"{"repoId":"r","notes":true}"#, r#"{"repoId":"r","formatPatch":{}}"#] {
+        assert_eq!(call(&registry, "Diff", body).await, Answer::Decline);
+    }
+    assert_eq!(call(&registry, "Compare", r#"{"repoId":"x"}"#).await, Answer::Decline);
+}
+
+#[tokio::test]
+async fn answers_the_operations_node_records_once_it_opened_the_store() {
+    let owners = [("COC_SERVICE_OWNER_GIT_SERVICE".to_owned(), "server".to_owned())];
+    let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
+    let stores = |owner: &str| {
+        let value = |key: &str| (key == "COC_STORE_OWNER_GIT_OPS").then(|| owner.to_owned());
+        Stores::for_owners(&StoreOwners::from_env(value).unwrap())
+    };
+    let (node, _) = fake_node("/repo".into()).await;
+    let in_node = stores("node");
+    assert!(in_node.channel().is_empty());
+    let methods = Registry::for_owners(&owners, &upstream(node), &in_node);
+    assert!(!methods.methods().contains(&"coc.v1.GitService/GetOperation"));
+
+    let stores = stores("server");
+    let registry = Registry::for_owners(&owners, &upstream(node), &stores);
+    let latest = r#"{"repoId":"r"}"#;
+    assert_eq!(call(&registry, "GetOperation", latest).await, Answer::Decline);
+
+    // What `GitOpsStore` in src/forge-git-repo.ts sends.
+    let dir = tempfile::tempdir().unwrap();
+    let channel = stores.channel();
+    let send = |op: &str, data_dir: &std::path::Path, input: serde_json::Value| {
+        let body = json!({"dataDir": data_dir, "maxJobs": 10, "input": input.to_string()});
+        channel.get("git_ops", op).unwrap()(body)
+    };
+    let job = |id: &str, extra: serde_json::Value| {
+        let mut job = json!({"id": id, "workspaceId": "r", "op": "pull", "status": "running", "startedAt": "2026-01-02T03:04:05.678Z"});
+        job.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        json!({ "job": job })
+    };
+    let now = json!({"now": "2026-01-02T00:00:00.000Z"});
+    let marked = send("mark_stale_running_jobs", dir.path(), now).await.unwrap();
+    assert_eq!(marked, r#"{"result":0,"warnings":[]}"#);
+    let answer = async |body: &str| match call(&registry, "GetOperation", body).await {
+        Answer::Message(bytes) => String::from_utf8(bytes.to_vec()).unwrap(),
+        other => format!("{other:?}"),
+    };
+    assert_eq!(answer(latest).await, "{}");
+
+    send("create", dir.path(), job("a", json!({}))).await.unwrap();
+    let set = json!({"workspaceId": "r", "jobId": "a", "set": {"status": "failed", "error": "no upstream"}, "unset": []});
+    send("update", dir.path(), set).await.unwrap();
+    let operation = r#"{"operation":{"id":"a","kind":"pull","status":"failed","startedAt":"2026-01-02T03:04:05.678Z","error":"no upstream"}}"#;
+    assert_eq!(answer(latest).await, operation);
+    assert_eq!(answer(r#"{"repoId":"r","id":"a"}"#).await, operation);
+    assert_eq!(answer(r#"{"repoId":"r","kind":"push"}"#).await, "{}");
+    let missing = answer(r#"{"repoId":"r","id":"b"}"#).await;
+    assert!(missing.contains("NotFound") && missing.contains("git operation b not found"));
+
+    // Metadata keeps its recorded key order only in Node's answer.
+    send("create", dir.path(), job("c", json!({"metadata": {"b": 1, "a": 2}}))).await.unwrap();
+    assert_eq!(call(&registry, "GetOperation", latest).await, Answer::Decline);
+
+    let other = tempfile::tempdir().unwrap();
+    let error = send("get_running", other.path(), json!({"workspaceId": "r"})).await.unwrap_err();
+    assert_eq!(error.code, ErrorCode::InvalidArgument);
+}
+
+/// A repo with one commit on `main` that tracks nothing, and the registry of a
+/// front that owns Git and its jobs.
+async fn writable(
+    dir: &std::path::Path,
+) -> (std::path::PathBuf, Registry, Stores, SocketAddr, Seen) {
+    let root = dir.canonicalize().unwrap();
+    git(&root, &["init", "-q", "-b", "main"]);
+    for (key, value) in
+        [("user.name", "T"), ("user.email", "t@example.com"), ("core.autocrlf", "false")]
+    {
+        git(&root, &["config", key, value]);
+    }
+    std::fs::write(root.join("a.txt"), "one\n").unwrap();
+    git(&root, &["add", "-A"]);
+    git(&root, &["commit", "-q", "-m", "first"]);
+    let folder = root.to_string_lossy().trim_start_matches(r"\\?\").to_owned();
+    let (node, seen) = fake_node(folder).await;
+    let owners = [("COC_SERVICE_OWNER_GIT_SERVICE".to_owned(), "server".to_owned())];
+    let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
+    let stores = Stores::for_owners(
+        &StoreOwners::from_env(|key| (key == "COC_STORE_OWNER_GIT_OPS").then(|| "server".into()))
+            .unwrap(),
+    );
+    let registry = Registry::for_owners(&owners, &upstream(node), &stores);
+    (root, registry, stores, node, seen)
+}
+
+/// The triggers Node was told since the last call.
+fn triggers(seen: &Seen) -> Vec<String> {
+    let asked = std::mem::take(&mut *seen.lock().unwrap());
+    asked.into_iter().filter(|path| !path.starts_with("/rpc/")).collect()
+}
+
+fn message(answer: Answer) -> String {
+    match answer {
+        Answer::Message(bytes) => String::from_utf8(bytes.to_vec()).unwrap(),
+        other => format!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn runs_local_operations_and_tells_node_what_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let (root, registry, _, _, seen) = writable(dir.path()).await;
+    std::fs::write(root.join("a.txt"), "two\n").unwrap();
+    std::fs::write(root.join("b.txt"), "new\n").unwrap();
+    for (op, expected, trigger) in [
+        (r#""stage":{"paths":["a.txt"]}"#, r#"{"success":true}"#, "stage"),
+        (r#""unstage":{"paths":["a.txt"]}"#, r#"{"success":true}"#, "unstage"),
+        (
+            r#""stage":{"paths":["a.txt","b.txt"]}"#,
+            r#"{"success":true,"fileCount":2}"#,
+            "stage-batch",
+        ),
+        (r#""stage":{"paths":["../x"]}"#, "Path is outside the workspace", ""),
+        (r#""discard":{"paths":[]}"#, "paths must be non-empty", ""),
+        (r#""commit":{"message":" "}"#, "message is required", ""),
+        (r#""commit":{"message":"second"}"#, r#""fileCount":2,"commitMode":"staged""#, "commit"),
+        (r#""branchCreate":{"name":"topic"}"#, r#"{"success":true"#, ""),
+        (
+            r#""reset":{"sha":"nope"}"#,
+            r#"{"message":"Failed to reset: git reset --hard nope failed"#,
+            "",
+        ),
+        (r#""reset":{"sha":"HEAD~1"}"#, r#"{"success":true}"#, "reset"),
+        (r#""merge":"gone""#, r#"{"message":"#, "merge"),
+        (
+            r#""cherryPick":{"shas":["topic"],"targetBranch":"gone"}"#,
+            "Target branch must be a local branch",
+            "",
+        ),
+    ] {
+        let answer = call(&registry, "Run", &format!(r#"{{"repoId":"r",{op}}}"#)).await;
+        let answer = message(answer);
+        assert!(answer.contains(expected), "{op}: {answer}");
+        let expected: Vec<&str> = Some(trigger).filter(|t| !t.is_empty()).into_iter().collect();
+        assert_eq!(triggers(&seen), expected, "{op}");
+    }
+    assert_eq!(std::fs::read_to_string(root.join("a.txt")).unwrap(), "one\n");
+
+    // Notes, credentials, chats, and jobs before Node opened their store.
+    for op in [
+        r#""notes":true,"commit":{"message":"x"}"#,
+        r#""push":{}"#,
+        r#""pull":{}"#,
+        r#""fetch":{}"#,
+        r#""branchSwitch":"topic""#,
+        r#""reword":{"sha":"a","title":"b"}"#,
+        r#""abortOperation":{}"#,
+        r#""discard":{},"stage":{}"#,
+    ] {
+        let answer = call(&registry, "Run", &format!(r#"{{"repoId":"r",{op}}}"#)).await;
+        assert_eq!(answer, Answer::Decline, "{op}");
+    }
+    assert!(triggers(&seen).is_empty());
+}
+
+#[tokio::test]
+async fn background_operations_record_a_job_and_settle_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let (_root, registry, stores, _, seen) = writable(dir.path()).await;
+    let open = json!({"dataDir": data.path(), "maxJobs": 10, "input": r#"{"now":""}"#});
+    stores.channel().get("git_ops", "mark_stale_running_jobs").unwrap()(open).await.unwrap();
+
+    let none = message(call(&registry, "Run", r#"{"repoId":"r","continueOperation":{}}"#).await);
+    assert!(none.contains("FailedPrecondition") && none.contains("No merge or rebase"), "{none}");
+    let store = stores.git_ops.as_ref().unwrap().store().unwrap();
+    let running = r#"{"id":"old","workspaceId":"r","op":"rebase-autosquash","status":"running"}"#;
+    store.call("create", &format!(r#"{{"job":{running}}}"#)).unwrap();
+    let run = r#"{"repoId":"r","rebaseAutosquash":{}}"#;
+    let busy = message(call(&registry, "Run", run).await);
+    assert!(busy.contains("Aborted") && busy.contains("already running"), "{busy}");
+    let done = r#"{"workspaceId":"r","jobId":"old","set":{"status":"success"}}"#;
+    store.call("update", done).unwrap();
+    assert!(triggers(&seen).is_empty());
+
+    // `main` has no upstream, so git refuses the rebase.
+    let started = message(call(&registry, "Run", run).await);
+    let id = started.split('"').find(|part| part.starts_with("rebase-autosquash-")).unwrap();
+    let status = format!(r#"{{"repoId":"r","id":"{id}"}}"#);
+    let mut told = Vec::new();
+    for _ in 0..200 {
+        told.extend(triggers(&seen));
+        if !told.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(told, ["rebase-autosquash"]);
+    let job = message(call(&registry, "GetOperation", &status).await);
+    assert!(job.contains(r#""status":"failed""#) && job.contains(r#""finishedAt""#), "{job}");
+    assert!(job.contains("upstream"), "{job}");
+}

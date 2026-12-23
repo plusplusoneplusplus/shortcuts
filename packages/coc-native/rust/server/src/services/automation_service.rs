@@ -24,7 +24,6 @@ use coc_api::v1::{
     ListAutomationsResponse, RepoEventFilter, RepoEventTrigger, UpdateAutomationRequest,
     UpdateAutomationResponse,
 };
-use coc_base::store_owner::StoreId;
 use coc_native_core::comments::stored::is_valid_workspace_id;
 use coc_native_core::cron::{describe_cron, next_cron_time, resolve_time_zone};
 use coc_native_core::dreams::now_millis;
@@ -40,7 +39,7 @@ use coc_native_core::transcripts::json::Json;
 use prost_types::Timestamp;
 use serde::Deserialize;
 
-use super::{Answer, Code, ConnectError, ServiceContext, Registry};
+use super::{Answer, Code, ConnectError, Registry};
 use crate::file_store::FileStore;
 use crate::rpc::Upstream;
 
@@ -58,9 +57,8 @@ const CONTEXT_QUERY: &str = "schedule-context";
 const UPDATABLE: [&str; 7] =
     ["name", "triggers", "action", "state", "on_failure_stop", "source", "api_token"];
 
-pub fn register(registry: &mut Registry, context: &ServiceContext) {
-    let service =
-        Service { node: context.node.clone(), store: context.store(StoreId::Schedules).clone() };
+pub fn register(registry: &mut Registry, node: &Upstream, store: &FileStore) {
+    let service = Service { node: node.clone(), store: store.clone() };
     macro_rules! method {
         ($path:expr, $handler:ident) => {
             let service = service.clone();

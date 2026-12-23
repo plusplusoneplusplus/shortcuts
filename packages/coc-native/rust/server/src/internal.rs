@@ -18,8 +18,8 @@
 //! and carry `X-Coc-Front: <secret>`, the per-launch secret the child also
 //! gets in `COC_FRONT_SECRET` (else 401), and no `X-Forwarded-For`: a request
 //! somebody forwarded is not the child's own (else 401). The secret is compared
-//! in constant time and never logged. A store registers its operations here when it is
-//! owned by `coc-server` (`file_store`).
+//! in constant time and never logged. The handlers come from the stores this front
+//! owns (`stores`).
 
 use std::collections::HashMap;
 use std::convert::Infallible;

@@ -8,6 +8,7 @@
 
 use coc_base::workspace::Host;
 use coc_native_core::forge_git::repo::{ExecOptions, RepoGit};
+use coc_native_core::forge_git::safe_directory;
 use coc_native_core::forge_git::transport::{ProcessSpawner, Route};
 use coc_native_core::forge_skills::node_path::dirname;
 use coc_native_core::notes_git::{
@@ -15,8 +16,6 @@ use coc_native_core::notes_git::{
 };
 use napi::bindgen_prelude::{Error, Result, Status};
 use napi_derive::napi;
-
-use crate::forge_git::safe_directory_entry;
 
 fn failure(message: impl ToString) -> Error {
     Error::new(Status::GenericFailure, message.to_string())
@@ -61,8 +60,8 @@ async fn with_notes_git<T: Send + 'static>(
     job: impl FnOnce(&mut NotesGit) -> std::result::Result<T, NotesGitError> + Send + 'static,
 ) -> Result<T> {
     let parent_dir = dirname(&notes_dir);
-    let notes_safe = safe_directory_entry(&notes_dir).await;
-    let parent_safe = safe_directory_entry(&parent_dir).await;
+    let notes_safe = safe_directory::entry_for(&notes_dir).await;
+    let parent_safe = safe_directory::entry_for(&parent_dir).await;
     let host = Host::current();
     let system_root = std::env::var("SystemRoot").ok();
     let route =

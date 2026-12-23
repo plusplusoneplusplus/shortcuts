@@ -27,7 +27,7 @@ use coc_native_core::repo_files::{
 };
 use coc_native_core::workspaces::server_fs;
 
-use super::{Answer, Code, ConnectError, ServiceContext, Registry};
+use super::{Answer, Code, ConnectError, Registry};
 use crate::rpc::{self, RpcError};
 
 pub const SERVICE: &str = "FileService";
@@ -38,8 +38,7 @@ pub const GET_FILE: &str = "coc.v1.FileService/GetFile";
 const MAX_ENTRIES: usize = 5000;
 const MAX_DEPTH: i32 = 5;
 
-pub fn register(registry: &mut Registry, context: &ServiceContext) {
-    let node = context.node.addr;
+pub fn register(registry: &mut Registry, node: SocketAddr) {
     registry.register_unary(LIST_FILES, move |req| list(node, req));
     registry.register_unary(GET_FILE, move |req| get(node, req));
 }
