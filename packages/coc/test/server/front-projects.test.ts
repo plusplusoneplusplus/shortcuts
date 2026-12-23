@@ -25,12 +25,14 @@ describe('project changes made by coc-server', () => {
             onProjectChanged: (id, action) => { calls.push([action, id]); },
             onThreadPinsChanged: id => { calls.push(['pins', id]); },
             onProjectsReordered: () => { calls.push(['order']); },
+            changes: { notify: (...topics: string[]) => { calls.push(topics); } },
         } as unknown as ProjectFrontDeps).events!;
         await events['project-changed'].handle({ projectId: 'group-a', action: 'added' });
         await events['project-changed'].handle({ projectId: 'group-b', action: 'removed' });
         await events['project-pins-changed'].handle({ projectId: 'group-a' });
         await events['project-order-changed'].handle({});
-        expect(calls).toEqual([['created', workspace], ['added', 'group-a'], ['removed', 'group-b'], ['pins', 'group-a'], ['order']]);
+        await events['chat-list-changed'].handle({});
+        expect(calls).toEqual([['created', workspace], ['added', 'group-a'], ['removed', 'group-b'], ['pins', 'group-a'], ['order'], ['chats', 'projects']]);
         await expect(events['project-changed'].handle({ projectId: 'group-b', action: 'added' })).rejects.toThrow('not registered');
     });
 

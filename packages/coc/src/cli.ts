@@ -20,14 +20,7 @@ import { readCocVersion } from './server/core/build-metadata';
 // Exit Codes
 // ============================================================================
 
-export const EXIT_CODES = {
-    SUCCESS: 0,
-    EXECUTION_ERROR: 1,
-    CONFIG_ERROR: 2,
-    AI_UNAVAILABLE: 3,
-    RESTART_REQUESTED: 75,
-    CANCELLED: 130,
-} as const;
+export { EXIT_CODES } from './exit-codes';
 
 // ============================================================================
 // CLI Setup
@@ -73,6 +66,11 @@ export function createProgram(): Command {
             const config = resolveConfig(undefined, fileConfig);
             applyGlobalOptions(opts);
             const options = resolveServeOptions(opts, config, fileConfig?.serve?.dataDir);
+
+            // The light launcher's helper (commands/serve-launcher.ts) stops here.
+            const { answerFrontAddress } = await import('./commands/serve-launcher');
+            const helperExit = await answerFrontAddress({ host: options.host, port: options.port });
+            if (helperExit !== undefined) process.exit(helperExit);
 
             const { serveStart, serveThroughFront } = await import('./commands/serve-front');
             const start = serveStart(process.env);
