@@ -1,7 +1,7 @@
 /**
- * Creating, changing and deleting projects must give the same answers and the
- * same files whoever does it: coc-server (COC_SERVICE_OWNER_PROJECT_SERVICE=server)
- * and a Node server get the same requests. Both servers' changes to one data
+ * Creating, changing and deleting projects and their context items must give
+ * the same answers and the same files whoever does it: coc-server
+ * (COC_SERVICE_OWNER_PROJECT_SERVICE=server) and a Node server get the same requests. Both servers' changes to one data
  * directory at the same time must all be kept. Runs with
  * COC_CONFORMANCE_TARGET=rust-front.
  */
@@ -131,6 +131,56 @@ describe.skipIf(why !== undefined)(`Rust front project changes${why ? ` [skipped
         ];
         for (const project of bad) {await update(id, project, undefined, 400);}
         for (const missing of ['group-none', 'ws-a', '../group-x']) {await update(missing, { name: 'x' }, undefined, 404);}
+    });
+
+    it('changes what a project works on', async () => {
+        const { id: projectId } = await create({ name: 'Context', repoIds: ['ws-a'] });
+        fs.writeFileSync(path.join(dir, 'ws-a', 'README.md'), 'hi');
+        for (const { store } of [node, rust]) {await store.updateWorkspace('ws-c', { remoteUrl: 'https://github.com/acme/own.git' });}
+        const add = (repos: Body[], status = 200) => same('CreateContextItems', { projectId, repos }, status);
+        const { items } = await add([
+            { url: ' https://github.com/acme/app.git ', branch: 'main', readOnly: true, note: ' The app ' },
+            { url: 'https://github.com/ACME/app' }, { url: 'git@github.com:acme/own.git', note: 'Mine', branch: 'dev' },
+            { url: 'https://dev.azure.com/org/project/_git/repo' }, { url: 'https://git.example.com/x/y.git' },
+        ]) as { items: Body[] };
+        expect(items.map(item => item.id)).toEqual(['ws-a', 'ws-c', 'repo:github.com/acme/app', expect.stringMatching(/^repo:/), expect.stringMatching(/^repo:/)]);
+        const bad: Body[][] = [
+            [], Array.from({ length: 51 }, () => ({ url: 'https://github.com/acme/app' })), [{}], [{ url: 'not a url' }],
+            [{ url: 'https://github.com/acme/new' }, { url: 'https://github.com/acme/app', branch: '--upload-pack=x' }], [{ url: 'https://github.com/acme/new', note: 'n'.repeat(100_000) }],
+        ];
+        for (const repos of bad) {await add(repos, 400);}
+
+        const set = (item: Body, paths = Object.keys(item).filter(key => key !== 'id'), status = 200) =>
+            same('UpdateContextItem', { projectId, item, updateMask: paths.join(',') }, status);
+        for (const id of ['ws-c', 'repo:github.com/acme/app']) {
+            await set({ id, branch: 'feature/x', readOnly: true, note: 'New note' });
+            await set({ id }, ['branch', 'readOnly', 'note']);
+        }
+        await set({ id: 'ws-a', pinnedFiles: ['README.md'], note: 'Pinned' });
+        await set({ id: 'ws-a', pinnedFiles: [] });
+        await set({ id: 'repo:github.com/acme/app', pinnedFiles: ['docs/a.md'] });
+        // The note is kept when the pins after it are refused.
+        await set({ id: 'ws-a', note: 'Kept', pinnedFiles: ['none.md'] }, undefined, 400);
+        await set({ id: 'ws-a', pinnedFiles: ['../ws-b/x'] }, undefined, 400);
+        await set({ id: 'ws-a', branch: 'main' }, undefined, 400);
+        await set({ id: 'ws-a', branch: '-x' }, undefined, 400);
+        await set({ id: 'none', note: 'x' }, undefined, 404);
+        await set({ id: 'none', pinnedFiles: [] }, undefined, 404);
+        await set({ note: 'x' }, undefined, 400);
+        await set({ id: 'ws-a' }, [], 400);
+        await set({ id: 'ws-a', name: 'x', url: 'y' }, undefined, 400);
+        // Node runs clones, so it answers these.
+        await set({ id: 'ws-a', checkout: 'CHECKOUT_STATE_OWN' }, undefined, 400);
+        await set({ id: 'ws-a', checkout: 'CHECKOUT_STATE_CLONING' });
+        await same('UpdateContextItem', { projectId, updateMask: 'note' }, 400);
+
+        for (const itemId of ['ws-c', 'repo:github.com/acme/app', 'ws-a']) {await same('DeleteContextItem', { projectId, itemId });}
+        for (const itemId of ['ws-c', '']) {await same('DeleteContextItem', { projectId, itemId }, 404);}
+        for (const missing of ['', 'group-none', 'ws-a']) {
+            await same('CreateContextItems', { projectId: missing }, 404);
+            await same('UpdateContextItem', { projectId: missing, item: { id: 'x' }, updateMask: 'note' }, 404);
+            await same('DeleteContextItem', { projectId: missing, itemId: 'x' }, 404);
+        }
     });
 
     it('pauses and resumes through Node', async () => {

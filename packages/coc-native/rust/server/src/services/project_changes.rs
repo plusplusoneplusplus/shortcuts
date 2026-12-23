@@ -70,7 +70,7 @@ pub fn register(registry: &mut Registry, node: &Upstream, chats: &ChatDatabase) 
     });
 }
 
-fn invalid(message: impl Into<String>) -> Answer {
+pub(super) fn invalid(message: impl Into<String>) -> Answer {
     ConnectError::new(Code::InvalidArgument, message).into()
 }
 
@@ -84,15 +84,15 @@ struct Rules {
 }
 
 #[derive(Clone)]
-struct Changes {
-    node: Upstream,
-    chats: ChatDatabase,
+pub(super) struct Changes {
+    pub(super) node: Upstream,
+    pub(super) chats: ChatDatabase,
 }
 
 impl Changes {
     /// Runs `change` on a blocking thread, alone among the writers of project
     /// files, with what is registered now.
-    async fn alone<T: Send + 'static>(
+    pub(super) async fn alone<T: Send + 'static>(
         &self,
         change: impl FnOnce(&Database, &Known) -> Result<T, Answer> + Send + 'static,
     ) -> Result<T, Answer> {
@@ -122,7 +122,7 @@ impl Changes {
         }
     }
 
-    async fn announce(&self, id: &str, action: &str) {
+    pub(super) async fn announce(&self, id: &str, action: &str) {
         let body = json!({ "projectId": id, "action": action });
         rpc::send_event(&self.node, "project-changed", &body).await;
     }
@@ -261,7 +261,7 @@ impl Mask {
     }
 }
 
-/// One of `repo_groups`'s changes to a project, stamped now.
+/// A change checked against `rules`.
 fn change(
     known: &Known,
     op: &str,
@@ -269,11 +269,22 @@ fn change(
     rules: &Rules,
     more: Vec<(&str, Js)>,
 ) -> Result<Js, Answer> {
+    let mut input = vec![("exclusiveWriter", Js::Bool(rules.exclusive_writer))];
+    input.extend(more);
+    run_op(known, op, id, input)
+}
+
+/// One of `repo_groups`'s operations on a project, stamped now.
+pub(super) fn run_op(
+    known: &Known,
+    op: &str,
+    id: &str,
+    more: Vec<(&str, Js)>,
+) -> Result<Js, Answer> {
     let mut input = vec![
         ("op", Js::str(op)),
         ("groupId", Js::str(id)),
         ("workspaces", known.workspaces.clone()),
-        ("exclusiveWriter", Js::Bool(rules.exclusive_writer)),
     ];
     input.extend(more);
     ops::run(&known.data_dir(), &Js::obj(input), &iso_from_millis(now_millis())).map_err(refused)
@@ -314,7 +325,7 @@ fn refused(error: GroupError) -> Answer {
 
 // ---------------------------------------------------------------- request to patch
 
-fn strings(items: Vec<String>) -> Js {
+pub(super) fn strings(items: Vec<String>) -> Js {
     Js::Arr(items.into_iter().map(Js::Str).collect())
 }
 
@@ -325,7 +336,7 @@ fn by_key(mut entries: Vec<(&str, Js)>) -> Vec<(&str, Js)> {
 }
 
 /// `value`, or null, which clears the field.
-fn or_null(value: &str) -> Js {
+pub(super) fn or_null(value: &str) -> Js {
     if value.is_empty() { Js::Null } else { Js::str(value) }
 }
 

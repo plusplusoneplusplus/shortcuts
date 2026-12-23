@@ -63,7 +63,20 @@ async fn node_answers_what_only_it_knows() {
     }
     let pause = json!({ "project": { "id": "group-a" }, "updateMask": "pausedAt" });
     assert_eq!(front.rpc(UPDATE, pause).await, "node");
+    // Node runs the clones; the other context changes are answered here.
+    let item = json!({ "projectId": "group-a", "item": { "id": "x" }, "updateMask": "checkout" });
+    assert_eq!(front.rpc("ProjectService/UpdateContextItem", item).await, "node");
     front.node_got();
+    let project = json!({ "projectId": "group-a" });
+    let note = json!({ "projectId": "group-a", "item": { "id": "x" }, "updateMask": "note" });
+    for (method, body) in [
+        ("ProjectService/CreateContextItems", project.clone()),
+        ("ProjectService/UpdateContextItem", note),
+        ("ProjectService/DeleteContextItem", project),
+    ] {
+        assert_eq!(front.rpc(method, body).await["code"], "not_found");
+    }
+    assert_eq!(front.node_got(), [], "nothing was proxied");
     // The fake Node server does not say which clones run: an error, not Node's
     // answer in its place.
     let failed = front.rpc(CONTEXT, json!({ "projectId": "group-a" })).await;

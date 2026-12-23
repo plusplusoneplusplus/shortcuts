@@ -2,7 +2,7 @@
 //! database, which holds the registered repos: the reads `GetProject`,
 //! `ListRepos`, `ListContextItems` and `ListRemoteRepos` (`remote_repos.rs`),
 //! and the changes to projects (`project_changes.rs`) and repos
-//! (`repo_changes.rs`). Projects are read from their `group.json` files on
+//! (`repo_changes.rs`) and context items (`context_changes.rs`). Projects are read from their `group.json` files on
 //! every call (`coc_native_core::repo_groups`, the code the Node server runs
 //! through the addon); the rest follows coc's `server/rpc/project-service.ts`,
 //! `project-context-service.ts` and `workspaces/workspace-ops.ts`.
@@ -34,7 +34,7 @@ use coc_native_core::task_files::TaskRepo;
 use coc_native_core::workspaces::server_fs::{discover_repos, has_git_directory};
 use serde_json::json;
 
-use super::{failed, node_query_failed, project_changes, remote_repos, repo_changes, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{context_changes, failed, node_query_failed, project_changes, remote_repos, repo_changes, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::date_if_set;
 use crate::chat_messages::{timestamp, Read};
@@ -64,9 +64,11 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     remote_repos::register(registry, &context.node, &chats);
     project_changes::register(registry, &context.node, &chats);
     repo_changes::register(registry, &context.node, &chats);
+    context_changes::register(registry, &context.node, &chats);
     let node = context.node.clone();
-    registry.register_unary(LIST_CONTEXT_ITEMS, move |request| {
-        list_context_items(chats.clone(), node.clone(), request)
+    registry.register_unary(LIST_CONTEXT_ITEMS, move |request: ListContextItemsRequest| {
+        let items = context_items(chats.clone(), node.clone(), request.project_id);
+        async { Ok(ListContextItemsResponse { items: items.await? }) }
     });
 }
 
@@ -470,25 +472,23 @@ impl WslHost {
 
 // ---------------------------------------------------------------- ListContextItems
 
-async fn list_context_items(
+pub(super) async fn context_items(
     chats: ChatDatabase,
     node: Upstream,
-    request: ListContextItemsRequest,
-) -> Read<ListContextItemsResponse> {
+    id: String,
+) -> Read<Vec<ContextItem>> {
     let answer = query(&node, CLONES_QUERY, &json!({}))
         .await
         .map_err(|error| node_query_failed("asking Node which repos it clones", error))?;
     let answer = Js::parse(&answer.to_string())
         .ok_or_else(|| failed("reading Node's clones", "not JSON"))?;
     blocking(chats, move |known| {
-        let id = &request.project_id;
         let node = vec![("hostname", answer.prop("hostname")), ("clones", answer.prop("clones"))];
-        let listed = known.run("contextItems", id, node)?;
+        let listed = known.run("contextItems", &id, node)?;
         if listed.is_nullish() {
-            return Err(not_found(id));
+            return Err(not_found(&id));
         }
-        let items = items(&listed).iter().map(context_item).collect::<Read<_>>()?;
-        Ok(ListContextItemsResponse { items })
+        items(&listed).iter().map(context_item).collect()
     })
     .await
 }
