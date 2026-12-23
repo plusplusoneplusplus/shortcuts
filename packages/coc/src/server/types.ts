@@ -64,6 +64,8 @@ export interface ExecutionServerOptions {
     aiService?: ISDKService;
     /** Another address of Slack's Web API (for tests): HTTPS, or HTTP on loopback. */
     slackApiUrl?: string;
+    /** A mock Telegram's address (for tests). */
+    telegramMockAddress?: string;
     /** Optional config file path override (for tests). When absent, uses getConfigFilePath(). */
     configPath?: string;
     /** Pre-loaded config file contents. When provided, createExecutionServer skips loadConfigFile(). */

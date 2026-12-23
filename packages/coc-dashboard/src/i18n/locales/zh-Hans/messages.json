@@ -10,7 +10,6 @@
     "replyingToAnEarlierMessage": "正在回复较早的消息",
     "thisMessageWasDeleted2": "此消息已删除。",
     "edited": "· 已编辑",
-    "attachmentOrCardOpenInTeams": "附件或卡片（在 Teams 中打开查看）",
     "file": "文件",
     "like": "赞",
     "reply": "回复",
@@ -66,9 +65,8 @@
     "teamsRequestFailed": "Teams 请求失败",
     "couldNotReadTheImage": "无法读取图片",
     "noChatOpen": "没有打开的聊天",
-    "attachmentOrAppPostOpenInSlack": "附件或应用消息（在 Slack 中打开查看）",
-    "connectingToSlack": "正在连接 Slack…",
-    "noChannels": "还没有频道。",
     "network": "网络",
-    "allNetworks": "全部"
+    "allNetworks": "全部",
+    "attachmentOrCardOpenInNetwork": "附件或卡片（在 {{network}} 中打开查看）",
+    "connectingToNetwork": "正在连接 {{network}}…"
 }

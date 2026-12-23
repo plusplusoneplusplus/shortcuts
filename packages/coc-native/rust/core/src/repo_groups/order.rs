@@ -6,7 +6,7 @@ use std::fs;
 
 use coc_base::workspace::node_path_join;
 
-use super::file::string_list;
+use super::file::{replace, string_list};
 use super::values::strings;
 use super::GroupError;
 use crate::forge_skills::node_fs;
@@ -24,12 +24,10 @@ pub fn read(data_dir: &str) -> Vec<String> {
     parsed.map_or_else(Vec::new, |parsed| string_list(&parsed.prop("order")))
 }
 
-/// Saves the order through a temporary file and a rename.
+/// Saves the order.
 pub fn write(data_dir: &str, ids: Vec<String>) -> Result<(), GroupError> {
     fs::create_dir_all(data_dir).map_err(|e| GroupError::fs(&e, "mkdir", data_dir))?;
     let path = order_path(data_dir);
-    let tmp = format!("{path}.{}.tmp", std::process::id());
     let text = Js::obj(vec![("order", strings(ids))]).to_pretty_json().unwrap_or_default() + "\n";
-    fs::write(&tmp, text).map_err(|e| GroupError::fs(&e, "open", &tmp))?;
-    fs::rename(&tmp, &path).map_err(|e| GroupError::fs(&e, "rename", &tmp))
+    replace(&path, &text)
 }

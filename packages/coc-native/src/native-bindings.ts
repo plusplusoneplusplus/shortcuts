@@ -2386,6 +2386,15 @@ export declare class RepoFiles {
   replaceContent(query: string, replacement: string, files: Array<RepoReplaceFile>, options?: RepoReplaceOptions | undefined | null): Promise<RepoReplaceResult>
 }
 
+/**
+ * The lock on every project's files in a data directory, which `coc-server`
+ * takes too (`repo_groups::lock`).
+ */
+export declare class RepoGroupLock {
+  /** Frees the lock; again does nothing. */
+  release(): void
+}
+
 /** One running sync. Call `next` until it returns a `done` step. */
 export declare class SyncRun {
   /** The next step, in order. Rejects if the sync ended without finishing. */
@@ -10265,6 +10274,9 @@ export declare function repoGroupIsId(id: string): boolean
 
 /** True for a branch name git accepts and cannot read as an option. */
 export declare function repoGroupIsSafeBranchName(value: string): boolean
+
+/** Waits for the lock on the project files of `data_dir`. */
+export declare function repoGroupLock(dataDir: string): Promise<RepoGroupLock>
 
 /**
  * A project file path with forward slashes; null when it is not a plain

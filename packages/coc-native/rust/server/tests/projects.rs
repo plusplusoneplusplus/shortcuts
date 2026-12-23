@@ -1,6 +1,6 @@
-//! `ProjectService` reads through the proxy with a fake Node server. That the
-//! answers equal Node's is checked by coc's
-//! `test/conformance/rust-front-projects.conformance.test.ts`.
+//! `ProjectService` through the proxy with a fake Node server. That the answers
+//! equal Node's is checked by coc's `test/conformance/rust-front-projects`,
+//! `rust-front-project-changes` and `rust-front-repo-changes` tests.
 
 mod common;
 
@@ -9,6 +9,7 @@ use common::Front;
 use serde_json::{json, Value};
 
 const GET: &str = "ProjectService/GetProject";
+const UPDATE: &str = "ProjectService/UpdateProject";
 const LIST: &str = "ProjectService/ListRepos";
 const CONTEXT: &str = "ProjectService/ListContextItems";
 
@@ -60,13 +61,38 @@ async fn node_answers_what_only_it_knows() {
     for request in [json!({ "git": true }), json!({ "badges": true }), json!({ "access": true })] {
         assert_eq!(front.rpc(LIST, request).await, "node");
     }
-    let change = json!({ "project": { "id": "group-a" } });
-    assert_eq!(front.rpc("ProjectService/UpdateProject", change).await, "node");
+    let pause = json!({ "project": { "id": "group-a" }, "updateMask": "pausedAt" });
+    assert_eq!(front.rpc(UPDATE, pause).await, "node");
+    // Node runs the clones; the other context changes are answered here.
+    let item = json!({ "projectId": "group-a", "item": { "id": "x" }, "updateMask": "checkout" });
+    assert_eq!(front.rpc("ProjectService/UpdateContextItem", item).await, "node");
     front.node_got();
+    let project = json!({ "projectId": "group-a" });
+    let note = json!({ "projectId": "group-a", "item": { "id": "x" }, "updateMask": "note" });
+    for (method, body) in [
+        ("ProjectService/CreateContextItems", project.clone()),
+        ("ProjectService/UpdateContextItem", note),
+        ("ProjectService/DeleteContextItem", project),
+        ("ProjectService/GetChatList", json!({ "scopeId": "none" })),
+        ("ProjectService/DeleteChatFolder", json!({ "scopeId": "none", "id": "x" })),
+    ] {
+        assert_eq!(front.rpc(method, body).await["code"], "not_found");
+    }
+    assert_eq!(front.node_got(), [], "nothing was proxied");
     // The fake Node server does not say which clones run: an error, not Node's
     // answer in its place.
     let failed = front.rpc(CONTEXT, json!({ "projectId": "group-a" })).await;
     assert_eq!(failed["code"], "internal");
+    let paths: Vec<_> = front.node_got().into_iter().map(|(path, _)| path).collect();
+    assert_eq!(paths, ["/__coc_internal/v1/query/project-clones"]);
+    // Nor does it answer what a change is checked against.
+    let change = json!({ "project": { "id": "group-a", "name": "B" }, "updateMask": "name" });
+    assert_eq!(front.rpc(UPDATE, change).await["code"], "internal");
+    let paths: Vec<_> = front.node_got().into_iter().map(|(path, _)| path).collect();
+    assert_eq!(paths, ["/__coc_internal/v1/query/project-rules"]);
+    // Nor this computer's name, which a new repo's id is made from.
+    let create = json!({ "rootPath": data.path() });
+    assert_eq!(front.rpc("ProjectService/CreateRepo", create).await["code"], "internal");
     let paths: Vec<_> = front.node_got().into_iter().map(|(path, _)| path).collect();
     assert_eq!(paths, ["/__coc_internal/v1/query/project-clones"]);
 }
