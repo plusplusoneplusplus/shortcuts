@@ -258,7 +258,7 @@ interface Envelope<T> {
     logs: Array<{ message: string; error?: string }>;
 }
 
-const NETWORK_OPS = new Set(['push', 'pushUpTo', 'pull', 'pullCurrentBranch', 'fetch']);
+const NETWORK_OPS = new Set(['push', 'pushUpTo', 'pull', 'pullCurrentBranch', 'fetch', 'fetchCurrentBranch']);
 
 /** Parse `git status --porcelain=v2 --branch` output without inspecting file names. */
 export async function parsePorcelainV2BranchStatus(output: string): Promise<GitRepositoryStatus> {
