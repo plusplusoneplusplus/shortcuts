@@ -68,6 +68,7 @@ async fn post(
     content_type: &str,
     (name, value): (&str, HeaderValue),
     body: Vec<u8>,
+    limit: Duration,
 ) -> Result<Bytes, RpcError> {
     let transport = |e: &dyn std::fmt::Display| RpcError::Transport(e.to_string());
     let call = async {
@@ -90,9 +91,9 @@ async fn post(
         }
         Ok(body)
     };
-    tokio::time::timeout(CALL_TIMEOUT, call)
+    tokio::time::timeout(limit, call)
         .await
-        .map_err(|_| RpcError::Transport(format!("no answer within {}s", CALL_TIMEOUT.as_secs())))?
+        .map_err(|_| RpcError::Transport(format!("no answer within {}s", limit.as_secs())))?
 }
 
 /// One unary Connect call: `request` encoded as `application/proto`, the answer
@@ -105,17 +106,23 @@ async fn unary<Req: Message, Res: Message + Default>(
 ) -> Result<Res, RpcError> {
     let path = format!("{RPC_PATH_PREFIX}/coc.v1.{service}/{method}");
     let version = ("connect-protocol-version", HeaderValue::from_static("1"));
-    let body = post(addr, &path, "application/proto", version, request.encode_to_vec()).await?;
+    let body = request.encode_to_vec();
+    let body = post(addr, &path, "application/proto", version, body, CALL_TIMEOUT).await?;
     Res::decode(body).map_err(|e| RpcError::Decode(e.to_string()))
 }
 
 /// One call to the Node server's side of the internal channel (coc's
 /// `server/front-registrations.ts` lists the names); answers its result.
-async fn internal_call(node: &Upstream, route: &str, body: &Value) -> Result<Value, RpcError> {
+async fn internal_call(
+    node: &Upstream,
+    route: &str,
+    body: &Value,
+    limit: Duration,
+) -> Result<Value, RpcError> {
     let path = format!("{}{route}", crate::internal::PATH_PREFIX);
     let secret = (FRONT_HEADER, node.secret.clone());
     let body = body.to_string().into_bytes();
-    let answer = post(node.addr, &path, "application/json", secret, body).await?;
+    let answer = post(node.addr, &path, "application/json", secret, body, limit).await?;
     let mut answer: Value =
         serde_json::from_slice(&answer).map_err(|e| RpcError::Decode(e.to_string()))?;
     match answer.get_mut("result") {
@@ -128,7 +135,7 @@ async fn internal_call(node: &Upstream, route: &str, body: &Value) -> Result<Val
 /// once Node has acted on it, and whether it did. A failure is logged here: the
 /// work it reports is already done.
 pub async fn send_event(node: &Upstream, name: &str, body: &Value) -> bool {
-    let sent = internal_call(node, &format!("event/{name}"), body).await;
+    let sent = internal_call(node, &format!("event/{name}"), body, CALL_TIMEOUT).await;
     if let Err(error) = &sent {
         eprintln!("[coc-server] the Node server did not take the event {name}: {error}");
     }
@@ -138,7 +145,17 @@ pub async fn send_event(node: &Upstream, name: &str, body: &Value) -> bool {
 /// Ask the Node server for something only it knows. Ask on every request and
 /// never keep the answer.
 pub async fn query(node: &Upstream, name: &str, body: &Value) -> Result<Value, RpcError> {
-    internal_call(node, &format!("query/{name}"), body).await
+    query_within(node, name, body, CALL_TIMEOUT).await
+}
+
+/// [`query`] for work that may take up to `limit`.
+pub async fn query_within(
+    node: &Upstream,
+    name: &str,
+    body: &Value,
+    limit: Duration,
+) -> Result<Value, RpcError> {
+    internal_call(node, &format!("query/{name}"), body, limit).await
 }
 
 /// [`query`] with a typed answer.

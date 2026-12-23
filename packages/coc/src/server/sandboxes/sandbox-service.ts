@@ -29,11 +29,11 @@ import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import { computeReplyPreview, NativeCallError, runSandboxOp, runSandboxOpSync, saveSandboxProjectExtensions, SANDBOX_CLOSED_MESSAGE, type NativeHost } from '@plusplusoneplusplus/coc-native';
 import {
     SandboxError,
-    SandboxManager,
     type GitCredentialSource,
     type MachineLoad,
     type SandboxActivity,
     type SandboxCopySource,
+    type SandboxEngine,
     type SandboxGitRunner,
     type SandboxSetupRunner,
 } from './sandbox-manager';
@@ -51,6 +51,7 @@ import { artifactKindOf } from '../artifacts/artifact-types';
 import { getServerLogger } from '../logging/server-logger';
 import { sandboxExecutionPath } from './sandbox-execution-path';
 import { cleanupSandboxSimulators } from './sandbox-simulators';
+import { openSandboxManager } from './native-sandbox-manager';
 import { parseSandboxPluginSnapshot, saveSandboxPluginSnapshot } from './sandbox-plugins';
 import { backgroundCommandsTracker } from '../streaming/background-tasks-registry';
 import { createSingleFlightScan, hasSandboxFolder, measureAllocatedBytes, updateLowDiskWarning } from './sandbox-disk-usage';
@@ -158,7 +159,9 @@ export function isSandboxWorkspaceId(workspaceId: string): boolean {
 }
 
 export class SandboxService {
-    private readonly manager: SandboxManager;
+    private readonly manager: SandboxEngine;
+    /** What `coc-server` asks while it owns the sandboxes; absent when this process does. */
+    readonly engineHost?: NativeHost;
     private readonly activity: SandboxActivity;
     private readonly now: () => string;
     private readonly firstChats: DocumentCollection<FirstChatRecord>;
@@ -191,7 +194,7 @@ export class SandboxService {
                 runSandboxOpSync<number | null>('chats.lastActivity', { chats: await this.chatFacts(sandbox.workspaceId) }) ?? Number.POSITIVE_INFINITY,
             isResolved: async sandbox => runSandboxOpSync('chats.allResolved', { chats: await this.chatFacts(sandbox.workspaceId) }),
         };
-        this.manager = new SandboxManager({
+        const { manager, engineHost } = openSandboxManager({
             dataDir: options.dataDir,
             records: {
                 // Listed on every sandbox read and thread listing: kept in memory
@@ -232,6 +235,8 @@ export class SandboxService {
                 void Promise.resolve().then(() => cleanup(sandbox.id)).catch(() => undefined);
             },
         });
+        this.manager = manager;
+        this.engineHost = engineHost;
         this.scanDiskUsageOnce = createSingleFlightScan(async () => {
             const records = this.manager.list().filter(hasSandboxFolder);
             const next = new Map<string, { sizeBytes?: number; measuredAt: string; lastKnownSizeBytes?: number; lastKnownAt?: string }>();

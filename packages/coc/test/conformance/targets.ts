@@ -180,21 +180,22 @@ export interface RustFront {
  * the in-process Node target turns off through `fileConfig`. Resolves once it
  * is ready. `env` is added to this process's environment for the front (and
  * its Node child), e.g. `COC_SERVICE_OWNER_<SERVICE>` switches.
- * Set `terminalEnabled` to exercise terminal WebSocket upgrades.
+ * Set `terminalEnabled` to exercise terminal WebSocket upgrades. `config` adds
+ * lines to config.yaml.
  */
-export async function startRustFront(host = '127.0.0.1', env: Record<string, string> = {}, terminalEnabled = false): Promise<RustFront> {
+export async function startRustFront(host = '127.0.0.1', env: Record<string, string> = {}, terminalEnabled = false, config: readonly string[] = []): Promise<RustFront> {
     // The front picks the Node server's port, frees it and then spawns the
     // server, so another process can take it in between. Retry that race.
     for (let attempt = 1; ; attempt++) {
         try {
-            return await startRustFrontOnce(host, env, terminalEnabled);
+            return await startRustFrontOnce(host, env, terminalEnabled, config);
         } catch (err) {
             if (attempt >= 3 || !/is already in use/.test(String(err))) {throw err;}
         }
     }
 }
 
-async function startRustFrontOnce(host: string, env: Record<string, string>, terminalEnabled: boolean): Promise<RustFront> {
+async function startRustFrontOnce(host: string, env: Record<string, string>, terminalEnabled: boolean, config: readonly string[]): Promise<RustFront> {
     const binary = builtCocServer();
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-rust-'));
     fs.writeFileSync(path.join(dataDir, 'config.yaml'), [
@@ -203,6 +204,7 @@ async function startRustFrontOnce(host: string, env: Record<string, string>, ter
         'skills:',
         '  autoUpdate: false',
         '  defaultSkills: []',
+        ...config,
         '',
     ].join('\n'));
     const child = spawn(binary, [

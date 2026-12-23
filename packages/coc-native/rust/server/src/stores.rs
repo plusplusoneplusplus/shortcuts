@@ -20,6 +20,7 @@ use crate::chat_database::ChatDatabase;
 use crate::file_store::FileStore;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::pairings::PhonePairings;
+use crate::sandboxes::Sandboxes;
 use crate::services::pull_request_actions::Actions;
 use crate::teams_chats::TeamsChats;
 use crate::voice::Voice;
@@ -37,6 +38,7 @@ pub struct Stores {
     /// The pull requests this front read, once it answers `PullRequestService`.
     pub pull_requests: Arc<OnceLock<Actions>>,
     pub chats: Option<ChatDatabase>,
+    pub sandboxes: Option<Sandboxes>,
     /// The writes of `config.yaml` and the `preferences.json` files
     /// (`settings_files`), which need no opening: each call names its file.
     /// Any process reads them directly, since a write replaces a file in one
@@ -49,6 +51,9 @@ pub struct Stores {
 impl Stores {
     pub fn for_owners(owners: &StoreOwners) -> Self {
         let owned = |id| owners.owner(id) == StoreOwner::Server;
+        let chats = owned(StoreId::Sqlite).then(ChatDatabase::default);
+        // `lib.rs` refuses to start with the sandboxes but not their records.
+        let sandboxes = chats.clone().filter(|_| owned(StoreId::Sandboxes)).map(Sandboxes::new);
         Self {
             comments: owned(StoreId::Comments).then(FileStore::comments),
             schedules: owned(StoreId::Schedules).then(FileStore::schedules),
@@ -58,7 +63,8 @@ impl Stores {
             voice: owned(StoreId::Voice).then(Voice::default),
             git_ops: owned(StoreId::GitOps).then(Arc::default),
             pull_requests: Arc::default(),
-            chats: owned(StoreId::Sqlite).then(ChatDatabase::default),
+            chats,
+            sandboxes,
             settings: owned(StoreId::Settings),
         }
     }
@@ -100,6 +106,9 @@ impl Stores {
         });
         if let Some(chats) = &self.chats {
             chats.register(&mut registry);
+        }
+        if let Some(sandboxes) = &self.sandboxes {
+            sandboxes.register(&mut registry);
         }
         if self.settings {
             registry.register(StoreId::Settings.as_str(), "swap", |body| async move {
