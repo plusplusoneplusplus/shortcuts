@@ -47,6 +47,7 @@ mod copilot_turn;
 mod cron;
 mod dangerous_command;
 mod decisions;
+mod delegation;
 mod devtunnel;
 mod dreams;
 mod executor_policies;

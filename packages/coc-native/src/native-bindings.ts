@@ -4179,6 +4179,13 @@ export declare function defaultAnchorMatchConfig(): AnchorMatchConfig
 /** `<computer-name>-<suffix>` (suffix default `coc`). */
 export declare function defaultDevTunnelId(computerName: string, suffix?: string | undefined | null): string
 
+/**
+ * Runs one step (`op` names it; see `delegation::run`). Answers `{ value }`,
+ * or `{ refused }` with the message or the issues to throw. Operations can
+ * hold a request's private secret, so an error never quotes one.
+ */
+export declare function delegationRun(opJson: string): string
+
 export declare function deleteAllScheduleRuns(database: NativeDatabaseHandle): void
 
 /** Delete an entry, its comments sidecar, and its place in the parent's order. */
