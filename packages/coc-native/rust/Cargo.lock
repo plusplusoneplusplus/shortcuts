@@ -352,11 +352,14 @@ version = "0.1.0"
 dependencies = [
  "bytes",
  "coc-api",
+ "coc-base",
  "getrandom 0.2.17",
  "http-body-util",
  "hyper",
  "hyper-util",
  "libc",
+ "reqwest",
+ "serde_json",
  "tokio",
 ]
 

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { ConversationTurn, TimelineItem } from '@plusplusoneplusplus/forge';
-import { createToolCallLedger } from '../../../src/server/executors/tool-call-ledger';
+import { createToolCallLedger } from '@plusplusoneplusplus/coc-native';
 
 function item(
     type: TimelineItem['type'],

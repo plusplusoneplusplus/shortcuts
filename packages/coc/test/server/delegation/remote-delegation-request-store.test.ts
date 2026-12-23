@@ -117,8 +117,7 @@ describe('RemoteDelegationRequestStore', () => {
 
     it('keeps publication failure ambiguous when the verification read fails', () => {
         vi.mocked(fs.renameSync).mockImplementationOnce(() => { throw new Error('Publication unknown'); });
-        const list = vi.spyOn(requests, 'list');
-        list.mockImplementationOnce(() => []).mockImplementationOnce(() => { throw new Error('Journal unreadable'); });
+        vi.spyOn(requests, 'list').mockImplementationOnce(() => { throw new Error('Journal unreadable'); });
         expect(() => requests.reserveDispatch(reservation)).toThrow('Journal unreadable');
         expect(restart().list(workspaceId)).toEqual([]);
     });

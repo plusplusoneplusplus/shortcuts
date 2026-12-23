@@ -1,0 +1,57 @@
+//! Rules of the accounts connected to this server: what a change does to the
+//! account list, which repository and host a credential is for, what a GitHub
+//! token can do, and which clusters may receive an Azure token.
+//!
+//! No token ever crosses into this module. coc keeps the token store, the
+//! provider calls and the sign-in flows; `providers::accounts` picks the
+//! account for a remote.
+
+mod git;
+mod kusto;
+mod registry;
+mod token_access;
+
+use crate::ralph::json::Js;
+
+/// Runs one operation; `op` names it. An error is the message to throw.
+pub fn run(op: &Js) -> Result<Js, String> {
+    Ok(match text(&op.prop("op")) {
+        "list" => registry::list(&op.prop("file"))?,
+        "save" => registry::save(op)?,
+        "remove" => registry::remove(op)?,
+        "setDefault" => registry::set_default(op),
+        "setRules" => registry::set_rules(op),
+        "setBinding" => registry::set_binding(op),
+        "setNeedsSignIn" => registry::set_needs_sign_in(op),
+        "githubAccount" => registry::github_account(op)?,
+        "azureAccount" => registry::azure_account(op)?,
+        "newAzureAccount" => registry::new_azure_account(op)?,
+        "githubRepo" => {
+            let (remote, host) = (op.prop("remoteUrl"), op.prop("host"));
+            Js::opt_str(git::github_repo(text(&remote), text(&host)).as_deref())
+        }
+        "headerKey" => Js::opt_str(git::header_key(text(&op.prop("remoteUrl"))).as_deref()),
+        "credentialRequest" => git::credential_request(text(&op.prop("text"))),
+        "credentialRemote" => Js::opt_str(git::credential_remote(&op.prop("request")).as_deref()),
+        "helperEnv" => git::helper_env(op),
+        "tokenAccess" => token_access::describe(op),
+        "kustoIdentity" => kusto::identity(&op.prop("azureCli")),
+        "kustoCluster" => kusto::cluster(text(&op.prop("clusterUrl"))),
+        "kustoResource" => kusto::resource(&op.prop("scopes")),
+        other => return Err(format!("unknown accounts operation {other}")),
+    })
+}
+
+fn text(value: &Js) -> &str {
+    match value {
+        Js::Str(text) => text,
+        _ => "",
+    }
+}
+
+fn items(value: &Js) -> &[Js] {
+    match value {
+        Js::Arr(items) => items,
+        _ => &[],
+    }
+}

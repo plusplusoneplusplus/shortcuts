@@ -12,7 +12,7 @@ import {
     hashApiToken,
     summarizeFire,
     verifyApiToken,
-} from '../src/server/schedule/schedule-fire';
+} from '@plusplusoneplusplus/coc-native';
 
 describe('API tokens', () => {
     it('mints a prefixed token and stores only its hash', () => {

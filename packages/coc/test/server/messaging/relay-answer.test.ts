@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { CHAT_IMAGE_FAILURE_TEXT } from '../../../src/server/executors/chat-image-policy';
+import { CHAT_IMAGE_FAILURE_TEXT } from '@plusplusoneplusplus/coc-native';
 import type { ConversationTurn } from '@plusplusoneplusplus/forge';
 import {
     RELAY_ANSWER_TEXT,

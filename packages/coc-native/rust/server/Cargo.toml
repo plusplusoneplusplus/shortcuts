@@ -21,11 +21,20 @@ bytes = "1"
 # The `coc.v1` messages the front sends and reads when it calls the Node
 # server's RPCs; hand-written request or response types do not belong here.
 coc-api = { path = "../api" }
+# Service owners (`COC_SERVICE_OWNER_*`) and the rules handlers share with the
+# Node side (`claude.baseUrl`). No N-API: the `napi` feature stays off.
+coc-base = { path = "../base" }
 # The per-launch secret that marks requests as coming from this front.
 getrandom = "0.2"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "server", "http1"] }
 hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
+# Outbound HTTPS for handlers that call out (SettingService.CheckClaudeProxy):
+# the same reqwest on rustls with webpki roots that coc-native-core uses, so
+# it adds no new crates to the lockfile.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+# The internal channel's JSON bodies; already in the workspace lockfile.
+serde_json = "1"
 tokio = { version = "1", features = ["io-std", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
 
 [target.'cfg(unix)'.dependencies]

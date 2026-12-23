@@ -28,6 +28,20 @@ import { parseRemoteProxyPath, REMOTE_PROXY_PREFIX } from '@plusplusoneplusplus/
 import { clientAddress } from './front';
 
 export const DEVICE_HEADER = 'x-coc-device';
+/**
+ * Marks a request that another CoC server relays for a phone (see
+ * servers/remote-proxy.ts), whose own credential stays behind. It only takes
+ * rights away, so nothing is gained by sending it.
+ */
+export const RELAYED_PHONE_HEADER = 'x-coc-phone';
+
+/**
+ * True when a phone made this call. The gate reads only a request's path, so a
+ * method phones may never call checks this too, however the call reached it.
+ */
+export function fromPhone(headers: Headers): boolean {
+    return headers.has(DEVICE_HEADER) || headers.has(RELAYED_PHONE_HEADER);
+}
 
 export type PhoneGateCheck = (door: PhoneDoor, req: http.IncomingMessage) => PhoneGateVerdict;
 

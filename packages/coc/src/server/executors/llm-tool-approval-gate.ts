@@ -9,24 +9,17 @@
  *
  * Kusto management commands always require a fresh foreground approval,
  * independently of preferences and saved session approvals.
+ *
+ * Which tools are gated, the card labels and the texts are fixed rules owned
+ * by coc-native (`executor-policies`, `llmToolApprovalConstants`); this module
+ * wraps the handlers and holds the prompt and session approvals.
  */
 
 import type { Tool, ToolInvocation, ToolResultObject } from '../../agents';
 import type { ToolCallApprovalOutcome } from '@plusplusoneplusplus/forge';
 import type { AskUserApprovalDecision, AskUserLlmToolApproval } from '../llm-tools/ask-user-tool';
-import { LLM_TOOL_REGISTRY, isLlmToolApprovalGateable } from '../llm-tools/llm-tool-registry';
+import { gatedLlmTools, llmToolApprovalConstants, llmToolApprovalLabel } from '@plusplusoneplusplus/coc-native';
 import { DangerousCommandSessionApprovals } from './dangerous-command-session-approvals';
-
-/** Max size of the pretty-printed args sent to the SPA. */
-export const LLM_TOOL_APPROVAL_ARGS_CAP = 16 * 1024;
-
-/** What the model gets back when the call is not allowed. */
-export const LLM_TOOL_DENIED_MESSAGE = 'User denied this tool call.';
-export const LLM_TOOL_UNATTENDED_DENIED_MESSAGE = 'Approval-required tools cannot run in a background script.';
-export const KUSTO_COMMAND_APPROVAL_REQUIRED_MESSAGE = 'Kusto management commands require explicit approval in a foreground chat.';
-
-// A fixed server policy, not a model argument or a preference that can opt out.
-const KUSTO_COMMAND_TOOL = 'execute_kusto_command';
 
 /**
  * How a gated call was settled. `approve-session` covers both a fresh
@@ -72,6 +65,8 @@ export const llmToolSessionApprovals = new DangerousCommandSessionApprovals();
 
 /** Pretty-print and cap a tool call's args for the approval card. */
 export function formatLlmToolApprovalArgs(args: unknown): { argsJson: string; argsTruncated: boolean } {
+    // `JSON.stringify` semantics (`toJSON`, dropped `undefined`, cycles) stay in JavaScript.
+    const { LLM_TOOL_APPROVAL_ARGS_CAP } = llmToolApprovalConstants();
     let json: string;
     try {
         json = JSON.stringify(args ?? {}, null, 2) ?? String(args);
@@ -84,11 +79,8 @@ export function formatLlmToolApprovalArgs(args: unknown): { argsJson: string; ar
     return { argsJson: json.slice(0, LLM_TOOL_APPROVAL_ARGS_CAP), argsTruncated: true };
 }
 
-function llmToolLabel(toolName: string): string {
-    return LLM_TOOL_REGISTRY.find(t => t.name === toolName)?.label ?? toolName;
-}
-
 function deniedResult(): ToolResultObject {
+    const { LLM_TOOL_DENIED_MESSAGE } = llmToolApprovalConstants();
     return { textResultForLlm: LLM_TOOL_DENIED_MESSAGE, resultType: 'denied', error: LLM_TOOL_DENIED_MESSAGE };
 }
 
@@ -98,9 +90,11 @@ function deniedResult(): ToolResultObject {
  * returned as-is.
  */
 export function applyLlmToolApprovalGate(tools: Tool<any>[], input: LlmToolApprovalGateInput): Tool<any>[] {
-    const gated = new Set(input.approvalRequired.filter(isLlmToolApprovalGateable));
-    if (tools.some(tool => tool.name === KUSTO_COMMAND_TOOL)) gated.add(KUSTO_COMMAND_TOOL);
+    const gated = gatedLlmTools(input.approvalRequired, tools.map(tool => tool.name));
     if (gated.size === 0) return tools;
+    const {
+        KUSTO_COMMAND_TOOL, LLM_TOOL_UNATTENDED_DENIED_MESSAGE, KUSTO_COMMAND_APPROVAL_REQUIRED_MESSAGE,
+    } = llmToolApprovalConstants();
 
     const approvals = input.approvals ?? llmToolSessionApprovals;
 
@@ -151,7 +145,7 @@ export function applyLlmToolApprovalGate(tools: Tool<any>[], input: LlmToolAppro
             const decision = await askApproval({
                 kind: 'llm-tool',
                 toolName: tool.name,
-                label: command ? 'Kusto Command (this call only)' : llmToolLabel(tool.name),
+                label: llmToolApprovalLabel(tool.name),
                 ...formatLlmToolApprovalArgs(callArgs),
             });
             report(decision);

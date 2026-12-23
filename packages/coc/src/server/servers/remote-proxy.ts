@@ -3,6 +3,7 @@ import * as https from 'https';
 import type { Duplex } from 'stream';
 import { parseRemoteProxyPath, REMOTE_PROXY_PREFIX } from '@plusplusoneplusplus/coc-native';
 import { getServerLogger } from '../logging/server-logger';
+import { DEVICE_HEADER, RELAYED_PHONE_HEADER } from '../phone-gate';
 
 type RemoteSource = () => ReadonlyArray<{ effectiveUrl?: string }>;
 const REQUEST_HEADERS = new Set([
@@ -47,6 +48,8 @@ export function installRemoteProxy(server: http.Server, remotes: RemoteSource): 
         }
         const target = new URL(`${route.endpoint}${route.path}`);
         const headers = Object.fromEntries(Object.entries(req.headers).filter(([name]) => REQUEST_HEADERS.has(name)));
+        // The phone's credential stays here; the remote still has to know a phone is asking.
+        if (req.headers[DEVICE_HEADER] !== undefined || req.headers[RELAYED_PHONE_HEADER] !== undefined) {headers[RELAYED_PHONE_HEADER] = '1';}
         if (socket) {headers.connection = 'Upgrade';}
         const upstream = (target.protocol === 'https:' ? https : http).request(target, {
             method: req.method, headers, timeout: 120_000,

@@ -1,5 +1,5 @@
 import { ChromiumProcess } from './chromium-process';
-import { browserApprovalSite, findChromium } from '@plusplusoneplusplus/coc-native';
+import { findChromium, sharedSignIn } from '@plusplusoneplusplus/coc-native';
 import type { BrowserStreamCookie } from '@plusplusoneplusplus/coc-shared/coc';
 import { PagePolicy, ServerBrowserTab } from './server-browser-tab';
 
@@ -20,15 +20,6 @@ export interface ServerBrowserOptions {
     executable?: () => string;
     args?: readonly string[];
     idleStopMs?: number;
-}
-
-/** Without a `domain`, Chromium keeps a cookie to the exact host, as `__Host-` cookies require. */
-function cookieParam({ name, value, domain, path, secure, httpOnly, sameSite, expires }: BrowserStreamCookie) {
-    return {
-        name, value, path, secure, httpOnly, sameSite, expires,
-        url: `https://${domain.replace(/^\./, '')}${path}`,
-        ...(domain.startsWith('.') ? { domain } : {}),
-    };
 }
 
 /**
@@ -91,19 +82,16 @@ export class ServerBrowser {
 
     /** Opens `url` in the window `chatKey` with these cookies of its site, and lets that window's tabs visit the site. */
     async openSignedIn(chatKey: string, url: string, cookies: readonly BrowserStreamCookie[]): Promise<void> {
-        const site = URL.canParse(url) && url.startsWith('https:') ? browserApprovalSite(url) : null;
-        if (!site) throw new Error('Only an https site can share its sign-in');
-        const own = cookies.filter(({ domain }) => browserApprovalSite(`https://${domain.replace(/^\./, '')}/`) === site);
-        if (!own.length) throw new Error(`There is no sign-in for ${site} to share`);
+        const { site, cookies: own } = sharedSignIn(url, cookies);
         await this.use(() => this.signIn(chatKey, url, site, own));
     }
 
-    private async signIn(chatKey: string, url: string, site: string, own: readonly BrowserStreamCookie[]): Promise<void> {
+    private async signIn(chatKey: string, url: string, site: string, own: ReadonlyArray<Record<string, unknown>>): Promise<void> {
         await this.stopping;
         const process = await (this.process ?? this.start());
         const chat = await this.chat(process, chatKey);
         // One at a time, since one cookie that Chromium refuses fails its whole batch.
-        const stored = await Promise.allSettled(own.map(cookie => process.send('Storage.setCookies', { cookies: [cookieParam(cookie)], browserContextId: chat.context })));
+        const stored = await Promise.allSettled(own.map(cookie => process.send('Storage.setCookies', { cookies: [cookie], browserContextId: chat.context })));
         // Chromium's own errors could quote a cookie.
         if (!stored.some(({ status }) => status === 'fulfilled')) throw new Error(`The browser did not accept the sign-in for ${site}`);
         chat.policy.sites.add(site);

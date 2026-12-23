@@ -10,7 +10,7 @@
  * route used to send.
  */
 
-import { isValidTaskDelayMinutes, toQueueProcessId } from '@plusplusoneplusplus/forge';
+import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { AIProcessStatus, PauseDurationHours, PauseScope, ProcessFilter, QueueStats, QueuedTask, TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { finalizeOrphanedProcess } from '../processes/finalize-orphaned-turn';
 import { countRunningWork, readRunningProcessIds } from '../processes/running-work';
@@ -19,13 +19,25 @@ import {
     getAggregateStats,
     getManagerByRepoIdentifier,
     getOrCreateManagerByRepoIdentifier,
-    VALID_TASK_TYPES,
     type QueueRouteContext,
 } from '../routes/queue-shared';
 import { enrichPendingAskUserCounts, readRepoQueueSnapshot, serializeReadItem, serializeReadTask } from '../routes/queue-stats';
 import { processToHistorySummary, processToTaskDetail } from '../shared/process-history-mapper';
 import { projectBotControl } from '../processes/bot-control-read-model';
-import { ImageBlobStore, resolveTaskPrompt } from '@plusplusoneplusplus/coc-native';
+import {
+    ImageBlobStore,
+    mergeQueueHistory,
+    QueueOpInputError,
+    queueOpDurationHours,
+    queueOpFailReason,
+    queueOpPauseMarker,
+    queueOpPauseUntil,
+    queueOpPosition,
+    queueOpRequiredScope,
+    queueOpTaskDelay,
+    queueOpTypeFilter,
+    resolveTaskPrompt,
+} from '@plusplusoneplusplus/coc-native';
 import { serializeTask } from '../routes/queue-shared';
 import type { QueueEnqueueOps } from '../routes/queue-enqueue';
 import type { QueueProviderOps } from '../routes/queue-provider';
@@ -63,48 +75,21 @@ export interface QueuePauseMarkerInput extends QueueRepoScope {
 
 type Row = Record<string, unknown>;
 
-const DURATION_HOURS_ERROR = 'durationHours must be a number greater than 0 and at most 24';
-const PAUSE_SCOPE_ERROR = "scope must be either 'all' or 'autopilot'";
-const TASK_DELAY_MINUTES_ERROR = 'delayMinutes must be an integer between 1 and 1440, or null';
-const DEFAULT_FAIL_REASON = 'Task was force-failed (assumed stale)';
 const HISTORY_STATUSES: AIProcessStatus[] = ['completed', 'failed', 'cancelled'];
 const HISTORY_LIMIT = 200;
 
-function parsePauseScope(value: unknown): PauseScope | undefined {
-    if (value === undefined) {return undefined;}
-    if (value !== 'all' && value !== 'autopilot') {throw new QueueOpError(400, PAUSE_SCOPE_ERROR);}
-    return value;
-}
-
-function parseDurationHours(value: unknown): PauseDurationHours | undefined {
-    if (value === undefined) {return undefined;}
-    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > 24) {
-        throw new QueueOpError(400, DURATION_HOURS_ERROR);
+/** Runs a coc-native request check, turning its refusal into a {@link QueueOpError}. */
+function check<T>(fn: () => T): T {
+    try {
+        return fn();
+    } catch (error) {
+        if (error instanceof QueueOpInputError) {throw new QueueOpError(error.status, error.message);}
+        throw error;
     }
-    return value as PauseDurationHours;
 }
 
-function pauseUntil(input: QueuePauseInput | undefined): number | undefined {
-    const hasDuration = input?.durationHours !== undefined;
-    const hasUntil = input?.until !== undefined;
-    if (hasDuration && hasUntil) {throw new QueueOpError(400, 'Specify either durationHours or until, not both');}
-    if (hasDuration) {return Date.now() + parseDurationHours(input!.durationHours)! * 60 * 60 * 1000;}
-    if (!hasUntil) {return undefined;}
-    const until = typeof input!.until === 'number' ? input!.until : Date.parse(String(input!.until));
-    if (!Number.isFinite(until) || until <= Date.now()) {throw new QueueOpError(400, 'until must be a future timestamp');}
-    return until;
-}
-
-function failReason(error: unknown): string {
-    return typeof error === 'string' && error.trim() ? error.trim() : DEFAULT_FAIL_REASON;
-}
-
-function checkType(type: string | undefined): string | undefined {
-    if (type && !VALID_TASK_TYPES.has(type)) {
-        throw new QueueOpError(400, `Invalid type filter: ${type}. Valid types: ${Array.from(VALID_TASK_TYPES).join(', ')}`);
-    }
-    return type || undefined;
-}
+const pauseUntil = (input: QueuePauseInput | undefined) => check(() => queueOpPauseUntil(input));
+const checkType = (type: string | undefined) => check(() => queueOpTypeFilter(type));
 
 export function createQueueOps(ctx: QueueRouteContext) {
     const { bridge, store, state } = ctx;
@@ -182,29 +167,20 @@ export function createQueueOps(ctx: QueueRouteContext) {
             const sources = q.repoId
                 ? [await getManagerByRepoIdentifier(q.repoId, bridge, store)].filter((m): m is TaskQueueManager => !!m)
                 : managers();
-            const history: Row[] = [];
+            const memory: Row[] = [];
             for (const mgr of sources) {
-                history.push(...await Promise.all(mgr.getHistory().map(task => serializeReadTask(ctx, task, enabled))));
+                memory.push(...await Promise.all(mgr.getHistory().map(task => serializeReadTask(ctx, task, enabled))));
             }
-            const seen = new Set(history.map(t => t.id as string));
+            const persisted: Row[] = [];
             if (store) {
                 const filter: ProcessFilter = { status: HISTORY_STATUSES, exclude: ['conversation', 'toolCalls'], limit: HISTORY_LIMIT };
                 if (q.repoId) {filter.workspaceId = q.repoId;}
                 if (type) {filter.type = type;}
                 for (const proc of await store.getAllProcesses(filter)) {
-                    const summary = processToHistorySummary(proc, enabled) as unknown as Row;
-                    if (!seen.has(summary.id as string)) {
-                        seen.add(summary.id as string);
-                        history.push(summary);
-                    }
+                    persisted.push(processToHistorySummary(proc, enabled) as unknown as Row);
                 }
             }
-            let rows = type ? history.filter(t => t.type === type) : history;
-            if (q.status?.length) {rows = rows.filter(t => q.status!.includes(String(t.status)));}
-            const time = (t: Row) => (t.completedAt as number) ?? (t.createdAt as number) ?? 0;
-            rows.sort((a, b) => time(b) - time(a));
-            const limit = q.limit && q.limit > 0 ? Math.min(q.limit, HISTORY_LIMIT) : undefined;
-            return { history: limit ? rows.slice(0, limit) : rows };
+            return { history: mergeQueueHistory(memory, persisted, { type, status: q.status, limit: q.limit }) };
         },
 
         repos() {
@@ -302,12 +278,8 @@ export function createQueueOps(ctx: QueueRouteContext) {
         },
 
         async setTaskDelay(request: { scope?: unknown; delayMinutes?: unknown }, repoScope: QueueRepoScope = {}) {
-            const scope = parsePauseScope(request.scope);
-            if (scope === undefined) {throw new QueueOpError(400, PAUSE_SCOPE_ERROR);}
-            if (request.delayMinutes !== null && !isValidTaskDelayMinutes(request.delayMinutes)) {
-                throw new QueueOpError(400, TASK_DELAY_MINUTES_ERROR);
-            }
-            const delayMinutes = request.delayMinutes as Parameters<TaskQueueManager['setTaskDelayMinutes']>[1];
+            const { scope, delayMinutes: minutes } = check(() => queueOpTaskDelay(request));
+            const delayMinutes = minutes as Parameters<TaskQueueManager['setTaskDelayMinutes']>[1];
             if (repoScope.repoId) {
                 const mgr = await managerFor(repoScope.repoId);
                 mgr.setTaskDelayMinutes(scope, delayMinutes);
@@ -320,8 +292,7 @@ export function createQueueOps(ctx: QueueRouteContext) {
         },
 
         async skipTaskDelay(scopeName: unknown, repoScope: QueueRepoScope = {}) {
-            const scope = parsePauseScope(scopeName);
-            if (scope === undefined) {throw new QueueOpError(400, PAUSE_SCOPE_ERROR);}
+            const scope = check(() => queueOpRequiredScope(scopeName));
             if (repoScope.repoId) {
                 const mgr = await managerFor(repoScope.repoId);
                 mgr.skipTaskDelay(scope);
@@ -332,9 +303,8 @@ export function createQueueOps(ctx: QueueRouteContext) {
         },
 
         async insertPauseMarker(request: QueuePauseMarkerInput = {}) {
-            const afterIndex = typeof request.afterIndex === 'number' ? request.afterIndex : -1;
-            const durationHours = parseDurationHours(request.durationHours);
-            const scope = parsePauseScope(request.scope);
+            const { afterIndex, durationHours: hours, scope } = check(() => queueOpPauseMarker(request));
+            const durationHours = hours as PauseDurationHours | undefined;
             let mgr: TaskQueueManager | undefined;
             if (request.repoId) {
                 mgr = await managerFor(request.repoId, false);
@@ -361,7 +331,7 @@ export function createQueueOps(ctx: QueueRouteContext) {
         },
 
         async forceFailRunning(error?: string) {
-            const reason = failReason(error);
+            const reason = queueOpFailReason(error);
             const processIds: string[] = [];
             let count = 0;
             for (const mgr of managers()) {
@@ -428,7 +398,7 @@ export function createQueueOps(ctx: QueueRouteContext) {
         },
 
         async forceFail(taskId: string, error?: string) {
-            const reason = failReason(error);
+            const reason = queueOpFailReason(error);
             const mgr = managerOfTask(taskId);
             const processId = mgr?.getTask(taskId)?.processId;
             if (!(mgr?.forceFailTask(taskId, reason) ?? false)) {throw new QueueOpError(404, 'Task not found or not running');}
@@ -456,14 +426,14 @@ export function createQueueOps(ctx: QueueRouteContext) {
         },
 
         moveToPosition(taskId: string, position: number) {
-            if (!Number.isInteger(position) || position < 0) {throw new QueueOpError(400, 'position must be a whole number, 0 or more');}
+            check(() => queueOpPosition(position));
             if (!(managerOfTask(taskId)?.moveToPosition(taskId, position) ?? false)) {throw new QueueOpError(404, 'Task not found in queue');}
             process.stderr.write(`[Queue] move-to-position task=${taskId} position=${position}\n`);
             return { moved: true, position: managerOfTask(taskId)?.getPosition(taskId) };
         },
 
         freeze(taskId: string, options?: { durationHours?: number }) {
-            const durationHours = parseDurationHours(options?.durationHours);
+            const durationHours = check(() => queueOpDurationHours(options?.durationHours)) as PauseDurationHours | undefined;
             if (!(managerOfTask(taskId)?.freezeTask(taskId, durationHours) ?? false)) {throw new QueueOpError(404, 'Task not found in queue');}
             process.stderr.write(`[Queue] freeze task=${taskId} durationHours=${durationHours ?? '-'}\n`);
             return { frozen: true, task: managerOfTask(taskId)?.getTask(taskId) };
