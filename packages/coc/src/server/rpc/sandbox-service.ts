@@ -195,6 +195,19 @@ export function withThreadPins(list: SandboxThread[], pins: Readonly<Record<stri
     return list;
 }
 
+/**
+ * coc-server's `sandbox-context` query (`front-events.ts`): whether this
+ * server has a sandbox host, and what only this process knows of the Admin
+ * overview's rows (`SandboxService.overviewContext`) for the servers named.
+ * coc-server's `services/sandbox_service.rs` reads the rest from the chat database.
+ */
+export function createSandboxContextQuery(deps: SandboxServiceDeps) {
+    return async ({ servers }: Record<string, unknown>): Promise<object | undefined> => {
+        if (!Array.isArray(servers) || !servers.every(server => typeof server === 'string')) {return undefined;}
+        return deps.host ? { host: true, ...deps.host.overviewContext(servers) } : { host: false };
+    };
+}
+
 export function registerSandboxService(router: ConnectRouter, deps: SandboxServiceDeps, machineName?: () => string): void {
     router.service(SandboxService, createSandboxService(deps, machineName));
 }
