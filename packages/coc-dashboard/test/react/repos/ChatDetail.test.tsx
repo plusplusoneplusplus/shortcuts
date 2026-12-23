@@ -3116,7 +3116,7 @@ describe('ChatDetail', () => {
         });
 
         it('shows detached commands after the turn and lets Stop remove them without making the composer busy', async () => {
-            const stop = vi.fn(() => new Response(JSON.stringify({ restoredMessages: [] }), {
+            const stop = vi.fn(() => new Response(JSON.stringify({ chat: { id: 'proc-1', backgroundCommands: [] }, restoredMessages: [] }), {
                 headers: { 'content-type': 'application/json' },
             }));
             const task = makeTask({ status: 'completed', processId: 'proc-1' });
@@ -3139,6 +3139,39 @@ describe('ChatDetail', () => {
             fireEvent.click(screen.getByTestId('background-tasks-stop'));
             await waitFor(() => expect(screen.queryByTestId('background-tasks-indicator')).toBeNull());
             expect(stop).toHaveBeenCalledOnce();
+        });
+
+        it.each(['pending', 'still-running', 'error', 'missing-chat'])('keeps detached commands until the Stop response confirms removal (%s)', async outcome => {
+            let finish!: (response: Response) => void;
+            const stop = vi.fn(() => new Promise<Response>(resolve => { finish = resolve; }));
+            const commands = [{ id: '0', description: 'sleep 120', pid: 4242 }];
+            const task = makeTask({ status: 'completed', processId: 'proc-1' });
+            const proc = makeProcess({ backgroundCommands: commands });
+            setupFetch({
+                '/rpc/coc.v1.ChatService/StopChat': stop,
+                '/skills/all': { body: { merged: [] } },
+                '/queue/': { body: { task } },
+                '/processes/': { body: { process: proc } },
+                '/models': { body: [] },
+            });
+            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
+            await screen.findByText('Reply finished · still running');
+            fireEvent.click(screen.getByTestId('background-tasks-stop'));
+            await waitFor(() => expect(stop).toHaveBeenCalledOnce());
+            expect(screen.getByText(/sleep 120/)).toBeTruthy();
+            if (outcome === 'pending') {
+                await act(async () => { finish(Response.json({ chat: { id: proc.id, backgroundCommands: [] } })); });
+                await waitFor(() => expect(screen.queryByTestId('background-tasks-indicator')).toBeNull());
+            } else {
+                await act(async () => {
+                    finish(outcome === 'error'
+                        ? Response.json({ code: 'failed_precondition', message: 'The background command is still running after Stop.' }, { status: 400 })
+                        : Response.json(outcome === 'missing-chat' ? {} : { chat: { id: proc.id, backgroundCommands: commands } }));
+                });
+                expect(screen.getByText(/sleep 120/)).toBeTruthy();
+                if (outcome === 'error') expect(await screen.findByText('The background command is still running after Stop.')).toBeTruthy();
+                expect((screen.getByTestId('background-tasks-stop') as HTMLButtonElement).disabled).toBe(false);
+            }
         });
 
         it('input disabled for cancelling task', async () => {

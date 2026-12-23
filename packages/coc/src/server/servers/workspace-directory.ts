@@ -775,14 +775,14 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
             if (![request.workspaceId, request.processId].every(isRemoteId)) throw new Error('An exact remote workspace and process identity are required.');
             const target = { effectiveUrl: server.effectiveUrl, serverIdentity: server.serverIdentity };
             const service = remoteChatService(target.effectiveUrl, startTimeoutMs);
-            const readStatus = async (): Promise<string> => {
+            const readState = async () => {
                 const { chat } = await rejectedAsRest(() => service.getChat({ id: request.processId, view: ChatView.RECORD, workspaceId: request.workspaceId }));
                 const proc: any = chat ? processFromChat(chat) : undefined;
-                if (!proc || proc.id !== request.processId || proc.metadata?.workspaceId !== request.workspaceId) throw new Error('Remote chat not found.');
-                return String(proc.status);
+                if (!chat || !proc || proc.id !== request.processId || proc.metadata?.workspaceId !== request.workspaceId) throw new Error('Remote chat not found.');
+                return { status: String(proc.status), hasCommands: chat.backgroundCommands.length > 0 };
             };
             let serverIdentity: string;
-            let before: string;
+            let before: Awaited<ReturnType<typeof readState>>;
             try {
                 const health = await requestJson(`${target.effectiveUrl}/api/health`, listTimeoutMs);
                 assertCurrentTarget(server.id, target);
@@ -790,28 +790,30 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                     throw new Error('Remote owner unavailable or replaced');
                 }
                 serverIdentity = health.serverIdentity;
-                before = await readStatus();
+                before = await readState();
             } catch (err) {
                 if (err instanceof RemoteRejectedError) throw new Error(`Remote server rejected the request (HTTP ${err.status}).`);
                 throw new RemoteServerOfflineError(serverName(server), err instanceof Error ? err.message : String(err));
             }
             // A chat already being stopped counts as stopped.
-            if (before === 'cancelling') return { serverIdentity, processId: request.processId, outcome: 'stopped', status: before };
-            if (before !== 'running' && before !== 'queued') {
-                return { serverIdentity, processId: request.processId, outcome: 'already-finished', status: before };
+            if (before.status === 'cancelling' && !before.hasCommands) return { serverIdentity, processId: request.processId, outcome: 'stopped', status: before.status };
+            if (before.status !== 'running' && before.status !== 'queued' && !before.hasCommands) {
+                return { serverIdentity, processId: request.processId, outcome: 'already-finished', status: before.status };
             }
             try {
                 await rejectedAsRest(() => service.stopChat({ id: request.processId }));
             } catch (err) {
                 if (err instanceof RemoteRejectedError) throw new Error(`Remote server rejected the stop (HTTP ${err.status}).`);
                 // The stop was sent; the server may have acted on it before the answer was lost.
-                const now = await readStatus().catch(() => undefined);
+                const now = await readState().catch(() => undefined);
                 if (now === undefined) throw new RemoteStopUnknownError(serverName(server));
-                if (now === 'running' || now === 'queued') throw new Error(`The stop did not take effect (the thread is still ${now}).`);
-                return { serverIdentity, processId: request.processId, outcome: 'stopped', status: now };
+                if (now.hasCommands) throw new Error('The stop did not take effect (background commands are still running).');
+                if (now.status === 'running' || now.status === 'queued') throw new Error(`The stop did not take effect (the thread is still ${now.status}).`);
+                return { serverIdentity, processId: request.processId, outcome: 'stopped', status: now.status };
             }
-            const after = await readStatus().catch(() => 'cancelled');
-            return { serverIdentity, processId: request.processId, outcome: 'stopped', status: after };
+            const after = await readState().catch(() => { throw new RemoteStopUnknownError(serverName(server)); });
+            if (after.hasCommands) throw new Error('The stop did not take effect (background commands are still running).');
+            return { serverIdentity, processId: request.processId, outcome: 'stopped', status: after.status };
         },
 
         async postRemoteChat(request) {
