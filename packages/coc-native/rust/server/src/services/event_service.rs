@@ -6,11 +6,12 @@
 //! from [`ChangeFeed`], the `files` ones from `watch_files` and, when it owns
 //! the chat database (`sqlite`), the `chats` ones from `watch_chats`, the
 //! `projects` ones from `watch_projects`, a chat's `activity` from
-//! `watch_chat` and its messages from `watch_messages`.
-//! `messages` and `notifications` are still made by Node, which has the
-//! messaging connections and the turns: they run as one `Watch` between this
-//! front and Node, whose events are passed on byte for byte. When that part
-//! breaks, the client's stream ends with an error.
+//! `watch_chat`, its messages from `watch_messages` and the `notifications`
+//! from `project_notifications`.
+//! `messages` are still made by Node, which has the messaging connections:
+//! they run as one `Watch` between this front and Node, whose events are
+//! passed on byte for byte. When that part breaks, the client's stream ends
+//! with an error.
 //!
 //! The Node implementation is `createEventService` in coc-api's `events.ts`
 //! and `watchChanges` in its `change-feed.ts`; both must send the same events
@@ -36,6 +37,7 @@ use crate::rpc::{self, Upstream};
 use crate::streams::{self, Item};
 
 use super::chat_reads::ChatReads;
+use super::project_notifications::{ProjectNotifications, Subscription as Notified};
 use super::watch_chat::WatchedChat;
 use super::watch_chats::{Stopped, WatchedChats};
 use super::watch_files::FileWatches;
@@ -55,8 +57,11 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let node = context.node.clone();
     let database = context.stores.chats.clone();
     let chats = database.clone().map(|chats| ChatReads::new(chats, node.clone()));
+    let notifications =
+        database.clone().map(|chats| ProjectNotifications::follow(chats, node.clone()));
     let feed = ChangeFeed::follow(node.clone());
-    let sources = Sources { node, feed, files: FileWatches::default(), chats, database };
+    let files = FileWatches::default();
+    let sources = Sources { node, feed, files, chats, database, notifications };
     registry.register_stream(WATCH, move |codec, request, out| {
         watch(sources.clone(), codec, request, out)
     });
@@ -72,6 +77,7 @@ struct Sources {
     chats: Option<Arc<ChatReads>>,
     /// That database, which has the projects too.
     database: Option<ChatDatabase>,
+    notifications: Option<ProjectNotifications>,
 }
 
 /// A subscription's encoded events, or the end of the whole stream.
@@ -117,6 +123,16 @@ async fn watch(
                     }
                 });
             }
+            (Some(Target::Notifications(request)), _) => match &sources.notifications {
+                Some(all) => {
+                    let sent = all.subscribe();
+                    running.spawn(async move { watch_notifications(sent, events).await });
+                }
+                None => {
+                    let target = Some(Target::Notifications(request));
+                    from_node.push(Subscription { id: events.id, target });
+                }
+            },
             (target, _) => from_node.push(Subscription { id: events.id, target }),
         }
     }
@@ -211,6 +227,14 @@ async fn watch_changes(feed: &ChangeFeed, asked: Vec<String>, events: Tagged) {
         }
         tokio::time::sleep(CHANGES_INTERVAL).await;
     }
+}
+
+/// Every project notification from now on.
+async fn watch_notifications(mut sent: Notified, events: Tagged) {
+    while let Some(notification) = sent.next().await {
+        events.send(Event::Notification(notification)).await;
+    }
+    events.lost().await;
 }
 
 /// A `chats` subscription. A list this front does not model is Node's from
