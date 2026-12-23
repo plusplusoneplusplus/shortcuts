@@ -2,10 +2,13 @@
 //!
 //! It owns the public HTTP port, starts the Node server (`coc serve`) on a
 //! free loopback port and reverse-proxies every request and WebSocket upgrade
-//! to it. It answers nothing itself yet; routes move here one by one later.
+//! to it. It answers nothing on the public port itself yet; routes move here
+//! one by one later. The Node child calls back into it over the internal
+//! channel (`internal`), a separate loopback port for store calls.
 
 pub mod child;
 pub mod cli;
+pub mod internal;
 pub mod proxy;
 pub mod rpc;
 
@@ -50,14 +53,41 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
         }
     };
     let upstream = SocketAddr::from(([127, 0, 0, 1], child_port));
+    // The internal channel. Nothing is owned by this front yet, so a channel
+    // that cannot listen only leaves the child without one (its calls fail
+    // with `Unavailable`).
+    let internal = match internal::bind_loopback().await {
+        Ok(listener) => match listener.local_addr() {
+            Ok(addr) => {
+                let channel = internal::serve(
+                    listener,
+                    internal::Secret::new(&secret),
+                    internal::Registry::default(),
+                );
+                Some((addr.port(), tokio::spawn(channel)))
+            }
+            Err(error) => {
+                eprintln!("[coc-server] internal channel has no address: {error}");
+                None
+            }
+        },
+        Err(error) => {
+            eprintln!("[coc-server] cannot listen for the internal channel: {error}");
+            None
+        }
+    };
     let command = NodeCommand {
         node: options.node,
         entry,
         extra: options.extra,
         piped_stdin: options.forward_stdin,
     };
-    let front =
-        FrontEnv { secret: secret.clone(), host: options.host.clone(), port: public.port() };
+    let front = FrontEnv {
+        secret: secret.clone(),
+        host: options.host.clone(),
+        port: public.port(),
+        internal_port: internal.as_ref().map(|(port, _)| *port),
+    };
     let mut node = match child::spawn(&command, child_port, &front) {
         Ok(node) => node,
         Err(error) => {
@@ -127,6 +157,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
         }
     };
     proxy.abort();
+    if let Some((_, channel)) = internal {
+        channel.abort();
+    }
     code
 }
 

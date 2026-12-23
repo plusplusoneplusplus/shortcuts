@@ -9,6 +9,7 @@
 //!
 //! - [`workspace`]: Windows/WSL execution contexts and `isWithinDirectory`.
 //! - [`exec`]: async `exec` / `exec_file` with `exec-utils.ts` defaults.
+//! - [`store_owner`]: which process (Node or `coc-server`) opens each store.
 //!
 //! Nothing here touches N-API; binding crates depend on this one, not the
 //! other way round.
@@ -18,6 +19,7 @@ pub mod errors;
 pub mod exec;
 pub mod logging;
 pub mod paths;
+pub mod store_owner;
 pub mod workspace;
 
 pub use cancellation::{throw_if_cancelled, CancellationToken};
