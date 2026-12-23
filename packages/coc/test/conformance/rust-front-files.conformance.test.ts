@@ -406,4 +406,68 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
             await same(shared, method, { root: { kind: 'ROOT_KIND_PROJECT_FILES' }, ...req });
         }
     }, 120_000);
+
+    it('keeps task folders like the Node server', async () => {
+        const OTHER = 'ws-rust-front-other';
+        const others = [0, 1].map(side => path.join(base, String(side), 'other'));
+        for (const [side, front] of [node, rust].entries()) {
+            fs.mkdirSync(path.join(repos[side], '.vscode', 'tasks'), { recursive: true });
+            fs.writeFileSync(path.join(repos[side], '.vscode', 'tasks', 'extra.md'), '---\nstatus: future\n---\n# Extra\n');
+            fs.mkdirSync(others[side]);
+            const projects = createCocClient(ProjectService, createCocTransport({ baseUrl: front.url }));
+            await projects.createRepo({ rootPath: others[side], name: 'other', id: OTHER });
+        }
+        const dir = (front: RustFront) => path.join(front.dataDir, 'repos');
+        const tasks = { kind: 'ROOT_KIND_TASKS', id: REPO };
+        const call = async (method: string, request: object | ((side: number) => object)) => {
+            const answers = await same(dir, method, request);
+            expect(tree(repos[1]), `files after ${method}`).toEqual(tree(repos[0]));
+            return answers;
+        };
+        const list = async () => {
+            await call('ListFiles', { root: tasks });
+            await call('ListFiles', { root: { ...tasks, id: OTHER } });
+        };
+        await list();
+        for (const req of [
+            { path: 'feature', isDir: true }, { path: 'feature', isDir: true }, { path: 'feature/part', isDir: true }, { path: '', isDir: true }, { path: '../out', isDir: true }, { path: 'none/x', isDir: true },
+            { path: 'one.md' }, { path: 'one.md' }, { path: 'feature/two.plan.md' }, { path: 'feature/two.spec.md' }, { path: 'feature\\back.MD' }, { path: 'a.b.c.md' }, { path: '.md' }, { path: 'x..md' },
+            { path: 'one.txt' }, { path: 'x.md', content: 'x' }, { path: 'x.md', binary: true }, { path: '../x.md' }, { path: 'none/x.md' }, { path: '' }, { path: 'feature/README.md' },
+        ]) {await call('CreateFile', { root: tasks, ...req });}
+        await list();
+        await call('CreateFile', { root: { ...tasks, name: '/x' }, path: 'x.md' });
+        for (const req of [{ path: 'feature' }, { recursive: true }, { noteChats: true }]) {await call('ListFiles', { root: tasks, ...req });}
+        await call('ListFiles', { root: { ...tasks, name: '/x' } });
+        for (const at of ['one.md', 'feature', 'feature/two.plan.md', '/one.md', 'none.md', '../x.md', '', '/etc/passwd']) {await call('GetFile', { root: tasks, path: at });}
+        for (const file of ['README.md', 'src/a.ts', '.vscode/tasks/extra.md']) {await call('GetFile', side => ({ root: tasks, path: path.join(repos[side], file) }));}
+        await call('GetFile', side => ({ root: { ...tasks, name: path.join(repos[side], '.vscode', 'tasks') }, path: 'extra.md' }));
+        await call('GetFile', { root: { ...tasks, name: '/nowhere' }, path: 'extra.md' });
+
+        const update = (at: string, updateMask: string, more: object = {}) => call('UpdateFile', { root: tasks, path: at, updateMask, ...more });
+        const revisions = (await call('GetFile', { root: tasks, path: 'one.md' })).map(got => (got.file as Row).revision);
+        await call('UpdateFile', side => ({ root: tasks, path: 'one.md', updateMask: 'content', content: '---\nstatus: in-progress\n---\né\n', baseRevision: revisions[side] }));
+        await list();
+        for (const [at, mask, more] of [
+            ['one.md', 'content', { content: 'stale', baseRevision: '1' }], ['one.md', 'content', { content: 'x', baseRevision: 'x' }], ['one.md', 'content', { binary: true }], ['none.md', 'content', { content: 'x' }], ['../x.md', 'content', {}],
+            ['one.md', '', {}], ['one.md', 'order,pinned', {}], ['', 'content', {}],
+            ['one.md', 'task.status', { file: { task: { status: 'done' } } }], ['one.md', 'task.status', { file: { task: { status: 'nearly' } } }], ['one.md', 'task.status', {}], ['none.md', 'task.status', { file: { task: { status: 'done' } } }],
+            ['a.b.c.md', 'content,task.status', { content: 'both\n', file: { task: { status: 'future' } } }],
+            ['one.md', 'name', { file: { name: 'uno' } }], ['uno.md', 'name', {}], ['none.md', 'name', { file: { name: 'x' } }], ['feature', 'name', { file: { name: 'big' } }], ['big/two.plan.md', 'name', { file: { name: 'zwei' } }],
+            ['uno.md', 'path', { file: { path: 'big/uno.md' } }], ['big/part', 'path', { file: { path: 'part' } }], ['none.md', 'path', { file: { path: 'big/x.md' } }], ['big/uno.md', 'path', { file: { path: 'nowhere/uno.md' } }],
+            ['big/uno.md', 'path', { file: { path: 'uno.md' }, destinationRoot: { kind: 'ROOT_KIND_TASKS', id: OTHER } }], ['a.b.c.md', 'path', { file: { path: 'x' }, destinationRoot: { id: 'no-such-repo' } }], ['a.b.c.md', 'path', { destinationRoot: { id: REPO } }],
+            ['big', 'task.archived', { file: { task: { archived: true } } }], ['archive/big', 'task.archived', {}], ['none.md', 'task.archived', { file: { task: { archived: true } } }],
+        ] as [string, string, object][]) {
+            // A taken name gets a time as its suffix; none is taken here.
+            await update(at, mask, more);
+            await list();
+        }
+        await call('SearchFiles', { root: tasks, query: 'x' });
+        for (const at of ['a.b.c.md', 'big', 'none.md', '../x', '', '.']) {await call('DeleteFile', { root: tasks, path: at });}
+        await list();
+        for (const root of [{ ...tasks, id: 'no-such-repo' }, { kind: 'ROOT_KIND_TASKS' }]) {
+            for (const [method, req] of [['ListFiles', {}], ['GetFile', { path: 'x.md' }], ['CreateFile', { path: 'x.md' }], ['UpdateFile', { path: 'x.md', updateMask: 'content' }], ['DeleteFile', { path: 'x.md' }], ['DeleteFile', {}]] as [string, object][]) {
+                await call(method, { root, ...req });
+            }
+        }
+    }, 120_000);
 });
