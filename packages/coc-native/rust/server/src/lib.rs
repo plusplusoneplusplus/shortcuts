@@ -31,6 +31,7 @@ pub mod internal;
 pub mod json;
 pub mod language_servers;
 pub mod live;
+pub mod mcp_client;
 pub mod pairings;
 pub mod proxy;
 pub mod remote_servers;
@@ -355,6 +356,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
     }
     if let Some(extensions) = &stores.canvas_extensions {
         extensions.stop().await;
+    }
+    if let Some(clients) = &stores.mcp_client {
+        clients.stop().await;
     }
     code
 }
