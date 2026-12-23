@@ -32,7 +32,6 @@ export interface NativeCopilotRequestAddon {
     copilotAnswerOutcome: typeof Bindings.copilotAnswerOutcome;
     NativeCopilotModelFallback: typeof Bindings.NativeCopilotModelFallback;
     copilotNormalizeAccountQuota: typeof Bindings.copilotNormalizeAccountQuota;
-    copilotCompactContextUsage: typeof Bindings.copilotCompactContextUsage;
 }
 
 function isCopilotRequestAddon(addon: unknown): addon is NativeCopilotRequestAddon {
@@ -45,8 +44,7 @@ function isCopilotRequestAddon(addon: unknown): addon is NativeCopilotRequestAdd
         && typeof candidate.isCopilotModelUnavailableError === 'function'
         && typeof candidate.copilotAnswerOutcome === 'function'
         && typeof candidate.NativeCopilotModelFallback === 'function'
-        && typeof candidate.copilotNormalizeAccountQuota === 'function'
-        && typeof candidate.copilotCompactContextUsage === 'function';
+        && typeof candidate.copilotNormalizeAccountQuota === 'function';
 }
 
 let cached: NativeCopilotRequestAddon | undefined;
@@ -70,11 +68,4 @@ export function createCopilotModelFallback(): NativeCopilotModelFallback {
 /** The CLI quota (`remainingPercentage` 0-100) with 0-1 fractions; `NaN` reads as `null`. */
 export function normalizeCopilotAccountQuota<T>(raw: T): T {
     return JSON.parse(loadNativeCopilotRequest().copilotNormalizeAccountQuota(JSON.stringify(raw ?? null))) as T;
-}
-
-/** A compaction reply's `contextWindow` as CoC's context fields; `undefined` without usable numbers. */
-export function copilotCompactContextUsage(contextWindow: unknown): Record<string, number> | undefined {
-    const json = contextWindow === undefined ? undefined : JSON.stringify(contextWindow);
-    const usage = loadNativeCopilotRequest().copilotCompactContextUsage(json);
-    return usage == null ? undefined : JSON.parse(usage) as Record<string, number>;
 }

@@ -1,0 +1,30 @@
+# Cancels a pull request's CI run when the pull request is merged or closed.
+#
+# Pull requests here are often merged once their build passes, without waiting
+# for the full run; main's full runs cover their code afterwards. Their CI run
+# stays queued, though, and its macOS jobs hold the 5 macOS runners everything
+# else waits for (Dec 23: 31 queued runs belonged to closed pull requests).
+#
+# Concurrency groups span every workflow in the repository, so joining ci.yml's
+# group for this pull request with cancel-in-progress cancels its run there.
+# The group string must match ci.yml's exactly: for a pull_request event it is
+# ci-pull_request-<number>.
+name: Cancel CI of closed pull requests
+
+on:
+  pull_request:
+    branches: [main]
+    types: [closed]
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  cancelled:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: echo "Cancelled CI for closed pull request #${{ github.event.pull_request.number }}"

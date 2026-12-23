@@ -55,6 +55,14 @@ impl Js {
         }
     }
 
+    /// `Object.entries(value)`: an object's entries in JavaScript's key order.
+    pub fn js_entries(&self) -> Vec<&(String, Js)> {
+        match self {
+            Js::Obj(entries) => js_key_order(entries),
+            _ => Vec::new(),
+        }
+    }
+
     /// `{ ...self, ...patch }`: existing keys keep their place.
     pub fn spread(&self, patch: Vec<(&str, Js)>) -> Js {
         let mut entries = match self {
