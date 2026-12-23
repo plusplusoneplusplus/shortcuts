@@ -1134,6 +1134,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         bridge,
         comments: { queues: bridge, sendMessage: rpcDeps.chatMessages.sendMessage },
         agentProviders: rpcDeps.providers,
+        completionAi: resolvedAiService,
         projects: { ...rpcDeps.projects, changes: changeFeed },
         workspaceDirectory: rpcDeps.workspaceDirectory,
         chatMessages: rpcDeps.chatMessages,

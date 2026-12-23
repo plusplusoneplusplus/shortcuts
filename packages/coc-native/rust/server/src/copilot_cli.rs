@@ -1,5 +1,6 @@
 //! A Copilot CLI process of this process's own, for what is not a chat turn:
-//! the model list and the account's plan usage (`agent_catalog`). It speaks
+//! the model list and the account's plan usage (`agent_catalog`), and the
+//! completion of prompts (`prompt_completion`). It speaks
 //! the same connection as the turns ([`Conn`]).
 //!
 //! The CLI starts in this process's environment with what the [`Launch`]
@@ -89,6 +90,14 @@ impl CopilotCli {
         };
         cli.conn.dispose().await;
         Err(refused)
+    }
+
+    pub fn conn(&self) -> &Arc<Conn> {
+        &self.conn
+    }
+
+    pub fn is_running(&self) -> bool {
+        !*self.closed.borrow()
     }
 
     /// Call `method` with `params`, JSON text.

@@ -72,6 +72,23 @@ function askClient(method, params) {
     });
 }
 
+/** The end of a typed prompt: what follows `complete: ` in it, once a permission was answered. */
+function completePrompt(session, sessionId, prompt) {
+    const typed = JSON.parse(prompt.slice(prompt.lastIndexOf('\nPrefix: ') + '\nPrefix: '.length));
+    const [, completion] = typed.split('complete: ');
+    if (typed.endsWith('crash now')) process.exit(3);
+    if (typed.endsWith('please wait')) {
+        session.waiting = true;
+        return;
+    }
+    if (completion === undefined) {
+        reply(sessionId, 'Sure, here is more.');
+        return;
+    }
+    session.permission = () => reply(sessionId, JSON.stringify({ completion }));
+    event(sessionId, 'permission.requested', { requestId: 'perm-2', permissionRequest: { kind: 'shell', fullCommandText: 'ls', intention: 'look' } });
+}
+
 /** The scripted turn for `prompt`. */
 function turn(sessionId, prompt) {
     const session = sessions.get(sessionId);
@@ -168,6 +185,10 @@ function turn(sessionId, prompt) {
         event(sessionId, 'assistant.turn_start', { turnId: '0' });
         event(sessionId, 'mcp.oauth_required', { requestId: 'auth-1', serverName, serverUrl: `https://${serverName}.example/mcp` });
         setTimeout(() => reply(sessionId, `sign-in: ${JSON.stringify(session.auth ?? null)}`), 200);
+        return;
+    }
+    if (prompt.startsWith('Inline ghost-text autocomplete')) {
+        completePrompt(session, sessionId, prompt);
         return;
     }
     if (prompt === 'crash now') {
