@@ -15,6 +15,7 @@ import { type CommentFrontDeps, commentsFrontRegistration } from './comments/fro
 import type { QueueExecutorBridge } from './core/api-handler';
 import { dreamsFrontRegistration } from './dreams/front-registration';
 import { turnFrontRegistration, type FrontTurnDeps } from './executors/front-turns';
+import { turnToolsFrontRegistration, type FrontTurnToolsDeps } from './executors/front-turn-tools';
 import type { FrontRegistration } from './front-events';
 import { gitFrontRegistration } from './git/front-registration';
 import { languageServerContextFrontRegistration } from './language-servers/front-language-servers';
@@ -95,7 +96,7 @@ export interface FrontRegistrationDeps {
     remoteServers: FrontRemoteServers | undefined;
     onRemoteServerChanged: (serverId: string, action: RemoteServerTopologyAction) => void;
     /** What a chat turn that `coc-server` runs needs of this process. */
-    turns: Omit<FrontTurnDeps, 'dataDir' | 'store' | 'config'>;
+    turns: Omit<FrontTurnDeps, 'dataDir' | 'store' | 'config'> & FrontTurnToolsDeps;
     /** The ways in for a phone that pairs. */
     devices: Omit<DeviceServiceDeps, 'dataDir'>;
 }
@@ -134,6 +135,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         teamsChatsFrontRegistration(deps),
         terminalFrontRegistration(deps),
         turnFrontRegistration({ ...deps.turns, dataDir, store, config }),
+        turnToolsFrontRegistration(deps.turns),
         voiceFrontRegistration(deps),
         workItemFrontRegistration(deps),
     ];

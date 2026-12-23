@@ -1134,6 +1134,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         turns: {
             aiService: resolvedAiService, defaultProvider: effectiveProvider, resolveAiService: resolveAiServiceForProvider,
             prepareWorkspace: workspaceId => bridge.prepareChatWorkspace(workspaceId),
+            openTurnTools: request => bridge.openTurnTools(request),
         },
         devices,
         config: () => runtimeConfigService.config,
