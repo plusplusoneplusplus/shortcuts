@@ -1,11 +1,11 @@
 //! One chat (`GetChat`) and the project and global chat lists (`ListChats`)
 //! of `chat_service`: the stored part is read from the chat database, the part
 //! only Node knows is asked for with the `chat-context` query (coc's
-//! `server/rpc/chat-context.ts`).
+//! `server/rpc/chat-context.ts`). Whole records, one repo's list and the index
+//! of every workspace are in `chat_records`.
 //!
-//! Left to Node: a chat still in the queue, one whose reply is streaming, the
-//! full and job views, one repo's list, the index of every workspace and the
-//! project feed.
+//! Left to Node: a chat still in the queue, one whose reply is streaming, job
+//! previews, a queued task's own data and the project feed.
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
@@ -42,17 +42,36 @@ const CONTEXT_CHATS: usize = 250;
 /// Ids per read of the chat index, as Node splits them.
 const SUMMARY_IDS: usize = 500;
 
+/// A chat Node is asked about.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Asked<'a> {
-    id: &'a str,
-    workspace_id: &'a str,
+pub struct Asked {
+    pub id: String,
+    pub workspace_id: String,
+}
+
+impl Asked {
+    pub fn of(id: &str, workspace: &str) -> Self {
+        Self { id: id.to_owned(), workspace_id: workspace.to_owned() }
+    }
+}
+
+/// How much of a chat Node is asked for.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Parts {
+    /// What a list row carries.
+    Row,
+    /// That and the chat's folder.
+    Folder,
+    /// All of it, unless the chat's reply is streaming.
+    Whole,
 }
 
 /// What Node answers.
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Context {
+pub struct Context {
     /// The chat's reply is streaming: its newest text is only in Node.
     #[serde(default)]
     live: bool,
@@ -63,12 +82,15 @@ struct Context {
     running: HashSet<String>,
     /// When each streaming chat last produced output.
     #[serde(default)]
-    last_output: HashMap<String, String>,
+    pub last_output: HashMap<String, String>,
+    /// Whether readers see which bot controls a chat.
+    #[serde(default)]
+    pub bot_control: bool,
 }
 
 impl Context {
-    async fn ask(node: &Upstream, chats: &[Asked<'_>], whole: bool) -> Read<Self> {
-        let body = json!({ "chats": chats, "whole": whole });
+    pub async fn ask(node: &Upstream, chats: &[Asked], parts: Parts) -> Read<Self> {
+        let body = json!({ "chats": chats, "parts": parts });
         let answer = query(node, CONTEXT_QUERY, &body)
             .await
             .map_err(|error| node_query_failed("asking Node for the chats' context", error))?;
@@ -86,8 +108,20 @@ impl Context {
     }
 }
 
+/// Node's part of each asked chat, in order, and whether bot control shows.
+pub async fn node_parts(node: &Upstream, asked: &[Asked], parts: Parts) -> Read<(Vec<Chat>, bool)> {
+    let mut chats = Vec::with_capacity(asked.len());
+    let mut bot_control = false;
+    for asked in asked.chunks(CONTEXT_CHATS) {
+        let context = Context::ask(node, asked, parts).await?;
+        bot_control = context.bot_control;
+        chats.extend(context.parts(asked.len())?);
+    }
+    Ok((chats, bot_control))
+}
+
 /// Put Node's part into a stored chat.
-fn complete(chat: &mut Chat, node: Chat) {
+pub fn complete(chat: &mut Chat, node: Chat) {
     chat.pull_requests = node.pull_requests;
     chat.run_location = node.run_location;
     chat.background_commands = node.background_commands;
@@ -101,17 +135,17 @@ pub struct ChatReads {
     pub chats: ChatDatabase,
     pub node: Upstream,
     /// Kept between lists: reading one takes a chat's last turns.
-    previews: ReplyPreviews,
+    pub previews: ReplyPreviews,
 }
 
 /// The open database and the data directory it is in.
-struct Store {
-    database: Database,
+pub struct Store {
+    pub database: Database,
     data_dir: PathBuf,
 }
 
 impl Store {
-    fn workspace(&self, id: &str) -> Read<Workspace> {
+    pub fn workspace(&self, id: &str) -> Read<Workspace> {
         let seen = get_seen_map(&self.database, id)
             .map_err(|error| failed("reading the chats seen", error))?;
         Ok(Workspace { group: self.group(id), seen: seen.into_iter().collect() })
@@ -122,10 +156,12 @@ impl Store {
     }
 }
 
-async fn blocking<T: Send + 'static>(
+pub async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Read<T> + Send + 'static,
 ) -> Result<T, Answer> {
-    tokio::task::spawn_blocking(work).await.unwrap_or(Err(Answer::Decline))
+    tokio::task::spawn_blocking(work)
+        .await
+        .unwrap_or_else(|error| Err(failed("reading the chats", error)))
 }
 
 impl ChatReads {
@@ -133,22 +169,23 @@ impl ChatReads {
         Arc::new(Self { chats, node, previews: ReplyPreviews::default() })
     }
 
-    fn store(&self) -> Read<Store> {
+    pub fn store(&self) -> Read<Store> {
         let database = self.chats.get().ok_or(Answer::Decline)?;
         let data_dir = self.chats.data_dir().ok_or(Answer::Decline)?;
         Ok(Store { database, data_dir })
     }
 
     pub async fn get(self: Arc<Self>, req: GetChatRequest) -> Result<GetChatResponse, Answer> {
-        let more = req.include_children
-            || req.job_preview
-            || req.include_queue_images
+        let of_queue = req.include_queue_images
             || req.include_resolved_prompt
             || req.include_queue_task
             || req.include_queue_providers;
-        let whole = matches!(req.view(), ChatView::Full | ChatView::Record);
-        if more || whole || !req.workspace_id.is_empty() {
+        if of_queue || req.job_preview {
             return Err(Answer::Decline);
+        }
+        let light = !matches!(req.view(), ChatView::Full | ChatView::Record);
+        if !light || req.include_children || !req.workspace_id.is_empty() {
+            return self.record(req).await;
         }
         let store = self.store()?;
         let (store, history, workspace) = blocking(move || {
@@ -158,9 +195,8 @@ impl ChatReads {
             Ok((store, history, workspace))
         })
         .await?;
-        let id = Entry::whole(&history.process)?.id.to_owned();
-        let asked = [Asked { id: &id, workspace_id: &workspace }];
-        let context = Context::ask(&self.node, &asked, true).await?;
+        let asked = [Asked::of(Entry::whole(&history.process)?.id, &workspace)];
+        let context = Context::ask(&self.node, &asked, Parts::Whole).await?;
         if context.live {
             return Err(Answer::Decline);
         }
@@ -177,13 +213,19 @@ impl ChatReads {
     }
 
     pub async fn list(self: Arc<Self>, req: ListChatsRequest) -> Result<ListChatsResponse, Answer> {
-        if req.project_feed.is_some() || req.all_workspaces || !req.repo_id.is_empty() {
+        if req.project_feed.is_some() {
             return Err(Answer::Decline);
+        }
+        if req.all_workspaces {
+            return self.index(req).await;
+        }
+        if !req.repo_id.is_empty() {
+            return if req.pinned_only { self.pinned(req).await } else { self.repo(req).await };
         }
         let offset = req.page_token.as_bytes().to_vec();
         let offset = parse_offset_token(&offset).ok_or(Answer::Decline)?;
         let store = self.store()?;
-        let context = Context::ask(&self.node, &[], false).await?;
+        let context = Context::ask(&self.node, &[], Parts::Row).await?;
         let reads = Arc::clone(&self);
         let (mut chats, workspaces, next_page_token) = blocking(move || {
             let mut rows = reads.rows(&store, &req, &context)?;
@@ -198,13 +240,9 @@ impl ChatReads {
             Ok((chats, workspaces, next))
         })
         .await?;
-        let asked: Vec<Asked> = (chats.iter().zip(&workspaces))
-            .map(|(chat, workspace)| Asked { id: &chat.id, workspace_id: workspace })
-            .collect();
-        let mut parts = Vec::with_capacity(asked.len());
-        for asked in asked.chunks(CONTEXT_CHATS) {
-            parts.extend(Context::ask(&self.node, asked, false).await?.parts(asked.len())?);
-        }
+        let asked = chats.iter().zip(&workspaces).map(|(chat, at)| Asked::of(&chat.id, at));
+        let (parts, _) =
+            node_parts(&self.node, &asked.collect::<Vec<_>>(), Parts::Row).await?;
         for (chat, part) in chats.iter_mut().zip(parts) {
             complete(chat, part);
         }
@@ -248,7 +286,7 @@ impl ChatReads {
                     continue;
                 }
                 if req.include_detail {
-                    chat.detail = Some(entry.detail()?);
+                    chat.detail = Some(entry.detail(entry.stored_bot_control())?);
                 }
                 rows.push((entry.pinned_at(), chat, id.clone()));
             }

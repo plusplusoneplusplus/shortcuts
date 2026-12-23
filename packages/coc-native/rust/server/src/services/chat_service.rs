@@ -1,7 +1,8 @@
 //! `coc.v1.ChatService` reads answered by this front when it owns the chat
-//! database (`sqlite`): a chat's messages here, chats in `chat_reads`. Sending, stopping, live updates and
-//! every other method are Node's, and so is what the database does not have: a
-//! chat still waiting in the queue, side notes.
+//! database (`sqlite`): a chat's messages here, chats in `chat_reads` and
+//! `chat_records`. Sending, stopping, live updates and every other method are
+//! Node's, and so is what the database does not have: a chat still waiting in
+//! the queue, side notes.
 //!
 //! The Node implementation is coc's `server/rpc/chat-service.ts` and
 //! `chat-reads.ts`; the mapping of a turn is in `chat_messages`.
@@ -11,7 +12,7 @@ use std::sync::Arc;
 use coc_api::v1::{ListMessagesRequest, ListMessagesResponse, Message, MessageView};
 use coc_api_core::paging::parse_offset_token;
 use coc_native_core::ralph::json::Js;
-use coc_native_core::sqlite::Database;
+use coc_native_core::sqlite::{Database, Error as SqliteError};
 use coc_native_core::store::process_ops::{
     get_pinned_turns_json, get_process_head_json, get_process_history_json,
 };
@@ -61,7 +62,7 @@ pub struct History {
     pub process: Js,
     pub turns: Vec<Js>,
     has_more: bool,
-    total: i32,
+    pub total: i32,
     revision: i64,
 }
 
@@ -220,20 +221,34 @@ fn limited(mut message: Message, req: &ListMessagesRequest) -> Message {
     message
 }
 
-/// A chat by its id, or by its id without the queue's prefix, which a caller
-/// may have added.
 fn resolve(database: &Database, id: &str, workspace: &str) -> Read<(String, Js)> {
-    let ids = [Some(id), id.strip_prefix(QUEUE_PREFIX)];
-    for id in ids.into_iter().flatten() {
-        let head = get_process_head_json(database, id, true)
-            .map_err(|error| failed("reading the chat", error))?;
-        let Some(head) = head else { continue };
-        let head = Js::parse(&head).ok_or_else(|| failed("reading the chat", "not JSON"))?;
-        let own = head.get("metadata").and_then(|metadata| metadata.get("workspaceId"));
+    let head = resolve_with(id, workspace, |id| get_process_head_json(database, id, true));
+    head?.ok_or(Answer::Decline)
+}
+
+/// The ids a chat may be stored under: its own, and that without the queue's
+/// prefix, which a caller may have added.
+pub fn stored_ids(id: &str) -> impl Iterator<Item = &str> {
+    [Some(id), id.strip_prefix(QUEUE_PREFIX)].into_iter().flatten()
+}
+
+/// The id a chat is stored under and its record as `read` gives it; `None`
+/// for a chat that is not there or is in another workspace.
+pub fn resolve_with(
+    id: &str,
+    workspace: &str,
+    read: impl Fn(&str) -> Result<Option<String>, SqliteError>,
+) -> Read<Option<(String, Js)>> {
+    for id in stored_ids(id) {
+        let Some(record) = read(id).map_err(|error| failed("reading the chat", error))? else {
+            continue;
+        };
+        let record = Js::parse(&record).ok_or_else(|| failed("reading the chat", "not JSON"))?;
+        let own = record.get("metadata").and_then(|metadata| metadata.get("workspaceId"));
         if !workspace.is_empty() && own != Some(&Js::str(workspace)) {
-            break;
+            return Ok(None);
         }
-        return Ok((id.to_owned(), head));
+        return Ok(Some((id.to_owned(), record)));
     }
-    Err(Answer::Decline)
+    Ok(None)
 }

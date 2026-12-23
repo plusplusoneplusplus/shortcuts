@@ -1131,6 +1131,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         'chat-context': createChatContext({
             store, machineName: getServerName, pullRequests: rpcDeps.chatPullRequests,
             chatUpdates: rpcDeps.chatUpdates, chatSettings: rpcDeps.chatSettings, queue: rpcDeps.queue,
+            botControlEnabled: () => runtimeConfigService.config.features.botManagedConversations === true,
         }).query,
         'data-dir': async () => ({ dataDir }),
         'extension-context': createExtensionContextQuery({
