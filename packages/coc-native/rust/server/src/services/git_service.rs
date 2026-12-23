@@ -108,13 +108,17 @@ impl Repo {
 }
 
 fn refusal(error: ReadError) -> Answer {
-    let ReadError::Refused(refusal) = error else { return Answer::Decline };
+    let refusal = match error {
+        ReadError::Refused(refusal) => refusal,
+        ReadError::Failed(cause) => return failed("the Git read", cause),
+        ReadError::Aborted => return failed("the Git read", "it was stopped"),
+    };
     let refusal = refusal.stringify().and_then(|text| Json::parse(&text));
     let error = refusal.as_ref().and_then(|refusal| refusal.get("error"));
     let code = match error.and_then(|error| error.get("status")) {
         Some(Json::Num(400.0)) => Code::InvalidArgument,
         Some(Json::Num(404.0)) => Code::NotFound,
-        _ => return Answer::Decline,
+        _ => return failed("the Git read", error.map_or("", |error| text(error, "message"))),
     };
     ConnectError::new(code, error.map_or("", |error| text(error, "message"))).into()
 }

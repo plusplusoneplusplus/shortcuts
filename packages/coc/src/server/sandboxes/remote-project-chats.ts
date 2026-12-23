@@ -68,6 +68,11 @@ const REPORT_JOB_ID = 'remote-project-chats:report';
 const REPORT_EVERY_MS = 10_000;
 /** With every watched thread's host pushing its changes, the pull is only a backstop. */
 const REPORT_BACKSTOP_MS = 60_000;
+/**
+ * How long a completed run a remote lists waits for that server's own
+ * `thread.run` event, which comes after the events of earlier runs.
+ */
+export const RUN_EVENT_WAIT_MS = 30_000;
 const REQUEST_TIMEOUT_MS = 10_000;
 /**
  * How long a thread list waits on a host it has listed before. A slower host
@@ -114,6 +119,10 @@ interface StoredLink extends RemoteProjectChat {
     reportRetry?: { key: string; attempts: number };
     /** Runs the parent chat still has to hear, oldest first: stored before they are offered, kept until it has them. */
     reportPendingRuns?: Array<{ report: ThreadRunReport; attempts: number }>;
+    /** Keys of the runs handled in the last two days: a run can come from its host and from a listing, in either order. */
+    reportedRuns?: string[];
+    /** When the chat was resolved, once that stopped the reports: runs that ended before are still handed back. */
+    reportResolvedAt?: string;
     /** Held runs delivered while recovering an incorrectly stopped link. */
     reportRecoveredKeys?: string[];
     /** Failed result reads, scoped to one listed terminal run and durable across restarts. */
@@ -178,6 +187,12 @@ export interface ThreadRunReport {
  * `retry`: delivery failed; try again a bounded number of times. `failed`: give up on this run (`reason` is shown).
  */
 export type ThreadRunReportOutcome = { state: 'reported' } | { state: 'wait' | 'retry' | 'failed'; reason: string };
+
+/** A run that ended, as the server that ran it tells it: its sandbox with the one chat, and its final text and error when known. */
+export interface EndedRun {
+    sandbox: SandboxInfo;
+    result?: { reply: string; error?: string };
+}
 
 export interface RemoteProjectChatsOptions {
     dataDir: string;
@@ -356,6 +371,8 @@ export class RemoteProjectChats {
     private events = 0;
     /** Per link, the oldest listing that may still be used for it: later than its last change here and than any listing already used. */
     private readonly floors = new Map<string, number>();
+    /** Per link, the run a listing named before its server told it, and since when (see awaitsRunEvent). */
+    private readonly listedRuns = new Map<string, { key: string; at: number }>();
 
     constructor(private readonly options: RemoteProjectChatsOptions) {
         this.links = new DocumentCollection<StoredLink>(options.store.getDatabase(), COLLECTION);
@@ -628,6 +645,27 @@ export class RemoteProjectChats {
         return { id: link.id, serverId: link.serverId, workspaceId: link.workspaceId, ...(link.processId ? { processId: link.processId } : {}), title: link.title };
     }
 
+    /**
+     * A run of one of `projectId`'s threads ended, told by the server that ran
+     * it: `from`, or this one. It is in the thread's ledger once this returns,
+     * and the next report pass hands it back; one that is there already, or was
+     * handed back, or has no thread here, changes nothing. False when it can't
+     * be placed yet: the thread is still starting, or its server has not
+     * identified itself since this one started.
+     */
+    runEnded(projectId: string, { sandbox, result }: EndedRun, from?: string): boolean {
+        if (!this.options.reportRun) return true;
+        const threads = this.links.list(projectId).filter(l => (l.serverId === LOCAL_SANDBOX_SERVER_ID) === !from
+            && (l.sandboxId === sandbox.id || l.id === sandbox.requestId));
+        const link = threads.find(l => l.state === 'started' && l.processId === sandbox.chats?.[0]?.processId);
+        if (!link) return !threads.some(l => l.state === 'preparing');
+        const identity = from ? this.peerIdentity(link.serverId) : this.options.serverIdentity;
+        if (!identity) return !this.host(link.serverId);
+        if (from && identity !== from) return true;
+        this.store({ link, put: rule('runEnded', { link, sandbox, result, serverIdentity: identity, label: this.host(link.serverId)?.label }, this.now()) });
+        return true;
+    }
+
     /** The server identity of registered remote `serverId` (as its last health check saw it). */
     peerIdentity(serverId: string): string | undefined {
         return this.options.remoteServers.list().find(s => s.id === serverId)?.serverIdentity;
@@ -687,6 +725,7 @@ export class RemoteProjectChats {
         if (!link) return false;
         this.links.delete(projectId, id);
         this.floors.delete(id);
+        this.listedRuns.delete(id);
         this.linksChanged(projectId);
         await this.purgeOrphan(link).catch(() => undefined);
         return true;
@@ -731,9 +770,9 @@ export class RemoteProjectChats {
 
     /**
      * Hand each watched thread's newly finished run back to the chat that
-     * started it, once. Pulls each host's sandbox listing (the host never calls
-     * back), so it survives restarts and works the same for local and remote
-     * sandboxes. Safe to call concurrently.
+     * started it, once: the ones told with {@link runEnded}, and what each
+     * host's sandbox listing shows besides (questions, failures, pull requests,
+     * a last run that was never told). Safe to call concurrently.
      */
     report(): Promise<void> {
         if (this.reporting) {
@@ -812,6 +851,8 @@ export class RemoteProjectChats {
     private async reportLink(link: StoredLink, listings: Map<string, Promise<Listing | undefined>>): Promise<'running' | void> {
         const host = this.host(link.serverId);
         const { projectId, id } = link;
+        // As stored now: a run its host tells meanwhile goes into the ledger.
+        const stored = () => this.links.get(projectId, id) ?? link;
         let live: Listing | undefined;
         if (link.state === 'started' && link.processId && host?.reachable) {
             const listingKey = `${link.serverId}\u0000${projectId}`;
@@ -827,16 +868,16 @@ export class RemoteProjectChats {
             if (live) this.floors.set(id, live.read);
         }
         let sandbox = live?.sandboxes.get(link.sandboxId);
-        const step = (from: StoredLink, answers: { lost?: boolean; last?: SandboxChat | null } = {}): ReportStep => {
+        const step = (answers: { lost?: boolean; last?: SandboxChat | null } = {}): ReportStep => {
             const answer = rule<ReportStep>('reportStep', {
-                link: from, current: this.links.get(projectId, id), listed: !!live, sandbox, ...answers,
+                link: stored(), current: this.links.get(projectId, id), listed: !!live, sandbox, ...answers,
                 host: host && { label: host.label, reachable: host.reachable, serverIdentity: host.serverIdentity },
             }, this.now());
             this.store(answer);
             return answer;
         };
-        let { link: at, heard, next } = step(link);
-        if (next.do === 'askLost') ({ link: at, heard, next } = step(at, { lost: await this.isChatLost(at, sandbox!, host!) }));
+        let { link: at, heard, next } = step();
+        if (next.do === 'askLost') ({ link: at, heard, next } = step({ lost: await this.isChatLost(at, sandbox!, host!) }));
         if (next.do === 'askGone') {
             let last: SandboxChat | null;
             try {
@@ -844,7 +885,7 @@ export class RemoteProjectChats {
             } catch {
                 return 'running'; // Not answered: ask again next pass.
             }
-            ({ link: at, heard, next } = step(at, { last }));
+            ({ link: at, heard, next } = step({ last }));
             if (last && next.do === 'read') sandbox = { ...DELETED_SANDBOX, repos: [], id: at.sandboxId, workspaceId: at.workspaceId, branch: at.branch ?? '', chats: [last] };
         }
         const chat = heard ? sandbox!.chats!.find(c => c.processId === at.processId)! : undefined;
@@ -863,6 +904,7 @@ export class RemoteProjectChats {
                 return next.then === 'running' ? 'running' : undefined;
             }
             case 'read': {
+                if (chat!.status === 'completed' && this.awaitsRunEvent(at, next.key)) return 'running';
                 const result = await host!.readResult(sandbox!.workspaceId, chat!).catch(() => undefined);
                 const current = this.links.get(projectId, id);
                 if (!current) return;
@@ -876,6 +918,22 @@ export class RemoteProjectChats {
             default:
                 return next.do === 'running' ? 'running' : undefined;
         }
+    }
+
+    /**
+     * Whether the listed run `key` is still to come from its own server, which
+     * tells runs in the order they ended. After {@link RUN_EVENT_WAIT_MS} it is read instead.
+     */
+    private awaitsRunEvent({ id, serverId }: StoredLink, key: string): boolean {
+        if (serverId === LOCAL_SANDBOX_SERVER_ID || !this.options.peerThreads) return false;
+        const now = this.now().getTime();
+        const listed = this.listedRuns.get(id);
+        if (listed?.key !== key) this.listedRuns.set(id, { key, at: now });
+        else if (now - listed.at >= RUN_EVENT_WAIT_MS) {
+            this.listedRuns.delete(id);
+            return false;
+        }
+        return true;
     }
 
     /** Store what a native rule made of a link. */

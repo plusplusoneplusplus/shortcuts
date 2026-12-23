@@ -317,7 +317,11 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             expect(await status('many untracked')).toContain('"untrackedTruncated":true');
             fs.renameSync(path.join(root, '.git'), path.join(dir, 'git-away'));
             await status('not a repo');
-            await status('not a repo, refresh', { refresh: true });
+            // Both fail; the Rust server also says what did.
+            const failures = await Promise.all([[node, nodeId], [rust, rustId]].map(([front, repoId]) =>
+                post((front as RustFront).url, `/rpc/${GitService.typeName}/GetStatus`, json, JSON.stringify({ repoId, refresh: true }))));
+            expect(failures.map(answer => answer.status)).toEqual([500, 500]);
+            expect(JSON.parse(Buffer.from(failures[1].body, 'base64').toString())).toMatchObject({ code: 'internal', message: expect.stringContaining('not a git repository') });
             const unknown = [post(node.url, '/rpc/coc.v1.GitService/Compare', json, '{"repoId":"nope"}'), post(rust.url, '/rpc/coc.v1.GitService/Compare', json, '{"repoId":"nope"}')];
             expect(await unknown[1]).toEqual(await unknown[0]);
         } finally {
@@ -951,6 +955,90 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 'plugin:hosted@market', 'plugin:odd@market', 'plugin:near@local', 'marketplace:market', 'marketplace:local',
             ]);
         } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    }, 60_000);
+
+    it('installs, updates and deletes plugins like the Node server, and refuses an account that is not signed in', async () => {
+        const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-plugins-')));
+        const plugin = (folder: string, manifest: JsonObject) => {
+            fs.mkdirSync(path.join(folder, 'commands'), { recursive: true });
+            fs.mkdirSync(path.join(folder, '.claude-plugin'), { recursive: true });
+            fs.writeFileSync(path.join(folder, 'commands', 'go.md'), 'go');
+            fs.writeFileSync(path.join(folder, '.claude-plugin', 'plugin.json'), JSON.stringify(manifest));
+        };
+        const market = path.join(dir, 'market');
+        plugin(path.join(market, 'near'), { name: 'near', version: '1.2.3', description: 'Near one', homepage: 'https://example.com/near' });
+        plugin(path.join(market, 'far'), { name: 'far' });
+        plugin(path.join(dir, 'solo'), { name: 'solo' });
+        fs.writeFileSync(path.join(market, 'marketplace.json'), JSON.stringify({
+            name: 'shop', plugins: [{ name: 'near', source: './near', category: 'tools' }, { name: 'far', source: './far', version: '9' }],
+        }));
+        const stateOf = (front: RustFront) => fs.readFileSync(path.join(front.dataDir, 'plugins', 'state.json'), 'utf-8').replace(/"\d{4}-\d\d-\d\dT[^"]+"/g, '"<TIME>"');
+        const both = async (method: string, request: JsonObject, service = 'ExtensionService') => {
+            const [fromNode, fromRust] = (await Promise.all([node, rust].map(front => post(front.url, `/rpc/coc.v1.${service}/${method}`, json, JSON.stringify(request)))))
+                .map(answer => ({ request, ...answer, body: Buffer.from(answer.body, 'base64').toString().replace(/"updatedAt":"[^"]+"/g, '"updatedAt":"<TIME>"') }));
+            expect(fromRust).toEqual(fromNode);
+            expect(stateOf(rust)).toBe(stateOf(node));
+            return JSON.parse(fromRust.body) as { code?: string; message?: string; extension?: JsonObject; extensions?: JsonObject[] };
+        };
+        const flag = (enabled: boolean) => Promise.all([node, rust].map(front => post(front.url, '/rpc/coc.v1.SettingService/UpdateSettings', json,
+            JSON.stringify({ scope: { kind: 'SETTING_SCOPE_KIND_SERVER' }, values: { 'plugins.enabled': enabled } }))));
+        const install = (kind: string, source: string) => both('InstallExtension', { kind: `EXTENSION_KIND_${kind}`, source });
+        const update = (extension: JsonObject, updateMask: string, context: JsonObject = {}) => both('UpdateExtension', { extension, updateMask, ...context });
+        const remove = (id: string, options: JsonObject = {}) => both('DeleteExtension', { id, ...options });
+        try {
+            for (const front of [node, rust]) {
+                fs.mkdirSync(path.join(front.dataDir, 'plugins'), { recursive: true });
+                fs.writeFileSync(path.join(front.dataDir, 'plugins', 'state.json'), '{}');
+            }
+            await flag(false);
+            expect(await install('PLUGIN', path.join(dir, 'solo'))).toMatchObject({ code: 'failed_precondition' });
+            await flag(true);
+
+            expect(await install('MARKETPLACE', ` ${market} `)).toMatchObject({ extension: { id: 'marketplace:shop', pluginCount: 2 } });
+            expect(await install('MARKETPLACE', 'shop')).toMatchObject({ extension: { id: 'marketplace:shop' } });
+            expect(await install('MARKETPLACE', market)).toMatchObject({ code: 'invalid_argument' });
+            expect(await both('GetExtension', { id: 'plugin:near@shop' })).toMatchObject({ extension: { version: '1.2.3', commands: ['go'] } });
+            expect(await install('PLUGIN', 'near@shop')).toMatchObject({ extension: { id: 'plugin:near@shop', installed: true } });
+            expect(await install('PLUGIN', 'near@shop')).toMatchObject({ extension: { id: 'plugin:near@shop' } });
+            expect(await install('PLUGIN', path.join(dir, 'solo'))).toMatchObject({ extension: { id: 'plugin:solo@direct' } });
+            for (const source of ['', 'gone@shop', 'near@gone', path.join(dir, 'missing'), 'a b c']) {
+                expect(await install('PLUGIN', source)).toHaveProperty('code');
+                expect(await install('MARKETPLACE', source)).toHaveProperty('code');
+            }
+            expect((await both('ListExtensions', { checkUpdates: true, available: true })).extensions).toHaveLength(5);
+
+            const near = { id: 'plugin:near@shop', globalSetting: 'EXTENSION_SETTING_OFF', projectSetting: 'EXTENSION_SETTING_ON', chatSetting: 'EXTENSION_SETTING_OFF' };
+            expect(await update(near, 'globalSetting,projectSetting,chatSetting', { projectId: 'p1', chatId: 'c1' })).toMatchObject({ extension: { projectSetting: 'EXTENSION_SETTING_ON' } });
+            await update({ id: near.id }, 'globalSetting');
+            await update({ id: 'plugin:global@coc', chatSetting: 'EXTENSION_SETTING_OFF' }, 'chatSetting', { chatId: 'c1' });
+            await update({ id: 'marketplace:shop', autoUpdate: 'EXTENSION_SETTING_ON' }, 'autoUpdate');
+            await update({ id: 'marketplace:shop' }, 'autoUpdate');
+            await update({ autoUpdate: 'EXTENSION_SETTING_ON' }, 'autoUpdate');
+            for (const [extension, mask] of [
+                [{}, 'autoUpdate'], [{}, ''], [near, ''], [near, 'name'], [near, 'autoUpdate'], [near, 'projectSetting'], [near, 'chatSetting'],
+                [{ id: 'marketplace:shop' }, 'globalSetting'], [{ id: 'marketplace:gone' }, 'autoUpdate'], [{ id: 'plugin:gone@shop' }, 'globalSetting'], [{ id: 'odd' }, 'name'],
+            ] as [JsonObject, string][]) {
+                expect(await update(extension, mask)).toHaveProperty('code');
+            }
+
+            for (const id of ['plugin:global@coc', 'plugin:gone@shop', 'marketplace:shop', 'marketplace:gone', 'odd']) {
+                expect(await remove(id)).toHaveProperty('code');
+            }
+            await remove('plugin:solo@direct', { deleteData: true });
+            await remove('marketplace:shop', { force: true });
+            expect((await both('ListExtensions', {})).extensions!.map(e => e.id)).toEqual(['plugin:global@coc']);
+
+            // The account chosen for the host is not connected: nothing is asked of GitHub.
+            for (const front of [node, rust]) {
+                fs.writeFileSync(path.join(front.dataDir, 'accounts.json'), '{"version":1,"accounts":[],"defaults":{"github.com":"octo"}}');
+            }
+            const refused = await install('PLUGIN', 'acme/private');
+            expect(refused).toMatchObject({ code: 'failed_precondition' });
+            expect(refused.message).toContain('"octo" (default), which is not signed in');
+        } finally {
+            for (const front of [node, rust]) {fs.rmSync(path.join(front.dataDir, 'accounts.json'), { force: true });}
             fs.rmSync(dir, { recursive: true, force: true });
         }
     }, 60_000);

@@ -9,7 +9,8 @@ import { expect } from 'vitest';
 import { fromBinary, fromJsonString, toBinary, toJson, toJsonString, type DescMessage, type DescService } from '@bufbuild/protobuf';
 import { ChatService } from '@plusplusoneplusplus/coc-api';
 
-export type ChatMethod = 'listMessages' | 'getChat' | 'listChats';
+export type ChatMethod = 'listMessages' | 'getChat' | 'listChats' | 'updateChat' | 'updateMessage'
+    | 'searchChats' | 'getAttachment' | 'listRecentPrompts' | 'listChatGroups';
 
 interface Answer { status: number; type?: string; body: Buffer; byFront: boolean }
 
@@ -67,3 +68,9 @@ export async function sameServiceAnswer<T = Record<string, unknown>>(baseUrl: st
 
 export const sameAnswer = <T = Record<string, unknown>>(baseUrl: string, method: ChatMethod, request: object, byFront = true): Promise<T> =>
     sameServiceAnswer<T>(baseUrl, ChatService, method, request, byFront);
+
+/** The JSON answer of one server to one request. */
+export async function oneAnswer(baseUrl: string, method: ChatMethod, request: object, node = false): Promise<{ status: number; body: unknown; byFront: boolean }> {
+    const { status, body, byFront } = await post(baseUrl, ChatService, method, request, { node });
+    return { status, body: JSON.parse(body.toString()), byFront };
+}

@@ -973,5 +973,7 @@ export interface ProcessEvent {
      * store when a listener needs them.
      */
     process?: AIProcess;
+    /** The turn this change added, when it added one (a run's last turn and its end are one change). */
+    turn?: ConversationTurn;
 }
 

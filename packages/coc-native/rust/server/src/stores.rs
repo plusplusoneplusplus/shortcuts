@@ -20,6 +20,7 @@ use crate::chat_database::ChatDatabase;
 use crate::file_store::FileStore;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::services::pull_request_actions::Actions;
+use crate::teams_chats::TeamsChats;
 
 /// The stores this process opens; `None` for one that stays in Node.
 #[derive(Clone, Default)]
@@ -27,6 +28,7 @@ pub struct Stores {
     pub comments: Option<FileStore>,
     pub schedules: Option<FileStore>,
     pub accounts: Option<FileStore>,
+    pub teams_chats: Option<TeamsChats>,
     pub git_ops: Option<Arc<GitOps>>,
     /// The pull requests this front read, once it answers `PullRequestService`.
     pub pull_requests: Arc<OnceLock<Actions>>,
@@ -47,6 +49,7 @@ impl Stores {
             comments: owned(StoreId::Comments).then(FileStore::comments),
             schedules: owned(StoreId::Schedules).then(FileStore::schedules),
             accounts: owned(StoreId::Accounts).then(FileStore::accounts),
+            teams_chats: owned(StoreId::TeamsChats).then(TeamsChats::default),
             git_ops: owned(StoreId::GitOps).then(Arc::default),
             pull_requests: Arc::default(),
             chats: owned(StoreId::Sqlite).then(ChatDatabase::default),
@@ -59,6 +62,9 @@ impl Stores {
         let mut registry = Registry::default();
         for files in [&self.comments, &self.schedules, &self.accounts].into_iter().flatten() {
             files.register(&mut registry);
+        }
+        if let Some(chats) = &self.teams_chats {
+            chats.register(&mut registry);
         }
         if let Some(git_ops) = &self.git_ops {
             for op in OPERATIONS {

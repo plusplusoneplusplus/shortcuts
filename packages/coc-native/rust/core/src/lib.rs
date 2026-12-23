@@ -112,6 +112,7 @@ pub mod storage_snapshot;
 pub mod store;
 pub mod symbol_index;
 pub mod task_files;
+pub mod task_queue;
 pub mod terminal_sessions;
 pub mod tool_result;
 pub mod transcripts;

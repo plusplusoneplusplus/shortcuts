@@ -506,3 +506,27 @@ async fn work_items_failures_are_reported() {
     let err = service.get_work_item(&id(5), Some("proj")).await.unwrap_err();
     assert!(!err.message().is_empty());
 }
+
+#[tokio::test]
+async fn pull_requests_for_commit_query_both_ways_once_newest_first() {
+    let f = fixture();
+    let mut older = pr_json(1);
+    older["creationDate"] = json!("2023-01-01T00:00:00.000Z");
+    f.route(
+        "git.getPullRequestQuery",
+        vec![ok(json!({ "results": [
+            { "abc": [older.clone(), pr_json(2)] },
+            { "abc": [pr_json(2)] },
+        ] }))],
+    );
+    let list = adapter(&f).list_pull_requests_for_commit("repo", "abc").await.unwrap();
+    assert_eq!(list.iter().map(|p| p.number).collect::<Vec<_>>(), vec![2, 1]);
+    let call = f.call("git.getPullRequestQuery");
+    assert_eq!(call.body["queries"][0], json!({ "type": "commit", "items": ["abc"] }));
+    assert_eq!(call.body["queries"][1]["type"], "lastMergeCommit");
+    assert!(adapter(&f).capabilities().list_pull_requests_for_commit);
+
+    f.route("git.getPullRequestQuery", vec![status(500, "boom")]);
+    let err = adapter(&f).list_pull_requests_for_commit("repo", "abc").await.unwrap_err();
+    assert!(err.message().contains("Failed to find pull requests for commit abc"), "{err:?}");
+}
