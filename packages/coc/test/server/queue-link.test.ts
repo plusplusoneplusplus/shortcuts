@@ -6,6 +6,7 @@
  */
 import * as http from 'http';
 import type { AddressInfo } from 'net';
+import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configureInternalChannel } from '@plusplusoneplusplus/coc-native';
 import { CancellationError } from '@plusplusoneplusplus/coc-core/runtime/cancellation';
@@ -70,7 +71,7 @@ describe('QueueLink', () => {
             ['enqueue', 2, id], ['insertPauseMarker', 3, marker], ['updateTask', 4, undefined], ['freezeTask', 5, undefined],
         ]);
         expect(ops[0].now).toBe(queue.getTask(id)!.createdAt);
-        expect(ops[0]).toMatchObject({ queue: 1, repoId: 'repo', rootPath: '/repo' });
+        expect(ops[0]).toMatchObject({ queue: 1, repoId: 'repo', rootPath: path.resolve('/repo') });
         expect(sent()).toEqual([
             ['enqueue', JSON.parse(JSON.stringify(unnamed))], ['insertPauseMarker', 0, null, 'autopilot'],
             ['updateTask', id, { displayName: 'New' }, ['folderPath']], ['freezeTask', id],
@@ -143,7 +144,7 @@ describe('QueueLink', () => {
         queue.pause();
         await link.stored();
         expect(batches.flat().map(({ queue, seq, op, repoId, rootPath }) => [queue, seq, op, repoId, rootPath])).toEqual([
-            [0, 1, 'moved', 'repo', '/moved'], [0, 2, 'moved', 'other', '/other'], [1, 2, 'pause', 'repo', '/moved'],
+            [0, 1, 'moved', 'repo', '/moved'], [0, 2, 'moved', 'other', '/other'], [1, 2, 'pause', 'repo', path.resolve('/moved')],
         ]);
     });
 

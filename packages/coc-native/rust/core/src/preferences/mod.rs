@@ -17,7 +17,7 @@
 
 mod merge;
 mod schema;
-mod store;
+pub mod store;
 mod value;
 
 pub use merge::{apply_global_preferences_patch, apply_repo_preferences_patch, PatchResult};
@@ -28,8 +28,8 @@ pub use schema::{
 };
 pub use store::{
     read_global_preferences, read_preferences, read_repo_preferences, resolve_default_model,
-    try_update_repo_preferences, update_repo_preferences, write_preferences,
-    write_repo_preferences,
+    try_update_repo_preferences, update_global_preferences, update_repo_preferences,
+    write_preferences, write_repo_preferences,
 };
 pub use value::Val;
 

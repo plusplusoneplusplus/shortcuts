@@ -8,19 +8,22 @@
 //! The Node child calls back into it over the internal channel (`internal`),
 //! a separate loopback port for store calls, and for the turns this process
 //! runs for it when a provider's `COC_TURN_OWNER_<PROVIDER>` is `server`
-//! (`codex_turns`, `acp_turns`), and the turns it writes to the chat
-//! database it owns (`turn_writes`).
+//! (`codex_turns`, `acp_turns`, `copilot_turns`), and the turns it writes to
+//! the chat database it owns (`turn_writes`).
 
 pub mod accounts;
 pub mod acp_turns;
 pub mod azure_cli;
 pub mod batch;
+pub mod canvas_extensions;
 pub mod chat_database;
 mod chat_messages;
 mod chats;
 pub mod child;
 pub mod cli;
 pub mod codex_turns;
+mod copilot_run;
+pub mod copilot_turns;
 pub mod credentials;
 pub mod file_store;
 pub mod internal;
@@ -127,6 +130,13 @@ fn internal_registry(stores: &Stores) -> Result<internal::Registry, String> {
         eprintln!(
             "[coc-server] running Codex turns here ({}=server)",
             TurnProvider::Codex.env_var()
+        );
+    }
+    if turns.owner(TurnProvider::Copilot) == StoreOwner::Server {
+        copilot_turns::CopilotTurns::default().register(&mut registry);
+        eprintln!(
+            "[coc-server] running Copilot CLI turns here ({}=server)",
+            TurnProvider::Copilot.env_var()
         );
     }
     Ok(registry)
@@ -335,6 +345,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
     }
     if let Some(servers) = &stores.language_servers {
         servers.stop().await;
+    }
+    if let Some(extensions) = &stores.canvas_extensions {
+        extensions.stop().await;
     }
     code
 }

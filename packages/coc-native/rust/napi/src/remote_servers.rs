@@ -96,6 +96,20 @@ impl NativeRemoteServerStore {
         self.store.remember_identity(&parse(&server_json)?, &identity, now).map_err(store_error)
     }
 
+    /// Keeps the identity a server last answered with; answers whether
+    /// anything was written.
+    #[napi]
+    pub fn remember_known_identity(
+        &self,
+        server_json: String,
+        identity: String,
+        now: f64,
+    ) -> Result<bool> {
+        self.store
+            .remember_known_identity(&parse(&server_json)?, &identity, now)
+            .map_err(store_error)
+    }
+
     /// Removes a server; answers its record, or `null`.
     #[napi]
     pub fn remove(&self, id: String) -> Result<Option<String>> {

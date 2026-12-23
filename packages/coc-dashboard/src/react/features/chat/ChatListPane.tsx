@@ -2922,7 +2922,7 @@ export function ChatListPane({
                                 aria-label={allDelayLabel ? `${isPaused ? tr('chat.resumeAllTasks') : tr('chat.pauseAllTasks')}. ${allDelayLabel}` : undefined}
                                 data-testid="repo-pause-resume-btn"
                                 className={cn(
-                                    'inline-flex items-center gap-1.5 px-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed',
+                                    'tap-target inline-flex items-center gap-1.5 px-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed',
                                     isPaused
                                         ? 'hover:bg-amber-500/10'
                                         : 'hover:bg-black/[0.04] dark:hover:bg-white/[0.04]',
@@ -2993,7 +2993,7 @@ export function ChatListPane({
                                         aria-label={autopilotDelayLabel ? `${isAutopilotPaused ? tr('chat.resumeAutopilotTasks') : tr('chat.pauseAutopilotTasks')}. ${autopilotDelayLabel}` : undefined}
                                         data-testid="autopilot-pause-resume-btn"
                                         className={cn(
-                                            'inline-flex items-center gap-1.5 px-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed',
+                                            'tap-target inline-flex items-center gap-1.5 px-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed',
                                             isAutopilotPaused
                                                 ? 'hover:bg-amber-500/10'
                                                 : 'hover:bg-black/[0.04] dark:hover:bg-white/[0.04]',
@@ -3152,7 +3152,7 @@ export function ChatListPane({
                                     title={scope.label}
                                     onClick={() => setActiveScope(scope.id)}
                                     className={cn(
-                                        'h-[26px] min-w-0 px-1 inline-flex items-center justify-center gap-1 text-[11.5px] leading-none font-medium rounded transition-[background-color,color,box-shadow] duration-100',
+                                        'h-[26px] [@media(pointer:coarse)]:h-9 min-w-0 px-1 inline-flex items-center justify-center gap-1 text-[11.5px] leading-none font-medium rounded transition-[background-color,color,box-shadow] duration-100',
                                         on
                                             ? 'bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] shadow-[0_1px_0_rgba(0,0,0,0.04),0_0_0_1px_rgba(224,224,224,0.7)] dark:shadow-[0_1px_0_rgba(0,0,0,0.20),0_0_0_1px_rgba(71,71,73,0.7)]'
                                             : 'text-[#606060] dark:text-[#9d9d9d] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',

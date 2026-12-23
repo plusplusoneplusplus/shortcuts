@@ -1,7 +1,7 @@
 //! `coc.v1` sandbox messages from the JSON records and rows of the sandbox
 //! rules, as coc's `server/sandboxes/sandbox-messages.ts` makes them.
 
-use coc_api::v1::{
+use coc_api::v1::{RunLocation, RunLocationKind, SandboxSetupFailure, SandboxState, SandboxThread, SandboxThreadReport,
     GetSandboxCapacityResponse, Sandbox, SandboxArtifact, SandboxCachedRepo, SandboxChat,
     SandboxCloseCheck, SandboxDiskUsage, SandboxFirstChatStatus, SandboxHostLoad,
     SandboxHostSignIn, SandboxOrigin, SandboxPullRequest, SandboxRepo, SandboxRepoCloseState,
@@ -9,6 +9,7 @@ use coc_api::v1::{
 };
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_groups::values::date_parse;
+use coc_native_core::shared_git::pull_requests::parse_url;
 use prost_types::Timestamp;
 
 /// `sandboxMessage` of a full record; `Err` names what is not as Node wrote it.
@@ -69,6 +70,8 @@ pub fn sandbox_message(record: &Js) -> Result<Sandbox, String> {
     })
 }
 
+const PULL_REQUEST_STATES: [&str; 4] = ["open", "draft", "merged", "closed"];
+
 fn repo_message(repo: &Js) -> SandboxRepo {
     let setup = repo.prop("setup");
     SandboxRepo {
@@ -95,7 +98,7 @@ fn pull_request(repo: &Js) -> Option<SandboxPullRequest> {
         repo: text(&repo.prop("name")),
         url: text(&pr.prop("url")),
         number: number(&pr.prop("id")) as i64,
-        state: one_of(&pr.prop("state"), &["open", "draft", "merged", "closed"]),
+        state: one_of(&pr.prop("state"), &PULL_REQUEST_STATES),
         state_at: time(&pr.prop("stateAt")),
     })
 }
@@ -266,18 +269,125 @@ pub fn chat_message(chat: &Js) -> SandboxChat {
         usage_limit_retry_at: time(&chat.prop("usageLimitRetryAt")),
         usage_limit_provider: text(&chat.prop("usageLimitProvider")),
         needs_you_note: text(&chat.prop("needsYouNote")),
-        artifacts: items(&chat.prop("artifacts"))
-            .iter()
-            .map(|a| SandboxArtifact {
-                id: text(&a.prop("id")),
-                title: text(&a.prop("title")),
-                kind: text(&a.prop("kind")),
-                updated_at: time(&a.prop("updatedAt")),
-            })
-            .collect(),
+        artifacts: artifacts(chat),
         started_at: time(&chat.prop("startedAt")),
         ..Default::default()
     }
+}
+
+/// `sandboxThreadMessage`, for a server named `machine`.
+pub fn thread_message(thread: &Js, machine: &str) -> Result<SandboxThread, String> {
+    let (id, server_id) = (text(&thread.prop("id")), text(&thread.prop("serverId")));
+    let server_label = text(&thread.prop("serverLabel"));
+    let remote = !server_id.is_empty() && server_id != "local";
+    let names = |value: Js| items(&value).iter().map(text).collect::<Vec<_>>();
+    let sandbox_state = match thread.prop("sandboxStatus") {
+        Js::Str(status) if status == "removed" => SandboxState::Removed as i32,
+        status => state(&status),
+    };
+    let (sandbox_id, branch) = (text(&thread.prop("sandboxId")), text(&thread.prop("branch")));
+    let kept_branches = names(thread.prop("keptBranches"));
+    let location = RunLocation {
+        kind: match remote {
+            true => RunLocationKind::RemoteSandbox,
+            false => RunLocationKind::ServerSandbox,
+        } as i32,
+        machine: match remote {
+            true if server_label.is_empty() => server_id.clone(),
+            true => server_label.clone(),
+            false => machine.to_owned(),
+        },
+        server_id: if remote { server_id.clone() } else { String::new() },
+        sandbox_id: sandbox_id.clone(),
+        branch: match kept_branches.is_empty() {
+            true => branch.clone(),
+            false => kept_branches.join(", "),
+        },
+        sandbox_state,
+        unreachable: remote && thread.prop("online") == Js::Bool(false),
+    };
+    let report = thread.prop("report");
+    let states = ["watching", "reported", "failed", "stopped", "suppressed"];
+    Ok(SandboxThread {
+        project_id: text(&thread.prop("projectId")),
+        server_id,
+        server_label,
+        sandbox_id,
+        workspace_id: text(&thread.prop("workspaceId")),
+        title: text(&thread.prop("title")),
+        state: one_of(&thread.prop("state"), &["preparing", "started", "failed", "uncertain"]),
+        chat_id: text(&thread.prop("processId")),
+        error: text(&thread.prop("error")),
+        skill_snapshot_warning: text(&thread.prop("skillSnapshotWarning")),
+        created_at: time(&thread.prop("createdAt")),
+        updated_at: time(&thread.prop("updatedAt")),
+        online: is_true(&thread.prop("online")),
+        base_url: text(&thread.prop("baseUrl")),
+        branch,
+        kept_branches,
+        pull_requests: items(&thread.prop("pullRequests"))
+            .iter()
+            .map(|pr| {
+                let url = text(&pr.prop("url"));
+                SandboxPullRequest {
+                    repo: text(&pr.prop("name")),
+                    number: parse_url(&url).map_or(0, |pr| pr.number as i64),
+                    url,
+                    state: one_of(&pr.prop("state"), &PULL_REQUEST_STATES),
+                    ..Default::default()
+                }
+            })
+            .collect(),
+        setup_failures: items(&thread.prop("setupFailures"))
+            .iter()
+            .map(|failure| SandboxSetupFailure {
+                repo: text(&failure.prop("name")),
+                output: text(&failure.prop("output")),
+            })
+            .collect(),
+        available_repos: names(thread.prop("availableRepos")),
+        sandbox_state,
+        chat_status: text(&thread.prop("chatStatus")),
+        chat_lost: is_true(&thread.prop("chatLost")),
+        brief: text(&thread.prop("brief")),
+        activity_at: time(&thread.prop("activityAt")),
+        pending_questions: count(&thread.prop("pendingAskUserCount")),
+        open_decisions: count(&thread.prop("openDecisionCount")),
+        needs_you_note: text(&thread.prop("needsYouNote")),
+        last_reply_preview: text(&thread.prop("lastReplyPreview")),
+        live_status: text(&thread.prop("liveStatus")),
+        last_output_at: time(&thread.prop("lastOutputAt")),
+        resolved_at: time(&thread.prop("resolvedAt")),
+        usage_limit_retry_at: time(&thread.prop("usageLimitRetryAt")),
+        sandbox_chats: items(&thread.prop("sandboxChats")).iter().map(chat_message).collect(),
+        parent_chat_id: text(&thread.prop("parentProcessId")),
+        artifacts: artifacts(thread),
+        report: report.truthy().then(|| SandboxThreadReport {
+            state: one_of(&report.prop("state"), &states),
+            reported_at: time(&report.prop("reportedAt")),
+            reason: text(&report.prop("reason")),
+        }),
+        run_location: Some(location),
+        startup: startup(&thread.prop("startup")).map_err(|what| format!("{what} of {id}"))?,
+        record_ms: bytes(&thread.prop("recordMs")).ok_or_else(|| format!("recordMs of {id}"))?,
+        chat_queued_at: time(&thread.prop("chatQueuedAt")),
+        chat_started_at: time(&thread.prop("chatStartedAt")),
+        unpushed_commits: count(&thread.prop("unpushedCommits")),
+        pinned_at: None,
+        id,
+    })
+}
+
+fn artifacts(owner: &Js) -> Vec<SandboxArtifact> {
+    items(&owner.prop("artifacts"))
+        .iter()
+        .map(|a| SandboxArtifact {
+            id: text(&a.prop("id")),
+            title: text(&a.prop("title")),
+            kind: text(&a.prop("kind")),
+            updated_at: time(&a.prop("updatedAt")),
+        })
+        .collect()
 }
 
 /// `startupMessage`: none without timings; `Err` names a time that is not a

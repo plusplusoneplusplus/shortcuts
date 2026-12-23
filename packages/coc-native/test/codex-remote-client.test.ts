@@ -10,7 +10,7 @@ import * as http from 'http';
 import type { AddressInfo } from 'net';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { RemoteCodexClient, type RemoteCodexOutput } from '../src/codex-remote-client';
+import { RemoteCodexClient, remoteCodexDebugModels, remoteCompactCodexThread, remoteReadCodexRateLimits, type RemoteCodexOutput } from '../src/codex-remote-client';
 import { InternalChannelClient } from '../src/internal-channel';
 
 const SECRET = 's'.repeat(64);
@@ -71,7 +71,7 @@ describe('RemoteCodexClient', () => {
         client.setThreadConfig({ mcp_servers: {} });
         client.setSkillRoots(['/skills']);
         const thread = client.startThread({ model: 'gpt-5', sandboxMode: 'read-only' });
-        const { outputs, error } = await drain(thread.runTurn('hello', { contextWindow: 1000, diffDirectory: '/repo' }));
+        const { outputs, error } = await drain(thread.runTurn('hello', { contextWindow: 1000, diffDirectory: '/repo', idleTimeoutMs: 300, timeoutMs: 900 }));
         expect(error).toBeUndefined();
         expect(outputs).toEqual([
             { kind: 'event', activeTools: 0 },
@@ -87,10 +87,13 @@ describe('RemoteCodexClient', () => {
         expect(run.body).toMatchObject({
             idleClose: true, spawn: SPAWN, threadId: null, options: { model: 'gpt-5', sandboxMode: 'read-only' },
             inputJson: '"hello"', threadConfig: '{"mcp_servers":{}}', skillRoots: ['/skills'], contextWindow: 1000, diffDirectory: '/repo',
+            idleTimeoutMs: 300, timeoutMs: 900,
         });
         // Settings go with the next turn only.
         await drain(client.resumeThread('thread-1').runTurn('again'));
         expect(front.calls[1].body).not.toHaveProperty('threadConfig');
+        expect(front.calls[1].body).not.toHaveProperty('idleTimeoutMs');
+        expect(front.calls[1].body).not.toHaveProperty('timeoutMs');
         expect(front.calls[1].body).toMatchObject({ threadId: 'thread-1', client: run.body.client });
     });
 
@@ -152,5 +155,43 @@ describe('RemoteCodexClient', () => {
         const ops = front.calls.map(c => c.path.split('/').pop());
         expect(ops).toEqual(['steer', 'connect', 'close']);
         expect(front.calls[0].body).toMatchObject({ threadId: 'thread-1', inputJson: '"go"' });
+    });
+
+    it('runs the one-shot calls in coc-server and answers as the in-process calls', async () => {
+        const front = await fakeFront([], { answers: {
+            rateLimits: { json: '{"rateLimits":{"primary":{"usedPercent":42}}}' },
+            compact: { unsupported: false, firstTotal: 5000, latestTotal: null },
+            models: { stdout: '{"models":[]}' },
+        } });
+        const channel = front.channel();
+        expect(await remoteReadCodexRateLimits(SPAWN, channel)).toEqual({ rateLimits: { primary: { usedPercent: 42 } } });
+        expect(await remoteCompactCodexThread(SPAWN, 'thread-1', channel)).toEqual({ unsupported: false, firstTotal: 5000, latestTotal: undefined });
+        expect(await remoteCodexDebugModels({ command: 'codex', prefixArgs: [] }, channel)).toBe('{"models":[]}');
+        expect(front.calls.map(c => [c.path.split('/').pop(), c.body])).toEqual([
+            ['rateLimits', { spawn: SPAWN }],
+            ['compact', { spawn: SPAWN, threadId: 'thread-1' }],
+            ['models', { spawn: { command: 'codex', prefixArgs: [], env: expect.objectContaining({ PATH: process.env.PATH }) } }],
+        ]);
+
+        const other = (await fakeFront([], { answers: { rateLimits: { json: null }, compact: { unsupported: true } } })).channel();
+        expect(await remoteReadCodexRateLimits(SPAWN, other)).toBeUndefined();
+        expect(await remoteCompactCodexThread(SPAWN, 't', other)).toEqual({ unsupported: true });
+    });
+
+    it('rejects a one-shot call with its own message, or naming coc-server when it is not there', async () => {
+        const front = await fakeFront([], { answers: {
+            rateLimits: { error: 'spawn codex ENOENT' }, compact: { error: 'compaction failed' }, models: { error: 'Command failed: codex debug models\nno\n' },
+        } });
+        const channel = front.channel();
+        const limits = await remoteReadCodexRateLimits(SPAWN, channel).catch((e: Error & { code?: string }) => e);
+        expect(limits).toMatchObject({ message: 'spawn codex ENOENT', code: 'ENOENT' });
+        await expect(remoteCompactCodexThread(SPAWN, 't', channel)).rejects.toThrow(/^compaction failed$/);
+        await expect(remoteCodexDebugModels(SPAWN, channel)).rejects.toThrow('Command failed: codex debug models\nno\n');
+
+        const none = new InternalChannelClient(undefined);
+        const unavailable = 'could not run in coc-server (COC_TURN_OWNER_CODEX=server): coc-server internal channel is not configured (not running behind coc-server)';
+        await expect(remoteReadCodexRateLimits(SPAWN, none)).rejects.toThrow(`Codex rate limit read ${unavailable}`);
+        await expect(remoteCompactCodexThread(SPAWN, 't', none)).rejects.toThrow(`Codex compaction ${unavailable}`);
+        await expect(remoteCodexDebugModels(SPAWN, none)).rejects.toThrow(`Codex model list ${unavailable}`);
     });
 });

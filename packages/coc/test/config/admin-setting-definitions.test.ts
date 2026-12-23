@@ -11,11 +11,11 @@
 
 import { describe, it, expect } from 'vitest';
 import { ADMIN_SETTING_DEFINITIONS, ADMIN_SETTING_KEYS, FEATURE_CARD_GROUPS, NAMESPACED_ADMIN_SETTING_KEYS, getConfigValueAtPath, setConfigValueAtPath, getAdminSettingDefinition, getFeatureCardSettings, getFeatureSettingTab, type FeatureSettingTab, readAdminSettingValue, buildRuntimeFeatureFlags, validateAdminSettingValue, applyAdminSettingValue, type AdminSettingDefinition } from '@plusplusoneplusplus/coc-shared/coc';
-import { ADMIN_EDITABLE_KEYS } from '../../src/server/admin/admin-config-fields';
-import { CLIConfigSchema } from '../../src/config/schema';
+import { ADMIN_SETTING_KEYS as ADMIN_EDITABLE_KEYS } from '@plusplusoneplusplus/coc-native';
+import { CLIConfigSchema } from '../helpers/config-rules';
 import { CONFIG_SOURCE_KEYS, DEFAULT_CONFIG, mergeConfig } from '../../src/config';
 import { type CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
-import { getNamespaceFieldSource } from '../../src/config/namespace-registry';
+import { sourceOf } from '../helpers/config-rules';
 import { buildRuntimeFeatures } from '../../src/server/config/runtime-config-handler';
 
 // ── per-kind sample helpers ───────────────────────────────────────────────────
@@ -201,9 +201,9 @@ describe('per-field source tracking', () => {
     for (const key of NAMESPACED_ADMIN_SETTING_KEYS) {
         it(`'${key}' reports 'default' without a file value and 'file' with one`, () => {
             const def = ADMIN_SETTING_DEFINITIONS.find(d => d.key === key)!;
-            expect(getNamespaceFieldSource(key, {} as CLIConfig)).toBe('default');
+            expect(sourceOf(key, {} as CLIConfig)).toBe('default');
             const sample = validSample(def);
-            expect(getNamespaceFieldSource(key, nestedConfigWith(key, sample))).toBe('file');
+            expect(sourceOf(key, nestedConfigWith(key, sample))).toBe('file');
         });
     }
 });

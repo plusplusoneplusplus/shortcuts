@@ -2038,7 +2038,8 @@
   .admin-redesign .aip-page-head {
     grid-template-columns: 1fr;
   }
-  .admin-redesign .aip-toolbar {
+  .admin-redesign .aip-toolbar,
+  .admin-redesign .aip-toolbar.aip-toolbar-5col {
     grid-template-columns: 1fr;
   }
   .admin-redesign .aip-seg {

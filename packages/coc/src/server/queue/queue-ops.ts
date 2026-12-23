@@ -155,6 +155,10 @@ export function createQueueOps(ctx: QueueRouteContext) {
             return { queued, running, stats };
         },
 
+        async hasQueue(repoId: string): Promise<boolean> {
+            return !!await getManagerByRepoIdentifier(repoId, bridge, store);
+        },
+
         async stats(q: QueueRepoScope = {}): Promise<{ stats: QueueStats }> {
             if (!q.repoId) {return { stats: await withRunningWork(getAggregateStats(bridge, state), allRunningTasks()) };}
             const mgr = await managerFor(q.repoId, false);

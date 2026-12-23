@@ -38,6 +38,7 @@ import { abortWithShells, listRunningCopilotShells, type CopilotTasksSession } f
 import { createMidTurnUsageThrottle } from './mid-turn-usage';
 import { captureCopilotToolInventory } from './copilot-tool-inventory';
 import { attachAutopilotNoProgressGuard, resumeAutopilotContinuation, type AutopilotGuardSession } from './autopilot-no-progress-guard';
+import { runCopilotTurnInServer } from './copilot-server-run';
 import { registerCopilotCocTools, isCocToolPermissionRequest, type CopilotCocTools } from './copilot-coc-tools';
 import type { TransformOptions, TransformResult } from './sdk-service-interface';
 import { SessionManager } from './session-manager';
@@ -363,6 +364,18 @@ export class RequestRunner {
                 throwIfAborted();
             }
 
+            if (client.runsInServer) {
+                // coc-server runs the whole turn from here; it never runs in Node instead.
+                result = await runCopilotTurnInServer(client, this.sessionManager, {
+                    options, mcpServers: sessionOptions.mcpServers, excludedTools: sessionOptions.excludedTools,
+                    attachments: preparedAttachments, onPermissionRequest: effectiveHandler,
+                    timeoutMs: options.timeoutMs ?? this.defaultTimeoutMs,
+                    idleTimeoutMs: options.idleTimeoutMs ?? this.defaultIdleTimeoutMs,
+                    startTime,
+                });
+                return result;
+            }
+
             const sessionOptionsForLog = Object.fromEntries(
                 Object.entries(sessionOptions).filter(([key]) => key !== 'onMcpAuthRequest').map(([key, value]) => [
                     key,
@@ -447,7 +460,7 @@ export class RequestRunner {
                         if (typeof loginFn === 'function') {
                             sessionLog.debug({ serverName: evtData.serverName }, '[MCP OAuth] Calling mcp.oauth.login RPC');
                             Promise.resolve()
-                                .then(() => loginFn.call(rpc!.mcp!.oauth, { serverName: evtData.serverName }))
+                                .then(() => rpc!.mcp!.oauth!.login!({ serverName: evtData.serverName }))
                                 .then(loginResult => {
                                     sessionLog.debug(
                                         { serverName: evtData.serverName, hasAuthorizationUrl: !!loginResult?.authorizationUrl },
@@ -499,7 +512,7 @@ export class RequestRunner {
                                 continue;
                             }
                             Promise.resolve()
-                                .then(() => loginFn.call(rpc!.mcp!.oauth, { serverName }))
+                                .then(() => rpc!.mcp!.oauth!.login!({ serverName }))
                                 .then(loginResult => {
                                     if (loginResult?.authorizationUrl) {
                                         sessionLog.info(

@@ -68,8 +68,6 @@ const ADVANCE_JOB_ID = 'remote-project-chats:advance';
 const ADVANCE_EVERY_MS = 3_000;
 const REPORT_JOB_ID = 'remote-project-chats:report';
 const REPORT_EVERY_MS = 10_000;
-/** With every watched thread's host pushing its changes, the pull is only a backstop. */
-const REPORT_BACKSTOP_MS = 60_000;
 /**
  * How long a completed run a remote lists waits for that server's own
  * `thread.run` event, which comes after the events of earlier runs.
@@ -105,7 +103,11 @@ interface PendingStart {
 /** Stored link: the public shape plus the first message while it waits. */
 interface StoredLink extends RemoteProjectChat {
     /** The request for the thread's sandbox, until its server answers; `copy` has one entry per repo. */
-    ask?: { body: CreateSandboxRequest; copy: Array<SandboxCopySource | null> };
+    ask?: {
+        body: CreateSandboxRequest; copy: Array<SandboxCopySource | null>;
+        /** The remote's identity when the thread was started: every ask goes to that server, never another. */
+        identity?: string;
+    };
     pending?: PendingStart;
     /** How the thread was started (no uploads), so a lost thread can start again the same way. */
     startRequest?: StartRemoteProjectChatRequest;
@@ -200,8 +202,9 @@ export interface RemoteProjectChatsOptions {
     dataDir: string;
     /**
      * Whether remote `serverId` pushes its sandbox changes over the event
-     * channel now (connected, and new enough). Threads on such hosts are
-     * reported on each push, and pulled only every minute as a backstop.
+     * channel now (connected, and new enough). Threads on such hosts are read
+     * when they push, and when marked to be read again (see
+     * {@link RemoteProjectChats.hostChanged}); there is no timed pull for them.
      */
     pushesChanges?: (serverId: string) => boolean;
     store: ProcessStore;
@@ -255,6 +258,33 @@ export interface RemoteProjectChatsOptions {
      */
     pullRequestState?: (url: string) => Promise<SandboxPullRequestState>;
     now?: () => Date;
+}
+
+/** What only this process knows of a project's threads, for coc-server's ListSandboxThreads (see {@link RemoteProjectChats.frontListing}). */
+export interface FrontThreadListing {
+    /** The sandboxes on this server that are the project's (`ListSandboxes` origin). */
+    origin: string;
+    /** The links as stored when this was answered. */
+    links: RemoteProjectChat[];
+    /** Per link id, the oldest listing that may still be used for it. */
+    floors: Record<string, number>;
+    /** Link ids whose chat its server says is gone. */
+    lost: string[];
+    /** Per server id that is known. This server's sandboxes are read by coc-server itself. */
+    servers: Record<string, { label: string; baseUrl?: string; pending: boolean; read?: number; sandboxes?: SandboxInfo[] }>;
+}
+
+/** What coc-server did with one thread of such a listing. */
+export interface FrontThreadListed {
+    id: string;
+    /** The listing used for its row. */
+    read?: number;
+    /** Its chat in that listing. */
+    chat?: SandboxChat;
+    /** Dashboards must hear of it. */
+    changed?: boolean;
+    /** Open pull requests its sandbox no longer tracks. */
+    unread: Array<NonNullable<RemoteProjectChat['pullRequests']>[number]>;
 }
 
 /** One step of a report pass (see the native `report.rs`). */
@@ -317,7 +347,9 @@ interface SandboxHost {
      * refusal; any other error means it may or may not have made it.
      * `copy` (one entry per repo) is honoured only by this server's own sandboxes.
      */
-    create(body: CreateSandboxRequest, copy: Array<SandboxCopySource | undefined>): Promise<SandboxInfo | undefined>;
+    create(body: CreateSandboxRequest, copy: Array<SandboxCopySource | undefined>, identity?: string): Promise<SandboxInfo | undefined>;
+    /** The identity a remote host is known by (kept while it is offline). */
+    identity?: string;
     /**
      * `create` also takes the thread's first chat, which the host queues once the
      * sandbox is ready. Every remote does; this server's own get it by `startChat`.
@@ -365,8 +397,22 @@ export class RemoteProjectChats {
     /** Links whose server is being asked for their sandbox now. */
     private readonly asking = new Set<string>();
     private reporting?: Promise<void>;
-    private lastReportAt = 0;
     private reportAgain = false;
+    /**
+     * Hosts (server ids) to read again, each with the mark's generation: set
+     * at start, when a host connects again and on each of its signals, and
+     * cleared only by a pass that read the host and left nothing there to
+     * ask again. A signal during a pass makes a newer generation, which that
+     * pass does not clear.
+     */
+    private readonly toRead = new Map<string, number>();
+    private markGeneration = 0;
+    /** Whether each host pushed its changes when last asked: a host that starts pushing again is marked. */
+    private readonly pushedBefore = new Map<string, boolean>();
+    /** Threads seen started: one that starts marks its host, since signals before that couldn't be read. */
+    private readonly seenStarted = new Set<string>();
+    /** Hosts whose current pass left something to ask again (a failed read, a PR event or run that waits). */
+    private readonly askAgain = new Set<string>();
     /** Links whose chat the host confirmed missing; in memory, so a restart asks again. */
     private readonly lostChats = new Set<string>();
     /** When each remembered PR's state was last read (by URL), and the reads in flight. */
@@ -394,6 +440,22 @@ export class RemoteProjectChats {
             when: { every: REPORT_EVERY_MS },
             enabled: () => this.hasWatched(),
             run: () => this.reportDue() ? this.report() : undefined,
+        });
+    }
+
+    /**
+     * Read and change links as one step. coc-server writes them too
+     * (`ListSandboxThreads` and `DeleteSandboxThread` in its
+     * `services/sandbox_threads.rs`), so a link read here may be old by the time it is stored.
+     */
+    private atomically<T>(change: () => T): T {
+        return this.links.transaction(change);
+    }
+
+    /** {@link putLink}, unless the thread was forgotten since `link` was read. */
+    private putKnownLink(link: StoredLink, next: StoredLink): void {
+        this.atomically(() => {
+            if (this.links.get(link.projectId, link.id)) this.putLink(link.projectId, link.id, next);
         });
     }
 
@@ -487,7 +549,7 @@ export class RemoteProjectChats {
             reports: !!this.options.reportRun,
             firstChatOnHost: host.firstChatOnHost,
             attachmentPaths: forwardPaths,
-            ask: { body, copy: checkoutCopy },
+            ask: { body, copy: checkoutCopy, ...(host.identity ? { identity: host.identity } : {}) },
         }, this.now());
         // On disk before the server hears of it: a stop at any point after this leaves a thread to ask about again.
         this.links.put(projectId, linkId, link);
@@ -511,7 +573,7 @@ export class RemoteProjectChats {
         try {
             let answer: { answer: 'created'; sandbox: SandboxInfo } | { answer: 'silent'; error: string };
             try {
-                const sandbox = await host.create(link.ask!.body, link.ask!.copy.map(source => source ?? undefined));
+                const sandbox = await host.create(link.ask!.body, link.ask!.copy.map(source => source ?? undefined), link.ask!.identity);
                 if (!sandbox?.id || !sandbox.workspaceId) throw new Error('it returned no sandbox');
                 answer = { answer: 'created', sandbox };
             } catch (error) {
@@ -529,21 +591,46 @@ export class RemoteProjectChats {
     }
 
     private answered(projectId: string, id: string, host: SandboxHost, answer: { answer: 'created' | 'refused' | 'silent'; sandbox?: SandboxInfo; error?: string }): void {
-        const link = this.links.get(projectId, id);
-        if (link) this.putLink(projectId, id, rule('asked', { link, label: host.label, ...answer }, this.now()));
+        this.atomically(() => {
+            const link = this.links.get(projectId, id);
+            if (link) this.putLink(projectId, id, rule('asked', { link, label: host.label, ...answer }, this.now()));
+        });
     }
 
     /** The project's remote chats, newest first, refreshed from each reachable remote. */
     async list(projectId: string): Promise<RemoteProjectChat[]> {
-        const links = this.links.list(projectId);
+        const out: RemoteProjectChat[] = [];
+        const listed = await this.listHosts(projectId, this.links.list(projectId));
+        for (const { serverLinks, host, live, read, pending, lost } of listed) {
+            // Re-read: a link may have moved on or been forgotten while its host answered.
+            const { threads, rows } = this.atomically(() => {
+                const threads = serverLinks.map((before, i) => {
+                    const current = this.links.get(projectId, before.id);
+                    return { link: current ?? before, stored: !!current, sandbox: live?.get(before.sandboxId), lost: lost[i], floor: this.floors.get(before.id) ?? 0 };
+                });
+                const rows = rule<Array<{ row: RemoteProjectChat; put?: StoredLink; changed?: boolean; used?: boolean; unread: PullRequestItem[] }>>('rows', {
+                    threads, live: !!live, read, pending, host: host && { label: host.label, baseUrl: host.baseUrl },
+                }, this.now());
+                rows.forEach(({ put }, i) => { if (put) this.links.put(projectId, threads[i].link.id, put); });
+                return { threads, rows };
+            });
+            rows.forEach(({ row, changed, used, unread }, i) => {
+                const { link, sandbox } = threads[i];
+                const chat = used ? sandbox?.chats?.find(c => c.processId === link.processId) : undefined;
+                this.rowListed(link, { id: link.id, ...(used ? { read } : {}), chat, changed, unread });
+                out.push(row);
+            });
+        }
+        return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    }
+
+    /** What each server of `links` lists. Every host at once: a slow remote does not delay the others. */
+    private async listHosts(projectId: string, links: StoredLink[]) {
         const byServer = new Map<string, StoredLink[]>();
         for (const link of links) byServer.set(link.serverId, [...(byServer.get(link.serverId) ?? []), link]);
-
-        const out: RemoteProjectChat[] = [];
-        // Every host at once: a slow remote no longer delays the others.
-        const listed = await Promise.all([...byServer].map(async ([serverId, serverLinks]) => {
+        return Promise.all([...byServer].map(async ([serverId, serverLinks]) => {
             const host = this.host(serverId);
-            const listing = host?.reachable ? await this.liveSandboxes(serverId, host, `${this.options.serverIdentity}:${projectId}`, projectId) : undefined;
+            const listing = host?.reachable ? await this.liveSandboxes(serverId, host, this.origin(projectId), projectId) : undefined;
             // Still listing a reachable host for the first time: its rows keep their last known state
             // and stay online; dashboards are signalled when the listing lands.
             const pending = listing === PENDING;
@@ -553,29 +640,70 @@ export class RemoteProjectChats {
                 const sandbox = live?.get(link.sandboxId);
                 return !!sandbox && !!host && this.isChatLost(link, sandbox, host);
             }));
-            return { serverLinks, host, live, read, pending, lost };
+            return { serverId, serverLinks, host, live, read, pending, lost };
         }));
-        for (const { serverLinks, host, live, read, pending, lost } of listed) {
-            // Re-read: a link may have moved on or been forgotten while its host answered.
-            const threads = serverLinks.map((before, i) => {
-                const current = this.links.get(projectId, before.id);
-                return { link: current ?? before, stored: !!current, sandbox: live?.get(before.sandboxId), lost: lost[i], floor: this.floors.get(before.id) ?? 0 };
-            });
-            const rows = rule<Array<{ row: RemoteProjectChat; put?: StoredLink; changed?: boolean; used?: boolean; unread: PullRequestItem[] }>>('rows', {
-                threads, live: !!live, read, pending, host: host && { label: host.label, baseUrl: host.baseUrl },
-            }, this.now());
-            rows.forEach(({ row, put, changed, used, unread }, i) => {
-                const { link, sandbox } = threads[i];
-                if (used) this.floors.set(link.id, read!);
-                const chat = used ? sandbox?.chats?.find(c => c.processId === link.processId) : undefined;
-                if (chat) this.noteRemoteChat(link, chat);
-                if (put) this.links.put(projectId, link.id, put);
-                if (changed) this.linksChanged(projectId);
-                this.refreshKnownPullRequests(link, unread);
-                out.push(row);
-            });
+    }
+
+    private origin(projectId: string): string {
+        return `${this.options.serverIdentity}:${projectId}`;
+    }
+
+    /** What follows from one listed row, besides storing its link. */
+    private rowListed(link: StoredLink, { id, read, chat, changed, unread }: FrontThreadListed): void {
+        if (read !== undefined) this.floors.set(id, Math.max(read, this.floors.get(id) ?? 0));
+        if (chat) this.noteRemoteChat(link, chat);
+        if (changed) this.linksChanged(link.projectId);
+        this.refreshKnownPullRequests(link, unread);
+    }
+
+    /**
+     * What coc-server needs of this process to list a project's threads: what
+     * the other servers answer over the event channel, and which listings are
+     * too old for a thread. It reads this server's own sandboxes after this,
+     * so their listing is the newest one.
+     */
+    async frontListing(projectId: string): Promise<FrontThreadListing> {
+        const remote = this.links.list(projectId).filter(link => link.serverId !== LOCAL_SANDBOX_SERVER_ID);
+        const listed = await this.listHosts(projectId, remote);
+        const servers: FrontThreadListing['servers'] = {};
+        for (const { serverId, host, live, read, pending } of listed) {
+            if (host) servers[serverId] = { label: host.label, baseUrl: host.baseUrl, pending, ...(live ? { read, sandboxes: [...live.values()] } : {}) };
         }
-        return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+        const local = this.localHost();
+        if (local) servers[LOCAL_SANDBOX_SERVER_ID] = { label: local.label, pending: false, read: ++this.events };
+        const links = this.links.list(projectId);
+        return {
+            origin: this.origin(projectId), links, servers,
+            floors: Object.fromEntries(links.map(({ id }) => [id, this.floors.get(id) ?? 0])),
+            lost: listed.flatMap(({ serverLinks, lost }) => serverLinks.filter((_, i) => lost[i]).map(({ id }) => id)),
+        };
+    }
+
+    /** coc-server answered a thread list made from {@link frontListing}, and stored the links it changed. */
+    frontListed(projectId: string, rows: FrontThreadListed[]): void {
+        for (const row of rows) {
+            const link = this.links.get(projectId, row.id);
+            if (link) this.rowListed(link, row);
+        }
+    }
+
+    /**
+     * coc-server removed a thread's link. With `purge`, its sandbox is on
+     * another server and no other thread uses it: that server deletes the
+     * sandbox's chats, unless the sandbox still exists there.
+     */
+    async frontRemoved(projectId: string, { id, serverId, sandboxId }: { id: string; serverId: string; sandboxId: string }, purge: boolean): Promise<void> {
+        this.forgotten(projectId, id);
+        const host = purge ? this.host(serverId) : undefined;
+        if (host?.reachable) await host.purge(sandboxId).catch(() => undefined);
+    }
+
+    /** Drop what is kept in memory of a removed link. */
+    private forgotten(projectId: string, id: string): void {
+        this.floors.delete(id);
+        this.listedRuns.delete(id);
+        this.lostChats.delete(id);
+        this.linksChanged(projectId);
     }
 
     /**
@@ -632,12 +760,14 @@ export class RemoteProjectChats {
      * stored links only, so it never waits on a host.
      */
     reportingThread(projectId: string, target: { serverId: string; workspaceId: string; processId: string; parentProcessId: string }): string | undefined {
-        const link = this.links.list(projectId).find(l => l.serverId === target.serverId && l.workspaceId === target.workspaceId
-            && l.processId === target.processId && l.parentProcessId === target.parentProcessId);
-        if (!link) return undefined;
-        const { reporting, put } = rule<{ reporting: boolean; put?: StoredLink }>('reopen', { link }, this.now());
-        if (put) this.putLink(projectId, link.id, put);
-        return reporting ? link.id : undefined;
+        return this.atomically(() => {
+            const link = this.links.list(projectId).find(l => l.serverId === target.serverId && l.workspaceId === target.workspaceId
+                && l.processId === target.processId && l.parentProcessId === target.parentProcessId);
+            if (!link) return undefined;
+            const { reporting, put } = rule<{ reporting: boolean; put?: StoredLink }>('reopen', { link }, this.now());
+            if (put) this.putLink(projectId, link.id, put);
+            return reporting ? link.id : undefined;
+        });
     }
 
     /**
@@ -660,8 +790,11 @@ export class RemoteProjectChats {
      * be placed yet: the thread is still starting, or its server has not
      * identified itself since this one started.
      */
-    runEnded(projectId: string, { sandbox, result }: EndedRun, from?: string): boolean {
-        if (!this.options.reportRun) return true;
+    runEnded(projectId: string, run: EndedRun, from?: string): boolean {
+        return !this.options.reportRun || this.atomically(() => this.placeRun(projectId, run, from));
+    }
+
+    private placeRun(projectId: string, { sandbox, result }: EndedRun, from?: string): boolean {
         const threads = this.links.list(projectId).filter(l => (l.serverId === LOCAL_SANDBOX_SERVER_ID) === !from
             && (l.sandboxId === sandbox.id || l.id === sandbox.requestId));
         const link = threads.find(l => l.state === 'started' && l.processId === sandbox.chats?.[0]?.processId);
@@ -732,9 +865,7 @@ export class RemoteProjectChats {
         const link = this.links.get(projectId, id);
         if (!link) return false;
         this.links.delete(projectId, id);
-        this.floors.delete(id);
-        this.listedRuns.delete(id);
-        this.linksChanged(projectId);
+        this.forgotten(projectId, id);
         await this.purgeOrphan(link).catch(() => undefined);
         return true;
     }
@@ -799,17 +930,45 @@ export class RemoteProjectChats {
     }
 
     /**
-     * Whether the timed pull should run now: always while some watched thread's
-     * host does not push its changes (local sandboxes, older or disconnected
-     * remotes), else once a minute.
+     * A host signalled that its sandboxes changed (`from` is its server
+     * identity): mark it to be read and read now.
+     */
+    hostChanged(from: string): Promise<void> {
+        for (const server of this.options.remoteServers.list()) {
+            if (server.serverIdentity === from) this.markToRead(server.id);
+        }
+        return this.report();
+    }
+
+    private markToRead(serverId: string): void {
+        this.toRead.set(serverId, ++this.markGeneration);
+    }
+
+    /**
+     * Whether the timed pass should run now: while some watched thread's host
+     * does not push its changes (local sandboxes, older or disconnected
+     * remotes), or a pushing host is marked to be read again (see
+     * {@link toRead}). Otherwise its pushes alone start a pass.
      */
     reportDue(): boolean {
-        if (this.now().getTime() - this.lastReportAt >= REPORT_BACKSTOP_MS) return true;
         const pushes = this.options.pushesChanges;
         if (!pushes) return true;
         try {
             const links = this.allLinks();
-            return rule('due', { links, pushing: [...new Set(links.map(link => link.serverId))].filter(serverId => pushes(serverId)) });
+            for (const link of links) {
+                if (link.state === 'started' && !this.seenStarted.has(link.id)) {
+                    this.seenStarted.add(link.id);
+                    this.markToRead(link.serverId);
+                }
+            }
+            const pushing = [...new Set(links.map(link => link.serverId))].filter(serverId => {
+                const now = pushes(serverId);
+                // At start and on each reconnect: signals sent while away may have expired.
+                if (now && !this.pushedBefore.get(serverId)) this.markToRead(serverId);
+                this.pushedBefore.set(serverId, now);
+                return now && !this.toRead.has(serverId);
+            });
+            return rule('due', { links, pushing });
         } catch {
             return true;
         }
@@ -831,7 +990,9 @@ export class RemoteProjectChats {
 
     private async reportOnce(): Promise<void> {
         if (!this.options.reportRun) return;
-        this.lastReportAt = this.now().getTime();
+        // Marks this pass may clear: a signal during it makes a newer one.
+        const marks = new Map(this.toRead);
+        this.askAgain.clear();
         // One listing per host and project per pass, shared by its threads.
         const listings = new Map<string, Promise<Listing | undefined>>();
         // Parent chats with a thread still starting or running (or not readable this pass).
@@ -844,6 +1005,7 @@ export class RemoteProjectChats {
                     }
                     await this.offerRuns(projectId, link.id);
                 } catch (error) {
+                    this.askAgain.add(link.serverId);
                     console.error(`[remote-project-chats] Could not report thread ${link.id}:`, error);
                 }
             }
@@ -852,6 +1014,9 @@ export class RemoteProjectChats {
             await this.options.endReportPass?.(running);
         } catch (error) {
             console.error('[remote-project-chats] Could not post held thread results:', error);
+        }
+        for (const [serverId, generation] of marks) {
+            if (!this.askAgain.has(serverId) && this.toRead.get(serverId) === generation) this.toRead.delete(serverId);
         }
     }
 
@@ -862,35 +1027,46 @@ export class RemoteProjectChats {
         // As stored now: a run its host tells meanwhile goes into the ledger.
         const stored = () => this.links.get(projectId, id) ?? link;
         let live: Listing | undefined;
-        if (link.state === 'started' && link.processId && host?.reachable) {
+        const readable = link.state === 'started' && !!link.processId && !!host?.reachable;
+        // Not read this pass (still preparing here, or the host unreachable): read its host again.
+        if (!readable) this.askAgain.add(link.serverId);
+        if (readable) {
             const listingKey = `${link.serverId}\u0000${projectId}`;
             let listing = listings.get(listingKey);
             if (!listing) {
                 const read = ++this.events;
-                listing = host.list(`${this.options.serverIdentity}:${projectId}`)
+                listing = host.list(this.origin(projectId))
                     .then(sandboxes => ({ read, sandboxes: new Map(sandboxes.map(sb => [sb.id, sb])) }), () => undefined);
                 listings.set(listingKey, listing);
             }
             live = await listing;
             if (live && !rule<boolean>('listingCurrent', { read: live.read, floor: this.floors.get(id) ?? 0 })) live = undefined;
+            // Failed, or older than one already used: this host is read again.
+            if (!live) this.askAgain.add(link.serverId);
             if (live) this.floors.set(id, live.read);
         }
         let sandbox = live?.sandboxes.get(link.sandboxId);
-        const step = (answers: { lost?: boolean; last?: SandboxChat | null } = {}): ReportStep => {
+        const step = (answers: { lost?: boolean; last?: SandboxChat | null } = {}): ReportStep => this.atomically(() => {
             const answer = rule<ReportStep>('reportStep', {
                 link: stored(), current: this.links.get(projectId, id), listed: !!live, sandbox, ...answers,
                 host: host && { label: host.label, reachable: host.reachable, serverIdentity: host.serverIdentity },
             }, this.now());
             this.store(answer);
             return answer;
-        };
+        });
         let { link: at, heard, next } = step();
-        if (next.do === 'askLost') ({ link: at, heard, next } = step({ lost: await this.isChatLost(at, sandbox!, host!) }));
+        if (next.do === 'askLost') {
+            const lost = await this.isChatLost(at, sandbox!, host!);
+            // Not missing long enough yet, or the host couldn't say: ask again.
+            if (!lost) this.askAgain.add(link.serverId);
+            ({ link: at, heard, next } = step({ lost }));
+        }
         if (next.do === 'askGone') {
             let last: SandboxChat | null;
             try {
                 last = await host!.lastChat(at.workspaceId, at.processId!);
             } catch {
+                this.askAgain.add(link.serverId);
                 return 'running'; // Not answered: ask again next pass.
             }
             ({ link: at, heard, next } = step({ last }));
@@ -904,23 +1080,34 @@ export class RemoteProjectChats {
                 return next.then === 'running' ? 'running' : undefined;
             case 'event': {
                 const pending = await this.reportPullRequestEvent(at, sandbox!, host!.serverIdentity, next.terminalOnly);
+                // The parent chat could not take it yet: read the host again.
+                if (pending) this.askAgain.add(link.serverId);
                 if (next.then === 'resolved') {
-                    const current = this.links.get(projectId, id);
-                    if (!pending && current) this.store({ link: current, put: rule('resolved', { link: current, sandbox }, this.now()) });
+                    this.atomically(() => {
+                        const current = this.links.get(projectId, id);
+                        if (!pending && current) this.store({ link: current, put: rule('resolved', { link: current, sandbox }, this.now()) });
+                    });
                     return;
                 }
                 return next.then === 'running' ? 'running' : undefined;
             }
             case 'read': {
-                if (chat!.status === 'completed' && this.awaitsRunEvent(at, next.key)) return 'running';
+                if (chat!.status === 'completed' && this.awaitsRunEvent(at, next.key)) {
+                    this.askAgain.add(link.serverId);
+                    return 'running';
+                }
                 const result = await host!.readResult(sandbox!.workspaceId, chat!).catch(() => undefined);
-                const current = this.links.get(projectId, id);
-                if (!current) return;
-                const { put, run } = rule<{ put?: StoredLink; run?: ReportedRun }>('resultRead', {
-                    link: current, key: next.key, result, sandbox, serverIdentity: host!.serverIdentity,
-                }, this.now());
-                this.store({ link: current, put });
-                if (run) this.runFound(at, run, sandbox);
+                if (!result) this.askAgain.add(link.serverId);
+                const { key } = next;
+                this.atomically(() => {
+                    const current = this.links.get(projectId, id);
+                    if (!current) return;
+                    const { put, run } = rule<{ put?: StoredLink; run?: ReportedRun }>('resultRead', {
+                        link: current, key, result, sandbox, serverIdentity: host!.serverIdentity,
+                    }, this.now());
+                    this.store({ link: current, put });
+                    if (run) this.runFound(at, run, sandbox);
+                });
                 return;
             }
             default:
@@ -961,8 +1148,10 @@ export class RemoteProjectChats {
 
     /** Add a run to the thread's ledger, on disk before the parent chat is offered it. */
     private runFound({ projectId, id, serverId }: StoredLink, run: ReportedRun, sandbox?: SandboxInfo): void {
-        const link = this.links.get(projectId, id);
-        if (link) this.store({ link, put: rule('found', { link, run, sandbox, label: this.host(serverId)?.label }) });
+        this.atomically(() => {
+            const link = this.links.get(projectId, id);
+            if (link) this.store({ link, put: rule('found', { link, run, sandbox, label: this.host(serverId)?.label }) });
+        });
     }
 
     /**
@@ -977,11 +1166,14 @@ export class RemoteProjectChats {
             if (!report) return;
             const outcome = await this.offer(report);
             // Re-read: the link may have been removed or advanced while delivering.
-            const current = this.links.get(projectId, id);
-            if (!current) return;
-            const { put, settled, error } = rule<{ put?: StoredLink; settled?: boolean; error?: string }>(
-                'offered', { link: current, key: report.key, outcome }, this.now());
-            this.store({ link: current, put });
+            const { settled, error } = this.atomically(() => {
+                const current = this.links.get(projectId, id);
+                if (!current) return {};
+                const offered = rule<{ put?: StoredLink; settled?: boolean; error?: string }>(
+                    'offered', { link: current, key: report.key, outcome }, this.now());
+                this.store({ link: current, put: offered.put });
+                return offered;
+            });
             if (error) console.error(`[remote-project-chats] ${error}`);
             if (!settled) return;
         }
@@ -992,16 +1184,22 @@ export class RemoteProjectChats {
      * since it last heard. True while the event waits to post.
      */
     private async reportPullRequestEvent(link: StoredLink, sandbox: SandboxInfo, serverIdentity: string | undefined, terminalOnly: boolean): Promise<boolean> {
-        const { put, report, pullRequests, pending } = rule<{ put?: StoredLink; report?: ThreadRunReport; pullRequests?: PullRequestItem[]; pending?: boolean }>('pullRequestEvent', {
-            link, current: this.links.get(link.projectId, link.id), sandbox, terminalOnly, serverIdentity, label: this.host(link.serverId)?.label,
+        const { report, pullRequests, pending } = this.atomically(() => {
+            const event = rule<{ put?: StoredLink; report?: ThreadRunReport; pullRequests?: PullRequestItem[]; pending?: boolean }>('pullRequestEvent', {
+                link, current: this.links.get(link.projectId, link.id), sandbox, terminalOnly, serverIdentity, label: this.host(link.serverId)?.label,
+            });
+            this.store({ link, put: event.put });
+            return event;
         });
-        this.store({ link, put });
         if (!report) return !!pending;
         const outcome = await this.offer(report);
-        const delivered = rule<{ put?: StoredLink; pending?: boolean; error?: string }>('pullRequestEventDelivered', {
-            link: this.links.get(link.projectId, link.id), key: report.key, pullRequests, outcome,
+        const delivered = this.atomically(() => {
+            const answer = rule<{ put?: StoredLink; pending?: boolean; error?: string }>('pullRequestEventDelivered', {
+                link: this.links.get(link.projectId, link.id), key: report.key, pullRequests, outcome,
+            });
+            this.store({ link, put: answer.put });
+            return answer;
         });
-        this.store({ link, put: delivered.put });
         if (delivered.error) console.error(`[remote-project-chats] ${delivered.error}`);
         return !!delivered.pending;
     }
@@ -1021,7 +1219,7 @@ export class RemoteProjectChats {
             const step = rule<{ do: 'ask' | 'fetch' | 'wait' | 'send' } | { do: 'finish'; link: StoredLink }>('advance', {
                 link, host: host && { label: host.label, reachable: host.reachable }, read, sandbox,
             }, this.now());
-            if (step.do === 'finish') this.putLink(link.projectId, link.id, step.link);
+            if (step.do === 'finish') this.putKnownLink(link, step.link);
             return step.do;
         };
         const first = next();
@@ -1103,12 +1301,11 @@ export class RemoteProjectChats {
                 try {
                     const state = await read(pr.url);
                     if (state === (pr.state ?? 'open')) return;
-                    const current = this.links.get(link.projectId, link.id);
-                    if (!current) return;
-                    const put = rule<StoredLink | undefined>('pullRequestRead', { link: current, url: pr.url, state });
-                    if (!put) return;
-                    this.links.put(link.projectId, link.id, put);
-                    this.options.onLinksChanged?.(link.projectId);
+                    this.atomically(() => {
+                        const current = this.links.get(link.projectId, link.id);
+                        const put = current && rule<StoredLink | undefined>('pullRequestRead', { link: current, url: pr.url, state });
+                        if (put) this.store({ link: current, put, changed: true });
+                    });
                 } catch {
                     // Not signed in or offline: try again on a later listing.
                 } finally {
@@ -1144,7 +1341,7 @@ export class RemoteProjectChats {
     }
 
     private async finish(link: StoredLink, update: Partial<RemoteProjectChat>): Promise<void> {
-        this.putLink(link.projectId, link.id, rule('finish', { link, update }, this.now()));
+        this.putKnownLink(link, rule('finish', { link, update }, this.now()));
     }
 
     /** The host a project's `runOn.serverId` names; undefined for an unknown remote. */
@@ -1162,7 +1359,8 @@ export class RemoteProjectChats {
             baseUrl,
             // The host takes the whole thread, first chat included, in one `thread.start`.
             firstChatOnHost: true,
-            create: (body: CreateSandboxRequest) => this.startRemoteThread(server.label, server.serverIdentity, body),
+            identity: server.serverIdentity,
+            create: (body: CreateSandboxRequest, _copy, startedFor) => this.startRemoteThread(server.label, server.serverIdentity, body, startedFor),
             get: async id => {
                 try {
                     const { sandbox } = await sandboxes().getSandbox({ id }, { timeoutMs: REQUEST_TIMEOUT_MS });
@@ -1221,10 +1419,14 @@ export class RemoteProjectChats {
      * some other way. A retry is safe: it carries the same requestId, which
      * the sandbox manager dedupes.
      */
-    private async startRemoteThread(label: string, serverIdentity: string | undefined, body: CreateSandboxRequest): Promise<SandboxInfo> {
+    private async startRemoteThread(label: string, serverIdentity: string | undefined, body: CreateSandboxRequest, startedFor?: string): Promise<SandboxInfo> {
         const peers = this.options.peerThreads;
         if (!peers) throw new SandboxError(503, 'This server cannot reach other CoC servers (its event channel is off).');
         if (!serverIdentity) throw new SandboxError(409, `${label} has not identified itself to this server yet. Wait until it shows online, then start the thread again.`);
+        // A thread asked of one server never starts on another that took its place.
+        if (startedFor && startedFor !== serverIdentity) {
+            throw new SandboxError(409, `${label} is now a different CoC server than the one this thread was started for, so it was not started there. Start the thread again to run it on the new server.`);
+        }
         let sandbox: SandboxInfo | undefined;
         try {
             sandbox = await peers.start(serverIdentity, body);

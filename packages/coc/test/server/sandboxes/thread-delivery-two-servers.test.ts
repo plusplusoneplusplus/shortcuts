@@ -57,6 +57,8 @@ describe('a thread on another server', () => {
     let beforeAnswer: () => Promise<void>;
     /** Runs on the host after it queued the first message, before it records that. */
     let afterQueuing: () => Promise<void>;
+    /** The identity the home server knows the host by. */
+    let hostIdentity: string;
 
     beforeEach(async () => {
         tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'thread-delivery-')));
@@ -71,6 +73,7 @@ describe('a thread on another server', () => {
         queue = new TaskQueueManager();
         queuedCount = 0;
         beforeAnswer = afterQueuing = async () => {};
+        hostIdentity = 'host-id';
         hostStore = new SqliteProcessStore({ dbPath: path.join(tmp, 'host.db') });
         host = openHost();
         const routes: Route[] = [];
@@ -128,12 +131,12 @@ describe('a thread on another server', () => {
         });
     }
 
-    function openHome(start = (body: CreateSandboxRequest): Promise<SandboxInfo | undefined> =>
-        homeChannel.request<ThreadStartResult>('host-id', THREAD_START, body, 5_000).then(startedSandbox)): RemoteProjectChats {
+    function openHome(start = (body: CreateSandboxRequest, identity = 'host-id'): Promise<SandboxInfo | undefined> =>
+        homeChannel.request<ThreadStartResult>(identity, THREAD_START, body, 5_000).then(startedSandbox)): RemoteProjectChats {
         return lastHome = new RemoteProjectChats({
             dataDir: path.join(tmp, 'home'), store: homeStore, serverIdentity: 'home-id',
-            remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'devtunnel', url: hop.url, effectiveUrl: hop.url, serverIdentity: 'host-id', addedAt: 0, updatedAt: 0 } as never] },
-            peerThreads: { start: (_identity, body) => start(body) },
+            remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'devtunnel', url: hop.url, effectiveUrl: hop.url, serverIdentity: hostIdentity, addedAt: 0, updatedAt: 0 } as never] },
+            peerThreads: { start: (identity, body) => start(body, identity) },
             peers: fetchPeers(() => hop.url, chatRpcOverRest((input, init) => fetch(input, init)) as typeof fetch),
             reportRun: async report => { reported.push(report); return { state: 'reported' }; },
             now: () => new Date(now),
@@ -198,6 +201,23 @@ describe('a thread on another server', () => {
             expect((await home.list(groupId))[0].state).toBe('failed');
         }, { timeout: 10_000, interval: 50 });
         expect(await host.list()).toEqual([]);
+    }, 30_000);
+
+    it('never starts a thread that waited for its host on another server that took its address', async () => {
+        await hop.cut();
+        const home = openHome();
+        const thread = await home.start(groupId, go);
+        expect(thread).toMatchObject({ state: 'preparing' });
+        // Another CoC server now answers at the host's address.
+        hostIdentity = 'other-id';
+        await hop.restore();
+        await vi.waitFor(async () => {
+            await home.advance();
+            expect((await home.list(groupId))[0]).toMatchObject({ state: 'failed',
+                error: expect.stringContaining('Devbox is now a different CoC server than the one this thread was started for') });
+        }, { timeout: 10_000, interval: 50 });
+        expect(await host.list()).toEqual([]);
+        expect(queuedCount).toBe(0);
     }, 30_000);
 
     it('says it does not know, once, when the host never answers', async () => {

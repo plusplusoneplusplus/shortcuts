@@ -100,7 +100,9 @@ export function updateQueue(ops: QueueOps, req: UpdateQueueRequest): Promise<{ q
         }
         let failed = 0;
         if (req.failRunning) {failed = (await ops.forceFailRunning(req.failReason || undefined)).forceFailed;}
-        const queue = await readQueue(ops, { repoId: req.repoId, type: '', includeHistory: false, historyLimit: 0, historyStatuses: [], includeRepos: false, statsOnly: true });
+        // What was asked is done, so a repo without a queue is an empty one here, not an error.
+        const statsOnly = !req.repoId || await ops.hasQueue(req.repoId);
+        const queue = await readQueue(ops, { repoId: req.repoId, type: '', includeHistory: false, historyLimit: 0, historyStatuses: [], includeRepos: false, statsOnly });
         return { queue, pauseMarkerId, cleared, failed };
     });
 }

@@ -1,10 +1,8 @@
 /**
  * Work one chat hands to another, on this server or a remote one, natively
  * (`rust/core/src/delegation`): the shapes and transitions of a workspace's
- * job ledger, the origin's request journal and the destination's admission
- * journal, and the claims and receipts two servers exchange. coc reads and
- * writes the files, makes the ids, the secrets and the times, and calls the
- * other server.
+ * job ledger. coc reads and writes the rows, makes the ids and the times, and
+ * talks to the other server.
  */
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
@@ -50,8 +48,6 @@ function run<T>(op: { op: string } & Record<string, unknown>): T {
     return answer.value as T;
 }
 
-// ---------------------------------------------------------------- job ledger
-
 export type DelegationKind = 'launch' | 'follow-up' | 'ralph';
 
 /** The longest result summary the ledger keeps. */
@@ -70,11 +66,6 @@ export type DelegatedJobDelivery =
     | { state: 'queued'; receiptId: string }
     | { state: 'delivered'; receiptId: string }
     | { state: 'failed'; reason: string };
-
-export interface DelegatedJobRemoteDelivery {
-    state: 'pending' | 'failed' | 'received';
-    reason?: string;
-}
 
 export interface DelegatedJobPullRequest {
     id: string;
@@ -111,8 +102,9 @@ export interface DelegatedJob {
         serverIdentity: string;
         requestId: string;
         kind: DelegationKind;
-        delivery?: DelegatedJobRemoteDelivery;
     };
+    /** Another server's chat that gets the result: its server, and the job in that chat's workspace ledger. */
+    replyTo?: { serverIdentity: string; workspaceId: string; jobId: string };
     title: string;
     /** A message one project's chat sent to another project's orchestrator; its reply returns as a "Result from" row. */
     kind?: 'project-message';
@@ -183,285 +175,10 @@ export function recordDelegatedResult(
     return run({ op: 'jobs.recordResult', ...ledger, ...input });
 }
 
-export function setDelegatedRemoteDelivery(
-    ledger: DelegatedJobLedger, jobId: string, delivery: DelegatedJobRemoteDelivery,
-): DelegatedJobStep<undefined> {
-    return run({ op: 'jobs.remoteDelivery', ...ledger, jobId, delivery });
-}
-
 /** False when the result is no longer in the expected state. */
 export function moveDelegatedDelivery(
     ledger: DelegatedJobLedger,
     input: { jobId: string; expected: DelegatedJobDelivery['state']; next: DelegatedJobDelivery; boundary?: 'grill' },
 ): DelegatedJobStep<boolean> {
     return run({ op: 'jobs.delivery', ...ledger, ...input });
-}
-
-// ---------------------------------------------------------------- request journal
-
-/** The chat (and the Ralph session) that does the work. */
-export interface RemoteDelegationChild {
-    processId: string;
-    sessionId?: string;
-}
-
-export interface RemoteDelegationRequest {
-    requestId: string;
-    originServerIdentity: string;
-    parent: { workspaceId: string; processId: string };
-    destination: { serverId: string; serverIdentity: string; workspaceId: string };
-    kind: DelegationKind;
-    targetProcessId?: string;
-    /** SHA-256 of the exact execution request; prompt text is not stored here. */
-    intentDigest: string;
-    /**
-     * Private per-request receipt secret, sent only in POST bodies to the destination,
-     * which binds its digest at first claim. Absent on historical rows: never polled.
-     */
-    proofToken?: string;
-    title: string;
-    /** A message to another project's project chat: its reply comes back as a "Result from" row. */
-    purpose?: 'project-message';
-    messagingOrigin?: DelegatedJobMessagingOrigin;
-    createdAt: string;
-    admission:
-        | { state: 'reserved' }
-        | { state: 'dispatching' }
-        | { state: 'uncertain'; reason: string }
-        | { state: 'rejected'; reason: string }
-        | { state: 'accepted'; child: RemoteDelegationChild };
-    transfer?: { attempts: number; nextAttemptAt: number; error?: string };
-}
-
-export type RemoteDelegationReservation = Omit<RemoteDelegationRequest,
-    'requestId' | 'originServerIdentity' | 'createdAt' | 'admission' | 'proofToken' | 'transfer'> & { requestId?: string };
-
-/** A workspace's saved request journal; `raw` is undefined when there is no file. */
-export interface RemoteRequestJournal {
-    workspaceId: string;
-    raw: string | undefined;
-    serverIdentity: string;
-}
-
-/** Rows to save, when the step changed them. */
-interface RequestRows {
-    rows?: RemoteDelegationRequest[];
-}
-
-/** The journal's requests; throws when any row is damaged, foreign or repeated. */
-export function readRemoteRequests(journal: RemoteRequestJournal): RemoteDelegationRequest[] {
-    return run({ op: 'requests.list', ...journal });
-}
-
-/** A new request comes with `rows`, a known one without; `invalid` proves nothing was reserved. */
-export function reserveRemoteRequest(
-    journal: RemoteRequestJournal,
-    input: { input: RemoteDelegationReservation; requestId: string; proofToken: string; dispatch: boolean; now: string },
-): (RequestRows & { request: RemoteDelegationRequest; invalid?: undefined }) | { invalid: DelegationShapeError } {
-    const answer = run<RequestRows & { request: RemoteDelegationRequest; invalid?: { issues: DelegationIssue[] } }>(
-        { op: 'requests.reserve', ...journal, ...input });
-    return answer.invalid ? { invalid: new DelegationShapeError(answer.invalid.issues) } : { ...answer, invalid: undefined };
-}
-
-export function rejectReservedRemoteRequest(journal: RemoteRequestJournal, requestId: string): RequestRows {
-    return run({ op: 'requests.rejectReserved', ...journal, requestId });
-}
-
-/** `rows` mean the request may be sent, this once. */
-export function beginRemoteDispatch(journal: RemoteRequestJournal, requestId: string): RequestRows {
-    return run({ op: 'requests.beginDispatch', ...journal, requestId });
-}
-
-export function settleRemoteRequest(
-    journal: RemoteRequestJournal, input: { requestId: string; state: 'uncertain' | 'rejected'; reason: string },
-): RequestRows {
-    return run({ op: 'requests.settle', ...journal, ...input });
-}
-
-/** What the destination answered for a request it accepted. */
-export interface RemoteAcceptedReceipt {
-    requestId: string;
-    originServerIdentity: string;
-    serverIdentity: string;
-    workspaceId: string;
-    intentDigest: string;
-    kind: DelegationKind;
-    child: RemoteDelegationChild;
-}
-
-/** Answers the job to register, also when the request was accepted before. */
-export function acceptRemoteRequest(
-    journal: RemoteRequestJournal, receipt: RemoteAcceptedReceipt,
-): RequestRows & { job: DelegatedJobRegistration } {
-    return run({ op: 'requests.accept', ...journal, receipt });
-}
-
-/** The jobs of every accepted request. */
-export function acceptedRemoteJobs(journal: RemoteRequestJournal): DelegatedJobRegistration[] {
-    return run({ op: 'requests.accepted', ...journal });
-}
-
-/** Counts a try and sets when the next one is due. */
-export function recordRemoteTransfer(
-    journal: RemoteRequestJournal, input: { requestId: string; error?: string; nowMs: number },
-): RequestRows {
-    return run({ op: 'requests.recordTransfer', ...journal, ...input });
-}
-
-// ---------------------------------------------------------------- claims and receipts
-
-export interface RemoteDelegationBinding {
-    version: 1;
-    requestId: string;
-    originServerIdentity: string;
-    parent: { workspaceId: string; processId: string };
-    destination: { serverIdentity: string; workspaceId: string };
-    kind: DelegationKind;
-    targetProcessId?: string;
-    intentDigest: string;
-}
-
-/** Private per-request receipt secret: POST bodies only, never tool replies, query strings or logs. */
-export interface RemoteDelegationClaim extends RemoteDelegationBinding {
-    proofToken: string;
-}
-
-interface RemoteTerminal {
-    result: DelegatedJobResult;
-    recordedAt: string;
-}
-
-/** The receipt a destination answers. */
-export interface RemoteDelegationReceipt extends RemoteDelegationBinding {
-    admission: { state: 'accepted'; child: RemoteDelegationChild } | { state: 'dispatching' | 'uncertain' | 'rejected' };
-    terminal?: RemoteTerminal;
-}
-
-/** A claim's shape, whoever it is for. */
-export function parseRemoteClaim(claim: unknown): RemoteDelegationClaim {
-    return run({ op: 'claims.parse', claim });
-}
-
-/** A claim for this server from another one. */
-export function admitRemoteClaim(claim: unknown, serverIdentity: string): RemoteDelegationClaim {
-    return run({ op: 'claims.admit', claim, serverIdentity });
-}
-
-/** Compares explicit fields, so JSON property order cannot change correlation. */
-export function sameRemoteDelegationBinding(a: RemoteDelegationBinding, b: RemoteDelegationBinding): boolean {
-    return run({ op: 'claims.same', a, b });
-}
-
-/** The receipt answered to `claim`; throws when it is about another request. */
-export function parseRemoteReceipt(receipt: unknown, claim: RemoteDelegationClaim): RemoteDelegationReceipt {
-    return run({ op: 'claims.receipt', receipt, claim });
-}
-
-/** Store only a digest; the private secret itself never persists at the destination. */
-export function remoteDelegationTokenDigest(token: string): string {
-    return run({ op: 'claims.tokenDigest', token });
-}
-
-/** Constant-time ownership check. Rows without a digest (legacy reverse-proof receipts) never match. */
-export function ownsRemoteDelegationReceipt(digest: string | undefined, token: string): boolean {
-    return run({ op: 'claims.ownsReceipt', digest, token });
-}
-
-/** SHA-256 of an intent's canonical JSON text; throws when it is not an intent. */
-export function remoteIntentDigest(canonical: string): string {
-    return run({ op: 'claims.intentDigest', canonical });
-}
-
-interface RemoteLaunchAi {
-    provider?: 'copilot' | 'claude' | 'codex' | 'freehand';
-    autoProviderRouting?: boolean;
-    config?: {
-        model?: string;
-        reasoningEffort?: 'low' | 'medium' | 'high' | 'xhigh';
-        effortTier?: 'very-low' | 'low' | 'medium' | 'high';
-    };
-    title?: string;
-}
-
-/** The body each kind of remote work carries. */
-export interface RemoteDelegationBodies {
-    launch: RemoteLaunchAi & { content: string; mode?: 'ask' | 'autopilot'; priority?: 'high' | 'normal' | 'low' };
-    ralph: RemoteLaunchAi & { goalSpec: string; entryPoint?: 'grill' | 'execute' };
-    'follow-up': {
-        content: string;
-        mode?: 'ask' | 'autopilot' | 'plan';
-        model?: string;
-        reasoningEffort?: 'low' | 'medium' | 'high' | 'xhigh';
-    };
-}
-
-export function parseRemoteDelegationBody<K extends DelegationKind>(kind: K, body: unknown): RemoteDelegationBodies[K] {
-    return run({ op: 'claims.body', kind, body });
-}
-
-// ---------------------------------------------------------------- admission journal
-
-export interface RemoteDelegationAdmission extends RemoteDelegationBinding {
-    /** Destination-local task/relay identity, independent of colliding origin request IDs. */
-    executionId: string;
-    createdAt: string;
-    admission: { state: 'dispatching' } | { state: 'uncertain' } | { state: 'rejected' } | { state: 'accepted'; child: RemoteDelegationChild };
-    /** SHA-256 of the submitter's private secret. Legacy rows without it are never readable. */
-    receiptTokenDigest?: string;
-    terminal?: RemoteTerminal;
-}
-
-/** A workspace's saved admission journal; `raw` is undefined when there is no file. */
-export interface RemoteAdmissionJournal {
-    raw: string | undefined;
-    serverIdentity: string;
-}
-
-interface AdmissionRows {
-    rows?: RemoteDelegationAdmission[];
-}
-
-/** The journal's receipts; throws when any row is damaged, foreign or repeated. */
-export function readRemoteAdmissions(journal: RemoteAdmissionJournal, workspaceId: string): RemoteDelegationAdmission[] {
-    return run({ op: 'admissions.list', ...journal, workspaceId });
-}
-
-/** The workspace whose journal holds a request, once its binding (or whole claim) is valid. */
-export function remoteAdmissionWorkspace(input: RemoteDelegationBinding, serverIdentity: string, claim = false): string {
-    return run({ op: claim ? 'admissions.bindClaim' : 'admissions.bind', input, serverIdentity });
-}
-
-/** `rows` mean the work may run, this once; `foreign` that another submitter claimed it. */
-export function claimRemoteAdmission(
-    journal: RemoteAdmissionJournal, input: RemoteDelegationClaim, made: { executionId: string; now: string },
-): AdmissionRows & ({ receipt: RemoteDelegationAdmission; foreign?: undefined } | { foreign: true }) {
-    return run({ op: 'admissions.claim', ...journal, input, ...made });
-}
-
-/** Undefined for a missing, foreign or legacy row alike. */
-export function ownedRemoteAdmission(journal: RemoteAdmissionJournal, input: RemoteDelegationClaim): RemoteDelegationAdmission | undefined {
-    return run<{ receipt?: RemoteDelegationAdmission }>({ op: 'admissions.owned', ...journal, input }).receipt;
-}
-
-export function findRemoteAdmission(journal: RemoteAdmissionJournal, input: RemoteDelegationBinding): RemoteDelegationAdmission | undefined {
-    return run<{ receipt?: RemoteDelegationAdmission }>({ op: 'admissions.get', ...journal, input }).receipt;
-}
-
-export function acceptRemoteAdmission(
-    journal: RemoteAdmissionJournal, input: RemoteDelegationBinding, child: RemoteDelegationChild,
-): AdmissionRows & { receipt: RemoteDelegationAdmission } {
-    return run({ op: 'admissions.accept', ...journal, input, child });
-}
-
-export function settleRemoteAdmission(
-    journal: RemoteAdmissionJournal, input: RemoteDelegationBinding, state: 'uncertain' | 'rejected',
-): AdmissionRows & { receipt: RemoteDelegationAdmission } {
-    return run({ op: 'admissions.settle', ...journal, input, state });
-}
-
-/** `rows` mean this result was the first. */
-export function recordRemoteAdmissionResult(
-    journal: RemoteAdmissionJournal, input: RemoteDelegationBinding, result: DelegatedJobResult, now: string,
-): AdmissionRows {
-    return run({ op: 'admissions.recordResult', ...journal, input, result, now });
 }
