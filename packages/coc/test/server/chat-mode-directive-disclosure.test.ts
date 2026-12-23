@@ -22,16 +22,15 @@ import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { AIProcess, QueuedTask } from '@plusplusoneplusplus/forge';
 import { ProcessLifecycleRunner } from '../../src/server/executors/process-lifecycle-runner';
-import {
-    MODE_SWITCHED_TO_AUTOPILOT_NOTE,
-    buildChatModeDisplayBlock,
-} from '../../src/server/executors/chat-mode-directive';
+import { buildChatModeDisplayBlock, executorPromptConstants } from '@plusplusoneplusplus/coc-native';
 import { createRequestHandler, generateDashboardHtml } from '../../src/server/index';
 import { registerApiTestRoutes } from '../helpers/api-routes-with-messages';
 import type { QueueExecutorBridge } from '../../src/server/queue/queue-executor-bridge';
 import type { Route } from '@plusplusoneplusplus/coc-server';
 import { createMockBridge } from '../helpers/mock-sdk-service';
 import { createMockProcessStore } from './helpers/mock-process-store';
+
+const { MODE_SWITCHED_TO_AUTOPILOT_NOTE } = executorPromptConstants();
 
 const ASK_BLOCK = buildChatModeDisplayBlock({ mode: 'ask' })!;
 

@@ -50,6 +50,7 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - Paths stay relative to the repo.
 - Commit decoration reads every ref and dominates the cost of a log page. Request it once per page.
 - `forge_git/services.rs` (`WorkingTreeService`, `GitRangeService`) and `forge_git/local_patch.rs` (the local patch loaders) answer one `wt.*`, `range.*` or `patch.*` operation per crossing, with the lines they logged. Their golden is `tests/fixtures/forge_git_services`, recorded from the pre-port TypeScript.
+- `git_file_history` (`src/git-file-history.ts`) is a file's history (`git log --follow`, paged by slicing from HEAD so renames stay tracked), its blame at HEAD (`git blame --porcelain`) and a rename commit's two-path patch, plus `resolveWorkingTreePath` and `toRepoRelative`, the path rules every per-file git read in coc shares. Paths follow Node's `path` for an explicit flavour (`NodePath`); git runs on `execGitAsync`'s route. A 400 rejects with `GitFileRequestError`, which coc's `git-read-ops.ts` turns into its `badRequest`. `rust/core/tests/fixtures/git_file_history/golden.json` pins the TypeScript it replaced: path cases in both flavours (win32 with a drive-letter cwd), parser cases, and scripted repositories with fixed dates (`tests/git_file_history.rs`, `test/git-file-history-boundary.test.ts`).
 
 ### Files
 
@@ -116,6 +117,12 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - Each store operation reads, changes and writes its list in one transaction on the writer connection; stored records keep their key order and unknown fields. Values cross as JSON; failures come back as envelopes the wrapper throws as the old errors (`DreamCandidatePrefilterError` with its reasons).
 - coc keeps the AI steps, the queue enqueue, the process-store reads and the idle scheduler's timer. `rust/core/tests/fixtures/dreams/golden.json` pins the TypeScript it replaced (pinned clock and id suffixes per store operation); `tests/dreams.rs`, `test/dreams-boundary.test.ts` and coc's `dream-parity.test.ts` replay it.
 
+### Executor prompts
+
+- `executors` (`src/executor-prompts.ts`) holds the chat executors' prompt text from coc's `server/executors`: tagged blocks, the system message builder (default agent instructions, admin global prompt, `.github/coc` instructions read natively, tool guidance, note file) and the chat-turn message in its fixed block order, the ask-mode `<coc-chat-mode>` directive with its plan save guidance, its re-injection decision and stored-marker parsing, the first-turn disclosure mode, the selected-skills directive, a queued task's prompt, the reply text and the continuation mode.
+- Each operation crosses as JSON by its old name. Turns cross slimmed to role, `displayOnly`, `chatModeContext`, compaction items and the timestamp; task payloads without their images. The read-only rules are a copy of coc's `READ_ONLY_SYSTEM_MESSAGE`; coc's `executors-prompt-builder.test.ts` keeps them equal.
+- coc keeps the store writes (`persistChatModeContextOnUserTurn`), the mode-instruction load and the tool addons. `rust/core/tests/fixtures/executor_prompts/golden.json` pins the TypeScript it replaced (`tests/executor_prompts.rs`, `test/executor-prompts-boundary.test.ts`).
+
 ### Notes git
 
 - `notes_git` is the git repository inside a workspace's managed notes folder (`notesGitRepo` in `src/notes-git.ts`): status, log, file history, diffs, revisions, init and deinit, commits (all or named files), restore, sync with an origin and reset from it, plus the request checks (paths inside the folder, 4–40 hex revisions, 404 for a missing revision, 409 when not initialized; refusals cross as `[notes-git:<code>]`). Git runs on `execGitAsync`'s route: 30 s per command, 120 s for `fetch`/`push`, no deadline for `clone`.
@@ -144,6 +151,7 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 
 - `store::cron` and `store::schedule_run` own the `crons`, `wakeups` and `schedule_runs` rows; `schedules` owns the cron tick and lifecycle rules, repo schedule files (`on:` blocks, defaults, ids) and the machine-local `repo-schedule-overrides.json`. coc keeps the timers, the queue enqueue, events and the js-yaml parse: repo schedule documents cross as JSON text so key order survives. `src/schedules.ts` parses dates with `Date` rules before they cross. `rust/core/tests/fixtures/schedules/golden.json` pins the TypeScript it replaced.
 - `js_yaml` is js-yaml 4's `dump` for JSON values, byte for byte (scalar styles, quoting of strings that would load as another type, folding by UTF-16 width). `schedules::yaml_store` writes coc's schedule YAML with it (user schedules, `.github/schedules/`, snapshot imports) with Node's `fs` error texts; `store::schedule_run` also exports and imports the storage snapshot's runs; `schedules::repo_event_diff` turns two polls into repo events and keeps the snapshot map in JavaScript key order. coc keeps the per-repo write queue, the js-yaml reads and the legacy `schedules.json` migration. `rust/core/tests/fixtures/schedule_store/golden.json` and `repo_event_diff/golden.json` pin the TypeScript they replaced (`tests/schedule_store.rs`, `tests/repo_event_diff.rs`, `test/schedule-store-boundary.test.ts`, and coc's `schedule-store-parity.test.ts`).
+- `schedules::request` turns the automation API's create and update bodies into schedule fields (`parseScheduleCreateBody`, `parseScheduleUpdateBody`, `validateScheduleInput` in `src/schedule-requests.ts`); error texts are the API contract. Parsed keys cross as `[key, value]` pairs, `[key]` for a key set to `undefined`, which the wrapper restores because updates are spread over stored schedules. `schedules::repo_event_store` is the repo-event poller's `RepoEventStore` (cursors, receipts, skips, item chats in the shared `documents` table); the caller passes `now` to every write. `rust/core/tests/fixtures/schedule_requests/golden.json` pins the TypeScript they replaced (`tests/schedule_requests.rs`, `test/schedule-requests-boundary.test.ts`).
 
 ### Ralph loop
 
@@ -221,6 +229,12 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - `canvas_extensions::publication` changes a generated package and its saved records together: `CanvasPublication.begin` recovers the owner's packages, checks the `extension_canvas` arguments, stages the candidate and writes `pending.json`; coc then checks the syntax and opens the instances of `plan`; `commit` saves the records, then `publication.json`, then removes the journal; `rollback` restores the committed package. `reconcileCanvasPublications` finishes or undoes what a stopped server left and never starts extension code. Every caller holds the owner's operation queue.
 - coc keeps the registry of running hosts, the SDK resolver hook, `node --check`, the owner operation queue (a promise chain), running the extension during a publication, view updates, repo-group root resolution and the MCP resolver. Ill-formed UTF-16 owner ids are rejected in the wrapper; a `publication.json` `JSON.parse` rejects is rethrown with V8's message.
 - `rust/core/tests/fixtures/canvas_extensions/golden.json` pins the TypeScript it replaced (`tests/canvas_extensions.rs`, `test/canvas-extensions-boundary.test.ts`).
+
+### Queue support
+
+- `queue_support` owns the real logic that was left in coc's `server/queue` (`src/queue-support.ts`): the implement-plan PR-submit prompt, the `PR_SUBMIT_RESULT` block extraction (fence or first balanced `{...}`) and result checks, the plan reference, `resolveTaskPrompt` (plan and prompt file reads, joined prompt parts) and `ImageBlobStore.loadImages` (on a worker). `JSON.parse` of a result block stays in the wrapper so V8 words `Malformed JSON` and reads numbers; payload values cross as plain JSON. Paths are used verbatim (no joining), so POSIX and Windows paths behave alike.
+- coc keeps the PR gate orchestration over the queue manager, the merge watcher timers, the SQLite queue persistence glue over queue events, the queue/executor bridge and the router.
+- `rust/core/tests/fixtures/queue_support/golden.json` pins the TypeScript it replaced (`tests/queue_support.rs`, `test/queue-support-boundary.test.ts`).
 
 ### Rust front
 

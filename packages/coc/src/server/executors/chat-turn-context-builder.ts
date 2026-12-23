@@ -16,7 +16,7 @@ import {
     createProjectThreadsTool, formatProjectThreadsDigest, formatProjectThreadsDigestDelta, listProjectThreads,
     projectThreadsDigestEntries, type ProjectThreadRow, type ProjectThreadsDigestEntry,
 } from '../llm-tools/project-threads-tool';
-import { hasCompactionSince } from './conversation-context-invalidation';
+import { hasCompactionSince } from '@plusplusoneplusplus/coc-native';
 import { createResolveProjectThreadTool, createSetThreadReminderTool } from '../llm-tools/thread-reminder-tool';
 import { createSetThreadResolvedTool, SET_THREAD_RESOLVED_TOOL_NAME, THREAD_RESOLVE_GUIDANCE } from '../processes/thread-auto-resolve';
 import { isRepoGroupWorkspaceId, readRepoGroup } from '../workspaces/repo-group-workspace';

@@ -119,6 +119,7 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     };
     return {
         ...actual,
+        ImageBlobStore: { loadImages: vi.fn().mockResolvedValue([]) },
         sdkServiceRegistry: { getOrThrow: () => sdkMocks.service },
         resolveWorkspaceExecutionContext: ensureBareLinuxContext,
         normalizeExecutionPath: (pathLike: string) => {
@@ -149,12 +150,6 @@ vi.mock('@plusplusoneplusplus/coc-server', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-server')>();
     return {
         ...actual,
-        ImageBlobStore: {
-            loadImages: vi.fn().mockResolvedValue([]),
-            saveImages: vi.fn(),
-            deleteImages: vi.fn(),
-            getBlobsDir: vi.fn(),
-        },
     };
 });
 
