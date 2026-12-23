@@ -62,6 +62,7 @@ mod image_file;
 mod language_server_host;
 mod language_server_runtimes;
 mod language_servers;
+mod live_relays;
 mod llm_tool_registry;
 mod llm_tools;
 mod mcp_bridge;

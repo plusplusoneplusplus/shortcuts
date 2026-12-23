@@ -294,6 +294,13 @@ export declare class NativeAutopilotProgress {
   observe(eventType: string, subAgent: boolean, continuation: boolean, toolRequests: boolean): 'repeat-continuation' | 'text-only-continuation' | null
 }
 
+/** Browser commands sent to desktop windows: windows, turns, prompts, takeovers. */
+export declare class NativeBrowserRelay {
+  constructor()
+  /** Runs one operation (`op` names it; see `browser::BrowserRelay::run`). */
+  run(opJson: string): string
+}
+
 /** One running canvas extension. Dropping it kills the process. */
 export declare class NativeCanvasExtensionHost {
   /** Starts the extension. Events do not keep Node running. */
@@ -766,6 +773,13 @@ export declare class NativeCronStoreHandle {
   getByWorkspace(workspaceId: string): Array<NativeCronEntry>
   getActive(): Array<NativeCronEntry>
   getAll(): Array<NativeCronEntry>
+}
+
+/** Read-only questions to an open dashboard. */
+export declare class NativeDashboardRelay {
+  constructor()
+  /** Runs one operation (`op` names it; see `dashboard::DashboardRelay::run`). */
+  run(opJson: string): string
 }
 
 export declare class NativeDatabaseHandle {
@@ -5378,6 +5392,9 @@ export declare function isAgentConnectionDisposed(message: string): boolean
 export declare function isAgentStreamDestroyed(message: string): boolean
 
 export declare function isBlockquote(line: string): boolean
+
+/** Whether a browser action only looks at the page. */
+export declare function isBrowserReadAction(action: string): boolean
 
 /** Whether JSON text names the chat a job came from. */
 export declare function isChatJobOrigin(originJson: string): boolean

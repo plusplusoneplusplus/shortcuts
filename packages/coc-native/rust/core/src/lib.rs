@@ -44,6 +44,7 @@ pub mod image_file;
 pub mod js_yaml;
 pub mod jsonrpc_stdio;
 pub mod language_servers;
+pub mod live_relays;
 pub mod llm_tool_registry;
 pub mod llm_tools;
 pub mod mcp_bridge;
