@@ -21,6 +21,7 @@ use crate::agent_tools::AgentTools;
 use crate::canvas_extensions::CanvasExtensions;
 use crate::chat_database::ChatDatabase;
 use crate::chat_skills::ChatSkills;
+use crate::chat_timers::ChatTimers;
 use crate::file_store::FileStore;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::language_servers::LanguageServers;
@@ -81,6 +82,7 @@ pub struct Stores {
     /// themselves are changed through the [`LiveConfig`].
     pub settings: Option<LiveConfig>,
     pub queue: Option<TaskQueues>,
+    pub chat_timers: Option<ChatTimers>,
     /// What the turns run here tell the model; needs the chat database.
     pub turn_prompt: Option<TurnPrompt>,
 }
@@ -121,6 +123,8 @@ impl Stores {
                 .map(AgentTools::new),
             logs: owned(StoreId::Logs).then(ServerLogs::default),
             pull_requests: Arc::default(),
+            chat_timers: (chats.clone().filter(|_| owned(StoreId::ChatTimers)))
+                .map(ChatTimers::new),
             turn_prompt: chats.clone().map(|chats| TurnPrompt::new(chats, settings.clone())),
             chats,
             sandboxes,
@@ -214,6 +218,9 @@ impl Stores {
         }
         if let Some(queue) = &self.queue {
             queue.register(&mut registry);
+        }
+        if let Some(timers) = &self.chat_timers {
+            timers.register(&mut registry);
         }
         if let Some(live) = &self.settings {
             live.register(&mut registry, StoreId::Settings.as_str());

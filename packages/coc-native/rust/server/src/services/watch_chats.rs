@@ -40,7 +40,7 @@ pub struct WatchedChats {
     chats: Arc<ChatReads>,
     request: ListChatsRequest,
     reads: WatchReads,
-    sent: Sent,
+    sent: Sent<Chat>,
 }
 
 impl WatchedChats {
@@ -61,7 +61,7 @@ impl WatchedChats {
             ..Default::default()
         };
         let reads = WatchReads::start(feed, TOPIC).await?;
-        let mut watched = Self { chats, request, reads, sent: Sent::default() };
+        let mut watched = Self { chats, request, reads, sent: Sent::new(CHATS) };
         let mut events = watched.read().await?;
         events.push(Event::Synced(true));
         Ok((watched, events))
@@ -82,31 +82,47 @@ impl WatchedChats {
     }
 }
 
-/// The chats a subscription was sent, in the order it first got them.
-#[derive(Default)]
-struct Sent {
-    order: Vec<String>,
-    chats: HashMap<String, Chat>,
+const CHATS: Row<Chat> = Row { id: |chat| &chat.id, listed: Event::Chat, left: Event::RemovedChatId };
+
+/// How a list tells of its rows.
+pub struct Row<T> {
+    pub id: fn(&T) -> &String,
+    pub listed: fn(T) -> Event,
+    pub left: fn(String) -> Event,
 }
 
-impl Sent {
-    fn update(&mut self, current: Vec<Chat>) -> Vec<Event> {
-        let ids: HashSet<String> = current.iter().map(|chat| chat.id.clone()).collect();
+/// The rows a subscription was sent, in the order it first got them.
+pub struct Sent<T> {
+    row: Row<T>,
+    order: Vec<String>,
+    rows: HashMap<String, T>,
+}
+
+impl<T: Clone + PartialEq> Sent<T> {
+    pub fn new(row: Row<T>) -> Self {
+        Self { row, order: Vec::new(), rows: HashMap::new() }
+    }
+
+    /// What to send for the list as it is now: the rows that differ, then the
+    /// ids of those that left.
+    pub fn update(&mut self, current: Vec<T>) -> Vec<Event> {
+        let Self { row, order, rows } = self;
+        let ids: HashSet<String> = current.iter().map(|item| (row.id)(item).clone()).collect();
         let mut events = Vec::new();
-        for chat in current {
-            match self.chats.insert(chat.id.clone(), chat.clone()) {
-                Some(before) if before == chat => continue,
+        for item in current {
+            let id = (row.id)(&item);
+            match rows.insert(id.clone(), item.clone()) {
+                Some(before) if before == item => continue,
                 Some(_) => {}
-                None => self.order.push(chat.id.clone()),
+                None => order.push(id.clone()),
             }
-            events.push(Event::Chat(chat));
+            events.push((row.listed)(item));
         }
-        let Self { order, chats } = self;
         order.retain(|id| {
             let listed = ids.contains(id);
             if !listed {
-                chats.remove(id);
-                events.push(Event::RemovedChatId(id.clone()));
+                rows.remove(id);
+                events.push((row.left)(id.clone()));
             }
             listed
         });
@@ -128,7 +144,7 @@ mod tests {
 
     #[test]
     fn sends_only_what_changed_and_what_left() {
-        let mut sent = Sent::default();
+        let mut sent = Sent::new(CHATS);
         let first = vec![chat("a", "A"), chat("b", "B"), chat("c", "C")];
         assert_eq!(sent.update(first.clone()).len(), 3);
         assert_eq!(sent.update(first), []);

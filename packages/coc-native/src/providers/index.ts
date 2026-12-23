@@ -276,9 +276,11 @@ export function createGitHubPullRequestsAdapter(params: {
     token: string;
     owner: string;
     repo: string;
+    /** Defaults to github.com's API. */
+    baseUrl?: string;
 }): IPullRequestsService {
     const addon = loadNativeProviders();
-    return serviceFromHandle(addon, addon.ProviderServiceHandle.github(params.token, params.owner, params.repo));
+    return serviceFromHandle(addon, addon.ProviderServiceHandle.github(params.token, params.owner, params.repo, params.baseUrl));
 }
 
 /** An Azure DevOps pull request service; `token` is a bearer token. */

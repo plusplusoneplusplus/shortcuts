@@ -5,12 +5,12 @@
  */
 
 import type { CronChangeEvent, CronEntry, CronStore } from '../cron/cron-types';
-import type { CronEventEmit, CronExecutor } from '../cron/cron-executor';
+import type { CronEventEmit, CronTimers } from '../cron/cron-executor';
 import { callNativeToolSync, nativeTool } from './native-tool';
 
 export interface CronToolDeps {
     store: CronStore;
-    executor: CronExecutor;
+    executor: CronTimers;
     /** The processId of the current conversation. */
     processId: string;
     /** Resolve workspace ID for the process (used at cron creation time). */
@@ -20,7 +20,7 @@ export interface CronToolDeps {
 }
 
 export interface WakeupToolDeps {
-    executor: CronExecutor;
+    executor: CronTimers;
     /** The processId of the current conversation. */
     processId: string;
     /** Resolve workspace ID for the process. */
