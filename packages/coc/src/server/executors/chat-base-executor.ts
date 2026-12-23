@@ -78,7 +78,7 @@ import { buildChatModeDirective, buildChatTurnSystemMessage, prependChatModeDire
 import { loadChatModeInstructions, persistChatModeContextOnUserTurn } from './chat-mode-directive';
 import { resolveChatTurnPolicy } from './chat-turn-policy-resolver';
 import { assertIncomingImageFiles, assertChatImageTransport, assertCopilotImageModel, cleanupChatAttachmentTempDir, getChatImageAttachments } from './chat-image-policy';
-import { chatImageIdsBlock } from '../processes/chat-image-ids';
+import { chatImageIdsBlock } from '@plusplusoneplusplus/coc-native';
 import { buildChatTurnSendOptions, buildMcpOAuthHandler } from './chat-turn-runner';
 import { chatPluginDirectories } from '../plugins';
 import { enabledSandboxPlugins } from '../sandboxes/sandbox-plugins';
