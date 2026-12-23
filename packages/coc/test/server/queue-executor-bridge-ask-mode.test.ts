@@ -26,13 +26,15 @@ vi.mock('fs', async (importOriginal) => {
 
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import { READ_ONLY_SYSTEM_MESSAGE } from '../../src/agents';
-import { MODE_SWITCHED_TO_AUTOPILOT_NOTE } from '../../src/server/executors/chat-mode-directive';
+import { executorPromptConstants } from '@plusplusoneplusplus/coc-native';
 
 /** The read-only prose as it appears inside the user-turn directive. */
 const READ_ONLY_DIRECTIVE = READ_ONLY_SYSTEM_MESSAGE.trim();
 import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { createMockProcessStore, createCompletedProcessWithSession, createProcessFixture } from '../helpers/mock-process-store';
+
+const { MODE_SWITCHED_TO_AUTOPILOT_NOTE } = executorPromptConstants();
 
 // ============================================================================
 // Mock CopilotSDKService
@@ -58,14 +60,13 @@ vi.mock('@plusplusoneplusplus/coc-server', async (importOriginal) => {
     return {
         ...actual,
         cleanupTempDir: vi.fn(),
-        ImageBlobStore: {
-            loadImages: (...args: any[]) => mockLoadImages(...args),
-            saveImages: vi.fn(),
-            deleteImages: vi.fn(),
-            getBlobsDir: vi.fn(),
-        },
     };
 });
+
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
+    ImageBlobStore: { loadImages: (...args: any[]) => mockLoadImages(...args) },
+}));
 
 // ============================================================================
 // Helpers

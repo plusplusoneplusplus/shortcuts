@@ -360,6 +360,41 @@ describe('a running server', () => {
         await harness.host.retry(WS, sessionId);
         expect((await harness.host.listStates())[0]).toMatchObject({ dynamicRegistrations: [] });
     });
+
+    it('tells a server that asked about files changed on disk', async () => {
+        const { client, attached, root } = await ready();
+        const changes = (): Promise<{ uri: string; type: number }[]> => client.request(attached, 'getFileChanges');
+        const change = async (file: string, type: number): Promise<void> => {
+            const uri = browserDocumentUri(WS, file);
+            await waitFor(async () => (await changes()).some((c) => c.uri === uri && c.type === type), `${file} ${type}`);
+        };
+        await client.request(attached, 'ask', {
+            method: 'client/registerCapability',
+            params: {
+                registrations: [{
+                    id: 'watch',
+                    method: 'workspace/didChangeWatchedFiles',
+                    registerOptions: { watchers: [{ globPattern: '**/*.txt' }] },
+                }],
+            },
+        });
+        // Watching starts in the background: write until the server hears of it.
+        let writes = 0;
+        await waitFor(async () => {
+            fs.writeFileSync(path.join(root, 'notes.txt'), `write ${writes++}`);
+            await new Promise((resolve) => setTimeout(resolve, 500));
+            return (await changes()).length > 0;
+        }, 'the first change');
+        await change('notes.txt', 2);
+
+        fs.mkdirSync(path.join(root, 'sub'));
+        fs.writeFileSync(path.join(root, 'sub', 'new.txt'), '');
+        fs.writeFileSync(path.join(root, 'sub', 'new.log'), '');
+        await change('sub/new.txt', 1);
+        fs.rmSync(path.join(root, 'sub'), { recursive: true });
+        await change('sub/new.txt', 3);
+        expect((await changes()).some((c) => c.uri.endsWith('.log'))).toBe(false);
+    });
 });
 
 describe('a C# server CoC installed', () => {

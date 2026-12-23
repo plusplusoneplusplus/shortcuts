@@ -324,16 +324,11 @@ export {
     buildCocLlmToolsMcpConfig,
     resolveCocLlmToolsBridgePath,
     setCocLlmToolsBridgePath,
-    createBridgeHandlers,
-    createHttpTransport,
-    runBridge,
 } from './llm-tools';
 
 export type {
     CocToolBridgeRegistration,
     CocLlmToolsMcpServerConfig,
-    BridgeTransport,
-    BridgeHandlerOptions,
 } from './llm-tools';
 
 export {
@@ -341,7 +336,6 @@ export {
     isScreenedShellTool,
     extractShellCommand,
     extractPermissionRequestShellCommand,
-    buildDangerousCommandDenialMessage,
 } from './dangerous-command-guard';
 export type {
     DangerousCommandDecision,

@@ -53,10 +53,14 @@ async function attemptAsync(fn: () => Promise<unknown>) {
 const unixOnly = (scenario: any) => scenario.unixOnly && process.platform === 'win32';
 
 let root = '';
+/** Windows spells `<root>/...` paths with (possibly JSON-escaped) backslashes; only those runs are normalised. */
+const slashRootPaths = (text: string) =>
+    text.replace(/<root>[^"\s',)}\]]*/g, (p) => p.replace(/\\\\/g, '/').replace(/\\/g, '/'));
+
 function norm(value: any): any {
     if (typeof value === 'string') {
-        let text = value.split(root).join('<root>');
-        if (process.platform === 'win32' && text.includes('<root>')) text = text.replace(/\\/g, '/');
+        let text = value.split(JSON.stringify(root).slice(1, -1)).join('<root>').split(root).join('<root>');
+        if (process.platform === 'win32') text = slashRootPaths(text);
         return text.replace(/(revisions[\\/]|"revision":")[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/g, '$1<rev>');
     }
     if (Array.isArray(value)) return value.map(norm);
@@ -83,6 +87,35 @@ function build(files: any[]) {
         else fs.writeFileSync(full, file.text);
     }
 }
+/** macOS and Windows volumes usually ignore case. */
+function caseInsensitive(): boolean {
+    const probe = path.join(root, 'case-probe');
+    fs.writeFileSync(probe, '');
+    try { return fs.existsSync(path.join(root, 'CASE-PROBE')); } finally { fs.rmSync(probe); }
+}
+
+/**
+ * The goldens were recorded on a case-sensitive volume. Where case is ignored, paths differing only
+ * by case are one entry: the first spelling wins and later spellings (with their children) fold into it.
+ */
+function foldCase(expected: any): any {
+    if (!Array.isArray(expected?.ok)) return expected;
+    const seen: string[] = [];
+    const ok: any[] = [];
+    for (const item of expected.ok) {
+        if (typeof item?.path !== 'string') { ok.push(item); continue; }
+        let fixed = '';
+        for (const segment of item.path.split('/')) {
+            const candidate = fixed ? `${fixed}/${segment}` : segment;
+            fixed = seen.find((p) => p.toLowerCase() === candidate.toLowerCase()) ?? candidate;
+        }
+        if (seen.includes(fixed)) continue;
+        seen.push(fixed);
+        ok.push({ ...item, path: fixed });
+    }
+    return { ok };
+}
+
 function tree(dir = root, prefix = ''): any[] {
     const out: any[] = [];
     for (const name of fs.readdirSync(dir).sort()) {
@@ -222,7 +255,10 @@ describe('canvas extensions boundary', () => {
                         case 'tree': result = { ok: tree() }; break;
                         default: throw new Error(step.op);
                     }
-                    expect(norm(result), `${scenario.name} step ${index} ${JSON.stringify(step)}`).toEqual(scenario.results[index]);
+                    let expected = step.op === 'tree' && caseInsensitive() ? foldCase(scenario.results[index]) : scenario.results[index];
+                    // Windows reports a path below a file as ENOENT, and the guard stops at a missing segment.
+                    if (process.platform === 'win32' && step.op === 'assert' && expected?.error?.code === 'ENOTDIR') expected = { ok: null };
+                    expect(norm(result), `${scenario.name} step ${index} ${JSON.stringify(step)}`).toEqual(expected);
                 });
             });
         }

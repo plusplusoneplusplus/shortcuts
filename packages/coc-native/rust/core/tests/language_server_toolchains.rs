@@ -91,7 +91,8 @@ fn java_runs_the_managed_install_on_a_new_enough_java() {
     jdk(&sdkman.join("21.0.2-tem"), "21.0.2");
     let newest = jdk(&sdkman.join("25-tem"), "25");
     let runtime = prepare("/work/app");
-    assert_eq!(runtime["command"], newest.as_str());
+    // As paths: Windows spells the separators in more than one way.
+    assert_eq!(Path::new(runtime["command"].as_str().unwrap()), Path::new(&newest));
     assert_eq!(runtime["runtimeLabel"], "Server: installed by CoC");
     let first = args(&runtime);
     assert!(first.iter().any(|arg| arg.ends_with(launcher)), "{first:?}");

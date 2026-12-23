@@ -5,8 +5,8 @@
 //!
 //! Ported from `CodexSDKService.normalizeCodexToolItem` and its helpers
 //! (`codex-sdk-service.ts`). The caller keeps the per-turn bookkeeping
-//! (started/completed sets, tool-call map, todo snapshots) and the file-change
-//! diff enrichment, which reads the working tree.
+//! (started/completed sets, tool-call map, todo snapshots);
+//! [`super::file_diffs`] adds the diffs of a file change.
 //!
 //! Deviations from the TypeScript, all for input it would have thrown on or
 //! misread: an item whose `type` or `id` is not a non-empty string is not a
