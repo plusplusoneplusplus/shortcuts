@@ -28,25 +28,25 @@ beforeEach(() => {
 describe('chatCommitPanelTarget', () => {
     it('targets a local repo panel with its own chat', () => {
         expect(chatCommitPanelTarget({ workspaceId: 'ws-a', chatId: 'c1', routingRef: null }, 'ws-a')).toEqual({
-            routeWorkspaceId: 'ws-a', workspaceId: 'ws-a', sourceSelectionId: 'ws-a',
+            routeWorkspaceId: 'ws-a', workspaceId: 'ws-a', sourceSelectionId: 'ws-a', chatId: 'c1',
         });
     });
 
     it('keeps a remote repo owner qualified by its clone key', () => {
         expect(chatCommitPanelTarget({ workspaceId: 'ws-a', chatId: 'c1', routingRef: 'remote:srv:ws-a' }, 'ws-a')).toEqual({
-            routeWorkspaceId: 'ws-a', workspaceId: 'ws-a', sourceSelectionId: 'remote:srv:ws-a',
+            routeWorkspaceId: 'ws-a', workspaceId: 'ws-a', sourceSelectionId: 'remote:srv:ws-a', chatId: 'c1',
         });
     });
 
     it('routes a local group member chat to that member under the group page', () => {
         expect(chatCommitPanelTarget({ workspaceId: 'group-g1', chatId: 'c1', routingRef: null }, 'member-1')).toEqual({
-            routeWorkspaceId: 'group-g1', workspaceId: 'member-1', sourceSelectionId: 'member-1',
+            routeWorkspaceId: 'group-g1', workspaceId: 'member-1', sourceSelectionId: 'member-1', chatId: 'c1',
         });
     });
 
     it('routes a remote group member through the group server', () => {
         expect(chatCommitPanelTarget({ workspaceId: 'group-g1', chatId: 'c1', routingRef: 'remote:srv:group-g1' }, 'member-1')).toEqual({
-            routeWorkspaceId: 'remote:srv:group-g1', workspaceId: 'member-1', sourceSelectionId: 'remote:srv:member-1',
+            routeWorkspaceId: 'remote:srv:group-g1', workspaceId: 'member-1', sourceSelectionId: 'remote:srv:member-1', chatId: 'c1',
         });
     });
 

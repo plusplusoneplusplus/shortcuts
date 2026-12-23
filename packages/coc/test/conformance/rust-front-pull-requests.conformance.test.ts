@@ -14,8 +14,7 @@ import { ProjectService, createCocClient, createCocTransport } from '@pluspluson
 import { GITHUB_TOKEN, startFakeGitHub, type FakeGitHub, type FakePull } from '../helpers/fake-github';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
-const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
-const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : rustFrontUnavailable();
+const why = rustFrontUnavailable();
 
 type Body = Record<string, unknown>;
 interface Side { front: RustFront; github: FakeGitHub; ids: Map<string, string> }

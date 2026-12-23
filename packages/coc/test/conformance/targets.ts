@@ -19,10 +19,10 @@ import { spawn, spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { it } from 'vitest';
 import type { DescService } from '@bufbuild/protobuf';
 import type { Client } from '@connectrpc/connect';
 import { createCocClient, createCocTransport, ProjectService, startMockCocServer } from '@plusplusoneplusplus/coc-api';
+import { cocServerBinaryCandidates } from '@plusplusoneplusplus/coc-native';
 import { createExecutionServer } from '../../src/server/index';
 
 export interface ConformanceTarget {
@@ -124,23 +124,45 @@ const mockServer: TargetFactory = {
 const REPO_ROOT = path.resolve(__dirname, '../../../..');
 const EXE = process.platform === 'win32' ? '.exe' : '';
 
-/** `COC_SERVER_BIN`, else a debug or release build in the coc-native workspace. */
-export function findCocServerBinary(): string | undefined {
+/** The file changed last, so an old build never hides a new one. */
+export function newestFile(candidates: readonly string[]): string | undefined {
+    return candidates.filter(file => fs.existsSync(file))
+        .map(file => ({ file, changed: fs.statSync(file).mtimeMs }))
+        .sort((a, b) => b.changed - a.changed)[0]?.file;
+}
+
+/** `COC_SERVER_BIN`, else the newest build: `cargo build`'s, or `npm run build:native`'s in packages/coc-native. */
+function findCocServerBinary(): string | undefined {
     const fromEnv = process.env.COC_SERVER_BIN?.trim();
     if (fromEnv) {return fs.existsSync(fromEnv) ? fromEnv : undefined;}
-    return ['debug', 'release']
-        .map(profile => path.join(REPO_ROOT, 'packages', 'coc-native', 'rust', 'target', profile, `coc-server${EXE}`))
-        .find(candidate => fs.existsSync(candidate));
+    const cargo = ['debug', 'release'].map(profile => path.join(REPO_ROOT, 'packages', 'coc-native', 'rust', 'target', profile, `coc-server${EXE}`));
+    return newestFile([...cargo, ...cocServerBinaryCandidates()]);
 }
 
 const COC_ENTRY = path.join(REPO_ROOT, 'packages', 'coc', 'dist', 'index.js');
 
-/** Why the rust-front target can't run here, or undefined when it can. */
-export function rustFrontUnavailable(): string | undefined {
-    if (!findCocServerBinary()) {
-        return 'the coc-server binary is not built (cargo build --manifest-path packages/coc-native/rust/Cargo.toml -p coc-server, or set COC_SERVER_BIN)';
+/** The coc-server to test, or an error that says what to build. */
+function builtCocServer(): string {
+    const binary = findCocServerBinary();
+    if (!binary) {
+        throw new Error('rust-front: the coc-server binary is not built (npm run build:native:core -w packages/coc-native, or cargo build --manifest-path packages/coc-native/rust/Cargo.toml -p coc-server), or COC_SERVER_BIN names no file');
     }
-    if (!fs.existsSync(COC_ENTRY)) {return 'packages/coc/dist/index.js is not built (npm run build -w packages/coc)';}
+    if (!fs.existsSync(COC_ENTRY)) {throw new Error('rust-front: packages/coc/dist/index.js is not built (npm run build -w packages/coc)');}
+    return binary;
+}
+
+function targetNames(): string[] {
+    return (process.env.COC_CONFORMANCE_TARGET ?? 'node').split(',').map(n => n.trim().toLowerCase()).filter(Boolean);
+}
+
+/**
+ * Why a test of the Rust front is skipped, or undefined when it runs. Throws
+ * when COC_CONFORMANCE_TARGET asks for `rust-front` and it is not built: a run
+ * that skips what it was asked to check would look like a pass.
+ */
+export function rustFrontUnavailable(): string | undefined {
+    if (!targetNames().includes('rust-front')) {return 'COC_CONFORMANCE_TARGET does not include rust-front';}
+    builtCocServer();
     return undefined;
 }
 
@@ -172,8 +194,7 @@ export async function startRustFront(host = '127.0.0.1', env: Record<string, str
 }
 
 async function startRustFrontOnce(host: string, env: Record<string, string>): Promise<RustFront> {
-    const binary = findCocServerBinary();
-    if (!binary) {throw new Error(`rust-front: ${rustFrontUnavailable()}`);}
+    const binary = builtCocServer();
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-rust-'));
     fs.writeFileSync(path.join(dataDir, 'config.yaml'), [
         'terminal:',
@@ -258,22 +279,17 @@ const IN_PROCESS = new Map<string, TargetFactory>([['node', nodeServer], ['mock'
 /**
  * The servers to check: COC_CONFORMANCE_URL if set; else the in-process
  * servers COC_CONFORMANCE_TARGET names (`node`, `mock`, `rust-front`, or a
- * comma list); else a fresh Node server. A `rust-front` that is not built is
- * left out, with one skipped test per suite saying why.
+ * comma list); else a fresh Node server. A `rust-front` that is not built is an
+ * error.
  */
 export function conformanceTargets(): TargetFactory[] {
     const url = process.env.COC_CONFORMANCE_URL?.trim();
     if (url) {return [externalServer(url)];}
-    const names = (process.env.COC_CONFORMANCE_TARGET ?? 'node').split(',').map(n => n.trim().toLowerCase()).filter(Boolean);
-    return names.flatMap(name => {
+    return targetNames().map(name => {
         const factory = IN_PROCESS.get(name);
         if (!factory) {throw new Error(`COC_CONFORMANCE_TARGET: unknown target "${name}" (known: ${[...IN_PROCESS.keys()].join(', ')})`);}
-        const unavailable = factory === rustFront ? rustFrontUnavailable() : undefined;
-        if (unavailable) {
-            it.skip(`rust front [skipped: ${unavailable}]`, () => {});
-            return [];
-        }
-        return [factory];
+        if (factory === rustFront) {builtCocServer();}
+        return factory;
     });
 }
 

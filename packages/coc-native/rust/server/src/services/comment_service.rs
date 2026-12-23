@@ -26,8 +26,8 @@ use coc_native_core::comments::stored::is_valid_workspace_id;
 use coc_native_core::comments::JsJson;
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::storage_snapshot::json::{utf16, ObjectBuilder};
-use prost_types::value::Kind;
-use prost_types::{Struct, Timestamp};
+use coc_api::json::{Kind, Struct};
+use prost_types::Timestamp;
 
 use super::{Answer, Code, Codec, ConnectError, Registry};
 use crate::services::ServiceContext;
@@ -364,21 +364,24 @@ fn find<'a>(records: &'a [JsJson], id: &str) -> Option<&'a JsJson> {
     records.iter().find(|r| r.get("id") == Some(&JsJson::string(id)))
 }
 
-/// A request's `data` as JSON.
-fn struct_json(data: Struct) -> JsJson {
-    fn json(value: prost_types::Value) -> JsJson {
+/// A request's `data` as JSON, its keys sorted: `json::decode` gives none.
+fn struct_json(mut data: Struct) -> JsJson {
+    fn json(value: coc_api::json::Value) -> JsJson {
         match value.kind {
-            None | Some(Kind::NullValue(_)) => JsJson::Null,
-            Some(Kind::BoolValue(b)) => JsJson::Bool(b),
-            Some(Kind::NumberValue(n)) => JsJson::Num(n),
-            Some(Kind::StringValue(text)) => JsJson::string(&text),
-            Some(Kind::StructValue(fields)) => struct_json(fields),
-            Some(Kind::ListValue(list)) => JsJson::Arr(list.values.into_iter().map(json).collect()),
+            None | Some(Kind::Null(_)) => JsJson::Null,
+            Some(Kind::Bool(b)) => JsJson::Bool(b),
+            Some(Kind::Number(n)) => JsJson::Num(n),
+            Some(Kind::Text(text)) => JsJson::string(&text),
+            Some(Kind::Struct(fields)) => struct_json(fields),
+            Some(Kind::List(list)) => JsJson::Arr(list.values.into_iter().map(json).collect()),
         }
     }
+    data.fields.sort_by(|a, b| a.key.cmp(&b.key));
     data.fields
         .into_iter()
-        .fold(ObjectBuilder::new(), |out, (key, field)| out.set(&key, Some(json(field))))
+        .fold(ObjectBuilder::new(), |out, entry| {
+            out.set(&entry.key, Some(json(entry.value.unwrap_or_default())))
+        })
         .build()
 }
 

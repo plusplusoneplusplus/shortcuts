@@ -91,6 +91,7 @@ import {
 import { explorerFileTabInput } from './unifiedExplorerFiles';
 import {
     UNIFIED_TREE_MIN_WIDTH,
+    UNIFIED_TREE_MIN_PANEL_WIDTH,
     clampUnifiedTreeWidth,
     isUnifiedTreeVisible,
     maxUnifiedTreeWidth,
@@ -165,6 +166,7 @@ import {
 } from './unifiedDirtyClose';
 import { OPEN_PANEL_DIRECTORY_EVENT, type OpenPanelDirectoryDetail } from './resolveChatFileLink';
 import {
+    WORKSPACE_SCOPE_KEY,
     unifiedTabId,
     type OpenUnifiedPreviewTabInput,
     type OpenUnifiedTabInput,
@@ -307,6 +309,7 @@ export function UnifiedRightPanel({
     }, [workspaceId, chatId, hostOwnsVisibility]);
     // Which host tab is selected, or null for the resource tab `activeId`.
     const [hostActiveId, setHostActiveId] = useState<string | null>(() => hostTabs?.[0]?.id ?? null);
+    const [showNarrowExplorer, setShowNarrowExplorer] = useState(false);
     const hostActive = hostActiveId !== null && (hostTabs ?? []).some(tab => tab.id === hostActiveId) ? hostActiveId : null;
     const [visitedHostTabs, setVisitedHostTabs] = useState<ReadonlySet<string>>(() => new Set());
     const requestedHostSeq = hostActiveRequest?.seq;
@@ -319,18 +322,23 @@ export function UnifiedRightPanel({
     }, [hostActive, visitedHostTabs]);
     // A resource shown from elsewhere (a chat link, the "+" menu, a reveal)
     // takes over from the host tab — but a chat switch alone does not.
-    const hostSeen = useRef({ chatId, activeId, ids: new Set(tabs.map(tab => tab.id)) });
+    const rememberedId = state.activeByScope[chatId ?? WORKSPACE_SCOPE_KEY] ?? null;
+    const hostSeen = useRef({ chatId, rememberedId });
     useEffect(() => {
         const prev = hostSeen.current;
-        const ids = new Set(tabs.map(tab => tab.id));
-        hostSeen.current = { chatId, activeId, ids };
+        hostSeen.current = { chatId, rememberedId };
         // The always-there Automation tab loading in is not something the user opened.
-        if (!hostOwnsVisibility || prev.chatId !== chatId || activeId === null || activeId === automationId) return;
-        if (prev.activeId !== activeId || tabs.some(tab => tab.id !== automationId && !prev.ids.has(tab.id))) setHostActiveId(null);
-    }, [hostOwnsVisibility, chatId, activeId, tabs, automationId]);
+        if (prev.chatId !== chatId || rememberedId === null || rememberedId !== activeId || rememberedId === automationId) return;
+        if (prev.rememberedId !== rememberedId) {
+            setShowNarrowExplorer(false);
+            if (hostOwnsVisibility) setHostActiveId(null);
+        }
+    }, [hostOwnsVisibility, chatId, rememberedId, activeId, automationId]);
     useEffect(() => {
-        if (!hostOwnsVisibility) return;
-        return subscribeWorkspaceDockReveal(workspaceId, () => setHostActiveId(null));
+        return subscribeWorkspaceDockReveal(workspaceId, () => {
+            setShowNarrowExplorer(false);
+            if (hostOwnsVisibility) setHostActiveId(null);
+        });
     }, [hostOwnsVisibility, workspaceId]);
     const demoWorkspaceId = viewingChatOwner === undefined ? workspaceId : viewingChatOwner?.workspaceId;
     const demoRoutingRef = viewingChatOwner === undefined ? routingRef ?? workspaceId : viewingChatOwner?.routingRef;
@@ -531,7 +539,11 @@ export function UnifiedRightPanel({
     useEffect(() => {
         migrateUnifiedPanelState(workspaceId);
     }, [workspaceId]);
-    const modeColumnVisible = isUnifiedTreeVisible(tree.state, width);
+    const narrowExplorerVisible = showNarrowExplorer && tree.state.open && mode === 'explorer' && !isUnifiedTreeVisible(tree.state, width);
+    const modeColumnVisible = isUnifiedTreeVisible(tree.state, width) || narrowExplorerVisible;
+    useEffect(() => {
+        if (width >= UNIFIED_TREE_MIN_PANEL_WIDTH) setShowNarrowExplorer(false);
+    }, [width]);
     // Nothing left to show (no resource tab, no Explorer/Search column): fall back to the first host tab.
     useEffect(() => {
         if (hostOwnsVisibility && hostActive === null && activeId === null && !modeColumnVisible) setHostActiveId(hostTabs?.[0]?.id ?? null);
@@ -550,8 +562,9 @@ export function UnifiedRightPanel({
     const showExplorer = useCallback(() => {
         if (!isOpen || mode !== 'explorer') dock.selectMode('explorer');
         tree.setOpen(true);
+        setShowNarrowExplorer(width < UNIFIED_TREE_MIN_PANEL_WIDTH);
         setHostActiveId(null);
-    }, [dock, isOpen, mode, tree]);
+    }, [dock, isOpen, mode, tree, width]);
 
     // The column's drag.
     const treeResize = useResizablePanel({
@@ -687,6 +700,7 @@ export function UnifiedRightPanel({
     const fileIdentity = useFileIdentityOpen(JSON.stringify([workspaceId, routingRef, chatId]));
 
     const activateWithNavigation = useCallback((tabId: string) => {
+        setShowNarrowExplorer(false);
         const target = tabsRef.current.find(tab => tab.id === tabId);
         if (tabId === activeIdRef.current) return;
         if (target?.kind === 'file') prepareFileNavigation(tabId, 'navigation');
@@ -1237,7 +1251,10 @@ export function UnifiedRightPanel({
         (
             file: { path: string; name: string; line?: number },
             options: { preview: boolean },
-        ) => openFileForOwner(file, options, target, targetRoutingRef, targetLabel),
+        ) => {
+            setShowNarrowExplorer(false);
+            openFileForOwner(file, options, target, targetRoutingRef, targetLabel);
+        },
         [openFileForOwner, target, targetRoutingRef, targetLabel],
     );
     // Retained Explorer links address this panel, never a standalone page that replaces the chat list. Read on mount
@@ -1804,7 +1821,7 @@ export function UnifiedRightPanel({
             // The workspace's one Git page, so its detail follows the address:
             // a plain web tab at this address would show no commit.
             setMenuOpen(false);
-            openPanelWorkspaceResource('git', { workspaceId, routingRef: routingRef ?? null, chatId: null },
+            openPanelWorkspaceResource('git', { workspaceId, routingRef: routingRef ?? null, chatId },
                 { gitMemberId: address.gitMemberId, view: address.view });
             return;
         }
@@ -1911,13 +1928,13 @@ export function UnifiedRightPanel({
                 <UnifiedPanelTabStrip
                     hideBrowserRepoLabels={isRepoGroupWorkspaceId(workspaceId)}
                     tabs={tabs}
-                    activeId={hostActive === null ? activeId : null}
+                    activeId={hostActive === null && !narrowExplorerVisible ? activeId : null}
                     dirtyIds={dirtyIds}
                     errorIds={errorIds}
                     onActivate={hostOwnsVisibility ? (id => { setHostActiveId(null); activateWithNavigation(id); }) : activateWithNavigation}
                     hostTabs={hostTabs}
                     activeHostId={hostActive}
-                    onActivateHost={setHostActiveId}
+                    onActivateHost={id => { setShowNarrowExplorer(false); setHostActiveId(id); }}
                     onClose={requestClose}
                     onCloseMany={requestBulkClose}
                     onMove={move}
@@ -1959,7 +1976,11 @@ export function UnifiedRightPanel({
                         <UnifiedPanelOpenMenu
                             anchor={menuAnchor}
                             settingsAvailable={settingsAvailable}
-                            onOpenCocAddress={openCocPage}
+                            onOpenCocAddress={address => {
+                                const result = openCocPage(address);
+                                if (!result) { setShowNarrowExplorer(false); setHostActiveId(null); }
+                                return result;
+                            }}
                             gitAvailable={gitMenuTarget !== null || groupRootGitAvailable}
                             workspaceId={workspaceId}
                             chatId={chatId}
@@ -1967,7 +1988,7 @@ export function UnifiedRightPanel({
                             targetRoutingRef={targetRoutingRef}
                             targets={targetOptions}
                             browserOwner={browserOwner}
-                            onOpenResource={openResource}
+                            onOpenResource={input => { setShowNarrowExplorer(false); setHostActiveId(null); openResource(input); }}
                             onOpenWorkspaceResource={kind => {
                                 setMenuOpen(false);
                                 // Explorer is a panel mode, not a resource tab.
@@ -1975,6 +1996,8 @@ export function UnifiedRightPanel({
                                     showExplorer();
                                     return;
                                 }
+                                setShowNarrowExplorer(false);
+                                setHostActiveId(null);
                                 if (kind === 'git') {
                                     if (appDispatch && gitMenuTarget) {
                                         openPanelGitBranchChanges(appDispatch, gitMenuTarget);
@@ -2012,12 +2035,13 @@ export function UnifiedRightPanel({
                         tabs.some(tab => cocPageKindOf(tab.browserUrl) === 'git') && (
                             <div className="flex w-[240px] min-w-[200px] flex-shrink-0 flex-col overflow-hidden border-r border-[#e5e5e5] dark:border-[#333]"
                                 data-testid="unified-panel-git-navigator"
-                                style={cocPageKindOf(active?.browserUrl) === 'git' ? undefined : { display: 'none' }}>
+                                style={!narrowExplorerVisible && cocPageKindOf(active?.browserUrl) === 'git' ? undefined : { display: 'none' }}>
                                 {gitNavigator}
                             </div>
                         )
                     )}
-                    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+                        style={narrowExplorerVisible ? { display: 'none' } : undefined}>
                     {toolbar !== null && (
                         <UnifiedPanelToolbar
                             breadcrumbs={toolbar}
@@ -2295,7 +2319,7 @@ export function UnifiedRightPanel({
                         first use and then stays mounted so switching never loses Search or tree state. */}
                     {mountedModes.size > 0 && (
                         <div
-                            className="flex min-h-0 flex-shrink-0"
+                            className={cn('flex min-h-0', narrowExplorerVisible ? 'min-w-0 flex-1' : 'flex-shrink-0')}
                             style={{ display: modeColumnVisible ? undefined : 'none' }}
                             data-testid={tree.state.open ? 'unified-panel-tree' : 'unified-panel-mode-column'}
                             data-mode={mode}
@@ -2307,6 +2331,7 @@ export function UnifiedRightPanel({
                                     'hover:bg-[#5b4bdb]/15 active:bg-[#5b4bdb]/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/40 transition-colors',
                                     treeResize.isDragging && 'bg-[#5b4bdb]/20',
                                 )}
+                                style={narrowExplorerVisible ? { display: 'none' } : undefined}
                                 onMouseDown={treeResize.handleMouseDown}
                                 onTouchStart={treeResize.handleTouchStart}
                                 data-testid="unified-panel-tree-resize-handle"
@@ -2319,8 +2344,8 @@ export function UnifiedRightPanel({
                                 tabIndex={0}
                             />
                             <div
-                                className="flex min-h-0 flex-shrink-0 flex-col overflow-hidden"
-                                style={{ width: treeWidth }}
+                                className={cn('flex min-h-0 flex-col overflow-hidden', narrowExplorerVisible ? 'min-w-0 flex-1' : 'flex-shrink-0')}
+                                style={narrowExplorerVisible ? undefined : { width: treeWidth }}
                                 data-tree-width={treeWidth}
                             >
                                 {filesPlaceholder ? (

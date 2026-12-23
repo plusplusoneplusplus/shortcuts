@@ -21,8 +21,7 @@ import {
 import { waitForChange } from '../helpers/watch-changes';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
-const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
-const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : rustFrontUnavailable();
+const why = rustFrontUnavailable();
 
 const CHECK = '/rpc/coc.v1.SettingService/CheckClaudeProxy';
 /** Headers whose values must match; Date and connection headers may not. */

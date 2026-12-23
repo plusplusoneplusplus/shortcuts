@@ -85,8 +85,11 @@ vi.mock('../../../src/react/features/language-servers/languageServerClient',
 
 
 import { UnifiedRightPanel } from '../../../src/react/features/repo-detail/unified-right-panel/UnifiedRightPanel';
-import { clearUnifiedPanelState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
+import { clearUnifiedPanelState, readUnifiedPanelState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
 import { openUnifiedPanelTab } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelOpen';
+import { chatCommitPanelTarget, openPanelGitCommit } from '../../../src/react/features/repo-detail/unified-right-panel/panelGitCommit';
+import { UnifiedPanelHostProvider } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
+import { TurnArtifactCards } from '../../../src/react/shared/ArtifactCard';
 import {
     clearUnifiedTreeState,
     writeUnifiedTreeState,
@@ -249,6 +252,66 @@ describe('UnifiedRightPanel host tabs (Projects view Threads/Context)', () => {
         expect(screen.getByTestId('mock-explorer')).toBeTruthy();
     });
 
+    it.each([
+        [WS, WS, false], [WS, WS, true],
+        ['group-g1', WS, false], ['group-g1', WS, true],
+    ])('shows Explorer at narrow widths for %s / %s (already open: %s)', (scope, target, alreadyOpen) => {
+        const openScopedFile = (path: string) => openUnifiedPanelTab(scope, {
+            kind: 'file', ownerWorkspaceId: target, chatId: CHAT, resourceId: path, label: path,
+        });
+        openScopedFile('src/a.ts');
+        const fileId = openScopedFile('src/b.ts');
+        writeUnifiedTreeState(scope, { open: alreadyOpen, width: 220 });
+        render(<UnifiedRightPanel workspaceId={scope} chatId={CHAT} dock={dockStub({ target, width: 300 })}
+            hostTabs={[{ id: 'threads', label: 'Threads', content: <div /> }]} />);
+
+        fireEvent.click(screen.getByTestId('unified-panel-open-menu'));
+        fireEvent.click(screen.getByTestId('unified-panel-open-explorer'));
+        expect(screen.getByTestId('unified-panel-tree').style.display).toBe('');
+        expect(screen.getByTestId('mock-explorer')).toBeVisible();
+        fireEvent.click(screen.getByTestId(`unified-panel-tab-${fileId}`));
+        expect(screen.getByTestId('unified-panel-tree').style.display).toBe('none');
+        expect(screen.getByTestId(`unified-panel-tab-${fileId}`)).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it.each([
+        ['repository', WS, WS],
+        ['project member', 'group-g1', WS],
+        ['project root', 'group-g1', 'group-g1'],
+    ])('selects Git from Threads with existing documents for %s, new and already open', (_name, scope, target) => {
+        for (const path of ['src/a.ts', 'src/b.ts']) {
+            openUnifiedPanelTab(scope, { kind: 'file', ownerWorkspaceId: target, chatId: CHAT, resourceId: path, label: path });
+        }
+        render(<UnifiedRightPanel workspaceId={scope} chatId={CHAT} dock={dockStub({ target })}
+            hostTabs={[{ id: 'threads', label: 'Threads', content: <div /> }]}
+            appDispatch={vi.fn()} />);
+
+        const openGit = () => {
+            fireEvent.click(screen.getByTestId('unified-panel-open-menu'));
+            fireEvent.click(screen.getByTestId('unified-panel-open-git'));
+        };
+        openGit();
+        let gitTabs = readUnifiedPanelState(scope).workspaceTabs.filter(tab => tab.resourceId === 'coc-git');
+        expect(gitTabs).toHaveLength(1);
+        expect(screen.getByTestId(`unified-panel-tab-${gitTabs[0].id}`)).toHaveAttribute('aria-selected', 'true');
+        fireEvent.click(screen.getByTestId('unified-panel-host-tab-threads'));
+        openGit();
+        gitTabs = readUnifiedPanelState(scope).workspaceTabs.filter(tab => tab.resourceId === 'coc-git');
+        expect(gitTabs).toHaveLength(1);
+        expect(screen.getByTestId(`unified-panel-tab-${gitTabs[0].id}`)).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it.each([false, true])('keeps Threads in front when a document opens in the background (existing tab: %s)', existing => {
+        if (existing) openFile('src/a.ts');
+        renderPanel();
+        act(() => {
+            openUnifiedPanelTab(WS, {
+                kind: 'file', ownerWorkspaceId: WS, chatId: CHAT, resourceId: 'src/background.ts', label: 'background.ts',
+            }, { activate: false, reveal: false });
+        });
+        expect(hostShown('threads')).toBe(true);
+    });
+
     it('shows a file opened from a chat link, even one already active', () => {
         renderPanel();
         let id = '';
@@ -256,8 +319,43 @@ describe('UnifiedRightPanel host tabs (Projects view Threads/Context)', () => {
         expect(hostShown('threads')).toBe(false);
         expect(screen.getByTestId(`unified-panel-tab-${id}`).getAttribute('aria-selected')).toBe('true');
         fireEvent.click(screen.getByTestId('unified-panel-host-tab-threads'));
+        const selected = readUnifiedPanelState(WS).activeByScope[CHAT];
         act(() => { openFile('src/b.ts'); });
         expect(hostShown('threads')).toBe(false);
+        expect(readUnifiedPanelState(WS).activeByScope[CHAT]).toBe(selected);
+        expect(screen.getByTestId(`unified-panel-tab-${id}`)).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('shows an already selected artifact when its chat card is clicked again', () => {
+        renderPanel();
+        render(<UnifiedPanelHostProvider host={{ workspaceId: WS, chatId: CHAT }}>
+            <TurnArtifactCards artifacts={[{ artifactId: 'plan-1', title: 'Plan', kind: 'markdown', revision: 1 }]}
+                content="" workspaceId={WS} chatId={CHAT} />
+        </UnifiedPanelHostProvider>);
+        fireEvent.click(screen.getByTestId('artifact-card'));
+        const [tab] = readUnifiedPanelState(WS).workspaceTabs.filter(item => item.browserUrl === 'coc://artifact/plan-1');
+        expect(screen.getByTestId(`unified-panel-tab-${tab.id}`)).toHaveAttribute('aria-selected', 'true');
+        fireEvent.click(screen.getByTestId('unified-panel-host-tab-threads'));
+        const selected = readUnifiedPanelState(WS).activeByScope[CHAT];
+        fireEvent.click(screen.getByTestId('artifact-card'));
+        expect(readUnifiedPanelState(WS).activeByScope[CHAT]).toBe(selected);
+        expect(readUnifiedPanelState(WS).workspaceTabs.filter(item => item.id === tab.id)).toHaveLength(1);
+        expect(screen.getByTestId(`unified-panel-tab-${tab.id}`)).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it.each([false, true])('shows a commit link from Threads (Git already selected: %s)', alreadySelected => {
+        const target = chatCommitPanelTarget({ workspaceId: WS, chatId: CHAT }, WS)!;
+        const hash = 'a'.repeat(40);
+        openPanelGitCommit(vi.fn(), target, hash);
+        const [git] = readUnifiedPanelState(WS).workspaceTabs;
+        if (!alreadySelected) openFile('src/a.ts');
+        renderPanel();
+        const selected = readUnifiedPanelState(WS).activeByScope[CHAT];
+        act(() => { openPanelGitCommit(vi.fn(), target, hash); });
+        expect(readUnifiedPanelState(WS).activeByScope[CHAT]).toBe(git.id);
+        if (alreadySelected) expect(readUnifiedPanelState(WS).activeByScope[CHAT]).toBe(selected);
+        expect(readUnifiedPanelState(WS).workspaceTabs.filter(item => item.id === git.id)).toHaveLength(1);
+        expect(screen.getByTestId(`unified-panel-tab-${git.id}`)).toHaveAttribute('aria-selected', 'true');
     });
 
     it('keeps the host tab across a chat switch and never touches the dock open bit', () => {

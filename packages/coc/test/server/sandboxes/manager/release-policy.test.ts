@@ -28,7 +28,7 @@ describe('sandbox work preservation', () => {
         const repoPath = path.join(root, 'app');
         fs.mkdirSync(repoPath, { recursive: true });
         const record: SandboxInfo = {
-            id: 'sandbox', title: 'Test', status: 'ready', workspaceId: 'sandbox-sandbox',
+            id: 'sb123456789abc', title: 'Test', status: 'ready', workspaceId: 'sandbox-sb123456789abc',
             rootPath: root, branch: 'coc/test', createdAt: '2026-01-01', updatedAt: '2026-01-01',
             repos: [{ url: 'https://example.test/owner/app.git', name: 'app', path: repoPath, readOnly: false }],
         };
