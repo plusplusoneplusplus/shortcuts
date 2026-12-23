@@ -10,10 +10,10 @@ import {
   prependChatStyleBlock,
   recordedChatStyle,
   buildChatStyleContext,
-  shouldInjectChatStyle,
   setChatStylePromptOverridesProvider,
   persistChatStyleOnUserTurn,
 } from '../../../src/server/executors/chat-style-prompt';
+import { shouldInjectChatStyle } from '@plusplusoneplusplus/coc-native';
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
 import type { QueueExecutorBridge } from '../../../src/server/queue/queue-executor-bridge';
 import { CHAT_STYLE_FOCUS_LINES } from '@plusplusoneplusplus/coc-shared/coc';
