@@ -27,15 +27,43 @@ export const PEER_RPC_TIMEOUT_MS = 30_000;
 
 /** The calls one server may make on another over the channel. */
 export const PEER_RPC_METHODS: ReadonlySet<string> = new Set([
+    '/coc.v1.AutomationService/CreateAutomation',
+    '/coc.v1.ChatService/CreateChat',
     '/coc.v1.ChatService/GetChat',
+    '/coc.v1.ChatService/ListChats',
     '/coc.v1.ChatService/ListMessages',
     '/coc.v1.ChatService/SendMessage',
     '/coc.v1.ChatService/StopChat',
     '/coc.v1.ExtensionService/GetExtension',
+    '/coc.v1.ExtensionService/ListExtensions',
+    '/coc.v1.ProjectService/GetProject',
+    '/coc.v1.ProjectService/ListRepos',
     '/coc.v1.SandboxService/GetSandbox',
     '/coc.v1.SandboxService/ListSandboxes',
     '/coc.v1.SandboxService/DeleteSandbox',
+    '/coc.v1.ServerService/GetServer',
 ]);
+
+/**
+ * Calls allowed only with some bodies: another server may launch Ralph
+ * (`ralph`) through CreateAutomation, but not add schedules or other
+ * automations. The body must be JSON so it can be checked.
+ */
+const BODY_RULES: ReadonlyMap<string, (body: Record<string, unknown>) => boolean> = new Map([
+    ['/coc.v1.AutomationService/CreateAutomation', body => Object.keys(body).length === 1 && typeof body.ralph === 'object' && body.ralph !== null],
+]);
+
+function bodyAllowed(call: PeerRpcCall): boolean {
+    const rule = BODY_RULES.get(call.path);
+    if (!rule) {return true;}
+    if (!/json/.test(call.header?.['content-type'] ?? '')) {return false;}
+    try {
+        const body: unknown = JSON.parse(Buffer.from(call.body, 'base64').toString('utf8'));
+        return typeof body === 'object' && body !== null && !Array.isArray(body) && rule(body as Record<string, unknown>);
+    } catch {
+        return false;
+    }
+}
 
 /** Request headers carried along (the rest are the transport's own). */
 const HEADERS = ['content-type', 'connect-protocol-version', 'connect-timeout-ms'];
@@ -138,7 +166,7 @@ export function registerPeerRpc(channel: Pick<PeerChannel, 'on'>, router: () => 
         if (!event.dialedIn) {
             throw new Error(`server ${event.from} is connected to by this server and may not call it back`);
         }
-        if (!PEER_RPC_METHODS.has(call.path)) {
+        if (!PEER_RPC_METHODS.has(call.path) || !bodyAllowed(call)) {
             throw new Error(`${call.path} cannot be called from another server`);
         }
         if (!client) {
