@@ -84,6 +84,9 @@ async fn github() -> (String, Calls) {
                         "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-1\n+2\n".to_owned()
                     }
                     "/repos/acme/app/pulls/7" => pull.to_string(),
+                    path if path.ends_with("/status") => {
+                        json!({ "state": "success", "statuses": [] }).to_string()
+                    }
                     path if path.ends_with("/check-runs") => {
                         json!({ "total_count": 0, "check_runs": [] }).to_string()
                     }
