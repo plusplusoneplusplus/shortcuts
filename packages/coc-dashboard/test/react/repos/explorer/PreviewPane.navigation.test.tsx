@@ -121,6 +121,18 @@ vi.mock('../../../../src/react/features/repo-detail/explorer/MonacoFileEditor', 
     };
 });
 
+/**
+ * Wait for the raw editor and for its model mount. The textarea is in the DOM
+ * as soon as React commits, but the mount is a passive effect that React may
+ * still be holding when the wait resolves on a busy runner. A mode switch
+ * before it lands has no editor view to remember.
+ */
+async function rawEditorMounted() {
+    const editor = await screen.findByTestId('mock-monaco-textarea');
+    await waitFor(() => expect(monacoStub.lastMount).not.toBeNull());
+    return editor;
+}
+
 /** The opener Monaco would hold, captured so a test can drive a navigation. */
 function installOpener() {
     let opener: any = null;
@@ -204,7 +216,7 @@ describe('PreviewPane — surface-aware navigation (AC-03)', () => {
         });
         render(<PreviewPane repoId="ws-1" filePath="README.md" fileName="README.md"
             markdownPreview revealLine={3} />);
-        await screen.findByTestId('mock-monaco-textarea');
+        await rawEditorMounted();
         fireEvent.click(screen.getByRole('button', { name: 'Rendered' }));
         await screen.findByTestId('preview-markdown');
         fireEvent.click(screen.getByRole('button', { name: 'Raw' }));
@@ -225,7 +237,7 @@ describe('PreviewPane — surface-aware navigation (AC-03)', () => {
                 markdownPreview revealLine={line} revealColumn={4} revealNonce={nonce} />
         );
         const { rerender } = render(pane(2, 1));
-        await screen.findByTestId('mock-monaco-textarea');
+        await rawEditorMounted();
         fireEvent.click(screen.getByRole('button', { name: 'Rendered' }));
         await screen.findByTestId('preview-markdown');
         rerender(pane(3, 2));
@@ -240,7 +252,7 @@ describe('PreviewPane — surface-aware navigation (AC-03)', () => {
         });
         render(<PreviewPane repoId="ws-1" filePath="README.md" fileName="README.md"
             markdownPreview revealLine={3} />);
-        await screen.findByTestId('mock-monaco-textarea');
+        await rawEditorMounted();
         const queuedMount = monacoStub.lastMount!;
         fireEvent.click(screen.getByRole('button', { name: 'Rendered' }));
         await screen.findByTestId('preview-markdown');
