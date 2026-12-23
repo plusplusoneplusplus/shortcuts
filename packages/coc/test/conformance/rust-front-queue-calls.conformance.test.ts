@@ -250,7 +250,7 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
             const task = { ...row, queue_position: undefined, payload: JSON.parse(row.payload), config: JSON.parse(row.config) };
             for (const file of task.payload.attachments ?? []) {expect(fs.existsSync(file.path)).toBe(true);}
             const text = JSON.stringify({ chat, message, task }, (_, part) => (typeof part === 'number' && part > 1.79e12) || (typeof part === 'string' && /^\d{4}-\d\d-\d\dT/.test(part)) ? 'time' : part);
-            const same = [[chat.id.replace('queue_', ''), 'TASK'], [repo, 'REPO'], [path.basename(root), 'ROOT'], ...(projects.length ? [[projects[at], 'PROJECT']] : [])];
+            const same = [[chat.id.replace('queue_', ''), 'TASK'], ...chats[repo].map((id, n) => [id.replace('queue_', ''), `EARLIER ${n}`]), [repo, 'REPO'], [path.basename(root), 'ROOT'], ...(projects.length ? [[projects[at], 'PROJECT']] : [])];
             return { chat, row, alike: JSON.parse(same.reduce((shown, [own, name]) => shown.replaceAll(own, name), text)
                 .replace(/coc-attach-\w+/g, 'FOLDER').replace(/"chainId":"[^"]+"/g, '"chainId":"CHAIN"').replace(/"repo_id":"[0-9a-f]{16,}"/, '"repo_id":"PATH"')
                 .replace(/"repoId":"[0-9a-f]{16,}"/g, '"repoId":"PATH"')) };
@@ -319,6 +319,48 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
         });
     }, 60_000);
 
+    it('starts failed chats again', async () => {
+        const failed: Record<string, Loose> = {
+            'queue_plain': { metadata: { provider: 'claude', model: 'claude-opus-4', reasoningEffort: 'high', commitChat: { commitHash: ' abc ', commitMessage: 'Fix', more: 1 } } },
+            'queue_gone': { error: 'Model "old" is not available', metadata: { provider: 'copilot', model: 'old' } },
+            'own-id': { status: 'cancelled', customTitle: 'Named', type: 'clarification', metadata: { ralph: { sessionId: 's' }, taskGroup: { id: 'g' }, mode: 'ralph' } },
+        };
+        for (const repo of [OURS, NODES]) {
+            for (const [id, over] of Object.entries(failed)) {await addProcess(`${id}-${repo}`, repo, { status: 'failed', workingDirectory: path.join(root, repo), ...over });}
+        }
+        const linked = async (chatId: (repo: string, at: number) => string) => {
+            const { chat, task } = await create((repo, at) => ({ retryChatId: chatId(repo, at) }));
+            expect(task.payload.restartedFrom).toBeTruthy();
+            for (const [at, repo] of [OURS, NODES].entries()) {
+                const link = (await store.getProcess(chatId(repo, at)))?.metadata?.restartedAs as Loose | undefined;
+                if (link) {expect(link).toEqual({ processId: chats[repo].at(-1), ...(task.payload.provider ? { provider: task.payload.provider } : {}) });}
+            }
+            return { chat, task };
+        };
+        for (const id of Object.keys(failed)) {
+            await linked(repo => `${id}-${repo}`);
+            expect((await store.getProcess(`${id}-${OURS}`))?.metadata).toHaveProperty('restartedAs');
+        }
+        // One that was stopped while it waited has no record, only its task.
+        await create(repo => ({ task: { type: 'chat', repoId: repo, workingDirectory: path.join(root, repo), payload: { kind: 'chat', mode: 'ask', prompt: 'Stopped', provider: 'claude' }, config: { model: 'claude-opus-4', timeoutMs: 9000 } } }));
+        const stopped = [OURS, NODES].map(repo => chats[repo].at(-1)!);
+        for (const id of stopped) {expect((await call('ChatService', 'StopChat', { id })).status).toBe(200);}
+        const { task } = await linked((_, at) => stopped[at]);
+        expect(task).toMatchObject({ payload: { prompt: 'Stopped', provider: 'claude' }, config: { timeoutMs: 9000 } });
+    }, 60_000);
+
+    it('summarizes chats', async () => {
+        for (const repo of [OURS, NODES]) {
+            await addProcess(`queue_talk-${repo}`, repo, { title: 'A talk', conversationTurns: [
+                { role: 'user', content: 'Why?', timestamp: new Date(1_790_000_000_000), turnIndex: 0, timeline: [] },
+                { role: 'assistant', content: '😀'.repeat(2000), timestamp: new Date(1_790_000_001_000), turnIndex: 1, timeline: [] },
+            ] });
+        }
+        const { task } = await create(repo => ({ projectId: repo, summarizeChatIds: [`talk-${repo}`, 'queue_unknown', `queue_plain-${repo}`], text: ' In short ', lensChat: true }));
+        expect(task).toMatchObject({ display_name: 'Summarize 3 conversations', payload: { mode: 'ask', context: { lensChat: { inherited: true } } } });
+        expect(task.payload.prompt).toContain('(turn 0): Why?');
+    }, 60_000);
+
     it('refuses the same new chats with the same words', async () => {
         const chat = { type: 'chat', payload: { kind: 'chat', prompt: 'Hi' } };
         for (const request of [
@@ -332,8 +374,15 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
         // Node trips over this one.
         const text = await oneAnswer(front.url, 'createChat', { task: { type: 'chat', payload: 'text' } });
         expect(text).toMatchObject({ status: 400, body: { message: 'payload must be an object' }, byFront: true });
-        await sameAnswer(front.url, 'createChat', { retryChatId: 'unknown' }, false);
-        await sameAnswer(front.url, 'createChat', { summarizeChatIds: ['unknown'], projectId: OURS }, false);
+        const other = { provider: 'codex' };
+        for (const request of [
+            { retryChatId: 'unknown' }, { retryChatId: `queue_plain-${OURS}`, model: { provider: 'nobody' } }, { retryChatId: chats[OURS].at(-1) },
+            { retryChatId: `own-id-${OURS}`, model: other }, { retryChatId: `queue_plain-${OURS}`, model: other }, { retryChatId: `queue_talk-${OURS}` },
+            { summarizeChatIds: ['unknown'], projectId: OURS }, { summarizeChatIds: ['a'] }, { summarizeChatIds: [' '], projectId: OURS },
+            { summarizeChatIds: Array.from({ length: 21 }, () => 'a'), projectId: OURS },
+        ]) {await sameAnswer(front.url, 'createChat', request);}
+        // The quotas that choose a dream's provider are Node's.
+        await sameAnswer(front.url, 'createChat', { task: { type: 'dream-run', payload: { workspaceId: OURS, trigger: 'manual', provider: 'nobody' } } });
     }, 60_000);
 
     it('leaves the end of running tasks to Node', async () => {

@@ -1829,7 +1829,7 @@ export class ClaudeSDKService implements ISDKService {
 
         const runtime = new CocToolRuntime(tools, { sessionId: options.sessionId });
         // A live session keeps its MCP URL + token; point it at this turn's runtime.
-        if (liveRegistration) liveRegistration.replace(runtime);
+        if (liveRegistration) await liveRegistration.replace(runtime);
         const registration = liveRegistration ?? await cocToolBridgeServer.register(runtime);
         servers[COC_LLM_TOOLS_MCP_SERVER_NAME] = {
             type: 'http',

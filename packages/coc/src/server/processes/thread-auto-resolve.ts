@@ -29,13 +29,6 @@ export const SET_THREAD_RESOLVED_TOOL_NAME = 'set_thread_resolved';
 /** How often the background job looks at pending requests. */
 export const THREAD_RESOLVE_POLL_MS = 60_000;
 
-/** How project threads are told to use the tool. */
-export const THREAD_RESOLVE_GUIDANCE = 'Resolving: when your work is finished and nothing is left for the user or you, '
-    + `call \`${SET_THREAD_RESOLVED_TOOL_NAME}\` (for a simple fix or change, right after you open or merge its PR). `
-    + 'The thread then resolves once this turn ends and all its PRs have merged. '
-    + 'Do not call it when follow-ups may come: a design, doc or artifact the user still has to review, open questions, '
-    + `or a plan with more PRs to come. If new work arrives after you called it, call it again with resolved: false.`;
-
 const requestStores = new WeakMap<NativeDatabase, ThreadResolveRequests>();
 
 /** The pending requests of `store`'s database, or undefined when it has none. */

@@ -10,7 +10,7 @@ pub mod claude;
 mod claude_cli;
 mod codex;
 pub mod copilot;
-mod guard;
+pub mod guard;
 mod inventory;
 pub mod models;
 mod tools;

@@ -56,8 +56,8 @@ pub struct Context {
     address: Option<Address>,
     /// The folder of the repo asked for; `None` for one Node doesn't have.
     pub repo_root: Option<String>,
-    /// Folders outside a repo that its tasks may be in.
-    trusted_dirs: Vec<String>,
+    /// Folders outside a repo that may be read.
+    pub trusted_dirs: Vec<String>,
     /// The live config, while this process owns the `settings` store.
     #[serde(skip)]
     live: Option<LiveConfig>,
@@ -82,7 +82,7 @@ impl Context {
         Self { live, ..self }
     }
 
-    fn config(&self) -> Result<Snapshot, Answer> {
+    pub fn config(&self) -> Result<Snapshot, Answer> {
         if let Some(live) = &self.live {
             return live.snapshot().ok_or_else(not_open);
         }

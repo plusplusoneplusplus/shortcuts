@@ -175,6 +175,20 @@ struct Sent {
     images: Vec<String>,
 }
 
+/// The images sent with a message, as data URLs: in the payload, or in the file
+/// they were moved to.
+pub fn sent_images(payload: &Value) -> Vec<String> {
+    let images = strings(&payload["images"]);
+    let Some(file) = text(payload, "imagesFilePath").filter(|_| images.is_empty()) else {
+        return images;
+    };
+    let text_of = |image| match image {
+        Json::Str(image) => Some(image),
+        _ => None,
+    };
+    load_images(file).into_iter().filter_map(text_of).collect()
+}
+
 /// A first message may have only its images' data URLs, in the payload or in
 /// the file they were moved to; those are saved here.
 fn sent(ask: &Ask) -> Result<Sent, String> {
@@ -184,16 +198,9 @@ fn sent(ask: &Ask) -> Result<Sent, String> {
     let payload = &ask.payload;
     let files = payload["attachments"].as_array().cloned().unwrap_or_default();
     let dir = text(payload, "imageTempDir").map(str::to_owned);
-    let mut images = strings(&payload["images"]);
+    let images = sent_images(payload);
     if ask.start == Start::FollowUp {
         return Ok(Sent { files, dir, images });
-    }
-    if let Some(file) = text(payload, "imagesFilePath").filter(|_| images.is_empty()) {
-        let text_of = |image| match image {
-            Json::Str(image) => Some(image),
-            _ => None,
-        };
-        images = load_images(file).into_iter().filter_map(text_of).collect();
     }
     let is_file = |file: &Value| file["type"] == "file" && file["path"].is_string();
     let files: Vec<Value> = files.into_iter().filter(is_file).collect();

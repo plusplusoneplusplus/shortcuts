@@ -49,7 +49,7 @@ import {
     USER_STOP_INTERRUPTION_REASON,
     getProcessInfo,
 } from '@plusplusoneplusplus/forge';
-import { rewriteLargePrompt, toForwardSlashes } from '@plusplusoneplusplus/coc-native';
+import { buildRalphGrillSuffix, rewriteLargePrompt } from '@plusplusoneplusplus/coc-native';
 import { advanceActiveProviderSession, activeProviderSessionUpdate, turnProviderAttribution, resolveRecordedProvider } from '../processes/active-provider-session';
 import type { ChatMode, ChatPayload, ChatProvider } from '../tasks/task-types';
 import { normalizeChatModeOrDefault } from '../tasks/task-types';
@@ -95,44 +95,6 @@ import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal
 import type { AutoFolderContext } from '@plusplusoneplusplus/coc-native';
 /** Log prefix for every line this executor writes. */
 const CHAT_EXECUTOR_LOG_LABEL = '[ChatModeExecutor]';
-
-// ============================================================================
-// Ralph grilling-phase system message suffix
-// ============================================================================
-
-/** Default user-message suffix prepended when `payload.context.ralph.phase === 'grilling'`. */
-export const RALPH_GRILL_SUFFIX = `\
-Load and follow the \`ultra-ralph\` skill, \`grill\` section. The skill file is at ~/.coc/skills/ultra-ralph/SKILL.md.
-
-Machine contract (parser-required): After gathering answers and before ending, emit exactly one plain-text goal spec block starting with \`## Goal\`.`;
-
-/**
- * Build the Ralph grilling-phase directive that is prepended to the user
- * message (never the system message) on every grilling turn.
- *
- * When an {@link AutoFolderContext} is supplied (resolved to the repo's
- * `notes/Plans` root for ask mode), an explicit goal-file save-location
- * directive is appended so the model persists the final spec as a
- * `*.goal.md` file under `~/.coc/.../notes/Plans/`. This keeps the goal file
- * out of the repository working tree and lets the Notes UI open and
- * manually edit it. The directive lives here in CoC so the generic `grill-me`
- * skill stays host-agnostic.
- */
-export function buildRalphGrillSuffix(autoFolderContext?: AutoFolderContext): string {
-    const baseSuffix = RALPH_GRILL_SUFFIX;
-
-    if (!autoFolderContext) return baseSuffix;
-
-    const root = toForwardSlashes(autoFolderContext.tasksRoot);
-    const filtered = autoFolderContext.existingFolders.filter(
-        f => f !== 'archive' && !f.startsWith('archive/'),
-    );
-    const folderList = filtered.length > 0 ? filtered.join(', ') : '(none yet)';
-    const fileBlock = `\
-Goal file: persist the final goal spec as a file at \`${root}/<chosen-folder>/<descriptive-name>.goal.md\` so it appears in the Notes tab and can be opened and edited manually. Pick the most relevant existing folder or create a new kebab-case one (≤3 words). Existing folders: ${folderList}. Do not write the goal file into the repository working tree.`;
-
-    return `${baseSuffix}\n\n${fileBlock}`;
-}
 
 // ============================================================================
 // Types

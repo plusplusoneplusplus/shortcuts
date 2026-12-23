@@ -16,9 +16,9 @@ import {
     createProjectThreadsTool, formatProjectThreadsDigest, formatProjectThreadsDigestDelta, listProjectThreads,
     projectThreadsDigestEntries, type ProjectThreadRow, type ProjectThreadsDigestEntry,
 } from '../llm-tools/project-threads-tool';
-import { browserModePrompt, browserModeRequested, buildTurnContextText, projectThreadsDigestIsFull } from '@plusplusoneplusplus/coc-native';
+import { browserModePrompt, browserModeRequested, buildTurnContextText, projectThreadsDigestIsFull, TURN_CONTEXT_GUIDANCE } from '@plusplusoneplusplus/coc-native';
 import { createResolveProjectThreadTool, createSetThreadReminderTool } from '../llm-tools/thread-reminder-tool';
-import { createSetThreadResolvedTool, SET_THREAD_RESOLVED_TOOL_NAME, THREAD_RESOLVE_GUIDANCE } from '../processes/thread-auto-resolve';
+import { createSetThreadResolvedTool, SET_THREAD_RESOLVED_TOOL_NAME } from '../processes/thread-auto-resolve';
 import { isRepoGroupWorkspaceId, readRepoGroup } from '../workspaces/repo-group-workspace';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from '../sandboxes/sandbox-service';
 import { createCloseDecisionTool, createRequestDecisionTool } from '../llm-tools/decision-tools';
@@ -472,7 +472,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         toolNames: toolBundle.tools.map(tool => tool.name),
         orchestratorGuidance: orchestratorGuidance(),
         threadResolveToolName: SET_THREAD_RESOLVED_TOOL_NAME,
-        threadResolveGuidance: THREAD_RESOLVE_GUIDANCE,
+        threadResolveGuidance: TURN_CONTEXT_GUIDANCE.THREAD_RESOLVE_GUIDANCE,
         projectThreadsDigest,
         browserPrompt,
     });

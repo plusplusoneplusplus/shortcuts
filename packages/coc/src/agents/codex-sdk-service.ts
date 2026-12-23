@@ -438,7 +438,7 @@ export class CodexSDKService implements ISDKService {
             // each turn's runtime, so its loaded threads keep the same MCP URL and
             // the process is not restarted per turn.
             let registration = this.warmBridgeRegistrations.get(warmClient);
-            if (registration) registration.replace(runtime);
+            if (registration) await registration.replace(runtime);
             else {
                 registration = await cocToolBridgeServer.register(runtime);
                 this.warmBridgeRegistrations.set(warmClient, registration);

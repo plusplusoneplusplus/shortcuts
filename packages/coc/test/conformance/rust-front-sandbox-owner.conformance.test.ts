@@ -12,7 +12,7 @@ import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { toJson } from '@bufbuild/protobuf';
 import { Code, type Client } from '@connectrpc/connect';
-import { createCocClient, createCocTransport, SandboxApplyMode, SandboxApplyResultSchema, SandboxCloseCheckSchema, SandboxPullRequestResultSchema, SandboxSchema, SandboxService, SandboxState, SandboxThreadSchema } from '@plusplusoneplusplus/coc-api';
+import { createCocClient, createCocTransport, ProjectService, SandboxApplyMode, SandboxApplyResultSchema, SandboxCloseCheckSchema, SandboxPullRequestResultSchema, SandboxSchema, SandboxService, SandboxState, SandboxThreadSchema } from '@plusplusoneplusplus/coc-api';
 import { getOrCreateServerIdentity, NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -258,6 +258,50 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         seen.full = [code, message.split('\n').sort()];
         for (const { id } of slots) {await client.deleteSandbox({ id, force: true });}
         seen.gone = await refusal(client.getSandbox({ id: made.id }));
+
+        // An environment's setup command and variables, and what another server sends along.
+        const projects = createCocClient(ProjectService, createCocTransport({ baseUrl: front.url }));
+        const environment = (await projects.createSavedEnvironment({
+            environment: { name: 'Env', repos: [{ repoUrl: URL_APP, command: 'node -e "require(\'fs\').writeFileSync(\'env.txt\', process.env.COLOR + process.env.HIDDEN)"' }], variables: { COLOR: 'blue' } },
+            secrets: { HIDDEN: '-made-up' },
+        })).environment!;
+        told.set(environment.id, 'ENV');
+        const content = (text: string) => Buffer.from(text).toString('base64');
+        const snapshot = {
+            globalEnabled: true, globalDisabledSkills: ['off'], globalSkills: [{ name: 'shared', files: [{ path: 'SKILL.md', content: content('# Shared') }] }],
+            plugins: [{ id: 'tool@market', source: { kind: 'files', files: [{ path: 'run.sh', content: content('exit 0'), executable: true }] } }],
+        };
+        const extensions = {
+            mcpServersJson: '{"docs":{"command":"docs","env":{"KEY":"value"}}}', mcpOff: ['m'], skillsOff: ['s'],
+            skills: [{ name: 'own', files: [{ path: 'SKILL.md', content: Buffer.from('# Own é') }, { path: '../out', content: Buffer.from('x') }] }, { name: '../out', files: [] }],
+        };
+        const custom = { title: 'Custom', repos: [{ url: `${URL_APP}.git` }, { url: URL_LIB, setupCommand: SETUP }], origin: { server: 'srv' } };
+        const kept = (workspaceId: string) => {
+            const at = path.join(front.dataDir, 'repos', workspaceId);
+            const names = fs.existsSync(at) ? (fs.readdirSync(at, { recursive: true }) as string[]).sort() : [];
+            return names.map(name => [name, fs.statSync(path.join(at, name)).isFile() ? fs.readFileSync(path.join(at, name), 'utf8') : '']);
+        };
+        seen.custom = [];
+        const customs = [
+            { ...custom, requestId: 'custom', environmentId: ` ${environment.id} `, projectExtensions: extensions, pluginSnapshotJson: JSON.stringify(snapshot) },
+            // The same request again, with other plugins and extensions.
+            { ...custom, requestId: 'custom', projectExtensions: { mcpServersJson: 'no JSON', skillsOff: ['other'] }, pluginSnapshotJson: JSON.stringify({ ...snapshot, plugins: [] }) },
+            { ...custom, environmentId: '  ', projectExtensions: {} },
+        ];
+        const ids = new Set<string>();
+        for (const [n, request] of customs.entries()) {
+            const { sandbox } = await client.createSandbox(request);
+            ids.add(sandbox!.id);
+            if (!told.has(sandbox!.id)) {told.set(sandbox!.id, `CUSTOM${n}`);}
+            const done = await settled(sandbox!.id);
+            const own = (file: string) => { const at = path.join(root, done.id, file); return fs.existsSync(at) ? fs.readFileSync(at, 'utf8') : 'none'; };
+            (seen.custom as unknown[]).push([show(done), own('app/env.txt'), own('lib/setup.txt'), kept(done.workspaceId)]);
+        }
+        seen.customRefused = [];
+        for (const wrong of [{ environmentId: 'none' }, { pluginSnapshotJson: '{' }, { pluginSnapshotJson: '{}' }, { pluginSnapshotJson: 'null' }, { pluginSnapshotJson: JSON.stringify({ ...snapshot, more: 1 }) }, { environmentId: 'none', origin: { server: ' ' } }]) {
+            (seen.customRefused as unknown[]).push(await refusal(client.createSandbox({ ...custom, ...wrong })));
+        }
+        for (const id of ids) {await client.deleteSandbox({ id, force: true });}
         return seen;
     }
 
@@ -274,6 +318,10 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         expect(node.closeCheck).toMatchObject({ repos: [{ name: 'app', uncommitted: true }] });
         expect(node.parkedCheck).toMatchObject({ repos: [{ name: 'app', unpushedCommits: 1 }] });
         expect(rust).toEqual(node);
+        const [first, again, plainOne] = node.custom as [unknown, string, string, string[][]][];
+        expect([first[1], first[2], again[1], plainOne[1]]).toEqual(['blue-made-up', 'done', 'blue-made-up', 'none']);
+        expect(first[3].map(([name]) => name)).toEqual(expect.arrayContaining([expect.stringContaining('SKILL.md'), expect.stringContaining('snapshot.json')]));
+        expect((node.customRefused as unknown[][]).map(([code]) => code)).toEqual(Array(6).fill(Code.InvalidArgument));
         expect(node.full).toEqual([Code.ResourceExhausted, expect.arrayContaining([expect.stringContaining('Sandboxes holding a slot')])]);
         expect(node.resolved).toEqual([
             ['done-1', { workspaceId: expect.any(String), note: 'kept', threadResolution: { resolved: true, at: 'TIME' } }],

@@ -17,6 +17,7 @@ use coc_native_core::settings_files;
 use serde_json::Value;
 
 use crate::agent_catalog::AgentCatalog;
+use crate::agent_tools::AgentTools;
 use crate::canvas_extensions::CanvasExtensions;
 use crate::chat_database::ChatDatabase;
 use crate::chat_skills::ChatSkills;
@@ -35,6 +36,7 @@ use crate::task_queues::TaskQueues;
 use crate::teams_chats::TeamsChats;
 use crate::terminals::Terminals;
 use crate::tool_scripts::ToolScripts;
+use crate::turn_prompt::TurnPrompt;
 use crate::voice::Voice;
 
 /// The stores this process opens; `None` for one that stays in Node.
@@ -54,6 +56,7 @@ pub struct Stores {
     pub agent_catalog: Option<AgentCatalog>,
     pub chat_skills: Option<ChatSkills>,
     pub remote_servers: Option<RemoteServers>,
+    pub agent_tools: Option<AgentTools>,
     pub logs: Option<ServerLogs>,
     pub git_ops: Option<Arc<GitOps>>,
     /// Goes with `git_ops`.
@@ -71,6 +74,8 @@ pub struct Stores {
     /// themselves are changed through the [`LiveConfig`].
     pub settings: Option<LiveConfig>,
     pub queue: Option<TaskQueues>,
+    /// What the turns run here tell the model; needs the chat database.
+    pub turn_prompt: Option<TurnPrompt>,
 }
 
 impl Stores {
@@ -81,6 +86,7 @@ impl Stores {
         // `lib.rs` refuses to start with either but not the chat database.
         let sandboxes = chats.clone().filter(|_| owned(StoreId::Sandboxes)).map(Sandboxes::new);
         let queued = chats.clone().filter(|_| owned(StoreId::Queue));
+        let settings = owned(StoreId::Settings).then(LiveConfig::default);
         Self {
             comments: owned(StoreId::Comments).then(FileStore::comments),
             schedules: owned(StoreId::Schedules).then(FileStore::schedules),
@@ -100,11 +106,14 @@ impl Stores {
             // `check_stores` refuses this one without the database.
             remote_servers: (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
                 .map(|chats| RemoteServers::new(chats, Default::default())),
+            agent_tools: (chats.clone().filter(|_| owned(StoreId::AgentTools)))
+                .map(AgentTools::new),
             logs: owned(StoreId::Logs).then(ServerLogs::default),
             pull_requests: Arc::default(),
+            turn_prompt: chats.clone().map(|chats| TurnPrompt::new(chats, settings.clone())),
             chats,
             sandboxes,
-            settings: owned(StoreId::Settings).then(LiveConfig::default),
+            settings,
             queue: queued.map(TaskQueues::new),
         }
     }
@@ -145,8 +154,14 @@ impl Stores {
         if let Some(skills) = &self.chat_skills {
             skills.register(&mut registry);
         }
+        if let Some(turns) = &self.turn_prompt {
+            turns.register(&mut registry);
+        }
         if let Some(servers) = &self.remote_servers {
             servers.register(&mut registry);
+        }
+        if let Some(tools) = &self.agent_tools {
+            tools.register_channel(&mut registry);
         }
         if let Some(logs) = &self.logs {
             logs.register(&mut registry);
