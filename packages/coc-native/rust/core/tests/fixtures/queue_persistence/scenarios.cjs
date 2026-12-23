@@ -242,14 +242,16 @@ class FakeRouter extends EventEmitter {
         this.pathToRepoId = new Map();
         this.repoIdToPath = new Map();
         registry.on('queueChange', (repoPath, event) => {
-            this.emit('queueChange', { repoPath, repoId: this.pathToRepoId.get(repoPath) ?? repoPath, ...event });
+            this.emit('queueChange', { repoPath, repoId: this.pathToRepoId.get(path.resolve(repoPath)) ?? repoPath, ...event });
         });
     }
     registerRepoId(repoId, rootPath) {
         this.calls.push(['registerRepoId', repoId, rootPath]);
         const previous = this.repoIdToPath.get(repoId);
         this.repoIdToPath.set(repoId, rootPath);
-        this.pathToRepoId.set(rootPath, repoId);
+        // Keyed like MultiRepoQueueRouter: by the resolved path, which is what the
+        // registry reports (on Windows '/repo/a' resolves to '<drive>:\\repo\\a').
+        this.pathToRepoId.set(path.resolve(rootPath), repoId);
         if (previous && previous !== rootPath) {
             this.registry.relocateRepo(previous, rootPath);
             this.emit('repoPathChanged', repoId, rootPath);

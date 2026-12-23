@@ -5,6 +5,7 @@
 //! as `{ error, status }` values; store failures throw with the message
 //! Node's `fs` would have thrown.
 
+use coc_base::store_owner::StoreId;
 use coc_native_core::comments::ask_ai::{ask_ai_prompt, AskAiSubject};
 use coc_native_core::comments::items::{self, PathFlavour};
 use coc_native_core::comments::ops::{self, Mutation};
@@ -364,6 +365,7 @@ pub struct NativeStoredCommentsHandle {
 impl NativeStoredCommentsHandle {
     #[napi(constructor)]
     pub fn new(database: &NativeDatabaseHandle, diff: bool) -> Result<Self> {
+        crate::store_owner::node_may_open(StoreId::Comments)?;
         let kind = if diff { StoredKind::Diff } else { StoredKind::Task };
         let store = StoredComments::new(database.database.clone(), kind).map_err(stored_error)?;
         Ok(Self { store })
