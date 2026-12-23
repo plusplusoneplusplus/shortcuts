@@ -319,7 +319,11 @@ function dumpDb(db) {
     };
 }
 
-/** Rename generated task ids (`<ms>-<rand>`) in order of appearance. */
+/**
+ * Rename generated task ids (`<ms>-<rand>`) in order of appearance, then sort
+ * the database's task rows by the new names: their random ids sort differently
+ * on every run.
+ */
 function normalize(value) {
     const ids = new Map();
     const text = JSON.stringify(value, (key, v) => (v === undefined ? '$undefined' : v));
@@ -327,7 +331,9 @@ function normalize(value) {
         if (!ids.has(id)) ids.set(id, `<generated-${ids.size + 1}>`);
         return ids.get(id);
     });
-    return JSON.parse(renamed);
+    const record = JSON.parse(renamed);
+    record.db?.queueTasks.sort((a, b) => (a.id < b.id ? -1 : 1));
+    return record;
 }
 
 function withPinnedClock(fn) {
