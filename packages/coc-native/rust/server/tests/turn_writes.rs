@@ -391,6 +391,40 @@ async fn an_approval_needs_its_tool_and_outcome() {
     assert!(error.contains("COC_STORE_OWNER_SQLITE=server"), "{error}");
 }
 
+#[tokio::test]
+async fn a_scripts_call_goes_under_its_row_and_is_stored() {
+    let setup = setup(true).await;
+    let nested = |event: Value| json!({ "processId": "c", "eventJson": event.to_string() });
+    let call = json!({
+        "type": "tool-start", "toolCallId": "n", "toolName": "mcp_call", "parentToolCallId": "bridge",
+        "parameters": { "server": "s" },
+    });
+    let refused = setup.call(AREA, "nested", nested(call.clone())).await.unwrap_err();
+    assert!(refused.contains("no turn of chat `c`"), "{refused}");
+    let live = setup.chats.live_turns().begin("c");
+    live.tool(
+        &Js::parse(
+            r#"{"type":"tool-start","toolCallId":"s","toolName":"mcp__coc__run_tool_script"}"#,
+        )
+        .unwrap(),
+    );
+    setup.call(AREA, "nested", nested(call)).await.unwrap();
+    let body = json!({ "processId": "c", "toolName": "mcp_call", "outcome": "approve-once" });
+    assert_eq!(setup.call(AREA, "approval", body).await.unwrap(), json!({ "stamped": "n" }));
+    let done = json!({
+        "type": "tool-complete", "toolCallId": "n", "toolName": "mcp_call", "parentToolCallId": "bridge",
+        "result": "ok",
+    });
+    setup.call(AREA, "nested", nested(done)).await.unwrap();
+    setup.call(AREA, "flush", json!({ "processId": "c" })).await.unwrap();
+    let turns = setup.turns();
+    let row = &turns[1]["timeline"][2]["toolCall"];
+    assert_eq!(row["parentToolCallId"], "s");
+    assert_eq!(row["args"], json!({ "server": "s" }));
+    assert_eq!(row["result"], "ok");
+    assert_eq!(row["approvalOutcome"], "approve-once");
+}
+
 fn claude_body(node: &str, prompt: &str) -> Value {
     let cli = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../../coc/test/fixtures/claude-remote/fake-claude.cjs");

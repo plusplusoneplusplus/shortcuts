@@ -180,6 +180,19 @@ fn services_are_node_s_by_default() {
     assert_eq!(front.wait().code(), Some(0));
 }
 
+/// Turns taken from this queue get their tools here, or nowhere.
+#[test]
+fn queue_turns_need_the_agents_tools_here() {
+    let Some(node) = node() else { return };
+    for turns in ["COC_TURN_OWNER_COPILOT", "COC_TURN_OWNER_CLAUDE"] {
+        let owners = ["COC_STORE_OWNER_SQLITE", "COC_STORE_OWNER_QUEUE", turns];
+        let mut front =
+            Front::start_with_env(&node, &[], &[], &owners.map(|owner| (owner, "server")));
+        assert!(front.line("[coc-server] ").contains("needs COC_STORE_OWNER_AGENT_TOOLS=server"));
+        assert_eq!(front.wait().code(), Some(2), "{turns}");
+    }
+}
+
 /// A bad service owner stops the start before anything listens.
 #[test]
 fn a_bad_service_owner_stops_the_start() {

@@ -961,7 +961,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // after the startup capability checks so a failed start never leaves
     // peer-channel.db open (Windows then can't remove the data folder).
     const peerChannel = new PeerChannel(serverIdentity, dataDir);
-    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, mcpConfig, remoteServerRuntime, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
+    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, mcpConfig, projectUpkeep, remoteServerRuntime, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
         store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler, changeFeed, peerChannel,
         notesGitTimerManager,
         dataDir, configPath: options.configPath,
@@ -1139,6 +1139,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         agentProviders: rpcDeps.providers,
         completionAi: resolvedAiService,
         projects: { ...rpcDeps.projects, changes: changeFeed },
+        projectUpkeep: projectUpkeep.front,
         workspaceDirectory: rpcDeps.workspaceDirectory,
         chatActs: rpcDeps,
         chatMessages: rpcDeps.chatMessages,
@@ -1151,6 +1152,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         teamsChats: frontTeamsChats,
         queueLink,
         chatTimers: cronInfra?.frontTimers,
+        prWatches: triggerInfra?.frontWatches,
         remoteServers: frontRemoteServers,
         onRemoteServerChanged,
         turns: {

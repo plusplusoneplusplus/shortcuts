@@ -55,6 +55,7 @@ import type { RemoteServerTopologyAction } from './servers/remote-servers';
 import { skillsFrontRegistration } from './skills/front-registration';
 import { diffCommentsFrontRegistration } from './tasks/comments/front-registration';
 import { terminalFrontRegistration } from './terminal/front-terminals';
+import { prWatchesFrontRegistration, type FrontPrWatches } from './triggers/front-pr-watches';
 import { voiceFrontRegistration } from './voice/front-voice';
 import { projectFrontRegistration, type ProjectFrontDeps } from './workspaces/front-projects';
 import { projectClonesFrontRegistration, type ProjectClonesFrontDeps } from './workspaces/front-registration';
@@ -82,6 +83,8 @@ export interface FrontRegistrationDeps {
     comments: Omit<CommentFrontDeps, 'dataDir'>;
     /** ProjectService's parts that project changes share. */
     projects: ProjectFrontDeps;
+    /** What coc-server asks and tells while it keeps projects tidy. */
+    projectUpkeep: FrontRegistration;
     /** The repos of this server and of the ones it is connected to. */
     workspaceDirectory: ProjectClonesFrontDeps['workspaceDirectory'];
     /** SandboxService's parts that the `sandbox-context` query shares. */
@@ -114,6 +117,8 @@ export interface FrontRegistrationDeps {
     queueLink: QueueLink | undefined;
     /** The crons and wake-ups when `coc-server` owns their timers. */
     chatTimers: FrontChatTimers | undefined;
+    /** The pull request watches when `coc-server` owns them. */
+    prWatches: FrontPrWatches | undefined;
     /** The artifact and canvas records. */
     canvases: Pick<CanvasMutationService, 'announceSaved'>;
     /** The remote servers when `coc-server` owns them, and how the pages hear of a change. */
@@ -154,7 +159,9 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         pairingFrontRegistration(deps.devices),
         projectClonesFrontRegistration(deps),
         projectFrontRegistration(deps.projects),
+        deps.projectUpkeep,
         promptCompletionFrontRegistration(deps),
+        prWatchesFrontRegistration(deps),
         pullRequestFrontRegistration(deps),
         queueFrontRegistration({ queueLink: deps.queueLink, queue: deps.chats.queue?.front }),
         remoteServersFrontRegistration(deps),

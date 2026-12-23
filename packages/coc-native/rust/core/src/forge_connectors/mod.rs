@@ -30,6 +30,8 @@ static FORWARD_TO: LazyLock<Regex> =
     LazyLock::new(|| re(r"forwarding port\s+(\d{1,5})\s+to local port\s+(\d{1,5})", "i"));
 static AUTH_ERROR: LazyLock<Regex> =
     LazyLock::new(|| re(r"login|auth|sign in|unauthori[sz]ed|forbidden", "i"));
+static TUNNEL_GONE: LazyLock<Regex> =
+    LazyLock::new(|| re(r"tunnel not found|request not permitted|unauthorized tunnel access", "i"));
 static PERMANENT_SSH: LazyLock<Regex> = LazyLock::new(|| {
     re(
         "Permission denied|Host key verification failed|REMOTE HOST IDENTIFICATION HAS CHANGED|Too many authentication failures|Bad configuration option|bad configuration options|Unsupported option|Bad owner or permissions|no such identity",
@@ -280,6 +282,15 @@ pub fn classify_command_error(
 /// Last non-blank stderr line, trimmed.
 pub fn last_stderr_line(text: &str) -> Option<String> {
     split_lines(text).map(js_trim).filter(|line| !line.is_empty()).last().map(str::to_string)
+}
+
+/// A `devtunnel` failure no retry can fix without the user: the CLI is
+/// missing or signed out, or the tunnel is gone or belongs to another account.
+/// `message` is the summary [`classify_command_error`] gave.
+pub fn is_permanent_devtunnel_error(message: &str) -> bool {
+    message == "devtunnel CLI is not installed or not on PATH"
+        || message == "devtunnel CLI is not authenticated"
+        || test(&TUNNEL_GONE, message)
 }
 
 /// ssh output no retry can fix without the user changing keys or config.
