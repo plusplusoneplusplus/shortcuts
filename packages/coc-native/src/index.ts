@@ -80,6 +80,7 @@ export * from './git-file-content';
 export * from './git-file-history';
 export * from './github';
 export * from './image-file';
+export * from './js-yaml';
 export { downloadInboundImage } from './inbound-image-download';
 export * from './internal-channel';
 export * from './language-server-host';

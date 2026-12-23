@@ -69,6 +69,7 @@ mod git_file_content;
 mod git_file_history;
 mod github;
 mod image_file;
+mod js_yaml;
 mod language_server_host;
 mod language_server_runtimes;
 mod language_servers;
