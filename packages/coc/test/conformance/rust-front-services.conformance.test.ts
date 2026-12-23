@@ -281,7 +281,8 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
     }, 60_000);
 
     it('runs the local Git operations like the Node server, and open pages hear of them', async () => {
-        const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-run-')));
+        // `.native` so the folder has the name Git gives it, also on Windows.
+        const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-run-')));
         const url = `/rpc/${GitService.typeName}/Run`;
         const sides = await Promise.all([node, rust].map(async (front, i) => {
             const { root } = makeRepo(path.join(dir, String(i)));
