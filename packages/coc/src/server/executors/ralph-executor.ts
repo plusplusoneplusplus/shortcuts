@@ -93,10 +93,7 @@ export class RalphExecutor extends ChatBaseExecutor {
             // the workspace `askUser.enabled` setting says (AC-09).
             excludeTools: ['ask_user'],
             includeToolScripting: provider !== 'codex',
-            ...(timelineElsewhere ? {} : {
-                onLlmToolApprovalDecision: record => this.recordLlmToolApproval(processId, record),
-                onNestedToolEvent: this.buildNestedToolEventHandler(processId),
-            }),
+            ...this.timelineNotes(processId, timelineElsewhere),
             workingDirectory,
         });
     }

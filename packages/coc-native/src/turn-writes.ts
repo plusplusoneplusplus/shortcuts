@@ -297,6 +297,31 @@ export class TurnWrites {
     }
 
     /**
+     * A call a tool script made, as a row of an owned chat's reply. Node makes
+     * it, so its own event ({@link emit}) is not in the run's outputs.
+     */
+    nested(processId: string, event: object): void {
+        const owned = this.#turns.get(processId);
+        if (owned?.phase === 'running') this.#call(processId, owned, 'nested', { eventJson: JSON.stringify(event) });
+    }
+
+    /**
+     * What CoC's tools note on the reply of a turn that coc-server runs by
+     * itself: Node gave it the tools and follows nothing of it.
+     */
+    noteOn(processId: string): { approval(record: TurnWritesApproval): void; nested(event: object): void } {
+        let chain = Promise.resolve();
+        const call = (op: string, body: object): void => {
+            chain = chain.then(() => this.#channel().call(AREA, op, { processId, ...body }))
+                .then(() => undefined, error => this.#log(`coc-server did not take ${op} for ${processId}: ${failure(error).message}`));
+        };
+        return {
+            approval: record => call('approval', record),
+            nested: event => call('nested', { eventJson: JSON.stringify(event) }),
+        };
+    }
+
+    /**
      * The executor let go of the chat: a stored turn's events end with its
      * `complete`, or a little later for a turn that never says it.
      */
