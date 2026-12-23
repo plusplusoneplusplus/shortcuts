@@ -1,5 +1,5 @@
 # TEMPORARY experiment (not for merge): native-rust-checks timing with and without debug info.
-# run: 2
+# run: 2b
 # Run 1 fills a branch-local cache per variant; run 2 measures the warm case.
 name: tmp rust debuginfo experiment
 on:
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-15, windows-latest]
+        os: [ubuntu-latest, windows-latest]  # macOS runners are the bottleneck; left out
         variant: [default, nodebug]
         include:
           - os: ubuntu-latest
