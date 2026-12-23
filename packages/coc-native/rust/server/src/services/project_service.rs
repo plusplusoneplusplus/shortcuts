@@ -1,7 +1,7 @@
 //! `coc.v1.ProjectService` answered by this front while it owns the chat
 //! database, which holds the registered repos: the reads `GetProject`,
 //! `ListRepos`, `ListContextItems` and `ListRemoteRepos` (`remote_repos.rs`),
-//! the changes to projects (`project_changes.rs`), repos (`repo_changes.rs`)
+//! the changes to projects (`project_changes.rs`, `project_pause.rs`), repos (`repo_changes.rs`)
 //! and context items (`context_changes.rs`), the chat list (`chat_list.rs`)
 //! the usage (`project_usage.rs`) and the saved environments (`environment_changes.rs`). Projects are read
 //! from their `group.json` files on every call (`coc_native_core::repo_groups`,
