@@ -120,9 +120,12 @@ describe('Request logging in shared/router.ts', () => {
         await new Promise(r => setTimeout(r, 20));
 
         const after = records().slice(before);
-        const errEntry = after.find(e => e.level === 50 && e.msg === 'Route handler error');
+        // Since #2498 every request boundary logs crashes as 'Request handler error'.
+        const errEntry = after.find(e => e.level === 50 && e.msg === 'Request handler error');
         expect(errEntry).toBeDefined();
         expect(errEntry.method).toBe('GET');
+        expect(errEntry.url).toBe('/api/crash');
+        expect(errEntry.err).toBeDefined();
     });
 
 });
