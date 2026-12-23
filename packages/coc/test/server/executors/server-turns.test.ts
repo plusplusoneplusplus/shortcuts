@@ -31,12 +31,20 @@ describe('ServerTurns', () => {
     });
 
     it.each([
+        ['a comment chat', { tools: ['resolve-comments'] }],
+        ['a note chat', { context: { noteChat: { notePath: 'a.md' } } }],
+        ['a commit chat', { context: { commitChat: { commitHash: 'abc' } } }],
+        ['a chat that writes a task file', { context: { taskGeneration: {} } }],
+    ])('gives coc-server %s', (_name, payload) => {
+        expect(setup().turns.takes(task(payload), 'copilot')).toBe(true);
+    });
+
+    it.each([
         ['a /goal', { prompt: '/goal all tests pass' }],
         ['a Ralph mode chat', { mode: 'ralph' }],
         ['a Ralph session', { context: { ralph: { sessionId: 's' } } }],
         ['a script before it', { beforeScript: 'make' }],
         ['a script after it', { afterScript: 'make' }],
-        ['a comment chat', { tools: ['resolve-comments'] }],
         ['a task that is no chat', { kind: 'run-script', script: 'ls' }],
     ])('keeps %s here', (_name, payload) => {
         expect(setup().turns.takes(task(payload), 'copilot')).toBe(false);

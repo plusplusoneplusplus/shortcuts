@@ -90,7 +90,9 @@ pub struct Settings {
     /// CoC's mode for the turn: `ask`, `autopilot` or `ralph`.
     #[serde(skip)]
     pub chat_mode: String,
-    /// The provider's mode for it: `interactive` or `autopilot`.
+    /// The provider's mode for it: `interactive` or `autopilot`. Empty leaves it
+    /// to the provider.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub mode: String,
     /// `None` for the provider's own default.
     #[serde(skip_serializing_if = "Option::is_none")]
