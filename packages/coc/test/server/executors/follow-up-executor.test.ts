@@ -883,6 +883,36 @@ describe('FollowUpExecutor', () => {
         expect(updated?.status).toBe('failed');
     });
 
+    it('fails a running chat with the error when its provider is disabled, and works again once enabled', async () => {
+        const disabled = 'Claude provider is currently disabled. Enable Claude in Admin settings to use it.';
+        let enabled = false;
+        await store.addProcess(makeProcess({
+            status: 'running',
+            metadata: { type: 'chat', provider: 'claude' },
+        }));
+        const executor = makeExecutor(store, {
+            resolveAiServiceForProvider: () => {
+                if (!enabled) { throw new Error(disabled); }
+                return sdkMocks.service as any;
+            },
+        });
+
+        await expect(executor.executeFollowUp('proc-1', 'second message')).rejects.toThrow(disabled);
+
+        const failed = store.processes.get('proc-1');
+        expect(failed?.status).toBe('failed');
+        expect(failed?.error).toBe(disabled);
+        expect(failed?.conversationTurns?.at(-1)).toMatchObject({ role: 'assistant', content: `Error: ${disabled}` });
+        expect(store.emitProcessComplete).toHaveBeenCalledWith('proc-1', 'failed', expect.any(String));
+        expect(sdkMocks.mockSendMessage).not.toHaveBeenCalled();
+
+        enabled = true;
+        await executor.executeFollowUp('proc-1', 'third message');
+
+        expect(store.processes.get('proc-1')?.status).toBe('completed');
+        expect(sdkMocks.mockSendMessage).toHaveBeenCalledTimes(1);
+    });
+
     it('relays mid-turn usage as a token-usage event (AC-05, follow-up)', async () => {
         sdkMocks.mockSendMessage.mockImplementation(async (opts: any) => {
             opts.onTokenUsage({ tokenLimit: 200_000, currentTokens: 55_000, conversationTokens: 40_000 });
