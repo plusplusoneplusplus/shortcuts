@@ -194,10 +194,10 @@ impl Following {
 }
 
 /// The chat and a page of its turns, the streaming reply as Node has it.
-async fn read(chats: &Arc<ChatReads>, id: &str, turns: i64) -> Read<Option<(Chat, History)>> {
+pub(super) async fn read(chats: &Arc<ChatReads>, id: &str, turns: i64) -> Read<Option<(Chat, History)>> {
     let light = chats.light(id.to_owned()).await;
     let light = light.map_err(|answer| match answer {
-        Answer::Decline => failed("following the chat", "it holds a value that can't be read"),
+        Answer::Decline => failed("reading the chat", "it holds a value that can't be read"),
         answer => answer,
     });
     let Some(Light { mut chat, live }) = light? else { return Ok(None) };
@@ -215,7 +215,7 @@ async fn read(chats: &Arc<ChatReads>, id: &str, turns: i64) -> Read<Option<(Chat
     .await
 }
 
-fn messages(history: &History) -> Read<Vec<Message>> {
+pub(super) fn messages(history: &History) -> Read<Vec<Message>> {
     Messages::of(text(&history.process, "id"), &history.process)?.messages(&history.turns)
 }
 
