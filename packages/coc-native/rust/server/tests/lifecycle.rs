@@ -152,7 +152,7 @@ fn a_server_owned_service_is_answered_by_the_front() {
     let port = front.port();
     assert_eq!(
         front.line("[coc-server] answering here: "),
-        "coc.v1.SettingService/CheckClaudeProxy"
+        "coc.v1.SettingService/CheckClaudeProxy, coc.v1.SettingService/GetSettings"
     );
     front.line("[coc-server] ready");
     let loopback = IpAddr::from([127, 0, 0, 1]);

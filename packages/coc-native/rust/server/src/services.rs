@@ -833,7 +833,8 @@ mod tests {
         };
         let stores = Stores::default();
         let registry = Registry::for_owners(&owners, &node, &stores);
-        assert_eq!(registry.methods(), [setting_service::CHECK_CLAUDE_PROXY]);
+        let methods = [setting_service::CHECK_CLAUDE_PROXY, setting_service::GET_SETTINGS];
+        assert_eq!(registry.methods(), methods);
         let uri: hyper::Uri = "/rpc/coc.v1.SettingService/CheckClaudeProxy".parse().unwrap();
         let mut headers = HeaderMap::new();
         headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));

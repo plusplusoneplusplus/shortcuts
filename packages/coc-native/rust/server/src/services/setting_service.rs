@@ -29,7 +29,7 @@ use crate::rpc::Upstream;
 
 pub const SERVICE: &str = "SettingService";
 pub const CHECK_CLAUDE_PROXY: &str = "coc.v1.SettingService/CheckClaudeProxy";
-const GET_SETTINGS: &str = "coc.v1.SettingService/GetSettings";
+pub const GET_SETTINGS: &str = "coc.v1.SettingService/GetSettings";
 const UPDATE_SETTINGS: &str = "coc.v1.SettingService/UpdateSettings";
 
 /// Node's `AbortSignal.timeout(5_000)` on the `/health` fetch.
