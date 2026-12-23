@@ -30,14 +30,21 @@ type Seen = Arc<Mutex<Vec<(String, Value)>>>;
 /// A Node server that knows repo `r` at `repo` and the virtual workspace `v`;
 /// `broken` makes its `ListRepos` fail.
 async fn front(data_dir: &Path, repo: &Path, settings: bool, broken: bool) -> (Registry, Seen) {
-    front_with(data_dir, repo, Stores { settings, ..Stores::default() }, broken).await
+    front_with(
+        data_dir,
+        repo,
+        Stores { settings: settings.then(Default::default), ..Stores::default() },
+        broken,
+    )
+    .await
 }
 
 /// [`front`], owning the chat database too.
 async fn front_with_chats(dirs: &Dirs) -> (Registry, Seen) {
     let chats = ChatDatabase::default();
     chats.open(dirs.data.path().to_str().unwrap()).unwrap();
-    let stores = Stores { settings: true, chats: Some(chats), ..Stores::default() };
+    let stores =
+        Stores { settings: Some(Default::default()), chats: Some(chats), ..Stores::default() };
     front_with(dirs.data.path(), dirs.repo.path(), stores, false).await
 }
 

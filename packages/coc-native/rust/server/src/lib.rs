@@ -33,6 +33,7 @@ pub mod internal;
 pub mod json;
 pub mod language_servers;
 pub mod live;
+pub mod live_config;
 pub mod mcp_client;
 pub mod pairings;
 pub mod proxy;

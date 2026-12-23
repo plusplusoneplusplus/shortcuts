@@ -5,7 +5,8 @@
  * Consumers obtain the current config snapshot from this service instead of
  * independently calling resolveConfig(). Admin config writes go through
  * updateConfig() so disk writes, validation, source refresh, revision bumping,
- * and listener notifications happen in one place.
+ * and listener notifications happen in one place. While `coc-server` owns the
+ * settings, `front-runtime-config.ts` stands in for it.
  */
 
 import type { ConfigSourceKey, ConfigFieldSource, AdminConfigWithSource } from '../config';
@@ -53,8 +54,14 @@ export class RuntimeConfigService {
         configPath?: string;
         /** Pre-loaded file config (skips file I/O for initial resolution). */
         fileConfig?: CLIConfig;
+        /** The state to start from, when it is kept elsewhere. */
+        snapshot?: RuntimeConfigSnapshot;
     }) {
         this._configPath = options?.configPath ?? getConfigFilePath();
+        if (options?.snapshot) {
+            ({ config: this._config, sources: this._sources, revision: this._revision } = options.snapshot);
+            return;
+        }
         this._revision = 0;
 
         const initial = getResolvedConfigWithSource(options?.configPath, options?.fileConfig);
@@ -120,7 +127,7 @@ export class RuntimeConfigService {
      * config-file / default value. Does not persist to disk and does not bump
      * the revision — this is infrastructure truth, not a user edit.
      */
-    setRuntimeAddress(host: string, port: number): void {
+    async setRuntimeAddress(host: string, port: number): Promise<void> {
         if (this._config.serve) {
             this._config = {
                 ...this._config,
@@ -182,16 +189,22 @@ export class RuntimeConfigService {
             effects = updated.effects;
             return updated.config;
         });
-        return { ...this.reload(), effects };
-    }
-
-    /**
-     * Take up what the config file holds now, after this server or
-     * `coc-server` saved it: bumps the revision and notifies the listeners.
-     */
-    reload(): RuntimeConfigSnapshot {
         this.refresh();
         this._revision++;
+        return { ...this.notify(), effects };
+    }
+
+    /** `coc-server` saved the config: `snapshot` is its JSON. Only the owner of the settings saves them. */
+    saved(_snapshot: string): void {
+        throw new Error('coc-server saved the config, but this server owns the settings');
+    }
+
+    protected replace(snapshot: RuntimeConfigSnapshot): void {
+        ({ config: this._config, sources: this._sources, revision: this._revision } = snapshot);
+    }
+
+    /** Tell the listeners about the config as it is now. */
+    protected notify(): RuntimeConfigSnapshot {
         const snapshot = this.getSnapshot();
 
         for (const listener of this._listeners) {
