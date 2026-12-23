@@ -23,6 +23,7 @@ pub mod cli_sessions;
 pub mod codex;
 pub mod comment_resolution;
 pub mod comments;
+pub mod config_file;
 pub mod connector;
 pub mod content_search;
 pub mod copilot;

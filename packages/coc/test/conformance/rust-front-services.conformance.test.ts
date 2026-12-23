@@ -956,9 +956,10 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         }));
         const both = async (method: string, request: JsonObject, service = 'ExtensionService') => {
             const [fromNode, fromRust] = (await Promise.all(sides.map(call => call(service, method, request))))
-                .map(answer => ({ request, ...answer, body: Buffer.from(answer.body, 'base64').toString() }));
+                // Parsed: Rust keeps no order in the settings' maps.
+                .map(answer => ({ request, ...answer, body: JSON.parse(Buffer.from(answer.body, 'base64').toString()) as object }));
             expect(fromRust).toEqual(fromNode);
-            return JSON.parse(fromRust.body) as { code?: string; extensions?: JsonObject[]; extension?: JsonObject; llmToolPolicy?: JsonObject };
+            return fromRust.body as { code?: string; extensions?: JsonObject[]; extension?: JsonObject; llmToolPolicy?: JsonObject };
         };
         const flags = (values: JsonObject) => both('UpdateSettings', { scope: { kind: 'SETTING_SCOPE_KIND_SERVER' }, values }, 'SettingService');
         const tools = { kinds: ['EXTENSION_KIND_LLM_TOOL'], repoId: '$REPO' };

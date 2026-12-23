@@ -5,8 +5,9 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { ADMIN_CONFIG_FIELDS, ADMIN_EDITABLE_KEYS } from '../../src/server/admin/admin-config-fields';
-import type { AdminConfigFieldSpec } from '../../src/server/admin/admin-config-fields';
+import { ADMIN_SETTING_KEYS as ADMIN_EDITABLE_KEYS } from '@plusplusoneplusplus/coc-native';
+import { ADMIN_CONFIG_FIELDS } from '../helpers/config-rules';
+import type { AdminConfigFieldSpec } from '../helpers/config-rules';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 
 // ── helpers ──────────────────────────────────────────────────────────────────

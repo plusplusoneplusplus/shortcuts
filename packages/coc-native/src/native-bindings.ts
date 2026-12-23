@@ -4007,6 +4007,9 @@ export declare function computeRemoteHash(raw: string): string
  */
 export declare function computeWorkspaceId(rawHostname: string | undefined | null, rootPath: string): string
 
+/** Runs one operation (`op` names it; see `config_file::run`). */
+export declare function configFileRun(opJson: string): string
+
 /**
  * The next page token after a store page that started at `offset`, returned
  * `returned` rows and says whether more follow; empty when paging ends.

@@ -3,7 +3,7 @@
  *
  * Settings are declared once in config/config-spec.ts; the leaves that set
  * `runtime` become ADMIN_SETTING_DEFINITIONS, which drives:
- *   - SettingService (SERVER scope) validation + merge (server/admin/admin-config-fields.ts)
+ *   - SettingService (SERVER scope) validation + merge (`rust/core/src/config_file` in coc-native)
  *   - runtime dashboard feature flags + SPA embed   (server/config/runtime-config-handler.ts, server/index.ts)
  *   - the admin Features card UI                    (coc-dashboard/src/react/admin/AdminPanel.tsx)
  *   - the generic contract test suite               (test/config/admin-setting-definitions.test.ts)

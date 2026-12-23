@@ -13,7 +13,7 @@ import type { QueueExecutorBridge } from './core/api-handler';
 import type { FrontRegistration } from './front-events';
 import { gitFrontRegistration } from './git/front-registration';
 import { teamsChatsFrontRegistration, type FrontTeamsChats } from './messaging/front-teams-chats';
-import { repoPreferencesFrontRegistration } from './preferences/front-registration';
+import { repoPreferencesFrontRegistration, type SettingsFrontDeps } from './preferences/front-registration';
 import { chatEventsFrontRegistration } from './processes/front-chat-events';
 import { queueFrontRegistration } from './queue/front-queue';
 import type { QueueLink } from './queue/queue-link';
@@ -53,6 +53,8 @@ export interface FrontRegistrationDeps {
     projects: ProjectFrontDeps;
     /** SandboxService's parts that the `sandbox-context` query shares. */
     sandboxes: SandboxServiceDeps;
+    /** SettingService's parts that saved settings are applied with. */
+    settings: Omit<SettingsFrontDeps, 'store'>;
     /** The live config. */
     config: () => ResolvedCLIConfig;
     /** Whether crons were on when the server started. */
@@ -93,7 +95,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         queueFrontRegistration({ queueLink: deps.queueLink, queue: deps.chats.queue?.front }),
         remoteServersFrontRegistration(deps),
         repoFilesFrontRegistration(deps),
-        repoPreferencesFrontRegistration(deps),
+        repoPreferencesFrontRegistration({ ...deps.settings, store }),
         sandboxFrontRegistration(deps.sandboxes),
         scheduleFrontRegistration({ dataDir, store, manager }),
         teamsChatsFrontRegistration(deps),

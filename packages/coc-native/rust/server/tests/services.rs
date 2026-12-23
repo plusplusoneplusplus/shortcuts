@@ -198,7 +198,7 @@ async fn other_calls_still_reach_node() {
     let (addr, seen) = front(&[SWITCH]).await;
     let cases: Vec<Case> = vec![
         // Another method of the same service, and another service.
-        ("/rpc/coc.v1.SettingService/GetSettings", vec![JSON], b"{}"),
+        ("/rpc/coc.v1.SettingService/UpdateSettings", vec![JSON], b"{}"),
         ("/rpc/coc.v1.ServerService/GetServer", vec![JSON], b"{}"),
         // The moved method, in forms the front leaves to Node.
         (CHECK, vec![("content-type", "application/connect+json")], b"{}"),

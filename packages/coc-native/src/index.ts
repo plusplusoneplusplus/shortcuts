@@ -18,6 +18,7 @@
 // rarely touch the same lines. Prefer `export *`; list names only to
 // rename or to resolve a clash.
 export * from './account-rules';
+export * from './config-file';
 export * from './acp';
 export * from './acp-freehand';
 export * from './ado';
