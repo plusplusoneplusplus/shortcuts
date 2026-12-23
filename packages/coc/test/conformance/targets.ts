@@ -15,7 +15,7 @@
  * packages/coc/dist (see packages/coc-native/rust/server). Checks a target
  * can't meet carry a per-target skip with its reason (see {@link TargetGaps}).
  */
-import { spawn } from 'child_process';
+import { spawn, spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -219,11 +219,17 @@ async function startRustFrontOnce(host: string, env: Record<string, string>): Pr
         url: baseUrl,
         async close() {
             // coc-server forwards SIGTERM to the Node child and exits with it.
+            // Windows has no SIGTERM: end the tree, or the Node child outlives its front.
             closing = true;
-            child.kill('SIGTERM');
+            if (process.platform === 'win32') {
+                spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+            } else {
+                child.kill('SIGTERM');
+            }
             const timeout = new Promise<'timeout'>(resolve => setTimeout(() => resolve('timeout'), 15_000));
             if (await Promise.race([exited, timeout]) === 'timeout') {child.kill('SIGKILL');}
-            fs.rmSync(dataDir, { recursive: true, force: true });
+            // A killed process can hold its files a moment longer on Windows.
+            fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
         },
     };
 }
