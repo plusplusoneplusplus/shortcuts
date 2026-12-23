@@ -85,7 +85,7 @@ describe('store owners', () => {
     it('opens every store in Node when the owners are unset', () => {
         const out = inChild({}, notesRoot());
         expect(JSON.parse(out.ownersList)).toEqual([
-            { id: 'notes_index', owner: 'node' }, { id: 'comments', owner: 'node' }, { id: 'schedules', owner: 'node' }, { id: 'accounts', owner: 'node' }, { id: 'teams_chats', owner: 'node' }, { id: 'pairings', owner: 'node' }, { id: 'voice', owner: 'node' }, { id: 'sandboxes', owner: 'node' }, { id: 'terminals', owner: 'node' }, { id: 'language_servers', owner: 'node' }, { id: 'canvas_extensions', owner: 'node' }, { id: 'mcp_client', owner: 'node' }, { id: 'tool_scripts', 'agent_catalog', owner: 'node' }, { id: 'chat_skills', owner: 'node' }, { id: 'remote_servers', owner: 'node' }, { id: 'agent_tools', owner: 'node' }, { id: 'logs', owner: 'node' }, { id: 'sqlite', owner: 'node' },
+            { id: 'notes_index', owner: 'node' }, { id: 'comments', owner: 'node' }, { id: 'schedules', owner: 'node' }, { id: 'accounts', owner: 'node' }, { id: 'teams_chats', owner: 'node' }, { id: 'pairings', owner: 'node' }, { id: 'voice', owner: 'node' }, { id: 'sandboxes', owner: 'node' }, { id: 'terminals', owner: 'node' }, { id: 'language_servers', owner: 'node' }, { id: 'canvas_extensions', owner: 'node' }, { id: 'mcp_client', owner: 'node' }, { id: 'tool_scripts', owner: 'node' }, { id: 'chat_skills', owner: 'node' }, { id: 'remote_servers', owner: 'node' }, { id: 'agent_tools', owner: 'node' }, { id: 'logs', owner: 'node' }, { id: 'sqlite', owner: 'node' },
             { id: 'git_ops', owner: 'node' }, { id: 'settings', owner: 'node' }, { id: 'queue', owner: 'node' },
         ]);
         expect(out).toMatchObject({
