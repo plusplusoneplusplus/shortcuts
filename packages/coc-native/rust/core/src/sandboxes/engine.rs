@@ -1587,7 +1587,12 @@ impl<H: Host + Send + Sync> Inner<H> {
             let parent = dirname(&clone);
             make_dirs(&parent)?;
             let args = ["clone", "--quiet", "--bare", "--", &parsed.url, &clone];
-            self.git_with(&args, &parent, network.clone()).await?;
+            self.git_with(&args, &parent, network.clone()).await.map_err(|error| {
+                match crate::github::response::git_rate_limit_message(&parsed.url, &error.message) {
+                    Some(message) => refuse(429, message),
+                    None => error,
+                }
+            })?;
             // A bare clone maps branches onto local branches; track them as
             // remote-tracking refs instead so fetches never touch sandbox branches.
             let tracked = "+refs/heads/*:refs/remotes/origin/*";
@@ -1596,7 +1601,12 @@ impl<H: Host + Send + Sync> Inner<H> {
             fs::write(&key, format!("{}\n", rules::key_of(parsed)))
                 .map_err(|e| node_error(&e, "open", Some(&key), None))?;
         }
-        self.git_with(&fetch, &clone, network).await?;
+        self.git_with(&fetch, &clone, network).await.map_err(|error| {
+            match crate::github::response::git_rate_limit_message(&parsed.url, &error.message) {
+                Some(message) => refuse(429, message),
+                None => error,
+            }
+        })?;
         Ok(clone)
     }
 

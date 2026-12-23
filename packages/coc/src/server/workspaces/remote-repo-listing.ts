@@ -5,7 +5,7 @@
  */
 
 import {
-    adoListedNames, adoRepoSummaries, githubApiBase, githubRepoSummaries, pageOffset, pageWindow, rankRemoteRepos, resolveAdoAccessTokenValue,
+    activeGitHubRateLimit, adoListedNames, adoRepoSummaries, githubApiBase, githubRateLimitFromResponse, githubRepoSummaries, pageOffset, pageWindow, rankRemoteRepos, recordGitHubRateLimit, resolveAdoAccessTokenValue,
     type AccountsFetch, type AccountsFetchResponse, type AdoCliAccount, type RemoteRepoSummary,
 } from '@plusplusoneplusplus/coc-native';
 import { AccountNotSignedInError, getAccountsService } from '../accounts/accounts-service';
@@ -24,7 +24,16 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 /** Listing every repo of a very large Azure DevOps project can take a while. */
 const ADO_REPOS_TIMEOUT_MS = 90_000;
 
-async function getJson(fetchImpl: AccountsFetch, url: string, authorization: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<unknown> {
+async function getJson(fetchImpl: AccountsFetch, url: string, authorization: string, timeoutMs = DEFAULT_TIMEOUT_MS, github = false): Promise<unknown> {
+    if (github) {
+        let limited;
+        try {
+            limited = await activeGitHubRateLimit(url, authorization.replace(/^Bearer /i, ''));
+        } catch (error) {
+            console.warn('Cannot read shared GitHub request limits:', error instanceof Error ? error.message : String(error));
+        }
+        if (limited) throw limited;
+    }
     let res: AccountsFetchResponse;
     try {
         res = await fetchImpl(url, {
@@ -40,6 +49,17 @@ async function getJson(fetchImpl: AccountsFetch, url: string, authorization: str
     }
     if (!res.ok) {
         const detail = (await res.text().catch(() => '')).slice(0, 200);
+        if (github) {
+            const limited = githubRateLimitFromResponse(res.status, res.headers, detail);
+            if (limited) {
+                try {
+                    await recordGitHubRateLimit(url, authorization.replace(/^Bearer /i, ''), limited.retryAt);
+                } catch (error) {
+                    console.warn('Cannot share GitHub request limit between processes:', error instanceof Error ? error.message : String(error));
+                }
+                throw limited;
+            }
+        }
         throw new RemoteRepoListingError(`${res.status} from ${new URL(url).host}${detail ? `: ${detail}` : ''}`, res.status);
     }
     return res.json();
@@ -73,11 +93,11 @@ export async function listGitHubRepos(
     const auth = `Bearer ${credential.token}`;
     const base = githubApiBase(host);
     const query = input.query?.trim().toLowerCase() ?? '';
-    const list = await getJson(fetchImpl, `${base}/user/repos?per_page=${MAX_GITHUB_REPOS}&sort=pushed`, auth);
+    const list = await getJson(fetchImpl, `${base}/user/repos?per_page=${MAX_GITHUB_REPOS}&sort=pushed`, auth, DEFAULT_TIMEOUT_MS, true);
     const { repos, lookUp } = githubRepoSummaries(list, query);
     if (!lookUp) return repos;
     try {
-        return githubRepoSummaries(list, query, await getJson(fetchImpl, `${base}/repos/${query}`, auth)).repos;
+        return githubRepoSummaries(list, query, await getJson(fetchImpl, `${base}/repos/${query}`, auth, DEFAULT_TIMEOUT_MS, true)).repos;
     } catch (err) {
         if (!(err instanceof RemoteRepoListingError && err.status === 404)) throw err;
         return repos;

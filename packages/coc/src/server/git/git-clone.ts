@@ -4,7 +4,7 @@
  */
 
 import * as path from 'path';
-import { cloneDirectoryName, execGitAsync } from '@plusplusoneplusplus/coc-native';
+import { cloneDirectoryName, execGitAsync, githubRateLimitFromGitError } from '@plusplusoneplusplus/coc-native';
 import { GIT_MAX_BUFFER } from '../routes/api-shared';
 
 /**
@@ -23,7 +23,12 @@ import { GIT_MAX_BUFFER } from '../routes/api-shared';
  * the user verbatim.
  */
 export async function cloneRepository(gitArgs: string[], parentDir: string): Promise<void> {
-    await execGitAsync(gitArgs, parentDir, { maxBuffer: GIT_MAX_BUFFER, timeout: 0 });
+    try {
+        await execGitAsync(gitArgs, parentDir, { maxBuffer: GIT_MAX_BUFFER, timeout: 0 });
+    } catch (error) {
+        const url = gitArgs.find(arg => /^(?:https?:\/\/|git@)github\.com[/:]/i.test(arg));
+        throw (url && githubRateLimitFromGitError(url, error)) || error;
+    }
 }
 
 export interface CloneRequest {

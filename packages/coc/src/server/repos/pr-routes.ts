@@ -18,7 +18,7 @@ import {
     type OriginPullRequestChecksSnapshot,
 } from '@plusplusoneplusplus/coc-native';
 import { sortPullRequestsByCreatedDesc } from '@plusplusoneplusplus/coc-native';
-import { internalChannel, ProviderFactory } from '@plusplusoneplusplus/coc-native';
+import { GitHubRateLimitError, internalChannel, ProviderFactory } from '@plusplusoneplusplus/coc-native';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-native';
 import { clearPrReadInflightForTests, readThroughPrCache } from './pr-read-cache';
 import { createCache } from '../cache';
@@ -539,7 +539,11 @@ export async function readPullRequestRawDiff(
         return fetchDiff();
     }
     const key = `${cacheScopeId}|${prId}|${baseSha}..${headSha}`;
-    if (force) prRawDiffCache.delete(key);
+    if (force) {
+        const diff = await fetchDiff();
+        prRawDiffCache.set(key, diff);
+        return diff;
+    }
     return prRawDiffCache.getOrCompute(key, fetchDiff);
 }
 
@@ -779,7 +783,6 @@ export function createPullRequestActions(
         let entry: PrCacheEntry;
 
         const cached = !force ? prListCache.get(cacheKey) : undefined;
-        if (force) prListCache.delete(cacheKey);
 
         if (cached && cached.expiresAt > Date.now()) {
             entry = cached;
@@ -807,8 +810,6 @@ export function createPullRequestActions(
         const cacheKey = makePrDetailCacheKey(options.cacheScopeId, options.prId);
 
         if (force) {
-            prDetailCache.delete(cacheKey);
-            clearPrSubCacheEntries(options.cacheScopeId, options.prId);
             console.debug(`[pr-detail-cache] bypass key=${cacheKey}`);
         }
 
@@ -824,6 +825,7 @@ export function createPullRequestActions(
             },
             force,
         );
+        if (force) clearPrSubCacheEntries(options.cacheScopeId, options.prId);
         return pr;
     }
 
@@ -851,7 +853,6 @@ export function createPullRequestActions(
     async function loadPullRequestReviewers(options: PrReadOptions): Promise<{ reviewers: unknown[] }> {
         const cacheKey = makePrSubCacheKey(options.cacheScopeId, options.prId);
         if (options.force) {
-            prReviewersCache.delete(cacheKey);
             console.debug(`[pr-reviewers-cache] bypass key=${cacheKey}`);
         }
         return await readThroughPrCache({
@@ -892,7 +893,6 @@ export function createPullRequestActions(
         if (options.force) {
             // Smart-poll / manual refresh asks for fresh check statuses, bypassing
             // the 10-min cache (AC-05 force-refresh).
-            prChecksCache.delete(cacheKey);
             console.debug(`[pr-checks-cache] bypass key=${cacheKey}`);
         }
         // The pull request decides the lifetime and which head commit the
@@ -1090,6 +1090,7 @@ export function createPullRequestActions(
         try {
             return await run();
         } catch (err) {
+            if (err instanceof GitHubRateLimitError) throw err;
             if (!(err instanceof PullRequestRouteError) && prProviderErrorStatus(err, 'read')) {
                 throw new PullRequestRouteError(401, err instanceof Error ? err.message : String(err));
             }
@@ -1126,7 +1127,7 @@ export function createPullRequestActions(
             if (!pending) {throw new PullRequestRouteError(501, `${what} is not supported for this repository`);}
             return await pending;
         } catch (err) {
-            if (err instanceof PullRequestRouteError) {throw err;}
+            if (err instanceof PullRequestRouteError || err instanceof GitHubRateLimitError) {throw err;}
             const status = prProviderErrorStatus(err, 'write');
             if (status) {throw new PullRequestRouteError(status, err instanceof Error ? err.message : String(err));}
             throw err;

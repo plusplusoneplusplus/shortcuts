@@ -220,6 +220,22 @@ fn error_messages_match_octokit() {
     assert_eq!(error_message(&ResponseData::Binary(vec![1])), "Unknown error");
 }
 
+#[test]
+fn github_git_rate_limit_errors_are_sanitized() {
+    let message = coc_native_core::github::response::git_rate_limit_message(
+        "https://github.com/o/r",
+        "The requested URL returned error: 429",
+    );
+    assert_eq!(
+        message.as_deref(),
+        Some("GitHub's request limit for this account is used up. Try again later.")
+    );
+    assert!(coc_native_core::github::response::git_rate_limit_message(
+        "https://example.com/o/r",
+        "The requested URL returned error: 429",
+    ).is_none());
+}
+
 // ── transport against a fixture server ───────────────────────
 
 struct Scripted {
@@ -387,7 +403,7 @@ async fn errors_map_status_message_kind_and_rate_limit() {
         ("x-ratelimit-used", "5000".to_string()),
         ("x-ratelimit-resource", "core".to_string()),
     ];
-    let (base, _) = serve(vec![
+    let replies = vec![
         reply(401, "application/json; charset=utf-8", fixture("unauthorized.json")),
         reply(403, "application/json; charset=utf-8", r#"{"message":"Resource not accessible by integration","documentation_url":"https://docs.github.com/rest"}"#.to_string()),
         reply(404, "application/json; charset=utf-8", fixture("not-found.json")),
@@ -401,11 +417,11 @@ async fn errors_map_status_message_kind_and_rate_limit() {
         reply(422, "application/json", fixture("validation-failed.json")),
         reply(304, "application/json", String::new()),
         reply(502, "text/html", "<html>bad gateway</html>".to_string()),
-    ]);
-    let client = client(&base);
+    ];
     let mut errors = Vec::new();
-    for _ in 0..9 {
-        let result = client
+    for reply in replies {
+        let (base, _) = serve(vec![reply]);
+        let result = client(&base)
             .request("pulls.get", &json(r#"{"owner":"o","repo":"r","pull_number":42}"#))
             .await
             .unwrap();
@@ -442,6 +458,128 @@ async fn errors_map_status_message_kind_and_rate_limit() {
     assert_eq!(errors[4].rate_limit.as_ref().unwrap().retry_after_seconds, Some(60));
     assert_eq!(errors[0].request.header("authorization"), Some("token [REDACTED]"));
     assert!(errors[0].response.is_some());
+}
+
+#[tokio::test]
+async fn limited_account_does_not_send_requests_until_reset() {
+    for secondary in [false, true] {
+        let reset =
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs()
+                + 8;
+        let headers = if secondary {
+            vec![("retry-after", "8".to_string())]
+        } else {
+            vec![
+                ("x-ratelimit-remaining", "0".to_string()),
+                ("x-ratelimit-reset", reset.to_string()),
+            ]
+        };
+        let (base, recorded) = serve(vec![
+            Scripted {
+                status: if secondary { 429 } else { 403 },
+                headers,
+                body: "user ID 12345".to_string(),
+            },
+            reply(200, "application/json", "{}".to_string()),
+            reply(200, "application/json", "{}".to_string()),
+        ]);
+        coc_native_core::github::client::register_rate_limit_account(&base, "ghp_fixture", "alice")
+            .unwrap();
+        coc_native_core::github::client::register_rate_limit_account(&base, "ghp_rotated", "Alice")
+            .unwrap();
+        coc_native_core::github::client::register_rate_limit_account(&base, "ghp_other", "bob")
+            .unwrap();
+        let first = client(&base);
+        let other = GitHubClient::new(GitHubClientOptions {
+            token: Some("ghp_other".to_string()),
+            base_url: Some(base.clone()),
+            ..GitHubClientOptions::default()
+        })
+        .unwrap();
+        let params = json(r#"{"owner":"o","repo":"r","pull_number":42}"#);
+        assert_eq!(
+            first.request("pulls.get", &params).await.unwrap().unwrap_err().kind,
+            ErrorKind::RateLimited
+        );
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "shared_limit_child", "--nocapture"])
+            .env("COC_TEST_GITHUB_LIMIT_CHILD", &base)
+            .status()
+            .unwrap();
+        assert!(child.success(), "a second process did not observe the limit");
+        let module = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../dist/src/github-rate-limit.js");
+        let node = r#"
+            const limits = require(process.env.COC_TEST_LIMIT_MODULE);
+            (async () => {
+                await limits.registerGitHubRateLimitAccount('github.com', 'alice', 'ghp_node');
+                if (!await limits.activeGitHubRateLimit(process.env.COC_TEST_GITHUB_API, 'ghp_node')) {
+                    throw new Error('Node did not see the Rust account limit');
+                }
+            })().catch(error => { console.error(error); process.exitCode = 1; });
+        "#;
+        let node = std::process::Command::new("node")
+            .args(["-e", node])
+            .env("COC_TEST_LIMIT_MODULE", module)
+            .env("COC_TEST_GITHUB_API", &base)
+            .status()
+            .unwrap();
+        assert!(node.success(), "Node did not observe the Rust limit");
+        let blocked = first.request("pulls.get", &params).await.unwrap().unwrap_err();
+        assert_eq!(blocked.kind, ErrorKind::RateLimited);
+        assert!(!blocked.message.contains("12345"));
+        assert_eq!(recorded.lock().unwrap().len(), 1);
+        assert!(other.request("pulls.get", &params).await.unwrap().is_ok());
+        tokio::time::sleep(std::time::Duration::from_secs(9)).await;
+        assert!(first.request("pulls.get", &params).await.unwrap().is_ok());
+        assert_eq!(recorded.lock().unwrap().len(), 3);
+    }
+}
+
+#[tokio::test]
+async fn shared_limit_child() {
+    let Ok(base) = std::env::var("COC_TEST_GITHUB_LIMIT_CHILD") else { return };
+    let params = json(r#"{"owner":"o","repo":"r","pull_number":42}"#);
+    let rotated = GitHubClient::new(GitHubClientOptions {
+        token: Some("ghp_rotated".to_string()),
+        base_url: Some(base),
+        ..GitHubClientOptions::default()
+    })
+    .unwrap();
+    let error = rotated.request("pulls.get", &params).await.unwrap().unwrap_err();
+    assert_eq!(error.kind, ErrorKind::RateLimited);
+}
+
+#[tokio::test]
+async fn node_limit_pauses_rust_for_the_same_account() {
+    let (base, recorded) = serve(vec![reply(200, "application/json", "{}".to_string())]);
+    let module = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../dist/src/github-rate-limit.js");
+    let script = r#"
+        const limits = require(process.env.COC_TEST_LIMIT_MODULE);
+        (async () => {
+            await limits.registerGitHubRateLimitAccount('github.com', 'Alice', 'ghp_node');
+            await limits.recordGitHubRateLimit(process.env.COC_TEST_GITHUB_API, 'ghp_node', Date.now() + 4000);
+        })().catch(error => { console.error(error); process.exitCode = 1; });
+    "#;
+    let status = std::process::Command::new("node")
+        .args(["-e", script])
+        .env("COC_TEST_LIMIT_MODULE", module)
+        .env("COC_TEST_GITHUB_API", &base)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    coc_native_core::github::client::register_rate_limit_account(&base, "ghp_fixture", "alice")
+        .unwrap();
+    let params = json(r#"{"owner":"o","repo":"r","pull_number":42}"#);
+    let github = client(&base);
+    assert_eq!(
+        github.request("pulls.get", &params).await.unwrap().unwrap_err().kind,
+        ErrorKind::RateLimited
+    );
+    assert!(recorded.lock().unwrap().is_empty());
+    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    assert!(github.request("pulls.get", &params).await.unwrap().is_ok());
 }
 
 #[tokio::test]
@@ -542,13 +680,13 @@ fn graphql_error_messages_match_octokit() {
 async fn graphql_returns_data_errors_and_http_failures() {
     let (base, recorded) = serve(vec![
         reply(200, "application/json; charset=utf-8", r#"{"data":{"viewer":{"login":"octocat"}}}"#.to_string()),
+        reply(401, "application/json; charset=utf-8", r#"{"message":"Bad credentials","documentation_url":"https://docs.github.com/graphql"}"#.to_string()),
+        reply(200, "text/plain", "ok".to_string()),
         Scripted {
             status: 200,
             headers: vec![("content-type", "application/json".to_string()), ("x-github-request-id", "abc".to_string())],
             body: r#"{"data":{"search":null},"errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded"}]}"#.to_string(),
         },
-        reply(401, "application/json; charset=utf-8", r#"{"message":"Bad credentials","documentation_url":"https://docs.github.com/graphql"}"#.to_string()),
-        reply(200, "text/plain", "ok".to_string()),
     ]);
     let client = client(&base);
     let options = json(r#"{"q":"is:pr","first":1}"#);
@@ -558,6 +696,16 @@ async fn graphql_returns_data_errors_and_http_failures() {
         Some(r#"{"viewer":{"login":"octocat"}}"#)
     );
     assert_eq!(success.response.status, 200);
+
+    let Err(GraphqlError::Request(http)) = client.graphql("{ x }", &Json::Null).await.unwrap()
+    else {
+        panic!("expected an HTTP error");
+    };
+    assert_eq!((http.status, http.kind), (401, ErrorKind::Unauthorized));
+    assert_eq!(http.message, "Bad credentials - https://docs.github.com/graphql");
+
+    let text = client.graphql("{ x }", &Json::Null).await.unwrap().unwrap();
+    assert_eq!(text.data, None);
 
     let Err(GraphqlError::Response(error)) = client.graphql("{ x }", &options).await.unwrap()
     else {
@@ -577,16 +725,6 @@ async fn graphql_returns_data_errors_and_http_failures() {
     );
     assert_eq!(error.data().map(Json::stringify).as_deref(), Some(r#"{"search":null}"#));
     assert!(error.headers.contains(&("x-github-request-id".to_string(), "abc".to_string())));
-
-    let Err(GraphqlError::Request(http)) = client.graphql("{ x }", &Json::Null).await.unwrap()
-    else {
-        panic!("expected an HTTP error");
-    };
-    assert_eq!((http.status, http.kind), (401, ErrorKind::Unauthorized));
-    assert_eq!(http.message, "Bad credentials - https://docs.github.com/graphql");
-
-    let text = client.graphql("{ x }", &Json::Null).await.unwrap().unwrap();
-    assert_eq!(text.data, None);
 
     let recorded = recorded.lock().unwrap();
     assert_eq!(recorded[0].request_line, "POST /graphql HTTP/1.1");

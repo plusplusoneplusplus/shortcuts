@@ -95,6 +95,39 @@ impl RateLimit {
         };
         (limit != RateLimit::default()).then_some(limit)
     }
+
+    /// Deadline in milliseconds since the epoch. A secondary limit's
+    /// `retry-after` takes precedence over the primary window's reset.
+    pub fn retry_at_ms(&self, now_ms: u64) -> Option<u64> {
+        self.retry_after_seconds
+            .and_then(|seconds| seconds.checked_mul(1000)?.checked_add(now_ms))
+            .or_else(|| self.reset.and_then(|seconds| seconds.checked_mul(1000)))
+    }
+}
+
+/// A safe, shared explanation for GitHub limits.
+pub fn rate_limit_message(retry_at_ms: Option<u64>) -> String {
+    let prefix = "GitHub's request limit for this account is used up";
+    let rounded = retry_at_ms.and_then(|ms| ms.checked_add(59_999)).map(|ms| ms / 60_000 * 60_000);
+    let time = rounded
+        .and_then(|ms| i64::try_from(ms).ok())
+        .and_then(|ms| jiff::Timestamp::from_millisecond(ms).ok());
+    match time {
+        Some(time) => format!("{prefix} until {} UTC.", time.strftime("%Y-%m-%d %H:%M")),
+        None => format!("{prefix}. Try again later."),
+    }
+}
+
+/// Git only exposes stderr here, so no reset time is available.
+pub fn git_rate_limit_message(url: &str, error: &str) -> Option<String> {
+    let url = url.to_ascii_lowercase();
+    let github = ["https://github.com/", "http://github.com/", "git@github.com:"]
+        .iter().any(|prefix| url.starts_with(prefix));
+    let error = error.to_ascii_lowercase();
+    (github && (error.contains("rate limit")
+        || error.contains("too many requests")
+        || error.contains("returned error: 429")))
+        .then(|| rate_limit_message(None))
 }
 
 /// Octokit's `RequestError`, plus [`ErrorKind`] and [`RateLimit`].

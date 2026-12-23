@@ -10,6 +10,7 @@
  */
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from '../loader';
+import { GitHubRateLimitError } from '../github-rate-limit';
 import type * as Bindings from '../native-bindings';
 import { AuthError, MicrosoftTokenProvider } from '../sdks';
 import type { AuthErrorCode } from '../sdks';
@@ -141,6 +142,7 @@ type NativeError =
     | { kind: 'precondition'; message: string }
     | { kind: 'auto-merge-refused'; message: string; reason: string; transient: boolean }
     | { kind: 'http'; status: number; message: string; errorKind: string }
+    | { kind: 'rate-limited'; retryAt?: number }
     | { kind: 'graphql'; message: string; errors: unknown[] }
     | { kind: 'aborted' }
     | { kind: 'auth'; message: string; code: string }
@@ -154,6 +156,8 @@ function rebuildError(error: NativeError): Error {
             return new AutoMergeRefusedError(error.message, error.reason as AutoMergeRefusalReason, error.transient);
         case 'http':
             return new ProviderHttpError(error.message, error.status, error.errorKind);
+        case 'rate-limited':
+            return new GitHubRateLimitError(error.retryAt);
         case 'graphql':
             return new GitHubGraphqlError(error.message, error.errors);
         case 'aborted': {

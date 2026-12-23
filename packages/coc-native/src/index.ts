@@ -86,6 +86,7 @@ export * from './git-file-history';
 export * from './git-reads';
 export * from './git-rules';
 export * from './github';
+export * from './github-rate-limit';
 export * from './image-file';
 export * from './js-yaml';
 export { downloadInboundImage } from './inbound-image-download';

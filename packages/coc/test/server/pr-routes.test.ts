@@ -912,6 +912,16 @@ describe('GET /api/origins/:originId/pull-requests', () => {
         expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(2);
     });
 
+    it('keeps the previous list when a forced refresh fails', async () => {
+        await fetch(originPullRequestsUrl('', REPO_ID));
+        (mockSvc.listPullRequests as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('limit'));
+        expect((await fetch(originPullRequestsUrl('?force=true', REPO_ID))).status).toBe(500);
+        const cached = await fetch(originPullRequestsUrl('', REPO_ID));
+        expect(cached.status).toBe(200);
+        expect((await cached.json()).pullRequests[0].title).toBe(mockPr.title);
+        expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(2);
+    });
+
     it('re-fetches PR lists after the 60-minute cache TTL expires', async () => {
         await fetch(originPullRequestsUrl(``, REPO_ID));
         expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(1);
@@ -1884,6 +1894,14 @@ describe('reviewers cache (PullRequestService reviewers action)', () => {
 // ── checks cache tests ────────────────────────────────────────────────────────
 
 describe('checks cache (PullRequestService checks action)', () => {
+    it('keeps cached checks when a forced refresh fails', async () => {
+        const previous = await (await readSub('checks', REPO_ID)).json();
+        (mockSvc.getChecks as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('limit'));
+        expect((await readSub('checks', REPO_ID, true)).status).toBe(500);
+        expect(await (await readSub('checks', REPO_ID)).json()).toEqual(previous);
+        expect(mockSvc.getChecks).toHaveBeenCalledTimes(2);
+    });
+
     it('force=true on PR detail evicts checks cache', async () => {
         await readSub('checks', REPO_ID);
         expect(mockSvc.getChecks).toHaveBeenCalledTimes(1);

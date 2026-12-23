@@ -22,6 +22,7 @@ import {
     parseAccountRemote,
     parseAzDeviceCodeMessage,
     resolveAccount,
+    registerGitHubRateLimitAccount,
     signedInAzureCliAccount,
     ADO_HOST,
     AuthError,
@@ -401,6 +402,7 @@ export class AccountsService {
         }
         const token = await this.store.secret(account.id);
         if (!token) throw new AccountNotSignedInError(account.host, account.login, 'its token is missing or has ended');
+        await registerRateLimitAccount(account.host, account.login, token);
         return { account, githubToken: token };
     }
 
@@ -417,6 +419,7 @@ export class AccountsService {
             if (!account) throw new AccountNotSignedInError(host, login, 'not connected');
             const token = await this.store.secret(account.id);
             if (!token) throw new AccountNotSignedInError(host, login, 'its token is missing or has ended');
+            await registerRateLimitAccount(host, account.login, token);
             return { host, login: account.login, token };
         }
         const { account, githubToken } = await this.credentialsFor(context);
@@ -438,6 +441,14 @@ export class AccountsService {
             }
             await this.store.change('setNeedsSignIn', { id: account.id, value: needsSignIn });
         }
+    }
+}
+
+async function registerRateLimitAccount(host: string, login: string, token: string): Promise<void> {
+    try {
+        await registerGitHubRateLimitAccount(host, login, token);
+    } catch (error) {
+        console.warn('Cannot share GitHub account request limits:', error instanceof Error ? error.message : String(error));
     }
 }
 

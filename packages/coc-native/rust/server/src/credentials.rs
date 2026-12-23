@@ -24,9 +24,10 @@ use auth::{Account, AuthError, ErrorCode, Refresh, Secret};
 use base64::Engine;
 use coc_native_core::accounts;
 use coc_native_core::providers::accounts::{
-    parse_account_remote, resolve_account, AccountContext, AccountProvider, AccountResolution,
-    AccountsFile, ConnectedAccount,
+    github_api_base, parse_account_remote, resolve_account, AccountContext, AccountProvider,
+    AccountResolution, AccountsFile, ConnectedAccount,
 };
+use coc_native_core::providers::factory::{test_api, TEST_GITHUB_API};
 use coc_native_core::providers::token::{
     AccessToken, AdoCliAccount, AdoTokenResolver, ResolveAdoAccessTokenOptions, TokenFetcher,
     TokenRequest,
@@ -211,6 +212,15 @@ impl Credentials {
             .filter(|remote| remote.provider == AccountProvider::Github);
         let Some(host) = remote.map(|remote| remote.host) else { return Ok(None) };
         if let Some(Credential { account, token }) = self.find(scope, context).await? {
+            let base = test_api(std::env::var(TEST_GITHUB_API).ok())
+                .unwrap_or_else(|| github_api_base(&host));
+            if let Err(error) = coc_native_core::github::client::register_rate_limit_account(
+                &base,
+                token.expose(),
+                &account.login,
+            ) {
+                eprintln!("Cannot share GitHub account request limits: {error}");
+            }
             return Ok(Some(GitHubCredential { host, login: Some(account.login), token }));
         }
         if host != "github.com" {

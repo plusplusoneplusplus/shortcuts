@@ -22,6 +22,10 @@ import {
     createAdoPullRequestsAdapter,
     createGitHubPullRequestsAdapter,
     encodePrQueryCursor as nativeEncodePrQueryCursor,
+    githubRateLimitFromResponse,
+    GitHubGraphqlResponseError,
+    GitHubRateLimitError,
+    GitHubRequestError,
     getOrResolveAdoUserId,
     latestGitHubVotes as nativeLatestGitHubVotes,
     mapAdoPullRequests,
@@ -53,6 +57,7 @@ export type PrQueryErrorCode =
     | 'auth-failed'
     | 'repository-not-found'
     | 'provider-unavailable'
+    | 'resource_exhausted'
     | 'cancelled';
 
 /** Whole-call failure. `message` is a sanitized summary safe to show the model. */
@@ -137,6 +142,9 @@ export function toPrQueryError(
     context: 'repository' | 'request',
 ): PrQueryError {
     if (err instanceof PrQueryError) return err;
+    if (provider === 'github' && (err instanceof GitHubRateLimitError || (err instanceof GitHubRequestError && err.kind === 'rate-limited'))) {
+        return new PrQueryError('resource_exhausted', err.message);
+    }
     return nativeError(prQueryErrorFor(err, provider, context));
 }
 
@@ -341,6 +349,13 @@ interface GitHubSearchResponse {
 /** Maps a GitHub GraphQL/search failure; GraphQL errors arrive with HTTP 200. */
 function toGitHubSearchError(err: unknown): PrQueryError {
     if (err instanceof PrQueryError) return err;
+    if (err instanceof GitHubRateLimitError || (err instanceof GitHubRequestError && err.kind === 'rate-limited')) {
+        return new PrQueryError('resource_exhausted', err.message);
+    }
+    if (err instanceof GitHubGraphqlResponseError && err.errors.some(error => error.type === 'RATE_LIMITED')) {
+        const limited = githubRateLimitFromResponse(429, { get: name => err.headers[name] ?? null });
+        return new PrQueryError('resource_exhausted', (limited ?? new GitHubRateLimitError()).message);
+    }
     return nativeError(prQueryErrorFor(err, 'github', 'search'));
 }
 
@@ -722,6 +737,9 @@ async function resolveAuthor(
         resolved = await awaitUnlessAborted(client.resolveCurrentUser(), signal);
     } catch (err) {
         if (err instanceof PrQueryError && err.code === 'cancelled') throw err;
+        if (provider === 'github' && (err instanceof GitHubRateLimitError || (err instanceof GitHubRequestError && err.kind === 'rate-limited'))) {
+            throw toPrQueryError(err, provider, 'request');
+        }
         throw new PrQueryError('auth-failed', `${providerLabel(provider)} could not resolve "me" to the signed-in account.`);
     }
     throwIfAborted(signal);
