@@ -8,8 +8,8 @@
 //! The Node child calls back into it over the internal channel (`internal`),
 //! a separate loopback port for store calls, and for the turns this process
 //! runs for it when a provider's `COC_TURN_OWNER_<PROVIDER>` is `server`
-//! (`codex_turns`, `acp_turns`, `copilot_turns`), and the turns it writes to
-//! the chat database it owns (`turn_writes`).
+//! (`acp_turns`, `claude_turns`, `codex_turns`, `copilot_turns`), and the turns
+//! it writes to the chat database it owns (`turn_writes`).
 
 pub mod accounts;
 pub mod acp_turns;
@@ -18,8 +18,11 @@ pub mod batch;
 pub mod canvas_extensions;
 pub mod chat_database;
 mod chat_messages;
+pub mod chat_skills;
+pub mod chat_turns;
 mod chats;
 pub mod child;
+pub mod claude_turns;
 pub mod cli;
 pub mod codex_turns;
 pub mod copilot_clis;
@@ -32,6 +35,7 @@ pub mod internal;
 pub mod json;
 pub mod language_servers;
 pub mod live;
+pub mod mcp_client;
 pub mod pairings;
 pub mod proxy;
 pub mod remote_servers;
@@ -45,6 +49,7 @@ pub mod streams;
 mod task_queues;
 pub mod teams_chats;
 pub mod terminals;
+pub mod tool_scripts;
 pub mod turn_writes;
 pub mod turns;
 pub mod voice;
@@ -126,6 +131,13 @@ fn internal_registry(stores: &Stores) -> Result<internal::Registry, String> {
     if turns.owner(TurnProvider::Acp) == StoreOwner::Server {
         acp_turns::AcpTurns::default().register(&mut registry);
         eprintln!("[coc-server] running ACP turns here ({}=server)", TurnProvider::Acp.env_var());
+    }
+    if turns.owner(TurnProvider::Claude) == StoreOwner::Server {
+        claude_turns::ClaudeTurns::default().register(&mut registry);
+        eprintln!(
+            "[coc-server] running Claude turns here ({}=server)",
+            TurnProvider::Claude.env_var()
+        );
     }
     if turns.owner(TurnProvider::Codex) == StoreOwner::Server {
         codex_turns::CodexTurns::writing_to(stores.chats.clone()).register(&mut registry);
@@ -282,6 +294,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         if let Some(servers) = &stores.language_servers {
                             servers.connect(&node);
                         }
+                        if let Some(skills) = &stores.chat_skills {
+                            skills.connect(&node);
+                        }
                         if let Some(queue) = &stores.queue {
                             queue.start(node.clone(), Vec::new());
                         }
@@ -350,6 +365,12 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
     }
     if let Some(extensions) = &stores.canvas_extensions {
         extensions.stop().await;
+    }
+    if let Some(scripts) = &stores.tool_scripts {
+        scripts.stop().await;
+    }
+    if let Some(clients) = &stores.mcp_client {
+        clients.stop().await;
     }
     code
 }

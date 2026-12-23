@@ -1125,6 +1125,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         projects: { ...rpcDeps.projects, changes: changeFeed },
         sandboxes: rpcDeps.sandboxes,
         machineName: getServerName,
+        canvases: canvasMutations,
         mcpConfig,
         settings: { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService },
         teamsChats: frontTeamsChats,

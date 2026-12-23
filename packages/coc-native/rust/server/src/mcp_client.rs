@@ -1,0 +1,260 @@
+//! The MCP connections of `run_tool_script`
+//! (`COC_STORE_OWNER_MCP_CLIENT=server`): `coc_native_core::mcp_client` for
+//! Node, one [`McpScope`] per chat turn or script run.
+//!
+//! Node still decides which servers and tools a script may use, and checks
+//! that before it asks. An access token never crosses the channel: this
+//! process reads the Copilot CLI's cache itself. Node's side is coc's
+//! `server/llm-tools/front-mcp-scope.ts`.
+//!
+//! Operations, on the internal channel as `store/mcp_client/<op>`, all
+//! streamed. JSON whose key order matters travels as text.
+//!
+//! - `open` [`Open`]: a scope. Lines: `{"kind":"started"}` once the others may
+//!   name it, and `{"kind":"ping"}` every [`HEARTBEAT`]. The scope's servers
+//!   end when Node ends the stream.
+//! - `list` `{scope, server}`: one line, `{"text": <tools>}` or `{"error"}`.
+//! - `call` `{scope, server, tool, args}`: one line, `{"text"}` or `{"error"}`.
+//!   Node ends either stream to cancel the request.
+//! - `close` `{scope}`: one line once the scope's servers have ended.
+
+use std::collections::HashMap;
+use std::future::Future;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use coc_base::store_owner::StoreId;
+use coc_base::CancellationToken;
+use coc_native_core::mcp_client::{Endpoint, McpScope, ScopeOptions, Server};
+use coc_native_core::transcripts::json::Json;
+use serde::de::DeserializeOwned;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use tokio::sync::mpsc;
+
+use crate::internal::{ChannelError, ErrorCode, Lines, Registry};
+
+/// How often an open scope's stream gets a line, so a Node that went away is
+/// noticed.
+const HEARTBEAT: Duration = Duration::from_secs(10);
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Open {
+    scope: String,
+    servers: Vec<ServerConfig>,
+    connect_timeout_ms: u64,
+    token_cache: PathBuf,
+    complete_results: bool,
+}
+
+#[derive(Deserialize)]
+struct ServerConfig {
+    name: String,
+    #[serde(flatten)]
+    endpoint: EndpointConfig,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+enum EndpointConfig {
+    Stdio {
+        command: String,
+        #[serde(default)]
+        args: Vec<String>,
+        #[serde(default)]
+        env: HashMap<String, String>,
+        cwd: Option<String>,
+    },
+    Http {
+        url: String,
+        #[serde(default)]
+        headers: HashMap<String, String>,
+    },
+    Sse {
+        url: String,
+        #[serde(default)]
+        headers: HashMap<String, String>,
+    },
+}
+
+impl From<ServerConfig> for Server {
+    fn from(config: ServerConfig) -> Self {
+        let endpoint = match config.endpoint {
+            EndpointConfig::Stdio { command, args, env, cwd } => {
+                Endpoint::Stdio { command, args, env: env.into_iter().collect(), cwd }
+            }
+            EndpointConfig::Http { url, headers } => {
+                Endpoint::Http { url, headers: headers.into_iter().collect() }
+            }
+            EndpointConfig::Sse { url, headers } => {
+                Endpoint::Sse { url, headers: headers.into_iter().collect() }
+            }
+        };
+        // Node checked the tool against the turn's filters.
+        Server { name: config.name, endpoint, tools: None }
+    }
+}
+
+#[derive(Deserialize)]
+struct List {
+    scope: String,
+    server: String,
+}
+
+#[derive(Deserialize)]
+struct Call {
+    scope: String,
+    server: String,
+    tool: String,
+    /// A JSON object as text.
+    args: String,
+}
+
+#[derive(Deserialize)]
+struct Close {
+    scope: String,
+}
+
+fn invalid(message: impl Into<String>) -> ChannelError {
+    ChannelError::new(ErrorCode::InvalidArgument, message)
+}
+
+fn read<T: DeserializeOwned>(body: Value) -> Result<T, ChannelError> {
+    serde_json::from_value(body).map_err(|error| invalid(error.to_string()))
+}
+
+/// Answers with what `work` returns, unless Node ends the stream first, which
+/// cancels the token.
+fn answer<F>(work: impl FnOnce(CancellationToken) -> F) -> Lines
+where
+    F: Future<Output = Result<String, String>> + Send + 'static,
+{
+    let (lines, answer) = mpsc::channel(1);
+    let cancel = CancellationToken::new();
+    let work = work(cancel.clone());
+    tokio::spawn(async move {
+        tokio::pin!(work);
+        let result = tokio::select! {
+            result = &mut work => result,
+            () = lines.closed() => {
+                cancel.cancel();
+                work.await
+            }
+        };
+        let line = match result {
+            Ok(text) => json!({ "text": text }),
+            Err(error) => json!({ "error": error }),
+        };
+        let _ = lines.send(line).await;
+    });
+    answer
+}
+
+/// The open scopes, by Node's scope id.
+#[derive(Clone, Default)]
+pub struct McpClients(Arc<Mutex<HashMap<String, Arc<McpScope>>>>);
+
+impl McpClients {
+    fn lock(&self) -> MutexGuard<'_, HashMap<String, Arc<McpScope>>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn scope(&self, id: &str) -> Result<Arc<McpScope>, ChannelError> {
+        self.lock().get(id).cloned().ok_or_else(|| invalid("MCP scope is closed"))
+    }
+
+    /// Serve Node's calls.
+    pub fn register(&self, registry: &mut Registry) {
+        let store = StoreId::McpClient.as_str();
+        let clients = self.clone();
+        registry.register_stream(store, "open", move |body| {
+            let clients = clients.clone();
+            async move { clients.open(read(body)?) }
+        });
+        let clients = self.clone();
+        registry.register_stream(store, "list", move |body| {
+            let clients = clients.clone();
+            async move {
+                let List { scope, server } = read(body)?;
+                let scope = clients.scope(&scope)?;
+                Ok(answer(|cancel| async move {
+                    let tools = scope.list_tools(&server, &cancel).await?;
+                    Ok(Json::Arr(tools.iter().map(|tool| tool.to_json()).collect()).stringify())
+                }))
+            }
+        });
+        let clients = self.clone();
+        registry.register_stream(store, "call", move |body| {
+            let clients = clients.clone();
+            async move {
+                let Call { scope, server, tool, args } = read(body)?;
+                let scope = clients.scope(&scope)?;
+                let args = Json::parse(&args).ok_or_else(|| invalid("args is not JSON"))?;
+                Ok(answer(|cancel| async move {
+                    scope.call_tool(&server, &tool, Some(args), &cancel).await
+                }))
+            }
+        });
+        let clients = self.clone();
+        registry.register_stream(store, "close", move |body| {
+            let clients = clients.clone();
+            async move {
+                let Close { scope } = read(body)?;
+                let scope = clients.lock().remove(&scope);
+                Ok(answer(|_| async move {
+                    if let Some(scope) = scope {
+                        scope.close().await;
+                    }
+                    Ok(String::new())
+                }))
+            }
+        });
+    }
+
+    fn open(&self, open: Open) -> Result<Lines, ChannelError> {
+        let id = open.scope;
+        let scope = Arc::new(McpScope::new(ScopeOptions {
+            servers: open.servers.into_iter().map(Server::from).collect(),
+            excluded: Vec::new(),
+            connect_timeout: Duration::from_millis(open.connect_timeout_ms),
+            token_cache: open.token_cache,
+            complete_results: open.complete_results,
+        }));
+        {
+            let mut scopes = self.lock();
+            if id.is_empty() || scopes.contains_key(&id) {
+                return Err(invalid(format!("`{id}` is empty or names an open scope")));
+            }
+            scopes.insert(id.clone(), Arc::clone(&scope));
+        }
+        let (lines, answer) = mpsc::channel(16);
+        let _ = lines.try_send(json!({ "kind": "started" }));
+        let clients = self.clone();
+        tokio::spawn(async move {
+            let mut heartbeat = tokio::time::interval(HEARTBEAT);
+            loop {
+                tokio::select! {
+                    () = lines.closed() => break,
+                    _ = heartbeat.tick() => { let _ = lines.try_send(json!({ "kind": "ping" })); }
+                }
+            }
+            clients.lock().remove(&id);
+            scope.close().await;
+        });
+        Ok(answer)
+    }
+
+    /// Ends every scope's servers.
+    pub async fn stop(&self) {
+        let scopes: Vec<_> = self.lock().drain().map(|(_, scope)| scope).collect();
+        let closing: Vec<_> = scopes
+            .into_iter()
+            .map(|scope| tokio::spawn(async move { scope.close().await }))
+            .collect();
+        for closing in closing {
+            let _ = closing.await;
+        }
+    }
+}

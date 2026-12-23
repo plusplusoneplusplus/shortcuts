@@ -119,6 +119,12 @@ pub fn run_llm_tool_sync(
         .ok_or_else(|| napi::Error::from_reason(format!("LLM tool {tool} had to wait")))
 }
 
+/// The program a `run_tool_script` script runs inside, for a worker thread.
+#[napi]
+pub fn tool_script_worker_source() -> &'static str {
+    coc_native_core::tool_script::WORKER_SOURCE
+}
+
 /// `{ description?, parameters }` of a tool as JSON; undefined when the addon
 /// has none. `optionsJson` fills in the parts that depend on the turn.
 #[napi]
