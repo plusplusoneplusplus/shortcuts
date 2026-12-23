@@ -18,6 +18,8 @@
 //!   read, always reads once the resync is due or the topic moved (after that
 //!   interval), and never waits past the resync or the heartbeat time.
 
+use std::collections::HashMap;
+
 use vstd::prelude::*;
 
 verus! {
@@ -234,6 +236,76 @@ pub fn watch_step(
 }
 
 } // verus!
+
+/// One `changes` subscription's pending scopes, a pair per topic (by index),
+/// over [`merge_scope`]: no workspace or item is lost or repeated, and a
+/// signal that names none widens the topic to "any" until it is taken.
+pub struct ChangeScopes {
+    keys: HashMap<String, u64>,
+    names: Vec<String>,
+    pending: Vec<(Scope, Scope)>,
+}
+
+fn empty() -> (Scope, Scope) {
+    (Scope::Keys(Vec::new()), Scope::Keys(Vec::new()))
+}
+
+fn is_empty(p: &(Scope, Scope)) -> bool {
+    matches!(p, (Scope::Keys(w), Scope::Keys(i)) if w.is_empty() && i.is_empty())
+}
+
+impl ChangeScopes {
+    pub fn new(topics: usize) -> Self {
+        Self {
+            keys: HashMap::new(),
+            names: Vec::new(),
+            pending: (0..topics).map(|_| empty()).collect(),
+        }
+    }
+
+    fn key(&mut self, s: &str) -> u64 {
+        if let Some(k) = self.keys.get(s) {
+            return *k;
+        }
+        let k = self.names.len() as u64;
+        self.names.push(s.to_owned());
+        self.keys.insert(s.to_owned(), k);
+        k
+    }
+
+    /// One signal of `topic`: its workspace (none = any) and the items it
+    /// names (none = none named). An unknown topic index is ignored.
+    pub fn record(&mut self, topic: usize, workspace_id: Option<&str>, ids: Option<&[String]>) {
+        if topic >= self.pending.len() {
+            return;
+        }
+        let workspace = workspace_id.map(|w| vec![self.key(w)]);
+        let ids: Option<Vec<u64>> =
+            ids.filter(|ids| !ids.is_empty()).map(|ids| ids.iter().map(|i| self.key(i)).collect());
+        let (w, i) = std::mem::replace(&mut self.pending[topic], empty());
+        self.pending[topic] = (merge_scope(w, workspace.as_ref()), merge_scope(i, ids.as_ref()));
+    }
+
+    /// The topic's pending workspaces and items, cleared; each is empty when
+    /// a signal named none, and for an unknown topic index.
+    pub fn take(&mut self, topic: usize) -> (Vec<String>, Vec<String>) {
+        let Some(pending) = self.pending.get_mut(topic) else {
+            return (Vec::new(), Vec::new());
+        };
+        let (w, i) = std::mem::replace(pending, empty());
+        let names = |s: Scope| match s {
+            Scope::All => Vec::new(),
+            Scope::Keys(k) => k.into_iter().map(|k| self.names[k as usize].clone()).collect(),
+        };
+        let out = (names(w), names(i));
+        // Nothing pending anywhere: forget the strings seen so far.
+        if self.pending.iter().all(is_empty) {
+            self.keys.clear();
+            self.names.clear();
+        }
+        out
+    }
+}
 
 #[cfg(test)]
 mod tests {

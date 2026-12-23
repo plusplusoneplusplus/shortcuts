@@ -102,6 +102,14 @@ export class RepoTreeService {
     }
 
     /**
+     * Re-walk one repo's file indexes and wait until they are fresh, as
+     * {@link writeBlob} does: coc-server wrote the repo's files itself.
+     */
+    async refreshFileIndexes(repoId: string): Promise<void> {
+        await this.handles.get(repoId)?.files.invalidate().catch(() => false);
+    }
+
+    /**
      * Dispose a workspace's handle. Called when the workspace is removed or
      * re-registered (possibly at a new root); the next request opens a fresh one.
      */

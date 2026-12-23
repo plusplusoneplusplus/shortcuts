@@ -5,6 +5,7 @@ import { takeFrontConfig } from './front';
 import { takeOwnerSwitches } from './owner-switches';
 import { createFrontEventHandler } from './front-events';
 import { frontRegistrations } from './front-registrations';
+import { installRequestBoundary } from './shared/request-boundary';
 import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
 /**
  * Creates and manages an HTTP server for the `coc serve` command.
@@ -102,12 +103,14 @@ import { createRpcHandler } from './rpc/rpc-handler';
 import { TeamsChannelsRuntime } from './messaging/teams-channels-runtime';
 import { FrontTeamsChats } from './messaging/front-teams-chats';
 import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
-import { SlackChatsRuntime } from './messaging/slack-chats-runtime';
+import { AccountChatsRuntime } from './messaging/account-chats-runtime';
+import { slackNetwork, telegramNetwork } from './messaging/chat-networks';
 import { readCocVersion } from './core/build-metadata';
-import { registerRpcServices } from './rpc/register-services';
+import { registerRpcServices, type RpcServerContext } from './rpc/register-services';
 import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
 import { PeerChannel } from './peers/peer-channel';
 import { startPeerLinks } from './peers/peer-links';
+import { registerPeerRpc } from './peers/peer-rpc';
 import { startSandboxChangeSignals } from './peers/sandbox-changes';
 import { createNotesFileOps } from './notes/notes-file-ops';
 import { gitInfoCache } from './git/git-info-cache';
@@ -158,6 +161,7 @@ interface CloseHandlerDeps {
     notesGitTimerManager: NotesGitTimerManager;
     bridge: MultiRepoQueueRouter;
     queuePersistence: { dispose(): void };
+    queueLink?: { close(): Promise<void> };
     wsServer: ProcessWebSocketServer;
     terminalWsServer?: { closeAll(): void };
     serverBrowser?: { stop(): Promise<void> };
@@ -181,7 +185,7 @@ interface CloseHandlerDeps {
     teamsReactions?: { dispose(): Promise<void> };
     teamsChats?: { dispose(): void };
     teamsChannels?: { dispose(): void };
-    slackChats?: { dispose(): void };
+    accountChats?: { dispose(): void }[];
     whatsappMessagingManager?: { disconnect(): Promise<void>; disconnectForShutdown?(): Promise<void>; dispose(): void };
     syncEngines?: Map<string, SyncEngine>;
     autoPullManager?: { dispose(): void };
@@ -210,7 +214,7 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         await deps.teamsIc3OwnCommands?.dispose();
         deps.teamsChats?.dispose();
         deps.teamsChannels?.dispose();
-        deps.slackChats?.dispose();
+        deps.accountChats?.forEach(chats => chats.dispose());
         staleDetector.dispose();
         outputPruner.stopListening();
         deps.heapMonitor.dispose();
@@ -251,6 +255,7 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         }
 
         queuePersistence.dispose();
+        await deps.queueLink?.close();
         if (!closeOptions?.drain) {
             bridge.dispose();
         }
@@ -548,7 +553,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         }
     }
 
-    const { registry, bridge, queuePersistence, queueFacade, activateQueueProcessing } = createQueueInfrastructure(
+    const { registry, bridge, queuePersistence, queueLink, queueFacade, activateQueueProcessing } = createQueueInfrastructure(
         store, dataDir, { ...options, aiService: resolvedAiService }, queueConfig,
         () => wsServer,
         () => {
@@ -1042,7 +1047,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         credential: () => teamsMessagingManager.getMessagingCredential(),
         enabled: teamsMessagesEnabled,
     });
-    const slackChats = new SlackChatsRuntime({ dataDir, baseUrl: options.slackApiUrl });
+    const accountChats = [slackNetwork(options.slackApiUrl), telegramNetwork(options.telegramMockAddress)]
+        .map(network => new AccountChatsRuntime({ dataDir, network }));
     const notesFileOps = createNotesFileOps({ store, dataDir, searchService: notesSearchService });
     let tailnet: TailnetListener | undefined;
     let pairingPort: PairingPort | undefined;
@@ -1052,6 +1058,20 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Open file explorers watch their repo through the EventService `files` target.
     const explorerWatcher = new ExplorerWatcher(workspaceId => repoTreeService.resolveRepoRoot(workspaceId), undefined, watchService);
     const getServerName = () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname);
+    const devices: RpcServerContext['devices'] = {
+        profile: devTunnelProfile,
+        getPort: () => front?.port ?? (Number(new URL(localBaseUrl).port) || port),
+        getServer: () => ({ name: runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname), identity: serverIdentity }),
+        scheduler: backgroundScheduler,
+        tailnet: { ensureListening: () => tailnet ? tailnet.ensureListening() : Promise.reject(new Error('the server is still starting')) },
+        pairingPort: {
+            ensure: () => pairingPort ? pairingPort.ensure() : Promise.reject(new Error('the server is still starting')),
+            close: () => pairingPort?.close() ?? Promise.resolve(),
+        },
+        tunnelPhonePort: useDedicatedPhonePort ? {
+            ensure: () => tunnelPhonePort ? tunnelPhonePort.ensure() : Promise.reject(new Error('the server is still starting')),
+        } : undefined,
+    };
     const handleRpc = createRpcHandler(router => registerRpcServices(router, {
         dataDir,
         changes: changeFeed,
@@ -1070,41 +1090,32 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             runtime: () => ({ features: buildRuntimeFeatures(runtimeConfigService.config), revision: runtimeConfigService.revision }),
             bindAddress: publicHost,
         },
-        devices: {
-            profile: devTunnelProfile,
-            getPort: () => front?.port ?? (Number(new URL(localBaseUrl).port) || port),
-            getServer: () => ({ name: runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname), identity: serverIdentity }),
-            scheduler: backgroundScheduler,
-            tailnet: { ensureListening: () => tailnet ? tailnet.ensureListening() : Promise.reject(new Error('the server is still starting')) },
-            pairingPort: {
-                ensure: () => pairingPort ? pairingPort.ensure() : Promise.reject(new Error('the server is still starting')),
-                close: () => pairingPort?.close() ?? Promise.resolve(),
-            },
-            tunnelPhonePort: useDedicatedPhonePort ? {
-                ensure: () => tunnelPhonePort ? tunnelPhonePort.ensure() : Promise.reject(new Error('the server is still starting')),
-            } : undefined,
-        },
+        devices,
         canvases: canvasMutations,
         canvasExtensions: createCanvasExtensionOps({ dataDir, processStore: store, runtime: canvasExtensionRuntime }),
         notes: notesFileOps,
         scheduleManager,
         teamsChats,
         teamsChannels,
-        slackChats,
+        accountChats,
         getWsServer: () => wsServer,
         notesGitTimerManager,
         autoPullManager,
         runtimeConfig: runtimeConfigService,
         deps: rpcDeps,
-    }));
+    }), undefined, queueLink && (() => queueLink.stored()));
     const handleFrontEvent = createFrontEventHandler(frontRegistrations({
         dataDir, store, scheduleManager, repoTreeService,
         getWsServer: () => wsServer,
         bridge,
+        projects: { ...rpcDeps.projects, changes: changeFeed },
         sandboxes: rpcDeps.sandboxes,
         teamsChats: frontTeamsChats,
+        queueLink,
+        devices,
         config: () => runtimeConfigService.config,
         cronEnabled: resolvedConfig?.cron?.enabled ?? false,
+        changes: changeFeed,
         chats: {
             store, machineName: getServerName, pullRequests: rpcDeps.chatPullRequests,
             chatUpdates: rpcDeps.chatUpdates, chatSettings: rpcDeps.chatSettings, queue: rpcDeps.queue,
@@ -1124,6 +1135,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const phoneGate = createPhoneGateCheck(dataDir);
     installRemoteProxy(server, () => remoteServerRuntime.list());
     installTailnetGate(server, phoneGate);
+    installRequestBoundary(server);
     pairingPort = createPairingPort(server, phoneGate);
     server.on('close', () => { void pairingPort?.close(); });
     // Dev Tunnel phones reach this loopback port through a tunnel port of its own.
@@ -1193,6 +1205,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             return record && !record.local ? record.origin?.server : undefined;
         },
     });
+    // Calls from servers that dial this one run against its own API.
+    registerPeerRpc(peerChannel, () => handleRpc.router());
     const stopPeerLinks = startPeerLinks(peerChannel, () => remoteServerRuntime.list(), backgroundScheduler);
     server.on('close', () => { stopSandboxSignals(); stopPeerLinks(); peerChannel.close(); });
     wsServer.browserControl.setEnabledGetter(() => runtimeConfigService.config.browserControl.enabled);
@@ -1320,7 +1334,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             staleDetector, outputPruner, heapMonitor, taskWatcher, notesWatcher,
             notesSearchService, watchService,
             notesSearchPreferencesDispose,
-            scheduleManager, scheduleInfraDispose, notesGitTimerManager, autoPullManager, bridge, queuePersistence, wsServer,
+            scheduleManager, scheduleInfraDispose, notesGitTimerManager, autoPullManager, bridge, queuePersistence, queueLink, wsServer,
             terminalWsServer: terminalInfra?.terminalWsServer,
             rpcWsServer,
             serverBrowser,
@@ -1337,7 +1351,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             backgroundScheduler,
             mcpOauthDispose: mcpOauthInfra?.dispose,
             teamsMessagingManager,
-            teamsIc3OwnCommands, teamsReactions, teamsChats, teamsChannels, slackChats,
+            teamsIc3OwnCommands, teamsReactions, teamsChats, teamsChannels, accountChats,
             whatsappMessagingManager,
             syncEngines,
             activeWorkspaceBackgroundRefresher,

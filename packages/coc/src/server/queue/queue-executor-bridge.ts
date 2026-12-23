@@ -13,9 +13,9 @@ import {
 import { TaskDefs, getTaskDef } from '@plusplusoneplusplus/coc-native';
 import { applyFollowUpToTask, truncateDisplayName } from '../shared/queue-utils';
 import { processToQueuedTask } from '../shared/process-history-mapper';
-import type { AIProcess, ConversationTurn, ProcessStore, QueuedTask, QueueExecutor, TaskExecutionResult, TaskExecutor, TaskQueueManager, TurnSource } from '@plusplusoneplusplus/forge';
+import type { AIProcess, ConversationTurn, ProcessStore, QueuedTask, QueueDispatcher, QueueExecutor, TaskAmendment, TaskExecutionResult, TaskExecutor, TaskQueueManager, TurnSource } from '@plusplusoneplusplus/forge';
 import type { Attachment, ISDKService, StoredEffortTiersMap } from '../../agents';
-import { createQueueExecutor, getProcessInfo, isQueueProcessId, toQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
+import { applyTaskAmendment, createQueueExecutor, getProcessInfo, isQueueProcessId, toQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { DEFAULT_AI_TIMEOUT_MS } from '../../agents';
 import { sdkServiceRegistry, SDK_PROVIDER_COPILOT, resolveModelForProvider } from '../../agents';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
@@ -149,7 +149,7 @@ export interface CLITaskExecutorOptions {
 export interface QueueExecutorBridgeOptions extends CLITaskExecutorOptions {
     sharedConcurrency?: number; exclusiveConcurrency?: number;
     isExclusive?: (task: QueuedTask) => boolean; autoStart?: boolean;
-    initialDelayMs?: number;
+    initialDelayMs?: number; dispatcher?: QueueDispatcher;
 }
 export interface QueueExecutorBridge {
     runOwnerScript?: import('../executors/owner-script-runner').OwnerScriptRunner;
@@ -359,6 +359,11 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
     setQueueManager(qm: TaskQueueManager): void {
         this.queueManager = qm;
         this.titleGenerationService.setQueueManager(qm);
+    }
+    /** A run started without a queue still works on its own task. */
+    private amendTask(task: QueuedTask, amendment: TaskAmendment): void {
+        if (this.queueManager) this.queueManager.amendTask(task, amendment);
+        else applyTaskAmendment(task, amendment);
     }
     setQueueExecutor(qe: QueueExecutor): void { this.queueExecutor = qe; }
     setResolveDefaultProvider(resolveDefaultProvider: ResolveDefaultProviderForExecution): void {
@@ -717,10 +722,12 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                     const sandbox = await this.runtime.prepareChatWorkspace?.(
                         (owner?.metadata?.workspaceId as string | undefined) ?? task.payload.workspaceId ?? task.repoId);
                     if (sandbox) {
-                        task.payload.workspaceId = sandbox.workspaceId;
-                        Object.assign(task.payload, sandboxExecutionPaths(sandbox, {
-                            workingDirectory: owner?.workingDirectory ?? task.payload.workingDirectory, folderPath: task.payload.folderPath,
-                        }));
+                        this.amendTask(task, { payload: {
+                            workspaceId: sandbox.workspaceId,
+                            ...sandboxExecutionPaths(sandbox, {
+                                workingDirectory: owner?.workingDirectory ?? task.payload.workingDirectory, folderPath: task.payload.folderPath,
+                            }),
+                        } });
                         this.queueManager?.updateTask(task.id, { payload: task.payload });
                         preparedSandbox = sandbox;
                     } else {
@@ -786,8 +793,9 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                         await this.store.removePendingMessage(proc.id, deferred.id);
                         return false;
                     }
+                    let historyCutoffTurnIndex: number | undefined;
                     if (existing) {
-                        task.payload.historyCutoffTurnIndex = existing.turnIndex;
+                        historyCutoffTurnIndex = existing.turnIndex;
                         await this.store.removePendingMessage(proc.id, deferred.id);
                     } else {
                         const binding = readActiveProviderSession(proc);
@@ -803,15 +811,16 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                             ...(turnSource ? { turnSource } : {}),
                             ...turnProviderAttribution(deferred.provider, deferred.provider === binding.provider ? binding.segmentId : undefined),
                         }), { additionalUpdates: current => ({ pendingMessages: current.pendingMessages?.filter(message => message.id !== deferred.id) }) });
-                        task.payload.historyCutoffTurnIndex = appended?.turn.turnIndex;
+                        historyCutoffTurnIndex = appended?.turn.turnIndex;
                     }
                     // Correlation also makes restart replay reuse the already persisted user turn.
-                    task.payload.relayRequestId = requestId;
+                    this.amendTask(task, { payload: { historyCutoffTurnIndex, relayRequestId: requestId } });
                     return true;
                 });
                 if (!shouldExecute) return { success: true, result: 'Pending message removed', durationMs: 0 };
             }
             const runTask = () => this.executors.runner.run(task, {
+                amendTask: (t, amendment) => this.amendTask(t, amendment),
                 cancelledTasks: this.cancelledTasks,
                 executeFollowUpFn: (pid, msg, att, mode, dm, imgs, skills, mdl, ts, re, strictResumeSessionId, options) => this.executeFollowUp(pid, msg, att, mode as ChatMode | undefined, dm, imgs, skills, mdl, ts, re, strictResumeSessionId, options, takePreparedSandbox()),
                 resumePendingAskUserFn: (pid) => this.resumePendingAskUser(pid, takePreparedSandbox()),
@@ -895,7 +904,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                 ...(model ? { model } : {}),
             }],
         } as AIProcess);
-        task.processId = processId;
+        this.amendTask(task, { processId });
     }
 
     /** Failed/cancelled execution does not pass through successful Ralph orchestration. */
@@ -1672,6 +1681,7 @@ export function createQueueExecutorBridge(queueManager: TaskQueueManager, store:
         isExclusive: options.isExclusive ?? defaultIsExclusive,
         autoStart: false,
         initialDelayMs: options.initialDelayMs,
+        dispatcher: options.dispatcher,
     });
     bridge.setQueueExecutor(executor);
     if (shouldAutoStart) {

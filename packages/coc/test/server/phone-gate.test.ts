@@ -5,7 +5,7 @@ import * as net from 'net';
 import * as os from 'os';
 import * as path from 'path';
 import type { AddressInfo } from 'net';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Code } from '@connectrpc/connect';
 import { PairingMode, ServerService, createCocClient, createCocTransport, decodePairingQr, runBatchReads } from '@plusplusoneplusplus/coc-api';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
@@ -225,5 +225,30 @@ describe('Dev Tunnel phone port', () => {
         const first = await phonePort.ensure();
         await phonePort.close();
         expect(await phonePort.ensure()).toBe(first);
+    });
+
+    it.each([
+        ['the next port', (port: number, mainPort: number) => port === mainPort + 1],
+        ['every nearby port', (port: number) => port !== 0],
+    ])('listens elsewhere when Windows has reserved %s', async (_what, reserved) => {
+        const mainPort = (main.address() as AddressInfo).port;
+        const listen = http.Server.prototype.listen;
+        const tried: number[] = [];
+        const spy = vi.spyOn(http.Server.prototype, 'listen').mockImplementation(function (this: http.Server, ...args: unknown[]) {
+            const port = args[0] as number;
+            tried.push(port);
+            if (!reserved(port, mainPort)) {return listen.apply(this, args as never);}
+            process.nextTick(() => this.emit('error', Object.assign(new Error(`listen EACCES: permission denied 127.0.0.1:${port}`), { code: 'EACCES' })));
+            return this;
+        });
+        try {
+            const port = await phonePort.ensure();
+            expect(tried[0]).toBe(mainPort + 1);
+            expect(tried.length).toBeGreaterThan(1);
+            expect((await fetch(`http://127.0.0.1:${port}/`)).status).toBe(401);
+            expect(JSON.parse(fs.readFileSync(path.join(dataDir, 'tunnel-phone.json'), 'utf8'))).toEqual({ port });
+        } finally {
+            spy.mockRestore();
+        }
     });
 });

@@ -1,3 +1,4 @@
+import type { CreateTaskInput } from '@plusplusoneplusplus/forge';
 import { isEffortTierKey } from '../../agents';
 import { resolveChatProvider, VALID_CHAT_PROVIDERS } from '../tasks/task-types';
 import { QueueOpError } from '../queue/queue-ops';
@@ -60,7 +61,7 @@ export function createQueueProviderOps(ctx: QueueRouteContext) {
                 ...original,
                 context: { ...(original.context as Record<string, unknown> | undefined) },
             };
-            const config: typeof task.config & { effortTier?: unknown; afterEffortTier?: unknown } = { ...task.config };
+            const config: CreateTaskInput['config'] & { effortTier?: unknown; afterEffortTier?: unknown } = { ...task.config };
             const current = payload.provider ?? ((payload.context.autoProviderRouting as { requested?: boolean } | undefined)?.requested ? 'auto' : undefined);
             if (current !== provider) {
                 delete payload.provider;
@@ -77,9 +78,8 @@ export function createQueueProviderOps(ctx: QueueRouteContext) {
                     config.effortTier = tier;
                     resolveEffortTierConfig({ ...task, payload, config }, ctx);
                 }
-                task.config = config;
                 // The normal queue event persists the complete task and broadcasts it.
-                manager.updateTask(taskId, { payload });
+                manager.updateTask(taskId, { payload, config });
             }
             return { task: serializeTask(task) as Record<string, unknown> };
         },

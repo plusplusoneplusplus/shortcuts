@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { create } from '@bufbuild/protobuf';
 import {
-    ConversationKind, EventService, GroupAlerts, isSlackId, MessagingProvider, MessagingService, MessagingState, WatchRequestSchema, createCocClient, createCocTransport,
+    ConversationKind, EventService, GroupAlerts, networkOf, MessagingProvider, MessagingService, MessagingState, WatchRequestSchema, createCocClient, createCocTransport,
     type WatchMessagesResponse,
 } from '../src';
 import { startMockCocServer, type MockCocServer } from '../src/mock';
@@ -109,12 +109,26 @@ describe('mock MessagingService', () => {
         });
         const none = { state: MessagingState.NOT_CONFIGURED, chats: [], teams: [] };
         expect(await read()).toEqual(none);
-        await expect(client.updateMessagingConnection({ provider, config: { token: 'xoxp-x' } })).rejects.toThrow(/app-level token/);
+        await expect(client.updateMessagingConnection({ provider, config: { token: 'xoxp-x' } })).rejects.toThrow(/sign-in answer/);
         await client.updateMessagingConnection({ provider, config: { token: 'xoxp-x', appToken: 'xapp-x' } });
         expect(await read()).toEqual({ state: MessagingState.READY, chats: ['Jo Park'], teams: ['Acme'] });
         expect((await client.searchMessages({ provider, query: 'lunch' })).hits).toHaveLength(1);
-        expect((await client.listConversations({})).conversations.some(c => isSlackId(c.id))).toBe(false);
+        expect((await client.listConversations({})).conversations.every(c => networkOf(c.id) === 'teams')).toBe(true);
         await client.updateMessagingConnection({ provider, config: { enabled: false } });
         expect(await read()).toEqual(none);
+    });
+
+    it('signs in to Telegram with a phone number, then a code', async () => {
+        const provider = MessagingProvider.TELEGRAM;
+        const update = async (config: Record<string, string | boolean>) => (await client.updateMessagingConnection({ provider, config })).status;
+        await expect(update({ code: '1' })).rejects.toThrow(/sign-in answer/);
+        const phone = { apiId: '1', apiHash: 'x', phone: '+15550100' };
+        expect(await update(phone)).toMatchObject({ status: 'not-configured', question: { ask: 'code', sentTo: 'app' } });
+        expect(await update({ cancel: true })).toMatchObject({ question: null });
+        await update(phone);
+        expect(await update({ code: '1' })).toMatchObject({ status: 'ready', question: null });
+        expect((await client.listConversations({ provider })).conversations.map(c => c.title)).toEqual(['Sam Lee']);
+        await update({ enabled: false });
+        expect((await client.getMessagingStatus({ provider })).state).toBe(MessagingState.NOT_CONFIGURED);
     });
 });

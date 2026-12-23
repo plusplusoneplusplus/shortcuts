@@ -367,8 +367,20 @@ impl PeerChannel {
         answer.await.map_err(|_| "the event channel is closed".to_owned())?
     }
 
-    /// The peers this server can dial; links follow this list.
+    /// The peers this server can dial, from the moment this returns; links
+    /// follow this list.
     pub fn set_peers(&self, peers: Vec<Peer>) {
+        // Held while sending, so two calls leave the list and the links alike.
+        let mut status = self.shared.status.lock();
+        status.retain(|id, link| peers.iter().any(|p| p.identity == *id && p.url == link.url));
+        for peer in &peers {
+            status.entry(peer.identity.clone()).or_insert_with(|| LinkStatus {
+                peer: peer.identity.clone(),
+                url: peer.url.clone(),
+                supported: true,
+                ..Default::default()
+            });
+        }
         let _ = self.commands.send(Command::SetPeers(peers));
     }
 
@@ -612,13 +624,11 @@ async fn run(shared: Arc<Shared>, mut commands: mpsc::UnboundedReceiver<Command>
                             link.stop();
                         }
                         shared.fetch_wakes.lock().remove(&id);
-                        shared.status.lock().remove(&id);
                     }
                     for (identity, url) in wanted {
                         if links.contains_key(&identity) {
                             continue;
                         }
-                        shared.status.lock().insert(identity.clone(), LinkStatus { peer: identity.clone(), url: url.clone(), supported: true, ..Default::default() });
                         let wake = Arc::new(Notify::new());
                         let fetch_wake = Arc::new(Notify::new());
                         shared.fetch_wakes.lock().insert(identity.clone(), fetch_wake.clone());

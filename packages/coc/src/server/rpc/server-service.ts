@@ -8,7 +8,7 @@ import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@conne
 import type { AdminDataOps } from '../admin/admin-data-ops';
 import { readDataStats } from './admin-service';
 import {
-    API_VERSION, GetServerResponseSchema, runBatchReads, ServerSchema, ServerService, servedMethods, TerminalSchema, VoiceSchema, type Terminal, type Voice,
+    API_VERSION, GetServerResponseSchema, runBatchReads, ServerSchema, ServerService, servedMethods, TerminalSchema, type Terminal,
     type DistributionSchema, type ListTokenUsageResponseSchema, type ListTurnPerformanceResponseSchema, type TokenUsageSchema,
 } from '@plusplusoneplusplus/coc-api';
 import type { TokenUsageStatsResponse, TurnPerformanceStatsResponse } from '@plusplusoneplusplus/coc-native';
@@ -19,7 +19,7 @@ import { measurePhases, phaseSummary } from '../logging/request-phases';
 import { SLOW_RPC_MS } from './rpc-handler';
 import { TerminalOpError, type TerminalOps } from '../terminal/terminal-ops';
 import type { TerminalSessionInfo } from '@plusplusoneplusplus/coc-native';
-import { VoiceOpError, type VoiceModelsResponse, type VoiceOps, type VoiceStatus } from '../voice/voice-ops';
+import { VoiceOpError, type VoiceOps } from '../voice/voice-ops';
 
 type ForgeTokenUsage = TokenUsageStatsResponse['entries'][number]['dayTotal'];
 type ForgeDistribution = TurnPerformanceStatsResponse['groups'][number]['ttftMs'];
@@ -163,7 +163,7 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
             const wants = (path: string) => req.readMask?.paths.includes(path) ?? false;
             if (wants('data_stats') && !deps.admin) {throw new ConnectError('data stats are not available on this server', Code.Unimplemented);}
             const dataStats = wants('data_stats') && deps.admin ? await readDataStats(deps.admin) : undefined;
-            const voice = wants('voice') ? await (async () => { const ops = voiceOps(); return toVoice(await ops.status(), ops.models()); })() : undefined;
+            const voice = wants('voice') ? await voiceOps().status() : undefined;
             const chatCount = await deps.chatCount?.() ?? 0;
             const runtime = deps.runtime?.();
             return create(GetServerResponseSchema, {
@@ -225,15 +225,11 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
         },
 
         async installVoice(req) {
-            const ops = voiceOps();
-            const models = voiceCall(() => ops.install(req.model));
-            return { voice: toVoice(await ops.status(), models) };
+            return { voice: await voiceCall(() => voiceOps().install(req.model)) };
         },
 
         async deleteVoiceModel(req) {
-            const ops = voiceOps();
-            const models = voiceCall(() => ops.deleteModel(req.model));
-            return { voice: toVoice(await ops.status(), models) };
+            return { voice: await voiceCall(() => voiceOps().deleteModel(req.model)) };
         },
 
         async fixDictation(req) {
@@ -241,16 +237,11 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
         },
 
         async recordDictationFix(req) {
-            return { recorded: voiceOps().recordFix(req.dictated, req.sent) };
+            return { recorded: await voiceOps().recordFix(req.dictated, req.sent) };
         },
 
         async transcribeVoice(req) {
-            const ops = voiceOps();
-            try {
-                return { text: await ops.transcribe(Buffer.from(req.audio), req.prompt || undefined, req.context || undefined) };
-            } catch (error) {
-                throw voiceError(error);
-            }
+            return { text: await voiceCall(() => voiceOps().transcribe(Buffer.from(req.audio), req.prompt || undefined, req.context || undefined)) };
         },
     });
 
@@ -304,42 +295,10 @@ const VOICE_CODES: Record<VoiceOpError['kind'], Code> = {
     failed: Code.Internal,
 };
 
-function voiceError(error: unknown): unknown {
-    return error instanceof VoiceOpError ? new ConnectError(error.message, VOICE_CODES[error.kind]) : error;
-}
-
-function voiceCall<T>(work: () => T): T {
+async function voiceCall<T>(work: () => Promise<T>): Promise<T> {
     try {
-        return work();
+        return await work();
     } catch (error) {
-        throw voiceError(error);
+        throw error instanceof VoiceOpError ? new ConnectError(error.message, VOICE_CODES[error.kind]) : error;
     }
-}
-
-/** Status and the model catalog as one Voice. */
-export function toVoice(status: VoiceStatus, models: VoiceModelsResponse): Voice {
-    const bytes = (n: number | undefined) => BigInt(n ?? 0);
-    return create(VoiceSchema, {
-        enabled: status.enabled,
-        engine: status.engine,
-        ready: status.ready,
-        live: status.live,
-        model: status.model ?? '',
-        modelDownloaded: status.modelDownloaded ?? false,
-        ...(status.download ? { download: { receivedBytes: bytes(status.download.receivedBytes), totalBytes: bytes(status.download.totalBytes) } } : {}),
-        problem: status.problem ?? models.problem ?? '',
-        binary: models.binary ?? '',
-        installer: models.installer,
-        homebrewInstallCommand: models.homebrewInstallCommand ?? '',
-        ...(models.install ? { install: {
-            status: models.install.status, step: models.install.step,
-            receivedBytes: bytes(models.install.receivedBytes), totalBytes: bytes(models.install.totalBytes), error: models.install.error ?? '',
-        } } : {}),
-        models: models.models.map(m => ({
-            id: m.id, sizeMb: m.sizeMB, englishOnly: m.englishOnly, note: m.note, recommended: m.recommended, downloaded: m.downloaded,
-            sizeBytes: bytes(m.sizeBytes),
-            ...(m.download ? { download: { receivedBytes: bytes(m.download.receivedBytes), totalBytes: bytes(m.download.totalBytes) } } : {}),
-            error: m.error ?? '',
-        })),
-    });
 }
