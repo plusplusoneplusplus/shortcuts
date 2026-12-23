@@ -1,9 +1,11 @@
-//! N-API binding for the Copilot CLI's trusted folders
-//! (`core::copilot::trusted_folders`). coc's agent `trusted-folder.ts`
+//! N-API binding for what CoC reads and changes in the Copilot CLI's config:
+//! its trusted folders (`core::copilot::trusted_folders`) and the selected
+//! account's token (`core::copilot::stored_token`). coc's agent `trusted-folder.ts`
 //! picks the config path (home override, `XDG_CONFIG_HOME`) and logs.
 
 use std::path::Path;
 
+use coc_native_core::copilot::stored_token::stored_token;
 use coc_native_core::copilot::trusted_folders::{self, Trust};
 use napi_derive::napi;
 
@@ -20,6 +22,17 @@ pub struct CopilotFolderTrust {
 #[napi]
 pub fn strip_jsonc_comments(text: String) -> String {
     trusted_folders::strip_jsonc_comments(&text)
+}
+
+/// The token the CLI stored for its selected account, or `null` without one.
+/// Throws when the config cannot be read or its credentials are malformed.
+#[napi]
+pub fn copilot_stored_token(config_path: String) -> napi::Result<Option<String>> {
+    stored_token(Path::new(&config_path)).map_err(|_| {
+        napi::Error::from_reason(
+            "Copilot CLI credential config could not be read or contains invalid credentials.",
+        )
+    })
 }
 
 /// A folder as the trusted list stores and compares it.

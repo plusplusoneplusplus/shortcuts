@@ -12,11 +12,13 @@ use coc_native_core::canvas::js;
 use coc_native_core::processes::auto_compact::{
     self as ac, CheckInput, CheckOutcome, CheckTurn, SettleResult, StateWrite,
 };
+use coc_native_core::processes::chat_rules;
 use coc_native_core::processes::output_pruner::{self, QueueCleanupError};
 use coc_native_core::processes::restart_intent::{
     self as ri, EndTime, LiveTurn, RestartProcess, RestartVerdict,
 };
 use coc_native_core::processes::stale_tasks::{self, RunningTask, StaleVerdict};
+use coc_native_core::ralph::json::Js;
 use coc_native_core::transcripts::json::Json;
 use napi::bindgen_prelude::AsyncTask;
 use napi::{Env, Error, Result, Status, Task};
@@ -603,4 +605,16 @@ pub fn cleanup_stale_queue_entries(
     process_ids: Vec<String>,
 ) -> AsyncTask<StaleQueueEntriesTask> {
     AsyncTask::new(StaleQueueEntriesTask { data_dir, ids: process_ids.into_iter().collect() })
+}
+
+// ---------------------------------------------------------------------------
+// Chat rules
+// ---------------------------------------------------------------------------
+
+/// Runs one rule (`op` names it; see `processes::chat_rules::run`).
+#[napi]
+pub fn chat_rule_run(op_json: String) -> Result<String> {
+    let op = Js::parse(&op_json).ok_or_else(|| Error::new(Status::InvalidArg, "invalid JSON"))?;
+    let answer = chat_rules::run(&op).map_err(Error::from_reason)?;
+    Ok(answer.stringify().unwrap_or_else(|| "null".into()))
 }

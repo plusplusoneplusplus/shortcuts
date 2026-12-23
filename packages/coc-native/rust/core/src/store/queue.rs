@@ -53,6 +53,21 @@ pub fn remove_queue_task(database: &Database, id: &str) -> Result<u64> {
         .changes)
 }
 
+/// Remove a chat's finished tasks: the ones that ran it, and the one it is
+/// named after when that has no other chat.
+pub fn remove_finished_tasks_of(database: &Database, process_id: &str) -> Result<u64> {
+    let task_id = crate::forge_queue::to_task_id(process_id);
+    Ok(database
+        .prepare(
+            "DELETE FROM queue_tasks
+             WHERE status IN ('completed', 'failed', 'cancelled')
+               AND (COALESCE(process_id, json_extract(payload, '$.processId')) = ?
+                 OR (id = ? AND COALESCE(process_id, json_extract(payload, '$.processId')) IS NULL))",
+        )
+        .run(&positional(vec![text(process_id), text(task_id.as_deref().unwrap_or(process_id))]))?
+        .changes)
+}
+
 /// Queue rows, optionally of one repo and in the given statuses (none means
 /// any). `tasks_only` leaves out pause markers. Ordered by queue position
 /// (unpositioned last), then creation time.
