@@ -6,6 +6,9 @@
 //                          of stdin exits with 45
 // GET /argv answers the arguments, the forwarded headers and the front's
 // environment (COC_FRONT_*); GET /exit?code=<n> exits with <n>.
+// GET /internal?path=<p>&auth=good|bad|none POSTs `{"from":"child"}` to the
+// front's internal channel (COC_FRONT_INTERNAL_PORT) with the right, a wrong
+// or no X-Coc-Front secret and answers the channel's status and body.
 // SIGTERM and SIGINT exit with 40 + 3 / 40 + 2, so tests see they arrived.
 'use strict';
 const http = require('http');
@@ -53,8 +56,32 @@ const server = http.createServer((req, res) => {
                 secretLength: secret.length,
                 marked: secret !== '' && req.headers['x-coc-front'] === secret,
                 host: process.env.COC_FRONT_HOST, port: process.env.COC_FRONT_PORT,
+                internalPort: process.env.COC_FRONT_INTERNAL_PORT,
             },
         }));
+    } else if (url.pathname === '/internal') {
+        const secret = process.env.COC_FRONT_SECRET ?? '';
+        const auth = url.searchParams.get('auth');
+        const headers = { 'content-type': 'application/json' };
+        if (auth === 'good') {headers['x-coc-front'] = secret;}
+        if (auth === 'bad') {headers['x-coc-front'] = 'f'.repeat(secret.length);}
+        const call = http.request({
+            host: '127.0.0.1', port: Number(process.env.COC_FRONT_INTERNAL_PORT), method: 'POST',
+            path: url.searchParams.get('path'), headers,
+        }, answer => {
+            let body = '';
+            answer.setEncoding('utf8');
+            answer.on('data', chunk => { body += chunk; });
+            answer.on('end', () => {
+                res.writeHead(200, { 'content-type': 'application/json' });
+                res.end(JSON.stringify({ status: answer.statusCode, version: answer.headers['x-coc-internal-version'], body }));
+            });
+        });
+        call.on('error', error => {
+            res.writeHead(502);
+            res.end(String(error));
+        });
+        call.end(JSON.stringify({ from: 'child' }));
     } else if (url.pathname === '/exit') {
         res.end('bye');
         setTimeout(() => process.exit(Number(url.searchParams.get('code'))), 50);
