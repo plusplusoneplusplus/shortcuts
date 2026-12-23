@@ -49,8 +49,9 @@ async fn call_declaring(
         head.push_str(&format!("X-Coc-Front: {secret}\r\n"));
     }
     head.push_str("\r\n");
-    stream.write_all(head.as_bytes()).await.unwrap();
-    stream.write_all(body).await.unwrap();
+    // In one write: the channel refuses some requests from their head alone,
+    // and a body sent after its answer resets the connection (seen on macOS).
+    stream.write_all(&[head.as_bytes(), body].concat()).await.unwrap();
     let mut raw = Vec::new();
     tokio::time::timeout(STEP, stream.read_to_end(&mut raw)).await.unwrap().unwrap();
     let text = String::from_utf8(raw).unwrap();
