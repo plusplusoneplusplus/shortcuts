@@ -14,9 +14,9 @@ export interface FrontTurnToolsDeps {
     openTurnTools: (request: TurnToolsRequest) => Promise<OpenTurnTools>;
 }
 
-export function turnToolsFrontRegistration({ openTurnTools }: FrontTurnToolsDeps): FrontRegistration {
+export function turnToolsFrontRegistration(deps: FrontTurnToolsDeps): FrontRegistration {
     const open = async (turn: string, sessionId: string | undefined, request: TurnToolsRequest) => {
-        const opened = await openTurnTools(request);
+        const opened = await deps.openTurnTools(request);
         const runtime = new CocToolRuntime(opened.context.tools, { sessionId });
         const { tools, parts } = opened.context;
         return {

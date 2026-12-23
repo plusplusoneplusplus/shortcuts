@@ -9,7 +9,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { Attachment } from '../../agents';
-import { pasteThreshold, processMessageAttachments } from '@plusplusoneplusplus/coc-native';
+import type { AIProcess } from '@plusplusoneplusplus/forge';
+import { DEFAULT_CHAT_STYLE, pasteThreshold, processMessageAttachments, type ChatStyle } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-native';
 import { prepareWorkspaceForSend } from './prepare-send-workspace';
@@ -32,7 +33,7 @@ import type { ApiRouteContext } from '../routes/api-shared';
 import { normalizeRelativeNotePath, noteSectionPath } from '@plusplusoneplusplus/coc-native';
 import { getNotesRoot } from '../notes/notes-paths';
 import { readActiveProviderSession } from './active-provider-session';
-import { recordProviderSwitchServerTelemetry } from '../provider-switch-telemetry';
+import { recordProviderSwitchServerTelemetry, type ProviderSwitchFailureReason } from '../provider-switch-telemetry';
 import { resolveProcess } from './chat-read-ops';
 import { readEffectiveDisabledLlmTools } from '../preferences-handler';
 
@@ -124,7 +125,88 @@ export function createChatMessageOps(ctx: ChatMessageOpsContext) {
         return { notePath, noteTitle };
     }
 
-    // Send a follow-up message (SendMessage).
+    /** Whether `/browser` in a message gives a chat of this workspace a browser. */
+    const allowsBrowser = (workspaceId: string): boolean => ctx.getLiveFeatureFlags?.().browserControlEnabled === true
+        && (!dataDir || !readEffectiveDisabledLlmTools(dataDir, workspaceId).includes('browser'));
+
+    /** Log a message that asks for another provider, or why it failed. */
+    function logProviderSwitch(proc: AIProcess, targetProvider: ChatProvider, failureReason?: ProviderSwitchFailureReason): void {
+        recordProviderSwitchServerTelemetry({
+            action: failureReason ? 'failed' : 'attempt',
+            sourceProvider: readActiveProviderSession(proc).provider as ChatProvider,
+            targetProvider,
+            workspaceId: proc.metadata?.workspaceId as string | undefined,
+            processId: proc.id,
+            ...(failureReason ? { failureReason } : {}),
+        });
+    }
+
+    /** Hand a checked message to its chat: to the running turn, behind it, or as the next one. */
+    async function deliver(proc: AIProcess, input: FollowUpMessageInput): Promise<ChatMessageDelivery> {
+        if (!bridge) {
+            throw new APIError(501, 'Follow-up execution not available', 'NOT_IMPLEMENTED');
+        }
+        const switchTarget = input.provider !== readActiveProviderSession(proc).provider ? input.provider : undefined;
+        const removeFiles = () => { if (input.imageTempDir) {fs.rmSync(input.imageTempDir, { recursive: true, force: true });} };
+        const deliveryService = new ProcessMessageDeliveryService({ store, bridge });
+        let result;
+        try {
+            result = await deliveryService.deliver(proc, input);
+        } catch (err) {
+            if (err instanceof FollowUpModeTransitionError) {
+                removeFiles();
+                throw new APIError(400, err.message, 'UNSUPPORTED_MODE_TRANSITION');
+            }
+            if (err instanceof ProviderSwitchRequiresIdleError) {
+                removeFiles();
+                if (switchTarget) {logProviderSwitch(proc, switchTarget, 'conversation-busy');}
+                throw new APIError(409, err.message, 'PROVIDER_SWITCH_REQUIRES_IDLE');
+            }
+            if (err instanceof FollowUpDeliveryError) {
+                if (switchTarget) {logProviderSwitch(proc, switchTarget, 'enqueue-failed');}
+                throw new APIError(500, 'Failed to enqueue follow-up', 'ENQUEUE_FAILED');
+            }
+            throw err;
+        }
+
+        // Emit the delivery service's event intents exactly once, in order.
+        emitDeliveryEvents(store, proc.id, result.events);
+
+        globalThis.process.stderr.write(`[Process] message id=${proc.id} turnIndex=${result.turnIndex}\n`);
+
+        return {
+            processId: proc.id,
+            turnIndex: result.turnIndex,
+            delivery: result.path === 'steered' ? 'steered' : 'queued',
+            ...(result.boundary ? { boundary: result.boundary } : {}),
+            ...(result.userTurn ? { userTurn: result.userTurn } : {}),
+            ...(result.pasteExternalized ? { pasteExternalized: true } : {}),
+        };
+    }
+
+    /** What the message of a chat in `workspaceId` depends on, for coc-server. */
+    function messageSettings(workspaceId: string): { chatStyle: ChatStyle; browser: boolean } {
+        return {
+            chatStyle: ctx.getLiveFeatureFlags?.().defaultChatStyle ?? DEFAULT_CHAT_STYLE,
+            browser: allowsBrowser(workspaceId),
+        };
+    }
+
+    /** Deliver a message that coc-server checked and prepared (core `queue_ops/message.rs`). */
+    async function deliverPrepared(id: string, workspaceId: string, input: FollowUpMessageInput): Promise<ChatMessageDelivery> {
+        const proc = await resolveProcess(store, id, workspaceId, true);
+        if (!proc) {
+            throw notFound('Process');
+        }
+        if (input.provider && input.provider !== readActiveProviderSession(proc).provider) {
+            logProviderSwitch(proc, input.provider);
+        }
+        await prepareWorkspaceForSend(ctx.prepareChatWorkspace, proc.metadata?.workspaceId as string | undefined);
+        return deliver(proc, input);
+    }
+
+    // Send a follow-up message (SendMessage). coc-server has the same checks
+    // and defaults in core `queue_ops/message.rs`: change both.
     async function sendMessage(requestedId: string, body: Record<string, any>, wsId?: string): Promise<ChatMessageDelivery> {
         let id = requestedId;
         const proc = await resolveProcess(store, id, wsId);
@@ -157,13 +239,7 @@ export function createChatMessageOps(ctx: ChatMessageOpsContext) {
         }
 
         if (fields.isProviderSwitch) {
-            recordProviderSwitchServerTelemetry({
-                action: 'attempt',
-                sourceProvider: sessionProvider,
-                targetProvider: fields.requestedProvider!,
-                workspaceId: proc.metadata?.workspaceId as string | undefined,
-                processId: id,
-            });
+            logProviderSwitch(proc, fields.requestedProvider!);
         }
 
         const stoppedChatResumeUnavailable = getStoppedChatResumeUnavailableMessage(proc);
@@ -200,14 +276,7 @@ export function createChatMessageOps(ctx: ChatMessageOpsContext) {
             proc,
             bridge.findTaskByProcessId?.(id)?.status,
         )) {
-            recordProviderSwitchServerTelemetry({
-                action: 'failed',
-                sourceProvider: sessionProvider,
-                targetProvider: fields.requestedProvider!,
-                workspaceId: proc.metadata?.workspaceId as string | undefined,
-                processId: id,
-                failureReason: 'conversation-busy',
-            });
+            logProviderSwitch(proc, fields.requestedProvider!, 'conversation-busy');
             throw new APIError(
                 409,
                 'Cannot switch providers while this conversation is busy. Wait for the current response to finish, then try again.',
@@ -266,10 +335,8 @@ export function createChatMessageOps(ctx: ChatMessageOpsContext) {
                 chatStyle: fields.chatStyle,
             }
             : undefined;
-        if (ctx.getLiveFeatureFlags?.().browserControlEnabled === true
-            && /(?:^|\s)\/browser(?=\s|$)/i.test(body.content)
-            && typeof proc.metadata?.workspaceId === 'string'
-            && (!ctx.dataDir || !readEffectiveDisabledLlmTools(ctx.dataDir, proc.metadata.workspaceId).includes('browser'))) {
+        if (/(?:^|\s)\/browser(?=\s|$)/i.test(body.content)
+            && typeof proc.metadata?.workspaceId === 'string' && allowsBrowser(proc.metadata.workspaceId)) {
             metadataUpdate = { ...proc.metadata,
                 ...metadataUpdate, browserMode: true } as typeof metadataUpdate;
         }
@@ -324,63 +391,10 @@ export function createChatMessageOps(ctx: ChatMessageOpsContext) {
             provider: fields.requestedProvider ?? sessionProvider,
         };
 
-        const deliveryService = new ProcessMessageDeliveryService({ store, bridge });
-        let result;
-        try {
-            result = await deliveryService.deliver(proc, deliveryInput);
-        } catch (err) {
-            if (err instanceof FollowUpModeTransitionError) {
-                fs.rmSync(tempDir, { recursive: true, force: true });
-                throw new APIError(400, err.message, 'UNSUPPORTED_MODE_TRANSITION');
-            }
-            if (err instanceof ProviderSwitchRequiresIdleError) {
-                fs.rmSync(tempDir, { recursive: true, force: true });
-                recordProviderSwitchServerTelemetry({
-                    action: 'failed',
-                    sourceProvider: sessionProvider,
-                    targetProvider: fields.requestedProvider!,
-                    workspaceId: proc.metadata?.workspaceId as string | undefined,
-                    processId: id,
-                    failureReason: 'conversation-busy',
-                });
-                throw new APIError(
-                    409,
-                    err.message,
-                    'PROVIDER_SWITCH_REQUIRES_IDLE',
-                );
-            }
-            if (err instanceof FollowUpDeliveryError) {
-                if (fields.isProviderSwitch) {
-                    recordProviderSwitchServerTelemetry({
-                        action: 'failed',
-                        sourceProvider: sessionProvider,
-                        targetProvider: fields.requestedProvider!,
-                        workspaceId: proc.metadata?.workspaceId as string | undefined,
-                        processId: id,
-                        failureReason: 'enqueue-failed',
-                    });
-                }
-                throw new APIError(500, 'Failed to enqueue follow-up', 'ENQUEUE_FAILED');
-            }
-            throw err;
-        }
-
-        // Emit the delivery service's event intents exactly once, in order.
-        emitDeliveryEvents(store, id, result.events);
-
-        globalThis.process.stderr.write(`[Process] message id=${id} turnIndex=${result.turnIndex}\n`);
-
-        return {
-            processId: id,
-            turnIndex: result.turnIndex,
-            delivery: result.path === 'steered' ? 'steered' : 'queued',
-            ...(result.boundary ? { boundary: result.boundary } : {}),
-            ...(result.userTurn ? { userTurn: result.userTurn } : {}),
-            ...(result.pasteExternalized ? { pasteExternalized: true } : {}),
-        };
+        return deliver(proc, deliveryInput);
     }
 
-    return { retargetNote, sendMessage };
+    return { retargetNote, sendMessage, messageSettings, deliverPrepared };
 }
 
 export type ChatMessageOps = ReturnType<typeof createChatMessageOps>;

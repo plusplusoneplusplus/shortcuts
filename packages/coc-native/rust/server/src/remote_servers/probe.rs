@@ -12,7 +12,7 @@ use super::{filled, now, RemoteServers};
 const REQUEST: Duration = Duration::from_secs(5);
 
 /// What went wrong, down to its cause (`connection refused`).
-fn describe(error: reqwest::Error) -> String {
+pub(super) fn describe(error: reqwest::Error) -> String {
     if error.is_timeout() {
         return "This operation was aborted".into();
     }

@@ -15,7 +15,7 @@
 //!   `COC_STORE_OWNER_SETTINGS=server`).
 //! - `BatchReads`: split by `batch.rs`, which runs the reads registered here.
 //! - The remote server methods, unless this process owns the connections
-//!   (`remote_servers`, `COC_STORE_OWNER_REMOTE_SERVERS=server`), and always
+//!   (`remote_servers`, `COC_STORE_OWNER_REMOTE_SERVERS=server`), with
 //!   `TransferCommits`.
 //! - `WatchLogs`, unless this process keeps the log lines (`server_logs`,
 //!   `COC_STORE_OWNER_LOGS=server`).

@@ -6,6 +6,12 @@
 //! a reply that streams in Node comes from Node's `chat-reply` stream (coc's
 //! `streaming/front-chat-activity.ts`). The Node implementation is `watchChat`
 //! in coc's `server/rpc/chat-service.ts`.
+//!
+//! A turn this process writes itself (`crate::turn_writes`) is followed from
+//! its live turn instead, by the same rules: its row is stored before the chat
+//! is read, its text as it grows comes at most every 100 ms (as Node's
+//! `chat-reply`), and the finished reply comes from a read once its final turn
+//! and status are stored. Node's lines for such a turn are left out.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -24,12 +30,16 @@ use super::{failed, node_query_failed, Answer};
 use crate::chat_messages::values::{is_true, text, Read};
 use crate::chat_messages::{limit_outputs, number_attachments, Chat as Messages};
 use crate::rpc::{self, Lines};
+use crate::turn_writes::{Line, LiveTurn};
+use tokio::sync::mpsc;
 
 const STREAM: &str = "chat-reply";
 /// Between two reads of the chat.
 const READ_INTERVAL: Duration = Duration::from_secs(1);
 /// Turns of each read after the first.
 const NEWEST: i64 = 4;
+/// Between two growths of a reply written here, as Node's `chat-reply`.
+const REPLY_INTERVAL: Duration = Duration::from_millis(100);
 
 pub struct WatchedMessages {
     chats: Arc<ChatReads>,
@@ -51,7 +61,86 @@ struct Following {
     history: History,
     sent: Sent,
     /// The streaming reply, each time it has grown.
-    reply: Lines,
+    reply: Reply,
+}
+
+/// The streaming reply, each time it has grown: Node's, or that of a turn
+/// this process writes.
+struct Reply {
+    chat: String,
+    node: Lines,
+    written: Option<Written>,
+}
+
+/// A turn this process writes, followed.
+struct Written {
+    turn: Arc<LiveTurn>,
+    lines: mpsc::UnboundedReceiver<Line>,
+    /// The text last sent.
+    sent: Option<String>,
+    /// When it was sent.
+    at: Instant,
+    /// The reply grew since.
+    grown: bool,
+}
+
+impl Reply {
+    /// Follows the chat's turn written here, if it has one that this does not
+    /// follow yet: its row is stored first. Before the chat is read, so the
+    /// read has all that came before the first growth.
+    async fn attach(&mut self, chats: &ChatReads) -> Read<()> {
+        let turns = chats.chats.live_turns();
+        let Some(turn) = turns.get(&self.chat).filter(|turn| !turn.finalized()) else {
+            return Ok(());
+        };
+        if self.written.as_ref().is_some_and(|written| Arc::ptr_eq(&written.turn, &turn)) {
+            return Ok(());
+        }
+        let database = chats.store()?.database;
+        let followed = turn.stored_follow(database).await;
+        let (_, lines) = followed.map_err(|error| failed("storing the reply", error))?;
+        let at = Instant::now() - REPLY_INTERVAL;
+        self.written = Some(Written { turn, lines, sent: None, at, grown: false });
+        Ok(())
+    }
+
+    /// The reply once it has grown.
+    async fn next(&mut self, chats: &ChatReads) -> Result<Js, Stopped> {
+        loop {
+            let Some(written) = &mut self.written else {
+                let reply = self.node.next_js().await?;
+                // Node's copy of a turn written here, before it is followed.
+                let turns = chats.chats.live_turns();
+                if turns.get(&self.chat).is_some_and(|turn| !turn.finalized()) {
+                    continue;
+                }
+                return Ok(reply);
+            };
+            if written.grown {
+                tokio::time::sleep_until(written.at + REPLY_INTERVAL).await;
+                written.grown = false;
+                written.at = Instant::now();
+                let live = written.turn.live();
+                let content = text(&live, "content");
+                if live != Js::Null && written.sent.as_deref() != Some(content) {
+                    written.sent = Some(content.to_owned());
+                    return Ok(live);
+                }
+                continue;
+            }
+            tokio::select! {
+                // Node's copy of the turn: left out.
+                reply = self.node.next_js() => {
+                    reply?;
+                }
+                line = written.lines.recv() => match line {
+                    Some(Line::Event { item: Some(_), .. }) => written.grown = true,
+                    Some(_) => {}
+                    None => self.written = None,
+                },
+            }
+        }
+    }
 }
 
 impl WatchedMessages {
@@ -80,7 +169,7 @@ impl WatchedMessages {
             State::Following(following) => tokio::select! {
                 // A reply heard before a read must not replace what it finds.
                 biased;
-                reply = following.reply.next_js() => following.grown(&reply?)?,
+                reply = following.reply.next(&self.chats) => following.grown(&reply?)?,
                 () = due => {
                     self.read_at = Instant::now();
                     let events = following.read(&self.chats, &self.request.chat_id).await?;
@@ -102,7 +191,9 @@ impl WatchedMessages {
         self.read_at = Instant::now();
         let id = &self.request.chat_id;
         // Heard from before the first read, so no text is missed.
-        let reply = rpc::stream(&self.chats.node, STREAM, &json!({ "chatId": id })).await?;
+        let node = rpc::stream(&self.chats.node, STREAM, &json!({ "chatId": id })).await?;
+        let mut reply = Reply { chat: id.clone(), node, written: None };
+        reply.attach(&self.chats).await?;
         let Some((chat, history)) = read(&self.chats, id, PAGE_SIZE).await? else {
             return self.wait().await;
         };
@@ -179,6 +270,7 @@ impl Following {
         chats: &Arc<ChatReads>,
         id: &str,
     ) -> Result<Option<Vec<Event>>, Stopped> {
+        self.reply.attach(chats).await?;
         let Some((chat, history)) = read(chats, id, NEWEST).await? else { return Ok(None) };
         let mut events = Vec::new();
         if self.chat != chat {
@@ -194,10 +286,10 @@ impl Following {
 }
 
 /// The chat and a page of its turns, the streaming reply as Node has it.
-async fn read(chats: &Arc<ChatReads>, id: &str, turns: i64) -> Read<Option<(Chat, History)>> {
+pub(super) async fn read(chats: &Arc<ChatReads>, id: &str, turns: i64) -> Read<Option<(Chat, History)>> {
     let light = chats.light(id.to_owned()).await;
     let light = light.map_err(|answer| match answer {
-        Answer::Decline => failed("following the chat", "it holds a value that can't be read"),
+        Answer::Decline => failed("reading the chat", "it holds a value that can't be read"),
         answer => answer,
     });
     let Some(Light { mut chat, live }) = light? else { return Ok(None) };
@@ -215,7 +307,7 @@ async fn read(chats: &Arc<ChatReads>, id: &str, turns: i64) -> Read<Option<(Chat
     .await
 }
 
-fn messages(history: &History) -> Read<Vec<Message>> {
+pub(super) fn messages(history: &History) -> Read<Vec<Message>> {
     Messages::of(text(&history.process, "id"), &history.process)?.messages(&history.turns)
 }
 

@@ -7,7 +7,9 @@
  */
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import type { ISDKService } from '../agents';
 import { accountsFrontRegistration } from './accounts/front-registration';
+import { agentProvidersFrontRegistration } from './agent-providers/front-agent-providers';
 import type { CanvasMutationService } from './canvas/canvas-mutation-service';
 import { artifactsFrontRegistration } from './canvas/front-registration';
 import { canvasExtensionsFrontRegistration } from './canvas-extensions/front-registration';
@@ -24,6 +26,8 @@ import { agentToolsFrontRegistration } from './llm-tools/front-registration';
 import { teamsChatsFrontRegistration, type FrontTeamsChats } from './messaging/front-teams-chats';
 import { repoPreferencesFrontRegistration, type SettingsFrontDeps } from './preferences/front-registration';
 import { chatEventsFrontRegistration } from './processes/front-chat-events';
+import { chatMessagesFrontRegistration, type FrontChatMessageDeps } from './processes/front-chat-messages';
+import { promptCompletionFrontRegistration } from './processes/prompt-completion-front';
 import { queueFrontRegistration } from './queue/front-queue';
 import type { QueueLink } from './queue/queue-link';
 import { repoFilesFrontRegistration } from './repos/files-front-registration';
@@ -37,6 +41,7 @@ import type { ChatContextDeps } from './rpc/chat-context';
 import { chatContextFrontRegistration } from './rpc/chat-context-front';
 import { pairingFrontRegistration, type DeviceServiceDeps } from './rpc/device-service';
 import { extensionContextFrontRegistration } from './rpc/extension-context';
+import type { ProviderExtensionDeps } from './rpc/provider-extensions';
 import { sandboxFrontRegistration, type SandboxServiceDeps } from './rpc/sandbox-service';
 import { serverInfoFrontRegistration, type ServerInfoFrontDeps } from './rpc/server-info-front';
 import { workItemFrontRegistration } from './rpc/work-item-front';
@@ -63,6 +68,10 @@ export interface FrontRegistrationDeps {
     getWsServer: () => Pick<ProcessWebSocketServer, 'broadcastGitChanged' | 'broadcastProcessEvent'> | undefined;
     /** The queue's hooks that chat events update. */
     bridge: Pick<QueueExecutorBridge, 'updateTaskDisplayName'>;
+    /** ExtensionService's agent providers; undefined without a live config. */
+    agentProviders: ProviderExtensionDeps | undefined;
+    /** The agent the server runs on, which completes prompts. */
+    completionAi: ISDKService | undefined;
     /** Where comments go to the AI. */
     comments: Omit<CommentFrontDeps, 'dataDir'>;
     /** ProjectService's parts that project changes share. */
@@ -89,6 +98,8 @@ export interface FrontRegistrationDeps {
     changes: ChangeFeed;
     /** ChatService's parts that the `chat-context` query shares. */
     chats: ChatContextDeps;
+    /** What sending a message shares with ChatService. */
+    chatMessages: FrontChatMessageDeps['chatMessages'];
     /** A repo's MCP servers. */
     mcpConfig: McpConfigOps;
     /** The Teams chats when `coc-server` owns them. */
@@ -111,6 +122,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
     // One registration per line, in alphabetical order: insert a new line alphabetically.
     return [
         accountsFrontRegistration(deps),
+        agentProvidersFrontRegistration(deps),
         agentToolsFrontRegistration(),
         artifactsFrontRegistration(deps),
         canvasExtensionsFrontRegistration(deps),
@@ -118,6 +130,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         chatActivityFrontRegistration({ store }),
         chatContextFrontRegistration(deps.chats),
         chatEventsFrontRegistration(deps),
+        chatMessagesFrontRegistration(deps),
         commentsFrontRegistration({ dataDir, ...deps.comments }),
         diffCommentsFrontRegistration(deps),
         dreamsFrontRegistration(deps),
@@ -130,6 +143,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         projectClonesFrontRegistration(deps),
         projectFrontRegistration(deps.projects),
         deps.projectUpkeep,
+        promptCompletionFrontRegistration(deps),
         pullRequestFrontRegistration(deps),
         queueFrontRegistration({ queueLink: deps.queueLink, queue: deps.chats.queue?.front }),
         remoteServersFrontRegistration(deps),

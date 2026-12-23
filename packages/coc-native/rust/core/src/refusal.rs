@@ -4,10 +4,11 @@ use crate::ralph::json::Js;
 
 /// Crosses as `{ error: { status, message, code, fields? } }`;
 /// `src/rules.ts` throws it as a `RuleError`.
-pub(crate) struct Refusal {
-    status: u16,
-    message: String,
-    code: Option<&'static str>,
+#[derive(Clone, Debug, PartialEq)]
+pub struct Refusal {
+    pub status: u16,
+    pub message: String,
+    pub code: Option<&'static str>,
     fields: Vec<String>,
 }
 

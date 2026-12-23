@@ -29,7 +29,7 @@ import { startEventLoopWatchdog, trackRequest } from './logging/event-loop-watch
 import { installRequestPhases } from './logging/request-phases';
 import { builtinRoutes, createRequestHandler } from './router';
 import { createRpcWebSocketServer } from './rpc/rpc-websocket';
-import { getOrCreateServerIdentity, internalChannel, storeOwner } from '@plusplusoneplusplus/coc-native';
+import { getOrCreateServerIdentity, internalChannel, serverWritesTurns, storeOwner, turnWrites } from '@plusplusoneplusplus/coc-native';
 import { registerAllRoutes } from './routes/index';
 import { ProcessWebSocketServer, toProcessSummary } from './streaming/websocket';
 import { generateDashboardHtml } from './spa';
@@ -317,6 +317,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Reject invalid capabilities before opening stores, migrating state or listening.
     createDevTunnelRuntime({ profile: devTunnelProfile, dataDir, getPort: () => port });
     const store = options.store ?? new SqliteProcessStore({ dbPath: ':memory:' });
+    // coc-server runs and writes these providers' turns: their rows and live events are its.
+    if (store instanceof SqliteProcessStore && (serverWritesTurns('claude') || serverWritesTurns('codex'))) store.writeTurnsWith(turnWrites());
     fs.mkdirSync(dataDir, { recursive: true });
     const serverIdentity = getOrCreateServerIdentity(dataDir);
 
@@ -1133,9 +1135,12 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         getWsServer: () => wsServer,
         bridge,
         comments: { queues: bridge, sendMessage: rpcDeps.chatMessages.sendMessage },
+        agentProviders: rpcDeps.providers,
+        completionAi: resolvedAiService,
         projects: { ...rpcDeps.projects, changes: changeFeed },
         projectUpkeep: projectUpkeep.front,
         workspaceDirectory: rpcDeps.workspaceDirectory,
+        chatMessages: rpcDeps.chatMessages,
         sandboxes: rpcDeps.sandboxes,
         machineName: getServerName,
         serverInfo: { server: serverDeps, methods: () => rpcMethods() },
