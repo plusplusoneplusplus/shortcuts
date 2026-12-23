@@ -1,0 +1,96 @@
+//! Running a task the queue has started ([`crate::task_queues`]).
+//!
+//! The queue stores a task as running, then gives it to the first [`Runner`]
+//! that [takes](Runner::takes) it. The runner does all the work: it writes the
+//! turn, reports live output, keeps the turn's own timers and answers steering.
+//! The queue only learns how it ended. A turn a runner took is never given to
+//! another one: when it fails, it has failed, and only the task's own retry
+//! setting makes a new attempt.
+//!
+//! [`NodeRunner`] takes every turn no other runner does. Node runs those in its
+//! executors, and keeps their time limit.
+
+use async_trait::async_trait;
+use serde::Deserialize;
+use serde_json::json;
+use tokio_util::sync::CancellationToken;
+
+use crate::rpc::{self, Upstream};
+
+/// One attempt at a task.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Turn {
+    /// The queue the task is in, as `queue/apply` numbers them.
+    pub queue: u64,
+    pub task_id: String,
+    /// Counts the attempts at the task from 1.
+    pub attempt: u32,
+    /// The chat the turn writes into.
+    pub process_id: String,
+    pub repo_id: String,
+    pub root_path: String,
+    pub task_type: String,
+    /// `payload.kind` and `payload.provider`; empty when not given.
+    pub kind: String,
+    pub provider: String,
+    /// The longest the turn may take; `None` for no limit. The runner's to keep.
+    pub timeout_ms: Option<f64>,
+    /// The task's payload and config, as JSON text.
+    pub payload: String,
+    pub config: String,
+}
+
+/// How an attempt ended.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Outcome {
+    /// With the task's result as JSON text, if it has one.
+    Done(Option<String>),
+    Failed(String),
+    Cancelled,
+}
+
+#[async_trait]
+pub trait Runner: Send + Sync {
+    /// Whether this runner runs the turn. Decided before anything is done for it.
+    fn takes(&self, turn: &Turn) -> bool;
+
+    /// Run it to its end. `cancel` fires when the user stops the turn; the
+    /// outcome must still come, and the task's place is free only then.
+    async fn run(&self, turn: Turn, cancel: CancellationToken) -> Outcome;
+}
+
+/// Node's executors, over the stream `run-task` (coc's
+/// `server/queue/queue-link.ts`). A stop starts in Node, which has ended the
+/// turn there by the time `cancel` fires.
+pub struct NodeRunner {
+    pub node: Upstream,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "outcome", rename_all = "lowercase")]
+enum Ended {
+    Done { result: Option<String> },
+    Failed { message: String },
+    Cancelled,
+}
+
+#[async_trait]
+impl Runner for NodeRunner {
+    fn takes(&self, _turn: &Turn) -> bool {
+        true
+    }
+
+    async fn run(&self, turn: Turn, _cancel: CancellationToken) -> Outcome {
+        let body = json!({ "queue": turn.queue, "task": turn.task_id });
+        let ended = match rpc::stream_and_wait(&self.node, "run-task", &body).await {
+            Ok(mut lines) => lines.next::<Ended>().await,
+            Err(error) => Err(error),
+        };
+        match ended {
+            Ok(Ended::Done { result }) => Outcome::Done(result),
+            Ok(Ended::Failed { message }) => Outcome::Failed(message),
+            Ok(Ended::Cancelled) => Outcome::Cancelled,
+            Err(error) => Outcome::Failed(format!("The Node server did not run the task: {error}")),
+        }
+    }
+}

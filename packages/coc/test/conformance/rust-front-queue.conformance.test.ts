@@ -124,4 +124,30 @@ describe.skipIf(why !== undefined).each(['server', 'node'])(`Rust front task que
         expect(said().filter(line => line === 'start long')).toHaveLength(1);
         await until(() => expect(stored()).toEqual({ completed: 2 }));
     }, 120_000);
+
+    it('runs nothing twice and loses nothing, whenever coc-server is killed', async () => {
+        fs.rmSync(log);
+        const names = Array.from({ length: 16 }, (_, i) => `t${String(i).padStart(2, '0')}`);
+        await pause(true);
+        for (const name of names) {await queueScript(name, 60);}
+        await pause(false);
+        // The names of the tasks that are stored as running when it dies.
+        const cutOff: string[] = [];
+        for (const delay of [0, 15, 40, 65, 90, 115]) {
+            const before = said().length;
+            await until(() => expect(said().length).toBeGreaterThan(before));
+            await new Promise(resolve => setTimeout(resolve, delay));
+            await front.kill();
+            const db = new NativeDatabase(path.join(front.dataDir, 'processes.db'));
+            const running = db.prepare("SELECT payload FROM queue_tasks WHERE repo_id = ? AND status = 'running'").all(REPO) as { payload: string }[];
+            db.close();
+            expect(running.length).toBeLessThan(2);
+            cutOff.push(...running.map(({ payload }) => / (t\d\d) /.exec(payload)![1]));
+            front = await startRustFront('127.0.0.1', ENV, false, front.dataDir);
+        }
+        await until(() => expect(Object.keys(stored())).toEqual(['completed']));
+        const whole = names.filter(name => !cutOff.includes(name));
+        expect(said().filter(line => whole.some(name => line.endsWith(name)))).toEqual(whole.flatMap(name => [`start ${name}`, `end ${name}`]));
+        for (const name of cutOff) {expect(said().filter(line => line === `start ${name}`).length).toBeLessThan(2);}
+    }, 240_000);
 });
