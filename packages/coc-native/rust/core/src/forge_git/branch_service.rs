@@ -794,7 +794,7 @@ impl<'a> BranchService<'a> {
 
     fn fetch_current_branch(&self) -> Json {
         let result = self.current_branch_upstream().and_then(|(remote, remote_ref)| {
-            self.git_long(&["fetch", "--no-tags", "--", &remote, &remote_ref], &[])
+            self.network_git(&["fetch", "--no-tags", "--", &remote, &remote_ref])
         });
         self.simple(result, || "Failed to fetch current branch".to_owned())
     }
