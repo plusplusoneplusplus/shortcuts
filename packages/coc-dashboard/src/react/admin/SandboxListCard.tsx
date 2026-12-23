@@ -201,7 +201,7 @@ export function SandboxListCard() {
                                             </td>
                                             <td className="border-b border-[var(--ar-border)] px-2 py-2"><SandboxStartupCell row={row} /></td>
                                             <td className="border-b border-[var(--ar-border)] px-2 py-2 whitespace-nowrap" data-testid="sandbox-measured-size">
-                                                {row.measuredSizeBytes === undefined ? <><div>{tr('common.unknown')}</div>{row.measuredAt && <div className="text-[11.5px] text-[var(--ar-text-mute)]">{formatRelativeTime(timestampDate(row.measuredAt).toISOString())}</div>}</> : <>
+                                                {state === 'parked' ? '—' : row.measuredSizeBytes === undefined ? <><div>{tr('common.unknown')}</div>{row.measuredAt && <div className="text-[11.5px] text-[var(--ar-text-mute)]">{formatRelativeTime(timestampDate(row.measuredAt).toISOString())}</div>}</> : <>
                                                     <div>{formatGb(Number(row.measuredSizeBytes))}</div>
                                                     <div className="text-[11.5px] text-[var(--ar-text-mute)]">{formatRelativeTime(row.measuredAt ? timestampDate(row.measuredAt).toISOString() : null)}</div>
                                                 </>}

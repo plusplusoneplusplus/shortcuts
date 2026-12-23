@@ -52,7 +52,7 @@ import { getServerLogger } from '../logging/server-logger';
 import { sandboxExecutionPath } from './sandbox-execution-path';
 import { cleanupSandboxSimulators } from './sandbox-simulators';
 import { parseSandboxPluginSnapshot, saveSandboxPluginSnapshot } from './sandbox-plugins';
-import { createSingleFlightScan, measureAllocatedBytes, updateLowDiskWarning } from './sandbox-disk-usage';
+import { createSingleFlightScan, hasSandboxFolder, measureAllocatedBytes, updateLowDiskWarning } from './sandbox-disk-usage';
 
 export { SandboxError } from './sandbox-manager';
 export type { SandboxCopySource, SandboxGitRunner, SandboxSetupRunner } from './sandbox-manager';
@@ -224,7 +224,7 @@ export class SandboxService {
             },
         });
         this.scanDiskUsageOnce = createSingleFlightScan(async () => {
-            const records = this.manager.list();
+            const records = this.manager.list().filter(hasSandboxFolder);
             const next = new Map<string, { sizeBytes?: number; measuredAt: string; lastKnownSizeBytes?: number; lastKnownAt?: string }>();
             for (const record of records) {
                 try {
@@ -272,7 +272,7 @@ export class SandboxService {
         const minFreeBytes = this.options.diskWarningMinFreeBytes?.() ?? 25 * 1024 ** 3;
         const maxSandboxBytes = this.options.diskWarningMaxSandboxBytes?.() ?? 30 * 1024 ** 3;
         this.observeDiskSpace(status.disk.freeBytes, enabled, minFreeBytes);
-        const largestRecords = (enabled ? this.manager.list() : [])
+        const largestRecords = (enabled ? this.manager.list().filter(hasSandboxFolder) : [])
             .map(record => ({ record, measurement: this.diskMeasurements.get(record.id) }))
             .filter((entry): entry is { record: SandboxInfo; measurement: { sizeBytes?: number; measuredAt: string; lastKnownSizeBytes: number; lastKnownAt: string } } => entry.measurement?.lastKnownSizeBytes !== undefined && !!entry.measurement.lastKnownAt)
             .sort((a, b) => b.measurement.lastKnownSizeBytes - a.measurement.lastKnownSizeBytes)
