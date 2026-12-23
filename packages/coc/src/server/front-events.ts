@@ -13,7 +13,7 @@
  */
 import type * as http from 'http';
 
-import { INTERNAL_PROTOCOL_VERSION, type InternalChannelErrorCode } from '@plusplusoneplusplus/coc-native';
+import { INTERNAL_PROTOCOL_VERSION, type InternalChannelErrorCode, type ProjectCloneState } from '@plusplusoneplusplus/coc-native';
 
 import { isLoopbackAddress, sentByFront } from './front';
 import { readJsonBody } from './shared/router';
@@ -52,6 +52,8 @@ export interface FrontQueryHandlers {
     'schedule-context': (body: Record<string, unknown>) => Promise<object | undefined>;
     /** What only this process knows of chats (`rpc/chat-context.ts`). */
     'chat-context': (body: Record<string, unknown>) => Promise<object | undefined>;
+    /** This computer's name and the project repos being cloned (`workspaces/project-repo-clones.ts`). */
+    'project-clones': () => Promise<{ hostname: string; clones: Record<string, ProjectCloneState> }>;
     /** This server's data directory, which never changes while it runs. */
     'data-dir': () => Promise<{ dataDir: string }>;
 }

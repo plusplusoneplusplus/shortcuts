@@ -1012,7 +1012,7 @@ jobs:
           bin=$(ls ../coc-native/coc-server.*.exe)  # fails the step, where a missing binary would only skip the tests
           COC_SERVER_BIN=$(cygpath -wa "$bin")
           export COC_SERVER_BIN
-          npx vitest run test/conformance/rust-front-services.conformance.test.ts
+          npx vitest run test/conformance/rust-front-services.conformance.test.ts test/conformance/rust-front-projects.conformance.test.ts
 
   coc-desktop-test:
     runs-on: ${{ matrix.os }}

@@ -1,0 +1,70 @@
+//! `ProjectService` reads through the proxy with a fake Node server. That the
+//! answers equal Node's is checked by coc's
+//! `test/conformance/rust-front-projects.conformance.test.ts`.
+
+mod common;
+
+use coc_native_core::sqlite::Database;
+use common::Front;
+use serde_json::{json, Value};
+
+const GET: &str = "ProjectService/GetProject";
+const LIST: &str = "ProjectService/ListRepos";
+const CONTEXT: &str = "ProjectService/ListContextItems";
+
+#[tokio::test]
+async fn reads_projects_and_repos_once_the_chat_database_is_open() {
+    let front = Front::start("PROJECT_SERVICE").await;
+    let project = json!({ "id": "group-a" });
+    assert_eq!(front.rpc(GET, project.clone()).await, "node");
+    assert_eq!(front.rpc(LIST, json!({})).await, "node");
+
+    let data = tempfile::tempdir().unwrap();
+    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    front.node_got();
+    assert_eq!(front.rpc(GET, project.clone()).await["code"], "not_found");
+    assert_eq!(front.rpc(LIST, json!({})).await, json!({}));
+
+    // As Node does: another connection to the file registers a repo and a project.
+    let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
+    let repo = data.path().join("checkout");
+    let folder = data.path().join("repos").join("group-a");
+    std::fs::create_dir_all(repo.join(".git")).unwrap();
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = json!({ "name": "A", "members": ["ws", "gone"], "descriptions": { "ws": "Main" } });
+    std::fs::write(folder.join("group.json"), file.to_string()).unwrap();
+    for (id, name, root, is_virtual) in [("ws", "Repo", &repo, 0), ("group-a", "A", &folder, 1)] {
+        let root = root.to_str().unwrap().replace('\'', "''");
+        let row = format!("'{id}', '{name}', '{root}', {is_virtual}");
+        let sql = format!("INSERT INTO workspaces (id, name, root_path, virtual) VALUES ({row})");
+        node_side.exec(&sql).unwrap();
+    }
+    let read = front.rpc(GET, project).await["project"].take();
+    assert_eq!((&read["name"], &read["repos"][0]["description"]), (&json!("A"), &json!("Main")));
+    assert_eq!(read["repos"][1]["missingReason"], "workspace-removed");
+    let ids = |list: Value| -> Vec<Value> {
+        list["repos"].as_array().unwrap().iter().map(|repo| repo["id"].clone()).collect()
+    };
+    assert_eq!(ids(front.rpc(LIST, json!({})).await), ["ws"]);
+    let all = front.rpc(LIST, json!({ "all": true, "ids": ["group-a", "ws"] })).await;
+    assert_eq!(all["repos"][1]["isGitRepo"], true);
+    assert_eq!(ids(all), ["group-a", "ws"]);
+    assert_eq!(front.node_got(), [], "nothing was proxied");
+}
+
+#[tokio::test]
+async fn node_answers_what_only_it_knows() {
+    let front = Front::start("PROJECT_SERVICE").await;
+    let data = tempfile::tempdir().unwrap();
+    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    for request in [json!({ "git": true }), json!({ "badges": true }), json!({ "access": true })] {
+        assert_eq!(front.rpc(LIST, request).await, "node");
+    }
+    let change = json!({ "project": { "id": "group-a" } });
+    assert_eq!(front.rpc("ProjectService/UpdateProject", change).await, "node");
+    front.node_got();
+    // The fake Node server does not say which clones run.
+    assert_eq!(front.rpc(CONTEXT, json!({ "projectId": "group-a" })).await, "node");
+    let paths: Vec<_> = front.node_got().into_iter().map(|(path, _)| path).collect();
+    assert_eq!(paths[0], "/__coc_internal/v1/query/project-clones");
+}

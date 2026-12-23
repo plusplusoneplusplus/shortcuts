@@ -5,6 +5,7 @@ import { takeFrontConfig } from './front';
 import { createFrontEventHandler } from './front-events';
 import { createChatContext } from './rpc/chat-context';
 import { createScheduleContextQuery } from './schedule/schedule-context';
+import { getProjectRepoClones } from './workspaces/project-repo-clones';
 import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
 /**
  * Creates and manages an HTTP server for the `coc serve` command.
@@ -1108,6 +1109,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             store, machineName: getServerName, pullRequests: rpcDeps.chatPullRequests,
             chatUpdates: rpcDeps.chatUpdates, chatSettings: rpcDeps.chatSettings, queue: rpcDeps.queue,
         }).query,
+        'project-clones': async () => ({ hostname: os.hostname(), clones: getProjectRepoClones(dataDir, store).states() }),
         'data-dir': async () => ({ dataDir }),
     });
     installRequestPhases();

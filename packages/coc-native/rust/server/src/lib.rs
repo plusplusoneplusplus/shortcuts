@@ -38,10 +38,11 @@ use crate::stores::Stores;
 
 /// The service that needs each store: its handlers work only while this front
 /// owns the store.
-const WRITERS: [(StoreId, &str); 3] = [
+const WRITERS: [(StoreId, &str); 4] = [
     (StoreId::Comments, services::comment_service::SERVICE),
     (StoreId::Schedules, services::automation_service::SERVICE),
     (StoreId::Sqlite, services::chat_service::SERVICE),
+    (StoreId::Sqlite, services::project_service::SERVICE),
 ];
 
 /// The stores this front owns.
