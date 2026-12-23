@@ -24,7 +24,8 @@ use auth::{Account, AuthError, ErrorCode, Refresh, Secret};
 use base64::Engine;
 use coc_native_core::accounts;
 use coc_native_core::providers::accounts::{
-    resolve_account, AccountContext, AccountProvider, AccountResolution, ConnectedAccount,
+    parse_account_remote, resolve_account, AccountContext, AccountProvider, AccountResolution,
+    ConnectedAccount,
 };
 use coc_native_core::providers::token::{
     AccessToken, AdoCliAccount, AdoTokenResolver, ResolveAdoAccessTokenOptions, TokenFetcher,
@@ -120,6 +121,15 @@ impl Credential {
     }
 }
 
+/// A GitHub token for API requests.
+pub struct GitHubCredential {
+    /// The remote's host.
+    pub host: String,
+    /// `None` for the old token of `providers.json`, whose owner is not known.
+    pub login: Option<String>,
+    pub token: Secret,
+}
+
 /// Finds credentials; cheap to clone. Holds Azure DevOps tokens until they near
 /// their end, in memory only.
 #[derive(Clone)]
@@ -181,6 +191,33 @@ impl Credentials {
             AccountProvider::Ado => self.ado_token(&scope.data_dir, &account).await?,
         };
         Ok(Some(Credential { account, token }))
+    }
+
+    /// The GitHub token for API requests about the remote of `context`: the
+    /// one of the account the resolver picks, else for github.com the old token
+    /// of `providers.json` (`githubCredentialFor` in coc's
+    /// `accounts-service.ts`). The old token stands in only when no account is
+    /// picked: every error of [`Self::find`] stays an error. Git commands never
+    /// use it.
+    pub async fn github(
+        &self,
+        scope: &AccountScope,
+        context: &AccountContext,
+    ) -> Result<Option<GitHubCredential>, CredentialError> {
+        let remote = parse_account_remote(&context.remote_url)
+            .filter(|remote| remote.provider == AccountProvider::Github);
+        let Some(host) = remote.map(|remote| remote.host) else { return Ok(None) };
+        if let Some(Credential { account, token }) = self.find(scope, context).await? {
+            return Ok(Some(GitHubCredential { host, login: Some(account.login), token }));
+        }
+        if host != "github.com" {
+            return Ok(None);
+        }
+        let data_dir = scope.data_dir.clone();
+        let token = tokio::task::spawn_blocking(move || accounts::old_github_token(&data_dir))
+            .await
+            .map_err(|_| CredentialError::Failed("reading providers.json failed".into()))?;
+        Ok(token.map(|token| GitHubCredential { host, login: None, token: Secret::new(token) }))
     }
 
     async fn ado_token(
