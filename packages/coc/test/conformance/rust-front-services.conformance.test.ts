@@ -120,6 +120,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
     it('answers CheckClaudeProxy like the Node server', async () => {
         for (const [name, headers, body] of cases()) {
             const [fromNode, fromRust] = await Promise.all([post(node.url, CHECK, headers, body), post(rust.url, CHECK, headers, body)]);
+            fs.appendFileSync('timing.txt', `ANSWER ${name}: ${fromRust.status} ${Buffer.from(fromRust.body, 'base64').toString().slice(0, 160)}\n`);
             expect({ name, ...fromRust }).toEqual({ name, ...fromNode });
         }
     }, 600_000);
@@ -176,14 +177,15 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             const timed = async (who: string, url: string) => {
                 const at = Date.now();
                 const watch = setTimeout(() => {
-                    console.log('SLOWWATCH', who, name, 'still waiting after 5s');
-                    execFile('powershell', ['-NoProfile', '-Command', "Get-CimInstance Win32_Process | ForEach-Object { 'SLOWPROC ' + $_.ProcessId + ' ' + $_.ParentProcessId + ' ' + $_.CommandLine }"], { maxBuffer: 1 << 26 }, (_e, out) => console.log(out));
+                    fs.appendFileSync('timing.txt', `WATCH ${who} ${name}\n`);
+                    execFile('powershell', ['-NoProfile', '-Command', "Get-CimInstance Win32_Process | ForEach-Object { 'SLOWPROC ' + $_.ProcessId + ' ' + $_.ParentProcessId + ' ' + $_.CommandLine }"], { maxBuffer: 1 << 26 }, (_e, out) => fs.appendFileSync('timing.txt', out));
                 }, 5000);
                 try {return await post(url, method, headers, body);}
                 catch (e) {console.log('SLOWFAIL', who, name, String(e)); return { status: -1, headers: {}, body: '' };}
-                finally {clearTimeout(watch); if (Date.now() - at > 300) {console.log('SLOW', who, name, Date.now() - at);}}
+                finally {clearTimeout(watch); fs.appendFileSync('timing.txt', `${Date.now() - at} ${who} ${name}\n`);}
             };
             const [fromNode, fromRust] = await Promise.all([timed('node', node.url), timed('rust', rust.url)]);
+            fs.appendFileSync('timing.txt', `ANSWER ${name}: ${fromRust.status} ${Buffer.from(fromRust.body, 'base64').toString().slice(0, 160)}\n`);
             expect({ name, ...fromRust }).toEqual({ name, ...fromNode });
             return fromRust;
         };
