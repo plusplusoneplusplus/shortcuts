@@ -2,7 +2,8 @@
 //! view, over [`TeamsChats`]. The Node implementation is coc's
 //! `server/rpc/messaging-service.ts`. Requests about another network go to its
 //! account (`messaging_accounts.rs`) when this front owns those, and otherwise
-//! stay in Node, as do the Teams and WhatsApp connections and the channel link.
+//! stay in Node, as does the channel link. The connections are in
+//! `messaging_connections.rs`.
 //!
 //! The same methods are on the internal channel (`teams_chats/call`) for the
 //! requests that Node gets itself: from phones, in `BatchReads`, or too large
@@ -15,14 +16,14 @@ use coc_api::v1::watch_messages_response::Event;
 use coc_api::v1::{
     ChatAttachment, ChatMention, ChatMessage, Conversation, ConversationChanged, ConversationKind,
     ConversationRead, DeleteChatMessageRequest, DeleteChatMessageResponse, EditChatMessageRequest,
-    EditChatMessageResponse, GetChatImageRequest, GetChatImageResponse, GetMessagingConnectionRequest, GetMessagingStatusRequest,
+    EditChatMessageResponse, GetChatImageRequest, GetChatImageResponse, GetMessagingStatusRequest,
     GetMessagingStatusResponse, GroupAlerts, ListChatMessagesRequest, ListChatMessagesResponse,
     ListChannelPostsRequest, ListConversationsRequest, ListConversationsResponse,
     ListPostRepliesRequest, ListTeamsRequest, MessageDeleted, MessageSearchHit,
     MessagingAccount, MessagingNotification, MessagingProvider, NotifyPolicy, Reconcile,
     SearchMessagesRequest, SearchMessagesResponse, SendChannelMessageRequest, SendChatMessageRequest, SendChatMessageResponse,
     SendTypingRequest, SendTypingResponse, SetReactionRequest, SetReactionResponse, TextRange,
-    Typing, UpdateConversationRequest, UpdateConversationResponse, UpdateMessagingConnectionRequest,
+    Typing, UpdateConversationRequest, UpdateConversationResponse,
 };
 use coc_api::{Message, Name};
 use coc_base::store_owner::StoreId;
@@ -171,7 +172,6 @@ macro_rules! about_a_provider {
 }
 about_a_provider! {
     ListTeamsRequest GetMessagingStatusRequest ListConversationsRequest
-    GetMessagingConnectionRequest UpdateMessagingConnectionRequest
 }
 
 impl About for SearchMessagesRequest {
@@ -195,7 +195,7 @@ impl About for UpdateConversationRequest {
 
 /// Runs a call as its own task: a client that goes away must not stop a send
 /// halfway.
-async fn detached<T: Send + 'static>(
+pub async fn detached<T: Send + 'static>(
     call: impl Future<Output = Answered<T>> + Send + 'static,
 ) -> Answered<T> {
     let failed = |_| Err(ConnectError::new(Code::Internal, "The request failed"));
@@ -204,6 +204,7 @@ async fn detached<T: Send + 'static>(
 
 /// Answer the methods on the public port.
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
+    super::messaging_connections::register(registry, &context.stores);
     // lib.rs's `WRITERS` refuses to start this service without its store.
     let Some(chats) = &context.stores.teams_chats else { return };
     let accounts = &context.stores.account_chats;
@@ -228,25 +229,6 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         };
     }
     methods!(serve);
-    macro_rules! serve_connection {
-        ($method:literal, $handler:ident) => {
-            let accounts = accounts.clone();
-            let path = concat!("coc.v1.MessagingService/", $method);
-            registry.register_unary(path, move |request| {
-                let accounts = accounts.clone();
-                async move {
-                    let (Owner::Account(network), Some(accounts)) = (owner(&request), accounts)
-                    else {
-                        return Err(Answer::Decline);
-                    };
-                    let account = accounts.account(network);
-                    let answer = detached(messaging_accounts::$handler(account, request)).await;
-                    answer.map_err(Answer::Error)
-                }
-            });
-        };
-    }
-    messaging_accounts::connection_methods!(serve_connection);
 }
 
 /// Answer Node's `call`: `{ method, request }`, the request as Connect JSON

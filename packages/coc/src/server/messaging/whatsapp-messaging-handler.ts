@@ -3,8 +3,10 @@
  * MessagingService calls (rpc/messaging-connections.ts). Failures are
  * {@link APIError}s carrying the HTTP-style status the RPC layer maps.
  */
+import { storeOwner } from '@plusplusoneplusplus/coc-native';
 import { APIError } from '../errors';
-import { WhatsAppMessagingManager, type WhatsAppMessagingConfig } from './whatsapp-messaging-manager';
+import { FrontWhatsApp } from './front-whatsapp';
+import { WhatsAppMessagingManager, type WhatsAppConnection, type WhatsAppMessagingConfig } from './whatsapp-messaging-manager';
 
 export interface WhatsAppMessagingOps {
     getStatus(): ReturnType<WhatsAppMessagingManager['getStatus']>;
@@ -15,14 +17,14 @@ export interface WhatsAppMessagingOps {
 }
 
 export interface WhatsAppMessaging {
-    manager: WhatsAppMessagingManager;
+    manager: WhatsAppConnection;
     ops: WhatsAppMessagingOps;
 }
 
 export function createWhatsAppMessaging(
-    options: { dataDir: string; manager?: WhatsAppMessagingManager },
+    options: { dataDir: string; manager?: WhatsAppConnection },
 ): WhatsAppMessaging {
-    const manager = options.manager ?? new WhatsAppMessagingManager(options.dataDir);
+    const manager = options.manager ?? new (storeOwner('whatsapp') === 'server' ? FrontWhatsApp : WhatsAppMessagingManager)(options.dataDir);
     const requireEnabled = () => {
         if (!manager.getStatus().enabled) throw new APIError(409, 'WhatsApp not enabled');
     };
