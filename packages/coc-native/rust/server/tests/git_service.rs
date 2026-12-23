@@ -412,6 +412,13 @@ async fn network_operations_use_the_repos_account_or_fail() {
     assert_eq!(run(r#""push":{"setUpstream":true}"#).await, r#"{"success":true}"#);
     assert_eq!(triggers(&seen), ["push"]);
 
+    // Node can't say which account the repo uses: Git does not run.
+    let answers = root.join(".git/account-context.json");
+    std::fs::write(&answers, "{}").unwrap();
+    let answer = run(r#""fetch":{}"#).await;
+    assert!(answer.contains("cannot tell which account this repo uses"), "{answer}");
+    assert!(!answer.contains("success"), "{answer}");
+
     // Node says the repo uses `me`, whose token is not on this server yet. The
     // origin stays a folder, so an operation that ran Git would succeed.
     let locks = data.path().join("locks");
@@ -426,7 +433,7 @@ async fn network_operations_use_the_repos_account_or_fail() {
         "tokenStore": { "namespace": "test", "file": secrets, "coordinationDirectory": locks, "osStore": false },
         "context": { "remoteUrl": "https://github.com/acme/app.git", "repoId": "r" },
     } });
-    std::fs::write(root.join(".git/account-context.json"), context.to_string()).unwrap();
+    std::fs::write(&answers, context.to_string()).unwrap();
     std::fs::write(
         data.path().join("accounts.json"),
         r#"{"version":1,"accounts":[{"id":"github:github.com:me","provider":"github","host":"github.com","login":"me","source":"pat","addedAt":""}],"defaults":{"github.com":"me"}}"#,

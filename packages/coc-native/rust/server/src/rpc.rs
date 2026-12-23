@@ -155,7 +155,8 @@ pub async fn get_server(addr: SocketAddr) -> Result<Server, RpcError> {
 ///
 /// `Err` is the answer the asking handler gives: `Decline` when Node refuses
 /// the id or answers without a folder, so the proxied request gets Node's own
-/// error, or `Unavailable` when Node does not answer.
+/// error; `Unavailable` when Node does not answer; `Internal` when the lookup
+/// fails, which is never handed to Node.
 pub async fn repo_root(addr: SocketAddr, repo_id: &str) -> Result<String, Answer> {
     Ok(repo_status(addr, repo_id).await?.root_path)
 }
@@ -171,11 +172,17 @@ pub async fn repo_status(addr: SocketAddr, repo_id: &str) -> Result<GetStatusRes
     };
     match unary::<_, GetStatusResponse>(addr, "GitService", "GetStatus", &request).await {
         Ok(status) if !status.root_path.is_empty() => Ok(status),
-        Ok(_) | Err(RpcError::Status(..) | RpcError::Decode(_)) => Err(Answer::Decline),
+        Ok(_) => Err(Answer::Decline),
+        Err(RpcError::Status(status, _)) if status.is_client_error() => Err(Answer::Decline),
         Err(RpcError::Transport(_)) => Err(Answer::Error(ConnectError::new(
             Code::Unavailable,
             "the CoC server is not reachable",
         ))),
+        Err(error) => {
+            eprintln!("[coc-server] asking Node for the repo's folder failed: {error}");
+            let message = "the CoC server could not say where the repo is";
+            Err(Answer::Error(ConnectError::new(Code::Internal, message)))
+        }
     }
 }
 
