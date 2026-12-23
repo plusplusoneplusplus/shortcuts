@@ -65,6 +65,8 @@ pub enum CredentialError {
     NotSignedIn { host: String, login: String, reason: String },
     /// `accounts.json`, the token store or the Azure CLI failed.
     Failed(String),
+    /// The Azure CLI has no token for the account; `code` is auth-sdk's.
+    Auth { message: String, code: String },
     /// The Node server did not say which account the repo uses.
     Unavailable,
 }
@@ -76,7 +78,9 @@ impl std::fmt::Display for CredentialError {
                 f,
                 "This repo uses the {host} account \"{login}\" ({reason}), which is not signed in on this server. Sign in under Settings > Accounts."
             ),
-            CredentialError::Failed(message) => f.write_str(message),
+            CredentialError::Failed(message) | CredentialError::Auth { message, .. } => {
+                f.write_str(message)
+            }
             CredentialError::Unavailable => f.write_str("the CoC server is not reachable"),
         }
     }
@@ -237,7 +241,10 @@ impl Credentials {
             account: Some(AdoCliAccount { upn: account.login.clone(), tenant, subscription }),
         };
         let token = self.ado.resolve_value(&options).await;
-        token.map(Secret::new).map_err(|error| CredentialError::Failed(error.to_string()))
+        token.map(Secret::new).map_err(|error| match error {
+            ProviderError::Auth { message, code } => CredentialError::Auth { message, code },
+            error => CredentialError::Failed(error.to_string()),
+        })
     }
 }
 

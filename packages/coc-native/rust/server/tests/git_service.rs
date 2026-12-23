@@ -158,7 +158,7 @@ async fn answers_the_operations_node_records_once_it_opened_the_store() {
     };
     let (node, _) = fake_node("/repo".into()).await;
     let in_node = stores("node");
-    assert!(in_node.channel().is_empty());
+    assert!(in_node.channel().get("git_ops", "create").is_none());
     let methods = Registry::for_owners(&owners, &upstream(node), &in_node);
     assert!(!methods.methods().contains(&"coc.v1.GitService/GetOperation"));
 

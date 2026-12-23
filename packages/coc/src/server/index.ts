@@ -48,11 +48,12 @@ import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { createDevTunnelRuntime, selectDevTunnelProfile } from '@plusplusoneplusplus/coc-native/devtunnel';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { deleteGeneratedCanvasRecords, listSessionWorkspaceOwners, loadCanvasExtensionInstances } from '@plusplusoneplusplus/coc-native';
-import { warmWslDistroCache } from '@plusplusoneplusplus/coc-native';
+import { resolveCanonicalOriginId, warmWslDistroCache } from '@plusplusoneplusplus/coc-native';
 import { getAccountsService } from './accounts/accounts-service';
 import { notifyAccountsChanged } from './accounts/accounts-store';
 import { accountContextForRoot, registerGitNetworkCredentials } from './accounts/git-credentials';
 import { githubTokenStoreOptions } from './accounts/github-tokens';
+import { resolveWorkspaceRemoteUrl } from './repos/origin-scope';
 import { keepGitRootsCurrent, startAgentGitCredentials } from './accounts/git-credential-helper';
 import { disposeAdoTokenResolver, ProviderFactory, ProviderType, warmAdoAccessToken } from '@plusplusoneplusplus/coc-native';
 import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, setClaudeBaseUrl, registerFreehandSDKService } from '../agents';
@@ -1112,6 +1113,19 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             dataDir: path.resolve(dataDir),
             tokenStore: githubTokenStoreOptions(dataDir),
             context: await accountContextForRoot(dataDir, store, root) ?? null,
+        },
+        'pull-request-scope': async ({ repoId }) => {
+            if (typeof repoId !== 'string' || !repoId) {return undefined;}
+            const repo = await repoTreeService.resolveRepoRecord(repoId);
+            if (!repo) {return null;}
+            const remoteUrl = await resolveWorkspaceRemoteUrl({ id: repoId, remoteUrl: repo.remoteUrl, rootPath: repo.localPath }, store);
+            return {
+                dataDir: path.resolve(dataDir),
+                tokenStore: githubTokenStoreOptions(dataDir),
+                context: { remoteUrl: remoteUrl ?? '', repoId },
+                localPath: repo.localPath ?? '',
+                storageOriginId: resolveCanonicalOriginId({ remoteUrl, workspaceId: repoId }),
+            };
         },
         'schedule-context': createScheduleContextQuery({ dataDir, store, manager: scheduleManager }),
         'chat-context': createChatContext({
