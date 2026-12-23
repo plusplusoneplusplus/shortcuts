@@ -1,5 +1,5 @@
 /**
- * Every area's events and queries for `coc-server` (see `front-events.ts`).
+ * Every area's events, queries and streams for `coc-server` (see `front-events.ts`).
  * An area owns its names in a module of its own that returns a
  * {@link FrontRegistration}; this list only names those modules, one line
  * each, so parallel changes never edit the same line. A name registered twice
@@ -18,6 +18,8 @@ import { chatEventsFrontRegistration } from './processes/front-chat-events';
 import { repoFilesFrontRegistration } from './repos/files-front-registration';
 import { pullRequestFrontRegistration } from './repos/front-registration';
 import type { RepoTreeService } from './repos/tree-service';
+import type { ChangeFeed } from './rpc/change-feed';
+import { changesFrontRegistration } from './rpc/changes-front';
 import type { ChatContextDeps } from './rpc/chat-context';
 import { chatContextFrontRegistration } from './rpc/chat-context-front';
 import { pairingFrontRegistration, type DeviceServiceDeps } from './rpc/device-service';
@@ -45,6 +47,8 @@ export interface FrontRegistrationDeps {
     config: () => ResolvedCLIConfig;
     /** Whether crons were on when the server started. */
     cronEnabled: boolean;
+    /** The change signals of every store and watcher. */
+    changes: ChangeFeed;
     /** ChatService's parts that the `chat-context` query shares. */
     chats: ChatContextDeps;
     /** The Teams chats when `coc-server` owns them. */
@@ -58,6 +62,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
     // One registration per line, in alphabetical order: insert a new line alphabetically.
     return [
         accountsFrontRegistration(deps),
+        changesFrontRegistration(deps.changes),
         chatContextFrontRegistration(deps.chats),
         chatEventsFrontRegistration(deps),
         extensionContextFrontRegistration({ dataDir, store, config, cronEnabled }),

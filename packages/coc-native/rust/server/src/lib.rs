@@ -20,13 +20,16 @@ pub mod credentials;
 pub mod file_store;
 pub mod internal;
 pub mod json;
+pub mod live;
 pub mod pairings;
 pub mod proxy;
 pub mod rpc;
 pub mod services;
 pub mod snippets;
 pub mod stores;
+pub mod streams;
 pub mod teams_chats;
+pub mod websocket;
 
 use std::sync::{Arc, OnceLock};
 
