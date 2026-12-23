@@ -10,7 +10,7 @@ mod claude_cli;
 mod codex;
 mod guard;
 mod inventory;
-mod models;
+pub(crate) mod models;
 mod tools;
 mod wsl;
 

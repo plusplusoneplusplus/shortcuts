@@ -18,16 +18,7 @@ import { RalphOpError } from '../ralph/ralph-op-error';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
-import {
-    buildSubmitTaskPayload,
-    deriveSubmitCommitRange,
-    findActiveSubmit,
-    markSubmitEnqueued,
-    nextSubmitIndex,
-    unmarkSubmitEnqueued,
-    wasSubmitEnqueued,
-} from '../ralph/enqueue-submit';
+import { RalphSessionStore, buildRalphSubmitTask, planRalphSubmit } from '@plusplusoneplusplus/coc-native';
 import { findInFlightRalphTask, recoverIterationPaths } from './ralph-route-utils';
 
 export interface RalphSubmitRouteContext {
@@ -39,6 +30,8 @@ export interface RalphSubmitRouteContext {
 
 export function createRalphSubmitOps(ctx: RalphSubmitRouteContext) {
     const { bridge, store, dataDir } = ctx;
+    /** Submits queued here: two requests can both pass the saved checks before either is saved. */
+    const queued = new Set<string>();
 
     const submitPr = async (workspaceId: string, sessionId: string, body: any = {}): Promise<any> => {
 
@@ -62,27 +55,22 @@ export function createRalphSubmitOps(ctx: RalphSubmitRouteContext) {
                 throw new RalphOpError(409, `A Ralph task for this session is still ${inFlight.status}`);
             }
 
-            const activeSubmit = findActiveSubmit(record);
+            const { activeSubmit, submitIndex, endSha, excludeShas } = planRalphSubmit(record);
             if (activeSubmit) {
                 throw new RalphOpError(409,
                     `A PR submit for this session is already ${activeSubmit.status} (submit ${activeSubmit.submitIndex})`,
                 );
             }
 
-            const submitIndex = nextSubmitIndex(record);
-
-            // In-memory race guard: two concurrent requests both pass the
-            // persisted checks before either writes its queued record.
-            if (wasSubmitEnqueued(sessionId, submitIndex)) {
+            const submitKey = `${workspaceId}:${sessionId}:${submitIndex}`;
+            if (queued.has(submitKey)) {
                 throw new RalphOpError(409, `PR submit ${submitIndex} is already being enqueued`);
             }
-            markSubmitEnqueued(sessionId, submitIndex);
+            queued.add(submitKey);
 
             const { workingDirectory, folderPath } = await recoverIterationPaths(record, store, workspaceId);
 
-            const { endSha, excludeShas } = deriveSubmitCommitRange(record);
-
-            const taskInput = buildSubmitTaskPayload({
+            const taskInput = buildRalphSubmitTask({
                 workspaceId,
                 sessionId,
                 originalGoal: record.originalGoal,
@@ -101,7 +89,7 @@ export function createRalphSubmitOps(ctx: RalphSubmitRouteContext) {
             try {
                 taskId = await bridge.enqueue(taskInput as any);
             } catch (err) {
-                unmarkSubmitEnqueued(sessionId, submitIndex);
+                queued.delete(submitKey);
                 getLogger().warn(
                     LogCategory.AI,
                     `[Ralph] submit-pr enqueue failed for ${sessionId}: ${err instanceof Error ? err.message : String(err)}`,
