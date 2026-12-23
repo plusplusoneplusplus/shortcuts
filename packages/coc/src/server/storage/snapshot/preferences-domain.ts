@@ -13,9 +13,8 @@ import type { RepoPreferencesSnapshot } from '../export-import-types';
 import {
     PREFERENCES_FILE_NAME,
     type PreferencesFile,
-    readRepoPreferences,
-    writePreferences,
-    writeRepoPreferences,
+    updatePreferences,
+    updateRepoPreferences,
     type GlobalPreferences,
     validatePerRepoPreferences,
     applyRepoPreferencesPatch,
@@ -50,17 +49,17 @@ export function createPreferencesDomain(): StorageSnapshotDomain<{
                 warnings: [...globalWarnings, ...repoResult.warnings],
             };
         },
-        restoreReplace(payload, ctx, result) {
+        async restoreReplace(payload, ctx, result) {
             if (payload.repoPreferences) {
-                result.importedRepoPreferenceFiles = writeRepoPreferenceSnapshots(ctx.dataDir, payload.repoPreferences, result.errors);
+                result.importedRepoPreferenceFiles = await writeRepoPreferenceSnapshots(ctx.dataDir, payload.repoPreferences, result.errors);
             }
-            writeGlobalPreferencesSnapshot(ctx.dataDir, payload.preferences, result.errors);
+            await writeGlobalPreferencesSnapshot(ctx.dataDir, payload.preferences, result.errors);
         },
-        restoreMerge(payload, ctx, result) {
+        async restoreMerge(payload, ctx, result) {
             if (payload.repoPreferences) {
-                result.importedRepoPreferenceFiles = mergeRepoPreferenceSnapshots(ctx.dataDir, payload.repoPreferences, result.errors);
+                result.importedRepoPreferenceFiles = await mergeRepoPreferenceSnapshots(ctx.dataDir, payload.repoPreferences, result.errors);
             }
-            mergeGlobalPreferencesSnapshot(ctx.dataDir, payload.preferences, result.errors);
+            await mergeGlobalPreferencesSnapshot(ctx.dataDir, payload.preferences, result.errors);
         },
         planWipe(ctx) {
             const repoPreferenceFiles = listRepoFiles(ctx.dataDir, PREFERENCES_FILE_NAME);
@@ -119,21 +118,21 @@ function readGlobalPreferencesSnapshot(dataDir: string): { preferences: Record<s
     };
 }
 
-function writeGlobalPreferencesSnapshot(dataDir: string, preferences: Record<string, unknown>, errors: string[]): void {
+async function writeGlobalPreferencesSnapshot(dataDir: string, preferences: Record<string, unknown>, errors: string[]): Promise<void> {
     try {
-        writePreferences(dataDir, toGlobalPreferencesFile(preferences.global));
+        await updatePreferences(dataDir, () => toGlobalPreferencesFile(preferences.global));
     } catch (err) {
         errors.push(`Failed to write preferences: ${getErrorMessage(err)}`);
     }
 }
 
-function mergeGlobalPreferencesSnapshot(dataDir: string, preferences: Record<string, unknown>, errors: string[]): void {
+async function mergeGlobalPreferencesSnapshot(dataDir: string, preferences: Record<string, unknown>, errors: string[]): Promise<void> {
     try {
         if (isPlainRecord(preferences.global)) {
-            const existingGlobal = readRawGlobalPreferences(dataDir);
-            writePreferences(dataDir, toGlobalPreferencesFile({
-                ...existingGlobal,
-                ...preferences.global,
+            const imported = preferences.global;
+            await updatePreferences(dataDir, () => toGlobalPreferencesFile({
+                ...readRawGlobalPreferences(dataDir),
+                ...imported,
             }));
         }
     } catch (err) {
@@ -178,12 +177,12 @@ function readRepoPreferenceSnapshots(dataDir: string): { snapshots: RepoPreferen
     return { snapshots, warnings };
 }
 
-function writeRepoPreferenceSnapshots(dataDir: string, snapshots: RepoPreferencesSnapshot[], errors: string[]): number {
+async function writeRepoPreferenceSnapshots(dataDir: string, snapshots: RepoPreferencesSnapshot[], errors: string[]): Promise<number> {
     let written = 0;
     for (const snap of snapshots) {
         if (!snap.repoId) { continue; }
         try {
-            writeRepoPreferences(dataDir, snap.repoId, validatePerRepoPreferences(snap.preferences));
+            await updateRepoPreferences(dataDir, snap.repoId, () => validatePerRepoPreferences(snap.preferences));
             written++;
         } catch (err) {
             errors.push(`Failed to write repo preferences for ${snap.repoId}: ${getErrorMessage(err)}`);
@@ -192,14 +191,12 @@ function writeRepoPreferenceSnapshots(dataDir: string, snapshots: RepoPreference
     return written;
 }
 
-function mergeRepoPreferenceSnapshots(dataDir: string, snapshots: RepoPreferencesSnapshot[], errors: string[]): number {
+async function mergeRepoPreferenceSnapshots(dataDir: string, snapshots: RepoPreferencesSnapshot[], errors: string[]): Promise<number> {
     let written = 0;
     for (const snap of snapshots) {
         if (!snap.repoId) { continue; }
         try {
-            const existing = readRepoPreferences(dataDir, snap.repoId);
-            const { preferences: merged } = applyRepoPreferencesPatch(existing, snap.preferences);
-            writeRepoPreferences(dataDir, snap.repoId, merged);
+            await updateRepoPreferences(dataDir, snap.repoId, existing => applyRepoPreferencesPatch(existing, snap.preferences).preferences);
             written++;
         } catch (err) {
             errors.push(`Failed to merge repo preferences for ${snap.repoId}: ${getErrorMessage(err)}`);

@@ -176,6 +176,7 @@ export * from './shared-reference';
 export * from './shared-runtime';
 export * from './skills';
 export * from './sqlite';
+export * from './settings-files';
 export * from './storage-snapshot';
 export * from './storage-stores';
 export * from './store-owner';

@@ -124,7 +124,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         const dates = { GIT_AUTHOR_DATE: '2026-02-03T04:05:06Z', GIT_COMMITTER_DATE: '2026-02-03T04:05:06Z' };
         [node, rust, proxy] = await Promise.all([
             startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'node', COC_SERVICE_OWNER_GIT_SERVICE: 'node', COC_SERVICE_OWNER_FILE_SERVICE: 'node', COC_SERVICE_OWNER_WORK_ITEM_SERVICE: 'node' }),
-            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'server', COC_SERVICE_OWNER_GIT_SERVICE: 'server', COC_SERVICE_OWNER_FILE_SERVICE: 'server', COC_SERVICE_OWNER_WORK_ITEM_SERVICE: 'server', COC_STORE_OWNER_GIT_OPS: 'server' }),
+            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'server', COC_SERVICE_OWNER_GIT_SERVICE: 'server', COC_SERVICE_OWNER_FILE_SERVICE: 'server', COC_SERVICE_OWNER_WORK_ITEM_SERVICE: 'server', COC_STORE_OWNER_GIT_OPS: 'server', COC_STORE_OWNER_SETTINGS: 'server' }),
             fakeProxy(),
         ]);
     }, 120_000);
@@ -609,4 +609,51 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             expect(listed.files).toEqual([{ path: `${outside.replace(/\\/g, '/')}/checkout`, name: 'checkout', isDir: true, isGitRepo: true }]);
         }, 60_000);
     });
+
+    it('saves settings through the server that owns them, like the Node server', async () => {
+        const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-prefs-')));
+        const { root } = makeRepo(dir);
+        const sides = await Promise.all([node, rust].map(async front => {
+            const { repo } = await createCocClient(ProjectService, createCocTransport({ baseUrl: front.url })).createRepo({ rootPath: root, name: 'front-prefs' });
+            const call = async (method: 'GetSettings' | 'UpdateSettings', scope: 'user' | 'repo' | 'server', request: JsonObject = {}) => {
+                const scoped = { ...request, scope: scope !== 'repo' ? { kind: `SETTING_SCOPE_KIND_${scope.toUpperCase()}` } : { kind: 'SETTING_SCOPE_KIND_WORKSPACE', id: repo!.id } };
+                const { body, ...answer } = await post(front.url, `/rpc/coc.v1.SettingService/${method}`, json, JSON.stringify(scoped));
+                return { ...answer, body: JSON.parse(Buffer.from(body, 'base64').toString()) as { values?: JsonObject } };
+            };
+            return call;
+        }));
+        const both = async (...args: Parameters<typeof sides[0]>) => {
+            const [fromNode, fromRust] = await Promise.all(sides.map(call => call(...args)));
+            expect({ args, ...fromRust }).toEqual({ args, ...fromNode });
+            return fromRust;
+        };
+        try {
+            for (const [scope, request] of [
+                ['user', { values: { theme: 'dark', recentRemotes: ['a', 'b'] } }],
+                ['user', { values: { theme: 'pink', diffWordWrap: true, nope: 1 } }],
+                ['user', { values: { language: 'en' }, removeKeys: ['theme'] }],
+                ['repo', { values: { defaultModel: ' m ', autoPull: { enabled: true, intervalMinutes: 30 } } }],
+                ['repo', { values: { defaultModels: { ask: 'x' }, disabledLlmTools: ['web_search', 'web_search'] } }],
+                ['repo', { values: { defaultModels: { ask: '' }, maxRalphIterations: 7 }, removeKeys: ['autoPull'] }],
+                ['repo', { values: { maxRalphIterations: 100000 } }],
+                ['repo', { values: {} }],
+                ['server', { values: { 'chat.followUpSuggestions.count': 2, model: 'm' } }],
+                ['server', { values: { 'chat.followUpSuggestions.count': 'many' } }],
+                ['server', { values: { nope: 1 } }],
+                ['server', { values: { timeout: 60 }, removeKeys: ['model'] }],
+            ] as Array<['user' | 'repo' | 'server', JsonObject]>) {
+                await both('UpdateSettings', scope, request);
+                await both('GetSettings', scope, scope === 'server' ? { keys: ['chat.followUpSuggestions.count', 'model', 'timeout'] } : {});
+            }
+            // Changes made at the same time are all kept.
+            const names = Array.from({ length: 12 }, (_, i) => `skill-${i}`);
+            await Promise.all(sides.flatMap(call => names.map(name => call('UpdateSettings', 'repo', { values: { skillUsageMap: { [name]: '2026-01-01T00:00:00Z' } } }))));
+            for (const call of sides) {
+                const { body } = await call('GetSettings', 'repo');
+                expect(Object.keys(body.values!.skillUsageMap as JsonObject).sort()).toEqual([...names].sort());
+            }
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    }, 60_000);
 });

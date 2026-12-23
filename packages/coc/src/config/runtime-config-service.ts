@@ -11,8 +11,7 @@
 import type { ConfigSourceKey, ConfigFieldSource, AdminConfigWithSource } from '../config';
 import type { CLIConfig, ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import {
-    loadConfigFile,
-    writeConfigFile,
+    updateConfigFile,
     getConfigFilePath,
     getResolvedConfigWithSource,
     getDefaultValues,
@@ -171,7 +170,7 @@ export class RuntimeConfigService {
         return new Promise<RuntimeConfigUpdateResult>((resolve, reject) => {
             this._updateQueue = this._updateQueue.then(async () => {
                 try {
-                    const result = this._applyUpdate(patch, remove);
+                    const result = await this._applyUpdate(patch, remove);
                     resolve(result);
                 } catch (err) {
                     reject(err);
@@ -184,10 +183,10 @@ export class RuntimeConfigService {
      * Internal: validate, write, refresh, bump revision, notify.
      * Called inside the serialization queue.
      */
-    private _applyUpdate(
+    private async _applyUpdate(
         patch: Record<string, unknown>,
         remove: readonly string[] = [],
-    ): RuntimeConfigUpdateResult {
+    ): Promise<RuntimeConfigUpdateResult> {
         // 1. Validate all present editable fields via registry
         const errors: string[] = [];
         const matchedFields: typeof ADMIN_CONFIG_FIELDS[number][] = [];
@@ -214,32 +213,29 @@ export class RuntimeConfigService {
             throw new Error('No valid editable fields in patch');
         }
 
-        // 2. Load current file config
-        const existing: CLIConfig = loadConfigFile(this._configPath) ?? {};
+        // 2. Change the file (atomic; computed again if another write got in first)
+        await updateConfigFile(this._configPath, (existing = {}) => {
+            for (const field of matchedFields) {
+                field.apply(existing, patch[field.key]);
+            }
+            for (const field of removedFields) {
+                deleteConfigValueAtPath(existing as unknown as Record<string, unknown>, field.key);
+            }
 
-        // 3. Apply validated fields
-        for (const field of matchedFields) {
-            field.apply(existing, patch[field.key]);
-        }
-        for (const field of removedFields) {
-            deleteConfigValueAtPath(existing as unknown as Record<string, unknown>, field.key);
-        }
+            // Cross-field constraints, before anything is written.
+            validateConfigWithSchema(existing);
+            return existing;
+        });
 
-        // 4. Validate cross-field constraints before mutating disk.
-        validateConfigWithSchema(existing);
-
-        // 5. Write to disk (atomic write-then-rename)
-        writeConfigFile(this._configPath, existing);
-
-        // 6. Refresh in-memory snapshot from disk
+        // 3. Refresh in-memory snapshot from disk
         const fresh = getResolvedConfigWithSource(this._configPath);
         this._config = fresh.resolved;
         this._sources = fresh.sources;
 
-        // 7. Bump revision
+        // 4. Bump revision
         this._revision++;
 
-        // 8. Build effects using actual field runtime classification
+        // 5. Build effects using actual field runtime classification
         const effects: ConfigChangeEffect[] = [...matchedFields, ...removedFields].map(field => ({
             field: field.key,
             runtime: field.runtime,
@@ -248,7 +244,7 @@ export class RuntimeConfigService {
 
         const snapshot = this.getSnapshot();
 
-        // 9. Notify listeners
+        // 6. Notify listeners
         for (const listener of this._listeners) {
             try {
                 listener(snapshot);
