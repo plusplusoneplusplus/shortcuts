@@ -13,15 +13,20 @@
 //!   schedules, snapshot imports), in js-yaml's exact output.
 //! - [`repo_event_diff`]: two polls of a repo's PRs, issues, releases or
 //!   workflow runs to repo events.
+//! - [`repo_event_store`]: the poller's cursors, receipts, skips and item
+//!   chats in the shared `documents` table.
+//! - [`request`]: the schedule create and update request bodies.
 //!
 //! The rows live in [`crate::store::cron`] and [`crate::store::schedule_run`].
 //! Timers and the queue enqueue stay in TypeScript.
 
 pub mod cron_policy;
 pub mod repo_event_diff;
+pub mod repo_event_store;
 pub mod repo_file;
 pub mod repo_on;
 pub mod repo_overrides;
+pub mod request;
 pub mod yaml_store;
 
 use crate::notes_fs::timestamp::format_iso_instant;

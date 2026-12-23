@@ -17,7 +17,7 @@ use crate::transcripts::json::Json;
 pub const DEFAULT_CLIENT_CAPABILITIES: &str = concat!(
     r#"{"general":{"positionEncodings":["utf-16"]},"#,
     r#""workspace":{"configuration":true,"workspaceFolders":true,"didChangeConfiguration":{"dynamicRegistration":true},"#,
-    r#""didChangeWatchedFiles":{"dynamicRegistration":true},"semanticTokens":{"refreshSupport":true}},"#,
+    r#""didChangeWatchedFiles":{"dynamicRegistration":true,"relativePatternSupport":true},"semanticTokens":{"refreshSupport":true}},"#,
     r#""window":{"workDoneProgress":true},"#,
     r#""textDocument":{"synchronization":{"dynamicRegistration":true,"didSave":true,"willSave":false,"willSaveWaitUntil":false},"#,
     r#""publishDiagnostics":{"relatedInformation":true,"versionSupport":true},"#,

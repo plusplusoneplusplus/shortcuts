@@ -10,7 +10,7 @@ import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import { CanvasExtensionHostRegistry } from '../../../src/server/canvas-extensions/host-registry';
 import { deleteGeneratedCanvasRecords, loadCanvasExtensionInstances } from '@plusplusoneplusplus/coc-native';
 import { publishGeneratedCanvas, deleteGeneratedCanvas, reconcileGeneratedPublications } from '../../../src/server/canvas-extensions/generated-publication';
-import { generatedOwnerRoot, generatedPackageRoot, listGeneratedPackages, GENERATED_SOURCE_BYTES, removeManagedPath, stageGeneratedPackage } from '@plusplusoneplusplus/coc-native';
+import { generatedOwnerRoot, generatedPackageRoot, listGeneratedPackages, CanvasPublication, finishGeneratedPackageDeletion, GENERATED_SOURCE_BYTES, stageGeneratedPackage } from '@plusplusoneplusplus/coc-native';
 import { createCanvasExtensionTools } from '../../../src/server/llm-tools/canvas-extension-tools';
 import { reopenCanvasExtension, runCanvasExtensionOperation, type CanvasExtensionInstanceDeps } from '../../../src/server/canvas-extensions/instance-service';
 import { createCanvasTools } from '../../../src/server/llm-tools/canvas-tools';
@@ -19,7 +19,7 @@ import { listSessionWorkspaceOwners } from '@plusplusoneplusplus/coc-native';
 // Package removal runs in Rust; a spy over the export stands in for a locked file.
 vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
-    return { ...actual, removeManagedPath: vi.fn(actual.removeManagedPath) };
+    return { ...actual, finishGeneratedPackageDeletion: vi.fn(actual.finishGeneratedPackageDeletion) };
 });
 
 const owner = { workspaceId: 'workspace', processId: 'conversation/one' };
@@ -165,7 +165,7 @@ describe('generated extension publications with a real Node host', () => {
     it('retains committed source after persistence failure and requires explicit reload before actions', async () => {
         const created = await publish();
         const original = listGeneratedPackages(root, owner)[0];
-        vi.spyOn(deps.canvasStore, 'updateCanvas').mockImplementationOnce(() => { throw new Error('disk failed'); });
+        vi.spyOn(CanvasPublication.prototype, 'commit').mockImplementationOnce(() => { throw new Error('disk failed'); });
         await expect(publish({ canvasId: created.canvasId, expectedRevision: created.revision })).rejects.toThrow('disk failed');
         expect(listGeneratedPackages(root, owner)[0]).toMatchObject({ revision: original.revision, status: 'failed' });
         expect(await tool('invoke_canvas_action', { instanceId: created.instanceId, actionName: 'increment' })).toMatchObject({ resultType: 'failure' });
@@ -295,17 +295,9 @@ describe('generated extension publications with a real Node host', () => {
 
     it('retries an interrupted permanent deletion without replaying any action', async () => {
         const created = await publish();
-        const [item] = listGeneratedPackages(root, owner);
-        const packageRoot = generatedPackageRoot(root, owner, item.id);
-        const remove = vi.mocked(removeManagedPath).getMockImplementation()!;
-        const spy = vi.mocked(removeManagedPath).mockImplementation((dataDir, target) => {
-            if (target === packageRoot) throw Object.assign(new Error('locked source'), { code: 'EPERM' });
-            return remove(dataDir, target);
-        });
-        try {
-            await expect(runCanvasExtensionOperation(deps, () => deleteGeneratedCanvas(deps, created.extensionKey))).rejects.toThrow('locked source');
-            expect(listGeneratedPackages(root, owner)[0].status).toBe('deleting');
-        } finally { spy.mockRestore(); }
+        vi.mocked(finishGeneratedPackageDeletion).mockImplementationOnce(() => { throw Object.assign(new Error('locked source'), { code: 'EPERM' }); });
+        await expect(runCanvasExtensionOperation(deps, () => deleteGeneratedCanvas(deps, created.extensionKey))).rejects.toThrow('locked source');
+        expect(listGeneratedPackages(root, owner)[0].status).toBe('deleting');
         reconcileGeneratedPublications(deps);
         expect(listGeneratedPackages(root, owner)).toEqual([]);
         expect(deps.canvasStore.listCanvases(owner.workspaceId)).toEqual([]);

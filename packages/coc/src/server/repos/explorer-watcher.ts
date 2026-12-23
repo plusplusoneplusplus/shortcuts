@@ -12,15 +12,9 @@
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';
+import { explorerChangeFromBatch, type ExplorerChange } from '@plusplusoneplusplus/coc-native';
 import { getServerLogger } from '../logging/server-logger';
 import { getNativeWatchService, type NativeWatchServiceLike, type WatchBatch } from '../shared/native-watch-service';
-
-export interface ExplorerChange {
-    /** Repo-relative directories (`/` separators, `''` = root) whose listing changed. */
-    dirs: string[];
-    /** True when the change cannot be localized: reload every loaded directory. */
-    rescan: boolean;
-}
 
 /** Directories the tree never shows or that churn constantly. `.git` is always excluded natively. */
 const EXPLORER_IGNORE_DIRS = ['node_modules'];
@@ -38,18 +32,6 @@ interface WatchEntry {
     starting?: Promise<boolean>;
     /** Pending stop after the last release (keep-alive). */
     stopTimer?: ReturnType<typeof setTimeout>;
-}
-
-/** Parent directories of changed paths, deduplicated, `''` for root-level files. */
-export function explorerChangeFromBatch(batch: Pick<WatchBatch, 'paths' | 'rescan'>): ExplorerChange {
-    if (batch.rescan) return { dirs: [], rescan: true };
-    const dirs = new Set<string>();
-    for (const raw of batch.paths) {
-        const path = raw.replace(/\\/g, '/').replace(/\/+$/, '');
-        const slash = path.lastIndexOf('/');
-        dirs.add(slash < 0 ? '' : path.slice(0, slash));
-    }
-    return { dirs: [...dirs], rescan: false };
 }
 
 export class ExplorerWatcher {

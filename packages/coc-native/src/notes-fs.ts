@@ -28,17 +28,8 @@ export type NativeNotesEntryOptions = Bindings.NotesEntryOptions;
 /** The second argument of the safe-path resolver. */
 export type NativeNotesSafePathOptions = Bindings.NotesSafePathOptions;
 
-/**
- * One entry in the Notes tree, in raw readdir order.
- *
- * Deliberately unsorted. Sibling order is `localeCompare` plus `applyOrder`,
- * and both stay in Node: ICU collation is what the SPA has always shown, and a
- * Rust reimplementation of it would drift.
- */
-export type NativeNotesTreeEntry = Bindings.NotesTreeEntry;
-
-/** The scan of one Notes root. */
-export type NativeNotesTreeResult = Bindings.NotesTreeResult;
+/** A notebook, section or page of the Notes tree, siblings in display order. */
+export type NativeNotesTreeNode = Bindings.NotesTreeNode;
 
 /** A note's text and the mtime the client sends back as its optimistic lock. */
 export type NativeNotesFileContent = Bindings.NotesFileContent;

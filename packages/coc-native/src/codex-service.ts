@@ -4,15 +4,16 @@
  * service feeds each exec-style event of a turn in and runs the outputs that
  * come back, in order: reply text and its paragraph breaks, tool events and
  * `ToolCall` records, checklist snapshots, token usage, failures. It keeps
- * the stream, timers, the file-change diff enrichment (working tree reads),
- * the tool bridge and logging.
+ * the stream, timers, the tool bridge and logging.
  */
 
 import * as os from 'os';
+import * as path from 'path';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 
 export type NativeCodexExecTurn = Bindings.NativeCodexExecTurn;
+export type NativeCodexFileDiffs = Bindings.NativeCodexFileDiffs;
 export type CodexExecOutput = Bindings.CodexExecOutput;
 export type CodexThreadPlan = Bindings.CodexThreadPlan;
 export type CodexTurnInput = Bindings.CodexTurnInput;
@@ -20,6 +21,8 @@ export type CodexTurnInput = Bindings.CodexTurnInput;
 /** The slice of the addon this capability needs. */
 export interface NativeCodexServiceAddon {
     NativeCodexExecTurn: typeof Bindings.NativeCodexExecTurn;
+    NativeCodexFileDiffs: typeof Bindings.NativeCodexFileDiffs;
+    codexTextOnlyConfig: typeof Bindings.codexTextOnlyConfig;
     codexNormalizeModel: typeof Bindings.codexNormalizeModel;
     codexCatalogModels: typeof Bindings.codexCatalogModels;
     codexRateLimitsQuota: typeof Bindings.codexRateLimitsQuota;
@@ -30,6 +33,8 @@ export interface NativeCodexServiceAddon {
 function isCodexServiceAddon(addon: unknown): addon is NativeCodexServiceAddon {
     const candidate = addon as Partial<NativeCodexServiceAddon> | null;
     return typeof candidate?.NativeCodexExecTurn === 'function'
+        && typeof candidate.NativeCodexFileDiffs === 'function'
+        && typeof candidate.codexTextOnlyConfig === 'function'
         && typeof candidate.codexNormalizeModel === 'function'
         && typeof candidate.codexCatalogModels === 'function'
         && typeof candidate.codexRateLimitsQuota === 'function'
@@ -109,4 +114,22 @@ export function planCodexThread(input: CodexThreadInput): CodexThreadPlan {
 /** A turn's text (system message in front of the prompt) and the attached images Codex can read. */
 export function codexTurnInput(prompt: string, systemMessage: string | undefined, filePaths: string[]): CodexTurnInput {
     return loadNativeCodexService().codexTurnInput(prompt, systemMessage, filePaths);
+}
+
+/**
+ * Thread config of a text-only request: no tools, instructions or MCP servers
+ * beyond the prompt. The servers in `config.toml` under `env.CODEX_HOME`
+ * (default `~/.codex`) are turned off by name.
+ */
+export async function codexTextOnlyConfig(env: NodeJS.ProcessEnv): Promise<Record<string, unknown>> {
+    return JSON.parse(await loadNativeCodexService().codexTextOnlyConfig(env.CODEX_HOME || path.join(os.homedir(), '.codex')));
+}
+
+/**
+ * Unified diffs for the files one turn changes in the repository around
+ * `workingDirectory` (`rust/core/src/codex/file_diffs.rs`). `start` before
+ * the turn, then `diff` per reported change; `null` when there is none.
+ */
+export function createCodexFileDiffs(workingDirectory?: string): NativeCodexFileDiffs {
+    return new (loadNativeCodexService().NativeCodexFileDiffs)(workingDirectory);
 }
