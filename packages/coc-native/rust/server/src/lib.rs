@@ -30,6 +30,7 @@ pub mod proxy;
 pub mod remote_servers;
 pub mod rpc;
 pub mod sandboxes;
+pub mod server_logs;
 pub mod services;
 pub mod snippets;
 pub mod stores;

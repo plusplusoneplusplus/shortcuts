@@ -81,6 +81,8 @@ pub enum StoreId {
     /// The remote servers: their records (in `Sqlite`, which this one needs), and
     /// the `ssh` and `devtunnel` connections to them.
     RemoteServers,
+    /// The server's recent log lines, which `WatchLogs` shows (not the log files).
+    Logs,
     /// The main SQLite database.
     Sqlite,
     /// Git operation jobs, `git-ops.json` per repo (`GitOpsStore`).
@@ -94,7 +96,7 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 14] = [
+    pub const ALL: [StoreId; 15] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -105,6 +107,7 @@ impl StoreId {
         StoreId::Sandboxes,
         StoreId::Terminals,
         StoreId::RemoteServers,
+        StoreId::Logs,
         StoreId::Sqlite,
         StoreId::GitOps,
         StoreId::Settings,
@@ -124,6 +127,7 @@ impl StoreId {
             StoreId::Sandboxes => "sandboxes",
             StoreId::Terminals => "terminals",
             StoreId::RemoteServers => "remote_servers",
+            StoreId::Logs => "logs",
             StoreId::Sqlite => "sqlite",
             StoreId::GitOps => "git_ops",
             StoreId::Settings => "settings",
@@ -295,6 +299,7 @@ mod tests {
                 "sandboxes",
                 "terminals",
                 "remote_servers",
+                "logs",
                 "sqlite",
                 "git_ops",
                 "settings",

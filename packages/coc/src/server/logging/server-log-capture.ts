@@ -89,11 +89,26 @@ emitter.setMaxListeners(200);
 // Public API
 // ============================================================================
 
+let keeper: ((entry: LogEntry) => void) | undefined;
+
+/**
+ * From now on `keep` gets every entry instead of this buffer, starting with
+ * those already here. `undefined` goes back to the buffer.
+ */
+export function setLogKeeper(keep: ((entry: LogEntry) => void) | undefined): void {
+    keeper = keep;
+    if (keep) {buffer.splice(0).forEach(keep);}
+}
+
 /**
  * Append a structured log entry to the ring buffer and emit it to live SSE clients.
  * Called by the server-logger proxy wrapper.
  */
 export function captureEntry(entry: LogEntry): void {
+    if (keeper) {
+        keeper(entry);
+        return;
+    }
     buffer.push(entry);
     if (buffer.length > MAX_BUFFER) {
         buffer.shift();
