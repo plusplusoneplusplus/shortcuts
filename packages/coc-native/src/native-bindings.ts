@@ -406,6 +406,21 @@ export declare class NativeChatBindings {
   migrate(scope: string, legacy: Array<string>): void
 }
 
+/** The chat folders, pinned and filed groups and pin order of each workspace. */
+export declare class NativeChatLayout {
+  constructor(database: NativeDatabaseHandle)
+  folders(workspaceId: string): Array<ChatFolder>
+  createFolder(workspaceId: string, id: string, name: string, color: string | undefined | null, now: string): ChatFolder
+  updateFolder(workspaceId: string, id: string, name: string | undefined | null, color: string | undefined | null, sortIndex: number | undefined | null, now: string): ChatFolder
+  deleteFolder(workspaceId: string, id: string): UnfiledChats
+  groups(workspaceId: string): Array<ChatGroupState>
+  pinGroup(workspaceId: string, groupType: string, groupId: string, pinned: boolean, now: number): ChatGroupState
+  fileGroup(workspaceId: string, groupType: string, groupId: string, folderId: string | undefined | null, now: number): ChatGroupState
+  setPinOrder(workspaceId: string, items: Array<PinOrderItem>, now: number): PinOrderResult
+  fileChat(workspaceId: string, processId: string, folderId: string | undefined | null, now: string): void
+  folderOf(workspaceId: string, processId: string): string | null
+}
+
 /** A live CLI child. Dropping it (or `dispose`) kills the whole process tree. */
 export declare class NativeClaudeCli {
   /**
@@ -1316,6 +1331,22 @@ export declare class NativeQueueExecutorStateHandle {
   clearCancelled(): void
 }
 
+/** The queue persistence state of one shared `NativeDatabaseHandle`. */
+export declare class NativeQueuePersistenceHandle {
+  /** Creates `queue_repo_paths` when missing. */
+  constructor(database: NativeDatabaseHandle)
+  repoPathChanged(repoId: string, rootPath: string): void
+  handleChange(repoId: string, rootPath: string, eventJson: string, snapshot: NativeQueueChangeSnapshot): void
+  loadRepoPaths(): Array<NativeQueueRepoPath>
+  repoControlPlans(now: number): Array<NativeQueueRepoControlRestore>
+  queuedGroups(): Array<NativeQueueRestoreGroup>
+  runningGroups(): Array<NativeQueueRestoreGroup>
+  planRunningRestore(taskJson: string, repoId: string, policy: string, retained: boolean | undefined | null, now: number): NativeQueueRunningRestore
+  terminalWorkspaces(): Array<string>
+  /** Workspaces left out of `retained` keep all their terminal rows. */
+  cleanTerminalTasks(retained: Array<NativeQueueRetainedTasks>): number
+}
+
 /** The queue store's queries over one shared `NativeDatabaseHandle`. */
 export declare class NativeQueueStoreHandle {
   constructor(database: NativeDatabaseHandle)
@@ -1441,6 +1472,16 @@ export declare class NativeScheduleRunStoreHandle {
   loadAll(): Array<NativeScheduleRunGroup>
   /** Drop a repository's oldest finished runs past the limit. */
   trim(repoId: string): void
+}
+
+/** The side notes of one chat. Notes cross as JSON text. */
+export declare class NativeSideNotes {
+  constructor(dataDir: string, workspaceId: string, processId: string)
+  list(): Promise<string>
+  add(noteJson: string, id: string, now: string): Promise<string>
+  /** The note with the new turn, or `null` when it is gone or full. */
+  appendTurn(id: string, turnJson: string): Promise<string>
+  delete(id: string): Promise<boolean>
 }
 
 export declare class NativeSshConnectorCore {
@@ -1914,6 +1955,14 @@ export declare class NativeTerminalRegistry {
   flush(id: string): void
 }
 
+/** The pending `set_thread_resolved` requests. */
+export declare class NativeThreadResolveRequests {
+  constructor(database: NativeDatabaseHandle)
+  request(processId: string, at: string): void
+  cancel(processId: string): boolean
+  list(): Array<ThreadResolveRequest>
+}
+
 /** Holds and posts the finished runs of project threads (`core::sandboxes::run_reports`). */
 export declare class NativeThreadRunReporter {
   constructor()
@@ -2124,6 +2173,14 @@ export declare class ProviderServiceHandle {
   capabilities(): string
   /** Run `method` with positional JSON `argsJson`; resolves an envelope. */
   call(method: string, argsJson: string, cancel?: ProviderCancel | undefined | null): Promise<string>
+}
+
+/** What follows one finished Ralph task. Call `next` until it returns `done`. */
+export declare class RalphRun {
+  /** The next step, in order. Rejects if the run ended without finishing. */
+  next(): Promise<RalphRunStep>
+  /** Answer the step returned last. */
+  answer(answer: RalphRunAnswer): void
 }
 
 /**
@@ -3037,6 +3094,16 @@ export declare function chatEchoForms(teams: boolean, chunk: string): Array<stri
 /** `text` as echoes are compared: single spaces, trimmed. */
 export declare function chatEchoText(text: string): string
 
+/** A chat folder. */
+export interface ChatFolder {
+  id: string
+  name: string
+  color: string
+  sortIndex: number
+  createdAt: string
+  updatedAt: string
+}
+
 /** Split `git status` output into ordinary changes and conflicts. */
 export declare function chatGitChanges(v2: string, v1: string): NativeChatGitChanges
 
@@ -3048,6 +3115,33 @@ export declare function chatGitReply(repos: number, lines: Array<string>): strin
 
 /** One repo's status in a few words. */
 export declare function chatGitSummary(counts: NativeChatGitCounts): string
+
+/** A group of chats as the chat list shows it: pinned, filed, or both. */
+export interface ChatGroupState {
+  type: string
+  groupId: string
+  pinnedAt?: string
+  folderId?: string
+}
+
+/** An image to send on; `image` is its place in the chat's images. */
+export interface ChatImageAttachment {
+  name: string
+  mimeType: string
+  size: number
+  image: number
+}
+
+export declare function chatImageAttachments(idsJson: string, images: Array<string>): ChatImageChoice
+
+/** The chosen images of a chat, or why none of them can be sent. */
+export interface ChatImageChoice {
+  attachments?: Array<ChatImageAttachment>
+  error?: string
+}
+
+/** The line that names a turn's images in its prompt; empty without images. */
+export declare function chatImageIdsBlock(images: Array<string>): string
 
 /** The line of a job notice; `operation` is absent, `compact` or `auto`. */
 export declare function chatJobNoticeLine(repo: string, title: string, operation: string | undefined | null, status: string): string
@@ -3073,6 +3167,9 @@ export interface ChatTitleSource {
   title?: string | null
   promptPreview?: string | null
 }
+
+/** Runs one rule (`op` names it; see `chat_tools::run`). */
+export declare function chatToolRun(opJson: string): string
 
 /** What a `select topic` argument names: a 1-based position, or candidates. */
 export declare function chatTopicTarget(arg: string, workspaceIds: Array<string>): number | Array<NativeChatTopicRef>
@@ -4363,6 +4460,12 @@ export interface ExcalidrawSceneResult {
  */
 export declare function execGit(args: Array<string>, repoRoot: string, options?: GitExecOptions | undefined | null): Promise<string>
 
+/**
+ * `shouldInjectChatStyle`, on the slimmed context and turns
+ * (`chat_style::should_inject`).
+ */
+export declare function executorChatStyleShouldInject(selected: string, block: string | undefined | null, canResumeSession: boolean, contextJson: string, contextBlock: string | undefined | null, turnsJson: string, openings: Array<string>, compactionJson: string): boolean
+
 /** `buildChatTurnSystemMessage(input)`: the chat-turn steps, built. */
 export declare function executorPromptsBuildChatTurnSystemMessage(inputJson: string): Promise<string | null>
 
@@ -4374,6 +4477,35 @@ export declare function executorPromptsCall(op: string, argsJson: string): strin
 
 /** The text constants, as a JSON object keyed by their old names. */
 export declare function executorPromptsConstants(): string
+
+/**
+ * `resolveEffectiveSkillPaths(args)` with `homedir` and `bundledDir` filled
+ * in by the wrapper: the diagnostic entries as JSON.
+ */
+export declare function executorSkillEffectivePaths(inputJson: string): Promise<string>
+
+/**
+ * The `OneDrive*` roots in a CloudStorage folder: `{ names }`, or
+ * `{ code, message }` with Node's error code and text when it cannot be
+ * listed.
+ */
+export declare function executorSkillOnedriveRoots(cloudStorageDir: string): Promise<string>
+
+/**
+ * The unified skill resolution: `{ dataDir, projectDirs, pluginDirs,
+ * globalDirs, disabledSkills }` in, `{ staged, shadowed }` out; rejects with
+ * the staging failure.
+ */
+export declare function executorSkillUnified(inputJson: string): Promise<string>
+
+/** A model's title answer, cleaned. */
+export declare function executorTitleClean(text: string): string
+
+/** `deriveScriptTitle(script)`. */
+export declare function executorTitleDeriveScriptTitle(script: string): string
+
+/** The prompt asking a model for a chat title. */
+export declare function executorTitlePrompt(firstUser: string, firstAssistant: string): string
 
 export declare function expireCronEntry(cron: NativeCronEntry): NativeCronChange
 
@@ -6915,6 +7047,25 @@ export interface NativePtySpawnOptions {
   rows: number
 }
 
+/**
+ * One event type and the manager state it persists:
+ * `items | control | gate | repo | none`.
+ */
+export interface NativeQueueChangeKind {
+  eventType: string
+  kind: string
+}
+
+/** The queue manager's state a change event needs (see `queueChangeKinds`). */
+export interface NativeQueueChangeSnapshot {
+  hasManager: boolean
+  itemsJson?: string
+  control?: NativeQueueControlState
+  gateJson?: string
+  repoPaused?: boolean
+  pauseReasonJson?: string
+}
+
 export interface NativeQueueControlState {
   queuePaused: boolean
   queuePausedUntil?: number
@@ -6922,6 +7073,54 @@ export interface NativeQueueControlState {
   autopilotPausedUntil?: number
   taskDelayMinutes?: number
   autopilotTaskDelayMinutes?: number
+}
+
+/** One repo's stored pause state to put back on its queue manager. */
+export interface NativeQueueRepoControlRestore {
+  repoId: string
+  rootPath: string
+  apply: boolean
+  pauseRepo: boolean
+  pauseReasonJson?: string
+  queuePauseActive: boolean
+  queuePausedUntil?: number
+  autopilotPauseActive: boolean
+  autopilotPausedUntil?: number
+  taskDelayMinutes?: number
+  autopilotTaskDelayMinutes?: number
+  prGateJson?: string
+  /** The control state to store once an expired pause was dropped. */
+  expiredFix?: NativeQueueControlState
+}
+
+export interface NativeQueueRepoPath {
+  repoId: string
+  rootPath: string
+}
+
+/** Restored rows of one repo; `rootPath` absent means skipped. */
+export interface NativeQueueRestoreGroup {
+  repoId: string
+  rootPath?: string
+  count: number
+  itemsJson: string
+}
+
+/** The task ids a remote request still needs, per workspace. */
+export interface NativeQueueRetainedTasks {
+  workspaceId: string
+  taskIds: Array<string>
+}
+
+/**
+ * What restart does with one interrupted running task: `action` is
+ * `compaction-failed | need-retention | settled | requeue`.
+ */
+export interface NativeQueueRunningRestore {
+  action: string
+  chat?: boolean
+  processId?: string
+  historyCutoffTurnIndex?: number
 }
 
 /** A "Recently opened" entry to record. */
@@ -8426,6 +8625,24 @@ export declare function pickFoundryWhisperModel(ids: Array<string>, preferred: s
 /** Indexes of the topics the local list shows, in order. */
 export declare function pickLocalChatTopics(topics: Array<NativeChatTopic>, workspaceIds: Array<string>, now: number): Array<number>
 
+/** A chat and its new pin time. */
+export interface PinnedChat {
+  id: string
+  pinnedAt: string
+}
+
+/** One item of a pin order: a chat id, or a group's type and id. */
+export interface PinOrderItem {
+  type?: string
+  id: string
+}
+
+/** The chats a pin order moved, and every pinned group. */
+export interface PinOrderResult {
+  chats: Array<PinnedChat>
+  groups: Array<ChatGroupState>
+}
+
 /**
  * Where each item of a reply's timeline goes once mid-text steering markers
  * move to the end of the text they interrupted.
@@ -8783,6 +9000,9 @@ export interface PullRequestSortable {
 
 export declare function queueBuildImplementPlanPrSubmitPrompt(input: ImplementPlanPrSubmitPromptInput): string
 
+/** Every queue change event type with the manager state it persists. */
+export declare function queueChangeKinds(): Array<NativeQueueChangeKind>
+
 /** One chat job of a queue snapshot. */
 export interface QueueChatJob {
   processId: string
@@ -9024,8 +9244,14 @@ export declare function ralphBuildFinalCheckPrompt(inputJson: string): string
 /** `buildRalphIterationPrompt`. */
 export declare function ralphBuildIterationPrompt(inputJson: string): string
 
+/** `buildRalphIterationTask`, as JSON. */
+export declare function ralphBuildIterationTask(inputJson: string): string
+
 /** `buildRalphSubmitPrompt`. */
 export declare function ralphBuildSubmitPrompt(inputJson: string): string
+
+/** `buildRalphSubmitTask`, as JSON. */
+export declare function ralphBuildSubmitTask(inputJson: string): string
 
 /** `buildRalphSynthesisPrompt`. */
 export declare function ralphBuildSynthesisPrompt(extraGuidance?: string | undefined | null, seedGoal?: string | undefined | null): string
@@ -9074,6 +9300,39 @@ export declare function ralphParseProgressSections(progressMd: string): string
 
 /** `parseRalphSubmitResult`, as JSON. */
 export declare function ralphParseSubmitResult(response: string, jsonError: (arg: string) => string): string
+
+/** `planRalphSubmit` for a session record, as JSON. */
+export declare function ralphPlanSubmit(recordJson: string): string
+
+/** The answer to a step that asks. */
+export interface RalphRunAnswer {
+  /** The answer, as JSON. */
+  value?: string
+  /** The call threw, with this message. */
+  error?: string
+}
+
+/** Start a run (see `ralph::run::run`) on a blocking worker. */
+export declare function ralphRunStart(jobJson: string, nowIso: string): Promise<RalphRun>
+
+/** Something a run tells or asks its caller. */
+export interface RalphRunStep {
+  /**
+   * Told: `debug`, `info` or `warn` (a log line), `changed` (the saved
+   * session record) and `done`. Asked, to be answered before the next
+   * step: `enqueue`, `complete`, `awaitingInput`, `markAwaitingInput`,
+   * `repair`, `headSha` and `jsonError`.
+   */
+  kind: string
+  /** The step's value, as JSON. */
+  value?: string
+  /**
+   * `done`: why the run failed, tagged as the session store tags it.
+   * Absent with `failed` set when publishing threw.
+   */
+  error?: string
+  failed: boolean
+}
 
 /** `getSessionDir` and the three file paths under it. */
 export declare function ralphSessionPaths(dataDir: string, workspaceId: string, sessionId: string): RalphSessionPaths
@@ -10068,6 +10327,9 @@ export declare function sharedHelperData(): string
 /** A host name as shown to people, without its LAN suffix (`.local`, `.lan`). */
 export declare function shortHostName(host: string): string
 
+/** Name of a chat's side note file. */
+export declare function sideNoteFileName(processId: string): string
+
 /** Check placeholder flags without reading the file. */
 export declare function skillFileReadError(file: string): Promise<string | null>
 
@@ -10686,6 +10948,12 @@ export declare function terminalRestartSeparator(atMs: number): string
  */
 export declare function terminateProcessTree(snapshot: ProcessTreeSnapshot, graceMs?: number | undefined | null): Promise<ProcessTreeTermination>
 
+/** A thread that asked to be resolved. */
+export interface ThreadResolveRequest {
+  processId: string
+  requestedAt: string
+}
+
 export interface ThreadResultBatch {
   title: string
   summary: string
@@ -10900,6 +11168,12 @@ export interface TurnPerformanceTotals {
   nonCompleted: number
   noFirstToken: number
   noTokenUsage: number
+}
+
+/** What a deleted folder held. */
+export interface UnfiledChats {
+  chats: Array<string>
+  groups: Array<ChatGroupState>
 }
 
 /**

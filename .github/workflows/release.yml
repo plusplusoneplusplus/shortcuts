@@ -69,7 +69,9 @@ jobs:
       # The Rust native capabilities ship inside the release binaries, so their
       # dependencies get the same gate the npm graph gets.
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1  # = rust-toolchain.toml
 
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked
@@ -126,7 +128,9 @@ jobs:
           cache: 'npm'
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1  # = rust-toolchain.toml
 
       # Tag runs restore what the nightly main run saved (same job id + key).
       - name: Cache Rust build

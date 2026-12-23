@@ -20,9 +20,11 @@ pub mod json;
 pub mod needs_input;
 pub mod progress;
 pub mod prompts;
+pub mod run;
 pub mod session_store;
 pub mod signal;
 pub mod submit;
+pub mod tasks;
 pub mod text;
 
 /// Returns `JSON.parse(raw)`'s error message for agent JSON serde rejected.
