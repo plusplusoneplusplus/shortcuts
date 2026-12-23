@@ -127,6 +127,10 @@ async fn call_pull_requests<S: PullRequestsService>(
         }
         "getDiff" => to_json(s.get_diff(repo, &arg(args, 1)?).await?),
         "getCommits" => to_json(s.get_commits(repo, &arg(args, 1)?).await?),
+        "listPullRequestsForCommit" => {
+            let sha: String = arg(args, 1)?;
+            to_json(s.list_pull_requests_for_commit(repo, &sha).await?)
+        }
         "getChecks" => {
             let head: Option<String> = opt(args, 2)?;
             to_json(s.get_checks(repo, &arg(args, 1)?, head.as_deref(), cancel).await?)

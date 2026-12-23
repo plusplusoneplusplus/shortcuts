@@ -42,10 +42,11 @@ const TALLY_EVERY: std::time::Duration = std::time::Duration::from_secs(600);
 
 /// The service that needs each store: its handlers work only while this front
 /// owns the store.
-const WRITERS: [(StoreId, &str); 4] = [
+const WRITERS: [(StoreId, &str); 5] = [
     (StoreId::Comments, services::comment_service::SERVICE),
     (StoreId::Schedules, services::automation_service::SERVICE),
     (StoreId::Sqlite, services::chat_service::SERVICE),
+    (StoreId::Sqlite, services::sandbox_service::SERVICE),
     (StoreId::Sqlite, services::project_service::SERVICE),
 ];
 

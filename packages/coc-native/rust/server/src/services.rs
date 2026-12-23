@@ -110,6 +110,7 @@ pub enum Code {
     Aborted,
     Unimplemented,
     Unavailable,
+    DeadlineExceeded,
     Internal,
     /// What connect-node answers for an error a handler threw unwrapped.
     Unknown,
@@ -127,6 +128,7 @@ impl Code {
             Code::Aborted => "aborted",
             Code::Unimplemented => "unimplemented",
             Code::Unavailable => "unavailable",
+            Code::DeadlineExceeded => "deadline_exceeded",
             Code::Internal => "internal",
             Code::Unknown => "unknown",
         }
@@ -141,6 +143,7 @@ impl Code {
             Code::AlreadyExists | Code::Aborted => StatusCode::CONFLICT,
             Code::Unimplemented => StatusCode::NOT_IMPLEMENTED,
             Code::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Code::DeadlineExceeded => StatusCode::GATEWAY_TIMEOUT,
             Code::Internal | Code::Unknown => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }

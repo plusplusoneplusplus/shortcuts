@@ -217,3 +217,62 @@ async fn reads_whole_records_and_the_lists_the_dashboard_shows() {
     let index = list(index).await;
     assert_eq!((ids(&index), &index["total"]), (vec!["live".to_owned()], &json!(1)));
 }
+
+#[tokio::test]
+async fn changes_a_chat_and_tells_node() {
+    let data = tempfile::tempdir().unwrap();
+    let front = Front::start("CHAT_SERVICE").await;
+    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
+    for id in ["idle", "live"] {
+        let chat = json!({
+            "id": id, "type": "chat", "promptPreview": id, "fullPrompt": id, "status": "completed",
+            "startTime": "2026-01-01T00:00:00.000Z", "metadata": { "workspaceId": "ws" },
+        });
+        let turn = json!([{
+            "role": "user", "content": "Hi", "timestamp": "2026-01-01T00:00:00.000Z",
+            "turnIndex": 0, "timeline": [],
+        }]);
+        insert_process_json(&node_side, &chat.to_string(), &turn.to_string()).unwrap();
+    }
+    let events = |front: &Front| -> Vec<(String, Value)> {
+        let got = front.node_got().into_iter();
+        got.filter_map(|(path, body)| {
+            let name = path.strip_prefix("/__coc_internal/v1/event/")?.to_owned();
+            Some((name, serde_json::from_str(&body).unwrap()))
+        })
+        .collect()
+    };
+    let update = async |id: &str, mask: &str, fields: Value| {
+        let mut chat = fields;
+        chat["id"] = json!(id);
+        front.rpc("ChatService/UpdateChat", json!({ "chat": chat, "updateMask": mask })).await
+    };
+
+    let named = update("idle", "title,pinned", json!({ "title": " New ", "pinned": true })).await;
+    assert_eq!((&named["chat"]["title"], &named["chat"]["pinned"]), (&json!("New"), &json!(true)));
+    let renamed = json!({ "chatId": "idle", "change": "renamed" });
+    assert_eq!(events(&front), [("chat-changed".to_owned(), renamed)]);
+    update("idle", "pinned", json!({})).await;
+    assert_eq!(events(&front), [], "lists read a pin from the database");
+
+    // One transaction: the title of a refused change is not kept.
+    let refused = json!({ "title": "Other", "folderId": "none" });
+    assert_eq!(update("idle", "title,folderId", refused).await["code"], "not_found");
+    let chat = front.rpc("ChatService/GetChat", json!({ "id": "idle" })).await;
+    assert_eq!(chat["chat"]["title"], "New");
+    assert_eq!(events(&front), []);
+
+    // Node makes these changes, so nothing may be written here.
+    assert_eq!(update("live", "title", json!({ "title": "x" })).await, "node");
+    assert_eq!(update("idle", "title,metadata", json!({ "title": "x" })).await, "node");
+    let written = node_side.prepare("SELECT id FROM processes WHERE custom_title = 'x'");
+    assert!(written.get(&Default::default()).unwrap().is_none());
+
+    let message = json!({ "chatId": "idle", "id": "t0", "pinned": true });
+    let request = json!({ "message": message, "updateMask": "pinned" });
+    let marked = front.rpc("ChatService/UpdateMessage", request).await;
+    assert_eq!(marked["message"]["pinned"], true);
+    let [(name, body)] = &events(&front)[..] else { panic!("one event") };
+    assert_eq!((name.as_str(), &body["mark"]), ("message-marked", &json!("pinned")));
+}

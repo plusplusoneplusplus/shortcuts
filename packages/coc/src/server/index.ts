@@ -8,6 +8,7 @@ import { createChatContext } from './rpc/chat-context';
 import { createScheduleContextQuery } from './schedule/schedule-context';
 import { getProjectRepoClones } from './workspaces/project-repo-clones';
 import { createExtensionContextQuery } from './rpc/extension-context';
+import { createSandboxContextQuery } from './rpc/sandbox-service';
 import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
 /**
  * Creates and manages an HTTP server for the `coc serve` command.
@@ -60,6 +61,7 @@ import { disposeAdoTokenResolver, ProviderFactory, ProviderType, warmAdoAccessTo
 import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, setClaudeBaseUrl, registerFreehandSDKService } from '../agents';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { cleanupAllStalePasteFiles } from '@plusplusoneplusplus/coc-native';
+import { createFrontChatEvents } from './processes/front-chat-events';
 import { createProcessWorkspaceResolver } from './processes/process-workspace-resolver';
 import { MultiRepoQueueRouter } from './queue/multi-repo-queue-router';
 import { createQueueInfrastructure } from './infrastructure/queue-infrastructure';
@@ -1109,6 +1111,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         'page-comments-changed': ({ workspaceId, processId }) => notifyPageCommentsChanged(dataDir, workspaceId, processId),
         'schedule-changed': ({ workspaceId, scheduleId }) => scheduleManager.refreshSchedule(workspaceId, scheduleId),
         'accounts-changed': () => notifyAccountsChanged(dataDir),
+        ...createFrontChatEvents({ store, bridge, getWsServer: () => wsServer }),
         'repo-preferences-changed': ({ workspaceId }) => notifyRepoPreferencesChanged(dataDir, workspaceId),
         'repo-files-changed': ({ repoId }) => repoTreeService.refreshFileIndexes(repoId),
     }, {
@@ -1143,6 +1146,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         'extension-context': createExtensionContextQuery({
             dataDir, store, config: () => runtimeConfigService.config, cronEnabled: resolvedConfig?.cron?.enabled ?? false,
         }),
+        'sandbox-context': createSandboxContextQuery(rpcDeps.sandboxes),
     });
     installRequestPhases();
     const stopWatchdog = startEventLoopWatchdog();
