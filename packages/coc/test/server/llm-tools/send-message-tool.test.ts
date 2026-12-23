@@ -249,6 +249,17 @@ describe('send_message', () => {
         expect(plain).not.toHaveProperty('resultDelivery');
         expect((plain as { note: string }).note).not.toContain('reports back');
     });
+
+    it('refuses sandbox threads outside a project and invalid sandbox arguments', async () => {
+        const start = vi.fn().mockResolvedValue(undefined);
+        const inProject = makeTools({ workspaceId: 'group-p', runtime: { projectThreads: { start, list: vi.fn() } } }).sendMessage;
+        expect(await inProject.handler!({ content: 'x', server: 'local' }, invocation)).toMatchObject({ error: 'Sandbox threads start only from chats in a project.' });
+        expect(await inProject.handler!({ content: 'x', repos: [] }, invocation)).toMatchObject({ error: expect.stringContaining('non-empty') });
+        expect(await inProject.handler!({ content: 'x', server: 'local', workspaceId: 'ws-1' }, invocation)).toMatchObject({ error: expect.stringContaining('not both') });
+        expect(await inProject.handler!({ content: 'x', server: 'local', mode: 'ralph' }, invocation)).toMatchObject({ error: expect.stringContaining('Ralph') });
+        const noProject = makeTools().sendMessage;
+        expect(await noProject.handler!({ content: 'x', server: 'local' }, invocation)).toMatchObject({ error: 'Sandbox threads start only from chats in a project.' });
+    });
 });
 
 describe('send_message: default placement on a busy machine', () => {

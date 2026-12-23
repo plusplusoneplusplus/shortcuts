@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { InboundImage } from '@plusplusoneplusplus/coc-native';
 import {
-    MAX_PENDING_IMAGE_CONTEXTS, PendingImages, PENDING_IMAGE_TTL_MS, type PendingImageScope,
+    MAX_MESSAGING_IMAGES, MAX_PENDING_IMAGE_CONTEXTS, PendingImages, PENDING_IMAGE_TTL_MS, type PendingImageScope,
 } from '@plusplusoneplusplus/coc-native';
 
 const scope: PendingImageScope = {
@@ -81,6 +81,17 @@ describe.each(['whatsapp', 'teams'] as const)('%s pending-image retention', plat
         expect(pending.has(context)).toBe(true);
         expect(() => pending.take(context)).toThrow('The pending images expired.');
         expect(pending.take(context)).toBeUndefined();
+    });
+
+    it('rejects batch overflow atomically while preserving admitted images', () => {
+        const pending = store();
+        const images = Array.from({ length: MAX_MESSAGING_IMAGES }, image);
+        pending.add(context, 'first', images);
+        expect(() => pending.add(context, 'overflow', [image()])).toThrow('Send at most 5 images');
+        expect(pending.take(context)).toEqual(images);
+        const next = image();
+        expect(pending.add(context, 'overflow', [next])).toEqual({ duplicate: false });
+        expect(pending.take(context)).toEqual([next]);
     });
 });
 

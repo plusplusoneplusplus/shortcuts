@@ -87,6 +87,17 @@ describe('Teams mention thread context', () => {
         await expect(buildTeamsIc3CommandPrompt(ic3Reader(r), trigger, 'explain', signal())).rejects.toThrow('chat context ownership mismatch');
     });
 
+    it('rejects inconsistent duplicate evidence across thread and chat reads', async () => {
+        const r = reader();
+        r.readHistory.mockResolvedValue({ items: [{ ...root, text: 'Changed root' }], rawCount: 1 });
+        await expect(buildTeamsIc3CommandPrompt(ic3Reader(r), trigger, 'explain', signal())).rejects.toThrow('chat context changed');
+        r.readHistory.mockReset()
+            .mockResolvedValueOnce({ items: [message('older', -1, { rootMessageId: undefined })], rawCount: 1,
+                next: Object.freeze({}) as TeamsIc3Cursor })
+            .mockResolvedValueOnce({ items: [message('older', -1, { rootMessageId: undefined, text: 'Changed' })], rawCount: 1 });
+        await expect(buildTeamsIc3CommandPrompt(ic3Reader(r), trigger, 'explain', signal())).rejects.toThrow('chat context changed');
+    });
+
     it('rejects repeated chat cursors without affecting thread cursor scope', async () => {
         const r = reader();
         const cursor = Object.freeze({}) as TeamsIc3Cursor;
@@ -95,6 +106,12 @@ describe('Teams mention thread context', () => {
         r.readHistory.mockResolvedValue({ items: [], rawCount: 0, next: cursor });
         await expect(buildTeamsIc3CommandPrompt(ic3Reader(r), trigger, 'explain', signal())).rejects.toThrow('chat context cursor did not advance');
         expect(r.readHistory.mock.calls[0]).toEqual([chatId, expect.objectContaining({ cursor: undefined })]);
+    });
+
+    it.each([-1, 0, 51, NaN])('rejects invalid chat raw count %s without returning partial context', async rawCount => {
+        const r = reader();
+        r.readHistory.mockResolvedValue({ items: [message('older', -1, { rootMessageId: undefined })], rawCount });
+        await expect(buildTeamsIc3CommandPrompt(ic3Reader(r), trigger, 'explain', signal())).rejects.toThrow('Invalid Teams chat context page');
     });
 
     it('propagates chat read failures, cancellation and the shared context deadline without fallback', async () => {

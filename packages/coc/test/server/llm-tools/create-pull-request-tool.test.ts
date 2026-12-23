@@ -127,6 +127,11 @@ describe('create_pull_request tool', () => {
             expect(await invoke(tool, { title: 'T', repositoryWorkspaceId })).toMatchObject({ success: true });
             expect(service).toHaveBeenCalledWith({ title: 'T', repoRoot: path.join(dataDir, 'worktree') });
         });
+        it('rejects another workspace from a single-repo chat', async () => {
+            const { tool, service } = makeTool(WORKSPACE_ID);
+            expect(await invoke(tool, { title: 'T', repositoryWorkspaceId: members[1].id })).toMatchObject({ success: false, code: 'invalid-repository' });
+            expect(service).not.toHaveBeenCalled();
+        });
     });
 
     describe('sandbox chats', () => {
@@ -226,6 +231,17 @@ describe('create_pull_request tool', () => {
             const saved = new DocumentCollection<any>(db, 'sandboxes').get('_server', 'sb1');
             expect(saved.repos[0].pullRequest).toMatchObject({ url: RESULT.url, id: RESULT.id, state: 'draft' });
             expect(saved.repos[1].pullRequest).toBeUndefined();
+        });
+
+        it('requires a repository when the sandbox has several writable repos', async () => {
+            repoDir('tiptap-kit', TIPTAP_URL);
+            record.repos.push(sandboxRepo('tiptap-kit', TIPTAP_URL));
+            saveRecord();
+            const { tool, service } = makeTool();
+            expect(await invoke(tool, { title: 'T', commits: ['abc1234'] })).toMatchObject({
+                success: false, code: 'repository-selection-required', repositories: ['shortcuts', 'tiptap-kit'] });
+            expect(service).not.toHaveBeenCalled();
+            expect(rows()).toEqual([]);
         });
 
         it('submits the named repo in a multi-repo sandbox and binds that repo\'s origin', async () => {

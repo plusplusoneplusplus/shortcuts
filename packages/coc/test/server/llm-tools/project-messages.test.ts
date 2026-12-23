@@ -138,6 +138,16 @@ describe('send_message project', () => {
         const result = await sendMessage.handler!({ project: 'Gamma@vm', content: 'ping' }, invocation) as any;
         expect(result).toMatchObject({ resultDelivery: { status: 'unavailable', reason: expect.stringContaining('upgrade the destination') } });
     });
+
+    it('refuses its own project, a project without a chat, unknown projects and extra fields', async () => {
+        const { sendMessage, deliver } = makeTools();
+        expect((await sendMessage.handler!({ project: ME, content: 'x' }, invocation) as any).error).toContain('your own project');
+        expect((await sendMessage.handler!({ project: 'Empty', content: 'x' }, invocation) as any).error).toContain('no project chat');
+        expect((await sendMessage.handler!({ project: 'Nope', content: 'x' }, invocation) as any).error).toContain('list_projects');
+        expect((await sendMessage.handler!({ project: 'Beta', thread: 'queue_x', content: 'x' }, invocation) as any).error).toContain('omit thread');
+        expect((await sendMessage.handler!({ project: 'Beta', workspaceId: 'r1', content: 'x' }, invocation) as any).error).toContain('takes only content');
+        expect(deliver).not.toHaveBeenCalled();
+    });
 });
 
 describe('cross-project scoping', () => {
@@ -216,5 +226,9 @@ describe('project_threads project', () => {
     it('lists another local project read-only, without its project chat', async () => {
         const result = await tool.handler!({ project: 'group-beta' }, invocation) as any;
         expect(result.threads.map((row: any) => row.title)).toEqual(['Beta work']);
+    });
+
+    it('refuses projects it cannot read', async () => {
+        expect((await tool.handler!({ project: 'remote:vm:group-gamma' }, invocation) as any).error).toContain('not a project on this server');
     });
 });

@@ -75,6 +75,25 @@ describe('PullRequestChatBindingStore scopes', () => {
             expect(store.list('legacy-1')).toEqual({});
         });
 
+        it('picks the newest binding per key across legacy scopes', () => {
+            seed('legacy-1', 'pr-1', 'task-old', '2024-01-01T00:00:00.000Z');
+            seed('legacy-2', 'pr-1', 'task-new', '2024-06-01T00:00:00.000Z');
+            store.list('scope-1', ['legacy-1', 'legacy-2']);
+            expect(store.get('scope-1', 'pr-1')!.taskId).toBe('task-new');
+            expect(store.list('legacy-1')).toEqual({});
+            expect(store.list('legacy-2')).toEqual({});
+        });
+
+        it('preserves rows already present in the target scope', () => {
+            seed('scope-1', 'pr-1', 'task-target', '2024-01-01T00:00:00.000Z');
+            seed('legacy-1', 'pr-1', 'task-legacy', '2025-01-01T00:00:00.000Z');
+            seed('legacy-1', 'pr-2', 'task-other', '2025-01-01T00:00:00.000Z');
+            store.list('scope-1', ['legacy-1']);
+            expect(store.get('scope-1', 'pr-1')!.taskId).toBe('task-target');
+            expect(store.get('scope-1', 'pr-2')!.taskId).toBe('task-other');
+            expect(store.list('legacy-1')).toEqual({});
+        });
+
         it('deduplicates repeated legacy scope IDs', () => {
             seed('legacy-1', 'pr-1', 'task-legacy', '2024-01-01T00:00:00.000Z');
             store.list('scope-1', ['legacy-1', 'legacy-1']);

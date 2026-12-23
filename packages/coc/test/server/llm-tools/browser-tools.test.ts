@@ -7,6 +7,9 @@ import { BROWSER_TOOL_PARAMETERS } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ToolResultObject } from '../../../src/agents';
 import { BROWSER_SCHEMA_CHAR_BUDGET, BROWSER_TOOL_DESCRIPTION } from '@plusplusoneplusplus/coc-native';
 import { BrowserToolStateStore, createBrowserTool } from '../../../src/server/llm-tools/browser-tools';
+import {
+    BROWSER_READ_CAP,
+} from '../helpers/browser-format';
 
 vi.mock('node:fs', async importOriginal => ({ ...await importOriginal<typeof import('node:fs')>() }));
 
@@ -93,6 +96,22 @@ describe('compact browser tool', () => {
         expect((await h.call({ action: 'press', frame: 'f-child', key: 'Enter' })).textResultForLlm).toContain('+ [frame f-child] e2');
         h.execute.mockResolvedValue({ ...frameResult(), frames: [frames[0], { ...frames[1], document: 'd-new-child' }] });
         expect((await h.call({ action: 'press', key: 'Enter' })).textResultForLlm).toContain('+ [frame f-main] e1');
+    });
+    it('bounds frame reads, preserves nested closing boundaries and advances exactly the consumed text', async () => {
+        const h = harness();
+        const text = '[frame f-child | origin opaque]\n' + 'x'.repeat(7900) + '\n[/frame f-child]';
+        h.execute.mockResolvedValue({ ...frameResult(), text, textTotal: 20_000 });
+        const first = await h.call({ action: 'read', frame: 'f-main' });
+        expect(first.textResultForLlm.length).toBeLessThanOrEqual(BROWSER_READ_CAP);
+        expect(first.textResultForLlm).toContain('[/frame f-child]\n[/frame f-main]');
+        const offset = Number(first.textResultForLlm.match(/offset=(\d+)/)![1]);
+        const shown = first.textResultForLlm.split('\n').slice(1, 3).join('\n');
+        expect(shown).toBe(text.slice(0, offset));
+        expect(first.textResultForLlm).toContain('read frame=f-main');
+        h.execute.mockResolvedValue({ ...frameResult(), text: 'partial', textTotal: 20_000, truncated: 'node-limit; inspected 20000 nodes' });
+        const partial = await h.call({ action: 'read' });
+        expect(partial.textResultForLlm).toContain('[truncated: node-limit; inspected 20000 nodes]');
+        expect(partial.textResultForLlm).not.toContain('offset=');
     });
     it('uses one controlling-turn token across command signals and a fresh token for follow-up factories', async () => {
         const execute = vi.fn<BrowserControlRuntime['execute']>(async () => ({ text: 'fixture', textTotal: 7 }));
