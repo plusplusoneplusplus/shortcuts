@@ -1,7 +1,9 @@
 //! Relayed `ask_user` questions: the layout each connector renders, and how a
 //! chat reply answers one.
 
+use super::teams::Question as Layout;
 use crate::connector::js::{is_js_whitespace, trim};
+use crate::ralph::json::Js;
 
 /// One option of a select or multi-select question.
 #[derive(Clone, Debug, Default)]
@@ -24,6 +26,32 @@ pub struct QuestionShape {
 }
 
 impl QuestionShape {
+    /// The shape of a question as its chat has it.
+    pub fn read(question: &Js) -> Self {
+        let text = |of: &Js, key: &str| match of.get(key) {
+            Some(Js::Str(text)) => Some(text.clone()),
+            _ => None,
+        };
+        let options = match question.get("options") {
+            Some(Js::Arr(options)) => options.as_slice(),
+            _ => &[],
+        };
+        let options = options.iter().map(|option| QuestionOption {
+            value: text(option, "value").unwrap_or_default(),
+            label: text(option, "label").unwrap_or_default(),
+            description: text(option, "description"),
+        });
+        Self {
+            kind: text(question, "type").unwrap_or_default(),
+            options: options.collect(),
+            default_text: text(question, "defaultValue"),
+            recommended: match question.get("recommended") {
+                Some(Js::Num(index)) => Some(*index),
+                _ => None,
+            },
+        }
+    }
+
     fn has_options(&self) -> bool {
         matches!(self.kind.as_str(), "select" | "multi-select") && !self.options.is_empty()
     }
@@ -170,6 +198,18 @@ pub fn question_hint(question: &QuestionShape) -> String {
         format!("1-{count}")
     };
     format!("Reply: {example}, your own answer, or \"skip\"")
+}
+
+/// How a bridge shows `question`, whose text is `text`: the one at `index` of
+/// `total` asked together.
+pub fn layout(question: &QuestionShape, text: &str, index: usize, total: usize) -> Layout {
+    Layout {
+        progress: (total > 1).then(|| format!("(Question {} of {total})", index + 1)),
+        question: trim(text).to_owned(),
+        options: option_lines(question),
+        draft: question.default_text.clone().filter(|_| question.kind == "textarea"),
+        hint: question_hint(question),
+    }
 }
 
 /// The numbered option lines of `question`, e.g. `2. Files (recommended)`.

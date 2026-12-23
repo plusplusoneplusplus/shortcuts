@@ -9,6 +9,8 @@
 //!
 //! Not used yet: Node answers until it no longer reads the receipts itself.
 
+mod questions;
+
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 

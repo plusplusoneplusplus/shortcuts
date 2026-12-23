@@ -60,6 +60,7 @@ pub mod prompt_completion;
 pub mod proxy;
 mod pull_request_lookup;
 mod pull_request_opener;
+pub mod question_relay;
 pub mod remote_servers;
 pub mod repo_events;
 pub mod rpc;
