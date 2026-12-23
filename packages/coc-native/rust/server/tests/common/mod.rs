@@ -52,6 +52,23 @@ fn chat_context(body: &str) -> String {
     serde_json::json!({ "result": { "chats": chats, "running": ["busy"] } }).to_string()
 }
 
+/// Node's `sandbox-context` answer: no sandbox host when `no-host` is asked
+/// for, a broken answer for `broken`, else the label of `srv-a` and the disk
+/// scan of sandbox `sb2`.
+fn sandbox_context(body: &str) -> String {
+    let body: Value = serde_json::from_str(body).unwrap();
+    let asked = |name: &str| body["servers"].as_array().unwrap().iter().any(|s| s == name);
+    if asked("broken") {
+        return r#"{"result":{"host":"yes"}}"#.to_owned();
+    }
+    if asked("no-host") {
+        return r#"{"result":{"host":false}}"#.to_owned();
+    }
+    let labels = if asked("srv-a") { r#"{"srv-a":"Laptop"}"# } else { "{}" };
+    let measured = r#"{"sb2":{"measuredAt":"2026-01-01T00:00:09.000Z","sizeBytes":4096}}"#;
+    format!(r#"{{"result":{{"host":true,"serverLabels":{labels},"measurements":{measured}}}}}"#)
+}
+
 /// The (path, body) of each request the fake Node server got.
 type Seen = Arc<Mutex<Vec<(String, String)>>>;
 
@@ -75,6 +92,7 @@ async fn fake_node(data_dir: String) -> (SocketAddr, Seen) {
                         let answer = match path.rsplit_once("/query/").map(|(_, name)| name) {
                             Some("schedule-context") => CONTEXT.to_owned(),
                             Some("chat-context") => chat_context(&body),
+                            Some("sandbox-context") => sandbox_context(&body),
                             Some("data-dir") => data_dir,
                             _ => "\"node\"".to_owned(),
                         };

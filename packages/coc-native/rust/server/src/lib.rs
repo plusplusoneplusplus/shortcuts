@@ -41,10 +41,11 @@ use crate::stores::Stores;
 /// How often the log says how many calls were answered here and left to Node.
 const TALLY_EVERY: std::time::Duration = std::time::Duration::from_secs(600);
 
-const WRITERS: [(StoreId, &str); 3] = [
+const WRITERS: [(StoreId, &str); 4] = [
     (StoreId::Comments, services::comment_service::SERVICE),
     (StoreId::Schedules, services::automation_service::SERVICE),
     (StoreId::Sqlite, services::chat_service::SERVICE),
+    (StoreId::Sqlite, services::sandbox_service::SERVICE),
 ];
 
 /// The stores this front owns.
