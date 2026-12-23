@@ -72,7 +72,7 @@ struct Offered {
 }
 
 struct Registration {
-    token: String,
+    bridge: BridgeRegistration,
     offered: Arc<Mutex<Offered>>,
 }
 
@@ -142,9 +142,9 @@ impl AgentTools {
             Box::pin(async move { Ok(this.answer(&offered, request).await) })
         });
         let registration = self.0.bridge.register(host)?;
-        let held = Registration { token: registration.token.clone(), offered };
+        let held = Registration { bridge: registration.clone(), offered };
         if let Some(old) = lock(&self.0.registrations).insert(id.to_owned(), held) {
-            self.0.bridge.unregister(&old.token);
+            self.0.bridge.unregister(&old.bridge.token);
         }
         Ok(registration)
     }
@@ -171,7 +171,36 @@ impl AgentTools {
 
     pub fn unregister(&self, id: &str) {
         if let Some(registration) = lock(&self.0.registrations).remove(id) {
-            self.0.bridge.unregister(&registration.token);
+            self.0.bridge.unregister(&registration.bridge.token);
+        }
+    }
+
+    /// [`Self::unregister`] once `turn` has ended; does nothing when the next
+    /// turn's tools are offered already.
+    pub fn close(&self, id: &str, turn: &str) {
+        let mut registrations = lock(&self.0.registrations);
+        let current = registrations
+            .get(id)
+            .is_some_and(|known| lock(&known.offered).turn.as_deref() == Some(turn));
+        if current {
+            if let Some(registration) = registrations.remove(id) {
+                self.0.bridge.unregister(&registration.bridge.token);
+            }
+        }
+    }
+
+    /// Offer a turn's `tools` to the chat's agent, under the address and token
+    /// it already has when its process stayed ([`Self::end`]).
+    pub fn offer(
+        &self,
+        chat: &str,
+        turn: &str,
+        tools: Vec<Tool>,
+    ) -> std::io::Result<BridgeRegistration> {
+        let known = lock(&self.0.registrations).get(chat).map(|known| known.bridge.clone());
+        match known {
+            Some(known) if self.replace(chat, turn, tools.clone()) => Ok(known),
+            _ => self.register(chat, turn, tools),
         }
     }
 

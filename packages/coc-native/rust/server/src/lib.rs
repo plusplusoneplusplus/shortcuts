@@ -55,6 +55,7 @@ pub mod tool_scripts;
 pub mod turn_guard;
 pub mod turn_prompt;
 pub mod turn_settings;
+pub mod turn_tools;
 pub mod turns;
 pub mod voice;
 pub mod websocket;
