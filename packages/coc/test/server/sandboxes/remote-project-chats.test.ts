@@ -17,7 +17,7 @@ import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../helpers/sandbox-rest-routes';
-import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
+import { SandboxError, SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
 import { LISTING_WAIT_MS, RemoteProjectChats } from '../../../src/server/sandboxes/remote-project-chats';
 import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
 import { registerSandboxService } from '../../../src/server/rpc/sandbox-service';
@@ -620,6 +620,37 @@ describe('remote project chats', () => {
         slow.mockRestore();
     });
 
+    it('does not call a thread removed because a slow host\'s listing is older than the thread', async () => {
+        const first = await chats.start(groupId, { content: 'First' });
+        await settle(first.sandboxId);
+        await chats.list(groupId);
+        const stored = (id: string) => new DocumentCollection<any>(localStore.getDatabase(), 'remote-project-chats').get(groupId, id);
+
+        const realList = host.list.bind(host);
+        const old = await realList();
+        let release!: () => void;
+        const gate = new Promise<void>(resolve => { release = resolve; });
+        const slow = vi.spyOn(host, 'list').mockImplementation(async () => { await gate; return old; });
+        try {
+            // Answered from before the second thread, now and once the read that began before it lands.
+            const listing = chats.list(groupId);
+            await vi.waitFor(() => expect(slow).toHaveBeenCalledOnce());
+            slow.mockImplementation(realList);
+            const second = await chats.start(groupId, { content: 'Second' });
+            await settle(second.sandboxId);
+            const row = async () => (await chats.list(groupId)).find(chat => chat.id === second.id);
+            await listing;
+            expect((await row())!.sandboxStatus).not.toBe('removed');
+            release();
+            expect((await row())!.sandboxStatus).not.toBe('removed');
+            expect(stored(second.id)).not.toHaveProperty('removedAt');
+            expect((await row())!.sandboxStatus).toBe('ready');
+        } finally {
+            release();
+            slow.mockRestore();
+        }
+    });
+
     it('does not hold the thread list on a slow host it has never listed (after a restart)', async () => {
         const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
         await settle(created.sandboxId);
@@ -778,9 +809,20 @@ describe('remote project chats', () => {
             expect(start).not.toHaveBeenCalled();
         });
 
-        it('passes on why an unreachable remote did not take the thread', async () => {
-            await expect(overChannel({ start: async () => { throw new Error('server remote-identity cannot be reached from here'); } }).start(groupId, { content: 'Go' }))
-                .rejects.toMatchObject({ status: 502, message: 'Devbox did not create a sandbox: server remote-identity cannot be reached from here' });
+        it('keeps the thread and says why when the remote does not answer', async () => {
+            const waiting = await overChannel({ start: async () => { throw new Error('server remote-identity cannot be reached from here'); } }).start(groupId, { content: 'Go' });
+            expect(waiting).toMatchObject({
+                state: 'preparing', sandboxId: '',
+                error: 'Devbox has not answered yet, asking again (server remote-identity cannot be reached from here)',
+            });
+            expect(waiting).not.toHaveProperty('ask');
+            expect((await overChannel().list(groupId))[0]).not.toHaveProperty('sandboxStatus');
+        });
+
+        it("passes on the remote's refusal with its status and keeps no thread", async () => {
+            const refuse = overChannel({ start: async () => { throw new SandboxError(429, 'Sandbox limit reached'); } });
+            await expect(refuse.start(groupId, { content: 'Go' })).rejects.toMatchObject({ status: 429, message: 'Sandbox limit reached' });
+            expect(await refuse.list(groupId)).toEqual([]);
         });
     });
 
@@ -1016,15 +1058,25 @@ describe('remote project chats', () => {
 
         it('stamps the removal when result reporting finds the sandbox gone, before anyone lists it', async () => {
             const reportRun = vi.fn(async () => ({ state: 'reported' as const }));
+            let online = true;
             const reporting = new RemoteProjectChats({
                 dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity', reportRun,
                 remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, addedAt: 0, updatedAt: 0, effectiveUrl: remote.url } as any] },
+                fetchImpl: async (input, init) => {
+                    if (!online && String(input instanceof Request ? input.url : input).endsWith('/GetChat')) throw new Error('unreachable');
+                    return remoteFetch(input, init);
+                },
             });
             const created = await reporting.start(groupId, { content: 'Go', parentProcessId: 'queue_orchestrator' });
             await host.waitForPrepared(created.sandboxId);
             await reporting.advance();
             await reporting.advance();
             await host.remove(created.sandboxId, { force: true });
+            // Still watched until the host has said whether the chat ended a run first.
+            online = false;
+            await reporting.report();
+            expect(stored(created.id)).toMatchObject({ sandboxStatus: 'removed', removedAt: expect.any(String), report: { state: 'watching' } });
+            online = true;
             await reporting.report();
             expect(stored(created.id)).toMatchObject({ sandboxStatus: 'removed', removedAt: expect.any(String), report: { state: 'stopped' } });
         });
@@ -1215,7 +1267,8 @@ describe('remote project chats', () => {
             await reporting.report();
             await reporting.report();
             expect(reportRun.mock.calls.map(([result]) => result.summary)).toEqual([
-                'Older held result', 'Newer result', 'Older held result',
+                // Waits, and the newer one behind it, until the parent chat takes it.
+                'Older held result', 'Older held result', 'Newer result',
             ]);
         });
 
@@ -1590,6 +1643,22 @@ describe('remote project chats', () => {
                     outcome: 'running', key: `pr:${PR}@merged`, summary: expect.stringContaining('merged'),
                     knownPullRequests: [{ url: PR, state: 'open' }],
                 });
+            });
+
+            it('does not call a merged PR open again when a host still lists it open', async () => {
+                const { sandbox } = await runningThread();
+                prState = 'open';
+                await finishRun(sandbox.workspaceId, 'Opened the PR.', '2026-12-14T01:00:00.000Z');
+                await reporting.report();
+                prState = 'merged';
+                await reporting.report();
+                prState = 'open';
+                await reporting.report();
+                prState = undefined;
+                await reporting.report();
+                prState = 'merged';
+                await reporting.report();
+                expect(reportRun.mock.calls.map(([run]) => run.key)).toEqual([expect.stringMatching(/^run:/), `pr:${PR}@merged`]);
             });
 
             it('retries a PR event after a transient delivery error and acknowledges it only after delivery', async () => {
@@ -2092,7 +2161,7 @@ describe('remote project chats', () => {
             expect((await reporting.list(groupId))[0].report).toMatchObject({ state: 'reported' });
         });
 
-        it('waits while the host is offline and stops watching once the sandbox is removed', async () => {
+        it('reports a run that ended before its sandbox was removed, then stops watching', async () => {
             const { created, sandbox } = await startThread();
             await finishRun(sandbox.workspaceId, 'Done', '2026-12-14T01:00:00.000Z');
             remoteOnline = false;
@@ -2100,9 +2169,76 @@ describe('remote project chats', () => {
             expect(reportRun).not.toHaveBeenCalled();
             remoteOnline = true;
             await host.remove(created.sandboxId);
+            // The dashboard may list the removal first.
+            expect((await reporting.list(groupId))[0].sandboxStatus).toBe('removed');
             await reporting.report();
-            expect(reportRun).not.toHaveBeenCalled();
+            await reporting.report();
+            expect(reportRun.mock.calls.map(([run]) => run.summary)).toEqual(['Done']);
             expect((await reporting.list(groupId))[0].report).toMatchObject({ state: 'stopped', reason: 'The sandbox was removed.' });
+        });
+
+        it('reports a run that ended before its thread was resolved', async () => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Last words', '2026-12-14T01:00:00.000Z');
+            const proc = hostStore.processes.get('queue_task-1')!;
+            hostStore.processes.set('queue_task-1', { ...proc, metadata: { ...proc.metadata,
+                threadResolution: { resolved: true, at: '2026-12-14T01:00:01.000Z' } } } as any);
+            await reporting.report();
+            await reporting.report();
+            expect(reportRun.mock.calls.map(([run]) => run.summary)).toEqual(['Last words']);
+        });
+
+        it('offers a thread\'s runs oldest first, the older one again while the thread is still watched', async () => {
+            const { sandbox } = await startThread();
+            let busy = true;
+            const told: string[] = [];
+            reportRun.mockImplementation(async (run: ThreadRunReport) => {
+                if (busy) return { state: 'wait', reason: 'busy' };
+                told.push(run.summary);
+                return { state: 'reported' };
+            });
+            await finishRun(sandbox.workspaceId, 'First', '2026-12-14T01:00:00.000Z');
+            await reporting.report();
+            await finishRun(sandbox.workspaceId, 'Second', '2026-12-14T02:00:00.000Z');
+            await reporting.report();
+            busy = false;
+            await reporting.report();
+            await reporting.report();
+            expect(told).toEqual(['First', 'Second']);
+        });
+
+        it('still reports a run after a crash while it was being delivered, though its sandbox is gone', async () => {
+            const { created, sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Survives', '2026-12-14T01:00:00.000Z');
+            let offered!: () => void;
+            const delivering = new Promise<void>(resolve => { offered = resolve; });
+            // This server dies here: the delivery never answers.
+            reportRun.mockImplementationOnce(() => { offered(); return new Promise(() => {}); });
+            void reporting.report();
+            await delivering;
+            await host.remove(created.sandboxId);
+            await host.remove(created.sandboxId, { purge: true });
+
+            reporting = createReporting();
+            await reporting.report();
+            await reporting.report();
+            expect(reportRun.mock.calls.map(([run]) => run.summary)).toEqual(['Survives', 'Survives']);
+        });
+
+        it('reports a later run while an older question set stays open', async () => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Asked which branch.', '2026-12-14T01:00:00.000Z');
+            await hostStore.updateProcess('queue_task-1', { pendingAskUser: [{ batchId: 'b1', questionId: 'q1', question: 'Which branch?', detached: true }] } as any);
+            await reporting.report();
+            await finishRun(sandbox.workspaceId, 'Did the rest meanwhile.', '2026-12-14T02:00:00.000Z');
+            await reporting.report();
+            await reporting.report();
+            // Answering the old set later tells neither run again.
+            await hostStore.updateProcess('queue_task-1', { pendingAskUser: [] } as any);
+            await reporting.report();
+            expect(reportRun.mock.calls.map(([run]) => [run.outcome, run.summary])).toEqual([
+                ['waiting', expect.any(String)], ['completed', 'Did the rest meanwhile.'],
+            ]);
         });
 
         it('reports a thread that never started, once', async () => {

@@ -995,5 +995,14 @@
     "readOnlyLower": "只读",
     "modifiedLower": "已修改",
     "sourceOf": "来源：{{source}}",
-    "countPlugins2_other": "{{count}} 个插件"
+    "countPlugins2_other": "{{count}} 个插件",
+    "readAndAnswerSlackInMessages": "在“消息”视图中阅读和回复你的 Slack 聊天和频道。令牌只保存在这台服务器上。",
+    "createASlackAppFromTheseSettings": "在 Slack 中依次选择 Create New App 和 From a manifest，以 JSON 格式粘贴复制的设置，然后将应用安装到你的工作区。",
+    "copyAppSettings": "复制应用设置",
+    "openSlack": "打开 Slack",
+    "disconnect": "断开连接",
+    "slackUserToken": "用户令牌",
+    "slackUserTokenHint": "安装应用后，在应用的 OAuth & Permissions 页面获取。",
+    "slackAppLevelToken": "应用级令牌",
+    "slackAppLevelTokenHint": "在应用的 Basic Information 页面生成，需要 <code>connections:write</code> 权限。"
 }

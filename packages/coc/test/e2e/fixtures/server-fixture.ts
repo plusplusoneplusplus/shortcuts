@@ -44,6 +44,8 @@ export interface ServerFixture {
     mockAI: E2EMockAIControls;
     /** Server data directory (e.g. ~/.coc in production, temp dir in tests) */
     dataDir: string;
+    /** Where the server finds Slack; override it with a mock Slack server's address. */
+    slackApiUrl: string | undefined;
 }
 
 /**
@@ -112,7 +114,9 @@ async function patchApiResponses(page: Page): Promise<void> {
 }
 
 export const test = base.extend<ServerFixture & { _context: ServerContext }>({
-    _context: async ({}, use) => {
+    slackApiUrl: [undefined, { option: true }],
+
+    _context: async ({ slackApiUrl }, use) => {
         const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-e2e-'));
 
         // Write memory-config.json so memory routes use the temp dir instead of ~/.coc/memory
@@ -157,6 +161,7 @@ export const test = base.extend<ServerFixture & { _context: ServerContext }>({
             dataDir: tmpDir,
             aiService: mockAI.service,
             configPath,
+            slackApiUrl,
         });
 
         const unregisterSeedStore = registerSeedStore(server.url, store);

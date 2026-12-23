@@ -17,6 +17,7 @@ use hyper::header::{self, HeaderValue};
 use hyper::{Request, StatusCode};
 use hyper_util::rt::TokioIo;
 use serde::de::DeserializeOwned;
+use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::net::TcpStream;
 
@@ -159,6 +160,28 @@ pub async fn token_store(node: &Upstream) -> Result<TokenStoreScope, RpcError> {
 /// `owner/name` of every repo on this server whose GitHub remote is on `host`.
 pub async fn server_repos(node: &Upstream, host: &str) -> Result<Vec<String>, RpcError> {
     ask(node, "github-repos", &json!({ "host": host })).await
+}
+
+/// A registered repo as pull request calls need it.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PullRequestScope {
+    #[serde(flatten)]
+    pub accounts: AccountScope,
+    pub local_path: String,
+    /// The repo's origin, shared by every clone of it: what caches are keyed by.
+    pub storage_origin_id: String,
+}
+
+/// The repo `repo_id` for a pull request call; `None` when none is registered.
+/// Asked on every call, like [`account_scope`].
+pub async fn pull_request_scope(
+    node: &Upstream,
+    repo_id: &str,
+) -> Result<Option<PullRequestScope>, RpcError> {
+    let body = serde_json::json!({ "repoId": repo_id });
+    let answer = query(node, "pull-request-scope", &body).await?;
+    serde_json::from_value(answer).map_err(|e| RpcError::Decode(e.to_string()))
 }
 
 /// `ServerService.GetServer`: the Node server's name, version, identity and

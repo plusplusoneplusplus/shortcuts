@@ -351,6 +351,7 @@ impl NativeProcessStoreHandle {
             .map_err(to_napi_error)
     }
 
+    /// Deletes some of the matching processes; call it until it returns 0.
     #[napi]
     pub fn clear_processes(&self, filter: Option<NativeProcessReadFilter>) -> Result<f64> {
         process::clear_processes(&self.database, &process_read_filter(filter))

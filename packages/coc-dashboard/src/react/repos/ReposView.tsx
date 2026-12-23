@@ -26,12 +26,7 @@ export function ReposView() {
     const myWorkEnabled = useMyWorkEnabled();
     const isMobile = breakpoint === 'mobile';
     const hasSelection = state.selectedRepoId !== null;
-    const heightClass = isMobile
-        ? hasSelection
-            ? 'h-[calc(100dvh-40px)]'
-            // 40px TopBar + 40px MobileScopeBar.
-            : 'h-[calc(100dvh-40px-40px)]'
-        : 'h-[calc(100vh-40px)]';
+    const heightClass = isMobile ? 'h-full' : 'h-[calc(100vh-40px)]';
 
     const handleBack = useCallback(() => {
         dispatch({ type: 'SET_SELECTED_REPO', id: null });

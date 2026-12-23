@@ -252,9 +252,10 @@ pub fn first_chat(args: &Js) -> Js {
     given(entries)
 }
 
-/// The link of a thread whose sandbox was just made.
+/// The link of a new thread, stored before its server is asked for a sandbox.
+/// `ask` is the request, kept until the server answers.
 pub fn new_link(args: &Js, ctx: &Js) -> Result<Js, ToolError> {
-    let (request, sandbox) = (args.prop("request"), args.prop("sandbox"));
+    let request = args.prop("request");
     let (content, mode, server) = (args.prop("content"), args.prop("mode"), args.prop("serverId"));
     let stamp = now_iso(ctx)?;
     let parent = some(request.prop("parentProcessId"));
@@ -298,23 +299,21 @@ pub fn new_link(args: &Js, ctx: &Js) -> Result<Js, ToolError> {
         ("id", args.prop("id")),
         ("projectId", args.prop("projectId")),
         ("serverId", server),
-        ("sandboxId", sandbox.prop("id")),
-        ("workspaceId", sandbox.prop("workspaceId")),
+        // Filled in once the server has made the sandbox.
+        ("sandboxId", Js::str("")),
+        ("workspaceId", Js::str("")),
         ("title", args.prop("title")),
         ("state", Js::str("preparing")),
-        ("branch", sandbox.prop("branch")),
-        ("sandboxStatus", sandbox.prop("status")),
         ("createdAt", stamp.clone()),
         ("updatedAt", stamp),
         ("attachmentWarning", some(args.prop("attachmentWarning"))),
         ("skillSnapshotWarning", skipped),
-        // Mostly the host making its sandbox record.
-        ("recordMs", args.prop("recordMs").math_max(&Js::Num(0.0))),
         ("parentProcessId", parent),
         ("report", report),
         ("startRequest", start),
         ("firstChatOnHost", when(on_host, Js::Bool(true))),
         ("pending", when(!on_host, given(pending))),
+        ("ask", args.prop("ask")),
     ]))
 }
 

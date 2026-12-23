@@ -2,16 +2,19 @@ import { create } from '@bufbuild/protobuf';
 import { timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type HandlerContext, type ServiceImpl } from '@connectrpc/connect';
 import {
-    ChatAttachmentSchema, ChatMessageSchema, ConversationKind, ConversationSchema, GroupAlerts, MessageSearchHitSchema, MessagingAccountSchema,
-    MessagingNotificationSchema, TextRangeSchema, MessagingProvider, MessagingService, MessagingState, NotifyPolicySchema,
+    ChatAttachmentSchema, ChatMessageSchema, ConversationKind, ConversationSchema, MessageSearchHitSchema, MessagingAccountSchema,
+    MessagingNotificationSchema, TextRangeSchema, MessagingProvider, MessagingService, MessagingState,
     WatchMessagesResponseSchema,
-    type ChatAttachment, type ChatMention, type ChatMessage, type Conversation, type NotifyPolicy, type WatchMessagesRequest, type WatchMessagesResponse,
+    type ChatAttachment, type ChatMessage, type Conversation, type WatchMessagesRequest, type WatchMessagesResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { chatIdFromStore, storeConversationId, TeamsOperationError } from '@plusplusoneplusplus/coc-native';
-import type { StoredConversation, StoredMessage, TeamsChatSettings, TeamsIc3Chat, TeamsIc3Message } from '@plusplusoneplusplus/coc-native';
+import type { StoredConversation, StoredMessage, TeamsIc3Chat, TeamsIc3Message } from '@plusplusoneplusplus/coc-native';
 import type { TeamsChatsEvent, TeamsChatsRuntime, TeamsChatsState } from '../messaging/teams-chats-runtime';
 import { channelHandlers, type MessagingChannelsDeps } from './messaging-channels';
 import { createMessagingConnectionRpcs, type MessagingConnectionOps } from './messaging-connections';
+import { imagesOf, imageType, mentionsOf, notifySettingsOf, policyOf, required, updatePaths } from './messaging-requests';
+import { withSlack } from './messaging-slack';
+import type { SlackChatsRuntime } from '../messaging/slack-chats-runtime';
 
 export type MessagingServiceDeps = Pick<TeamsChatsRuntime,
     'status' | 'refreshStatus' | 'call' | 'isOwn' | 'isMuted' | 'pageToken' | 'cursor' | 'setMuted' | 'setPolicy' | 'viewed' | 'subscribe'
@@ -69,24 +72,6 @@ function teamsMessage(deps: MessagingServiceDeps, m: TeamsIc3Message): ChatMessa
 
 function attachment(id: string | undefined, kind: string, name: string | undefined, link: string | undefined): ChatAttachment {
     return create(ChatAttachmentSchema, { id: id ?? '', kind, name: name ?? '', link: link ?? '' });
-}
-
-/** Inline images a send may carry, and the largest one. */
-const MAX_IMAGES = 10;
-const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
-
-function mentionsOf(mentions: ChatMention[]): { userId: string; displayName: string }[] {
-    return mentions.map(m => ({ userId: required(m.userId, 'mentions.user_id'), displayName: required(m.displayName, 'mentions.display_name') }));
-}
-
-/** The image type the bytes start with, or '' when none Teams shows inline. */
-export function imageType(data: Uint8Array): string {
-    const starts = (...bytes: number[]) => bytes.every((b, i) => data[i] === b);
-    if (starts(0x89, 0x50, 0x4e, 0x47)) {return 'image/png';}
-    if (starts(0xff, 0xd8, 0xff)) {return 'image/jpeg';}
-    if (starts(0x47, 0x49, 0x46, 0x38)) {return 'image/gif';}
-    if (starts(0x52, 0x49, 0x46, 0x46) && data[8] === 0x57 && data[9] === 0x45 && data[10] === 0x42 && data[11] === 0x50) {return 'image/webp';}
-    return '';
 }
 
 function teamsWatchEvent(
@@ -210,29 +195,14 @@ function parseStoreToken(token: string): { beforeMs: number; beforeId: string } 
     return { beforeMs, beforeId };
 }
 
-function required(value: string, name: string): string {
-    if (!value) {throw new ConnectError(`${name} is required`, Code.InvalidArgument);}
-    return value;
-}
-
-function groupsOf(alerts: GroupAlerts): TeamsChatSettings['groups'] {
-    return alerts === GroupAlerts.ALL ? 'all' : alerts === GroupAlerts.OFF ? 'off' : 'mentionsAndReplies';
-}
-
-function policyOf(settings: TeamsChatSettings): NotifyPolicy {
-    return create(NotifyPolicySchema, {
-        groups: settings.groups === 'all' ? GroupAlerts.ALL : settings.groups === 'off' ? GroupAlerts.OFF : GroupAlerts.MENTIONS_AND_REPLIES,
-        doNotDisturb: settings.doNotDisturb,
-    });
-}
-
 /**
  * `connections` are the Teams/WhatsApp connection ops
  * (rpc/messaging-connections.ts). `options.channels`
  * serves the Teams channel RPCs; without it they are unimplemented.
+ * `options.slack` serves every request about Slack.
  */
 export function registerMessagingService(router: ConnectRouter, deps: MessagingServiceDeps, connections?: MessagingConnectionOps,
-    options: { channels?: MessagingChannelsDeps } = {}): ServiceImpl<typeof MessagingService> {
+    options: { channels?: MessagingChannelsDeps; slack?: SlackChatsRuntime } = {}): ServiceImpl<typeof MessagingService> {
     const message = (m: TeamsIc3Message): ChatMessage => teamsMessage(deps, m);
     const conversation = (c: TeamsIc3Chat): Conversation => create(ConversationSchema, {
         id: c.chatId,
@@ -288,7 +258,7 @@ export function registerMessagingService(router: ConnectRouter, deps: MessagingS
     const run = async <T>(work: () => Promise<T>): Promise<T> => {
         try { return await work(); } catch (error) { throw toConnectError(error); }
     };
-    const impl: ServiceImpl<typeof MessagingService> = {
+    const teams: ServiceImpl<typeof MessagingService> = {
         ...createMessagingConnectionRpcs(connections),
         ...channelHandlers(options.channels),
         async getMessagingStatus() {
@@ -333,13 +303,7 @@ export function registerMessagingService(router: ConnectRouter, deps: MessagingS
         }),
         sendChatMessage: req => run(async () => {
             const chatId = required(req.conversationId, 'conversation_id');
-            if (req.images.length > MAX_IMAGES) {throw new ConnectError(`at most ${MAX_IMAGES} images`, Code.InvalidArgument);}
-            const images = req.images.map(image => {
-                if (image.data.length === 0 || image.data.length > MAX_IMAGE_BYTES) {
-                    throw new ConnectError('each image must be 1 byte to 10 MB', Code.InvalidArgument);
-                }
-                return { data: Buffer.from(image.data), filename: image.filename || 'image', mimeType: image.mimeType };
-            });
+            const images = imagesOf(req.images);
             const text = images.length > 0 ? req.text : required(req.text, 'text');
             if (req.quote && req.threadRootId) {throw new ConnectError('quote is for chats, not threads', Code.InvalidArgument);}
             const quote = req.quote ? {
@@ -401,24 +365,12 @@ export function registerMessagingService(router: ConnectRouter, deps: MessagingS
             };
         }),
         updateConversation: req => run(async () => {
-            const paths = req.updateMask?.paths ?? [];
-            if (paths.length === 0) {throw new ConnectError('update_mask is required', Code.InvalidArgument);}
-            for (const path of paths) {
-                if (!['read_message_id', 'viewed', 'muted', 'notify_policy'].includes(path)) {
-                    throw new ConnectError(`field ${path} can't be updated`, Code.InvalidArgument);
-                }
-            }
-            const chatId = paths.some(path => path !== 'notify_policy')
-                ? required(req.conversationId, 'conversation_id')
-                : req.conversationId;
-            const readMessageId = paths.includes('read_message_id') ? required(req.readMessageId, 'read_message_id') : '';
-            if (paths.includes('viewed') && !req.viewed) {throw new ConnectError('viewed must be true', Code.InvalidArgument);}
-            const notifyPolicy = req.notifyPolicy;
-            if (paths.includes('notify_policy') && !notifyPolicy) {throw new ConnectError('notify_policy is required', Code.InvalidArgument);}
+            const paths = updatePaths(req);
+            const chatId = req.conversationId;
             for (const path of paths) {
                 switch (path) {
                     case 'read_message_id':
-                        await deps.call(client => client.markRead(chatId, readMessageId));
+                        await deps.call(client => client.markRead(chatId, req.readMessageId));
                         break;
                     case 'viewed':
                         deps.viewed(chatId);
@@ -426,16 +378,15 @@ export function registerMessagingService(router: ConnectRouter, deps: MessagingS
                     case 'muted':
                         deps.setMuted(chatId, req.muted);
                         break;
-                    case 'notify_policy': {
-                        if (!notifyPolicy) {throw new ConnectError('notify_policy is required', Code.InvalidArgument);}
-                        deps.setPolicy({ groups: groupsOf(notifyPolicy.groups), doNotDisturb: notifyPolicy.doNotDisturb });
+                    case 'notify_policy':
+                        deps.setPolicy(notifySettingsOf(req.notifyPolicy!));
                         break;
-                    }
                 }
             }
-            return { notifyPolicy: paths.includes('notify_policy') ? policyOf(deps.status.settings) : undefined };
+            return { notifyPolicy: paths.has('notify_policy') ? policyOf(deps.status.settings) : undefined };
         }),
     };
+    const impl = options.slack ? withSlack(teams, options.slack) : teams;
     router.service(MessagingService, impl);
     return impl;
 }

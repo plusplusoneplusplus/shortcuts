@@ -144,5 +144,76 @@ async fn reads_chats_with_the_part_node_knows() {
     assert_eq!(ids(&list(working).await), ["busy"]);
     let page = list(json!({ "pageSize": 2, "pageToken": "1" })).await;
     assert_eq!(ids(&page), ["busy", "idle"]);
-    assert_eq!(list(json!({ "repoId": "r" })).await, "node");
+    assert_eq!(list(json!({ "projectId": "p", "projectFeed": {} })).await, "node");
+}
+
+#[tokio::test]
+async fn reads_whole_records_and_the_lists_the_dashboard_shows() {
+    let data = tempfile::tempdir().unwrap();
+    let front = Front::start("CHAT_SERVICE").await;
+    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
+    let ralph =
+        |phase: &str| json!({ "workspaceId": "ws", "ralph": { "sessionId": "s", "phase": phase } });
+    for (second, (id, over)) in [
+        ("parent", json!({ "result": "Done", "groupMetadata": { "type": "g" } })),
+        ("child", json!({ "parentProcessId": "parent", "pinnedAt": "2026-01-02T00:00:00.000Z" })),
+        ("working", json!({ "metadata": ralph("executing") })),
+        ("interview", json!({ "metadata": ralph("grilling") })),
+        ("live", json!({ "status": "running" })),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut chat = json!({
+            "id": id, "type": "chat", "promptPreview": id, "fullPrompt": format!("All of {id}"),
+            "status": "completed", "startTime": format!("2026-01-01T00:00:0{second}.000Z"),
+            "endTime": "2026-01-01T00:01:00.000Z", "metadata": { "workspaceId": "ws" },
+        });
+        for (key, value) in over.as_object().unwrap() {
+            chat[key] = value.clone();
+        }
+        insert_process_json(&node_side, &chat.to_string(), "[]").unwrap();
+    }
+    let get = async |request: Value| front.rpc("ChatService/GetChat", request).await;
+    let list = async |request: Value| front.rpc("ChatService/ListChats", request).await;
+
+    let full = get(json!({ "id": "queue_parent", "view": "CHAT_VIEW_FULL" })).await;
+    let detail = &full["chat"]["detail"];
+    assert_eq!(full["chat"]["id"], "parent");
+    assert_eq!(full["chat"]["folderId"], "folder");
+    assert_eq!(detail["fullPrompt"], "All of parent");
+    assert_eq!(detail["result"], "Done");
+    assert_eq!(detail["extra"]["groupMetadata"]["type"], "g");
+    // A chat without turns shows its prompt, though a page of turns was asked for.
+    let page = json!({ "id": "parent", "view": "CHAT_VIEW_FULL", "turnsLimit": 5 });
+    assert_eq!(get(page).await["chat"]["detail"]["fullPrompt"], "All of parent");
+    let record = json!({ "id": "parent", "view": "CHAT_VIEW_RECORD", "includeChildren": true });
+    let record = get(record).await;
+    assert_eq!(record["chat"]["detail"].get("fullPrompt"), None);
+    assert_eq!(record["children"][0]["id"], "child");
+    let live = get(json!({ "id": "live", "view": "CHAT_VIEW_RECORD" })).await;
+    assert_eq!(live["chat"]["state"], "CHAT_STATE_WORKING", "a record has no text to miss");
+    for elsewhere in [
+        json!({ "id": "interview", "view": "CHAT_VIEW_RECORD" }),
+        json!({ "id": "parent", "workspaceId": "other" }),
+        json!({ "id": "parent", "jobPreview": true, "workspaceId": "ws" }),
+        json!({ "id": "none", "view": "CHAT_VIEW_FULL", "turnsLimit": 5 }),
+    ] {
+        assert_eq!(get(elsewhere).await, "node");
+    }
+
+    let ids = |answer: &Value| -> Vec<String> {
+        let chats = answer["chats"].as_array().unwrap().iter();
+        chats.map(|chat| chat["id"].as_str().unwrap().to_owned()).collect()
+    };
+    let repo = list(json!({ "repoId": "ws", "includeDetail": true, "pageSize": 4 })).await;
+    assert_eq!(ids(&repo), ["live", "interview", "working", "child"]);
+    assert_eq!(repo["nextPageToken"], "4");
+    assert_eq!(repo["chats"][2]["detail"]["ralph"]["phase"], "executing");
+    let pinned = list(json!({ "repoId": "ws", "pinnedOnly": true })).await;
+    assert_eq!(ids(&pinned), ["child"]);
+    let index = json!({ "allWorkspaces": true, "statusIn": ["running", "odd"] });
+    let index = list(index).await;
+    assert_eq!((ids(&index), &index["total"]), (vec!["live".to_owned()], &json!(1)));
 }

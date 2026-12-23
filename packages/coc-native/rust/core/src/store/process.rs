@@ -17,6 +17,7 @@ use crate::sqlite::process_reads::{
 };
 use crate::sqlite::{Database, Error, Result, Row, Value};
 use coc_api_core::chat_status::{self, Status};
+use std::time::{Duration, Instant};
 
 /// Columns `insert_process` writes, in the TypeScript statement's order.
 pub const PROCESS_INSERT_COLUMNS: [&str; 34] = [
@@ -368,10 +369,28 @@ pub fn get_process_ids(database: &Database, filter: &ProcessFilter) -> Result<Ve
     Ok(rows.iter().filter_map(|row| text_column(row, "id")).map(str::to_owned).collect())
 }
 
-/// Delete matching processes (turns cascade); returns the number deleted.
+/// How long one [`clear_processes`] call goes on taking chats.
+const CLEAR_FOR: Duration = Duration::from_millis(100);
+
+/// Delete some of the matching processes (turns cascade) in one transaction;
+/// returns the number deleted, 0 when none is left. Call it until then: many
+/// chats take many seconds, longer than another process's write waits.
 pub fn clear_processes(database: &Database, filter: &ProcessFilter) -> Result<u64> {
     let (sql, values) = where_clause(filter, false);
-    Ok(database.prepare(format!("DELETE FROM processes {sql}")).run(&positional(values))?.changes)
+    database.transaction(|| {
+        let started = Instant::now();
+        let rows = database
+            .prepare(format!("SELECT id FROM processes {sql} LIMIT 500"))
+            .all(&positional(values))?;
+        let mut deleted = 0;
+        for id in rows.iter().filter_map(|row| text_column(row, "id")) {
+            deleted += delete_process(database, id)?;
+            if started.elapsed() >= CLEAR_FOR {
+                break;
+            }
+        }
+        Ok(deleted)
+    })
 }
 
 /// Delete one process (turns cascade); returns the number deleted.

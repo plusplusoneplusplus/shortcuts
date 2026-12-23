@@ -5,7 +5,7 @@
  * repos tab — the *scope* is — and at 48px they cost more of a short viewport than they earn.
  */
 
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useApp } from '../contexts/AppContext';
 import { useRepos } from '../contexts/ReposContext';
 import { useBreakpoint } from '../hooks/ui/useBreakpoint';
@@ -58,7 +58,6 @@ function MobileScopeBarBody() {
     const repoQueueMap = useQueue().state.repoQueueMap;
     const [pickerOpen, setPickerOpen] = useState(false);
     const [moreOpen, setMoreOpen] = useState(false);
-    const barRef = useRef<HTMLElement>(null);
 
     // The scope the chip names: the current selection, else the workspace the
     // user was last in, so backing out to the list still says where "back" goes.
@@ -100,26 +99,10 @@ function MobileScopeBarBody() {
         location.hash = '#' + tab;
     }, [dispatch]);
 
-    // Shares the `--bottom-nav-height` custom property with BottomNav — only one
-    // of the two is ever mounted, and `App`'s main padding reads this one var.
-    useLayoutEffect(() => {
-        const bar = barRef.current;
-        if (!bar) return;
-        const apply = () => document.documentElement.style.setProperty('--bottom-nav-height', bar.offsetHeight + 'px');
-        const observer = new ResizeObserver(apply);
-        observer.observe(bar);
-        apply();
-        return () => {
-            observer.disconnect();
-            document.documentElement.style.setProperty('--bottom-nav-height', '0px');
-        };
-    }, []);
-
     return (
         <>
             <nav
-                ref={barRef}
-                className="fixed top-10 left-0 right-0 z-[8000] h-10 flex items-center gap-1 px-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526]"
+                className="shrink-0 h-10 flex items-center gap-1 px-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526]"
                 aria-label={tr('layout.scopeNavigation')}
                 data-testid="mobile-scope-bar"
             >

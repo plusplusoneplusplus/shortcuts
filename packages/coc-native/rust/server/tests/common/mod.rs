@@ -35,7 +35,7 @@ use tokio::sync::watch;
 fn chat_context(body: &str) -> String {
     let body: Value = serde_json::from_str(body).unwrap();
     let ids = body["chats"].as_array().unwrap().iter().map(|chat| chat["id"].as_str().unwrap());
-    if body["whole"] == true && ids.clone().any(|id| id == "live") {
+    if body["parts"] == "whole" && ids.clone().any(|id| id == "live") {
         return serde_json::json!({ "result": { "live": true } }).to_string();
     }
     let command = || BackgroundCommand { id: "b".into(), ..Default::default() };
@@ -52,6 +52,25 @@ fn chat_context(body: &str) -> String {
 
 /// The (path, body) of each request the fake Node server got.
 type Seen = Arc<Mutex<Vec<(String, String)>>>;
+
+/// The repo `github` or `ado`; no other id is registered.
+fn pull_request_scope(body: &str, data_dir: &str) -> Value {
+    let id = serde_json::from_str::<Value>(body).unwrap()["repoId"].as_str().unwrap().to_owned();
+    let remote = match id.as_str() {
+        "github" => "https://github.com/acme/app.git",
+        "ado" => "https://dev.azure.com/acme/web/_git/app",
+        _ => return serde_json::json!({ "result": null }),
+    };
+    serde_json::json!({ "result": {
+        "dataDir": data_dir,
+        "tokenStore": {
+            "namespace": "test", "file": format!("{data_dir}/tokens.json"),
+            "coordinationDirectory": data_dir, "osStore": false,
+        },
+        "context": { "remoteUrl": remote, "repoId": id },
+        "localPath": "", "storageOriginId": id,
+    } })
+}
 
 async fn fake_node(answers: HashMap<&'static str, Value>) -> (SocketAddr, Seen) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -74,6 +93,10 @@ async fn fake_node(answers: HashMap<&'static str, Value>) -> (SocketAddr, Seen) 
                         let answer = match name.and_then(|name| answers.get(name)) {
                             Some(result) => json!({ "result": result }).to_string(),
                             None if name == Some("chat-context") => chat_context(&body),
+                            None if name == Some("pull-request-scope") => {
+                                let data_dir = answers["data-dir"]["dataDir"].as_str().unwrap();
+                                pull_request_scope(&body, data_dir).to_string()
+                            }
                             None => "\"node\"".to_owned(),
                         };
                         record.lock().unwrap().push((path, body));
