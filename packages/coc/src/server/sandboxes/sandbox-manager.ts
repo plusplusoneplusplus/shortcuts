@@ -17,11 +17,10 @@
  * end in `ready` or `failed`. A `requestId` makes a retried create return the
  * first sandbox. Every Git write to one shared clone runs alone.
  *
- * Automatic release keeps a sandbox with ignored personal files or other local
- * files that a snapshot cannot save. Otherwise uncommitted changes become a
- * snapshot commit, the folder goes, and the branch stays until restored or 30
- * days pass. A manual release can still discard ignored files. Unused clones
- * leave the cache after 30 days. `recover()` cleans up after a restart.
+ * Uncommitted changes become a snapshot commit, the folder goes, and the
+ * branch stays until restored or 30 days pass. Ignored files are not saved.
+ * Unused clones leave the cache after 30 days. `recover()` cleans up after a
+ * restart.
  *
  * Prewarming (`prewarm` on): every repo a sandbox used keeps one spare
  * checkout of its default branch, already set up, at `<location>/<id>/<repo>/`
@@ -49,7 +48,7 @@
  * the user-facing messages carry).
  */
 
-import fs from 'fs';
+import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { spawn } from 'child_process';
@@ -168,13 +167,6 @@ export interface SandboxManagerOptions {
     /** Keep one set-up spare checkout per recently used repo (`sandboxes.prewarm`). Default off. */
     prewarm?: () => boolean;
 }
-
-const GENERATED_DIRS = new Set([
-    'node_modules', 'target', 'dist', 'build', '.venv', 'venv',
-    '.next', '.turbo', 'coverage', '__pycache__', '.pytest_cache', '.mypy_cache', '.gradle', '.dart_tool',
-]);
-const IGNORED_FILES_BLOCK = 'Automatic cleanup paused: ignored or other local files would be lost.';
-const IGNORED_CHECK_FAILED = 'Automatic cleanup paused: could not check for local files.';
 
 /** What {@link readMachineLoad} measures. */
 export type MachineLoad = Pick<SandboxHostLoad, 'cpus' | 'loadAvg1m' | 'totalMemBytes' | 'availableMemBytes'>;
@@ -554,16 +546,15 @@ export class SandboxManager {
      * `force`, a writable worktree with uncommitted changes refuses that.
      * Releasing a parked sandbox removes it for good.
      */
-    async release(id: string, options: { force?: boolean; park?: boolean | 'always'; automatic?: boolean } = {}): Promise<SandboxInfo> {
+    async release(id: string, options: { force?: boolean; park?: boolean | 'always' } = {}): Promise<SandboxInfo> {
         return this.withSandboxLock(id, () => this.releaseLocked(id, options));
     }
 
-    private async releaseLocked(id: string, options: { force?: boolean; park?: boolean | 'always'; automatic?: boolean }): Promise<SandboxInfo> {
+    private async releaseLocked(id: string, options: { force?: boolean; park?: boolean | 'always' }): Promise<SandboxInfo> {
         const record = this.options.records.get(id);
         if (!record || record.status === 'removed') {throw new SandboxError(404, `Sandbox "${id}" not found`);}
         if (this.pending.has(id)) {throw new SandboxError(409, 'The sandbox is still being prepared');}
         if (record.status !== 'parked' && await this.options.activity.isBusy(record)) {throw new SandboxError(409, 'A chat, background command, or terminal in this sandbox is still running');}
-        if (options.automatic && record.status !== 'parked') {await this.assertSafeAutomaticRelease(record);}
 
         const location = path.dirname(record.rootPath);
         const parkMode = options.park === 'always' ? 'always' : options.park === true ? 'if-work' : 'never';
@@ -601,7 +592,7 @@ export class SandboxManager {
                     }
                 }
             }
-            await this.discardFolder(record, options.automatic === true);
+            await this.discardFolder(record);
             // Once the folder moves, even a failed housekeeping step must not
             // leave a ready record pointing at a checkout that no longer exists.
             const { sizeBytes: _size, error: _error, ...rest } = record;
@@ -641,71 +632,6 @@ export class SandboxManager {
         const removed: SandboxInfo = { ...kept, status: 'removed', updatedAt: this.now() };
         this.save(removed);
         return removed;
-    }
-
-    private async assertSafeAutomaticRelease(record: SandboxInfo): Promise<void> {
-        let unsafe: boolean;
-        try {
-            unsafe = await this.hasLocalFiles(record);
-        } catch {
-            this.save({ ...record, error: IGNORED_CHECK_FAILED });
-            throw new SandboxError(409, IGNORED_CHECK_FAILED);
-        }
-        if (unsafe) {
-            this.save({ ...record, error: IGNORED_FILES_BLOCK });
-            throw new SandboxError(409, IGNORED_FILES_BLOCK);
-        }
-    }
-
-    private async hasLocalFiles(record: SandboxInfo): Promise<boolean> {
-        if (!fs.existsSync(record.rootPath)) {return false;}
-        const worktrees: Array<{ dir: string; snapshot: boolean }> = [];
-        for (const repo of record.repos) {
-            for (const worktree of await this.worktrees(record, repo)) {
-                worktrees.push({ dir: path.resolve(worktree.dir), snapshot: !repo.readOnly });
-            }
-        }
-        const checkOutside = async (dir: string): Promise<boolean> => {
-            for (const entry of await fs.promises.readdir(dir, { withFileTypes: true })) {
-                const full = path.join(dir, entry.name);
-                if (entry.isDirectory() && GENERATED_DIRS.has(entry.name)) {continue;}
-                if (worktrees.some(tree => tree.dir === full)) {continue;}
-                if (!entry.isDirectory() || !worktrees.some(tree => tree.dir.startsWith(`${full}${path.sep}`))) {return true;}
-                if (await checkOutside(full)) {return true;}
-            }
-            return false;
-        };
-        if (await checkOutside(path.resolve(record.rootPath))) {return true;}
-        const check = async (dir: string, snapshot: boolean): Promise<boolean> => {
-            if (!snapshot && await this.git(['status', '--porcelain', '--untracked-files=normal'], dir)) {return true;}
-            const ignored = await this.git(['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '--no-empty-directory', '-z'], dir);
-            for (const name of ignored.split('\0').filter(Boolean)) {
-                const parts = name.split('/');
-                const directories = name.endsWith('/') ? parts : parts.slice(0, -1);
-                if (!directories.some(part => GENERATED_DIRS.has(part))) {return true;}
-            }
-            const indexed = await this.git(['ls-files', '--stage', '-z'], dir);
-            for (const entry of indexed.split('\0')) {
-                if (!entry.startsWith('160000 ')) {continue;}
-                const tab = entry.indexOf('\t');
-                if (tab < 0) {throw new Error('Invalid submodule entry');}
-                const submodule = path.resolve(dir, entry.slice(tab + 1));
-                const relative = path.relative(dir, submodule);
-                if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {throw new Error('Invalid submodule path');}
-                if (!fs.existsSync(submodule)) {continue;}
-                if (!fs.lstatSync(submodule).isDirectory()) {return true;}
-                if (!fs.existsSync(path.join(submodule, '.git'))) {
-                    if ((await fs.promises.readdir(submodule)).length) {return true;}
-                    continue;
-                }
-                if (await check(submodule, false)) {return true;}
-            }
-            return false;
-        };
-        for (const worktree of worktrees) {
-            if (await check(worktree.dir, worktree.snapshot)) {return true;}
-        }
-        return false;
     }
 
     /** Resolve readiness under the same lock as restoration and cleanup. */
@@ -839,7 +765,7 @@ export class SandboxManager {
     /**
      * Hourly upkeep. A ready or failed sandbox idle for `idleDays` days, or
      * whose threads are all resolved, is released: parked when it holds work,
-     * removed otherwise. Busy sandboxes and those with unsaved local files stay.
+     * removed otherwise. Busy sandboxes stay.
      * A sandbox parked for
      * longer than `parkDays` is removed for good, and shared clones no sandbox
      * has used for `cacheDays` leave the cache. `include` narrows which
@@ -861,7 +787,7 @@ export class SandboxManager {
                 const activity = await this.options.activity.lastActivity(record).catch(() => 0);
                 const idle = sandboxIdle(record.updatedAt, activity, now, idleDays);
                 if (!idle && !(await this.options.activity.isResolved?.(record).catch(() => false))) {continue;}
-                await this.release(record.id, { force: true, park: true, automatic: true });
+                await this.release(record.id, { force: true, park: true });
                 released.push(record.id);
             } catch {
                 // A chat started meanwhile, or Git refused: try again next sweep.
@@ -957,7 +883,7 @@ export class SandboxManager {
      * never fall back to deleting in place: Windows can allow deletion of the
      * contents while a process's current directory keeps the root locked.
      */
-    private async discardFolder(record: SandboxInfo, automatic: boolean): Promise<void> {
+    private async discardFolder(record: SandboxInfo): Promise<void> {
         const trashDir = path.join(path.dirname(record.rootPath), TRASH_DIR);
         const trash = path.join(trashDir, `${record.id}-${Date.now()}`);
         if (!fs.existsSync(record.rootPath)) {return;}
@@ -966,10 +892,9 @@ export class SandboxManager {
         } catch (error) {
             throw new SandboxError(409, `Cannot move sandbox "${record.id}" for cleanup: ${error instanceof Error ? error.message : String(error)}. The checkout and branches have been kept. Close terminals or tools using this sandbox (including processes with its current directory), then retry; no processes were stopped.`);
         }
-        if (automatic) {await this.assertSafeAutomaticRelease(record);}
         if (await this.options.activity.isBusy(record)) {throw new SandboxError(409, 'A chat, background command, or terminal in this sandbox is still running');}
         try {
-            fs.renameSync(record.rootPath, trash);
+            await fs.promises.rename(record.rootPath, trash);
         } catch (error) {
             throw new SandboxError(409, `Cannot move sandbox "${record.id}" for cleanup: ${error instanceof Error ? error.message : String(error)}. The checkout and branches have been kept. Close terminals or tools using this sandbox (including processes with its current directory), then retry; no processes were stopped.`);
         }

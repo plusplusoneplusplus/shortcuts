@@ -496,12 +496,12 @@ export class SandboxService {
         return this.manager.settleDeletes();
     }
 
-    async park(id: string, options: { stopChats?: boolean; automatic?: boolean } = {}): Promise<SandboxInfo> {
+    async park(id: string, options: { stopChats?: boolean } = {}): Promise<SandboxInfo> {
         const record = this.manager.get(id);
         this.assertEnabled(record);
         if (record && record.status !== 'ready' && record.status !== 'parked') {throw new SandboxError(409, 'Only a ready sandbox can be closed');}
         if (record?.status === 'ready' && options.stopChats) {await this.stopChats(record);}
-        const released = record?.status === 'parked' ? record : await this.manager.release(id, { park: 'always', automatic: options.automatic });
+        const released = record?.status === 'parked' ? record : await this.manager.release(id, { park: 'always' });
         const parked = await this.refreshUnpushed(id) ?? released;
         await this.resolveChats(parked);
         return this.withChats(parked);
@@ -723,11 +723,11 @@ export class SandboxService {
                 const finished = await this.isFinished(record);
                 if (!finished) {continue;}
                 if (finished === 'done') {
-                    await this.park(record.id, { automatic: true });
+                    await this.park(record.id);
                 } else {
                     // Idle with no PR: free the slot but leave the thread as it is
                     // (it may still await review); a new message brings the sandbox back.
-                    await this.manager.release(record.id, { park: 'always', automatic: true });
+                    await this.manager.release(record.id, { park: 'always' });
                     await this.refreshUnpushed(record.id);
                 }
                 getServerLogger().info({ sandboxId: record.id, title: record.title, reason: finished === 'done' ? 'work done' : 'idle' }, 'Closed finished sandbox');

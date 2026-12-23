@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import fs from 'fs';
+import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync, spawn } from 'child_process';
@@ -39,6 +39,8 @@ describe('SandboxManager', () => {
     let tmp: string;
     let records: Map<string, SandboxInfo>;
     let busy: boolean;
+    let busyOnSecondCheck: boolean;
+    let busyChecks: number;
     let lastActivity: number;
     let prepared: string[];
     let removedHook: string[];
@@ -53,6 +55,8 @@ describe('SandboxManager', () => {
         const libRemote = makeRemote(tmp, 'lib');
         records = new Map();
         busy = false;
+        busyOnSecondCheck = false;
+        busyChecks = 0;
         lastActivity = 0;
         prepared = [];
         removedHook = [];
@@ -70,7 +74,7 @@ describe('SandboxManager', () => {
                 list: () => [...records.values()],
             },
             activity: {
-                isBusy: async () => busy,
+                isBusy: async () => busy || (busyOnSecondCheck && ++busyChecks >= 2),
                 lastActivity: async () => lastActivity,
             },
             maxSandboxes: () => 3,
@@ -358,13 +362,24 @@ describe('SandboxManager', () => {
         expect(fs.readdirSync(trash)).toEqual([]);
     });
 
+    it('rechecks activity just before moving the sandbox', async () => {
+        const sandbox = await ready();
+        busyChecks = 0;
+        busyOnSecondCheck = true;
+        await expect(manager.release(sandbox.id, { park: 'always' })).rejects.toThrow('still running');
+        expect(manager.get(sandbox.id)?.status).toBe('ready');
+        expect(fs.existsSync(sandbox.rootPath)).toBe(true);
+        busyOnSecondCheck = false;
+        await expect(manager.release(sandbox.id, { park: 'always' })).resolves.toMatchObject({ status: 'parked' });
+    });
+
     it.each(['EBUSY', 'EPERM', 'EXDEV', 'EIO'])('keeps checkouts and registrations intact when the root move fails with %s', async code => {
         const sandbox = await ready();
         const repo = sandbox.repos[0];
         const clone = clonePath(manager.sandboxesDir, repo.url);
         const worktrees = git(clone, 'worktree', 'list', '--porcelain');
         fs.writeFileSync(path.join(repo.path, 'retained.txt'), 'unsaved work');
-        const rename = vi.spyOn(fs, 'renameSync').mockImplementation(() => { throw Object.assign(new Error(`${code}: root move failed`), { code }); });
+        const rename = vi.spyOn(fs.promises, 'rename').mockRejectedValue(Object.assign(new Error(`${code}: root move failed`), { code }));
 
         await expect(manager.release(sandbox.id, { force: true })).rejects.toMatchObject({
             status: 409, message: expect.stringContaining(code),
@@ -437,7 +452,7 @@ describe('SandboxManager', () => {
         const other = await ready('Unrelated work');
         fs.writeFileSync(path.join(other.repos[0].path, 'unrelated.txt'), 'keep');
         expect(await manager.worktrees(sandbox, sandbox.repos[0])).toHaveLength(1);
-        vi.spyOn(fs, 'renameSync').mockImplementation(() => { throw new Error('EBUSY: root locked'); });
+        vi.spyOn(fs.promises, 'rename').mockRejectedValue(new Error('EBUSY: root locked'));
 
         await expect(manager.release(sandbox.id, { park: 'always' })).rejects.toThrow('EBUSY');
         for (const repo of sandbox.repos) {
