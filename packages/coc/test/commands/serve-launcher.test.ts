@@ -210,7 +210,7 @@ describe('the launcher process', () => {
         expect(loaded.addons).toEqual([]);
         const modules = loaded.modules.map(file => file.split(path.sep).join('/'));
         const ours = modules.filter(file => file.includes('/coc-serve-launcher-') && file.includes('/dist/')).map(file => file.slice(file.indexOf('/dist/') + 6)).sort();
-        expect(ours).toEqual(['commands/serve-front.js', 'commands/serve-launcher.js', 'exit-codes.js', 'index.js', 'logger.js']);
+        expect(ours).toEqual(light.map(file => file.replace(/\.ts$/, '.js')));
         const native = modules.filter(file => file.includes('/coc-native/')).map(file => file.slice(file.indexOf('/coc-native/') + 12)).sort();
         expect(native).toContain('dist/src/coc-server.js');
         expect(native).not.toContain('dist/src/index.js');
