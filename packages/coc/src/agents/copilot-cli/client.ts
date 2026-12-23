@@ -12,11 +12,16 @@
  * Permission prompts and MCP OAuth arrive as `session.event`s and are
  * answered through RPC; user input arrives as the CLI request
  * `userInput.request`.
+ *
+ * With `COC_TURN_OWNER_COPILOT=server` the CLI child runs in coc-server
+ * (`RemoteCopilotCliConnection`, same messages in the same order); this
+ * client and everything above it stay here. It never falls back to a child
+ * of this process.
  */
 
 import { randomUUID } from 'crypto';
 import { statSync } from 'fs';
-import { CopilotCliConnection, copilotModels, copilotSessionParams } from '@plusplusoneplusplus/coc-native';
+import { CopilotCliConnection, RemoteCopilotCliConnection, copilotModels, copilotSessionParams, turnOwner } from '@plusplusoneplusplus/coc-native';
 import type { WslAgent } from '../wsl/wsl-agent';
 import type { McpAuthHandler, McpAuthRequest, PermissionHandler, SessionEvent, UserInputHandler, UserInputRequest } from './types';
 
@@ -43,7 +48,15 @@ export interface CopilotCliLaunchOptions {
     useLoggedInUser?: boolean;
     /** Sent with `connect` (the CLI's own Entra sign-in for Microsoft accounts). */
     entra?: { clientId?: string; matsAppName?: string };
+    /**
+     * Where the CLI child runs: here (`node`) or in coc-server (`server`).
+     * Default: `COC_TURN_OWNER_COPILOT`, read once per process.
+     */
+    turnOwner?: 'node' | 'server';
 }
+
+/** The CLI connection: a child of this process, or one in coc-server. */
+type CliConnection = CopilotCliConnection | RemoteCopilotCliConnection;
 
 
 /** The `SessionConfig` fields CoC sets; handlers stay local, the rest goes on the wire. */
@@ -265,7 +278,7 @@ export class CopilotCliClient {
     // Set in the constructor as a non-enumerable property (no `declare`:
     // Playwright's Babel transform rejects declare fields).
     readonly rpc!: RpcProxy;
-    private connection: CopilotCliConnection | undefined;
+    private connection: CliConnection | undefined;
     private startPromise: Promise<void> | undefined;
     private readonly sessions = new Map<string, CopilotCliSession>();
     private models: Promise<any[]> | undefined;
@@ -301,10 +314,15 @@ export class CopilotCliClient {
         }
         if (this.options.useLoggedInUser === false) args.push('--no-auto-login');
         const wsl = this.options.wsl;
+        const remote = (this.options.turnOwner ?? turnOwner('copilot')) === 'server';
+        if (remote && wsl) {
+            throw new Error('Copilot CLI in WSL cannot run in coc-server yet (COC_TURN_OWNER_COPILOT=server)');
+        }
         const launch = wsl?.launch(args, env);
-        const connection = new CopilotCliConnection(launch
+        const spec = launch
             ? { command: launch.command, args: launch.args, env: launch.env }
-            : { command: this.options.command, args, cwd, env });
+            : { command: this.options.command, args, cwd, env };
+        const connection: CliConnection = remote ? await RemoteCopilotCliConnection.open(spec) : new CopilotCliConnection(spec);
         this.connection = connection;
         connection.onNotification('session.event', params => this.onSessionEvent(params));
         connection.onNotification('session.lifecycle', () => { /* CoC reads none */ });

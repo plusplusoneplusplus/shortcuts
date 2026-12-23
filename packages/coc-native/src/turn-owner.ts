@@ -5,7 +5,8 @@
  * process by `rust/base/src/turn_owner.rs`; `coc-server`'s Node child inherits
  * its environment, so both read the same owners. A Codex turn owned by
  * `server` runs through {@link RemoteCodexClient} (`codex-remote-client.ts`),
- * never in this process.
+ * never in this process. A Copilot CLI owned by `server` runs through
+ * {@link RemoteCopilotCliConnection} (`copilot-remote-cli.ts`).
  */
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
@@ -13,9 +14,9 @@ import type * as Bindings from './native-bindings';
 import type { StoreOwner } from './store-owner';
 
 /** The providers whose turns have an owner switch. */
-export type TurnProvider = 'codex';
+export type TurnProvider = 'codex' | 'copilot';
 
-export const TURN_PROVIDERS: readonly TurnProvider[] = ['codex'];
+export const TURN_PROVIDERS: readonly TurnProvider[] = ['codex', 'copilot'];
 
 interface NativeTurnOwnerAddon {
     turnOwners: typeof Bindings.turnOwners;

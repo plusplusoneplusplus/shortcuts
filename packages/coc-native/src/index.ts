@@ -52,6 +52,7 @@ export * from './connector';
 export type { InboundMessage, SendOptions } from './connector-view';
 export * from './copilot-cli';
 export * from './copilot-http';
+export * from './copilot-remote-cli';
 export * from './copilot-request';
 export * from './copilot-trust';
 export * from './copilot-turn';

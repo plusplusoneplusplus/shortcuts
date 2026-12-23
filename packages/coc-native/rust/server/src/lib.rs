@@ -8,7 +8,7 @@
 //! The Node child calls back into it over the internal channel (`internal`),
 //! a separate loopback port for store calls, and for the turns this process
 //! runs for it when a provider's `COC_TURN_OWNER_<PROVIDER>` is `server`
-//! (`codex_turns`).
+//! (`codex_turns`, `copilot_turns`).
 
 pub mod accounts;
 pub mod azure_cli;
@@ -19,6 +19,7 @@ mod chats;
 pub mod child;
 pub mod cli;
 pub mod codex_turns;
+pub mod copilot_turns;
 pub mod credentials;
 pub mod file_store;
 pub mod internal;
@@ -82,6 +83,13 @@ fn internal_registry(stores: &Stores) -> Result<internal::Registry, String> {
         eprintln!(
             "[coc-server] running Codex turns here ({}=server)",
             TurnProvider::Codex.env_var()
+        );
+    }
+    if turns.owner(TurnProvider::Copilot) == StoreOwner::Server {
+        copilot_turns::CopilotTurns::default().register(&mut registry);
+        eprintln!(
+            "[coc-server] running Copilot CLI turns here ({}=server)",
+            TurnProvider::Copilot.env_var()
         );
     }
     Ok(registry)
