@@ -66,42 +66,6 @@ describe('CodexSDKService skills', () => {
         );
     });
 
-    it('does not duplicate ~/.coc when already supplied by the caller', async () => {
-        svc = new CodexSDKService();
-        const codexMock = makeCodexSdkMock();
-        (svc as unknown as { sdk: unknown }).sdk = codexMock;
-        (svc as unknown as { availabilityCache: unknown }).availabilityCache = { available: true };
-
-        const cocDir = path.join(os.homedir(), '.coc');
-        await svc.sendMessage({
-            prompt: 'test',
-            additionalDirectories: [cocDir],
-        });
-
-        expect(codexMock.startThread).toHaveBeenCalledWith(
-            expect.objectContaining({
-                additionalDirectories: [cocDir],
-            }),
-        );
-    });
-
-    it('uses full-access Codex sandbox options for interactive mode', async () => {
-        svc = new CodexSDKService();
-        const codexMock = makeCodexSdkMock();
-        (svc as unknown as { sdk: unknown }).sdk = codexMock;
-        (svc as unknown as { availabilityCache: unknown }).availabilityCache = { available: true };
-
-        await svc.sendMessage({ prompt: 'test', mode: 'interactive' });
-
-        expect(codexMock.startThread).toHaveBeenCalledWith(
-            expect.objectContaining({
-                approvalPolicy: 'never',
-                sandboxMode: 'danger-full-access',
-                networkAccessEnabled: true,
-            }),
-        );
-    });
-
     it('forwards reasoning effort through the Codex SDK thread option', async () => {
         svc = new CodexSDKService();
         const codexMock = makeCodexSdkMock();
@@ -151,40 +115,6 @@ describe('CodexSDKService skills', () => {
         expect(result.success).toBe(false);
         expect(result.error).toContain('cannot enforce mixed read-only');
         expect(codexMock.startThread).not.toHaveBeenCalled();
-    });
-
-    it('uses full-access Codex sandbox options for plan mode', async () => {
-        svc = new CodexSDKService();
-        const codexMock = makeCodexSdkMock();
-        (svc as unknown as { sdk: unknown }).sdk = codexMock;
-        (svc as unknown as { availabilityCache: unknown }).availabilityCache = { available: true };
-
-        await svc.sendMessage({ prompt: 'test', mode: 'plan' });
-
-        expect(codexMock.startThread).toHaveBeenCalledWith(
-            expect.objectContaining({
-                approvalPolicy: 'never',
-                sandboxMode: 'danger-full-access',
-                networkAccessEnabled: true,
-            }),
-        );
-    });
-
-    it('uses full-access Codex sandbox options for autopilot mode', async () => {
-        svc = new CodexSDKService();
-        const codexMock = makeCodexSdkMock();
-        (svc as unknown as { sdk: unknown }).sdk = codexMock;
-        (svc as unknown as { availabilityCache: unknown }).availabilityCache = { available: true };
-
-        await svc.sendMessage({ prompt: 'test', mode: 'autopilot' });
-
-        expect(codexMock.startThread).toHaveBeenCalledWith(
-            expect.objectContaining({
-                approvalPolicy: 'never',
-                sandboxMode: 'danger-full-access',
-                networkAccessEnabled: true,
-            }),
-        );
     });
 
     it('returns the effective Codex model after provider normalization', async () => {

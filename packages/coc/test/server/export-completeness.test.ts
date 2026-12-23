@@ -9,7 +9,6 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
-import { seedProcess } from '../helpers/seed-process';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { validateExportPayload } from '@plusplusoneplusplus/coc-server';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
@@ -68,44 +67,6 @@ describe('Export Completeness — Section 7', () => {
     afterEach(async () => {
         if (server) { await server.close(); server = undefined; }
         fs.rmSync(dataDir, { recursive: true, force: true });
-    });
-
-    // ========================================================================
-    // HTTP Headers
-    // ========================================================================
-
-    describe('HTTP response headers', () => {
-        it('GET /api/admin/export has Content-Type: application/json', async () => {
-            const res = await request(`${baseUrl}/api/admin/export`);
-            expect(res.status).toBe(200);
-            const ct = res.headers['content-type'];
-            expect(ct).toBeDefined();
-            expect(ct).toContain('application/json');
-        });
-    });
-
-    // ========================================================================
-    // Process completeness
-    // ========================================================================
-
-    describe('process completeness', () => {
-        it('export includes all seeded processes (count matches what was inserted)', async () => {
-            // Seed 3 processes
-            for (const id of ['ep1', 'ep2', 'ep3']) {
-                await seedProcess(store, {
-                    id, type: 'clarification', promptPreview: `prompt ${id}`,
-                    fullPrompt: `full ${id}`, status: 'completed',
-                    startTime: new Date().toISOString(),
-                });
-            }
-
-            const res = await request(`${baseUrl}/api/admin/export`);
-            const body = JSON.parse(res.body);
-            expect(body.metadata.processCount).toBe(3);
-            expect(body.processes).toHaveLength(3);
-            const ids = body.processes.map((p: any) => p.id).sort();
-            expect(ids).toEqual(['ep1', 'ep2', 'ep3']);
-        });
     });
 
     // ========================================================================

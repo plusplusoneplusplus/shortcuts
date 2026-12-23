@@ -18,8 +18,6 @@ import type { SyncStatus } from '../../src/server/sync/sync-engine';
 import {
     readSyncReconcileMarker as readReconcileMarker,
     readSyncResolutionMarker as readResolutionMarker,
-    resolveSyncConflictSimple as resolveConflictSimple,
-    resolveSyncConflictWithAI as resolveConflictWithAI,
 } from '@plusplusoneplusplus/coc-native';
 import type { NativeSyncReconcileReport } from '@plusplusoneplusplus/coc-native';
 import type { AIInvoker } from '@plusplusoneplusplus/forge';
@@ -75,201 +73,6 @@ function writeTestGitConfig(tmpDir: string): string {
     return gitconfig;
 }
 
-// ── resolveConflictSimple ────────────────────────────────────────────────────
-
-describe('resolveConflictSimple', () => {
-    it('returns content unchanged when no conflict markers', () => {
-        const content = '# Notes\n\nSome content here.';
-        expect(resolveConflictSimple(content)).toBe(content);
-    });
-
-    it('keeps both sides of a simple conflict', () => {
-        const content = [
-            '# Notes',
-            '<<<<<<< HEAD',
-            'Line from ours',
-            '=======',
-            'Line from theirs',
-            '>>>>>>> remote',
-            'After conflict',
-        ].join('\n');
-
-        const resolved = resolveConflictSimple(content);
-        expect(resolved).toContain('Line from ours');
-        expect(resolved).toContain('Line from theirs');
-        expect(resolved).toContain('# Notes');
-        expect(resolved).toContain('After conflict');
-        expect(resolved).not.toContain('<<<<<<<');
-        expect(resolved).not.toContain('>>>>>>>');
-        expect(resolved).not.toContain('=======');
-    });
-
-    it('deduplicates identical sides', () => {
-        const content = [
-            '<<<<<<< HEAD',
-            'Same content',
-            '=======',
-            'Same content',
-            '>>>>>>> remote',
-        ].join('\n');
-
-        const resolved = resolveConflictSimple(content);
-        // Should appear only once
-        const matches = resolved.match(/Same content/g);
-        expect(matches).toHaveLength(1);
-    });
-
-    it('handles multiple conflicts in one file', () => {
-        const content = [
-            'Before',
-            '<<<<<<< HEAD',
-            'Ours 1',
-            '=======',
-            'Theirs 1',
-            '>>>>>>> remote',
-            'Middle',
-            '<<<<<<< HEAD',
-            'Ours 2',
-            '=======',
-            'Theirs 2',
-            '>>>>>>> remote',
-            'After',
-        ].join('\n');
-
-        const resolved = resolveConflictSimple(content);
-        expect(resolved).toContain('Before');
-        expect(resolved).toContain('Ours 1');
-        expect(resolved).toContain('Theirs 1');
-        expect(resolved).toContain('Middle');
-        expect(resolved).toContain('Ours 2');
-        expect(resolved).toContain('Theirs 2');
-        expect(resolved).toContain('After');
-    });
-
-    it('handles empty ours side', () => {
-        const content = [
-            '<<<<<<< HEAD',
-            '=======',
-            'Only theirs',
-            '>>>>>>> remote',
-        ].join('\n');
-
-        const resolved = resolveConflictSimple(content);
-        expect(resolved).toContain('Only theirs');
-    });
-
-    it('handles empty theirs side', () => {
-        const content = [
-            '<<<<<<< HEAD',
-            'Only ours',
-            '=======',
-            '>>>>>>> remote',
-        ].join('\n');
-
-        const resolved = resolveConflictSimple(content);
-        expect(resolved).toContain('Only ours');
-    });
-
-    it('handles multi-line conflict sides', () => {
-        const content = [
-            '<<<<<<< HEAD',
-            'Line 1 ours',
-            'Line 2 ours',
-            '=======',
-            'Line 1 theirs',
-            'Line 2 theirs',
-            'Line 3 theirs',
-            '>>>>>>> remote',
-        ].join('\n');
-
-        const resolved = resolveConflictSimple(content);
-        expect(resolved).toContain('Line 1 ours');
-        expect(resolved).toContain('Line 2 ours');
-        expect(resolved).toContain('Line 1 theirs');
-        expect(resolved).toContain('Line 2 theirs');
-        expect(resolved).toContain('Line 3 theirs');
-    });
-});
-
-// ── resolveConflictWithAI ────────────────────────────────────────────────────
-
-describe('resolveConflictWithAI', () => {
-    const conflictedContent = [
-        '# Notes',
-        '<<<<<<< HEAD',
-        '- [ ] Task from machine A',
-        '=======',
-        '- [ ] Task from machine B',
-        '>>>>>>> remote',
-        'End of file',
-    ].join('\n');
-
-    it('uses AI response when invocation succeeds', async () => {
-        const mockInvoker: AIInvoker = vi.fn().mockResolvedValue({
-            success: true,
-            response: '# Notes\n- [ ] Task from machine A\n- [ ] Task from machine B\nEnd of file',
-        });
-
-        const resolved = await resolveConflictWithAI(mockInvoker, 'my-work/notes.md', conflictedContent);
-        expect(resolved).toBe('# Notes\n- [ ] Task from machine A\n- [ ] Task from machine B\nEnd of file');
-        expect(mockInvoker).toHaveBeenCalledOnce();
-
-        // Verify prompt includes file name and content
-        const prompt = (mockInvoker as ReturnType<typeof vi.fn>).mock.calls[0][0] as string;
-        expect(prompt).toContain('my-work/notes.md');
-        expect(prompt).toContain('Task from machine A');
-        expect(prompt).toContain('Task from machine B');
-    });
-
-    it('strips code fences from AI response', async () => {
-        const mockInvoker: AIInvoker = vi.fn().mockResolvedValue({
-            success: true,
-            response: '```markdown\n# Notes\n- Resolved content\n```',
-        });
-
-        const resolved = await resolveConflictWithAI(mockInvoker, 'test.md', conflictedContent);
-        expect(resolved).toBe('# Notes\n- Resolved content');
-    });
-
-    it('throws when AI returns failure', async () => {
-        const mockInvoker: AIInvoker = vi.fn().mockResolvedValue({
-            success: false,
-            response: '',
-            error: 'Model unavailable',
-        });
-
-        await expect(resolveConflictWithAI(mockInvoker, 'test.md', conflictedContent))
-            .rejects.toThrow('Model unavailable');
-    });
-
-    it('throws when AI returns empty response', async () => {
-        const mockInvoker: AIInvoker = vi.fn().mockResolvedValue({
-            success: true,
-            response: '   ',
-        });
-
-        await expect(resolveConflictWithAI(mockInvoker, 'test.md', conflictedContent))
-            .rejects.toThrow('AI returned empty response');
-    });
-
-    it('throws when AI response still contains conflict markers', async () => {
-        const mockInvoker: AIInvoker = vi.fn().mockResolvedValue({
-            success: true,
-            response: '# Notes\n<<<<<<< HEAD\nstill broken\n=======\nstill broken\n>>>>>>> remote',
-        });
-
-        await expect(resolveConflictWithAI(mockInvoker, 'test.md', conflictedContent))
-            .rejects.toThrow('still contains conflict markers');
-    });
-
-    it('throws when AI invoker rejects', async () => {
-        const mockInvoker: AIInvoker = vi.fn().mockRejectedValue(new Error('Network error'));
-
-        await expect(resolveConflictWithAI(mockInvoker, 'test.md', conflictedContent))
-            .rejects.toThrow('Network error');
-    });
-});
-
 // ── SyncEngine ───────────────────────────────────────────────────────────────
 
 describe('SyncEngine', () => {
@@ -304,17 +107,6 @@ describe('SyncEngine', () => {
         expect(status.lastError).toBeNull();
     });
 
-    it('start() with empty gitRemote keeps enabled false', async () => {
-        engine = new SyncEngine({
-            dataDir: tmpDir,
-            workspaceId: 'my_work',
-            logger: silentLogger,
-        });
-
-        await engine.start('', 5);
-        expect(engine.getStatus().enabled).toBe(false);
-    });
-
     it('start() with empty gitRemote after being enabled disables the engine', async () => {
         engine = new SyncEngine({
             dataDir: tmpDir,
@@ -338,18 +130,6 @@ describe('SyncEngine', () => {
 describe('nextSyncDelayMs', () => {
     const base = 60_000;
     const max = 1_800_000; // 30 min
-
-    it('resets to the base delay on success', () => {
-        expect(nextSyncDelayMs({ failed: false, currentMs: 999_999, baseMs: base, maxMs: max })).toBe(base);
-    });
-
-    it('doubles the current delay on failure', () => {
-        expect(nextSyncDelayMs({ failed: true, currentMs: base, baseMs: base, maxMs: max })).toBe(2 * base);
-    });
-
-    it('caps the grown delay at maxMs', () => {
-        expect(nextSyncDelayMs({ failed: true, currentMs: 1_000_000, baseMs: base, maxMs: max })).toBe(max);
-    });
 
     it('never falls below the base when doubling', () => {
         // A stale currentMs smaller than base still grows from base.

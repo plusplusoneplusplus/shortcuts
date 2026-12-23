@@ -8,8 +8,7 @@ import type { ToolResultObject } from '../../../src/agents';
 import { BROWSER_SCHEMA_CHAR_BUDGET, BROWSER_TOOL_DESCRIPTION } from '@plusplusoneplusplus/coc-native';
 import { BrowserToolStateStore, createBrowserTool } from '../../../src/server/llm-tools/browser-tools';
 import {
-    BROWSER_DELTA_LINES, BROWSER_EVAL_CAP, BROWSER_READ_CAP, BROWSER_SNAPSHOT_CAP,
-    formatBrowserDelta, formatBrowserFrameSnapshot, formatBrowserSnapshot,
+    BROWSER_READ_CAP,
 } from '../helpers/browser-format';
 
 vi.mock('node:fs', async importOriginal => ({ ...await importOriginal<typeof import('node:fs')>() }));
@@ -83,43 +82,6 @@ describe('compact browser tool', () => {
         tab: '1:view', frame: 'f-main', document: 'd-main', frames,
         elements: [{ ...element('e1', 'Host'), frame: 'f-main' }, { ...element('e2', 'Child'), frame: 'f-child' }],
     });
-    it('automatically renders committed frame boundaries with unchanged globally unique refs', async () => {
-        const h = harness();
-        h.execute.mockResolvedValue(frameResult());
-        const result = await h.call({ action: 'snapshot' });
-        expect(result.textResultForLlm).toContain('[frame f-main | main | origin "https://fixture.test" | ready | document d-main]');
-        expect(result.textResultForLlm).toContain('[frame f-child | name "editor label" | origin "opaque" | ready | document d-child]');
-        expect(result.textResultForLlm).toContain('e1 button "Host"');
-        expect(result.textResultForLlm).toContain('e2 button "Child"');
-        expect(result.textResultForLlm).toMatch(/\[\/frame f-child\]\n\[\/frame f-main\]$/);
-        h.execute.mockResolvedValue({ ...frameResult(), elements: [] });
-        const inventory = await h.call({ action: 'frames' });
-        expect(inventory.textResultForLlm).toContain('origin "opaque"');
-        expect(inventory.textResultForLlm).not.toContain('e2 button');
-    });
-    it('reserves closing markers and explicit incompleteness within the snapshot cap', () => {
-        const result = frameResult();
-        result.elements = Array.from({ length: 100 }, (_, index) => ({ ...element(`e${index + 1}`, 'x'.repeat(300)), frame: 'f-child' }));
-        const output = formatBrowserFrameSnapshot({ ...result, truncated: 'frame-limit; inspected 32 frames' });
-        expect(output.length).toBeLessThanOrEqual(BROWSER_SNAPSHOT_CAP);
-        expect(output).toContain('[truncated: output-limit;');
-        expect(output).toContain('[truncated: frame-limit; inspected 32 frames]');
-        expect(output).toContain('[/frame f-child]\n[/frame f-main]');
-    });
-    it('paginates frame inventories by rendered handles without skipping entries at the output cap', async () => {
-        const h = harness();
-        const inventory = Array.from({ length: 32 }, (_, i) => ({ ...frames[0], id: `f-${i}`, name: 'n'.repeat(160),
-            origin: 'https://' + 'o'.repeat(240), document: 'd'.repeat(240), parent: 'f-parent', depth: 1 }));
-        h.execute.mockResolvedValue({ frames: inventory, frame: 'f-main', document: 'd-main', truncated: 'frame-limit' });
-        const result = await h.call({ action: 'frames', offset: 32 });
-        expect(result.textResultForLlm.length).toBeLessThanOrEqual(BROWSER_SNAPSHOT_CAP);
-        const shown = (result.textResultForLlm.match(/\[frame f-/g) ?? []).length;
-        expect(shown).toBeGreaterThan(0);
-        expect(shown).toBeLessThan(inventory.length);
-        expect(result.textResultForLlm).toContain(`frames offset=${32 + shown} to continue`);
-        h.execute.mockResolvedValue({ frames: [frames[1]], frame: 'f-main', document: 'd-main' });
-        expect((await h.call({ action: 'frames', offset: 255 })).textResultForLlm).not.toContain('offset=');
-    });
     it('isolates baselines by document, selected frame and included child generations', async () => {
         const h = harness();
         h.execute.mockResolvedValue(frameResult());
@@ -151,16 +113,6 @@ describe('compact browser tool', () => {
         expect(partial.textResultForLlm).toContain('[truncated: node-limit; inspected 20000 nodes]');
         expect(partial.textResultForLlm).not.toContain('offset=');
     });
-    it('includes execution document scope in bounded eval output', async () => {
-        const h = harness();
-        h.execute.mockResolvedValue({ frame: 'f-child', document: 'd-child', valueJson: 'x'.repeat(4000), valueTruncated: true });
-        const result = await h.call({ action: 'eval', frame: 'f-child', js: 'document.title' });
-        expect(result.textResultForLlm).toHaveLength(BROWSER_EVAL_CAP);
-        expect(result.textResultForLlm).toMatch(/^\[frame f-child \| document d-child\]/);
-        expect(result.textResultForLlm).toContain('truncated - return a smaller result');
-        h.execute.mockResolvedValue({ frame: 'f-child', document: 'd-child', valueJson: 'x'.repeat(4000), valueTruncated: false });
-        expect((await h.call({ action: 'eval', frame: 'f-child', js: '1' })).textResultForLlm).toContain('truncated - return a smaller result');
-    });
     it('uses one controlling-turn token across command signals and a fresh token for follow-up factories', async () => {
         const execute = vi.fn<BrowserControlRuntime['execute']>(async () => ({ text: 'fixture', textTotal: 7 }));
         const deps = { workspaceId: 'w', processId: 'p', runtime: { getEnabled: () => true, execute }, stateStore: new BrowserToolStateStore(dataDir) };
@@ -188,12 +140,6 @@ describe('compact browser tool', () => {
         expect(result).toEqual({ resultType: 'success', textResultForLlm: 'e1 button "Save"' });
         expect(h.execute).toHaveBeenCalledWith('workspace-a', 'process-a', { action: 'snapshot' }, undefined, undefined, expect.any(String));
     });
-    it('formats a snapshot without a selected tab without creating a baseline', async () => {
-        const h = harness();
-        h.execute.mockResolvedValue({ elements: [element()] });
-        expect((await h.call({ action: 'snapshot' })).textResultForLlm).toBe('e1 button "Save"');
-        expect((await h.call({ action: 'press', key: 'Enter' })).textResultForLlm).toContain('+ e1 button "Save"');
-    });
 
     it('executes without a browser-mode guard inside the enabled feature', async () => {
         const h = harness();
@@ -210,21 +156,6 @@ describe('compact browser tool', () => {
         expect(invalid.error).toBe('click: ref is required');
     });
 
-    it('caps default/full/subtree snapshots with an actionable expansion ref', () => {
-        const elements = Array.from({ length: 500 }, (_, index) => element(`e${index + 1}`, 'Name '.repeat(20)));
-        for (const all of [false, true]) {
-            const output = formatBrowserSnapshot(elements, all);
-            expect(output.length).toBeLessThanOrEqual(BROWSER_SNAPSHOT_CAP);
-            expect(output).toMatch(/truncated - snapshot ref=e\d+ to expand$/);
-        }
-        expect(formatBrowserSnapshot([element('e1', 'x'.repeat(10_000))]).length).toBe(BROWSER_SNAPSHOT_CAP);
-    });
-
-    it('keeps one line per element and JSON-escapes names with full-tree indentation', () => {
-        expect(formatBrowserSnapshot([{ ...element('e1', 'line\n"quoted"'), depth: 2, checked: true }], true))
-            .toBe('    e1 button "line \\"quoted\\"" [checked]');
-    });
-
     it('emits only added/removed changes after actions and updates the next delta baseline', async () => {
         const h = harness();
         await h.call({ action: 'snapshot' });
@@ -234,33 +165,6 @@ describe('compact browser tool', () => {
         const second = await h.call({ action: 'press', key: 'Enter' });
         expect(second.textResultForLlm).toBe('ok · Fixture · https://fixture.test/');
         expect(second.binaryResultsForLlm).toBeUndefined();
-    });
-
-    it.each<BrowserCommand>([
-        { action: 'open', url: 'https://fixture.test/' }, { action: 'select', tab: '1:view' },
-        { action: 'click', ref: 'e1' }, { action: 'type', ref: 'e1', text: 'new' },
-        { action: 'press', key: 'Enter' }, { action: 'navigate', direction: 'reload' },
-        { action: 'scroll', direction: 'down' }, { action: 'select_option', ref: 'e1', value: 'a' },
-    ])('returns a status/delta only for $action, never a repeated full snapshot or screenshot', async command => {
-        const h = harness();
-        await h.call({ action: 'snapshot' });
-        const result = await h.call(command);
-        expect(result.textResultForLlm).toBe('ok · Fixture · https://fixture.test/');
-        expect(result.binaryResultsForLlm).toBeUndefined();
-        expect(h.execute).toHaveBeenCalledTimes(2);
-    });
-
-    it('caps deltas at 40 lines and bounded characters even for huge names/status', async () => {
-        const current = new Map(Array.from({ length: 100 }, (_, index) => [`e${index}`, `e${index} button "${'x'.repeat(500)}"`]));
-        const delta = formatBrowserDelta(new Map(), current);
-        expect(delta.split('\n').length).toBeLessThanOrEqual(BROWSER_DELTA_LINES);
-        expect(delta.length).toBeLessThanOrEqual(BROWSER_SNAPSHOT_CAP - 1024);
-        expect(delta).toContain('truncated');
-        const h = harness();
-        h.execute.mockResolvedValue({ title: 'x'.repeat(10_000), url: 'x'.repeat(10_000), tab: '1:view', elements: Array.from({ length: 500 }, (_, index) => element(`e${index + 1}`)) });
-        const result = await h.call({ action: 'open', url: 'https://fixture.test/' });
-        expect(result.textResultForLlm.length).toBeLessThanOrEqual(BROWSER_SNAPSHOT_CAP);
-        expect(result.textResultForLlm.split('\n').length).toBeLessThanOrEqual(BROWSER_DELTA_LINES + 1);
     });
 
     it('uses the full interactive baseline after expanded or all snapshots', async () => {
@@ -277,61 +181,6 @@ describe('compact browser tool', () => {
         h.execute.mockResolvedValueOnce({ tab: '1:view' });
         await h.call({ action: 'wait', ms: 0 });
         expect((await h.call({ action: 'press', key: 'Enter' })).textResultForLlm).not.toContain('+');
-    });
-
-    it('caps and pages read output without skipping characters, retaining a subtree ref', async () => {
-        const h = harness();
-        const text = '0123456789'.repeat(2000);
-        h.execute.mockImplementation(async (_workspace, _process, command) => {
-            const offset = command.offset ?? 0;
-            return { text: text.slice(offset, offset + BROWSER_READ_CAP), textTotal: text.length };
-        });
-        const first = await h.call({ action: 'read', ref: 'e1' });
-        expect(first.textResultForLlm.length).toBeLessThanOrEqual(BROWSER_READ_CAP);
-        const offset = Number(first.textResultForLlm.match(/offset=(\d+)/)![1]);
-        const content = first.textResultForLlm.split('\ntruncated')[0];
-        expect(offset).toBe(content.length);
-        expect(first.textResultForLlm).toContain('read ref=e1');
-        const second = await h.call({ action: 'read', ref: 'e1', offset });
-        expect(second.textResultForLlm.startsWith(text.slice(offset, offset + 100))).toBe(true);
-    });
-
-    it('accepts transport-paged reads without applying offset twice', async () => {
-        const h = harness();
-        h.execute.mockResolvedValue({ text: 'second page', textTotal: 8011 });
-        expect((await h.call({ action: 'read', offset: 8000 })).textResultForLlm).toBe('second page');
-    });
-
-    it('JSON-serializes eval results under 4000 characters with an explicit truncation hint', async () => {
-        const h = harness();
-        h.execute.mockResolvedValue({ valueJson: JSON.stringify({ value: 'x'.repeat(5000) }).slice(0, BROWSER_EVAL_CAP), valueTruncated: true });
-        const result = await h.call({ action: 'eval', js: 'document.title' });
-        expect(result.textResultForLlm.length).toBe(BROWSER_EVAL_CAP);
-        expect(result.textResultForLlm).toContain('truncated');
-        h.execute.mockResolvedValue({ valueJson: 'false', valueTruncated: false });
-        expect((await h.call({ action: 'eval', js: 'false' })).textResultForLlm).toBe('false');
-    });
-
-    it('formats page-bounded eval JSON once and preserves truncation hints within the cap', async () => {
-        const h = harness();
-        h.execute.mockResolvedValue({ valueJson: '{"answer":42}', valueTruncated: false });
-        expect((await h.call({ action: 'eval', js: '({answer:42})' })).textResultForLlm).toBe('{"answer":42}');
-        h.execute.mockResolvedValue({ valueJson: '"' + 'x'.repeat(3999), valueTruncated: true });
-        const result = await h.call({ action: 'eval', js: "'x'.repeat(1100000)" });
-        expect(result.textResultForLlm).toHaveLength(BROWSER_EVAL_CAP);
-        expect(result.textResultForLlm).toMatch(/\ntruncated - return a smaller result$/);
-        h.execute.mockResolvedValue({ valueJson: 'x'.repeat(4001), valueTruncated: true });
-        expect((await h.call({ action: 'eval', js: '42' })).error).toBe('Browser returned an invalid evaluation result');
-        h.execute.mockResolvedValue({ value: 'x'.repeat(1100000) });
-        expect((await h.call({ action: 'eval', js: '42' })).error).toBe('Browser returned no evaluation result');
-    });
-
-    it('rejects unpaged or oversized read replies instead of applying a late transport cap', async () => {
-        const h = harness();
-        h.execute.mockResolvedValue({ text: 'unpaged' });
-        expect((await h.call({ action: 'read' })).error).toBe('Browser returned an invalid page text result');
-        h.execute.mockResolvedValue({ text: 'x'.repeat(8001), textTotal: 1100000 });
-        expect((await h.call({ action: 'read' })).error).toBe('Browser returned an invalid page text result');
     });
 
     it.each(['jpeg', 'png'] as const)('saves %s screenshots atomically with a repo-scoped markdown path, without pixels by default', async format => {

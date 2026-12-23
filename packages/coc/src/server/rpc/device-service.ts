@@ -9,6 +9,7 @@ import {
     PairingError, storeOwner, type PairedDevice, type PairingErrorKind, type PairingMode as NativeMode,
 } from '@plusplusoneplusplus/coc-native';
 import { createDevTunnelRuntime, type DevTunnelProfile, type DevTunnelPairingAdapters, type PairingStore } from '@plusplusoneplusplus/coc-native/devtunnel';
+import type { FrontRegistration } from '../front-events';
 import { fromPhone } from '../phone-gate';
 import { FRONT_PAIRING_ADAPTERS } from './front-pairings';
 
@@ -117,6 +118,19 @@ export async function openPairingDoor(deps: Pick<DeviceServiceDeps, 'getServer' 
     } catch (err) {
         return { ...door, error: `${err instanceof Error ? err.message : String(err)}. Install Tailscale on this machine, sign in to the same tailnet as the phone, and try again.` };
     }
+}
+
+/** What `coc-server` needs of the ways in while it owns the pairings. */
+export function pairingFrontRegistration(devices: Pick<DeviceServiceDeps, 'getServer' | 'getPort' | 'tailnet' | 'pairingPort'>): FrontRegistration {
+    return {
+        events: {
+            /** No pairing window is open in the front any more. Not awaited: the port ends its last requests first. */
+            'pairing-idle': { fields: [], handle: () => { void devices.pairingPort?.close(); } },
+        },
+        queries: {
+            'pairing-door': async ({ mode }) => mode === 'ssh' || mode === 'tailscale' ? openPairingDoor(devices, mode) : undefined,
+        },
+    };
 }
 
 type DeviceMethods = Pick<ServiceImpl<typeof ServerService>,

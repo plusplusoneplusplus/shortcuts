@@ -1,10 +1,12 @@
 /**
  * What coc-server's AutomationService needs from this server beside the
- * schedule files (the `schedule-context` query, see `front-events.ts`): which
+ * schedule files (the `schedule-context` query, see `front-events.ts`), and
+ * the `schedule-changed` event it sends after a write: which
  * workspaces a request covers and their folders, which schedules run now,
  * their latest runs, and the time zone crons are read in.
  */
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import type { FrontRegistration } from '../front-events';
 import { serverTimeZone } from '../rpc/server-service';
 import { resolveRepoGroupMembers } from '../workspaces/repo-group-workspace';
 import type { ScheduleManager } from './schedule-manager';
@@ -22,7 +24,7 @@ interface WorkspaceContext {
 export interface ScheduleContextDeps {
     dataDir: string;
     store: ProcessStore;
-    manager: Pick<ScheduleManager, 'getSchedules' | 'getWorkspacePath' | 'registerWorkspacePath' | 'isRunning' | 'getRunHistory'>;
+    manager: Pick<ScheduleManager, 'getSchedules' | 'getWorkspacePath' | 'registerWorkspacePath' | 'isRunning' | 'getRunHistory' | 'refreshSchedule'>;
 }
 
 /** The workspaces of a ListAutomations scope: a project and its repos, one repo, or all. */
@@ -37,7 +39,23 @@ export async function automationWorkspaceIds(
     return scope.repoId ? [scope.repoId] : (await store.getWorkspaces()).map(w => w.id);
 }
 
-export function createScheduleContextQuery(deps: ScheduleContextDeps): (body: Record<string, unknown>) => Promise<object | undefined> {
+export function scheduleFrontRegistration(deps: ScheduleContextDeps): FrontRegistration {
+    return {
+        events: {
+            /** The front added, changed or deleted a schedule. */
+            'schedule-changed': {
+                fields: ['workspaceId', 'scheduleId'],
+                handle: ({ workspaceId, scheduleId }) => deps.manager.refreshSchedule(workspaceId, scheduleId),
+            },
+        },
+        queries: {
+            /** Schedules' runs, folders and project members. */
+            'schedule-context': createScheduleContextQuery(deps),
+        },
+    };
+}
+
+function createScheduleContextQuery(deps: ScheduleContextDeps): (body: Record<string, unknown>) => Promise<object | undefined> {
     const { manager } = deps;
     return async ({ projectId = '', repoId = '', projectOnly = false, skipLastRun = false }) => {
         if (typeof projectId !== 'string' || typeof repoId !== 'string') {return undefined;}

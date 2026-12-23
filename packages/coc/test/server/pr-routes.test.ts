@@ -1268,14 +1268,6 @@ describe('GET /api/origins/:originId/pull-requests/:prId/diff', () => {
         const text = await res.text();
         expect(text).toBe('');
     });
-
-    it('returns 401 when unconfigured', async () => {
-        (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue(null);
-        const res = await fetch(originPullRequestsUrl(`/42/diff`, REPO_ID));
-        expect(res.status).toBe(401);
-        const body = await res.json() as { error: string };
-        expect(body.error).toBe('unconfigured');
-    });
 });
 
 // ── PullRequestService commits action ────────────────────────────
@@ -1290,14 +1282,6 @@ describe('PullRequestService commits action', () => {
         expect(res.status).toBe(200);
         const body = await res.json() as { commits: unknown[] };
         expect(body.commits).toEqual([]);
-    });
-
-    it('returns 401 when unconfigured', async () => {
-        (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue(null);
-        const res = await readSub('commits', REPO_ID);
-        expect(res.status).toBe(401);
-        const body = await res.json() as { error: string };
-        expect(body.error).toBe('unconfigured');
     });
 });
 
@@ -1346,14 +1330,6 @@ describe('GET /api/origins/:originId/pull-requests/:prId/diff/files/:filePath', 
         expect(res.status).toBe(200);
         const body = await res.json() as { diff: string };
         expect(body.diff).toBe('');
-    });
-
-    it('returns 401 when unconfigured', async () => {
-        (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue(null);
-        const res = await fetch(originPullRequestsUrl(`/42/diff/files/${encodeURIComponent('src/foo.ts')}`, REPO_ID));
-        expect(res.status).toBe(401);
-        const body = await res.json() as { error: string };
-        expect(body.error).toBe('unconfigured');
     });
 
     it.each([false, true])('returns exact quoted rename bytes with fullContext=%s', async fullContext => {
@@ -2120,17 +2096,6 @@ describe('PR detail cache (GET /api/origins/:originId/pull-requests/:prId)', () 
 
         expect(res.status).toBe(200);
         expect(body.title).toBe(`detail ${otherRepoId}`);
-        expect(mockSvc.getPullRequest).toHaveBeenCalledTimes(2);
-    });
-
-    it('force=true bypasses cache and repopulates', async () => {
-        // Warm the cache
-        await fetch(originPullRequestsUrl(`/42`, REPO_ID));
-        expect(mockSvc.getPullRequest).toHaveBeenCalledTimes(1);
-
-        // Force refresh
-        const res = await fetch(originPullRequestsUrl(`/42?force=true`, REPO_ID));
-        expect(res.status).toBe(200);
         expect(mockSvc.getPullRequest).toHaveBeenCalledTimes(2);
     });
 

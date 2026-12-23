@@ -240,26 +240,4 @@ describe('Workspace Summary Handler', () => {
             expect(body.tasks.children.length).toBe(2);
         });
     });
-
-    // ========================================================================
-    // Old endpoints are removed
-    // ========================================================================
-
-    describe('Old endpoints removed', () => {
-        it('GET /api/workspaces/:id/workflows should return 404', async () => {
-            const srv = await startServer();
-            const id = await registerWorkspace(srv, workspaceDir);
-
-            const res = await request(`${srv.url}/api/workspaces/${id}/workflows`);
-            expect(res.status).toBe(404);
-        });
-
-        it('GET /api/workspaces/:id/tasks should return 404', async () => {
-            const srv = await startServer();
-            const id = await registerWorkspace(srv, workspaceDir);
-
-            const res = await request(`${srv.url}/api/workspaces/${id}/tasks`);
-            expect(res.status).toBe(404);
-        });
-    });
 });

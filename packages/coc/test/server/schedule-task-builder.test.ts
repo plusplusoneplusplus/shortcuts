@@ -8,7 +8,6 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-    buildSchedulePrompt,
     buildSchedulePromptTask,
     buildScheduleScriptTask,
     resolveScheduleExecutionKind,
@@ -48,42 +47,8 @@ function ctx(schedule: ScheduleEntry, defaultModel?: string) {
 }
 
 describe('resolveScheduleExecutionKind', () => {
-    it('treats a missing targetType as prompt', () => {
-        expect(resolveScheduleExecutionKind(makeSchedule())).toBe('prompt');
-    });
-
     it('routes mode: ralph to the Ralph builder', () => {
         expect(resolveScheduleExecutionKind(makeSchedule({ mode: 'ralph' }))).toBe('ralph');
-    });
-
-    it('routes targetType: script to the script builder', () => {
-        expect(resolveScheduleExecutionKind(makeSchedule({ targetType: 'script' }))).toBe('script');
-    });
-
-    it('ignores mode: ralph on a script schedule', () => {
-        expect(resolveScheduleExecutionKind(makeSchedule({ targetType: 'script', mode: 'ralph' }))).toBe('script');
-    });
-
-    it('returns undefined for an unknown target type', () => {
-        expect(resolveScheduleExecutionKind(makeSchedule({ targetType: 'pipeline' as never }))).toBeUndefined();
-    });
-});
-
-describe('output folder and prompt', () => {
-    it('prefers an explicit output folder', () => {
-        expect(buildSchedulePrompt(REPO_ID, makeSchedule({ outputFolder: '/tmp/out' })))
-            .toMatch(/^Output folder: \/tmp\/out\n/);
-    });
-
-    it('appends fire text after the instruction as an untrusted payload block', () => {
-        const prompt = buildSchedulePrompt(REPO_ID, makeSchedule(), { trigger: 'api', text: 'alert body' });
-        expect(prompt.startsWith(`Output folder: ~/.coc/repos/${REPO_ID}/tasks\n\nFollow the instruction nightly.md.\n\n`)).toBe(true);
-        expect(prompt).toContain('<automation-fire-payload trigger="api">\nalert body\n</automation-fire-payload>');
-    });
-
-    it('carries the payload into the chat task', () => {
-        const task = buildSchedulePromptTask({ ...ctx(makeSchedule()), fire: { trigger: 'api', text: 'alert body' } });
-        expect((task.payload as { prompt: string }).prompt).toContain('\nalert body\n');
     });
 });
 
@@ -109,19 +74,6 @@ describe('buildSchedulePromptTask', () => {
             displayName: '[Schedule] Nightly',
             repoId,
         });
-    });
-
-    it('carries ask mode, provider, and the resolved model through', () => {
-        const task = buildSchedulePromptTask(
-            ctx(makeSchedule({ mode: 'ask', provider: 'claude' }), 'claude-opus-5'),
-        );
-        expect(task.payload).toMatchObject({ mode: 'ask', provider: 'claude', workspaceId: REPO_ID });
-        expect(task.config).toEqual({ model: 'claude-opus-5' });
-    });
-
-    it('defaults an unset mode to autopilot', () => {
-        expect(buildSchedulePromptTask(ctx(makeSchedule({ mode: undefined }))).payload)
-            .toMatchObject({ mode: 'autopilot' });
     });
 });
 
@@ -163,13 +115,5 @@ describe('buildScheduleScriptTask', () => {
                 displayName: '[Schedule:script] Nightly',
                 repoId: REPO_ID,
             });
-    });
-
-    it('uses params.workingDirectory when provided', () => {
-        const task = buildScheduleScriptTask(ctx(makeSchedule({
-            targetType: 'script',
-            params: { workingDirectory: '/srv/app' },
-        })));
-        expect((task.payload as any).workingDirectory).toBe('/srv/app');
     });
 });

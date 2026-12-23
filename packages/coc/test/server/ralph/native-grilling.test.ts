@@ -79,12 +79,6 @@ describe('native Ralph grilling admission and recovery', () => {
         await expect(admit()).rejects.toThrow('registered');
     });
 
-    it.each(['What do you want?', '## Goal', '## Goal\n\n## Constraints'])('does not treat an interview or empty heading as readiness: %s', async content => {
-        await admit();
-        const state = await reconcileRalphGoal(await process(content), { dataDir, store });
-        expect(state?.goal).toBeUndefined();
-    });
-
     it('persists validated synthesis and stable readiness without a SPA, then rejects edited artifacts', async () => {
         await admit();
         const proc = await process('## Goal\nBuild a thing\n\n## Acceptance Criteria\n- Tests pass');

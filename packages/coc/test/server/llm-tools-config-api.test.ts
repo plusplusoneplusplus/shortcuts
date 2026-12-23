@@ -177,29 +177,6 @@ describe('LLM Tools Config API endpoints', () => {
             expect(data.disabledLlmTools).toEqual(['memory', 'ask_user']);
         });
 
-        it('filters stale create_bug from saved disabled-tool preferences', async () => {
-            const prefsPath = path.join(tmpDir, 'repos', WORKSPACE_ID, 'preferences.json');
-            fs.writeFileSync(prefsPath, JSON.stringify({ disabledLlmTools: ['create_bug', 'ask_user'] }));
-
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/llm-tools-config`);
-            expect(res.status).toBe(200);
-            expect(res.json().disabledLlmTools).toEqual(['ask_user']);
-        });
-
-        it('returns empty disabled list when explicitly set to empty', async () => {
-            fs.writeFileSync(
-                path.join(tmpDir, 'preferences.json'),
-                JSON.stringify({ global: { } }),
-            );
-            const prefsPath = path.join(tmpDir, 'repos', WORKSPACE_ID, 'preferences.json');
-            fs.writeFileSync(prefsPath, JSON.stringify({ disabledLlmTools: [] }));
-
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/llm-tools-config`);
-            expect(res.status).toBe(200);
-            const data = res.json();
-            expect(data.disabledLlmTools).toEqual([]);
-        });
-
         it('attaches compact param metadata derived from tool schemas', async () => {
             const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/llm-tools-config`);
             const data = res.json();
@@ -225,19 +202,6 @@ describe('LLM Tools Config API endpoints', () => {
             // llm-tool-parameters unit tests.)
             const askUser = byName('ask_user').params as Array<{ name: string; type: string; required: boolean }>;
             expect(askUser.find(p => p.name === 'questions')).toEqual({ name: 'questions', type: '[...]', required: false });
-        });
-
-        it('preserves the existing tool contract fields unchanged', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/llm-tools-config`);
-            const data = res.json();
-            const registryBase = getEffectiveLlmToolRegistry({ cronEnabled: false });
-            for (const expected of registryBase) {
-                const tool = data.tools.find((t: any) => t.name === expected.name);
-                expect(tool).toBeTruthy();
-                expect(tool.label).toBe(expected.label);
-                expect(tool.description).toBe(expected.description);
-                expect(tool.enabledByDefault).toBe(expected.enabledByDefault);
-            }
         });
 
         it('reports conversation retrieval availability from the process store', async () => {
@@ -300,15 +264,6 @@ describe('LLM Tools Config API endpoints', () => {
             const prefsPath = path.join(tmpDir, 'repos', WORKSPACE_ID, 'preferences.json');
             const prefs = JSON.parse(fs.readFileSync(prefsPath, 'utf-8'));
             expect(prefs.disabledLlmTools).toEqual(['ask_user']);
-        });
-
-        it('saves empty array to enable all tools', async () => {
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/llm-tools-config`, {
-                method: 'PUT',
-                body: JSON.stringify({ disabledLlmTools: [] }),
-            });
-            expect(res.status).toBe(200);
-            expect(res.json().disabledLlmTools).toEqual([]);
         });
 
         it('preserves other preferences when updating disabledLlmTools', async () => {

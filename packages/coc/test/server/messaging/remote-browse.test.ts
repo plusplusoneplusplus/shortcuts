@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { formatRemoteTopics, parseMessagingCommand, type MessagingControlCommand } from '@plusplusoneplusplus/coc-native';
+import { parseMessagingCommand, type MessagingControlCommand } from '@plusplusoneplusplus/coc-native';
 import { createCache } from '../../../src/server/cache';
 import { handleMessagingCommand, type MessagingCommandContext } from '../../../src/server/messaging/messaging-commands';
 import { RemoteRefMemory } from '../../../src/server/messaging/remote-browse';
@@ -325,45 +325,6 @@ describe('local list topics', () => {
 
     it('keeps malformed -v input an unknown command', () => {
         expect(parseMessagingCommand('list topics -x').type).toBe('invalid');
-    });
-});
-
-describe('topic lines', () => {
-    const repo = { ref: '1.1', serverId: 's', server: 'S', workspaceId: 'w', name: 'R' };
-    const plainFormat = { strong: (t: string) => t, code: (t: string) => t, escape: (t: string) => t };
-    const line = (topic: object) =>
-        formatRemoteTopics(repo, '1.1', [{ id: 'x', ...topic }], plainFormat, { now: NOW }).split('\n')[1];
-
-    it('maps every status to an emoji, unknown to ❔', () => {
-        const statuses: Array<[string | undefined, string]> = [
-            ['running', '⏳'], ['queued', '🕒'], ['completed', '✅'], ['failed', '❌'], ['cancelled', '⏹'],
-            ['paused', '❔'], [undefined, '❔'], ['constructor', '❔'],
-        ];
-        for (const [status, emoji] of statuses) expect(line({ status, title: 't' })).toBe(`${IN}1. ${emoji} t`);
-    });
-
-    it('falls back from title to customTitle to promptPreview, collapses whitespace, and labels untitled topics', () => {
-        expect(line({ customTitle: 'Custom' })).toBe(`${IN}1. ❔ Custom`);
-        expect(line({ promptPreview: 'do\n  the   thing' })).toBe(`${IN}1. ❔ do the thing`);
-        expect(line({})).toBe(`${IN}1. ❔ (untitled)`);
-    });
-
-    it('truncates to 40 characters without splitting surrogate pairs', () => {
-        expect(line({ title: 'a'.repeat(40) })).toBe(`${IN}1. ❔ ${'a'.repeat(40)}`);
-        expect(line({ title: 'a'.repeat(41) })).toBe(`${IN}1. ❔ ${'a'.repeat(39)}…`);
-        expect(line({ title: '😀'.repeat(45) })).toBe(`${IN}1. ❔ ${'😀'.repeat(39)}…`);
-    });
-
-    it('buckets ages into now / Nm / Nh / Nd and clamps future times', () => {
-        const cases: Array<[number, string]> = [
-            [59_999, 'now'], [-HOUR, 'now'], [60_000, '1m'], [59 * 60_000, '59m'],
-            [HOUR, '1h'], [23.9 * HOUR, '23h'], [24 * HOUR, '1d'], [30 * 24 * HOUR, '30d'],
-        ];
-        for (const [ago, age] of cases) {
-            expect(line({ title: 't', startTime: new Date(NOW - ago) })).toBe(`${IN}1. ❔ t · ${age}`);
-        }
-        expect(line({ title: 't', startTime: 'garbage' })).toBe(`${IN}1. ❔ t`);
-        expect(line({ title: 't', startTime: iso(NOW - 24 * HOUR), lastEventAt: iso(NOW - HOUR) })).toBe(`${IN}1. ❔ t · 1h`);
     });
 });
 

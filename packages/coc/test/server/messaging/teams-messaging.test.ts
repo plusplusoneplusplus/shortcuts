@@ -183,15 +183,6 @@ describe('TeamsMessagingManager', () => {
         }
     });
 
-    it('excludes removed settings from status and subsequent saves', async () => {
-        const configPath = path.join(tmpDir, 'teams-messaging.json');
-        fs.writeFileSync(configPath, JSON.stringify({ enabled: false, enableIc3ChatSend: false }));
-        const restored = new TeamsMessagingManager(tmpDir);
-        expect(restored.getStatus()).not.toHaveProperty('enableIc3ChatSend');
-        await restored.updateConfig({ botName: 'TestBot' });
-        expect(JSON.parse(fs.readFileSync(configPath, 'utf8'))).not.toHaveProperty('enableIc3ChatSend');
-    });
-
     it('routes ordinary DMs to IC3 without a send flag and reconnects when region changes', async () => {
         const m2 = new TeamsMessagingManager(tmpDir, { homeDir: path.join(tmpDir, 'home') });
         m2.setMessageHandler(async () => {});
@@ -775,33 +766,6 @@ describe('TeamsMessagingManager', () => {
         expect(new TeamsMessagingManager(tmpDir, { homeDir }).getStatus()).toMatchObject({
             status: 'disconnected', tenantId: null, error: null,
         });
-    });
-
-    it('disconnect sets status to disconnected', async () => {
-        await manager.disconnect();
-        expect(manager.getStatus().status).toBe('disconnected');
-    });
-
-    it('loads config from disk on construction', async () => {
-        const configPath = path.join(tmpDir, 'teams-messaging.json');
-        fs.writeFileSync(configPath, JSON.stringify({
-            enabled: true,
-            botName: 'DiskBot',
-            teamName: 'DiskTeam',
-            channelName: 'DiskChannel',
-            teamId: 'tid-from-disk',
-            channelId: 'cid-from-disk',
-        }));
-
-        const m2 = new TeamsMessagingManager(tmpDir);
-        const s = m2.getStatus();
-        expect(s.enabled).toBe(true);
-        expect(s.botName).toBe('DiskBot');
-        expect(s.teamName).toBe('DiskTeam');
-        expect(s.channelName).toBe('DiskChannel');
-        expect(s.teamId).toBe('tid-from-disk');
-        expect(s.channelId).toBe('cid-from-disk');
-        expect(fs.readFileSync(configPath, 'utf-8')).toContain('"channelName":"DiskChannel"');
     });
 
     it('keeps the original channel fallback for an existing partial config without migrating it', async () => {

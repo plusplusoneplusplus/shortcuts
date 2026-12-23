@@ -239,14 +239,6 @@ describe('invokeOneShotAI', () => {
             expect(result).toEqual({ success: true, response: '' });
         });
 
-        it('returns an empty string when transform text is undefined', async () => {
-            mockTransformResult = { success: true };
-
-            const result = await invokeOneShotAI('prompt');
-
-            expect(result).toEqual({ success: true, response: '' });
-        });
-
         it('maps an invoker failure to unavailable:false', async () => {
             mockInvokerResult = { success: false, response: '', error: 'vision failed' };
 

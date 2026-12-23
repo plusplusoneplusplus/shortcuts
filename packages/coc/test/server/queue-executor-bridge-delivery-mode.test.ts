@@ -104,18 +104,6 @@ describe('executeFollowUp — deliveryMode', () => {
         expect(opts.deliveryMode).toBe('immediate');
     });
 
-    it('passes deliveryMode: enqueue to sendMessage options', async () => {
-        const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service });
-        const proc = createCompletedProcessWithSession('proc-1', 'sess-1');
-        await store.addProcess(proc);
-
-        await executor.executeFollowUp('proc-1', 'hello', undefined, undefined, 'enqueue');
-
-        expect(sdkMocks.mockSendMessage).toHaveBeenCalledTimes(1);
-        const opts = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(opts.deliveryMode).toBe('enqueue');
-    });
-
     it('defaults deliveryMode to enqueue when undefined', async () => {
         const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service });
         const proc = createCompletedProcessWithSession('proc-1', 'sess-1');

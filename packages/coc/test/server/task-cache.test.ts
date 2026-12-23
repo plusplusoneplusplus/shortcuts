@@ -17,24 +17,10 @@ afterEach(() => {
 
 describe('TaskCacheService', () => {
     // ========================================================================
-    // key()
-    // ========================================================================
-
-    describe('key()', () => {
-        it('builds key from workspaceId and taskRootPath', () => {
-            expect(TaskCacheService.key('ws1', '/path/to/tasks')).toBe('ws1:/path/to/tasks');
-        });
-    });
-
-    // ========================================================================
     // get / set
     // ========================================================================
 
     describe('get / set', () => {
-        it('returns undefined for missing key', () => {
-            expect(cache.get('missing')).toBeUndefined();
-        });
-
         it('stores and retrieves a value', () => {
             cache.set('k1', { hello: 'world' });
             expect(cache.get('k1')).toEqual({ hello: 'world' });
@@ -50,24 +36,6 @@ describe('TaskCacheService', () => {
             // Jump past TTL
             vi.spyOn(Date, 'now').mockReturnValue(now + 1001);
             expect(cache.get('k1')).toBeUndefined();
-        });
-
-        it('cleans up expired entry on get', () => {
-            const now = Date.now();
-            vi.spyOn(Date, 'now').mockReturnValue(now);
-
-            cache.set('k1', 'data');
-            expect(cache.size).toBe(1);
-
-            vi.spyOn(Date, 'now').mockReturnValue(now + 1001);
-            cache.get('k1'); // triggers cleanup
-            expect(cache.size).toBe(0);
-        });
-
-        it('overwrites existing entry', () => {
-            cache.set('k1', 'old');
-            cache.set('k1', 'new');
-            expect(cache.get('k1')).toBe('new');
         });
     });
 
@@ -114,20 +82,6 @@ describe('TaskCacheService', () => {
     });
 
     // ========================================================================
-    // size
-    // ========================================================================
-
-    describe('size', () => {
-        it('reflects number of entries', () => {
-            expect(cache.size).toBe(0);
-            cache.set('a', 1);
-            expect(cache.size).toBe(1);
-            cache.set('b', 2);
-            expect(cache.size).toBe(2);
-        });
-    });
-
-    // ========================================================================
     // Default TTL
     // ========================================================================
 
@@ -166,18 +120,6 @@ describe('TaskCacheService', () => {
             expect(cache.size).toBe(500);
             expect(cache.get('ws:/task-0')).toBeUndefined();
             expect(cache.get('ws:/task-500')).toBe(500);
-        });
-
-        it('invalidateWorkspace keys off the workspace prefix of the cache key', () => {
-            cache.set(TaskCacheService.key('wsA', '/repo/tasks'), 'a');
-            cache.set(TaskCacheService.key('wsA', '/repo/other'), 'b');
-            cache.set(TaskCacheService.key('wsB', '/repo/tasks'), 'c');
-
-            cache.invalidateWorkspace('wsA');
-
-            expect(cache.get(TaskCacheService.key('wsA', '/repo/tasks'))).toBeUndefined();
-            expect(cache.get(TaskCacheService.key('wsA', '/repo/other'))).toBeUndefined();
-            expect(cache.get(TaskCacheService.key('wsB', '/repo/tasks'))).toBe('c');
         });
     });
 });

@@ -9,10 +9,7 @@ use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use base64::prelude::{Engine, BASE64_STANDARD};
 use bytes::Bytes;
-use coc_api::v1::{BackgroundCommand, Chat, ListChatsResponse};
-use coc_api::Message;
 use coc_base::service_owner::ServiceOwners;
 use coc_server::accounts::{self, Providers};
 use coc_server::chat_database::ChatDatabase;
@@ -33,71 +30,44 @@ use serde_json::{json, Value};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 
-/// Node's part of the asked chats: `busy` runs a command, the reply of `live`
-/// is streaming.
-fn chat_context(body: &str) -> String {
-    let body: Value = serde_json::from_str(body).unwrap();
-    let ids = body["chats"].as_array().unwrap().iter().map(|chat| chat["id"].as_str().unwrap());
-    if body["parts"] == "whole" && ids.clone().any(|id| id == "live") {
-        return serde_json::json!({ "result": { "live": true } }).to_string();
-    }
-    let command = || BackgroundCommand { id: "b".into(), ..Default::default() };
-    let chat = |id: &str| Chat {
-        id: id.to_owned(),
-        folder_id: "folder".to_owned(),
-        background_commands: (id == "busy").then(command).into_iter().collect(),
-        ..Default::default()
-    };
-    let chats = ListChatsResponse { chats: ids.map(chat).collect(), ..Default::default() };
-    let chats = BASE64_STANDARD.encode(chats.encode_to_vec());
-    serde_json::json!({ "result": { "chats": chats, "running": ["busy"] } }).to_string()
-}
-
-/// Node's `sandbox-context` answer: no sandbox host when `no-host` is asked
-/// for, a broken answer for `broken`, else the label of `srv-a` and the disk
-/// scan of sandbox `sb2`.
-fn sandbox_context(body: &str) -> String {
-    let body: Value = serde_json::from_str(body).unwrap();
-    let asked = |name: &str| body["servers"].as_array().unwrap().iter().any(|s| s == name);
-    if asked("broken") {
-        return r#"{"result":{"host":"yes"}}"#.to_owned();
-    }
-    if asked("no-host") {
-        return r#"{"result":{"host":false}}"#.to_owned();
-    }
-    let labels = if asked("srv-a") { r#"{"srv-a":"Laptop"}"# } else { "{}" };
-    let measured = r#"{"sb2":{"measuredAt":"2026-01-01T00:00:09.000Z","sizeBytes":4096}}"#;
-    format!(r#"{{"result":{{"host":true,"serverLabels":{labels},"measurements":{measured}}}}}"#)
-}
-
 /// The (path, body) of each request the fake Node server got.
 type Seen = Arc<Mutex<Vec<(String, String)>>>;
 
-/// The repo `github` or `ado`; no other id is registered.
-fn pull_request_scope(body: &str, data_dir: &str) -> Value {
-    let id = serde_json::from_str::<Value>(body).unwrap()["repoId"].as_str().unwrap().to_owned();
-    let remote = match id.as_str() {
-        "github" => "https://github.com/acme/app.git",
-        "ado" => "https://dev.azure.com/acme/web/_git/app",
-        // A query that fails.
-        "broken" => return serde_json::json!({ "error": { "code": "internal" } }),
-        _ => return serde_json::json!({ "result": null }),
-    };
-    serde_json::json!({ "result": {
-        "dataDir": data_dir,
-        "tokenStore": {
-            "namespace": "test", "file": format!("{data_dir}/tokens.json"),
-            "coordinationDirectory": data_dir, "osStore": false,
-        },
-        "context": { "remoteUrl": remote, "repoId": id },
-        "localPath": "", "storageOriginId": id,
-    } })
+/// How the fake Node server answers one query. A test passes the answers it
+/// needs (`Front::start_answering`), so a new query's fake answer lives in the
+/// test file, or a file of its own here, never in this one.
+#[derive(Clone)]
+pub enum NodeAnswer {
+    /// `{"result": <value>}`, whatever the body.
+    Result(Value),
+    /// The whole answer, from the request's body.
+    Reply(Arc<dyn Fn(&str) -> String + Send + Sync>),
 }
 
-async fn fake_node(
-    answers: HashMap<&'static str, Value>,
-    down: Arc<AtomicBool>,
-) -> (SocketAddr, Seen) {
+impl NodeAnswer {
+    /// An answer made from each request's body.
+    pub fn reply(reply: impl Fn(&str) -> String + Send + Sync + 'static) -> Self {
+        NodeAnswer::Reply(Arc::new(reply))
+    }
+
+    fn answer(&self, body: &str) -> String {
+        match self {
+            NodeAnswer::Result(result) => json!({ "result": result }).to_string(),
+            NodeAnswer::Reply(reply) => reply(body),
+        }
+    }
+}
+
+impl From<Value> for NodeAnswer {
+    fn from(result: Value) -> Self {
+        NodeAnswer::Result(result)
+    }
+}
+
+/// Node's answers by query name; any other query gets `"node"`.
+pub type Answers = HashMap<&'static str, NodeAnswer>;
+
+async fn fake_node(answers: Answers, down: Arc<AtomicBool>) -> (SocketAddr, Seen) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let seen = Seen::default();
@@ -119,15 +89,9 @@ async fn fake_node(
                         let body = String::from_utf8_lossy(&body).into_owned();
                         let name = path.rsplit_once("/query/").map(|(_, name)| name);
                         let answer = match name.and_then(|name| answers.get(name)) {
-                            Some(result) => json!({ "result": result }).to_string(),
-                            None if name == Some("chat-context") => chat_context(&body),
+                            Some(answer) => answer.answer(&body),
                             None if path.contains("/event/") => {
                                 json!({ "result": null }).to_string()
-                            }
-                            None if name == Some("sandbox-context") => sandbox_context(&body),
-                            None if name == Some("pull-request-scope") => {
-                                let data_dir = answers["data-dir"]["dataDir"].as_str().unwrap();
-                                pull_request_scope(&body, data_dir).to_string()
                             }
                             None => "\"node\"".to_owned(),
                         };
@@ -153,19 +117,17 @@ pub struct Front {
 
 impl Front {
     /// A front that owns the stores of files and the chat database and answers the service `env`
-    /// names (`COMMENT_SERVICE`).
+    /// names (`COMMENT_SERVICE`). Node answers every query `"node"`.
     pub async fn start(env: &str) -> Front {
-        Self::start_on(env, "").await
+        Self::start_answering(env, []).await
     }
 
-    /// [`Self::start`] with a Node server that uses `data_dir`.
-    pub async fn start_on(env: &str, data_dir: &str) -> Front {
-        let schedules = json!({
-            "timeZone": "UTC", "workspaces": [{ "id": "ws", "running": [], "lastRuns": {} }],
-        });
-        let data_dir = json!({ "dataDir": data_dir });
-        let answers = HashMap::from([("schedule-context", schedules), ("data-dir", data_dir)]);
-        Self::start_with(env, Stores::default(), answers, None).await
+    /// [`Self::start`] with Node's `answers` to queries.
+    pub async fn start_answering(
+        env: &str,
+        answers: impl IntoIterator<Item = (&'static str, NodeAnswer)>,
+    ) -> Front {
+        Self::start_with(env, Stores::default(), answers.into_iter().collect(), None).await
     }
 
     /// The account methods with these `providers`, and Node's `answers` to queries.
@@ -173,6 +135,7 @@ impl Front {
         providers: Providers,
         answers: HashMap<&'static str, Value>,
     ) -> Front {
+        let answers = answers.into_iter().map(|(name, result)| (name, result.into())).collect();
         Self::start_with("SETTING_SERVICE", Stores::default(), answers, Some(providers)).await
     }
 
@@ -180,20 +143,20 @@ impl Front {
     /// events going to Node.
     pub async fn with_teams(chats: &TeamsChats) -> Front {
         let stores = Stores { teams_chats: Some(chats.clone()), ..Stores::default() };
-        Self::start_with("MESSAGING_SERVICE", stores, HashMap::new(), None).await
+        Self::start_with("MESSAGING_SERVICE", stores, Answers::new(), None).await
     }
 
     /// The phone pairing methods, with Node's answer to `pairing-door`.
     pub async fn with_pairings(pairings: PhonePairings, door: Value) -> Front {
         let stores = Stores { pairings: Some(pairings), ..Stores::default() };
-        let answers = HashMap::from([("pairing-door", door)]);
+        let answers = Answers::from([("pairing-door", door.into())]);
         Self::start_with("SERVER_SERVICE", stores, answers, None).await
     }
 
     async fn start_with(
         env: &str,
         stores: Stores,
-        answers: HashMap<&'static str, Value>,
+        answers: Answers,
         providers: Option<Providers>,
     ) -> Front {
         let vars = [(format!("COC_SERVICE_OWNER_{env}"), "server".to_owned())];

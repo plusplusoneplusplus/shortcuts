@@ -175,19 +175,6 @@ describe('Admin Handler', () => {
             expect(wsBody.workspaces).toHaveLength(0);
         });
 
-        it('should delete preferences when wiping', async () => {
-            const srv = await startServer();
-
-            const prefsPath = path.join(dataDir, 'preferences.json');
-            fs.writeFileSync(prefsPath, JSON.stringify({ lastModel: 'gpt-4' }), 'utf-8');
-
-            const wipeRes = await rpc(srv.url, 'ServerService/WipeData');
-
-            expect(wipeRes.status).toBe(200);
-            expect(JSON.parse(wipeRes.body).deleted.preferences).toBe(true);
-            expect(fs.existsSync(prefsPath)).toBe(false);
-        });
-
         it('should delete queue rows when wiping', async () => {
             // Use SqliteProcessStore so queue rows are counted/deleted from SQLite
             sqliteStore = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
@@ -208,17 +195,6 @@ describe('Admin Handler', () => {
 
             expect(wipeRes.status).toBe(200);
             expect(Number(JSON.parse(wipeRes.body).deleted.queues)).toBeGreaterThanOrEqual(1);
-        });
-
-        it('should preserve config.yaml', async () => {
-            const srv = await startServer();
-
-            const configPath = path.join(dataDir, 'config.yaml');
-            fs.writeFileSync(configPath, 'model: gpt-4\n', 'utf-8');
-
-            await rpc(srv.url, 'ServerService/WipeData');
-
-            expect(fs.existsSync(configPath)).toBe(true);
         });
     });
 

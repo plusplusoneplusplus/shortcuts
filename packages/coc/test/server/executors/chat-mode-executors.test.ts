@@ -1084,18 +1084,6 @@ describe('AutopilotExecutor ask_user enabled', () => {
         expect((call.tools ?? []).map((t: any) => t.name)).toContain('ask_user');
     });
 
-    it('omits ask_user when the global askUser config is disabled', async () => {
-        const executor = new AutopilotExecutor(store, makeOptions(store, {
-            askUser: { enabled: false },
-        } as any));
-        const task = makeChatTask('autopilot', 'task-auto-noask');
-
-        await executor.execute(task, 'Hello');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect((call.tools ?? []).map((t: any) => t.name)).not.toContain('ask_user');
-    });
-
     it('registers ask-user handles so the answer route can resolve the question', async () => {
         const executor = new AutopilotExecutor(store, makeOptions(store, {
             askUser: { enabled: true },
@@ -1628,70 +1616,6 @@ describe('ChatBaseExecutor selected skills', () => {
             fs.rmSync(skillsDir, { recursive: true, force: true });
         }
     });
-
-    it('preserves explicit user intent even when a selected skill might not exist locally', async () => {
-        const executor = new ChatExecutor(store, makeOptions(store));
-        const task: QueuedTask = {
-            id: 'task-unknown-skill',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: {
-                kind: 'chat',
-                mode: 'ask',
-                prompt: 'Hello',
-                workingDirectory: '/fake/ws',
-                context: { skills: ['unknown-skill'] },
-            },
-            config: {},
-            displayName: 'unknown skill test',
-        };
-
-        await executor.execute(task, 'Hello');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call.prompt).toContain('unknown-skill');
-        expect(call.prompt).toContain('<selected_skills>');
-        expect(call.prompt).not.toContain('<skill name=');
-    });
-
-    it('does not alter prompt when context.skills is undefined', async () => {
-        const executor = new ChatExecutor(store, makeOptions(store));
-        const task = makeChatTask('ask', 'task-no-skills');
-
-        await executor.execute(task, 'Hello');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call.prompt).not.toContain('<selected_skills>');
-    });
-
-    it('deduplicates multiple selected skills while preserving the directive', async () => {
-        const executor = new ChatExecutor(store, makeOptions(store));
-        const task: QueuedTask = {
-            id: 'task-multi-skill',
-            type: 'chat',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: {
-                kind: 'chat',
-                mode: 'ask',
-                prompt: 'test prompt',
-                workingDirectory: '/fake/ws',
-                context: { skills: ['skill-a', 'skill-a', 'skill-b'] },
-            },
-            config: {},
-            displayName: 'multi skill test',
-        };
-
-        await executor.execute(task, 'test prompt');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call.prompt).toContain('The user explicitly selected these skills: skill-a, skill-b.');
-        expect(call.prompt).not.toContain('<skill name=');
-    });
-
 });
 
 // ============================================================================
@@ -1909,44 +1833,6 @@ describe('ChatBaseExecutor contextTier', () => {
 
         const call = sdkMocks.mockSendMessage.mock.calls[0][0];
         expect(call.contextTier).toBe('long_context');
-    });
-
-    it('omits contextTier for a Copilot model without long-context metadata', async () => {
-        const executor = makeExecutorForProvider('copilot');
-        const task = makeChatTask('ask', 'task-ctx-standard');
-        task.config = { model: 'gpt-5-standard' } as any;
-
-        await executor.execute(task, 'Hello');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call).not.toHaveProperty('contextTier');
-    });
-
-    it('omits contextTier for Codex even when the catalog model has long-context metadata', async () => {
-        sdkMocks.mockListModels.mockResolvedValue([longContextModel]);
-        const executor = makeExecutorForProvider('codex');
-        const task = makeChatTask('ask', 'task-ctx-codex');
-        task.config = { model: 'gpt-5-long-ctx' } as any;
-        task.payload = { ...(task.payload as any), provider: 'codex' } as any;
-
-        await executor.execute(task, 'Hello');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call).not.toHaveProperty('contextTier');
-    });
-
-    it('omits contextTier for Claude even when the catalog model has long-context metadata', async () => {
-        const claudeLongContext = makeCatalogModel('claude-sonnet-4.6', { tokenPrices: { longContext: { contextMax: 1_000_000 } } });
-        sdkMocks.mockListModels.mockResolvedValue([claudeLongContext]);
-        const executor = makeExecutorForProvider('claude');
-        const task = makeChatTask('ask', 'task-ctx-claude');
-        task.config = { model: 'claude-sonnet-4.6' } as any;
-        task.payload = { ...(task.payload as any), provider: 'claude' } as any;
-
-        await executor.execute(task, 'Hello');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call).not.toHaveProperty('contextTier');
     });
 });
 

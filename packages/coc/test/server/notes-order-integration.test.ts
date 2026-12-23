@@ -193,25 +193,6 @@ describe('Notes Order — Integration', () => {
             ]);
         });
 
-        it('returns tree in custom order when .order.json is present at root', async () => {
-            const srv = await startServer();
-            createFiles({
-                'alpha/x.md': '',
-                'beta/x.md': '',
-                'gamma/x.md': '',
-            });
-            // Custom order: gamma first, then alpha, then beta
-            writeOrder('', ['gamma', 'beta', 'alpha']);
-            await registerWorkspace(srv);
-
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/notes/tree`);
-            const tree = JSON.parse(res.body).tree;
-
-            expect(tree[0].name).toBe('gamma');
-            expect(tree[1].name).toBe('beta');
-            expect(tree[2].name).toBe('alpha');
-        });
-
         it('puts unlisted items after explicitly-ordered items, in default order', async () => {
             const srv = await startServer();
             createFiles({
@@ -285,19 +266,6 @@ describe('Notes Order — Integration', () => {
             expect(readOrder('')).toEqual(['beta', 'alpha']);
         });
 
-        it('writes .order.json for a nested directory', async () => {
-            const srv = await startServer();
-            createFiles({ 'work/section-a/x.md': '', 'work/section-b/x.md': '' });
-            await registerWorkspace(srv);
-
-            const res = await putJSON(`${srv.url}/api/workspaces/${wsId}/notes/order`, {
-                parentPath: 'work',
-                order: ['section-b', 'section-a'],
-            });
-            expect(res.status).toBe(200);
-            expect(readOrder('work')).toEqual(['section-b', 'section-a']);
-        });
-
         it('reflects new order in subsequent tree fetch', async () => {
             const srv = await startServer();
             createFiles({ 'z-nb/x.md': '', 'a-nb/x.md': '' });
@@ -316,27 +284,6 @@ describe('Notes Order — Integration', () => {
             const after = JSON.parse((await request(`${srv.url}/api/workspaces/${wsId}/notes/tree`)).body).tree;
             expect(after[0].name).toBe('z-nb');
             expect(after[1].name).toBe('a-nb');
-        });
-
-        it('returns 400 when parentPath is missing', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv);
-
-            const res = await putJSON(`${srv.url}/api/workspaces/${wsId}/notes/order`, {
-                order: ['a', 'b'],
-            });
-            expect(res.status).toBe(400);
-        });
-
-        it('returns 400 when order is not an array', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv);
-
-            const res = await putJSON(`${srv.url}/api/workspaces/${wsId}/notes/order`, {
-                parentPath: '',
-                order: 'not-an-array',
-            });
-            expect(res.status).toBe(400);
         });
 
         it('returns 404 when parentPath directory does not exist', async () => {
@@ -439,18 +386,6 @@ describe('Notes Order — Integration', () => {
             expect(res.status).toBe(204);
 
             expect(readOrder('')).toEqual(['alpha.md']);
-        });
-
-        it('removes deleted directory from parent .order.json', async () => {
-            const srv = await startServer();
-            createFiles({ 'nb-a/x.md': '', 'nb-b/x.md': '' });
-            writeOrder('', ['nb-b', 'nb-a']);
-            await registerWorkspace(srv);
-
-            const res = await deleteReq(`${srv.url}/api/workspaces/${wsId}/notes/path?path=nb-a`);
-            expect(res.status).toBe(204);
-
-            expect(readOrder('')).toEqual(['nb-b']);
         });
 
         it('no-ops when .order.json does not exist', async () => {

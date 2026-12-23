@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use coc_api::v1::PeerEvent;
 use coc_native_core::peer_channel::{DeadEvent, HandleFuture, Inbound, Options, Peer, PeerChannel};
-use napi::bindgen_prelude::Function;
+use napi::bindgen_prelude::{Buffer, Function};
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi::tokio::sync::oneshot;
 use napi::{Error, Result, Status};
@@ -74,6 +74,14 @@ pub struct NativePeerInbound {
     /// The peer it came from (the link's identity).
     pub sender: String,
     pub event: NativePeerEvent,
+}
+
+/// Where this server's copy of shared data stands after a `Put`.
+#[napi(object)]
+pub struct NativePeerPut {
+    pub next: f64,
+    pub done: bool,
+    pub known: bool,
 }
 
 #[napi(object)]
@@ -266,6 +274,68 @@ impl NativePeerChannel {
         self.channel.set_peers(
             peers.into_iter().map(|p| Peer { identity: p.identity, url: p.url }).collect(),
         );
+    }
+
+    /// Share the file at `path` with `peer` as data of `dataType`; returns
+    /// its id. The file is copied first.
+    #[napi]
+    pub async fn share(
+        &self,
+        peer: String,
+        path: String,
+        data_type: String,
+        meta_json: String,
+    ) -> Result<String> {
+        let channel = self.channel.clone();
+        napi::tokio::task::spawn_blocking(move || {
+            channel.share(&peer, std::path::Path::new(&path), &data_type, &meta_json)
+        })
+        .await
+        .map_err(|e| napi_err(e.to_string()))?
+        .map_err(napi_err)
+    }
+
+    /// `PeerService.Fetch`: a piece of data shared with `peer`; `null` when
+    /// this server no longer has it.
+    #[napi]
+    pub async fn fetch_chunk(
+        &self,
+        peer: String,
+        id: String,
+        offset: f64,
+    ) -> Result<Option<Buffer>> {
+        let channel = self.channel.clone();
+        napi::tokio::task::spawn_blocking(move || channel.fetch_chunk(&peer, &id, offset as i64))
+            .await
+            .map_err(|e| napi_err(e.to_string()))?
+            .map(|chunk| chunk.map(Buffer::from))
+            .map_err(napi_err)
+    }
+
+    /// `PeerService.Put`: write a piece of data `from` shares here.
+    #[napi]
+    pub async fn put_chunk(
+        &self,
+        from: String,
+        id: String,
+        offset: f64,
+        chunk: Buffer,
+    ) -> Result<NativePeerPut> {
+        let channel = self.channel.clone();
+        let chunk = chunk.to_vec();
+        let outcome = napi::tokio::task::spawn_blocking({
+            let channel = channel.clone();
+            let (from, id) = (from.clone(), id.clone());
+            move || channel.put_chunk(&from, &id, offset as i64, &chunk)
+        })
+        .await
+        .map_err(|e| napi_err(e.to_string()))?
+        .map_err(napi_err)?;
+        if outcome.done {
+            // Run the data's handler off this call, which the sender waits on.
+            napi::tokio::spawn(async move { channel.finish_data().await });
+        }
+        Ok(NativePeerPut { next: outcome.next as f64, done: outcome.done, known: outcome.known })
     }
 
     /// This open database's epoch.

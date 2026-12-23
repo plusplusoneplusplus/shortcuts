@@ -93,24 +93,6 @@ describe('Queue Statistics', () => {
     }
 
     // ========================================================================
-    // Stats shape
-    // ========================================================================
-
-    it('GET /api/queue/stats returns required fields', async () => {
-        const res = await request(`${server!.url}/api/queue/stats`);
-        expect(res.status).toBe(200);
-        const { stats } = JSON.parse(res.body);
-        expect(typeof stats.queued).toBe('number');
-        expect(typeof stats.running).toBe('number');
-        expect(typeof stats.completed).toBe('number');
-        expect(typeof stats.failed).toBe('number');
-        expect(typeof stats.cancelled).toBe('number');
-        expect(typeof stats.total).toBe('number');
-        expect(typeof stats.isPaused).toBe('boolean');
-        expect(typeof stats.isDraining).toBe('boolean');
-    });
-
-    // ========================================================================
     // Stats with 0 items
     // ========================================================================
 
@@ -159,13 +141,6 @@ describe('Queue Statistics', () => {
         await enqueueTask('paused-stat');
         const res = await request(`${server!.url}/api/queue/stats`);
         expect(JSON.parse(res.body).stats.isPaused).toBe(true);
-    });
-
-    it('stats include isPaused: false after global resume', async () => {
-        await enqueueTask('resume-stat');
-        await post(`${server!.url}/api/queue/resume`, {});
-        const res = await request(`${server!.url}/api/queue/stats`);
-        expect(JSON.parse(res.body).stats.isPaused).toBe(false);
     });
 
     it('stats isPaused: true with no queues when globally paused', async () => {

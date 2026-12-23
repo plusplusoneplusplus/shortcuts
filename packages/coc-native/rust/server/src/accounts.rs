@@ -249,7 +249,10 @@ impl Service {
         scopes: Vec<String>,
     ) -> Result<AccountAccess, Failure> {
         // Without the repos the scopes still tell.
-        let repos = rpc::server_repos(&self.node, host).await.unwrap_or_default();
+        // `owner/name` of every repo on this server whose GitHub remote is on `host`.
+        let body = serde_json::json!({ "host": host });
+        let repos: Vec<String> =
+            rpc::query_as(&self.node, "github-repos", &body).await.unwrap_or_default();
         let fetch = &self.providers.direct_fetch;
         let access = access::inspect(fetch, token, host, scopes, repos).await?;
         account_access(&access)

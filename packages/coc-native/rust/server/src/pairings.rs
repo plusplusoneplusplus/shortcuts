@@ -313,10 +313,9 @@ impl Service {
         self.run("reading the pairings", |_| Ok(())).await?;
         let door = json!({ "mode": mode_name(mode) });
         let what = "opening the way in for the phone";
-        let door = rpc::query(&self.node, DOOR_QUERY, &door)
+        let door: Door = rpc::query_as(&self.node, DOOR_QUERY, &door)
             .await
             .map_err(|error| node_query_failed(what, error))?;
-        let door: Door = serde_json::from_value(door).map_err(|error| failed(what, error))?;
         if let Some(error) = door.error {
             return refuse(Code::FailedPrecondition, &error);
         }

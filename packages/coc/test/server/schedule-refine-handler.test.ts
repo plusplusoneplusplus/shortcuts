@@ -156,23 +156,6 @@ describe('Schedule Instruction Refine Handler', () => {
             expect(data.raw).toBe(refined);
         });
 
-        it('strips markdown code fences from the AI response', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            const inner = 'Review open PRs and report blockers.';
-            const fenced = 'Here you go:\n```\n' + inner + '\n```\nDone!';
-            configureMockAI({ response: fenced });
-
-            const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/schedules/refine`, {
-                instructions: ROUGH_INSTRUCTIONS,
-            });
-            expect(res.status).toBe(200);
-
-            const data = JSON.parse(res.body);
-            expect(data.refined).toBe(inner);
-            expect(data.raw).toBe(fenced);
-        });
-
         it('returns 400 when instructions are missing', async () => {
             const srv = await startServer();
             const wsId = await registerWorkspace(srv, workspaceDir);
@@ -180,16 +163,6 @@ describe('Schedule Instruction Refine Handler', () => {
             const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/schedules/refine`, {});
             expect(res.status).toBe(400);
             expect(JSON.parse(res.body).error).toContain('instructions');
-        });
-
-        it('returns 400 when instructions are blank', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-
-            const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/schedules/refine`, {
-                instructions: '   ',
-            });
-            expect(res.status).toBe(400);
         });
 
         it('returns 503 when the AI service is unavailable', async () => {

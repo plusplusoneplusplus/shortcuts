@@ -43,7 +43,7 @@ use base64::Engine;
 use bytes::Bytes;
 use coc_api::{Message, Name};
 use coc_base::service_owner::ServiceOwners;
-use coc_base::store_owner::StoreOwner;
+use coc_base::store_owner::{StoreId, StoreOwner};
 use coc_native_core::transcripts::json::write_js_string;
 use http_body_util::{BodyExt, Full};
 use hyper::header::{self, HeaderMap, HeaderValue};
@@ -221,7 +221,7 @@ pub type Handler = Arc<dyn Fn(Codec, Bytes) -> AnswerFuture + Send + Sync>;
 
 /// What a service's `register` gets: the Node server and the stores this
 /// process owns (`None` fields stay in Node; a service that needs one checks
-/// it, and `lib.rs`'s `WRITERS` refuses to start a service without its store).
+/// it, and the start refuses a service without the stores its `STORES` names).
 pub struct ServiceContext {
     pub node: Upstream,
     pub stores: Stores,

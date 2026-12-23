@@ -126,9 +126,12 @@ fn op(name: &str, fields: Vec<(&str, Js)>) -> Js {
 
 impl Service {
     pub(super) async fn token_store(&self) -> Result<GitHubTokenStore, Failure> {
-        let scope = rpc::token_store(&self.node).await.map_err(|error| {
-            Failure::Other(format!("cannot tell where the GitHub tokens are: {error}"))
-        })?;
+        // Where the GitHub tokens are.
+        let body = serde_json::json!({});
+        let scope =
+            rpc::query_as(&self.node, "github-token-store", &body).await.map_err(|error| {
+                Failure::Other(format!("cannot tell where the GitHub tokens are: {error}"))
+            })?;
         Ok(token_store(&scope)?)
     }
 

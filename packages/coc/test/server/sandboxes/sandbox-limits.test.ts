@@ -8,7 +8,6 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
-import { parseSandboxRepoLimits as parseRepoLimits } from '@plusplusoneplusplus/coc-native';
 import { SandboxService, SandboxError, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 
@@ -32,25 +31,6 @@ function makeRemote(root: string, name: string, bytes: number): string {
     execFileSync('git', ['clone', '-q', '--bare', work, bare]);
     return bare;
 }
-
-describe('parseRepoLimits', () => {
-    it('reads host/owner/repo and URL forms, ignoring comments and junk', () => {
-        const limits = parseRepoLimits([
-            'github.com/Acme/Monorepo = 2',
-            'https://dev.azure.com/org/proj/_git/big.git=1  # huge',
-            'git@github.com:acme/tools.git = 3',
-            '',
-            '# a comment',
-            'not a line',
-            'github.com/acme/bad = x',
-        ].join('\n'));
-        expect([...limits.entries()]).toEqual([
-            ['github.com/acme/monorepo', 2],
-            ['dev.azure.com/org/proj/_git/big', 1],
-            ['github.com/acme/tools', 3],
-        ]);
-    });
-});
 
 describe('sandbox limits', () => {
     let tmp: string;

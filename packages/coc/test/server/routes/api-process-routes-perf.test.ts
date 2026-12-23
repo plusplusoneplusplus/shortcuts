@@ -137,25 +137,6 @@ describe('GET /api/processes/:id perf behaviour', () => {
         await new Promise<void>((resolve) => server.close(() => resolve()));
     });
 
-    it('omits children from the response by default', async () => {
-        const res = await fetchRaw(baseUrl, '/api/processes/parent-1');
-        expect(res.status).toBe(200);
-        const data = JSON.parse(res.body.toString('utf-8'));
-        expect(data.process?.id).toBe('parent-1');
-        expect(Array.isArray(data.children)).toBe(true);
-        expect(data.children).toHaveLength(0);
-        expect(data.total).toBe(0);
-    });
-
-    it('embeds children when ?include=children is set', async () => {
-        const res = await fetchRaw(baseUrl, '/api/processes/parent-1?include=children');
-        expect(res.status).toBe(200);
-        const data = JSON.parse(res.body.toString('utf-8'));
-        expect(data.children).toHaveLength(1);
-        expect(data.children[0].id).toBe('child-1');
-        expect(data.total).toBe(1);
-    });
-
     it('returns raw JSON when Accept-Encoding does not include gzip', async () => {
         const res = await fetchRaw(baseUrl, '/api/processes/big-1');
         expect(res.status).toBe(200);

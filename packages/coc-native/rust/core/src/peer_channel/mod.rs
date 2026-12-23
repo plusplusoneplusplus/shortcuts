@@ -30,12 +30,15 @@
 //! run twice for one event id. Undelivered events are given up on after 24
 //! hours, by age only.
 //!
+//! Data over 256 KB goes with [`PeerChannel::share`] (see [`data`]).
+//!
 //! [`PeerChannel::request`] asks a peer and waits for its answer: directly
 //! when this server can dial it, otherwise on the stream that peer holds open
 //! here (the Node side puts it there, and the dialer answers with
 //! `PeerService.Answer`).
 
 pub mod client;
+pub mod data;
 pub mod routing;
 pub mod store;
 pub mod wire;
@@ -53,7 +56,8 @@ use std::time::Duration;
 
 use coc_api::v1::{
     peer_service_stream_response::Item, PeerEvent, PeerEventResult, PeerServiceAckRequest,
-    PeerServiceAnswerRequest, PeerServiceDeliverRequest, PeerServiceStreamRequest,
+    PeerServiceAnswerRequest, PeerServiceDeliverRequest, PeerServiceFetchRequest,
+    PeerServicePutRequest, PeerServiceStreamRequest,
 };
 use parking_lot::Mutex;
 use tokio::sync::{mpsc, oneshot, Notify};
@@ -117,6 +121,9 @@ pub struct Options {
     pub unsupported_retry: Duration,
     /// How often undelivered events are checked for expiry.
     pub expire_every: Duration,
+    /// Where shared data is kept (`None`: beside the database, or a
+    /// temporary folder for an in-memory channel).
+    pub data_dir: Option<PathBuf>,
 }
 
 impl Options {
@@ -129,6 +136,7 @@ impl Options {
             retry_max: Duration::from_secs(10),
             unsupported_retry: Duration::from_secs(600),
             expire_every: Duration::from_secs(600),
+            data_dir: None,
         }
     }
 }
@@ -153,6 +161,11 @@ struct Shared {
     status: Mutex<HashMap<String, LinkStatus>>,
     /// One event per sender runs at a time, whichever path brought it.
     receivers: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    data: data::DataDir,
+    /// Held while a piece of incoming data is written.
+    data_writes: Mutex<()>,
+    /// Wakes the link that fetches data from a peer.
+    fetch_wakes: Mutex<HashMap<String, Arc<Notify>>>,
 }
 
 pub struct PeerChannel {
@@ -188,6 +201,10 @@ impl PeerChannel {
             Some(path) => Store::open(path)?,
             None => Store::open_in_memory()?,
         };
+        let data_root = options.data_dir.clone().unwrap_or_else(|| match &options.path {
+            Some(path) => path.with_extension("data"),
+            None => std::env::temp_dir().join(format!("coc-peer-data-{}", new_id())),
+        });
         let shared = Arc::new(Shared {
             store,
             options,
@@ -195,6 +212,9 @@ impl PeerChannel {
             inbound,
             status: Mutex::new(HashMap::new()),
             receivers: Mutex::new(HashMap::new()),
+            data: data::DataDir::new(data_root),
+            data_writes: Mutex::new(()),
+            fetch_wakes: Mutex::new(HashMap::new()),
         });
         let (commands, receiver) = mpsc::unbounded_channel();
         let runtime_shared = shared.clone();
@@ -228,6 +248,13 @@ impl PeerChannel {
         coalesce_key: Option<&str>,
         id: Option<&str>,
     ) -> Result<String, String> {
+        if !peer_delivery::event_fits(payload.len() as u64) {
+            return Err(format!(
+                "an event carries at most {} KB ({} bytes given); share larger data instead",
+                peer_delivery::MAX_EVENT_BYTES / 1024,
+                payload.len()
+            ));
+        }
         let created_at = jiff::Timestamp::now().to_string();
         let id = self.shared.store.enqueue(
             peer,
@@ -240,6 +267,76 @@ impl PeerChannel {
         )?;
         let _ = self.commands.send(Command::Wake(peer.to_owned()));
         Ok(id)
+    }
+
+    /// Share the file at `source` with `peer` as data of `data_type` with
+    /// `meta` (JSON); returns its id. The file is copied first, so the
+    /// caller may change or remove it at once. On the peer, the handler for
+    /// `data_type` runs once with `{ meta, path, size, sha256 }` when all of
+    /// it is there and checked.
+    pub fn share(
+        &self,
+        peer: &str,
+        source: &std::path::Path,
+        data_type: &str,
+        meta: &str,
+    ) -> Result<String, String> {
+        if data_type.is_empty() || data_type == data::DATA_READY {
+            return Err(format!("data type \"{data_type}\" is not allowed"));
+        }
+        let id = new_id();
+        let (size, sha256) = self.shared.data.take(&id, source)?;
+        let row =
+            store::DataOut { id: id.clone(), peer: peer.to_owned(), size, sha256: sha256.clone() };
+        self.shared.store.add_data_out(&row, now_ms())?;
+        let ready = data::Ready {
+            id: id.clone(),
+            data_type: data_type.to_owned(),
+            size,
+            sha256,
+            meta: meta.to_owned(),
+        };
+        let payload = serde_json::to_string(&ready).map_err(|e| e.to_string())?;
+        self.send(peer, data::DATA_READY, &payload, None, Some(&id))?;
+        Ok(id)
+    }
+
+    /// Server side of `Fetch`: the piece of data shared with `peer` at
+    /// `offset`, or `None` when this server no longer has it. At its size,
+    /// the peer has it all and it is let go.
+    pub fn fetch_chunk(
+        &self,
+        peer: &str,
+        id: &str,
+        offset: i64,
+    ) -> Result<Option<Vec<u8>>, String> {
+        let Some(row) = self.shared.store.data_out(Some(peer))?.into_iter().find(|d| d.id == id)
+        else {
+            return Ok(None);
+        };
+        if offset >= row.size {
+            self.shared.store.remove_data_out(id)?;
+            self.shared.data.remove_out(id);
+            return Ok(Some(Vec::new()));
+        }
+        self.shared.data.read_out(&row, offset).map(Some)
+    }
+
+    /// Server side of `Put`: write a piece of data `from` shares here.
+    pub fn put_chunk(
+        &self,
+        from: &str,
+        id: &str,
+        offset: i64,
+        chunk: &[u8],
+    ) -> Result<data::PutOutcome, String> {
+        put_chunk(&self.shared, from, id, offset, chunk)
+    }
+
+    /// Run the handlers of data that is all here but not handled yet (after
+    /// a handler failed, or a restart).
+    pub async fn finish_data(&self) {
+        finish_data(&self.shared, None).await;
     }
 
     /// Send one event straight to a peer this server can dial and wait for
@@ -380,6 +477,26 @@ async fn receive(
             store.commit(sender, &epoch, seq, &id, result.as_deref(), now_ms())?;
             Ok(result)
         }
+        Received::Run if event.r#type == data::DATA_READY => {
+            let ready: data::Ready = serde_json::from_str(&event.payload_json)
+                .map_err(|e| format!("malformed shared data notice: {e}"))?;
+            let row = store::DataIn {
+                id: ready.id,
+                data_type: ready.data_type,
+                meta: ready.meta,
+                size: ready.size,
+                sha256: ready.sha256,
+                received: 0,
+                done: false,
+                handled: false,
+            };
+            store.add_data_in(sender, &row, now_ms())?;
+            store.commit(sender, &epoch, seq, &id, None, now_ms())?;
+            if let Some(wake) = shared.fetch_wakes.lock().get(sender) {
+                wake.notify_one();
+            }
+            Ok(None)
+        }
         Received::Run => {
             let result = shared.inbound.handle(sender, event).await?;
             store.commit(sender, &epoch, seq, &id, result.as_deref(), now_ms())?;
@@ -388,8 +505,78 @@ async fn receive(
     }
 }
 
+fn put_chunk(
+    shared: &Shared,
+    from: &str,
+    id: &str,
+    offset: i64,
+    chunk: &[u8],
+) -> Result<data::PutOutcome, String> {
+    let outcome = {
+        let _write = shared.data_writes.lock();
+        let Some(row) = shared.store.data_in(from, id)? else {
+            return Ok(data::PutOutcome::default());
+        };
+        shared.data.write_in(&shared.store, from, &row, offset, chunk)?
+    };
+    Ok(outcome)
+}
+
+/// Run the handler of each piece of data that is all here and not handled
+/// yet, once (through [`receive`], under `<id>:data`), then let its file go.
+async fn finish_data(shared: &Shared, sender: Option<&str>) {
+    let open = match shared.store.data_in_open(sender) {
+        Ok(open) => open,
+        Err(e) => {
+            eprintln!("[peer-channel] reading shared data failed: {e}");
+            return;
+        }
+    };
+    for (from, row) in open.into_iter().filter(|(_, row)| row.done) {
+        let path = shared.data.in_path(&from, &row.id);
+        let meta: serde_json::Value =
+            serde_json::from_str(&row.meta).unwrap_or(serde_json::Value::Null);
+        let payload = serde_json::json!({
+            "meta": meta,
+            "path": path.to_string_lossy(),
+            "size": row.size,
+            "sha256": row.sha256,
+        });
+        let event = PeerEvent {
+            id: format!("{}:data", row.id),
+            r#type: row.data_type.clone(),
+            payload_json: payload.to_string(),
+            from: from.clone(),
+            created_at: jiff::Timestamp::now().to_string(),
+            seq: 0,
+            epoch: String::new(),
+        };
+        match receive(shared, &from, event).await {
+            Ok(_) => {
+                let _ = shared.store.data_in_handled(&from, &row.id);
+                shared.data.remove_in(&from, &row.id);
+            }
+            Err(e) => eprintln!("[peer-channel] handling shared data {} failed: {e}", row.id),
+        }
+    }
+}
+
 fn expire(shared: &Shared) -> Result<Vec<DeadEvent>, String> {
-    let dead = shared.store.expire(now_ms())?;
+    let mut dead = shared.store.expire(now_ms())?;
+    let (out, gone) = shared.store.expire_data(now_ms())?;
+    for data in out {
+        shared.data.remove_out(&data.id);
+        dead.push(DeadEvent {
+            peer: data.peer,
+            id: data.id,
+            event_type: data::DATA_READY.to_owned(),
+            created_at: String::new(),
+            reason: format!("shared data ({} bytes) not fetched within 24 h", data.size),
+        });
+    }
+    for (sender, id) in gone {
+        shared.data.remove_in(&sender, &id);
+    }
     if !dead.is_empty() {
         shared.inbound.given_up(dead.clone());
     }
@@ -424,6 +611,7 @@ async fn run(shared: Arc<Shared>, mut commands: mpsc::UnboundedReceiver<Command>
                         if let Some(link) = links.remove(&id) {
                             link.stop();
                         }
+                        shared.fetch_wakes.lock().remove(&id);
                         shared.status.lock().remove(&id);
                     }
                     for (identity, url) in wanted {
@@ -432,9 +620,12 @@ async fn run(shared: Arc<Shared>, mut commands: mpsc::UnboundedReceiver<Command>
                         }
                         shared.status.lock().insert(identity.clone(), LinkStatus { peer: identity.clone(), url: url.clone(), supported: true, ..Default::default() });
                         let wake = Arc::new(Notify::new());
+                        let fetch_wake = Arc::new(Notify::new());
+                        shared.fetch_wakes.lock().insert(identity.clone(), fetch_wake.clone());
                         let tasks = vec![
                             tokio::spawn(stream_link(shared.clone(), identity.clone(), url.clone())),
                             tokio::spawn(deliver_link(shared.clone(), identity.clone(), url.clone(), wake.clone())),
+                            tokio::spawn(fetch_link(shared.clone(), identity.clone(), url.clone(), fetch_wake)),
                         ];
                         links.insert(identity, Link { url, wake, tasks });
                     }
@@ -463,6 +654,9 @@ async fn run(shared: Arc<Shared>, mut commands: mpsc::UnboundedReceiver<Command>
                 if let Err(e) = expire(&shared) {
                     eprintln!("[peer-channel] expiry failed: {e}");
                 }
+                // Data whose handler failed, or that came in before a restart.
+                let shared = shared.clone();
+                tokio::spawn(async move { finish_data(&shared, None).await });
             }
         }
     }
@@ -628,6 +822,13 @@ async fn deliver_link(shared: Arc<Shared>, peer: String, url: String, wake: Arc<
             }
         };
         if batch.is_empty() {
+            // Events first, so the peer knows the data before its pieces come.
+            if let Err(e) = push_data(&shared, &peer, &url).await {
+                set_status(&shared, &peer, |s| s.last_error = Some(e));
+                tokio::time::sleep(backoff).await;
+                backoff = next_backoff(backoff, options);
+                continue;
+            }
             // Polls too, in case a wake-up came before the link existed.
             let _ = tokio::time::timeout(Duration::from_secs(30), wake.notified()).await;
             continue;
@@ -688,4 +889,104 @@ async fn deliver_link(shared: Arc<Shared>, peer: String, url: String, wake: Arc<
             backoff = options.retry_min;
         }
     }
+}
+
+/// Push the data this server shares with `peer` (which it can dial) piece by
+/// piece, from wherever the peer's copy stands.
+async fn push_data(shared: &Shared, peer: &str, url: &str) -> Result<(), String> {
+    for row in shared.store.data_out(Some(peer))? {
+        let mut offset = 0i64;
+        loop {
+            let chunk = shared.data.read_out(&row, offset)?;
+            let req = PeerServicePutRequest {
+                from: shared.options.identity.clone(),
+                id: row.id.clone(),
+                offset,
+                chunk,
+            };
+            let res = match shared.client.put(url, &req).await {
+                Ok(res) => res,
+                // An older peer can't take data; it is given up after 24 h.
+                Err(CallError::Unimplemented) => return Ok(()),
+                Err(e) => return Err(e.to_string()),
+            };
+            if !res.known {
+                // The notice hasn't been handled there yet; try again later.
+                break;
+            }
+            if res.done {
+                shared.store.remove_data_out(&row.id)?;
+                shared.data.remove_out(&row.id);
+                break;
+            }
+            if res.next == offset {
+                // No progress (a piece not accepted twice): stop for now.
+                break;
+            }
+            offset = res.next;
+        }
+    }
+    Ok(())
+}
+
+/// Fetch the data `peer` (which this server can dial) shares with it, piece by
+/// piece from where the copy stands, then run its handlers.
+async fn fetch_link(shared: Arc<Shared>, peer: String, url: String, wake: Arc<Notify>) {
+    let options = &shared.options;
+    let mut backoff = options.retry_min;
+    loop {
+        match fetch_once(&shared, &peer, &url).await {
+            Ok(()) => backoff = options.retry_min,
+            Err(e) => {
+                set_status(&shared, &peer, |s| s.last_error = Some(e));
+                tokio::time::sleep(backoff).await;
+                backoff = next_backoff(backoff, options);
+                continue;
+            }
+        }
+        finish_data(&shared, Some(&peer)).await;
+        let _ = tokio::time::timeout(Duration::from_secs(30), wake.notified()).await;
+    }
+}
+
+async fn fetch_once(shared: &Shared, peer: &str, url: &str) -> Result<(), String> {
+    let open = shared.store.data_in_open(Some(peer))?;
+    for (_, row) in open.into_iter().filter(|(_, row)| !row.done) {
+        let mut received = row.received;
+        loop {
+            let req = PeerServiceFetchRequest {
+                peer: shared.options.identity.clone(),
+                id: row.id.clone(),
+                offset: received,
+            };
+            let res = match shared.client.fetch(url, &req).await {
+                Ok(res) => res,
+                Err(CallError::Unimplemented) => return Ok(()),
+                Err(e) => return Err(e.to_string()),
+            };
+            if !res.found {
+                // The sender gave it up; the record expires here in time.
+                break;
+            }
+            if res.chunk.is_empty() {
+                break;
+            }
+            let outcome = put_chunk(shared, peer, &row.id, received, &res.chunk)?;
+            if outcome.done {
+                // Tell the sender it may let the data go.
+                let release = PeerServiceFetchRequest {
+                    peer: shared.options.identity.clone(),
+                    id: row.id.clone(),
+                    offset: row.size,
+                };
+                let _ = shared.client.fetch(url, &release).await;
+                break;
+            }
+            if outcome.next == received {
+                break;
+            }
+            received = outcome.next;
+        }
+    }
+    Ok(())
 }

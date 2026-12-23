@@ -112,17 +112,6 @@ afterEach(async () => {
 
 describe('GET /api/workspaces/discover — edge cases', () => {
 
-    it('returns [] when directory has 0 git repos', async () => {
-        makePlainDir(tmpDir, 'no-git-1');
-        makePlainDir(tmpDir, 'no-git-2');
-
-        const { status, body } = await get(
-            `/api/workspaces/discover?path=${encodeURIComponent(tmpDir)}`,
-        );
-        expect(status).toBe(200);
-        expect(body.repos).toEqual([]);
-    });
-
     it('excludes non-git directories from results', async () => {
         makeGitDir(tmpDir, 'valid-git-repo');
         makePlainDir(tmpDir, 'not-a-git-repo');

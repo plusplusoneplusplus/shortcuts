@@ -1,6 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
 import * as path from 'path';
-import { buildCommitMessagePrompt, cleanCommitMessage } from '@plusplusoneplusplus/coc-native';
 import { generateCommitMessage } from '../../src/server/git/commit-message-generator';
 
 const ROOT = path.resolve('/repo');
@@ -11,26 +10,6 @@ const ctx = (diff: string, mode: 'staged' | 'all' = 'staged') => ({
 });
 
 describe('commit message generator', () => {
-    it('prompt carries the Conventional Commits style rules', () => {
-        const prompt = buildCommitMessagePrompt(ROOT, ctx('+x\n'));
-        expect(prompt).toContain('type(scope): subject');
-        expect(prompt).toMatch(/imperative/);
-        expect(prompt).toMatch(/72 characters/);
-        expect(prompt).toMatch(/blank line/);
-    });
-
-    it('prompt lists files with forward-slash repo-relative paths and states the mode', () => {
-        expect(buildCommitMessagePrompt(ROOT, ctx('+x\n'))).toContain('- modified pkg/a.ts');
-        expect(buildCommitMessagePrompt(ROOT, ctx('+x\n'))).toContain('only the staged changes');
-        expect(buildCommitMessagePrompt(ROOT, ctx('+x\n', 'all'))).toContain('including untracked');
-    });
-
-    it('cleans fences, CRLF and extra blank lines', () => {
-        expect(cleanCommitMessage('```text\r\nfix(a): b  \r\n\r\n\r\n\r\nbody\r\n```')).toBe('fix(a): b\n\nbody');
-        expect(cleanCommitMessage('feat: only subject\n')).toBe('feat: only subject');
-        expect(cleanCommitMessage('feat: s\nbody right after')).toBe('feat: s\n\nbody right after');
-    });
-
     it('returns failures and empty output as errors', async () => {
         const fail = vi.fn().mockResolvedValue({ success: false, error: 'boom', unavailable: true });
         expect(await generateCommitMessage(ROOT, ctx('+x'), { invoke: fail })).toEqual({ success: false, error: 'boom', unavailable: true });

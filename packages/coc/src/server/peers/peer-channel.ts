@@ -42,6 +42,17 @@ export interface PeerEventIn<T = unknown> {
     createdAt: string;
 }
 
+/**
+ * What the handler of shared data gets as its payload: the sender's `meta`
+ * and the received file, removed once the handler returns.
+ */
+export interface SharedData<M = unknown> {
+    meta: M;
+    path: string;
+    size: number;
+    sha256: string;
+}
+
 /** Handles one event type. A thrown error leaves the event to be sent again. */
 export type PeerHandler<T = unknown> = (event: PeerEventIn<T>) => Promise<unknown> | unknown;
 
@@ -64,6 +75,9 @@ export interface PeerChannelNative {
     streamCarriesEvents(peer: string): boolean;
     receive(sender: string, event: NativePeerEvent): Promise<string | null>;
     pending(peer: string, afterSeq: number, epoch: string, limit: number): NativePeerEvent[];
+    share(peer: string, path: string, dataType: string, metaJson: string): Promise<string>;
+    fetchChunk(peer: string, id: string, offset: number): Promise<Buffer | null>;
+    putChunk(from: string, id: string, offset: number, chunk: Buffer): Promise<{ next: number; done: boolean; known: boolean }>;
     ack(peer: string, upToSeq: number): void;
     dead(limit: number): NativeDeadPeerEvent[];
     status(): NativePeerLink[];
@@ -201,6 +215,28 @@ export class PeerChannel {
         const waiting = this.answers.get(answer.id);
         // Only the peer the request went to may answer it.
         if (waiting && waiting.peer === from) {waiting.resolve(answer);}
+    }
+
+    /**
+     * Share the file at `filePath` with `peer` as data of `type` (events carry
+     * at most 256 KB). The file is copied first. On the peer, the handler for
+     * `type` runs once with a {@link SharedData} payload when all of it is
+     * there and its hash checks out. Returns the data's id.
+     */
+    public async share(peer: string, filePath: string, type: string, meta: unknown = null): Promise<string> {
+        const id = await this.native.share(peer, filePath, type, JSON.stringify(meta ?? null));
+        this.wake(peer);
+        return id;
+    }
+
+    /** `PeerService.Fetch`: a piece of data shared with `peer`; `null` when it is gone. */
+    public fetchChunk(peer: string, id: string, offset: number): Promise<Buffer | null> {
+        return this.native.fetchChunk(peer, id, offset);
+    }
+
+    /** `PeerService.Put`: a piece of data `from` shares with this server. */
+    public putChunk(from: string, id: string, offset: number, chunk: Uint8Array): Promise<{ next: number; done: boolean; known: boolean }> {
+        return this.native.putChunk(from, id, offset, Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength));
     }
 
     /** The peers this server can dial (identity and base URL). */
