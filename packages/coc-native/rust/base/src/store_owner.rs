@@ -61,10 +61,13 @@ pub enum StoreId {
     Comments,
     /// The main SQLite database.
     Sqlite,
+    /// Git operation jobs, `git-ops.json` per repo (`GitOpsStore`).
+    GitOps,
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 3] = [StoreId::NotesIndex, StoreId::Comments, StoreId::Sqlite];
+    pub const ALL: [StoreId; 4] =
+        [StoreId::NotesIndex, StoreId::Comments, StoreId::Sqlite, StoreId::GitOps];
 
     /// The id used in the environment, the TS API and channel paths.
     pub fn as_str(self) -> &'static str {
@@ -72,6 +75,7 @@ impl StoreId {
             StoreId::NotesIndex => "notes_index",
             StoreId::Comments => "comments",
             StoreId::Sqlite => "sqlite",
+            StoreId::GitOps => "git_ops",
         }
     }
 
@@ -113,7 +117,7 @@ impl std::error::Error for StoreOwnerConfigError {}
 /// Every store's owner.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StoreOwners {
-    owners: [(StoreId, StoreOwner); 3],
+    owners: [(StoreId, StoreOwner); 4],
 }
 
 impl Default for StoreOwners {
@@ -226,6 +230,6 @@ mod tests {
         assert_eq!(StoreId::parse("NOTES_INDEX"), None);
         assert_eq!(StoreId::NotesIndex.env_var(), "COC_STORE_OWNER_NOTES_INDEX");
         let listed: Vec<_> = StoreOwners::default().iter().map(|(id, _)| id.as_str()).collect();
-        assert_eq!(listed, ["notes_index", "comments", "sqlite"]);
+        assert_eq!(listed, ["notes_index", "comments", "sqlite", "git_ops"]);
     }
 }

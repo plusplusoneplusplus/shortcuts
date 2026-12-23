@@ -16,6 +16,7 @@ pub mod json;
 pub mod proxy;
 pub mod rpc;
 pub mod services;
+pub mod stores;
 
 use std::sync::{Arc, OnceLock};
 
@@ -27,21 +28,22 @@ use tokio::sync::watch;
 use crate::child::{FrontEnv, NodeCommand};
 use crate::proxy::Readiness;
 use crate::rpc::Upstream;
+use crate::stores::Stores;
 
-/// Whether this front owns the comments store. Its RPC handlers write the
-/// store, so they need it to.
-fn comments_owner(services: &ServiceOwners) -> Result<bool, String> {
-    let stores = process_store_owners().map_err(|error| error.to_string())?;
-    let here = stores.owner(StoreId::Comments) == StoreOwner::Server;
+/// The stores this front owns. The comment handlers write the comments store,
+/// so they need it to be one of them.
+fn stores_for(services: &ServiceOwners) -> Result<Stores, String> {
+    let owners = process_store_owners().map_err(|error| error.to_string())?;
+    let stores = Stores::for_owners(owners);
     let service = services::comment_service::SERVICE;
-    if !here && services.owner(service) == StoreOwner::Server {
+    if stores.comments.is_none() && services.owner(service) == StoreOwner::Server {
         return Err(format!(
             "{}=server needs {}=server: a service moves after the stores it writes",
             env_var(service),
             StoreId::Comments.env_var()
         ));
     }
-    Ok(here)
+    Ok(stores)
 }
 
 /// Run the front until the Node child exits; answers this process's exit code.
@@ -54,8 +56,8 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
             return 2;
         }
     };
-    let comments_here = match comments_owner(&owners) {
-        Ok(here) => here,
+    let stores = match stores_for(&owners) {
+        Ok(stores) => stores,
         Err(error) => {
             eprintln!("[coc-server] {error}");
             return 2;
@@ -95,16 +97,11 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
             return 1;
         }
     };
-    let comments = comments_store::CommentsStore::default();
-    let mut stores = internal::Registry::default();
-    if comments_here {
-        comments.register(&mut stores);
-    }
     let (listening_tx, listening) = watch::channel(None);
     let internal = tokio::spawn(internal::serve(
         internal,
         internal::Secret::new(&secret),
-        stores,
+        stores.channel(),
         listening_tx,
     ));
     let command = NodeCommand {
@@ -168,7 +165,7 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                 if let Ok(Some(upstream)) = healthy {
                     let node = Upstream { addr: upstream, secret: secret.clone() };
                     let services = local
-                        .get_or_init(|| services::Registry::for_owners(&owners, &node, &comments));
+                        .get_or_init(|| services::Registry::for_owners(&owners, &node, &stores));
                     if !services.is_empty() {
                         eprintln!("[coc-server] answering here: {}", services.methods().join(", "));
                     }

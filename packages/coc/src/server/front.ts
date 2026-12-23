@@ -22,7 +22,7 @@
  * The front also serves an internal channel for store calls on its own
  * loopback port (`COC_FRONT_INTERNAL_PORT`), authenticated with the same
  * secret; {@link takeFrontConfig} points coc-native's `internalChannel()` at
- * it, for the stores `coc-server` owns (`COC_STORE_OWNER_<ID>=server`).
+ * it. Stores the front owns are called there.
  *
  * {@link takeFrontConfig} reads the variables and removes the secret and the
  * internal port from the environment, so the agents, terminals and tools this
