@@ -164,8 +164,13 @@ export async function startFakeGitHub(pulls: FakePull[], files: Record<string, s
                 : !signedIn ? [401, { message: 'Bad credentials' }]
                 : answer(req.method ?? '', new URL(req.url ?? '', 'http://github'), accept, text ? JSON.parse(text) : {});
             const raw = typeof body === 'string';
-            res.writeHead(status, { 'content-type': raw ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8' });
-            res.end(raw ? body : JSON.stringify(body));
+            const send = () => {
+                res.writeHead(status, { 'content-type': raw ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8' });
+                res.end(raw ? body : JSON.stringify(body));
+            };
+            // A refusal cancels the requests made beside it, so it waits until
+            // they are here: `takeRequests()` would else depend on timing.
+            if (status < 400) {send();} else {setTimeout(send, 100);}
         });
     });
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
