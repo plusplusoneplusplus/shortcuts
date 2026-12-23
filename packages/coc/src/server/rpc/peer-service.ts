@@ -26,7 +26,7 @@ export function registerPeerService(router: ConnectRouter, channel: PeerChannel)
         },
         stream: async function* (req, context): AsyncGenerator<PeerServiceStreamResponse> {
             const peer = requireIdentity(req.peer, 'peer');
-            for await (const item of channel.stream(peer, Number(req.afterSeq), req.epoch, context.signal)) {
+            for await (const item of channel.stream(peer, Number(req.afterSeq), req.epoch, context.signal, { acceptsRequests: req.acceptsRequests })) {
                 if ('heartbeat' in item) {
                     yield create(PeerServiceStreamResponseSchema, { item: { case: 'heartbeat', value: true } });
                     continue;

@@ -546,7 +546,15 @@ async fn stream_once(
     let (epoch, after_seq) = shared.store.inbox(peer).map_err(CallError::Transport)?;
     let mut stream = shared
         .client
-        .stream(url, &PeerServiceStreamRequest { peer: identity.clone(), after_seq, epoch })
+        .stream(
+            url,
+            &PeerServiceStreamRequest {
+                peer: identity.clone(),
+                after_seq,
+                epoch,
+                accepts_requests: true,
+            },
+        )
         .await?;
     loop {
         let item = match tokio::time::timeout(shared.options.stream_idle, stream.next()).await {

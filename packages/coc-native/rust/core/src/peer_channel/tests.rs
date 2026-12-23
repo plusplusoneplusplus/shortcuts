@@ -330,3 +330,24 @@ fn a_peer_without_the_channel_is_marked_unsupported() {
     state.lock().missing = false;
     wait_for("delivered after upgrade", || state.lock().delivered.len() == 1);
 }
+
+#[test]
+fn events_from_an_older_coc_without_epochs_still_run_once() {
+    // A sender on the previous release sends no epoch: its events are told
+    // apart by id alone, as before.
+    let state: State = Arc::default();
+    let mut old = vec![event("a", 1), event("b", 2), event("a", 3)];
+    for e in &mut old {
+        e.epoch.clear();
+    }
+    state.lock().outbox = old;
+    let url = start_fake(state.clone());
+    let recorder = Arc::new(Recorder::default());
+    let channel = PeerChannel::open(options(None), recorder.clone()).unwrap();
+    channel.set_peers(vec![Peer { identity: "remote".into(), url }]);
+    wait_for("all events acked", || state.lock().acks.last() == Some(&3));
+    let handled: Vec<_> = recorder.handled.lock().iter().map(|(_, id)| id.clone()).collect();
+    assert_eq!(handled, ["a", "b"]);
+    // It asks to take requests, which an older server ignores.
+    assert!(state.lock().stream_requests[0].accepts_requests);
+}

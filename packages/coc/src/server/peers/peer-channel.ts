@@ -108,8 +108,8 @@ export class PeerChannel {
     /** Open streams waiting for events, by peer. */
     private readonly wakers = new Map<string, Set<() => void>>();
     private readonly unknownTypes = new Set<string>();
-    /** Open streams by peer: how many, and requests waiting to go out on them. */
-    private readonly streams = new Map<string, { open: number; requests: NativePeerEvent[] }>();
+    /** Open streams by peer: how many, how many take requests, and requests waiting to go out on them. */
+    private readonly streams = new Map<string, { open: number; answering: number; requests: NativePeerEvent[] }>();
     /** Requests sent on a stream, by id, until their answer comes. */
     private readonly answers = new Map<string, WaitingRequest>();
     private native!: PeerChannelNative;
@@ -170,6 +170,9 @@ export class PeerChannel {
         const stream = this.streams.get(peer);
         if (!stream || stream.open === 0) {
             return Promise.reject(new Error(`server ${peer} cannot be reached from here and has no connection open to this server`));
+        }
+        if (stream.answering === 0) {
+            return Promise.reject(new Error(`server ${peer} runs an older CoC that cannot take requests from this server. Update CoC on ${peer}.`));
         }
         const id = randomUUID();
         const event: NativePeerEvent = { id, type, payloadJson, from: this.identity, createdAt: new Date().toISOString(), seq: 0, epoch: '' };
@@ -272,17 +275,20 @@ export class PeerChannel {
      * delivers them itself), with a heartbeat first and whenever nothing was
      * sent for `heartbeatMs`. Ends when `signal` aborts.
      */
-    public async *stream(peer: string, afterSeq: number, epoch: string, signal: AbortSignal, heartbeatMs = PEER_STREAM_HEARTBEAT_MS): AsyncGenerator<PeerStreamItem> {
+    public async *stream(peer: string, afterSeq: number, epoch: string, signal: AbortSignal, options: { acceptsRequests?: boolean; heartbeatMs?: number } = {}): AsyncGenerator<PeerStreamItem> {
+        const heartbeatMs = options.heartbeatMs ?? PEER_STREAM_HEARTBEAT_MS;
+        const answering = options.acceptsRequests ? 1 : 0;
         let entry = this.streams.get(peer);
-        if (!entry) {this.streams.set(peer, entry = { open: 0, requests: [] });}
+        if (!entry) {this.streams.set(peer, entry = { open: 0, answering: 0, requests: [] });}
         entry.open += 1;
+        entry.answering += answering;
         let cursor = afterSeq;
         let cursorEpoch = epoch;
         try {
             yield { heartbeat: true };
             while (!signal.aborted) {
                 let sent = false;
-                while (entry.requests.length > 0) {
+                while (answering && entry.requests.length > 0) {
                     yield { request: entry.requests.shift()! };
                     sent = true;
                 }
@@ -293,12 +299,13 @@ export class PeerChannel {
                     yield { event };
                     sent = true;
                 }
-                if (batch.length === STREAM_BATCH || entry.requests.length > 0) {continue;}
+                if (batch.length === STREAM_BATCH || (answering && entry.requests.length > 0)) {continue;}
                 const woken = await this.waitForEvents(peer, signal, heartbeatMs);
                 if (!woken && !sent && !signal.aborted) {yield { heartbeat: true };}
             }
         } finally {
             entry.open -= 1;
+            entry.answering -= answering;
             if (entry.open === 0) {
                 this.streams.delete(peer);
                 // Requests that never went out fail now rather than at their timeout.

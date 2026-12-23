@@ -191,6 +191,20 @@ describe('PeerChannel between two servers', () => {
         await expect(remote.request('home-id', 'nobody-handles-this', {})).resolves.toBeUndefined();
     });
 
+    it('refuses a request to a server on an older CoC with an update message, instead of waiting', async () => {
+        const remote = open('remote-id', null);
+        // An older dialer holds its stream without saying it takes requests.
+        const abort = new AbortController();
+        const stream = remote.stream('home-id', 0, '', abort.signal);
+        cleanups.push(() => abort.abort());
+        await stream.next();
+        await expect(remote.request('home-id', 'echo', {})).rejects.toThrow(/older CoC.*Update CoC on home-id/);
+        // Its queued events still go out on that stream.
+        remote.send('home-id', 'ping', { n: 1 });
+        const next = await stream.next();
+        expect(next.value).toMatchObject({ event: { type: 'ping', epoch: expect.any(String) } });
+    });
+
     it('works the same when both servers can dial each other, each event running once', async () => {
         const a = open('a-id', tempDir());
         const b = open('b-id', tempDir());

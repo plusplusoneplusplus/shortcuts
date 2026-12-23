@@ -642,4 +642,47 @@ mod tests {
         assert_eq!(store.enqueue("p", "fixed", "t", "{}", "x", 0, None).unwrap(), "fixed");
         assert_eq!(store.pending("p", 0, 10).unwrap().len(), 1);
     }
+
+    /// A database written by the previous release (a `cursor` table, no
+    /// `inbox`) upgrades in place: waiting events stay queued once each, and
+    /// handled events are still answered from their record.
+    #[test]
+    fn a_database_from_the_previous_release_upgrades_in_place() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("peer-channel.db");
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(
+                r#"
+CREATE TABLE outbox (seq INTEGER PRIMARY KEY AUTOINCREMENT, peer TEXT NOT NULL, id TEXT NOT NULL UNIQUE, type TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL, created_ms INTEGER NOT NULL, coalesce_key TEXT, attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT);
+CREATE INDEX outbox_peer_seq ON outbox(peer, seq);
+CREATE TABLE seen (sender TEXT NOT NULL, id TEXT NOT NULL, result TEXT, seen_ms INTEGER NOT NULL, PRIMARY KEY (sender, id));
+CREATE TABLE cursor (peer TEXT PRIMARY KEY, seq INTEGER NOT NULL);
+CREATE TABLE dead (seq INTEGER NOT NULL, peer TEXT NOT NULL, id TEXT NOT NULL, type TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL, reason TEXT NOT NULL, dead_ms INTEGER NOT NULL);
+INSERT INTO outbox (peer, id, type, payload, created_at, created_ms, attempts) VALUES ('p', 'w1', 't', '{}', 'x', 0, 0), ('p', 'w2', 't', '{}', 'x', 0, 31);
+INSERT INTO seen (sender, id, result, seen_ms) VALUES ('s', 'old', '"r"', 0);
+INSERT INTO cursor (peer, seq) VALUES ('s', 9);
+"#,
+            )
+            .unwrap();
+        }
+        let store = Store::open(&path).unwrap();
+        let waiting: Vec<_> =
+            store.pending("p", 0, 10).unwrap().into_iter().map(|e| e.id).collect();
+        // Past the old 30-try limit too: only age gives an event up now.
+        assert_eq!(waiting, ["w1", "w2"]);
+        assert!(store.expire(1).unwrap().is_empty());
+        // The old receiver count is gone, so the sender's stream starts from
+        // its oldest kept event; what ran before is told apart by its record.
+        assert_eq!(store.inbox("s").unwrap(), (String::new(), 0));
+        assert_eq!(
+            store.admit("s", "e1", 3, "old").unwrap(),
+            Received::Duplicate(Some("\"r\"".into()))
+        );
+        assert_eq!(store.admit("s", "e1", 4, "new").unwrap(), Received::Run);
+        drop(store);
+        // Opening again changes nothing more.
+        let store = Store::open(&path).unwrap();
+        assert_eq!(store.pending("p", 0, 10).unwrap().len(), 2);
+    }
 }

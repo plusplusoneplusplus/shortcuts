@@ -81,6 +81,10 @@ message PeerServiceStreamRequest {
   // The epoch `after_seq` counts in. Another epoch streams from the oldest
   // kept event.
   string epoch = 3;
+  // The caller handles requests sent on this stream and answers them with
+  // Answer. An older caller leaves it false, so the server refuses to send
+  // it requests instead of waiting for answers that never come.
+  bool accepts_requests = 4;
 }
 
 message PeerServiceStreamResponse {
