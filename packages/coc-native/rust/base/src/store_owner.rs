@@ -26,6 +26,17 @@ pub enum StoreOwner {
 }
 
 impl StoreOwner {
+    /// An owner as the environment spells it: `node` or `server`, trimmed and
+    /// in any case; empty is `node`. `None` for anything else. Store owners
+    /// and service owners (`service_owner`) read their variables through this.
+    pub fn parse(raw: &str) -> Option<StoreOwner> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "" | "node" => Some(StoreOwner::Node),
+            "server" => Some(StoreOwner::Server),
+            _ => None,
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             StoreOwner::Node => "node",
@@ -118,11 +129,8 @@ impl StoreOwners {
         for (id, owner) in owners.owners.iter_mut() {
             let variable = id.env_var();
             let Some(raw) = env(&variable) else { continue };
-            *owner = match raw.trim().to_ascii_lowercase().as_str() {
-                "" | "node" => StoreOwner::Node,
-                "server" => StoreOwner::Server,
-                _ => return Err(StoreOwnerConfigError { variable, value: raw }),
-            };
+            *owner =
+                StoreOwner::parse(&raw).ok_or(StoreOwnerConfigError { variable, value: raw })?;
         }
         Ok(owners)
     }

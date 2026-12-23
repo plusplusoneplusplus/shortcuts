@@ -10,15 +10,19 @@
 //! - [`workspace`]: Windows/WSL execution contexts and `isWithinDirectory`.
 //! - [`exec`]: async `exec` / `exec_file` with `exec-utils.ts` defaults.
 //! - [`store_owner`]: which process (Node or `coc-server`) opens each store.
+//! - [`service_owner`]: which process answers each Connect service's RPCs.
+//! - [`claude_proxy`]: the `claude.baseUrl` address rule.
 //!
 //! Nothing here touches N-API; binding crates depend on this one, not the
 //! other way round.
 
 pub mod cancellation;
+pub mod claude_proxy;
 pub mod errors;
 pub mod exec;
 pub mod logging;
 pub mod paths;
+pub mod service_owner;
 pub mod store_owner;
 pub mod workspace;
 
