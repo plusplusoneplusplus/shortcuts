@@ -1,4 +1,5 @@
 # TEMPORARY experiment (not for merge): native-rust-checks timing with and without debug info.
+# run: 2
 # Run 1 fills a branch-local cache per variant; run 2 measures the warm case.
 name: tmp rust debuginfo experiment
 on:
@@ -38,6 +39,6 @@ jobs:
         run: |
           [ -z "$CARGO_PROFILE_DEV_DEBUG" ] && unset CARGO_PROFILE_DEV_DEBUG
           start=$(date +%s)
-          bash scripts/ci/native-rust-checks.sh
+          bash scripts/ci/native-rust-checks.sh || echo "EXP: suites failed (known main failures); keep going so the cache saves"
           echo "EXP_SECONDS=$(( $(date +%s) - start ))"
           du -sh packages/coc-native/rust/target packages/coc-native/sdks/connector/target 2>/dev/null || true
