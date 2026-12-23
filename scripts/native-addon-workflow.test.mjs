@@ -857,6 +857,15 @@ test("main saves the Rust suites' dependency cache that pull requests restore", 
     assert.equal(run.if, `steps.${warm.id}.outputs.cache-hit != 'true'`);
 });
 
+// One failing dashboard test must not hide the shard's server results.
+test("a coc-test shard runs its server suite after a dashboard failure", () => {
+    const steps = jobOf("coc-test").steps;
+    const dashboard = steps.find((step) => step.id === "dashboard-tests");
+    assert.match(dashboard.run, /npm run test:run/);
+    const coverage = steps.find((step) => /npm run coverage/.test(step.run ?? ""));
+    assert.equal(coverage.if, "matrix.os == 'ubuntu-latest' && !cancelled() && (success() || steps.dashboard-tests.conclusion == 'failure')");
+});
+
 // rust-cache keys on CARGO_* variables, so the job that saves the cache on main
 // and the one that restores it on pull requests must build with the same ones.
 test("the Rust suites build without debug info, the same way on main and on pull requests", () => {
