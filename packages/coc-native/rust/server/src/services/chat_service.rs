@@ -123,12 +123,13 @@ fn register_read<Req, Res>(
 pub struct History {
     pub process: Js,
     pub turns: Vec<Js>,
-    has_more: bool,
+    pub has_more: bool,
     pub total: i32,
-    revision: i64,
+    pub revision: i64,
 }
 
 impl History {
+    /// A page without the chat's stored result and full prompt.
     pub fn read(
         database: &Database,
         chat: &str,
@@ -136,8 +137,29 @@ impl History {
         limit: i64,
         before: Option<i64>,
     ) -> Read<Option<Self>> {
+        Self::page(database, chat, workspace, limit, before, true)
+    }
+
+    /// The newest turns, with everything the chat's row has.
+    pub fn newest(
+        database: &Database,
+        chat: &str,
+        workspace: &str,
+        limit: i64,
+    ) -> Read<Option<Self>> {
+        Self::page(database, chat, workspace, limit, None, false)
+    }
+
+    fn page(
+        database: &Database,
+        chat: &str,
+        workspace: &str,
+        limit: i64,
+        before: Option<i64>,
+        light: bool,
+    ) -> Read<Option<Self>> {
         let workspace = Some(workspace).filter(|workspace| !workspace.is_empty());
-        let page = get_process_history_json(database, chat, workspace, limit, before, true);
+        let page = get_process_history_json(database, chat, workspace, limit, before, light);
         let Some(page) = page.map_err(|error| failed("reading the chat's history", error))? else {
             return Ok(None);
         };
