@@ -3865,6 +3865,12 @@ export interface CopilotSessionPlan {
 /** `<copilot home>/session-state`; `copilot_home` is `COPILOT_HOME`. */
 export declare function copilotSessionStateDir(home: string, copilotHome?: string | undefined | null): string
 
+/**
+ * The token the CLI stored for its selected account, or `null` without one.
+ * Throws when the config cannot be read or its credentials are malformed.
+ */
+export declare function copilotStoredToken(configPath: string): string | null
+
 /** What `usage` costs at a model's Copilot rates. */
 export interface CopilotTokenCostBreakdown {
   inputUsd: number

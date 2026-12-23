@@ -34,6 +34,20 @@ describe('Copilot trusted folders capability', () => {
         expect(native.normalizeCopilotTrustedFolder(`${folder}${path.sep}`)).toBe(folder);
     });
 
+    it('reads the token of the selected account and says nothing about a bad one', () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-trust-'));
+        dirs.push(dir);
+        const config = path.join(dir, 'config.json');
+        const write = (token: string) => fs.writeFileSync(config, `// CLI\n${JSON.stringify({
+            lastLoggedInUser: { host: 'github.com', login: 'fixture' }, authTokens: { 'github.com:fixture': { token } },
+        })}`);
+        expect(native.copilotStoredToken(config)).toBeNull();
+        write('gho_fixture');
+        expect(native.copilotStoredToken(config)).toBe('gho_fixture');
+        write('bad secret');
+        expect(() => native.copilotStoredToken(config)).toThrow(/^Copilot CLI credential config could not be read or contains invalid credentials\.$/);
+    });
+
     it('throws when the file cannot be written', () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-trust-'));
         dirs.push(dir);
