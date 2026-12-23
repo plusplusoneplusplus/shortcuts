@@ -2,15 +2,18 @@
 //!
 //! It owns the public HTTP port, starts the Node server (`coc serve`) on a
 //! free loopback port and reverse-proxies every request and WebSocket upgrade
-//! to it. It answers nothing on the public port itself yet; routes move here
-//! one by one later. The Node child calls back into it over the internal
-//! channel (`internal`), a separate loopback port for store calls.
+//! to it. Connect methods move here one service at a time: a service whose
+//! `COC_SERVICE_OWNER_<SERVICE>` is `server` has the methods with a Rust
+//! handler answered here (`services`); every service is Node's by default.
+//! The Node child calls back into it over the internal channel (`internal`),
+//! a separate loopback port for store calls.
 
 pub mod child;
 pub mod cli;
 pub mod internal;
 pub mod proxy;
 pub mod rpc;
+pub mod services;
 
 use std::net::SocketAddr;
 
@@ -22,6 +25,15 @@ use crate::proxy::{Readiness, Upstream};
 
 /// Run the front until the Node child exits; answers this process's exit code.
 pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
+    // Read once, before anything listens: a bad switch stops the start.
+    let owners = match coc_base::service_owner::ServiceOwners::from_env(services::SERVED) {
+        Ok(owners) => owners,
+        Err(error) => {
+            eprintln!("[coc-server] {error}");
+            return 2;
+        }
+    };
+    let local = services::Registry::for_owners(&owners);
     let listener = match TcpListener::bind((options.host.as_str(), options.port)).await {
         Ok(listener) => listener,
         Err(error) => {
@@ -112,7 +124,15 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
     let (ready_tx, ready_rx) = watch::channel(Readiness::Starting);
     let secret =
         hyper::header::HeaderValue::from_str(&secret).expect("hex is a valid header value");
-    let proxy = tokio::spawn(proxy::serve(listener, Upstream { addr: upstream, secret }, ready_rx));
+    if !local.is_empty() {
+        eprintln!("[coc-server] answering here: {}", local.methods().join(", "));
+    }
+    let proxy = tokio::spawn(proxy::serve_with(
+        listener,
+        Upstream { addr: upstream, secret },
+        ready_rx,
+        local,
+    ));
     let health = tokio::spawn(child::wait_healthy(upstream, options.ready_timeout));
     tokio::pin!(health);
     let mut health_done = false;

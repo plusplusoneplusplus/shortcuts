@@ -13,6 +13,7 @@
 // where the N-API proc macro's exported entry points look unused to rustc.
 #![cfg_attr(test, allow(dead_code))]
 
+mod accounts;
 mod acp;
 mod acp_freehand;
 mod ado;
@@ -120,6 +121,7 @@ mod sandbox_quota;
 mod sandbox_repo_url;
 mod sandboxes;
 mod schedule_requests;
+mod schedule_rules;
 mod schedule_store;
 mod schedules;
 mod server_browser;

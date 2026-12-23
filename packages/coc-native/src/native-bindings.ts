@@ -938,6 +938,14 @@ export declare class NativeDreamStoreHandle {
   callJson(op: string, argsJson: string): string
 }
 
+/** A rolling count of fires per schedule. */
+export declare class NativeFireRateLimiter {
+  constructor(limit: number, windowMs: number)
+  /** Counts a fire if the key is under its limit; false refuses it. */
+  tryAcquire(key: string, now: number): boolean
+  forget(key: string): void
+}
+
 /**
  * Every language server on this machine and the sockets attached to them.
  * Dropping it kills what still runs; the `dispose` call stops it properly.
@@ -1446,6 +1454,20 @@ export declare class NativeRepoEventStoreHandle {
   listSkips(workspaceId: string, scheduleId: string): string
   removeSchedule(workspaceId: string, scheduleId: string): void
   prune(nowMs: number): void
+}
+
+/**
+ * What the repo-event poller remembers between passes: when each schedule's
+ * triggers were first seen, and the loop guards.
+ */
+export declare class NativeRepoEventWatch {
+  constructor()
+  /** Starts a pass: which workspaces to poll and which were dropped (JSON). */
+  begin(schedulesJson: string, now: number): string
+  /** Fire, skip or ignore one event for one schedule (JSON); null ignores. */
+  deliver(repoId: string, scheduleJson: string, eventJson: string, hasReceipt: boolean, now: number): string | null
+  /** A fire finished (`cooldown`) or never started. */
+  release(guard: string, cooldown: boolean, now: number): void
 }
 
 /**
@@ -2334,6 +2356,9 @@ export interface AcceptedAttachment {
   size: number
   category: 'image' | 'text' | 'binary'
 }
+
+/** Runs one operation (`op` names it; see `accounts::run`). */
+export declare function accountsRun(opJson: string): string
 
 /**
  * How to start the agent. `env` is the whole environment; omitted, the
@@ -10629,6 +10654,12 @@ export declare function scanTaskFolders(repo: TaskRepoRequest): Promise<ScannedT
  * `{ ok, entries }` / `{ ok, error }` (create, update) or `{ valid, error? }`.
  */
 export declare function scheduleRequestParse(kind: string, bodyJson: string): string
+
+/**
+ * Runs one stateless rule (`op` names it; see `schedules::rules::run`).
+ * Arguments and answers are JSON text; `null` stands for `undefined`.
+ */
+export declare function scheduleRule(op: string, argsJson: string): string | null
 
 export declare function scoreMatch(content: string, offset: number, length: number, anchor: BaseAnchorData, options?: AnchorMatchConfig | undefined | null): number
 

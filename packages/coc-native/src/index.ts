@@ -17,6 +17,7 @@
 // One block per capability module, sorted by path, so parallel changes
 // rarely touch the same lines. Prefer `export *`; list names only to
 // rename or to resolve a clash.
+export * from './account-rules';
 export * from './acp';
 export * from './acp-freehand';
 export * from './ado';
@@ -153,6 +154,7 @@ export * from './sandbox-quota';
 export * from './sandbox-repo-url';
 export * from './sandboxes';
 export * from './schedule-requests';
+export * from './schedule-rules';
 export * from './schedule-store';
 export * from './schedules';
 export * from './sdks';

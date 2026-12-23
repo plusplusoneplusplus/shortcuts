@@ -7,6 +7,7 @@
 //! without a JavaScript runtime. The addon in `../napi` wraps these modules,
 //! one thin N-API module per capability.
 
+pub mod accounts;
 pub mod acp;
 pub mod ado;
 pub mod agent_contract;

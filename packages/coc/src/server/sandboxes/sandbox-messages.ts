@@ -424,7 +424,7 @@ export function closeCheckJson(c: SandboxCloseCheckMessage): SandboxCloseCheck {
     return {
         running: c.running.map(r => ({ processId: r.chatId, ...opt('title', r.title), status: r.status })),
         waiting: c.waiting.map(w => ({ processId: w.chatId, ...opt('title', w.title), questions: w.pendingQuestions })),
-        repos: c.repos.map(r => ({ name: r.name, uncommitted: r.uncommitted, unpushedCommits: r.unpushedCommits })),
+        repos: c.repos.map(r => ({ name: r.name, uncommitted: r.uncommitted, unpushedCommits: r.unpushedCommits, ...(r.unreadable ? { unreadable: true } : {}) })),
     };
 }
 
