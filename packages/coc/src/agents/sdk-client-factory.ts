@@ -13,6 +13,7 @@ import { CopilotCliClient, type CopilotCliLaunchOptions } from './copilot-cli/cl
 import { ensureFolderTrusted } from './trusted-folder';
 import { getAIServiceLogger } from './logger';
 import { preferUnpackedPath } from './asar-path';
+import { agentLaunch, type AgentLaunch } from './server-agent-catalog';
 import {
     resolveWorkspaceExecutionContext,
     translatePathForHostFilesystem,
@@ -309,6 +310,31 @@ function resolveCopilotLaunch(childEnvironment: NodeJS.ProcessEnv): CopilotLaunc
     throw new Error('Copilot CLI runtime not found: install @github/copilot or the Copilot SDK runtime package for this platform.');
 }
 
+/** This process's environment for the CLI, with `extra` on top. */
+function copilotEnvironment(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+    return {
+        ...process.env,
+        ...extra,
+        COPILOT_AUTO_UPDATE: 'false',
+        COPILOT_ENTRA_ONEAUTH_SCOPE_BINDING_MODE:
+            extra.COPILOT_ENTRA_ONEAUTH_SCOPE_BINDING_MODE
+            ?? process.env.COPILOT_ENTRA_ONEAUTH_SCOPE_BINDING_MODE
+            ?? 'allow_unbound_scopes',
+    };
+}
+
+/** How the CLI starts, for coc-server to start it. Throws when no Copilot runtime is installed. */
+export function copilotCatalogLaunch(): AgentLaunch {
+    const { command, args, env } = resolveCopilotLaunch(copilotEnvironment());
+    return { ...agentLaunch(command, args, env), note: copilotSpawnNote() };
+}
+
+/** How the CLI was started, to add to an error: a packaged app's failure is not clear from the CLI's words alone. */
+export function copilotSpawnNote(): string {
+    const spawn = getLastCopilotElectronSpawn();
+    return spawn ? ` [copilot CLI spawn: mode=${spawn.mode}, node=${spawn.nodeRuntime}, cli=${spawn.cliPath}]` : '';
+}
+
 /**
  * Spawn a new Copilot client (the CLI starts on `start()`).
  *
@@ -347,15 +373,7 @@ export function createSdkClient(options: CopilotClientOptions = {}): CopilotCliC
         }
     }
 
-    const childEnvironment: NodeJS.ProcessEnv = {
-        ...process.env,
-        ...options.env,
-        COPILOT_AUTO_UPDATE: 'false',
-        COPILOT_ENTRA_ONEAUTH_SCOPE_BINDING_MODE:
-            options.env?.COPILOT_ENTRA_ONEAUTH_SCOPE_BINDING_MODE
-            ?? process.env.COPILOT_ENTRA_ONEAUTH_SCOPE_BINDING_MODE
-            ?? 'allow_unbound_scopes',
-    };
+    const childEnvironment = copilotEnvironment(options.env);
     const launch = options.wsl ? { command: '', args: [], env: childEnv(childEnvironment) } : resolveCopilotLaunch(childEnvironment);
     const { workingDirectory: _wd, env: _env, ...clientOptions } = options;
     aiLog.debug({

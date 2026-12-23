@@ -1,0 +1,72 @@
+/**
+ * The agent providers when `coc-server` reads their models and plan usage
+ * (`COC_STORE_OWNER_AGENT_CATALOG=server`): what its ExtensionService handler
+ * asks this process for (`rust/server/src/services/agent_providers.rs`), and
+ * the usage that this process's quota cache reads from it.
+ */
+import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import type { AgentLaunch } from '../../agents/server-agent-catalog';
+import { serverAgentQuota, type QuotaAsk } from '../../agents/server-agent-catalog';
+import type { FrontRegistration } from '../front-events';
+import { getResolvedInstallState } from '../providers/provider-install';
+import type { ProviderExtensionDeps } from '../rpc/provider-extensions';
+import { buildAgentProvidersResponse, listProviderModels, type AgentProvidersRouteContext } from './agent-providers-routes';
+
+type LaunchContext = Pick<AgentProvidersRouteContext, 'runtimeConfigService' | 'getCopilotSdkService' | 'getCodexSdkService' | 'getClaudeSdkService'>;
+
+/** Every provider, whether it is turned on, and how its tool starts. */
+async function launches(ctx: LaunchContext): Promise<QuotaAsk[]> {
+    const { codex, claude, freehand } = ctx.runtimeConfigService.config;
+    const none = { error: 'its tool is not started here' };
+    const ask = async (id: string, enabled: boolean, service?: { catalogLaunch(): Promise<AgentLaunch> }): Promise<QuotaAsk> => {
+        if (!enabled || !service) {return { id, enabled, launch: none };}
+        const launch = await service.catalogLaunch().catch((error: unknown) => ({ error: error instanceof Error ? error.message : String(error) }));
+        return { id, enabled, launch };
+    };
+    return Promise.all([
+        ask('copilot', true, ctx.getCopilotSdkService?.()),
+        ask('codex', codex?.enabled ?? false, ctx.getCodexSdkService?.()),
+        ask('claude', claude?.enabled ?? false, ctx.getClaudeSdkService?.()),
+        ask('freehand', freehand?.enabled ?? false),
+    ]);
+}
+
+/** The plan usage, read by coc-server. */
+export async function readServerQuota(ctx: LaunchContext): Promise<AgentProvidersQuotaResponse> {
+    return serverAgentQuota<AgentProvidersQuotaResponse>(await launches(ctx));
+}
+
+export function agentProvidersFrontRegistration({ agentProviders: deps }: { agentProviders: ProviderExtensionDeps | undefined }): FrontRegistration {
+    if (!deps) {return {};}
+    const ctx = deps.agentProviders;
+    return {
+        events: {
+            /** coc-server read the plan usage for a page: the queue's quota pause goes by it too. */
+            'agent-quota-read': { fields: ['quota'], handle: ({ quota }) => ctx.quotaCache?.accept(JSON.parse(quota) as AgentProvidersQuotaResponse) },
+        },
+        queries: {
+            /** The providers' state and how their tools start; with `checkSdk` also whether each one answers. */
+            'agent-providers': async ({ checkSdk }) => {
+                const [{ providers }, asks, sdks] = await Promise.all([
+                    buildAgentProvidersResponse(ctx), launches(ctx), checkSdk === true ? deps.checkSdks?.() : undefined,
+                ]);
+                return {
+                    configPath: ctx.configPath ?? ctx.getConfigFilePath(),
+                    defaultProvider: deps.getDefaultProvider(),
+                    providers: providers.map(({ id, label, enabled, available, reason, locked, installStatus }) => ({
+                        id, label, enabled, available,
+                        reason: available ? '' : reason ?? '',
+                        locked: locked === true,
+                        installStatus: installStatus ?? '',
+                        installError: installStatus === 'install-failed' ? getResolvedInstallState(id).error ?? '' : '',
+                        sdkAvailable: sdks?.[id]?.available ?? false,
+                        sdkError: sdks?.[id]?.error ?? '',
+                        launch: asks.find(ask => ask.id === id)?.launch,
+                    })),
+                };
+            },
+            /** Freehand's models, as JSON text: this process still runs it. */
+            'freehand-models': async () => JSON.stringify(await listProviderModels(ctx, 'freehand')),
+        },
+    };
+}

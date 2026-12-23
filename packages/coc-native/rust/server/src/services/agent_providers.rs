@@ -1,0 +1,454 @@
+//! `ExtensionService`'s agent providers (kind PROVIDER, ids `provider:<id>`)
+//! while this front owns the agent catalog: their state, models, plan usage
+//! and model settings, answered as coc's `server/rpc/provider-extensions.ts`
+//! does. The settings are `models` in `config.yaml`; changing them needs the
+//! settings files too.
+//!
+//! Node says which providers are turned on and whether their tools are there
+//! ([`Provider`]), and lists Freehand's models. Installing a tool and
+//! `QueryModel` stay in Node.
+
+use std::collections::HashMap;
+
+use coc_api::v1::{
+    AgentProvider, Effort, EffortTier, Extension, ExtensionKind, ListExtensionsRequest,
+    ListExtensionsResponse, Model, ProviderQuota, QuotaSnapshot, UpdateExtensionRequest,
+};
+use coc_native_core::agent_rules::models::{effort_tiers, merge_effort_tiers};
+use coc_native_core::config_file;
+use coc_native_core::provider_rules;
+use coc_native_core::ralph::json::Js;
+use coc_native_core::settings_files;
+use coc_native_core::shared_models::{get_supported_reasoning_efforts, ReasoningModelMetadata};
+use serde::Deserialize;
+use serde_json::json;
+
+use super::git_service::invalid;
+use super::{failed, node_query_failed, Answer, Code, ConnectError};
+use crate::agent_catalog::{self, AgentCatalog, Asked, Launch, Models};
+use crate::live_config;
+use crate::rpc::{self, Upstream};
+
+const PREFIX: &str = "provider:";
+const ENABLED_MODELS: &str = "agent_provider.enabled_models";
+const MODEL_EFFORTS: &str = "agent_provider.model_efforts";
+const EFFORT_TIERS: &str = "agent_provider.effort_tiers";
+
+/// Node's `agent-providers` answer (coc's `server/agent-providers/front-agent-providers.ts`).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Context {
+    config_path: String,
+    default_provider: String,
+    providers: Vec<Provider>,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Provider {
+    id: String,
+    label: String,
+    enabled: bool,
+    available: bool,
+    #[serde(default)]
+    reason: String,
+    #[serde(default)]
+    locked: bool,
+    #[serde(default)]
+    install_status: String,
+    #[serde(default)]
+    install_error: String,
+    #[serde(default)]
+    sdk_available: bool,
+    #[serde(default)]
+    sdk_error: String,
+    #[serde(default)]
+    launch: Launch,
+}
+
+impl Provider {
+    /// Without its models. `enabled` is whether it is turned on.
+    fn extension(&self) -> Extension {
+        let provider = AgentProvider {
+            available: self.available,
+            unavailable_reason: self.reason.clone(),
+            locked: self.locked,
+            install_status: self.install_status.clone(),
+            install_error: self.install_error.clone(),
+            sdk_available: self.sdk_available,
+            sdk_error: self.sdk_error.clone(),
+            ..Default::default()
+        };
+        Extension {
+            id: format!("{PREFIX}{}", self.id),
+            kind: ExtensionKind::Provider as i32,
+            name: self.label.clone(),
+            installed: true,
+            supported: true,
+            enabled: self.enabled,
+            agent_provider: Some(provider),
+            ..Default::default()
+        }
+    }
+}
+
+/// The provider's name in an id.
+pub fn name(id: &str) -> Option<&str> {
+    id.strip_prefix(PREFIX).filter(|name| !name.is_empty())
+}
+
+pub fn refuse_delete() -> Answer {
+    invalid("agent providers cannot be deleted; turn them off in settings instead")
+}
+
+/// The providers, for one request.
+pub struct Providers {
+    node: Upstream,
+    catalog: AgentCatalog,
+    context: Context,
+}
+
+impl Providers {
+    /// `check_sdk`: also say whether each provider's tool answers, for those
+    /// that are turned off too.
+    async fn ask(node: &Upstream, catalog: &AgentCatalog, check_sdk: bool) -> Result<Self, Answer> {
+        const ASKING: &str = "asking Node for the agent providers";
+        // Looking for a tool can start it.
+        let body = json!({ "checkSdk": check_sdk });
+        let answer = rpc::slow_query(node, "agent-providers", &body).await;
+        let answer = answer.map_err(|error| node_query_failed(ASKING, error))?;
+        let context = serde_json::from_value(answer).map_err(|error| failed(ASKING, error))?;
+        Ok(Self { node: node.clone(), catalog: catalog.clone(), context })
+    }
+
+    fn provider(&self, id: &str) -> Result<&Provider, Answer> {
+        self.context.providers.iter().find(|provider| provider.id == id).ok_or_else(|| {
+            ConnectError::new(Code::NotFound, format!("unknown provider {id}")).into()
+        })
+    }
+
+    async fn models(&self, provider: &Provider) -> Result<Models, Answer> {
+        if provider.id == "freehand" {
+            const ASKING: &str = "asking Node for Freehand's models";
+            let answer = rpc::slow_query(&self.node, "freehand-models", &json!({})).await;
+            let answer = answer.map_err(|error| node_query_failed(ASKING, error))?;
+            let models = answer.as_str().and_then(Js::parse);
+            return match models {
+                Some(Js::Arr(models)) => Ok(Models::new(models)),
+                _ => Err(failed(ASKING, "not a list")),
+            };
+        }
+        Ok(self.catalog.models(&provider.id, &provider.launch).await)
+    }
+
+    /// The saved model settings of `id`: `enabled`, `reasoningEfforts` and
+    /// `effortTiers`.
+    fn settings(&self, id: &str) -> Result<Js, Answer> {
+        let path = &self.context.config_path;
+        let config = settings_files::current_text(path)
+            .and_then(|text| parse_config(text.as_deref(), path))
+            .map_err(|error| failed("reading the config file", error))?;
+        Ok(provider_rules::model_settings(&config.prop("models"), id))
+    }
+
+    async fn save(&self, id: &str, setting: &'static str, value: Js) -> Result<(), Answer> {
+        const SAVING: &str = "saving the config file";
+        let (path, id) = (self.context.config_path.clone(), id.to_owned());
+        let saved = tokio::task::spawn_blocking(move || {
+            settings_files::try_change(&path, |text| {
+                let mut config = parse_config(text, &path)?;
+                let update = Js::obj(vec![(setting, value)]);
+                let models =
+                    provider_rules::update_model_settings(&config.prop("models"), &id, &update);
+                config.set("models", models);
+                Ok::<_, String>(config_file::dump(&config))
+            })
+        });
+        let saved = saved.await.map_err(|error| failed(SAVING, error))?;
+        saved.and_then(|saved| saved).map_err(|error| failed(SAVING, error))
+    }
+
+    /// The provider with its whole catalog and its model settings.
+    async fn get(&self, id: &str) -> Result<Extension, Answer> {
+        let provider = self.provider(id)?;
+        let models = self.models(provider).await?;
+        let settings = self.settings(id)?;
+        let enabled = strings(&settings.prop("enabled"));
+        let mut extension = provider.extension();
+        let efforts = settings.prop("reasoningEfforts").spread_entries();
+        let (key, tiers) = (Js::str(id), settings.prop("effortTiers"));
+        extension.agent_provider = extension.agent_provider.map(|provider| AgentProvider {
+            models: models.iter().map(|listed| whole_model(listed, &enabled)).collect(),
+            enabled_models: enabled.clone(),
+            model_efforts: efforts.iter().map(|(id, e)| (id.clone(), e.js_string())).collect(),
+            effort_tiers: tiers_of(&merge_effort_tiers(&key, &tiers)),
+            effort_tier_defaults: tiers_of(&effort_tiers(&key)),
+            ..provider
+        });
+        Ok(extension)
+    }
+}
+
+/// The config, an empty one without a file.
+fn parse_config(text: Option<&str>, path: &str) -> Result<Js, String> {
+    Ok(live_config::parse(text, path)?.unwrap_or_else(|| Js::obj(Vec::new())))
+}
+
+// ── Methods ─────────────────────────────────────────────────────────────────
+
+pub async fn list(
+    node: &Upstream,
+    catalog: &AgentCatalog,
+    req: &ListExtensionsRequest,
+) -> Result<ListExtensionsResponse, Answer> {
+    if req.provider_models && req.refresh {
+        // After a sign-in in a provider's own tool, which nothing here sees.
+        catalog.forget_models(None);
+    }
+    let providers = Providers::ask(node, catalog, req.check_sdk).await?;
+    let (models, quota) = tokio::join!(
+        async {
+            match req.provider_models {
+                true => list_models(&providers).await,
+                false => Ok(Vec::new()),
+            }
+        },
+        async {
+            match req.provider_quota {
+                true => quota(&providers, req.refresh).await.map(Some),
+                false => Ok(None),
+            }
+        },
+    );
+    let (mut models, quota) = (models?.into_iter(), quota?);
+    let extensions = providers.context.providers.iter().map(|provider| {
+        let mut extension = provider.extension();
+        if let Some(agent) = &mut extension.agent_provider {
+            agent.models = models.next().unwrap_or_default();
+            let read = quota.iter().flat_map(|quota| &quota.providers);
+            agent.quota = read.clone().find(|quota| quota.id == provider.id).map(quota_message);
+        }
+        extension
+    });
+    Ok(ListExtensionsResponse {
+        extensions: extensions.collect(),
+        default_provider: providers.context.default_provider.clone(),
+        quota_updated_at: quota.as_ref().map(|q| q.last_updated.clone()).unwrap_or_default(),
+        ..Default::default()
+    })
+}
+
+/// What the model pickers offer of every provider, in the providers' order.
+async fn list_models(providers: &Providers) -> Result<Vec<Vec<Model>>, Answer> {
+    let all = &providers.context.providers;
+    // Asked at once, so that the slowest tool alone decides how long this takes.
+    for provider in all.iter().filter(|provider| provider.available && provider.id != "freehand") {
+        let (catalog, provider) = (providers.catalog.clone(), provider.clone());
+        tokio::spawn(async move { catalog.models(&provider.id, &provider.launch).await });
+    }
+    let mut lists = Vec::with_capacity(all.len());
+    for provider in all {
+        let models = match provider.available {
+            true => providers.models(provider).await?,
+            false => Models::default(),
+        };
+        lists.push(models.iter().map(model).collect());
+    }
+    Ok(lists)
+}
+
+/// The usage read last, or with `refresh` what the providers say now. Node,
+/// which pauses the queue by it, hears of a read made here.
+async fn quota(providers: &Providers, refresh: bool) -> Result<agent_catalog::Quota, Answer> {
+    const READING: &str = "reading the plan usage";
+    if let Some(quota) = providers.catalog.known_quota().filter(|_| !refresh) {
+        return Ok(quota);
+    }
+    let asked = providers.context.providers.iter().map(|provider| Asked {
+        id: provider.id.clone(),
+        enabled: provider.enabled,
+        launch: provider.launch.clone(),
+    });
+    let quota = providers.catalog.fresh_quota(asked.collect()).await;
+    let quota = quota.map_err(|error| failed(READING, error))?;
+    let text = serde_json::to_string(&quota).map_err(|error| failed(READING, error))?;
+    rpc::send_event(&providers.node, "agent-quota-read", &json!({ "quota": text })).await;
+    Ok(quota)
+}
+
+pub async fn get(node: &Upstream, catalog: &AgentCatalog, id: &str) -> Result<Extension, Answer> {
+    Providers::ask(node, catalog, false).await?.get(id).await
+}
+
+pub async fn update(
+    node: Upstream,
+    catalog: AgentCatalog,
+    req: UpdateExtensionRequest,
+) -> Result<Extension, Answer> {
+    let paths = req.update_mask.unwrap_or_default().paths;
+    if paths.is_empty() {
+        return Err(invalid("update_mask is required"));
+    }
+    let known = [ENABLED_MODELS, MODEL_EFFORTS, EFFORT_TIERS];
+    if let Some(path) = paths.iter().find(|path| !known.contains(&path.as_str())) {
+        return Err(invalid(&format!("cannot update {path} of a provider")));
+    }
+    let extension = req.extension.unwrap_or_default();
+    let id = name(&extension.id).unwrap_or_default().to_owned();
+    let fields = extension.agent_provider.unwrap_or_default();
+    // On its own task: a client that goes away must not leave half of the
+    // named settings changed.
+    let updated = tokio::spawn(async move {
+        let providers = Providers::ask(&node, &catalog, false).await?;
+        let provider = providers.provider(&id)?;
+        let has = |path: &str| paths.iter().any(|named| named == path);
+        if has(ENABLED_MODELS) {
+            let models = Js::Arr(fields.enabled_models.into_iter().map(Js::Str).collect());
+            providers.save(&id, "enabled", models).await?;
+        }
+        if has(MODEL_EFFORTS) {
+            let efforts = sorted(fields.model_efforts).into_iter();
+            let efforts = Js::Obj(efforts.map(|(model, e)| (model, Js::Str(e))).collect());
+            let efforts = provider_rules::clean_efforts(&efforts);
+            providers.save(&id, "reasoningEfforts", efforts).await?;
+        }
+        if has(EFFORT_TIERS) {
+            let tier = |(key, tier): (String, EffortTier)| {
+                let effort = if tier.effort.is_empty() { Js::Null } else { Js::Str(tier.effort) };
+                (key, Js::obj(vec![("model", Js::Str(tier.model)), ("reasoningEffort", effort)]))
+            };
+            let tiers = Js::Obj(sorted(fields.effort_tiers).into_iter().map(tier).collect());
+            let tiers = provider_rules::check_tiers(&tiers).map_err(|error| invalid(&error))?;
+            let offered = providers.offered(provider).await?;
+            let offered: Vec<_> = offered.iter().filter_map(typed).collect();
+            provider_rules::check_tiers_offered(&id, &tiers, &offered)
+                .map_err(|error| invalid(&error))?;
+            providers.save(&id, "effortTiers", tiers).await?;
+        }
+        providers.get(&id).await
+    });
+    updated.await.map_err(|error| failed("saving the model settings", error))?
+}
+
+impl Providers {
+    /// The models a tier may name. Read now where that is quick; nothing when
+    /// the tool can't say, which refuses nothing.
+    async fn offered(&self, provider: &Provider) -> Result<Models, Answer> {
+        match provider.id.as_str() {
+            "codex" | "claude" => {
+                let read = self.catalog.fresh_models(&provider.id, &provider.launch).await;
+                Ok(read.unwrap_or_default())
+            }
+            _ => self.models(provider).await,
+        }
+    }
+}
+
+// ── Messages ────────────────────────────────────────────────────────────────
+
+/// By key: a message keeps no order.
+fn sorted<T>(entries: HashMap<String, T>) -> Vec<(String, T)> {
+    let mut entries: Vec<_> = entries.into_iter().collect();
+    entries.sort_by(|(a, _), (b, _)| a.cmp(b));
+    entries
+}
+
+fn strings(list: &Js) -> Vec<String> {
+    match list {
+        Js::Arr(items) => items.iter().map(Js::js_string).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn typed<T: serde::de::DeserializeOwned>(model: &Js) -> Option<T> {
+    serde_json::from_str(&model.stringify()?).ok()
+}
+
+/// What the pickers show of a model: its id, name and efforts.
+fn model(listed: &Js) -> Model {
+    let id = listed.prop("id").js_string();
+    let name = match listed.prop("name") {
+        Js::Str(name) if !name.is_empty() => name,
+        _ => id.clone(),
+    };
+    let supported = get_supported_reasoning_efforts(typed::<ReasoningModelMetadata>(listed).as_ref());
+    let effort = |id: &str| {
+        let name = match id {
+            "minimal" => "Minimal",
+            "low" => "Low",
+            "medium" => "Medium",
+            "high" => "High",
+            "xhigh" => "Extra high",
+            "max" => "Max",
+            other => other,
+        };
+        Effort { id: id.to_owned(), name: name.to_owned() }
+    };
+    let efforts = supported.unwrap_or_default().iter().map(|e| effort(e.as_str())).collect();
+    Model { id, name, efforts, ..Default::default() }
+}
+
+/// A model with its limits, its price and whether the pickers offer it.
+fn whole_model(listed: &Js, enabled: &[String]) -> Model {
+    let model = model(listed);
+    let whole = |value: Js| match value {
+        Js::Num(number) if number.is_finite() => number.max(0.0).floor() as i64,
+        _ => 0,
+    };
+    let (capabilities, billing) = (listed.prop("capabilities"), listed.prop("billing"));
+    let limits = capabilities.prop("limits");
+    let default_effort = match listed.prop("defaultReasoningEffort") {
+        Js::Str(effort) if model.efforts.iter().any(|e| e.id == effort) => effort,
+        _ => String::new(),
+    };
+    Model {
+        default_effort,
+        enabled: enabled.contains(&model.id),
+        context_window_tokens: whole(limits.prop("max_context_window_tokens")),
+        max_prompt_tokens: whole(limits.prop("max_prompt_tokens")),
+        vision: capabilities.prop("supports").prop("vision") == Js::Bool(true),
+        billing_multiplier: match billing.prop("multiplier") {
+            Js::Num(multiplier) => multiplier,
+            _ => 0.0,
+        },
+        long_context_max_tokens: whole(
+            billing.prop("tokenPrices").prop("longContext").prop("contextMax"),
+        ),
+        ..model
+    }
+}
+
+fn tiers_of(tiers: &Js) -> HashMap<String, EffortTier> {
+    let text = |value: Js| match value {
+        Js::Str(text) => text,
+        _ => String::new(),
+    };
+    let tier = |(key, tier): (String, Js)| {
+        let tier = EffortTier {
+            model: text(tier.prop("model")),
+            effort: text(tier.prop("reasoningEffort")),
+            source: text(tier.prop("source")),
+        };
+        (key, tier)
+    };
+    tiers.spread_entries().into_iter().map(tier).collect()
+}
+
+fn quota_message(quota: &agent_catalog::ProviderQuota) -> ProviderQuota {
+    let snapshot = |limit: &agent_catalog::Limit| QuotaSnapshot {
+        r#type: limit.r#type.clone(),
+        unlimited: limit.is_unlimited_entitlement.unwrap_or_default(),
+        used_requests: limit.used_requests.unwrap_or_default(),
+        entitlement_requests: limit.entitlement_requests.unwrap_or_default(),
+        remaining_percentage: limit.remaining_percentage.unwrap_or_default(),
+        usage_allowed_with_exhausted_quota: limit
+            .usage_allowed_with_exhausted_quota
+            .unwrap_or_default(),
+        overage: limit.overage.unwrap_or_default(),
+        reset_date: limit.reset_date.clone().unwrap_or_default(),
+    };
+    ProviderQuota {
+        snapshots: quota.quota_types.iter().map(snapshot).collect(),
+        error: quota.error.clone().unwrap_or_default(),
+    }
+}
