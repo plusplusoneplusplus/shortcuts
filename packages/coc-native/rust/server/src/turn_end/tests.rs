@@ -177,10 +177,24 @@ async fn run(
     stop: bool,
     steers: Vec<&str>,
 ) -> Ran {
+    let settings = settings(start != Start::First);
+    run_with(setup, start, prompt, rounds, checker, stop, steers, settings).await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn run_with(
+    setup: &Setup,
+    start: Start,
+    prompt: &str,
+    rounds: Vec<(Vec<Step>, Reply)>,
+    checker: Option<Arc<dyn GoalChecker>>,
+    stop: bool,
+    steers: Vec<&str>,
+    settings: Settings,
+) -> Ran {
     let ask = ask(start, prompt);
     let mut end = TurnEnd::begin(&setup.chats, &ask, Some(1_000.0)).await.unwrap();
     let (_, mut lines) = end.live().follow();
-    let settings = settings(start != Start::First);
     end.prepared(&settings).await.unwrap();
     let cancel = CancellationToken::new();
     let guard = Guard {
@@ -747,4 +761,161 @@ async fn a_failed_write_fails_the_turn_naming_the_switch() {
     .await;
     let Outcome::Failed(message) = ran.outcome else { panic!("failed") };
     assert!(message.contains("COC_STORE_OWNER_SQLITE=server"), "{message}");
+}
+
+/// The follow-up turns Node's executor writes for scripted providers
+/// (`packages/coc/test/server/executors/turn-end-golden.test.ts`), replayed
+/// here: the stored turn, the chat row and the performance row must match.
+mod golden {
+    use super::*;
+
+    const GOLDEN: &str = include_str!("../../tests/fixtures/turn_end/golden.json");
+    const TIME_KEYS: [&str; 11] = [
+        "timestamp",
+        "startTime",
+        "endTime",
+        "boundAt",
+        "startedAt",
+        "firstOutputAt",
+        "completedAt",
+        "checkedAt",
+        "capturedAt",
+        "endedAt",
+        "lastEventAt",
+    ];
+    const NUMBER_KEYS: [&str; 7] = [
+        "durationMs",
+        "ttftMs",
+        "tpsGeneration",
+        "tpsWall",
+        "queueWaitMs",
+        "generationMs",
+        "wallMs",
+    ];
+
+    /// As the Node side's `normalize`: run-to-run times and ids become
+    /// placeholders, and whole numbers compare as integers.
+    fn normalize(value: &Value, key: &str) -> Value {
+        match value {
+            Value::Array(items) => Value::Array(items.iter().map(|v| normalize(v, "")).collect()),
+            Value::Object(map) => {
+                Value::Object(map.iter().map(|(k, v)| (k.clone(), normalize(v, k))).collect())
+            }
+            Value::Null => Value::Null,
+            _ if TIME_KEYS.contains(&key) => json!("<time>"),
+            _ if NUMBER_KEYS.contains(&key) => json!("<number>"),
+            Value::String(text)
+                if matches!(key, "id" | "segmentId" | "goalCheckId") && text.len() > 20 =>
+            {
+                json!("<id>")
+            }
+            Value::Number(n) => match n.as_f64() {
+                Some(f) if f.fract() == 0.0 && f.abs() < 1e15 => json!(f as i64),
+                _ => value.clone(),
+            },
+            _ => value.clone(),
+        }
+    }
+
+    fn num(value: Option<f64>) -> Value {
+        value.map_or(Value::Null, |n| json!(n))
+    }
+
+    fn row(record: &TurnPerformanceRecord) -> Value {
+        json!({
+            "id": record.id, "processId": record.process_id, "turnIndex": record.turn_index,
+            "workspaceId": record.workspace_id, "provider": record.provider, "model": record.model,
+            "effortTier": record.effort_tier, "mode": record.mode, "kind": record.kind,
+            "enqueuedAt": record.enqueued_at, "startedAt": record.started_at,
+            "firstOutputAt": record.first_output_at, "endedAt": record.ended_at,
+            "ttftMs": num(record.ttft_ms), "queueWaitMs": num(record.queue_wait_ms),
+            "generationMs": num(record.generation_ms), "wallMs": record.wall_ms,
+            "inputTokens": num(record.input_tokens), "outputTokens": num(record.output_tokens),
+            "totalTokens": num(record.total_tokens), "tpsGeneration": num(record.tps_generation),
+            "tpsWall": num(record.tps_wall), "status": record.status,
+        })
+    }
+
+    fn step(step: &Value, steers: &mut Vec<&'static str>, stop: &mut bool) -> Step {
+        let text = |v: &Value| -> &'static str { Box::leak(v.as_str().unwrap().to_owned().into()) };
+        if let Some(t) = step.get("text") {
+            Step::Text(text(t))
+        } else if let Some(tool) = step.get("tool") {
+            Step::Tool(tool.clone())
+        } else if let Some(session) = step.get("session") {
+            Step::Report(Event::Session(session.as_str().unwrap().into()))
+        } else if let Some(usage) = step.get("usage") {
+            Step::Report(Event::Usage(usage.clone()))
+        } else if let Some(id) = step.get("steer") {
+            steers.push(text(id));
+            Step::Steer(true)
+        } else {
+            *stop = true;
+            Step::UntilStopped
+        }
+    }
+
+    fn reply(reply: &Value) -> Reply {
+        let text = |key: &str| reply[key].as_str().map(str::to_owned);
+        Reply {
+            error: if reply["success"] == true { None } else { text("error") },
+            text: text("response").unwrap_or_default(),
+            session_id: text("sessionId"),
+            model: text("effectiveModel"),
+            usage: reply.get("tokenUsage").cloned(),
+            ..Reply::default()
+        }
+    }
+
+    async fn replay(scenario: &Value) -> Value {
+        let setup = follow_up_chat();
+        let (mut steers, mut stop) = (Vec::new(), false);
+        let rounds = scenario["rounds"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|round| {
+                let steps = round["steps"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|s| step(s, &mut steers, &mut stop))
+                    .collect();
+                (steps, reply(&round["reply"]))
+            })
+            .collect();
+        let checker = scenario.get("checks").map(|checks| {
+            let verdicts = checks.as_array().unwrap();
+            let verdicts = verdicts.iter().map(|v| Ok(v.as_str().unwrap().to_owned())).collect();
+            Arc::new(Checker(StdMutex::new(verdicts), StdMutex::default())) as Arc<dyn GoalChecker>
+        });
+        let message = scenario["message"].as_str().unwrap();
+        // Node's model metadata names no efforts, so the turn ran without one.
+        let mut settings = settings(true);
+        settings.reasoning_effort = None;
+        run_with(&setup, Start::FollowUp, message, rounds, checker, stop, steers, settings).await;
+        json!({
+            "turn": normalize(&setup.last(), ""),
+            "chat": normalize(&setup.chat(), ""),
+            "performance": normalize(&Value::Array(setup.performance().iter().map(row).collect()), ""),
+        })
+    }
+
+    #[tokio::test]
+    async fn turn_end_writes_what_node_writes() {
+        let golden: Vec<Value> = serde_json::from_str(GOLDEN).unwrap();
+        assert_eq!(golden.len(), 6);
+        for scenario in &golden {
+            let name = scenario["name"].as_str().unwrap();
+            let got = replay(scenario).await;
+            let expected = normalize(&scenario["expected"], "");
+            for part in ["turn", "chat", "performance"] {
+                assert_eq!(
+                    got[part], expected[part],
+                    "{name}: the {part} differs\n rust: {}\n node: {}",
+                    got[part], expected[part]
+                );
+            }
+        }
+    }
 }
