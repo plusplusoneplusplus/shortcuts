@@ -19,15 +19,18 @@
  * delay and the steady-state period, and a slow tick can never stack on itself.
  * Handles are `unref`'d so auto-pull alone never keeps the process alive.
  *
- * The tick itself is injected (`runTick`) — this module owns only *when*, and
- * `auto-pull-tick` owns *what*.
+ * coc-native plans each timer (`planAutoPull`), and the tick itself is injected
+ * (`runTick`): this module owns only the timers, `auto-pull-tick` owns *what*
+ * a tick does.
  */
 
 import {
-    computeFirstTickDelayMs,
+    autoPullStatus,
+    planAutoPull,
     readAutoPullState,
-    type AutoPullOutcome,
+    type AutoPullPreference,
     type AutoPullRunState,
+    type AutoPullStatus,
 } from '@plusplusoneplusplus/coc-native';
 
 /** Minimal timer surface, injectable so tests need no real clock. */
@@ -40,12 +43,6 @@ export interface AutoPullTimerApi {
 export interface AutoPullWorkspace {
     id: string;
     rootPath: string;
-}
-
-/** The `autoPull` block of a repo's preferences, as far as this manager cares. */
-export interface AutoPullPreference {
-    enabled?: unknown;
-    intervalMinutes?: unknown;
 }
 
 export interface AutoPullManagerDeps {
@@ -61,17 +58,6 @@ export interface AutoPullManagerDeps {
     /** Epoch millis. Injected so scheduling math is testable. */
     now?: () => number;
     logError?: (message: string) => void;
-}
-
-/** What the read API (AC-05) serves for one repo. */
-export interface AutoPullStatus {
-    enabled: boolean;
-    intervalMinutes?: number;
-    /** ISO instant of the next scheduled tick; absent when no timer is armed. */
-    nextRunAt?: string;
-    lastRunAt?: string;
-    outcome?: AutoPullOutcome;
-    message?: string;
 }
 
 interface ArmedTimer {
@@ -98,16 +84,6 @@ const defaultTimerApi: AutoPullTimerApi = {
 
 function errorMessage(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
-}
-
-/**
- * A usable interval, or `undefined`. The preference schema already bounds this
- * to an integer 1..1440 and drops the whole `autoPull` object otherwise, but the
- * manager re-checks because it also reads state written by older builds and by
- * anything that edits the JSON by hand.
- */
-function validIntervalMinutes(value: unknown): number | undefined {
-    return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined;
 }
 
 export class AutoPullManager {
@@ -156,18 +132,12 @@ export class AutoPullManager {
 
     /** Current schedule + last persisted outcome for one repo. */
     getStatus(workspaceId: string): AutoPullStatus {
-        const pref = this.readPreferenceSafely(workspaceId);
-        const intervalMinutes = validIntervalMinutes(pref?.intervalMinutes);
-        const enabled = pref?.enabled === true && intervalMinutes !== undefined;
         const armed = this.timers.get(workspaceId);
-        const state = this.readStateSafely(workspaceId);
-        return {
-            enabled,
-            ...(intervalMinutes !== undefined ? { intervalMinutes } : {}),
-            ...(armed ? { nextRunAt: new Date(armed.nextRunAtMs).toISOString() } : {}),
-            ...(state ? { lastRunAt: state.lastRunAt, outcome: state.outcome } : {}),
-            ...(state?.message ? { message: state.message } : {}),
-        };
+        return autoPullStatus(
+            this.readPreferenceSafely(workspaceId),
+            this.readStateSafely(workspaceId),
+            armed && new Date(armed.nextRunAtMs).toISOString(),
+        );
     }
 
     /** Whether a timer is currently armed. Exposed for tests and diagnostics. */
@@ -196,27 +166,17 @@ export class AutoPullManager {
      * for the same startup window.
      */
     private armWorkspace(ws: AutoPullWorkspace, staggerIndex: number): boolean {
-        const pref = this.readPreferenceSafely(ws.id);
-        const intervalMinutes = validIntervalMinutes(pref?.intervalMinutes);
-        if (pref?.enabled !== true || intervalMinutes === undefined) {
-            this.clearWorkspace(ws.id);
-            return false;
-        }
-
-        const existing = this.timers.get(ws.id);
-        if (existing && existing.intervalMinutes === intervalMinutes) return false;
-
-        const now = this.now();
-        const state = this.readStateSafely(ws.id);
-        // Overdue == the first tick is the short post-boot one, which is the only
-        // case that competes with other repos for the same startup window and so
-        // the only case that should consume a stagger slot.
-        const lastMs = state ? Date.parse(state.lastRunAt) : NaN;
-        const overdue = Number.isFinite(lastMs)
-            && (lastMs > now || lastMs + intervalMinutes * 60_000 <= now);
-        const delayMs = computeFirstTickDelayMs({ state, intervalMinutes, now, staggerIndex });
-        this.schedule(ws, intervalMinutes, delayMs);
-        return overdue;
+        const plan = planAutoPull({
+            preference: this.readPreferenceSafely(ws.id),
+            armed: this.timers.get(ws.id)?.intervalMinutes,
+            now: this.now(),
+            staggerIndex,
+            lastRunAt: this.readStateSafely(ws.id)?.lastRunAt,
+        });
+        if (plan === 'clear') this.clearWorkspace(ws.id);
+        if (typeof plan === 'string') return false;
+        this.schedule(ws, plan.arm.intervalMinutes, plan.arm.delayMs);
+        return plan.arm.overdue;
     }
 
     /** Replace any existing timer with one firing in `delayMs`. */

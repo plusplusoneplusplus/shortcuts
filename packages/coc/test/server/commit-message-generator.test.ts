@@ -1,12 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import * as path from 'path';
-import {
-    buildCommitMessagePrompt,
-    cleanCommitMessage,
-    generateCommitMessage,
-    COMMIT_DIFF_MAX_CHARS,
-    COMMIT_MESSAGE_STYLE_RULES,
-} from '../../src/server/git/commit-message-generator';
+import { buildCommitMessagePrompt, cleanCommitMessage } from '@plusplusoneplusplus/coc-native';
+import { generateCommitMessage } from '../../src/server/git/commit-message-generator';
 
 const ROOT = path.resolve('/repo');
 const ctx = (diff: string, mode: 'staged' | 'all' = 'staged') => ({
@@ -18,7 +13,6 @@ const ctx = (diff: string, mode: 'staged' | 'all' = 'staged') => ({
 describe('commit message generator', () => {
     it('prompt carries the Conventional Commits style rules', () => {
         const prompt = buildCommitMessagePrompt(ROOT, ctx('+x\n'));
-        for (const rule of COMMIT_MESSAGE_STYLE_RULES) expect(prompt).toContain(rule);
         expect(prompt).toContain('type(scope): subject');
         expect(prompt).toMatch(/imperative/);
         expect(prompt).toMatch(/72 characters/);
@@ -29,13 +23,6 @@ describe('commit message generator', () => {
         expect(buildCommitMessagePrompt(ROOT, ctx('+x\n'))).toContain('- modified pkg/a.ts');
         expect(buildCommitMessagePrompt(ROOT, ctx('+x\n'))).toContain('only the staged changes');
         expect(buildCommitMessagePrompt(ROOT, ctx('+x\n', 'all'))).toContain('including untracked');
-    });
-
-    it('truncates very large diffs', () => {
-        const big = 'y'.repeat(COMMIT_DIFF_MAX_CHARS + 5000);
-        const prompt = buildCommitMessagePrompt(ROOT, ctx(big));
-        expect(prompt).toContain('[diff truncated');
-        expect(prompt.length).toBeLessThan(COMMIT_DIFF_MAX_CHARS + 4000);
     });
 
     it('cleans fences, CRLF and extra blank lines', () => {

@@ -9,6 +9,7 @@
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
+import { ruleAnswer } from './rules';
 
 /** The exact addon slice this capability requires. */
 export type NativeChatRulesAddon = Pick<typeof Bindings, 'chatRuleRun'>;
@@ -23,28 +24,13 @@ export function loadNativeChatRules(): NativeChatRulesAddon {
     );
 }
 
-/** A refused request, with the HTTP status and code it answers with. */
-export class ChatRuleError extends Error {
-    constructor(readonly status: number, message: string, readonly code?: string, readonly fields?: string[]) {
-        super(message);
-        this.name = 'ChatRuleError';
-    }
-}
-
-interface Refusal { status: number; message: string; code: string | null; fields?: string[] }
-
 function run<T>(op: { op: string } & Record<string, unknown>): T {
     return JSON.parse(loadNativeChatRules().chatRuleRun(JSON.stringify(op))) as T;
 }
 
-/** {@link run}, throwing a {@link ChatRuleError} when the rule refuses. */
+/** {@link run}, throwing a {@link RuleError} when the rule refuses. */
 function check<T>(op: { op: string } & Record<string, unknown>): T {
-    const answer = run<{ error?: Refusal } | null>(op);
-    if (answer?.error) {
-        const { status, message, code, fields } = answer.error;
-        throw new ChatRuleError(status, message, code ?? undefined, fields);
-    }
-    return answer as T;
+    return ruleAnswer<T>(loadNativeChatRules().chatRuleRun(JSON.stringify(op)));
 }
 
 /** The provider session a chat continues with. */
@@ -135,13 +121,13 @@ export function pendingSteerRefusal(message: SteerableMessage, provider?: string
 
 /**
  * Checks a batch of answers to a chat's questions and rebuilds each from the
- * fields it may carry. Throws a {@link ChatRuleError} on the first bad one.
+ * fields it may carry. Throws a {@link RuleError} on the first bad one.
  */
 export function readQuestionAnswers<T>(answers: readonly object[]): T[] {
     return check<{ answers: T[] }>({ op: 'answers', answers }).answers;
 }
 
-/** The title and whole metadata a patch stores; throws a {@link ChatRuleError} on a bad patch. */
+/** The title and whole metadata a patch stores; throws a {@link RuleError} on a bad patch. */
 export function planChatPatch(
     patch: { customTitle?: unknown; metadata?: unknown },
     metadata: object | undefined | null,
