@@ -18,6 +18,26 @@
  */
 
 import type { BackgroundTasksInfo } from '../../agents';
+import { captureProcessTree, terminateProcessTree, type ProcessTreeSnapshot } from '@plusplusoneplusplus/coc-native';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
+
+const execFileAsync = promisify(execFile);
+
+/** A recycled PID can have the same executable name, so retain its birth time too. */
+async function readProcessIdentity(pid: number): Promise<string | undefined> {
+    try {
+        const { stdout } = process.platform === 'win32'
+            ? await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+                `$p = Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}"; if ($p) { $p.CreationDate.ToUniversalTime().Ticks }`,
+            ], { timeout: 5000, windowsHide: true })
+            : await execFileAsync('ps', ['-p', String(pid), '-o', 'lstart='], { timeout: 5000 });
+        return stdout.trim() || undefined;
+    } catch (error) {
+        if (isPidAlive(pid)) throw error;
+        return undefined;
+    }
+}
 
 export class BackgroundTasksRegistry {
     /** processId → latest snapshot with at least one active task. */
@@ -81,6 +101,9 @@ export function isPidAlive(pid: number): boolean {
 export interface BackgroundCommandsTrackerOptions {
     /** Liveness check; injected by tests. */
     isAlive?: (pid: number) => boolean;
+    captureTree?: typeof captureProcessTree;
+    terminateTree?: typeof terminateProcessTree;
+    readIdentity?: typeof readProcessIdentity;
 }
 
 /**
@@ -96,25 +119,52 @@ export interface BackgroundCommandsTrackerOptions {
  * The server's `background-commands:sweep` job calls {@link sweep}.
  *
  * Only commands with a PID are tracked: without one nothing can tell when the
- * command ends. A PID the OS reuses for another program after the command
- * exits would keep an entry until that program exits too; that window is
- * accepted. In-memory: after a server restart nothing is tracked (the
+ * command ends. Stop checks the captured processes' birth times before
+ * signalling their trees, never looking up a process by command text.
+ * In-memory: after a server restart nothing is tracked (the
  * restart normally ends these commands, and startup clears their status line).
  */
 export class BackgroundCommandsTracker {
     private readonly byChat = new Map<string, BackgroundCommand[]>();
     private readonly listeners = new Set<(processId: string, commands: readonly BackgroundCommand[]) => void>();
     private readonly isAlive: (pid: number) => boolean;
+    private readonly captureTree: typeof captureProcessTree;
+    private readonly terminateTree: typeof terminateProcessTree;
+    private readonly readIdentity: typeof readProcessIdentity;
+    private readonly trees = new WeakMap<BackgroundCommand, Promise<{
+        tree: ProcessTreeSnapshot;
+        identities: Map<number, string | undefined>;
+    }>>();
 
     constructor(options: BackgroundCommandsTrackerOptions = {}) {
         this.isAlive = options.isAlive ?? isPidAlive;
+        this.captureTree = options.captureTree ?? captureProcessTree;
+        this.terminateTree = options.terminateTree ?? terminateProcessTree;
+        this.readIdentity = options.readIdentity ?? readProcessIdentity;
     }
 
     /** Replace a chat's running commands; exited ones are dropped first. */
     set(processId: string, commands: readonly BackgroundCommand[]): void {
-        const alive = commands.filter(command => Number.isInteger(command.pid) && command.pid > 0 && this.isAlive(command.pid));
+        const alive = commands
+            .filter(command => Number.isInteger(command.pid) && command.pid > 0 && this.isAlive(command.pid))
+            .map(command => {
+                const tracked = { ...command };
+                const tree = Promise.resolve().then(() => this.captureTree(command.pid)).then(async tree => ({
+                    tree,
+                    identities: new Map(await Promise.all(tree.members.map(async member =>
+                        [member.pid, await this.readIdentity(member.pid)] as const))),
+                }));
+                // Keep the rejection for Stop to report, without an unhandled rejection.
+                void tree.then(snapshot => {
+                    if (!snapshot.tree.members.length || [...snapshot.identities.values()].some(identity => !identity)) {
+                        this.markUnstoppable(processId, tracked);
+                    }
+                }, () => this.markUnstoppable(processId, tracked));
+                this.trees.set(tracked, tree);
+                return tracked;
+            });
         const before = this.byChat.get(processId);
-        if (alive.length > 0) this.byChat.set(processId, alive.map(command => ({ ...command })));
+        if (alive.length > 0) this.byChat.set(processId, alive);
         else this.byChat.delete(processId);
         if (before || alive.length > 0) this.notify(processId);
     }
@@ -134,6 +184,47 @@ export class BackgroundCommandsTracker {
         let total = 0;
         for (const commands of this.byChat.values()) total += commands.length;
         return total;
+    }
+
+    /** Stop only trees captured for this chat when its commands were registered. */
+    async stop(processId: string): Promise<boolean> {
+        const commands = this.get(processId);
+        if (commands.length === 0) return false;
+        try {
+            for (const command of commands) {
+                const snapshot = await this.trees.get(command);
+                if (!snapshot?.tree.members.length) {
+                    if (this.isAlive(command.pid)) throw new Error('This command cannot be stopped here: its process could not be identified.');
+                    continue;
+                }
+                const members = [];
+                for (const member of snapshot.tree.members) {
+                    const identity = snapshot.identities.get(member.pid);
+                    if (!identity) {
+                        if (this.isAlive(member.pid)) throw new Error('This command cannot be stopped here: its process could not be identified.');
+                        continue;
+                    }
+                    if (await this.readIdentity(member.pid) === identity) members.push(member);
+                }
+                const result = await this.terminateTree({ ...snapshot.tree, members });
+                if (result.survivors.length > 0) throw new Error('The background command is still running after Stop.');
+                for (const member of members) {
+                    if (this.isAlive(member.pid) && await this.readIdentity(member.pid) === snapshot.identities.get(member.pid)) {
+                        throw new Error('The background command is still running after Stop.');
+                    }
+                }
+                const current = this.byChat.get(processId);
+                if (current?.includes(command)) {
+                    const remaining = current.filter(entry => entry !== command);
+                    if (remaining.length) this.byChat.set(processId, remaining);
+                    else this.byChat.delete(processId);
+                    this.notify(processId);
+                }
+            }
+        } finally {
+            this.sweep();
+        }
+        return true;
     }
 
     /** Drop commands whose process exited, telling listeners about each chat that changed. */
@@ -157,6 +248,12 @@ export class BackgroundCommandsTracker {
     dispose(): void {
         this.byChat.clear();
         this.listeners.clear();
+    }
+
+    private markUnstoppable(processId: string, command: BackgroundCommand): void {
+        if (!this.get(processId).includes(command)) return;
+        command.description = `${command.description ?? 'Command'} (cannot be stopped here)`;
+        this.notify(processId);
     }
 
     private notify(processId: string): void {

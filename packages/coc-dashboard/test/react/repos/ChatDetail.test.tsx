@@ -356,11 +356,6 @@ vi.mock('../../../src/react/features/chat/QueuedBubble', () => ({
             }, 'Remove queued follow-up'))),
 }));
 
-// BackgroundTasksIndicator — stub
-vi.mock('../../../src/react/features/chat/BackgroundTasksIndicator', () => ({
-    BackgroundTasksIndicator: () => React.createElement('div', { 'data-testid': 'bg-tasks-indicator' }),
-}));
-
 // PendingTaskInfoPanel — stub that exposes props
 vi.mock('../../../src/react/queue/PendingTaskInfoPanel', () => ({
     PendingTaskInfoPanel: (props: any) =>
@@ -3111,6 +3106,41 @@ describe('ChatDetail', () => {
     // ── Task status display ────────────────────────────────────────────────
 
     describe('task status display', () => {
+        it('removes the detached command indicator when a refreshed snapshot says it exited', async () => {
+            const proc = makeProcess({ backgroundCommands: [{ id: '0', description: 'sleep 120', pid: 4242 }] });
+            setupStandardFetch(makeTask({ status: 'completed', processId: proc.id }), proc);
+            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
+            await screen.findByText('Reply finished · still running');
+            await act(async () => { mockState.sseOptions.setProcessDetails({ ...proc, backgroundCommands: [] }); });
+            expect(screen.queryByTestId('background-tasks-indicator')).toBeNull();
+        });
+
+        it('shows detached commands after the turn and lets Stop remove them without making the composer busy', async () => {
+            const stop = vi.fn(() => new Response(JSON.stringify({ restoredMessages: [] }), {
+                headers: { 'content-type': 'application/json' },
+            }));
+            const task = makeTask({ status: 'completed', processId: 'proc-1' });
+            const proc = makeProcess({
+                backgroundCommands: [{ id: '0', description: 'sleep 120', pid: 4242 }],
+            });
+            setupFetch({
+                '/rpc/coc.v1.ChatService/StopChat': stop,
+                '/skills/all': { body: { merged: [] } },
+                '/queue/': { body: { task } },
+                '/processes/': { body: { process: proc } },
+                '/models': { body: [] },
+            });
+            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
+            await screen.findByText('Hi there');
+            expect(await screen.findByText('Reply finished · still running')).toBeTruthy();
+            expect(screen.getByText(/sleep 120/)).toBeTruthy();
+            expect(screen.queryByTestId('activity-chat-stop-btn')).toBeNull();
+            expect((globalThis as any).__useSendMessage_opts?.isActiveGeneration).toBe(false);
+            fireEvent.click(screen.getByTestId('background-tasks-stop'));
+            await waitFor(() => expect(screen.queryByTestId('background-tasks-indicator')).toBeNull());
+            expect(stop).toHaveBeenCalledOnce();
+        });
+
         it('input disabled for cancelling task', async () => {
             const task = makeTask({ status: 'cancelling', processId: 'proc-1' });
             const proc = makeProcess({ status: 'cancelling', metadata: { sessionId: 'sess-1' } });
