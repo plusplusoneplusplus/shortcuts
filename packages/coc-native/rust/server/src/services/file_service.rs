@@ -9,7 +9,8 @@
 //!   (`file_writes`), which also tell Node to walk the repo's file indexes
 //!   again (`repo-files-changed`);
 //! - every call on the files of notes roots (`file_notes`) and of a project's
-//!   shared files (`file_projects`); what touches the chats bound to notes only
+//!   shared files (`file_projects`) and on a repo's task folders
+//!   (`file_tasks`); what touches the chats bound to notes only
 //!   while this process owns the chat database;
 //! - `ListRoots`, and `CreateRoot` and `DeleteRoot` while this process owns
 //!   the settings files (`file_roots`).
@@ -23,7 +24,7 @@
 //! failed question to Node is an error (`node_query_failed`), never Node's turn.
 //!
 //! Declined, so Node answers:
-//! - tasks and artifacts roots, and in `SearchFiles` project roots; previews;
+//! - artifacts roots, and in `SearchFiles` project roots; previews;
 //!   and `ListFiles`/`GetFile` requests on repo roots without an id or path,
 //!   which Node refuses in its own words;
 //! - a whole repo listed recursively, and `SearchFiles` by name: both read the
@@ -58,6 +59,7 @@ use serde_json::json;
 use super::file_notes::Notes;
 use super::file_projects::ProjectFiles;
 use super::file_roots::Roots;
+use super::file_tasks::{no_search, Tasks};
 use super::{node_query_failed, Answer, Code, ConnectError, Registry};
 use crate::rpc::{self, Upstream};
 use crate::services::ServiceContext;
@@ -86,6 +88,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
             search: Default::default(),
         },
         project_files: ProjectFiles { roots: roots.clone() },
+        tasks: Tasks { node: context.node.clone() },
     };
     let of = files.clone();
     registry.register_unary(LIST_FILES, move |req| list(of.clone(), req));
@@ -103,6 +106,7 @@ pub struct Files {
     pub node: Upstream,
     pub notes: Notes,
     pub project_files: ProjectFiles,
+    pub tasks: Tasks,
 }
 
 /// What `SearchFiles` looks for on notes and project files.
@@ -118,7 +122,8 @@ async fn list(files: Files, req: ListFilesRequest) -> Result<ListFilesResponse, 
     let root = req.root.clone().unwrap_or_default();
     match RootKind::try_from(root.kind) {
         Ok(RootKind::Server) => browse(req.path, req.show_hidden).await,
-        Ok(RootKind::Tasks | RootKind::Artifacts) => Err(Answer::Decline),
+        Ok(RootKind::Artifacts) => Err(Answer::Decline),
+        Ok(RootKind::Tasks) => files.tasks.list(req).await,
         Ok(RootKind::Notes) if req.note_chats => {
             files.notes.bound_chats(required(&root.id, "root.id")?.to_owned()).await
         }
@@ -172,6 +177,9 @@ async fn get(files: Files, req: GetFileRequest) -> Result<GetFileResponse, Answe
         return Err(Answer::Decline);
     }
     let node = files.node.addr;
+    if of_tasks(req.root.as_ref()) {
+        return files.tasks.get(req).await;
+    }
     let root = req.root.unwrap_or_default();
     match RootKind::try_from(root.kind) {
         Ok(RootKind::Repo) => {}
@@ -257,13 +265,18 @@ pub(crate) async fn files_changed(node: &Upstream, id: &str) {
     rpc::send_event(node, FILES_CHANGED, &json!({ "repoId": id })).await;
 }
 
+/// Whether `root` is a repo's task folders, whose calls have rules of their own.
+pub(crate) fn of_tasks(root: Option<&Root>) -> bool {
+    root.is_some_and(|root| root.kind == RootKind::Tasks as i32)
+}
+
 /// What `opsFor` makes of a root in the calls on its files: its kind and id,
-/// Node's refusal of a root no file call takes, or `Decline` for the roots
-/// Node answers (tasks, artifacts) and, in `SearchFiles`, project roots.
+/// Node's refusal of a root no file call takes, or `Decline` for artifacts
+/// roots, which Node answers, and in `SearchFiles` project roots.
 pub(crate) fn root_of(root: Option<&Root>, search: bool) -> Result<(RootKind, String), Answer> {
     let root = root.cloned().unwrap_or_default();
     match RootKind::try_from(root.kind) {
-        Ok(RootKind::Tasks | RootKind::Artifacts) => Err(Answer::Decline),
+        Ok(RootKind::Artifacts) => Err(Answer::Decline),
         Ok(RootKind::Project) if search => Err(Answer::Decline),
         Ok(RootKind::Server) => {
             Err(invalid("the server root is read-only: ListFiles and GetFile only"))
@@ -304,6 +317,9 @@ pub(crate) fn note_path(path: &str) -> &str {
 /// Node runs through its WSL adapter.
 async fn search(files: Files, req: SearchFilesRequest) -> Result<SearchFilesResponse, Answer> {
     let node = files.node.addr;
+    if of_tasks(req.root.as_ref()) {
+        return Err(no_search());
+    }
     let (kind, id) = root_of(req.root.as_ref(), true)?;
     if kind == RootKind::Repo && !req.content {
         return Err(Answer::Decline);
