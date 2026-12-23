@@ -53,7 +53,7 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
     });
 
     async function start(switches: Record<string, string>): Promise<{ front: RustFront; client: Client<typeof SandboxService> }> {
-        const front = await startRustFront('127.0.0.1', { ...env, ...switches }, false, ['sandboxes:', '  hostEnabled: true', '  prewarm: false', '  minFreeGb: 0', '  diskWarningMinFreeGb: 1']);
+        const front = await startRustFront('127.0.0.1', { ...env, ...switches }, false, undefined, ['sandboxes:', '  hostEnabled: true', '  prewarm: false', '  minFreeGb: 0', '  diskWarningMinFreeGb: 1']);
         fronts.push(front);
         return { front, client: createCocClient(SandboxService, createCocTransport({ baseUrl: front.url })) };
     }

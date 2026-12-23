@@ -817,6 +817,16 @@ describe('remote project chats', () => {
             expect((await overChannel().list(groupId))[0]).not.toHaveProperty('sandboxStatus');
         });
 
+        it('asks a server that fails quickly again on the next pass, not in a loop', async () => {
+            const start = vi.fn(async () => { await new Promise(resolve => setTimeout(resolve, 5)); throw new Error('internal: the handler failed'); });
+            const viaChannel = overChannel({ start });
+            await viaChannel.start(groupId, { content: 'Go' });
+            await new Promise(resolve => setTimeout(resolve, 200));
+            expect(start).toHaveBeenCalledTimes(1);
+            await viaChannel.advance();
+            await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+        });
+
         it("passes on the remote's refusal with its status and keeps no thread", async () => {
             const refuse = overChannel({ start: async () => { throw new SandboxError(429, 'Sandbox limit reached'); } });
             await expect(refuse.start(groupId, { content: 'Go' })).rejects.toMatchObject({ status: 429, message: 'Sandbox limit reached' });

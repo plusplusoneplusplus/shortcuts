@@ -20,6 +20,7 @@ pub mod credentials;
 pub mod file_store;
 pub mod internal;
 pub mod json;
+pub mod live;
 pub mod pairings;
 pub mod proxy;
 pub mod rpc;
@@ -27,8 +28,11 @@ pub mod sandboxes;
 pub mod services;
 pub mod snippets;
 pub mod stores;
+pub mod streams;
+mod task_queues;
 pub mod teams_chats;
 pub mod voice;
+pub mod websocket;
 
 use std::sync::{Arc, OnceLock};
 
@@ -49,21 +53,7 @@ const TALLY_EVERY: std::time::Duration = std::time::Duration::from_secs(600);
 fn stores_for(services: &ServiceOwners) -> Result<Stores, String> {
     let owners = process_store_owners().map_err(|error| error.to_string())?;
     check_service_stores(owners, services)?;
-    check_sandbox_records(owners)?;
     Ok(Stores::for_owners(owners))
-}
-
-/// Refuses the sandboxes without the chat database, which has their records.
-fn check_sandbox_records(owners: &StoreOwners) -> Result<(), String> {
-    let (sandboxes, records) = (StoreId::Sandboxes, StoreId::Sqlite);
-    if owners.owner(sandboxes) == StoreOwner::Server && owners.owner(records) == StoreOwner::Node {
-        return Err(format!(
-            "{}=server needs {}=server: the sandbox records are in the chat database",
-            sandboxes.env_var(),
-            records.env_var()
-        ));
-    }
-    Ok(())
 }
 
 /// Refuses a `server` service whose stores are still Node's. Each service
@@ -80,6 +70,18 @@ fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Resul
                     store.env_var()
                 ));
             }
+        }
+    }
+    let in_database = [(StoreId::Queue, "queue is"), (StoreId::Sandboxes, "sandbox records are")];
+    for (store, what) in in_database {
+        if owners.owner(store) == StoreOwner::Server
+            && owners.owner(StoreId::Sqlite) == StoreOwner::Node
+        {
+            return Err(format!(
+                "{}=server needs {}=server: the {what} in the chat database",
+                store.env_var(),
+                StoreId::Sqlite.env_var()
+            ));
         }
     }
     Ok(())
@@ -209,6 +211,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         }
                         if let Some(sandboxes) = &stores.sandboxes {
                             sandboxes.connect(node.clone());
+                        }
+                        if let Some(queue) = &stores.queue {
+                            queue.start(node.clone());
                         }
                         services::Registry::for_owners(&owners, &node, &stores)
                     });
@@ -359,13 +364,17 @@ mod tests {
     }
 
     #[test]
-    fn the_sandboxes_need_the_chat_database() {
-        let alone =
-            check_sandbox_records(&store_owners(&[("COC_STORE_OWNER_SANDBOXES", "server")]));
-        assert!(alone.unwrap_err().contains("needs COC_STORE_OWNER_SQLITE=server"));
-        let both = [("COC_STORE_OWNER_SANDBOXES", "server"), ("COC_STORE_OWNER_SQLITE", "server")];
-        assert_eq!(check_sandbox_records(&store_owners(&both)), Ok(()));
-        assert_eq!(check_sandbox_records(&store_owners(&[])), Ok(()));
+    fn the_stores_in_the_chat_database_need_it() {
+        let check = |vars: &[(&str, &str)]| {
+            check_service_stores(&store_owners(vars), &ServiceOwners::default())
+        };
+        for store in ["COC_STORE_OWNER_QUEUE", "COC_STORE_OWNER_SANDBOXES"] {
+            let error = check(&[(store, "server")]).unwrap_err();
+            assert!(
+                error.starts_with(&format!("{store}=server needs COC_STORE_OWNER_SQLITE=server"))
+            );
+            assert_eq!(check(&[(store, "server"), ("COC_STORE_OWNER_SQLITE", "server")]), Ok(()));
+        }
     }
 
     #[test]

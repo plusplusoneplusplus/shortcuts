@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { createCache } from '../../../src/server/cache';
 import { createGetConversationTool } from '../../../src/server/llm-tools/get-conversation-tool';
-import { buildRemoteCloneKey, createWorkspaceDirectory, type WorkspaceDirectoryEntry } from '../../../src/server/servers/workspace-directory';
+import { buildRemoteCloneKey, type WorkspaceDirectoryEntry } from '../../../src/server/servers/workspace-directory';
+import { createWorkspaceDirectory } from '../../helpers/fetch-directory';
 import { chatRpcOverRest } from '../../helpers/chat-rpc-over-rest';
 import { listReposOverRest } from '../../helpers/workspaces-rpc-over-rest';
 

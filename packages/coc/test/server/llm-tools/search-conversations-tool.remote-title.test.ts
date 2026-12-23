@@ -3,7 +3,8 @@ import type { ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge
 import { createCache } from '../../../src/server/cache';
 import { buildChatToolBundle } from '../../../src/server/executors/chat-tool-builder';
 import { createSearchConversationsTool } from '../../../src/server/llm-tools/search-conversations-tool';
-import { buildRemoteCloneKey, createWorkspaceDirectory, type WorkspaceDirectoryEntry } from '../../../src/server/servers/workspace-directory';
+import { buildRemoteCloneKey, type WorkspaceDirectoryEntry } from '../../../src/server/servers/workspace-directory';
+import { createWorkspaceDirectory } from '../../helpers/fetch-directory';
 import { listReposOverRest } from '../../helpers/workspaces-rpc-over-rest';
 import { chatRpcOverRest } from '../../helpers/chat-rpc-over-rest';
 
@@ -130,19 +131,12 @@ describe('remote title lookup', () => {
             .toMatchObject({ serverIdentity: 'installation-b', online: true });
     });
 
-    it('keeps cached unknown ownership unknown, then clears identity on a successful unidentified refresh', async () => {
-        const { directory, server } = setup();
+    it('reaches no server before it identifies itself: listed offline, nothing cached', async () => {
+        const { directory, server, fetchImpl } = setup();
         server.serverIdentity = undefined;
-        await directory.list();
-        server.effectiveUrl = '';
-        server.serverIdentity = 'installation-a';
-        const offline = (await directory.list()).entries.find(ws => ws.id.startsWith('remote:'))!;
-        expect(offline.online).toBe(false);
-        expect(offline.serverIdentity).toBeUndefined();
-        server.effectiveUrl = 'http://localhost:52000';
-        await directory.list();
-        server.serverIdentity = undefined;
-        expect((await directory.list()).entries.find(ws => ws.id.startsWith('remote:'))!.serverIdentity).toBeUndefined();
+        expect((await directory.list()).servers.find(s => s.serverId === 'remote-server')).toMatchObject({ online: false });
+        expect((await directory.list()).entries.filter(ws => ws.id.startsWith('remote:'))).toEqual([]);
+        expect(fetchImpl).not.toHaveBeenCalled();
     });
 
     it.each(['ssh', 'devtunnel'])('discards delayed %s workspace results after a replacement and does not cache them', async kind => {
@@ -200,13 +194,11 @@ describe('remote title lookup', () => {
         expect(await search()).toEqual({ error: 'Remote title lookup is unavailable.', code: 'unavailable' });
     });
 
-    it('allows older unidentified servers without inventing durable identity or exposing read endpoints', async () => {
-        const { search, server } = setup();
+    it('does not search a server that has not identified itself', async () => {
+        const { search, server, fetchImpl } = setup();
         server.serverIdentity = undefined;
-        const result = await search() as any;
-        expect(result.total).toBe(1);
-        expect(result.results[0].serverIdentity).toBeUndefined();
-        expect(JSON.stringify(result)).not.toMatch(/localhost|effectiveUrl|target/);
+        expect(await search()).toMatchObject({ code: 'unavailable' });
+        expect(fetchImpl).not.toHaveBeenCalled();
     });
 
     it('wires the owner directory through the normal chat tool bundle', async () => {

@@ -12,37 +12,28 @@
 //! other form, or without a read of ours, goes to Node as it came.
 
 use std::future::Future;
-use std::pin::Pin;
 use std::sync::Arc;
-use std::task::{Context, Poll};
 
-use bytes::{BufMut, Bytes, BytesMut};
+use bytes::{Bytes, BytesMut};
 use coc_api::v1::{BatchRead, BatchReadsRequest, BatchReadsResponse};
 use coc_native_core::transcripts::json::write_js_string;
-use http_body_util::BodyExt;
-use hyper::body::{Body, Frame};
-use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
+use hyper::header::{self, HeaderMap, HeaderValue};
 use hyper::http::request::Parts;
 use hyper::{Response, StatusCode};
-use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 
 use crate::json;
 use crate::proxy::ProxyBody;
-use crate::services::{self, Answer, Codec, Compression, Handler, Registry};
+use crate::services::{Answer, Code, Codec, Compression, Handler, Registry};
+use crate::streams::{
+    self, envelope, put_envelope, unreachable, Envelopes, Out, ACCEPT, COMPRESSED, ENCODING,
+    END_STREAM,
+};
 
 pub const METHOD: &str = "coc.v1.ServerService/BatchReads";
 const CONTENT_TYPE: &str = "application/connect+json";
 /// coc-api's `MAX_BATCH_READS`; Node words the refusal of a larger batch.
 const MAX_READS: usize = 64;
-/// Connect's envelope flags.
-const COMPRESSED: u8 = 1;
-const END_STREAM: u8 = 2;
-/// Flags and length before each message.
-const ENVELOPE: usize = 5;
-
-const ACCEPT: HeaderName = HeaderName::from_static("connect-accept-encoding");
-const ENCODING: HeaderName = HeaderName::from_static("connect-content-encoding");
 
 /// A batch's reads, each with its index in the client's request.
 pub struct Split {
@@ -98,16 +89,8 @@ where
     F: Fn(Parts, Bytes) -> Fut + Send + Sync + 'static,
     Fut: Future<Output = Response<ProxyBody>> + Send + 'static,
 {
-    let gzip = Compression::accepted(&parts.headers, &ACCEPT) == Some(Compression::Gzip);
-    let (send, receive) = mpsc::channel(16);
-    let mut res = Response::new(Stream(receive).boxed());
-    services::add_cors(res.headers_mut(), &parts.headers);
-    res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static(CONTENT_TYPE));
-    if gzip {
-        res.headers_mut().insert(ENCODING, HeaderValue::from_static("gzip"));
-    }
-
-    let batch = Arc::new(Batch { parts, forward, out: Out { send, gzip } });
+    let (out, res) = Out::open(CONTENT_TYPE, &parts.headers);
+    let batch = Arc::new(Batch { parts, forward, out });
     tokio::spawn(async move {
         let mut reads = JoinSet::new();
         if !split.node.is_empty() {
@@ -124,21 +107,16 @@ where
                 read = reads.join_next() => match read {
                     Some(Ok(Ok(()))) => {}
                     Some(Ok(Err(error))) => end = error,
-                    Some(Err(_)) => end = failed("internal", "a read of the batch failed"),
+                    Some(Err(_)) => end = streams::end(Code::Internal, "a read of the batch failed"),
                     None => break,
                 },
                 // The client is gone: dropping the set ends every read.
-                () = batch.out.send.closed() => return,
+                () = batch.out.closed() => return,
             }
         }
         batch.out.message(END_STREAM, end).await;
     });
     res
-}
-
-/// The end of a stream that failed as a whole.
-fn failed(code: &str, message: &str) -> Bytes {
-    format!(r#"{{"error":{{"code":"{code}","message":"{message}"}}}}"#).into()
 }
 
 struct Batch<F> {
@@ -186,7 +164,6 @@ where
     /// Have Node run `reads` as a batch of their own and pass its answers on
     /// under the client's indexes.
     async fn ask_node(&self, reads: Vec<(u32, BatchRead)>) -> Result<(), Bytes> {
-        let unreachable = || failed("unavailable", "the CoC server is not reachable");
         let (indexes, reads): (Vec<u32>, Vec<BatchRead>) = reads.into_iter().unzip();
         let mut body = BytesMut::new();
         put_envelope(&mut body, 0, json::encode(&BatchReadsRequest { reads }).as_bytes());
@@ -199,29 +176,21 @@ where
         if res.status() != StatusCode::OK || !plain {
             return Err(unreachable());
         }
-        let mut stream = res.into_body();
-        let mut buffer = BytesMut::new();
-        while let Some(frame) = stream.frame().await {
-            let Some(data) = frame.map_err(|_| unreachable())?.into_data().ok() else { continue };
-            buffer.extend_from_slice(&data);
-            while let Some((flags, message, rest)) = envelope(&buffer) {
-                let (message, left) = (message.to_vec(), rest.len());
-                let _ = buffer.split_to(buffer.len() - left);
-                if flags & COMPRESSED != 0 {
-                    return Err(unreachable());
-                }
-                if flags & END_STREAM != 0 {
-                    let fine = message == b"{}";
-                    return if fine { Ok(()) } else { Err(message.into()) };
-                }
-                let answer: Option<BatchReadsResponse> = json::decode(&message);
-                let Some(mut answer) = answer else { return Err(unreachable()) };
-                let Some(index) = indexes.get(answer.index as usize) else {
-                    return Err(unreachable());
-                };
-                answer.index = *index;
-                self.out.message(0, json::encode(&answer).into()).await;
+        let mut envelopes = Envelopes::new(res.into_body());
+        while let Some((flags, message)) = envelopes.next().await {
+            if flags & COMPRESSED != 0 {
+                return Err(unreachable());
             }
+            if flags & END_STREAM != 0 {
+                return if &message[..] == b"{}" { Ok(()) } else { Err(message) };
+            }
+            let answer: Option<BatchReadsResponse> = json::decode(&message);
+            let Some(mut answer) = answer else { return Err(unreachable()) };
+            let Some(index) = indexes.get(answer.index as usize) else {
+                return Err(unreachable());
+            };
+            answer.index = *index;
+            self.out.message(0, json::encode(&answer).into()).await;
         }
         // Node went away before it had answered everything.
         Err(unreachable())
@@ -237,59 +206,6 @@ fn open(index: u32) -> String {
     }
 }
 
-/// The first message in `bytes`: its flags, itself and what follows, once all
-/// of it is there.
-fn envelope(bytes: &[u8]) -> Option<(u8, &[u8], &[u8])> {
-    let (head, rest) = bytes.split_at_checked(ENVELOPE)?;
-    let length = u32::from_be_bytes(head[1..].try_into().unwrap());
-    let (message, rest) = rest.split_at_checked(length as usize)?;
-    Some((head[0], message, rest))
-}
-
-fn put_envelope(out: &mut BytesMut, flags: u8, message: &[u8]) {
-    out.reserve(ENVELOPE + message.len());
-    out.put_u8(flags);
-    // Every message is an answer held in memory, far below 4 GiB.
-    out.put_u32(message.len() as u32);
-    out.put_slice(message);
-}
-
-/// Where the answers go.
-struct Out {
-    send: mpsc::Sender<Bytes>,
-    gzip: bool,
-}
-
-impl Out {
-    async fn message(&self, mut flags: u8, mut message: Bytes) {
-        if self.gzip && message.len() >= services::COMPRESS_MIN_BYTES {
-            // On failure it goes out as it is, which the flags say.
-            if let Some(gzipped) = services::gzipped(message.clone()).await {
-                (flags, message) = (flags | COMPRESSED, gzipped);
-            }
-        }
-        let mut out = BytesMut::new();
-        put_envelope(&mut out, flags, &message);
-        // An error means that the client is gone.
-        let _ = self.send.send(out.freeze()).await;
-    }
-}
-
-/// A response body of whatever arrives on a channel.
-struct Stream(mpsc::Receiver<Bytes>);
-
-impl Body for Stream {
-    type Data = Bytes;
-    type Error = hyper::Error;
-
-    fn poll_frame(
-        mut self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-    ) -> Poll<Option<Result<Frame<Bytes>, hyper::Error>>> {
-        self.0.poll_recv(cx).map(|bytes| bytes.map(|bytes| Ok(Frame::data(bytes))))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -301,17 +217,6 @@ mod tests {
         }
         for method in ["coc.v1.GitService/Compare", "coc.v1.X/Getaway", "coc.v1.X/List", ""] {
             assert!(!is_read(method), "{method}");
-        }
-    }
-
-    #[test]
-    fn reads_whole_envelopes_only() {
-        let mut bytes = BytesMut::new();
-        put_envelope(&mut bytes, 2, b"{}");
-        bytes.extend_from_slice(b"next");
-        assert_eq!(envelope(&bytes), Some((2, &b"{}"[..], &b"next"[..])));
-        for cut in [0, 4, 6] {
-            assert_eq!(envelope(&bytes[..cut]), None, "{cut}");
         }
     }
 }
