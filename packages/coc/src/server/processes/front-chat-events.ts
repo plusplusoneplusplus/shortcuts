@@ -5,7 +5,7 @@
  * pages and the services that follow chats see it.
  */
 
-import { getProcessInfo, type ProcessStore } from '@plusplusoneplusplus/forge';
+import { getProcessInfo, type AIProcess, type ProcessStore } from '@plusplusoneplusplus/forge';
 
 import type { QueueExecutorBridge } from '../core/api-handler';
 import type { FrontRegistration } from '../front-events';
@@ -30,6 +30,11 @@ export function chatEventsFrontRegistration({ store, bridge, getWsServer }: {
                         bridge.updateTaskDisplayName?.(chatId, customTitle || process.title || process.promptPreview || chatId, { customTitle });
                     }
                 },
+            },
+            /** The front deleted a chat; `chat` is JSON of what is needed to drop the rest of it. */
+            'chat-deleted': {
+                fields: ['chat'],
+                handle({ chat }) { store.onProcessChange?.({ type: 'process-removed', process: JSON.parse(chat) as AIProcess }); },
             },
             /** The front deleted finished chats. */
             'chats-cleared': { fields: [], handle: () => { store.onProcessChange?.({ type: 'processes-cleared' }); } },

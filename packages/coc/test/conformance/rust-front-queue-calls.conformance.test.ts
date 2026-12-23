@@ -1,6 +1,6 @@
 /**
- * GetQueue, UpdateQueue and UpdateChat's `queue.*` fields answered by
- * coc-server while it owns the task queues. Reads are compared with Node's
+ * GetQueue, UpdateQueue, UpdateChat's `queue.*` fields, DeleteChat and
+ * StopChat of a waiting chat answered by coc-server while it owns the task queues. Reads are compared with Node's
  * answers byte for byte. A change is made by coc-server in one repo and by
  * Node (`?node`) in another with the same tasks, and both must end up alike.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
@@ -10,6 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
+import { NoteChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 import { sameAnswer, type ChatMethod } from './front-parity';
 
@@ -193,6 +194,34 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
             }
             expect(answers[0]).toEqual(answers[1]);
         }
+    }, 60_000);
+
+    it('stops a waiting chat and deletes chats with those started from them', async () => {
+        const started: Record<string, (string | undefined)[]> = {};
+        const parents: [string, string | undefined][] = [['parent', undefined], ['child', 'parent'], ['grandchild', 'child'], ['queue_1700000000000-old', undefined]];
+        for (const repo of [OURS, NODES]) {
+            started[repo] = parents.map(([name]) => `${name}-${repo}`);
+            for (const [name, parent] of parents) {await addProcess(`${name}-${repo}`, repo, { parentProcessId: parent && `${parent}-${repo}` });}
+            new NoteChatBindingStore(store.getDatabase()).bind(repo, 'note.md', `1700000000000-old-${repo}`);
+            await addTask(repo, { type: 'chat', payload: { kind: 'chat', mode: 'ask', prompt: 'Never runs' } });
+        }
+        const waiting = (repo: string) => chats[repo].at(-1)!;
+        const refused = await change('DeleteChat', repo => ({ id: waiting(repo) }));
+        expect(refused.status).toBe(400);
+        await change('StopChat', repo => ({ id: waiting(repo) }));
+        expect((await read({ repoId: OURS, includeHistory: true })).queue.history.some((row: Loose) => `queue_${row.id}` === waiting(OURS))).toBe(true);
+        await sameAnswer(front.url, 'stopChat', { id: waiting(OURS) });
+        for (let i = 0; i < 2; i++) {await change('DeleteChat', repo => ({ id: waiting(repo) }));}
+        for (let i = 0; i < 2; i++) {await change('DeleteChat', repo => ({ id: `queue_1700000000000-old-${repo}` }));}
+        await change('DeleteChat', repo => ({ id: `parent-${repo}` }));
+        for (const repo of [OURS, NODES]) {
+            for (const id of started[repo]) {expect(await store.getProcess(id!), id).toBeUndefined();}
+            expect(new NoteChatBindingStore(store.getDatabase()).get(repo, 'note.md')).toBeUndefined();
+        }
+        await sameAnswer(front.url, 'deleteChat', { id: 'unknown' });
+        await sameAnswer(front.url, 'stopChat', { id: 'unknown' }, false);
+        await sameAnswer(front.url, 'stopChat', { id: `done-${OURS}` }, false);
+        await sameAnswer(front.url, 'stopChat', { id: chats[OURS][0], forceFail: true }, false);
     }, 60_000);
 
     it('removes markers, waiting tasks and finished chats', async () => {

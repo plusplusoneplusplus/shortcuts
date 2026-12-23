@@ -12,6 +12,7 @@ import {
     type QueueGlobalState, type QueueRouteContext,
 } from '../routes/queue-shared';
 import { backgroundCommandsTracker } from '../streaming/background-tasks-registry';
+import { QueueOpError, type createQueueOps } from './queue-ops';
 import { QUEUE_OPERATIONS, type QueueLink } from './queue-link';
 
 type Operation = typeof QUEUE_OPERATIONS[number];
@@ -19,7 +20,7 @@ type GlobalSettings = Partial<Omit<QueueGlobalState, 'resumeInProgress'>>;
 
 export type FrontQueue = ReturnType<typeof createFrontQueue>;
 
-export function createFrontQueue(ctx: QueueRouteContext) {
+export function createFrontQueue(ctx: QueueRouteContext, ops: Pick<ReturnType<typeof createQueueOps>, 'cancel'>) {
     const { bridge, store, state } = ctx;
     return {
         /** `queue`: the id of the repo's queue, made when `create`; null when it has none. */
@@ -51,6 +52,19 @@ export function createFrontQueue(ctx: QueueRouteContext) {
             await link.stored();
             return { results };
         },
+
+        /** Cancel a task that may have started meanwhile: then its turn ends too. */
+        async cancel(link: QueueLink, { task }: Record<string, unknown>): Promise<object | undefined> {
+            if (typeof task !== 'string') {return undefined;}
+            try {
+                ops.cancel(task);
+            } catch (error) {
+                if (error instanceof QueueOpError) {return { cancelled: false };}
+                throw error;
+            }
+            await link.stored();
+            return { cancelled: true };
+        },
     };
 }
 
@@ -61,6 +75,7 @@ export function queueFrontRegistration({ queueLink: link, queue }: { queueLink: 
             /** Start the task coc-server picked; `started` is false when the queue has changed since. */
             'queue-start': body => link.startNext(body),
             'queue-context': async body => queue?.context(link, body),
+            'queue-cancel': async body => queue?.cancel(link, body),
             'queue-change': async body => queue?.change(link, body),
         },
     } : {};
