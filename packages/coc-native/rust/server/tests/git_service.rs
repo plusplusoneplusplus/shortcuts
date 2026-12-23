@@ -18,6 +18,7 @@ use coc_native_core::forge_git::repo::RepoGit;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::chat_bindings::{BoundTo, ChatBindings};
+use coc_native_core::store::process_ops::{get_process_head_json, insert_process_json};
 use coc_native_core::worktrees::Worktrees;
 use coc_server::internal::ErrorCode;
 use coc_server::rpc::Upstream;
@@ -63,6 +64,10 @@ async fn fake_node(root: String) -> (SocketAddr, Seen) {
                         let event: serde_json::Value = serde_json::from_slice(&body).unwrap();
                         assert_eq!(event["repoId"], "r");
                         record.lock().unwrap().push(event["trigger"].as_str().unwrap().to_owned());
+                        return Ok(Response::new(Full::new(Bytes::from_static(b"{}"))));
+                    }
+                    if path.ends_with("/event/chat-changed") {
+                        record.lock().unwrap().push(path);
                         return Ok(Response::new(Full::new(Bytes::from_static(b"{}"))));
                     }
                     if path == WORKTREES {
@@ -375,7 +380,7 @@ async fn answers_a_commit_with_its_chat_once_the_chat_database_is_open() {
     let owners = [("COC_SERVICE_OWNER_GIT_SERVICE".to_owned(), "server".to_owned())];
     let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
     let folder = root.to_string_lossy().trim_start_matches(r"\\?\").to_owned();
-    let (node, _) = fake_node(folder).await;
+    let (node, seen) = fake_node(folder).await;
     let in_node = Registry::for_owners(&owners, &upstream(node), &Stores::default());
     assert!(!in_node.methods().contains(&"coc.v1.GitService/GetCommit"));
 
@@ -403,6 +408,55 @@ async fn answers_a_commit_with_its_chat_once_the_chat_database_is_open() {
     bindings.bind("other", &sha, "chat-2", "2026-01-01T00:00:00.000Z").unwrap();
     bindings.bind("r", &sha, "chat-1", "2026-01-01T00:00:00.000Z").unwrap();
     assert_eq!(answer().await["commit"]["chatId"], "chat-1");
+
+    // Its own operations: only the chat's change is told to Node.
+    let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
+    let context = json!({ "commitHash": sha, "commitMessage": "first" });
+    let metadata = json!({ "type": "chat", "workspaceId": "r", "commitChat": context, "kept": 1 });
+    let chat = json!({
+        "id": "queue_chat-3", "type": "chat", "promptPreview": "", "fullPrompt": "",
+        "status": "completed", "startTime": "2026-01-01T00:00:00.000Z", "metadata": metadata,
+    });
+    insert_process_json(&node_side, &chat.to_string()).unwrap();
+    seen.lock().unwrap().clear();
+    let run = async |op: serde_json::Value| {
+        let mut body = op;
+        body["repoId"] = json!("r");
+        match call(&registry, "Run", &body.to_string()).await {
+            Answer::Message(bytes) => serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
+            Answer::Error(error) => json!(error.message),
+            other => panic!("{other:?}"),
+        }
+    };
+    let done = |chat: &str| json!({ "success": true, "chatId": chat });
+    let moved = "b".repeat(40);
+    let bind = json!({ "bindChat": { "sha": sha, "chatId": "chat-3" } });
+    assert_eq!(run(bind).await, done("chat-3"));
+    let rebind = json!({ "rebindChat": { "oldSha": sha, "newSha": moved } });
+    assert_eq!(run(rebind.clone()).await, done("chat-3"));
+    let head = || {
+        let head = get_process_head_json(&node_side, "queue_chat-3", true).unwrap().unwrap();
+        serde_json::from_str::<serde_json::Value>(&head).unwrap()
+    };
+    let shown = &head()["metadata"];
+    assert_eq!(shown["commitChat"], json!({ "commitHash": moved, "commitMessage": "first" }));
+    assert_eq!(shown["kept"], 1);
+    assert_eq!(run(rebind).await, "Binding not found");
+    assert_eq!(run(json!({ "freshChat": moved })).await, done("chat-3"));
+    assert_eq!(head()["archived"], true);
+    assert_eq!(run(json!({ "freshChat": moved })).await, "Binding not found");
+    // A deleted chat is only unbound.
+    run(json!({ "bindChat": { "sha": sha, "chatId": "gone" } })).await;
+    assert_eq!(run(json!({ "freshChat": sha })).await, json!({ "success": true }));
+    assert_eq!(answer().await["commit"].get("chatId"), None);
+    run(json!({ "bindChat": { "sha": sha, "chatId": "gone" } })).await;
+    assert_eq!(run(json!({ "unbindChat": sha })).await, json!({ "success": true }));
+    let bad = json!({ "bindChat": { "sha": "HEAD", "chatId": "x" } });
+    assert_eq!(run(bad).await, "Missing or invalid field: commitHash");
+    let told = seen.lock().unwrap().clone();
+    let changes = told.iter().filter(|path| path.ends_with("event/chat-changed")).count();
+    assert_eq!(changes, 2, "{told:?}");
+    assert!(!told.iter().any(|path| path.ends_with("GitService/Run")), "{told:?}");
 }
 
 #[tokio::test]
