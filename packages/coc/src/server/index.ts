@@ -1149,6 +1149,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         settings: { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService },
         teamsChats: frontTeamsChats,
         queueLink,
+        chatTimers: cronInfra?.frontTimers,
         remoteServers: frontRemoteServers,
         onRemoteServerChanged,
         turns: {
