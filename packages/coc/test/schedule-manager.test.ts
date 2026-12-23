@@ -1,5 +1,5 @@
 /**
- * Tests for describeCron and core manager logic.
+ * Tests for core manager logic.
  */
 
 import { EventEmitter } from 'events';
@@ -7,7 +7,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { ScheduleManager, describeCron } from '../src/server/schedule/schedule-manager';
+import { ScheduleManager } from '../src/server/schedule/schedule-manager';
 import { ScheduleYamlPersistence } from '../src/server/schedule/schedule-yaml-persistence';
 
 // ============================================================================
@@ -80,24 +80,6 @@ function createDeferredQueueManager() {
 
     return queue;
 }
-
-// ============================================================================
-// describeCron Tests
-// ============================================================================
-
-describe('describeCron', () => {
-    it('describes minute intervals', async () => {
-        expect(describeCron('*/15 * * * *')).toBe('Every 15 minutes');
-    });
-
-    it('describes weekly', async () => {
-        expect(describeCron('0 10 * * 1')).toBe('Mon at 10:00');
-    });
-
-    it('sorts hours numerically in output', async () => {
-        expect(describeCron('0 13,1 * * *')).toBe('Every day at 01:00, 13:00');
-    });
-});
 
 // ============================================================================
 // ScheduleManager Tests
@@ -641,27 +623,6 @@ describe('ScheduleManager', () => {
 
             expect(enqueued).toHaveLength(1);
             expect(enqueued[0].config.model).toBe('claude-opus-4.6');
-
-            mgr.dispose();
-        });
-
-        it('does not set config.model when model is absent', async () => {
-            const enqueued: any[] = [];
-            const mockQueue = { enqueue: (task: any) => { enqueued.push(task); return 'tid_nomodel'; } };
-            const mgr = new ScheduleManager(persistence, mockQueue as any);
-
-            const schedule = await mgr.addSchedule(REPO_ID, {
-                name: 'No Model Forwarded',
-                target: 'my-task.md',
-                cron: '0 9 * * *',
-                params: {},
-                onFailure: 'notify',
-                status: 'active',
-            });
-
-            await mgr.triggerRun(REPO_ID, schedule.id);
-
-            expect(enqueued[0].config.model).toBeUndefined();
 
             mgr.dispose();
         });

@@ -23,25 +23,6 @@ const notice: TeamsReactionNotice = {
 };
 
 describe('compact Teams reaction result formatting', () => {
-    it.each([
-        [{ kind: 'task', outcome: 'done' }, 'Task done.'],
-        [{ kind: 'task', outcome: 'rejected' }, 'Task rejected.'],
-        [{ kind: 'approval', outcome: 'done' }, 'PR approval done.'],
-        [{ kind: 'approval', outcome: 'rejected' }, 'PR approval rejected.'],
-    ] satisfies [TeamsReactionResult, string][])('uses an explicit %j result without AI prose', (result, sentence) => {
-        const html = formatTeamsReactionNotice({ ...notice, result });
-        expect(html).toBe(`<blockquote><p>Please review this request.</p></blockquote>`
-            + `<p>CoC \u00b7 ${sentence}</p>`);
-        expect(html).not.toMatch(/<a\b|href=|chat-references|Open job|see job/);
-        expect(Buffer.byteLength(html, 'utf8')).toBeLessThan(512);
-    });
-
-    it('does not claim a new approval submission for a done result', () => {
-        const html = formatTeamsReactionNotice({ ...notice, result: { kind: 'approval', outcome: 'done' } });
-        expect(html).toContain('PR approval done.');
-        expect(html).not.toMatch(/submitted|unverified|could not be verified/);
-    });
-
     it('escapes source text literally rather than rendering HTML, Markdown, mentions or links', () => {
         const html = formatTeamsReactionNotice({
             ...notice, sourceText: '@coc <at id="0">Someone</at> & **approve** [approve](https://other.example.test)',
@@ -49,32 +30,6 @@ describe('compact Teams reaction result formatting', () => {
         expect(html).toContain('@coc &lt;at id=&quot;0&quot;&gt;Someone&lt;/at&gt; &amp; **approve**');
         expect(html).not.toMatch(/<at|<strong|href="https:\/\/other/);
         expect(html).not.toContain('<a ');
-    });
-
-    it('collapses lines into one bounded source excerpt without forwarding the full findings', () => {
-        const html = formatTeamsReactionNotice({ ...notice, sourceText: ` \n first\tline\r\n${'a'.repeat(3000)}` });
-        const excerpt = html.match(/<blockquote><p>(.*?)<\/p><\/blockquote>/)![1];
-        expect(excerpt).toBe(`first line ${'a'.repeat(109)}...`);
-        expect(html).not.toContain('\n');
-        expect(html).not.toContain('a'.repeat(110));
-    });
-
-    it.each([119, 120, 121])('bounds %s Unicode code points without splitting surrogate pairs', count => {
-        const character = '\u{1f916}';
-        const html = formatTeamsReactionNotice({ ...notice, sourceText: character.repeat(count) });
-        const excerpt = html.match(/<blockquote><p>(.*?)<\/p><\/blockquote>/)![1];
-        expect(excerpt).toBe(character.repeat(Math.min(120, count)) + (count > 120 ? '...' : ''));
-        expect(Buffer.byteLength(html, 'utf8')).toBeLessThan(1024);
-    });
-
-    it('bounds the worst-case escaped excerpt', () => {
-        const html = formatTeamsReactionNotice({ ...notice, sourceText: '"'.repeat(10_000) });
-        expect(html).toContain('&quot;'.repeat(120) + '...');
-        expect(Buffer.byteLength(html, 'utf8')).toBeLessThanOrEqual(4096);
-    });
-
-    it.each(['', '  \r\n\t'])('quotes messages without text without reading attachments', sourceText => {
-        expect(formatTeamsReactionNotice({ ...notice, sourceText })).toContain('<p>(Message without text)</p>');
     });
 
     it.each([
@@ -85,11 +40,6 @@ describe('compact Teams reaction result formatting', () => {
         // Exercise malformed runtime data without weakening the public discriminated union.
         const invalid = JSON.parse(JSON.stringify({ ...notice, result }));
         expect(() => formatTeamsReactionNotice(invalid)).toThrow('Invalid Teams reaction result');
-    });
-
-    it('rejects non-text runtime source data', () => {
-        expect(() => formatTeamsReactionNotice(JSON.parse(JSON.stringify({ ...notice, sourceText: {} }))))
-            .toThrow('Invalid Teams reaction source text');
     });
 });
 

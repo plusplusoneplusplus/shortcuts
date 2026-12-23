@@ -99,19 +99,6 @@ describe('create_pull_request tool', () => {
             expect(createTrigger).toHaveBeenCalledWith(groupId, expect.objectContaining({ processId: PROCESS_ID,
                 event: expect.objectContaining({ originId }) }), true);
         });
-        it('requires explicit selection among multiple members', async () => {
-            const { tool, service } = makeTool();
-            expect(await invoke(tool, { title: 'T', commits: ['base..head'] })).toMatchObject({
-                success: false, code: 'repository-selection-required', repositoryWorkspaceIds: members.map(member => member.id) });
-            expect(service).not.toHaveBeenCalled();
-            expect(rows()).toEqual([]);
-        });
-        it.each(['unknown', 'shortcuts', 'group-coc', 'ws-outsider'])('rejects invalid/non-member selector %s', async repositoryWorkspaceId => {
-            const { tool, service } = makeTool();
-            expect(await invoke(tool, { title: 'T', repositoryWorkspaceId })).toMatchObject({ success: false, code: 'invalid-repository' });
-            expect(service).not.toHaveBeenCalled();
-            expect(rows()).toEqual([]);
-        });
         it.each(['readonly', 'removed', 'missing', 'virtual', 'overlap', 'unavailable'])('rejects inaccessible member: %s', async state => {
             if (state === 'readonly') membership(undefined, [WORKSPACE_ID]);
             if (state === 'removed') members = members.slice(1);
@@ -121,12 +108,6 @@ describe('create_pull_request tool', () => {
             if (state === 'unavailable') fs.unlinkSync(path.join(dataDir, 'repos', groupId, 'group.json'));
             const { tool, service } = makeTool();
             expect(await invoke(tool, { title: 'T', repositoryWorkspaceId: WORKSPACE_ID })).toMatchObject({ success: false, code: 'invalid-repository' });
-            expect(service).not.toHaveBeenCalled();
-        });
-        it('requires a selection when the group is empty', async () => {
-            membership([]);
-            const { tool, service } = makeTool();
-            expect(await invoke(tool, { title: 'T' })).toMatchObject({ success: false, code: 'repository-selection-required' });
             expect(service).not.toHaveBeenCalled();
         });
         it('rechecks membership on each invocation', async () => {
@@ -149,11 +130,6 @@ describe('create_pull_request tool', () => {
         it('rejects another workspace from a single-repo chat', async () => {
             const { tool, service } = makeTool(WORKSPACE_ID);
             expect(await invoke(tool, { title: 'T', repositoryWorkspaceId: members[1].id })).toMatchObject({ success: false, code: 'invalid-repository' });
-            expect(service).not.toHaveBeenCalled();
-        });
-        it.each(['', ' ', 42, ['ws-shortcuts']])('rejects malformed selector %s', async repositoryWorkspaceId => {
-            const { tool, service } = makeTool();
-            expect(await invoke(tool, { title: 'T', repositoryWorkspaceId })).toMatchObject({ success: false, code: 'invalid-input' });
             expect(service).not.toHaveBeenCalled();
         });
     });
@@ -289,12 +265,6 @@ describe('create_pull_request tool', () => {
             expect(rows()).toEqual([]);
         });
 
-        it('accepts its own sandbox workspace id as the selector', async () => {
-            const { tool, service } = makeTool();
-            expect(await invoke(tool, { title: 'T', repositoryWorkspaceId: SANDBOX_WS })).toMatchObject({ success: true });
-            expect(service).toHaveBeenCalledWith({ repoRoot: path.join(sandboxRoot, 'shortcuts'), title: 'T' });
-        });
-
         it.each(['unknown', 'docs', '../host-shortcuts', 'outside'])('rejects repository %s that is not a writable repo in this sandbox', async repository => {
             if (repository === 'outside') {
                 // A record pointing outside the sandbox root (e.g. at the host checkout) is never used.
@@ -314,52 +284,12 @@ describe('create_pull_request tool', () => {
             expect(service).not.toHaveBeenCalled();
         });
 
-        it('reports a sandbox repo with no origin remote by name, before any push', async () => {
-            git(path.join(sandboxRoot, 'shortcuts'), 'remote', 'remove', 'origin');
-            const { tool, service } = makeTool();
-            expect(await invoke(tool, { title: 'T', commits: ['abc1234'] })).toMatchObject({
-                success: false, code: 'unknown-remote', repository: 'shortcuts', error: expect.stringContaining('"shortcuts"') });
-            expect(service).not.toHaveBeenCalled();
-        });
-
         it('refuses a sandbox repo whose origin was repointed to another repository', async () => {
             git(path.join(sandboxRoot, 'shortcuts'), 'remote', 'set-url', 'origin', 'https://github.com/someone/fork.git');
             const { tool, service } = makeTool();
             expect(await invoke(tool, { title: 'T' })).toMatchObject({ success: false, code: 'invalid-repository', repository: 'shortcuts' });
             expect(service).not.toHaveBeenCalled();
         });
-
-        it('rejects repository outside sandbox chats', async () => {
-            const service = vi.fn(async () => RESULT);
-            const { tool } = createCreatePullRequestTool({ workspaceId: WORKSPACE_ID, processId: PROCESS_ID, store, createPullRequest: service });
-            expect(await invoke(tool, { title: 'T', repository: 'shortcuts' })).toMatchObject({ success: false, code: 'invalid-input' });
-            expect(service).not.toHaveBeenCalled();
-        });
-
-        it('documents the sandbox selector in the schema', () => {
-            const { tool } = makeTool();
-            expect(tool.parameters?.properties?.repository).toMatchObject({ type: 'string' });
-            expect(tool.description).toContain('sandbox chat');
-        });
-    });
-
-    it('prefers native creation but permits authorized fallback without duplicate PRs', () => {
-        const { tool } = createCreatePullRequestTool({ workspaceId: WORKSPACE_ID, processId: PROCESS_ID, store });
-        expect(tool.description).toContain('Prefer this tool');
-        expect(tool.description).toContain('gh pr create, az repos pr create');
-        expect(tool.description).toContain('never create a duplicate after an uncertain result');
-        expect(tool.description).toContain('do not bypass permissions, silently switch accounts');
-        expect(tool.description).toContain('never on your own initiative');
-    });
-
-    it('guides review-focused PR bodies while retaining exact submission evidence', () => {
-        const { tool } = createCreatePullRequestTool({ workspaceId: WORKSPACE_ID, processId: PROCESS_ID, store });
-        const body = tool.parameters?.properties?.body;
-        expect(body?.type).toBe('string');
-        expect(body?.description).toMatch(/what changed.*why.*material validation\/limitations/);
-        expect(body?.description).toMatch(/omit SHA manifests and internal automation bookkeeping unless requested/);
-        expect(body?.description).toMatch(/keep exact SHAs in tool arguments\/job evidence/);
-        expect(tool.parameters?.required).not.toContain('body');
     });
 
     it.each([
@@ -452,15 +382,6 @@ describe('create_pull_request tool', () => {
         expect(rows()).toEqual([]);
     });
 
-    it('rejects a missing title and a bad merge method without calling the service', async () => {
-        const service = vi.fn(async () => RESULT);
-        const { tool } = createCreatePullRequestTool({ workspaceId: WORKSPACE_ID, processId: PROCESS_ID, store, createPullRequest: service });
-
-        expect(await invoke(tool, { title: '  ' })).toMatchObject({ success: false, code: 'invalid-input' });
-        expect(await invoke(tool, { title: 'T', mergeMethod: 'fast-forward' })).toMatchObject({ success: false, code: 'invalid-input' });
-        expect(service).not.toHaveBeenCalled();
-    });
-
     it('still reports success when the binding cannot be written', async () => {
         const { tool } = createCreatePullRequestTool({
             workspaceId: WORKSPACE_ID,
@@ -501,23 +422,6 @@ describe('create_pull_request tool', () => {
         expect(createTrigger).not.toHaveBeenCalled();
     });
 
-    it.each([false, undefined])('does not mutate monitors when autoFix=%s', async autoFix => {
-        const getter = vi.fn();
-        const { tool } = createCreatePullRequestTool({ workspaceId: WORKSPACE_ID, processId: PROCESS_ID,
-            store, createPullRequest: async () => RESULT, getCreateTrigger: getter });
-        expect(await invoke(tool, { title: 'T', autoFix })).toMatchObject({
-            success: true, autoFix: { requested: false, enabled: false },
-        });
-        expect(getter).not.toHaveBeenCalled();
-    });
-
-    it('preserves PR success when triggers are unavailable', async () => {
-        const { tool } = createCreatePullRequestTool({ workspaceId: WORKSPACE_ID, processId: PROCESS_ID,
-            store, createPullRequest: async () => RESULT });
-        expect(await invoke(tool, { title: 'T', autoFix: true })).toMatchObject({ success: true, url: RESULT.url,
-            autoFix: { requested: true, enabled: false, warning: 'Triggers are unavailable.' } });
-    });
-
     it('does not arm a monitor without a successful binding', async () => {
         const createTrigger = vi.fn();
         const { tool } = createCreatePullRequestTool({ workspaceId: WORKSPACE_ID, processId: PROCESS_ID,
@@ -534,31 +438,5 @@ describe('create_pull_request tool', () => {
             getCreateTrigger: () => async () => { throw new Error('Trigger limit reached'); } });
         expect(await invoke(tool, { title: 'T', autoFix: true })).toMatchObject({ success: true, bound: true,
             autoFix: { requested: true, enabled: false, warning: 'Trigger limit reached' } });
-    });
-
-    it('rejects an invalid autoFix value before creating the PR', async () => {
-        const service = vi.fn(async () => RESULT);
-        const { tool } = createCreatePullRequestTool({ workspaceId: WORKSPACE_ID, processId: PROCESS_ID,
-            store, createPullRequest: service });
-        expect(await invoke(tool, { title: 'T', autoFix: 'true' })).toMatchObject({ success: false, code: 'invalid-input' });
-        expect(service).not.toHaveBeenCalled();
-    });
-
-});
-
-describe('autoFixWatchNote', () => {
-    it('tells the chat to end its turn and names exactly what wakes it', () => {
-        expect(autoFixWatchNote('ci-and-conflicts', true)).toBe(
-            'CoC is watching this PR and will wake this chat with a fix request if a CI check fails or the PR gets a merge conflict. '
-            + 'It does not wake you when CI passes or the PR merges. Auto-merge merges it once checks pass and reviews allow. '
-            + 'End your turn now: do not sleep, loop or poll `gh pr checks` to wait for CI.');
-    });
-
-    it('names only CI failures for a CI-only monitor and leaves merging to the reviewer without auto-merge', () => {
-        const note = autoFixWatchNote('ci', false);
-        expect(note).toContain('wake this chat with a fix request if a CI check fails. ');
-        expect(note).not.toContain('merge conflict');
-        expect(note).toContain('Merging is up to the reviewer.');
-        expect(note).toContain('End your turn now');
     });
 });

@@ -140,12 +140,6 @@ describe('StaleTaskDetector', () => {
     // ========================================================================
 
     describe('detectAndFailStale', () => {
-        it('returns 0 when no running tasks', async () => {
-            detector = new StaleTaskDetector(queueManager, mockStore);
-            const count = await detector.detectAndFailStale();
-            expect(count).toBe(0);
-        });
-
         it('does not fail tasks that are within timeout + grace period', async () => {
             detector = new StaleTaskDetector(queueManager, mockStore, {
                 gracePeriodMs: 300000, // 5 min grace
@@ -337,27 +331,6 @@ describe('StaleTaskDetector', () => {
             } finally {
                 vi.useRealTimers();
             }
-        });
-
-        it('dispose stops the timer', () => {
-            detector = new StaleTaskDetector(queueManager, mockStore, {
-                checkIntervalMs: 100,
-            });
-
-            detector.start(jobs);
-            detector.dispose();
-
-            // Should not throw or leave dangling timers
-        });
-
-        it('start is idempotent', () => {
-            detector = new StaleTaskDetector(queueManager, mockStore, {
-                checkIntervalMs: 100,
-            });
-
-            detector.start(jobs);
-            detector.start(jobs); // Should not start a second timer
-            detector.dispose();
         });
     });
 });

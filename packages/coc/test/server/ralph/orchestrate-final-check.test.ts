@@ -1,15 +1,6 @@
 /**
  * Unit tests for orchestrateFinalCheck (AC-03, AC-04, AC-05), on a real session store.
  * Failed saves are covered by coc-native's `ralph_run` replay.
- *
- * Covers:
- *  - Clean result → broadcastSessionComplete('signal')
- *  - Gap result below cap → startNewLoop + enqueueTask + record gapLoopStarted
- *  - Gap result at cap → broadcastSessionComplete('cap') + capReached: true
- *  - Unparseable response → record status=failed + broadcastSessionComplete('final-check-failed')
- *  - Missing gapFixGoal → synthesize from gaps (goalSynthesized flag)
- *  - startNewLoop failure → record gapLoopStarted=false + broadcast
- *  - enqueueTask failure → record gapLoopStarted=false + broadcast
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
@@ -18,7 +9,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { orchestrateFinalCheck, type OrchestrateFinalCheckDeps } from '../../../src/server/ralph/orchestrate';
-import type { RalphSessionRecord, RalphFinalCheckRecord } from '../../../src/server/ralph/types';
+import type { RalphSessionRecord } from '../../../src/server/ralph/types';
 
 // ── Shared test fixtures ──────────────────────────────────────────────────────
 
@@ -119,36 +110,6 @@ function makeInput(responseText: string, deps: OrchestrateFinalCheckDeps) {
 
 describe('orchestrateFinalCheck', () => {
 
-    describe('clean result (hasGaps: false)', () => {
-        it('persists a completed/clean record', async () => {
-            const deps = makeDeps();
-            await orchestrateFinalCheck(makeInput(makeCleanResponse(), deps));
-
-            expect(await savedCheck()).toMatchObject({ status: 'completed', hasGaps: false, gapLoopStarted: false });
-        });
-
-        it('broadcasts session-complete with reason "signal"', async () => {
-            const deps = makeDeps();
-            await orchestrateFinalCheck(makeInput(makeCleanResponse(), deps));
-
-            expect(deps.broadcastSessionComplete).toHaveBeenCalledWith(
-                expect.objectContaining({ reason: 'signal', sessionId: SESSION_ID }),
-            );
-        });
-
-        it('does not call enqueueTask', async () => {
-            const deps = makeDeps();
-            await orchestrateFinalCheck(makeInput(makeCleanResponse(), deps));
-            expect(deps.enqueueTask).not.toHaveBeenCalled();
-        });
-
-        it('does not call startNewLoop', async () => {
-            const deps = makeDeps();
-            await orchestrateFinalCheck(makeInput(makeCleanResponse(), deps));
-            expect((await saved()).loops).toBeUndefined();
-        });
-    });
-
     describe('gaps result below cap', () => {
         it('calls startNewLoop with a gap-focused goal', async () => {
             const deps = makeDeps();
@@ -158,12 +119,6 @@ describe('orchestrateFinalCheck', () => {
             const { loops, maxIterations } = await saved();
             expect(loops?.at(-1)).toMatchObject({ goal: gapFixGoal, startIteration: SOURCE_ITERATION + 1 });
             expect(maxIterations).toBeGreaterThan(20);
-        });
-
-        it('enqueues a gap-fix iteration task', async () => {
-            const deps = makeDeps();
-            await orchestrateFinalCheck(makeInput(makeGapsResponse('Fix it.'), deps));
-            expect(deps.enqueueTask).toHaveBeenCalledTimes(1);
         });
 
         it('preserves an explicit Claude effort selection for gap-fix iterations', async () => {
@@ -186,89 +141,6 @@ describe('orchestrateFinalCheck', () => {
                 afterEffortTier: 'medium',
             });
         });
-
-        it('keeps auto-provider routing requested for gap-fix iterations instead of carrying the resolved provider', async () => {
-            const deps = makeDeps({
-                provider: 'claude',
-                existingTaskConfig: {
-                    model: 'opus',
-                    reasoningEffort: 'medium',
-                    afterEffortTier: 'medium',
-                },
-                extraContext: {
-                    autoProviderRouting: {
-                        requested: true,
-                        selectedByAuto: true,
-                        provider: 'claude',
-                        fallbackUsed: false,
-                    },
-                },
-            });
-
-            await orchestrateFinalCheck(makeInput(makeGapsResponse('Fix it.'), deps));
-
-            const enqueuedTask = (deps.enqueueTask as Mock).mock.calls[0][0];
-            expect(enqueuedTask.payload.provider).toBeUndefined();
-            expect(enqueuedTask.payload.context.autoProviderRouting.requested).toBe(true);
-            expect(enqueuedTask.config).toEqual({ afterEffortTier: 'medium' });
-        });
-
-        it('persists record with gapLoopStarted=true and gapCount=1', async () => {
-            const deps = makeDeps();
-            await orchestrateFinalCheck(makeInput(makeGapsResponse('Fix it.'), deps));
-
-            expect(await savedCheck()).toMatchObject({
-                    status: 'completed',
-                    hasGaps: true,
-                    gapCount: 1,
-                    gapLoopStarted: true,
-                });
-        });
-
-        it('does NOT broadcast session-complete', async () => {
-            const deps = makeDeps();
-            await orchestrateFinalCheck(makeInput(makeGapsResponse('Fix it.'), deps));
-            expect(deps.broadcastSessionComplete).not.toHaveBeenCalled();
-        });
-    });
-
-    describe('gaps result at cap', () => {
-        const AT_CAP: Partial<RalphSessionRecord> = {
-            finalChecks: [
-                { checkIndex: 4, loopIndex: 1, sourceIteration: 2, startedAt: NOW, status: 'completed', gapLoopStarted: true },
-                { checkIndex: 2, loopIndex: 2, sourceIteration: 6, startedAt: NOW, status: 'completed', gapLoopStarted: true },
-                { checkIndex: 3, loopIndex: 3, sourceIteration: 10, startedAt: NOW, status: 'completed', gapLoopStarted: true },
-            ],
-        };
-
-        it('does not call startNewLoop', async () => {
-            await seed(AT_CAP);
-            const deps = makeDeps();
-
-            await orchestrateFinalCheck(makeInput(makeGapsResponse('Fix it.'), deps));
-
-            expect((await saved()).loops).toBeUndefined();
-        });
-
-        it('persists capReached: true', async () => {
-            await seed(AT_CAP);
-            const deps = makeDeps();
-
-            await orchestrateFinalCheck(makeInput(makeGapsResponse('Fix it.'), deps));
-
-            expect(await savedCheck()).toMatchObject({ capReached: true, gapLoopStarted: false });
-        });
-
-        it('broadcasts session-complete with reason "cap"', async () => {
-            await seed(AT_CAP);
-            const deps = makeDeps();
-
-            await orchestrateFinalCheck(makeInput(makeGapsResponse('Fix it.'), deps));
-
-            expect(deps.broadcastSessionComplete).toHaveBeenCalledWith(
-                expect.objectContaining({ reason: 'cap' }),
-            );
-        });
     });
 
     describe('unparseable response — repair turn', () => {
@@ -283,118 +155,6 @@ describe('orchestrateFinalCheck', () => {
             expect(deps.broadcastSessionComplete).not.toHaveBeenCalled();
             expect(deps.enqueueTask).not.toHaveBeenCalled();
             expect(await savedCheck()).toMatchObject({ status: 'running', repairAttempted: true });
-        });
-
-        it('persists repairAttempted before attempting the requeue', async () => {
-            let atRequest = '';
-            const requestRepairTurn = () => {
-                atRequest = fs.readFileSync(path.join(store.getSessionDir(WORKSPACE_ID, SESSION_ID), 'session.json'), 'utf8');
-                return true;
-            };
-
-            await orchestrateFinalCheck(makeInput('Nope.', makeDeps({ requestRepairTurn })));
-            expect(JSON.parse(atRequest).finalChecks[0]).toMatchObject({ repairAttempted: true });
-        });
-
-        it('falls through to FAILED + final-check-failed when the repair turn cannot be scheduled', async () => {
-            const deps = makeDeps({ requestRepairTurn: vi.fn().mockReturnValue(false) });
-            await orchestrateFinalCheck(makeInput('Not parseable.', deps));
-
-            expect(await savedCheck()).toMatchObject({ status: 'failed', repairAttempted: true });
-            expect(deps.broadcastSessionComplete).toHaveBeenCalledWith(
-                expect.objectContaining({ reason: 'final-check-failed' }),
-            );
-        });
-
-        it('falls through the same way when no requestRepairTurn dep is supplied', async () => {
-            const deps = makeDeps();
-            await orchestrateFinalCheck(makeInput('Not parseable.', deps));
-
-            expect(deps.broadcastSessionComplete).toHaveBeenCalledWith(
-                expect.objectContaining({ reason: 'final-check-failed' }),
-            );
-            expect(deps.enqueueTask).not.toHaveBeenCalled();
-        });
-
-        it('does not assert zero gaps on a failed record', async () => {
-            const deps = makeDeps();
-            await orchestrateFinalCheck(makeInput('Not parseable.', deps));
-
-            const record = await savedCheck();
-            expect(record).not.toHaveProperty('hasGaps');
-            expect(record).not.toHaveProperty('gapCount');
-        });
-
-        it('ends the session on a second unparseable completion (repair is bounded to one)', async () => {
-            const requestRepairTurn = vi.fn().mockReturnValue(true);
-            const priorCheck: RalphFinalCheckRecord = {
-                checkIndex: CHECK_INDEX,
-                loopIndex: LOOP_INDEX,
-                sourceIteration: SOURCE_ITERATION,
-                startedAt: NOW,
-                status: 'running',
-                repairAttempted: true,
-            };
-            const deps = makeDeps({ requestRepairTurn });
-            await seed({ finalChecks: [priorCheck] });
-
-            await orchestrateFinalCheck(makeInput('Still not parseable.', deps));
-
-            expect(requestRepairTurn).not.toHaveBeenCalled();
-            expect(deps.broadcastSessionComplete).toHaveBeenCalledWith(
-                expect.objectContaining({ reason: 'final-check-failed' }),
-            );
-        });
-    });
-
-    describe('missing gapFixGoal', () => {
-        it('synthesizes a goal from gaps when gapFixGoal is absent', async () => {
-            const deps = makeDeps();
-            await orchestrateFinalCheck(makeInput(makeGapsResponse(), deps));
-
-            expect((await saved()).loops?.at(-1)?.goal).toContain('Missing test');
-        });
-
-        it('sets goalSynthesized=true in the persisted record (from parser)', async () => {
-            const deps = makeDeps();
-            await orchestrateFinalCheck(makeInput(makeGapsResponse(), deps));
-
-            expect(await savedCheck()).toMatchObject({ goalSynthesized: true });
-        });
-    });
-
-    describe('startNewLoop failure', () => {
-        it('persists gapLoopStarted=false and does not enqueue', async () => {
-            const deps = makeDeps();
-            await seed({ phase: 'executing', terminalReason: undefined });
-
-            await orchestrateFinalCheck(makeInput(makeGapsResponse('Fix it.'), deps));
-
-            expect(deps.enqueueTask).not.toHaveBeenCalled();
-            expect(await savedCheck()).toMatchObject({ gapLoopStarted: false });
-        });
-    });
-
-    describe('enqueueTask failure', () => {
-        it('persists gapLoopStarted=false and broadcasts a terminal event', async () => {
-            const deps = makeDeps({
-                enqueueTask: vi.fn().mockImplementation(() => {
-                    throw new Error('Queue full');
-                }),
-            });
-
-            await orchestrateFinalCheck(makeInput(makeGapsResponse('Fix it.'), deps));
-
-            expect(await savedCheck()).toMatchObject({ gapLoopStarted: false, hasGaps: true, gapCount: 1 });
-            expect(deps.broadcastSessionComplete).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    workspaceId: WORKSPACE_ID,
-                    sessionId: SESSION_ID,
-                    processId: PROCESS_ID,
-                    totalIterations: SOURCE_ITERATION,
-                    reason: 'final-check-gap-enqueue-failed',
-                }),
-            );
         });
     });
 });

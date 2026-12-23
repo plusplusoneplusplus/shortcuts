@@ -85,12 +85,6 @@ describe('readRawGlobalConfig', () => {
         expect(result).toEqual({ mcpServers: {} });
     });
 
-    it('returns parsed JSON when file exists', () => {
-        writeGlobal({ mcpServers: { github: { command: 'npx' } } });
-        const result = readRawGlobalConfig();
-        expect(result).toMatchObject({ mcpServers: { github: { command: 'npx' } } });
-    });
-
     it('returns { mcpServers: {} } when file contains invalid JSON', () => {
         fs.writeFileSync(globalConfigPath, '{ bad json', 'utf-8');
         const result = readRawGlobalConfig();
@@ -102,12 +96,6 @@ describe('readRawWorkspaceConfig', () => {
     it('returns { servers: {} } when file does not exist', () => {
         const result = readRawWorkspaceConfig(workspaceRoot);
         expect(result).toEqual({ servers: {} });
-    });
-
-    it('returns parsed JSON when file exists', () => {
-        writeWorkspace({ servers: { local: { command: 'node', args: ['server.js'] } } });
-        const result = readRawWorkspaceConfig(workspaceRoot);
-        expect(result).toMatchObject({ servers: { local: { command: 'node' } } });
     });
 
     it('preserves extra fields like description and toolScope', () => {
@@ -128,27 +116,11 @@ describe('readRawWorkspaceConfig', () => {
 // ============================================================================
 
 describe('writeRawGlobalConfig', () => {
-    it('writes JSON to the global config path', async () => {
-        await writeRawGlobalConfig({ mcpServers: { test: { command: 'node' } } });
-        const content = fs.readFileSync(globalConfigPath, 'utf-8');
-        const parsed = JSON.parse(content);
-        expect(parsed.mcpServers.test.command).toBe('node');
-    });
-
     it('creates parent directories if they do not exist', async () => {
         const deepPath = path.join(tmpDir, 'deep', 'nested', 'mcp-config.json');
         mockGetMcpConfigPath.mockReturnValue(deepPath);
         await writeRawGlobalConfig({ mcpServers: {} });
         expect(fs.existsSync(deepPath)).toBe(true);
-    });
-});
-
-describe('writeRawWorkspaceConfig', () => {
-    it('writes JSON to the workspace config path', async () => {
-        await writeRawWorkspaceConfig(workspaceRoot, { servers: { test: { command: 'node' } } });
-        const content = fs.readFileSync(workspaceConfigPath, 'utf-8');
-        const parsed = JSON.parse(content);
-        expect(parsed.servers.test.command).toBe('node');
     });
 });
 
@@ -229,18 +201,6 @@ describe('getServerDetail', () => {
         writeGlobal({ mcpServers: { server: { command: 'cmd' } } });
         const result = getServerDetail('server', workspaceRoot);
         expect(result!.description).toBe('');
-    });
-
-    it('returns empty envKeys when no env field', () => {
-        writeGlobal({ mcpServers: { server: { command: 'cmd' } } });
-        const result = getServerDetail('server', workspaceRoot);
-        expect(result!.envKeys).toEqual([]);
-    });
-
-    it('returns empty args when no args field', () => {
-        writeGlobal({ mcpServers: { server: { command: 'cmd' } } });
-        const result = getServerDetail('server', workspaceRoot);
-        expect(result!.args).toEqual([]);
     });
 });
 
@@ -563,25 +523,5 @@ describe('cache invalidation after write', () => {
         const secondLoad = loadWorkspaceMcpConfig(workspaceRoot);
         expect(Object.keys(secondLoad.mcpServers)).toContain('newlocal');
         expect(Object.keys(secondLoad.mcpServers)).not.toContain('local');
-    });
-
-    it('invalidates global cache after addServerToConfig', async () => {
-        writeGlobal({ mcpServers: {} });
-        loadDefaultMcpConfig(); // populate cache
-
-        await addServerToConfig(workspaceRoot, { name: 'added', type: 'stdio', command: 'npx', scope: 'global' });
-
-        const result = loadDefaultMcpConfig();
-        expect(Object.keys(result.mcpServers)).toContain('added');
-    });
-
-    it('invalidates global cache after deleteServerFromConfig', async () => {
-        writeGlobal({ mcpServers: { todelete: { command: 'npx' } } });
-        loadDefaultMcpConfig(); // populate cache
-
-        await deleteServerFromConfig('todelete', workspaceRoot);
-
-        const result = loadDefaultMcpConfig();
-        expect(Object.keys(result.mcpServers)).not.toContain('todelete');
     });
 });

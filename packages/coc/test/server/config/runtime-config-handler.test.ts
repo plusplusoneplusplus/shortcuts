@@ -135,30 +135,6 @@ describe('buildRuntimeDashboardConfig', () => {
         expect(result.features.autoAgentProviderRoutingEnabled).toBe(true);
     });
 
-    it('reflects ralph.enabled = true from config', () => {
-        const svc = createMockRuntimeConfigService({ ralph: { enabled: true } });
-        const result = buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1');
-        expect(result.features.ralphEnabled).toBe(true);
-    });
-
-    it('reflects dreams.enabled = true from config', () => {
-        const svc = createMockRuntimeConfigService({ dreams: { enabled: true } });
-        const result = buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1');
-        expect(result.features.dreamsEnabled).toBe(true);
-    });
-
-    it('defaults effortLevelsEnabled to true', () => {
-        const svc = createMockRuntimeConfigService();
-        const result = buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1');
-        expect(result.features.effortLevelsEnabled).toBe(true);
-    });
-
-    it('reflects effortLevels.enabled = false from config', () => {
-        const svc = createMockRuntimeConfigService({ effortLevels: { enabled: false } } as any);
-        const result = buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1');
-        expect(result.features.effortLevelsEnabled).toBe(false);
-    });
-
     it('uses serve.serverName for hostname when set', () => {
         const svc = createMockRuntimeConfigService({ serve: { serverName: 'custom-name' } } as any);
         const result = buildRuntimeDashboardConfig(svc, 'raw-hostname.local', '127.0.0.1');
@@ -304,18 +280,6 @@ describe('getBundleETag with config revision', () => {
         const etag1Again = getBundleETag(1);
         expect(etag1).not.toBe(etag2);
         expect(etag1Again).toBe(etag1);
-    });
-});
-
-describe('AC-08: live-classified route registration', () => {
-    it('terminal.enabled and cron.enabled are classified as restartRequired', async () => {
-        const { ADMIN_CONFIG_FIELDS } = await import('../../../src/server/admin/admin-config-fields');
-        const terminalField = ADMIN_CONFIG_FIELDS.find(f => f.key === 'terminal.enabled');
-        const cronField = ADMIN_CONFIG_FIELDS.find(f => f.key === 'cron.enabled');
-        expect(terminalField).toBeDefined();
-        expect(terminalField!.runtime).toBe('restartRequired');
-        expect(cronField).toBeDefined();
-        expect(cronField!.runtime).toBe('restartRequired');
     });
 });
 

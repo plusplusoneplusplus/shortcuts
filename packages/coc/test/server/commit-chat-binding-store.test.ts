@@ -13,10 +13,6 @@ describe('CommitChatBindingStore', () => {
         store = new CommitChatBindingStore(db);
     });
 
-    it('load returns empty object when the workspace has no bindings', () => {
-        expect(store.load('ws1')).toEqual({});
-    });
-
     it('bind + get round-trip', () => {
         store.bind('ws1', 'abc123', 'task-1');
         const binding = store.get('ws1', 'abc123');

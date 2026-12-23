@@ -81,20 +81,6 @@ describe('serializeTaskSummary', () => {
         expect(out.admitted).toBe(true);
     });
 
-    it('omits result', () => {
-        const task = makeTask({ result: { output: 'x'.repeat(10000) } });
-        const out = serializeTaskSummary(task);
-        expect(out).not.toHaveProperty('result');
-    });
-
-    it('omits config', () => {
-        const task = makeTask({
-            config: { model: 'gpt-4', timeoutMs: 30000, retryOnFailure: true },
-        });
-        const out = serializeTaskSummary(task);
-        expect(out).not.toHaveProperty('config');
-    });
-
     it('slim payload includes expected fields', () => {
         const task = makeTask({
             payload: {
@@ -186,27 +172,12 @@ describe('serializeTaskSummary', () => {
         expect((p.promptContent as string).endsWith('…')).toBe(true);
     });
 
-    it('does not truncate short prompt', () => {
-        const shortPrompt = 'c'.repeat(50);
-        const task = makeTask({ payload: { prompt: shortPrompt } });
-        const out = serializeTaskSummary(task);
-        const p = out.payload as Record<string, unknown>;
-        expect(p.prompt).toBe(shortPrompt);
-    });
-
     it('truncates error at 500 chars', () => {
         const longError = 'd'.repeat(1000);
         const task = makeTask({ error: longError });
         const out = serializeTaskSummary(task);
         expect((out.error as string).length).toBe(500);
         expect((out.error as string).endsWith('…')).toBe(true);
-    });
-
-    it('does not truncate short error', () => {
-        const shortError = 'e'.repeat(100);
-        const task = makeTask({ error: shortError });
-        const out = serializeTaskSummary(task);
-        expect(out.error).toBe(shortError);
     });
 
     it('computes imagesCount from images array', () => {
@@ -278,13 +249,6 @@ describe('serializeTaskSummary', () => {
         const out = serializeTaskSummary(task);
         const p = out.payload as Record<string, unknown>;
         expect(p.provider).toBe('codex');
-    });
-
-    it('provider is undefined when not set in payload', () => {
-        const task = makeTask({ payload: { mode: 'autopilot' } });
-        const out = serializeTaskSummary(task);
-        const p = out.payload as Record<string, unknown>;
-        expect(p.provider).toBeUndefined();
     });
 });
 

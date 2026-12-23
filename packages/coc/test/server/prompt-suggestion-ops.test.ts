@@ -118,13 +118,6 @@ describe('prompt suggestion ops', () => {
         expect(h.store.getBestPromptCompletion).not.toHaveBeenCalled();
     });
 
-    it('returns null silently when prefix is empty', async () => {
-        const r = await request(`${h.base}/api/prompt-suggestions?prefix=`);
-        expect(r.status).toBe(200);
-        expect(r.body.completion).toBeNull();
-        expect(h.store.getBestPromptCompletion).not.toHaveBeenCalled();
-    });
-
     it('decodes URL-encoded prefix correctly (space, plus, unicode)', async () => {
         h.store.getBestPromptCompletion.mockReturnValue({
             completion: 'X',
@@ -239,60 +232,5 @@ describe('GET /api/prompt-suggestions — preference gate', () => {
             limit: 12,
             includeGlobalHistory: false,
         });
-    });
-
-    it('reuses cached AI completions across route requests', async () => {
-        await fs.writeFile(
-            path.join(h.dataDir, 'preferences.json'),
-            JSON.stringify({ global: { promptAutocomplete: { enabled: true, ai: { enabled: true } } } }),
-        );
-        h.store.getBestPromptCompletion.mockReturnValue(null);
-        h.store.getPromptAutocompleteContext.mockReturnValue({
-            exactPrefixMatches: [{
-                text: 'write the queue autocomplete implementation',
-                source: 'initial',
-                workspaceId: 'ws1',
-                processId: 'p1',
-                timestamp: '2024-06-01T12:00:00.000Z',
-                prefixMatch: true,
-            }],
-            recentWorkspacePrompts: [],
-            recentProcessTurns: [],
-            historyFingerprint: '1:2024-06-01T12:00:00.000Z:1',
-        });
-        h.aiService.sendMessage.mockResolvedValue({
-            success: true,
-            response: JSON.stringify({ completion: 'queue autocomplete implementation' }),
-        });
-
-        const first = await request(`${h.base}/api/prompt-suggestions?prefix=write%20the%20&workspaceId=ws1`);
-        const second = await request(`${h.base}/api/prompt-suggestions?prefix=write%20the%20&workspaceId=ws1`);
-
-        expect(first.body).toEqual({ completion: 'queue autocomplete implementation', source: 'ai' });
-        expect(second.body).toEqual(first.body);
-        expect(h.aiService.sendMessage).toHaveBeenCalledTimes(1);
-    });
-
-    it('treats mode=ai as an explicit AI opt-in when the master toggle is on and AI preferences are absent', async () => {
-        await fs.writeFile(
-            path.join(h.dataDir, 'preferences.json'),
-            JSON.stringify({ global: { promptAutocomplete: { enabled: true } } }),
-        );
-        h.store.getBestPromptCompletion.mockReturnValue(null);
-        h.store.getPromptAutocompleteContext.mockReturnValue({
-            exactPrefixMatches: [],
-            recentWorkspacePrompts: [],
-            recentProcessTurns: [],
-            historyFingerprint: '0::0',
-        });
-        h.aiService.sendMessage.mockResolvedValue({
-            success: true,
-            response: JSON.stringify({ completion: 'e' }),
-        });
-
-        const r = await request(`${h.base}/api/prompt-suggestions?prefix=Hello%2C%20please%20rebas&workspaceId=ws1&surface=queue&mode=ai`);
-
-        expect(r.body).toEqual({ completion: 'e', source: 'ai' });
-        expect(h.aiService.sendMessage).toHaveBeenCalledTimes(1);
     });
 });

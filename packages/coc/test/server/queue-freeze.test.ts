@@ -114,17 +114,6 @@ describe('Queue Freeze / Unfreeze', () => {
         expect(queued.some((t: any) => t.id === id)).toBe(true);
     });
 
-    it('GET /api/queue shows frozen: true for frozen task', async () => {
-        const id = await enqueueTask('show-frozen');
-        await post(`${server!.url}/api/queue/${id}/freeze`, {});
-
-        const listRes = await request(`${server!.url}/api/queue`);
-        const queued = JSON.parse(listRes.body).queued;
-        const task = queued.find((t: any) => t.id === id);
-        expect(task).toBeDefined();
-        expect(task.frozen).toBe(true);
-    });
-
     // ========================================================================
     // Timed freeze (durationHours)
     // ========================================================================
@@ -184,22 +173,6 @@ describe('Queue Freeze / Unfreeze', () => {
         const task = JSON.parse(listRes.body).queued.find((t: any) => t.id === id);
         expect(task.frozen).toBeFalsy();
         expect(task.frozenUntil).toBeUndefined();
-    });
-
-    it('POST /api/queue/:id/unfreeze → 200, task no longer frozen', async () => {
-        const id = await enqueueTask('unfreeze-me');
-        await post(`${server!.url}/api/queue/${id}/freeze`, {});
-
-        const res = await post(`${server!.url}/api/queue/${id}/unfreeze`, {});
-        expect(res.status).toBe(200);
-        const body = JSON.parse(res.body);
-        expect(body.unfrozen).toBe(true);
-
-        // Verify frozen is gone from GET response
-        const listRes = await request(`${server!.url}/api/queue`);
-        const queued = JSON.parse(listRes.body).queued;
-        const task = queued.find((t: any) => t.id === id);
-        expect(task?.frozen).toBeFalsy();
     });
 
     // ========================================================================

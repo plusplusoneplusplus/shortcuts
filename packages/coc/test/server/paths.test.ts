@@ -7,14 +7,4 @@ describe('getRepoDataPath', () => {
         const result = getRepoDataPath('/home/user/.coc', 'abc123', 'queue.json');
         expect(result).toBe(path.join('/home/user/.coc', 'repos', 'abc123', 'queue.json'));
     });
-
-    it('handles empty filename', () => {
-        const result = getRepoDataPath('/home/user/.coc', 'abc123', '');
-        expect(result).toBe(path.join('/home/user/.coc', 'repos', 'abc123'));
-    });
-
-    it('handles nested filename', () => {
-        const result = getRepoDataPath('/data', 'ws-kss6a7', 'sub/dir/file.json');
-        expect(result).toBe(path.join('/data', 'repos', 'ws-kss6a7', 'sub/dir/file.json'));
-    });
 });

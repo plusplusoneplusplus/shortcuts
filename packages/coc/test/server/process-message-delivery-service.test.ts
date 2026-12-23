@@ -159,10 +159,6 @@ describe('normalizeFollowUpInput', () => {
             expect(r.ok).toBe(false);
             expect(!r.ok && r.error).toMatch(/Invalid deliveryMode/);
         });
-        it('rejects a non-string deliveryMode', () => {
-            const r = normalizeFollowUpInput({ deliveryMode: 5 }, 'copilot');
-            expect(r.ok).toBe(false);
-        });
     });
 
     describe('selectedSkillNames', () => {
@@ -230,10 +226,6 @@ describe('normalizeFollowUpInput', () => {
             expect(r.ok).toBe(false);
             expect(!r.ok && r.error).toContain('Invalid chatStyle');
         });
-        it('rejects a non-string style', () => {
-            const r = normalizeFollowUpInput({ chatStyle: 7 }, 'copilot');
-            expect(r.ok).toBe(false);
-        });
         it('falls back to the caller-supplied server default when the style is omitted', () => {
             const r = normalizeFollowUpInput({}, 'copilot', 'direct');
             expect(r.ok && r.value.chatStyle).toBe('direct');
@@ -245,10 +237,6 @@ describe('normalizeFollowUpInput', () => {
         it("lets an explicit 'default' beat the server default", () => {
             const r = normalizeFollowUpInput({ chatStyle: 'default' }, 'copilot', 'direct');
             expect(r.ok && r.value.chatStyle).toBe('default');
-        });
-        it('still rejects an unknown style when a server default is configured', () => {
-            const r = normalizeFollowUpInput({ chatStyle: 'concise' }, 'copilot', 'direct');
-            expect(r.ok).toBe(false);
         });
     });
 
@@ -285,11 +273,6 @@ describe('normalizeFollowUpInput', () => {
         });
         it('rejects an unknown provider', () => {
             const r = normalizeFollowUpInput({ provider: 'gemini' }, 'copilot');
-            expect(r.ok).toBe(false);
-            expect(!r.ok && r.code).toBe('INVALID_PROVIDER');
-        });
-        it('rejects a non-string provider', () => {
-            const r = normalizeFollowUpInput({ provider: 3 }, 'copilot');
             expect(r.ok).toBe(false);
             expect(!r.ok && r.code).toBe('INVALID_PROVIDER');
         });

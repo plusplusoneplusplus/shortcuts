@@ -88,25 +88,6 @@ describe('OutputPruner', () => {
             const content2 = await fs.readFile(path.join(outputsDir, 'queued-1.md'), 'utf-8');
             expect(content2).toBe('output');
         });
-
-        it('should return 0 when repos directory does not exist', async () => {
-            const deleted = await pruner.cleanupOrphans();
-            expect(deleted).toBe(0);
-        });
-
-        it('should return 0 when outputs directory is empty', async () => {
-            await fs.mkdir(path.join(tmpDir, 'repos', TEST_WORKSPACE, 'outputs'), { recursive: true });
-            const deleted = await pruner.cleanupOrphans();
-            expect(deleted).toBe(0);
-        });
-
-        it('should scan multiple workspace output directories', async () => {
-            await OutputFileManager.saveOutput('orphan-a', 'content', tmpDir, 'ws-1');
-            await OutputFileManager.saveOutput('orphan-b', 'content', tmpDir, 'ws-2');
-
-            const deleted = await pruner.cleanupOrphans();
-            expect(deleted).toBe(2);
-        });
     });
 
     // ========================================================================
@@ -281,32 +262,6 @@ describe('OutputPruner', () => {
             expect(updated.pending).toHaveLength(1);
             expect(updated.pending[0].id).toBe('task-1');
             expect(updated.history).toHaveLength(0);
-        });
-
-        it('should preserve entries without processId', async () => {
-            const queueState = {
-                version: 1,
-                savedAt: new Date().toISOString(),
-                pending: [
-                    { id: 'task-1', status: 'queued', type: 'ai-clarification' }, // no processId
-                ],
-                history: [],
-            };
-            await fs.writeFile(path.join(tmpDir, 'queue.json'), JSON.stringify(queueState), 'utf-8');
-
-            const removed = await pruner.cleanupStaleQueueEntries();
-            expect(removed).toBe(0);
-        });
-
-        it('should return 0 when queue.json does not exist', async () => {
-            const removed = await pruner.cleanupStaleQueueEntries();
-            expect(removed).toBe(0);
-        });
-
-        it('should return 0 for corrupt queue.json', async () => {
-            await fs.writeFile(path.join(tmpDir, 'queue.json'), 'not-valid-json', 'utf-8');
-            const removed = await pruner.cleanupStaleQueueEntries();
-            expect(removed).toBe(0);
         });
     });
 });

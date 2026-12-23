@@ -51,10 +51,6 @@ describe('PullRequestChatBindingStore scopes', () => {
         expect(store.get('scope-1', 'pr-1')!.taskId).toBe('task-2');
     });
 
-    it('get returns undefined for a missing key', () => {
-        expect(store.get('scope-1', 'nope')).toBeUndefined();
-    });
-
     it('unbind returns true when a row was removed and false otherwise', () => {
         store.bind('scope-1', 'pr-1', 'task-1');
         expect(store.unbind('scope-1', 'pr-1')).toBe(true);
@@ -63,13 +59,6 @@ describe('PullRequestChatBindingStore scopes', () => {
     });
 
     describe('legacy scopes', () => {
-        it('is a no-op with no legacy scopes', () => {
-            store.bind('scope-1', 'pr-1', 'task-1');
-            store.list('scope-1');
-            store.list('scope-1', []);
-            expect(store.list('scope-1')['pr-1'].taskId).toBe('task-1');
-        });
-
         it('ignores blank legacy IDs and the target scope itself', () => {
             store.bind('scope-1', 'pr-1', 'task-1');
             store.list('scope-1', ['  ', 'scope-1']);

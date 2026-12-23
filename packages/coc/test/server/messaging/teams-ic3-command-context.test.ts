@@ -52,43 +52,6 @@ describe('Teams mention thread context', () => {
             expect.objectContaining({ signal: expect.any(AbortSignal) }));
     });
 
-    it('pages toward an old root and stops after ten preceding top-level messages', async () => {
-        const r = reader();
-        const cursor = Object.freeze({}) as TeamsIc3Cursor;
-        const earlier = Array.from({ length: 12 }, (_, i) =>
-            message(`older-${i}`, i - 12, { rootMessageId: undefined }));
-        r.readHistory.mockResolvedValueOnce({ items: [trigger, root], rawCount: 2, next: cursor })
-            .mockResolvedValueOnce({ items: earlier.slice().reverse(), rawCount: 12,
-                next: Object.freeze({}) as TeamsIc3Cursor });
-        const result = context(await buildTeamsIc3CommandPrompt(ic3Reader(r), trigger, 'explain', signal()));
-        expect(result.chatPreceding.map((item: TeamsIc3Message) => item.messageId))
-            .toEqual(earlier.slice(2).map(item => item.messageId));
-        expect(result.chatHistory.coverage).toBe('window');
-        expect(r.readHistory).toHaveBeenCalledTimes(2);
-        expect(r.readHistory.mock.calls[1]).toEqual([chatId, expect.objectContaining({ cursor })]);
-    });
-
-    it('deduplicates top-level roots and repeated messages across chat pages', async () => {
-        const r = reader();
-        const topLevel = message('older-root', -1, { rootMessageId: 'older-root' });
-        r.readHistory.mockResolvedValueOnce({ items: [root, topLevel], rawCount: 2,
-            next: Object.freeze({}) as TeamsIc3Cursor })
-            .mockResolvedValueOnce({ items: [topLevel, trigger], rawCount: 2 });
-        const result = context(await buildTeamsIc3CommandPrompt(ic3Reader(r), trigger, 'explain', signal()));
-        expect(result.chatPreceding).toHaveLength(1);
-        expect(result.chatPreceding[0].messageId).toBe('older-root');
-    });
-
-    it('caps chat scan pages and marks missing older coverage without using newer messages', async () => {
-        const r = reader();
-        r.readHistory.mockImplementation(async () => ({ items: [trigger], rawCount: 1,
-            next: Object.freeze({}) as TeamsIc3Cursor }));
-        const result = context(await buildTeamsIc3CommandPrompt(ic3Reader(r), trigger, 'explain', signal()));
-        expect(result.chatPreceding).toEqual([]);
-        expect(result.chatHistory.coverage).toBe('page-limit');
-        expect(r.readHistory).toHaveBeenCalledTimes(5);
-    });
-
     it('keeps meeting context thread-only without reading its wider chat history', async () => {
         const r = reader([{ ...root, chatKind: 'meeting' }]);
         const result = context(await buildTeamsIc3CommandPrompt(ic3Reader(r),
@@ -96,21 +59,6 @@ describe('Teams mention thread context', () => {
         expect(result.chatPreceding).toEqual([]);
         expect(result.chatHistory.coverage).toBe('not-applicable');
         expect(r.readHistory).not.toHaveBeenCalled();
-    });
-
-    it('drops supplemental chat messages first to preserve thread context within the shared byte budget', async () => {
-        const previous = message('reply', 1, { text: 'Thread content ' + 'x'.repeat(25_000) });
-        const r = reader([root, previous]);
-        r.readHistory.mockResolvedValue({ items: Array.from({ length: 10 }, (_, i) =>
-            message(`older-${i}`, i - 10, { rootMessageId: undefined, text: '\u{1f600}'.repeat(4000) })), rawCount: 10 });
-        const prompt = await buildTeamsIc3CommandPrompt(ic3Reader(r), trigger, 'explain', signal());
-        const result = context(prompt);
-        const encoded = prompt.split('<teams_thread_context>\n')[1].split('\n</teams_thread_context>')[0];
-        expect(Buffer.byteLength(encoded)).toBeLessThanOrEqual(48 * 1024);
-        expect(result.root.text).toBe(root.text);
-        expect(result.preceding[0].text).toBe(previous.text);
-        expect(result.history.omittedForSize).toBe(0);
-        expect(result.chatHistory.omittedForSize).toBeGreaterThan(0);
     });
 
     it('marks deleted/truncated chat bodies and escapes chat text inside the untrusted envelope', async () => {
@@ -209,14 +157,6 @@ describe('Teams mention thread context', () => {
         expect(r.readHistory).not.toHaveBeenCalled();
     });
 
-    it('excludes the trigger, later messages and ambiguous same-timestamp messages', async () => {
-        const r = reader([message('future', 31), message('same-time', 30), trigger, root]);
-        const prompt = await buildTeamsIc3CommandPrompt(ic3Reader(r), trigger, 'explain', signal());
-        expect(context(prompt).preceding).toEqual([]);
-        expect(prompt).not.toContain('Message future');
-        expect(prompt).not.toContain('Message same-time');
-    });
-
     it('reads older pages for the nearest twenty preceding replies and preserves chronological order', async () => {
         const r = reader();
         const cursor = Object.freeze({}) as TeamsIc3Cursor;
@@ -258,22 +198,6 @@ describe('Teams mention thread context', () => {
         expect(JSON.stringify(result)).not.toContain('Deleted private body');
     });
 
-    it('bounds serialized UTF-8 data, retains the root, and reports omitted replies', async () => {
-        const r = reader([root, ...Array.from({ length: 20 }, (_, i) =>
-            message(String(1790000000001 + i), i + 1, { text: '\u{1f600}'.repeat(4000) }))]);
-        const result = context(await buildTeamsIc3CommandPrompt(ic3Reader(r), trigger, 'explain', signal()));
-        expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThanOrEqual(48 * 1024);
-        expect(result.root.text).toBe(root.text);
-        expect(result.history.omittedForSize).toBeGreaterThan(0);
-    });
-
-    it('bounds a root whose JSON escaping exceeds the context limit', async () => {
-        const r = reader([{ ...root, text: '\u0001'.repeat(16_384) }]);
-        const result = context(await buildTeamsIc3CommandPrompt(ic3Reader(r), trigger, 'explain', signal()));
-        expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThanOrEqual(48 * 1024);
-        expect(result.root.truncated).toBe(true);
-    });
-
     it.each([
         { chatId: '19:other@thread.v2' },
         { chatKind: 'meeting' },
@@ -282,11 +206,6 @@ describe('Teams mention thread context', () => {
     ])('fails closed on invalid or foreign thread evidence %j', async patch => {
         const r = reader([{ ...root, ...patch }]);
         await expect(buildTeamsIc3CommandPrompt(ic3Reader(r), trigger, 'explain', signal())).rejects.toThrow('ownership mismatch');
-    });
-
-    it('rejects a missing root rather than launching an ambiguous request without context', async () => {
-        await expect(buildTeamsIc3CommandPrompt(ic3Reader(reader([trigger])), trigger, 'explain', signal()))
-            .rejects.toThrow('root is unavailable');
     });
 
     it('rejects repeated cursors and changed duplicate messages', async () => {

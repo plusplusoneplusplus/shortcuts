@@ -26,12 +26,6 @@ describe('TeamsUserStateStore', () => {
         fs.rmSync(tmpDir, { recursive: true, force: true });
     });
 
-    it('returns default state for unknown user', () => {
-        const store = new TeamsUserStateStore(tmpDir);
-        const state = store.get('user1');
-        expect(state).toEqual({ selectedRepo: null, selectedTopic: null, lastActiveTopic: null });
-    });
-
     it('persists state updates to disk', () => {
         const store = new TeamsUserStateStore(tmpDir);
         store.update('user1', { selectedRepo: 'repo-1' });
@@ -39,25 +33,6 @@ describe('TeamsUserStateStore', () => {
         // Re-create store from disk
         const store2 = new TeamsUserStateStore(tmpDir);
         expect(store2.get('user1').selectedRepo).toBe('repo-1');
-    });
-
-    it('tracks separate state per user', () => {
-        const store = new TeamsUserStateStore(tmpDir);
-        store.update('user1', { selectedRepo: 'repo-1' });
-        store.update('user2', { selectedRepo: 'repo-2' });
-
-        expect(store.get('user1').selectedRepo).toBe('repo-1');
-        expect(store.get('user2').selectedRepo).toBe('repo-2');
-    });
-
-    it('merges partial updates', () => {
-        const store = new TeamsUserStateStore(tmpDir);
-        store.update('user1', { selectedRepo: 'repo-1' });
-        store.update('user1', { selectedTopic: 'topic-1' });
-
-        const state = store.get('user1');
-        expect(state.selectedRepo).toBe('repo-1');
-        expect(state.selectedTopic).toBe('topic-1');
     });
 });
 

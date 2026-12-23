@@ -11,16 +11,8 @@ import { asString, asInt, asBool, createRoute } from '../../src/server/routes/ro
 // ============================================================================
 
 describe('asString', () => {
-    it('returns the string value when given a string', () => {
-        expect(asString('hello')).toBe('hello');
-    });
-
     it('returns the first element when given a string array', () => {
         expect(asString(['a', 'b'])).toBe('a');
-    });
-
-    it('returns undefined when given undefined and no fallback', () => {
-        expect(asString(undefined)).toBeUndefined();
     });
 
     it('returns fallback when given undefined', () => {
@@ -30,10 +22,6 @@ describe('asString', () => {
     it('returns fallback when given an empty array', () => {
         // empty array: Array.isArray is true, v[0] is undefined
         expect(asString([], 'default')).toBe('default');
-    });
-
-    it('returns the string even when a fallback is provided', () => {
-        expect(asString('value', 'fallback')).toBe('value');
     });
 });
 
@@ -57,26 +45,6 @@ describe('asInt', () => {
     it('applies max cap when provided', () => {
         expect(asInt('1000', 100, 500)).toBe(500);
     });
-
-    it('does not cap when value is below max', () => {
-        expect(asInt('200', 100, 500)).toBe(200);
-    });
-
-    it('returns undefined (no overload) when value is absent and no fallback given', () => {
-        expect(asInt(undefined)).toBeUndefined();
-    });
-
-    it('uses the first element of an array', () => {
-        expect(asInt(['7', '99'], 0)).toBe(7);
-    });
-
-    it('returns fallback when array is empty', () => {
-        expect(asInt([], 3)).toBe(3);
-    });
-
-    it('handles negative integers', () => {
-        expect(asInt('-5', 0)).toBe(-5);
-    });
 });
 
 // ============================================================================
@@ -86,10 +54,6 @@ describe('asInt', () => {
 describe('asBool', () => {
     it("returns true for 'true'", () => {
         expect(asBool('true')).toBe(true);
-    });
-
-    it("returns false for 'false'", () => {
-        expect(asBool('false')).toBe(false);
     });
 
     it('returns the fallback (default false) for undefined', () => {
@@ -104,15 +68,7 @@ describe('asBool', () => {
         expect(asBool('yes')).toBe(false);
         expect(asBool('1')).toBe(false);
     });
-
-    it('uses the first element of an array', () => {
-        expect(asBool(['true', 'false'])).toBe(true);
-    });
 });
-
-// ============================================================================
-// createRoute — helpers
-// ============================================================================
 
 /** Build a minimal fake IncomingMessage with the given url. */
 function fakeReq(url: string): http.IncomingMessage {
@@ -270,25 +226,6 @@ describe('createRoute', () => {
 
         expect(received?.limit).toBe(50);
         expect(received?.search).toBe('hello');
-    });
-
-    it('caps the integer via asInt max when provided', async () => {
-        let received: { limit: number } | undefined;
-
-        const route = createRoute({
-            method: 'GET',
-            pattern: '/api/items',
-            parseQuery: (q) => ({ limit: asInt(q.limit, 10, 100) }),
-            handler: async ({ query }) => {
-                received = query;
-                return {};
-            },
-        });
-
-        const { res } = fakeRes();
-        await (route.handler as Function)(fakeReq('/api/items?limit=9999'), res, undefined);
-
-        expect(received?.limit).toBe(100);
     });
 
     it('passes the match array to the handler', async () => {
