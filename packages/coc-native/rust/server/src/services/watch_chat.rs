@@ -24,7 +24,7 @@ use super::chat_service::History;
 use super::watch_chats::Stopped;
 use super::{failed, Answer, Code, ConnectError};
 use crate::chat_messages::values::{is_true, items, number, object, text, Read};
-use crate::chat_messages::json_struct;
+use crate::json::json_struct;
 use crate::chats::Entry;
 use crate::rpc::{self, Lines, RpcError};
 

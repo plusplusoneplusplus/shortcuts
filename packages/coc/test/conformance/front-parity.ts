@@ -79,7 +79,10 @@ export const sameAnswer = <T = Record<string, unknown>>(baseUrl: string, method:
     sameServiceAnswer<T>(baseUrl, ChatService, method, request, byFront);
 
 /** The JSON answer of one server to one request. */
-export async function oneAnswer(baseUrl: string, method: ChatMethod, request: object, node = false): Promise<{ status: number; body: unknown; byFront: boolean }> {
-    const { status, body, byFront } = await post(baseUrl, ChatService, method, request, { node });
+export async function oneServiceAnswer(baseUrl: string, service: DescService, method: string, request: object, node = false): Promise<{ status: number; body: unknown; byFront: boolean }> {
+    const { status, body, byFront } = await post(baseUrl, service, method, request, { node });
     return { status, body: JSON.parse(body.toString()), byFront };
 }
+
+export const oneAnswer = (baseUrl: string, method: ChatMethod, request: object, node = false) =>
+    oneServiceAnswer(baseUrl, ChatService, method, request, node);

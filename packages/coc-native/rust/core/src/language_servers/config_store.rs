@@ -7,7 +7,7 @@
 
 use std::path::Path;
 
-use serde_json::value::RawValue;
+use serde_json::value::{to_raw_value, RawValue};
 
 use super::config::{
     normalize_config, validate_config_write, ConfigRead, ConfigWarning, ConfigWrite,
@@ -18,7 +18,7 @@ use super::presets::{installable_for_effective, merge_with_built_ins};
 use super::runtimes::{installable_definition_ids, RuntimeContext, RuntimeHost};
 use crate::ado::request::pretty_json;
 use crate::forge_skills::node_path;
-use crate::storage_snapshot::fs::atomic_write_text;
+use crate::storage_snapshot::fs::{atomic_write_text, lock_file};
 use crate::transcripts::json::Json;
 
 /// Name of the configuration file within a repo's data directory.
@@ -59,21 +59,44 @@ pub fn read_config(data_dir: &str, workspace_id: &str) -> ConfigRead {
     }
 }
 
-/// Validates and persists a configuration (JSON text of each part). Any
-/// field-level error aborts the whole write, so the last valid configuration
-/// stays on disk.
+/// The parts of a configuration to write, each as its JSON text.
+#[derive(Clone, Copy, Default)]
+pub struct ConfigParts<'a> {
+    pub definitions: Option<&'a RawValue>,
+    pub search_paths: Option<&'a RawValue>,
+    pub disabled: Option<&'a RawValue>,
+}
+
+/// Validates and persists a configuration. An omitted part keeps what is
+/// stored with `keep_omitted`, and is emptied without. Any field-level error
+/// aborts the whole write, so the last valid configuration stays on disk.
+///
+/// Node and coc-server both write this file, so the read and the write happen
+/// under one file lock.
 pub fn write_config(
     data_dir: &str,
     workspace_id: &str,
-    definitions: &RawValue,
-    search_paths: &RawValue,
-    disabled: &RawValue,
+    parts: ConfigParts<'_>,
+    keep_omitted: bool,
 ) -> Result<ConfigWrite, String> {
-    let result = validate_config_write(definitions, search_paths, disabled, cfg!(windows));
+    let path = config_path(data_dir, workspace_id);
+    let _writing = lock_file(&format!("{path}.lock"))?;
+    let stored =
+        if keep_omitted { read_config(data_dir, workspace_id).value } else { empty_config() };
+    let raw = |json: serde_json::Result<Box<RawValue>>| json.map_err(|e| e.to_string());
+    let definitions = raw(to_raw_value(&stored.definitions))?;
+    let search_paths = raw(to_raw_value(&stored.search_paths))?;
+    let disabled = raw(to_raw_value(&stored.disabled))?;
+    let result = validate_config_write(
+        parts.definitions.unwrap_or(&definitions),
+        parts.search_paths.unwrap_or(&search_paths),
+        parts.disabled.unwrap_or(&disabled),
+        cfg!(windows),
+    );
     if let ConfigWrite::Ok { config, .. } = &result {
         let text = serde_json::to_string(config).map_err(|e| e.to_string())?;
         let json = Json::parse(&text).ok_or("the configuration did not serialize")?;
-        atomic_write_text(&config_path(data_dir, workspace_id), &pretty_json(&json))?;
+        atomic_write_text(&path, &pretty_json(&json))?;
     }
     Ok(result)
 }
@@ -178,7 +201,13 @@ mod tests {
     }
 
     fn write(dir: &str, definitions: &str, search: &str, disabled: &str) -> ConfigWrite {
-        write_config(dir, "ws", &raw(definitions), &raw(search), &raw(disabled)).unwrap()
+        let (definitions, search_paths, disabled) = (raw(definitions), raw(search), raw(disabled));
+        let parts = ConfigParts {
+            definitions: Some(&definitions),
+            search_paths: Some(&search_paths),
+            disabled: Some(&disabled),
+        };
+        write_config(dir, "ws", parts, false).unwrap()
     }
 
     const ECHO: &str = r#"{"id":"echo","displayName":"Echo","languageIds":["plaintext"],"filePatterns":["**/*.txt"],"command":"node","args":[],"rootMarkers":[],"settings":{"z":1,"a":[]}}"#;
@@ -223,5 +252,27 @@ mod tests {
             .filter_map(|d| d.parse("id"))
             .collect();
         assert!(ids.contains(&"echo".to_owned()) && !ids.contains(&"rust".to_owned()));
+    }
+
+    #[test]
+    fn changes_to_different_parts_at_once_are_all_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = &*dir.path().to_string_lossy();
+        let (paths, off) = (raw(r#"["~/bin"]"#), raw(r#"["rust"]"#));
+        let searches = ConfigParts { search_paths: Some(&paths), ..Default::default() };
+        let turns_off = ConfigParts { disabled: Some(&off), ..Default::default() };
+        for _ in 0..20 {
+            write(data, &format!("[{ECHO}]"), "[]", "[]");
+            std::thread::scope(|scope| {
+                for parts in [searches, turns_off] {
+                    scope.spawn(move || write_config(data, "ws", parts, true).unwrap());
+                }
+            });
+            let stored = read_config(data, "ws").value;
+            assert_eq!(stored.definitions.len(), 1);
+            assert_eq!((stored.search_paths.len(), stored.disabled.len()), (1, 1));
+        }
+        write_config(data, "ws", turns_off, false).unwrap();
+        assert!(read_config(data, "ws").value.definitions.is_empty(), "a replaced part");
     }
 }

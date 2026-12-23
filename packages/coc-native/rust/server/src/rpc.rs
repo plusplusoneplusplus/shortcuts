@@ -36,7 +36,7 @@ use crate::streams::{self, Envelopes, Item, Items, END_STREAM};
 /// Path prefix the Node server mounts its Connect services under.
 const RPC_PATH_PREFIX: &str = "/rpc";
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
-/// For a query whose answer Node may first have to run Git for.
+/// For a query whose answer Node may first have to run Git or start a program for.
 const SLOW_QUERY_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Debug)]
