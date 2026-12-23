@@ -18,6 +18,7 @@ use coc_server::accounts::{self, Providers};
 use coc_server::chat_database::ChatDatabase;
 use coc_server::file_store::FileStore;
 use coc_server::internal::{self, Secret};
+use coc_server::pairings::PhonePairings;
 use coc_server::proxy::{self, Readiness};
 use coc_server::rpc::Upstream;
 use coc_server::services::{self, Registry};
@@ -180,6 +181,13 @@ impl Front {
     pub async fn with_teams(chats: &TeamsChats) -> Front {
         let stores = Stores { teams_chats: Some(chats.clone()), ..Stores::default() };
         Self::start_with("MESSAGING_SERVICE", stores, HashMap::new(), None).await
+    }
+
+    /// The phone pairing methods, with Node's answer to `pairing-door`.
+    pub async fn with_pairings(pairings: PhonePairings, door: Value) -> Front {
+        let stores = Stores { pairings: Some(pairings), ..Stores::default() };
+        let answers = HashMap::from([("pairing-door", door)]);
+        Self::start_with("SERVER_SERVICE", stores, answers, None).await
     }
 
     async fn start_with(

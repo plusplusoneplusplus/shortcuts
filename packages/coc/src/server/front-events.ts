@@ -46,6 +46,8 @@ const EVENTS = {
     'teams-chats-event': ['event'],
     /** The front found the user's Teams region, and uses it once this is answered. */
     'teams-region-found': ['region'],
+    /** No pairing window is open in the front any more. */
+    'pairing-idle': [],
 } as const;
 
 type EventName = keyof typeof EVENTS;
@@ -77,6 +79,8 @@ export interface FrontQueryHandlers {
     'extension-context': (body: Record<string, unknown>) => Promise<object | undefined>;
     /** Whether this server hosts sandboxes, and what only it knows of their overview (`rpc/sandbox-service.ts`). */
     'sandbox-context': (body: Record<string, unknown>) => Promise<object | undefined>;
+    /** Opens the way in for a phone that pairs with `mode` (`rpc/device-service.ts`). */
+    'pairing-door': (body: Record<string, unknown>) => Promise<object | undefined>;
 }
 
 type Outcome = { result: unknown } | { error: { code: keyof typeof STATUS; message: string } };

@@ -113,7 +113,8 @@ import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
 import { SlackChatsRuntime } from './messaging/slack-chats-runtime';
 import { readCocVersion } from './core/build-metadata';
 import { githubReposOn } from './rpc/account-settings';
-import { registerRpcServices } from './rpc/register-services';
+import { openPairingDoor } from './rpc/device-service';
+import { registerRpcServices, type RpcServerContext } from './rpc/register-services';
 import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
 import { PeerChannel } from './peers/peer-channel';
 import { startPeerLinks } from './peers/peer-links';
@@ -1061,6 +1062,20 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Open file explorers watch their repo through the EventService `files` target.
     const explorerWatcher = new ExplorerWatcher(workspaceId => repoTreeService.resolveRepoRoot(workspaceId), undefined, watchService);
     const getServerName = () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname);
+    const devices: RpcServerContext['devices'] = {
+        profile: devTunnelProfile,
+        getPort: () => front?.port ?? (Number(new URL(localBaseUrl).port) || port),
+        getServer: () => ({ name: runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname), identity: serverIdentity }),
+        scheduler: backgroundScheduler,
+        tailnet: { ensureListening: () => tailnet ? tailnet.ensureListening() : Promise.reject(new Error('the server is still starting')) },
+        pairingPort: {
+            ensure: () => pairingPort ? pairingPort.ensure() : Promise.reject(new Error('the server is still starting')),
+            close: () => pairingPort?.close() ?? Promise.resolve(),
+        },
+        tunnelPhonePort: useDedicatedPhonePort ? {
+            ensure: () => tunnelPhonePort ? tunnelPhonePort.ensure() : Promise.reject(new Error('the server is still starting')),
+        } : undefined,
+    };
     const handleRpc = createRpcHandler(router => registerRpcServices(router, {
         dataDir,
         changes: changeFeed,
@@ -1079,20 +1094,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             runtime: () => ({ features: buildRuntimeFeatures(runtimeConfigService.config), revision: runtimeConfigService.revision }),
             bindAddress: publicHost,
         },
-        devices: {
-            profile: devTunnelProfile,
-            getPort: () => front?.port ?? (Number(new URL(localBaseUrl).port) || port),
-            getServer: () => ({ name: runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname), identity: serverIdentity }),
-            scheduler: backgroundScheduler,
-            tailnet: { ensureListening: () => tailnet ? tailnet.ensureListening() : Promise.reject(new Error('the server is still starting')) },
-            pairingPort: {
-                ensure: () => pairingPort ? pairingPort.ensure() : Promise.reject(new Error('the server is still starting')),
-                close: () => pairingPort?.close() ?? Promise.resolve(),
-            },
-            tunnelPhonePort: useDedicatedPhonePort ? {
-                ensure: () => tunnelPhonePort ? tunnelPhonePort.ensure() : Promise.reject(new Error('the server is still starting')),
-            } : undefined,
-        },
+        devices,
         canvases: canvasMutations,
         canvasExtensions: createCanvasExtensionOps({ dataDir, processStore: store, runtime: canvasExtensionRuntime }),
         notes: notesFileOps,
@@ -1118,6 +1120,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         'repo-preferences-changed': ({ workspaceId }) => notifyRepoPreferencesChanged(dataDir, workspaceId),
         'teams-chats-event': ({ event }) => frontTeamsChats?.liveEvent(event),
         'teams-region-found': ({ region }) => frontTeamsChats?.regionFound(region),
+        // Not awaited: the port ends its last requests first.
+        'pairing-idle': () => { void pairingPort?.close(); },
     }, {
         'account-context': async ({ root }) => typeof root !== 'string' || !root ? undefined : {
             dataDir: path.resolve(dataDir),
@@ -1151,6 +1155,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             dataDir, store, config: () => runtimeConfigService.config, cronEnabled: resolvedConfig?.cron?.enabled ?? false,
         }),
         'sandbox-context': createSandboxContextQuery(rpcDeps.sandboxes),
+        'pairing-door': async ({ mode }) => mode === 'ssh' || mode === 'tailscale' ? openPairingDoor(devices, mode) : undefined,
     });
     installRequestPhases();
     const stopWatchdog = startEventLoopWatchdog();

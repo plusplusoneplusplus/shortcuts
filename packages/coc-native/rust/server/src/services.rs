@@ -13,7 +13,8 @@
 //! call (`batch`). Anything else (streams, compressed bodies, odd content
 //! types) goes to Node, which answers exactly as before. So do requests from
 //! a peer that is not loopback or with an `Origin` that is not plainly a
-//! loopback one: Node's phone gate and CORS rules decide those. A handler may
+//! loopback one, and a phone's calls that another CoC server relays: Node's
+//! phone gate and CORS rules decide those. A handler may
 //! also decline a request it would not answer byte for byte like Node (a body
 //! Node's decoder words its own error for, a root whose files only Node
 //! knows); the buffered request is then proxied.
@@ -63,6 +64,9 @@ include!(concat!(env!("OUT_DIR"), "/services_gen.rs"));
 pub const RPC_PREFIX: &str = "/rpc/";
 /// Largest request body answered here; larger ones go to Node unread.
 pub const MAX_BODY: u64 = 64 * 1024;
+/// What marks a phone's request: its credential, or the mark of the CoC server
+/// that relays it (coc's `phone-gate.ts`).
+const PHONE_HEADERS: [&str; 2] = ["x-coc-device", "x-coc-phone"];
 /// connect-node's default `compressMinBytes`.
 pub const COMPRESS_MIN_BYTES: usize = 1024;
 
@@ -434,6 +438,9 @@ impl Registry {
         if length > MAX_BODY || headers.contains_key(header::TRANSFER_ENCODING) {
             return None;
         }
+        if PHONE_HEADERS.iter().any(|name| headers.contains_key(*name)) {
+            return None;
+        }
         let identity =
             |v: Option<&str>| v.is_none_or(|v| v.trim().eq_ignore_ascii_case("identity"));
         if !identity(text(header::CONTENT_ENCODING)?)
@@ -719,6 +726,12 @@ mod tests {
         // A LAN or tailnet peer goes through Node's phone gate.
         assert_eq!(route(&Method::POST, &uri, &headers, "100.100.1.2:5000".parse().unwrap()), None);
         assert_eq!(route(&Method::POST, &uri, &headers, "192.168.1.7:5000".parse().unwrap()), None);
+        // So does a phone's call that another CoC server relays.
+        for name in PHONE_HEADERS {
+            let mut headers = headers.clone();
+            headers.insert(name, HeaderValue::from_static("1"));
+            assert_eq!(route(&Method::POST, &uri, &headers, local), None);
+        }
         assert_eq!(route(&Method::GET, &uri, &headers, local), None);
         let other: hyper::Uri = "/rpc/coc.v1.SettingService/GetSettings".parse().unwrap();
         assert_eq!(route(&Method::POST, &other, &headers, local), None);

@@ -6,10 +6,11 @@ import {
     DeviceSchema, PairingMode, PairingPayloadSchema, SshPairingSchema, TailscalePairingSchema, TunnelPairingSchema, encodePairingQr, type Device, type PairingPayload, type ServerService,
 } from '@plusplusoneplusplus/coc-api';
 import {
-    PairingError, type Pairings, type PairedDevice, type PairingErrorKind, type PairingMode as NativeMode,
+    PairingError, storeOwner, type PairedDevice, type PairingErrorKind, type PairingMode as NativeMode,
 } from '@plusplusoneplusplus/coc-native';
-import { createDevTunnelRuntime, type DevTunnelProfile, type DevTunnelPairingAdapters } from '@plusplusoneplusplus/coc-native/devtunnel';
+import { createDevTunnelRuntime, type DevTunnelProfile, type DevTunnelPairingAdapters, type PairingStore } from '@plusplusoneplusplus/coc-native/devtunnel';
 import { fromPhone } from '../phone-gate';
+import { FRONT_PAIRING_ADAPTERS } from './front-pairings';
 
 /** A Dev Tunnel connect token for this server's tunnel. */
 export interface TunnelAccess {
@@ -87,6 +88,37 @@ function refusePhones(ctx: HandlerContext): void {
     if (fromPhone(ctx.requestHeader)) {throw new ConnectError('phones cannot call this', Code.PermissionDenied);}
 }
 
+/** What a pairing QR code says about this server, and the way in that it opened for the phone. */
+export interface PairingDoor {
+    serverName: string;
+    serverIdentity: string;
+    /** The server's own port. */
+    port: number;
+    /** SSH: the user this server runs as. */
+    user?: string;
+    /** SSH: the loopback port that serves only CreateDevice; 0 without one. */
+    pairingPort?: number;
+    /** Tailscale: where this server listens for phones. */
+    url?: string;
+    /** Tailscale: why the phone has no way in. */
+    error?: string;
+}
+
+/** Opens the way in for a phone that pairs with `mode`. */
+export async function openPairingDoor(deps: Pick<DeviceServiceDeps, 'getServer' | 'getPort' | 'tailnet' | 'pairingPort'>, mode: NativeMode): Promise<PairingDoor> {
+    const { name: serverName, identity: serverIdentity } = deps.getServer();
+    const door = { serverName, serverIdentity, port: deps.getPort() };
+    if (mode === 'ssh') {return { ...door, user: os.userInfo().username, pairingPort: await deps.pairingPort?.ensure() ?? 0 };}
+    if (mode === 'tunnel') {return door;}
+    if (!deps.tailnet) {return { ...door, error: 'Tailscale pairing is not available on this server' };}
+    try {
+        const { address, port } = await deps.tailnet.ensureListening();
+        return { ...door, url: `http://${address.includes(':') ? `[${address}]` : address}:${port}` };
+    } catch (err) {
+        return { ...door, error: `${err instanceof Error ? err.message : String(err)}. Install Tailscale on this machine, sign in to the same tailnet as the phone, and try again.` };
+    }
+}
+
 type DeviceMethods = Pick<ServiceImpl<typeof ServerService>,
     'createPairing' | 'deletePairing' | 'createDevice' | 'renewTunnelAccess' | 'listDevices' | 'deleteDevice'>;
 
@@ -98,14 +130,15 @@ type DeviceMethods = Pick<ServiceImpl<typeof ServerService>,
  */
 export function createDeviceMethods(deps: DeviceServiceDeps): { methods: DeviceMethods; dispose(): void } {
     const runtime = createDevTunnelRuntime({
-        profile: deps.profile, profileFile: deps.profileFile, pairingAdapters: deps.pairingAdapters,
+        profile: deps.profile, profileFile: deps.profileFile,
+        pairingAdapters: deps.pairingAdapters ?? (storeOwner('pairings') === 'server' ? FRONT_PAIRING_ADAPTERS : undefined),
         dataDir: deps.dataDir, getPort: deps.getPort,
     });
     const mintTunnelAccess = deps.mintTunnelAccess ?? (() => rpc(() => runtime.mintTunnelAccess(deps.tunnelPhonePort)));
     // Loaded now, so one-time SSH keys a crashed run left behind go at startup; a server
     // whose SDK addon can't pair still starts, and pairing calls report the load error.
-    let loaded: Pairings | undefined;
-    const pairings = (): Pairings => loaded ??= runtime.createPairings({
+    let loaded: PairingStore | undefined;
+    const pairings = (): PairingStore => loaded ??= runtime.createPairings({
         authorizedKeysPath: deps.authorizedKeysPath,
         hostKeyDir: deps.hostKeyDir,
         windowMs: deps.pairingWindowMs,
@@ -113,8 +146,11 @@ export function createDeviceMethods(deps: DeviceServiceDeps): { methods: DeviceM
     try { pairings(); } catch { /* reported on first pairing call */ }
 
     // The pairing port is up only while a window is open.
-    const closeIdlePairingPort = () => {
-        if (!loaded?.hasOpenWindows()) {void deps.pairingPort?.close();}
+    let windowsOpen = false;
+    const closeIdlePairingPort = async () => {
+        windowsOpen = await loaded?.hasOpenWindows() ?? false;
+        // Not awaited: the port may be waiting for the request that ends the window.
+        if (!windowsOpen) {void deps.pairingPort?.close();}
     };
 
     const toDevice = (d: PairedDevice): Device => create(DeviceSchema, {
@@ -128,50 +164,44 @@ export function createDeviceMethods(deps: DeviceServiceDeps): { methods: DeviceM
             const mode = FROM_PROTO[req.mode];
             if (!mode) {throw new ConnectError('mode is required', Code.InvalidArgument);}
             if (mode === 'ssh' && !req.sshHost.trim()) {throw new ConnectError('ssh_host is required', Code.InvalidArgument);}
-            const server = deps.getServer();
+            const door = await openPairingDoor(deps, mode);
+            if (door.error !== undefined) {throw new ConnectError(door.error, Code.FailedPrecondition);}
             let connection: PairingPayload['connection'] = { case: undefined };
             if (mode === 'tailscale') {
-                if (!deps.tailnet) {throw new ConnectError('Tailscale pairing is not available on this server', Code.FailedPrecondition);}
-                let endpoint: { address: string; port: number };
-                try {
-                    endpoint = await deps.tailnet.ensureListening();
-                } catch (err) {
-                    throw new ConnectError(`${err instanceof Error ? err.message : String(err)}. Install Tailscale on this machine, sign in to the same tailnet as the phone, and try again.`, Code.FailedPrecondition);
-                }
-                connection = { case: 'tailscale', value: create(TailscalePairingSchema, { url: `http://${endpoint.address.includes(':') ? `[${endpoint.address}]` : endpoint.address}:${endpoint.port}` }) };
+                connection = { case: 'tailscale', value: create(TailscalePairingSchema, { url: door.url }) };
             } else if (mode === 'tunnel') {
                 const access = await mintTunnelAccess();
                 connection = { case: 'tunnel', value: create(TunnelPairingSchema, { url: access.url, token: access.token, tokenExpiresAt: timestampFromDate(access.expiresAt) }) };
             }
-            const pairingPort = mode === 'ssh' && deps.pairingPort ? await deps.pairingPort.ensure() : 0;
-            const window = pairings().open(mode, pairingPort || deps.getPort());
+            const window = await pairings().open(mode, door.pairingPort || deps.getPort());
+            windowsOpen = true;
             if (window.ssh) {
                 connection = { case: 'ssh', value: create(SshPairingSchema, {
-                    host: req.sshHost.trim(), port: req.sshPort || 22, user: req.sshUser.trim() || os.userInfo().username,
-                    hostKeyFingerprints: window.ssh.hostKeyFingerprints, bootstrapKey: window.ssh.bootstrapKey, remotePort: deps.getPort(),
-                    pairingPort,
+                    host: req.sshHost.trim(), port: req.sshPort || 22, user: req.sshUser.trim() || door.user,
+                    hostKeyFingerprints: window.ssh.hostKeyFingerprints, bootstrapKey: window.ssh.bootstrapKey, remotePort: door.port,
+                    pairingPort: door.pairingPort,
                 }) };
             }
             const expiresAt = new Date(window.expiresAtMs);
             const payload = create(PairingPayloadSchema, {
-                version: 1, serverName: server.name, serverIdentity: server.identity, pairingSecret: window.secret,
+                version: 1, serverName: door.serverName, serverIdentity: door.serverIdentity, pairingSecret: window.secret,
                 expiresAt: timestampFromDate(expiresAt), connection,
             });
             return { pairingId: window.id, qrText: encodePairingQr(payload), expiresAt: timestampFromDate(expiresAt) };
         }),
 
-        deletePairing(req, ctx) {
+        deletePairing: (req, ctx) => rpc(async () => {
             refusePhones(ctx);
-            loaded?.close(req.pairingId);
-            closeIdlePairingPort();
+            await loaded?.close(req.pairingId);
+            await closeIdlePairingPort();
             return {};
-        },
+        }),
 
         createDevice: req => rpc(async () => {
-            const mode = pairings().peek(req.pairingSecret);
+            const mode = await pairings().peek(req.pairingSecret);
             const access = mode === 'tunnel' ? await mintTunnelAccess() : undefined;
-            const { device, deviceSecret } = pairings().claim(req.pairingSecret, req.name, mode === 'ssh' ? req.publicKey : undefined, deps.getPort());
-            closeIdlePairingPort();
+            const { device, deviceSecret } = await pairings().claim(req.pairingSecret, req.name, mode === 'ssh' ? req.publicKey : undefined, deps.getPort());
+            await closeIdlePairingPort();
             return {
                 device: toDevice(device), deviceSecret,
                 tunnelToken: access?.token ?? '',
@@ -181,28 +211,29 @@ export function createDeviceMethods(deps: DeviceServiceDeps): { methods: DeviceM
 
         renewTunnelAccess: req => rpc(async () => {
             try {
-                pairings().authenticate(req.deviceId, req.deviceSecret, 'tunnel');
-            } catch {
+                await pairings().authenticate(req.deviceId, req.deviceSecret, 'tunnel');
+            } catch (error) {
+                if (!(error instanceof PairingError)) {throw error;}
                 throw new ConnectError('unknown device', Code.PermissionDenied);
             }
             const access = await mintTunnelAccess();
             return { token: access.token, expiresAt: timestampFromDate(access.expiresAt), url: access.url };
         }),
 
-        listDevices: (_req, ctx) => rpc(() => {
+        listDevices: (_req, ctx) => rpc(async () => {
             refusePhones(ctx);
-            return { devices: pairings().list().map(toDevice) };
+            return { devices: (await pairings().list()).map(toDevice) };
         }),
 
-        deleteDevice: (req, ctx) => rpc(() => {
+        deleteDevice: (req, ctx) => rpc(async () => {
             refusePhones(ctx);
-            pairings().remove(req.id);
+            await pairings().remove(req.id);
             return {};
         }),
     };
     deps.scheduler?.register({
-        id: 'devices:pairing-sweep', when: { every: 60_000 }, enabled: () => loaded?.hasOpenWindows() ?? false,
-        run: () => { loaded?.sweep(); closeIdlePairingPort(); },
+        id: 'devices:pairing-sweep', when: { every: 60_000 }, enabled: () => windowsOpen,
+        run: async () => { await loaded?.sweep(); await closeIdlePairingPort(); },
     });
-    return { methods, dispose: () => { loaded?.closeAll(); void deps.pairingPort?.close(); } };
+    return { methods, dispose: () => { void loaded?.closeAll(); void deps.pairingPort?.close(); } };
 }

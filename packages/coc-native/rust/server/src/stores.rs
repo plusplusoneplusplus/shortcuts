@@ -19,6 +19,7 @@ use serde_json::Value;
 use crate::chat_database::ChatDatabase;
 use crate::file_store::FileStore;
 use crate::internal::{ChannelError, ErrorCode, Registry};
+use crate::pairings::PhonePairings;
 use crate::services::pull_request_actions::Actions;
 use crate::teams_chats::TeamsChats;
 
@@ -29,6 +30,7 @@ pub struct Stores {
     pub schedules: Option<FileStore>,
     pub accounts: Option<FileStore>,
     pub teams_chats: Option<TeamsChats>,
+    pub pairings: Option<PhonePairings>,
     pub git_ops: Option<Arc<GitOps>>,
     /// The pull requests this front read, once it answers `PullRequestService`.
     pub pull_requests: Arc<OnceLock<Actions>>,
@@ -50,6 +52,7 @@ impl Stores {
             schedules: owned(StoreId::Schedules).then(FileStore::schedules),
             accounts: owned(StoreId::Accounts).then(FileStore::accounts),
             teams_chats: owned(StoreId::TeamsChats).then(TeamsChats::default),
+            pairings: owned(StoreId::Pairings).then(PhonePairings::default),
             git_ops: owned(StoreId::GitOps).then(Arc::default),
             pull_requests: Arc::default(),
             chats: owned(StoreId::Sqlite).then(ChatDatabase::default),
@@ -65,6 +68,9 @@ impl Stores {
         }
         if let Some(chats) = &self.teams_chats {
             chats.register(&mut registry);
+        }
+        if let Some(pairings) = &self.pairings {
+            pairings.register(&mut registry);
         }
         if let Some(git_ops) = &self.git_ops {
             for op in OPERATIONS {
