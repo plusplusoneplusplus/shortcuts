@@ -106,6 +106,7 @@ import { FrontTeamsChats } from './messaging/front-teams-chats';
 import { FrontWhatsApp } from './messaging/front-whatsapp';
 import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
 import { AccountChatsRuntime } from './messaging/account-chats-runtime';
+import { FrontAccountChats } from './messaging/front-account-chats';
 import { slackNetwork, telegramNetwork } from './messaging/chat-networks';
 import { readCocVersion } from './core/build-metadata';
 import { createFrontLanguageServers } from './language-servers/front-language-servers';
@@ -1064,8 +1065,10 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         credential: () => teamsMessagingManager.getMessagingCredential(),
         enabled: teamsMessagesEnabled,
     });
-    const accountChats = [slackNetwork(options.slackApiUrl), telegramNetwork(options.telegramMockAddress)]
-        .map(network => new AccountChatsRuntime({ dataDir, network }));
+    const accountChats = storeOwner('account_chats') === 'server'
+        ? new FrontAccountChats({ dataDir, slackApiUrl: options.slackApiUrl, telegramMockAddress: options.telegramMockAddress })
+        : [slackNetwork(options.slackApiUrl), telegramNetwork(options.telegramMockAddress)].map(network => new AccountChatsRuntime({ dataDir, network }));
+    const frontAccountChats = accountChats instanceof FrontAccountChats ? accountChats : undefined;
     const notesFileOps = createNotesFileOps({ store, dataDir, searchService: notesSearchService });
     let tailnet: TailnetListener | undefined;
     let pairingPort: PairingPort | undefined;
@@ -1150,6 +1153,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         canvases: canvasMutations,
         mcpConfig,
         settings: { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService },
+        accountChats: frontAccountChats,
         teamsChats: frontTeamsChats,
         whatsapp: whatsappMessagingManager instanceof FrontWhatsApp ? whatsappMessagingManager : undefined,
         queueLink,
@@ -1408,7 +1412,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             backgroundScheduler,
             mcpOauthDispose: mcpOauthInfra?.dispose,
             teamsMessagingManager,
-            teamsIc3OwnCommands, teamsReactions, teamsChats, teamsChannels, accountChats,
+            teamsIc3OwnCommands, teamsReactions, teamsChats, teamsChannels, accountChats: [accountChats].flat(),
             whatsappMessagingManager,
             syncEngines,
             activeWorkspaceBackgroundRefresher,

@@ -1,8 +1,8 @@
-//! `MessagingService`'s connection methods for WhatsApp, over
-//! [`WhatsAppConnection`]. The Node implementation is coc's
-//! `server/rpc/messaging-connections.ts` over
-//! `server/messaging/whatsapp-messaging-handler.ts`. The connections of the
-//! other networks stay in Node.
+//! `MessagingService`'s connection methods: WhatsApp's over
+//! [`WhatsAppConnection`], and Slack's and Telegram's (`messaging_accounts.rs`).
+//! The Node implementation is coc's `server/rpc/messaging-connections.ts`, for
+//! WhatsApp over `server/messaging/whatsapp-messaging-handler.ts`. The Teams
+//! connection stays in Node.
 
 use coc_api::v1::{
     CreateMessagingGroupRequest, CreateMessagingGroupResponse, GetMessagingConnectionRequest,
@@ -11,35 +11,58 @@ use coc_api::v1::{
     UpdateMessagingConnectionResponse,
 };
 
+use super::messaging_accounts;
 use super::messaging_service::{detached, invalid, Answered};
 use super::{Answer, Code, ConnectError, Registry};
+use crate::account_chats::networks::Network;
+use crate::account_chats::AccountChats;
 use crate::json::{json_struct, struct_json};
+use crate::stores::Stores;
 use crate::whatsapp_connection::{group_name, Patch, WhatsAppConnection};
 
 const WHATSAPP: i32 = MessagingProvider::Whatsapp as i32;
 
-pub fn register(registry: &mut Registry, whatsapp: &WhatsAppConnection) {
-    let connection = whatsapp.clone();
+/// Each connection is answered by its owner here, and by Node for the rest.
+pub fn register(registry: &mut Registry, stores: &Stores) {
+    let account_of = |accounts: &Option<AccountChats>, provider| {
+        Some(accounts.as_ref()?.account(Network::of_provider(provider)?))
+    };
+    let (whatsapp, accounts) = (stores.whatsapp.clone(), stores.account_chats.clone());
     registry.register_unary(
         "coc.v1.MessagingService/GetMessagingConnection",
         move |request: GetMessagingConnectionRequest| {
-            let status = json_struct(&connection.status());
-            std::future::ready(if request.provider == WHATSAPP {
-                Ok(GetMessagingConnectionResponse { status: Some(status), ..Default::default() })
-            } else {
-                Err(Answer::Decline)
-            })
+            let whatsapp = whatsapp.clone().filter(|_| request.provider == WHATSAPP);
+            let account = account_of(&accounts, request.provider);
+            async move {
+                if let Some(whatsapp) = whatsapp {
+                    let status = Some(json_struct(&whatsapp.status()));
+                    return Ok(GetMessagingConnectionResponse { status, ..Default::default() });
+                }
+                let account = account.ok_or(Answer::Decline)?;
+                let answer = detached(messaging_accounts::get_connection(account, request)).await;
+                answer.map_err(Answer::Error)
+            }
         },
     );
-    let connection = whatsapp.clone();
+    let (whatsapp, accounts) = (stores.whatsapp.clone(), stores.account_chats.clone());
     registry.register_unary(
         "coc.v1.MessagingService/UpdateMessagingConnection",
         move |request: UpdateMessagingConnectionRequest| {
-            let call = (request.provider == WHATSAPP)
-                .then(|| detached(update(connection.clone(), request)));
-            async move { call.ok_or(Answer::Decline)?.await.map_err(Answer::Error) }
+            let whatsapp = whatsapp.clone().filter(|_| request.provider == WHATSAPP);
+            let account = account_of(&accounts, request.provider);
+            async move {
+                let answer = match whatsapp {
+                    Some(whatsapp) => detached(update(whatsapp, request)).await,
+                    None => {
+                        let account = account.ok_or(Answer::Decline)?;
+                        detached(messaging_accounts::update_connection(account, request)).await
+                    }
+                };
+                answer.map_err(Answer::Error)
+            }
         },
     );
+    let Some(whatsapp) = &stores.whatsapp else { return };
     let connection = whatsapp.clone();
     registry.register_unary("coc.v1.MessagingService/ListMessagingGroups", move |request| {
         let call = detached(list_groups(connection.clone(), request));

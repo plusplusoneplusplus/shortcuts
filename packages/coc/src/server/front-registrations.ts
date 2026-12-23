@@ -25,6 +25,7 @@ import { gitFrontRegistration } from './git/front-registration';
 import { languageServerContextFrontRegistration } from './language-servers/front-language-servers';
 import { languageServersFrontRegistration } from './language-servers/front-registration';
 import { agentToolsFrontRegistration } from './llm-tools/front-registration';
+import { accountChatsFrontRegistration, type FrontAccountChats } from './messaging/front-account-chats';
 import { teamsChatsFrontRegistration, type FrontTeamsChats } from './messaging/front-teams-chats';
 import { whatsappFrontRegistration, type FrontWhatsApp } from './messaging/front-whatsapp';
 import { repoPreferencesFrontRegistration, type SettingsFrontDeps } from './preferences/front-registration';
@@ -112,6 +113,8 @@ export interface FrontRegistrationDeps {
     chatMessages: FrontChatMessageDeps['chatMessages'];
     /** A repo's MCP servers. */
     mcpConfig: McpConfigOps;
+    /** The Slack and Telegram accounts when `coc-server` owns them. */
+    accountChats: FrontAccountChats | undefined;
     /** The Teams chats when `coc-server` owns them. */
     teamsChats: FrontTeamsChats | undefined;
     /** The WhatsApp connection when `coc-server` owns it. */
@@ -137,6 +140,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
     const { dataDir, store, scheduleManager: manager, config, cronEnabled } = deps;
     // One registration per line, in alphabetical order: insert a new line alphabetically.
     return [
+        accountChatsFrontRegistration(deps),
         accountsFrontRegistration(deps),
         agentProvidersFrontRegistration(deps),
         agentToolsFrontRegistration(),

@@ -2,7 +2,8 @@
  * The MessagingService methods for the account connected on a network such as
  * Slack or Telegram, on `messaging/account-chats-runtime.ts`. A workspace is a
  * team and its channels are that team's channels; {@link withAccount} sends
- * each request to the network it is about.
+ * each request to the network it is about. The twin for `coc-server` is
+ * `rust/server/src/services/messaging_accounts.rs` in coc-native.
  */
 
 import { create } from '@bufbuild/protobuf';
@@ -19,11 +20,26 @@ import { MessagingError, type StoredConversation, type StoredMessage } from '@pl
 import type { AccountChatsEvent, AccountChatsRuntime, AccountChatsState } from '../messaging/account-chats-runtime';
 import { APIError } from '../errors';
 import { toConnectError as apiErrorToConnect } from './api-error';
-import { imagesOf, imageType, MAX_IMAGE_BYTES, mentionsOf, notifySettingsOf, policyOf, required, updatePaths } from './messaging-requests';
+import { imagesOf, imageType, MAX_IMAGE_BYTES, mentionsOf, notifySettingsOf, policyOf, required, updatePaths, type NotifySettings } from './messaging-requests';
 
-type AccountMethods = Pick<ServiceImpl<typeof MessagingService>,
-    'getMessagingStatus' | 'listConversations' | 'listChatMessages' | 'sendChatMessage' | 'getChatImage' | 'editChatMessage' | 'deleteChatMessage'
-    | 'setReaction' | 'sendTyping' | 'searchMessages' | 'updateConversation' | 'listTeams' | 'listChannelPosts' | 'listPostReplies' | 'sendChannelMessage'>;
+export const ACCOUNT_METHODS = [
+    'getMessagingStatus', 'listConversations', 'listChatMessages', 'sendChatMessage', 'getChatImage', 'editChatMessage', 'deleteChatMessage',
+    'setReaction', 'sendTyping', 'searchMessages', 'updateConversation', 'listTeams', 'listChannelPosts', 'listPostReplies', 'sendChannelMessage',
+] as const;
+export type AccountMethods = Pick<ServiceImpl<typeof MessagingService>, typeof ACCOUNT_METHODS[number]>;
+export type AccountEvent = WatchMessagesResponse['event'];
+
+/** Connected accounts, whichever process has them: one network's in this one, or every network's in `coc-server`. */
+export interface AccountChats {
+    readonly methods: AccountMethods;
+    /** Unread messages of its accounts. */
+    readonly totalUnread: number;
+    isAbout(request: { provider?: MessagingProvider; conversationId?: string; teamId?: string }): boolean;
+    setNotify(settings: NotifySettings): void | Promise<void>;
+    subscribe(listener: (event: AccountEvent) => void): () => void;
+    /** The state of each account, as events. */
+    states(): AccountEvent[] | Promise<AccountEvent[]>;
+}
 
 const STATES: Record<AccountChatsState, MessagingState> = {
     'not-configured': MessagingState.NOT_CONFIGURED,
@@ -117,7 +133,7 @@ class Mapper {
 }
 
 /** A live event as the messages stream carries it. */
-function watchEvent(runtime: AccountChatsRuntime, e: AccountChatsEvent): WatchMessagesResponse['event'] {
+function watchEvent(runtime: AccountChatsRuntime, e: AccountChatsEvent): AccountEvent {
     if (e.kind === 'state') {
         return { case: 'networkStatusChanged', value: create(NetworkStatusChangedSchema, { provider: providerOf(runtime), state: STATES[e.state] }) };
     }
@@ -253,21 +269,33 @@ function accountMethods(runtime: AccountChatsRuntime): AccountMethods {
     };
 }
 
+/** A network's account that this process has. */
+export function accountChatsOf(runtime: AccountChatsRuntime): AccountChats {
+    const provider = providerOf(runtime);
+    return {
+        methods: accountMethods(runtime),
+        get totalUnread() { return runtime.totalUnread; },
+        isAbout: req => req.provider === provider || [req.conversationId, req.teamId].some(id => networkOf(id ?? '') === runtime.network.id),
+        setNotify: settings => runtime.setNotify(settings),
+        subscribe: listener => runtime.subscribe(event => listener(watchEvent(runtime, event))),
+        states: () => [watchEvent(runtime, { kind: 'state', state: runtime.status.state })],
+    };
+}
+
 /**
- * `others` with the requests about the runtime's network answered by it. The
+ * `others` with the requests about the accounts answered by them. The
  * notification policy is one setting for the whole server, so all keep it.
  */
-export function withAccount(others: ServiceImpl<typeof MessagingService>, runtime: AccountChatsRuntime): ServiceImpl<typeof MessagingService> {
-    const methods = accountMethods(runtime);
-    const routed = Object.fromEntries((Object.keys(methods) as (keyof AccountMethods)[]).map(name => [name,
-        (req: { provider?: MessagingProvider; conversationId?: string; teamId?: string }, context: HandlerContext) =>
-            (isAbout(runtime, req) ? methods : others)[name](req as never, context)])) as unknown as AccountMethods;
+export function withAccount(others: ServiceImpl<typeof MessagingService>, accounts: AccountChats): ServiceImpl<typeof MessagingService> {
+    const routed = Object.fromEntries(ACCOUNT_METHODS.map(name => [name,
+        (req: Parameters<AccountChats['isAbout']>[0], context: HandlerContext) =>
+            (accounts.isAbout(req) ? accounts.methods : others)[name](req as never, context)])) as unknown as AccountMethods;
     return {
         ...others, ...routed,
         updateConversation: async (req, context) => {
             const answer = await routed.updateConversation(req, context);
             if (!req.updateMask?.paths.includes('notify_policy') || !req.notifyPolicy) {return answer;}
-            runtime.setNotify(notifySettingsOf(req.notifyPolicy));
+            await accounts.setNotify(notifySettingsOf(req.notifyPolicy));
             return { notifyPolicy: req.notifyPolicy, ...answer };
         },
     };
@@ -278,33 +306,39 @@ type WatchMessages = (req: WatchMessagesRequest, context: HandlerContext) => Asy
 /** Live events a slow subscriber may fall behind by before it is told to read again instead. */
 const MAX_BACKLOG = 500;
 
-/** `others`' live events with the runtime's among them; the unread totals add up. */
-export function withAccountEvents(others: WatchMessages, runtime: AccountChatsRuntime): WatchMessages {
+/** `others`' live events with the accounts' among them; the unread totals add up. */
+export function withAccountEvents(others: WatchMessages, accounts: AccountChats): WatchMessages {
     return async function* (req, context) {
-        const queue = [watchEvent(runtime, { kind: 'state', state: runtime.status.state })];
+        let queue: AccountEvent[] = [];
         let answer: IteratorResult<WatchMessagesResponse> | undefined;
         let failure: { error: unknown } | undefined;
         let wake: () => void = () => undefined;
-        const unsubscribe = runtime.subscribe(event => {
-            if (queue.length >= MAX_BACKLOG) {
-                queue.splice(0, queue.length, watchEvent(runtime, { kind: 'state', state: runtime.status.state }), watchEvent(runtime, { kind: 'refreshed' }));
-            } else {
-                queue.push(watchEvent(runtime, event));
+        const fail = (error: unknown) => { failure = { error }; };
+        const unsubscribe = accounts.subscribe(event => {
+            queue.push(event);
+            if (queue.length > MAX_BACKLOG) {
+                queue = [{ case: 'reconcile', value: create(ReconcileSchema, { reason: 'synced' }) }];
+                readStates();
             }
             wake();
         });
+        /** Puts the states before what waits. */
+        const readStates = () => {
+            Promise.resolve(accounts.states()).then(states => { queue.unshift(...states); }, fail).finally(() => wake());
+        };
         const otherEvents = others(req, context)[Symbol.asyncIterator]();
         const pull = () => {
             answer = undefined;
-            otherEvents.next().then(result => { answer = result; }, (error: unknown) => { failure = { error }; }).finally(() => wake());
+            otherEvents.next().then(result => { answer = result; }, fail).finally(() => wake());
         };
         let othersUnread = 0;
         try {
+            readStates();
             pull();
             for (;;) {
                 const woken = new Promise<void>(resolve => { wake = resolve; });
                 for (let event = queue.shift(); event; event = queue.shift()) {
-                    if (event.case) {yield create(WatchMessagesResponseSchema, { event, totalUnread: othersUnread + runtime.totalUnread });}
+                    if (event.case) {yield create(WatchMessagesResponseSchema, { event, totalUnread: othersUnread + accounts.totalUnread });}
                 }
                 if (failure) {throw failure.error;}
                 if (!answer) {
@@ -313,7 +347,7 @@ export function withAccountEvents(others: WatchMessages, runtime: AccountChatsRu
                 }
                 if (answer.done) {return;}
                 othersUnread = answer.value.totalUnread;
-                yield { ...answer.value, totalUnread: othersUnread + runtime.totalUnread };
+                yield { ...answer.value, totalUnread: othersUnread + accounts.totalUnread };
                 pull();
             }
         } finally {
@@ -325,8 +359,4 @@ export function withAccountEvents(others: WatchMessages, runtime: AccountChatsRu
 
 function providerOf(runtime: AccountChatsRuntime): MessagingProvider {
     return CHAT_NETWORKS[runtime.network.id].provider;
-}
-
-function isAbout(runtime: AccountChatsRuntime, req: { provider?: MessagingProvider; conversationId?: string; teamId?: string }): boolean {
-    return req.provider === providerOf(runtime) || [req.conversationId, req.teamId].some(id => networkOf(id ?? '') === runtime.network.id);
 }
