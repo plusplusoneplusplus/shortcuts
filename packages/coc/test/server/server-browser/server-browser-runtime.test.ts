@@ -5,7 +5,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BrowserCommand, BrowserControlRuntime } from '@plusplusoneplusplus/coc-shared/coc';
-import { findChromium } from '../../../src/server/server-browser/chromium-executable';
+import { findChromium } from '@plusplusoneplusplus/coc-native';
 import { ServerBrowser } from '../../../src/server/server-browser/server-browser';
 import { ServerBrowserRuntime, serverBrowserChatKey } from '../../../src/server/server-browser/server-browser-runtime';
 

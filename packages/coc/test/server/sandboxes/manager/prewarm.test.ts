@@ -3,7 +3,7 @@
  * sandbox for that repo and reset hard onto the latest origin commit.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -219,6 +219,36 @@ describe('SandboxManager prewarming', () => {
         now = '2027-02-01T00:00:00.000Z';
         await manager.prewarm();
         expect(spareFolders()).toEqual([]);
+    });
+
+    it('never deletes the folder of a sandbox a leftover spare file names', async () => {
+        prewarm = false;
+        const sandbox = await ready('Mine');
+        const file = path.join(manager.sandboxesDir, 'warm', 'leftover.json');
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, JSON.stringify({ id: sandbox.id, url: URL_APP, name: 'app', path: sandbox.repos[0].path, state: 'ready', createdAt: now }));
+        await manager.prewarm();
+        expect(fs.existsSync(file)).toBe(false);
+        expect(fs.readFileSync(path.join(sandbox.repos[0].path, 'README.md'), 'utf-8')).toBe('hello');
+    });
+
+    it('replaces a spare Git cannot reset with a fresh worktree', async () => {
+        await ready('First');
+        await manager.waitForWarm();
+        const [spareId] = spareFolders();
+        const spare = path.join(manager.sandboxesDir, spareId, 'app');
+        fs.writeFileSync(path.join(spare, 'stale.txt'), 'x');
+        const run = manager.git;
+        vi.spyOn(manager, 'git').mockImplementation(async (args, cwd, opts) => {
+            if (args[0] === 'reset' && cwd === spare) {throw new Error('index.lock exists');}
+            return run(args, cwd, opts);
+        });
+        const next = await ready('Next');
+        vi.restoreAllMocks();
+        expect(next.status).toBe('ready');
+        expect(next.startup?.steps.map(step => step.step)).toContain('worktree');
+        expect(fs.readdirSync(next.repos[0].path).sort()).toEqual(['.git', '.gitignore', 'README.md'].filter(name => fs.existsSync(path.join(next.repos[0].path, name))));
+        expect(git(next.repos[0].path, 'branch', '--show-current').trim()).toBe(next.branch);
     });
 
     it('falls back to a fresh worktree when the spare folder vanished', async () => {

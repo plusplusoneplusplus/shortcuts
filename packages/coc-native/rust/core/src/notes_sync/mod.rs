@@ -4,8 +4,7 @@
 //!
 //! - [`mirror`] decides what a mirror copy of one directory tree over another
 //!   does: which directories to create, which destination entries to delete,
-//!   and which files to copy outright or byte-compare first. TypeScript takes
-//!   the two snapshots and applies the plan in order.
+//!   and which files to copy outright or byte-compare first.
 //! - [`union_merge`] decides, for the one-time reconcile, what happens to
 //!   every path across two trees held as bytes.
 //!
@@ -20,13 +19,21 @@
 //! - [`conflict`]: the textual merge, the AI prompt and the answer checks.
 //! - [`git`]: every git command the mirror runs and how its answer is read.
 //!
-//! The tick's ordering, the AI calls and the mirror copy's I/O stay in
+//! - [`files`]: the mirror copy's I/O around the planner.
+//! - [`lock`]: the lock that keeps two syncs off one mirror.
+//! - [`run`]: a whole sync in order, pinned by
+//!   `tests/fixtures/sync_run/golden.json`.
+//!
+//! The timer, the status object, the logger and the AI call stay in
 //! TypeScript.
 
 pub mod conflict;
+pub mod files;
 pub mod git;
+pub mod lock;
 pub mod mirror;
 pub mod reconcile;
+pub mod run;
 pub mod union_merge;
 
 pub use mirror::{fold_name, plan_mirror, MirrorOp, MirrorOptions, NameFolding, TreeEntry};

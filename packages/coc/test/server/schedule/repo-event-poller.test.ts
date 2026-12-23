@@ -12,7 +12,7 @@ import {
     REPO_EVENT_JOB_ID,
     type RepoResolution,
 } from '../../../src/server/schedule/repo-events/repo-event-poller';
-import { RepoEventStore } from '../../../src/server/schedule/repo-events/repo-event-store';
+import { RepoEventStore } from '@plusplusoneplusplus/coc-native';
 import { ScheduleFireError } from '../../../src/server/schedule/schedule-manager';
 import type { ScheduleFire } from '../../../src/server/schedule/schedule-fire';
 import type { ScheduleEntry } from '../../../src/server/schedule/schedule-manager-types';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveModelForProvider } from '../../../src/agents/provider-model-resolver';
+import { resolveModelForProvider } from '@plusplusoneplusplus/coc-native';
 
 describe('resolveModelForProvider', () => {
     it('keeps Codex GPT models', () => {

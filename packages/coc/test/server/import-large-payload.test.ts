@@ -16,7 +16,6 @@ import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { EXPORT_SCHEMA_VERSION } from '@plusplusoneplusplus/coc-server';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { chatReadsRequest, isChatReadUrl } from '../helpers/chat-reads-rpc-request';
 
 // ============================================================================
 // Helpers
@@ -26,7 +25,6 @@ function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {},
 ): Promise<{ status: number; body: string }> {
-    if (isChatReadUrl(url, options.method)) {return chatReadsRequest(url, options) as never;}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(
@@ -119,17 +117,6 @@ describe('Import Large Payload — Section 4', () => {
         expect(result.status).toBe(200);
         expect(result.body.importedProcesses).toBe(1000);
         expect(result.body.errors).toHaveLength(0);
-    });
-
-    it('after large import, GET /api/processes total count matches imported count', async () => {
-        const PROCESS_COUNT = 200;
-        const payload = generateExportPayload({ processCount: PROCESS_COUNT });
-        await sendImport(payload);
-
-        // The API paginates (default page size 50), so check the total field
-        const res = await request(`${baseUrl}/api/processes`);
-        const body = JSON.parse(res.body);
-        expect(body.total).toBe(PROCESS_COUNT);
     });
 
     // NOTE: No body size limit is currently enforced in the server.

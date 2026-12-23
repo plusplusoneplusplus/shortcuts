@@ -1284,7 +1284,7 @@ describe('TeamsAnswerRelay new topics', () => {
             } as QueuedTask);
             queue.emit('taskCompleted', tasks.get('fixed-follow'));
             await fixed.reconcile();
-            expect(send).toHaveBeenCalledWith(expect.stringContaining('original answer'), 'thread-root');
+            await vi.waitFor(() => expect(send).toHaveBeenCalledWith(expect.stringContaining('original answer'), 'thread-root'));
             expect((await fixed.resolveThread(input))?.process?.id).toBe('new');
         } finally {
             fixed.dispose();

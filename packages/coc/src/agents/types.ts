@@ -77,11 +77,6 @@ export const approveAll: _PermissionHandler = () => ({ kind: 'approve-once' });
  */
 export type ToolResult = string | ToolResultObject;
 
-// Re-export model types for convenience
-export { AIModel, DEFAULT_MODEL_ID, getActiveModels, getAllModels, getModelCount, getModelDefinition, getModelDescription, getModelLabel, getModelsByTier, isValidModelId, MODEL_REGISTRY, ModelDefinition, VALID_MODELS } from './model-registry';
-
-// Re-export Copilot context-tier helpers
-export { CopilotContextTier, getCopilotContextTierForModel, getCopilotLongContextPromptLimit } from './model-context-tier';
 
 // ============================================================================
 // MCP Server Configuration Types
@@ -403,7 +398,7 @@ export interface SendMessageOptions {
     onSessionCreated?: (sessionId: string) => void;
 
     /** Once after runtime initialization, before inference; contains only safe descriptors. */
-    onToolInventory?: (inventory: import('./tool-inventory').RuntimeToolInventory) => void | Promise<void>;
+    onToolInventory?: (inventory: import('@plusplusoneplusplus/coc-native').RuntimeToolInventory) => void | Promise<void>;
 
     /**
      * Callback invoked for each streaming chunk as it arrives from the SDK.

@@ -11,9 +11,11 @@
 //!   tools/call).
 //! - [`server`]: the HTTP server, token registry and lifecycle (started by the
 //!   first registration, stopped when the last one goes away).
+//! - [`stdio`]: the bridge child, for providers without HTTP MCP support.
 
 pub mod protocol;
 pub mod server;
+pub mod stdio;
 
 use std::future::Future;
 use std::pin::Pin;

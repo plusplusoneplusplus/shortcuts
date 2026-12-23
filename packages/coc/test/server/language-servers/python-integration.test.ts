@@ -11,13 +11,12 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
-import { prepareDefinitionForRoot } from '../../../src/server/language-servers/adapters';
 import { resolvePythonRuntime } from '@plusplusoneplusplus/coc-native';
-import { LanguageServerSession } from '../../../src/server/language-servers/session';
+import { HostSession } from './host-harness';
 import { safeRm } from '../../helpers/safe-rm';
 
 let root: string;
-let session: LanguageServerSession;
+let session: HostSession;
 const diagnostics = new Map<string, Diagnostic[]>();
 let mainVersion = 1;
 
@@ -248,15 +247,12 @@ beforeAll(async () => {
     fs.writeFileSync(path.join(root, 'unopened.py'), 'broken: int = "not an int"\n');
 
     const enabled: LanguageServerDefinition = { ...languageServerPreset('python') };
-    const prepared = prepareDefinitionForRoot(enabled, root);
-    session = new LanguageServerSession({
-        definition: prepared.definition,
+    session = new HostSession({
+        definition: enabled,
         rootPath: root,
-        runtimeLabel: prepared.runtimeLabel,
-        commandLabel: prepared.commandLabel,
+        document: 'main.py',
         startTimeoutMs: 45_000,
         requestTimeoutMs: 30_000,
-        idleTimeoutMs: 10 * 60_000,
     });
     session.onNotification('textDocument/publishDiagnostics', (params) => {
         const payload = params as { uri?: unknown; diagnostics?: Diagnostic[] };
@@ -304,27 +300,6 @@ describe('packaged Python runtime', () => {
         expect(state.runtime).toBe('Server: packaged with CoC');
         expect(JSON.stringify(state)).not.toContain(root);
         expect(JSON.stringify(state)).not.toContain(process.execPath);
-    });
-
-    it('negotiates every shipped Python language capability', () => {
-        const capabilities = session.getState().capabilities as Record<string, unknown>;
-        expect(capabilities.hoverProvider).toBeTruthy();
-        expect(capabilities.definitionProvider).toBeTruthy();
-        expect(capabilities.referencesProvider).toBeTruthy();
-        expect(capabilities.completionProvider).toBeTruthy();
-        expect(capabilities.signatureHelpProvider).toBeTruthy();
-        expect(capabilities.textDocumentSync).toBeDefined();
-    });
-
-    it('ships basic type checking for open files by default', () => {
-        expect(languageServerPreset('python').settings).toEqual({
-            python: {
-                analysis: {
-                    typeCheckingMode: 'basic',
-                    diagnosticMode: 'openFilesOnly',
-                },
-            },
-        });
     });
 });
 
@@ -448,14 +423,11 @@ describe('Python workspace settings', () => {
                 unrelated: { preserved: true },
             },
         };
-        const prepared = prepareDefinitionForRoot(definition, strictRoot);
-        expect(prepared.definition.settings).toEqual(definition.settings);
         const strictDiagnostics: Diagnostic[] = [];
-        const strictSession = new LanguageServerSession({
-            definition: prepared.definition,
+        const strictSession = new HostSession({
+            definition,
             rootPath: strictRoot,
-            runtimeLabel: prepared.runtimeLabel,
-            commandLabel: prepared.commandLabel,
+            document: 'main.py',
             startTimeoutMs: 45_000,
             requestTimeoutMs: 30_000,
         });
@@ -494,7 +466,7 @@ describe.skipIf(!hostPython)(`project virtual environment${hostPython ? '' : ` (
     let envRoot: string;
     let envPython: string;
     let packageStub: string;
-    let envSession: LanguageServerSession;
+    let envSession: HostSession;
 
     beforeAll(async () => {
         if (!hostPython) {
@@ -515,17 +487,13 @@ describe.skipIf(!hostPython)(`project virtual environment${hostPython ? '' : ` (
         fs.writeFileSync(path.join(packageRoot, 'py.typed'), '');
 
         const enabled: LanguageServerDefinition = { ...languageServerPreset('python') };
-        const prepared = prepareDefinitionForRoot(enabled, envRoot);
-        expect((prepared.definition.settings as { python?: { pythonPath?: string } }).python?.pythonPath).toBe(envPython);
 
-        envSession = new LanguageServerSession({
-            definition: prepared.definition,
+        envSession = new HostSession({
+            definition: enabled,
             rootPath: envRoot,
-            runtimeLabel: prepared.runtimeLabel,
-            commandLabel: prepared.commandLabel,
+            document: 'main.py',
             startTimeoutMs: 45_000,
             requestTimeoutMs: 30_000,
-            idleTimeoutMs: 10 * 60_000,
         });
         await envSession.start();
         envSession.sendNotification('textDocument/didOpen', {

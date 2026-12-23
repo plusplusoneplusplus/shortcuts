@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
 use super::{
-    clangd, find_executable_on_path, installer, python, rust_analyzer, symbols, toolchain,
+    clangd, find_executable_on_path, installer, java, python, rust_analyzer, symbols, toolchain,
     typescript, DefinitionView, Probe, Runtime, RuntimeContext, RuntimeHost, Thrown,
 };
 use crate::language_servers::{built_in_definitions, config, external_sources};
@@ -69,6 +69,9 @@ pub struct PreparedRuntime {
     pub initialization_options: Option<Box<RawValue>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub settings: Option<Box<RawValue>>,
+    /// Ask this server for diagnostics; it never publishes them itself.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub pull_diagnostics: bool,
     pub runtime_label: String,
     pub command_label: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -88,6 +91,7 @@ fn prepared(
         args: runtime.args,
         initialization_options: None,
         settings: None,
+        pull_diagnostics: false,
         runtime_label: runtime.label,
         command_label: definition.command.clone(),
         notes: runtime.notes,
@@ -115,6 +119,7 @@ pub fn prepare_runtime(
             args: runtime.args,
             initialization_options: options.map(raw_json),
             settings: None,
+            pull_diagnostics: false,
             runtime_label: runtime.label,
             command_label: definition.command.clone(),
             notes: Some(runtime.notes),
@@ -142,8 +147,14 @@ pub fn prepare_runtime(
         return Ok(Some(prepared("clangd", definition, runtime)));
     }
     if toolchain::claims(definition, preset_command(&definition.id).as_deref()) {
-        let runtime = toolchain::resolve(definition, ctx, host)?;
-        return Ok(Some(prepared("toolchain", definition, runtime)));
+        let runtime = match definition.id.as_str() {
+            "java" => java::resolve(definition, root_path, ctx, host)?,
+            _ => toolchain::resolve(definition, ctx, host)?,
+        };
+        let mut result = prepared("toolchain", definition, runtime);
+        // Roslyn never publishes diagnostics on its own.
+        result.pull_diagnostics = definition.id == "csharp";
+        return Ok(Some(result));
     }
     Ok(None)
 }

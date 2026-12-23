@@ -14,6 +14,12 @@
 //! - [`control`]: which bridge controls a conversation.
 //! - [`whatsapp_state`], [`teams_state`]: the selections, bindings and request
 //!   receipts each bridge saves.
+//! - [`teams_receipts`], [`teams_delivery`]: the requests the Teams answer relay
+//!   took on, the chat each thread continues, and sending the answers.
+//! - [`teams_chats`]: the Messages view's settings, and its ids in the local store.
+//! - [`teams_reactions`], [`teams_own_commands`], [`teams_history`]: requests made
+//!   with the Robot reaction or an own `@coc` message, and the chat history
+//!   sent along with them.
 //! - [`attempts`]: the Teams connection history.
 //! - [`job_ledger`]: which completion notices are owed, sent or done.
 //! - [`echo`]: telling CoC's own messages from requests.
@@ -22,8 +28,7 @@
 //!
 //! Synchronous; only the saved state touches files or the database. Lengths and split points are UTF-16 code units or
 //! UTF-8 bytes exactly where the TypeScript this replaced counted them;
-//! `tests/messaging.rs`, `tests/messaging_commands.rs` and
-//! `tests/messaging_state.rs` replay its answers.
+//! `tests/messaging*.rs` and `tests/teams_*.rs` replay its answers.
 
 pub mod attempts;
 pub mod control;
@@ -39,6 +44,12 @@ pub mod questions;
 pub mod relay;
 pub mod status;
 pub mod teams;
+pub mod teams_chats;
+pub mod teams_delivery;
+pub mod teams_history;
+pub mod teams_own_commands;
+pub mod teams_reactions;
+pub mod teams_receipts;
 pub mod teams_state;
 pub mod topics;
 pub mod whatsapp;

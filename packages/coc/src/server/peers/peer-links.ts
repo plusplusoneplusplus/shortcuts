@@ -4,7 +4,7 @@
  * remote, or the local end of its Dev Tunnel or SSH forward) gets a link.
  */
 
-import type { NativePeer } from '@plusplusoneplusplus/coc-native';
+import { dialablePeers, type NativePeer } from '@plusplusoneplusplus/coc-native';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import type { PeerChannel } from './peer-channel';
 
@@ -14,16 +14,6 @@ const JOB_ID = 'peer-channel:links';
 export interface PeerLinkServer {
     serverIdentity?: string;
     effectiveUrl?: string;
-}
-
-/** The dialable peers among `servers`, one per identity. */
-export function dialablePeers(servers: readonly PeerLinkServer[], selfIdentity: string): NativePeer[] {
-    const peers = new Map<string, string>();
-    for (const s of servers) {
-        if (!s.serverIdentity || !s.effectiveUrl || s.serverIdentity === selfIdentity) {continue;}
-        if (!peers.has(s.serverIdentity)) {peers.set(s.serverIdentity, s.effectiveUrl);}
-    }
-    return [...peers].map(([identity, url]) => ({ identity, url }));
 }
 
 /** Follow `servers()` now and every 15 s; returns a stop function. */

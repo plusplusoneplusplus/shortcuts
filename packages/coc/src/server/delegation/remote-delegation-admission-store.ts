@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { getRepoDataPath } from '../paths';
-import { getOrCreateServerIdentity } from '../servers/server-identity';
+import { getOrCreateServerIdentity } from '@plusplusoneplusplus/coc-native';
 import { atomicWriteJsonUnique } from '../shared/fs-utils';
 import { delegatedJobResultSchema, MAX_RESULT_SUMMARY, type DelegatedJobResult } from './delegated-job-store';
 import {

@@ -24,8 +24,7 @@ import { createFixedQueueRuntimeConfig } from '../../../src/server/queue/queue-r
 import { readDangerousCommandAudit } from '../../../src/server/executors/dangerous-command-audit';
 import { ChatExecutor } from '../../../src/server/executors/chat-executor';
 import { AutopilotExecutor } from '../../../src/server/executors/autopilot-executor';
-import { SOURCE_LOCATION_MARKDOWN_LINK_SYSTEM_MESSAGE } from '../../../src/server/executors/prompt-builder';
-import { DEFAULT_AGENT_INSTRUCTIONS, GLOBAL_SYSTEM_PROMPT_TAG } from '../../../src/server/executors/system-message-builder';
+import { executorPromptConstants } from '@plusplusoneplusplus/coc-native';
 import type { ChatModeAIOptions, ChatModeExecutorOptions } from '../../../src/server/executors/chat-base-executor';
 import type { InFlightTurn } from '../../../src/server/executors/executor-runtime-contracts';
 import { createMockProcessStore } from '../helpers/mock-process-store';
@@ -40,6 +39,8 @@ import { prepareIncomingImages } from '../../../src/server/messaging/incoming-im
 import { ProcessLifecycleRunner } from '../../../src/server/executors/process-lifecycle-runner';
 import { StreamingSession, type ISessionEvent, type IStreamableSession } from '../../../src/agents/streaming-session';
 import type { SendMessageOptions } from '../../../src/agents';
+
+const { SOURCE_LOCATION_MARKDOWN_LINK_SYSTEM_MESSAGE, DEFAULT_AGENT_INSTRUCTIONS, GLOBAL_SYSTEM_PROMPT_TAG } = executorPromptConstants();
 
 // ============================================================================
 // Mocks

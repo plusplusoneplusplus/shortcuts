@@ -5,13 +5,13 @@ import type {
     TaskQueueManager,
 } from '@plusplusoneplusplus/forge';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
-import { execGitAsync } from '@plusplusoneplusplus/coc-native';
-import { gitHeadSha } from '../ralph/capture-baseline-sha';
 import {
     buildImplementPlanPrSubmitPrompt,
+    execGitAsync,
     getImplementPlanReference,
     parseImplementPlanPrSubmitResult,
-} from './implement-plan-pr-submit';
+} from '@plusplusoneplusplus/coc-native';
+import { gitHeadSha } from '../ralph/capture-baseline-sha';
 import { recordImplementationPrAnnotation } from './implement-plan-pr-record';
 
 const FULL_SHA_RE = /^[0-9a-f]{40}$/i;

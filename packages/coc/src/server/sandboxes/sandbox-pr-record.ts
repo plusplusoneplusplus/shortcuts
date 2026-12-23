@@ -6,23 +6,22 @@
  * but a chat's own `create_pull_request` call or a `gh pr create` in its shell
  * did not, so those sandboxes never learned their PR merged and held their
  * slot until the idle sweep. This reads the PRs the shared detector finds in a
- * finished chat and saves them on the matching writable repo.
+ * finished chat and saves them on the matching writable repo. Which repo and
+ * what is saved is native (coc-native's `rust/core/src/sandboxes/pr_record.rs`).
  */
 
 import type { ConversationTurn } from '@plusplusoneplusplus/forge';
-import type { SandboxInfo, SandboxPullRequest, SandboxRepo } from '@plusplusoneplusplus/coc-shared/coc';
-import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
-import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-native';
+import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     collectToolCallsFromTurns,
     detectPullRequestsInToolGroup,
-    syntheticRemoteUrlForDetectedPr,
+    runSandboxOpSync,
     type DetectedPullRequest,
+    type NativeDatabase,
 } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace, updateSandboxRecordByWorkspace } from './sandbox-service';
 import { bareTaskIdForProcess, recordPullRequestBindingForOrigin } from '../processes/record-pull-request-binding';
-import { sandboxRepoOriginId } from './sandbox-pr-repo';
 
 /** A PR to record: its URL and number, and the repo it lives in. */
 export type SandboxPullRequestCandidate = Pick<DetectedPullRequest, 'url' | 'number' | 'provider' | 'owner' | 'repo' | 'organization' | 'project'>;
@@ -30,29 +29,6 @@ export type SandboxPullRequestCandidate = Pick<DetectedPullRequest, 'url' | 'num
 export interface SandboxPrRecordStore {
     getDatabase?(): NativeDatabase;
     getConversationTurns?(processId: string): Promise<ConversationTurn[]>;
-}
-
-/** Last path segment of a repo URL, without `.git` (lower case). */
-function repoNameOf(url: string): string {
-    return (url.replace(/\/+$/, '').split(/[/:]/).pop() ?? '').replace(/\.git$/i, '').toLowerCase();
-}
-
-/** The writable sandbox repo a PR belongs to, or undefined when none (or more than one) fits. */
-function repoForPullRequest(record: SandboxInfo, pr: SandboxPullRequestCandidate): SandboxRepo | undefined {
-    const remoteUrl = syntheticRemoteUrlForDetectedPr({ ...pr, toolCallId: '' });
-    if (!remoteUrl) {return undefined;}
-    const originId = resolveCanonicalOriginId({ workspaceId: record.workspaceId, remoteUrl });
-    let matches = record.repos.filter(repo => !repo.readOnly && sandboxRepoOriginId(record, repo) === originId);
-    if (matches.length > 1 && pr.repo) {
-        const name = pr.repo.toLowerCase();
-        matches = matches.filter(repo => repoNameOf(repo.url) === name);
-    }
-    return matches.length === 1 ? matches[0] : undefined;
-}
-
-function prNumberOf(url: string | undefined): number {
-    const match = url ? /(\d+)\/?$/.exec(url) : null;
-    return match ? Number(match[1]) : 0;
 }
 
 /**
@@ -71,28 +47,9 @@ export function recordSandboxPullRequests(
     try {
         let changed = 0;
         updateSandboxRecordByWorkspace(store, workspaceId, record => {
-            const newest = new Map<string, SandboxPullRequestCandidate>();
-            for (const pr of prs) {
-                const repo = repoForPullRequest(record, pr);
-                if (!repo) {continue;}
-                const current = newest.get(repo.name);
-                if (!current || pr.number > current.number) {newest.set(repo.name, pr);}
-            }
-            const updates = new Map<string, SandboxPullRequest>();
-            for (const repo of record.repos) {
-                const pr = newest.get(repo.name);
-                if (!pr) {continue;}
-                const recorded = repo.pullRequest;
-                if (recorded && (recorded.url === pr.url || (recorded.id || prNumberOf(recorded.url)) >= pr.number)) {continue;}
-                updates.set(repo.name, { url: pr.url, id: pr.number, state: 'open', stateAt: now() });
-            }
-            changed = updates.size;
-            if (changed === 0) {return undefined;}
-            return {
-                ...record,
-                repos: record.repos.map(repo => updates.has(repo.name) ? { ...repo, pullRequest: updates.get(repo.name) } : repo),
-                updatedAt: now(),
-            };
+            const saved = runSandboxOpSync<{ record?: SandboxInfo; changed: number }>('pullRequests.record', { record, prs }, { now: now() });
+            changed = saved.changed;
+            return saved.record;
         });
         return changed;
     } catch (err) {
@@ -113,12 +70,8 @@ export function recordSandboxRepoPullRequest(
     now: () => string = () => new Date().toISOString(),
 ): boolean {
     try {
-        return updateSandboxRecordByWorkspace(store, workspaceId, record => {
-            const repo = record.repos.find(r => r.name === repoName);
-            if (!repo || repo.readOnly || repo.pullRequest?.url === pr.url) {return undefined;}
-            const pullRequest: SandboxPullRequest = { url: pr.url, id: pr.id, state: pr.draft ? 'draft' : 'open', stateAt: now() };
-            return { ...record, repos: record.repos.map(r => r === repo ? { ...r, pullRequest } : r), updatedAt: now() };
-        });
+        return updateSandboxRecordByWorkspace(store, workspaceId, record =>
+            runSandboxOpSync('pullRequests.recordOpened', { record, repo: repoName, pr }, { now: now() }));
     } catch {
         return false;
     }
@@ -167,15 +120,9 @@ export async function bindDetectedSandboxPullRequests(
         const toolCalls = collectToolCallsFromTurns(turns);
         if (toolCalls.length === 0) {return [];}
         const owned: Array<{ originId: string; prId: string }> = [];
-        const seen = new Set<string>();
-        for (const pr of detectPullRequestsInToolGroup(toolCalls)) {
-            const repo = repoForPullRequest(record, pr);
-            if (!repo) {continue;}
-            const originId = sandboxRepoOriginId(record, repo);
-            const key = `${originId}#${pr.number}`;
-            if (seen.has(key)) {continue;}
-            seen.add(key);
-            const binding = recordPullRequestBindingForOrigin(store, originId, processId, pr.number, true);
+        const prs = detectPullRequestsInToolGroup(toolCalls);
+        for (const { originId, number } of runSandboxOpSync<Array<{ originId: string; number: number }>>('pullRequests.owners', { record, prs })) {
+            const binding = recordPullRequestBindingForOrigin(store, originId, processId, number, true);
             if (binding && binding.taskId === bareTaskIdForProcess(processId)) {owned.push({ originId, prId: binding.prId });}
         }
         return owned;

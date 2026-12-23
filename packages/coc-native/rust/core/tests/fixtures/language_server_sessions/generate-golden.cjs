@@ -1,4 +1,4 @@
-// Generates golden.json (with scenarios.cjs) from the TypeScript this module replaced:
+// Generates golden.json from the TypeScript this module replaced:
 // packages/coc/src/server/language-servers/{session,manager,client-requests,
 // prime-document,file-identity,config-ops}.ts before the Rust port. Compile
 // them (and what they import) to CommonJS:
@@ -11,21 +11,13 @@
 // - configuration, registrations, capabilities: the client-request answers.
 // - failures, exits, progress: the session lifecycle's decisions, recorded by
 //   calling the old session's methods on a session that never spawned.
-// - sessions: whole sessions over a scripted fake connection; every state the
-//   session emitted and every notification it sent.
-// - manager: acquire/release/eviction/config-change scenarios over fake
-//   sessions; handles, closed events and listed states.
 // - keys, labels: the manager's session keys and project-root labels, for
 //   POSIX and Windows paths.
 // - prime, identity: document priming and file identity over temp trees, and
 //   identity over a fake filesystem (POSIX and Windows flavours).
 // - installable: which effective definitions keep CoC's one-click install.
 //
-// tests/language_server_sessions.rs replays the decision sections through the
-// Rust core; test/language-server-sessions-boundary.test.ts replays them
-// through the TS wrapper; packages/coc/test/server/language-servers/
-// sessions-golden.test.ts replays `sessions` and `manager` through the ported
-// session and manager.
+// tests/language_server_sessions.rs replays them through the Rust core.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -158,7 +150,8 @@ golden.capabilities = JSON.stringify(clientRequests.DEFAULT_CLIENT_CAPABILITIES)
 
 // --------------------------------------------------- session decisions
 
-const { ROOT, stateJson } = require('./scenarios.cjs');
+const ROOT = path.resolve('/work/project');
+const stateJson = (state) => JSON.stringify({ ...state, lastAttemptAt: state.lastAttemptAt === undefined ? undefined : 'T' });
 function bareSession(overrides = {}) {
     const states = [];
     const session = new LanguageServerSession({
@@ -278,10 +271,6 @@ for (const status of ['ready', 'starting', 'indexing']) {
         }
     }
 }
-
-// ---------------------------------------------- whole sessions, scripted
-
-const scenarios = require('./scenarios.cjs');
 
 // ------------------------------------------------------------ manager
 
@@ -473,16 +462,6 @@ function installableCases() {
 }
 
 (async () => {
-    golden.sessions = [];
-    const sessionDeps = {
-        LanguageServerSession,
-        RequestError: native.LanguageServerRequestError,
-        setConnectionFactory: (factory) => { connectionFactory = factory; },
-    };
-    for (const scenario of scenarios.sessionScenarios) golden.sessions.push(await scenarios.runSessionScenario(scenario, sessionDeps));
-    golden.manager = [];
-    const managerDeps = { LanguageServerManager, writeLanguageServerConfig: repository.writeLanguageServerConfig };
-    for (const scenario of scenarios.managerScenarios) golden.manager.push(await scenarios.runManagerScenario(scenario, managerDeps));
     golden.prime = primeTrees.map(primeScenario);
     golden.identity = { disk: identityOnDisk(), fake: fakeFsScenarios.map((scenario) => ({ ...scenario, results: identityFake(scenario) })) };
     golden.installable = installableCases();

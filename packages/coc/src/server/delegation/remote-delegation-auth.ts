@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import { isValidWorkspaceId } from '../tasks/comments/base-comments-manager';
+import { isValidWorkspaceId } from '@plusplusoneplusplus/coc-native';
 
 const id = z.string().min(1).max(512).refine(value => !!value.trim());
 export const remoteDelegationBindingSchema = z.object({

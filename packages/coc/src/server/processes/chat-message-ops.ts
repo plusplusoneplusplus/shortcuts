@@ -30,7 +30,7 @@ import {
     type FollowUpMessageInput,
 } from './process-message-delivery-service';
 import type { ApiRouteContext } from '../routes/api-shared';
-import { normalizeRelativeNotePath, noteSectionPath } from '../notes/note-chat-binding-ops';
+import { normalizeRelativeNotePath, noteSectionPath } from '@plusplusoneplusplus/coc-native';
 import { getNotesRoot } from '../notes/notes-paths';
 import { readActiveProviderSession } from './active-provider-session';
 import { recordProviderSwitchServerTelemetry } from '../provider-switch-telemetry';

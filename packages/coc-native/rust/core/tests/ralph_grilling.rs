@@ -40,6 +40,14 @@ fn subst(text: &str, root: &str, json: bool) -> String {
     text.replace(GOAL, &e(&goal_file(root))).replace("<root>", &e(root))
 }
 
+/// Windows spells `<root>/...` paths with (possibly JSON-escaped) backslashes;
+/// only those runs are normalised, so `\\n` escapes elsewhere survive.
+fn slash_root_paths(text: &str) -> String {
+    let run = regex::Regex::new(r#"<root>[^"\s',)}\]]*"#).unwrap();
+    run.replace_all(text, |m: &regex::Captures| m[0].replace("\\\\", "/").replace('\\', "/"))
+        .into_owned()
+}
+
 /// The generator's `scrub`, plus temp-file UUIDs masked.
 fn scrub(text: &str, root: &str) -> String {
     let goal = goal_file(root);
@@ -48,6 +56,13 @@ fn scrub(text: &str, root: &str) -> String {
         .replace(&goal, GOAL)
         .replace(&esc(root), "<root>")
         .replace(root, "<root>");
+    // The golden was recorded on POSIX: Windows spells the same paths with
+    // backslashes, and prompts spell the root with forward slashes.
+    let out = if cfg!(windows) {
+        slash_root_paths(&out.replace(&root.replace('\\', "/"), "<root>"))
+    } else {
+        out
+    };
     mask_uuids(&out)
 }
 
@@ -125,6 +140,13 @@ fn check_error(name: &str, error: &GrillingError, expected: &Value, root: &str) 
         }
         GrillingError::Store(store) => {
             assert_eq!(expected["name"], "Error", "{name}");
+            if cfg!(windows)
+                && expected["code"] == "EISDIR"
+                && matches!(&store.kind, StoreErrorKind::Fs(code) if code == "EPERM")
+            {
+                // Windows reports renaming onto a directory as EPERM (so did Node's fs).
+                return;
+            }
             assert_eq!(
                 json!(scrub(&store.message, root)),
                 json!(mask_uuids(expected["message"].as_str().unwrap())),

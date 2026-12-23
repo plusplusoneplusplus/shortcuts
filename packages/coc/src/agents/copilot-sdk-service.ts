@@ -7,7 +7,6 @@
  * @see sdk-client-factory.ts — per-request Copilot client (copilot-cli/client.ts) spawning
  * @see session-manager.ts   — active-session tracking / abort
  * @see streaming-session.ts  — streaming state machine
- * @see model-registry.ts    — model definitions and live listing
  * @see request-runner.ts    — sendMessage / transform execution logic
  * @see image-converter.ts   — image-file → data-URL conversion
  */
@@ -34,7 +33,6 @@ import {
     type TokenUsage,
 } from './types';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-native';
-import { fetchModelsFromClient } from './model-registry';
 export type { StreamingResult, IStreamableSession, StreamingState, StreamingSessionRunOptions, BackgroundTasksInfo } from './streaming-session';
 import { SessionManager } from './session-manager';
 import { isStreamDestroyedError } from './stream-error-guard';
@@ -367,7 +365,13 @@ export class CopilotSDKService implements ISDKService {
         if (this.disposed) throw new Error('CopilotSDKService has been disposed');
         const availability = await this.isAvailable();
         if (!availability.available) throw new Error(availability.error ?? 'Copilot SDK is not available');
-        return fetchModelsFromClient(await this.createClient());
+        const client = await this.createClient();
+        try {
+            await client.start();
+            return await client.listModels();
+        } finally {
+            client.stop().catch(() => {});
+        }
     }
 
     public async getAccountQuota(gitHubToken?: string): Promise<IAccountQuotaResult> {

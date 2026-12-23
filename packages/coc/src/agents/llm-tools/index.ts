@@ -53,11 +53,3 @@ export {
 } from './mcp-config';
 
 export type { CocLlmToolsMcpServerConfig } from './mcp-config';
-
-export {
-    createBridgeHandlers,
-    createHttpTransport,
-    runBridge,
-} from './bridge';
-
-export type { BridgeTransport, BridgeHandlerOptions } from './bridge';

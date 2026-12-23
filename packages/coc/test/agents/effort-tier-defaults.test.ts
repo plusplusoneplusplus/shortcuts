@@ -9,7 +9,7 @@ import {
     getDefaultEffortTiers,
     isEffortTierKey,
     mergeEffortTiersWithDefaults,
-} from '../../src/agents/effort-tier-defaults';
+} from '@plusplusoneplusplus/coc-native';
 
 describe('isEffortTierKey', () => {
     it('accepts every tier key', () => {
