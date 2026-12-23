@@ -50,7 +50,7 @@ Startup restores queues in a stopped state and starts them only after all servic
 - Sandboxes come from the sandbox manager (`sandboxes/sandbox-manager.ts`, its decisions in Rust) through `sandboxes/sandbox-service.ts`. Work that is not on a remote is never deleted: idle sandboxes holding work are parked with their branches kept.
 - On Windows, `sandboxes.wslEnabled` puts new sandboxes in a WSL distribution (`sandboxes/sandbox-wsl.ts`). The server keeps `\\wsl$` paths; Git, setup and deletes run in the distribution, and so do the agents of those sandboxes, see [agent providers](sdk-wrapper.md).
 - A project can run its threads on another registered CoC server that hosts sandboxes (`sandboxes.hostEnabled`); see [remote servers](remote-servers.md).
-- Remote delegation is sender-only: the origin makes every network request and the destination never calls back. Requests are idempotent, and an uncertain write is never resent.
+- Servers send each other work and results as events on the peer channel (`peers/peer-channel.ts`). An event is kept across restarts for 24 hours and its handler is safe to run twice; a server too old for one gives an error that says to update it.
 - Saved environments hold setup commands and variables. Secret values stay on their server; reads return names only.
 
 ## Messaging

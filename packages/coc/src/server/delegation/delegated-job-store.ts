@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type {
     DelegatedJob, DelegatedJobDelivery, DelegatedJobLedger, DelegatedJobPullRequest, DelegatedJobRegistration,
-    DelegatedJobRemoteDelivery, DelegatedJobResult, DelegatedJobStep, NativeDatabase,
+    DelegatedJobResult, DelegatedJobStep, NativeDatabase,
 } from '@plusplusoneplusplus/coc-native';
 import {
     DocumentCollection, getOrCreateServerIdentity, moveDelegatedDelivery, readDelegatedJobs, recordDelegatedPullRequest, recordDelegatedResult,
-    registerDelegatedJob, requestDelegatedOutcomeWatch, setDelegatedOutcomeWatchError, setDelegatedRemoteDelivery,
+    registerDelegatedJob, requestDelegatedOutcomeWatch, setDelegatedOutcomeWatchError,
 } from '@plusplusoneplusplus/coc-native';
 
 export type {
@@ -72,11 +72,6 @@ export class DelegatedJobStore {
         boundary?: 'grill',
     ): boolean {
         return this.save(workspaceId, recordDelegatedResult(this.ledger(workspaceId), { jobId, result, delivery: initialDelivery, boundary }));
-    }
-
-    /** Transport failures may recover, but a received result cannot become undelivered. */
-    updateRemoteDelivery(workspaceId: string, jobId: string, delivery: DelegatedJobRemoteDelivery): void {
-        this.save(workspaceId, setDelegatedRemoteDelivery(this.ledger(workspaceId), jobId, delivery));
     }
 
     /** Conditional transitions prevent stale workers from reopening settled results. */

@@ -244,6 +244,10 @@ export class RemoteServerRuntimeService implements RemoteServerRuntimeApi {
                     lastChecked: health.lastChecked, error: 'The existing SSH tunnel no longer reaches the saved server identity.' };
             }
             this.connections.endProbe(server.id, JSON.stringify(health));
+            // Saved, so the server is still known as itself while it is down, also after a restart here.
+            if (health.status === 'online' && health.serverIdentity && health.serverIdentity !== server.knownIdentity) {
+                this.options.store.rememberKnownIdentity(server, health.serverIdentity);
+            }
             const after = this.toRuntime(server);
             if (announce && (before.serverIdentity !== after.serverIdentity || before.status !== after.status)) {
                 this.options.onRuntimeObserved?.(server.id);
