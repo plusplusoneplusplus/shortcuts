@@ -1,10 +1,12 @@
 //! The project's thread rows, from the stored links and what the threads'
 //! server lists.
 
+use coc_api_core::thread_reports::{listing_is_current, PrState};
+
 use super::links::{
     chat_lost_reason, chat_of, date_ms, filled, given, is_open, kept_branches, known_pull_requests,
-    merge, public_link, pull_requests_changed, pull_requests_of, setup_failures, stopped_as,
-    track_removal, without, KNOWN_CHAT_KEYS, REMOVED_REASON,
+    merge, merge_pull_requests, pr_state, public_link, pull_requests_changed, pull_requests_of,
+    setup_failures, stopped_as, track_removal, without, KNOWN_CHAT_KEYS, REMOVED_REASON,
 };
 use crate::llm_tools::{is, items, now_ms, or, some, when, ToolError};
 use crate::ralph::json::Js;
@@ -14,20 +16,37 @@ use crate::ralph::json::Js;
 const CHAT_LOST_GRACE_MS: f64 = 60_000.0;
 
 /// The rows of one server's threads: `{ threads: [{ link, stored, sandbox?,
-/// lost? }], live, pending, host? }` with `host` as `{ label, baseUrl? }`.
-/// `live` means the server's listing was read; `stored` is false for a link
-/// removed meanwhile, which is not written back. Each answer is
-/// `{ row, put?, changed?, unread }`: `put` is the link to store, `changed`
-/// asks to signal it, and `unread` are the open pull requests the sandbox no
-/// longer tracks.
+/// lost?, floor }], live, read, pending, host? }` with `host` as `{ label,
+/// baseUrl? }`. `live` means the server's listing was read; `read` numbers it by
+/// when its read began, and one older than a thread's `floor` (the thread
+/// changed here since, or a newer listing was used) is not used for that
+/// thread. `stored` is false for a link removed meanwhile, which is not written
+/// back. Each answer is `{ row, put?, changed?, used?, unread }`: `put` is the
+/// link to store, `changed` asks to signal it, `used` says the listing was used,
+/// and `unread` are the open pull requests the sandbox no longer tracks.
 pub fn rows(args: &Js, ctx: &Js) -> Result<Js, ToolError> {
     let (live, host) = (args.prop("live").truthy(), args.prop("host"));
     let online = Js::Bool(live || args.prop("pending").truthy());
     items(&args.prop("threads"))
         .iter()
-        .map(|thread| row(thread, live, &online, &host, ctx))
+        .map(|thread| {
+            let live = live && listing_current(&args.prop("read"), &thread.prop("floor"));
+            // Not in a listing from before it changed: still as last known.
+            let thread = if live { thread.clone() } else { without(thread, &["sandbox", "lost"]) };
+            row(&thread, live, &online, &host, ctx)
+        })
         .collect::<Result<Vec<_>, _>>()
         .map(Js::Arr)
+}
+
+/// Whether the listing numbered `read` may be used for a thread whose floor is
+/// `floor`.
+pub fn listing_current(read: &Js, floor: &Js) -> bool {
+    let number = |value: &Js| match value {
+        Js::Num(number) if *number >= 0.0 => *number as u64,
+        _ => 0,
+    };
+    listing_is_current(number(read), number(floor))
 }
 
 fn row(thread: &Js, live: bool, online: &Js, host: &Js, ctx: &Js) -> Result<Js, ToolError> {
@@ -140,6 +159,7 @@ fn row(thread: &Js, live: bool, online: &Js, host: &Js, ctx: &Js) -> Result<Js, 
         ("row", row),
         ("put", put),
         ("changed", when(changed, Js::Bool(true))),
+        ("used", when(live, Js::Bool(true))),
         ("unread", Js::Arr(unread)),
     ]))
 }
@@ -161,17 +181,12 @@ fn remember_chat(link: &Js, chat: &Js) -> Js {
 /// The pull requests a live sandbox lists: its current ones first, then any
 /// earlier one it no longer lists.
 fn remember_pull_requests(link: &Js, sandbox: &Js) -> Js {
-    let mut next = pull_requests_of(sandbox);
-    if next.is_empty() {
+    let listed = pull_requests_of(sandbox);
+    if listed.is_empty() {
         return link.clone();
     }
+    let next = merge_pull_requests(&known_pull_requests(link), &listed, true);
     let same = |a: &Js, b: &Js| a.prop("url").strict_eq(&b.prop("url"));
-    let live = next.len();
-    for known in known_pull_requests(link) {
-        if !next[..live].iter().any(|pr| same(pr, &known)) {
-            next.push(known);
-        }
-    }
     let seen = link.prop("seenPullRequests");
     if seen.truthy()
         && !pull_requests_changed(&next, &seen)
@@ -219,7 +234,7 @@ pub fn pull_request_read(args: &Js) -> Js {
         .into_iter()
         .map(|pr| {
             let read = pr.prop("url").strict_eq(&url);
-            if read {
+            if read && pr_state(&pr) != PrState::Merged {
                 pr.spread(vec![("state", args.prop("state"))])
             } else {
                 pr

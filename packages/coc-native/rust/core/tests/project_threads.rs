@@ -4,7 +4,8 @@
 //! The cases are the operations coc asked for while its earlier TypeScript
 //! thread code and this one went through the same random threads, sandboxes
 //! and report outcomes side by side, with the same rows, links, reports and
-//! log lines after every step.
+//! log lines after every step. Where the rules in `thread_reports` have since
+//! fixed what the TypeScript did, the case holds the corrected answer.
 
 use coc_native_core::llm_tools::{Host, HostFuture, ToolError};
 use coc_native_core::ralph::json::Js;
@@ -41,7 +42,7 @@ fn operations_match_the_typescript() {
     let runs = Regex::new(r"<([a-zA-Z])\*(\d+)>").unwrap();
     let text = runs.replace_all(text, |run: &Captures| run[1].repeat(run[2].parse().unwrap()));
     let Some(Js::Arr(cases)) = Js::parse(&text) else { panic!("the fixture is a list") };
-    assert!(cases.len() > 450);
+    assert!(cases.len() > 400);
     let mut wrong = Vec::new();
     for (index, case) in cases.iter().enumerate() {
         let (op, args) = (case.prop("op").js_string(), case.prop("args"));

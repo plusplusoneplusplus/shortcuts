@@ -1,5 +1,7 @@
 //! What a stored link says about its thread.
 
+use coc_api_core::thread_reports::{merge_state, PrState};
+
 use crate::devtunnel::js::utf16_len;
 use crate::llm_tools::{is, items, some, when, ToolError};
 use crate::ralph::json::Js;
@@ -22,10 +24,12 @@ pub const KNOWN_CHAT_KEYS: [&str; 8] = [
 ];
 
 /// Link fields only this server uses.
-const PRIVATE_KEYS: [&str; 13] = [
+const PRIVATE_KEYS: [&str; 15] = [
     "pending",
     "firstChatOnHost",
     "reportKey",
+    "reportedAskKey",
+    "reportedAskEnd",
     "reportRetry",
     "reportPendingRuns",
     "reportRecoveredKeys",
@@ -112,6 +116,7 @@ pub fn has_handled_result(link: &Js) -> bool {
 /// Whether the run `key` was already handed back.
 pub fn was_reported(link: &Js, key: &Js) -> bool {
     link.prop("reportKey").strict_eq(key)
+        || link.prop("reportedAskKey").strict_eq(key)
         || items(&link.prop("reportRecoveredKeys")).iter().any(|known| known.strict_eq(key))
 }
 
@@ -142,6 +147,44 @@ pub fn pull_requests_of(sandbox: &Js) -> Vec<Js> {
             ])
         })
         .collect()
+}
+
+/// A pull request's state as the rules see it.
+pub fn pr_state(pr: &Js) -> PrState {
+    match pr.prop("state") {
+        Js::Str(state) if state == "merged" => PrState::Merged,
+        Js::Str(state) if state == "closed" => PrState::Closed,
+        _ => PrState::Open,
+    }
+}
+
+/// `listed` where a pull request `known` to be merged stays merged, then, with
+/// `keep`, the known ones it leaves out.
+pub fn merge_pull_requests(known: &[Js], listed: &[Js], keep: bool) -> Vec<Js> {
+    let same = |a: &Js, b: &Js| a.prop("url").strict_eq(&b.prop("url"));
+    let mut next: Vec<Js> = listed
+        .iter()
+        .map(|pr| {
+            let state = pr_state(pr);
+            let merged = known
+                .iter()
+                .filter(|other| same(other, pr))
+                .any(|other| merge_state(Some(pr_state(other)), state) == PrState::Merged);
+            if merged && state != PrState::Merged {
+                pr.spread(vec![("state", Js::str("merged"))])
+            } else {
+                pr.clone()
+            }
+        })
+        .collect();
+    if keep {
+        for pr in known {
+            if !next.iter().any(|other| same(other, pr)) {
+                next.push(pr.clone());
+            }
+        }
+    }
+    next
 }
 
 /// The pull requests a thread row shows: the ones its sandbox has listed, or,
