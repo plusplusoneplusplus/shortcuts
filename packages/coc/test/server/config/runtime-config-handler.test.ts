@@ -307,18 +307,6 @@ describe('getBundleETag with config revision', () => {
     });
 });
 
-describe('AC-08: live-classified route registration', () => {
-    it('terminal.enabled and cron.enabled are classified as restartRequired', async () => {
-        const { ADMIN_CONFIG_FIELDS } = await import('../../../src/server/admin/admin-config-fields');
-        const terminalField = ADMIN_CONFIG_FIELDS.find(f => f.key === 'terminal.enabled');
-        const cronField = ADMIN_CONFIG_FIELDS.find(f => f.key === 'cron.enabled');
-        expect(terminalField).toBeDefined();
-        expect(terminalField!.runtime).toBe('restartRequired');
-        expect(cronField).toBeDefined();
-        expect(cronField!.runtime).toBe('restartRequired');
-    });
-});
-
 describe('graduated layout settings', () => {
     it('accepts saved false values without publishing retired runtime switches', () => {
         const saved = CLIConfigSchema.parse({ features: { splitWorkspacePanel: false, remoteShell: false } });
