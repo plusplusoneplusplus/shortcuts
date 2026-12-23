@@ -38,6 +38,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 
+use base64::Engine;
 use bytes::Bytes;
 use coc_api::{Message, Name};
 use coc_base::service_owner::ServiceOwners;
@@ -101,10 +102,13 @@ impl Codec {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Code {
     InvalidArgument,
+    Unauthenticated,
+    PermissionDenied,
     NotFound,
     AlreadyExists,
     FailedPrecondition,
     Aborted,
+    Unimplemented,
     Unavailable,
     Internal,
     /// What connect-node answers for an error a handler threw unwrapped.
@@ -115,10 +119,13 @@ impl Code {
     pub fn as_str(self) -> &'static str {
         match self {
             Code::InvalidArgument => "invalid_argument",
+            Code::Unauthenticated => "unauthenticated",
+            Code::PermissionDenied => "permission_denied",
             Code::NotFound => "not_found",
             Code::AlreadyExists => "already_exists",
             Code::FailedPrecondition => "failed_precondition",
             Code::Aborted => "aborted",
+            Code::Unimplemented => "unimplemented",
             Code::Unavailable => "unavailable",
             Code::Internal => "internal",
             Code::Unknown => "unknown",
@@ -128,8 +135,11 @@ impl Code {
     pub fn status(self) -> StatusCode {
         match self {
             Code::InvalidArgument | Code::FailedPrecondition => StatusCode::BAD_REQUEST,
+            Code::Unauthenticated => StatusCode::UNAUTHORIZED,
+            Code::PermissionDenied => StatusCode::FORBIDDEN,
             Code::NotFound => StatusCode::NOT_FOUND,
             Code::AlreadyExists | Code::Aborted => StatusCode::CONFLICT,
+            Code::Unimplemented => StatusCode::NOT_IMPLEMENTED,
             Code::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
             Code::Internal | Code::Unknown => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -141,11 +151,24 @@ impl Code {
 pub struct ConnectError {
     pub code: Code,
     pub message: String,
+    /// The error's details as JSON objects, in connect-es's form.
+    details: Vec<String>,
 }
 
 impl ConnectError {
     pub fn new(code: Code, message: impl Into<String>) -> Self {
-        Self { code, message: message.into() }
+        Self { code, message: message.into(), details: Vec::new() }
+    }
+
+    /// Adds `detail` for clients that know its type.
+    pub fn with_detail<M: Message + Name>(mut self, detail: &M) -> Self {
+        let value = base64::engine::general_purpose::STANDARD_NO_PAD.encode(detail.encode_to_vec());
+        self.details.push(format!(
+            r#"{{"type":"{}","debug":{},"value":"{value}"}}"#,
+            M::full_name(),
+            json::encode(detail)
+        ));
+        self
     }
 }
 
@@ -533,6 +556,9 @@ pub async fn respond(answer: Answer, codec: Codec, request: &HeaderMap) -> Respo
             if !error.message.is_empty() {
                 body.push_str(",\"message\":");
                 write_js_string(&mut body, &error.message);
+            }
+            if !error.details.is_empty() {
+                body.push_str(&format!(",\"details\":[{}]", error.details.join(",")));
             }
             body.push('}');
             (error.code.status(), "application/json", Bytes::from(body))

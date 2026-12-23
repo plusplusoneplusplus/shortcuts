@@ -18,6 +18,7 @@ const deps = {
     pullRequests: { forChat: (id: string) => id === 'c1' ? [create(PullRequestSchema, { number: 7 })] : [] },
     chatUpdates: { folderOf: (_workspace: string, id: string) => id === 'c1' ? 'folder-1' : undefined },
     chatSettings: { getPad: async () => ({ rows: [{ id: 'r', key: 'k', value: 'v', updatedAt: '2026-01-01T00:00:00.000Z', updatedBy: 'ai' }], note: 'n', revision: 3 }) },
+    botControlEnabled: () => true,
 } as unknown as ChatContextDeps;
 
 async function ask(body: Record<string, unknown>) {
@@ -30,7 +31,7 @@ async function ask(body: Record<string, unknown>) {
 describe('the chat-context query', () => {
     it('gives each asked chat only its live parts, in order', async () => {
         const { answer, chats } = await ask({ chats: [{ id: 'c2', workspaceId: 'ws-1' }, { id: 'c1', workspaceId: 'ws-1' }] });
-        expect(answer).toMatchObject({ running: ['c1'], lastOutput: { live: '2026-01-01T00:00:00.000Z' } });
+        expect(answer).toMatchObject({ running: ['c1'], botControl: true, lastOutput: { live: '2026-01-01T00:00:00.000Z' } });
         const runLocation = { kind: 'RUN_LOCATION_KIND_SERVER', machine: 'host' };
         expect(chats).toEqual([
             { id: 'c2', runLocation },
@@ -39,12 +40,19 @@ describe('the chat-context query', () => {
     });
 
     it('adds the parts of one chat read by its id', async () => {
-        const { chats } = await ask({ chats: [{ id: 'c1', workspaceId: 'ws-1' }], whole: true });
+        const { chats } = await ask({ chats: [{ id: 'c1', workspaceId: 'ws-1' }], parts: 'whole' });
         expect(chats).toMatchObject([{ id: 'c1', folderId: 'folder-1', workRepoIds: ['ws-1'], pad: { note: 'n', revision: '3', rows: [{ key: 'k' }] } }]);
     });
 
+    it('adds only the folder of a chat read as its record', async () => {
+        const { chats } = await ask({ chats: [{ id: 'live', workspaceId: 'ws-1' }, { id: 'c1', workspaceId: 'ws-1' }], parts: 'folder' });
+        expect(chats).toHaveLength(2);
+        expect(chats?.[1]).toMatchObject({ folderId: 'folder-1' });
+        expect(chats?.[1]).not.toHaveProperty('pad');
+    });
+
     it('keeps a chat whose reply is streaming', async () => {
-        expect((await ask({ chats: [{ id: 'live', workspaceId: 'ws-1' }], whole: true })).answer).toEqual({ live: true });
+        expect((await ask({ chats: [{ id: 'live', workspaceId: 'ws-1' }], parts: 'whole' })).answer).toEqual({ live: true });
         expect((await ask({ chats: [{ id: 'live', workspaceId: 'ws-1' }] })).chats).toHaveLength(1);
     });
 

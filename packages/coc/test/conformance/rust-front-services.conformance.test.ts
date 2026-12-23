@@ -638,6 +638,82 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         for (const req of [{}, { pageToken: '200' }, { pageToken: '400' }, { pageToken: '450' }]) {await list(req);}
     }, 60_000);
 
+    it('fetches, pushes and pulls like the Node server, and refuses an account that is not signed in', async () => {
+        const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-net-')));
+        const sides = await Promise.all([node, rust].map(async (front, i) => {
+            const folder = path.join(dir, String(i));
+            const { root } = makeRepo(folder);
+            const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+            for (const [key, value] of [['user.name', 'T'], ['user.email', 't@example.com'], ['commit.gpgsign', 'false']]) {git('config', key, value);}
+            git('reset', '-q', '--hard');
+            const projects = createCocClient(ProjectService, createCocTransport({ baseUrl: front.url }));
+            let repoId = (await projects.createRepo({ rootPath: root, name: 'front-net' })).repo!.id;
+            /** Go on in a repo that is on GitHub since it was added. */
+            const onGitHub = async () => {
+                const rootPath = path.join(folder, 'github');
+                execFileSync('git', ['clone', '-q', path.join(folder, 'remote.git'), rootPath]);
+                execFileSync('git', ['remote', 'set-url', 'origin', 'https://github.com/coc-conformance/none.git'], { cwd: rootPath });
+                repoId = (await projects.createRepo({ rootPath, name: 'front-github' })).repo!.id;
+            };
+            const call = async (method: string, request: JsonObject) => {
+                const { body, ...answer } = await post(front.url, `/rpc/${GitService.typeName}/${method}`, json, JSON.stringify({ repoId, ...request }));
+                // Git names the folder with forward slashes on Windows too.
+                const text = Buffer.from(body, 'base64').toString().replaceAll(JSON.stringify(folder).slice(1, -1), '<dir>').replaceAll(folder.replaceAll('\\', '/'), '<dir>');
+                return { ...answer, text };
+            };
+            return { front, git, call, onGitHub };
+        }));
+        const both = async (op: JsonObject) => {
+            const [fromNode, fromRust] = await Promise.all(sides.map(side => side.call('Run', op)));
+            expect({ op, ...fromRust }).toEqual({ op, ...fromNode });
+            return fromRust.text;
+        };
+        const pull = async (op: JsonObject) => {
+            const settled = await Promise.all(sides.map(async side => {
+                const { jobId } = JSON.parse((await side.call('Run', { pull: op })).text) as { jobId: string };
+                for (let i = 0; ; i++) {
+                    const { operation } = JSON.parse((await side.call('GetOperation', { id: jobId })).text) as { operation: JsonObject };
+                    if (operation.status !== 'running' || i === 100) {return { ...operation, id: '', startedAt: '', finishedAt: '' } as JsonObject;}
+                    await new Promise(resolve => setTimeout(resolve, 100));
+                }
+            }));
+            expect({ op, ...settled[1] }).toEqual({ op, ...settled[0] });
+            return settled[1];
+        };
+        const same = (...args: string[]) => {
+            const [inNode, inRust] = sides.map(side => side.git(...args));
+            expect(inRust).toBe(inNode);
+            return inRust;
+        };
+        try {
+            // `topic` tracks nothing yet.
+            await both({ push: {} });
+            await both({ fetch: { currentBranchOnly: true } });
+            expect(await pull({ currentBranchOnly: true })).toMatchObject({ status: 'failed' });
+            await both({ push: { upToSha: same('rev-parse', 'HEAD~1') } });
+            await both({ push: { upToSha: 'nope' } });
+            expect(await both({ push: { setUpstream: true } })).toBe('{"success":true}');
+            for (const fetch of [{}, { remote: 'origin' }, { remote: 'gone' }, { currentBranchOnly: true }]) {await both({ fetch });}
+            for (const op of [{}, { rebase: true }, { currentBranchOnly: true }, { rebase: true, currentBranchOnly: true }]) {
+                expect(await pull(op)).toMatchObject({ status: 'success' });
+            }
+            same('log', '--all', '--format=%H %s');
+
+            // The account chosen for the host is gone, or the list can't be read: nothing else is tried.
+            await Promise.all(sides.map(side => side.onGitHub()));
+            for (const [accounts, message] of [['{"version":1,"accounts":[],"defaults":{"github.com":"gone"}}', 'not signed in on this server'], ['{"accounts":[', 'is damaged']]) {
+                sides.forEach(side => fs.writeFileSync(path.join(side.front.dataDir, 'accounts.json'), accounts));
+                for (const op of [{ fetch: {} }, { fetch: { currentBranchOnly: true } }, { push: {} }, { push: { upToSha: 'HEAD' } }]) {
+                    expect(await both(op)).toContain(message);
+                }
+                expect(await pull({ rebase: true })).toMatchObject({ status: 'failed', error: expect.stringContaining(message) });
+            }
+        } finally {
+            sides.forEach(side => fs.rmSync(path.join(side.front.dataDir, 'accounts.json'), { force: true }));
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    }, 120_000);
+
     describe('FileService reads', () => {
         const REPO = 'ws-rust-front-files';
         const LIST = '/rpc/coc.v1.FileService/ListFiles';

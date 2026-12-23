@@ -16,10 +16,12 @@ use http_body_util::{BodyExt, Full};
 use hyper::header::{self, HeaderValue};
 use hyper::{Request, StatusCode};
 use hyper_util::rt::TokioIo;
-use serde_json::Value;
+use serde::de::DeserializeOwned;
+use serde::Deserialize;
+use serde_json::{json, Value};
 use tokio::net::TcpStream;
 
-use crate::credentials::AccountScope;
+use crate::credentials::{AccountScope, TokenStoreScope};
 use crate::proxy::FRONT_HEADER;
 use crate::services::{Answer, Code, ConnectError};
 
@@ -134,10 +136,51 @@ pub async fn query(node: &Upstream, name: &str, body: &Value) -> Result<Value, R
     internal_call(node, &format!("query/{name}"), body).await
 }
 
+/// [`query`] with a typed answer.
+async fn ask<T: DeserializeOwned>(
+    node: &Upstream,
+    name: &str,
+    body: &Value,
+) -> Result<T, RpcError> {
+    let answer = query(node, name, body).await?;
+    serde_json::from_value(answer).map_err(|e| RpcError::Decode(e.to_string()))
+}
+
 /// Which connected account the repo in folder `root` uses, and where the GitHub
 /// tokens are. Never a token. Ask on every use: repos and projects are Node's.
 pub async fn account_scope(node: &Upstream, root: &str) -> Result<AccountScope, RpcError> {
-    let answer = query(node, "account-context", &serde_json::json!({ "root": root })).await?;
+    ask(node, "account-context", &json!({ "root": root })).await
+}
+
+/// Where the GitHub tokens are.
+pub async fn token_store(node: &Upstream) -> Result<TokenStoreScope, RpcError> {
+    ask(node, "github-token-store", &json!({})).await
+}
+
+/// `owner/name` of every repo on this server whose GitHub remote is on `host`.
+pub async fn server_repos(node: &Upstream, host: &str) -> Result<Vec<String>, RpcError> {
+    ask(node, "github-repos", &json!({ "host": host })).await
+}
+
+/// A registered repo as pull request calls need it.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PullRequestScope {
+    #[serde(flatten)]
+    pub accounts: AccountScope,
+    pub local_path: String,
+    /// The repo's origin, shared by every clone of it: what caches are keyed by.
+    pub storage_origin_id: String,
+}
+
+/// The repo `repo_id` for a pull request call; `None` when none is registered.
+/// Asked on every call, like [`account_scope`].
+pub async fn pull_request_scope(
+    node: &Upstream,
+    repo_id: &str,
+) -> Result<Option<PullRequestScope>, RpcError> {
+    let body = serde_json::json!({ "repoId": repo_id });
+    let answer = query(node, "pull-request-scope", &body).await?;
     serde_json::from_value(answer).map_err(|e| RpcError::Decode(e.to_string()))
 }
 
@@ -155,7 +198,8 @@ pub async fn get_server(addr: SocketAddr) -> Result<Server, RpcError> {
 ///
 /// `Err` is the answer the asking handler gives: `Decline` when Node refuses
 /// the id or answers without a folder, so the proxied request gets Node's own
-/// error, or `Unavailable` when Node does not answer.
+/// error; `Unavailable` when Node does not answer; `Internal` when the lookup
+/// fails, which is never handed to Node.
 pub async fn repo_root(addr: SocketAddr, repo_id: &str) -> Result<String, Answer> {
     Ok(repo_status(addr, repo_id).await?.root_path)
 }
@@ -171,11 +215,17 @@ pub async fn repo_status(addr: SocketAddr, repo_id: &str) -> Result<GetStatusRes
     };
     match unary::<_, GetStatusResponse>(addr, "GitService", "GetStatus", &request).await {
         Ok(status) if !status.root_path.is_empty() => Ok(status),
-        Ok(_) | Err(RpcError::Status(..) | RpcError::Decode(_)) => Err(Answer::Decline),
+        Ok(_) => Err(Answer::Decline),
+        Err(RpcError::Status(status, _)) if status.is_client_error() => Err(Answer::Decline),
         Err(RpcError::Transport(_)) => Err(Answer::Error(ConnectError::new(
             Code::Unavailable,
             "the CoC server is not reachable",
         ))),
+        Err(error) => {
+            eprintln!("[coc-server] asking Node for the repo's folder failed: {error}");
+            let message = "the CoC server could not say where the repo is";
+            Err(Answer::Error(ConnectError::new(Code::Internal, message)))
+        }
     }
 }
 

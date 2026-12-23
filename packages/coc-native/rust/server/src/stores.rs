@@ -9,7 +9,7 @@
 //! call names the data folder, so this process never works one out itself.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use coc_base::store_owner::{StoreId, StoreOwner, StoreOwners};
 use coc_native_core::forge_git::ops_store::{GitOpsStore, OPERATIONS};
@@ -19,6 +19,7 @@ use serde_json::Value;
 use crate::chat_database::ChatDatabase;
 use crate::file_store::FileStore;
 use crate::internal::{ChannelError, ErrorCode, Registry};
+use crate::services::pull_request_actions::Actions;
 
 /// The stores this process opens; `None` for one that stays in Node.
 #[derive(Clone, Default)]
@@ -27,6 +28,8 @@ pub struct Stores {
     pub schedules: Option<FileStore>,
     pub accounts: Option<FileStore>,
     pub git_ops: Option<Arc<GitOps>>,
+    /// The pull requests this front read, once it answers `PullRequestService`.
+    pub pull_requests: Arc<OnceLock<Actions>>,
     pub chats: Option<ChatDatabase>,
     /// The writes of `config.yaml` and the `preferences.json` files
     /// (`settings_files`), which need no opening: each call names its file.
@@ -45,6 +48,7 @@ impl Stores {
             schedules: owned(StoreId::Schedules).then(FileStore::schedules),
             accounts: owned(StoreId::Accounts).then(FileStore::accounts),
             git_ops: owned(StoreId::GitOps).then(Arc::default),
+            pull_requests: Arc::default(),
             chats: owned(StoreId::Sqlite).then(ChatDatabase::default),
             settings: owned(StoreId::Settings),
         }
@@ -65,6 +69,17 @@ impl Stores {
                 });
             }
         }
+        let pull_requests = Arc::clone(&self.pull_requests);
+        registry.register("pull_requests", "refresh-list", move |body| {
+            let actions = pull_requests.get().cloned();
+            async move {
+                let repo = body["repoId"].as_str().unwrap_or_default();
+                match actions {
+                    Some(actions) => actions.refresh_list(repo).await.map(Value::Bool),
+                    None => Ok(Value::Bool(false)),
+                }
+            }
+        });
         if let Some(chats) = &self.chats {
             chats.register(&mut registry);
         }

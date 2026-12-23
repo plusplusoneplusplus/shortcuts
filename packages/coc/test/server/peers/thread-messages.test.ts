@@ -17,7 +17,8 @@ afterEach(async () => {
 
 /** "home" owns project group-p; "arm" hosts its thread in sandbox sb1; "mac" hosts a sibling. */
 function deps(over: Partial<ThreadMessageDeps> = {}) {
-    const post = vi.fn(async () => ({ delivery: 'steered' as const }));
+    const postedIds = new Set<string>();
+    const post = vi.fn(async (input: { processId: string; requestId: string }) => { postedIds.add(`${input.processId}|${input.requestId}`); return { delivery: 'steered' as const }; });
     const send = vi.fn(() => 'id');
     const d: ThreadMessageDeps = {
         channel: { on: vi.fn(), send } as never,
@@ -31,6 +32,7 @@ function deps(over: Partial<ThreadMessageDeps> = {}) {
             : chatId === 'queue_hosted' ? { hostedFor: 'home-id' }
                 : chatId === 'queue_other' ? { projectId: 'group-q' } : undefined,
         post,
+        posted: async (processId, requestId) => postedIds.has(`${processId}|${requestId}`),
         ...over,
     };
     return { d, post, send };
@@ -48,7 +50,21 @@ describe('thread.message', () => {
         expect(post).toHaveBeenCalledExactlyOnceWith({
             processId: 'queue_orch', content: 'Need a hand',
             relayFrom: { source: 'chat', chatId: 'queue_t1', workspaceId: 'remote-ws', title: 'Port git', role: 'thread' },
+            requestId: 'peer:arm-id:e1',
         });
+    });
+
+    it('posts once when the same event is handled twice (a crash before the channel recorded it)', async () => {
+        const { d, post, send } = deps();
+        const again = () => handleThreadMessage(d, event('arm-id', { project: 'group-p', sandboxId: 'sb1' }));
+        expect(await again()).toMatchObject({ status: 'delivered', chatId: 'queue_orch' });
+        expect(await again()).toMatchObject({ status: 'delivered', chatId: 'queue_orch' });
+        expect(post).toHaveBeenCalledOnce();
+        // A forward reuses one id, so the next server runs it once too.
+        const forward = () => handleThreadMessage(d, event('arm-id', { project: 'group-p', sandboxId: 'sb1', target: 'queue_sib' }));
+        await forward();
+        await forward();
+        expect(send.mock.calls.map(call => (call as unknown[])[3])).toEqual([{ id: 'e1:forward' }, { id: 'e1:forward' }]);
     });
 
     it('refuses senders that do not host a thread of that project', async () => {
@@ -75,7 +91,7 @@ describe('thread.message', () => {
     it('passes a message for a sibling on another server on to that server', async () => {
         const { d, post, send } = deps();
         expect(await handleThreadMessage(d, event('arm-id', { project: 'group-p', sandboxId: 'sb1', target: 'queue_sib' }))).toEqual({ status: 'forwarded', chatId: 'queue_sib' });
-        expect(send).toHaveBeenCalledExactlyOnceWith('mac-id', THREAD_MESSAGE, { target: 'queue_sib', content: 'Need a hand', from: { chatId: 'queue_t1', title: 'Port git' } });
+        expect(send).toHaveBeenCalledExactlyOnceWith('mac-id', THREAD_MESSAGE, { target: 'queue_sib', content: 'Need a hand', from: { chatId: 'queue_t1', title: 'Port git' } }, { id: 'e1:forward' });
         expect(post).not.toHaveBeenCalled();
     });
 
