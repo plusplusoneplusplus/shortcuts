@@ -260,6 +260,15 @@ pub const ENDPOINTS: &[Endpoint] = &[
         ],
     ),
     rest(
+        "git.getPullRequestQuery",
+        "POST",
+        "git",
+        "b3a6eebe-9cf0-49ea-b6cb-1a4c5f5007b0",
+        "7.2-preview.1",
+        REPO_ROUTE,
+        &[],
+    ),
+    rest(
         "git.getPullRequestCommits",
         "GET",
         "git",

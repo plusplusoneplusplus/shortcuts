@@ -10,6 +10,8 @@ import {
 import { chatIdFromStore, storeConversationId, TeamsOperationError } from '@plusplusoneplusplus/coc-native';
 import type { StoredConversation, StoredMessage, TeamsIc3Chat, TeamsIc3Message } from '@plusplusoneplusplus/coc-native';
 import type { TeamsChatsEvent, TeamsChatsRuntime, TeamsChatsState } from '../messaging/teams-chats-runtime';
+import { FrontTeamsChats, type TeamsChatMethods } from '../messaging/front-teams-chats';
+import { liveQueue } from '../messaging/live-queue';
 import { channelHandlers, type MessagingChannelsDeps } from './messaging-channels';
 import { createMessagingConnectionRpcs, type MessagingConnectionOps } from './messaging-connections';
 import { imagesOf, imageType, mentionsOf, notifySettingsOf, policyOf, required, updatePaths } from './messaging-requests';
@@ -28,8 +30,6 @@ const STORE_CHATS = 1000;
 const STORE_TOKEN = 'store:';
 
 const SELF_CHAT = '48:notes';
-/** Live events a slow messages subscription may fall behind by before it is sent a reconcile instead. */
-const MAX_BACKLOG = 500;
 
 const STATES: Record<TeamsChatsState, MessagingState> = {
     'not-configured': MessagingState.NOT_CONFIGURED,
@@ -99,42 +99,18 @@ function teamsWatchEvent(
 
 /** Teams live events for the messages target on EventService.Watch. */
 export function createMessagingWatchHandler(
-    deps: MessagingServiceDeps,
+    deps: MessagingServiceDeps | FrontTeamsChats,
 ): (req: WatchMessagesRequest, context: HandlerContext) => AsyncIterable<WatchMessagesResponse> {
+    if (deps instanceof FrontTeamsChats) {return (req, context) => deps.watch(req, context);}
     return async function* (_req, context): AsyncGenerator<WatchMessagesResponse> {
-        const queue: TeamsChatsEvent[] = [];
-        let wake: (() => void) | undefined;
         let totalUnread = 0;
-        const unsubscribe = deps.subscribe(e => {
-            if (queue.length >= MAX_BACKLOG) {
-                queue.length = 0;
-                queue.push({ kind: 'reconcile', reason: 'overflow' });
-            } else {
-                queue.push(e);
-            }
-            wake?.();
-        });
-        const abort = () => wake?.();
-        context.signal.addEventListener('abort', abort);
-        try {
-            yield create(WatchMessagesResponseSchema, {
-                event: { case: 'statusChanged', value: { $typeName: 'coc.v1.StatusChanged', state: STATES[deps.status.state] } },
-            });
-            yield create(WatchMessagesResponseSchema, { event: { case: 'reconcile', value: { $typeName: 'coc.v1.Reconcile', reason: 'startup' } } });
-            while (!context.signal.aborted) {
-                const next = queue.shift();
-                if (!next) {
-                    await new Promise<void>(resolve => { wake = resolve; });
-                    wake = undefined;
-                    continue;
-                }
-                if ('totalUnread' in next) {totalUnread = next.totalUnread;}
-                const mapped = teamsWatchEvent(next, m => teamsMessage(deps, m));
-                if (mapped) {yield create(WatchMessagesResponseSchema, { event: mapped, totalUnread });}
-            }
-        } finally {
-            context.signal.removeEventListener('abort', abort);
-            unsubscribe();
+        const events = liveQueue<TeamsChatsEvent>(context.signal, push => deps.subscribe(push),
+            () => [{ kind: 'status', state: deps.status.state }, { kind: 'reconcile', reason: 'startup' }],
+            () => ({ kind: 'reconcile', reason: 'overflow' }));
+        for await (const next of events) {
+            if ('totalUnread' in next) {totalUnread = next.totalUnread;}
+            const mapped = teamsWatchEvent(next, m => teamsMessage(deps, m));
+            if (mapped) {yield create(WatchMessagesResponseSchema, { event: mapped, totalUnread });}
         }
     };
 }
@@ -195,14 +171,8 @@ function parseStoreToken(token: string): { beforeMs: number; beforeId: string } 
     return { beforeMs, beforeId };
 }
 
-/**
- * `connections` are the Teams/WhatsApp connection ops
- * (rpc/messaging-connections.ts). `options.channels`
- * serves the Teams channel RPCs; without it they are unimplemented.
- * `options.slack` serves every request about Slack.
- */
-export function registerMessagingService(router: ConnectRouter, deps: MessagingServiceDeps, connections?: MessagingConnectionOps,
-    options: { channels?: MessagingChannelsDeps; slack?: SlackChatsRuntime } = {}): ServiceImpl<typeof MessagingService> {
+/** The Teams chat methods on this process's own {@link TeamsChatsRuntime}. */
+function teamsChatMethods(deps: MessagingServiceDeps): TeamsChatMethods {
     const message = (m: TeamsIc3Message): ChatMessage => teamsMessage(deps, m);
     const conversation = (c: TeamsIc3Chat): Conversation => create(ConversationSchema, {
         id: c.chatId,
@@ -258,9 +228,7 @@ export function registerMessagingService(router: ConnectRouter, deps: MessagingS
     const run = async <T>(work: () => Promise<T>): Promise<T> => {
         try { return await work(); } catch (error) { throw toConnectError(error); }
     };
-    const teams: ServiceImpl<typeof MessagingService> = {
-        ...createMessagingConnectionRpcs(connections),
-        ...channelHandlers(options.channels),
+    return {
         async getMessagingStatus() {
             await deps.refreshStatus();
             const status = deps.status;
@@ -385,6 +353,21 @@ export function registerMessagingService(router: ConnectRouter, deps: MessagingS
             }
             return { notifyPolicy: paths.has('notify_policy') ? policyOf(deps.status.settings) : undefined };
         }),
+    };
+}
+
+/**
+ * `connections` are the Teams/WhatsApp connection ops
+ * (rpc/messaging-connections.ts). `options.channels`
+ * serves the Teams channel RPCs; without it they are unimplemented.
+ * `options.slack` serves every request about Slack.
+ */
+export function registerMessagingService(router: ConnectRouter, deps: MessagingServiceDeps | FrontTeamsChats, connections?: MessagingConnectionOps,
+    options: { channels?: MessagingChannelsDeps; slack?: SlackChatsRuntime } = {}): ServiceImpl<typeof MessagingService> {
+    const teams: ServiceImpl<typeof MessagingService> = {
+        ...createMessagingConnectionRpcs(connections),
+        ...channelHandlers(options.channels),
+        ...(deps instanceof FrontTeamsChats ? deps.methods : teamsChatMethods(deps)),
     };
     const impl = options.slack ? withSlack(teams, options.slack) : teams;
     router.service(MessagingService, impl);

@@ -151,6 +151,21 @@ impl Store {
         Ok(Workspace { group: self.group(id), seen: seen.into_iter().collect() })
     }
 
+    /// A chat with its newest turns.
+    pub fn history(&self, id: &str) -> Read<History> {
+        History::read(&self.database, id, "", PAGE_SIZE, None)?.ok_or(Answer::Decline)
+    }
+
+    /// The light view of a stored chat, with the part only Node knows.
+    pub fn light_chat(&self, history: &History, node: Chat) -> Read<Chat> {
+        let entry = Entry::whole(&history.process)?;
+        let runs_commands = !node.background_commands.is_empty();
+        let workspace = self.workspace(entry.workspace)?;
+        let mut chat = entry.chat(&workspace, runs_commands, &history.turns)?;
+        complete(&mut chat, node);
+        Ok(chat)
+    }
+
     fn group(&self, id: &str) -> Option<Js> {
         read_group(&self.data_dir.to_string_lossy(), id, false)
     }
@@ -188,25 +203,20 @@ impl ChatReads {
             return self.record(req).await;
         }
         let store = self.store()?;
-        let (store, history, workspace) = blocking(move || {
-            let history = History::read(&store.database, &req.id, "", PAGE_SIZE, None)?;
-            let history = history.ok_or(Answer::Decline)?;
-            let workspace = Entry::whole(&history.process)?.workspace.to_owned();
-            Ok((store, history, workspace))
+        let (store, history) = blocking(move || {
+            let history = store.history(&req.id)?;
+            Ok((store, history))
         })
         .await?;
-        let asked = [Asked::of(Entry::whole(&history.process)?.id, &workspace)];
+        let entry = Entry::whole(&history.process)?;
+        let asked = [Asked::of(entry.id, entry.workspace)];
         let context = Context::ask(&self.node, &asked, Parts::Whole).await?;
         if context.live {
             return Err(Answer::Decline);
         }
         blocking(move || {
             let part = context.parts(1)?.pop().ok_or(Answer::Decline)?;
-            let entry = Entry::whole(&history.process)?;
-            let runs_commands = !part.background_commands.is_empty();
-            let workspace = store.workspace(&workspace)?;
-            let mut chat = entry.chat(&workspace, runs_commands, &history.turns)?;
-            complete(&mut chat, part);
+            let chat = store.light_chat(&history, part)?;
             Ok(GetChatResponse { chat: Some(chat), children: Vec::new() })
         })
         .await
@@ -250,7 +260,7 @@ impl ChatReads {
     }
 
     /// Every chat the request lists, in order, with its workspace.
-    fn rows(
+    pub fn rows(
         &self,
         store: &Store,
         req: &ListChatsRequest,

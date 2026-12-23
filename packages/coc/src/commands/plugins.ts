@@ -11,16 +11,11 @@
  *   coc plugin enable|disable <id> [--project <id> | --chat <id>]
  */
 
-import * as os from 'os';
-import * as path from 'path';
 import { getPluginService } from '../server/plugins';
 import type { EnablementScope, PluginService } from '../server/plugins';
+import { resolveDataDir } from '../data-dir';
 
-function dataDir(): string {
-    return process.env.COC_DATA_DIR || path.join(os.homedir(), '.coc');
-}
-
-async function run(fn: (service: PluginService) => Promise<void>, service = getPluginService(dataDir())): Promise<number> {
+async function run(fn: (service: PluginService) => Promise<void>, service = getPluginService(resolveDataDir())): Promise<number> {
     try {
         await fn(service);
         return 0;

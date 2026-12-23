@@ -69,6 +69,8 @@ export interface IPullRequestsService {
     getDiff?(repositoryId: string, pullRequestId: number | string): Promise<string>;
     /** Returns the commits included in a pull request, oldest first. Optional — not all providers support this. */
     getCommits?(repositoryId: string, pullRequestId: number | string): Promise<PullRequestCommit[]>;
+    /** The pull requests that contain a commit, open or merged, newest first. Optional. */
+    listPullRequestsForCommit?(repositoryId: string, sha: string): Promise<PullRequest[]>;
     /**
      * Returns the provider-reported checks / CI statuses associated with a pull
      * request. Adapters should return the latest run per check/context (deduped

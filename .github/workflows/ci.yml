@@ -320,13 +320,13 @@ jobs:
             packages/coc-native/skiff.darwin-*
             packages/coc-native/rust/target/debug/skiff
             packages/coc-native/rust/target/debug/skiff.exe
-          key: coc-native-bin-v4-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/sdks/skiff/**', '!packages/coc-native/sdks/skiff/target/**', 'packages/coc-native/sdks/auth-sdk/**', '!packages/coc-native/sdks/auth-sdk/target/**', '!packages/coc-native/sdks/auth-sdk/node/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/native-bindings.ts', 'packages/coc-native/package.json', 'scripts/stage-native-binaries.mjs') }}
+          key: coc-native-bin-v4-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/sdks/skiff/**', '!packages/coc-native/sdks/skiff/target/**', 'packages/coc-native/sdks/auth-sdk/**', '!packages/coc-native/sdks/auth-sdk/target/**', '!packages/coc-native/sdks/auth-sdk/node/**', 'packages/coc-native/sdks/messaging-sdk/**', '!packages/coc-native/sdks/messaging-sdk/target/**', '!packages/coc-native/sdks/messaging-sdk/node/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/native-bindings.ts', 'packages/coc-native/package.json', 'scripts/stage-native-binaries.mjs') }}
 
       # The SDK addon (auth, Teams, WhatsApp bindings) is a function of its own
       # crate, the SDK submodules (not skiff, which the main key covers) and its
       # build script alone, so a change to CoC's Rust (or a bump of one SDK)
-      # rebuilds only what it touches. coc-server links auth-sdk too, so the main
-      # key covers that one.
+      # rebuilds only what it touches. coc-server links auth-sdk and messaging-sdk
+      # too, so the main key covers those, without their node/ bindings.
       - name: Reuse the SDK addon built from the same sources
         id: sdks-cache
         uses: actions/cache@v5
@@ -1012,7 +1012,7 @@ jobs:
           bin=$(ls ../coc-native/coc-server.*.exe)  # fails the step, where a missing binary would only skip the tests
           COC_SERVER_BIN=$(cygpath -wa "$bin")
           export COC_SERVER_BIN
-          npx vitest run test/conformance/rust-front-services.conformance.test.ts test/conformance/rust-front-pull-requests.conformance.test.ts test/conformance/rust-front-projects.conformance.test.ts
+          npx vitest run test/conformance/rust-front-services.conformance.test.ts test/conformance/rust-front-pull-requests.conformance.test.ts test/conformance/rust-front-projects.conformance.test.ts test/conformance/rust-front-remote-repos.conformance.test.ts
 
   coc-desktop-test:
     runs-on: ${{ matrix.os }}

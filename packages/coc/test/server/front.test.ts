@@ -139,6 +139,8 @@ describe('events and queries from the front', () => {
             'page-comments-changed': event => { events.push(event); },
             'schedule-changed': async event => { await Promise.resolve(); events.push(event); },
             'accounts-changed': event => { events.push(event); },
+            'teams-chats-event': event => { events.push(event); },
+            'teams-region-found': event => { events.push(event); },
         }, {
             'account-context': async ({ root }) => typeof root === 'string' ? { of: root } : undefined,
             'github-token-store': async () => ({}),
@@ -165,7 +167,7 @@ describe('events and queries from the front', () => {
             expect(await send('page-comments-changed', { [FRONT_HEADER]: 'b'.repeat(64) })).toEqual(refused(401, 'unauthenticated'));
             expect(await send('toString', own)).toEqual(refused(404, 'not_found'));
             expect(await send('page-comments-changed', own, { method: 'GET' })).toEqual(refused(405, 'method_not_allowed'));
-            for (const body of ['', 'null', '{}', '{"workspaceId":"w"}', '{"workspaceId":1,"processId":"x"}', `"${'x'.repeat(70_000)}"`]) {
+            for (const body of ['', 'null', '{}', '{"workspaceId":"w"}', '{"workspaceId":1,"processId":"x"}', `"${'x'.repeat(1_100_000)}"`]) {
                 expect(await send('page-comments-changed', own, { method: 'POST', body })).toEqual(refused(400, 'invalid_argument'));
             }
             expect(events).toEqual([]);

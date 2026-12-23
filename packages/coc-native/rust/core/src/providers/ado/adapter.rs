@@ -1307,6 +1307,7 @@ impl PullRequestsService for AdoPullRequests {
             get_check_log: true,
             merge_pull_request: true,
             get_viewer: true,
+            list_pull_requests_for_commit: true,
         }
     }
 
@@ -1325,6 +1326,19 @@ impl PullRequestsService for AdoPullRequests {
         fresh_refs: bool,
     ) -> ProviderResult<PullRequest> {
         Ok(self.get(repository_id, id, fresh_refs).await?)
+    }
+
+    async fn list_pull_requests_for_commit(
+        &self,
+        repository_id: &str,
+        sha: &str,
+    ) -> ProviderResult<Vec<PullRequest>> {
+        let prs =
+            self.rest.get_pull_requests_for_commit(self.effective(repository_id), sha).await?;
+        let mut pulls: Vec<PullRequest> =
+            prs.iter().map(|pr| map_pull_request(pr, repository_id)).collect();
+        pulls.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        Ok(pulls)
     }
 
     async fn create_pull_request(

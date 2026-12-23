@@ -4,12 +4,14 @@
  */
 
 import { describe, it, expect } from 'vitest';
+import * as path from 'path';
 import {
     resolveServeOptions,
     resolveWipeDataOptions,
 } from '../src/commands/options-resolver';
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { DEFAULT_CONFIG } from '../src/config';
+import { resolveDataDir } from '../src/data-dir';
 
 // ============================================================================
 // Helpers
@@ -30,7 +32,7 @@ describe('resolveServeOptions', () => {
 
         expect(result.port).toBe(4000);
         expect(result.host).toBe('127.0.0.1');
-        expect(result.dataDir).toBe('~/.coc');
+        expect(result.dataDir).toBe(resolveDataDir());
         expect(result.theme).toBe('auto');
     });
 
@@ -47,7 +49,7 @@ describe('resolveServeOptions', () => {
 
         expect(result.port).toBe(8080);
         expect(result.host).toBe('0.0.0.0');
-        expect(result.dataDir).toBe('/custom/data');
+        expect(result.dataDir).toBe(path.resolve('/custom/data'));
         expect(result.theme).toBe('dark');
     });
 
@@ -97,7 +99,7 @@ describe('resolveServeOptions', () => {
 
         expect(result.port).toBeUndefined();
         expect(result.host).toBeUndefined();
-        expect(result.dataDir).toBeUndefined();
+        expect(result.dataDir).toBe(resolveDataDir());
         expect(result.theme).toBeUndefined();
     });
 });
@@ -108,36 +110,32 @@ describe('resolveServeOptions', () => {
 
 describe('resolveWipeDataOptions', () => {
     it('should resolve all boolean flags', () => {
-        const config = makeConfig();
         const opts = {
             confirm: true,
             dryRun: true,
         };
 
-        const result = resolveWipeDataOptions(opts, config);
+        const result = resolveWipeDataOptions(opts);
 
         expect(result.confirm).toBe(true);
         expect(result.dryRun).toBe(true);
     });
 
     it('should default boolean flags to false', () => {
-        const config = makeConfig();
-        const result = resolveWipeDataOptions({}, config);
+        const result = resolveWipeDataOptions({});
 
         expect(result.confirm).toBe(false);
         expect(result.dryRun).toBe(false);
     });
 
-    it('should resolve dataDir from opts or config', () => {
-        const config = makeConfig();
-        const result = resolveWipeDataOptions({ dataDir: '/custom' }, config);
+    it('should resolve dataDir from opts', () => {
+        const result = resolveWipeDataOptions({ dataDir: '/custom' });
 
-        expect(result.dataDir).toBe('/custom');
+        expect(result.dataDir).toBe(path.resolve('/custom'));
     });
 
     it('should handle --no-color', () => {
-        const config = makeConfig();
-        const result = resolveWipeDataOptions({ color: false }, config);
+        const result = resolveWipeDataOptions({ color: false });
 
         expect(result.noColor).toBe(true);
     });
