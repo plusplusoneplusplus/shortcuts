@@ -198,7 +198,7 @@ fn head(database: &Database, id: &str) -> Read<Js> {
     Js::parse(&head).ok_or_else(|| failed("reading the chat", "not JSON"))
 }
 
-fn save(database: &Database, id: &str, updates: Js) -> Read<()> {
+pub(super) fn save(database: &Database, id: &str, updates: Js) -> Read<()> {
     let keys: Vec<String> = updates.js_entries().into_iter().map(|(key, _)| key.clone()).collect();
     let updates = updates.stringify().unwrap_or_default();
     update_process_json(database, id, &updates, &keys).map_err(write_failed)?;

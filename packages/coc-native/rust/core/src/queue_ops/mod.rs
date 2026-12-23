@@ -3,6 +3,7 @@
 //!   (Node `path.resolve` keys, exact then longest-prefix lookups, moves);
 //! - [`input`]: `queue-ops`' request checks and their `QueueOpError` texts;
 //! - [`create`]: the checks and defaults of a new task;
+//! - [`restart`]: the tasks made from other chats, a restart and a summary;
 //! - [`history`]: `queue-ops`' history merge (in-memory rows, then persisted
 //!   summaries not seen yet; filters, newest first, the limit).
 //!
@@ -17,3 +18,4 @@ pub mod create;
 pub mod history;
 pub mod input;
 pub mod repo_paths;
+pub mod restart;
