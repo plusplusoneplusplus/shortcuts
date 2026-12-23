@@ -7,10 +7,11 @@ import "google/protobuf/field_mask.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
-// MessagingService reads and writes the signed-in user's Microsoft Teams and
-// Slack chats (one-on-one, group and meeting chats) and channels through the
-// server. A read that lists things names its network in `provider`, where
-// unset means Teams; ids name theirs, and those of Slack start with "slack/".
+// MessagingService reads and writes the signed-in user's Microsoft Teams,
+// Slack and Telegram chats (one-on-one, group and meeting chats) and channels
+// through the server. A read that lists things names its network in
+// `provider`, where unset means Teams; ids name theirs, and those of Slack
+// and Telegram start with "slack/" and "telegram/".
 // Message text and HTML are untrusted provider content: render HTML only
 // through a sanitizer.
 service MessagingService {
@@ -42,10 +43,13 @@ service MessagingService {
   // the server has synced, not Teams itself.
   rpc SearchMessages(SearchMessagesRequest) returns (SearchMessagesResponse);
   // The server's Teams and WhatsApp messaging connections (the bots that
-  // relay chats to CoC) and its Slack account, as the Settings page shows and
-  // edits them. Slack takes {"token", "appToken"} to connect and
-  // {"enabled": false} to disconnect, which deletes the tokens and the saved
-  // messages; no answer ever holds a token. Status,
+  // relay chats to CoC) and its Slack and Telegram accounts, as the Settings
+  // page shows and edits them. Slack takes {"token", "appToken"} to connect.
+  // Telegram takes {"apiId", "apiHash", "phone"}, then {"code"} and, for an
+  // account that has one, {"password"}: `question` in the status says what it
+  // waits for, and {"cancel": true} gives the sign-in up. {"enabled": false}
+  // disconnects either, which ends the sign-in and deletes the saved
+  // messages; no answer ever holds a secret. Status,
   // config fields and history entries are JSON objects (Struct) in the
   // shapes the Settings page reads. A provider that is not set up, or
   // connection history while it is off, is NotFound; a provider that is
@@ -88,6 +92,8 @@ enum MessagingProvider {
   MESSAGING_PROVIDER_TEAMS = 1;
   MESSAGING_PROVIDER_WHATSAPP = 2;
   MESSAGING_PROVIDER_SLACK = 3;
+  // A personal Telegram account.
+  MESSAGING_PROVIDER_TELEGRAM = 4;
 }
 
 enum MessagingState {
@@ -291,7 +297,7 @@ message GetMessagingStatusRequest {
 
 message GetMessagingStatusResponse {
   MessagingState state = 1;
-  // Set when state is READY, and for Slack whenever it is set up.
+  // Set when state is READY, and for Slack and Telegram whenever one is set up.
   MessagingAccount account = 2;
   NotifyPolicy notify_policy = 3;
   // Why there is no usable sign-in or connection. Safe to show.
@@ -326,7 +332,8 @@ message ListChatMessagesResponse {
 
 message SendChatMessageRequest {
   string conversation_id = 1;
-  // Reply in this thread. In a Slack chat this is the only way to reply.
+  // Reply in this thread. In a Slack chat this is the only way to reply;
+  // Telegram has no threads and takes a quote.
   string thread_root_id = 2;
   // May be empty when the message has images.
   string text = 3;
@@ -375,7 +382,7 @@ message SetReactionRequest {
   string conversation_id = 1;
   string message_id = 2;
   // Teams reaction key, for example "like", "heart", "laugh". Slack takes
-  // "like", an emoji or its name for one.
+  // "like", an emoji or its name for one, Telegram "like" or an emoji.
   string reaction = 3;
 }
 

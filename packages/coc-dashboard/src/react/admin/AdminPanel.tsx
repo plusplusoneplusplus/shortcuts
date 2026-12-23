@@ -86,6 +86,7 @@ export { ALL_TOOL_NAV_ITEMS };
 
 const TeamsConnectionCard = lazy(() => import('./TeamsConnectionCard').then(m => ({ default: m.TeamsConnectionCard })));
 const SlackConnectionCard = lazy(() => import('./SlackConnectionCard').then(m => ({ default: m.SlackConnectionCard })));
+const TelegramConnectionCard = lazy(() => import('./TelegramConnectionCard').then(m => ({ default: m.TelegramConnectionCard })));
 const WhatsAppConnectionCard = lazy(() => import('./WhatsAppConnectionCard').then(m => ({ default: m.WhatsAppConnectionCard })));
 
 // Tool views embedded in the admin right panel. Keeping the imports here
@@ -1041,6 +1042,11 @@ export function AdminPanel() {
                             {activeTab === 'slack' && (
                                 <Suspense fallback={<div className="ar-section ar-hstack ar-muted"><Spinner size="sm" />{' '}{tr('common.loading')}</div>}>
                                     <SlackConnectionCard />
+                                </Suspense>
+                            )}
+                            {activeTab === 'telegram' && (
+                                <Suspense fallback={<div className="ar-section ar-hstack ar-muted"><Spinner size="sm" />{' '}{tr('common.loading')}</div>}>
+                                    <TelegramConnectionCard />
                                 </Suspense>
                             )}
                             {activeTab === 'whatsapp' && (

@@ -30,8 +30,6 @@ import { GROUP_SEARCH_CONCURRENCY, mapBounded, partitionGroupMembers } from './r
 /** Cap on matches one group query may return, shared with single-repo search. */
 export const REPO_GROUP_CONTENT_SEARCH_MAX_RESULTS = CONTENT_SEARCH_MAX_RESULTS;
 
-export { apportionMatchQuota } from '@plusplusoneplusplus/coc-native';
-
 /** How many members may be searched at once. */
 export const REPO_GROUP_CONTENT_SEARCH_CONCURRENCY = GROUP_SEARCH_CONCURRENCY;
 

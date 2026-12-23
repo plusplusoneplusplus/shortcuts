@@ -22,13 +22,15 @@
 //! - `CreateDevice`, `RenewTunnelAccess` and `CreatePairing` for Dev Tunnels:
 //!   see `pairings`, which has the other device methods while this process owns
 //!   that store (`COC_STORE_OWNER_PAIRINGS=server`).
-//! - Every other method that changes something, the streams, voice and delegation.
+//! - The voice methods, unless this process owns voice (`voice`,
+//!   `COC_STORE_OWNER_VOICE=server`).
+//! - Every other method that changes something, the streams and delegation.
 
 use coc_api::v1::{ListTokenUsageRequest, ListTurnPerformanceRequest};
 
 use super::server_stats::{self, Answered, TurnQuery};
 use super::{failed, Answer, Registry, ServiceContext};
-use crate::pairings;
+use crate::{pairings, voice};
 
 pub const SERVICE: &str = "ServerService";
 pub const LIST_TOKEN_USAGE: &str = "coc.v1.ServerService/ListTokenUsage";
@@ -37,6 +39,9 @@ pub const LIST_TURN_PERFORMANCE: &str = "coc.v1.ServerService/ListTurnPerformanc
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     if let Some(pairings) = &context.stores.pairings {
         pairings::register(registry, &context.node, pairings);
+    }
+    if let Some(voice) = &context.stores.voice {
+        voice::register(registry, &context.node, voice);
     }
     // Without the chat database the usage aggregates are Node's.
     let Some(chats) = context.stores.chats.clone() else { return };
