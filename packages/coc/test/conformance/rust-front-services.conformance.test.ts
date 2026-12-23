@@ -294,7 +294,9 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             /** The answer, this side's folder taken out. */
             const run = async (op: JsonObject, method = 'Run') => {
                 const { body, ...answer } = await post(front.url, url.replace('Run', method), json, JSON.stringify({ repoId, ...op }));
-                const text = Buffer.from(body, 'base64').toString().replaceAll(JSON.stringify(path.dirname(root)).slice(1, -1), '<dir>');
+                const folder = path.dirname(root);
+                // Git names the folder with forward slashes on Windows too.
+                const text = Buffer.from(body, 'base64').toString().replaceAll(JSON.stringify(folder).slice(1, -1), '<dir>').replaceAll(folder.replaceAll('\\', '/'), '<dir>');
                 return { ...answer, text };
             };
             return { front, root, git, repoId, run };
