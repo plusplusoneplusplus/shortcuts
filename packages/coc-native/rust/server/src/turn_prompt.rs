@@ -59,10 +59,11 @@ use crate::chat_database::ChatDatabase;
 use crate::chat_skills::{for_chat, Picked, Place};
 use crate::chat_turns::{Ask, Prompt, Settings, Start, Style};
 use crate::internal::{ChannelError, ErrorCode, Registry};
+use crate::live_config::LiveConfig;
 use crate::rpc::{query, query_and_wait, Upstream};
 use crate::sandboxes::{COLLECTION, RECORDS_KEY};
 use crate::services::sandbox_service::NoHost;
-use crate::services::settings::live_config;
+use crate::services::settings::Context;
 use crate::services::Answer;
 
 const SANDBOX_PREFIX: &str = "sandbox-";
@@ -145,12 +146,14 @@ impl Kind {
 #[derive(Clone, Default)]
 pub struct TurnPrompt {
     chats: ChatDatabase,
+    /// While the settings are this front's; else their file is read.
+    live: Option<LiveConfig>,
     node: Arc<OnceLock<Upstream>>,
 }
 
 impl TurnPrompt {
-    pub fn new(chats: ChatDatabase) -> Self {
-        Self { chats, node: Arc::default() }
+    pub fn new(chats: ChatDatabase, live: Option<LiveConfig>) -> Self {
+        Self { chats, live, node: Arc::default() }
     }
 
     pub fn connect(&self, node: &Upstream) {
@@ -182,14 +185,16 @@ impl TurnPrompt {
             chat_id: ask.turn.process_id.clone(),
         };
         let node = self.node()?;
-        let (config, skills, project, remote_repos) = tokio::try_join!(
-            async { live_config(node).await.map_err(reason) },
+        let (context, skills, project, remote_repos) = tokio::try_join!(
+            async { Context::ask(node, "").await.map_err(reason) },
             async { for_chat(node, place).await.map_err(reason) },
             self.project(repo.as_deref()),
             remote_repos(node, message.text()),
         )?;
         let (ask, settings, tools) = (ask.clone(), settings.clone(), tools.clone());
+        let context = context.with_live(self.live.clone());
         self.work(move |database, data_dir| {
+            let config = context.config().map_err(reason)?.config;
             let writer = Writer {
                 database,
                 data_dir,

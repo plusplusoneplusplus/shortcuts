@@ -93,7 +93,7 @@ import { createLanguageServerInfrastructure, type LanguageServerInfrastructure }
 import { HeapMonitor } from './admin/heap-monitor';
 import { coerceChatStyle, setChatStylePromptOverridesProvider } from './executors/chat-style-prompt';
 import { buildRuntimeFeatures } from './config/runtime-config-handler';
-import { RuntimeConfigService } from '../config/runtime-config-service';
+import { openRuntimeConfig } from '../config/front-runtime-config';
 import { createQueueRuntimeConfig } from './queue/queue-runtime-config';
 import { registerPluginUpdateJob } from './plugins';
 import { autoUpdateBundledSkills, autoInstallDefaultSkills, autoInstallMyWorkSkills, DEFAULT_SKILLS_SETTINGS } from '@plusplusoneplusplus/coc-native';
@@ -341,7 +341,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         );
     });
 
-    const runtimeConfigService = new RuntimeConfigService({ configPath: options.configPath, fileConfig: options.fileConfig });
+    const runtimeConfigService = await openRuntimeConfig({ configPath: options.configPath, fileConfig: options.fileConfig });
 
     // Live read of the admin-edited chat-style prompt text. `buildChatStyleBlock`
     // is synchronous and called deep inside prompt assembly, so it pulls the
@@ -1334,7 +1334,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Overlay the real bound address onto the config snapshot so the admin
     // "Listening on" row reflects reality (e.g. desktop's ephemeral port).
     const publicPort = front?.port ?? actualPort;
-    runtimeConfigService.setRuntimeAddress(publicHost, publicPort);
+    await runtimeConfigService.setRuntimeAddress(publicHost, publicPort);
     // In-process loopback clients (MCP chat tools) call this server directly.
     localBaseUrl = formatLocalBaseUrl(host, actualPort);
     const displayHost = publicHost === '0.0.0.0' || publicHost === '::' || publicHost === '127.0.0.1' ? 'localhost' : publicHost;

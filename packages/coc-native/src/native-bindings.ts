@@ -11757,6 +11757,9 @@ export interface ToolCallLike {
   status?: string
 }
 
+/** The program a `run_tool_script` script runs inside, for a worker thread. */
+export declare function toolScriptWorkerSource(): string
+
 /**
  * The `on:` block (JSON text) for a timer and event triggers, or `null`
  * when there are neither.

@@ -351,6 +351,7 @@ export interface TaskValidationResult {
     input?: CreateTaskInput;
 }
 
+/** coc-server has the same rules in core `queue_ops/create.rs`: change both. */
 export function validateAndParseTask(taskSpec: any): TaskValidationResult {
     if (!taskSpec.type) {
         return { valid: false, error: 'Missing required field: type' };

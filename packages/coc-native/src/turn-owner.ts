@@ -7,7 +7,7 @@
  * `server` runs through {@link RemoteCodexClient} (`codex-remote-client.ts`),
  * an ACP one through {@link RemoteAcpTurn} (`acp-remote-turn.ts`),
  * never in this process. A Claude turn owned by `server` runs through
- * {@link RemoteClaudeQuery} (`claude-remote-query.ts`) and a Copilot CLI
+ * {@link RemoteClaudeRun} (`claude-remote-run.ts`) and a Copilot CLI
  * through {@link RemoteCopilotCliConnection} (`copilot-remote-cli.ts`).
  */
 

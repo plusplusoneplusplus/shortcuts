@@ -1,27 +1,33 @@
 //! `coc.v1.FileService` writes: `CreateFile`, `UpdateFile`, `DeleteFile` and
-//! `ReplaceText`, answered for `file_service` (whose doc says what stays with
-//! Node and why). The work on repo roots is here, on notes roots in
+//! `ReplaceText`, and `RevealFile`, answered for `file_service` (whose doc
+//! says what stays with Node and why). The work on repo roots is here, on notes roots in
 //! `file_notes`, on a project's shared files in `file_projects` and on task
 //! folders in `file_tasks`.
 //!
 //! Node's handlers are `repoRoot`'s `create`, `write`, `move` and `remove` and
 //! the `updateFile` checks in coc's `server/rpc/file-service.ts`, and
-//! `replaceRepoText` in `server/repos/repo-file-actions.ts`. The file work is
+//! `replaceRepoText` and `revealRepoFile` in
+//! `server/repos/repo-file-actions.ts`. The file work is
 //! `coc_native_core::repo_files`, which Node's `RepoTreeService` runs through
 //! the addon, so both refuse the same paths with the same words. After a
-//! write Node re-walks the repo's file indexes before it answers; here the
-//! `repo-files-changed` event has Node do that, and the answer waits for it.
+//! write Node re-walks the repo's file indexes before it answers; here
+//! `Files::changed` has this process and Node do that, and the answer waits.
 //!
-//! Declined before any work, so Node answers: a `ReplaceText` regular expression the matcher refuses: Node words that error
-//! with its own JavaScript engine.
+//! Declined before any work, so Node answers: a `ReplaceText` regular
+//! expression the matcher refuses, as Node words that error with its own
+//! JavaScript engine.
 
 use std::net::SocketAddr;
+use std::path::Path;
+use std::process::Stdio;
 
 use coc_api::v1::{
     CreateFileRequest, CreateFileResponse, DeleteFileRequest, DeleteFileResponse,
-    ReplaceTextRequest, ReplaceTextResponse, ReplaceTextSkip, RootKind, UpdateFileRequest,
-    UpdateFileResponse,
+    ReplaceTextRequest, ReplaceTextResponse, ReplaceTextSkip, RevealFileRequest,
+    RevealFileResponse, RootKind, UpdateFileRequest, UpdateFileResponse,
 };
+use coc_base::workspace::{node_path_resolve, node_path_resolve_from};
+use coc_native_core::child_process::is_switch;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_files::{
     build_matcher, delete_entry, read_blob, replace_content, write_blob, ReplaceFile,
@@ -31,16 +37,17 @@ use coc_native_core::repos::rules;
 
 use super::file_artifacts::unsupported;
 use super::file_service::{
-    blocking, clean, file, files_changed, invalid, note_path, repo_error, repo_root, required,
-    of_artifacts, of_tasks, root_of, traverses, unknown_repo, Files, TRAVERSAL,
+    blocking, clean, file, invalid, note_path, of_artifacts, of_tasks, repo_error, repo_root,
+    required, root_of, traverses, unknown_repo, Files, TRAVERSAL,
 };
 use super::{failed, failed_unknown, node_query_failed, Answer, Code, ConnectError, Registry};
-use crate::rpc::{self, Upstream};
+use crate::rpc;
 
 pub const CREATE_FILE: &str = "coc.v1.FileService/CreateFile";
 pub const UPDATE_FILE: &str = "coc.v1.FileService/UpdateFile";
 pub const DELETE_FILE: &str = "coc.v1.FileService/DeleteFile";
 pub const REPLACE_TEXT: &str = "coc.v1.FileService/ReplaceText";
+pub const REVEAL_FILE: &str = "coc.v1.FileService/RevealFile";
 
 /// The fields `UpdateFile` knows of any root.
 const UPDATABLE: [&str; 5] = ["content", "path", "pinned", "order", "note_chat"];
@@ -61,8 +68,10 @@ pub fn register(registry: &mut Registry, files: &Files) {
         let of = of.clone();
         detached(async move { delete(of, req).await })
     });
-    let node = files.node.clone();
-    registry.register_unary(REPLACE_TEXT, move |req| replace(node.clone(), req));
+    let of = files.clone();
+    registry.register_unary(REPLACE_TEXT, move |req| replace(of.clone(), req));
+    let node = files.node.addr;
+    registry.register_unary(REVEAL_FILE, move |req| reveal(node, req));
 }
 
 async fn create(files: Files, req: CreateFileRequest) -> Result<CreateFileResponse, Answer> {
@@ -72,7 +81,7 @@ async fn create(files: Files, req: CreateFileRequest) -> Result<CreateFileRespon
     if of_artifacts(req.root.as_ref()) {
         return Ok(CreateFileResponse { file: Some(files.artifacts.create(req).await?) });
     }
-    let (kind, id) = root_of(req.root.as_ref(), false)?;
+    let (kind, id) = root_of(req.root.as_ref())?;
     let path = required(clean(&req.path), "path")?.to_owned();
     let (is_dir, content, binary) = (req.is_dir, req.content, req.binary);
     let made = match kind {
@@ -88,7 +97,7 @@ async fn create(files: Files, req: CreateFileRequest) -> Result<CreateFileRespon
             let message = format!("{path} already exists");
             return Err(ConnectError::new(Code::AlreadyExists, message).into());
         }
-        _ => write(files.node, id, path, content, binary).await?,
+        _ => write(files, id, path, content, binary).await?,
     };
     Ok(CreateFileResponse { file: Some(made) })
 }
@@ -112,7 +121,7 @@ async fn exists(node: SocketAddr, id: &str, path: &str) -> Result<bool, Answer> 
 
 /// Node's `write`: text into the repo's file, then its indexes walked again.
 async fn write(
-    node: Upstream,
+    files: Files,
     id: String,
     path: String,
     content: String,
@@ -124,7 +133,7 @@ async fn write(
     if traverses(&path) {
         return Err(invalid(TRAVERSAL));
     }
-    let folder = repo_root(node.addr, &id).await?.ok_or_else(|| unknown_repo(&id))?;
+    let folder = repo_root(files.node.addr, &id).await?.ok_or_else(|| unknown_repo(&id))?;
     let size = content.len() as i64;
     let relative = path.clone();
     detached(async move {
@@ -132,7 +141,7 @@ async fn write(
             blocking(move || write_blob(folder.as_ref(), &relative, &content).map_err(repo_error))
                 .await;
         if written.is_ok() {
-            files_changed(&node, &id).await;
+            files.changed(&id).await;
         }
         written
     })
@@ -147,7 +156,7 @@ async fn update(files: Files, req: UpdateFileRequest) -> Result<UpdateFileRespon
     if of_artifacts(req.root.as_ref()) {
         return Ok(UpdateFileResponse { file: Some(files.artifacts.update(req).await?) });
     }
-    let (kind, id) = root_of(req.root.as_ref(), false)?;
+    let (kind, id) = root_of(req.root.as_ref())?;
     let mask = req.update_mask.unwrap_or_default().paths;
     let notes = kind == RootKind::Notes;
     let mut path = if notes { note_path(&req.path) } else { clean(&req.path) }.to_owned();
@@ -159,11 +168,8 @@ async fn update(files: Files, req: UpdateFileRequest) -> Result<UpdateFileRespon
     if mask.is_empty() {
         return Err(invalid("update_mask is required"));
     }
-    let unknown: Vec<&str> = mask
-        .iter()
-        .map(String::as_str)
-        .filter(|field| !UPDATABLE.contains(field))
-        .collect();
+    let unknown: Vec<&str> =
+        mask.iter().map(String::as_str).filter(|field| !UPDATABLE.contains(field)).collect();
     if !unknown.is_empty() {
         return Err(invalid(format!("can't update {}", unknown.join(", "))));
     }
@@ -190,17 +196,15 @@ async fn update(files: Files, req: UpdateFileRequest) -> Result<UpdateFileRespon
         files.notes.moves()?;
     }
     let name = req.root.unwrap_or_default().name;
-    let Files { node, notes, project_files, .. } = files;
+    let (notes, project_files) = (files.notes.clone(), files.project_files.clone());
     let mut result = None;
     if has("content") {
         let (id, path, content) = (id.clone(), path.clone(), req.content);
         let (binary, base) = (req.binary, req.base_revision);
         result = Some(match kind {
-            RootKind::Notes => {
-                notes.write(id, name.clone(), path, content, binary, &base).await?
-            }
+            RootKind::Notes => notes.write(id, name.clone(), path, content, binary, &base).await?,
             RootKind::ProjectFiles => project_files.write(id, path, content, binary, base).await?,
-            _ => write(node, id, path, content, binary).await?,
+            _ => write(files, id, path, content, binary).await?,
         });
     }
     if has("path") {
@@ -231,7 +235,7 @@ async fn delete(files: Files, req: DeleteFileRequest) -> Result<DeleteFileRespon
     if of_artifacts(req.root.as_ref()) {
         return Err(unsupported("DeleteFile"));
     }
-    let (kind, id) = root_of(req.root.as_ref(), false)?;
+    let (kind, id) = root_of(req.root.as_ref())?;
     let path = required(clean(&req.path), "path")?.to_owned();
     match kind {
         RootKind::Notes => {
@@ -245,9 +249,8 @@ async fn delete(files: Files, req: DeleteFileRequest) -> Result<DeleteFileRespon
         }
         _ => {}
     }
-    let node = files.node;
     // Node's `resolveDeletionRoot`: a registered folder, never a virtual one.
-    let repo = rpc::registered_repo(node.addr, &id, true)
+    let repo = rpc::registered_repo(files.node.addr, &id, true)
         .await
         .map_err(|error| node_query_failed("asking Node for the repo folder", error))?;
     let Some(folder) = repo.filter(|repo| !repo.r#virtual && !repo.root_path.is_empty()) else {
@@ -262,7 +265,7 @@ async fn delete(files: Files, req: DeleteFileRequest) -> Result<DeleteFileRespon
             Err(error) => error.removed_entries > 0,
         };
         if removed {
-            files_changed(&node, &id).await;
+            files.changed(&id).await;
         }
         deleted.map(|_| DeleteFileResponse {}).map_err(|error| {
             // Node's `deleteCall`, by the code the addon gives the error.
@@ -284,7 +287,53 @@ async fn delete(files: Files, req: DeleteFileRequest) -> Result<DeleteFileRespon
     .await
 }
 
-async fn replace(node: Upstream, req: ReplaceTextRequest) -> Result<ReplaceTextResponse, Answer> {
+/// Shows a repo file in the file manager of this machine (Linux: its folder).
+/// Node's `revealRepoFile`: whether a file manager opened is not told.
+async fn reveal(node: SocketAddr, req: RevealFileRequest) -> Result<RevealFileResponse, Answer> {
+    let root = req.root.unwrap_or_default();
+    if root.kind != RootKind::Repo as i32 {
+        return Err(invalid("files are revealed from repo roots"));
+    }
+    required(&root.id, "root.id")?;
+    required(&req.path, "path")?;
+    let folder = repo_root(node, &root.id).await?.ok_or_else(|| unknown_repo(&root.id))?;
+    let separator = std::path::MAIN_SEPARATOR;
+    let folder = node_path_resolve(cfg!(windows), &folder);
+    let path = node_path_resolve_from(cfg!(windows), &folder, &req.path);
+    if path != folder && !path.starts_with(&format!("{folder}{separator}")) {
+        return Err(invalid(TRAVERSAL));
+    }
+    if let Err(error) = show(&path) {
+        eprintln!("[coc-server] opening the file manager failed: {error}");
+    }
+    Ok(RevealFileResponse {})
+}
+
+/// Starts the file manager at `path`, without the CoC server's own switches.
+fn show(path: &str) -> std::io::Result<()> {
+    let (program, args) = if cfg!(windows) {
+        ("explorer.exe", vec![format!("/select,{path}")])
+    } else if cfg!(target_os = "macos") {
+        ("open", vec!["-R".to_owned(), path.to_owned()])
+    } else {
+        let folder = Path::new(path).parent().unwrap_or(Path::new(path));
+        ("xdg-open", vec![folder.to_string_lossy().into_owned()])
+    };
+    let mut command = tokio::process::Command::new(program);
+    command.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    for (name, _) in std::env::vars_os() {
+        if is_switch(&name) {
+            command.env_remove(name);
+        }
+    }
+    // A group of its own: stopping the server leaves the file manager open.
+    #[cfg(unix)]
+    command.process_group(0);
+    // Dropping the child leaves it running, and tokio reaps it.
+    command.spawn().map(drop)
+}
+
+async fn replace(files: Files, req: ReplaceTextRequest) -> Result<ReplaceTextResponse, Answer> {
     let options = ReplaceOptions {
         case_sensitive: req.case_sensitive,
         whole_word: req.whole_word,
@@ -301,7 +350,7 @@ async fn replace(node: Upstream, req: ReplaceTextRequest) -> Result<ReplaceTextR
         return Err(invalid("text is replaced in repo roots"));
     }
     let id = required(&root.id, "root.id")?.to_owned();
-    let files: Vec<ReplaceFile> = req
+    let targets: Vec<ReplaceFile> = req
         .files
         .into_iter()
         .map(|file| ReplaceFile {
@@ -318,14 +367,14 @@ async fn replace(node: Upstream, req: ReplaceTextRequest) -> Result<ReplaceTextR
                 .collect(),
         })
         .collect();
-    if let Some(problem) = replace_problem(&req.query, &files) {
+    if let Some(problem) = replace_problem(&req.query, &targets) {
         return Err(invalid(problem));
     }
-    let folder = repo_root(node.addr, &id).await?.ok_or_else(|| unknown_repo(&id))?;
+    let folder = repo_root(files.node.addr, &id).await?.ok_or_else(|| unknown_repo(&id))?;
     let (query, replacement) = (req.query, req.replacement);
     detached(async move {
         let replaced = blocking(move || {
-            Ok(replace_content(folder.as_ref(), &query, &replacement, &files, options))
+            Ok(replace_content(folder.as_ref(), &query, &replacement, &targets, options))
         })
         .await?;
         // The addon's rule: every call that may have written a file.
@@ -335,7 +384,7 @@ async fn replace(node: Upstream, req: ReplaceTextRequest) -> Result<ReplaceTextR
             Err(_) => true,
         };
         if wrote {
-            files_changed(&node, &id).await;
+            files.changed(&id).await;
         }
         let summary = replaced.map_err(replace_error)?;
         Ok(ReplaceTextResponse {

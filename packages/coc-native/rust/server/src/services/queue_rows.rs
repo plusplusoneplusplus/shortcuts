@@ -106,6 +106,34 @@ pub fn summary(task: &Js) -> Js {
     ])
 }
 
+/// A task with its config and all of its payload but the images.
+pub fn whole(task: &Js) -> Js {
+    let mut payload = task.prop("payload");
+    let row = summary(task);
+    for key in ["images", "imagesFilePath"] {
+        payload.remove(key);
+    }
+    for key in ["imagesCount", "hasImages"] {
+        payload.set(key, row.prop("payload").prop(key));
+    }
+    let mut whole = Js::obj(vec![]);
+    for (key, value) in row.js_entries() {
+        match key.as_str() {
+            "payload" => {
+                whole.set("payload", payload.clone());
+                whole.set("config", task.prop("config"));
+            }
+            "error" => {
+                whole.set("result", task.prop("result"));
+                whole.set("error", task.prop("error"));
+            }
+            "admitted" => {}
+            key => whole.set(key, value.clone()),
+        }
+    }
+    whole
+}
+
 /// The chat a task runs: its own, or the conversation a follow-up continues.
 /// `payload_first`: what the payload names wins.
 fn chat_of(task: &Js, payload_first: bool) -> String {
@@ -297,6 +325,18 @@ mod tests {
         // A cut through a surrogate pair leaves no half of it.
         assert_eq!(cut(Js::str("ab😀de"), 4), Js::str("ab\u{fffd}…"));
         assert_eq!(cut(Js::Num(1.0), 4), Js::Undef);
+    }
+
+    #[test]
+    fn a_whole_task_shows_all_but_its_images() {
+        let task = Js::parse(
+            r#"{"id":"1","payload":{"prompt":"Hi","images":["data:a","data:b"],"extra":{"a":1}},"config":{"model":"m"},"result":{"ok":true},"admitted":true}"#,
+        );
+        let row = whole(&task.unwrap());
+        assert_eq!(
+            row.stringify().unwrap(),
+            r#"{"id":"1","payload":{"prompt":"Hi","extra":{"a":1},"imagesCount":2,"hasImages":true},"config":{"model":"m"},"model":"m","result":{"ok":true}}"#
+        );
     }
 
     #[test]
