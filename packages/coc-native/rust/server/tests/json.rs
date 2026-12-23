@@ -38,8 +38,12 @@ fn reads_no_body_differently_from_protobuf_es() {
         json.as_bytes(),
     ) {
         Some(bytes) => {
-            let expected = expected.and_then(|hex| encode_named(name, &unhex(hex)));
-            assert_eq!(encode_named(name, &bytes), expected, "{name} {json}");
+            // A `Struct` read from a body has no order of its own.
+            let json_of = |bytes: &[u8]| -> Option<Value> {
+                serde_json::from_str(&encode_named(name, bytes)?).ok()
+            };
+            let expected = expected.and_then(|hex| json_of(&unhex(hex)));
+            assert_eq!(json_of(&bytes), expected, "{name} {json}");
             true
         }
         None => false,
