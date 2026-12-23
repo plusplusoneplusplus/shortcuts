@@ -36,7 +36,6 @@ import {
     buildDeepModePrompt,
     buildPlanGenerationSystemPrompt,
     type AutoFolderContext,
-    type SelectedContext,
 } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
@@ -101,13 +100,7 @@ export class TaskGenerationExecutor extends ChatBaseExecutor {
 
         let aiPrompt: string;
         if (tg.mode === 'from-feature') {
-            const context = await gatherFeatureContext(resolvedTarget);
-            const selectedContext: SelectedContext = {
-                description: context.description,
-                planContent: context.planContent,
-                specContent: context.specContent,
-                relatedFiles: context.relatedFiles,
-            };
+            const selectedContext = await gatherFeatureContext(resolvedTarget);
             aiPrompt = tg.depth === 'deep'
                 ? buildDeepModePrompt(selectedContext, payload.prompt, tg.name, resolvedTarget)
                 : buildCreateFromFeaturePrompt(selectedContext, payload.prompt, tg.name, resolvedTarget);
