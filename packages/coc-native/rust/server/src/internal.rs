@@ -18,7 +18,7 @@
 //! and carry `X-Coc-Front: <secret>`, the per-launch secret the child also
 //! gets in `COC_FRONT_SECRET` (else 401); the secret is compared in constant
 //! time and never logged. A store registers its operations here when it is
-//! owned by `coc-server` (`comments_store`).
+//! owned by `coc-server` (`file_store`).
 
 use std::collections::HashMap;
 use std::convert::Infallible;
