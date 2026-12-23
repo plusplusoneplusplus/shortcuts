@@ -22,11 +22,10 @@ import { captureProcessTree, terminateProcessTree, type ProcessTreeSnapshot } fr
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 
-const execFileAsync = promisify(execFile);
-
 /** A recycled PID can have the same executable name, so retain its birth time too. */
 async function readProcessIdentity(pid: number): Promise<string | undefined> {
     try {
+        const execFileAsync = promisify(execFile);
         const { stdout } = process.platform === 'win32'
             ? await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
                 `$p = Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}"; if ($p) { $p.CreationDate.ToUniversalTime().Ticks }`,
