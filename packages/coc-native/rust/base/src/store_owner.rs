@@ -71,6 +71,9 @@ pub enum StoreId {
     /// The Messages view's Slack and Telegram accounts: their sign-ins and live
     /// connections, and `messaging/<network>.json` and `<network>-store`.
     AccountChats,
+    /// The WhatsApp connection: the linked device, its settings and its sign-in,
+    /// `messaging/whatsapp/native`.
+    Whatsapp,
     /// Phone pairing: the open windows, `devices.json` and CoC's lines in
     /// `authorized_keys`. Any process reads `devices.json`.
     Pairings,
@@ -109,6 +112,9 @@ pub enum StoreId {
     Sqlite,
     /// Git operation jobs, `git-ops.json` per repo (`GitOpsStore`).
     GitOps,
+    /// The repos' git status that the repo lists show, in memory
+    /// (`rust/server/src/services/repo_status.rs`). Needs `Sqlite` moved too.
+    GitStatus,
     /// The settings files, `config.yaml` and `preferences.json` (`core::settings_files`):
     /// their writes.
     Settings,
@@ -128,13 +134,14 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 27] = [
+    pub const ALL: [StoreId; 29] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
         StoreId::Accounts,
         StoreId::TeamsChats,
         StoreId::AccountChats,
+        StoreId::Whatsapp,
         StoreId::Pairings,
         StoreId::Voice,
         StoreId::Sandboxes,
@@ -151,6 +158,7 @@ impl StoreId {
         StoreId::Logs,
         StoreId::Sqlite,
         StoreId::GitOps,
+        StoreId::GitStatus,
         StoreId::Settings,
         StoreId::Queue,
         StoreId::ChatTimers,
@@ -167,6 +175,7 @@ impl StoreId {
             StoreId::Accounts => "accounts",
             StoreId::TeamsChats => "teams_chats",
             StoreId::AccountChats => "account_chats",
+            StoreId::Whatsapp => "whatsapp",
             StoreId::Pairings => "pairings",
             StoreId::Voice => "voice",
             StoreId::Sandboxes => "sandboxes",
@@ -183,6 +192,7 @@ impl StoreId {
             StoreId::Logs => "logs",
             StoreId::Sqlite => "sqlite",
             StoreId::GitOps => "git_ops",
+            StoreId::GitStatus => "git_status",
             StoreId::Settings => "settings",
             StoreId::Queue => "queue",
             StoreId::ChatTimers => "chat_timers",
@@ -364,6 +374,7 @@ mod tests {
                 "accounts",
                 "teams_chats",
                 "account_chats",
+                "whatsapp",
                 "pairings",
                 "voice",
                 "sandboxes",
@@ -380,6 +391,7 @@ mod tests {
                 "logs",
                 "sqlite",
                 "git_ops",
+                "git_status",
                 "settings",
                 "queue",
                 "chat_timers",

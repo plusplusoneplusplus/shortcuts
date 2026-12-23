@@ -599,9 +599,10 @@ test('native SDKs are submodules linked into their own addon, tested in their ow
     const mainAddon = readFileSync(new URL('napi/Cargo.toml', rustRoot), 'utf8');
     assert.doesNotMatch(mainAddon, /sdks\/|^(auth|teams|whatsapp|messaging-connector) = /m);
     const mainLock = readFileSync(new URL('Cargo.lock', rustRoot), 'utf8');
-    assert.doesNotMatch(mainLock, /^name = "(auth-node|messaging-node|whatsapp)"$/m);
+    assert.doesNotMatch(mainLock, /^name = "(auth-node|messaging-node)"$/m);
     const front = readFileSync(new URL('server/Cargo.toml', rustRoot), 'utf8');
     assert.match(front, /^auth = \{ path = "\.\.\/\.\.\/sdks\/auth-sdk", default-features = false \}$/m, 'only coc-server links auth, from the submodule');
+    assert.match(front, /^whatsapp = \{ path = "\.\.\/\.\.\/sdks\/messaging-sdk\/crates\/whatsapp" \}$/m, 'only coc-server links WhatsApp, from the submodule');
 
     const addonRoot = new URL('../packages/coc-native/sdks/addon/', import.meta.url);
     const addon = readFileSync(new URL('Cargo.toml', addonRoot), 'utf8');
