@@ -820,7 +820,8 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 if (error instanceof RemoteChatAdmissionError) { throw error; }
                 if (isOlderServer(error)) throw new RemoteChatAdmissionError(`${(error as ConnectError).rawMessage} No follow-up was sent.`, 'not-started');
                 const reason = isTimeout(error) ? 'timed out' : 'failed';
-                throw new RemoteChatAdmissionError(`Remote follow-up verification ${reason} at ${verificationStep}. No follow-up was sent.`, 'not-started');
+                const cause = error instanceof ConnectError ? error.rawMessage : error instanceof Error ? error.message : String(error);
+                throw new RemoteChatAdmissionError(`Remote follow-up verification ${reason} at ${verificationStep} (${cause}). No follow-up was sent.`, 'not-started');
             }
             let body: any;
             let resultDelivery: import('../delegation/remote-delegation-return').UnavailableRemoteResult | undefined;
