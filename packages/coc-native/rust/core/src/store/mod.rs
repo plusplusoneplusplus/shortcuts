@@ -29,6 +29,7 @@ pub mod process_ops;
 pub mod prompt_history;
 pub mod queue;
 pub mod queue_domain;
+pub mod queue_persistence;
 mod raw_json;
 pub mod relay;
 pub mod schedule_run;

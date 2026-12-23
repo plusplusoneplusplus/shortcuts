@@ -65,6 +65,7 @@ pub mod peer_channel;
 pub mod plugins;
 pub mod preferences;
 pub mod process_tree;
+pub mod processes;
 pub mod project_activity;
 pub mod provider_rules;
 pub mod providers;

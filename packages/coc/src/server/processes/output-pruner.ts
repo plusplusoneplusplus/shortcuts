@@ -1,12 +1,13 @@
 /**
  * Cleans up orphaned output files under per-repo outputs/ directories when
  * processes are removed, cleared, or pruned. Also purges stale queue.json entries.
+ * The file work runs natively (`cleanupOrphanOutputs`, `cleanupStaleQueueEntries`).
  */
 
 import * as fs from 'fs/promises';
-import * as path from 'path';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ProcessChangeCallback } from '@plusplusoneplusplus/forge';
+import { cleanupOrphanOutputs, cleanupStaleQueueEntries } from '@plusplusoneplusplus/coc-native';
 
 async function getAllProcessIds(store: ProcessStore): Promise<Set<string>> {
     return new Set(await store.getProcessIds());
@@ -28,40 +29,7 @@ export class OutputPruner {
      * process ID in the store. Returns the number of orphaned files deleted.
      */
     async cleanupOrphans(): Promise<number> {
-        const reposDir = path.join(this.dataDir, 'repos');
-        let repoDirs: string[];
-        try {
-            const entries = await fs.readdir(reposDir, { withFileTypes: true });
-            repoDirs = entries.filter(e => e.isDirectory()).map(e => path.join(reposDir, e.name, 'outputs'));
-        } catch {
-            return 0;
-        }
-
-        const processIds = await getAllProcessIds(this.store);
-
-        let deleted = 0;
-        for (const outputDir of repoDirs) {
-            let files: string[];
-            try {
-                files = await fs.readdir(outputDir);
-            } catch {
-                continue;
-            }
-
-            for (const file of files) {
-                const ext = path.extname(file);
-                const processId = path.basename(file, ext);
-                if (!processIds.has(processId)) {
-                    try {
-                        await fs.unlink(path.join(outputDir, file));
-                        deleted++;
-                    } catch {
-                        // Ignore errors (file may have been deleted concurrently)
-                    }
-                }
-            }
-        }
-        return deleted;
+        return cleanupOrphanOutputs(this.dataDir, await getAllProcessIds(this.store));
     }
 
     /**
@@ -84,54 +52,7 @@ export class OutputPruner {
      * Returns the number of stale entries removed.
      */
     async cleanupStaleQueueEntries(): Promise<number> {
-        const queuePath = path.join(this.dataDir, 'queue.json');
-        let raw: string;
-        try {
-            raw = await fs.readFile(queuePath, 'utf-8');
-        } catch {
-            return 0;
-        }
-
-        let state: { version?: number; pending?: Array<{ id: string; processId?: string }>; history?: Array<{ id: string; processId?: string }> };
-        try {
-            state = JSON.parse(raw);
-        } catch {
-            return 0;
-        }
-
-        const processIds = await getAllProcessIds(this.store);
-
-        let removedCount = 0;
-
-        if (Array.isArray(state.pending)) {
-            const original = state.pending.length;
-            state.pending = state.pending.filter(entry => {
-                if (!entry.processId) { return true; }
-                return processIds.has(entry.processId);
-            });
-            removedCount += original - state.pending.length;
-        }
-
-        if (Array.isArray(state.history)) {
-            const original = state.history.length;
-            state.history = state.history.filter(entry => {
-                if (!entry.processId) { return true; }
-                return processIds.has(entry.processId);
-            });
-            removedCount += original - state.history.length;
-        }
-
-        if (removedCount > 0) {
-            const tmpPath = queuePath + '.tmp';
-            try {
-                await fs.writeFile(tmpPath, JSON.stringify(state, null, 2), 'utf-8');
-                await fs.rename(tmpPath, queuePath);
-            } catch {
-                try { await fs.unlink(tmpPath); } catch { /* ignore */ }
-            }
-        }
-
-        return removedCount;
+        return cleanupStaleQueueEntries(this.dataDir, await getAllProcessIds(this.store));
     }
 
     /**

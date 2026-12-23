@@ -29,7 +29,8 @@ import type {
 import type { PermissionHandler } from '../../agents';
 import { getSupportedReasoningEfforts, KNOWN_REASONING_EFFORTS, resolveReasoningSelection } from '@plusplusoneplusplus/coc-native';
 import type { ChatStyle } from '@plusplusoneplusplus/coc-native';
-import { buildChatStyleBlock, recordedChatStyle, shouldInjectChatStyle, recordChatStyle } from './chat-style-prompt';
+import { buildChatStyleBlock, recordedChatStyle, recordChatStyle } from './chat-style-prompt';
+import { shouldInjectChatStyle } from '@plusplusoneplusplus/coc-native';
 import { readActiveProviderSession, advanceActiveProviderSession, activeProviderSessionUpdate, turnProviderAttribution } from '../processes/active-provider-session';
 import type { ChatMode, ChatProvider } from '../tasks/task-types';
 import { normalizeChatModeOrDefault } from '../tasks/task-types';
