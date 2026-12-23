@@ -13,7 +13,12 @@ use coc_native_core::ralph::json::Js;
 use coc_native_core::remote_servers::identity::short_host_name;
 
 fn rows(key: &str) -> Vec<Js> {
-    let golden = Js::parse(include_str!("fixtures/attachments/golden.json")).unwrap();
+    let mut golden = include_str!("fixtures/attachments/golden.json").to_owned();
+    if cfg!(windows) {
+        // Windows files have no trailing dot, so neither has the saved name.
+        golden = golden.replace("\"_.\"", "\"_\"").replace("<dir>/_.\"", "<dir>/_\"");
+    }
+    let golden = Js::parse(&golden).unwrap();
     list(&golden.prop(key))
 }
 

@@ -398,7 +398,7 @@ fn is_edited(answer: &str, draft: &Js) -> bool {
 }
 
 /// Exact fields only: extra keys could carry a secret back to the model.
-fn parse_receipt(value: &Js) -> Option<Js> {
+pub(crate) fn parse_receipt(value: &Js) -> Option<Js> {
     let Js::Obj(fields) = value else { return None };
     let Js::Bool(ok) = value.prop("ok") else { return None };
     if fields.len() != 2 {

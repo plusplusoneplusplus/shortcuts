@@ -29,7 +29,7 @@ import { WorkingTreeService, type GitChange } from '@plusplusoneplusplus/coc-nat
 import { GitOpsStore } from '@plusplusoneplusplus/coc-native';
 import { execGitAsync } from '@plusplusoneplusplus/coc-native';
 import { GitOperationRunner, type GitChangeBroadcaster, type GitOperationOutcome } from './git-operation-runner';
-import type { AutoPullOutcome } from './auto-pull-state';
+import type { AutoPullOutcome } from '@plusplusoneplusplus/coc-native';
 
 /** Messages attached to a non-success outcome and shown by the client. */
 export const SAFE_PULL_MESSAGES = {

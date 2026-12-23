@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import { ProcessLifecycleRunner } from '../../src/server/executors/process-lifecycle-runner';
-import { RESTART_INTERRUPTED_ERROR } from '../../src/server/processes/restart-intent';
+import { RESTART_INTERRUPTED_ERROR } from '@plusplusoneplusplus/coc-native';
 import { createMockProcessStore } from './helpers/mock-process-store';
 
 /**

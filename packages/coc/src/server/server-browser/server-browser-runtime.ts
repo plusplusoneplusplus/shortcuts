@@ -1,8 +1,8 @@
+import { isServerBrowserPageAllowed, serverBrowserPageRefusal } from '@plusplusoneplusplus/coc-native';
 import type { BrowserCommand, BrowserCommandResult, BrowserControlRuntime } from '@plusplusoneplusplus/coc-shared/coc';
 import { runBrowserPageCommand } from '../../browser-control';
 import { assertBrowserInputAllowed } from '../streaming/browser-control-relay';
 import type { ServerBrowser } from './server-browser';
-import { isLocalPage, LOCAL_PAGES_ONLY } from './server-browser-tab';
 
 export function serverBrowserChatKey(workspaceId: string, processId: string): string {
     return JSON.stringify([workspaceId, processId]);
@@ -45,7 +45,7 @@ export class ServerBrowserRuntime implements BrowserControlRuntime {
         let tab = tabs.find(tab => tab.id === target);
         if (command.action === 'open') {
             // Checked first so a refused address never starts Chromium.
-            if (!isLocalPage(command.url!)) throw new Error(`${LOCAL_PAGES_ONLY}. Blocked: ${command.url}`);
+            if (!isServerBrowserPageAllowed(command.url!)) throw new Error(serverBrowserPageRefusal(command.url!));
             if (command.newTab || !tab) tab = await this.browser.openTab(chat);
         }
         if (!tab) throw new Error(target ? 'Browser tab not found; use tabs, select or open' : 'No browser tab selected; use tabs, select or open');
