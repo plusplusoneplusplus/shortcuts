@@ -74,13 +74,12 @@ export function createProgram(): Command {
             applyGlobalOptions(opts);
             const options = resolveServeOptions(opts, config);
 
-            const { dropServerOwners, serveFrontBinary, serveThroughFront } = await import('./commands/serve-front');
-            const binary = serveFrontBinary(process.env);
-            if (binary) {
-                const frontCode = await serveThroughFront({ binary, host: options.host ?? '127.0.0.1', port: options.port ?? 4000 });
-                if (frontCode !== undefined) process.exit(frontCode);
+            const { serveStart, serveThroughFront } = await import('./commands/serve-front');
+            const start = serveStart(process.env);
+            if (start && 'exitCode' in start) process.exit(start.exitCode);
+            if (start) {
+                process.exit(await serveThroughFront({ binary: start.binary, host: options.host ?? '127.0.0.1', port: options.port ?? 4000 }));
             }
-            dropServerOwners(process.env);
 
             const exitCode = await executeServe(options);
             process.exit(exitCode);

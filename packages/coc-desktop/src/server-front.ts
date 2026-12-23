@@ -18,16 +18,31 @@
  * Electron-free, like server-controller.ts.
  */
 
-/** `0` starts the server directly even when coc-server is bundled. */
+/** `0` starts the server directly, without coc-server. */
 export const RUST_FRONT_ENV = 'COC_DESKTOP_RUST_FRONT';
+
+/** What to do when coc-server cannot start: the end of every such error. */
+export const FRONT_STOP_HINT = 'Reinstall CoC, or set COC_DESKTOP_RUST_FRONT=0 and remove every COC_STORE_OWNER_* / COC_SERVICE_OWNER_* switch to run without it.';
 
 /**
  * The coc-server binary to start the server through, or undefined to fork it
- * directly: when {@link RUST_FRONT_ENV} is `0`, or no binary is bundled.
+ * directly when {@link RUST_FRONT_ENV} is `0`. There is no fallback to a
+ * direct fork: a missing binary throws, and so does a server-owned store or
+ * service without coc-server.
  */
 export function rustFrontBinary(env: NodeJS.ProcessEnv, find: () => string | undefined): string | undefined {
-    if (env[RUST_FRONT_ENV] === '0') { return undefined; }
-    return find();
+    if (env[RUST_FRONT_ENV] === '0') {
+        const owned = Object.keys(env)
+            .filter(name => /^COC_(STORE|SERVICE)_OWNER_/i.test(name) && env[name]?.trim().toLowerCase() === 'server')
+            .sort();
+        if (owned.length > 0) {
+            throw new Error(`coc-server can't start: ${owned.join(', ')} need coc-server, but COC_DESKTOP_RUST_FRONT is 0. ${FRONT_STOP_HINT}`);
+        }
+        return undefined;
+    }
+    const binary = find();
+    if (!binary) { throw new Error(`coc-server can't start: it is not in this app. ${FRONT_STOP_HINT}`); }
+    return binary;
 }
 
 /** coc-server's arguments to serve `entry`, run by `node`, on host:port. */
@@ -100,17 +115,4 @@ export function readControlLines(
     input.on('error', end);
 }
 
-/**
- * For a server started without coc-server: every `COC_STORE_OWNER_*` and
- * `COC_SERVICE_OWNER_*` that `env` sets to `server`, set to `node`. With no
- * coc-server to own them, those stores would refuse every call; both servers
- * keep their data in the same files, so Node reads what coc-server wrote.
- */
-export function nodeOwnersFor(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-    const owners: NodeJS.ProcessEnv = {};
-    for (const name of Object.keys(env)) {
-        if (/^COC_(STORE|SERVICE)_OWNER_/.test(name) && env[name]?.trim() === 'server') {owners[name] = 'node';}
-    }
-    return owners;
-}
 
