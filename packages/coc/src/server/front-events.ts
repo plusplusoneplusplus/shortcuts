@@ -25,8 +25,8 @@ import { getServerLogger } from './logging/server-logger';
 import { respondToRequestError } from './shared/request-boundary';
 
 const PATH = new RegExp(`^/__coc_internal/v${INTERNAL_PROTOCOL_VERSION}/(event|query|stream)/(.*)$`, 's');
-/** Above a live chat message with its HTML. */
-const MAX_BODY = 1024 * 1024;
+/** Above a task's result, which can hold a long reply. */
+const MAX_BODY = 64 * 1024 * 1024;
 
 const STATUS = {
     permission_denied: 403, unauthenticated: 401, not_found: 404, method_not_allowed: 405, invalid_argument: 400, internal: 500,

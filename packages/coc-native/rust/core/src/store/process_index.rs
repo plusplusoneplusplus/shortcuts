@@ -265,10 +265,13 @@ fn latest_turns(database: &Database, id: &str) -> Result<Vec<JsonValue>> {
     else {
         return Ok(Vec::new());
     };
-    let turns = domain::turns_json(&page.turns, false);
-    Ok(serde_json::from_str(&turns)
-        .or_else(|_| serde_json::from_str(&without_lone_surrogates(&turns)))
-        .unwrap_or_default())
+    Ok(parse_turns(&domain::turns_json(&page.turns, false)))
+}
+
+fn parse_turns(turns: &str) -> Vec<JsonValue> {
+    serde_json::from_str(turns)
+        .or_else(|_| serde_json::from_str(&without_lone_surrogates(turns)))
+        .unwrap_or_default()
 }
 
 fn read_preview(database: &Database, miss: &Miss<'_>) -> Preview {
@@ -281,6 +284,43 @@ fn read_preview(database: &Database, miss: &Miss<'_>) -> Preview {
         PreviewKind::LatestNote => Some(final_reply::latest_note_text(&turns)),
     });
     compute_reply_preview(&units(said.as_deref().unwrap_or(opening)))
+}
+
+/// The preview of a finished chat's final answer, `None` when its latest run
+/// ended without one. Unlike a list row's preview this reads back as far as
+/// the request it answers, and never shows the reply's opening instead.
+/// `stamp` changes when the chat runs again; `cache` is for this function only.
+pub fn final_reply_preview(
+    database: &Database,
+    cache: &ReplyPreviews,
+    id: &str,
+    workspace_id: Option<&str>,
+    stamp: &str,
+) -> Result<Option<String>> {
+    let shown = |preview: Preview| preview.map(|units| String::from_utf16_lossy(&units));
+    if let Some(preview) = cache.get(id, stamp) {
+        return Ok(shown(preview));
+    }
+    let mut before = None;
+    let answer = loop {
+        let page = process::get_process_history(database, id, workspace_id, 4, before, true)?;
+        let Some(page) = page else { return Ok(None) };
+        let turns = parse_turns(&domain::turns_json(&page.turns, false));
+        let answer = final_reply::final_reply_text(&turns);
+        let asked = |turn: &JsonValue| {
+            string_field(turn, "role") == Some("user")
+                && turn.get("steered").and_then(JsonValue::as_bool) != Some(true)
+        };
+        // Display-only and earlier turns do not answer the latest request.
+        let oldest = turns.first().and_then(|turn| turn.get("turnIndex")?.as_i64());
+        if answer.is_some() || turns.iter().any(asked) || !page.has_more || oldest.is_none() {
+            break answer;
+        }
+        before = oldest;
+    };
+    let preview = answer.and_then(|answer| compute_reply_preview(&units(&answer)));
+    cache.put(id, stamp, preview.clone());
+    Ok(shown(preview))
 }
 
 /// Byte sizes of a chat's newest assistant turn, which change whenever a

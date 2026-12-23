@@ -13,11 +13,11 @@ use napi::bindgen_prelude::Buffer;
 use napi::{Error, Result};
 use napi_derive::napi;
 
-fn parse(json: &str) -> Result<Js> {
+pub(crate) fn parse(json: &str) -> Result<Js> {
     Js::parse(json).ok_or_else(|| Error::from_reason("invalid workspace operation JSON"))
 }
 
-fn answer(outcome: Outcome) -> String {
+pub(crate) fn answer(outcome: Outcome) -> String {
     let answer = match outcome {
         Ok(value) => Js::obj(vec![("value", value)]),
         Err(error) => Js::obj(vec![("error", error.to_js())]),

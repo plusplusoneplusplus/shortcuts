@@ -74,11 +74,15 @@ pub enum StoreId {
     /// Voice dictation: whisper.cpp's downloads and warm server, and the
     /// learned fixes, `voice/dictation-fixes.json`.
     Voice,
+    /// The sandboxes: their folders, shared clones and locks (`core::sandboxes::engine`).
+    Sandboxes,
     /// The web terminal: its shells and `repos/<repo>/terminals`.
     Terminals,
     /// The remote servers: their records (in `Sqlite`, which this one needs), and
     /// the `ssh` and `devtunnel` connections to them.
     RemoteServers,
+    /// The server's recent log lines, which `WatchLogs` shows (not the log files).
+    Logs,
     /// The main SQLite database.
     Sqlite,
     /// Git operation jobs, `git-ops.json` per repo (`GitOpsStore`).
@@ -92,7 +96,7 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 13] = [
+    pub const ALL: [StoreId; 15] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -100,8 +104,10 @@ impl StoreId {
         StoreId::TeamsChats,
         StoreId::Pairings,
         StoreId::Voice,
+        StoreId::Sandboxes,
         StoreId::Terminals,
         StoreId::RemoteServers,
+        StoreId::Logs,
         StoreId::Sqlite,
         StoreId::GitOps,
         StoreId::Settings,
@@ -118,8 +124,10 @@ impl StoreId {
             StoreId::TeamsChats => "teams_chats",
             StoreId::Pairings => "pairings",
             StoreId::Voice => "voice",
+            StoreId::Sandboxes => "sandboxes",
             StoreId::Terminals => "terminals",
             StoreId::RemoteServers => "remote_servers",
+            StoreId::Logs => "logs",
             StoreId::Sqlite => "sqlite",
             StoreId::GitOps => "git_ops",
             StoreId::Settings => "settings",
@@ -288,8 +296,10 @@ mod tests {
                 "teams_chats",
                 "pairings",
                 "voice",
+                "sandboxes",
                 "terminals",
                 "remote_servers",
+                "logs",
                 "sqlite",
                 "git_ops",
                 "settings",

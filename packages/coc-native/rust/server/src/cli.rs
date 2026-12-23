@@ -31,6 +31,9 @@ Environment:
                              Which process opens a store (default node), e.g.
                              COC_STORE_OWNER_COMMENTS=server; a service moves
                              after the stores it writes
+  COC_TURN_OWNER_ACP=node|server
+                             Run the Node server's ACP (Freehand) chat turns in
+                             this process (default node: in the Node server)
   COC_TURN_OWNER_CODEX=node|server
                              Run the Node server's Codex chat turns in this
                              process (default node: in the Node server)

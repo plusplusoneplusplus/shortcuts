@@ -1,5 +1,5 @@
-//! Web page comments served by the front: the `comments` store over the
-//! internal channel, and `CommentService` calls through the proxy with a fake
+//! Comments served by the front: the `comments` store over the internal
+//! channel, and `CommentService` calls through the proxy with a fake
 //! Node server that records the events it gets. The answers' bytes are
 //! compared with Node's in coc's `rust-front-comments.conformance.test.ts`.
 
@@ -111,6 +111,60 @@ async fn page_comments_are_answered_here_once_the_store_is_open() {
 }
 
 #[tokio::test]
+async fn task_and_diff_comments_are_answered_here_once_the_database_is_open() {
+    let front = Front::start("COMMENT_SERVICE").await;
+    let file = json!({ "repoId": "ws", "kind": "file", "key": "a.md" });
+    let diff = json!({ "repoId": "ws", "kind": "diff" });
+    for target in [&file, &diff] {
+        let list = json!({ "target": target });
+        assert_eq!(front.rpc("CommentService/ListComments", list).await, "node");
+    }
+    let data = tempfile::tempdir().unwrap();
+    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    front.node_got();
+
+    let create = async |target: &Value, data: Value| {
+        let created =
+            front.rpc("CommentService/CreateComment", json!({ "target": target, "data": data }));
+        created.await["comment"].clone()
+    };
+    let place = json!({ "startLine": 1, "startColumn": 1, "endLine": 1, "endColumn": 2 });
+    let made = create(
+        &file,
+        json!({ "filePath": "a.md", "selection": place, "selectedText": "x", "comment": "hi" }),
+    )
+    .await;
+    assert_eq!(made["data"]["comment"], "hi", "{made}");
+    let counts = json!({ "target": file, "view": "COMMENT_VIEW_COUNTS" });
+    let counts = front.rpc("CommentService/ListComments", counts).await;
+    assert_eq!(counts, json!({ "counts": { "a.md": "1" } }));
+    assert!(front.node_got().is_empty(), "no page follows task comments");
+
+    let context =
+        json!({ "repositoryId": "r", "filePath": "a.ts", "oldRef": "main", "newRef": "abc" });
+    let made = create(
+        &diff,
+        json!({ "context": context, "selection": {}, "selectedText": "x", "comment": "hi" }),
+    )
+    .await;
+    let (id, key) = (&made["id"], &made["target"]["key"]);
+    let comment_id = |id: &Value| {
+        let id = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(id.as_str().unwrap());
+        serde_json::from_slice::<Value>(&id.unwrap()).unwrap()[4].clone()
+    };
+    let changed = |action: &str| {
+        let body = json!({ "action": action, "commentId": comment_id(id), "storageKey": key, "workspaceId": "ws" });
+        vec![("/__coc_internal/v1/event/diff-comment-changed".to_owned(), body.to_string())]
+    };
+    assert_eq!(front.node_got(), changed("added"));
+    let reply = json!({ "parentId": id, "data": { "text": "and?" } });
+    front.rpc("CommentService/CreateComment", reply).await;
+    assert_eq!(front.node_got(), changed("updated"));
+    front.rpc("CommentService/DeleteComment", json!({ "id": id })).await;
+    assert_eq!(front.node_got(), changed("deleted"));
+}
+
+#[tokio::test]
 async fn what_node_owns_still_reaches_node() {
     let dir = tempfile::tempdir().unwrap();
     let front = Front::start("COMMENT_SERVICE").await;
@@ -118,20 +172,20 @@ async fn what_node_owns_still_reaches_node() {
     let id =
         |parts: Value| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(parts.to_string());
     let page = id(json!(["ws", "page", "chat", {}, "a"]));
-    let file = id(json!(["ws", "file", "a.md", {}, "a"]));
+    let note = id(json!(["ws", "note", "a.md", {}, "a"]));
     let odd = id(json!(["ws", "page", "chat", { "root": "x" }, "a"]));
     let cases = [
-        ("ListComments", json!({ "target": { "repoId": "ws", "kind": "file", "key": "a.md" } })),
+        ("ListComments", json!({ "target": { "repoId": "ws", "kind": "note", "key": "a.md" } })),
         (
             "ListComments",
             json!({ "target": { "repoId": "ws", "kind": "page", "key": "c", "params": { "a": "b" } } }),
         ),
-        ("GetComment", json!({ "id": file })),
+        ("GetComment", json!({ "id": note })),
         ("GetComment", json!({ "id": odd })),
         ("GetComment", json!({ "id": "not an id" })),
-        ("DeleteComment", json!({ "id": file })),
-        ("UpdateComment", json!({ "comment": { "id": file }, "updateMask": "data" })),
-        ("CreateComment", json!({ "parentId": file, "data": { "text": "x" } })),
+        ("DeleteComment", json!({ "id": note })),
+        ("UpdateComment", json!({ "comment": { "id": note }, "updateMask": "data" })),
+        ("CreateComment", json!({ "parentId": note, "data": { "text": "x" } })),
         ("CreateComment", json!({ "parentId": page, "askAi": true })),
         ("ResolveComments", json!({ "target": target() })),
     ];

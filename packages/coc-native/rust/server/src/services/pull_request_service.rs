@@ -4,9 +4,9 @@
 //! `server/rpc/pull-request-service.ts`; [`Actions`] does the work and owns
 //! the caches, so reads and writes move together.
 //!
-//! Chats, review progress and recently opened pull requests are rows of the
-//! process database and stay in Node, as does every call about an Azure DevOps
-//! repo without a connected account.
+//! Chats, review progress and recently opened pull requests are answered by
+//! `pull_request_state`. Every call about an Azure DevOps repo without a
+//! connected account that asks Azure DevOps stays in Node.
 
 use std::future::Future;
 
@@ -37,7 +37,7 @@ use std::sync::OnceLock;
 
 use super::git_service::time;
 use super::pull_request_actions::{Actions, ListQuery, Repo, Row};
-use super::{Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{pull_request_state, Answer, Code, ConnectError, Registry, ServiceContext};
 
 pub const SERVICE: &str = "PullRequestService";
 
@@ -69,6 +69,9 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     method(registry, &actions, "UpdateReviewThread", update_review_thread);
     method(registry, &actions, "UpdateReviewer", update_reviewer);
     method(registry, &actions, "MergePullRequest", merge);
+    if let Some(chats) = &context.stores.chats {
+        pull_request_state::register(registry, &context.node, chats);
+    }
 }
 
 fn method<Req, Res, Fut>(
@@ -89,11 +92,11 @@ fn method<Req, Res, Fut>(
 
 // ── Request checks ──────────────────────────────────────────────────────────
 
-fn invalid(message: impl Into<String>) -> Answer {
+pub(super) fn invalid(message: impl Into<String>) -> Answer {
     ConnectError::new(Code::InvalidArgument, message).into()
 }
 
-fn required(value: &str, name: &str) -> Result<(), Answer> {
+pub(super) fn required(value: &str, name: &str) -> Result<(), Answer> {
     if value.is_empty() {
         return Err(invalid(format!("{name} is required")));
     }
@@ -105,7 +108,7 @@ fn need(value: &str, name: &str) -> Result<(), Answer> {
     required(js_trim(value), name)
 }
 
-fn positive(number: i32) -> Result<String, Answer> {
+pub(super) fn positive(number: i32) -> Result<String, Answer> {
     if number <= 0 {
         return Err(invalid("number is required"));
     }

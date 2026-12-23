@@ -4,6 +4,7 @@ import { createSandboxContextQuery, type SandboxServiceDeps } from '../../../src
 describe('sandbox-context query', () => {
     const host = {
         overviewContext: (servers: readonly string[]) => ({
+            enabled: true, lastOutput: { c1: '2026-01-01T00:00:02.000Z' },
             serverLabels: Object.fromEntries(servers.filter(s => s === 'srv-a').map(s => [s, 'Laptop'])),
             measurements: { sb1: { measuredAt: '2026-01-01T00:00:00.000Z', sizeBytes: 5 } },
         }),
@@ -16,7 +17,7 @@ describe('sandbox-context query', () => {
         // The host is filled in after the query is made.
         deps.host = host;
         expect(await query({ servers: ['srv-a', 'srv-b'] })).toEqual({
-            host: true, serverLabels: { 'srv-a': 'Laptop' }, measurements: { sb1: { measuredAt: '2026-01-01T00:00:00.000Z', sizeBytes: 5 } },
+            host: true, enabled: true, lastOutput: { c1: '2026-01-01T00:00:02.000Z' }, serverLabels: { 'srv-a': 'Laptop' }, measurements: { sb1: { measuredAt: '2026-01-01T00:00:00.000Z', sizeBytes: 5 } },
         });
     });
 

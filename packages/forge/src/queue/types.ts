@@ -364,19 +364,14 @@ export interface QueueExecutorOptions {
 }
 
 /**
- * Who decides what a `QueueExecutor` starts, when it is not the executor. It
- * calls `QueueExecutor.startItem`, and counts the running tasks from what the
- * executor tells it here.
+ * Who runs the queue, when it is not the executor: it starts what it picks with
+ * `QueueExecutor.startItem`, has the work done with `runTask`, and makes the
+ * change that ends the task.
  */
 export interface QueueDispatcher {
     /** Tasks may start, `delayMs` from now, up to these many at once. */
     started(delayMs: number, sharedConcurrency: number, exclusiveConcurrency: number): void;
     stopped(): void;
-    /** Run number `run` begins with this task, just before it is marked started. */
-    slotTaken(run: number, taskId: string): void;
-    slotFreed(run: number): void;
-    /** Resolves once the queue's changes up to now are stored. A task does its work only after that. */
-    stored(): Promise<void>;
 }
 
 // ============================================================================
