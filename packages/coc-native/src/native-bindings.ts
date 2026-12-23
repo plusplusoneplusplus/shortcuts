@@ -579,6 +579,26 @@ export declare class NativeCodexClient {
   close(): void
 }
 
+/**
+ * One turn's auto-compactions (`coc_native_core::codex::compaction_watch`).
+ * Calls must not overlap.
+ */
+export declare class NativeCodexCompactionWatch {
+  constructor()
+  /**
+   * Note where the rollout ends before the turn starts. A resumed thread
+   * without one is not watched.
+   */
+  begin(rolloutPath: string | undefined | null, resumed: boolean): Promise<void>
+  /** Whether the next `scan` needs the rollout's path. */
+  get needsRollout(): boolean
+  /**
+   * Compactions written since the last scan. One without `tokensAfter` may
+   * come again, with it, from a later scan.
+   */
+  scan(rolloutPath?: string | undefined | null): Promise<CodexRolloutCompaction[]>
+}
+
 /** One Codex turn as the service reads it. */
 export declare class NativeCodexExecTurn {
   /**
@@ -603,6 +623,18 @@ export declare class NativeCodexExecTurn {
   enriched(parametersJson: string, nowMs: number): Array<CodexExecOutput>
   /** The stream ended. */
   finish(): Array<CodexExecOutput>
+}
+
+/**
+ * Unified diffs for the files one Codex turn changes. Outside a repository
+ * and after a failure there are none; nothing here rejects.
+ */
+export declare class NativeCodexFileDiffs {
+  constructor(workingDirectory?: string | undefined | null)
+  /** Note the files that are dirty before the turn. Call once, first. */
+  start(): Promise<void>
+  /** What changed in `paths` since they were last seen, or `null`. */
+  diff(paths: Array<string>): Promise<string | null>
 }
 
 /** Deadline bookkeeping for one health wait. */
@@ -3348,6 +3380,12 @@ export interface CodexRolloutContextUsage {
 
 /** A file's size in bytes, or `null` when it cannot be read. */
 export declare function codexRolloutSize(rolloutPath: string): Promise<number | null>
+
+/**
+ * The thread config of a text-only request as JSON, with the MCP servers of
+ * `<codexHome>/config.toml` turned off.
+ */
+export declare function codexTextOnlyConfig(codexHome: string): Promise<string>
 
 /** The turn options a Codex thread's settings come from. */
 export interface CodexThreadInput {
@@ -9080,6 +9118,13 @@ export interface RewrittenPastePrompt {
  * mode. A running task implies `taskExists`.
  */
 export declare function routeFollowUp(facts: NativeFollowUpFacts): string
+
+/**
+ * Runs this process as the stdio bridge child: MCP on stdin and stdout, tools
+ * on the CoC server at `endpoint`. Resolves once stdin ended and every
+ * message is answered.
+ */
+export declare function runCocToolStdioBridge(endpoint: string, token: string): Promise<void>
 
 /**
  * Run `devtunnel args…`, killing its tree after `timeoutMs`. Never rejects:

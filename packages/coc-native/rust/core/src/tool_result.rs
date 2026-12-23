@@ -126,7 +126,7 @@ fn is_image_mime(mime_type: &str) -> bool {
 }
 
 /// `/^[A-Za-z0-9+/]+={0,2}$/`.
-fn is_base64(data: &str) -> bool {
+pub(crate) fn is_base64(data: &str) -> bool {
     let body = data.trim_end_matches('=');
     let padding = data.len() - body.len();
     !body.is_empty()

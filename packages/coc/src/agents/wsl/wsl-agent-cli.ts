@@ -10,7 +10,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createRequire } from 'module';
-import { CLAUDE_AGENT_SDK_VERSION, claudeCodeBinaryPackages } from '../claude-cli/query';
+import { wslAgentCliPackage } from '@plusplusoneplusplus/coc-native';
+import { CLAUDE_AGENT_SDK_VERSION } from '../claude-cli/query';
 import { getSDKLogger } from '../logger';
 import { runInWslOrThrow, wslLinuxPath, type WslDistro } from './wsl-distro';
 
@@ -19,12 +20,7 @@ export type WslAgentProvider = 'claude' | 'codex' | 'copilot';
 const runtimeRequire = createRequire(__filename);
 const INSTALL_TIMEOUT_MS = 10 * 60_000;
 
-interface CliPackage {
-    name: string;
-    version: string;
-    /** The program's path in the package. */
-    binary: string;
-}
+type CliPackage = ReturnType<typeof wslAgentCliPackage>;
 
 function installedVersion(name: string): string {
     return (runtimeRequire(`${name}/package.json`) as { version: string }).version;
@@ -32,20 +28,9 @@ function installedVersion(name: string): string {
 
 /** The Linux package for `provider`, at the version this server's own CLI has. */
 export function wslCliPackage(provider: WslAgentProvider, distro: Pick<WslDistro, 'arch' | 'musl'>, versionOf: (name: string) => string = installedVersion): CliPackage {
-    const { arch, musl } = distro;
-    if (provider === 'claude') {
-        return { name: claudeCodeBinaryPackages('linux', arch, musl)[0], version: CLAUDE_AGENT_SDK_VERSION, binary: 'claude' };
-    }
-    if (provider === 'codex') {
-        const triple = `${arch === 'x64' ? 'x86_64' : 'aarch64'}-unknown-linux-musl`;
-        return { name: '@openai/codex', version: `${versionOf('@openai/codex')}-linux-${arch}`, binary: `vendor/${triple}/bin/codex` };
-    }
-    const platform = `${musl ? 'linuxmusl' : 'linux'}-${arch}`;
-    return {
-        name: `@github/copilot-sdk-${platform}`,
-        version: versionOf(`@github/copilot-sdk-${process.platform}-${process.arch}`),
-        binary: `prebuilds/${platform}/copilot-runtime`,
-    };
+    const version = provider === 'claude' ? CLAUDE_AGENT_SDK_VERSION
+        : versionOf(provider === 'codex' ? '@openai/codex' : `@github/copilot-sdk-${process.platform}-${process.arch}`);
+    return wslAgentCliPackage({ provider, arch: distro.arch, musl: distro.musl, version });
 }
 
 /** Download a package's tarball, checked against the registry's hash. */
