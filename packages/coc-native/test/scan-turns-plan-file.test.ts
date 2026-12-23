@@ -1,11 +1,13 @@
 /**
  * @vitest-environment node
  *
- * Tests for scanTurnsForPlanFile in process-lifecycle-runner.ts.
+ * Tests for scanTurnsForPlanFile and asPlanFilePath (moved from coc's
+ * process-lifecycle-runner.ts).
  */
 import { describe, it, expect } from 'vitest';
-import { scanTurnsForPlanFile } from '../../../src/server/executors/process-lifecycle-runner';
-import type { ConversationTurn } from '@plusplusoneplusplus/forge';
+import { asPlanFilePath, scanTurnsForPlanFile } from '../src/executor-decisions';
+
+type ConversationTurn = Record<string, any>;
 
 function makeTurn(overrides: Partial<ConversationTurn> = {}): ConversationTurn {
     return {
@@ -266,5 +268,30 @@ describe('scanTurnsForPlanFile', () => {
     it('handles turns with no timeline', () => {
         const turns = [makeTurn({ timeline: undefined as any })];
         expect(scanTurnsForPlanFile(turns)).toBeUndefined();
+    });
+});
+
+// ============================================================================
+// asPlanFilePath — path-shape guard for context.files[0]
+// ============================================================================
+
+describe('asPlanFilePath', () => {
+    it('accepts absolute POSIX paths', () => {
+        expect(asPlanFilePath('/home/user/feature.plan.md')).toBe('/home/user/feature.plan.md');
+    });
+
+    it('accepts Windows drive paths (both separators)', () => {
+        expect(asPlanFilePath('C:\\Users\\dev\\fix.plan.md')).toBe('C:\\Users\\dev\\fix.plan.md');
+        expect(asPlanFilePath('D:/projects/plan.md')).toBe('D:/projects/plan.md');
+    });
+
+    it('rejects instruction text, relative names, and non-strings', () => {
+        expect(asPlanFilePath('git pull --rebase')).toBeUndefined();
+        expect(asPlanFilePath('Use the code-refactoring skill to find opportunities\nreview existing plans')).toBeUndefined();
+        expect(asPlanFilePath('my-prompt.md')).toBeUndefined();
+        expect(asPlanFilePath('./relative/plan.md')).toBeUndefined();
+        expect(asPlanFilePath('')).toBeUndefined();
+        expect(asPlanFilePath(undefined)).toBeUndefined();
+        expect(asPlanFilePath(42)).toBeUndefined();
     });
 });

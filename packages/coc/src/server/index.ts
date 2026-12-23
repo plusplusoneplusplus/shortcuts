@@ -26,7 +26,7 @@ import { startEventLoopWatchdog, trackRequest } from './logging/event-loop-watch
 import { installRequestPhases } from './logging/request-phases';
 import { builtinRoutes, createRequestHandler } from './router';
 import { createRpcWebSocketServer } from './rpc/rpc-websocket';
-import { getOrCreateServerIdentity, internalChannel } from '@plusplusoneplusplus/coc-native';
+import { forgetGitReads, getOrCreateServerIdentity, internalChannel } from '@plusplusoneplusplus/coc-native';
 import { registerAllRoutes } from './routes/index';
 import { ProcessWebSocketServer, toProcessSummary } from './streaming/websocket';
 import { generateDashboardHtml } from './spa';
@@ -47,7 +47,8 @@ import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { deleteGeneratedCanvasRecords, listSessionWorkspaceOwners, loadCanvasExtensionInstances } from '@plusplusoneplusplus/coc-native';
 import { warmWslDistroCache } from '@plusplusoneplusplus/coc-native';
 import { getAccountsService } from './accounts/accounts-service';
-import { registerGitNetworkCredentials } from './accounts/git-credentials';
+import { accountContextForRoot, registerGitNetworkCredentials } from './accounts/git-credentials';
+import { githubTokenStoreOptions } from './accounts/github-tokens';
 import { startAgentGitCredentials } from './accounts/git-credential-helper';
 import { disposeAdoTokenResolver, ProviderFactory, ProviderType, warmAdoAccessToken } from '@plusplusoneplusplus/coc-native';
 import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, setClaudeBaseUrl, registerFreehandSDKService } from '../agents';
@@ -890,7 +891,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const disposeGitNetworkCredentials = registerGitNetworkCredentials(dataDir, store);
     // Agents' own git commands ask `coc git-credential` for the same account.
     const disposeAgentGitCredentials = await startAgentGitCredentials(dataDir, store,
-        error => getServerLogger().warn({ error }, 'Could not set up the Git credential helper'));
+        err => getServerLogger().warn({ err }, 'Could not set up the Git credential helper'));
     for (const ws of allWorkspaces) {
         await scheduleManager.registerWorkspacePath(ws.id, ws.rootPath);
     }
@@ -1084,10 +1085,20 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         deps: rpcDeps,
     }));
     const handleFrontEvent = createFrontEventHandler({
+        'git-changed': ({ repoId, trigger }) => {
+            forgetGitReads(repoId);
+            wsServer?.broadcastGitChanged(repoId, trigger);
+        },
         'page-comments-changed': ({ workspaceId, processId }) => notifyPageCommentsChanged(dataDir, workspaceId, processId),
         'schedule-changed': ({ workspaceId, scheduleId }) => scheduleManager.refreshSchedule(workspaceId, scheduleId),
     }, {
+        'account-context': async ({ root }) => typeof root !== 'string' || !root ? undefined : {
+            dataDir: path.resolve(dataDir),
+            tokenStore: githubTokenStoreOptions(dataDir),
+            context: await accountContextForRoot(dataDir, store, root) ?? null,
+        },
         'schedule-context': createScheduleContextQuery({ dataDir, store, manager: scheduleManager }),
+        'data-dir': async () => ({ dataDir }),
     });
     installRequestPhases();
     const stopWatchdog = startEventLoopWatchdog();

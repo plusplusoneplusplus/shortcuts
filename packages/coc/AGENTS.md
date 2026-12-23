@@ -43,6 +43,7 @@ Declare a setting once in the [registry](../../.github/skills/coc-knowledge/refe
 
 - Lists, logs and status never expose tokens, environment values, headers or full arguments.
 - Use the account selected for the repo or connection. Missing credentials are an error, not a reason to try another identity.
+- Only a missing `accounts.json` means "no accounts". While it is damaged or unreadable, account and credential operations throw `AccountsFileError`, nothing rewrites it, and agents' Git gets coc's credential helper for every host so it can't use the machine's credentials. The server still starts.
 - Connected accounts' GitHub tokens live in auth-sdk's token store (`accounts/github-tokens.ts`), which renews them. Ask it for each use, never cache a token or read `accounts-secrets.json`. Tests set `COC_SECRET_STORE=file` so they never touch a real keychain.
 - Serve files only from inside an allowed root, checked after resolving links.
 - Messaging sends are account-pinned. The compliance check blocks when it cannot decide.

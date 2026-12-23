@@ -13,10 +13,10 @@ pub(crate) fn is_js_whitespace(c: char) -> bool {
         | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}')
 }
 
-pub(crate) fn js_trim(text: &str) -> &str {
+pub fn js_trim(text: &str) -> &str {
     text.trim_matches(is_js_whitespace)
 }
 
-pub(crate) fn js_trim_start(text: &str) -> &str {
+pub fn js_trim_start(text: &str) -> &str {
     text.trim_start_matches(is_js_whitespace)
 }

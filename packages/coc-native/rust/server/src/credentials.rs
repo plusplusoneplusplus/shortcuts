@@ -1,0 +1,313 @@
+//! The connected account a repo uses and its token, read in this process.
+//!
+//! No token crosses the internal channel. The Node server says which repo a
+//! folder is and where its token store is (`rpc::account_scope`, asked on every
+//! call and never kept); this module reads `accounts.json`, applies the
+//! resolver's rules and gets the token itself: a GitHub token from auth-sdk's
+//! store, which locks each record across processes, an Azure DevOps one from
+//! the Azure CLI for exactly the chosen account.
+//!
+//! A chosen account that has no token here is an error, and so is an
+//! `accounts.json` that can't be read. `None` means that no account is
+//! connected for the remote; only then may Git use the machine's credentials.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use auth::github::{GitHubTokenStore, GitHubTokenStoreOptions};
+use auth::microsoft::{
+    AzureCliOptions, AzureCliSelection, MicrosoftTokenProvider, MicrosoftTokenSource,
+    ProviderOptions,
+};
+use auth::{Account, AuthError, ErrorCode, Refresh, Secret};
+use base64::Engine;
+use coc_native_core::accounts;
+use coc_native_core::providers::accounts::{
+    parse_account_remote, resolve_account, AccountContext, AccountProvider, AccountResolution,
+    ConnectedAccount,
+};
+use coc_native_core::providers::token::{
+    AccessToken, AdoCliAccount, AdoTokenResolver, ResolveAdoAccessTokenOptions, TokenFetcher,
+    TokenRequest,
+};
+use coc_native_core::providers::ProviderError;
+use serde::Deserialize;
+use tokio_util::sync::CancellationToken;
+
+use crate::rpc::{self, RpcError, Upstream};
+
+/// What the Node server answers for a repo folder.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountScope {
+    pub data_dir: PathBuf,
+    pub token_store: TokenStoreScope,
+    /// `None`: the folder has no `origin` remote.
+    pub context: Option<AccountContext>,
+}
+
+/// The options Node opens the GitHub token store with. Both processes must use
+/// the same ones, or they would not see each other's tokens and locks.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TokenStoreScope {
+    pub namespace: String,
+    pub file: PathBuf,
+    pub coordination_directory: PathBuf,
+    pub os_store: bool,
+}
+
+/// Why there is no credential. The text goes to the person as it is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CredentialError {
+    /// The chosen account is not connected, or its token is missing or ended.
+    NotSignedIn { host: String, login: String, reason: String },
+    /// `accounts.json`, the token store or the Azure CLI failed.
+    Failed(String),
+    /// The Node server did not say which account the repo uses.
+    Unavailable,
+}
+
+impl std::fmt::Display for CredentialError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CredentialError::NotSignedIn { host, login, reason } => write!(
+                f,
+                "This repo uses the {host} account \"{login}\" ({reason}), which is not signed in on this server. Sign in under Settings > Accounts."
+            ),
+            CredentialError::Failed(message) => f.write_str(message),
+            CredentialError::Unavailable => f.write_str("the CoC server is not reachable"),
+        }
+    }
+}
+
+impl std::error::Error for CredentialError {}
+
+fn not_signed_in(account: &ConnectedAccount, reason: &str) -> CredentialError {
+    CredentialError::NotSignedIn {
+        host: account.host.clone(),
+        login: account.login.clone(),
+        reason: reason.to_owned(),
+    }
+}
+
+/// A connected account and a token of it that works now. `Secret` has no
+/// `Debug`, so neither has this.
+pub struct Credential {
+    pub account: ConnectedAccount,
+    pub token: Secret,
+}
+
+impl Credential {
+    /// The `GIT_CONFIG_*` environment that makes one Git process send this
+    /// credential to the https host of `remote_url`; empty for other URLs. Never
+    /// put it in arguments or a config file.
+    pub fn git_env(&self, remote_url: &str) -> Vec<(String, String)> {
+        let Some(key) = accounts::header_key(remote_url) else { return Vec::new() };
+        let header = match self.account.provider {
+            AccountProvider::Github => {
+                let pair = format!("x-access-token:{}", self.token.expose());
+                let pair = base64::engine::general_purpose::STANDARD.encode(pair);
+                format!("Authorization: Basic {pair}")
+            }
+            AccountProvider::Ado => format!("Authorization: Bearer {}", self.token.expose()),
+        };
+        vec![
+            ("GIT_CONFIG_COUNT".into(), "1".into()),
+            ("GIT_CONFIG_KEY_0".into(), key),
+            ("GIT_CONFIG_VALUE_0".into(), header),
+        ]
+    }
+}
+
+/// A GitHub token for API requests.
+pub struct GitHubCredential {
+    /// The remote's host.
+    pub host: String,
+    /// `None` for the old token of `providers.json`, whose owner is not known.
+    pub login: Option<String>,
+    pub token: Secret,
+}
+
+/// Finds credentials; cheap to clone. Holds Azure DevOps tokens until they near
+/// their end, in memory only.
+#[derive(Clone)]
+pub struct Credentials {
+    ado: AdoTokenResolver,
+}
+
+impl Default for Credentials {
+    fn default() -> Self {
+        Self::with_ado_tokens(azure_cli_tokens())
+    }
+}
+
+impl Credentials {
+    /// Azure DevOps tokens come from `fetcher` (tests).
+    pub fn with_ado_tokens(fetcher: TokenFetcher) -> Self {
+        Self { ado: AdoTokenResolver::new(fetcher) }
+    }
+
+    /// The environment for a network Git command in `repo_root`: empty when no
+    /// account is connected for its remote.
+    pub async fn git_env_for_root(
+        &self,
+        node: &Upstream,
+        repo_root: &str,
+    ) -> Result<Vec<(String, String)>, CredentialError> {
+        let scope = rpc::account_scope(node, repo_root).await.map_err(|error| match error {
+            RpcError::Transport(_) => CredentialError::Unavailable,
+            error => CredentialError::Failed(format!(
+                "cannot tell which account this repo uses: {error}"
+            )),
+        })?;
+        let Some(context) = &scope.context else { return Ok(Vec::new()) };
+        let credential = self.find(&scope, context).await?;
+        Ok(credential.map(|found| found.git_env(&context.remote_url)).unwrap_or_default())
+    }
+
+    /// The credential of the account the resolver picks for `context`.
+    pub async fn find(
+        &self,
+        scope: &AccountScope,
+        context: &AccountContext,
+    ) -> Result<Option<Credential>, CredentialError> {
+        let data_dir = scope.data_dir.clone();
+        let file = tokio::task::spawn_blocking(move || accounts::read(&data_dir))
+            .await
+            .map_err(|_| CredentialError::Failed("reading the accounts failed".into()))?
+            .map_err(CredentialError::Failed)?;
+        let account = match resolve_account(&file, context) {
+            AccountResolution::None { .. } => return Ok(None),
+            AccountResolution::Missing { host, login, reason } => {
+                let reason = format!("{reason:?}").to_lowercase();
+                return Err(CredentialError::NotSignedIn { host, login, reason });
+            }
+            AccountResolution::Account { account, .. } => account,
+        };
+        let token = match account.provider {
+            AccountProvider::Github => github_token(&scope.token_store, &account).await?,
+            AccountProvider::Ado => self.ado_token(&scope.data_dir, &account).await?,
+        };
+        Ok(Some(Credential { account, token }))
+    }
+
+    /// The GitHub token for API requests about the remote of `context`: the
+    /// one of the account the resolver picks, else for github.com the old token
+    /// of `providers.json` (`githubCredentialFor` in coc's
+    /// `accounts-service.ts`). The old token stands in only when no account is
+    /// picked: every error of [`Self::find`] stays an error. Git commands never
+    /// use it.
+    pub async fn github(
+        &self,
+        scope: &AccountScope,
+        context: &AccountContext,
+    ) -> Result<Option<GitHubCredential>, CredentialError> {
+        let remote = parse_account_remote(&context.remote_url)
+            .filter(|remote| remote.provider == AccountProvider::Github);
+        let Some(host) = remote.map(|remote| remote.host) else { return Ok(None) };
+        if let Some(Credential { account, token }) = self.find(scope, context).await? {
+            return Ok(Some(GitHubCredential { host, login: Some(account.login), token }));
+        }
+        if host != "github.com" {
+            return Ok(None);
+        }
+        let data_dir = scope.data_dir.clone();
+        let token = tokio::task::spawn_blocking(move || accounts::old_github_token(&data_dir))
+            .await
+            .map_err(|_| CredentialError::Failed("reading providers.json failed".into()))?;
+        Ok(token.map(|token| GitHubCredential { host, login: None, token: Secret::new(token) }))
+    }
+
+    async fn ado_token(
+        &self,
+        data_dir: &Path,
+        account: &ConnectedAccount,
+    ) -> Result<Secret, CredentialError> {
+        let filled = |value: &Option<String>| value.clone().filter(|value| !value.is_empty());
+        // Without both, `az` would answer for whichever account is active.
+        let (Some(tenant), Some(subscription)) =
+            (filled(&account.tenant), filled(&account.subscription))
+        else {
+            return Err(not_signed_in(account, "its Azure CLI account is not known"));
+        };
+        let options = ResolveAdoAccessTokenOptions {
+            data_dir: Some(data_dir.to_owned()),
+            account: Some(AdoCliAccount { upn: account.login.clone(), tenant, subscription }),
+        };
+        let token = self.ado.resolve_value(&options).await;
+        token.map(Secret::new).map_err(|error| CredentialError::Failed(error.to_string()))
+    }
+}
+
+async fn github_token(
+    scope: &TokenStoreScope,
+    account: &ConnectedAccount,
+) -> Result<Secret, CredentialError> {
+    let failed = |error: AuthError| match error.code {
+        ErrorCode::LoginRequired | ErrorCode::InteractionRequired => {
+            not_signed_in(account, "its token is missing or has ended")
+        }
+        // A locked secret store says nothing about the sign-in.
+        _ => CredentialError::Failed(error.to_string()),
+    };
+    let store = GitHubTokenStore::new(GitHubTokenStoreOptions {
+        namespace: scope.namespace.clone(),
+        file: scope.file.clone(),
+        coordination_dir: scope.coordination_directory.clone(),
+        os_store: scope.os_store,
+    })
+    .map_err(failed)?;
+    store.token(&account.id).await.map(|token| token.access_token).map_err(|e| failed(e.error))
+}
+
+/// Tokens from the Azure CLI, through one auth-sdk provider per lifetime the
+/// resolver names. Nothing here ends a lifetime, so none is disposed.
+fn azure_cli_tokens() -> TokenFetcher {
+    let providers: Arc<Mutex<HashMap<String, Arc<MicrosoftTokenProvider>>>> = Arc::default();
+    Arc::new(move |request| {
+        let providers = Arc::clone(&providers);
+        Box::pin(async move {
+            let provider = {
+                let mut providers = providers.lock().unwrap_or_else(|e| e.into_inner());
+                match providers.get(&request.namespace) {
+                    Some(provider) => Arc::clone(provider),
+                    None => {
+                        let provider = Arc::new(azure_cli_provider(&request)?);
+                        providers.insert(request.namespace.clone(), Arc::clone(&provider));
+                        provider
+                    }
+                }
+            };
+            let cancel = CancellationToken::new();
+            let token = provider.get_token(false, &cancel).await.map_err(provider_error)?;
+            Ok(AccessToken {
+                access_token: token.access_token.expose().to_owned(),
+                expires_at: i64::try_from(token.expires_at).unwrap_or(i64::MAX),
+                account_id: token.account.id,
+            })
+        })
+    })
+}
+
+fn azure_cli_provider(request: &TokenRequest) -> Result<MicrosoftTokenProvider, ProviderError> {
+    let account = request.account.clone().ok_or_else(|| {
+        ProviderError::other("an Azure DevOps token is only asked for a chosen account")
+    })?;
+    let source = MicrosoftTokenSource::AzureCli(AzureCliOptions {
+        namespace: request.namespace.clone(),
+        resource: request.resource.clone(),
+        selection: AzureCliSelection::Explicit {
+            account: Account { id: account.upn, tenant: account.tenant },
+            subscription: account.subscription,
+        },
+    });
+    let mut options = ProviderOptions::new(source, Refresh::Auto);
+    options.expiry_margin_seconds = request.expiry_margin_seconds;
+    MicrosoftTokenProvider::new(options).map_err(provider_error)
+}
+
+fn provider_error(error: AuthError) -> ProviderError {
+    ProviderError::Auth { message: error.to_string(), code: format!("{:?}", error.code) }
+}

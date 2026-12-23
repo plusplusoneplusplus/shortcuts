@@ -43,12 +43,9 @@ export class TriggerStore {
         return this.native.updateIfRevision(toRecord(trigger), expectedRevision);
     }
 
-    /** Reserve the SQLite writer before reading state shared with the to-do ledger. */
+    /** Run `operation` as one step: it holds the SQLite writer from its start. */
     transaction<T>(operation: () => T): T {
-        return this.db.transaction(() => {
-            this.native.reserveWriter();
-            return operation();
-        })();
+        return this.db.transaction(operation)();
     }
 
     /** Get a trigger by id, or null if not found. */

@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use coc_base::workspace::{translate_for_execution, ExecutionContext, Host};
 
-use crate::forge_git::transport::{Invocation, Route, Spawner};
+use crate::forge_git::transport::{Invocation, ProcessSpawner, Route, Spawner};
 use crate::forge_git::{parse_count, safe_directory};
 use crate::forge_utils::{is_js_whitespace, js_trim};
 use crate::git::branch::current_branch_name;
@@ -133,6 +133,16 @@ impl<'a> RepoGit<'a> {
         host: Host,
     ) -> Self {
         RepoGit { repo_root: repo_root.into(), route, spawner, safe_directory, host }
+    }
+
+    /// The repository at `repo_root` on this machine's route (host or WSL).
+    pub fn open(repo_root: impl Into<String>, safe_directory: Option<String>) -> Self {
+        let repo_root = repo_root.into();
+        let host = Host::current();
+        let system_root = std::env::var("SystemRoot").ok();
+        let context = host.resolve_context(Some(&repo_root));
+        let route = Route::from_context(context, system_root.as_deref());
+        Self::new(repo_root, route, &ProcessSpawner, safe_directory, host)
     }
 
     pub fn repo_root(&self) -> &str {
