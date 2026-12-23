@@ -11,6 +11,8 @@
 //! that account can't be used the operation fails: Git never runs with other
 //! credentials in its place, also when the host refuses the account's token.
 //!
+//! [`pull_unattended`] is the pull of a repo's timer (`auto_pull`).
+//!
 //! Left to Node: notes, clone, and what needs chats, the queue, an AI call,
 //! workspaces or worktrees. A request goes to Node only before anything ran: once an
 //! operation started, its failure is answered here, so it never runs twice.
@@ -30,6 +32,7 @@ use coc_native_core::git_file_history::resolve_working_tree_path;
 use coc_native_core::language_servers::runtimes::npath::NodePath;
 use coc_native_core::providers::util::iso_from_millis;
 use coc_native_core::server_git::git_reads::status_from_char;
+use coc_native_core::server_git::safe_pull::{self, PullResult};
 use coc_native_core::transcripts::json::Json;
 
 use super::git_service::{count, flag, invalid, required, s, string, text};
@@ -72,6 +75,43 @@ async fn run(
     // On its own task: a client that goes away must not leave a change
     // unreported or a job unsettled.
     tokio::spawn(async move { repo.run(op).await }).await.map_err(|_| failed())?
+}
+
+/// Pull a repo with a rebase while nobody watches (`safe_pull`), as a `pull`
+/// job like the Pull button's: a skipped pull records none.
+pub(super) async fn pull_unattended(
+    node: &Upstream,
+    jobs: Arc<GitOpsStore>,
+    credentials: Credentials,
+    id: String,
+    root: String,
+) -> Result<PullResult, Answer> {
+    let safe_directory = safe_directory::entry_for(&root).await;
+    let repo = Repo { id, root, safe_directory, node: node.clone(), jobs: Some(jobs), credentials };
+    let in_flight = || PullResult { outcome: "skipped-in-flight", message: None, updated: None };
+    if repo.is_running("pull").await? {
+        return Ok(in_flight());
+    }
+    if let Some(skipped) = repo.safe_pull(Vec::new(), None, safe_pull::check).await? {
+        return Ok(skipped);
+    }
+    // Someone may have pulled while the tree was checked.
+    if repo.is_running("pull").await? {
+        return Ok(in_flight());
+    }
+    let job = repo.record("pull").await?;
+    let (env, no_credentials) = match repo.network_env().await {
+        Ok(env) => (env, None),
+        Err(error) => (Vec::new(), Some(error)),
+    };
+    let pulled = repo.safe_pull(env, no_credentials, safe_pull::pull).await;
+    let settled = match &pulled {
+        Ok((_, job)) if job.success => Ok(()),
+        Ok((_, job)) => Err(job.error.as_ref().map(s)),
+        Err(_) => Err(Some(s("Unknown error"))),
+    };
+    repo.settle("pull", job, settled).await;
+    pulled.map(|(result, _)| result)
 }
 
 fn runs_here(op: &Op) -> bool {
@@ -191,16 +231,17 @@ fn list(items: &[String]) -> Json {
     Json::Arr(items.iter().map(s).collect())
 }
 
-fn log(entry: &Json) {
-    let error = text(entry, "error");
+fn log(message: &str, error: &str) {
     let separator = if error.is_empty() { "" } else { ": " };
-    eprintln!("[coc-server] git: {}{separator}{error}", text(entry, "message"));
+    eprintln!("[coc-server] git: {message}{separator}{error}");
 }
 
 /// An operation's `{"result"|"error", "logs"}`.
 fn unwrap(answer: &str) -> Result<Json, Answer> {
     let answer = Json::parse(answer).ok_or_else(failed)?;
-    answer.get("logs").and_then(Json::as_array).unwrap_or_default().iter().for_each(log);
+    for entry in answer.get("logs").and_then(Json::as_array).unwrap_or_default() {
+        log(text(entry, "message"), text(entry, "error"));
+    }
     answer.get("result").cloned().ok_or_else(failed)
 }
 
@@ -215,6 +256,15 @@ fn job_id(op: &str) -> String {
     let _ = getrandom::getrandom(&mut random);
     let digit = |byte: u8| char::from(b"0123456789abcdefghijklmnopqrstuvwxyz"[byte as usize % 36]);
     format!("{op}-{}-{}", now_ms(), random.map(digit).iter().collect::<String>())
+}
+
+fn branch_service(
+    repo: &RepoGit<'_>,
+    safe_directory: Option<String>,
+    network_env: Vec<(String, String)>,
+) -> BranchService<'static> {
+    let (root, route) = (repo.repo_root().to_owned(), repo.route().clone());
+    BranchService::new(root, route, &ProcessSpawner, safe_directory, network_env, now_ms() / 1000)
 }
 
 /// The repo a request is about, as Node resolved its id.
@@ -260,27 +310,57 @@ impl Repo {
     async fn branch(&self, op: &'static str, fields: Json) -> Result<Json, Answer> {
         let mut network_env = Vec::new();
         if NETWORK_OPS.contains(&op) {
-            match self.credentials.git_env_for_root(&self.node, &self.root).await {
-                Ok(env) => network_env = with_no_other_sign_in(env),
+            match self.network_env().await {
+                Ok(env) => network_env = env,
                 Err(error) => {
-                    let error = ("error", s(error.to_string()));
-                    return Ok(input(vec![("success", Json::Bool(false)), error]));
+                    return Ok(input(vec![("success", Json::Bool(false)), ("error", s(error))]));
                 }
             }
         }
         let answer = self.git(move |repo, safe_directory| {
-            let (root, route) = (repo.repo_root().to_owned(), repo.route().clone());
-            let service = BranchService::new(
-                root,
-                route,
-                &ProcessSpawner,
-                safe_directory,
-                network_env,
-                now_ms() / 1000,
-            );
+            let service = branch_service(&repo, safe_directory, network_env);
             branch_service::call_json(&service, op, &fields.stringify())
         });
         unwrap(&answer.await?.map_err(|_| failed())?)
+    }
+
+    /// The environment of a git command that reaches the remote, or why the
+    /// repo's account can't be used.
+    async fn network_env(&self) -> Result<Vec<(String, String)>, String> {
+        let env = self.credentials.git_env_for_root(&self.node, &self.root).await;
+        env.map(with_no_other_sign_in).map_err(|error| error.to_string())
+    }
+
+    /// One step of a safe pull.
+    async fn safe_pull<T: Send + 'static>(
+        &self,
+        network_env: Vec<(String, String)>,
+        credentials_error: Option<String>,
+        step: fn(&dyn safe_pull::Repository) -> T,
+    ) -> Result<T, Answer> {
+        self.git(move |repo, safe_directory| {
+            let branches = branch_service(&repo, safe_directory, network_env);
+            let services = GitServices::new(&repo, Arc::default());
+            let read_head = || {
+                let head = repo.exec(&["rev-parse".into(), "HEAD".into()], &ExecOptions::exec());
+                head.map_err(|error| error.to_string())
+            };
+            let checkout = safe_pull::Checkout {
+                branches: &branches,
+                services: &services,
+                credentials_error,
+                read_head: &read_head,
+            };
+            let done = step(&checkout);
+            for line in services.take_logs() {
+                log(&line.message, line.error.as_deref().unwrap_or_default());
+            }
+            for line in branches.take_logs() {
+                log(&line.message, line.error.as_deref().unwrap_or_default());
+            }
+            done
+        })
+        .await
     }
 
     /// Tell Node the repo changed; `trigger` is what the open pages see.
@@ -645,16 +725,34 @@ impl Repo {
         done.await.map_err(|_| failed())?
     }
 
-    /// Record a running job, answer its id, and settle it when git is done.
+    /// Start a background operation and answer its job's id.
     async fn start(&self, job: Job) -> Result<RunResponse, Answer> {
-        let (repo_id, kind) = (self.id.clone(), job.kind);
         if let Some(message) = job.already_running {
-            let running =
-                self.job_store(move |store, _| Ok(store.get_running(&repo_id, Some(kind))));
-            if !running.await?.is_empty() {
+            if self.is_running(job.kind).await? {
                 return Err(ConnectError::new(Code::Aborted, message).into());
             }
         }
+        let id = self.record(job.kind).await?;
+        let (repo, job_id) = (self.clone(), id.clone());
+        tokio::spawn(async move {
+            let result = match repo.branch(job.op, job.input).await {
+                Ok(result) if succeeded(&result) => Ok(()),
+                Ok(result) => Err(result.get("error").cloned()),
+                Err(_) => Err(Some(s("Unknown error"))),
+            };
+            repo.settle(job.kind, job_id, result).await;
+        });
+        Ok(RunResponse { success: true, job_id: id, ..Default::default() })
+    }
+
+    async fn is_running(&self, kind: &'static str) -> Result<bool, Answer> {
+        let repo_id = self.id.clone();
+        self.job_store(move |store, _| Ok(!store.get_running(&repo_id, Some(kind)).is_empty()))
+            .await
+    }
+
+    /// Record a running job; answers its id.
+    async fn record(&self, kind: &'static str) -> Result<String, Answer> {
         let id = job_id(kind);
         let record = input(vec![
             ("pid", Json::Num(std::process::id().into())),
@@ -665,29 +763,25 @@ impl Repo {
             ("startedAt", s(iso_from_millis(now_ms()))),
         ]);
         self.job_store(move |store, warnings| store.create(record, warnings)).await?;
-        let (repo, job_id) = (self.clone(), id.clone());
-        tokio::spawn(async move { repo.finish(job, job_id).await });
-        Ok(RunResponse { success: true, job_id: id, ..Default::default() })
+        Ok(id)
     }
 
-    async fn finish(&self, job: Job, id: String) {
-        let (status, error) = match self.branch(job.op, job.input).await {
-            Ok(result) if succeeded(&result) => ("success", None),
-            Ok(result) => ("failed", result.get("error").cloned()),
-            Err(_) => ("failed", Some(s("Unknown error"))),
-        };
+    /// Record how a job ended, with the error of one that failed, and report
+    /// the change.
+    async fn settle(&self, kind: &'static str, id: String, result: Result<(), Option<Json>>) {
         let repo_id = self.id.clone();
         let update = self.job_store(move |store, warnings| {
+            let status = if result.is_ok() { "success" } else { "failed" };
             let mut set = vec![
                 ("status".to_owned(), s(status)),
                 ("finishedAt".to_owned(), s(iso_from_millis(now_ms()))),
             ];
-            set.extend(error.map(|error| ("error".to_owned(), error)));
+            set.extend(result.err().flatten().map(|error| ("error".to_owned(), error)));
             store.update(&repo_id, &id, &set, &[], warnings)
         });
         // Already logged; the pages still have to hear of the change.
         let _ = update.await;
-        self.changed(job.kind).await;
+        self.changed(kind).await;
     }
 }
 

@@ -20,6 +20,7 @@ use crate::chat_database::ChatDatabase;
 use crate::file_store::FileStore;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::pairings::PhonePairings;
+use crate::services::auto_pull::AutoPull;
 use crate::services::pull_request_actions::Actions;
 use crate::teams_chats::TeamsChats;
 
@@ -32,6 +33,8 @@ pub struct Stores {
     pub teams_chats: Option<TeamsChats>,
     pub pairings: Option<PhonePairings>,
     pub git_ops: Option<Arc<GitOps>>,
+    /// Goes with `git_ops`.
+    pub auto_pull: Option<AutoPull>,
     /// The pull requests this front read, once it answers `PullRequestService`.
     pub pull_requests: Arc<OnceLock<Actions>>,
     pub chats: Option<ChatDatabase>,
@@ -47,13 +50,15 @@ pub struct Stores {
 impl Stores {
     pub fn for_owners(owners: &StoreOwners) -> Self {
         let owned = |id| owners.owner(id) == StoreOwner::Server;
+        let git_ops: Option<Arc<GitOps>> = owned(StoreId::GitOps).then(Arc::default);
         Self {
             comments: owned(StoreId::Comments).then(FileStore::comments),
             schedules: owned(StoreId::Schedules).then(FileStore::schedules),
             accounts: owned(StoreId::Accounts).then(FileStore::accounts),
             teams_chats: owned(StoreId::TeamsChats).then(TeamsChats::default),
             pairings: owned(StoreId::Pairings).then(PhonePairings::default),
-            git_ops: owned(StoreId::GitOps).then(Arc::default),
+            auto_pull: git_ops.clone().map(AutoPull::new),
+            git_ops,
             pull_requests: Arc::default(),
             chats: owned(StoreId::Sqlite).then(ChatDatabase::default),
             settings: owned(StoreId::Settings),
@@ -80,6 +85,9 @@ impl Stores {
                     async move { git_ops.call(op, &body).await }
                 });
             }
+        }
+        if let Some(auto_pull) = &self.auto_pull {
+            auto_pull.register(&mut registry);
         }
         let pull_requests = Arc::clone(&self.pull_requests);
         registry.register("pull_requests", "refresh-list", move |body| {

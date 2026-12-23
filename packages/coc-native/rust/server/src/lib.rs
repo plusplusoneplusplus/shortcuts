@@ -207,6 +207,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                             }
                         });
                     }
+                    if let Some(auto_pull) = stores.auto_pull.clone() {
+                        tokio::spawn(async move { auto_pull.start(node).await });
+                    }
                     let _ = ready_tx.send(Readiness::Ready(upstream));
                     eprintln!("[coc-server] ready: proxying to the Node server on {upstream}");
                     // The first RPC the front makes itself, typed by coc-api.
