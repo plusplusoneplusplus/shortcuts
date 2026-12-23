@@ -80,22 +80,22 @@ export function ProjectSettingsDialog({ project, onClose, onArchive, onDelete, o
                 <div className="flex flex-none items-center justify-between border-b border-[#e5e5e5] px-5 py-3 dark:border-[#3c3c3c]">
                     <h2 className="m-0 text-[15px] font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]">{tr('projects.projectSettings')}</h2>
                     <button type="button" onClick={onClose} aria-label={tr('common.close')} data-testid="project-settings-close"
-                        className="flex h-7 w-7 items-center justify-center rounded-md text-lg leading-none text-[#616161] hover:bg-black/5 dark:text-[#a0a0a0] dark:hover:bg-white/10">×</button>
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-lg leading-none max-md:h-9 max-md:w-9 text-[#616161] hover:bg-black/5 dark:text-[#a0a0a0] dark:hover:bg-white/10">×</button>
                 </div>
             )}>
-            <div className="flex h-full min-h-0" data-testid="project-settings">
-                <nav className="flex w-[190px] flex-none flex-col gap-0.5 border-r border-[#e5e5e5] p-3 dark:border-[#3c3c3c]" aria-label={tr('projects.projectSettingsSections')}>
+            <div className="flex h-full min-h-0 max-md:flex-col" data-testid="project-settings">
+                <nav className="flex w-[190px] flex-none flex-col gap-0.5 border-r border-[#e5e5e5] p-3 max-md:w-full max-md:flex-row max-md:overflow-x-auto max-md:border-b max-md:border-r-0 max-md:px-3 max-md:py-2 dark:border-[#3c3c3c]" aria-label={tr('projects.projectSettingsSections')}>
                     {SECTIONS.map(item => (
                         <button key={item.id} type="button" onClick={() => setSection(item.id)} aria-current={section === item.id ? 'page' : undefined}
                             data-testid={`project-settings-nav-${item.id}`}
-                            className={cn('flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] hover:bg-[#f0f0f0] dark:hover:bg-[#2a2d2e]',
+                            className={cn('flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] hover:bg-[#f0f0f0] max-md:min-h-9 max-md:flex-none max-md:whitespace-nowrap dark:hover:bg-[#2a2d2e]',
                                 section === item.id && 'bg-[#ececec] font-semibold dark:bg-[#2d2d2d]')}>
                             <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">{item.icon}</svg>
                             {item.label}
                         </button>
                     ))}
                 </nav>
-                <div className="min-w-0 flex-1 overflow-y-auto px-6 py-5">
+                <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-6 py-5 max-md:px-4 max-md:py-4">
                     {loadError && <div role="alert" className="text-[12px] text-[#dc2626]">{loadError}</div>}
                     {!loadError && !details && section !== 'usage' && section !== 'extensions' && <div className={MUTED}>{tr('common.loading')}</div>}
                     {details && section === 'general' && (
@@ -174,12 +174,12 @@ function SavedEnvironmentRow({ project, details, onDetails }: { project: ShellPr
 
 function Row({ label, sub, children, testId }: { label: ReactNode; sub?: ReactNode; children: ReactNode; testId?: string }) {
     return (
-        <div className="flex items-center justify-between gap-4 py-2" data-testid={testId}>
-            <div className="min-w-0">
+        <div className="flex items-center justify-between gap-4 py-2 max-md:flex-wrap max-md:gap-y-2" data-testid={testId}>
+            <div className="min-w-0 max-md:min-w-[200px] max-md:flex-1">
                 <div className="text-[13px] font-medium">{label}</div>
                 {sub && <div className={cn('mt-0.5', MUTED)}>{sub}</div>}
             </div>
-            <div className="flex flex-none items-center gap-2">{children}</div>
+            <div className="flex min-w-0 max-w-full flex-none items-center gap-2 max-md:flex-wrap">{children}</div>
         </div>
     );
 }
@@ -227,9 +227,9 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
 
             <Row label={tr('projects.nameAndIcon')} testId="project-settings-name-row">
                 {note('name')}
-                <div className={cn('flex w-[280px] items-center gap-2 px-1.5 py-1', FIELD)}>
+                <div className={cn('flex w-[280px] max-w-full items-center gap-2 px-1.5 py-1', FIELD)}>
                     <button type="button" onClick={() => setPickerOpen(v => !v)} aria-expanded={pickerOpen} aria-label={tr('projects.changeIconAndColor')}
-                        data-testid="project-settings-icon" className="flex rounded-md hover:opacity-80">
+                        data-testid="project-settings-icon" className="tap-target flex items-center justify-center rounded-md hover:opacity-80">
                         <ProjectIcon icon={icon ?? undefined} color={color ?? undefined} />
                     </button>
                     <input value={name} onChange={e => setName(e.target.value)} onBlur={saveName} aria-label={tr('projects.projectName')}

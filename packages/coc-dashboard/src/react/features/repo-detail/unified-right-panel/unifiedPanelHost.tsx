@@ -25,6 +25,8 @@ export interface UnifiedPanelHost {
     chatId: string | null;
     /** Remote clone key of the panel's workspace; null or absent for a local owner. */
     routingRef?: string | null;
+    /** The panel opens over the chat instead of beside it. */
+    covers?: boolean;
 }
 
 const UnifiedPanelHostContext = createContext<UnifiedPanelHost | null>(null);
@@ -42,10 +44,10 @@ export interface UnifiedPanelHostProviderProps {
  */
 export function UnifiedPanelHostProvider({ host, children }: UnifiedPanelHostProviderProps) {
     const value = useMemo(
-        () => (host === null ? null : { workspaceId: host.workspaceId, chatId: host.chatId, routingRef: host.routingRef ?? null }),
+        () => (host === null ? null : { workspaceId: host.workspaceId, chatId: host.chatId, routingRef: host.routingRef ?? null, covers: host.covers }),
         // `workspaceId` is a non-optional string, so `undefined` here means
         // "no host" — the null case cannot alias a real one.
-        [host?.workspaceId, host?.chatId, host?.routingRef],
+        [host?.workspaceId, host?.chatId, host?.routingRef, host?.covers],
     );
     return (
         <UnifiedPanelHostContext.Provider value={value}>
