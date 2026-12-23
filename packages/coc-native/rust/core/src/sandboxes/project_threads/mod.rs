@@ -8,6 +8,7 @@
 //! thread. No function here calls the host.
 
 mod advance;
+mod ask;
 pub(super) mod links;
 mod listing;
 mod report;
@@ -31,6 +32,8 @@ pub fn run(op: &str, args: &Js, ctx: &Js) -> ToolResult {
         "copySource" => Ok(start::copy_source(args)),
         "applyFolders" => Ok(start::apply_folders(args)),
         "advance" => advance::next(args, ctx),
+        "asked" => ask::asked(args, ctx),
+        "firstChatStep" => Ok(ask::first_chat_step(args)),
         "finish" => advance::finish(&args.prop("link"), args.prop("update").spread_entries(), ctx),
         "rows" => listing::rows(args, ctx),
         "listingCurrent" => {
