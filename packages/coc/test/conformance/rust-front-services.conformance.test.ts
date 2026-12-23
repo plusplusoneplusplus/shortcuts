@@ -15,8 +15,9 @@ import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { brotliDecompressSync, gunzipSync } from 'zlib';
 import { create, fromJson, toBinary, type JsonObject, type MessageInitShape } from '@bufbuild/protobuf';
+import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import {
-    CheckClaudeProxyRequestSchema, GetFileRequestSchema, GetWorkItemRequestSchema, GitService, ListFilesRequestSchema, ListWorkItemsRequestSchema, ProjectService, RootKind, createCocClient, createCocTransport,
+    CheckClaudeProxyRequestSchema, GetFileRequestSchema, GetWorkItemRequestSchema, GitService, ListFilesRequestSchema, ListWorkItemsRequestSchema, ProjectService, RootKind, createCocClient, createCocTransport, SettingScopeKind, SettingService,
 } from '@plusplusoneplusplus/coc-api';
 import { waitForChange } from '../helpers/watch-changes';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
@@ -114,6 +115,44 @@ function makeRepo(dir: string): { root: string; renamed: string; binary: string 
     return { root, renamed, binary };
 }
 
+const component = { skills: [], agents: [], commands: [], mcpServers: [], hooks: false, lspServers: false, bin: false };
+/** A plugin store with installed plugins from a repo, a folder and a marketplace, and catalogs that offer more. */
+const pluginState = {
+    version: 1,
+    marketplaces: [
+        {
+            name: 'market', source: { kind: 'github', host: 'github.com', owner: 'o', repo: 'market', ref: 'v1' }, description: 'Té "market"',
+            sha: '0123456789abcdef0123', fetchedWith: 'someone', fetchedAt: '2026-01-02T03:04:05.678Z', autoUpdate: false,
+            catalog: [
+                { name: 'git', description: 'From the catalog', category: 'dev', displayName: 'Git tools', author: 'A', homepage: 'https://example.com', source: { kind: 'path', path: 'git' } },
+                { name: 'in-market', source: { kind: 'path', path: 'plugins/in market' } },
+                { name: 'hosted', version: '2.0', description: 'Elsewhere', source: { kind: 'github', owner: 'x', repo: 'y', ref: 'main', path: 'sub' } },
+                { name: 'odd', author: 'B', source: { kind: 'unsupported', type: 'npm' } },
+            ],
+        },
+        { name: 'local', source: { kind: 'local', path: '/srv/plugins' }, fetchedAt: 'never', catalog: [{ name: 'near', source: { kind: 'path', path: 'near' } }] },
+    ],
+    plugins: [
+        {
+            id: 'git@market', name: 'git', marketplace: 'market', version: '1.2.0', dir: '/none/git', installedAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-03T00:00:00.000Z',
+            source: { kind: 'github', host: 'github.com', owner: 'o', repo: 'git', path: 'tools/git', sha: 'fedcba9876543210' }, update: { sha: '1111111222', needsConfirm: true },
+            manifest: { name: 'git', version: '1.1.0', format: 'claude', providers: ['claude', 'copilot'], components: { ...component, skills: ['s1', 's2'], commands: ['c'], mcpServers: ['m'], hooks: true, bin: true } },
+        },
+        {
+            id: 'folder@direct', name: 'folder', marketplace: 'direct', dir: '/srv/folder', installedAt: '', updatedAt: '',
+            source: { kind: 'local', path: '/srv/folder' }, manifest: { name: 'folder', description: 'Mine', author: 'Me', format: 'none', providers: [], components: component }, update: {},
+        },
+        {
+            id: 'in-market@market', name: 'in-market', marketplace: 'market', dir: '/none/in', installedAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+            source: { kind: 'marketplace', path: 'plugins/in market', sha: 'abcdefabcdef' }, manifest: { name: 'in-market', format: 'copilot', providers: ['copilot'], components: { ...component, agents: ['a'], lspServers: true } }, update: { version: '9' },
+        },
+    ],
+    enablement: {
+        global: { 'git@market': false, 'global@coc': true }, projects: { p1: { 'git@market': true, 'global@coc': false } }, chats: { c1: { 'folder@direct': false, 'global@coc': true } },
+    },
+    settings: { autoUpdate: true },
+};
+
 describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why}]` : ''}`, () => {
     let node: RustFront;
     let rust: RustFront;
@@ -122,8 +161,8 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         // Both servers' commits get the same shas.
         const dates = { GIT_AUTHOR_DATE: '2026-02-03T04:05:06Z', GIT_COMMITTER_DATE: '2026-02-03T04:05:06Z' };
         [node, rust, proxy] = await Promise.all([
-            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'node', COC_SERVICE_OWNER_GIT_SERVICE: 'node', COC_SERVICE_OWNER_FILE_SERVICE: 'node', COC_SERVICE_OWNER_WORK_ITEM_SERVICE: 'node' }),
-            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'server', COC_SERVICE_OWNER_GIT_SERVICE: 'server', COC_SERVICE_OWNER_FILE_SERVICE: 'server', COC_SERVICE_OWNER_WORK_ITEM_SERVICE: 'server', COC_STORE_OWNER_GIT_OPS: 'server', COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_SQLITE: 'server' }),
+            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'node', COC_SERVICE_OWNER_GIT_SERVICE: 'node', COC_SERVICE_OWNER_FILE_SERVICE: 'node', COC_SERVICE_OWNER_WORK_ITEM_SERVICE: 'node', COC_SERVICE_OWNER_EXTENSION_SERVICE: 'node' }),
+            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'server', COC_SERVICE_OWNER_GIT_SERVICE: 'server', COC_SERVICE_OWNER_FILE_SERVICE: 'server', COC_SERVICE_OWNER_WORK_ITEM_SERVICE: 'server', COC_SERVICE_OWNER_EXTENSION_SERVICE: 'server', COC_STORE_OWNER_GIT_OPS: 'server', COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_SQLITE: 'server' }),
             fakeProxy(),
         ]);
     }, 120_000);
@@ -173,7 +212,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             return repo!.id;
         };
         const [nodeId, rustId] = await Promise.all([add(node), add(rust)]);
-        const { diff, listCommits, getCommit, compare, blame, listBranches } = GitService.method;
+        const { diff, listCommits, getCommit, compare, blame, listBranches, getStatus } = GitService.method;
         // One chat is bound to a full sha, one to the short sha it was opened with.
         const short = binary.slice(0, 9);
         for (const [front, repoId] of [[node, nodeId], [rust, rustId]] as const) {
@@ -184,7 +223,14 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             expect((await git.getCommit({ repoId, sha: short })).commit?.chatId).toBe('chat-short');
         }
         const upstream = 'COMPARE_BASE_UPSTREAM';
-        const calls: Array<[typeof diff | typeof listCommits | typeof getCommit | typeof compare | typeof blame | typeof listBranches, JsonObject]> = [
+        const calls: Array<[typeof diff | typeof listCommits | typeof getCommit | typeof compare | typeof blame | typeof listBranches | typeof getStatus, JsonObject]> = [
+            [getStatus, {}],
+            [getStatus, { refresh: true }],
+            [getStatus, { skipBranch: true }],
+            [getStatus, { skipChanges: true }],
+            [getStatus, { skipBranch: true, skipChanges: true }],
+            [getStatus, { notes: true }],
+            [getStatus, { notesMirror: true }],
             [compare, {}],
             [compare, { base: upstream }],
             [compare, { base: 'COMPARE_BASE_DEFAULT_BRANCH', refresh: true }],
@@ -257,6 +303,21 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                         .toEqual({ name, ...fromNode, text: Buffer.from(fromNode.body, 'base64').toString() });
                 }
             }
+            // A broken repo, a detached commit, and more untracked files than are listed.
+            const status = async (name: string, request: JsonObject = {}) => {
+                const send = (front: RustFront, repoId: string) => post(front.url, `/rpc/${GitService.typeName}/GetStatus`, json, JSON.stringify({ repoId, ...request }));
+                const answers = await Promise.all([send(node, nodeId), send(rust, rustId)]);
+                const [fromNode, fromRust] = answers.map(({ body, ...answer }) => ({ name, ...answer, text: Buffer.from(body, 'base64').toString() }));
+                expect(fromRust).toEqual(fromNode);
+                return fromRust.text;
+            };
+            execFileSync('git', ['checkout', '-q', '--detach'], { cwd: root });
+            expect(await status('detached')).toContain('"detachedSha"');
+            for (let i = 0; i < 505; i++) {fs.writeFileSync(path.join(root, `untracked ${i} é.txt`), '');}
+            expect(await status('many untracked')).toContain('"untrackedTruncated":true');
+            fs.renameSync(path.join(root, '.git'), path.join(dir, 'git-away'));
+            await status('not a repo');
+            await status('not a repo, refresh', { refresh: true });
             const unknown = [post(node.url, '/rpc/coc.v1.GitService/Compare', json, '{"repoId":"nope"}'), post(rust.url, '/rpc/coc.v1.GitService/Compare', json, '{"repoId":"nope"}')];
             expect(await unknown[1]).toEqual(await unknown[0]);
         } finally {
@@ -280,6 +341,13 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 operation = (await git.getOperation({ repoId, id: jobId })).operation;
             }
             expect(operation).toMatchObject({ id: jobId, kind: 'pull', status: 'failed' });
+            // The schedule is Node's, so the same Node answers both here.
+            await createCocClient(SettingService, transport).updateSettings({
+                scope: { kind: SettingScopeKind.WORKSPACE, id: repoId }, values: { autoPull: fromJson(ValueSchema, { enabled: true, intervalMinutes: 60 }) },
+            });
+            const [status, statusFromNode] = await Promise.all(['', '?node'].map(query => post(rust.url, `/rpc/${GitService.typeName}/GetStatus${query}`, json, JSON.stringify({ repoId }))));
+            expect(status).toEqual(statusFromNode);
+            expect(JSON.parse(Buffer.from(status.body, 'base64').toString())).toMatchObject({ autoPull: { enabled: true, intervalMinutes: 60, nextRunAt: expect.any(String) } });
             const url = `/rpc/${GitService.typeName}/GetOperation`;
             for (const request of [{}, { kind: 'pull' }, { kind: 'push' }, { id: jobId }, { id: 'nope' }]) {
                 const input = GitService.method.getOperation.input;
@@ -319,6 +387,8 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         const both = async (op: JsonObject) => {
             const [fromNode, fromRust] = await Promise.all(sides.map(side => side.run(op)));
             expect({ op, ...fromRust }).toEqual({ op, ...fromNode });
+            const [nodeStatus, rustStatus] = await Promise.all(sides.map(side => side.run({}, 'GetStatus')));
+            expect({ after: op, ...rustStatus }).toEqual({ after: op, ...nodeStatus });
             return fromRust.text;
         };
         /** Like `both`, and each server's open pages hear that its repo changed. */
@@ -739,6 +809,71 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 const { body } = await call('GetSettings', 'repo');
                 expect(Object.keys(body.values!.skillUsageMap as JsonObject).sort()).toEqual([...names].sort());
             }
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    }, 60_000);
+
+    it('answers LLM tool settings and plugin reads like the Node server', async () => {
+        const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-ext-')));
+        const { root } = makeRepo(dir);
+        const sides = await Promise.all([node, rust].map(async front => {
+            const { repo } = await createCocClient(ProjectService, createCocTransport({ baseUrl: front.url })).createRepo({ rootPath: root, name: 'front-ext' });
+            fs.mkdirSync(path.join(front.dataDir, 'plugins'), { recursive: true });
+            fs.writeFileSync(path.join(front.dataDir, 'plugins', 'state.json'), JSON.stringify(pluginState));
+            return (service: string, method: string, request: JsonObject) => post(front.url, `/rpc/coc.v1.${service}/${method}`, json,
+                JSON.stringify(request).replaceAll('$REPO', repo!.id));
+        }));
+        const both = async (method: string, request: JsonObject, service = 'ExtensionService') => {
+            const [fromNode, fromRust] = (await Promise.all(sides.map(call => call(service, method, request))))
+                .map(answer => ({ request, ...answer, body: Buffer.from(answer.body, 'base64').toString() }));
+            expect(fromRust).toEqual(fromNode);
+            return JSON.parse(fromRust.body) as { code?: string; extensions?: JsonObject[]; extension?: JsonObject; llmToolPolicy?: JsonObject };
+        };
+        const flags = (values: JsonObject) => both('UpdateSettings', { scope: { kind: 'SETTING_SCOPE_KIND_SERVER' }, values }, 'SettingService');
+        const tools = { kinds: ['EXTENSION_KIND_LLM_TOOL'], repoId: '$REPO' };
+        const update = (paths: string, llmToolPolicy: JsonObject, repoId = '$REPO') => both('UpdateExtension', {
+            extension: { kind: 'EXTENSION_KIND_LLM_TOOL', llmToolPolicy }, updateMask: paths, repoId,
+        });
+        try {
+            await flags({ 'plugins.enabled': false });
+            expect(await both('ListExtensions', {})).toMatchObject({ code: 'failed_precondition' });
+            await flags({ 'plugins.enabled': true, 'kusto.enabled': true });
+
+            expect((await both('ListExtensions', tools)).extensions).toContainEqual(expect.objectContaining({ id: 'tool:kusto_query' }));
+            await flags({ 'kusto.enabled': false });
+            await both('ListExtensions', tools);
+            await update('llmToolPolicy.disabled,llmToolPolicy.approvalRequired', { disabled: ['web_search', 'nope', 'create_bug'], approvalRequired: ['ask_user', 'react', 'web_search', 'web_search'] });
+            expect((await both('ListExtensions', tools)).llmToolPolicy).toMatchObject({ approvalRequired: ['web_search'] });
+            await update('llmToolPolicy.approvalRequired', {});
+            await update('llmToolPolicy.disabled', { disabled: [] });
+            await both('ListExtensions', tools);
+            await both('GetSettings', { scope: { kind: 'SETTING_SCOPE_KIND_WORKSPACE', id: '$REPO' } }, 'SettingService');
+            await update('llmToolPolicy.disabled', {}, 'gone');
+            await update('llmToolPolicy.disabled', {}, '');
+            await update('', {});
+            await update('enabled', {});
+            await both('UpdateExtension', { extension: { id: 'tool:web_search', kind: 'EXTENSION_KIND_LLM_TOOL' }, updateMask: 'enabled', repoId: '$REPO' });
+            for (const request of [{ kinds: tools.kinds }, { ...tools, repoId: 'gone' }, { ...tools, kinds: [...tools.kinds, 'EXTENSION_KIND_PLUGIN'] }]) {
+                expect(await both('ListExtensions', request)).toHaveProperty('code');
+            }
+            for (const [id, repoId] of [['tool:web_search', '$REPO'], ['tool:nope', '$REPO'], ['tool:web_search', 'gone'], ['tool:', '$REPO'], ['nothing', '']]) {
+                await both('GetExtension', { id, repoId });
+            }
+
+            const contexts = [{}, { projectId: 'p1' }, { projectId: 'p1', chatId: 'c1' }, { chatId: 'c1' }, { projectId: 'sandbox-1' }];
+            for (const context of contexts) {
+                for (const request of [{}, { available: true }, { kinds: ['EXTENSION_KIND_MARKETPLACE'] }, { kinds: ['EXTENSION_KIND_PLUGIN'] }, { kinds: ['EXTENSION_KIND_SKILL', 'EXTENSION_KIND_PLUGIN'] }]) {
+                    await both('ListExtensions', { ...context, ...request });
+                }
+                for (const id of ['plugin:global@coc', 'plugin:git@market', 'plugin:folder@direct', 'plugin:odd@market', 'plugin:gone@market', 'marketplace:market', 'marketplace:gone', 'prompt:read-only-mode']) {
+                    await both('GetExtension', { ...context, id });
+                }
+            }
+            expect((await both('ListExtensions', { available: true })).extensions!.map(e => e.id)).toEqual([
+                'plugin:global@coc', 'plugin:git@market', 'plugin:folder@direct', 'plugin:in-market@market',
+                'plugin:hosted@market', 'plugin:odd@market', 'plugin:near@local', 'marketplace:market', 'marketplace:local',
+            ]);
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }

@@ -1,7 +1,7 @@
 /**
  * `thread.start`: a project's server asks a sandbox host to make a sandbox
- * and queue its thread's first chat in it, in one call (what the host's
- * `/mcp` `send_message` used to do for tunnel remotes). The project's
+ * and queue its thread's first chat in it, in one call. It is the only way
+ * one server starts a thread on another; `/mcp` is for agents. The project's
  * server dials the host, so this is a direct request with the answer, not a
  * queued event. A retry carries the same request id, which the sandbox
  * manager dedupes.

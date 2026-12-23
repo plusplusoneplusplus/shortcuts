@@ -10,7 +10,7 @@ use super::schema::{
 use super::value::Val;
 use super::ToolPolicy;
 use crate::forge_skills::node_fs::{exists, read_text};
-use crate::settings_files::write_atomic;
+use crate::settings_files::{self, write_atomic};
 
 /// The file parsed; `None` when it is missing, unreadable, not JSON, or not
 /// an object or array (the old code's `missing` and `invalid` reads).
@@ -18,8 +18,11 @@ fn read_object(file_path: &str) -> Option<Val> {
     if !exists(file_path) {
         return None;
     }
-    let text = read_text(file_path).ok()?;
-    Val::parse(&text).filter(|v| matches!(v, Val::Obj(_) | Val::Arr(_)))
+    parse_object(&read_text(file_path).ok()?)
+}
+
+fn parse_object(text: &str) -> Option<Val> {
+    Val::parse(text).filter(|v| matches!(v, Val::Obj(_) | Val::Arr(_)))
 }
 
 /// `readPreferences`: `{ global? }`, `{}` when missing or invalid.
@@ -49,10 +52,26 @@ pub fn write_preferences(file_path: &str, data: &Val) -> Result<(), String> {
 
 /// `readRepoPreferences`: validated, `{}` when missing or invalid.
 pub fn read_repo_preferences(file_path: &str, policy: &ToolPolicy) -> Val {
-    match read_object(file_path) {
-        Some(parsed) => validate_per_repo_preferences(&parsed, policy),
-        None => Val::empty_obj(),
-    }
+    validated(read_object(file_path), policy)
+}
+
+fn validated(parsed: Option<Val>, policy: &ToolPolicy) -> Val {
+    parsed.map_or_else(Val::empty_obj, |parsed| validate_per_repo_preferences(&parsed, policy))
+}
+
+/// `updateRepoPreferences`, for the process that owns the settings files:
+/// `edit` changes the validated preferences, which are validated again and
+/// written.
+pub fn update_repo_preferences(
+    file_path: &str,
+    policy: &ToolPolicy,
+    edit: impl FnOnce(&mut Val),
+) -> Result<(), String> {
+    settings_files::change(file_path, |text| {
+        let mut preferences = validated(text.and_then(parse_object), policy);
+        edit(&mut preferences);
+        validate_per_repo_preferences(&preferences, policy).pretty().unwrap_or_default()
+    })
 }
 
 /// `writeRepoPreferences`: validates, writes, and returns what was written.

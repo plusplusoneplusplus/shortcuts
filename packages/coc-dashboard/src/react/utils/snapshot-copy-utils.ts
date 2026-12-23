@@ -41,7 +41,7 @@ const REMOVE_BY_CLASS = [
 
 /** data-testid values of elements to remove. */
 const REMOVE_BY_TESTID = [
-    'retry-turn-btn', 'json-toggle-btn', 'scroll-to-bottom-btn',
+    'retry-turn-btn', 'json-toggle-btn', 'scroll-to-bottom-btn', 'previous-message-btn',
     'load-images-btn', 'retry-images-btn',
 ];
 

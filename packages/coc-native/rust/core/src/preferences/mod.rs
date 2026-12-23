@@ -11,8 +11,8 @@
 //! integer. Files are written as `JSON.stringify(value, null, 2)` through a
 //! temp file and a rename.
 //!
-//! The LLM tool registry and the notes-root limit stay in coc; their lists
-//! arrive as a [`ToolPolicy`]. `rust/core/tests/fixtures/preferences/golden.json`
+//! The tool names a repo may list and the notes-root limit arrive as a
+//! [`ToolPolicy`]. `rust/core/tests/fixtures/preferences/golden.json`
 //! pins the TypeScript this replaced.
 
 mod merge;
@@ -28,9 +28,11 @@ pub use schema::{
 };
 pub use store::{
     read_global_preferences, read_preferences, read_repo_preferences, resolve_default_model,
-    write_preferences, write_repo_preferences,
+    update_repo_preferences, write_preferences, write_repo_preferences,
 };
 pub use value::Val;
+
+use crate::llm_tool_registry;
 
 /// Name of the preferences file in the data dir and in each repo's dir.
 pub const PREFERENCES_FILE_NAME: &str = "preferences.json";
@@ -53,4 +55,19 @@ pub struct ToolPolicy {
     pub default_approval_required_llm_tools: Vec<String>,
     /// `MAX_ADDITIONAL_NOTES_ROOTS`.
     pub max_additional_notes_roots: usize,
+}
+
+impl ToolPolicy {
+    /// The policy of this build's tool registry.
+    pub fn current() -> Self {
+        let owned = |names: &[&str]| names.iter().map(|name| name.to_string()).collect();
+        Self {
+            removed_llm_tools: owned(llm_tool_registry::REMOVED_TOOLS),
+            non_gateable_llm_tools: owned(llm_tool_registry::NON_GATEABLE_TOOLS),
+            default_approval_required_llm_tools: owned(
+                llm_tool_registry::DEFAULT_APPROVAL_REQUIRED_TOOLS,
+            ),
+            max_additional_notes_roots: crate::notes_roots::MAX_ADDITIONAL_NOTES_ROOTS,
+        }
+    }
 }

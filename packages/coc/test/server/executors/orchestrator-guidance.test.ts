@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { ORCHESTRATOR_GUIDANCE } from '../../../src/server/executors/orchestrator-profile';
+import { orchestratorGuidance } from '../../../src/server/executors/orchestrator-profile';
+
+const ORCHESTRATOR_GUIDANCE = orchestratorGuidance();
 
 describe('ORCHESTRATOR_GUIDANCE: interactive choices and approvals', () => {
     it('requires explicit recovery approval without expanding authority or over-confirming routine work', () => {

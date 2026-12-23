@@ -37,7 +37,7 @@ import { enqueueViaBridge, validateAndParseTask } from './queue-shared';
 import type { QueueGlobalState } from './queue-shared';
 import { buildChatTaskSpec, type EnqueueChatFn, type SendMessageFn, type SendToConversationEffortTier, type SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
 import { cancelConversation } from '../processes/cancel-conversation';
-import { coerceChatStyle } from '../executors/chat-style-prompt';
+import { featureFlags } from '../feature-flags';
 import { BrowserToolStateStore } from '../llm-tools/browser-tools';
 import { createSendMessageCapability } from '../processes/send-message-capability';
 import type { PeerChannel } from '../peers/peer-channel';
@@ -592,25 +592,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // Live getters via runtimeConfigService so admin changes take effect
     // without restart. cronEnabled stays startup-captured
     // (restartRequired — cron executor infrastructure wires at startup).
-    const getLiveFeatureFlags = opts.runtimeConfigService
-        ? () => ({
-            canvasExtensionsEnabled: opts.runtimeConfigService!.config.canvasExtensions?.enabled ?? false,
-            kustoEnabled: opts.runtimeConfigService!.config.kusto?.enabled ?? false,
-            browserControlEnabled: opts.runtimeConfigService!.config.browserControl?.enabled ?? false,
-            llmToolSystemOneEnabled: (opts.runtimeConfigService!.config.LLMToolSystemOne?.enabled ?? DEFAULT_CONFIG.LLMToolSystemOne.enabled) === true,
-            botManagedConversationsEnabled: opts.runtimeConfigService!.config.features?.botManagedConversations === true,
-            chatPadEnabled: opts.runtimeConfigService!.config.features?.chatPad === true,
-            defaultChatStyle: coerceChatStyle(opts.runtimeConfigService!.config.features?.defaultChatStyle),
-        })
-        : () => ({
-            canvasExtensionsEnabled: opts.resolvedConfig?.canvasExtensions?.enabled ?? false,
-            kustoEnabled: opts.resolvedConfig?.kusto?.enabled ?? false,
-            browserControlEnabled: opts.resolvedConfig?.browserControl?.enabled ?? false,
-            llmToolSystemOneEnabled: (opts.resolvedConfig?.LLMToolSystemOne?.enabled ?? DEFAULT_CONFIG.LLMToolSystemOne.enabled) === true,
-            botManagedConversationsEnabled: opts.resolvedConfig?.features?.botManagedConversations === true,
-            chatPadEnabled: opts.resolvedConfig?.features?.chatPad === true,
-            defaultChatStyle: coerceChatStyle(opts.resolvedConfig?.features?.defaultChatStyle),
-        });
+    const getLiveFeatureFlags = () => featureFlags(opts.runtimeConfigService?.config ?? opts.resolvedConfig);
     const isKustoEnabled = (): boolean => getLiveFeatureFlags().kustoEnabled;
     const isBrowserControlEnabled = () => getLiveFeatureFlags().browserControlEnabled;
     opts.setBrowserControl?.(() => {
