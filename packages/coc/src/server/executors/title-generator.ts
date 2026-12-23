@@ -9,29 +9,23 @@
  */
 
 import type { AIProcess, ConversationTurn, ProcessStore, TaskQueueManager } from '@plusplusoneplusplus/forge';
-import type { ISDKService, TransformOptions } from '../../agents';
+import type { ISDKService } from '../../agents';
 import type { ChatProvider } from '../tasks/task-types';
 import { resolveRecordedProvider, type ProcessBindingSource } from '../processes/active-provider-session';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { isQueueProcessId, toTaskId, getProcessInfo } from '@plusplusoneplusplus/forge';
-import { buildTitlePrompt, cleanGeneratedTitle, visiblePromptText } from '@plusplusoneplusplus/coc-native';
+import { buildTitlePrompt, cleanGeneratedTitle, titleGenerationPolicy, titleModelMismatch, visiblePromptText } from '@plusplusoneplusplus/coc-native';
 
 export const TITLE_GENERATION_TIMEOUT_MS = 30_000;
 
 /**
- * The cheapest model each provider offers for a title. Product policy is owned
- * here by the caller; the SDK transform boundary owns no model default.
+ * The policy (naming provider, its cheapest model) for a chat's title. A
+ * chat's own provider names it; the rule is native (`titleGenerationPolicy`).
+ * Product policy is owned here by the caller; the SDK transform boundary
+ * owns no model default.
  */
-export const TITLE_GENERATION_MODELS = {
-    copilot: { model: 'gpt-6-luna' },
-    codex: { model: 'gpt-6-luna', reasoningEffort: 'low' },
-    claude: { model: 'haiku' },
-} as const satisfies Partial<Record<ChatProvider, Pick<TransformOptions, 'model' | 'reasoningEffort'>>>;
-
-/** A chat's own provider names it. Freehand has no known cheap model, so Copilot names its chats. */
-function titleProvider(process: ProcessBindingSource | undefined, defaultProvider: ChatProvider): keyof typeof TITLE_GENERATION_MODELS {
-    const provider = (process && resolveRecordedProvider(process)) ?? defaultProvider;
-    return provider === 'freehand' ? 'copilot' : provider;
+function titlePolicy(process: ProcessBindingSource | undefined, defaultProvider: ChatProvider) {
+    return titleGenerationPolicy((process && resolveRecordedProvider(process)) ?? defaultProvider);
 }
 
 export interface TitleGenerationServiceOptions {
@@ -125,8 +119,7 @@ export class TitleGenerationService {
         // transform primitive owns safe isolation defaults (no MCP/tools, denied
         // permissions, fresh non-resumable request); this caller owns product
         // policy (provider, model, prompt) and never reuses a session/client.
-        const provider = titleProvider(process, this.options.defaultProvider ?? 'copilot');
-        const policy = TITLE_GENERATION_MODELS[provider];
+        const { provider, ...policy } = titlePolicy(process, this.options.defaultProvider ?? 'copilot');
         // Copilot's direct transport takes no environment.
         const environmentVariables = provider === 'copilot'
             ? undefined
@@ -142,11 +135,8 @@ export class TitleGenerationService {
         }
         // Defend against silent provider fallback: a title produced by a
         // different model is not what product policy requested.
-        if (result.effectiveModel && result.effectiveModel !== policy.model) {
-            throw new Error(
-                `AI title generation used unexpected model '${result.effectiveModel}' (expected '${policy.model}')`,
-            );
-        }
+        const mismatch = titleModelMismatch(result.effectiveModel, policy.model);
+        if (mismatch) throw new Error(mismatch);
         return cleanGeneratedTitle(result.text ?? '');
     }
 

@@ -10,7 +10,9 @@
 //! the LLM tool approval gate's fixed rules (`tool_approval`). The
 //! executors' decisions (`src/executor-decisions.ts`): the provider handoff
 //! (`conversation_handoff`), the per-turn tool preferences
-//! (`tool_preferences`) and the skill source rules (`skill_sources`).
+//! (`tool_preferences`), the skill source rules (`skill_sources`), the chat
+//! turn's guidance and thread list decision (`turn_context`) and the process
+//! lifecycle's settlement, token and plan file rules (`process_lifecycle`).
 //!
 //! Inputs arrive as the JSON the TypeScript wrapper
 //! (`packages/coc-native/src/executor-prompts.ts`) writes: a key the
@@ -23,6 +25,7 @@ pub mod chat_style;
 pub mod compaction;
 pub mod continuation;
 pub mod conversation_handoff;
+pub mod process_lifecycle;
 pub mod prompt_tags;
 pub mod prompt_text;
 pub mod reply_text;
@@ -33,6 +36,7 @@ pub mod title;
 pub mod tool_approval;
 pub mod tool_ledger;
 pub mod tool_preferences;
+pub mod turn_context;
 pub mod turn_policy;
 
 use serde_json::Value as Json;
