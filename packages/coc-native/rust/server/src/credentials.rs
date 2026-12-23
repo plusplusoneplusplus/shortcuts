@@ -32,6 +32,7 @@ use coc_native_core::providers::token::{
     TokenRequest,
 };
 use coc_native_core::providers::ProviderError;
+use coc_native_core::ralph::json::Js;
 use serde::Deserialize;
 use tokio_util::sync::CancellationToken;
 
@@ -258,6 +259,40 @@ impl Credentials {
             ProviderError::Auth { message, code } => CredentialError::Auth { message, code },
             error => CredentialError::Failed(error.to_string()),
         })
+    }
+}
+
+/// `env` with the chosen account as the only sign-in for its host: when the
+/// host refuses the token, Git would ask the computer's credential helper or a
+/// password prompt next. Without an account (`env` is empty) both stay.
+pub fn with_no_other_sign_in(mut env: Vec<(String, String)>) -> Vec<(String, String)> {
+    let url = env.iter().find_map(|(name, key)| {
+        let url = key.strip_prefix("http.").filter(|_| name == "GIT_CONFIG_KEY_0")?;
+        url.strip_suffix("/.extraheader").map(str::to_owned)
+    });
+    if let Some(url) = url {
+        env.retain(|(name, _)| name != "GIT_CONFIG_COUNT");
+        env.extend(
+            [
+                ("GIT_CONFIG_COUNT", "2"),
+                // An empty helper drops the ones configured before it.
+                ("GIT_CONFIG_KEY_1", &format!("credential.{url}.helper")),
+                ("GIT_CONFIG_VALUE_1", ""),
+                ("GIT_ASKPASS", ""),
+            ]
+            .map(|(name, value)| (name.to_owned(), value.to_owned())),
+        );
+    }
+    env
+}
+
+/// The Azure DevOps organization that `providers.json` names.
+pub fn configured_ado_org(data_dir: &Path) -> Option<String> {
+    let bytes = std::fs::read(data_dir.join("providers.json")).ok()?;
+    let config = Js::parse(&String::from_utf8_lossy(&bytes))?;
+    match config.prop("providers").prop("ado").prop("orgUrl") {
+        Js::Str(url) => Some(url),
+        _ => None,
     }
 }
 

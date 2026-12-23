@@ -16,6 +16,7 @@ import { artifactsFrontRegistration } from './canvas/front-registration';
 import { canvasExtensionsFrontRegistration } from './canvas-extensions/front-registration';
 import { type CommentFrontDeps, commentsFrontRegistration } from './comments/front-registration';
 import type { QueueExecutorBridge } from './core/api-handler';
+import { chatTimersFrontRegistration, type FrontChatTimers } from './cron/front-chat-timers';
 import { dreamsFrontRegistration } from './dreams/front-registration';
 import { turnFrontRegistration, type FrontTurnDeps } from './executors/front-turns';
 import { turnToolsFrontRegistration, type FrontTurnToolsDeps } from './executors/front-turn-tools';
@@ -111,6 +112,8 @@ export interface FrontRegistrationDeps {
     teamsChats: FrontTeamsChats | undefined;
     /** The queues when `coc-server` owns them. */
     queueLink: QueueLink | undefined;
+    /** The crons and wake-ups when `coc-server` owns their timers. */
+    chatTimers: FrontChatTimers | undefined;
     /** The artifact and canvas records. */
     canvases: Pick<CanvasMutationService, 'announceSaved'>;
     /** The remote servers when `coc-server` owns them, and how the pages hear of a change. */
@@ -137,6 +140,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         chatContextFrontRegistration(deps.chats),
         chatEventsFrontRegistration(deps),
         chatMessagesFrontRegistration(deps),
+        chatTimersFrontRegistration(deps),
         commentsFrontRegistration({ dataDir, ...deps.comments }),
         diffCommentsFrontRegistration(deps),
         dreamsFrontRegistration(deps),

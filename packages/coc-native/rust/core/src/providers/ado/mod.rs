@@ -17,10 +17,11 @@ pub use adapter::{
     ado_build_id_from_url, map_ado_auto_merge, map_policy_check, pick_ado_failed_log_record,
     AdoCurrentUserId, AdoPullRequests,
 };
+pub(crate) use rest::GIT_AREA_ID;
 pub use work_items::AdoWorkItems;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 #[cfg(test)]
 mod tests_adapter;
 #[cfg(test)]

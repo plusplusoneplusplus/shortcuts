@@ -26,6 +26,40 @@ pub fn millis(value: &str) -> Option<i64> {
     value.trim().parse::<Timestamp>().ok().map(|t| t.as_millisecond())
 }
 
+/// `Promise.all` over a dynamic list: every future runs together, results
+/// keep input order, and the first failure (by completion) is returned.
+pub(crate) async fn join_all<T, E>(
+    futures: Vec<impl std::future::Future<Output = Result<T, E>>>,
+) -> Result<Vec<T>, E> {
+    let mut slots: Vec<Option<std::pin::Pin<Box<_>>>> =
+        futures.into_iter().map(|f| Some(Box::pin(f))).collect();
+    let mut results: Vec<Option<T>> = (0..slots.len()).map(|_| None).collect();
+    std::future::poll_fn(|cx| {
+        let mut pending = false;
+        for (slot, result) in slots.iter_mut().zip(results.iter_mut()) {
+            if let Some(future) = slot {
+                match future.as_mut().poll(cx) {
+                    std::task::Poll::Ready(Ok(value)) => {
+                        *result = Some(value);
+                        *slot = None;
+                    }
+                    std::task::Poll::Ready(Err(error)) => {
+                        return std::task::Poll::Ready(Err(error))
+                    }
+                    std::task::Poll::Pending => pending = true,
+                }
+            }
+        }
+        if pending {
+            std::task::Poll::Pending
+        } else {
+            std::task::Poll::Ready(Ok(()))
+        }
+    })
+    .await?;
+    Ok(results.into_iter().flatten().collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
