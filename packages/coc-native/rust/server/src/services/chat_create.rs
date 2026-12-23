@@ -202,8 +202,6 @@ pub(super) fn text_parts(text: String) -> Vec<Part> {
 
 /// The message as it will be stored; only images come back with their bytes.
 fn first_message(chat: &str, req: CreateChatRequest) -> Message {
-    let part =
-        |text| Part { id: "text-1".into(), kind: Some(Kind::Text(text)), ..Default::default() };
     let shown = |file: Attachment| Attachment {
         size_bytes: file.data.len() as i64,
         data: if file.mime_type.starts_with("image/") { file.data } else { Default::default() },
@@ -465,8 +463,8 @@ impl ChatQueue {
     async fn settings(&self, task: &Js) -> Read<Settings> {
         let (payload, config) = (task.prop("payload"), task.prop("config"));
         let own = payload.prop("provider");
-        let starts =
-            text(&payload, "kind") == "chat" && js_trim(text(&payload, "processId")).is_empty();
+        let starts = text(&payload, "kind") == "chat"
+            && js_trim(text(&payload, "processId")).is_empty();
         let body = json!({
             "workspaceId": string(&payload, "workspaceId"),
             "provider": provider(&own),
