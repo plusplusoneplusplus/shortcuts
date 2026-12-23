@@ -23,6 +23,8 @@
 //   session.abort      -> an `abort` event; session.detach -> { success }
 //   session.model.switchTo -> {} (a later turn on `gone-model` fails as an
 //                         unavailable model)
+//   session.plan.readSqlTodos, session.tools.getCurrentMetadata,
+//   session.mcp.oauth.login -> fixed todos, tools and a sign-in page
 //   session.tasks.list -> the shells a turn started; session.permissions.
 //                         handlePendingPermissionRequest answers a prompt;
 //                         any other `session.*` call -> { success: true }
@@ -118,6 +120,58 @@ function turn(sessionId, prompt) {
         session.waiting = true;
         return;
     }
+    if (prompt === 'todos and compaction') {
+        event(sessionId, 'assistant.turn_start', { turnId: '0' });
+        event(sessionId, 'session.todos_changed', {});
+        event(sessionId, 'session.compaction_start', { compactionAttemptId: 'c-1', trigger: 'threshold', currentTokens: 900 });
+        event(sessionId, 'session.compaction_complete', {
+            compactionAttemptId: 'c-1', trigger: 'threshold', success: true, preCompactionTokens: 900, postCompactionTokens: 100, tokenLimit: 1000,
+        });
+        setTimeout(() => reply(sessionId, 'tidied up'), 100);
+        return;
+    }
+    if (prompt === 'use the context') {
+        event(sessionId, 'assistant.turn_start', { turnId: '0' });
+        event(sessionId, 'session.usage_info', { tokenLimit: 1000, currentTokens: 10 });
+        event(sessionId, 'session.usage_info', { tokenLimit: 1000, currentTokens: 20 });
+        setTimeout(() => reply(sessionId, 'used some'), 3300);
+        return;
+    }
+    if (prompt === 'use a slow tool') {
+        event(sessionId, 'assistant.turn_start', { turnId: '0' });
+        event(sessionId, 'tool.execution_start', { toolCallId: 't-3', toolName: 'bash', arguments: { z: 1, command: 'make' } });
+        event(sessionId, 'tool.execution_progress', { toolCallId: 't-3', progressMessage: 'half way' });
+        setTimeout(() => {
+            event(sessionId, 'tool.execution_complete', { toolCallId: 't-3', success: false, error: { message: 'make failed' } });
+            reply(sessionId, 'it failed');
+        }, 700);
+        return;
+    }
+    if (prompt === 'leave a server running') {
+        session.shells.push({ id: 'shell-1', type: 'shell', status: 'running', pid: 999999999, command: 'npm start' });
+        event(sessionId, 'session.background_tasks_changed', {});
+        reply(sessionId, 'it runs');
+        return;
+    }
+    if (prompt === 'nudge me') {
+        event(sessionId, 'assistant.message', { messageId: 'a', content: 'Waiting.' });
+        event(sessionId, 'user.message', { content: 'continue', isAutopilotContinuation: true });
+        event(sessionId, 'assistant.message', { messageId: 'b', content: 'Still waiting.' });
+        setTimeout(() => event(sessionId, 'session.idle', {}), 100);
+        return;
+    }
+    if (prompt.startsWith('sign in to ')) {
+        const serverName = prompt.slice('sign in to '.length);
+        event(sessionId, 'assistant.turn_start', { turnId: '0' });
+        event(sessionId, 'mcp.oauth_required', { requestId: 'auth-1', serverName, serverUrl: `https://${serverName}.example/mcp` });
+        setTimeout(() => reply(sessionId, `sign-in: ${JSON.stringify(session.auth ?? null)}`), 200);
+        return;
+    }
+    if (prompt === 'crash now') {
+        event(sessionId, 'assistant.turn_start', { turnId: '0' });
+        setTimeout(() => { process.stderr.write('oops\n'); process.exit(3); }, 50);
+        return;
+    }
     reply(sessionId, `echo: ${prompt}`);
 }
 
@@ -156,6 +210,19 @@ function onSession(id, method, params) {
         case 'session.model.switchTo':
             if (session) session.model = params.modelId;
             write({ jsonrpc: '2.0', id, result: {} });
+            return;
+        case 'session.plan.readSqlTodos':
+            write({ jsonrpc: '2.0', id, result: { rows: [{ id: '1', title: 'Look', status: 'done' }, { id: '2', title: 'Leap', status: 'pending' }] } });
+            return;
+        case 'session.tools.getCurrentMetadata':
+            write({ jsonrpc: '2.0', id, result: { tools: [{ name: 'bash', description: 'Run a command', input_schema: { type: 'object' } }] } });
+            return;
+        case 'session.mcp.oauth.login':
+            write({ jsonrpc: '2.0', id, result: { authorizationUrl: `https://sign-in.example/${params.serverName}` } });
+            return;
+        case 'session.mcp.oauth.handlePendingRequest':
+            if (session) session.auth ??= params.result;
+            write({ jsonrpc: '2.0', id, result: { success: true } });
             return;
         case 'session.tasks.list':
             write({ jsonrpc: '2.0', id, result: { tasks: session ? session.shells : [] } });

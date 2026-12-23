@@ -5,12 +5,12 @@
  *
  * It stands where {@link CopilotCliConnection} stands for CoC's Copilot
  * client (coc's `agents/copilot-cli/client.ts`): the same methods, handlers
- * and errors, and the same messages in the same order, so everything above it
- * (sessions, permission and user-input answers, MCP OAuth, the tool bridge,
- * model fallback, stop with its shells, steering, warm clients) is unchanged.
- * The process and its framed JSON-RPC run in coc-server
- * (`rust/server/src/copilot_turns.rs`, ops `store/copilot_turns/*` on the
- * internal channel); this side gets the CLI's events as stream lines.
+ * and errors, and the same messages in the same order. The process and its
+ * framed JSON-RPC run in coc-server (`rust/server/src/copilot_turns.rs`, ops
+ * `store/copilot_turns/*` on the internal channel); this side gets the CLI's
+ * events as stream lines. A chat turn is one {@link RemoteCopilotCliConnection.run}
+ * in coc-server; what is not a turn (compact, fork, rewind, the model list)
+ * sends its messages through {@link RemoteCopilotCliConnection.request}.
  *
  * Node's calls on one connection go to coc-server one after another, so the
  * CLI reads them in the order they were made, as with the addon. Each request
@@ -30,6 +30,7 @@ import {
     METHOD_NOT_FOUND,
     type CopilotCliLaunch,
 } from './copilot-cli';
+import { RemoteCopilotRun, type CopilotRunHandlers, type CopilotRunRequest } from './copilot-remote-run';
 import { internalChannel, type InternalChannelClient } from './internal-channel';
 
 const AREA = 'copilot_turns';
@@ -166,6 +167,11 @@ export class RemoteCopilotCliConnection {
                     if (this.#waiting.delete(tag)) reject(channelError(error));
                 });
         });
+    }
+
+    /** Run a whole chat turn on this CLI, in coc-server. */
+    run(request: CopilotRunRequest, handlers: CopilotRunHandlers): RemoteCopilotRun {
+        return new RemoteCopilotRun(this.#channel, this.#id, request, handlers);
     }
 
     /** Send a notification. */

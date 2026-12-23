@@ -1,7 +1,7 @@
 /**
- * A Copilot chat turn must look the same to the executor whoever runs the
- * CLI: a child of the Node server (default), or one in coc-server with
- * COC_TURN_OWNER_COPILOT=server. The same scripted turns (coc-native's fake
+ * A Copilot chat turn must look the same to the executor whoever runs it:
+ * the Node server (default), or coc-server with
+ * COC_TURN_OWNER_COPILOT=server, which runs the CLI and the whole turn. The same scripted turns (coc-native's fake
  * Copilot CLI, `rust/core/tests/fixtures/copilot/fake-cli.cjs`) run through
  * two `CopilotSDKService`s, one with each owner, and every callback (session
  * ids, streamed text, tool events, usage, permission and ask_user requests)
@@ -47,25 +47,31 @@ function normalize<T>(value: T): T {
     const text = JSON.stringify(value)
         .replace(UUID, '<id>')
         .replace(/"(startTime|endTime|timestamp|capturedAt)":"[^"]+"/g, '"$1":"<t>"')
+        .replace(/:todos:(\d+):\d+/g, ':todos:$1:<t>')
+        .replace(/"(proactive-[a-z-]+)-\d+"/g, '"$1-<t>"')
         .replace(/"shell-\d+"/g, '"shell-<pid>"')
         .replace(/"pid":\d+/g, '"pid":"<pid>"');
     return JSON.parse(text) as T;
 }
 
+/** A turn's options; the function form can record its own callbacks. */
+type TurnOptions = Partial<SendMessageOptions> | ((calls: unknown[]) => Partial<SendMessageOptions>);
 type Recorded = { calls: unknown[]; result: { success: boolean; error?: string; response?: string } };
 
 /** Everything a turn told its caller, with per-run ids and times named. */
-async function record(svc: CopilotSDKService, options: Partial<SendMessageOptions>, during?: (svc: CopilotSDKService, id: string) => void): Promise<Recorded> {
+async function record(svc: CopilotSDKService, options: TurnOptions, during?: (svc: CopilotSDKService, id: string) => void): Promise<Recorded> {
     const calls: unknown[] = [];
     const result = await svc.sendMessage({
         prompt: 'hello',
         onPermissionRequest: request => { calls.push(['permission', request]); return { kind: 'approve-once' }; },
-        ...options,
-        onSessionCreated: id => { calls.push(['session', id]); during?.(svc, id); },
         onStreamingChunk: chunk => { calls.push(['chunk', chunk]); },
         onToolEvent: event => { calls.push(['tool', event]); },
         onTokenUsage: usage => { calls.push(['usage', usage]); },
         onUserInputRequest: request => { calls.push(['ask', request]); return { answer: 'b', wasFreeform: false }; },
+        onCompaction: event => { calls.push(['compaction', event]); },
+        onBackgroundTasksChanged: tasks => { calls.push(['background', tasks]); },
+        ...(typeof options === 'function' ? options(calls) : options),
+        onSessionCreated: id => { calls.push(['session', id]); during?.(svc, id); },
     } as SendMessageOptions);
     return normalize({ calls, result }) as Recorded;
 }
@@ -118,21 +124,30 @@ describe.skipIf(why !== undefined)(`Copilot turns in coc-server${why ? ` [skippe
 
     /** Run the same turn through both owners; the callbacks, results and CLI messages must match. */
     async function both(
-        options: Partial<SendMessageOptions> | (() => Partial<SendMessageOptions>),
+        options: TurnOptions,
         during?: (svc: CopilotSDKService, id: string) => void,
+        /** False when the runner sends some messages in the background: compare which ones went out only. */
+        ordered = true,
     ): Promise<Recorded> {
         const from = [logLines(nodeLog).length, logLines(serverLog).length];
-        const make = typeof options === 'function' ? options : () => options;
-        const [here, there] = await Promise.all([record(node, make(), during), record(server, make(), during)]);
+        const [here, there] = await Promise.all([record(node, options, during), record(server, options, during)]);
         expect(there).toEqual(here);
         const sent = [logLines(nodeLog).slice(from[0]), logLines(serverLog).slice(from[1])]
             .map(lines => lines.map(line => normalize(JSON.parse(line))));
-        expect(sent[1]).toEqual(sent[0]);
+        if (ordered) {
+            expect(sent[1]).toEqual(sent[0]);
+        } else {
+            expect(sent[1]).toEqual(expect.arrayContaining(sent[0]));
+            expect(sent[0]).toEqual(expect.arrayContaining(sent[1]));
+        }
         expect(sent[1].length).toBeGreaterThan(0);
         return there;
     }
 
-    const cases: Array<[string, Partial<SendMessageOptions>, (result: Recorded) => void]> = [
+    /** The calls of one kind a turn made. */
+    const of = (r: Recorded, kind: string): unknown[] => (r.calls as Array<[string, unknown]>).filter(call => call[0] === kind).map(call => call[1]);
+    const servers = { fetcher: { type: 'http', url: 'https://fetcher.example/mcp' }, local: { command: 'x', args: [] } } as unknown as SendMessageOptions['mcpServers'];
+    const cases: Array<[string, TurnOptions, (result: Recorded) => void]> = [
         ['a plain turn', { prompt: 'hello there', model: 'gpt-5' }, r => expect(r.result.response).toBe('echo: hello there')],
         ['a tool call', { prompt: 'use a tool' }, r => expect(r.result.response).toBe('listed: a b')],
         ['a failed turn', { prompt: 'please fail' }, r => expect(r.result.error).toContain('the model failed')],
@@ -152,11 +167,81 @@ describe.skipIf(why !== undefined)(`Copilot turns in coc-server${why ? ` [skippe
         }],
         ['a warm turn', { prompt: 'warm hello', keepWarm: true, warmKey: 'chat-1' }, r => expect(r.result.response).toBe('echo: warm hello')],
         ['an idle timeout', { prompt: 'please wait', idleTimeoutMs: 300 }, r => expect(r.result.error).toContain('idle-timed out')],
+        ['a model with an effort, a mode and plugins', {
+            prompt: 'hello', model: 'gpt-5', reasoningEffort: 'high', mode: 'plan', pluginDirectories: [], disabledSkills: ['x'],
+            systemMessage: { mode: 'append', content: 'Be brief.' }, additionalDirectories: ['extra'], workingDirectory: os.tmpdir(),
+        }, r => expect(r.result.success).toBe(true)],
+        ['todos and a compaction', { prompt: 'todos and compaction' }, r => {
+            expect(of(r, 'compaction')).toHaveLength(2);
+            expect(of(r, 'tool')).toHaveLength(2);
+        }],
+        ['context usage during a turn', { prompt: 'use the context' }, r => {
+            expect(of(r, 'usage')).toEqual([expect.objectContaining({ currentTokens: 20 })]);
+        }],
+        ['a tool that outlasts the idle limit', { prompt: 'use a slow tool', idleTimeoutMs: 300 }, r => {
+            expect(r.result).toMatchObject({ success: true, toolCalls: [{ status: 'failed', error: 'make failed' }] });
+        }],
+        ['a tool result the caller watches', calls => ({
+            prompt: 'use a tool', toolResultInterceptors: { bash: (args, result, id) => { calls.push(['result', { args, result, id }]); } },
+        }), r => expect(of(r, 'result')).toEqual([{ args: {}, result: 'a\nb', id: 't-1' }])],
+        ['a shell that outlives the turn', { prompt: 'leave a server running' }, r => {
+            expect(of(r, 'background')).toMatchObject([{ backgroundWaitingForDrain: true }, { afterTurn: true, backgroundTotalActive: 1 }]);
+        }],
+        ['the tool inventory', calls => ({
+            prompt: 'hello', onToolInventory: async inventory => { calls.push(['inventory', inventory]); },
+        }), r => expect(of(r, 'inventory')).toHaveLength(1)],
+        ['a tool inventory the caller refuses', { prompt: 'hello', onToolInventory: () => { throw new Error('no such tool'); } }, r => {
+            expect(r.result).toMatchObject({ success: false, error: 'Copilot SDK error: no such tool' });
+        }],
+        ['a server that needs a sign-in', calls => ({
+            prompt: 'sign in to notes', loadDefaultMcpConfig: false, mcpServers: servers, onMcpOAuthRequired: event => { calls.push(['oauth', event]); },
+        }), r => expect(of(r, 'oauth')).toHaveLength(2)],
+        ['a token from the caller', calls => ({
+            prompt: 'sign in to notes', onMcpAuthRequest: request => { calls.push(['auth', request]); return { accessToken: 'made-up' }; },
+        }), r => {
+            expect(of(r, 'auth')).toHaveLength(1);
+            expect(r.result.response).toContain('made-up');
+        }],
+        ['a token for a server CoC manages', calls => ({
+            prompt: 'sign in to notes', loadDefaultMcpConfig: false, mcpServers: servers,
+            managedMcpAuthServers: { notes: 'https://notes.example/mcp' },
+            onMcpAuthRequest: () => ({ accessToken: 'made-up' }),
+            onMcpOAuthRequired: event => { calls.push(['oauth', event]); },
+        }), r => {
+            expect(of(r, 'oauth')).toMatchObject([{ serverName: 'fetcher' }]);
+            expect(r.result.response).toContain('made-up');
+        }],
+        ['a sign-in to a server CoC does not manage', calls => ({
+            prompt: 'sign in to other', managedMcpAuthServers: { notes: 'https://notes.example/mcp' },
+            onMcpAuthRequest: () => ({ accessToken: 'made-up' }),
+            onMcpOAuthRequired: event => { calls.push(['oauth', event]); },
+        }), r => {
+            expect(of(r, 'oauth')).toMatchObject([{ serverName: 'other', requestId: 'auth-1' }]);
+            expect(r.result.response).not.toContain('made-up');
+        }],
+        ['a server only half managed', {
+            prompt: 'sign in to notes', managedMcpAuthServers: { notes: 'https://elsewhere.example/mcp' },
+            onMcpAuthRequest: () => ({ accessToken: 'made-up' }),
+        }, r => expect(r.result.response).toContain('cancelled')],
+        ['a turn nobody streams', { prompt: 'hello', onStreamingChunk: undefined, timeoutMs: 5000 }, r => {
+            expect(r.result).toMatchObject({ success: true, response: 'echo: hello' });
+        }],
+        ['a failed turn nobody streams', { prompt: 'please fail', onStreamingChunk: undefined, timeoutMs: 5000 }, r => {
+            expect(r.result.error).toBe('Copilot SDK error: the model failed');
+        }],
+        ['a timeout nobody streams', { prompt: 'please wait', onStreamingChunk: undefined, timeoutMs: 300 }, r => {
+            expect(r.result.error).toContain('waiting for session.idle');
+        }],
+        ['a permission handler that fails', { prompt: 'ask permission', onPermissionRequest: () => { throw new Error('gone'); } }, r => {
+            expect(r.result.response).toBe('permission: user-not-available');
+        }],
         ['a wall-clock timeout', { prompt: 'please wait', timeoutMs: 300 }, r => expect(r.result.success).toBe(false)],
     ];
+    /** The sign-in starts beside the turn. */
+    const inBackground = new Set(['a server that needs a sign-in', 'a token for a server CoC manages', 'a sign-in to a server CoC does not manage']);
     for (const [name, options, check] of cases) {
         it(`${name} looks the same`, async () => {
-            check(await both(options));
+            check(await both(options, undefined, !inBackground.has(name)));
         }, 30_000);
     }
 
@@ -168,7 +253,7 @@ describe.skipIf(why !== undefined)(`Copilot turns in coc-server${why ? ` [skippe
             const controller = new AbortController();
             controllers.push(controller);
             return { prompt: 'start a shell', signal: controller.signal };
-        }, () => { const controller = controllers.shift(); setTimeout(() => controller?.abort(), 200); });
+        }, () => { const controller = controllers.shift(); setTimeout(() => controller?.abort(), 200); }, false);
         expect(result.result).toMatchObject({ success: false });
         // Each fake started one shell; Stop ended both (after the CLI's grace window).
         const shells = [...logLines(nodeLog).slice(from[0]), ...logLines(serverLog).slice(from[1])]
@@ -181,6 +266,43 @@ describe.skipIf(why !== undefined)(`Copilot turns in coc-server${why ? ` [skippe
             await new Promise(resolve => setTimeout(resolve, 100));
         }
         expect(shells.filter(alive)).toEqual([]);
+    }, 30_000);
+
+    it('Autopilot stops nudging a turn that does nothing, and may nudge the next one', async () => {
+        const autopilot = { sessionId: 'chat-auto', mode: 'autopilot' } as const;
+        const nudged = await both({ ...autopilot, prompt: 'nudge me' });
+        expect(nudged.result.response).toBe('Waiting.\n\nStill waiting.');
+        await both({ ...autopilot, prompt: 'hello' });
+        const updates = logLines(serverLog).map(line => JSON.parse(line) as { method?: string; params?: { sessionId?: string; autopilot?: unknown } })
+            .filter(entry => entry.method === 'session.options.update' && entry.params?.sessionId === 'chat-auto');
+        expect(updates.map(entry => entry.params?.autopilot)).toEqual([{ continuationEnabled: false }, { continuationEnabled: true }]);
+    }, 30_000);
+
+    it('a softly stopped turn keeps what it has', async () => {
+        const result = await both({ prompt: 'please wait' }, (svc, id) => {
+            const stop = async (): Promise<void> => {
+                if (svc.getActiveSessionCount() === 0) { await new Promise(r => setTimeout(r, 20)); return stop(); }
+                // Let the prompt reach the CLI first.
+                await new Promise(r => setTimeout(r, 200));
+                await svc.softAbortSession(id);
+            };
+            void stop();
+        });
+        expect(result.result).toMatchObject({ success: false, error: 'No response received from Copilot SDK' });
+        expect(server.getActiveSessionCount()).toBe(0);
+    }, 30_000);
+
+    // Node waits for the time limit in these two; coc-server says so at once.
+    it('a CLI that dies during a turn fails it at once', async () => {
+        const { result } = await record(server, { prompt: 'crash now' });
+        expect(result).toMatchObject({ success: false, error: expect.stringContaining('exited with code 3') });
+    }, 30_000);
+
+    it('an aborted session fails its turn at once', async () => {
+        const { result } = await record(server, { prompt: 'please wait' }, (svc, id) => {
+            setTimeout(() => void svc.abortSession(id), 200);
+        });
+        expect(result).toMatchObject({ success: false, error: 'Copilot SDK error: Request aborted' });
     }, 30_000);
 
     it('a steered turn looks the same', async () => {

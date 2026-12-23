@@ -382,3 +382,142 @@ async fn a_node_that_goes_away_kills_the_cli() {
     channel.request("c8", 1, "echo", json!({})).await;
     channel.wait_for_count(0).await;
 }
+
+// ── Whole chat turns (`run`) ────────────────────────────────────────────────
+
+/// A chat turn's fields, as coc's `copilot-server-run.ts` sends them.
+fn turn(fields: Value) -> String {
+    let mut turn = json!({
+        "prompt": "hello", "timeoutMs": 20_000, "idleTimeoutMs": 20_000, "cwd": "/", "cocHome": "/coc",
+        "tempDir": "/tmp", "deadline": 9e15, "interceptTools": [], "wantsChunks": true, "wantsUserInput": true,
+    });
+    for (key, value) in fields.as_object().unwrap() {
+        turn[key] = value.clone();
+    }
+    turn.to_string()
+}
+
+impl Channel {
+    async fn run(&self, conn: &str, run: &str, fields: Value) -> Lines {
+        let res =
+            self.send("run", json!({ "conn": conn, "run": run, "request": turn(fields) })).await;
+        assert_eq!(res.status(), 200);
+        Lines { body: res.into_body(), buffered: String::new() }
+    }
+}
+
+impl Lines {
+    /// The next line of `kind`; whatever comes before it is skipped.
+    async fn until(&mut self, kind: &str) -> Value {
+        loop {
+            let line = self.next().await.expect("a line before the end");
+            if line["kind"] == kind {
+                return line;
+            }
+        }
+    }
+
+    async fn result(&mut self) -> Value {
+        let done = self.until("done").await;
+        assert_eq!(self.next().await, None, "`done` is the last line");
+        serde_json::from_str(done["result"].as_str().unwrap()).unwrap()
+    }
+}
+
+#[tokio::test]
+async fn a_turn_runs_from_its_session_to_its_result() {
+    let node = node!();
+    let channel = channel().await;
+    let mut cli = channel.open(open_body(&node, "r1")).await;
+    assert_eq!(cli.next().await.unwrap()["kind"], "started");
+
+    let mut lines = channel.run("r1", "turn-1", json!({ "sessionId": "chat" })).await;
+    let mut seen = Vec::new();
+    let mut text = String::new();
+    let result: Value = loop {
+        let line = lines.next().await.unwrap();
+        match line["kind"].as_str().unwrap() {
+            "chunk" => text.push_str(line["text"].as_str().unwrap()),
+            "log" => {}
+            "done" => break serde_json::from_str(line["result"].as_str().unwrap()).unwrap(),
+            kind => seen.push(kind.to_owned()),
+        }
+    };
+    assert_eq!(seen, ["started", "session", "running"]);
+    assert_eq!(text, "echo: hello");
+    assert_eq!(result["success"], true);
+    assert_eq!(result["response"], "echo: hello");
+    assert_eq!(result["sessionId"], "chat");
+
+    // Over: nothing takes a steer, and the other operations do nothing.
+    let steer = json!({ "run": "turn-1", "message": "{\"prompt\":\"x\"}" });
+    assert_eq!(channel.call("steer", steer).await, json!({ "result": { "steered": false } }));
+    for op in ["abort", "detach", "cancel"] {
+        let answer = channel.call(op, json!({ "run": "turn-1" })).await;
+        assert_eq!(answer, json!({ "result": {} }));
+    }
+
+    // The turn's events went to the turn; Node's own requests still work.
+    channel.request("r1", 1, "echo", json!({ "a": 1 })).await;
+    assert_eq!(cli.next().await.unwrap()["tag"], 1);
+}
+
+#[tokio::test]
+async fn a_turn_asks_node_and_uses_its_answer_or_its_error() {
+    let node = node!();
+    let channel = channel().await;
+    let mut cli = channel.open(open_body(&node, "r2")).await;
+    assert_eq!(cli.next().await.unwrap()["kind"], "started");
+
+    let mut lines = channel.run("r2", "asks", json!({ "prompt": "ask me" })).await;
+    let ask = lines.until("ask").await;
+    assert_eq!(ask["type"], "userInput");
+    let payload: Value = serde_json::from_str(ask["payload"].as_str().unwrap()).unwrap();
+    assert_eq!(payload["request"]["question"], "which one?");
+    let answer = json!({ "run": "asks", "id": ask["id"], "result": "{\"answer\":\"b\"}" });
+    channel.call("answer", answer).await;
+    assert_eq!(lines.result().await["response"], "answer: {\"answer\":\"b\"}");
+
+    let mut lines = channel.run("r2", "refuses", json!({ "prompt": "ask permission" })).await;
+    let ask = lines.until("ask").await;
+    assert_eq!(ask["type"], "permission");
+    channel.call("answer", json!({ "run": "refuses", "id": ask["id"], "error": "gone" })).await;
+    assert_eq!(lines.result().await["response"], "permission: user-not-available");
+}
+
+#[tokio::test]
+async fn a_turn_ends_when_its_cli_or_its_node_goes_away() {
+    let node = node!();
+    let channel = channel().await;
+    let mut cli = channel.open(open_body(&node, "r3")).await;
+    assert_eq!(cli.next().await.unwrap()["kind"], "started");
+
+    // Node drops the turn's stream: the session is aborted and left.
+    let mut dropped = channel.run("r3", "dropped", json!({ "prompt": "please wait" })).await;
+    dropped.until("running").await;
+    drop(dropped);
+    let gone = tokio::time::Instant::now() + WAIT;
+    loop {
+        let steer = json!({ "run": "dropped", "message": "{\"prompt\":\"x\"}" });
+        if channel.call("steer", steer).await["result"]["steered"] == false {
+            break;
+        }
+        assert!(tokio::time::Instant::now() < gone, "the dropped turn never ended");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    // Node disposes the CLI under a running turn.
+    let mut lines = channel.run("r3", "disposed", json!({ "prompt": "please wait" })).await;
+    lines.until("running").await;
+    channel.call("dispose", json!({ "conn": "r3" })).await;
+    let result = lines.result().await;
+    assert_eq!(result["success"], false);
+    assert!(result["error"].as_str().unwrap().starts_with("Copilot SDK error: Copilot CLI"));
+
+    // No CLI, no turn: refused, never run elsewhere.
+    let refused =
+        channel.call("run", json!({ "conn": "r3", "run": "late", "request": turn(json!({})) }));
+    assert_eq!(refused.await["error"]["code"], "unavailable");
+    let refused = channel.call("run", json!({ "conn": "r3", "run": "bad", "request": "{" }));
+    assert_eq!(refused.await["error"]["code"], "invalid_argument");
+}

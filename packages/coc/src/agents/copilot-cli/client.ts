@@ -14,9 +14,10 @@
  * `userInput.request`.
  *
  * With `COC_TURN_OWNER_COPILOT=server` the CLI child runs in coc-server
- * (`RemoteCopilotCliConnection`, same messages in the same order); this
- * client and everything above it stay here. It never falls back to a child
- * of this process.
+ * (`RemoteCopilotCliConnection`), and so do whole chat turns on it
+ * (`../copilot-server-run.ts`); the calls that are not turns still go through
+ * this client, with the same messages. It never falls back to a child of this
+ * process.
  */
 
 import { randomUUID } from 'crypto';
@@ -314,7 +315,7 @@ export class CopilotCliClient {
         }
         if (this.options.useLoggedInUser === false) args.push('--no-auto-login');
         const wsl = this.options.wsl;
-        const remote = (this.options.turnOwner ?? turnOwner('copilot')) === 'server';
+        const remote = this.runsInServer;
         if (remote && wsl) {
             throw new Error('Copilot CLI in WSL cannot run in coc-server yet (COC_TURN_OWNER_COPILOT=server)');
         }
@@ -341,6 +342,20 @@ export class CopilotCliClient {
             connection.dispose();
             throw new Error(`Copilot CLI speaks protocol ${String(result?.protocolVersion)}; CoC needs ${COPILOT_PROTOCOL_VERSION}`);
         }
+    }
+
+    /** Whether the CLI, and chat turns on it, run in coc-server. */
+    get runsInServer(): boolean {
+        return (this.options.turnOwner ?? turnOwner('copilot')) === 'server';
+    }
+
+    /** The started CLI in coc-server, to run a turn on; only when {@link runsInServer}. */
+    async serverConnection(): Promise<RemoteCopilotCliConnection> {
+        await this.start();
+        if (!(this.connection instanceof RemoteCopilotCliConnection)) {
+            throw new Error('The Copilot CLI does not run in coc-server');
+        }
+        return this.connection;
     }
 
     /** @internal A request on the running CLI; rejects instead of starting one. */

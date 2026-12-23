@@ -19,6 +19,7 @@ mod chats;
 pub mod child;
 pub mod cli;
 pub mod codex_turns;
+mod copilot_run;
 pub mod copilot_turns;
 pub mod credentials;
 pub mod file_store;

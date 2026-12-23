@@ -1,20 +1,16 @@
-//! Copilot CLI processes run here for the Node server
+//! Copilot CLI processes and chat turns run here for the Node server
 //! (`COC_TURN_OWNER_COPILOT=server`, `coc_base::turn_owner`).
 //!
-//! Node's Copilot service (coc's `agents/copilot-sdk-service.ts`, its
-//! `RequestRunner` and `StreamingSession`, and CoC's Copilot client
-//! `agents/copilot-cli/client.ts`) still decides everything about a turn:
-//! the session config, permission routing and the read-only sandbox rules,
-//! ask_user and the CoC tool bridge, MCP OAuth, the model fallback to Auto,
-//! stop (with the shells a turn started), steering, the warm registry, the
-//! watchdog, and what the CLI's session events mean (the native
-//! `CopilotTurn`). With the switch on, the CLI child and its protocol run
-//! here: `copilot --headless --no-auto-update --stdio` and its
+//! The CLI child is `copilot --headless --no-auto-update --stdio` and its
 //! `Content-Length` framed JSON-RPC, on the same core connection the addon's
-//! `NativeCopilotCli` runs in Node ([`CopilotConnection`]). Node's side is
-//! coc-native's `src/copilot-remote-cli.ts`, which stands where the addon's
-//! connection stands, so every message CoC's client sends and reads is the
-//! same. Every input is a plain field.
+//! `NativeCopilotCli` runs in Node ([`CopilotConnection`]). Node starts it
+//! here (`open`; the token travels in `env`, as Node passes it to a child it
+//! starts itself) and decides which one a chat uses (the warm registry). A
+//! chat turn on it is one `run`, from opening the session to detaching
+//! ([`crate::copilot_run`]). What is not a turn (compact, fork, rewind, the
+//! model list, quota) stays in Node, whose client sends its own messages
+//! through `request`. Node's side is coc-native's `src/copilot-remote-cli.ts`
+//! and `src/copilot-remote-run.ts`. Every input is a plain field.
 //!
 //! Operations, on the internal channel as `store/copilot_turns/<op>`:
 //!
@@ -44,13 +40,33 @@
 //!   with no `closed` line, as the addon sends no event.
 //!
 //! Node sends these one after another per connection, so the CLI reads them
-//! in the order Node's client made them. Nothing here reads or logs what the
-//! messages carry (the token travels in `env`, as Node passes it to a child it
-//! starts itself); nothing is cached or resent; every CLI stops with this
-//! process, which stops with Node.
+//! in the order Node's client made them.
+//!
+//! - `run` (streamed): `{conn, run, request}`. One chat turn on an open
+//!   connection; `run` names it for the operations below and `request` is JSON
+//!   text (it keeps key order): coc's `SendMessageOptions` as plain fields,
+//!   with paths and MCP servers already read, `cwd`, `cocHome`, `tempDir`,
+//!   `deadline` (epoch ms), `interceptTools`, and which callbacks the caller
+//!   has (`wantsChunks`, `wantsUsage`, `wantsUserInput`, `wantsMcpAuth`,
+//!   `wantsOauthNotice`, `wantsToolInventory`, `wantsBackgroundTasks`). Lines
+//!   (values that carry chat content are JSON text): `started` (the
+//!   operations below find the run), `session` (`sessionId`),
+//!   `running` (steer and stop reach it from now on), `chunk` (`text`), `tool`
+//!   (`event`, and `content` for an intercepted tool), `usage`, `compaction`
+//!   (`event`), `backgroundTasks` (`shells` for those that outlive the turn),
+//!   `oauth` (`event`), `ask` (`id`, `type`: `permission`, `userInput`,
+//!   `mcpAuth` or `inventory`, `payload`; answer with `answer`), `log`,
+//!   `ping`, and last `done` (`result`, coc's `SDKInvocationResult` with times
+//!   in epoch ms). A client that goes away cancels the turn.
+//! - `answer` `{run, id, result?|error?}`, `steer` `{run, message}` →
+//!   `{steered}`, `abort` `{run}` (the turn ends with what it has), `detach`
+//!   `{run}` (the turn fails), `cancel` `{run}` (the caller's own signal).
+//!
+//! Nothing here logs what messages carry; nothing is cached or resent; every
+//! CLI stops with this process, which stops with Node.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use coc_native_core::copilot::connection::DISPOSED_REASON;
@@ -58,9 +74,12 @@ use coc_native_core::copilot::{
     CopilotConnection, CopilotEvent, CopilotSpawnOptions, HEADLESS_ARGS,
 };
 use coc_native_core::jsonrpc_stdio::Event;
+use coc_native_core::ralph::json::Js;
+use coc_native_core::transcripts::json::{field_str, Json};
 use serde_json::{json, Value};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
+use crate::copilot_run::{Run, Shared};
 use crate::internal::{ChannelError, ErrorCode, Registry};
 
 /// The channel area of these operations.
@@ -71,19 +90,94 @@ pub const HEARTBEAT: Duration = Duration::from_secs(10);
 /// Lines buffered per connection before the stream waits for Node to read.
 const LINE_QUEUE: usize = 1024;
 
-/// Node's tags for the requests still waiting, by the connection's id.
-type Tags = Arc<Mutex<HashMap<u32, Value>>>;
-
-/// One CLI child and the tags of its requests.
-struct Conn {
-    connection: CopilotConnection,
-    tags: Tags,
+/// Who waits for the CLI's answer to a request.
+enum Waiter {
+    /// Node, under its tag.
+    Node(Value),
+    /// A run: the result as JSON text, or the error's message.
+    Run(oneshot::Sender<Result<String, String>>),
 }
 
-/// The CLI connections this process holds for Node.
+/// Where a connection's messages go: answers by request id, and the sessions
+/// that runs follow. Everything else goes to Node.
+#[derive(Default)]
+struct Routes {
+    waiters: Mutex<HashMap<u32, Waiter>>,
+    sessions: Mutex<HashMap<String, Arc<Run>>>,
+}
+
+impl Routes {
+    fn run(&self, session_id: Option<&str>) -> Option<Arc<Run>> {
+        lock(&self.sessions).get(session_id?).cloned()
+    }
+
+    /// The CLI is gone: runs and their requests fail with `reason`.
+    fn close(&self, reason: &str) {
+        let waiters = std::mem::take(&mut *lock(&self.waiters));
+        for waiter in waiters.into_values() {
+            if let Waiter::Run(waiter) = waiter {
+                let _ = waiter.send(Err(reason.to_owned()));
+            }
+        }
+        let runs = std::mem::take(&mut *lock(&self.sessions));
+        for run in runs.into_values() {
+            run.closed(reason);
+        }
+    }
+}
+
+/// One CLI child and where its messages go.
+pub(crate) struct Conn {
+    connection: CopilotConnection,
+    routes: Arc<Routes>,
+}
+
+impl Conn {
+    /// Send a request for a run; `None` when the CLI is gone.
+    pub(crate) fn request(
+        &self,
+        method: &str,
+        params: &str,
+    ) -> Option<oneshot::Receiver<Result<String, String>>> {
+        let (tx, rx) = oneshot::channel();
+        // The waiter is in place before the CLI can answer.
+        let mut waiters = lock(&self.routes.waiters);
+        let id = self.connection.request(method, Some(params)).ok()?;
+        waiters.insert(id, Waiter::Run(tx));
+        Some(rx)
+    }
+
+    pub(crate) fn respond(&self, id: &str, result: &str) {
+        let _ = self.connection.respond(id, result);
+    }
+
+    pub(crate) fn respond_error(&self, id: &str, code: f64, message: &str) {
+        self.connection.respond_error(id, code, message);
+    }
+
+    /// Give `run` the events and questions of session `id`.
+    pub(crate) fn follow(&self, id: &str, run: Arc<Run>) {
+        lock(&self.routes.sessions).insert(id.to_owned(), run);
+    }
+
+    pub(crate) fn unfollow(&self, id: &str, run: &Arc<Run>) {
+        let mut sessions = lock(&self.routes.sessions);
+        if sessions.get(id).is_some_and(|followed| Arc::ptr_eq(followed, run)) {
+            sessions.remove(id);
+        }
+    }
+}
+
+/// The CLI connections this process holds for Node, and the turns on them.
 #[derive(Clone, Default)]
 pub struct CopilotTurns {
     conns: Arc<Mutex<HashMap<String, Arc<Conn>>>>,
+    runs: Arc<Mutex<HashMap<String, Arc<Run>>>>,
+    shared: Shared,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn invalid(message: impl Into<String>) -> ChannelError {
@@ -104,6 +198,12 @@ fn params(body: &Value) -> Result<Option<&str>, ChannelError> {
         Value::String(text) => Ok(Some(text)),
         _ => Err(invalid("`params` must be JSON text")),
     }
+}
+
+/// A field that holds JSON as text.
+fn json_text(body: &Value, key: &str) -> Result<Js, ChannelError> {
+    let json = body[key].as_str().and_then(Js::parse);
+    json.ok_or_else(|| invalid(format!("`{key}` must be JSON text")))
 }
 
 fn strings(value: &Value, key: &str) -> Result<Vec<String>, ChannelError> {
@@ -139,35 +239,65 @@ fn spawn_options(body: &Value) -> Result<CopilotSpawnOptions, ChannelError> {
     Ok(CopilotSpawnOptions { command, args, cwd, env: Some(env) })
 }
 
-/// One CLI event as its stream line; a response carries Node's tag.
-fn event_line(event: CopilotEvent, tags: &Tags) -> Value {
-    match event {
+/// Hand one CLI event to the run it belongs to, or make it Node's stream line.
+fn route(event: CopilotEvent, routes: &Routes) -> Option<Value> {
+    Some(match event {
         Event::Notification { method, params } => {
+            if method == "session.event" && !lock(&routes.sessions).is_empty() {
+                let parsed = Some(params.as_str()).and_then(Json::parse);
+                if let Some(run) = routes.run(field_str(parsed.as_ref(), "sessionId")) {
+                    if let Some(event) = parsed.as_ref().and_then(|parsed| parsed.get("event")) {
+                        run.on_event(event);
+                    }
+                    return None;
+                }
+            }
             json!({ "kind": "notification", "method": method, "params": params })
         }
         Event::Request { id, method, params } => {
+            if method == "userInput.request" {
+                let parsed = Some(params.as_str()).and_then(Json::parse);
+                if let Some(run) = routes.run(field_str(parsed.as_ref(), "sessionId")) {
+                    let params = Some(params.as_str()).and_then(Js::parse).unwrap_or(Js::Undef);
+                    run.on_user_input(id, params);
+                    return None;
+                }
+            }
             json!({ "kind": "request", "requestId": id, "method": method, "params": params })
         }
-        Event::Response { id, outcome } => {
-            let tag = tags.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
-            match outcome {
-                Ok(result) => json!({ "kind": "response", "tag": tag, "result": result }),
-                Err(error) => json!({
-                    "kind": "response",
-                    "tag": tag,
-                    "errorCode": error.code,
-                    "errorMessage": error.message,
-                    "errorData": error.data,
-                }),
+        Event::Response { id, outcome } => match lock(&routes.waiters).remove(&id) {
+            Some(Waiter::Run(waiter)) => {
+                let _ = waiter.send(outcome.map_err(|error| error.message));
+                return None;
             }
+            waiter => {
+                let tag = match waiter {
+                    Some(Waiter::Node(tag)) => tag,
+                    _ => Value::Null,
+                };
+                match outcome {
+                    Ok(result) => json!({ "kind": "response", "tag": tag, "result": result }),
+                    Err(error) => json!({
+                        "kind": "response",
+                        "tag": tag,
+                        "errorCode": error.code,
+                        "errorMessage": error.message,
+                        "errorData": error.data,
+                    }),
+                }
+            }
+        },
+        Event::Closed { reason } => {
+            routes.close(&reason);
+            json!({ "kind": "closed", "reason": reason })
         }
-        Event::Closed { reason } => json!({ "kind": "closed", "reason": reason }),
-    }
+    })
 }
 
 impl CopilotTurns {
     /// Serve the operations on `registry`.
     pub fn register(&self, registry: &mut Registry) {
+        self.register_run(registry);
         let turns = self.clone();
         registry.register_stream(AREA, "open", move |body| {
             let turns = turns.clone();
@@ -185,10 +315,10 @@ impl CopilotTurns {
                     return Ok(json!({ "error": DISPOSED_REASON }));
                 };
                 // The tag is in place before the CLI can answer.
-                let mut tags = conn.tags.lock().unwrap_or_else(|e| e.into_inner());
+                let mut waiters = lock(&conn.routes.waiters);
                 Ok(match conn.connection.request(method, params) {
                     Ok(id) => {
-                        tags.insert(id, tag);
+                        waiters.insert(id, Waiter::Node(tag));
                         json!({})
                     }
                     Err(error) => json!({ "error": error.to_string() }),
@@ -255,6 +385,7 @@ impl CopilotTurns {
                 let removed = turns.remove(text_field(&body, "conn")?);
                 if let Some(conn) = removed {
                     conn.connection.dispose();
+                    conn.routes.close(DISPOSED_REASON);
                     // Dropping the last handle waits for the child's threads.
                     let _ = tokio::task::spawn_blocking(move || drop(conn)).await;
                 }
@@ -263,17 +394,102 @@ impl CopilotTurns {
         });
     }
 
+    fn register_run(&self, registry: &mut Registry) {
+        let turns = self.clone();
+        registry.register_stream(AREA, "run", move |body| {
+            let turns = turns.clone();
+            async move { turns.run(&body) }
+        });
+        let turns = self.clone();
+        registry.register(AREA, "answer", move |body| {
+            let turns = turns.clone();
+            async move {
+                let id = body["id"].as_u64().ok_or_else(|| invalid("`id` is required"))?;
+                if let Some(run) = turns.live_run(&body)? {
+                    let answer = match body["error"].as_str() {
+                        Some(error) => Err(error.to_owned()),
+                        None => Ok(json_text(&body, "result")?),
+                    };
+                    run.answer(id, answer);
+                }
+                Ok(json!({}))
+            }
+        });
+        let turns = self.clone();
+        registry.register(AREA, "steer", move |body| {
+            let turns = turns.clone();
+            async move {
+                let message = json_text(&body, "message")?;
+                Ok(json!({ "steered": match turns.live_run(&body)? {
+                    Some(run) => run.steer(&message).await,
+                    None => false,
+                } }))
+            }
+        });
+        for (op, hard) in [("abort", false), ("detach", true)] {
+            let turns = self.clone();
+            registry.register(AREA, op, move |body| {
+                let turns = turns.clone();
+                async move {
+                    let Some(run) = turns.live_run(&body)? else { return Ok(json!({})) };
+                    let ended = if hard { run.hard_abort().await } else { run.soft_abort().await };
+                    Ok(ended.map_or_else(|error| json!({ "error": error }), |()| json!({})))
+                }
+            });
+        }
+        let turns = self.clone();
+        registry.register(AREA, "cancel", move |body| {
+            let turns = turns.clone();
+            async move {
+                if let Some(run) = turns.live_run(&body)? {
+                    run.cancel();
+                }
+                Ok(json!({}))
+            }
+        });
+    }
+
+    fn live_run(&self, body: &Value) -> Result<Option<Arc<Run>>, ChannelError> {
+        Ok(lock(&self.runs).get(text_field(body, "run")?).cloned())
+    }
+
+    fn run(&self, body: &Value) -> Result<mpsc::Receiver<Value>, ChannelError> {
+        let id = text_field(body, "run")?.to_owned();
+        let request = json_text(body, "request")?;
+        let Some(conn) = self.conn(text_field(body, "conn")?) else {
+            return Err(ChannelError::new(ErrorCode::Unavailable, DISPOSED_REASON));
+        };
+        let (lines, run_lines) = mpsc::unbounded_channel();
+        let (out, answer) = mpsc::channel(LINE_QUEUE);
+        // Said first: from here on the other operations find the run.
+        let _ = lines.send(vec![json!({ "kind": "started" })]);
+        let run = Run::new(&conn, self.shared.clone(), request, lines);
+        lock(&self.runs).insert(id.clone(), Arc::clone(&run));
+        let turns = self.clone();
+        let driven = Arc::clone(&run);
+        tokio::spawn(async move {
+            driven.drive().await;
+            lock(&turns.runs).remove(&id);
+        });
+        tokio::spawn(async move {
+            if forward(run_lines, &out).await {
+                run.cancel();
+            }
+        });
+        Ok(answer)
+    }
+
     /// How many CLI connections are open (tests).
     pub fn connection_count(&self) -> usize {
-        self.conns.lock().unwrap_or_else(|e| e.into_inner()).len()
+        lock(&self.conns).len()
     }
 
     fn conn(&self, id: &str) -> Option<Arc<Conn>> {
-        self.conns.lock().unwrap_or_else(|e| e.into_inner()).get(id).cloned()
+        lock(&self.conns).get(id).cloned()
     }
 
     fn remove(&self, id: &str) -> Option<Arc<Conn>> {
-        self.conns.lock().unwrap_or_else(|e| e.into_inner()).remove(id)
+        lock(&self.conns).remove(id)
     }
 
     async fn open(&self, body: Value) -> Result<mpsc::Receiver<Value>, ChannelError> {
@@ -283,13 +499,13 @@ impl CopilotTurns {
             return Err(invalid(format!("connection `{id}` is already open")));
         }
         let (out, lines) = mpsc::channel(LINE_QUEUE);
-        let tags: Tags = Arc::default();
+        let routes: Arc<Routes> = Arc::default();
         let (events_tx, events) = mpsc::unbounded_channel();
-        let callback_tags = Arc::clone(&tags);
+        let callback_routes = Arc::clone(&routes);
         let spawned = tokio::task::spawn_blocking(move || {
             CopilotConnection::spawn(&options, move |batch| {
                 let lines: Vec<Value> =
-                    batch.into_iter().map(|event| event_line(event, &callback_tags)).collect();
+                    batch.into_iter().filter_map(|event| route(event, &callback_routes)).collect();
                 let _ = events_tx.send(lines);
             })
         })
@@ -303,8 +519,8 @@ impl CopilotTurns {
             }
         };
         let pid = connection.pid();
-        let conn = Arc::new(Conn { connection, tags });
-        self.conns.lock().unwrap_or_else(|e| e.into_inner()).insert(id.clone(), Arc::clone(&conn));
+        let conn = Arc::new(Conn { connection, routes });
+        lock(&self.conns).insert(id.clone(), Arc::clone(&conn));
         drop(conn);
         let _ = out.send(json!({ "kind": "started", "pid": pid })).await;
         let turns = self.clone();
@@ -314,6 +530,7 @@ impl CopilotTurns {
             if let Some(conn) = turns.remove(&id) {
                 if gone {
                     conn.connection.dispose();
+                    conn.routes.close(DISPOSED_REASON);
                 }
                 let _ = tokio::task::spawn_blocking(move || drop(conn)).await;
             }
@@ -322,8 +539,8 @@ impl CopilotTurns {
     }
 }
 
-/// Send the CLI's events to Node until it closed (`false`) or Node went away
-/// (`true`).
+/// Send the lines of a connection or a run to Node until the last one
+/// (`false`) or until Node went away (`true`).
 async fn forward(
     mut events: mpsc::UnboundedReceiver<Vec<Value>>,
     out: &mpsc::Sender<Value>,
@@ -336,11 +553,11 @@ async fn forward(
                 // No more events: the connection was disposed or closed.
                 let Some(batch) = batch else { return false };
                 for line in batch {
-                    let closed = line["kind"] == "closed";
+                    let last = line["kind"] == "closed" || line["kind"] == "done";
                     if out.send(line).await.is_err() {
                         return true;
                     }
-                    if closed {
+                    if last {
                         return false;
                     }
                 }
