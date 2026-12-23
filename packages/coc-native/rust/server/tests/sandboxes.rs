@@ -186,6 +186,9 @@ async fn lists_the_overview_from_the_chat_database() {
     assert_eq!(asked[0].1, r#"{"servers":["srv-a"]}"#);
 }
 
+const CREATE: &str = "SandboxService/CreateSandbox";
+const UPDATE: &str = "SandboxService/UpdateSandbox";
+const DELETE: &str = "SandboxService/DeleteSandbox";
 const CAPACITY: &str = "SandboxService/GetSandboxCapacity";
 const GET: &str = "SandboxService/GetSandbox";
 
@@ -247,8 +250,12 @@ async fn leaves_what_it_does_not_build_to_node() {
     let (front, _data, _db) = open().await;
     for (method, body) in [
         ("SandboxService/ListSandboxThreads", json!({ "projectId": "group-x" })),
-        ("SandboxService/CreateSandbox", json!({})),
-        ("SandboxService/DeleteSandbox", json!({ "id": "sb1" })),
+        (CREATE, json!({ "firstChat": { "content": "Hi" } })),
+        (CREATE, json!({ "environmentId": "env" })),
+        (CREATE, json!({ "projectExtensions": {} })),
+        (CREATE, json!({ "pluginSnapshotJson": "{}" })),
+        ("SandboxService/CreateSandboxPullRequests", json!({ "id": "sb1" })),
+        ("SandboxService/ApplySandboxThread", json!({ "id": "sb1" })),
     ] {
         assert_eq!(front.rpc(method, body).await, "node", "{method}");
     }
@@ -354,7 +361,13 @@ async fn an_unreachable_node_is_unavailable() {
 #[tokio::test]
 async fn what_needs_the_engine_is_nodes_while_node_owns_the_sandboxes() {
     use coc_server::services::Answer;
-    for (method, body) in [(CAPACITY, "{}"), (GET, r#"{"id":"sb1","closeCheck":true}"#)] {
+    for (method, body) in [
+        (CAPACITY, "{}"),
+        (GET, r#"{"id":"sb1","closeCheck":true}"#),
+        (CREATE, "{}"),
+        (UPDATE, r#"{"sandbox":{"id":"sb1","state":"SANDBOX_STATE_PARKED"},"updateMask":"state"}"#),
+        (DELETE, r#"{"id":"sb1"}"#),
+    ] {
         let answer = answer_without_node(method, body).await;
         assert!(matches!(answer, Answer::Decline), "{method}: {answer:?}");
     }
@@ -427,4 +440,120 @@ async fn runs_the_sandbox_engine_on_the_records_of_the_chat_database() {
     let other = tempfile::tempdir().unwrap();
     let refused = engine(&front, other.path(), "recover", json!({})).await;
     assert_eq!(refused["error"]["code"], "invalid_argument");
+}
+
+/// A front that answers the writes, with the engine open and no sandbox limit.
+async fn writing_front(enabled: bool) -> (Front, tempfile::TempDir, Database) {
+    let context = json!({ "host": true, "enabled": enabled });
+    let answers = [
+        ("sandbox-context", NodeAnswer::from(context)),
+        ("sandbox-host", NodeAnswer::reply(full_host)),
+        ("sandbox-stop-chats", NodeAnswer::from(json!({}))),
+        ("sandbox-purge-chats", NodeAnswer::from(json!({}))),
+        ("sandbox-release-finished", NodeAnswer::from(json!({ "released": ["sb0"] }))),
+    ];
+    let (front, data, db) = open_on(Front::start_answering("SANDBOX_SERVICE", answers).await).await;
+    engine(&front, data.path(), "ensureReady", json!({ "id": "none" })).await;
+    front.node_got();
+    (front, data, db)
+}
+
+/// Node's side of an engine whose one slot is taken.
+fn full_host(body: &str) -> String {
+    let body: Value = serde_json::from_str(body).unwrap();
+    let request: Value = serde_json::from_str(body["request"].as_str().unwrap()).unwrap();
+    let answer = match request["op"].as_str().unwrap() {
+        "settings" => json!({ "ok": { "maxSandboxes": 1 } }),
+        "now" => json!({ "ok": "2026-01-01T00:00:00.000Z" }),
+        "isBusy" => json!({ "ok": false }),
+        _ => json!({}),
+    };
+    json!({ "result": answer.to_string() }).to_string()
+}
+
+/// The queries Node got, without the engine's own.
+fn asked(front: &Front) -> Vec<(String, String)> {
+    let asked = front.node_got().into_iter();
+    let name = |path: String| path.rsplit('/').next().unwrap_or_default().to_owned();
+    asked
+        .map(|(path, body)| (name(path), body))
+        .filter(|(name, _)| name != "sandbox-host" && name != "sandbox-context")
+        .collect()
+}
+
+fn on_disk(data: &Path, id: &str, over: Value) -> String {
+    let root = data.join("sandboxes").join(id);
+    std::fs::create_dir_all(&root).unwrap();
+    let mut fields = json!({ "rootPath": root, "repos": [], "origin": { "server": "srv" } });
+    for (key, value) in over.as_object().unwrap() {
+        fields[key] = value.clone();
+    }
+    record(id, fields)
+}
+
+#[tokio::test]
+async fn closing_a_sandbox_stops_and_resolves_its_chats() {
+    let (front, data, db) = writing_front(true).await;
+    put(&db, "sb1", &on_disk(data.path(), "sb1", json!({})));
+    chat(&db, "c1", "sandbox-sb1", json!({ "metadata": { "workspaceId": "sandbox-sb1", "a": 1 } }));
+    let park = json!({
+        "sandbox": { "id": "sb1", "state": "SANDBOX_STATE_PARKED" },
+        "updateMask": "state",
+        "stopChats": true,
+    });
+    let answer = front.rpc(UPDATE, park).await;
+    assert_eq!(answer["sandbox"]["state"], "SANDBOX_STATE_PARKED", "{answer}");
+    assert!(answer["sandbox"]["chats"][0]["resolvedAt"].is_string(), "{answer}");
+    assert!(!data.path().join("sandboxes").join("sb1").exists());
+    let told = asked(&front);
+    assert_eq!(told[0], ("sandbox-stop-chats".into(), r#"{"id":"sb1"}"#.into()));
+    assert_eq!(told[1].0, "chat-changed");
+    assert_eq!(told.len(), 2, "{told:?}");
+}
+
+#[tokio::test]
+async fn a_purge_deletes_the_chats_of_a_deleted_sandbox_only() {
+    let (front, data, db) = writing_front(true).await;
+    put(&db, "sb1", &on_disk(data.path(), "sb1", json!({})));
+    let purge = json!({ "id": "sb1", "purge": true });
+    let refused = front.rpc(DELETE, purge.clone()).await;
+    assert_eq!(refused["code"], "failed_precondition");
+    assert!(asked(&front).is_empty());
+
+    let deleted = front.rpc(DELETE, json!({ "id": "sb1", "force": true })).await;
+    assert_eq!(deleted["sandbox"]["id"], "sb1", "{deleted}");
+    assert!(!data.path().join("sandboxes").join("sb1").exists());
+    assert_eq!(front.rpc(DELETE, purge).await["sandbox"]["id"], "sb1");
+    let purged = ("sandbox-purge-chats".to_owned(), r#"{"id":"sb1"}"#.to_owned());
+    assert_eq!(asked(&front), [purged]);
+}
+
+#[tokio::test]
+async fn at_the_limit_finished_sandboxes_are_closed_once_then_the_holders_named() {
+    let (front, data, db) = writing_front(true).await;
+    put(&db, "sb1", &on_disk(data.path(), "sb1", json!({ "title": "Mine" })));
+    let make = json!({ "title": "New", "repos": [{ "url": "https://github.com/o/app" }] });
+    let refused = front.rpc(CREATE, make).await;
+    assert_eq!(refused["code"], "resource_exhausted", "{refused}");
+    let message = refused["message"].as_str().unwrap();
+    assert!(message.contains("- \"Mine\" (sb1): idle"), "{message}");
+    let released = ("sandbox-release-finished".to_owned(), "{}".to_owned());
+    assert_eq!(asked(&front), [released]);
+}
+
+#[tokio::test]
+async fn while_hosting_is_off_only_this_servers_own_sandboxes_change() {
+    let (front, data, db) = writing_front(false).await;
+    put(&db, "sb1", &on_disk(data.path(), "sb1", json!({})));
+    put(&db, "sb2", &on_disk(data.path(), "sb2", json!({ "local": true })));
+    let state = |id: &str| json!({ "sandbox": { "id": id, "state": "SANDBOX_STATE_PARKED" }, "updateMask": "state" });
+    for (method, body) in
+        [(CREATE, json!({})), (UPDATE, state("sb1")), (DELETE, json!({ "id": "sb1" }))]
+    {
+        let refused = front.rpc(method, body).await;
+        assert_eq!(refused["code"], "permission_denied", "{method}: {refused}");
+    }
+    assert!(data.path().join("sandboxes").join("sb1").exists());
+    let parked = front.rpc(UPDATE, state("sb2")).await;
+    assert_eq!(parked["sandbox"]["state"], "SANDBOX_STATE_PARKED", "{parked}");
 }
