@@ -5,7 +5,8 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
-import { parseDataUrl, saveImagesToTempFiles, cleanupTempDir, isImageDataUrl, MAX_IMAGE_BYTES } from '../../src/server/core/image-utils';
+import { cleanupTempDir, MAX_ATTACHMENT_SIZE, parseDataUrl, saveImagesToTempFiles } from '../src/attachments';
+import { isImageDataUrl } from '../src/shared-helpers';
 
 // ============================================================================
 // Helpers
@@ -122,8 +123,8 @@ describe('saveImagesToTempFiles', () => {
         expect(fs.existsSync(result.attachments[0].path)).toBe(true);
     });
 
-    it('should drop an image whose decoded bytes exceed MAX_IMAGE_BYTES before writing a temp file', () => {
-        const oversized = Buffer.alloc(MAX_IMAGE_BYTES + 1);
+    it('should drop an image whose decoded bytes exceed MAX_ATTACHMENT_SIZE before writing a temp file', () => {
+        const oversized = Buffer.alloc(MAX_ATTACHMENT_SIZE + 1);
         const oversizedDataUrl = `data:image/png;base64,${oversized.toString('base64')}`;
         const result = saveImagesToTempFiles([oversizedDataUrl, PNG_DATA_URL]);
         tempDirs.push(result.tempDir);

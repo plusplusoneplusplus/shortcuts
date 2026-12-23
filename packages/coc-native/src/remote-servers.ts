@@ -17,6 +17,7 @@ import { type NativeDatabase, nativeDatabaseHandle, withSqliteError } from './sq
 export interface NativeRemoteServersAddon {
     remoteServersRun: typeof Bindings.remoteServersRun;
     serverIdentity: typeof Bindings.serverIdentity;
+    shortHostName: typeof Bindings.shortHostName;
     NativeRemoteServerStore: typeof Bindings.NativeRemoteServerStore;
     NativeRemoteServerRuntime: typeof Bindings.NativeRemoteServerRuntime;
 }
@@ -24,6 +25,7 @@ export interface NativeRemoteServersAddon {
 const ADDON_EXPORTS: readonly (keyof NativeRemoteServersAddon)[] = [
     'remoteServersRun',
     'serverIdentity',
+    'shortHostName',
     'NativeRemoteServerStore',
     'NativeRemoteServerRuntime',
 ];
@@ -59,6 +61,14 @@ export function runRemoteServerOp<T>(op: { op: string } & Record<string, unknown
 /** This installation's identity, made the first time: shared by all workspaces, whatever the transport. */
 export function getOrCreateServerIdentity(dataDir: string): string {
     return loadNativeRemoteServers().serverIdentity(dataDir);
+}
+
+/**
+ * A host name for display, without the suffix the OS adds (`.local`, `.lan`...).
+ * Colors derive from the full name, so they stay the same.
+ */
+export function shortenHostname(hostname: string): string {
+    return loadNativeRemoteServers().shortHostName(hostname);
 }
 
 // ---------------------------------------------------------------- addressing
