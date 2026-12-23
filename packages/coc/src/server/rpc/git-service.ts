@@ -25,7 +25,7 @@ import { gitCache } from '../git/git-cache';
 import { GitOperationRunner, type GitChangeBroadcaster } from '../git/git-operation-runner';
 import { gitCharToStatus } from '../git/git-response';
 import { gitReadOps } from '../git/git-read-ops';
-import type { AutoPullStatus } from '../git/auto-pull-manager';
+import type { AutoPullStatus } from '@plusplusoneplusplus/coc-native';
 import { GitPatchTransferService } from '../git/git-patch-transfer-service';
 import { GitRebaseReorderService, type RebaseReorderQueueBridge } from '../git/git-rebase-reorder-service';
 import { generateCommitMessage } from '../git/commit-message-generator';

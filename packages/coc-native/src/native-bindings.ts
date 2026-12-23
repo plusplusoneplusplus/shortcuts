@@ -599,6 +599,8 @@ export declare class NativeCodexClient {
   runTurn(spawn: CodexAppServerConnectionOptions, threadId: string | undefined | null, options: CodexClientThreadOptions, inputJson: string, onOutput: (arg: Array<CodexClientTurnOutput>) => void): number
   /** Abort a turn: interrupt it once it runs; it ends `Request aborted`. */
   cancel(turn: number): void
+  /** Answer an `approval` output: run the command (`allow`) or decline it. */
+  answerApproval(turn: number, approval: number, allow: boolean): void
   /** Whether a turn of `threadId` is running. */
   hasActiveTurn(threadId: string): boolean
   /**
@@ -3651,7 +3653,8 @@ export interface CodexClientThreadOptions {
 
 /**
  * One thing a turn produced: `event` (`event` is exec-style event JSON),
- * then `done`, or `error` (`message`, what the turn throws). `done` or
+ * `approval` (`event` is `{"approvalId","command","cwd"}` JSON; answer it
+ * with `answerApproval`), then `done`, or `error` (`message`, what the turn throws). `done` or
  * `error` comes last, once.
  */
 export interface CodexClientTurnOutput {
@@ -5757,6 +5760,9 @@ export declare function gitResolveWorkingTreeContent(repoRoot: string, absPath: 
 
 /** `resolveWorkingTreePath`: the absolute path, or `null` outside the root. */
 export declare function gitResolveWorkingTreePath(repoRoot: string, filePath: string, win32?: boolean | undefined | null): string | null
+
+/** Runs one rule (`op` names it; see `server_git::git_rules::run`). */
+export declare function gitRuleRun(opJson: string): string
 
 /**
  * Whether a snapshot's new side (`null` when it is binary, too large or
@@ -8778,36 +8784,10 @@ export declare function openRepoFiles(root: string, ttlMs?: number | undefined |
 export declare function openTeamsCommandHistory(command: string): NativeTeamsCommandHistory | null
 
 /**
- * Create a page comment from a request body: `{ comment, key }` or
- * `{ error, status }`.
+ * Run one operation of the page comment store (`comments::page_service`) in
+ * this process. Throws when the store belongs to coc-server.
  */
-export declare function pageCommentsCreateJson(dataDir: string, wsId: string, processId: string | undefined | null, bodyJson: string, id: string, now: string): string
-
-/** The chat was deleted: its comment file and screenshots go. */
-export declare function pageCommentsDeleteChat(dataDir: string, wsId: string, processId: string): void
-
-/** Mark sent comments `sent` unless they changed since `prepare`. */
-export declare function pageCommentsMarkSentJson(dataDir: string, wsId: string, processId: string, sentJson: string, now: string): void
-
-/**
- * The open comments to send: `{ content, attachments, sent, count }` or
- * `{ error, status }`. `comment_ids_json` is `null` for every open comment.
- */
-export declare function pageCommentsPrepareSendJson(dataDir: string, wsId: string, processId: string, commentIdsJson?: string | undefined | null): string
-
-/** A comment's screenshot as a PNG data URL; `null` when there is none. */
-export declare function pageCommentsReadImageJson(dataDir: string, wsId: string, processId: string, commentJson: string): string | null
-
-/** A chat's comment file as text; `null` when there is none. */
-export declare function pageCommentsReadText(dataDir: string, wsId: string, processId: string): string | null
-
-export declare function pageCommentsWriteImage(dataDir: string, wsId: string, processId: string, commentId: string, png: Buffer): void
-
-/**
- * Replace a chat's comments (`current` is what `next` was made from);
- * screenshots of comments that are gone are removed.
- */
-export declare function pageCommentsWriteJson(dataDir: string, wsId: string, processId: string, currentJson: string, nextJson: string): void
+export declare function pageCommentsCallJson(dataDir: string, op: string, argsJson: string): string
 
 /**
  * The offset a list RPC's `page_token` names: 0 for the empty token, the
@@ -10758,8 +10738,6 @@ export declare function serverGitDetectPullRequestProvider(remoteUrl: string): s
 
 export declare function serverGitEncodePrQueryCursor(identityJson: string, filtersJson: string, positionJson: string): string
 
-export declare function serverGitFirstTickDelayMs(lastRunAt: string | undefined | null, intervalMinutes: number, now: number, staggerIndex?: number | undefined | null): number
-
 export declare function serverGitLatestGithubVotes(reviewersJson: string): string
 
 export declare function serverGitMapAdoPullRequests(prsJson: string, webRepoUrl: string): string
@@ -10781,6 +10759,19 @@ export declare function serverGitPrQueryError(probeJson: string, provider: strin
 export declare function serverGitReadAutoPullState(file: string): string | null
 
 export declare function serverGitRebaseReorderPrompt(repoRoot: string, commits: Array<string>, windows: boolean): string
+
+/**
+ * `pull --rebase` on the current branch, rolled back when it stops on a
+ * conflict: `{ result, job, logs }`. `networkEnv` is layered onto the pull;
+ * `credentialsError` fails it instead.
+ */
+export declare function serverGitSafePull(repoRoot: string, networkEnv?: Record<string, string> | undefined | null, credentialsError?: string | undefined | null): Promise<string>
+
+/**
+ * Why the repository must not be pulled unattended now: `{ skip, logs }`,
+ * `skip` null when it can be.
+ */
+export declare function serverGitSafePullCheck(repoRoot: string): Promise<string>
 
 export declare function serverGitSummarizeChecks(statuses: Array<string>): string
 

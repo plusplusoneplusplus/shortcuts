@@ -13,8 +13,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { Code, ConnectError } from '@connectrpc/connect';
-import { execGitAsync } from '@plusplusoneplusplus/coc-native';
-import { deriveDefaultCloneDirectoryName } from '../../src/server/git/git-clone';
+import { cloneDirectoryName, execGitAsync } from '@plusplusoneplusplus/coc-native';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { gitRpcContext } from './helpers/git-rest-routes';
 
@@ -64,11 +63,11 @@ describe('GitService Run{clone}', () => {
     });
 
     it('derives the default clone directory from every URL form the dialog accepts', () => {
-        expect(deriveDefaultCloneDirectoryName('https://example.com/org/repo.git')).toBe('repo');
-        expect(deriveDefaultCloneDirectoryName('git@example.com:team/service.git')).toBe('service');
-        expect(deriveDefaultCloneDirectoryName('ssh://git@example.com/team/service')).toBe('service');
-        expect(deriveDefaultCloneDirectoryName('https://example.com/org/repo/')).toBe('repo');
-        expect(deriveDefaultCloneDirectoryName('https://example.com/org/repo.git?ref=main')).toBe('repo');
+        expect(cloneDirectoryName('https://example.com/org/repo.git')).toBe('repo');
+        expect(cloneDirectoryName('git@example.com:team/service.git')).toBe('service');
+        expect(cloneDirectoryName('ssh://git@example.com/team/service')).toBe('service');
+        expect(cloneDirectoryName('https://example.com/org/repo/')).toBe('repo');
+        expect(cloneDirectoryName('https://example.com/org/repo.git?ref=main')).toBe('repo');
     });
 
     it('uses a custom dirName when provided, passing it to git and returning the custom cloned path', async () => {
