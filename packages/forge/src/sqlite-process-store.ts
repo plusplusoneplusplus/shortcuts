@@ -143,6 +143,8 @@ export interface ProcessTurnWriter {
     ): Promise<{ turnIndex: number; allTurns: unknown[] } | undefined>;
     /** How the approval gate settled a gated tool call; `true` when the chat is owned. */
     approval(id: string, record: { toolName: string; toolCallId?: string; outcome: string }): boolean;
+    /** A call a tool script made, for an owned chat's reply. */
+    nested(id: string, event: object): void;
     /** The executor let go of the chat. */
     turnEnded(id: string): void;
 }
@@ -910,6 +912,10 @@ export class SqliteProcessStore implements ProcessStore {
 
     noteToolApproval(id: string, record: { toolName: string; toolCallId?: string; outcome: string }): void {
         this.turnWriter?.approval(id, record);
+    }
+
+    noteNestedToolEvent(id: string, event: object): void {
+        this.turnWriter?.nested(id, event);
     }
 
     getLiveStreamingTurn(id: string): LiveStreamingTurn | undefined {
