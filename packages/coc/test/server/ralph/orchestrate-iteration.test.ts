@@ -1,6 +1,6 @@
 /**
- * Unit tests for orchestrate-iteration.ts — the CoC host adapter for one
- * completed Ralph iteration.
+ * What happens after a Ralph iteration, through the real session store.
+ * Store failures are covered by coc-native's `ralph_run` replay.
  *
  * Covers:
  *  - RALPH_NEXT → records iteration + enqueues next with correct context
@@ -10,7 +10,6 @@
  *  - NONE signal → records + broadcasts complete
  *  - Final-check enqueue idempotency (in-memory duplicate)
  *  - Final-check enqueue idempotency (persistent duplicate from session record)
- *  - Final-check enqueue when session record is missing → broadcasts 'final-check-session-missing'
  *  - Final-check enqueue when enqueueTask throws → broadcasts 'final-check-enqueue-failed'
  *  - Iteration record persist failure is logged but does not abort the loop
  */
@@ -22,9 +21,8 @@ import * as path from 'path';
 import {
     orchestrateRalphIteration,
     type OrchestrateRalphIterationDeps,
-} from '../../../src/server/ralph/orchestrate-iteration';
+} from '../../../src/server/ralph/orchestrate';
 import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
-import { _clearFinalCheckEnqueuedSet } from '../../../src/server/ralph/enqueue-final-check';
 import type { RalphSessionRecord } from '../../../src/server/ralph/types';
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
@@ -79,13 +77,11 @@ describe('orchestrateRalphIteration — RALPH_NEXT (continue)', () => {
 
     beforeEach(async () => {
         dataDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'orch-iter-next-'));
-        _clearFinalCheckEnqueuedSet();
         const store = new RalphSessionStore({ dataDir });
         await store.initSession(WS, SID, { originalGoal: 'Do the goal.', maxIterations: 5 });
     });
 
     afterEach(async () => {
-        _clearFinalCheckEnqueuedSet();
         await fs.promises.rm(dataDir, { recursive: true, force: true });
     });
 
@@ -296,13 +292,11 @@ describe('orchestrateRalphIteration — RALPH_COMPLETE (final-check enqueue)', (
 
     beforeEach(async () => {
         dataDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'orch-iter-complete-'));
-        _clearFinalCheckEnqueuedSet();
         const store = new RalphSessionStore({ dataDir });
         await store.initSession(WS, SID, { originalGoal: 'Do the goal.', maxIterations: 5 });
     });
 
     afterEach(async () => {
-        _clearFinalCheckEnqueuedSet();
         await fs.promises.rm(dataDir, { recursive: true, force: true });
     });
 
@@ -453,25 +447,6 @@ describe('orchestrateRalphIteration — RALPH_COMPLETE (final-check enqueue)', (
         expect(deps.enqueueTask).toHaveBeenCalledTimes(1);
     });
 
-    it('broadcasts final-check-session-missing when session record is deleted between iteration record and final-check enqueue', async () => {
-        // The "session-missing" guard fires when session.json is absent at
-        // final-check enqueue time. Under normal flow this is prevented because
-        // recordRalphIteration seeds session.json first. We verify the guard
-        // path is reachable by ensuring orchestrateRalphIteration does not
-        // throw and still broadcasts a safe completion reason when the session
-        // is missing at final-check time.
-        //
-        // We simulate this by using a fresh dataDir with a non-seeded session
-        // BUT where recordRalphIteration will skip (workspaceId undefined so
-        // decideRalphIterationActions falls back). Instead we verify the
-        // final-check path via the bridge integration tests
-        // (test/server/queue-executor-bridge.test.ts scheduled-Ralph describes).
-        // Here we just confirm enqueueTask is not called for that orphan path.
-        //
-        // Skipped: covered by bridge integration tests for the full RALPH_COMPLETE
-        // → final-check flow.
-    });
-
     it('broadcasts final-check-enqueue-failed when enqueueTask throws', async () => {
         const deps = makeDeps({
             dataDir,
@@ -497,13 +472,6 @@ describe('orchestrateRalphIteration — RALPH_COMPLETE (final-check enqueue)', (
 });
 
 describe('orchestrateRalphIteration — RALPH_COMPLETE without dataDir', () => {
-    beforeEach(() => {
-        _clearFinalCheckEnqueuedSet();
-    });
-    afterEach(() => {
-        _clearFinalCheckEnqueuedSet();
-    });
-
     it('broadcasts signal completion when no dataDir is set', async () => {
         const deps = makeDeps({ dataDir: undefined });
         await orchestrateRalphIteration({
@@ -532,13 +500,11 @@ describe('orchestrateRalphIteration — cap reached (no RALPH_NEXT, not RALPH_CO
 
     beforeEach(async () => {
         dataDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'orch-iter-cap-'));
-        _clearFinalCheckEnqueuedSet();
         const store = new RalphSessionStore({ dataDir });
         await store.initSession(WS, SID, { originalGoal: 'Do the goal.', maxIterations: 3 });
     });
 
     afterEach(async () => {
-        _clearFinalCheckEnqueuedSet();
         await fs.promises.rm(dataDir, { recursive: true, force: true });
     });
 
@@ -569,13 +535,11 @@ describe('orchestrateRalphIteration — NONE / no signal', () => {
 
     beforeEach(async () => {
         dataDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'orch-iter-none-'));
-        _clearFinalCheckEnqueuedSet();
         const store = new RalphSessionStore({ dataDir });
         await store.initSession(WS, SID, { originalGoal: 'Do the goal.', maxIterations: 5 });
     });
 
     afterEach(async () => {
-        _clearFinalCheckEnqueuedSet();
         await fs.promises.rm(dataDir, { recursive: true, force: true });
     });
 
@@ -625,13 +589,11 @@ describe('orchestrateRalphIteration — journal signal recovery', () => {
 
     beforeEach(async () => {
         dataDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'orch-iter-recover-'));
-        _clearFinalCheckEnqueuedSet();
         const store = new RalphSessionStore({ dataDir });
         await store.initSession(WS, SID, { originalGoal: 'Do the goal.', maxIterations: 5 });
     });
 
     afterEach(async () => {
-        _clearFinalCheckEnqueuedSet();
         await fs.promises.rm(dataDir, { recursive: true, force: true });
     });
 
@@ -732,11 +694,9 @@ describe('orchestrateRalphIteration — persistent idempotency (final-check)', (
 
     beforeEach(async () => {
         dataDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'orch-iter-idem-'));
-        _clearFinalCheckEnqueuedSet();
     });
 
     afterEach(async () => {
-        _clearFinalCheckEnqueuedSet();
         await fs.promises.rm(dataDir, { recursive: true, force: true });
     });
 
@@ -793,11 +753,9 @@ describe('orchestrateRalphIteration — live maxIterations from session.json', (
 
     beforeEach(async () => {
         dataDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'orch-iter-cap-'));
-        _clearFinalCheckEnqueuedSet();
     });
 
     afterEach(async () => {
-        _clearFinalCheckEnqueuedSet();
         await fs.promises.rm(dataDir, { recursive: true, force: true });
     });
 
@@ -956,11 +914,9 @@ describe('orchestrateRalphIteration — durable terminal outcomes', () => {
         dataDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'orch-iter-terminal-'));
         store = new RalphSessionStore({ dataDir });
         await store.initSession(WS, SID, { originalGoal: 'Do the goal.', maxIterations: 5 });
-        _clearFinalCheckEnqueuedSet();
     });
     afterEach(async () => {
         vi.restoreAllMocks();
-        _clearFinalCheckEnqueuedSet();
         await fs.promises.rm(dataDir, { recursive: true, force: true });
     });
     function run(responseText: string, deps: OrchestrateRalphIterationDeps, currentIteration = 2) {
@@ -980,7 +936,6 @@ describe('orchestrateRalphIteration — durable terminal outcomes', () => {
         const record = await new RalphSessionStore({ dataDir }).readSessionRecord(WS, SID);
         expect(record?.completion).toMatchObject({ reason, processId: PROCESS_ID, totalIterations: iteration,
             completedAt: expect.any(String) });
-        _clearFinalCheckEnqueuedSet();
         const replay = makeDeps({ dataDir });
         // A conflicting response cannot grant a fresh admission on replay.
         await run(makeCompleteResponse(), replay, iteration);
@@ -989,16 +944,6 @@ describe('orchestrateRalphIteration — durable terminal outcomes', () => {
             processId: PROCESS_ID, reason, totalIterations: iteration });
         expect((await store.readSessionRecord(WS, SID))?.completion).toEqual(record?.completion);
     });
-
-    it.each([makeNextResponse(), makeCompleteResponse(), makeNoSignalResponse()])(
-        'withholds publication when terminal persistence fails: %s', async response => {
-            vi.spyOn(RalphSessionStore.prototype, 'recordCompletion').mockRejectedValue(new Error('outcome write failed'));
-            const deps = makeDeps({ dataDir, enqueueTask: vi.fn(() => { throw new Error('queue full'); }) });
-            await expect(run(response, deps)).rejects.toThrow('outcome write failed');
-            expect(deps.broadcastSessionComplete).not.toHaveBeenCalled();
-            expect((await store.readSessionRecord(WS, SID))?.completion).toBeUndefined();
-        },
-    );
 
     it('rejects a mis-scoped completion record without publishing or queueing work', async () => {
         await store.updateSessionRecord(WS, SID, record => ({ ...record!, workspaceId: 'other-workspace',
@@ -1010,18 +955,10 @@ describe('orchestrateRalphIteration — durable terminal outcomes', () => {
         expect(deps.broadcastSessionComplete).not.toHaveBeenCalled();
     });
 
-    it('can record the failed check admission after a transient outcome-write failure', async () => {
-        vi.spyOn(RalphSessionStore.prototype, 'recordCompletion').mockRejectedValueOnce(new Error('disk full'));
-        const deps = makeDeps({ dataDir, enqueueTask: vi.fn(() => { throw new Error('queue full'); }) });
-        await expect(run(makeCompleteResponse(), deps)).rejects.toThrow('disk full');
-        await run(makeCompleteResponse(), deps);
-        expect(deps.enqueueTask).toHaveBeenCalledTimes(2);
-        expect(deps.broadcastSessionComplete).toHaveBeenCalledOnce();
-        expect((await store.readSessionRecord(WS, SID))?.completion?.reason).toBe('final-check-enqueue-failed');
-    });
-
     it('records NO_SIGNAL independently when iteration metadata fails', async () => {
-        vi.spyOn(RalphSessionStore.prototype, 'appendProgressSection').mockRejectedValue(new Error('journal failed'));
+        // A folder in the journal's place makes the write fail.
+        await fs.promises.rm(store.getProgressPath(WS, SID));
+        await fs.promises.mkdir(store.getProgressPath(WS, SID));
         const deps = makeDeps({ dataDir });
         await run(makeNoSignalResponse(), deps);
         const record = await store.readSessionRecord(WS, SID);

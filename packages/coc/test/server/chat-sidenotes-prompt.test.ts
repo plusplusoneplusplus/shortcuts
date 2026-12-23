@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSideNotePrompt, buildRegionAskPrompt } from '../../src/server/processes/chat-sidenotes/chat-sidenotes-prompt';
+import { buildSideNotePrompt, buildRegionAskPrompt } from '@plusplusoneplusplus/coc-native';
 
 describe('buildSideNotePrompt', () => {
     it('wraps the selection in markers and includes surrounding context', () => {

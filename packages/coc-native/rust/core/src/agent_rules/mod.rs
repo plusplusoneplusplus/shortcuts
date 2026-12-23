@@ -12,7 +12,7 @@ mod codex;
 mod copilot;
 mod guard;
 mod inventory;
-mod models;
+pub(crate) mod models;
 mod tools;
 mod wsl;
 

@@ -12,8 +12,6 @@ import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
 import { repoChatListRequest, isRepoChatListUrl } from '../helpers/repo-chat-list-rpc-request';
-import { GroupPinStore } from '../../src/server/processes/group-pin-store';
-import { MAX_PIN_ORDER_ENTRIES } from '../../src/server/processes/chat-list-ops';
 import { chatListRequest, isChatListUrl } from '../helpers/chat-list-rpc-request';
 
 function request(
@@ -155,7 +153,7 @@ describe('Pin order REST API', () => {
         ['duplicate', { entries: [{ kind: 'chat', id: 'x' }, { kind: 'chat', id: 'x' }] }],
         ['bad group type', { entries: [{ kind: 'group', type: '  ', groupId: 'g' }] }],
         ['bad group id', { entries: [{ kind: 'group', type: 'ralph-session', groupId: '' }] }],
-        ['over cap', { entries: Array.from({ length: MAX_PIN_ORDER_ENTRIES + 1 }, (_, i) => ({ kind: 'chat', id: `c${i}` })) }],
+        ['over cap', { entries: Array.from({ length: 501 }, (_, i) => ({ kind: 'chat', id: `c${i}` })) }],
     ])('returns 400 for %s', async (_label, body) => {
         const res = await send('PUT', orderUrl(wsA), body);
         expect(res.status).toBe(400);
@@ -175,41 +173,5 @@ describe('Pin order REST API', () => {
 
         await createCocClient(ChatService, createCocTransport({ baseUrl })).updateChat({ chat: { id: 'c3', pinned: true }, updateMask: { paths: ['pinned'] } });
         expect(await pinnedIds(wsA)).toEqual(['c3', 'c2', 'c1']);
-    });
-});
-
-describe('GroupPinStore', () => {
-    let tmpDir: string;
-    let db: SqliteProcessStore;
-    beforeEach(() => {
-        tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-group-pin-order-'));
-        db = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'pins.db') });
-    });
-    afterEach(() => {
-        db.close();
-        fs.rmSync(tmpDir, { recursive: true, force: true });
-    });
-
-    it('restamps existing pins only and keeps state repo-scoped', () => {
-        const pinStore = new GroupPinStore(db.getDatabase());
-        pinStore.setPin('ws1', 'ralph-session', 'r1', '2026-01-01T00:00:00.000Z');
-        pinStore.setPin('ws1', 'custom-run-a', 'f1', '2026-01-02T00:00:00.000Z');
-
-        const pins = pinStore.setPinOrder('ws1', [
-            { type: 'ralph-session', groupId: 'r1', pinnedAt: '2026-02-01T00:00:00.001Z' },
-            { type: 'custom-run-b', groupId: 'missing', pinnedAt: '2026-02-01T00:00:00.000Z' },
-        ]);
-
-        expect(pins.map(p => p.groupId)).toEqual(['r1', 'f1']);
-        expect(pinStore.listPins('ws1').map(p => p.groupId)).toEqual(['r1', 'f1']);
-        expect(pinStore.listPins('ws2')).toEqual([]);
-    });
-
-    it('survives a restart and clears a pin', () => {
-        new GroupPinStore(db.getDatabase()).setPin('ws1', 'ralph-session', 'r:1', '2026-01-01T00:00:00.000Z');
-        const reopened = new GroupPinStore(db.getDatabase());
-        expect(reopened.listPins('ws1')).toEqual([{ type: 'ralph-session', groupId: 'r:1', pinnedAt: '2026-01-01T00:00:00.000Z' }]);
-        reopened.clearPin('ws1', 'ralph-session', 'r:1');
-        expect(reopened.listPins('ws1')).toEqual([]);
     });
 });

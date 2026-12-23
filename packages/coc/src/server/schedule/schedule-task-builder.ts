@@ -9,7 +9,7 @@
  */
 
 import type { CreateTaskInput } from '@plusplusoneplusplus/forge';
-import { buildRalphIterationTask } from '../ralph/enqueue-iteration';
+import { buildRalphIterationTask } from '@plusplusoneplusplus/coc-native';
 import { normalizeChatMode } from '../tasks/task-types';
 import { TaskDefs } from '@plusplusoneplusplus/coc-native';
 import type { ScheduleEntry, ScheduleRunRecord } from './schedule-manager-types';
