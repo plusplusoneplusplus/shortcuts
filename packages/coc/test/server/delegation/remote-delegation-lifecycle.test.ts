@@ -394,9 +394,8 @@ describe('remote Sentinel lifecycle over sender-only fixture HTTP', () => {
             publicationStarted = true;
             return reserve(input);
         });
-        let reads = 0;
         vi.spyOn(requests, 'list').mockImplementation(owner => {
-            if (publicationStarted && ++reads > 1) throw new Error('Private fixture journal unreadable');
+            if (publicationStarted) throw new Error('Private fixture journal unreadable');
             return list(owner);
         });
         const result = await dispatchTool();
