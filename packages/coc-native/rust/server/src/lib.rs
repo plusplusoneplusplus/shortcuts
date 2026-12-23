@@ -139,6 +139,7 @@ fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Resul
         (StoreId::AgentTools, "chats agents read are"),
         (StoreId::ChatTimers, "crons and wake-ups are"),
         (StoreId::PrWatches, "pull request watches are"),
+        (StoreId::Projects, "projects' chats are"),
     ];
     for (store, what) in in_database {
         if owners.owner(store) == StoreOwner::Server
@@ -425,6 +426,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         if let Some(servers) = &stores.remote_servers {
                             servers.connect(&node);
                             servers.serve_locally_at(public);
+                        }
+                        if let Some(projects) = &stores.projects {
+                            projects.start(&node);
                         }
                         services::Registry::for_owners(&owners, &node, &stores)
                     });
