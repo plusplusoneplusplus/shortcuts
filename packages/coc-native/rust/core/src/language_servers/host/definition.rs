@@ -52,6 +52,8 @@ pub(super) struct Prepared {
     pub primes: bool,
     /// The server only answers when asked for diagnostics.
     pub pull_diagnostics: bool,
+    /// Variables set on top of the server's environment.
+    pub env_add: Vec<(String, String)>,
 }
 
 impl Definition {
@@ -116,6 +118,7 @@ impl Definition {
             recovery_command: None,
             primes: false,
             pull_diagnostics: false,
+            env_add: Vec::new(),
         };
         let Ok(Some(runtime)) = prepare_runtime(&self.view, root_path, &ctx, facts) else {
             return prepared;
@@ -132,6 +135,7 @@ impl Definition {
         prepared.command_label = Some(runtime.command_label);
         prepared.primes = runtime.adapter == "typescript";
         prepared.pull_diagnostics = runtime.pull_diagnostics;
+        prepared.env_add = runtime.env_add;
         if runtime.adapter != "python" {
             prepared.unavailable_detail = runtime.notes.map(|notes| notes.join(" "));
             prepared.recovery_command = runtime.recovery_command;

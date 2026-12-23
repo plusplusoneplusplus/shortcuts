@@ -88,6 +88,9 @@ pub struct ScannedTaskFolder {
     pub single_documents: Vec<ScannedTaskDocument>,
     /// Present only when the folder holds at least one context document.
     pub context_documents: Option<Vec<ScannedTaskDocument>>,
+    /// The task root the folder was scanned from, when the scan was of a
+    /// repo's task roots (`task_files::TaskRepo::tree`).
+    pub task_root_path: Option<String>,
 }
 
 fn join(base: &str, name: &str) -> String {
@@ -341,6 +344,7 @@ fn new_folder(
         document_groups: Vec::new(),
         single_documents: Vec::new(),
         context_documents: None,
+        task_root_path: None,
     }
 }
 

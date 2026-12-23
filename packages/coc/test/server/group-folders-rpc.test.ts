@@ -1,7 +1,6 @@
 /**
- * Tests the REST API for filing whole chat *groups* into chat folders, plus
- * the documents-table store behind it, against a real SqliteProcessStore through the
- * actual server.
+ * Tests the REST API for filing whole chat *groups* into chat folders, against a
+ * real SqliteProcessStore through the actual server.
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -12,17 +11,10 @@ import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
-import type { ChatFolder } from '../../src/server/processes/chat-folders';
-import {
-    GROUP_FOLDER_TYPES,
-    GroupFolderStore,
-    getGroupFolderKey,
-    normalizeGroupFolderId,
-    normalizeGroupFolderType,
-    parseGroupFolderKey,
-} from '../../src/server/processes/group-folder-store';
+import type { ChatFolder } from '@plusplusoneplusplus/coc-native';
 import { chatListRequest, isChatListUrl } from '../helpers/chat-list-rpc-request';
 
+const GROUP_FOLDER_TYPES = ['ralph-session', 'spawned-tree'];
 function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {},
@@ -64,91 +56,6 @@ function withJSON(method: string) {
 const postJSON = withJSON('POST');
 const patchJSON = withJSON('PATCH');
 const deleteJSON = withJSON('DELETE');
-
-// ============================================================================
-// Pure helpers
-// ============================================================================
-
-describe('group folder keys', () => {
-    it('accepts exactly the four group types and rejects anything else', () => {
-        for (const type of GROUP_FOLDER_TYPES) {
-            expect(normalizeGroupFolderType(type)).toBe(type);
-        }
-        expect(normalizeGroupFolderType('spawned-tree')).toBe('spawned-tree');
-        expect(normalizeGroupFolderType('chat-folder')).toBeUndefined();
-        expect(normalizeGroupFolderType('')).toBeUndefined();
-        expect(normalizeGroupFolderType(7)).toBeUndefined();
-    });
-
-    it('round-trips a group id that itself contains a colon', () => {
-        const key = getGroupFolderKey('spawned-tree', 'proc:123:abc');
-        expect(parseGroupFolderKey(key)).toEqual({ type: 'spawned-tree', groupId: 'proc:123:abc' });
-        expect(parseGroupFolderKey('nope:1')).toBeUndefined();
-        expect(parseGroupFolderKey(':1')).toBeUndefined();
-        expect(parseGroupFolderKey('ralph-session')).toBeUndefined();
-    });
-
-    it('trims group ids and rejects blank ones', () => {
-        expect(normalizeGroupFolderId('  run-1 ')).toBe('run-1');
-        expect(normalizeGroupFolderId('   ')).toBeUndefined();
-        expect(normalizeGroupFolderId(null)).toBeUndefined();
-    });
-});
-
-describe('GroupFolderStore', () => {
-    let tmpDir: string;
-    let db: SqliteProcessStore;
-    const open = () => new GroupFolderStore(db.getDatabase());
-
-    beforeEach(() => {
-        tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-group-folder-store-'));
-        db = new SqliteProcessStore({ dbPath: path.join(tmpDir, 'folders.db') });
-    });
-    afterEach(() => {
-        db.close();
-        fs.rmSync(tmpDir, { recursive: true, force: true });
-    });
-
-    it('sets, reads, overwrites and clears an assignment', () => {
-        const store = open();
-        expect(store.getFolderMap('ws-1')).toEqual({});
-
-        store.setFolder('ws-1', 'ralph-session', 'sess-1', 'folder-a', '2026-01-01T00:00:00.000Z');
-        expect(store.getFolderId('ws-1', 'ralph-session', 'sess-1')).toBe('folder-a');
-
-        store.setFolder('ws-1', 'ralph-session', 'sess-1', 'folder-b', '2026-01-02T00:00:00.000Z');
-        expect(store.getFolderMap('ws-1')).toEqual({ 'ralph-session:sess-1': 'folder-b' });
-
-        store.clearFolder('ws-1', 'ralph-session', 'sess-1');
-        expect(store.getFolderMap('ws-1')).toEqual({});
-    });
-
-    it('keeps workspaces isolated', () => {
-        const store = open();
-        store.setFolder('ws-1', 'spawned-tree', 'run-1', 'folder-a', '2026-01-01T00:00:00.000Z');
-        expect(store.getFolderMap('ws-2')).toEqual({});
-    });
-
-    it('clearFolderEverywhere unfiles only the groups in that folder', () => {
-        const store = open();
-        const at = '2026-01-01T00:00:00.000Z';
-        store.setFolder('ws-1', 'ralph-session', 'sess-1', 'folder-a', at);
-        store.setFolder('ws-1', 'spawned-tree', 'root-1', 'folder-a', at);
-        store.setFolder('ws-1', 'ralph-session', 'sess-9', 'folder-b', at);
-
-        const removed = store.clearFolderEverywhere('ws-1', 'folder-a');
-        expect(removed.sort()).toEqual(['ralph-session:sess-1', 'spawned-tree:root-1']);
-        expect(store.getFolderMap('ws-1')).toEqual({ 'ralph-session:sess-9': 'folder-b' });
-
-        // Nothing left pointing at folder-a — a second delete is a no-op.
-        expect(store.clearFolderEverywhere('ws-1', 'folder-a')).toEqual([]);
-    });
-
-    it('keeps assignments across a restart', () => {
-        open().setFolder('ws-1', 'spawned-tree', 'root:1', 'folder-a', '2026-01-01T00:00:00.000Z');
-        expect(open().getFolderId('ws-1', 'spawned-tree', 'root:1')).toBe('folder-a');
-    });
-});
 
 // ============================================================================
 // Routes

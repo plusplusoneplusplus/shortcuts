@@ -13,7 +13,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { isQueueProcessId, toTaskId, type ProcessStore } from '@plusplusoneplusplus/forge';
-import { processMessageAttachments } from '../core/attachment-utils';
+import { processMessageAttachments } from '@plusplusoneplusplus/coc-native';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import { buildFollowUpChatModeDisplayBlock, prependChatModeDirective } from '../executors/chat-mode-directive';
 import { resolveFollowUpMode } from '../executors/follow-up-mode';

@@ -294,6 +294,13 @@ export declare class NativeAutopilotProgress {
   observe(eventType: string, subAgent: boolean, continuation: boolean, toolRequests: boolean): 'repeat-continuation' | 'text-only-continuation' | null
 }
 
+/** Browser commands sent to desktop windows: windows, turns, prompts, takeovers. */
+export declare class NativeBrowserRelay {
+  constructor()
+  /** Runs one operation (`op` names it; see `browser::BrowserRelay::run`). */
+  run(opJson: string): string
+}
+
 /** One running canvas extension. Dropping it kills the process. */
 export declare class NativeCanvasExtensionHost {
   /** Starts the extension. Events do not keep Node running. */
@@ -385,6 +392,33 @@ export declare class NativeChangeScopes {
   record(topic: number, workspaceId?: string | undefined | null, ids?: Array<string> | undefined | null): void
   /** The topic's pending scope, cleared (empty for an unknown topic index). */
   take(topic: number): NativeChangeScope
+}
+
+/** The chats bound to commits, or to pull requests, one per key and scope. */
+export declare class NativeChatBindings {
+  constructor(database: NativeDatabaseHandle, boundTo: 'commit' | 'pullRequest')
+  list(scope: string): Array<NativeChatBinding>
+  listByTask(scope: string, taskId: string): Array<NativeChatBinding>
+  get(scope: string, key: string): NativeChatBinding | null
+  bind(scope: string, key: string, taskId: string, now: string): void
+  unbind(scope: string, key: string): boolean
+  rebind(scope: string, from: string, to: string): boolean
+  migrate(scope: string, legacy: Array<string>): void
+}
+
+/** The chat folders, pinned and filed groups and pin order of each workspace. */
+export declare class NativeChatLayout {
+  constructor(database: NativeDatabaseHandle)
+  folders(workspaceId: string): Array<ChatFolder>
+  createFolder(workspaceId: string, id: string, name: string, color: string | undefined | null, now: string): ChatFolder
+  updateFolder(workspaceId: string, id: string, name: string | undefined | null, color: string | undefined | null, sortIndex: number | undefined | null, now: string): ChatFolder
+  deleteFolder(workspaceId: string, id: string): UnfiledChats
+  groups(workspaceId: string): Array<ChatGroupState>
+  pinGroup(workspaceId: string, groupType: string, groupId: string, pinned: boolean, now: number): ChatGroupState
+  fileGroup(workspaceId: string, groupType: string, groupId: string, folderId: string | undefined | null, now: number): ChatGroupState
+  setPinOrder(workspaceId: string, items: Array<PinOrderItem>, now: number): PinOrderResult
+  fileChat(workspaceId: string, processId: string, folderId: string | undefined | null, now: string): void
+  folderOf(workspaceId: string, processId: string): string | null
 }
 
 /** A live CLI child. Dropping it (or `dispose`) kills the whole process tree. */
@@ -683,6 +717,21 @@ export declare class NativeCopilotCli {
   dispose(): void
 }
 
+/**
+ * The sessions of one `session-state` folder. A session's files are read
+ * again only when they change.
+ */
+export declare class NativeCopilotCliSessions {
+  constructor(sessionStateDir: string)
+  /** One page of a repo's sessions, newest activity first. */
+  list(query: CopilotCliSessionQuery): Promise<CopilotCliSessionPage>
+  /**
+   * A session as a new idle chat (process JSON with ISO dates), or `null`
+   * when it has no readable history.
+   */
+  importChat(sessionId: string, chat: CopilotCliNewChat): Promise<string | null>
+}
+
 /** A direct Copilot HTTP client with its catalog cache. */
 export declare class NativeCopilotHttp {
   /**
@@ -768,6 +817,13 @@ export declare class NativeCronStoreHandle {
   getAll(): Array<NativeCronEntry>
 }
 
+/** Read-only questions to an open dashboard. */
+export declare class NativeDashboardRelay {
+  constructor()
+  /** Runs one operation (`op` names it; see `dashboard::DashboardRelay::run`). */
+  run(opJson: string): string
+}
+
 export declare class NativeDatabaseHandle {
   constructor(path: string, options?: NativeDatabaseOptions | undefined | null)
   exec(sql: string): void
@@ -843,6 +899,26 @@ export declare class NativeDevTunnelHostRecovery {
   disconnected(): boolean
   nextDelay(random: number): DevTunnelReconnectDelay
   probeResult(hosts?: number | undefined | null): boolean
+}
+
+/** One collection of the `documents` table; creating it creates the table. */
+export declare class NativeDocumentsHandle {
+  constructor(database: NativeDatabaseHandle, collection: string)
+  /** The record's JSON text. */
+  get(workspaceId: string, id: string): string | null
+  /** The record's JSON text, from the cached listing. */
+  getCached(workspaceId: string, id: string): string | null
+  /** The workspace's records as one JSON array, ordered by id. */
+  list(workspaceId: string): string
+  /** `list`, from memory while nothing in this process wrote the table. */
+  listCached(workspaceId: string): string
+  listIds(workspaceId: string): Array<string>
+  listWorkspaceIds(): Array<string>
+  put(workspaceId: string, id: string, json: string, nowMs: number): void
+  /** Whether a record was removed. */
+  delete(workspaceId: string, id: string): boolean
+  /** Delete every workspace's records last written before `cutoffMs`. */
+  deleteOlderThan(cutoffMs: number): number
 }
 
 /** The dream lists over one shared `NativeDatabaseHandle`. */
@@ -1382,6 +1458,16 @@ export declare class NativeScheduleRunStoreHandle {
   trim(repoId: string): void
 }
 
+/** The side notes of one chat. Notes cross as JSON text. */
+export declare class NativeSideNotes {
+  constructor(dataDir: string, workspaceId: string, processId: string)
+  list(): Promise<string>
+  add(noteJson: string, id: string, now: string): Promise<string>
+  /** The note with the new turn, or `null` when it is gone or full. */
+  appendTurn(id: string, turnJson: string): Promise<string>
+  delete(id: string): Promise<boolean>
+}
+
 export declare class NativeSshConnectorCore {
   constructor(options: SshConnectorCoreOptions)
   state(serverId: string): SshConnectionState | null
@@ -1854,6 +1940,14 @@ export declare class NativeTerminalRegistry {
   flush(id: string): void
 }
 
+/** The pending `set_thread_resolved` requests. */
+export declare class NativeThreadResolveRequests {
+  constructor(database: NativeDatabaseHandle)
+  request(processId: string, at: string): void
+  cancel(processId: string): boolean
+  list(): Array<ThreadResolveRequest>
+}
+
 /** Holds and posts the finished runs of project threads (`core::sandboxes::run_reports`). */
 export declare class NativeThreadRunReporter {
   constructor()
@@ -1861,6 +1955,17 @@ export declare class NativeThreadRunReporter {
   report(reportJson: string, contextJson: string, host: (request: string) => Promise<string>): Promise<string>
   /** Posts the held results that are ready. */
   endPass(contextJson: string, host: (request: string) => Promise<string>): Promise<string>
+}
+
+/** Each chat's latest tool inventory; creating it creates the table. */
+export declare class NativeToolInventoryHandle {
+  constructor(database: NativeDatabaseHandle)
+  /** Make the chat's row pending for this turn. */
+  begin(turn: NativeToolInventoryTurn): void
+  /** Store the turn's inventory; false when the turn no longer owns the row. */
+  record(turn: NativeToolInventoryTurn, inventory: string, unsafeSchemas: Array<number>): boolean
+  /** `null` when the process is missing or another workspace's. */
+  get(workspaceId: string, processId: string): NativeToolInventory | null
 }
 
 /** The trigger store's queries over one shared `NativeDatabaseHandle`. */
@@ -1881,6 +1986,17 @@ export declare class NativeTriggerStoreHandle {
   countActive(): number
   /** Take the SQLite writer inside an open transaction. */
   reserveWriter(): void
+}
+
+/** The turn timings; creating it creates the table and its indexes. */
+export declare class NativeTurnPerformanceHandle {
+  constructor(database: NativeDatabaseHandle)
+  /** Insert or replace one turn. */
+  record(row: NativeTurnPerformanceRow): void
+  /** The matching turns, newest first. */
+  query(query: NativeTurnPerformanceQuery): Array<NativeTurnPerformanceRow>
+  pruneOlderThan(cutoff: string): number
+  deleteAll(): void
 }
 
 /**
@@ -2044,6 +2160,14 @@ export declare class ProviderServiceHandle {
   call(method: string, argsJson: string, cancel?: ProviderCancel | undefined | null): Promise<string>
 }
 
+/** What follows one finished Ralph task. Call `next` until it returns `done`. */
+export declare class RalphRun {
+  /** The next step, in order. Rejects if the run ended without finishing. */
+  next(): Promise<RalphRunStep>
+  /** Answer the step returned last. */
+  answer(answer: RalphRunAnswer): void
+}
+
 /**
  * The repository-file backend for one resolved root. It owns that root's
  * file indexes until `dispose`; Node opens one per workspace root.
@@ -2167,6 +2291,18 @@ export declare class WorkItemsHandle {
 }
 
 export declare function aadTokenEndpoint(authorizationServerUrl?: string | undefined | null): string | null
+
+/** The usable files among those sent (at most 10). */
+export declare function acceptAttachments(uploads: Array<AttachmentUpload>): Array<AcceptedAttachment>
+
+/** An accepted file; `index` is its place in the request. */
+export interface AcceptedAttachment {
+  index: number
+  name: string
+  mimeType: string
+  size: number
+  category: 'image' | 'text' | 'binary'
+}
 
 /**
  * How to start the agent. `env` is the whole environment; omitted, the
@@ -2418,6 +2554,17 @@ export declare function applyGlobalPreferencesPatchJson(existingJson: string, ra
 
 export declare function applyRepoPreferencesPatchJson(existingJson: string, rawPatchJson: string, policyIn: PreferencesToolPolicy): PreferencesPatchJson
 
+/** Move an item into the `archive` folder or back; its new path. */
+export declare function archiveTaskItem(repo: TaskRepoRequest, path: string, archived: boolean, root: string): Promise<string>
+
+/** A file that is neither text nor an image: the prompt names its path. */
+export interface AttachedBinaryFile {
+  name: string
+  filePath: string
+  mimeType: string
+  size: number
+}
+
 /** One file appended to a stored user prompt. */
 export interface AttachedFileBlock {
   name: string
@@ -2432,6 +2579,23 @@ export interface AttachedFileBlock {
 }
 
 export declare function attachedFileBlocks(text?: string | undefined | null): Array<AttachedFileBlock>
+
+/** A text file sent with a message: its content or its path goes into the prompt. */
+export interface AttachedTextFile {
+  name: string
+  content: string
+  filePath?: string
+  mimeType?: string
+  size?: number
+}
+
+/** A file as the client sent it; a field of the wrong type is left out. */
+export interface AttachmentUpload {
+  name?: string
+  mimeType?: string
+  size?: number
+  dataUrl?: string
+}
 
 export interface AutoProviderAvailability {
   enabled: boolean
@@ -2912,6 +3076,16 @@ export declare function chatEchoForms(teams: boolean, chunk: string): Array<stri
 /** `text` as echoes are compared: single spaces, trimmed. */
 export declare function chatEchoText(text: string): string
 
+/** A chat folder. */
+export interface ChatFolder {
+  id: string
+  name: string
+  color: string
+  sortIndex: number
+  createdAt: string
+  updatedAt: string
+}
+
 /** Split `git status` output into ordinary changes and conflicts. */
 export declare function chatGitChanges(v2: string, v1: string): NativeChatGitChanges
 
@@ -2923,6 +3097,33 @@ export declare function chatGitReply(repos: number, lines: Array<string>): strin
 
 /** One repo's status in a few words. */
 export declare function chatGitSummary(counts: NativeChatGitCounts): string
+
+/** A group of chats as the chat list shows it: pinned, filed, or both. */
+export interface ChatGroupState {
+  type: string
+  groupId: string
+  pinnedAt?: string
+  folderId?: string
+}
+
+/** An image to send on; `image` is its place in the chat's images. */
+export interface ChatImageAttachment {
+  name: string
+  mimeType: string
+  size: number
+  image: number
+}
+
+export declare function chatImageAttachments(idsJson: string, images: Array<string>): ChatImageChoice
+
+/** The chosen images of a chat, or why none of them can be sent. */
+export interface ChatImageChoice {
+  attachments?: Array<ChatImageAttachment>
+  error?: string
+}
+
+/** The line that names a turn's images in its prompt; empty without images. */
+export declare function chatImageIdsBlock(images: Array<string>): string
 
 /** The line of a job notice; `operation` is absent, `compact` or `auto`. */
 export declare function chatJobNoticeLine(repo: string, title: string, operation: string | undefined | null, status: string): string
@@ -2949,6 +3150,9 @@ export interface ChatTitleSource {
   promptPreview?: string | null
 }
 
+/** Runs one rule (`op` names it; see `chat_tools::run`). */
+export declare function chatToolRun(opJson: string): string
+
 /** What a `select topic` argument names: a 1-based position, or candidates. */
 export declare function chatTopicTarget(arg: string, workspaceIds: Array<string>): number | Array<NativeChatTopicRef>
 
@@ -2967,6 +3171,18 @@ export interface ChatUsageTotals {
   /** Most tokens first. */
   chats: Array<ChatUsage>
 }
+
+/** Refuses a name that is no provider's. */
+export declare function checkAgentProvider(provider: string): void
+
+/** The effort tiers to save; throws why they can't be. */
+export declare function checkEffortTiersJson(tiersJson: string): string
+
+/**
+ * Throws when a checked tier names a model or effort the provider doesn't
+ * offer. An empty catalog could not be read and refuses nothing.
+ */
+export declare function checkEffortTiersOffered(provider: string, tiersJson: string, catalog: Array<{ id: string }>): void
 
 export interface Checklist {
   title?: string
@@ -3252,6 +3468,9 @@ export interface ClaudeWriteSandbox {
   allowWrite: Array<string>
   denyWrite: Array<string>
 }
+
+/** The default efforts to save: those that name a model and an effort. */
+export declare function cleanModelEffortsJson(effortsJson: string): string
 
 export declare function cleanWhisperOutput(stdout: string): string
 
@@ -3621,11 +3840,46 @@ export interface CopilotCliLaunch {
   env?: Record<string, string>
 }
 
-/**
- * A compaction reply's `contextWindow` (JSON text) as CoC's context fields,
- * or `null` when it carries no usable numbers.
- */
-export declare function copilotCompactContextUsage(contextWindowJson?: string | undefined | null): string | null
+/** What the caller decides about an imported chat. */
+export interface CopilotCliNewChat {
+  id: string
+  workspaceId: string
+  workingDirectory?: string
+  nowMs: number
+}
+
+/** One session the Copilot CLI started on this machine. */
+export interface CopilotCliSession {
+  id: string
+  /** The CLI's summary or name, else the first user message, on one line. */
+  title: string
+  /** Folder the session started in (its git root when known). */
+  folder: string
+  branch?: string
+  /** Milliseconds since the epoch. */
+  createdAtMs?: number
+  updatedAtMs: number
+}
+
+export interface CopilotCliSessionPage {
+  sessions: Array<CopilotCliSession>
+  total: number
+}
+
+/** Which of a repo's sessions to list. */
+export interface CopilotCliSessionQuery {
+  /** The repo's root folder. */
+  root: string
+  /** Sessions that already are chats of the repo. */
+  hidden: Array<string>
+  /** Only sessions started in the root or below it. */
+  repoFolderOnly?: boolean
+  /** Text the title or folder contains. */
+  query?: string
+  offset?: number
+  /** 50 by default, at most 200. */
+  limit?: number
+}
 
 /** What `ensureCopilotFolderTrusted` did. */
 export interface CopilotFolderTrust {
@@ -3717,6 +3971,9 @@ export interface CopilotSessionPlan {
   loadMcp: boolean
 }
 
+/** `<copilot home>/session-state`; `copilot_home` is `COPILOT_HOME`. */
+export declare function copilotSessionStateDir(home: string, copilotHome?: string | undefined | null): string
+
 /** What `usage` costs at a model's Copilot rates. */
 export interface CopilotTokenCostBreakdown {
   inputUsd: number
@@ -3787,6 +4044,10 @@ export declare function createEmptyKustoState(seedJson?: string | undefined | nu
  */
 export declare function createNotesEntry(root: string, path: string, kind: string, options: NotesEntryOptions): Promise<NotesCreatedEntry>
 
+export declare function createTaskFile(repo: TaskRepoRequest, folder: string, name: string, docType?: string | undefined | null): Promise<TaskItemPath>
+
+export declare function createTaskFolder(repo: TaskRepoRequest, parent: string, name: string): Promise<TaskItemPath>
+
 /** What a tick of a cron in this state does. */
 export declare function cronTickAction(input: NativeCronTickInput): NativeCronTickAction
 
@@ -3813,6 +4074,19 @@ export interface DashboardChatReference {
   workspaceId: string
   processId: string
   artifactPath?: string
+}
+
+/** Runs one operation (`op` names it; see `decisions::run`). */
+export declare function decisionRun(opJson: string): string
+
+/** Decode a base64 data URL; only an image one with `images_only`. */
+export declare function decodeDataUrl(dataUrl: string, imagesOnly: boolean): DecodedDataUrl | null
+
+/** A decoded data URL. `extension` is set for images. */
+export interface DecodedDataUrl {
+  mimeType: string
+  extension?: string
+  buffer: Buffer
 }
 
 /**
@@ -3842,6 +4116,9 @@ export declare function deleteWhisperModel(dataDir: string, model: string): bool
 
 /** The cached URL with `port` swapped in (kept when absent). */
 export declare function deriveDevTunnelPublicUrl(knownUrl?: string | undefined | null, port?: number | undefined | null): string | null
+
+/** The prompt's `<attached_file>` blocks for these files. */
+export declare function describeAttachments(texts: Array<AttachedTextFile>, binaries: Array<AttachedBinaryFile>): string
 
 /**
  * A short English summary of `expr`, or `expr` unchanged when it has no
@@ -4086,6 +4363,16 @@ export declare function dreamsResolveLimits(inputJson: string): string
 /** Why an entry is skipped before its turns are read, or `null`. */
 export declare function dreamsScreenEntry(workspaceId: string, entryJson: string): string | null
 
+/** An earlier resume of the chat. */
+export interface EarlierRestartResume {
+  attempt: number
+  fired: boolean
+  /** Its wakeup was still waiting and is now cancelled. */
+  wakeupCancelled: boolean
+  /** The saved wakeup's status otherwise. */
+  wakeupStatus?: string
+}
+
 /** `JSON.stringify` of the registry without the tools of features that are off. */
 export declare function effectiveLlmToolRegistryJson(flagsIn?: LlmToolRegistryFlags | undefined | null): string
 
@@ -4098,6 +4385,9 @@ export interface EffectiveSkillsFolder {
   /** Skill folders of plugins that lost a name to a higher layer. */
   shadowedPluginSkills: Array<string>
 }
+
+/** The real path of an HTML file that may be shown in a sandboxed frame. */
+export declare function embeddableHtmlFile(workspace: PreviewRequest, path: string, home: string): Promise<string>
 
 /** `emptyReviewProgress` as JSON text. */
 export declare function emptyReviewProgressJson(repoId: string, prId: string, headSha: string): string
@@ -4498,12 +4788,6 @@ export declare function forgeTasksBuildSystemPrompt(targetPath: string, autoTask
  * spec exists but does not read: the Node error code, a newline, the message.
  */
 export declare function forgeTasksReadFeatureFolder(folder: string): Promise<FeatureFolderFiles>
-
-/** The `archive` folder node for `archive_dir` (coc's `buildArchiveFolderNode`). */
-export declare function forgeTasksScanArchiveFolder(archiveDir: string): Promise<ScannedTaskFolder>
-
-/** The active task tree under `tasks_folder` (`getFullTaskHierarchy`). */
-export declare function forgeTasksScanHierarchy(tasksFolder: string): Promise<ScannedTaskFolder>
 
 export declare function forgeTemplateHasVariables(templateText: string): boolean
 
@@ -5334,6 +5618,9 @@ export declare function isAgentStreamDestroyed(message: string): boolean
 
 export declare function isBlockquote(line: string): boolean
 
+/** Whether a browser action only looks at the page. */
+export declare function isBrowserReadAction(action: string): boolean
+
 /** Whether JSON text names the chat a job came from. */
 export declare function isChatJobOrigin(originJson: string): boolean
 
@@ -5378,6 +5665,9 @@ export declare function isRemovedLlmToolName(toolName: string): boolean
 /** `isSafeCanvasFilePath` for a string. */
 export declare function isSafeCanvasFilePath(relativePath: string): boolean
 
+/** A session id is one safe path segment. */
+export declare function isSafeCopilotSessionId(id: string): boolean
+
 export declare function isSameNormalizedOrigin(a?: string | undefined | null, b?: string | undefined | null): boolean
 
 export declare function isSameRepoClone(source: RepoIdentity, target: RepoIdentity): boolean
@@ -5386,6 +5676,9 @@ export declare function isSameTeamsUser(a: string, b: string): boolean
 
 /** Whether `run_tool_script` may call the tool. */
 export declare function isScriptableLlmTool(toolName: string): boolean
+
+/** Whether `folder` is `root` or inside it. */
+export declare function isSessionFolderWithin(folder: string, root: string): boolean
 
 /** A raster image Codex and Claude can take, by its extension (no SVG). */
 export declare function isSupportedCodexImagePath(filePath: string): boolean
@@ -5572,10 +5865,24 @@ export interface LineColumn {
 }
 
 /**
+ * `<dataDir>/skills` as `readSkillFolder` answers it, in the order of
+ * `preferences.json`'s `globalSkillUsage`.
+ */
+export declare function listGlobalSkills(dataDir: string): Promise<string>
+
+/**
  * The workspace's notes root list: default, task-derived, then the
  * configured roots that are not a task root.
  */
 export declare function listNotesRoots(dataDir: string, workspaceId: string, workspaceRoot: string, additionalRoots: Array<string>, win32?: boolean | undefined | null): Array<NativeNotesRootEntry>
+
+/**
+ * The skills a workspace's chats can use (`core::skills::lists`), as the JSON
+ * text of `readSkillFolder` entries with `source`, `folderPath`,
+ * `sourceRepoId?` and `folderLabel?`. Rejects when an extra folder's path
+ * can't be resolved on this machine.
+ */
+export declare function listWorkspaceSkills(request: WorkspaceSkillsRequest): Promise<string>
 
 /**
  * `{ description?, parameters }` of a tool as JSON; undefined when the addon
@@ -5774,6 +6081,20 @@ export interface MermaidContext {
   elementType?: 'node' | 'edge'
 }
 
+/** Everything a message's files and images come to. */
+export interface MessageAttachments {
+  files: Array<SavedAttachmentFile>
+  /** The prompt's description of the files. */
+  context: string
+  /**
+   * The images the history keeps: places in the attachments, or in the
+   * message's `images` when `fromImages`.
+   */
+  imageIndexes: Array<number>
+  fromImages: boolean
+  accepted?: Array<AcceptedAttachment>
+}
+
 /** Every control command, in parse and help order. */
 export declare function messagingCommandSpecs(): Array<NativeMessagingCommandSpec>
 
@@ -5785,6 +6106,27 @@ export declare function messagingHelpSegments(platformName?: string | undefined 
 
 /** The chat mode prefixes, in help order. */
 export declare function messagingModeSpecs(): Array<NativeMessagingModeSpec>
+
+/**
+ * Copy the bundled skills in `skillsDir` into a provider's folder
+ * (`core::skills::mirror`): as `<name>.md` files for `commands`, as whole
+ * folders for `folders`. Up-to-date copies and the user's own files are left
+ * alone and not reported.
+ */
+export declare function mirrorBundledSkills(layout: 'commands' | 'folders', skillsDir: string, targetDir: string): Promise<Array<MirroredSkill>>
+
+/** A bundled skill that was copied, updated or could not be. */
+export interface MirroredSkill {
+  skillName: string
+  status: 'copied' | 'updated' | 'failed'
+  error?: string
+}
+
+/** The text to show for a provider's failed answer. */
+export declare function modelQueryError(error?: string | undefined | null): string
+
+/** How long a one-off model query may take, in milliseconds. */
+export declare function modelQueryTimeout(requested?: number | undefined | null): number
 
 /** Usage filed under one model. */
 export interface ModelUsage {
@@ -5806,6 +6148,12 @@ export declare function moveProjectToFront(current: Array<string>, id: string): 
 export declare function moveProjectToPlace(current: Array<string>, id: string, place: number): Array<string>
 
 /**
+ * Move an item into a folder of the repo's own task folder, or of
+ * `destination`'s, another repo.
+ */
+export declare function moveTaskItem(repo: TaskRepoRequest, sourcePath: string, destinationFolder: string, destination?: TaskRepoRequest | undefined | null): Promise<TaskItemPath>
+
+/**
  * Apply one edit to a target's comment list. `mutation_json` is
  * `{ op: 'update', updates } | { op: 'delete' } | { op: 'addReply', replyId, body }
  * | { op: 'updateReply', replyId, text } | { op: 'deleteReply', replyId } | { op: 'aiReply', replyId, text }`.
@@ -5824,6 +6172,9 @@ export declare function myWorkTextRun(opJson: string): string
 
 /** The repo a `name@server` reference names, or the reply. */
 export declare function namedChatRemote(reference: string, servers: Array<NativeChatRemoteServer>, repos: Array<NativeChatRemoteRepo>): string | NativeChatRemoteRepo
+
+/** A named task folder's path: empty for the repo's own, else a configured one. */
+export declare function namedTaskFolder(repo: TaskRepoRequest, root: string): Promise<string>
 
 export interface NativeAutocompleteOptions {
   workspaceId?: string
@@ -5872,6 +6223,13 @@ export interface NativeChatAutoCompaction {
   tokensRemoved?: number
   outcome?: string
   paused: boolean
+}
+
+/** A chat bound to a commit or a pull request. */
+export interface NativeChatBinding {
+  key: string
+  taskId: string
+  createdAt: string
 }
 
 export interface NativeChatGitChanges {
@@ -6264,6 +6622,26 @@ export interface NativeExistingTaskRoot {
   label: string
   /** `primary`, `legacy` or `configured`. */
   source: string
+}
+
+/** A preview; `type` says which of the optional fields are there. */
+export interface NativeFilePreview {
+  /** `directory`, `image`, `image-too-large` or `file`. */
+  type: string
+  path: string
+  resolvedWorkspaceId: string
+  name: string
+  entries?: Array<PreviewDirectoryEntry>
+  totalEntries?: number
+  mimeType?: string
+  data?: Buffer
+  size?: number
+  lines?: Array<string>
+  totalLines?: number
+  truncated?: boolean
+  language?: string
+  mtime?: number
+  content?: string
 }
 
 /**
@@ -7277,6 +7655,23 @@ export interface NativeTerminalSession {
   truncated: boolean
 }
 
+export interface NativeToolInventory {
+  /** `unavailable`, `pending` or `captured`. */
+  state: string
+  turn?: NativeToolInventoryTurn
+  /** The captured inventory, as JSON text. */
+  snapshot?: string
+}
+
+export interface NativeToolInventoryTurn {
+  workspaceId: string
+  processId: string
+  turnId: string
+  turnIndex: number
+  provider: string
+  startedAt: string
+}
+
 export interface NativeTriggerActionRoute {
   ownerCheck: boolean
   error?: string
@@ -7383,6 +7778,43 @@ export interface NativeTriggerTickRoute {
   reason?: string
   /** Thrown by a manual repair. */
   error?: string
+}
+
+/** Which turns to read; an absent field does not restrict. */
+export interface NativeTurnPerformanceQuery {
+  days?: number
+  processId?: string
+  firstTurnOnly: boolean
+  statuses: Array<string>
+  /** The reference time of `days`, epoch milliseconds. */
+  nowMs: number
+}
+
+/** A `turn_performance` row. Absent optional fields are `null` in the database. */
+export interface NativeTurnPerformanceRow {
+  id: string
+  processId: string
+  turnIndex: number
+  workspaceId?: string
+  provider?: string
+  model?: string
+  effortTier?: string
+  mode?: string
+  kind?: string
+  enqueuedAt?: string
+  startedAt: string
+  firstOutputAt?: string
+  endedAt: string
+  ttftMs?: number
+  queueWaitMs?: number
+  generationMs?: number
+  wallMs: number
+  inputTokens?: number
+  outputTokens?: number
+  totalTokens?: number
+  tpsGeneration?: number
+  tpsWall?: number
+  status: string
 }
 
 /** An agent wake-up of the owner thread; `firesAtMs` is `Date.parse(firesAt)`. */
@@ -7560,6 +7992,9 @@ export interface NoteCommentsRead {
   error?: string
   statusCode?: number
 }
+
+/** Mark every cached `documents` listing stale, after a write with raw SQL. */
+export declare function noteDocumentsWritten(): void
 
 /** The folder of a normalized note path; `null` at the notes root. */
 export declare function notePathSection(path: string): string | null
@@ -8070,6 +8505,24 @@ export declare function pickFoundryWhisperModel(ids: Array<string>, preferred: s
 /** Indexes of the topics the local list shows, in order. */
 export declare function pickLocalChatTopics(topics: Array<NativeChatTopic>, workspaceIds: Array<string>, now: number): Array<number>
 
+/** A chat and its new pin time. */
+export interface PinnedChat {
+  id: string
+  pinnedAt: string
+}
+
+/** One item of a pin order: a chat id, or a group's type and id. */
+export interface PinOrderItem {
+  type?: string
+  id: string
+}
+
+/** The chats a pin order moved, and every pinned group. */
+export interface PinOrderResult {
+  chats: Array<PinnedChat>
+  groups: Array<ChatGroupState>
+}
+
 /**
  * Where each item of a reply's timeline goes once mid-text steering markers
  * move to the end of the text they interrupted.
@@ -8178,6 +8631,50 @@ export declare function prepareGitRevisionPatch(mode: string, base: string, head
 
 export declare function prepareGitWorkingTreePatch(scope: string, path?: string | undefined | null, context?: number | undefined | null): Promise<string[][]>
 
+export interface PreviewDirectoryEntry {
+  name: string
+  isDirectory: boolean
+}
+
+/** Resolve a path and check that it may be read. */
+export declare function previewFileTarget(workspace: PreviewRequest, path: string): Promise<PreviewFileTarget>
+
+/** A path that may be read, as asked for and as it is on disk. */
+export interface PreviewFileTarget {
+  /** The resolved path, links kept; what answers report. */
+  resolvedPath: string
+  /** Its real path, checked to stay inside an allowed root. */
+  realPath: string
+  /** The workspace the file belongs to (a member, for project paths). */
+  resolvedWorkspaceId: string
+}
+
+/** A live member repo of a project. */
+export interface PreviewMember {
+  workspaceId: string
+  rootPath: string
+}
+
+/** The workspace a preview is for, with what the caller looked up about it. */
+export interface PreviewRequest {
+  dataDir: string
+  workspaceId: string
+  rootPath: string
+  isProject: boolean
+  /** A project's live members, in order. */
+  members: Array<PreviewMember>
+  /** A sandbox's checkouts, in order. */
+  checkouts: Array<string>
+  /** Folders outside the workspace that may be read. */
+  trustedDirs: Array<string>
+}
+
+/**
+ * A file's first `lines` lines (20 when absent or invalid, 0 for all, at
+ * most 500), an image, or a folder's first entries.
+ */
+export declare function previewWorkspaceFile(workspace: PreviewRequest, path: string, lines?: number | undefined | null): Promise<NativeFilePreview>
+
 /** Join transported NUL metadata and resolve its comparison parent on a worker. */
 export declare function processGitCommitMetadata(nameStatus: string, numstat: string, parents: string): Promise<GitCommitFiles>
 
@@ -8185,6 +8682,12 @@ export declare function processGitHistory(output: string): Promise<GitLogCommit[
 
 /** Shared supplied-patch processing, including summaries and truncation. */
 export declare function processGitPatch(raw: string, maxLines?: number | undefined | null): Promise<PatchResult>
+
+/**
+ * Save and describe what a message carries. In `images`, `null` stands for an
+ * entry that is not text.
+ */
+export declare function processMessageAttachments(uploads: Array<AttachmentUpload> | undefined | null, images: Array<string | undefined | null>, dir: string, tmpDir: string): MessageAttachments
 
 /**
  * A chat result object's JSON (`JSON.stringify`) without `toolCalls`,
@@ -8260,6 +8763,32 @@ export declare function projectFilesWrite(root: string, relative: string, data: 
  * counted on the blocking pool.
  */
 export declare function projectFolderSize(dir: string): Promise<FolderSize>
+
+/**
+ * `{ enabled, reasoningEfforts, effortTiers }` of a provider, from the config
+ * file's `models`.
+ */
+export declare function providerModelSettingsJson(modelsJson: string, provider: string): string
+
+/**
+ * `pausedByQuota` is absent when the queue runs, else whether this rule
+ * paused it.
+ */
+export declare function providerQuotaPause(quota: TightestProviderQuota | undefined | null, rule: ProviderQuotaPauseRule, pausedByQuota: boolean | undefined | null, now: number): ProviderQuotaPauseChange
+
+/** What the quota rule does to the queue now; neither field when nothing. */
+export interface ProviderQuotaPauseChange {
+  pauseUntil?: number
+  resume: boolean
+}
+
+/** When a low quota pauses the queue. */
+export interface ProviderQuotaPauseRule {
+  /** Pause at or below this fraction left. */
+  threshold: number
+  /** Don't pause when the plan allows use past the quota. */
+  respectOverage: boolean
+}
 
 export interface ProviderQuotaResult {
   id: 'copilot' | 'codex' | 'claude' | 'freehand'
@@ -8350,6 +8879,20 @@ export interface PullRequestSortable {
 }
 
 export declare function queueBuildImplementPlanPrSubmitPrompt(input: ImplementPlanPrSubmitPromptInput): string
+
+/** One chat job of a queue snapshot. */
+export interface QueueChatJob {
+  processId: string
+  /** The workspace the job was queued for. */
+  owner?: string
+  /** Its payload is a Ralph task's. */
+  ralph: boolean
+  /** The payload's mode. */
+  mode?: string
+}
+
+/** The mode of each job, in order; `null` when it is unknown. */
+export declare function queueChatJobModes(database: NativeDatabaseHandle | undefined | null, jobs: Array<QueueChatJob>): Array<'ask' | 'autopilot' | 'ralph' | null>
 
 /**
  * One concurrency option: `present` says whether the options object had
@@ -8578,8 +9121,14 @@ export declare function ralphBuildFinalCheckPrompt(inputJson: string): string
 /** `buildRalphIterationPrompt`. */
 export declare function ralphBuildIterationPrompt(inputJson: string): string
 
+/** `buildRalphIterationTask`, as JSON. */
+export declare function ralphBuildIterationTask(inputJson: string): string
+
 /** `buildRalphSubmitPrompt`. */
 export declare function ralphBuildSubmitPrompt(inputJson: string): string
+
+/** `buildRalphSubmitTask`, as JSON. */
+export declare function ralphBuildSubmitTask(inputJson: string): string
 
 /** `buildRalphSynthesisPrompt`. */
 export declare function ralphBuildSynthesisPrompt(extraGuidance?: string | undefined | null, seedGoal?: string | undefined | null): string
@@ -8628,6 +9177,39 @@ export declare function ralphParseProgressSections(progressMd: string): string
 
 /** `parseRalphSubmitResult`, as JSON. */
 export declare function ralphParseSubmitResult(response: string, jsonError: (arg: string) => string): string
+
+/** `planRalphSubmit` for a session record, as JSON. */
+export declare function ralphPlanSubmit(recordJson: string): string
+
+/** The answer to a step that asks. */
+export interface RalphRunAnswer {
+  /** The answer, as JSON. */
+  value?: string
+  /** The call threw, with this message. */
+  error?: string
+}
+
+/** Start a run (see `ralph::run::run`) on a blocking worker. */
+export declare function ralphRunStart(jobJson: string, nowIso: string): Promise<RalphRun>
+
+/** Something a run tells or asks its caller. */
+export interface RalphRunStep {
+  /**
+   * Told: `debug`, `info` or `warn` (a log line), `changed` (the saved
+   * session record) and `done`. Asked, to be answered before the next
+   * step: `enqueue`, `complete`, `awaitingInput`, `markAwaitingInput`,
+   * `repair`, `headSha` and `jsonError`.
+   */
+  kind: string
+  /** The step's value, as JSON. */
+  value?: string
+  /**
+   * `done`: why the run failed, tagged as the session store tags it.
+   * Absent with `failed` set when publishing threw.
+   */
+  error?: string
+  failed: boolean
+}
 
 /** `getSessionDir` and the three file paths under it. */
 export declare function ralphSessionPaths(dataDir: string, workspaceId: string, sessionId: string): RalphSessionPaths
@@ -8748,6 +9330,8 @@ export declare function readSkillDirectory(skillDir: string, name: string): Prom
  * unreadable `SKILL.md` lists the skill without its fields.
  */
 export declare function readSkillFolder(installPath: string): Promise<string>
+
+export declare function readTaskFile(repo: TaskRepoRequest, path: string, root: string): Promise<TaskFileText>
 
 export declare function readTeamsChatSettings(file: string): NativeTeamsChatSettings
 
@@ -8873,11 +9457,18 @@ export declare function removeNotesRoot(dataDir: string, workspaceId: string, wo
 /** Drop a schedule's override. */
 export declare function removeRepoScheduleOverride(path: string, scheduleId: string): void
 
+export declare function removeTaskItem(repo: TaskRepoRequest, path: string, root: string): Promise<void>
+
+/** Remove a temp folder or file. Best effort. */
+export declare function removeTempPath(path: string): void
+
 /**
  * Rename or move an entry, carrying its `.comments.json` sidecar and its place
  * in the parent's `.order.json` with it.
  */
 export declare function renameNotesEntry(root: string, oldPath: string, newPath: string, options: NotesEntryOptions): Promise<NotesRenameResult>
+
+export declare function renameTaskItem(repo: TaskRepoRequest, path: string, newName: string): Promise<TaskItemPath>
 
 export interface RepoEvent {
   event: 'pull_request' | 'issues' | 'release' | 'workflow_run'
@@ -9129,6 +9720,16 @@ export interface ResolveCommentReply {
  */
 export declare function resolveDevTunnelDurationMs(setting: string, raw?: string | undefined | null): number
 
+/** What a path names, without reading it. */
+export interface ResolvedWorkspaceFile {
+  /** `file` or `directory`. */
+  type: 'file' | 'directory'
+  path: string
+  resolvedWorkspaceId: string
+  fileName: string
+  size: number
+}
+
 /** The task roots that exist as directories, canonical and deduplicated. */
 export declare function resolveExistingTaskRoots(options: NativeTaskRootOptions, additionalPaths: Array<string>, win32?: boolean | undefined | null): Array<NativeExistingTaskRoot>
 
@@ -9182,6 +9783,29 @@ export declare function resolveWorkspaceExecutionContext(workingDirectory?: stri
 
 /** `resolveWorkspaceExecutionContextAsync`. */
 export declare function resolveWorkspaceExecutionContextAsync(workingDirectory?: string | undefined | null): Promise<WindowsExecutionContext | WslExecutionContext>
+
+export declare function resolveWorkspaceFile(workspace: PreviewRequest, path: string): Promise<ResolvedWorkspaceFile>
+
+/**
+ * What a chat that changed does to its resume plan: `none`, `cancel` it and
+ * its wakeup, `clear` a plan whose wakeup fired, or `markFired`.
+ */
+export declare function restartResumeChange(status: string, fired: boolean, firesAt: number | undefined | null, now: number): 'none' | 'cancel' | 'clear' | 'markFired'
+
+export declare function restartResumePlan(earlier?: EarlierRestartResume | undefined | null): RestartResumePlan
+
+/** Whether to resume a chat, and as which attempt. */
+export interface RestartResumePlan {
+  /** `skip`: the "continue" is already on its way, or someone stopped it. */
+  action: 'skip' | 'schedule' | 'giveUp'
+  attempt: number
+}
+
+/**
+ * Whether a chat was active recently enough to resume after a restart, by the
+ * latest of the times it names.
+ */
+export declare function restartResumeRecent(times: Array<number>, now: number): boolean
 
 export interface RestartResumeState {
   interruptedAt: string
@@ -9431,6 +10055,30 @@ export declare function sandboxWriteSpare(file: string, spare: NativeSandboxSpar
 
 export declare function sanitizeRequestScope(scope: string): string
 
+/** Write the usable files among those sent into `dir`. */
+export declare function saveAttachments(uploads: Array<AttachmentUpload>, dir: string): SavedAttachments
+
+/** A file on disk for the provider. */
+export interface SavedAttachmentFile {
+  path: string
+  displayName: string
+}
+
+export interface SavedAttachments {
+  files: Array<SavedAttachmentFile>
+  texts: Array<AttachedTextFile>
+  binaries: Array<AttachedBinaryFile>
+}
+
+/** Images saved to a new temp folder. */
+export interface SavedImages {
+  tempDir: string
+  files: Array<SavedAttachmentFile>
+}
+
+/** Decode images into a new folder under `tmp_dir`. */
+export declare function saveImageDataUrls(images: Array<string>, tmpDir: string): SavedImages
+
 /** Replaces a bridge's JSON file with `text`, whole or not at all. */
 export declare function saveMessagingFile(file: string, text: string): void
 
@@ -9452,10 +10100,16 @@ export declare function saveRepoScheduleYamls(dir: string, entriesJson: string):
 /** Write `<dir>/<entry.id>.yaml` atomically (js-yaml output, width 120). */
 export declare function saveScheduleYaml(dir: string, entryJson: string): Promise<void>
 
+/** Save the extra task folders, which must be in the repo or a trusted folder. */
+export declare function saveTaskFolderPaths(repo: TaskRepoRequest, folderPaths: Array<string>): Promise<void>
+
 export declare function saveTeamsChatSettings(file: string, settings: NativeTeamsChatSettings): void
 
 /** `compacted` records in whole lines from `fromOffset` on. */
 export declare function scanCodexRolloutCompactions(rolloutPath: string, fromOffset: number): Promise<CodexRolloutCompactionScan>
+
+/** Every task folder of the repo as one tree, `archive` folders included. */
+export declare function scanTaskFolders(repo: TaskRepoRequest): Promise<ScannedTaskFolder>
 
 /**
  * `validate`, `create` or `update` over a request body's JSON text. Answers
@@ -9531,6 +10185,8 @@ export declare function serverIdentity(dataDir: string): string
 /** Set (or clear, with `null`) a schedule's `status` or `api` override. */
 export declare function setRepoScheduleOverride(path: string, scheduleId: string, field: string, valueJson?: string | undefined | null): void
 
+export declare function setTaskStatus(repo: TaskRepoRequest, path: string, status: string): Promise<void>
+
 export declare function sharedChatConstants(): SharedChatConstants
 
 export interface SharedChatConstants {
@@ -9545,8 +10201,27 @@ export declare function sharedHelper(operation: string, argsJson: string): strin
 
 export declare function sharedHelperData(): string
 
+/** A host name as shown to people, without its LAN suffix (`.local`, `.lan`). */
+export declare function shortHostName(host: string): string
+
+/** Name of a chat's side note file. */
+export declare function sideNoteFileName(processId: string): string
+
 /** Check placeholder flags without reading the file. */
 export declare function skillFileReadError(file: string): Promise<string | null>
+
+/** A repo whose skills a project's own workspace inherits. */
+export interface SkillMemberRepo {
+  workspaceId: string
+  name?: string
+  rootPath: string
+}
+
+/** Another workspace, to name the repo an extra folder belongs to. */
+export interface SkillWorkspace {
+  id: string
+  rootPath: string
+}
 
 /**
  * Every run as the storage snapshot exports it, as JSON text:
@@ -10023,10 +10698,51 @@ export declare function takePrepareSlot(slots: NativePrepareSlots, max: number, 
 /** A task comment as a resolve prompt item. */
 export declare function taskCommentResolveItemJson(commentJson: string): ResolveCommentItem
 
+/** A task file's text and `stat.mtimeMs`. */
+export interface TaskFileText {
+  content: string
+  mtime: number
+}
+
+/**
+ * The new `mtime` of a written file, or with `conflictContent` the file as
+ * it is now, not written because it changed.
+ */
+export interface TaskFileWrite {
+  mtime: number
+  conflictContent?: string
+}
+
+export declare function taskFolderSettings(repo: TaskRepoRequest): Promise<TaskFolderSettingsAnswer>
+
+export interface TaskFolderSettingsAnswer {
+  /** Extra task folders, relative to the repo or absolute. */
+  folderPaths: Array<string>
+  /** `folderPaths` is the `.vscode/tasks` default, not a saved setting. */
+  hasDefaultFolderPaths: boolean
+  /** The repo's own task folder. */
+  taskRootPath: string
+}
+
+/** Where an item ended up, relative to its task folder. */
+export interface TaskItemPath {
+  path: string
+  name: string
+}
+
 /** How many pull requests a task is bound to. */
 export interface TaskPullRequests {
   taskId: string
   count: number
+}
+
+/** The repo whose task folders an operation is for. */
+export interface TaskRepoRequest {
+  dataDir: string
+  workspaceId: string
+  rootPath: string
+  /** Folders outside the repo that may be read, never written. */
+  trustedDirs: Array<string>
 }
 
 /** `path.normalize(p)`, lowercased when `lowercase` (the win32 platform). */
@@ -10097,6 +10813,12 @@ export declare function terminalRestartSeparator(atMs: number): string
  */
 export declare function terminateProcessTree(snapshot: ProcessTreeSnapshot, graceMs?: number | undefined | null): Promise<ProcessTreeTermination>
 
+/** A thread that asked to be resolved. */
+export interface ThreadResolveRequest {
+  processId: string
+  requestedAt: string
+}
+
 export interface ThreadResultBatch {
   title: string
   summary: string
@@ -10114,6 +10836,14 @@ thread: {serverIdentity?:string;workspaceId:string;processId?:string;threadId:st
 branch?: string
 pullRequests?: Array<{name:string;url:string;state?:string;known?:boolean}>
 links: Array<string>
+}
+
+/** The enabled provider quota with the least left. */
+export interface TightestProviderQuota {
+  /** Fraction left, 0 to 1. */
+  remaining?: number
+  allowedWhenExhausted: boolean
+  resetsAt?: number
 }
 
 export declare function toForwardSlashes(p: string): string
@@ -10305,11 +11035,20 @@ export interface TurnPerformanceTotals {
   noTokenUsage: number
 }
 
+/** What a deleted folder held. */
+export interface UnfiledChats {
+  chats: Array<string>
+  groups: Array<ChatGroupState>
+}
+
 /**
  * Whether an update mask is accepted, given whether each path is updatable.
  * Proved in coc-api-core.
  */
 export declare function updateMaskVerdict(known: Array<boolean>): NativeMaskVerdict
+
+/** The config file's `models` with `update` applied to a provider's settings. */
+export declare function updateProviderModelSettingsJson(modelsJson: string, provider: string, updateJson: string): string
 
 /** One day's totals; `byModel` in first-seen order. */
 export interface UsageDayTotals {
@@ -10338,6 +11077,28 @@ export interface UsageRecordInput {
   /** `metadata.provider` when a string. */
   provider?: string
   usage: PartialTokenUsage
+}
+
+/**
+ * What a chat that changed (to any status but `failed`) does to its pending
+ * usage-limit retry: `none`, `cancel` the plan and its wakeup, or `clear` a
+ * plan whose wakeup already fired.
+ */
+export declare function usageRetryChange(status: string, firesAt: number | undefined | null, now: number): 'none' | 'cancel' | 'clear'
+
+/**
+ * `null` when the provider's quota must be asked first: pass the reset it
+ * names, if any, with `quotaAsked`. `random` is in 0..1.
+ */
+export declare function usageRetryPlan(previousAttempt: number | undefined | null, errorReset: number | undefined | null, quotaAsked: boolean, quotaReset: number | undefined | null, now: number, random: number): UsageRetryPlan | null
+
+/** When a chat that hit its usage limit continues. */
+export interface UsageRetryPlan {
+  firesAt: number
+  /** The stated reset; absent when it is a guess. */
+  resetsAt?: number
+  source: 'error' | 'quota' | 'backoff'
+  attempt: number
 }
 
 /** Admin usage stats. */
@@ -10639,6 +11400,23 @@ export declare function workspaceEnsureRoot(root: string, seedMyWork: boolean): 
 /** True when a workspace root holds `.git`. */
 export declare function workspaceHasGitDirectory(root: string): boolean
 
+/** Whose skills to list, and the folders the caller looked up for it. */
+export interface WorkspaceSkillsRequest {
+  workspaceId: string
+  rootPath: string
+  /** Holds the global `skills` folder and the workspace's usage times. */
+  dataDir?: string
+  homeDir: string
+  members: Array<SkillMemberRepo>
+  /** The workspace's extra folders, absolute or relative to its root. */
+  extraFolders: Array<string>
+  /** Folders set for every workspace, absolute or under `~`; others are skipped. */
+  globalExtraFolders: Array<string>
+  /** Waited for only briefly; see `core::skills::lists`. */
+  oneDriveDirs: Array<string>
+  workspaces: Array<SkillWorkspace>
+}
+
 /**
  * Validates and stores a configuration (`{ definitions?, searchPaths?,
  * disabled? }` as JSON text). Answers `{ ok: true, config }`, or
@@ -10682,6 +11460,8 @@ export declare function writeRepoScheduleYaml(scheduleDir: string, stem: string,
  * folding). With `existingIds` (a merge import) those ids are skipped.
  */
 export declare function writeSnapshotScheduleYamls(dir: string, schedulesJson: string, existingIds?: Array<string> | undefined | null): void
+
+export declare function writeTaskFile(repo: TaskRepoRequest, path: string, content: string, expectedMtime: number | undefined | null, root: string): Promise<TaskFileWrite>
 
 export interface WslExecutionContext {
   kind: 'wsl'
@@ -11493,6 +12273,11 @@ export interface ScannedTaskFolder {
   singleDocuments: Array<ScannedTaskDocument>
   /** Present only when the folder holds at least one context document. */
   contextDocuments?: Array<ScannedTaskDocument>
+  /**
+   * The task root the folder was scanned from, when the scan was of a
+   * repo's task roots (`task_files::TaskRepo::tree`).
+   */
+  taskRootPath?: string
 }
 
 /** Documents sharing a base name, folder and archived state. */

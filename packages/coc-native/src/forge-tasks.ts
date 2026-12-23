@@ -1,5 +1,5 @@
 /**
- * Forge tasks: the task tree scan behind the Tasks panel, the feature folder
+ * Forge tasks: the task tree behind the Tasks panel, the feature folder
  * reads and the AI prompts for plan generation (was forge's `src/tasks`).
  *
  * YAML stays with the caller: the scan cuts each task's frontmatter and the
@@ -15,7 +15,7 @@ import type { NativeAddonStatus } from './types';
 const FUNCTIONS = [
     'forgeTasksBuildCreatePrompt', 'forgeTasksBuildCreatePromptWithName', 'forgeTasksBuildFromFeaturePrompt',
     'forgeTasksApplyDeepPrefix', 'forgeTasksBuildAutoFolderBlock', 'forgeTasksBuildSystemPrompt',
-    'forgeTasksScanHierarchy', 'forgeTasksScanArchiveFolder', 'forgeTasksReadFeatureFolder',
+    'forgeTasksReadFeatureFolder',
 ] as const;
 
 export type NativeForgeTasksAddon = Pick<typeof Bindings, typeof FUNCTIONS[number]>;
@@ -94,7 +94,11 @@ export interface TaskFolder {
     taskRootPath?: string;
 }
 
-function toDocument(doc: Bindings.ScannedTaskDocument, parseStatus: TaskStatusParser | undefined): TaskDocument {
+function toDocument(
+    doc: Bindings.ScannedTaskDocument,
+    taskRootPath: string | undefined,
+    parseStatus: TaskStatusParser | undefined,
+): TaskDocument {
     const out: TaskDocument = {
         baseName: doc.baseName,
         docType: doc.docType ?? undefined,
@@ -109,47 +113,33 @@ function toDocument(doc: Bindings.ScannedTaskDocument, parseStatus: TaskStatusPa
             ? parseStatus(doc.frontmatter)
             : undefined;
     }
+    if (taskRootPath !== undefined) out.taskRootPath = taskRootPath;
     return out;
 }
 
-function toFolder(folder: Bindings.ScannedTaskFolder, parseStatus: TaskStatusParser): TaskFolder {
+/** A native task tree as the Tasks panel's: `Date`s, and each task's status read by `parseStatus`. */
+export function toTaskFolder(folder: Bindings.ScannedTaskFolder, parseStatus: TaskStatusParser): TaskFolder {
+    const { taskRootPath } = folder;
     const out: TaskFolder = {
         name: folder.name,
         folderPath: folder.folderPath,
         relativePath: folder.relativePath,
         isArchived: folder.isArchived,
-        children: folder.children.map(child => toFolder(child, parseStatus)),
+        children: folder.children.map(child => toTaskFolder(child, parseStatus)),
         tasks: [],
         documentGroups: folder.documentGroups.map(group => ({
             baseName: group.baseName,
-            documents: group.documents.map(doc => toDocument(doc, parseStatus)),
+            documents: group.documents.map(doc => toDocument(doc, taskRootPath, parseStatus)),
             isArchived: group.isArchived,
             latestModifiedTime: new Date(group.latestModifiedTime),
         })),
-        singleDocuments: folder.singleDocuments.map(doc => toDocument(doc, parseStatus)),
+        singleDocuments: folder.singleDocuments.map(doc => toDocument(doc, taskRootPath, parseStatus)),
     };
     if (folder.contextDocuments) {
-        out.contextDocuments = folder.contextDocuments.map(doc => toDocument(doc, undefined));
+        out.contextDocuments = folder.contextDocuments.map(doc => toDocument(doc, taskRootPath, undefined));
     }
+    if (taskRootPath !== undefined) out.taskRootPath = taskRootPath;
     return out;
-}
-
-/**
- * The active task tree under `tasksFolder` (no `archive` folders): empty
- * folders included, documents grouped by base name in their folders, context
- * files listed per folder. A missing or unreadable folder is an empty root.
- */
-export async function getFullTaskHierarchy(tasksFolder: string, parseStatus: TaskStatusParser): Promise<TaskFolder> {
-    return toFolder(await loadNativeForgeTasks().forgeTasksScanHierarchy(tasksFolder), parseStatus);
-}
-
-/**
- * The `archive` folder as one navigable node: every archived document as its
- * own groups and singles (relative paths start with `archive`), its folder
- * tree as empty children, no context documents.
- */
-export async function scanTaskArchiveFolder(archiveDir: string, parseStatus: TaskStatusParser): Promise<TaskFolder> {
-    return toFolder(await loadNativeForgeTasks().forgeTasksScanArchiveFolder(archiveDir), parseStatus);
 }
 
 // ============================================================================

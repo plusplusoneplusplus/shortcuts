@@ -6,9 +6,10 @@
  *
  * Output is pinned to the TypeScript reader this replaced
  * (`packages/coc/src/server/skills/skill-handler.ts`) by
- * `rust/core/tests/skills.rs`. Folder reads resolve on a libuv worker. Which
- * roots to read, their precedence, labels and caching stay with the caller.
- * There is no JavaScript fallback.
+ * `rust/core/tests/skills.rs`, and so are the merged lists and the copies into
+ * providers' folders by `rust/core/tests/skill_lists.rs`. Folder reads resolve
+ * on a libuv worker. Caching a list stays with the caller. There is no
+ * JavaScript fallback.
  *
  * The functions alias `native-bindings.ts`, generated from the `#[napi]` items
  * in `rust/napi/src/skills.rs`; skills cross the boundary as JSON text and are
@@ -47,6 +48,9 @@ export interface NativeSkillsAddon {
     parseSkillMd: typeof Bindings.parseSkillMd;
     findEffectiveSkillsFolder: typeof Bindings.findEffectiveSkillsFolder;
     withoutShadowedPluginSkills: typeof Bindings.withoutShadowedPluginSkills;
+    listWorkspaceSkills: typeof Bindings.listWorkspaceSkills;
+    listGlobalSkills: typeof Bindings.listGlobalSkills;
+    mirrorBundledSkills: typeof Bindings.mirrorBundledSkills;
 }
 
 const FUNCTIONS = [
@@ -56,6 +60,9 @@ const FUNCTIONS = [
     'parseSkillMd',
     'findEffectiveSkillsFolder',
     'withoutShadowedPluginSkills',
+    'listWorkspaceSkills',
+    'listGlobalSkills',
+    'mirrorBundledSkills',
 ] as const;
 
 function isSkillsAddon(addon: unknown): addon is NativeSkillsAddon {
@@ -117,6 +124,54 @@ export async function skillFileReadError(file: string): Promise<string | null> {
 /** Parse `SKILL.md` text: frontmatter fields and the prompt body. */
 export function parseSkillMd(content: string): NativeParsedSkillMd {
     return JSON.parse(loadNativeSkills().parseSkillMd(content)) as NativeParsedSkillMd;
+}
+
+/** Where a listed skill was read from. */
+export type NativeSkillSource =
+    | 'repo-group-member' | 'repo' | 'global' | 'global-extra-folder' | 'linked-repo' | 'extra-folder';
+
+/** A skill in a workspace's merged list. */
+export interface NativeListedSkill extends NativeSkillEntry {
+    source: NativeSkillSource;
+    /** The skills folder it was read from. */
+    folderPath: string;
+    /** The repo of a `linked-repo` or `repo-group-member` skill. */
+    sourceRepoId?: string;
+    /** The member repo's name. */
+    folderLabel?: string;
+}
+
+export type WorkspaceSkillsRequest = Bindings.WorkspaceSkillsRequest;
+export type MirroredSkill = Bindings.MirroredSkill;
+
+/**
+ * The skills a workspace's chats can use. The first folder with a name wins:
+ * member repos, the repo, the global folder, global extra folders, the
+ * workspace's extra folders, OneDrive. Most recently used first once any use
+ * is recorded. OneDrive folders are waited for at most 300 ms, then count with
+ * the skills they last had.
+ */
+export async function listWorkspaceSkills(request: WorkspaceSkillsRequest): Promise<NativeListedSkill[]> {
+    return JSON.parse(await loadNativeSkills().listWorkspaceSkills(request)) as NativeListedSkill[];
+}
+
+/** The skills in `<dataDir>/skills`, most recently used first once any use is recorded. */
+export async function listGlobalSkills(dataDir: string): Promise<NativeSkillEntry[]> {
+    return JSON.parse(await loadNativeSkills().listGlobalSkills(dataDir)) as NativeSkillEntry[];
+}
+
+/**
+ * Copy the bundled skills in `skillsDir` into a provider's folder: `commands`
+ * as `<name>.md` files, `folders` as whole folders. A marker file tells CoC's
+ * copies apart; only those are updated, and only to a newer version. Resolves
+ * the skills that changed or failed.
+ */
+export async function mirrorBundledSkills(
+    layout: 'commands' | 'folders',
+    skillsDir: string,
+    targetDir: string,
+): Promise<MirroredSkill[]> {
+    return loadNativeSkills().mirrorBundledSkills(layout, skillsDir, targetDir);
 }
 
 /** Marker file of a staged "effective skills" folder. */

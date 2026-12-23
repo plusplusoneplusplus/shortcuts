@@ -1,6 +1,6 @@
 //! Shared server rules. The browser receives generated contracts and registry data.
 
-mod browser;
+pub(crate) mod browser;
 mod config;
 mod events;
 mod provider;

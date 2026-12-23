@@ -7,12 +7,10 @@ import { createMockProcessStore, createProcessFixture } from '../../helpers/mock
 import { DELEGATED_JOBS_COLLECTION, DelegatedJobStore, MAX_RESULT_SUMMARY } from '../../../src/server/delegation/delegated-job-store';
 import { DelegatedJobResults } from '../../../src/server/delegation/delegated-job-results';
 import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
-import { orchestrateRalphIteration } from '../../../src/server/ralph/orchestrate-iteration';
-import { _clearFinalCheckEnqueuedSet } from '../../../src/server/ralph/enqueue-final-check';
-import { orchestrateFinalCheck } from '../../../src/server/ralph/orchestrate-final-check';
+import { orchestrateFinalCheck, orchestrateRalphIteration } from '../../../src/server/ralph/orchestrate';
 import type { RalphSessionRecord } from '../../../src/server/ralph/types';
 import type { RalphSessionCompleteEvent } from '../../../src/server/queue/queue-executor-bridge';
-import { DocumentCollection } from '../../../src/server/storage/document-collection';
+import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 import { sharedTestDatabase } from '../../helpers/test-database';
 
 const parentWorkspace = 'ws-parent';
@@ -700,7 +698,6 @@ describe('ordinary delegated job result recording', () => {
             await journal.updateSessionRecord(childWorkspace, sessionId, () => session({
                 finalChecks: [check({ status: 'running', processId: 'queue_final-check', repairAttempted: true })],
             }));
-            vi.spyOn(journal, 'upsertFinalCheckRecord').mockRejectedValue(new Error('check metadata write failed'));
             await store.addProcess(createProcessFixture({ id: 'queue_final-check', metadata: { workspaceId: childWorkspace },
                 result: 'Final scoped output' }));
             const response = scenario === 'failed' ? 'missing result'
@@ -713,9 +710,12 @@ describe('ordinary delegated job result recording', () => {
             await expect(orchestrateFinalCheck({
                 workspaceId: childWorkspace, sessionId, checkIndex: 2, loopIndex: 2, sourceIteration: 3,
                 taskId: 'check-task', processId: 'queue_final-check', responseText: response,
-                deps: { store: journal, maxGapFixLoops: scenario === 'cap' ? 0 : 3,
+                deps: { dataDir, maxGapFixLoops: scenario === 'cap' ? 0 : 3,
                     enqueueTask: () => { throw new Error('admission rejected'); }, broadcastSessionComplete: publish },
             })).rejects.toThrow('crash before result subscriber');
+            // As if the check's own record was never updated.
+            await journal.updateSessionRecord(childWorkspace, sessionId, saved => ({ ...saved!,
+                finalChecks: [check({ status: 'running', processId: 'queue_final-check', repairAttempted: true })] }));
             const restarted = new RalphSessionStore({ dataDir });
             const record = (await restarted.readSessionRecord(childWorkspace, sessionId))!;
             expect(record.completion).toMatchObject({ reason, processId: 'queue_final-check', totalIterations: 3 });
@@ -741,29 +741,25 @@ describe('ordinary delegated job result recording', () => {
             const journal = new RalphSessionStore({ dataDir });
             await journal.initSession(childWorkspace, sessionId, { originalGoal: 'Fix search', maxIterations: 20 });
             // Independent terminal durability must survive failure of the journal write.
-            vi.spyOn(RalphSessionStore.prototype, 'appendProgressSection').mockRejectedValue(new Error('journal failed'));
+            fs.rmSync(journal.getProgressPath(childWorkspace, sessionId));
+            fs.mkdirSync(journal.getProgressPath(childWorkspace, sessionId));
             await child({ result: 'Final iteration output' });
-            _clearFinalCheckEnqueuedSet();
-            try {
-                await expect(orchestrateRalphIteration({
-                    workspaceId: childWorkspace, sessionId, responseText: response, currentIteration: iteration,
-                    maxIterations: 20, originalGoal: 'Fix search', completedTaskId: 'child', processId: childId,
-                    deps: { dataDir, enqueueTask: () => { throw new Error('queue full'); },
-                        broadcastSessionComplete: () => { throw new Error('publication interrupted'); } },
-                })).rejects.toThrow('publication interrupted');
-                const restarted = new RalphSessionStore({ dataDir });
-                const { results, sessions, onResult } = ralph();
-                sessions.readSessionRecord.mockImplementation(() => restarted.readSessionRecord(childWorkspace, sessionId));
-                await results.restore();
-                expect(persisted().terminal?.result).toMatchObject({ outcome, reason });
-                expect(persisted().terminal?.result.summary).toContain('Final iteration output');
-                expect(onResult).toHaveBeenCalledOnce();
-                const first = persisted();
-                complete('signal'); await flush();
-                expect(persisted()).toEqual(first);
-            } finally {
-                _clearFinalCheckEnqueuedSet();
-            }
+            await expect(orchestrateRalphIteration({
+                workspaceId: childWorkspace, sessionId, responseText: response, currentIteration: iteration,
+                maxIterations: 20, originalGoal: 'Fix search', completedTaskId: 'child', processId: childId,
+                deps: { dataDir, enqueueTask: () => { throw new Error('queue full'); },
+                    broadcastSessionComplete: () => { throw new Error('publication interrupted'); } },
+            })).rejects.toThrow('publication interrupted');
+            const restarted = new RalphSessionStore({ dataDir });
+            const { results, sessions, onResult } = ralph();
+            sessions.readSessionRecord.mockImplementation(() => restarted.readSessionRecord(childWorkspace, sessionId));
+            await results.restore();
+            expect(persisted().terminal?.result).toMatchObject({ outcome, reason });
+            expect(persisted().terminal?.result.summary).toContain('Final iteration output');
+            expect(onResult).toHaveBeenCalledOnce();
+            const first = persisted();
+            complete('signal'); await flush();
+            expect(persisted()).toEqual(first);
         });
 
         it('disposes session listeners and pending journal reads', async () => {

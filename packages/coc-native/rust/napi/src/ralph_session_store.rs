@@ -38,7 +38,7 @@ pub fn ralph_session_paths(
     }
 }
 
-fn tagged(error: StoreError) -> Error {
+pub(crate) fn tagged(error: StoreError) -> Error {
     let tag = match error.kind {
         StoreErrorKind::Plain => "error".to_owned(),
         StoreErrorKind::Type => "type".to_owned(),

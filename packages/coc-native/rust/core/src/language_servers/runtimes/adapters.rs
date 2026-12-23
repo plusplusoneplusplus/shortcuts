@@ -72,6 +72,9 @@ pub struct PreparedRuntime {
     /// Ask this server for diagnostics; it never publishes them itself.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub pull_diagnostics: bool,
+    /// Variables set on top of the server's environment.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub env_add: Vec<(String, String)>,
     pub runtime_label: String,
     pub command_label: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -92,6 +95,7 @@ fn prepared(
         initialization_options: None,
         settings: None,
         pull_diagnostics: false,
+        env_add: Vec::new(),
         runtime_label: runtime.label,
         command_label: definition.command.clone(),
         notes: runtime.notes,
@@ -120,6 +124,7 @@ pub fn prepare_runtime(
             initialization_options: options.map(raw_json),
             settings: None,
             pull_diagnostics: false,
+            env_add: Vec::new(),
             runtime_label: runtime.label,
             command_label: definition.command.clone(),
             notes: Some(runtime.notes),
@@ -151,9 +156,17 @@ pub fn prepare_runtime(
             "java" => java::resolve(definition, root_path, ctx, host)?,
             _ => toolchain::resolve(definition, ctx, host)?,
         };
+        let managed = runtime.origin == "managed";
         let mut result = prepared("toolchain", definition, runtime);
-        // Roslyn never publishes diagnostics on its own.
-        result.pull_diagnostics = definition.id == "csharp";
+        // Roslyn and Ruby LSP never publish diagnostics on their own.
+        result.pull_diagnostics = matches!(definition.id.as_str(), "csharp" | "ruby");
+        if definition.id == "java" && definition.initialization_options.is_none() {
+            result.initialization_options = Some(raw_json(java::initialization_options()));
+        }
+        if let (true, "ruby", Some(data_dir)) = (managed, definition.id.as_str(), &ctx.data_dir) {
+            result.env_add =
+                installer::gem_env(&installer::managed_server_root(ctx, data_dir, "ruby"));
+        }
         return Ok(Some(result));
     }
     Ok(None)
