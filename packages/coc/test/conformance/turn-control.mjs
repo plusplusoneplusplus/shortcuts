@@ -37,6 +37,8 @@ const STEPS = {
     },
     /** Stores the reply so far, as an executor does every few seconds. */
     store(id) { return store.requestFlush(id); },
+    /** Any other change to a chat. */
+    update(id, changes) { return store.updateProcess(id, changes); },
     /** A finished tool call. */
     tool(id, toolCall) {
         const at = new Date();

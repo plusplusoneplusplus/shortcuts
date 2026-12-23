@@ -35,11 +35,20 @@ async fn setup(built: Value, decision: Value) -> Setup {
         json!({ "content": [{ "type": "text", "text": text }], "isError": failed }).to_string()
             + "\n"
     };
+    // Yes to a script that says so, and to a thumbs up.
+    let approval = |body: &str| {
+        let answer = match body.contains("yes") || body.contains("👍") {
+            true => json!({ "allowed": true }),
+            false => json!({ "content": [{ "type": "text", "text": "denied" }], "isError": true }),
+        };
+        json!({ "result": answer }).to_string()
+    };
     let (node, seen) = node_answering([
         ("turn-tools", NodeAnswer::from(built)),
         ("turn-approval", decision.into()),
         ("agent-tool-call", result.into()),
         ("agent-script-call", NodeAnswer::reply(line)),
+        ("agent-tool-approval", NodeAnswer::reply(approval)),
         ("agent-tool-op", json!(r#"{"ok":"scope"}"#).into()),
     ])
     .await;
@@ -272,6 +281,32 @@ async fn a_turns_script_runs_here_and_shows_its_calls_on_the_live_turn() {
 
     let empty = call_tool(&tools, "run_tool_script", json!({ "code": " " })).await.unwrap();
     assert!(empty.contains("needs a non-empty") && empty.contains(r#""isError":true"#), "{empty}");
+}
+
+#[tokio::test]
+async fn a_script_and_its_calls_wait_for_the_users_yes() {
+    let mut built = built_with_scripts();
+    let script = &mut built["tools"][0];
+    script["approval"] = json!(true);
+    let react = json!({
+        "name": "react", "description": "", "inputSchema": {}, "context": {}, "approval": true,
+    });
+    script["scripts"]["tools"].as_array_mut().unwrap().push(react);
+    let setup = setup(built, Value::Null).await;
+    let open = setup.open(&settings()).await.unwrap();
+    let tools = open.tools.clone().unwrap();
+
+    let refused = call_tool(&tools, "run_tool_script", json!({ "code": "return 'no';" })).await;
+    let refused = refused.unwrap();
+    assert!(refused.contains("denied") && refused.contains(r#""isError":true"#), "{refused}");
+
+    let code = "/* yes */ await tools.react({ emoji: '👍' });
+        try { await tools.react({ emoji: '👎' }); } catch (error) { return 'stopped: ' + error.message; }";
+    let answer = call_tool(&tools, "run_tool_script", json!({ "code": code })).await.unwrap();
+    assert!(answer.contains("stopped: denied"), "{answer}");
+    let asked = setup.got("agent-tool-approval", 4).await;
+    assert_eq!(asked[1]["id"], Value::Null);
+    assert!(asked[2]["id"].is_string() && asked[2]["id"] != asked[3]["id"], "{asked:?}");
 }
 
 #[tokio::test]

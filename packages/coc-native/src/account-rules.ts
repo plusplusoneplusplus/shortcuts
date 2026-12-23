@@ -138,10 +138,13 @@ export function credentialRequestRemote(request: Record<string, string>): string
     return run<string | null>({ op: 'credentialRemote', request: { protocol, host, path } }) ?? undefined;
 }
 
-/** The `GIT_CONFIG_*` entries for coc's credential helper on `hosts` (null: every host), numbered after `count` existing ones. */
+/**
+ * The `GIT_CONFIG_*` entries for coc's credential helper on `hosts` (null: every host), numbered after `count` existing ones.
+ * With `cocServer`, that binary's own `coc` command line answers instead of `node` and `cli`.
+ */
 export function gitCredentialHelperEnv(
     hosts: string[] | null,
-    helper: { node: string; cli: string; dataDir: string; electron?: boolean },
+    helper: { node: string; cli: string; dataDir: string; electron?: boolean; cocServer?: string },
     count: string | undefined,
 ): Record<string, string> {
     return run({ op: 'helperEnv', hosts, helper, count });

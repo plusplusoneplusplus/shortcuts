@@ -408,6 +408,19 @@ impl WhatsAppConnection {
         self.state().config.enabled
     }
 
+    /// Whether it is connected and has a group to write to.
+    pub fn is_ready(&self) -> bool {
+        let state = self.state();
+        state.config.enabled
+            && state.status == ConnectorStatus::Connected
+            && state.group().is_ok_and(|group| !group.is_empty())
+    }
+
+    /// The group it writes to.
+    pub fn group(&self) -> Option<String> {
+        self.state().config.group_jid.clone()
+    }
+
     /// Whether the last connection failed.
     pub fn has_error(&self) -> bool {
         self.state().error.is_some()

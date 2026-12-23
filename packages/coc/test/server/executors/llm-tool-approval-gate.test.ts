@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { CocToolRuntime, runToolScript, type Tool } from '../../../src/agents';
+import { approvalOf, servedByCocServer, servedToolOf } from '../../../src/agents/types';
 import {
     applyLlmToolApprovalGate,
     formatLlmToolApprovalArgs,
@@ -73,6 +74,20 @@ describe('applyLlmToolApprovalGate', () => {
         const tools = [makeTool('ask_user'), makeTool('suggest_follow_ups')];
         const out = gate(tools, { approvalRequired: ['ask_user', 'suggest_follow_ups'] });
         expect(out).toBe(tools);
+    });
+
+    it('settles a call that coc-server runs without running it here', async () => {
+        const inner = servedByCocServer(makeTool('send_message'), { context: () => ({ processId: 'proc-1' }), host: () => ({}) });
+        const askApproval = vi.fn().mockResolvedValueOnce('deny').mockResolvedValueOnce('approve-session');
+        const [gated] = gate([inner], { getAskApproval: () => askApproval });
+        expect(servedToolOf(gated)!.context()).toEqual({ processId: 'proc-1' });
+        const settle = approvalOf(gated)!;
+        expect(await settle({ a: 1 }, invocation)).toMatchObject({ resultType: 'denied', textResultForLlm: LLM_TOOL_DENIED_MESSAGE });
+        expect(await settle({ a: 1 }, invocation)).toBeUndefined();
+        expect(await settle({ a: 1 }, invocation)).toBeUndefined();
+        expect(askApproval).toHaveBeenCalledTimes(2);
+        expect(records.map(r => r.outcome)).toEqual(['deny', 'approve-session', 'approve-session']);
+        expect(inner.handler).not.toHaveBeenCalled();
     });
 
     it('leaves tools that are not listed alone', () => {
