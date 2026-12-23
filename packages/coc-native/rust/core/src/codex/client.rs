@@ -806,6 +806,9 @@ impl Actor {
         let params = params.unwrap_or(Json::Null);
         match method.as_str() {
             COMMAND_APPROVAL => {
+                // Only a plain command with its text can be screened; anything
+                // else (`writeStdin`, a managed-network ask, a missing command)
+                // is declined rather than run unseen.
                 let command = params.get("command").and_then(Json::as_str);
                 let is_command =
                     params.get("kind").and_then(Json::as_str).is_none_or(|kind| kind == "command");
@@ -824,7 +827,7 @@ impl Actor {
                         turn.out.push(TurnOutput::Approval(Json::Obj(entries).stringify()));
                     }
                     _ => {
-                        let _ = live.connection.respond(id, decision(true));
+                        let _ = live.connection.respond(id, decision(false));
                     }
                 }
             }
@@ -1001,6 +1004,13 @@ impl Actor {
             ("threadId".to_owned(), Json::Str(turn.thread_id.clone().unwrap_or_default())),
             ("input".to_owned(), Json::parse(&turn.input).unwrap_or(Json::Arr(Vec::new()))),
         ];
+        // A thread this process already loaded keeps its last policy, so every
+        // turn states it again: a chat that switches the guard on or off between
+        // turns must not run under the old one.
+        entries.push((
+            "approvalPolicy".to_owned(),
+            Json::Str(turn.options.approval_policy.clone().unwrap_or_else(|| "never".into())),
+        ));
         if let Some(model) = turn.options.model.as_deref().filter(|s| !s.is_empty()) {
             entries.push(("model".to_owned(), Json::Str(model.into())));
         }

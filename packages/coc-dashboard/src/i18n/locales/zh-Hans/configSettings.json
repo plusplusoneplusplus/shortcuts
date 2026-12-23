@@ -54,7 +54,7 @@
     "ralph.enabled.label": "Ralph 模式",
     "ralph.enabled.hint": "自主迭代的编码循环：每次迭代使用全新上下文的无状态智能体。",
     "dangerousCommandGuard.enabled.label": "危险命令防护",
-    "dangerousCommandGuard.enabled.hint": "在 Ask 模式下，根据内置禁止列表（rm -rf /、dd、curl | sh、shutdown）检查 Shell 命令，并在运行前请你批准。适用于 Claude、Copilot 和 Codex；在 Codex 中，你自己的 Codex 规则始终允许的命令不会询问。",
+    "dangerousCommandGuard.enabled.hint": "在 Ask 模式下，根据内置禁止列表（rm -rf /、dd、curl | sh、shutdown）检查 Shell 命令，并在运行前请你批准。对于 Codex，你在 ~/.codex/rules 中允许的命令会直接运行，不会询问。",
     "cron.enabled.label": "定时与唤醒",
     "cron.enabled.hint": "循环的后续定时任务和一次性的 scheduleWakeup 工具。切换后需要重启服务器才能生效。",
     "mcpOauth.enabled.label": "MCP OAuth",

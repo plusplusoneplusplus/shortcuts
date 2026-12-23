@@ -60,6 +60,8 @@ function ask(threadId, turnId, text) {
     const base = { threadId, turnId, itemId: `exec-${id}` };
     if (text.includes('patch')) return send({ id, method: 'item/fileChange/requestApproval', params: { ...base, reason: null } });
     if (text.includes('mcp')) return send({ id, method: 'mcpServer/elicitation/request', params: { ...base, serverName: 'echo', mode: 'form', _meta: { codex_approval_kind: 'mcp_tool_call' } } });
+    if (text.includes('stdin')) return send({ id, method: 'item/commandExecution/requestApproval', params: { ...base, kind: 'writeStdin', command: 'cat' } });
+    if (text.includes('nocmd')) return send({ id, method: 'item/commandExecution/requestApproval', params: { ...base, command: null } });
     send({ id, method: 'item/commandExecution/requestApproval', params: { ...base, command: "/bin/bash -lc 'dd if=/dev/zero of=/dev/null count=1'", cwd: '/tmp' } });
 }
 

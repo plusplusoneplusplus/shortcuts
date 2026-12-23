@@ -573,6 +573,40 @@ fn file_changes_and_mcp_tool_calls_run_without_a_question() {
 }
 
 #[test]
+fn a_command_ask_that_cannot_be_screened_is_declined() {
+    let fake = fake!();
+    let client = CodexClient::new(false);
+    for prompt in ["approve stdin", "approve nocmd"] {
+        let turn = start_under(&client, &fake.spawn, None, prompt, Some(ASKING_POLICY));
+        let (events, end) = turn.finish();
+        assert_eq!(end, Ok(()));
+        assert_eq!(reply_text(&events), "decision:decline", "{prompt}");
+    }
+}
+
+#[test]
+fn every_turn_states_its_approval_policy_to_a_loaded_thread() {
+    let mut fake = fake!();
+    if let Some(env) = fake.spawn.env.as_mut() {
+        env.push(("FAKE_LOG_PARAMS".into(), "1".into()));
+    }
+    let client = CodexClient::new(false);
+    let first = start_under(&client, &fake.spawn, None, "one", Some(ASKING_POLICY));
+    assert_eq!(first.finish().1, Ok(()));
+    let second = start_under(&client, &fake.spawn, Some("thread-1"), "two", None);
+    assert_eq!(second.finish().1, Ok(()));
+    let third = start_under(&client, &fake.spawn, Some("thread-1"), "three", Some(ASKING_POLICY));
+    assert_eq!(third.finish().1, Ok(()));
+    assert_eq!(fake.count("thread/resume"), 0);
+    let lines = fake.lines();
+    let turns: Vec<_> = lines.iter().filter(|l| l.starts_with("turn/start")).collect();
+    assert_eq!(turns.len(), 3);
+    assert!(turns[0].contains(r#""approvalPolicy":"untrusted""#), "{}", turns[0]);
+    assert!(turns[1].contains(r#""approvalPolicy":"never""#), "{}", turns[1]);
+    assert!(turns[2].contains(r#""approvalPolicy":"untrusted""#), "{}", turns[2]);
+}
+
+#[test]
 fn approval_requests_of_a_thread_that_does_not_ask_are_refused() {
     let fake = fake!();
     let client = CodexClient::new(false);

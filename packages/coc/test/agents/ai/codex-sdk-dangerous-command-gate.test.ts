@@ -112,6 +112,22 @@ describe('Codex dangerous-command guard', () => {
         expect(await turnOptions.onCommandApproval!({ command: DD, cwd: null })).toBe(false);
     });
 
+    it('runs ordinary commands that Codex itself would ask about, without a question', async () => {
+        const actual = await vi.importActual<typeof import('@plusplusoneplusplus/coc-native')>('@plusplusoneplusplus/coc-native');
+        mockMatch.mockImplementation(actual.tryMatchDangerousCommand);
+        const requestApproval = vi.fn();
+        const { turnOptions } = await send({ enabled: true, requestApproval });
+        for (const script of ['touch x', 'npm --version', 'git commit -m wip', 'ls -la && cat package.json', 'mkdir -p out && echo hi > out/a.txt']) {
+            expect(await turnOptions.onCommandApproval!({ command: `/bin/bash -lc '${script}'`, cwd: null }), script).toBe(true);
+        }
+        expect(requestApproval).not.toHaveBeenCalled();
+        // The real rules do flag the disk tool once the wrapper is removed.
+        const answer = vi.fn(async () => 'deny' as const);
+        const { turnOptions: guarded } = await send({ enabled: true, requestApproval: answer });
+        expect(await guarded.onCommandApproval!({ command: DD, cwd: null })).toBe(false);
+        expect(answer).toHaveBeenCalledOnce();
+    });
+
     it('runs an ordinary command without a question', async () => {
         const requestApproval = vi.fn();
         const { turnOptions } = await send({ enabled: true, requestApproval });
