@@ -1,14 +1,12 @@
 import * as path from 'path';
 import { parseFullDiffAsync } from '@plusplusoneplusplus/coc-native';
-import { execGitAsync } from '@plusplusoneplusplus/coc-native';
+import { execGitAsync, resolveWorkingTreePath, toRepoRelative } from '@plusplusoneplusplus/coc-native';
 import type { ProviderPullRequest } from '@plusplusoneplusplus/coc-native';
 import { badRequest, notFound } from '../errors';
 import { loadRefFileContent, parseRefFileChanges } from './ref-file-content';
 import {
     isBinaryBuffer,
     MAX_WORKING_TREE_CONTENT_BYTES,
-    resolveWorkingTreePath,
-    toRepoRelative,
 } from './working-tree-file-content';
 import type { WorkingTreeFileContent, WorkingTreeFileSide } from './working-tree-file-content';
 

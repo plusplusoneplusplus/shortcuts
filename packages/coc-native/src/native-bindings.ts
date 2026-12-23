@@ -1352,6 +1352,29 @@ export declare class NativeRemoteServerStore {
 }
 
 /**
+ * The repo-event poller's cursors, receipts, skips and item chats in the
+ * shared `documents` table. Every write takes the caller's `now` (ms).
+ */
+export declare class NativeRepoEventStoreHandle {
+  /** Creates the `documents` table when it is missing. */
+  constructor(database: NativeDatabaseHandle)
+  /** The cursor's JSON text, or `null`. */
+  getCursor(workspaceId: string, key: string): string | null
+  putCursor(workspaceId: string, key: string, cursorJson: string, nowMs: number): void
+  retainCursors(workspaceId: string, keep: Array<string>): void
+  hasReceipt(workspaceId: string, scheduleId: string, dedupeKey: string): boolean
+  putReceipt(workspaceId: string, scheduleId: string, dedupeKey: string, nowMs: number): void
+  /** The record's `processId` as JSON text, or `null`. */
+  getItemChat(workspaceId: string, scheduleId: string, itemKey: string): string | null
+  putItemChat(workspaceId: string, scheduleId: string, itemKey: string, processId: string, nowMs: number): void
+  addSkip(workspaceId: string, scheduleId: string, skipJson: string, nowMs: number): void
+  /** The schedule's skips as a JSON array, newest first. */
+  listSkips(workspaceId: string, scheduleId: string): string
+  removeSchedule(workspaceId: string, scheduleId: string): void
+  prune(nowMs: number): void
+}
+
+/**
  * One forge `RepoQueueRegistry`'s repository keys. `cwd` is Node's
  * `process.cwd()` at the call.
  */
@@ -2435,6 +2458,9 @@ export declare function applyDictationFixes(text: string, terms: Array<string>, 
 export declare function applyGlobalPreferencesPatchJson(existingJson: string, rawPatchJson: string): PreferencesPatchJson
 
 export declare function applyRepoPreferencesPatchJson(existingJson: string, rawPatchJson: string, policyIn: PreferencesToolPolicy): PreferencesPatchJson
+
+/** Move an item into the `archive` folder or back; its new path. */
+export declare function archiveTaskItem(repo: TaskRepoRequest, path: string, archived: boolean, root: string): Promise<string>
 
 /** One file appended to a stored user prompt. */
 export interface AttachedFileBlock {
@@ -3805,6 +3831,10 @@ export declare function createEmptyKustoState(seedJson?: string | undefined | nu
  */
 export declare function createNotesEntry(root: string, path: string, kind: string, options: NotesEntryOptions): Promise<NotesCreatedEntry>
 
+export declare function createTaskFile(repo: TaskRepoRequest, folder: string, name: string, docType?: string | undefined | null): Promise<TaskItemPath>
+
+export declare function createTaskFolder(repo: TaskRepoRequest, parent: string, name: string): Promise<TaskItemPath>
+
 /** What a tick of a cron in this state does. */
 export declare function cronTickAction(input: NativeCronTickInput): NativeCronTickAction
 
@@ -4117,6 +4147,9 @@ export interface EffectiveSkillsFolder {
   shadowedPluginSkills: Array<string>
 }
 
+/** The real path of an HTML file that may be shown in a sandboxed frame. */
+export declare function embeddableHtmlFile(workspace: PreviewRequest, path: string, home: string): Promise<string>
+
 /** `emptyReviewProgress` as JSON text. */
 export declare function emptyReviewProgressJson(repoId: string, prId: string, headSha: string): string
 
@@ -4169,6 +4202,18 @@ export interface ExcalidrawSceneResult {
  * `git <args> failed: <stderr>`.
  */
 export declare function execGit(args: Array<string>, repoRoot: string, options?: GitExecOptions | undefined | null): Promise<string>
+
+/** `buildChatTurnSystemMessage(input)`: the chat-turn steps, built. */
+export declare function executorPromptsBuildChatTurnSystemMessage(inputJson: string): Promise<string | null>
+
+/** Builds a system message from recorded builder steps (`[{ op, … }]`). */
+export declare function executorPromptsBuildSystemMessage(opsJson: string): Promise<string | null>
+
+/** Runs one synchronous prompt operation (see `executors::call`). */
+export declare function executorPromptsCall(op: string, argsJson: string): string | null
+
+/** The text constants, as a JSON object keyed by their old names. */
+export declare function executorPromptsConstants(): string
 
 export declare function expireCronEntry(cron: NativeCronEntry): NativeCronChange
 
@@ -4504,12 +4549,6 @@ export declare function forgeTasksBuildSystemPrompt(targetPath: string, autoTask
  * spec exists but does not read: the Node error code, a newline, the message.
  */
 export declare function forgeTasksReadFeatureFolder(folder: string): Promise<FeatureFolderFiles>
-
-/** The `archive` folder node for `archive_dir` (coc's `buildArchiveFolderNode`). */
-export declare function forgeTasksScanArchiveFolder(archiveDir: string): Promise<ScannedTaskFolder>
-
-/** The active task tree under `tasks_folder` (`getFullTaskHierarchy`). */
-export declare function forgeTasksScanHierarchy(tasksFolder: string): Promise<ScannedTaskFolder>
 
 export declare function forgeTemplateHasVariables(templateText: string): boolean
 
@@ -4957,6 +4996,15 @@ export interface GitHubRestResult {
  */
 export declare function gitListBranches(repoRoot: string, options: GitBranchListOptions): Promise<GitBranchPage>
 
+/** `loadFileBlame`: `{"value": FileBlame}` or `{"badRequest"}`. */
+export declare function gitLoadFileBlame(repoRoot: string, requestPath: string): Promise<string>
+
+/** `loadFileHistory`: `{"value": FileHistoryPage}` or `{"badRequest"}`. */
+export declare function gitLoadFileHistory(repoRoot: string, requestPath: string, limit: number, skip: number): Promise<string>
+
+/** `loadRenamedCommitFilePatch`: `{"value": "<diff>"}` or `{"badRequest"}`. */
+export declare function gitLoadRenamedCommitFilePatch(repoRoot: string, hash: string, oldPath: string, filePath: string): Promise<string>
+
 /**
  * Read every local branch's short name, in git's `refname` order.
  *
@@ -5188,6 +5236,9 @@ export interface GitRepositoryStatus {
  */
 export declare function gitResolvedGitDir(path: string): Promise<string | null>
 
+/** `resolveWorkingTreePath`: the absolute path, or `null` outside the root. */
+export declare function gitResolveWorkingTreePath(repoRoot: string, filePath: string, win32?: boolean | undefined | null): string | null
+
 /**
  * Read the full working-tree change list for a repository.
  *
@@ -5212,6 +5263,9 @@ export interface GitStatusEntry {
   status: string
   stage: string
 }
+
+/** `toRepoRelative`: the repository-relative, forward-slash path. */
+export declare function gitToRepoRelative(repoRoot: string, absPath: string, win32?: boolean | undefined | null): string
 
 /**
  * HEAD's raw `branch.<name>.remote` and `branch.<name>.merge` entries.
@@ -5268,6 +5322,32 @@ export declare function imageDownloadErrorMessage(code: string): string | null
  * most 10 MB; `null` for anything else or any error.
  */
 export declare function imageFileDataUrl(filePath: string): string | null
+
+/**
+ * Where a response's result block is: `failure` when there is no JSON
+ * text, else `raw` for the caller to `JSON.parse`.
+ */
+export interface ImplementPlanPrSubmitExtract {
+  raw?: string
+  failure?: ImplementPlanPrSubmitResultEntry
+}
+
+/** `BuildImplementPlanPrSubmitPromptInput`. */
+export interface ImplementPlanPrSubmitPromptInput {
+  baselineSha: string
+  endSha: string
+  commitShas: Array<string>
+  planReference: string
+}
+
+/** `ImplementPlanPrSubmitResult`. */
+export interface ImplementPlanPrSubmitResultEntry {
+  status: string
+  prUrl?: string
+  prNumber?: number
+  commitShas?: Array<string>
+  error?: string
+}
 
 /**
  * Restore a snapshot's runs (JSON text) for a repository, replacing rows
@@ -5771,6 +5851,12 @@ export declare function moveProjectToFront(current: Array<string>, id: string): 
 export declare function moveProjectToPlace(current: Array<string>, id: string, place: number): Array<string>
 
 /**
+ * Move an item into a folder of the repo's own task folder, or of
+ * `destination`'s, another repo.
+ */
+export declare function moveTaskItem(repo: TaskRepoRequest, sourcePath: string, destinationFolder: string, destination?: TaskRepoRequest | undefined | null): Promise<TaskItemPath>
+
+/**
  * Apply one edit to a target's comment list. `mutation_json` is
  * `{ op: 'update', updates } | { op: 'delete' } | { op: 'addReply', replyId, body }
  * | { op: 'updateReply', replyId, text } | { op: 'deleteReply', replyId } | { op: 'aiReply', replyId, text }`.
@@ -5789,6 +5875,9 @@ export declare function myWorkTextRun(opJson: string): string
 
 /** The repo a `name@server` reference names, or the reply. */
 export declare function namedChatRemote(reference: string, servers: Array<NativeChatRemoteServer>, repos: Array<NativeChatRemoteRepo>): string | NativeChatRemoteRepo
+
+/** A named task folder's path: empty for the repo's own, else a configured one. */
+export declare function namedTaskFolder(repo: TaskRepoRequest, root: string): Promise<string>
 
 export interface NativeAutocompleteOptions {
   workspaceId?: string
@@ -6229,6 +6318,26 @@ export interface NativeExistingTaskRoot {
   label: string
   /** `primary`, `legacy` or `configured`. */
   source: string
+}
+
+/** A preview; `type` says which of the optional fields are there. */
+export interface NativeFilePreview {
+  /** `directory`, `image`, `image-too-large` or `file`. */
+  type: string
+  path: string
+  resolvedWorkspaceId: string
+  name: string
+  entries?: Array<PreviewDirectoryEntry>
+  totalEntries?: number
+  mimeType?: string
+  data?: Buffer
+  size?: number
+  lines?: Array<string>
+  totalLines?: number
+  truncated?: boolean
+  language?: string
+  mtime?: number
+  content?: string
 }
 
 /**
@@ -7538,6 +7647,12 @@ export declare function normalizeRemoteUrl(raw: string): string
 /** Protocol-sensitive normalization used by historical remote hashes. */
 export declare function normalizeRemoteUrlForHash(raw: string): string
 
+/** `normalizeScheduleMode` for a string mode (`ask` or `autopilot`). */
+export declare function normalizeScheduleModeText(mode: string): string | null
+
+/** `normalizeScheduleProvider` for a string provider. */
+export declare function normalizeScheduleProviderText(provider: string): string | null
+
 export declare function normalizeText(text: string): string
 
 /** `normalizeWslExecutionPath`. */
@@ -8194,6 +8309,50 @@ export declare function prepareGitRevisionPatch(mode: string, base: string, head
 
 export declare function prepareGitWorkingTreePatch(scope: string, path?: string | undefined | null, context?: number | undefined | null): Promise<string[][]>
 
+export interface PreviewDirectoryEntry {
+  name: string
+  isDirectory: boolean
+}
+
+/** Resolve a path and check that it may be read. */
+export declare function previewFileTarget(workspace: PreviewRequest, path: string): Promise<PreviewFileTarget>
+
+/** A path that may be read, as asked for and as it is on disk. */
+export interface PreviewFileTarget {
+  /** The resolved path, links kept; what answers report. */
+  resolvedPath: string
+  /** Its real path, checked to stay inside an allowed root. */
+  realPath: string
+  /** The workspace the file belongs to (a member, for project paths). */
+  resolvedWorkspaceId: string
+}
+
+/** A live member repo of a project. */
+export interface PreviewMember {
+  workspaceId: string
+  rootPath: string
+}
+
+/** The workspace a preview is for, with what the caller looked up about it. */
+export interface PreviewRequest {
+  dataDir: string
+  workspaceId: string
+  rootPath: string
+  isProject: boolean
+  /** A project's live members, in order. */
+  members: Array<PreviewMember>
+  /** A sandbox's checkouts, in order. */
+  checkouts: Array<string>
+  /** Folders outside the workspace that may be read. */
+  trustedDirs: Array<string>
+}
+
+/**
+ * A file's first `lines` lines (20 when absent or invalid, 0 for all, at
+ * most 500), an image, or a folder's first entries.
+ */
+export declare function previewWorkspaceFile(workspace: PreviewRequest, path: string, lines?: number | undefined | null): Promise<NativeFilePreview>
+
 /** Join transported NUL metadata and resolve its comparison parent on a worker. */
 export declare function processGitCommitMetadata(nameStatus: string, numstat: string, parents: string): Promise<GitCommitFiles>
 
@@ -8365,6 +8524,8 @@ export interface PullRequestSortable {
   id?: number | string
 }
 
+export declare function queueBuildImplementPlanPrSubmitPrompt(input: ImplementPlanPrSubmitPromptInput): string
+
 /**
  * One concurrency option: `present` says whether the options object had
  * the key at all (`value` absent with `present` is `undefined`).
@@ -8395,6 +8556,8 @@ export interface QueueExecutorSlotCounts {
   exclusiveRunning: number
 }
 
+export declare function queueExtractImplementPlanPrSubmitResult(response: string): ImplementPlanPrSubmitExtract
+
 /**
  * What adding a finished task did: its key, and the keys trimmed off the
  * oldest end (the new key among them when the cap keeps nothing).
@@ -8416,6 +8579,11 @@ export interface QueueHistoryStatus {
   id: string
   status: string
 }
+
+export declare function queueImplementPlanReference(context?: any | undefined | null, prompt?: any | undefined | null): string
+
+/** `ImageBlobStore.loadImages` on a worker, as JSON text of the array. */
+export declare function queueLoadImageBlobs(filePath: string): Promise<string>
 
 /** Which same-conversation task a newly admitted one waits for. */
 export interface QueueOrderAdmission {
@@ -8484,6 +8652,9 @@ export interface QueueRegistryTotals {
   cancelled: number
   total: number
 }
+
+/** `resolveTaskPrompt` as JSON text of the row. */
+export declare function queueResolveTaskPrompt(taskId: string, taskType?: string | undefined | null, payload?: any | undefined | null): string
 
 /** One queue item. A pause marker sets only `marker` and `id`. */
 export interface QueueSchedulerEntry {
@@ -8572,6 +8743,9 @@ export interface QueueStateStats {
   /** The first pause reason, as the caller's JSON. */
   pauseReason?: string
 }
+
+/** The result for a block `JSON.parse` read. */
+export declare function queueValidateImplementPlanPrSubmitResult(parsed?: any | undefined | null): ImplementPlanPrSubmitResultEntry
 
 /** `buildFinalCheckPrompt`. */
 export declare function ralphBuildFinalCheckPrompt(inputJson: string): string
@@ -8750,6 +8924,8 @@ export declare function readSkillDirectory(skillDir: string, name: string): Prom
  */
 export declare function readSkillFolder(installPath: string): Promise<string>
 
+export declare function readTaskFile(repo: TaskRepoRequest, path: string, root: string): Promise<TaskFileText>
+
 export declare function readTeamsChatSettings(file: string): NativeTeamsChatSettings
 
 /** The report an answer ends with. */
@@ -8874,11 +9050,15 @@ export declare function removeNotesRoot(dataDir: string, workspaceId: string, wo
 /** Drop a schedule's override. */
 export declare function removeRepoScheduleOverride(path: string, scheduleId: string): void
 
+export declare function removeTaskItem(repo: TaskRepoRequest, path: string, root: string): Promise<void>
+
 /**
  * Rename or move an entry, carrying its `.comments.json` sidecar and its place
  * in the parent's `.order.json` with it.
  */
 export declare function renameNotesEntry(root: string, oldPath: string, newPath: string, options: NotesEntryOptions): Promise<NotesRenameResult>
+
+export declare function renameTaskItem(repo: TaskRepoRequest, path: string, newName: string): Promise<TaskItemPath>
 
 export interface RepoEvent {
   event: 'pull_request' | 'issues' | 'release' | 'workflow_run'
@@ -9130,6 +9310,16 @@ export interface ResolveCommentReply {
  */
 export declare function resolveDevTunnelDurationMs(setting: string, raw?: string | undefined | null): number
 
+/** What a path names, without reading it. */
+export interface ResolvedWorkspaceFile {
+  /** `file` or `directory`. */
+  type: 'file' | 'directory'
+  path: string
+  resolvedWorkspaceId: string
+  fileName: string
+  size: number
+}
+
 /** The task roots that exist as directories, canonical and deduplicated. */
 export declare function resolveExistingTaskRoots(options: NativeTaskRootOptions, additionalPaths: Array<string>, win32?: boolean | undefined | null): Array<NativeExistingTaskRoot>
 
@@ -9183,6 +9373,8 @@ export declare function resolveWorkspaceExecutionContext(workingDirectory?: stri
 
 /** `resolveWorkspaceExecutionContextAsync`. */
 export declare function resolveWorkspaceExecutionContextAsync(workingDirectory?: string | undefined | null): Promise<WindowsExecutionContext | WslExecutionContext>
+
+export declare function resolveWorkspaceFile(workspace: PreviewRequest, path: string): Promise<ResolvedWorkspaceFile>
 
 export interface RestartResumeState {
   interruptedAt: string
@@ -9453,10 +9645,22 @@ export declare function saveRepoScheduleYamls(dir: string, entriesJson: string):
 /** Write `<dir>/<entry.id>.yaml` atomically (js-yaml output, width 120). */
 export declare function saveScheduleYaml(dir: string, entryJson: string): Promise<void>
 
+/** Save the extra task folders, which must be in the repo or a trusted folder. */
+export declare function saveTaskFolderPaths(repo: TaskRepoRequest, folderPaths: Array<string>): Promise<void>
+
 export declare function saveTeamsChatSettings(file: string, settings: NativeTeamsChatSettings): void
 
 /** `compacted` records in whole lines from `fromOffset` on. */
 export declare function scanCodexRolloutCompactions(rolloutPath: string, fromOffset: number): Promise<CodexRolloutCompactionScan>
+
+/** Every task folder of the repo as one tree, `archive` folders included. */
+export declare function scanTaskFolders(repo: TaskRepoRequest): Promise<ScannedTaskFolder>
+
+/**
+ * `validate`, `create` or `update` over a request body's JSON text. Answers
+ * `{ ok, entries }` / `{ ok, error }` (create, update) or `{ valid, error? }`.
+ */
+export declare function scheduleRequestParse(kind: string, bodyJson: string): string
 
 export declare function scoreMatch(content: string, offset: number, length: number, anchor: BaseAnchorData, options?: AnchorMatchConfig | undefined | null): number
 
@@ -9525,6 +9729,8 @@ export declare function serverIdentity(dataDir: string): string
 
 /** Set (or clear, with `null`) a schedule's `status` or `api` override. */
 export declare function setRepoScheduleOverride(path: string, scheduleId: string, field: string, valueJson?: string | undefined | null): void
+
+export declare function setTaskStatus(repo: TaskRepoRequest, path: string, status: string): Promise<void>
 
 export declare function sharedChatConstants(): SharedChatConstants
 
@@ -10018,10 +10224,51 @@ export declare function takePrepareSlot(slots: NativePrepareSlots, max: number, 
 /** A task comment as a resolve prompt item. */
 export declare function taskCommentResolveItemJson(commentJson: string): ResolveCommentItem
 
+/** A task file's text and `stat.mtimeMs`. */
+export interface TaskFileText {
+  content: string
+  mtime: number
+}
+
+/**
+ * The new `mtime` of a written file, or with `conflictContent` the file as
+ * it is now, not written because it changed.
+ */
+export interface TaskFileWrite {
+  mtime: number
+  conflictContent?: string
+}
+
+export declare function taskFolderSettings(repo: TaskRepoRequest): Promise<TaskFolderSettingsAnswer>
+
+export interface TaskFolderSettingsAnswer {
+  /** Extra task folders, relative to the repo or absolute. */
+  folderPaths: Array<string>
+  /** `folderPaths` is the `.vscode/tasks` default, not a saved setting. */
+  hasDefaultFolderPaths: boolean
+  /** The repo's own task folder. */
+  taskRootPath: string
+}
+
+/** Where an item ended up, relative to its task folder. */
+export interface TaskItemPath {
+  path: string
+  name: string
+}
+
 /** How many pull requests a task is bound to. */
 export interface TaskPullRequests {
   taskId: string
   count: number
+}
+
+/** The repo whose task folders an operation is for. */
+export interface TaskRepoRequest {
+  dataDir: string
+  workspaceId: string
+  rootPath: string
+  /** Folders outside the repo that may be read, never written. */
+  trustedDirs: Array<string>
 }
 
 /** `path.normalize(p)`, lowercased when `lowercase` (the win32 platform). */
@@ -10677,6 +10924,8 @@ export declare function writeRepoScheduleYaml(scheduleDir: string, stem: string,
  * folding). With `existingIds` (a merge import) those ids are skipped.
  */
 export declare function writeSnapshotScheduleYamls(dir: string, schedulesJson: string, existingIds?: Array<string> | undefined | null): void
+
+export declare function writeTaskFile(repo: TaskRepoRequest, path: string, content: string, expectedMtime: number | undefined | null, root: string): Promise<TaskFileWrite>
 
 export interface WslExecutionContext {
   kind: 'wsl'
@@ -11488,6 +11737,11 @@ export interface ScannedTaskFolder {
   singleDocuments: Array<ScannedTaskDocument>
   /** Present only when the folder holds at least one context document. */
   contextDocuments?: Array<ScannedTaskDocument>
+  /**
+   * The task root the folder was scanned from, when the scan was of a
+   * repo's task roots (`task_files::TaskRepo::tree`).
+   */
+  taskRootPath?: string
 }
 
 /** Documents sharing a base name, folder and archived state. */

@@ -6,7 +6,7 @@
  * - execute injects note model preference when task has no explicit model
  */
 
-import { DEFAULT_AGENT_INSTRUCTIONS } from '../../../src/server/executors/system-message-builder';
+import { executorPromptConstants } from '@plusplusoneplusplus/coc-native';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as path from 'path';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
@@ -15,6 +15,8 @@ import type { ChatModeExecutorOptions } from '../../../src/server/executors/chat
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { readRepoPreferences } from '../../../src/server/preferences-handler';
+
+const { DEFAULT_AGENT_INSTRUCTIONS } = executorPromptConstants();
 
 // ============================================================================
 // Mocks
