@@ -21,6 +21,7 @@ pub mod chat_skills;
 pub mod chat_turns;
 mod chats;
 pub mod child;
+pub mod claude_run;
 pub mod claude_turns;
 pub mod cli;
 pub mod codex_turns;

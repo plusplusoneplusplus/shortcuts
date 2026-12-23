@@ -22,11 +22,11 @@ import {
     claudeSystemPromptFields,
     createClaudeRun,
     RemoteClaudeQuery,
-    RemoteClaudeTurn,
     turnOwner,
     type ClaudeCliMessage,
     type InternalChannelClient,
     type NativeClaudeRun,
+    type RemoteClaudeLaunch,
 } from '@plusplusoneplusplus/coc-native';
 import { claudeProcessEnv } from './base-url';
 import type { WslAgent } from '../wsl/wsl-agent';
@@ -145,12 +145,6 @@ export interface ClaudeQuery extends AsyncIterable<Record<string, unknown>> {
     return(value?: unknown): Promise<{ done: true; value: unknown }>;
 }
 
-/** A query whose turns are translated where it runs (coc-server, `COC_TURN_OWNER_CLAUDE=server`). */
-export interface RemoteClaudeCliQuery extends ClaudeQuery {
-    /** A new turn: the frames read from now on are its own. */
-    beginTurn(promptUuid: string, sessionId: string, live: boolean): RemoteClaudeTurn;
-}
-
 /**
  * Start a query. Never throws: a CLI that can't start, exits with an error
  * or is aborted ends the iteration with that error. With
@@ -162,12 +156,13 @@ export function query(params: ClaudeQueryOptions): ClaudeQuery {
 }
 
 /**
- * Start a query whose CLI process, run rule and turn translation run in
- * coc-server. The same options, flags, environment and callbacks as
- * {@link query} in this process; when coc-server cannot run it, the
- * iteration fails with an error naming `COC_TURN_OWNER_CLAUDE=server`.
+ * Start a query whose CLI process and run rule run in coc-server. The same
+ * options, flags, environment and callbacks as {@link query} in this process;
+ * when coc-server cannot run it, the iteration fails with an error naming
+ * `COC_TURN_OWNER_CLAUDE=server`. A chat turn is no query there: coc-server
+ * runs it whole (`claude-sdk-service.ts`, `RemoteClaudeRun`).
  */
-export function remoteQuery(params: ClaudeQueryOptions, channel?: () => InternalChannelClient): RemoteClaudeCliQuery {
+export function remoteQuery(params: ClaudeQueryOptions, channel?: () => InternalChannelClient): ClaudeQuery {
     return new RemoteCliQuery(params, channel);
 }
 
@@ -293,6 +288,28 @@ function claudeCommand(options: NonNullable<ClaudeQueryOptions['options']>): str
         );
     }
     return command;
+}
+
+/** What coc-server needs to start the CLI: the launch and the `initialize` request {@link CliQuery} would make. */
+export function claudeServerLaunch(
+    options: NonNullable<ClaudeQueryOptions['options']>,
+    hookCallbacks: Map<string, ClaudeHookCallback> = new Map(),
+): { launch: RemoteClaudeLaunch; initialize: Record<string, unknown>; bidirectional: boolean } {
+    const { wsl } = options;
+    const command = claudeCommand(options);
+    const env = buildClaudeCliEnv(options.env);
+    const launch = wsl?.launch(claudeCliArgs(wslOptions(options, wsl)), env);
+    const initialize = {
+        hooks: hookPayload(options.hooks, hookCallbacks),
+        ...claudeSystemPromptFields(options.systemPrompt),
+    };
+    return {
+        launch: launch
+            ? { command: launch.command, args: launch.args, ...(launch.env ? { env: launch.env as Record<string, string> } : {}) }
+            : { command: command!, args: claudeCliArgs(options), ...(options.cwd ? { cwd: options.cwd } : {}), env },
+        initialize,
+        bidirectional: !!options.canUseTool || Object.keys(options.hooks ?? {}).length > 0,
+    };
 }
 
 function abortError(): Error {
@@ -537,10 +554,9 @@ class CliQuery implements ClaudeQuery {
 /**
  * {@link query} with the CLI in coc-server: this side builds the launch and
  * the `initialize` request exactly as {@link CliQuery} does and answers the
- * CLI's callbacks; coc-server runs the process, the run rule and, for turns
- * ({@link RemoteCliQuery.beginTurn}), the frame translation.
+ * CLI's callbacks; coc-server runs the process and the run rule.
  */
-class RemoteCliQuery implements RemoteClaudeCliQuery {
+class RemoteCliQuery implements ClaudeQuery {
     private readonly remote: RemoteClaudeQuery | undefined;
     private readonly failure: Error | undefined;
     private readonly hookCallbacks = new Map<string, ClaudeHookCallback>();
@@ -550,21 +566,11 @@ class RemoteCliQuery implements RemoteClaudeCliQuery {
         const wsl = options.wsl;
         const abortController = params.abortController ?? new AbortController();
         try {
-            const command = claudeCommand(options);
+            const launch = claudeServerLaunch(options, this.hookCallbacks);
             if (abortController.signal.aborted) throw abortError();
-            const env = buildClaudeCliEnv(options.env);
-            const launch = wsl?.launch(claudeCliArgs(wslOptions(options, wsl)), env);
-            const initialize = {
-                hooks: hookPayload(options.hooks, this.hookCallbacks),
-                ...claudeSystemPromptFields(options.systemPrompt),
-            };
             abortController.signal.addEventListener('abort', () => { void wsl?.stop(); }, { once: true });
             this.remote = new RemoteClaudeQuery({
-                launch: launch
-                    ? { command: launch.command, args: launch.args, ...(launch.env ? { env: launch.env as Record<string, string> } : {}) }
-                    : { command: command!, args: claudeCliArgs(options), ...(options.cwd ? { cwd: options.cwd } : {}), env },
-                initialize: JSON.parse(JSON.stringify(initialize)) as Record<string, unknown>,
-                bidirectional: !!options.canUseTool || Object.keys(options.hooks ?? {}).length > 0,
+                ...launch,
                 prompt: params.prompt,
                 signal: abortController.signal,
                 abortError,
@@ -574,16 +580,10 @@ class RemoteCliQuery implements RemoteClaudeCliQuery {
                     if (subtype === 'hook_callback') return answerHookCallback(this.hookCallbacks, request, signal);
                     throw new Error(`Unsupported control request subtype: ${subtype}`);
                 },
-                translate: true,
             }, channel);
         } catch (error) {
             this.failure = error instanceof Error ? error : new Error(String(error));
         }
-    }
-
-    beginTurn(promptUuid: string, sessionId: string, live: boolean): RemoteClaudeTurn {
-        if (!this.remote) throw this.failure!;
-        return this.remote.beginTurn(promptUuid, sessionId, live);
     }
 
     async accountInfo(): Promise<ClaudeAccountInfo> {

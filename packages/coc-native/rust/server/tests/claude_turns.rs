@@ -1,16 +1,15 @@
-//! Claude queries and turns run in coc-server for Node (`claude_turns.rs`),
-//! against the core's scripted Claude Code CLI
-//! (`core/tests/fixtures/claude/fake-cli.cjs`, run with `node`; skipped when
-//! `node` is missing). Translated frames are also run through the same
-//! `ClaudeTurn` the addon gives Node, and both must say the same.
+//! Claude Code CLI queries (`claude_turns.rs`) and whole chat turns
+//! (`claude_run.rs`) run in coc-server for Node, against scripted CLIs run
+//! with `node` (skipped when `node` is missing): the core's
+//! `core/tests/fixtures/claude/fake-cli.cjs` for queries, and for turns the
+//! one coc's parity test runs with either owner
+//! (`packages/coc/test/fixtures/claude-remote/fake-claude.cjs`).
 
 use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
 use bytes::Bytes;
-use coc_native_core::claude::{ClaudeTurn, ClaudeTurnAction};
-use coc_native_core::transcripts::json::Json;
 use coc_server::claude_turns::ClaudeTurns;
 use coc_server::internal::{self, Registry, Secret};
 use http_body_util::{BodyExt, Full};
@@ -112,7 +111,11 @@ impl Channel {
     }
 
     async fn open(&self, body: Value) -> Lines {
-        let res = self.send("open", body).await;
+        self.stream("open", body).await
+    }
+
+    async fn stream(&self, op: &str, body: Value) -> Lines {
+        let res = self.send(op, body).await;
         assert_eq!(res.status(), 200);
         assert_eq!(res.headers()["content-type"], "application/x-ndjson");
         let (tx, rx) = mpsc::unbounded_channel();
@@ -135,13 +138,12 @@ impl Channel {
     }
 }
 
-fn open_body(node: &str, query: &str, translate: bool) -> Value {
+fn open_body(node: &str, query: &str) -> Value {
     json!({
         "query": query,
         "launch": { "command": node, "args": [fake_cli()] },
         "initialize": "{\"hooks\":{\"PostToolUse\":[]}}",
         "bidirectional": false,
-        "translate": translate,
     })
 }
 
@@ -162,29 +164,11 @@ async fn wait_until(what: &str, check: impl Fn() -> bool) {
     }
 }
 
-/// The addon's `ClaudeTurnOutput`s, as the channel sends them.
-fn outputs(actions: Vec<ClaudeTurnAction>) -> Vec<Value> {
-    actions
-        .into_iter()
-        .map(|action| match action {
-            ClaudeTurnAction::Chunk(text) => json!({ "kind": "chunk", "text": text }),
-            ClaudeTurnAction::SessionId(id) => json!({ "kind": "sessionId", "text": id }),
-            ClaudeTurnAction::Inventory(Some(frame)) => {
-                json!({ "kind": "inventory", "json": frame })
-            }
-            ClaudeTurnAction::Inventory(None) => json!({ "kind": "inventory" }),
-            ClaudeTurnAction::Settle => json!({ "kind": "settle" }),
-            ClaudeTurnAction::Fail(error) => json!({ "kind": "fail", "text": error }),
-            other => panic!("unexpected action {other:?}"),
-        })
-        .collect()
-}
-
 #[tokio::test]
 async fn a_plain_query_starts_initializes_answers_control_requests_and_ends() {
     let node = node!();
     let channel = channel().await;
-    let mut lines = channel.open(open_body(&node, "q1", false)).await;
+    let mut lines = channel.open(open_body(&node, "q1")).await;
     let spawned = lines.expect("spawned").await;
     assert!(spawned["pid"].as_u64().unwrap() > 0);
     let init = lines.expect("initialized").await;
@@ -205,7 +189,6 @@ async fn a_plain_query_starts_initializes_answers_control_requests_and_ends() {
     let assistant = lines.expect("frame").await;
     let frame: Value = serde_json::from_str(assistant["line"].as_str().unwrap()).unwrap();
     assert_eq!(frame["message"]["content"][0]["text"], "echo: hi");
-    assert!(assistant.get("first").is_none(), "untranslated: {assistant}");
     let result = lines.expect("frame").await;
     assert!(result["line"].as_str().unwrap().contains("\"result\""));
 
@@ -224,7 +207,7 @@ async fn a_plain_query_starts_initializes_answers_control_requests_and_ends() {
 async fn a_cli_request_goes_to_node_and_its_answer_back() {
     let node = node!();
     let channel = channel().await;
-    let mut lines = channel.open(open_body(&node, "q2", false)).await;
+    let mut lines = channel.open(open_body(&node, "q2")).await;
     lines.expect("spawned").await;
     lines.expect("initialized").await;
     let asking = {
@@ -259,7 +242,7 @@ async fn a_cli_request_goes_to_node_and_its_answer_back() {
 async fn an_exit_with_an_error_ends_with_its_reason() {
     let node = node!();
     let channel = channel().await;
-    let mut lines = channel.open(open_body(&node, "q3", false)).await;
+    let mut lines = channel.open(open_body(&node, "q3")).await;
     lines.expect("spawned").await;
     lines.expect("initialized").await;
     let answer = channel.call("control", json!({ "query": "q3", "subtype": "exit" })).await;
@@ -277,7 +260,7 @@ async fn an_exit_with_an_error_ends_with_its_reason() {
 async fn close_lets_the_cli_exit_and_a_spawn_failure_is_a_line() {
     let node = node!();
     let channel = channel().await;
-    let mut lines = channel.open(open_body(&node, "q4", false)).await;
+    let mut lines = channel.open(open_body(&node, "q4")).await;
     lines.expect("spawned").await;
     lines.expect("initialized").await;
     assert_eq!(channel.call("close", json!({ "query": "q4" })).await, json!({ "result": null }));
@@ -291,7 +274,7 @@ async fn close_lets_the_cli_exit_and_a_spawn_failure_is_a_line() {
         "{after}"
     );
 
-    let mut body = open_body(&node, "q5", false);
+    let mut body = open_body(&node, "q5");
     body["launch"]["command"] = json!("/no/such/claude-binary");
     let mut lines = channel.open(body).await;
     let failed = lines.expect("spawnFailed").await;
@@ -304,82 +287,10 @@ async fn close_lets_the_cli_exit_and_a_spawn_failure_is_a_line() {
 }
 
 #[tokio::test]
-async fn frames_wait_for_their_turn_and_translate_as_in_node() {
-    let node = node!();
-    let channel = channel().await;
-    let mut lines = channel.open(open_body(&node, "q6", true)).await;
-    lines.expect("spawned").await;
-    lines.expect("initialized").await;
-    channel.call("input", json!({ "query": "q6", "message": user("hi") })).await;
-    // No turn yet: nothing comes.
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert!(lines.rx.try_recv().is_err());
-
-    let turn = json!({ "query": "q6", "turn": "t1", "promptUuid": "p-1", "sessionId": "s-1", "live": true });
-    assert_eq!(channel.call("turn", turn).await, json!({ "result": null }));
-    let mut node_turn = ClaudeTurn::new("p-1".into(), "s-1".into(), true);
-    for _ in 0..2 {
-        let line = lines.expect("frame").await;
-        assert_eq!(line["turn"], "t1");
-        let frame = Json::parse(line["line"].as_str().unwrap()).unwrap();
-        assert_eq!(line["first"], json!(outputs(node_turn.push(frame))));
-        assert_eq!(line["second"], json!(outputs(node_turn.process())));
-        let states = line["states"].as_array().unwrap();
-        assert!(states[0]["seq"].as_u64() < states[1]["seq"].as_u64());
-        assert_eq!(states[1]["accepted"], node_turn.accepted());
-        assert_eq!(states[1]["sessionId"], "s-1");
-    }
-    assert_eq!(node_turn.response(), "echo: hi");
-
-    // The live turn settled: the next message's frames wait for the next turn.
-    channel.call("input", json!({ "query": "q6", "message": user("again") })).await;
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert!(lines.rx.try_recv().is_err());
-    let turn = json!({ "query": "q6", "turn": "t2", "promptUuid": "p-2", "sessionId": "s-1", "live": true });
-    channel.call("turn", turn).await;
-    let line = lines.expect("frame").await;
-    assert_eq!(line["turn"], "t2");
-    assert_eq!(line["second"], json!([{ "kind": "chunk", "text": "echo: again" }]));
-
-    // Turn operations answer their outputs and the state.
-    let usage = channel
-        .call(
-            "turnOp",
-            json!({ "turn": "t1", "op": "addContextUsage", "context": "{\"totalTokens\":42,\"maxTokens\":1000}" }),
-        )
-        .await;
-    assert_eq!(usage["result"]["outputs"], json!([]));
-    assert!(usage["result"]["state"]["tokenUsage"].as_str().unwrap().contains("42"));
-    let stop = channel.call("turnOp", json!({ "turn": "t1", "op": "stopBackgroundTasks" })).await;
-    assert_eq!(stop["result"]["outputs"], Value::Null);
-    assert_eq!(channel.turns.turn_count(), 2);
-    for turn in ["t1", "t2"] {
-        let down = channel.call("turnOp", json!({ "turn": turn, "op": "teardown" })).await;
-        assert_eq!(down["result"]["outputs"], json!([]));
-    }
-    assert_eq!(channel.turns.turn_count(), 0);
-    let missing = channel.call("turnOp", json!({ "turn": "t1", "op": "teardown" })).await;
-    assert_eq!(missing["error"]["code"], "not_found");
-    let unknown = channel.call("turnOp", json!({ "turn": "t1", "op": "explode" })).await;
-    assert_eq!(unknown["error"]["code"], "invalid_argument");
-
-    // A CLI that exits while no turn reads waits, `closed` included, for one.
-    channel.call("endInput", json!({ "query": "q6" })).await;
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    let line = lines.expect("frame").await; // the result of `again`, still t2's
-    assert_eq!(line["turn"], "t2");
-    assert!(lines.rx.try_recv().is_err());
-    let turn = json!({ "query": "q6", "turn": "t3", "promptUuid": "p-3", "sessionId": "s-1", "live": false });
-    channel.call("turn", turn).await;
-    let rest = lines.rest().await;
-    assert_eq!(rest.last().unwrap()["kind"], "closed", "{rest:?}");
-}
-
-#[tokio::test]
 async fn a_node_that_goes_away_kills_the_cli() {
     let node = node!();
     let channel = channel().await;
-    let mut lines = channel.open(open_body(&node, "q7", false)).await;
+    let mut lines = channel.open(open_body(&node, "q7")).await;
     lines.expect("spawned").await;
     lines.expect("initialized").await;
     lines._stop.take().unwrap().abort();
@@ -401,4 +312,322 @@ async fn bad_requests_are_refused() {
     let missing = channel.call("control", json!({ "query": "nope", "subtype": "interrupt" })).await;
     assert_eq!(missing["error"]["code"], "not_found");
     assert_eq!(channel.call("kill", json!({ "query": "nope" })).await, json!({ "result": null }));
+}
+
+// ── Whole turns ─────────────────────────────────────────────────────────────
+
+fn turn_cli() -> String {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../coc/test/fixtures/claude-remote/fake-claude.cjs")
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn run_body(node: &str, run: &str, prompt: &str) -> Value {
+    json!({
+        "run": run,
+        "launch": { "command": node, "args": [turn_cli()] },
+        "initialize": "{\"hooks\":{\"PostToolUse\":[{\"hookCallbackIds\":[\"hook_0\"]}]}}",
+        "bidirectional": true,
+        "content": json!(prompt).to_string(),
+        "sessionId": "s-new",
+        "inventory": false,
+        "contextUsageTimeoutMs": 5000,
+    })
+}
+
+fn live(mut body: Value, key: &str, fingerprint: &str, resume: Option<&str>) -> Value {
+    body["live"] = json!({ "key": key, "fingerprint": fingerprint, "resume": resume, "max": 1 });
+    body
+}
+
+/// The turn's `done` line and the lines before it.
+async fn done(lines: &mut Lines) -> (Value, Vec<Value>) {
+    let mut all = lines.rest().await;
+    let last = all.pop().expect("lines");
+    assert_eq!(last["kind"], "done", "{all:?} {last}");
+    (last, all)
+}
+
+fn kinds(lines: &[Value]) -> Vec<&str> {
+    lines.iter().map(|line| line["kind"].as_str().unwrap()).collect()
+}
+
+/// Read up to the line that says `text`.
+async fn until_chunk(lines: &mut Lines) -> String {
+    loop {
+        let line = lines.next().await.expect("a chunk");
+        if line["kind"] == "chunk" {
+            return line["text"].as_str().unwrap().to_owned();
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_turn_runs_to_its_result() {
+    let node = node!();
+    let channel = channel().await;
+    let mut lines = channel.stream("run", run_body(&node, "r1", "stream please")).await;
+    let (last, before) = done(&mut lines).await;
+    assert_eq!(before[0]["kind"], "started");
+    assert_eq!(
+        kinds(&before[1..]),
+        ["account", "sessionId", "chunk", "chunk", "chunk"],
+        "{before:?}"
+    );
+    assert_eq!(before[1]["info"]["subscriptionType"], "pro");
+    let result = &last["result"];
+    assert_eq!(result["success"], true);
+    assert_eq!(result["response"], "Hello there");
+    assert_eq!(result["sessionId"], "sess-fake-1");
+    assert!(result["tokenUsage"].as_str().unwrap().contains("\"currentTokens\":42"), "{result}");
+    assert!(result["userMessageEventId"].is_string());
+    for flag in ["thrown", "retry", "killed", "live"] {
+        assert_eq!(last[flag], false, "{flag}");
+    }
+    assert_eq!(channel.turns.runs().run_count(), 0);
+}
+
+#[tokio::test]
+async fn node_answers_the_permission_and_inventory_questions() {
+    let node = node!();
+    let channel = channel().await;
+    let mut body = run_body(&node, "r2", "ask first");
+    body["permissions"] = json!(true);
+    body["inventory"] = json!(true);
+    let mut lines = channel.stream("run", body).await;
+    let mut asked = Vec::new();
+    let result = loop {
+        let line = lines.next().await.expect("done");
+        match line["kind"].as_str().unwrap() {
+            "ask" => {
+                let payload: Value =
+                    serde_json::from_str(line["payload"].as_str().unwrap()).unwrap();
+                let answer = if line["type"] == "permission" {
+                    assert_eq!(payload["toolName"], "Bash");
+                    assert_eq!(payload["input"], json!({ "command": "rm x" }));
+                    json!({ "behavior": "deny", "message": "no" })
+                } else {
+                    assert!(payload["frame"].as_str().unwrap().contains("\"init\""));
+                    Value::Null
+                };
+                asked.push(line["type"].clone());
+                let body = json!({ "run": "r2", "id": line["id"], "result": answer.to_string() });
+                assert_eq!(channel.call("answer", body).await, json!({ "result": null }));
+            }
+            "done" => break line["result"].clone(),
+            _ => {}
+        }
+    };
+    assert_eq!(asked, ["inventory", "permission"]);
+    let reply: Value = serde_json::from_str(result["response"].as_str().unwrap()).unwrap();
+    assert_eq!(reply, json!({ "behavior": "deny", "message": "no", "toolUseID": "toolu_2" }));
+
+    // A handler that fails fails the turn.
+    let mut body = run_body(&node, "r3", "hello");
+    body["inventory"] = json!(true);
+    let mut lines = channel.stream("run", body).await;
+    let id = loop {
+        let line = lines.next().await.unwrap();
+        if line["kind"] == "ask" {
+            break line["id"].clone();
+        }
+    };
+    channel.call("answer", json!({ "run": "r3", "id": id, "error": "disk full" })).await;
+    let (last, _) = done(&mut lines).await;
+    assert_eq!((&last["result"]["error"], &last["thrown"]), (&json!("disk full"), &json!(true)));
+}
+
+#[tokio::test]
+async fn without_a_permission_handler_the_cli_is_told_so() {
+    let node = node!();
+    let channel = channel().await;
+    let mut lines = channel.stream("run", run_body(&node, "r4", "ask first")).await;
+    let (last, _) = done(&mut lines).await;
+    assert_eq!(last["result"]["response"], "\"canUseTool callback is not provided.\"");
+}
+
+#[tokio::test]
+async fn failures_say_what_kind_they_are() {
+    let node = node!();
+    let channel = channel().await;
+    let mut lines = channel.stream("run", run_body(&node, "f1", "please fail")).await;
+    let (failed, before) = done(&mut lines).await;
+    assert_eq!(failed["result"]["success"], false);
+    assert_eq!(failed["thrown"], false);
+    assert!(kinds(&before).contains(&"resultFailed"));
+
+    let mut lines = channel.stream("run", run_body(&node, "f2", "please crash")).await;
+    let (crashed, _) = done(&mut lines).await;
+    assert_eq!(crashed["result"]["error"], "Claude Code process exited with code 2\nstderr: boom");
+    assert_eq!((&crashed["thrown"], &crashed["retry"]), (&json!(true), &json!(false)));
+
+    let mut lines = channel.stream("run", run_body(&node, "f3", "deaf")).await;
+    let (deaf, _) = done(&mut lines).await;
+    assert_eq!((&deaf["thrown"], &deaf["retry"]), (&json!(false), &json!(true)));
+
+    let mut body = run_body(&node, "f4", "hi");
+    body["launch"]["command"] = json!("/no/such/claude-binary");
+    let (missing, _) = done(&mut channel.stream("run", body).await).await;
+    let error = missing["result"]["error"].as_str().unwrap();
+    assert!(error.starts_with("Failed to spawn Claude Code process:"), "{error}");
+    assert_eq!(missing["thrown"], true);
+
+    let mut body = run_body(&node, "f5", "please wait");
+    body["idleTimeoutMs"] = json!(300);
+    let (idle, _) = done(&mut channel.stream("run", body).await).await;
+    assert_eq!(idle["result"]["error"], "Request idle-timed out after 300ms with no activity");
+    assert_eq!(idle["killed"], true);
+}
+
+#[tokio::test]
+async fn a_message_joins_the_running_turn() {
+    let node = node!();
+    let channel = channel().await;
+    let mut lines = channel.stream("run", run_body(&node, "s1", "please wait")).await;
+    loop {
+        if lines.next().await.unwrap()["kind"] == "sessionId" {
+            break;
+        }
+    }
+    let steer = json!({ "run": "s1", "content": "\"go left\"" });
+    assert_eq!(
+        channel.call("steer", steer.clone()).await,
+        json!({ "result": { "steered": true } })
+    );
+    let (last, _) = done(&mut lines).await;
+    assert_eq!(last["result"]["response"], "steered: go left");
+    assert_eq!(channel.call("steer", steer).await, json!({ "result": { "steered": false } }));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn stop_ends_the_clis_children_too() {
+    let node = node!();
+    let channel = channel().await;
+    let mut lines = channel.stream("run", run_body(&node, "s2", "start a child")).await;
+    let child = until_chunk(&mut lines).await;
+    let alive = || {
+        // A zombie nobody reaped is gone all the same.
+        let ps = Command::new("ps").args(["-o", "stat=", "-p", &child]).output().unwrap();
+        let state = String::from_utf8_lossy(&ps.stdout).trim().to_owned();
+        !state.is_empty() && !state.starts_with('Z')
+    };
+    assert!(alive());
+    assert_eq!(channel.call("stop", json!({ "run": "s2" })).await, json!({ "result": null }));
+    let (last, _) = done(&mut lines).await;
+    assert_eq!(last["result"]["error"], "Claude Code process aborted by user");
+    assert_eq!((&last["thrown"], &last["killed"]), (&json!(true), &json!(true)));
+    assert!(!alive(), "the child outlived Stop");
+}
+
+#[tokio::test]
+async fn background_tasks_hold_the_turn_until_stopped_or_capped() {
+    let node = node!();
+    let channel = channel().await;
+    let mut lines = channel.stream("run", run_body(&node, "b1", "background")).await;
+    until_chunk(&mut lines).await;
+    let deadline = tokio::time::Instant::now() + WAIT;
+    while channel.call("stopTasks", json!({ "run": "b1" })).await["result"]["stopped"] == false {
+        assert!(tokio::time::Instant::now() < deadline);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let (last, _) = done(&mut lines).await;
+    assert_eq!(last["result"]["success"], true, "{last}");
+    assert_eq!(last["result"]["response"], "started");
+
+    let mut body = run_body(&node, "b2", "background");
+    body["drainCapMs"] = json!(300);
+    let (last, before) = done(&mut channel.stream("run", body).await).await;
+    assert_eq!(last["result"]["error"], "Claude Code process aborted by user");
+    assert!(before.iter().any(|line| line["fields"]["event"] == "claude_background_drain_timeout"));
+    // The turn is over, so no task is still its own.
+    let tasks = before.iter().rfind(|line| line["kind"] == "backgroundTasks").unwrap();
+    assert!(tasks["json"].as_str().unwrap().contains("\"backgroundTotalActive\":0"), "{tasks}");
+}
+
+#[tokio::test]
+async fn a_live_session_carries_on_until_it_must_not() {
+    let node = node!();
+    let channel = channel().await;
+    let runs = channel.turns.runs().clone();
+    let turn = |run: &'static str, prompt: &str, key: &str, print: &str, resume| {
+        let body = live(run_body(&node, run, prompt), key, print, resume);
+        let channel = &channel;
+        async move { done(&mut channel.stream("run", body).await).await }
+    };
+    let known = Some("sess-fake-1");
+    // The CLI reports its account once, when it starts.
+    let started = |lines: &[Value]| kinds(lines).contains(&"account");
+
+    let (first, lines) = turn("l1", "first", "chat", "a", None).await;
+    assert_eq!((&first["live"], started(&lines)), (&json!(true), true));
+    let (second, lines) = turn("l2", "second", "chat", "a", known).await;
+    assert_eq!(second["result"]["response"], "echo: second");
+    assert_eq!((&second["live"], started(&lines)), (&json!(true), false));
+    // Other settings: a new CLI under the same key.
+    let (_, lines) = turn("l3", "third", "chat", "b", known).await;
+    assert!(started(&lines));
+    assert_eq!(runs.live_count(), 1);
+    // Another chat takes the only place.
+    let (other, _) = turn("l4", "last", "other", "a", None).await;
+    assert_eq!(other["closed"], json!(["chat"]));
+    // Its CLI exits between turns: the next turn runs on a new one.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let (again, lines) = turn("l5", "again", "other", "a", known).await;
+    assert_eq!((&again["result"]["response"], started(&lines)), (&json!("echo: again"), true));
+    // Background work can't span turns on a live session.
+    let mut body = live(run_body(&node, "l6", "background"), "other", "a", known);
+    body["drainCapMs"] = json!(200);
+    let (background, _) = done(&mut channel.stream("run", body).await).await;
+    assert_eq!((&background["live"], runs.live_count()), (&json!(false), 0));
+
+    turn("l7", "hi", "chat", "a", None).await;
+    let none = channel.call("closeLive", json!({ "sessionId": "else" })).await;
+    assert_eq!(none, json!({ "result": { "closed": [] } }));
+    let closed = channel.call("closeLive", json!({ "sessionId": "sess-fake-1" })).await;
+    assert_eq!(closed, json!({ "result": { "closed": ["chat"] } }));
+    assert_eq!(runs.live_count(), 0);
+}
+
+#[tokio::test]
+async fn a_live_session_closed_while_in_use_ends_with_its_turn() {
+    let node = node!();
+    let channel = channel().await;
+    let body = live(run_body(&node, "u1", "please wait"), "chat", "a", None);
+    let mut lines = channel.stream("run", body).await;
+    loop {
+        if lines.next().await.unwrap()["kind"] == "sessionId" {
+            break;
+        }
+    }
+    let closed = channel.call("closeLive", json!({ "key": "chat" })).await;
+    assert_eq!(closed, json!({ "result": { "closed": [] } }));
+    channel.call("steer", json!({ "run": "u1", "content": "\"on\"" })).await;
+    let (last, _) = done(&mut lines).await;
+    assert_eq!(last["result"]["response"], "steered: on");
+    assert_eq!((&last["live"], channel.turns.runs().live_count()), (&json!(false), 0));
+}
+
+#[tokio::test]
+async fn a_node_that_goes_away_stops_its_turn() {
+    let node = node!();
+    let channel = channel().await;
+    let mut lines = channel.stream("run", run_body(&node, "g1", "please wait")).await;
+    lines.expect("started").await;
+    assert_eq!(channel.turns.runs().run_count(), 1);
+    lines._stop.take().unwrap().abort();
+    drop(lines);
+    wait_until("the turn to stop", || channel.turns.runs().run_count() == 0).await;
+}
+
+#[tokio::test]
+async fn bad_turns_are_refused() {
+    let channel = channel().await;
+    for missing in ["run", "launch", "content", "sessionId"] {
+        let mut body = run_body("node", "x", "hi");
+        body.as_object_mut().unwrap().remove(missing);
+        assert_eq!(channel.send("run", body).await.status(), 400, "{missing}");
+    }
+    assert_eq!(channel.turns.runs().run_count(), 0);
 }

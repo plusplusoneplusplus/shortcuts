@@ -7,6 +7,11 @@
 //   fail     an error result
 //   crash    exit 2 with stderr
 //   wait     nothing until a second message (a steer) or an interrupt
+//   ask      can_use_tool for a Bash call; the reply is the decision
+//   deaf     exit 0 without taking the prompt
+//   background  a reply with a background task still running
+//   child    start a process that ignores SIGTERM, name its pid, then wait
+//   last     a reply, then exit 0
 //   other    `echo: <text>`
 // Every message is stamped with the prompt's uuid; frames carry the session
 // id. get_context_usage and interrupt are answered; EOF exits 0.
@@ -49,6 +54,7 @@ function textOf(content) {
 
 async function onUser(message) {
     const text = textOf(message.message.content);
+    if (text.includes('deaf')) process.exit(0);
     if (message.uuid) write({ type: 'system', subtype: 'status', status: null, user_message_uuid: message.uuid });
     if (!initDone) {
         initDone = true;
@@ -81,6 +87,20 @@ async function onUser(message) {
     } else if (text.includes('crash')) {
         process.stderr.write('boom\n');
         process.exit(2);
+    } else if (text.includes('ask')) {
+        const answer = await ask({ subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'rm x' }, tool_use_id: 'toolu_2' });
+        reply(JSON.stringify(answer.response ?? answer.error));
+    } else if (text.includes('background')) {
+        write({ type: 'system', subtype: 'task_started', task_id: 'b-1', task_type: 'local_bash', description: 'sleep' });
+        assistant([{ type: 'text', text: 'started' }], 'm-3');
+        result('started');
+    } else if (text.includes('child')) {
+        const child = require('child_process').spawn(process.execPath, ['-e', 'process.on("SIGTERM", () => {}); console.log("up"); setInterval(() => {}, 1000)'], { stdio: ['ignore', 'pipe', 'ignore'] });
+        child.stdout.once('data', () => assistant([{ type: 'text', text: String(child.pid) }], 'm-4'));
+        waitingTurn = true;
+    } else if (text.includes('last')) {
+        reply('last words');
+        setTimeout(() => process.exit(0), 50);
     } else if (text.includes('wait')) {
         waitingTurn = true;
     } else {
