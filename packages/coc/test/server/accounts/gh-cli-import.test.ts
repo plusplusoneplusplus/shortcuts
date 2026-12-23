@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { ghConfigDir, listGhCliAccounts, parseGhHostsYaml } from '../../../src/server/accounts/gh-cli-import';
+import { parseGhHosts } from '@plusplusoneplusplus/coc-native';
+import { ghConfigDir, listGhCliAccounts } from '../../../src/server/accounts/gh-cli-import';
 
 describe('gh-cli-import', () => {
     let dir: string | undefined;
@@ -28,7 +29,7 @@ describe('gh-cli-import', () => {
             '    user: carol',
             '    oauth_token: gho_old',
         ].join('\n');
-        expect(parseGhHostsYaml(text)).toEqual([
+        expect(parseGhHosts(text)).toEqual([
             { host: 'github.com', login: 'alice' },
             { host: 'github.com', login: 'bob' },
             { host: 'ghe.example.com', login: 'carol' },
@@ -36,9 +37,9 @@ describe('gh-cli-import', () => {
     });
 
     it('ignores malformed files and odd logins', () => {
-        expect(parseGhHostsYaml(': : :\n  - [')).toEqual([]);
-        expect(parseGhHostsYaml('just text')).toEqual([]);
-        expect(parseGhHostsYaml('github.com:\n  user: "../evil"\n')).toEqual([]);
+        expect(parseGhHosts(': : :\n  - [')).toEqual([]);
+        expect(parseGhHosts('just text')).toEqual([]);
+        expect(parseGhHosts('github.com:\n  user: "../evil"\n')).toEqual([]);
     });
 
     it('reads hosts.yml from the config directory and returns nothing when it is missing', async () => {

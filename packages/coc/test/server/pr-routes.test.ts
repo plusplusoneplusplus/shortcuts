@@ -24,7 +24,7 @@ import type { ProviderPullRequestCheck, ProviderPullRequestCommit } from '@plusp
 import { safeRm } from '../helpers/safe-rm';
 import { clearPullRequestFileContentCache, PullRequestFileContentError } from '../../src/server/git/pull-request-file-content';
 
-import { AuthError, loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
+import { AuthError, internalChannel, loadNativeGit, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 
 // ── Mock ProviderFactory and RepoTreeService ─────────────────────────────────
 
@@ -33,6 +33,7 @@ vi.mock('@plusplusoneplusplus/coc-native', async function (importOriginal) {
     return ({
     ...actual,
     loadNativeGit: vi.fn(actual.loadNativeGit),
+    internalChannel: vi.fn(actual.internalChannel),
     ProviderFactory: {
         detectProviderType: vi.fn().mockReturnValue('github'),
         parseGitHubRemote: vi.fn().mockReturnValue({ owner: 'org', repo: 'repo' }),
@@ -941,6 +942,20 @@ describe('GET /api/origins/:originId/pull-requests', () => {
         const body = await res.json() as { pullRequests: unknown[]; fetchedAt?: number };
         expect(body.pullRequests).toHaveLength(1);
         expect(body.fetchedAt).toEqual(expect.any(Number));
+        expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves the background refresh to the front when it answers pull requests', async () => {
+        const call = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+        const front = { configured: true, call } as unknown as ReturnType<typeof internalChannel>;
+        vi.mocked(internalChannel).mockReturnValueOnce(front).mockReturnValueOnce(front);
+        const warm = () => warmPullRequestWorkspaceCache({
+            dataDir, workspaceId: REPO_ID, repoId: REPO_ID, service: new RepoTreeService(dataDir),
+        });
+        await warm();
+        expect(call).toHaveBeenCalledWith('pull_requests', 'refresh-list', { repoId: REPO_ID });
+        expect(mockSvc.listPullRequests).not.toHaveBeenCalled();
+        await warm();
         expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(1);
     });
 

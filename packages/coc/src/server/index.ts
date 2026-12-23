@@ -6,6 +6,7 @@ import { takeOwnerSwitches } from './owner-switches';
 import { createFrontEventHandler } from './front-events';
 import { createChatContext } from './rpc/chat-context';
 import { createScheduleContextQuery } from './schedule/schedule-context';
+import { getProjectRepoClones } from './workspaces/project-repo-clones';
 import { createExtensionContextQuery } from './rpc/extension-context';
 import { createSandboxContextQuery } from './rpc/sandbox-service';
 import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
@@ -49,11 +50,12 @@ import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { createDevTunnelRuntime, selectDevTunnelProfile } from '@plusplusoneplusplus/coc-native/devtunnel';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { deleteGeneratedCanvasRecords, listSessionWorkspaceOwners, loadCanvasExtensionInstances } from '@plusplusoneplusplus/coc-native';
-import { warmWslDistroCache } from '@plusplusoneplusplus/coc-native';
+import { resolveCanonicalOriginId, warmWslDistroCache } from '@plusplusoneplusplus/coc-native';
 import { getAccountsService } from './accounts/accounts-service';
 import { notifyAccountsChanged } from './accounts/accounts-store';
 import { accountContextForRoot, registerGitNetworkCredentials } from './accounts/git-credentials';
 import { githubTokenStoreOptions } from './accounts/github-tokens';
+import { resolveWorkspaceRemoteUrl } from './repos/origin-scope';
 import { keepGitRootsCurrent, startAgentGitCredentials } from './accounts/git-credential-helper';
 import { disposeAdoTokenResolver, ProviderFactory, ProviderType, warmAdoAccessToken } from '@plusplusoneplusplus/coc-native';
 import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, setClaudeBaseUrl, registerFreehandSDKService } from '../agents';
@@ -108,6 +110,7 @@ import { TeamsChannelsRuntime } from './messaging/teams-channels-runtime';
 import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
 import { SlackChatsRuntime } from './messaging/slack-chats-runtime';
 import { readCocVersion } from './core/build-metadata';
+import { githubReposOn } from './rpc/account-settings';
 import { registerRpcServices } from './rpc/register-services';
 import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
 import { PeerChannel } from './peers/peer-channel';
@@ -1114,11 +1117,28 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             tokenStore: githubTokenStoreOptions(dataDir),
             context: await accountContextForRoot(dataDir, store, root) ?? null,
         },
+        'github-token-store': async () => githubTokenStoreOptions(dataDir),
+        'github-repos': async ({ host }) => typeof host === 'string' && host ? githubReposOn(store, host) : undefined,
+        'pull-request-scope': async ({ repoId }) => {
+            if (typeof repoId !== 'string' || !repoId) {return undefined;}
+            const repo = await repoTreeService.resolveRepoRecord(repoId);
+            if (!repo) {return null;}
+            const remoteUrl = await resolveWorkspaceRemoteUrl({ id: repoId, remoteUrl: repo.remoteUrl, rootPath: repo.localPath }, store);
+            return {
+                dataDir: path.resolve(dataDir),
+                tokenStore: githubTokenStoreOptions(dataDir),
+                context: { remoteUrl: remoteUrl ?? '', repoId },
+                localPath: repo.localPath ?? '',
+                storageOriginId: resolveCanonicalOriginId({ remoteUrl, workspaceId: repoId }),
+            };
+        },
         'schedule-context': createScheduleContextQuery({ dataDir, store, manager: scheduleManager }),
         'chat-context': createChatContext({
             store, machineName: getServerName, pullRequests: rpcDeps.chatPullRequests,
             chatUpdates: rpcDeps.chatUpdates, chatSettings: rpcDeps.chatSettings, queue: rpcDeps.queue,
+            botControlEnabled: () => runtimeConfigService.config.features.botManagedConversations === true,
         }).query,
+        'project-clones': async () => ({ hostname: os.hostname(), clones: getProjectRepoClones(dataDir, store).states() }),
         'data-dir': async () => ({ dataDir }),
         'extension-context': createExtensionContextQuery({
             dataDir, store, config: () => runtimeConfigService.config, cronEnabled: resolvedConfig?.cron?.enabled ?? false,

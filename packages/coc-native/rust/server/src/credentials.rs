@@ -65,6 +65,8 @@ pub enum CredentialError {
     NotSignedIn { host: String, login: String, reason: String },
     /// `accounts.json`, the token store or the Azure CLI failed.
     Failed(String),
+    /// The Azure CLI has no token for the account; `code` is auth-sdk's.
+    Auth { message: String, code: String },
     /// The Node server did not say which account the repo uses.
     Unavailable,
 }
@@ -76,7 +78,9 @@ impl std::fmt::Display for CredentialError {
                 f,
                 "This repo uses the {host} account \"{login}\" ({reason}), which is not signed in on this server. Sign in under Settings > Accounts."
             ),
-            CredentialError::Failed(message) => f.write_str(message),
+            CredentialError::Failed(message) | CredentialError::Auth { message, .. } => {
+                f.write_str(message)
+            }
             CredentialError::Unavailable => f.write_str("the CoC server is not reachable"),
         }
     }
@@ -237,7 +241,10 @@ impl Credentials {
             account: Some(AdoCliAccount { upn: account.login.clone(), tenant, subscription }),
         };
         let token = self.ado.resolve_value(&options).await;
-        token.map(Secret::new).map_err(|error| CredentialError::Failed(error.to_string()))
+        token.map(Secret::new).map_err(|error| match error {
+            ProviderError::Auth { message, code } => CredentialError::Auth { message, code },
+            error => CredentialError::Failed(error.to_string()),
+        })
     }
 }
 
@@ -245,21 +252,36 @@ async fn github_token(
     scope: &TokenStoreScope,
     account: &ConnectedAccount,
 ) -> Result<Secret, CredentialError> {
-    let failed = |error: AuthError| match error.code {
-        ErrorCode::LoginRequired | ErrorCode::InteractionRequired => {
-            not_signed_in(account, "its token is missing or has ended")
-        }
-        // A locked secret store says nothing about the sign-in.
-        _ => CredentialError::Failed(error.to_string()),
-    };
-    let store = GitHubTokenStore::new(GitHubTokenStoreOptions {
+    let failed = |error: AuthError| CredentialError::Failed(error.to_string());
+    let store = token_store(scope).map_err(failed)?;
+    stored_token(&store, &account.id)
+        .await
+        .map_err(failed)?
+        .ok_or_else(|| not_signed_in(account, "its token is missing or has ended"))
+}
+
+pub fn token_store(scope: &TokenStoreScope) -> Result<GitHubTokenStore, AuthError> {
+    GitHubTokenStore::new(GitHubTokenStoreOptions {
         namespace: scope.namespace.clone(),
         file: scope.file.clone(),
         coordination_dir: scope.coordination_directory.clone(),
         os_store: scope.os_store,
     })
-    .map_err(failed)?;
-    store.token(&account.id).await.map(|token| token.access_token).map_err(|e| failed(e.error))
+}
+
+/// An account's token, renewed when due. `None` when there is none, or it ended
+/// and only signing in again helps; an error, such as a locked secret store,
+/// says nothing about the sign-in.
+pub async fn stored_token(store: &GitHubTokenStore, id: &str) -> Result<Option<Secret>, AuthError> {
+    match store.token(id).await.map_err(|failed| failed.error) {
+        Ok(token) => Ok(Some(token.access_token)),
+        Err(error)
+            if matches!(error.code, ErrorCode::LoginRequired | ErrorCode::InteractionRequired) =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    }
 }
 
 /// Tokens from the Azure CLI, through one auth-sdk provider per lifetime the

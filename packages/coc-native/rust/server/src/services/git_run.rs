@@ -1,15 +1,18 @@
-//! `coc.v1.GitService/Run` for the operations that stay on this machine: the
-//! working tree, commits, branches, merge, stash, reset, cherry-pick and, while
-//! this front owns the git operation jobs, the background history rewrites.
+//! `coc.v1.GitService/Run`: the working tree, commits, branches, merge, stash,
+//! reset, cherry-pick, fetch, push and, while this front owns the git operation
+//! jobs, pull and the background history rewrites.
 //!
 //! The operations are `coc_native_core::forge_git`'s, which Node runs through
 //! the addon; the answers follow coc's `server/rpc/git-service.ts`. After a
 //! change Node is told `git-changed`, so it drops what it cached of the repo
 //! and tells the open pages.
 //!
-//! Left to Node: notes, everything that needs credentials (fetch, pull, push,
-//! clone), and what needs chats, the queue, an AI call, workspaces or
-//! worktrees. A request goes to Node only before anything ran: once an
+//! Fetch, pull and push use the repo's connected account (`credentials`). When
+//! that account can't be used the operation fails: Git never runs with other
+//! credentials in its place, also when the host refuses the account's token.
+//!
+//! Left to Node: notes, clone, and what needs chats, the queue, an AI call,
+//! workspaces or worktrees. A request goes to Node only before anything ran: once an
 //! operation started, its failure is answered here, so it never runs twice.
 
 use std::sync::Arc;
@@ -31,22 +34,29 @@ use coc_native_core::transcripts::json::Json;
 
 use super::git_service::{count, flag, invalid, required, s, string, text};
 use super::{Answer, Code, ConnectError, Registry};
+use crate::credentials::Credentials;
 use crate::rpc::{repo_root, send_event, Upstream};
 use crate::stores::{GitOps, Stores};
 
 /// `execGitArgsAsync`'s limit, which `reset` runs under.
 const RESET_TIMEOUT_MS: u64 = 5000;
 
+/// The `BranchService` operations that reach the remote.
+const NETWORK_OPS: [&str; 6] =
+    ["push", "pushUpTo", "pull", "pullCurrentBranch", "fetch", "fetchCurrentBranch"];
+
 pub fn register(registry: &mut Registry, stores: &Stores, node: &Upstream) {
     let (node, git_ops) = (node.clone(), stores.git_ops.clone());
+    let credentials = Credentials::default();
     registry.register_unary("coc.v1.GitService/Run", move |req| {
-        run(node.clone(), git_ops.clone(), req)
+        run(node.clone(), git_ops.clone(), credentials.clone(), req)
     });
 }
 
 async fn run(
     node: Upstream,
     git_ops: Option<Arc<GitOps>>,
+    credentials: Credentials,
     req: RunRequest,
 ) -> Result<RunResponse, Answer> {
     let Some(op) = req.op.filter(|op| !req.notes && runs_here(op)) else {
@@ -58,7 +68,7 @@ async fn run(
     }
     let root = repo_root(node.addr, &req.repo_id).await?;
     let safe_directory = safe_directory::entry_for(&root).await;
-    let repo = Repo { id: req.repo_id, root, safe_directory, node, jobs };
+    let repo = Repo { id: req.repo_id, root, safe_directory, node, jobs, credentials };
     // On its own task: a client that goes away must not leave a change
     // unreported or a job unsettled.
     tokio::spawn(async move { repo.run(op).await }).await.map_err(|_| failed())?
@@ -84,6 +94,8 @@ fn runs_here(op: &Op) -> bool {
                 | Op::StashPop(_)
                 | Op::Reset(_)
                 | Op::CherryPick(_)
+                | Op::Fetch(_)
+                | Op::Push(_)
         )
 }
 
@@ -92,12 +104,37 @@ fn runs_here(op: &Op) -> bool {
 fn in_background(op: &Op) -> bool {
     matches!(
         op,
-        Op::RebaseAutosquash(_)
+        Op::Pull(_)
+            | Op::RebaseAutosquash(_)
             | Op::Reword(_)
             | Op::DropCommit(_)
             | Op::ContinueOperation(_)
             | Op::AbortOperation(_)
     )
+}
+
+/// `env` with the chosen account as the only sign-in for its host: when the
+/// host refuses the token, Git would ask the computer's credential helper or a
+/// password prompt next. Without an account (`env` is empty) both stay.
+fn with_no_other_sign_in(mut env: Vec<(String, String)>) -> Vec<(String, String)> {
+    let url = env.iter().find_map(|(name, key)| {
+        let url = key.strip_prefix("http.").filter(|_| name == "GIT_CONFIG_KEY_0")?;
+        url.strip_suffix("/.extraheader").map(str::to_owned)
+    });
+    if let Some(url) = url {
+        env.retain(|(name, _)| name != "GIT_CONFIG_COUNT");
+        env.extend(
+            [
+                ("GIT_CONFIG_COUNT", "2"),
+                // An empty helper drops the ones configured before it.
+                ("GIT_CONFIG_KEY_1", &format!("credential.{url}.helper")),
+                ("GIT_CONFIG_VALUE_1", ""),
+                ("GIT_ASKPASS", ""),
+            ]
+            .map(|(name, value)| (name.to_owned(), value.to_owned())),
+        );
+    }
+    env
 }
 
 /// connect-node's answer when a handler throws something unexpected.
@@ -188,6 +225,7 @@ struct Repo {
     safe_directory: Option<String>,
     node: Upstream,
     jobs: Option<Arc<GitOpsStore>>,
+    credentials: Credentials,
 }
 
 /// A background operation: what to run and how its job reads.
@@ -217,9 +255,19 @@ impl Repo {
         unwrap(&answer.await?)
     }
 
-    /// One `BranchService` operation. None that runs here uses the network, so
-    /// none gets credentials.
-    async fn branch(&self, op: &'static str, input: Json) -> Result<Json, Answer> {
+    /// One `BranchService` operation. One that reaches the remote gets the
+    /// repo's account, and fails without running Git when there is none to use.
+    async fn branch(&self, op: &'static str, fields: Json) -> Result<Json, Answer> {
+        let mut network_env = Vec::new();
+        if NETWORK_OPS.contains(&op) {
+            match self.credentials.git_env_for_root(&self.node, &self.root).await {
+                Ok(env) => network_env = with_no_other_sign_in(env),
+                Err(error) => {
+                    let error = ("error", s(error.to_string()));
+                    return Ok(input(vec![("success", Json::Bool(false)), error]));
+                }
+            }
+        }
         let answer = self.git(move |repo, safe_directory| {
             let (root, route) = (repo.repo_root().to_owned(), repo.route().clone());
             let service = BranchService::new(
@@ -227,10 +275,10 @@ impl Repo {
                 route,
                 &ProcessSpawner,
                 safe_directory,
-                Vec::new(),
+                network_env,
                 now_ms() / 1000,
             );
-            branch_service::call_json(&service, op, &input.stringify())
+            branch_service::call_json(&service, op, &fields.stringify())
         });
         unwrap(&answer.await?.map_err(|_| failed())?)
     }
@@ -350,6 +398,30 @@ impl Repo {
                 Ok(RunResponse { success: true, ..Default::default() })
             }
             Op::CherryPick(op) => self.cherry_pick(&op.shas, js_trim(&op.target_branch)).await,
+            Op::Fetch(op) if op.current_branch_only => {
+                self.plain("fetchCurrentBranch", vec![], "fetch").await
+            }
+            Op::Fetch(op) => {
+                let fields =
+                    if op.remote.is_empty() { vec![] } else { vec![("remote", s(op.remote))] };
+                self.plain("fetch", fields, "fetch").await
+            }
+            Op::Push(op) if op.up_to_sha.is_empty() => {
+                let fields = vec![("setUpstream", Json::Bool(op.set_upstream))];
+                self.plain("push", fields, "push").await
+            }
+            Op::Push(op) => {
+                self.plain("pushUpTo", vec![("commitHash", s(op.up_to_sha))], "push").await
+            }
+            Op::Pull(op) => {
+                self.start(Job {
+                    kind: "pull",
+                    already_running: Some("A pull operation is already running"),
+                    op: if op.current_branch_only { "pullCurrentBranch" } else { "pull" },
+                    input: input(vec![("rebase", Json::Bool(op.rebase))]),
+                })
+                .await
+            }
             Op::RebaseAutosquash(_) => {
                 self.start(Job {
                     kind: "rebase-autosquash",

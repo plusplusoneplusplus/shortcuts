@@ -100,6 +100,11 @@ export function gitHubClientId(configured: string | undefined): string | undefin
     return run<string | null>({ op: 'githubClientId', configured }) ?? undefined;
 }
 
+/** The accounts in the text of the GitHub CLI's `hosts.yml`; none when it is no such file. */
+export function parseGhHosts(text: string): Array<{ host: string; login: string }> {
+    return run({ op: 'ghAccounts', text });
+}
+
 /** The Azure CLI account with this user name and tenant. */
 export function findAzureCliAccount(accounts: AzureCliAccount[], upn: string, tenant: string): AzureCliAccount | undefined {
     return run<AzureCliAccount | null>({ op: 'azureAccount', accounts, upn, tenant }) ?? undefined;

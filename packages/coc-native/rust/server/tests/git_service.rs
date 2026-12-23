@@ -32,6 +32,7 @@ use tokio::net::TcpListener;
 type Seen = Arc<Mutex<Vec<String>>>;
 
 const EVENT: &str = "/__coc_internal/v1/event/git-changed";
+const ACCOUNT: &str = "/__coc_internal/v1/query/account-context";
 
 fn upstream(addr: SocketAddr) -> Upstream {
     Upstream { addr, secret: HeaderValue::from_static("s") }
@@ -59,6 +60,15 @@ async fn fake_node(root: String) -> (SocketAddr, Seen) {
                         assert_eq!(event["repoId"], "r");
                         record.lock().unwrap().push(event["trigger"].as_str().unwrap().to_owned());
                         return Ok(Response::new(Full::new(Bytes::from_static(b"{}"))));
+                    }
+                    if path == ACCOUNT {
+                        // What the test left there, or no account.
+                        let file = std::path::Path::new(&root).join(".git/account-context.json");
+                        let none = || {
+                            json!({"result": {"dataDir": "", "tokenStore": {"namespace": "", "file": "", "coordinationDirectory": "", "osStore": false}, "context": null}}).to_string()
+                        };
+                        let answer = std::fs::read_to_string(file).unwrap_or_else(|_| none());
+                        return Ok(Response::new(Full::new(Bytes::from(answer))));
                     }
                     record.lock().unwrap().push(path);
                     let known = GetStatusRequest::decode(body).unwrap().repo_id == "r";
@@ -158,7 +168,7 @@ async fn answers_the_operations_node_records_once_it_opened_the_store() {
     };
     let (node, _) = fake_node("/repo".into()).await;
     let in_node = stores("node");
-    assert!(in_node.channel().is_empty());
+    assert!(in_node.channel().get("git_ops", "create").is_none());
     let methods = Registry::for_owners(&owners, &upstream(node), &in_node);
     assert!(!methods.methods().contains(&"coc.v1.GitService/GetOperation"));
 
@@ -287,12 +297,10 @@ async fn runs_local_operations_and_tells_node_what_changed() {
     }
     assert_eq!(std::fs::read_to_string(root.join("a.txt")).unwrap(), "one\n");
 
-    // Notes, credentials, chats, and jobs before Node opened their store.
+    // Notes, chats, and jobs before Node opened their store.
     for op in [
         r#""notes":true,"commit":{"message":"x"}"#,
-        r#""push":{}"#,
         r#""pull":{}"#,
-        r#""fetch":{}"#,
         r#""branchSwitch":"topic""#,
         r#""reword":{"sha":"a","title":"b"}"#,
         r#""abortOperation":{}"#,
@@ -384,4 +392,159 @@ async fn answers_a_commit_with_its_chat_once_the_chat_database_is_open() {
     bindings.bind("other", &sha, "chat-2", "2026-01-01T00:00:00.000Z").unwrap();
     bindings.bind("r", &sha, "chat-1", "2026-01-01T00:00:00.000Z").unwrap();
     assert_eq!(answer().await["commit"]["chatId"], "chat-1");
+}
+
+#[tokio::test]
+async fn network_operations_use_the_repos_account_or_fail() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let remote = data.path().join("remote.git");
+    git(data.path(), &["init", "-q", "--bare", "-b", "main", remote.to_str().unwrap()]);
+    let (root, registry, stores, _, seen) = writable(dir.path()).await;
+    let open = json!({"dataDir": data.path(), "maxJobs": 10, "input": r#"{"now":""}"#});
+    stores.channel().get("git_ops", "mark_stale_running_jobs").unwrap()(open).await.unwrap();
+    git(&root, &["remote", "add", "origin", remote.to_str().unwrap()]);
+    let run = async |op: &str| {
+        message(call(&registry, "Run", &format!(r#"{{"repoId":"r",{op}}}"#)).await)
+    };
+
+    // No account: Git runs as the machine has it set up.
+    assert_eq!(run(r#""push":{"setUpstream":true}"#).await, r#"{"success":true}"#);
+    assert_eq!(triggers(&seen), ["push"]);
+
+    // Node can't say which account the repo uses: Git does not run.
+    let answers = root.join(".git/account-context.json");
+    std::fs::write(&answers, "{}").unwrap();
+    let answer = run(r#""fetch":{}"#).await;
+    assert!(answer.contains("cannot tell which account this repo uses"), "{answer}");
+    assert!(!answer.contains("success"), "{answer}");
+
+    // Node says the repo uses `me`, whose token is not on this server yet. The
+    // origin stays a folder, so an operation that ran Git would succeed.
+    let locks = data.path().join("locks");
+    #[cfg_attr(not(unix), allow(unused_mut))]
+    let mut private = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut private, 0o700);
+    private.create(&locks).unwrap();
+    let secrets = data.path().join("secrets.json");
+    let context = json!({ "result": {
+        "dataDir": data.path(),
+        "tokenStore": { "namespace": "test", "file": secrets, "coordinationDirectory": locks, "osStore": false },
+        "context": { "remoteUrl": "https://github.com/acme/app.git", "repoId": "r" },
+    } });
+    std::fs::write(&answers, context.to_string()).unwrap();
+    std::fs::write(
+        data.path().join("accounts.json"),
+        r#"{"version":1,"accounts":[{"id":"github:github.com:me","provider":"github","host":"github.com","login":"me","source":"pat","addedAt":""}],"defaults":{"github.com":"me"}}"#,
+    )
+    .unwrap();
+    let operations = [
+        r#""fetch":{}"#,
+        r#""fetch":{"remote":"origin"}"#,
+        r#""fetch":{"currentBranchOnly":true}"#,
+        r#""push":{}"#,
+        r#""push":{"upToSha":"HEAD"}"#,
+    ];
+    for op in operations {
+        let answer = run(op).await;
+        assert!(answer.contains("account \\\"me\\\""), "{op}: {answer}");
+        assert!(answer.contains("not signed in on this server"), "{op}: {answer}");
+        assert!(!answer.contains("success"), "{op}: {answer}");
+    }
+    let settled = async |op: &str| {
+        let started = run(op).await;
+        let id = started.split('"').find(|part| part.starts_with("pull-")).unwrap().to_owned();
+        for _ in 0..200 {
+            let status = format!(r#"{{"repoId":"r","id":"{id}"}}"#);
+            let job = message(call(&registry, "GetOperation", &status).await);
+            if !job.contains(r#""status":"running""#) {
+                return job;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("the pull never ended")
+    };
+    for op in [r#""pull":{}"#, r#""pull":{"rebase":true,"currentBranchOnly":true}"#] {
+        let job = settled(op).await;
+        assert!(job.contains(r#""status":"failed""#), "{op}: {job}");
+        assert!(job.contains("not signed in on this server"), "{op}: {job}");
+    }
+
+    // With the token every operation's Git sends it: the hook runs inside.
+    let store = auth::github::GitHubTokenStore::new(auth::github::GitHubTokenStoreOptions {
+        namespace: "test".into(),
+        file: secrets,
+        coordination_dir: locks,
+        os_store: false,
+    })
+    .unwrap();
+    let token = auth::Secret::new("ghp_mine".into());
+    let token = auth::github::GitHubToken::plain("github.com", token).unwrap();
+    store.save("github:github.com:me", &token).await.unwrap();
+    let sent = data.path().join("sent.txt");
+    let hook = root.join(".git/hooks/reference-transaction");
+    std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    let log = sent.to_str().unwrap().replace('\\', "/");
+    // What Git would ask after GitHub refused the token.
+    let asked = data.path().join("asked.txt");
+    let ask = format!(
+        "!echo asked >> '{}'; echo password=other; echo username=other; :",
+        asked.to_str().unwrap().replace('\\', "/")
+    );
+    git(&root, &["config", "credential.helper", &ask]);
+    let script = format!(
+        "#!/bin/sh\ngit config --get http.https://github.com/.extraheader >> '{log}' || echo none >> '{log}'\nprintf 'protocol=https\\nhost=github.com\\n\\n' | git credential fill >/dev/null 2>&1\nexit 0\n"
+    );
+    std::fs::write(&hook, script).unwrap();
+    #[cfg(unix)]
+    std::fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let pair = base64::Engine::encode(
+        &base64::engine::general_purpose::STANDARD,
+        "x-access-token:ghp_mine",
+    );
+    let header = format!("Authorization: Basic {pair}");
+    let headers = || std::fs::read_to_string(&sent).unwrap_or_default();
+    let other = data.path().join("other");
+    git(data.path(), &["clone", "-q", remote.to_str().unwrap(), other.to_str().unwrap()]);
+    let commit = |folder: &std::path::Path, name: &str| {
+        std::fs::write(folder.join(name), name).unwrap();
+        git(folder, &["add", "-A"]);
+        git(folder, &["commit", "-q", "-m", name]);
+    };
+    let mut round = 0;
+    for op in operations {
+        round += 1;
+        if op.contains("push") {
+            git(&root, &["pull", "-q", "--rebase"]);
+            commit(&root, &format!("mine-{round}"));
+        } else {
+            commit(&other, &format!("theirs-{round}"));
+            git(&other, &["push", "-q"]);
+        }
+        let _ = std::fs::remove_file(&sent);
+        let _ = std::fs::remove_file(&asked);
+        assert_eq!(run(op).await, r#"{"success":true}"#, "{op}");
+        assert!(!asked.exists(), "{op} asked the computer's own sign-in");
+        assert!(!headers().is_empty(), "{op} changed no ref");
+        assert!(headers().lines().all(|line| line == header), "{op}: {}", headers());
+    }
+    git(&other, &["pull", "-q", "--rebase"]);
+    commit(&other, "last");
+    git(&other, &["push", "-q"]);
+    let _ = std::fs::remove_file(&sent);
+    let _ = std::fs::remove_file(&asked);
+    let job = settled(r#""pull":{"rebase":true}"#).await;
+    assert!(job.contains(r#""status":"success""#), "{job}");
+    assert!(headers().lines().next() == Some(header.as_str()), "{}", headers());
+    assert!(!job.contains("ghp_mine") && !job.contains(&pair));
+    assert!(!asked.exists(), "the pull asked the computer's own sign-in");
+
+    // Without an account it is the computer's sign-in that Git uses.
+    std::fs::remove_file(&answers).unwrap();
+    commit(&other, "unsigned");
+    git(&other, &["push", "-q"]);
+    assert_eq!(run(r#""fetch":{}"#).await, r#"{"success":true}"#);
+    assert!(asked.exists());
+    assert!(root.join("last").exists());
 }
