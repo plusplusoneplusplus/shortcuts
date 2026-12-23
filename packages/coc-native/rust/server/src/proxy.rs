@@ -150,7 +150,7 @@ async fn handle(shared: &Shared, req: Request<Incoming>, peer: SocketAddr) -> Re
                 return forward(shared, parts, body, peer).await;
             }
             answer => {
-                return services::respond(answer, codec, parts.headers.get(header::ORIGIN));
+                return services::respond(answer, codec, &parts.headers).await;
             }
         }
     }

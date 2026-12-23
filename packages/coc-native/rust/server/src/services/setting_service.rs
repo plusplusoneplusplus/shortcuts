@@ -12,9 +12,8 @@ use std::time::Duration;
 
 use coc_api::v1::{CheckClaudeProxyRequest, CheckClaudeProxyResponse};
 use coc_base::claude_proxy::{is_valid_base_url, INVALID_BASE_URL};
-use serde_json::{Map, Value};
 
-use super::{json_field, Code, ConnectError, JsonCodec, Registry};
+use super::{Code, ConnectError, Registry};
 
 pub const SERVICE: &str = "SettingService";
 pub const CHECK_CLAUDE_PROXY: &str = "coc.v1.SettingService/CheckClaudeProxy";
@@ -23,26 +22,9 @@ pub const CHECK_CLAUDE_PROXY: &str = "coc.v1.SettingService/CheckClaudeProxy";
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub fn register(registry: &mut Registry) {
-    registry.register_unary(
-        CHECK_CLAUDE_PROXY,
-        JsonCodec { decode: decode_check_request, encode: |_: &CheckClaudeProxyResponse| empty() },
-        |req: CheckClaudeProxyRequest| async move { check_claude_proxy(&req.base_url).await },
-    );
-}
-
-fn empty() -> Value {
-    Value::Object(Map::new())
-}
-
-/// `{"baseUrl": "..."}` (or `base_url`; `null` or absent is empty). Anything
-/// connect-es would refuse with its own words goes to Node.
-fn decode_check_request(body: &Value) -> Option<CheckClaudeProxyRequest> {
-    let base_url = match json_field(body, "baseUrl", "base_url")? {
-        Value::Null => String::new(),
-        Value::String(text) => text.clone(),
-        _ => return None,
-    };
-    Some(CheckClaudeProxyRequest { base_url })
+    registry.register_unary(CHECK_CLAUDE_PROXY, |req: CheckClaudeProxyRequest| async move {
+        Ok(check_claude_proxy(&req.base_url).await?)
+    });
 }
 
 /// Try the proxy's `/health` address: no credential, no redirects followed,
@@ -97,20 +79,6 @@ fn client() -> Result<&'static reqwest::Client, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn decode(text: &str) -> Option<CheckClaudeProxyRequest> {
-        decode_check_request(&serde_json::from_str(text).unwrap())
-    }
-
-    #[test]
-    fn decodes_like_connect_es() {
-        assert_eq!(decode(r#"{"baseUrl":"https://h"}"#).unwrap().base_url, "https://h");
-        assert_eq!(decode(r#"{"base_url":"https://h","x":[1]}"#).unwrap().base_url, "https://h");
-        assert_eq!(decode(r#"{"baseUrl":null}"#).unwrap().base_url, "");
-        assert_eq!(decode("{}").unwrap().base_url, "");
-        assert!(decode(r#"{"baseUrl":5}"#).is_none());
-        assert!(decode("[]").is_none());
-    }
 
     #[tokio::test]
     async fn refuses_before_any_request() {
