@@ -1109,6 +1109,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         voice: rpcDeps.voice,
         admin: rpcDeps.admin,
     };
+    const canvasExtensions = createCanvasExtensionOps({ dataDir, processStore: store, runtime: canvasExtensionRuntime });
     let rpcMethods: () => string[] = () => [];
     const rpcContext: RpcServerContext = {
         dataDir,
@@ -1119,7 +1120,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         server: serverDeps,
         devices,
         canvases: canvasMutations,
-        canvasExtensions: createCanvasExtensionOps({ dataDir, processStore: store, runtime: canvasExtensionRuntime }),
+        canvasExtensions,
         notes: notesFileOps,
         scheduleManager,
         teamsChats,
@@ -1151,6 +1152,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         machineName: getServerName,
         serverInfo: { server: serverDeps, methods: () => rpcMethods() },
         canvases: canvasMutations,
+        canvasExtensions,
+        defaultAgent: rpcDeps.defaultAgent,
         mcpConfig,
         settings: { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService },
         accountChats: frontAccountChats,

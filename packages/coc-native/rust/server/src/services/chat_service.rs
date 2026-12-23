@@ -1,7 +1,8 @@
 //! `coc.v1.ChatService` methods answered by this front when it owns the chat
 //! database (`sqlite`): a chat's messages here, chats in `chat_reads` and
 //! `chat_records`, search in `chat_search`, attachments, recent prompts and
-//! groups in `chat_lookups`, slash commands in `chat_commands`, changes of a
+//! groups in `chat_lookups`, slash commands in `chat_commands`, running an
+//! extension's command and opening a terminal in `chat_programs`, changes of a
 //! chat's record in `chat_updates`. With the task queues here too (`queue`),
 //! `chat_queue` answers the queue's calls, `chat_delete` deletes a chat,
 //! `chat_create` makes new ones, `chat_send` sends a message to one and
@@ -57,6 +58,8 @@ pub const LIST_RECENT_PROMPTS: &str = "coc.v1.ChatService/ListRecentPrompts";
 pub const LIST_CHAT_GROUPS: &str = "coc.v1.ChatService/ListChatGroups";
 pub const COMPLETE_PROMPT: &str = "coc.v1.ChatService/CompletePrompt";
 pub const LIST_COMMANDS: &str = "coc.v1.ChatService/ListCommands";
+pub const RUN_COMMAND: &str = "coc.v1.ChatService/RunCommand";
+pub const LAUNCH_TERMINAL: &str = "coc.v1.ChatService/LaunchTerminal";
 pub const CREATE_CHAT: &str = "coc.v1.ChatService/CreateChat";
 pub const SEND_MESSAGE: &str = "coc.v1.ChatService/SendMessage";
 pub const UPDATE_CHAT: &str = "coc.v1.ChatService/UpdateChat";
@@ -89,9 +92,15 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let marks = Arc::clone(&reads);
     let searches = Arc::clone(&reads);
     let commands = Arc::clone(&reads);
+    let extensions = Arc::clone(&reads);
+    let terminals = Arc::clone(&reads);
     registry.register_unary(LIST_CHATS, move |request| Arc::clone(&reads).list(request));
     registry.register_unary(SEARCH_CHATS, move |request| Arc::clone(&searches).search(request));
     registry.register_unary(LIST_COMMANDS, move |request| Arc::clone(&commands).commands(request));
+    registry.register_unary(RUN_COMMAND, move |request| Arc::clone(&extensions).run_command(request));
+    registry.register_unary(LAUNCH_TERMINAL, move |request| {
+        Arc::clone(&terminals).launch_terminal(request)
+    });
     if let Some(completion) = context.stores.prompt_completion.clone() {
         let node = context.node.clone();
         registry.register_unary(COMPLETE_PROMPT, move |request| {
