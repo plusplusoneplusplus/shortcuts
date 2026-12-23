@@ -1,8 +1,11 @@
-/** What coc-server's GitService tells this server (`rust/server/src/services/git_run.rs`). */
+/** What coc-server's Git operations tell and ask this server (`rust/server/src/services/git_run.rs`, `auto_pull.rs`). */
 import { forgetGitReads } from '@plusplusoneplusplus/coc-native';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { FrontRegistration } from '../front-events';
 
-export function gitFrontRegistration({ getWsServer }: {
+export function gitFrontRegistration({ dataDir, store, getWsServer }: {
+    dataDir: string;
+    store: Pick<ProcessStore, 'getWorkspaces'>;
     /** The page sockets; undefined until they are up. */
     getWsServer: () => { broadcastGitChanged(workspaceId: string, trigger: string): void } | undefined;
 }): FrontRegistration {
@@ -16,6 +19,12 @@ export function gitFrontRegistration({ getWsServer }: {
                     getWsServer()?.broadcastGitChanged(repoId, trigger);
                 },
             },
+        },
+        queries: {
+            /** Every repo's folder, for the automatic pulls. */
+            'auto-pull-repos': async () => ({
+                dataDir, repos: (await store.getWorkspaces()).map(({ id, rootPath }) => ({ id, rootPath })),
+            }),
         },
     };
 }

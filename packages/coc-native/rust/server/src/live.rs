@@ -14,10 +14,11 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use coc_api_core::change_feed::{changed_topics, ChangeScopes};
+use coc_api_core::change_feed::{changed_topics, watch_step, ChangeScopes, WatchStep};
 use serde::Deserialize;
 use serde_json::json;
 use tokio::sync::{watch, Notify};
+use tokio::time::Instant;
 
 use crate::rpc::{self, RpcError, Upstream};
 
@@ -44,6 +45,11 @@ pub const TOPICS: [&str; 16] = [
 /// How long a new subscription waits for the stream to Node.
 const CONNECT_WAIT: Duration = Duration::from_secs(10);
 const RECONNECT_DELAY: Duration = Duration::from_secs(1);
+
+/// Least time between two reads of a list that is watched.
+const READ_INTERVAL: Duration = Duration::from_secs(1);
+/// How long a watched list goes without a read when no change is signalled.
+const READ_RESYNC: Duration = Duration::from_secs(60);
 
 /// One change: its workspace (none = any) and the items it names (none = none
 /// named).
@@ -218,6 +224,13 @@ impl Subscription {
         }
     }
 
+    /// Whether a topic changed since the last [`Self::take`].
+    fn moved(&self) -> Result<bool, Lost> {
+        let subscribers = self.feed.subscribers();
+        let pending = subscribers.by_id.get(&self.id).ok_or(Lost)?;
+        Ok(pending.seen != pending.versions)
+    }
+
     fn take(&self) -> Result<Vec<Change>, Lost> {
         let mut subscribers = self.feed.subscribers();
         let pending = subscribers.by_id.get_mut(&self.id).ok_or(Lost)?;
@@ -228,6 +241,47 @@ impl Subscription {
             Change { topic: pending.topics[topic].clone(), workspace_ids, ids }
         };
         Ok(changed.into_iter().map(take).collect())
+    }
+}
+
+/// When a stream that watches a list reads it again: after its topic changed,
+/// but no sooner than [`READ_INTERVAL`] after the last read, or once
+/// [`READ_RESYNC`] has passed (coc's `WatchReads`).
+pub struct WatchReads {
+    changes: Subscription,
+    read_at: Instant,
+}
+
+impl WatchReads {
+    pub async fn start(feed: &ChangeFeed, topic: &str) -> Result<Self, Lost> {
+        let changes = feed.subscribe(vec![topic.to_owned()]).await?;
+        Ok(Self { changes, read_at: Instant::now() })
+    }
+
+    /// Notes a read that starts now: changes from here on bring the next one.
+    pub fn read(&mut self) -> Result<(), Lost> {
+        self.changes.take()?;
+        self.read_at = Instant::now();
+        Ok(())
+    }
+
+    /// Waits until the next read is due.
+    pub async fn due(&self) -> Result<(), Lost> {
+        let millis = |time: Duration| time.as_millis() as u64;
+        loop {
+            let moved = self.changes.moved()?;
+            let (interval, resync) = (millis(READ_INTERVAL), millis(READ_RESYNC));
+            // The stream sends its own heartbeats, so nothing else bounds a wait.
+            let now = millis(self.read_at.elapsed());
+            match watch_step(now, 0, interval, resync, u64::MAX, true, moved) {
+                WatchStep::Read => return Ok(()),
+                WatchStep::Delay(ms) => tokio::time::sleep(Duration::from_millis(ms)).await,
+                WatchStep::Wait(ms) => {
+                    let wait = Duration::from_millis(ms);
+                    let _ = tokio::time::timeout(wait, self.changes.wake.notified()).await;
+                }
+            }
+        }
     }
 }
 
@@ -293,6 +347,31 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_subscription_gives_up_when_node_never_answers() {
         assert!(feed(false).subscribe(topics(&["chats"])).await.is_err());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_watched_list_is_read_after_a_change_and_once_a_minute() {
+        let feed = feed(true);
+        let mut reads = WatchReads::start(&feed, "chats").await.unwrap();
+        let start = Instant::now();
+        // A change right after a read waits out the interval.
+        reads.read().unwrap();
+        feed.changed("chats", None, None);
+        reads.due().await.unwrap();
+        assert_eq!(start.elapsed(), READ_INTERVAL);
+        // Other topics don't count; the resync does.
+        reads.read().unwrap();
+        feed.changed("git", None, None);
+        reads.due().await.unwrap();
+        assert_eq!(start.elapsed(), READ_INTERVAL + READ_RESYNC);
+        // A change during a read brings the next one.
+        reads.read().unwrap();
+        tokio::time::sleep(READ_INTERVAL * 5).await;
+        feed.changed("chats", None, None);
+        reads.due().await.unwrap();
+        assert_eq!(start.elapsed(), READ_INTERVAL * 6 + READ_RESYNC);
+        feed.lose();
+        assert_eq!(reads.due().await, Err(Lost));
     }
 
     #[tokio::test]

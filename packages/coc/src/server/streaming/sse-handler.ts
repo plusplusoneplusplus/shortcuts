@@ -170,9 +170,6 @@ export function emitWarmStatus(store: ProcessStore, processId: string, status: W
  *   event: tool-failed        → { turnIndex, toolCallId, parentToolCallId?, toolName?, parameters?, error, approvalOutcome? }
  *   event: tool-progress      → { toolCallId, parentToolCallId?, toolName?, progressMessage }
  *   event: permission-request → { turnIndex, permissionId, kind, description }
- *   event: workflow-phase    → { phase, status, timestamp, durationMs?, error?, itemCount? }
- *   event: workflow-progress → { phase, totalItems, completedItems, failedItems, percentage, message? }
- *   event: item-process     → { itemIndex, processId, status, phase, itemLabel?, error? }
  *   event: suggestions       → { suggestions: string[], turnIndex: number }
  *   event: ask-user          → { questionId, question, type, options?, defaultValue?, turnIndex }
  *   event: token-usage       → { turnIndex, tokenUsage, cumulativeTokenUsage?, conversationCostEstimate?, sessionTokenLimit?, sessionCurrentTokens?, sessionSystemTokens?, sessionToolTokens?, sessionConversationTokens? }
@@ -370,12 +367,6 @@ export async function streamChatActivity(
                 kind: event.kind,
                 description: event.description,
             });
-        } else if (event.type === 'pipeline-phase') {
-            send('workflow-phase', event.pipelinePhase);
-        } else if (event.type === 'pipeline-progress') {
-            send('workflow-progress', event.pipelineProgress);
-        } else if (event.type === 'item-process') {
-            send('item-process', event.itemProcess);
         } else if (event.type === 'suggestions') {
             send('suggestions', {
                 suggestions: event.suggestions,
