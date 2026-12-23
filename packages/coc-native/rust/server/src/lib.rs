@@ -8,7 +8,7 @@
 //! The Node child calls back into it over the internal channel (`internal`),
 //! a separate loopback port for store calls, and for the turns this process
 //! runs for it when a provider's `COC_TURN_OWNER_<PROVIDER>` is `server`
-//! (`codex_turns`).
+//! (`codex_turns`, `claude_turns`).
 
 pub mod accounts;
 pub mod azure_cli;
@@ -17,6 +17,7 @@ pub mod chat_database;
 mod chat_messages;
 mod chats;
 pub mod child;
+pub mod claude_turns;
 pub mod cli;
 pub mod codex_turns;
 pub mod credentials;
@@ -77,6 +78,13 @@ fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Resul
 fn internal_registry(stores: &Stores) -> Result<internal::Registry, String> {
     let turns = process_turn_owners().map_err(|error| error.to_string())?;
     let mut registry = stores.channel();
+    if turns.owner(TurnProvider::Claude) == StoreOwner::Server {
+        claude_turns::ClaudeTurns::default().register(&mut registry);
+        eprintln!(
+            "[coc-server] running Claude turns here ({}=server)",
+            TurnProvider::Claude.env_var()
+        );
+    }
     if turns.owner(TurnProvider::Codex) == StoreOwner::Server {
         codex_turns::CodexTurns::default().register(&mut registry);
         eprintln!(

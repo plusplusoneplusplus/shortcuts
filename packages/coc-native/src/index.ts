@@ -36,6 +36,7 @@ export * from './chat-rules';
 export * from './chat-tools';
 export * from './claude-cli';
 export * from './claude-options';
+export * from './claude-remote-query';
 export * from './claude-session';
 export * from './claude-turn';
 export * from './coc-server';
