@@ -3,6 +3,7 @@ import { createPairingPort, createPhoneGateCheck, createTunnelPhonePort, hasTunn
 import { createTailnetListener, type TailnetListener } from './tailnet-listener';
 import { takeFrontConfig } from './front';
 import { createFrontEventHandler } from './front-events';
+import { createScheduleContextQuery } from './schedule/schedule-context';
 import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
 /**
  * Creates and manages an HTTP server for the `coc serve` command.
@@ -1085,12 +1086,14 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     }));
     const handleFrontEvent = createFrontEventHandler({
         'page-comments-changed': ({ workspaceId, processId }) => notifyPageCommentsChanged(dataDir, workspaceId, processId),
+        'schedule-changed': ({ workspaceId, scheduleId }) => scheduleManager.refreshSchedule(workspaceId, scheduleId),
     }, {
-        'account-context': async ({ root }) => ({
+        'account-context': async ({ root }) => typeof root !== 'string' || !root ? undefined : {
             dataDir: path.resolve(dataDir),
             tokenStore: githubTokenStoreOptions(dataDir),
             context: await accountContextForRoot(dataDir, store, root) ?? null,
-        }),
+        },
+        'schedule-context': createScheduleContextQuery({ dataDir, store, manager: scheduleManager }),
     });
     installRequestPhases();
     const stopWatchdog = startEventLoopWatchdog();

@@ -6,11 +6,13 @@
 //!   wakeup is due.
 //! - [`repo_on`]: the GitHub Actions style `on:` block of a repo schedule file.
 //! - [`repo_file`]: a parsed `.github/schedules/*.yaml` document to a schedule
-//!   entry. Reading the directory and the YAML text stays in TypeScript
-//!   (js-yaml); this module gets the parsed value as JSON.
+//!   entry.
 //! - [`repo_overrides`]: the machine-local `repo-schedule-overrides.json`.
 //! - [`yaml_store`]: the schedule YAML coc writes (user schedules, repo
 //!   schedules, snapshot imports), in js-yaml's exact output.
+//! - [`files`]: those files read back, both kinds.
+//! - [`store_service`]: the changes to schedule files, by name, for the
+//!   process that owns the `schedules` store.
 //! - [`repo_event_diff`]: two polls of a repo's PRs, issues, releases or
 //!   workflow runs to repo events.
 //! - [`repo_event_store`]: the poller's cursors, receipts, skips and item
@@ -28,6 +30,7 @@
 //! Timers and the queue enqueue stay in TypeScript.
 
 pub mod cron_policy;
+pub mod files;
 pub mod fire;
 pub mod repo_event_diff;
 pub mod repo_event_store;
@@ -38,6 +41,7 @@ pub mod repo_on;
 pub mod repo_overrides;
 pub mod request;
 pub mod rules;
+pub mod store_service;
 pub mod tasks;
 pub mod yaml_store;
 

@@ -10,6 +10,7 @@
 
 use std::path::Path;
 
+use coc_base::store_owner::StoreId;
 use coc_native_core::schedules::cron_policy::{
     self, CronResume, CronSkipReason, CronTickAction, CronTickInput, CronTickOutcome,
 };
@@ -657,6 +658,7 @@ pub fn load_repo_schedule_overrides(path: String) -> String {
 /// Write the overrides (JSON text) atomically.
 #[napi]
 pub fn save_repo_schedule_overrides(path: String, overrides_json: String) -> Result<()> {
+    crate::store_owner::node_may_open(StoreId::Schedules)?;
     let overrides = parse_json(&overrides_json)?;
     repo_overrides::save_overrides(Path::new(&path), &overrides).map_err(failure)
 }
@@ -669,6 +671,7 @@ pub fn set_repo_schedule_override(
     field: String,
     value_json: Option<String>,
 ) -> Result<()> {
+    crate::store_owner::node_may_open(StoreId::Schedules)?;
     let field = match field.as_str() {
         "status" => OverrideField::Status,
         "api" => OverrideField::Api,
@@ -683,5 +686,6 @@ pub fn set_repo_schedule_override(
 /// Drop a schedule's override.
 #[napi]
 pub fn remove_repo_schedule_override(path: String, schedule_id: String) -> Result<()> {
+    crate::store_owner::node_may_open(StoreId::Schedules)?;
     repo_overrides::remove_override(Path::new(&path), &schedule_id).map_err(failure)
 }

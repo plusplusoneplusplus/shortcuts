@@ -1363,6 +1363,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             maxPerRepo: () => sandboxesConfig()?.maxPerRepo ?? DEFAULT_CONFIG.sandboxes.maxPerRepo,
             repoLimits: () => sandboxesConfig()?.repoLimits,
             minFreeBytes: () => (sandboxesConfig()?.minFreeGb ?? DEFAULT_CONFIG.sandboxes.minFreeGb) * 1024 ** 3,
+            diskWarningsEnabled: () => sandboxesConfig()?.diskWarningsEnabled ?? true,
+            diskWarningMinFreeBytes: () => (sandboxesConfig()?.diskWarningMinFreeGb ?? 25) * 1024 ** 3,
+            diskWarningMaxSandboxBytes: () => (sandboxesConfig()?.diskWarningMaxSandboxGb ?? 30) * 1024 ** 3,
+            hostName: () => opts.hostname || '',
             prewarm: () => sandboxesConfig()?.prewarm ?? DEFAULT_CONFIG.sandboxes.prewarm,
             maxBusy: () => sandboxesConfig()?.maxBusy ?? DEFAULT_CONFIG.sandboxes.maxBusy,
             minAvailableMemBytes: () => (sandboxesConfig()?.minFreeMemoryGb ?? DEFAULT_CONFIG.sandboxes.minFreeMemoryGb) * 1024 ** 3,
@@ -1411,12 +1415,25 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         // After recovery, record PRs that sandbox chats opened before PRs were
         // tracked on sandboxes, so their sandboxes close once those PRs merge.
         void sandboxService.recover().catch(() => undefined)
+            .then(() => { void sandboxService.scanDiskUsage().catch(error => getServerLogger().warn({ error }, 'Initial sandbox disk scan failed')); })
             .then(() => backfillSandboxPullRequests(sandboxService, store))
             .catch(() => undefined)
             // Spare checkouts for repos sandboxes used, so the next sandbox starts warm.
             .then(() => sandboxService.prewarm())
             .catch(() => undefined);
         const idleDays = () => sandboxesConfig()?.idleDays ?? DEFAULT_CONFIG.sandboxes.idleDays;
+        opts.backgroundScheduler?.register({
+            id: 'sandboxes:disk-warning-check',
+            when: { every: 60 * 1000 },
+            enabled: () => true,
+            run: () => sandboxService.checkDiskWarnings(),
+        });
+        opts.backgroundScheduler?.register({
+            id: 'sandboxes:disk-scan',
+            when: { every: 30 * 60 * 1000 },
+            enabled: () => true,
+            run: () => sandboxService.scanDiskUsage(),
+        });
         opts.backgroundScheduler?.register({
             id: 'sandboxes:idle-sweep',
             when: { every: 60 * 60 * 1000 },

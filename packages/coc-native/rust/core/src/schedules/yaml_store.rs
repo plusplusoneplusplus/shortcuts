@@ -7,8 +7,7 @@
 //! `ScheduleManager.writeRepoScheduleYaml` and the snapshot repository's
 //! writers. The YAML is [`crate::js_yaml::dump`], so the bytes match what
 //! js-yaml wrote; errors read like Node's (`EISDIR: illegal operation on a
-//! directory, unlink '<path>'`). Reading the files back stays in coc, with
-//! js-yaml.
+//! directory, unlink '<path>'`). [`super::files`] reads them back.
 
 use std::collections::HashSet;
 use std::fs;
@@ -185,8 +184,9 @@ pub fn repo_schedule_yaml(entry: &Json, repo_id: &str) -> String {
     }
 }
 
-/// Write `<scheduleDir>/<stem>.yaml` for a repo schedule. The directory is
-/// created first; invalid event triggers fail with the `on:` block error.
+/// Write `<scheduleDir>/<stem>.yaml` for a repo schedule, or `<stem>.yml`
+/// when only that file exists. The directory is created first; invalid event
+/// triggers fail with the `on:` block error.
 pub fn write_repo_schedule(
     schedule_dir: &Path,
     stem: &str,
@@ -201,7 +201,11 @@ pub fn write_repo_schedule(
     if let Some(error) = repo_on_block_error(events) {
         return Err(error);
     }
-    let file = schedule_dir.join(format!("{stem}.yaml"));
+    let mut file = schedule_dir.join(format!("{stem}.yaml"));
+    let yml = schedule_dir.join(format!("{stem}.yml"));
+    if !file.exists() && yml.is_file() {
+        file = yml;
+    }
     fs::write(&file, repo_schedule_yaml(entry, repo_id))
         .map_err(|e| node_error(&e, "open", Some(&display(&file)), None))
 }

@@ -449,6 +449,15 @@ export interface SandboxManagerStatus {
     auth: SandboxHostAuth[];
     /** The machine's live load; absent from older servers. */
     host?: SandboxHostLoad;
+    /** On-host disk warning settings and the largest sandboxes with known measurements. */
+    diskWarnings?: {
+        enabled: boolean;
+        hostName: string;
+        minFreeBytes: number;
+        maxSandboxBytes: number;
+        lowFree: boolean;
+        largest: Array<{ id: string; title: string; sizeBytes: number; measuredAt: string; processId?: string }>;
+    };
 }
 
 /**
@@ -496,6 +505,10 @@ export interface SandboxOverviewRow {
     chats: SandboxChat[];
     pullRequests?: Array<{ name: string; url: string }>;
     sizeBytes?: number;
+    /** Real allocated disk use from the most recent scan; absent when unknown. */
+    measuredSizeBytes?: number;
+    /** When the allocated size was measured (or measurement attempted). */
+    measuredAt?: string;
     createdAt: string;
     /** Latest chat activity, else the sandbox's own last change. */
     activityAt: string;

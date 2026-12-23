@@ -138,7 +138,10 @@ export function useAdminFeatureSettings(options: UseAdminFeatureSettingsOptions)
         setSavingTab(tab);
         try {
             await validateReactionDelegation(adminServer.client, saved);
-            await updateServerConfig(configUpdate(saved), adminServer.client);
+            const patch = tab === 'sandboxes'
+                ? Object.fromEntries(Object.entries(saved).filter(([key, value]) => value !== featuresSnapshot[key]))
+                : saved;
+            await updateServerConfig(configUpdate(patch), adminServer.client);
             addToast(tr('admin.settingsSaved'), 'success');
             if (!adminServer.isRemote) invalidateDisplaySettings();
             const runtimeValues: Record<string, unknown> = {};
@@ -152,7 +155,7 @@ export function useAdminFeatureSettings(options: UseAdminFeatureSettingsOptions)
         } finally {
             setSavingTab(null);
         }
-    }, [adminServer, featureValues, addToast]);
+    }, [adminServer, featureValues, featuresSnapshot, addToast]);
 
     const handleCancelTab = useCallback((tab: FeatureSettingTab) => {
         const reverted: FeatureValues = {};

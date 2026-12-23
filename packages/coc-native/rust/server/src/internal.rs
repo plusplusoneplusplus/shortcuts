@@ -19,7 +19,7 @@
 //! gets in `COC_FRONT_SECRET` (else 401), and no `X-Forwarded-For`: a request
 //! somebody forwarded is not the child's own (else 401). The secret is compared
 //! in constant time and never logged. A store registers its operations here when it is
-//! owned by `coc-server` (`comments_store`).
+//! owned by `coc-server` (`file_store`).
 
 use std::collections::HashMap;
 use std::convert::Infallible;

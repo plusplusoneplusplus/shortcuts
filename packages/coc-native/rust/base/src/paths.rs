@@ -12,7 +12,7 @@
 //!   shared with `coc-shared/src/path-utils.ts`, which are platform-independent
 //!   string transforms.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
 
 /// CoC directory name under the home directory (`COC_DIR`).
@@ -51,7 +51,31 @@ pub fn normalize_lexical(path: &Path) -> PathBuf {
     if out.is_empty() {
         return PathBuf::from(".");
     }
-    out.iter().collect()
+    let mut normalized = PathBuf::new();
+    for c in out {
+        match c {
+            Component::Normal(name) => push_name(&mut normalized, name),
+            _ => normalized.push(c),
+        }
+    }
+    normalized
+}
+
+/// Add one plain name below `path`. On Windows a name such as `C:` can stand
+/// inside a path (`<root>\x\C:`), but `PathBuf::push` reads it as a drive and
+/// replaces the whole path, which would leave a root already checked. Like
+/// Node's `path.join`, this keeps it a name, which Windows then refuses.
+pub fn push_name(path: &mut PathBuf, name: &OsStr) {
+    if !matches!(Path::new(name).components().next(), Some(Component::Prefix(_))) {
+        path.push(name);
+        return;
+    }
+    let mut text = std::mem::take(path).into_os_string();
+    if !text.is_empty() && !matches!(text.as_encoded_bytes().last(), Some(b'\\' | b'/')) {
+        text.push(std::path::MAIN_SEPARATOR_STR);
+    }
+    text.push(name);
+    *path = text.into();
 }
 
 /// `path.join(base, rest)`: concatenate, then normalize.

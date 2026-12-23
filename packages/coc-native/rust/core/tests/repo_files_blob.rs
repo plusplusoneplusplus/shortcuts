@@ -298,3 +298,33 @@ mod windows_paths {
         );
     }
 }
+
+/// A drive name inside a path is a name, not a drive: the path must stay below
+/// the root it was checked against.
+#[cfg(windows)]
+#[test]
+fn a_drive_name_inside_a_path_stays_in_the_repo() {
+    use coc_native_core::repo_files::{list_directory, list_files};
+
+    let dir = repo();
+    let root = dir.path();
+    let windows = std::env::var("SystemRoot").unwrap();
+    let (drive, folder) = windows.split_at(2);
+    let folder = folder.trim_matches('\\');
+    for inside in [
+        format!("x/{drive}/{folder}"),
+        format!(r"x\{drive}\{folder}"),
+        format!(r"\\?\{drive}\{folder}"),
+        format!(r"\\.\{drive}"),
+        format!("./{drive}/{folder}"),
+    ] {
+        if let Ok(resolved) = resolve_in_root(root, &inside) {
+            assert!(resolved.starts_with(root), "{inside}: {}", resolved.display());
+        }
+        assert!(read_blob(root, &format!("{inside}/win.ini")).is_err(), "{inside}");
+        assert!(write_blob(root, &format!("{inside}/coc-test.txt"), "x").is_err(), "{inside}");
+        assert!(list_directory(root, &inside, 1, true, 10).is_err(), "{inside}");
+        let walked = list_files(root, &inside, true, 10).map(|listed| listed.files);
+        assert_eq!(walked.unwrap_or_default(), Vec::<String>::new(), "{inside}");
+    }
+}
