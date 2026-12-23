@@ -28,3 +28,15 @@ fn a_damaged_account_stops_the_lookup() {
     .expect("JSON");
     assert_eq!(accounts::run(&op).err().as_deref(), Some("an account has no login"));
 }
+
+/// `gh-hosts.json` holds what the TypeScript reader answered for each file.
+#[test]
+fn the_github_cli_accounts_match_the_typescript() {
+    let cases = Js::parse(include_str!("fixtures/accounts/gh-hosts.json")).expect("golden");
+    let Js::Arr(cases) = cases else { panic!("a list") };
+    for case in cases {
+        let op = Js::obj(vec![("op", Js::Str("ghAccounts".into())), ("text", case.prop("text"))]);
+        let found = accounts::run(&op).expect("an answer");
+        assert_eq!(found.stringify(), case.prop("accounts").stringify(), "{:?}", case.prop("name"));
+    }
+}

@@ -110,6 +110,7 @@ import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
 import { AccountChatsRuntime } from './messaging/account-chats-runtime';
 import { slackNetwork, telegramNetwork } from './messaging/chat-networks';
 import { readCocVersion } from './core/build-metadata';
+import { githubReposOn } from './rpc/account-settings';
 import { registerRpcServices } from './rpc/register-services';
 import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
 import { PeerChannel } from './peers/peer-channel';
@@ -1117,6 +1118,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             tokenStore: githubTokenStoreOptions(dataDir),
             context: await accountContextForRoot(dataDir, store, root) ?? null,
         },
+        'github-token-store': async () => githubTokenStoreOptions(dataDir),
+        'github-repos': async ({ host }) => typeof host === 'string' && host ? githubReposOn(store, host) : undefined,
         'pull-request-scope': async ({ repoId }) => {
             if (typeof repoId !== 'string' || !repoId) {return undefined;}
             const repo = await repoTreeService.resolveRepoRecord(repoId);
