@@ -11,7 +11,7 @@ use std::time::Duration;
 use bytes::Bytes;
 use coc_native_core::codex::client::{CodexClient, ThreadOptions, TurnOutput};
 use coc_native_core::codex::exec_turn::{ExecAction, ExecTurn};
-use coc_native_core::codex::CodexAppServerSpawnOptions;
+use coc_native_core::codex::{rpc, CodexAppServerSpawnOptions};
 use coc_native_core::transcripts::json::Json;
 use coc_server::codex_turns::CodexTurns;
 use coc_server::internal::{self, Registry, Secret};
@@ -55,9 +55,24 @@ impl Fake {
 
     /// The `spawn` field of a channel call.
     fn spawn(&self) -> Value {
-        let env: serde_json::Map<String, Value> =
+        self.spawn_with(&[])
+    }
+
+    /// The `spawn` field with more environment.
+    fn spawn_with(&self, more: &[(&str, &str)]) -> Value {
+        let mut env: serde_json::Map<String, Value> =
             self.env().into_iter().map(|(k, v)| (k, Value::String(v))).collect();
+        for (key, value) in more {
+            env.insert((*key).to_owned(), json!(value));
+        }
         json!({ "command": self.node, "prefixArgs": [self.script], "env": env })
+    }
+
+    fn spawn_options_with(&self, more: &[(&str, &str)]) -> CodexAppServerSpawnOptions {
+        let mut options = self.spawn_options();
+        let env = options.env.get_or_insert_with(Vec::new);
+        env.extend(more.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())));
+        options
     }
 
     fn spawn_options(&self) -> CodexAppServerSpawnOptions {
@@ -514,4 +529,174 @@ async fn thread_config_and_skill_roots_reach_the_client() {
     let (lines, _) = channel.run(body).await;
     assert_eq!(lines.last().unwrap()["kind"], "done");
     assert!(fake.log().iter().any(|line| line == "thread/start config"), "{:?}", fake.log());
+}
+
+#[tokio::test]
+async fn rate_limits_answer_as_the_in_process_read() {
+    let fake = fake!();
+    let channel = channel().await;
+    for mode in ["", "error", "exit"] {
+        let env: &[(&str, &str)] = if mode.is_empty() { &[] } else { &[("FAKE_RPC", mode)] };
+        let answer = channel.call("rateLimits", json!({ "spawn": fake.spawn_with(env) })).await;
+        let spawn = fake.spawn_options_with(env);
+        let expected = tokio::task::spawn_blocking(move || {
+            rpc::read_rate_limits(&spawn, rpc::RATE_LIMITS_TIMEOUT)
+        })
+        .await
+        .unwrap();
+        let expected = match expected {
+            Ok(json) => json!({ "json": json }),
+            Err(message) => json!({ "error": message }),
+        };
+        assert_eq!(answer["result"], expected, "{mode}");
+    }
+    let answer = channel.call("rateLimits", json!({ "spawn": fake.spawn() })).await;
+    let limits: Value = serde_json::from_str(answer["result"]["json"].as_str().unwrap()).unwrap();
+    assert_eq!(limits["rateLimits"]["primary"]["usedPercent"], 42);
+    let answer = channel
+        .call("rateLimits", json!({ "spawn": fake.spawn_with(&[("FAKE_RPC", "error")]) }))
+        .await;
+    assert_eq!(answer["result"], json!({ "error": "rate limits unavailable" }));
+    let answer = channel
+        .call("rateLimits", json!({ "spawn": { "command": "/no/such/codex-binary" } }))
+        .await;
+    let message = answer["result"]["error"].as_str().unwrap();
+    assert!(message.starts_with("spawn /no/such/codex-binary ENOENT"), "{message}");
+    let answer = channel.call("rateLimits", json!({})).await;
+    assert_eq!(answer["error"]["message"], "`command` is required");
+}
+
+#[tokio::test]
+async fn compaction_answers_as_the_in_process_compaction() {
+    let fake = fake!();
+    let channel = channel().await;
+    for mode in ["", "item", "unsupported", "compact-error", "exit"] {
+        let mut env = vec![("FAKE_RPC", mode)];
+        if mode.is_empty() {
+            env.clear();
+            env.push(("FAKE_RPC", ""));
+        }
+        let body = json!({ "spawn": fake.spawn_with(&env), "threadId": "thread-3" });
+        let answer = channel.call("compact", body).await;
+        let spawn = fake.spawn_options_with(&env);
+        let expected = tokio::task::spawn_blocking(move || rpc::compact_thread(&spawn, "thread-3"))
+            .await
+            .unwrap();
+        let expected = match expected {
+            Ok(done) => json!({
+                "unsupported": false,
+                "firstTotal": done.first_total,
+                "latestTotal": done.latest_total,
+            }),
+            Err(rpc::CompactError::Unsupported) => json!({ "unsupported": true }),
+            Err(rpc::CompactError::Failed(message)) => json!({ "error": message }),
+        };
+        assert_eq!(answer["result"], expected, "{mode}");
+    }
+    let body = json!({ "spawn": fake.spawn_with(&[("FAKE_RPC", "")]), "threadId": "thread-3" });
+    let answer = channel.call("compact", body).await;
+    assert_eq!(
+        answer["result"],
+        json!({ "unsupported": false, "firstTotal": 5000.0, "latestTotal": 1200.0 })
+    );
+    let body = json!({ "spawn": fake.spawn_with(&[("FAKE_RPC", "unsupported")]), "threadId": "t" });
+    assert_eq!(channel.call("compact", body).await["result"], json!({ "unsupported": true }));
+    let answer = channel.call("compact", json!({ "spawn": fake.spawn() })).await;
+    assert_eq!(answer["error"]["message"], "`threadId` is required");
+}
+
+#[tokio::test]
+async fn models_runs_debug_models_as_node_runs_it() {
+    let Some(node) = node() else {
+        eprintln!("skipped: node not found");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("codex.cjs");
+    std::fs::write(
+        &script,
+        "const a = process.argv.slice(2).join(' ');\n\
+         if (process.env.FAIL) { process.stderr.write('not signed in\\n'); process.exit(3); }\n\
+         process.stdout.write(JSON.stringify({ args: a, models: [] }));\n",
+    )
+    .unwrap();
+    let script = script.to_string_lossy().into_owned();
+    let mut env: serde_json::Map<String, Value> =
+        std::env::vars().map(|(k, v)| (k, Value::String(v))).collect();
+    let spawn = json!({ "command": node, "prefixArgs": [script], "env": env.clone() });
+    let channel = channel().await;
+    let answer = channel.call("models", json!({ "spawn": spawn })).await;
+    assert_eq!(answer["result"], json!({ "stdout": r#"{"args":"debug models","models":[]}"# }));
+    env.insert("FAIL".into(), json!("1"));
+    let spawn = json!({ "command": node, "prefixArgs": [script], "env": env });
+    let answer = channel.call("models", json!({ "spawn": spawn })).await;
+    assert_eq!(
+        answer["result"]["error"],
+        json!(format!("Command failed: {node} {script} debug models\nnot signed in\n"))
+    );
+    let answer =
+        channel.call("models", json!({ "spawn": { "command": "/no/such/codex-binary" } })).await;
+    assert_eq!(answer["result"]["error"], "spawn /no/such/codex-binary ENOENT");
+}
+
+#[tokio::test]
+async fn a_quiet_turn_ends_at_its_idle_window_or_wall_clock_cap() {
+    let fake = fake!();
+    let channel = channel().await;
+    for (n, field, kind, message) in [
+        (1, "idleTimeoutMs", "idle", "Request idle-timed out after 300ms with no activity"),
+        (2, "timeoutMs", "wallClock", "Request timed out after 300ms"),
+    ] {
+        let run = format!("r-{kind}");
+        let mut body = run_body(&fake, &format!("c-{kind}"), &run, None, "please wait");
+        body[field] = json!(300);
+        let (lines, _) = channel.run(body).await;
+        assert_eq!(
+            lines.last().unwrap(),
+            &json!({ "kind": "error", "message": message, "timeout": kind }),
+            "{lines:?}"
+        );
+        let deadline = tokio::time::Instant::now() + WAIT;
+        while fake.log().iter().filter(|line| *line == "turn/interrupt").count() < n {
+            assert!(tokio::time::Instant::now() < deadline, "no interrupt: {:?}", fake.log());
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+    // Off (absent, zero) and a turn that ends first: no timeout.
+    let mut body = run_body(&fake, "c-off", "r-off", None, "hello");
+    body["idleTimeoutMs"] = json!(0);
+    body["timeoutMs"] = json!(60_000);
+    let (lines, _) = channel.run(body).await;
+    assert_eq!(lines.last().unwrap()["kind"], "done");
+    let mut body = run_body(&fake, "c-bad", "r-bad", None, "hello");
+    body["idleTimeoutMs"] = json!("soon");
+    let answer = channel.call("run", body).await;
+    assert_eq!(answer["error"]["message"], "`idleTimeoutMs` must be a number");
+}
+
+#[tokio::test]
+async fn an_unanswered_approval_is_not_idle() {
+    let fake = fake!();
+    let channel = channel().await;
+    let mut body = run_body(&fake, "c1", "r1", None, "approve this");
+    body["options"] = json!({ "approvalPolicy": "untrusted" });
+    body["idleTimeoutMs"] = json!(200);
+    let mut run = stream(&channel, body).await;
+    let approval = loop {
+        let line = run.next_output().await.unwrap();
+        if line["kind"] == "approval" {
+            break line;
+        }
+    };
+    // Three idle windows while the question waits.
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    let request: Value = serde_json::from_str(approval["request"].as_str().unwrap()).unwrap();
+    let answer = json!({ "run": "r1", "approvalId": request["approvalId"], "allow": false });
+    assert_eq!(channel.call("approve", answer).await, json!({ "result": null }));
+    let mut last = Value::Null;
+    while let Some(line) = run.next_output().await {
+        last = line;
+    }
+    assert_eq!(last["kind"], "done", "{last}");
+    assert_eq!(last["response"], "decision:decline");
 }
