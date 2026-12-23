@@ -124,12 +124,14 @@ pub fn rate_limit_message(retry_at_ms: Option<u64>) -> String {
 pub fn git_rate_limit_message(url: &str, error: &str) -> Option<String> {
     let url = url.to_ascii_lowercase();
     let github = ["https://github.com/", "http://github.com/", "git@github.com:"]
-        .iter().any(|prefix| url.starts_with(prefix));
+        .iter()
+        .any(|prefix| url.starts_with(prefix));
     let error = error.to_ascii_lowercase();
-    (github && (error.contains("rate limit")
-        || error.contains("too many requests")
-        || error.contains("returned error: 429")))
-        .then(|| rate_limit_message(None))
+    (github
+        && (error.contains("rate limit")
+            || error.contains("too many requests")
+            || error.contains("returned error: 429")))
+    .then(|| rate_limit_message(None))
 }
 
 /// Octokit's `RequestError`, plus [`ErrorKind`] and [`RateLimit`].
