@@ -1,5 +1,5 @@
 //! Sandboxes and project threads (was coc's `server/sandboxes`), except the
-//! sandbox manager's own decisions, which are the `sandbox_*` modules.
+//! sandbox manager's plans, paths and quotas, which are the `sandbox_*` modules.
 //!
 //! [`run`] runs one operation by name. What an operation reads or changes
 //! outside the file system (stores, git, commands, AI) goes through
@@ -8,13 +8,16 @@
 //! the calling thread ([`run_ready`]).
 
 mod attachments;
+mod chats;
 mod execution_path;
+mod hosting;
 mod plugins;
 mod pr_record;
 mod pr_text;
 mod project_threads;
 pub mod run_reports;
 mod simulators;
+mod worktrees;
 
 use std::future::Future;
 use std::pin::pin;
@@ -45,6 +48,29 @@ pub async fn run(op: &str, args: &Js, ctx: &Js, host: &impl Host) -> ToolResult 
         "pullRequests.parseText" => Ok(pr_text::parse(&args.prop("raw").js_string())),
         "pullRequests.fallbackTitle" => Ok(Js::Str(pr_text::fallback_title(args))),
         "pullRequests.writeText" => Ok(pr_text::write(args, host).await),
+        "pullRequests.open" => worktrees::open_pull_request(args, host).await,
+        "pullRequests.changed" => hosting::changed_pull_requests(args, host).await,
+        "pullRequests.recordChanged" => Ok(hosting::record_pull_requests(args)),
+        "chats.rows" => Ok(chats::rows(args)),
+        "chats.progress" => chats::progress(args),
+        "chats.allResolved" => Ok(chats::all_resolved(args)),
+        "chats.lastActivity" => Ok(chats::last_activity(args)),
+        "chats.toResolve" => Ok(chats::to_resolve(args)),
+        "host.finished" => hosting::finished(args, ctx, host).await,
+        "host.closeCheck" => hosting::close_check(args, host).await,
+        "host.explainCapacity" => hosting::explain_capacity(args, ctx, host).await,
+        "host.overview" => Ok(hosting::overview(args)),
+        "host.firstChat" => hosting::first_chat(args),
+        "host.origin" => hosting::origin(args),
+        "worktrees.list" => worktrees::list(args, host).await,
+        "worktrees.work" => worktrees::list_work(args, host).await,
+        "worktrees.heldBranches" => worktrees::held_branches(args, host).await,
+        "worktrees.hasUnsavedWork" => Ok(worktrees::has_unsaved_work(args, host).await),
+        "worktrees.snapshot" => worktrees::snapshot(args, host).await,
+        "worktrees.unpushedCount" => worktrees::unpushed_count(args, host).await,
+        "worktrees.resolveBase" => worktrees::resolve_base(args, host).await,
+        "worktrees.checkExisting" => worktrees::check_existing(args, host).await,
+        "worktrees.apply" => worktrees::apply(args, host).await,
         "simulators.belongs" => Ok(Js::Bool(simulators::belongs(
             &args.prop("name").js_string(),
             &args.prop("sandboxId").js_string(),

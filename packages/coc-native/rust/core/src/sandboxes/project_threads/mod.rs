@@ -8,7 +8,7 @@
 //! thread. No function here calls the host.
 
 mod advance;
-mod links;
+pub(super) mod links;
 mod listing;
 mod report;
 mod start;
