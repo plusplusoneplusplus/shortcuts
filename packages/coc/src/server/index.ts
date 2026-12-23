@@ -1119,6 +1119,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         dataDir, store, scheduleManager, repoTreeService,
         getWsServer: () => wsServer,
         bridge,
+        comments: { queues: bridge, sendMessage: rpcDeps.chatMessages.sendMessage },
         projects: { ...rpcDeps.projects, changes: changeFeed },
         sandboxes: rpcDeps.sandboxes,
         teamsChats: frontTeamsChats,

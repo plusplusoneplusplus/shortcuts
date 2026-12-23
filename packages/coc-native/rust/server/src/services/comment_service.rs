@@ -1,5 +1,4 @@
-//! `coc.v1.CommentService` methods answered by this front, but for Ask AI and
-//! `ResolveComments`, which start work in Node:
+//! `coc.v1.CommentService`, answered by this front:
 //!
 //! - web page comments (`kind=page`), in the `comments` store;
 //! - task file and diff comments (`kind=file`, `kind=diff`), in the chat
@@ -14,7 +13,11 @@
 //! `server/notes/notes-comments-handler.ts` and
 //! `server/canvas/canvas-comments-handler.ts`; checks run in its order and with its texts. After
 //! a change to a page or diff comment Node is told (`page-comments-changed`,
-//! `diff-comment-changed`), which updates the open pages.
+//! `diff-comment-changed`), which updates the open pages. Ask AI and
+//! `ResolveComments` are in `comment_actions.rs`.
+
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
 
 use bytes::Bytes;
 use coc_api::v1::{
@@ -23,7 +26,7 @@ use coc_api::v1::{
 };
 use coc_base::store_owner::StoreId;
 use coc_native_core::canvas::edits::{add_comment, CommentError};
-use coc_native_core::canvas::fsx;
+use coc_native_core::canvas::fsx::{self, join};
 use coc_native_core::canvas::{js, CanvasStore};
 use coc_native_core::comments::ops::{self, Mutated, Mutation, MutationError};
 use coc_native_core::comments::page::parse_update;
@@ -63,6 +66,7 @@ pub const GET: &str = "coc.v1.CommentService/GetComment";
 pub const CREATE: &str = "coc.v1.CommentService/CreateComment";
 pub const UPDATE: &str = "coc.v1.CommentService/UpdateComment";
 pub const DELETE: &str = "coc.v1.CommentService/DeleteComment";
+pub const RESOLVE: &str = "coc.v1.CommentService/ResolveComments";
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     // The start refuses this service without the stores in `STORES`.
@@ -71,6 +75,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         node: context.node.clone(),
         pages: store.clone(),
         chats: context.stores.chats.clone(),
+        sending: Arc::default(),
     };
     macro_rules! method {
         ($path:expr, $handler:ident) => {
@@ -86,26 +91,30 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     method!(CREATE, create);
     method!(UPDATE, update);
     method!(DELETE, delete);
+    method!(RESOLVE, resolve);
 }
 
 /// connect-node's answer for an error that is not a `ConnectError`.
-fn internal() -> Answer {
+pub(super) fn internal() -> Answer {
     ConnectError::new(Code::Internal, "internal error").into()
 }
 
 /// An operation's HTTP-style client error as `comment-service.ts` maps it.
-fn refused(status: u16, message: &str) -> Answer {
+pub(super) fn refused(status: u16, message: &str) -> Answer {
     let code = match status {
         403 => Code::PermissionDenied,
         404 => Code::NotFound,
         409 => Code::FailedPrecondition,
+        502 => Code::Unknown,
+        503 => Code::Unavailable,
+        500.. => Code::Internal,
         _ => Code::InvalidArgument,
     };
     ConnectError::new(code, message).into()
 }
 
 /// The comments of one kind.
-enum Store {
+pub(super) enum Store {
     Page(PageCommentStore),
     /// Task file or diff comments.
     Stored(StoredComments, Database, String),
@@ -114,13 +123,13 @@ enum Store {
     Artifacts(CanvasStore),
 }
 
-type Read<T> = Result<T, Answer>;
+pub(super) type Read<T> = Result<T, Answer>;
 
-fn unread(error: impl std::fmt::Display) -> Answer {
+pub(super) fn unread(error: impl std::fmt::Display) -> Answer {
     failed("reading the comments", error)
 }
 
-fn unsaved(error: impl std::fmt::Display) -> Answer {
+pub(super) fn unsaved(error: impl std::fmt::Display) -> Answer {
     failed("saving the comment", error)
 }
 
@@ -159,8 +168,22 @@ impl From<fsx::Failure> for Unchanged {
     }
 }
 
+/// The folder of a workspace the chat database has.
+pub(super) fn workspace_folder(database: &Database, ws: &str) -> Read<Option<String>> {
+    let row = get_workspace_row(database, ws).map_err(unread)?;
+    Ok(match row.as_ref().and_then(|row| row.get("root_path")) {
+        Some(SqlValue::Text(root)) if !root.is_empty() => Some(root.clone()),
+        _ => None,
+    })
+}
+
+/// Where the task file `key` is.
+pub(super) fn task_file(data_dir: &str, ws: &str, key: &str) -> String {
+    join(&[data_dir, "repos", ws, "tasks", key])
+}
+
 impl Store {
-    fn read(&self, place: &Place) -> Read<Vec<JsJson>> {
+    pub(super) fn read(&self, place: &Place) -> Read<Vec<JsJson>> {
         match self {
             Store::Page(store) => store.read(&place.ws, &place.key).map_err(unread),
             Store::Stored(store, ..) => store.read(&place.ws, &place.key).map_err(unread),
@@ -187,14 +210,11 @@ impl Store {
         if comments.is_empty() {
             return Ok(comments);
         }
-        let workspace = get_workspace_row(database, &place.ws).map_err(unread)?;
-        let known = workspace.as_ref().and_then(|row| row.get("root_path"));
-        if !matches!(known, Some(SqlValue::Text(root)) if !root.is_empty()) {
+        if workspace_folder(database, &place.ws)?.is_none() {
             return Ok(comments);
         }
-        let file = [data_dir, "repos", &place.ws, "tasks", &place.key];
         // A file that is gone keeps its comments where they were.
-        let Ok(content) = std::fs::read(file.iter().collect::<std::path::PathBuf>()) else {
+        let Ok(content) = std::fs::read(task_file(data_dir, &place.ws, &place.key)) else {
             return Ok(comments);
         };
         let content = String::from_utf8_lossy(&content);
@@ -286,17 +306,20 @@ impl Store {
 }
 
 #[derive(Clone)]
-struct Service {
-    node: Upstream,
+pub(super) struct Service {
+    pub(super) node: Upstream,
     pages: FileStore,
     chats: Option<ChatDatabase>,
+    /// Chats whose page comments are being sent, so a double click never
+    /// sends twice.
+    pub(super) sending: Arc<Mutex<HashSet<String>>>,
 }
 
 impl Service {
     /// Run `work` on the comments of the kind, workspace and root of `place`,
     /// off the async threads. Declines while Node owns them, and until it has
     /// opened them here.
-    async fn with_store<T: Send + 'static>(
+    pub(super) async fn with_store<T: Send + 'static>(
         &self,
         place: &Place,
         work: impl FnOnce(&Store) -> Read<T> + Send + 'static,
@@ -357,7 +380,7 @@ impl Service {
     }
 
     /// Tell Node about a stored change: `added`, `updated` or `deleted`.
-    async fn changed(&self, place: &Place, action: &str, comment_id: &str) {
+    pub(super) async fn changed(&self, place: &Place, action: &str, comment_id: &str) {
         let Place { ws, kind, key, .. } = place;
         let (event, body) = match kind {
             Kind::Page => {
@@ -452,9 +475,8 @@ impl Service {
     }
 
     async fn create(&self, codec: Codec, req: CreateCommentRequest) -> Read<Bytes> {
-        // Ask AI runs in Node.
         if req.ask_ai {
-            return Err(Answer::Decline);
+            return self.ask_ai(codec, req).await;
         }
         let data = struct_json(req.data.unwrap_or_default());
         let id = uuid::Uuid::new_v4().to_string();
@@ -553,7 +575,7 @@ impl Service {
     }
 
     /// Apply one edit; answers the changed comment.
-    async fn mutate(&self, at: &Named, mutation: Mutation) -> Read<WireComment> {
+    pub(super) async fn mutate(&self, at: &Named, mutation: Mutation) -> Read<WireComment> {
         let place = at.place.clone();
         self.edit(at, "updated", mutation, move |done| {
             WireComment::of(&place, done.comment.as_ref().ok_or_else(internal)?)
@@ -586,10 +608,10 @@ impl Service {
     }
 }
 
-fn now() -> String {
+pub(super) fn now() -> String {
     iso_from_millis(now_millis())
 }
 
-fn find<'a>(records: &'a [JsJson], id: &str) -> Option<&'a JsJson> {
+pub(super) fn find<'a>(records: &'a [JsJson], id: &str) -> Option<&'a JsJson> {
     records.iter().find(|r| r.get("id") == Some(&JsJson::string(id)))
 }

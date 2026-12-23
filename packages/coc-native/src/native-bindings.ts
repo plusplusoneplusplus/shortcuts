@@ -9247,6 +9247,12 @@ export declare function prepareGitRevisionPatch(mode: string, base: string, head
 
 export declare function prepareGitWorkingTreePatch(scope: string, path?: string | undefined | null, context?: number | undefined | null): Promise<string[][]>
 
+/**
+ * What "Resolve with AI" on a note with these comments sends:
+ * `{ run, total }` or `{ error, status? }`.
+ */
+export declare function prepareNoteResolveJson(workspaceId: string, notePath: string, commentsJson: string, bodyJson: string): string
+
 export interface PrErrorInfo {
   /** The HTTP status, when the error carries a numeric one. */
   status?: number
