@@ -1,5 +1,6 @@
 import { getGitNetworkEnvProvider, gitNetworkEnv } from '@plusplusoneplusplus/coc-native';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -11,6 +12,7 @@ import {
     gitNetworkEnvForRoot,
     registerGitNetworkCredentials,
 } from '../../../src/server/accounts/git-credentials';
+import { withWslCredentialHelper } from '../../../src/server/sandboxes/sandbox-wsl';
 
 const basic = (token: string) => `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}`;
 
@@ -55,10 +57,29 @@ describe('git credentials from connected accounts', () => {
 
     it('scopes the header to the https host and leaves SSH remotes alone', () => {
         expect(gitHeaderEnv('https://github.com/acme/app.git', 'H')).toEqual({
-            GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader', GIT_CONFIG_VALUE_0: 'H',
+            GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader', GIT_CONFIG_VALUE_0: 'H',
+            GIT_CONFIG_KEY_1: 'credential.https://github.com.helper', GIT_CONFIG_VALUE_1: '', GIT_ASKPASS: '',
         });
         expect(gitHeaderEnv('git@github.com:acme/app.git', 'H')).toBeUndefined();
         expect(gitHeaderEnv('https://github.com/acme/app.git', undefined)).toBeUndefined();
+    });
+
+    it('leaves Git no other sign-in for the host of an account, also in WSL', () => {
+        const machine = path.join(dataDir, 'machine.gitconfig');
+        fs.writeFileSync(machine, '[credential]\n\thelper = "!echo password=machine;:"\n[credential "https://github.com"]\n\thelper = "!echo password=machine;:"\n');
+        // What Git asks for after the host refused the header.
+        const fill = (host: string, env: Record<string, string> | undefined) => spawnSync('git', ['credential', 'fill'], {
+            cwd: dataDir, encoding: 'utf8', input: `protocol=https\nhost=${host}\nusername=me\n\n`,
+            env: { ...process.env, GIT_CONFIG_COUNT: '0', GIT_CONFIG_GLOBAL: machine, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: 'echo', ...env },
+        });
+        const account = gitHeaderEnv('https://github.com/acme/app.git', 'H');
+        for (const env of [account, withWslCredentialHelper(account, 'C:\\Git\\cmd\\git.exe')]) {
+            const refused = fill('github.com', env);
+            expect(refused.status).not.toBe(0);
+            expect(refused.stdout).not.toContain('password=');
+            expect(fill('git.example.test', env).stdout).toContain('password=machine');
+        }
+        expect(fill('github.com', undefined).stdout).toContain('password=machine');
     });
 
     it('finds the repo and its only project for a folder, and falls back to origin for unknown folders', async () => {

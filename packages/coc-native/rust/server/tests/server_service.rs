@@ -1,11 +1,13 @@
 //! With `COC_SERVICE_OWNER_SERVER_SERVICE=server` the front answers the
 //! usage aggregates (`ListTokenUsage`, `ListTurnPerformance`) from the chat
-//! database it owns, and leaves every other `ServerService` method to Node.
+//! database it owns, and the phone pairing methods while it owns the pairings.
+//! Every other `ServerService` method is left to Node.
 //! That the answers equal Node's is checked by coc's
 //! `test/conformance/rust-front-server.conformance.test.ts`.
 
 mod common;
 
+use base64::prelude::{Engine, BASE64_URL_SAFE_NO_PAD};
 use bytes::Bytes;
 use coc_api::v1::{ListTokenUsageResponse, ListTurnPerformanceResponse};
 use coc_api::Message;
@@ -16,6 +18,7 @@ use coc_native_core::store::process_ops::insert_process_json;
 use coc_native_core::store::turn_performance::{
     ensure_turn_performance_table, record_turn, TurnPerformanceRecord,
 };
+use coc_server::pairings::PhonePairings;
 use coc_server::rpc::Upstream;
 use coc_server::services::{self, Answer, Code, Codec, Registry};
 use coc_server::stores::Stores;
@@ -353,4 +356,157 @@ async fn answers_through_the_front_and_in_batches() {
     let batch = front.batch(envelope).await;
     assert!(batch.contains(r#"{"responseJson":"{\"generatedAt\""#), "{batch}");
     assert!(front.node_got().is_empty(), "the batch's only read is answered here");
+}
+
+/// The mode, the server's own port and the pairing port of a QR code.
+fn qr(created: &Value) -> Value {
+    let text = created["qrText"].as_str().unwrap().strip_prefix("coc-pair:").unwrap();
+    serde_json::from_slice(&BASE64_URL_SAFE_NO_PAD.decode(text).unwrap()).unwrap()
+}
+
+struct Pairing {
+    front: Front,
+    dir: tempfile::TempDir,
+}
+
+impl Pairing {
+    /// A front that owns the pairings, with windows of `window_ms` and Node's `door`.
+    async fn start(window_ms: u64, door: Value) -> Pairing {
+        let front = Front::with_pairings(PhonePairings::default(), door).await;
+        let pairing = Pairing { front, dir: tempfile::tempdir().unwrap() };
+        std::fs::write(pairing.keys_file(), "ssh-ed25519 AAAA coc-pairing-pair-old\nmine\n")
+            .unwrap();
+        let options = json!({
+            "dataDir": pairing.dir.path().join("data"), "authorizedKeysPath": pairing.keys_file(),
+            "hostKeyDir": pairing.dir.path(), "windowMs": window_ms,
+        });
+        let opened = pairing.front.store("pairings/open", options.clone()).await;
+        assert_eq!(opened, json!({ "result": null }));
+        // Node restarted within the same front, and another data directory.
+        let again = pairing.front.store("pairings/open", options.clone()).await;
+        assert_eq!(again, json!({ "result": null }));
+        let mut other = options;
+        other["dataDir"] = "/elsewhere".into();
+        let refused = pairing.front.store("pairings/open", other).await;
+        assert_eq!(refused["error"]["code"], "invalid_argument");
+        assert_eq!(pairing.keys(), ["mine"], "a crashed run's one-time key goes at start");
+        pairing
+    }
+
+    fn keys_file(&self) -> std::path::PathBuf {
+        self.dir.path().join("authorized_keys")
+    }
+
+    fn keys(&self) -> Vec<String> {
+        let text = std::fs::read_to_string(self.keys_file()).unwrap();
+        text.lines().map(str::to_owned).collect()
+    }
+
+    /// The names of the queries and events Node got.
+    fn node_got(&self) -> Vec<String> {
+        let got = self.front.node_got();
+        got.iter().map(|(path, _)| path.rsplit('/').next().unwrap().to_owned()).collect()
+    }
+}
+
+fn door() -> Value {
+    json!({ "serverName": "box", "serverIdentity": "id-1", "port": 4000, "user": "dev", "pairingPort": 4567 })
+}
+
+#[tokio::test]
+async fn pairs_over_ssh_with_a_key_that_reaches_only_the_pairing_port() {
+    let pairing = Pairing::start(60_000, door()).await;
+    let ssh = json!({ "mode": "PAIRING_MODE_SSH", "sshHost": " box.example.com " });
+    let created = pairing.front.rpc("ServerService/CreatePairing", ssh).await;
+    let payload = qr(&created);
+    assert_eq!(payload["serverName"], "box");
+    assert_eq!(payload["expiresAt"], created["expiresAt"]);
+    let connection = &payload["ssh"];
+    assert_eq!(connection["host"], "box.example.com");
+    assert_eq!(connection["port"], 22);
+    assert_eq!(connection["user"], "dev");
+    assert_eq!(connection["remotePort"], 4000);
+    assert_eq!(connection["pairingPort"], 4567);
+    assert!(pairing.keys()[1].contains(r#"permitopen="127.0.0.1:4567""#), "{:?}", pairing.keys());
+    assert_eq!(pairing.node_got(), ["pairing-door"]);
+
+    // Node hands on what the phone sends.
+    let secret = &payload["pairingSecret"];
+    let peeked = pairing.front.store("pairings/peek", json!({ "secret": secret })).await;
+    assert_eq!(peeked, json!({ "result": { "value": "ssh" } }));
+    let bad_key =
+        json!({ "secret": secret, "name": "p", "publicKey": "ssh-rsa AAAA", "port": 4000 });
+    let refused = pairing.front.store("pairings/claim", bad_key).await;
+    assert_eq!(refused["result"]["error"]["kind"], "InvalidArgument");
+
+    let id = &created["pairingId"];
+    let ended = pairing.front.rpc("ServerService/DeletePairing", json!({ "pairingId": id })).await;
+    assert_eq!(ended, json!({}));
+    assert_eq!(pairing.keys(), ["mine"]);
+    assert_eq!(pairing.node_got(), ["pairing-idle"]);
+}
+
+#[tokio::test]
+async fn lists_and_deletes_the_phones_node_registers() {
+    let mut door = door();
+    door["url"] = "http://100.64.0.1:4000".into();
+    let pairing = Pairing::start(60_000, door).await;
+    let none = pairing.front.rpc("ServerService/ListDevices", json!({})).await;
+    assert_eq!(none, json!({}));
+    let tailscale = json!({ "mode": "PAIRING_MODE_TAILSCALE" });
+    let created = pairing.front.rpc("ServerService/CreatePairing", tailscale).await;
+    let payload = qr(&created);
+    assert_eq!(payload["tailscale"]["url"], "http://100.64.0.1:4000");
+    let phone = json!({ "secret": payload["pairingSecret"], "name": " iPhone ", "port": 4000 });
+    let claimed = pairing.front.store("pairings/claim", phone).await["result"]["value"].take();
+    assert!(!claimed.to_string().contains("secretHash"), "{claimed}");
+
+    let listed = pairing.front.rpc("ServerService/ListDevices", json!({})).await;
+    let device = &listed["devices"][0];
+    assert_eq!(device["name"], "iPhone");
+    assert_eq!(device["mode"], "PAIRING_MODE_TAILSCALE");
+    assert_eq!(device["pairedAt"], claimed["device"]["pairedAt"]);
+    let seen =
+        json!({ "id": device["id"], "secret": claimed["deviceSecret"], "mode": "tailscale" });
+    let seen = pairing.front.store("pairings/authenticate", seen).await;
+    assert_eq!(seen["result"]["value"]["id"], device["id"]);
+
+    let id = json!({ "id": device["id"] });
+    assert_eq!(pairing.front.rpc("ServerService/DeleteDevice", id.clone()).await, json!({}));
+    let gone = pairing.front.rpc("ServerService/DeleteDevice", id).await;
+    assert_eq!(gone["code"], "not_found");
+}
+
+#[tokio::test]
+async fn an_expired_window_loses_its_key_although_nobody_calls() {
+    let pairing = Pairing::start(200, door()).await;
+    let ssh = json!({ "mode": "PAIRING_MODE_SSH", "sshHost": "box" });
+    pairing.front.rpc("ServerService/CreatePairing", ssh).await;
+    assert_eq!(pairing.keys().len(), 2);
+    for _ in 0..100 {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        if pairing.keys().len() == 1 {
+            break;
+        }
+    }
+    assert_eq!(pairing.keys(), ["mine"]);
+}
+
+#[tokio::test]
+async fn refuses_what_it_cannot_pair_and_leaves_dev_tunnels_to_node() {
+    let mut no_way_in = door();
+    no_way_in["error"] = "No Tailscale address".into();
+    let pairing = Pairing::start(60_000, no_way_in).await;
+    let create = |body: Value| pairing.front.rpc("ServerService/CreatePairing", body);
+    assert_eq!(create(json!({})).await["message"], "mode is required");
+    let no_host = create(json!({ "mode": "PAIRING_MODE_SSH", "sshHost": " " })).await;
+    assert_eq!(no_host["message"], "ssh_host is required");
+    let refused = create(json!({ "mode": "PAIRING_MODE_TAILSCALE" })).await;
+    assert_eq!(
+        refused,
+        json!({ "code": "failed_precondition", "message": "No Tailscale address" })
+    );
+    let open = pairing.front.store("pairings/has-open-windows", json!({})).await;
+    assert_eq!(open, json!({ "result": { "value": false } }));
+    assert_eq!(create(json!({ "mode": "PAIRING_MODE_DEV_TUNNEL" })).await, json!("node"));
 }

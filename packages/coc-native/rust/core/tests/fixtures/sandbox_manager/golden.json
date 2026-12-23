@@ -2581,9 +2581,12 @@
    "url": "https://github.com/Acme/App.git",
    "header": "AUTHORIZATION: bearer x",
    "env": {
-    "GIT_CONFIG_COUNT": "1",
+    "GIT_CONFIG_COUNT": "2",
     "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
-    "GIT_CONFIG_VALUE_0": "AUTHORIZATION: bearer x"
+    "GIT_CONFIG_VALUE_0": "AUTHORIZATION: bearer x",
+    "GIT_CONFIG_KEY_1": "credential.https://github.com.helper",
+    "GIT_CONFIG_VALUE_1": "",
+    "GIT_ASKPASS": ""
    }
   },
   {
@@ -2645,9 +2648,12 @@
    "url": "HTTPS://GitHub.com/a/b",
    "header": "AUTHORIZATION: bearer x",
    "env": {
-    "GIT_CONFIG_COUNT": "1",
+    "GIT_CONFIG_COUNT": "2",
     "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
-    "GIT_CONFIG_VALUE_0": "AUTHORIZATION: bearer x"
+    "GIT_CONFIG_VALUE_0": "AUTHORIZATION: bearer x",
+    "GIT_CONFIG_KEY_1": "credential.https://github.com.helper",
+    "GIT_CONFIG_VALUE_1": "",
+    "GIT_ASKPASS": ""
    }
   }
  ],

@@ -84,7 +84,8 @@ describe('messages notifier', () => {
         const { s, shown, notifier } = harness();
         s.emit(notify('1', { senderName: '' }));
         s.emit(notify('2', { senderName: '', conversationId: 'slack/T0ACME/D0JO' }));
-        await vi.waitFor(() => expect(shown.map(n => n.title)).toEqual(['Teams', 'Slack']));
+        s.emit(notify('3', { senderName: '', conversationId: 'telegram/1000/u7' }));
+        await vi.waitFor(() => expect(shown.map(n => n.title)).toEqual(['Teams', 'Slack', 'Telegram']));
         notifier.stop();
     });
 

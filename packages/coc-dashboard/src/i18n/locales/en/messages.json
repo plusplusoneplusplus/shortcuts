@@ -10,7 +10,6 @@
     "replyingToAnEarlierMessage": "Replying to an earlier message",
     "thisMessageWasDeleted2": "This message was deleted.",
     "edited": "· Edited",
-    "attachmentOrCardOpenInTeams": "Attachment or card (open in Teams to see it)",
     "file": "File",
     "like": "Like",
     "reply": "Reply",
@@ -68,9 +67,8 @@
     "teamsRequestFailed": "Teams request failed",
     "couldNotReadTheImage": "Could not read the image",
     "noChatOpen": "No chat open",
-    "attachmentOrAppPostOpenInSlack": "Attachment or app post (open in Slack to see it)",
-    "connectingToSlack": "Connecting to Slack…",
-    "noChannels": "No channels yet.",
     "network": "Network",
-    "allNetworks": "All"
+    "allNetworks": "All",
+    "attachmentOrCardOpenInNetwork": "Attachment or card (open in {{network}} to see it)",
+    "connectingToNetwork": "Connecting to {{network}}…"
 }

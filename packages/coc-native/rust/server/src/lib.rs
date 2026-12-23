@@ -20,12 +20,14 @@ pub mod credentials;
 pub mod file_store;
 pub mod internal;
 pub mod json;
+pub mod pairings;
 pub mod proxy;
 pub mod rpc;
 pub mod services;
 pub mod snippets;
 pub mod stores;
 pub mod teams_chats;
+pub mod voice;
 
 use std::sync::{Arc, OnceLock};
 
@@ -232,6 +234,12 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
     };
     proxy.abort();
     internal.abort();
+    if let Some(pairings) = &stores.pairings {
+        pairings.close_all();
+    }
+    if let Some(voice) = &stores.voice {
+        voice.stop();
+    }
     code
 }
 

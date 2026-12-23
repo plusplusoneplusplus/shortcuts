@@ -1018,5 +1018,21 @@
     "slackUserToken": "User token",
     "slackUserTokenHint": "On the app's OAuth & Permissions page, after you install it.",
     "slackAppLevelToken": "App-level token",
-    "slackAppLevelTokenHint": "On the app's Basic Information page: generate one with the <code>connections:write</code> scope."
+    "slackAppLevelTokenHint": "On the app's Basic Information page: generate one with the <code>connections:write</code> scope.",
+    "readAndAnswerTelegramInMessages": "Read and answer your Telegram chats in the Messages view. The sign-in stays on this server, and CoC never passes these chats to an agent.",
+    "telegramCreateApp": "Sign in at my.telegram.org, open API development tools and create an app to get an API ID and an API hash. Telegram watches accounts that use apps other than its own, and may limit one that looks like spam.",
+    "openMyTelegram": "Open my.telegram.org",
+    "telegramApiId": "API ID",
+    "telegramApiHash": "API hash",
+    "telegramPhone": "Phone number",
+    "telegramPhoneHint": "With its country code. Telegram sends a sign-in code.",
+    "telegramCode": "Sign-in code",
+    "telegramCodeInApp": "Telegram sent it to the apps where you are signed in.",
+    "telegramCodeBySms": "Telegram sent it by text message.",
+    "telegramCodeByCall": "Telegram calls you and says it.",
+    "telegramCodeElsewhere": "Telegram sent it to you.",
+    "telegramPassword": "Two-step verification password",
+    "telegramPasswordHint": "Your hint: {{hint}}",
+    "telegramStartAgain": "Start again",
+    "telegramSendCode": "Send code"
 }

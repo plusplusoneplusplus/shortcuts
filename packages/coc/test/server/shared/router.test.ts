@@ -3,7 +3,7 @@
  * CoC server routers.
  */
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -21,6 +21,7 @@ import {
     readBody,
 } from '../../../src/server/shared/router';
 import type { SharedRouterOptions } from '../../../src/server/shared/router';
+import { getServerLogger } from '../../../src/server/logging/server-logger';
 
 // ============================================================================
 // Test Helpers
@@ -236,23 +237,29 @@ describe('Route matching', () => {
         }
     });
 
-    it('catches async handler errors and sends 500', async () => {
+    it('logs synchronous and asynchronous handler errors and keeps serving requests', async () => {
+        const log = vi.spyOn(getServerLogger(), 'error');
         const result = await createTestServer({
             routes: [
-                {
-                    method: 'GET',
-                    pattern: '/api/error',
-                    handler: async () => {
-                        throw new Error('async handler error');
-                    },
-                },
+                { pattern: '/api/sync', handler: () => { throw new Error('sync failure'); } },
+                { pattern: /^\/api\/async$/, handler: async () => { throw new Error('async failure'); } },
+                { pattern: /^\/api\/decode\/([^/]+)$/, handler: (_req, _res, match) => {
+                    decodeURIComponent(decodeURIComponent(match![1]));
+                } },
+                { pattern: '/api/ok', handler: (_req, res) => sendJson(res, { ok: true }) },
             ],
             spaHtml: '',
         });
         try {
-            const res = await request(`${result.baseUrl}/api/error`);
-            expect(res.status).toBe(500);
+            for (const [pathname, status] of [['/api/sync', 500], ['/api/async', 500], ['/api/decode/%25ZZ', 400]] as const) {
+                const res = await request(`${result.baseUrl}${pathname}`);
+                expect(res.status).toBe(status);
+                expect(JSON.parse(res.body).error).toBeTruthy();
+                expect((await request(`${result.baseUrl}/api/ok`)).status).toBe(200);
+            }
+            expect(log).toHaveBeenCalledTimes(3);
         } finally {
+            log.mockRestore();
             await closeServer(result.server);
         }
     });
@@ -266,6 +273,23 @@ describe('Static file serving', () => {
     let server: http.Server;
     let baseUrl: string;
     let staticDir: string;
+
+    it('reports static resolver failures and continues serving', async () => {
+        const result = await createTestServer({
+            routes: [],
+            staticHandlers: [{ resolve: pathname => {
+                if (pathname === '/broken') {throw new Error('static failure');}
+                return undefined;
+            } }],
+            spaHtml: 'ok',
+        });
+        try {
+            expect((await request(`${result.baseUrl}/broken`)).status).toBe(500);
+            expect((await request(`${result.baseUrl}/`)).body).toBe('ok');
+        } finally {
+            await closeServer(result.server);
+        }
+    });
 
     beforeAll(async () => {
         staticDir = fs.mkdtempSync(path.join(os.tmpdir(), 'router-test-static-'));

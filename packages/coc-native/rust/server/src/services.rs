@@ -9,11 +9,13 @@
 //!
 //! Only plain unary Connect calls are answered here: `POST /rpc/<method>`,
 //! `application/json` or `application/proto`, uncompressed, with a
-//! `Content-Length` of at most [`MAX_BODY`], and their share of a `BatchReads`
+//! `Content-Length` of at most [`MAX_BODY`] (or what [`Registry::allow_body`]
+//! says for the method), and their share of a `BatchReads`
 //! call (`batch`). Anything else (streams, compressed bodies, odd content
 //! types) goes to Node, which answers exactly as before. So do requests from
 //! a peer that is not loopback or with an `Origin` that is not plainly a
-//! loopback one: Node's phone gate and CORS rules decide those. A handler may
+//! loopback one, and a phone's calls that another CoC server relays: Node's
+//! phone gate and CORS rules decide those. A handler may
 //! also decline a request it would not answer byte for byte like Node (a body
 //! Node's decoder words its own error for, a root whose files only Node
 //! knows); the buffered request is then proxied.
@@ -63,6 +65,9 @@ include!(concat!(env!("OUT_DIR"), "/services_gen.rs"));
 pub const RPC_PREFIX: &str = "/rpc/";
 /// Largest request body answered here; larger ones go to Node unread.
 pub const MAX_BODY: u64 = 64 * 1024;
+/// What marks a phone's request: its credential, or the mark of the CoC server
+/// that relays it (coc's `phone-gate.ts`).
+const PHONE_HEADERS: [&str; 2] = ["x-coc-device", "x-coc-phone"];
 /// connect-node's default `compressMinBytes`.
 pub const COMPRESS_MIN_BYTES: usize = 1024;
 
@@ -105,6 +110,7 @@ pub enum Code {
     Unauthenticated,
     PermissionDenied,
     NotFound,
+    AlreadyExists,
     FailedPrecondition,
     Aborted,
     ResourceExhausted,
@@ -112,6 +118,8 @@ pub enum Code {
     Unimplemented,
     Unavailable,
     Internal,
+    /// What connect-node answers for an error a handler threw unwrapped.
+    Unknown,
 }
 
 impl Code {
@@ -121,6 +129,7 @@ impl Code {
             Code::Unauthenticated => "unauthenticated",
             Code::PermissionDenied => "permission_denied",
             Code::NotFound => "not_found",
+            Code::AlreadyExists => "already_exists",
             Code::FailedPrecondition => "failed_precondition",
             Code::Aborted => "aborted",
             Code::ResourceExhausted => "resource_exhausted",
@@ -128,6 +137,7 @@ impl Code {
             Code::Unimplemented => "unimplemented",
             Code::Unavailable => "unavailable",
             Code::Internal => "internal",
+            Code::Unknown => "unknown",
         }
     }
 
@@ -137,12 +147,12 @@ impl Code {
             Code::Unauthenticated => StatusCode::UNAUTHORIZED,
             Code::PermissionDenied => StatusCode::FORBIDDEN,
             Code::NotFound => StatusCode::NOT_FOUND,
-            Code::Aborted => StatusCode::CONFLICT,
+            Code::AlreadyExists | Code::Aborted => StatusCode::CONFLICT,
             Code::ResourceExhausted => StatusCode::TOO_MANY_REQUESTS,
             Code::DeadlineExceeded => StatusCode::GATEWAY_TIMEOUT,
             Code::Unimplemented => StatusCode::NOT_IMPLEMENTED,
             Code::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
-            Code::Internal => StatusCode::INTERNAL_SERVER_ERROR,
+            Code::Internal | Code::Unknown => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
 }
@@ -193,6 +203,13 @@ pub fn failed(what: &str, error: impl std::fmt::Display) -> Answer {
     ConnectError::new(Code::Internal, format!("{what} failed: {error}")).into()
 }
 
+/// [`failed`] where Node lets the error escape its handler unwrapped, so
+/// connect-node answers it as `unknown`.
+pub fn failed_unknown(what: &str, error: impl std::fmt::Display) -> Answer {
+    eprintln!("[coc-server] {what} failed: {error}");
+    ConnectError::new(Code::Unknown, format!("{what} failed: {error}")).into()
+}
+
 /// A query to the Node server over the internal channel that failed:
 /// `Unavailable` when Node did not answer, otherwise [`failed`].
 pub fn node_query_failed(what: &str, error: crate::rpc::RpcError) -> Answer {
@@ -228,6 +245,8 @@ pub struct ServiceContext {
 #[derive(Clone, Default)]
 pub struct Registry {
     methods: HashMap<String, Handler>,
+    /// The body limit of the methods that take more than [`MAX_BODY`].
+    body_limits: HashMap<String, u64>,
     tally: Arc<Tally>,
 }
 
@@ -351,6 +370,11 @@ impl Registry {
         self.methods.insert(path.to_owned(), method);
     }
 
+    /// Read request bodies of `method` up to `limit` bytes here.
+    pub fn allow_body(&mut self, method: &str, limit: u64) {
+        self.body_limits.insert(method.to_owned(), limit);
+    }
+
     pub fn is_empty(&self) -> bool {
         self.methods.is_empty()
     }
@@ -376,9 +400,11 @@ impl Registry {
         headers: &HeaderMap,
         peer: SocketAddr,
     ) -> Option<(Handler, Codec)> {
-        let handler = self.methods.get(uri.path().strip_prefix(RPC_PREFIX)?)?;
+        let name = uri.path().strip_prefix(RPC_PREFIX)?;
+        let handler = self.methods.get(name)?;
+        let limit = self.body_limits.get(name).copied().unwrap_or(MAX_BODY);
         let codec = Codec::of(headers.get(header::CONTENT_TYPE)?.to_str().ok()?)?;
-        if !Self::is_plain_call(method, uri, headers, peer)
+        if !Self::is_plain_call(method, uri, headers, peer, limit)
             || Compression::accepted(headers, &header::ACCEPT_ENCODING)? == Compression::Brotli
         {
             return None;
@@ -402,25 +428,26 @@ impl Registry {
     ) -> bool {
         !self.methods.is_empty()
             && uri.path().strip_prefix(RPC_PREFIX) == Some(batch::METHOD)
-            && Self::is_plain_call(method, uri, headers, peer)
+            && Self::is_plain_call(method, uri, headers, peer, MAX_BODY)
             && batch::is_plain(headers)
     }
 
     /// What every call answered here must be: a POST from a loopback peer and
-    /// page, with a small uncompressed body of a known length.
+    /// page, with an uncompressed body of a known length up to `limit`.
     fn is_plain_call(
         method: &Method,
         uri: &hyper::Uri,
         headers: &HeaderMap,
         peer: SocketAddr,
+        limit: u64,
     ) -> bool {
         if method != Method::POST || uri.query().is_some() || !is_loopback(peer.ip()) {
             return false;
         }
-        Self::has_plain_headers(headers).is_some()
+        Self::has_plain_headers(headers, limit).is_some()
     }
 
-    fn has_plain_headers(headers: &HeaderMap) -> Option<()> {
+    fn has_plain_headers(headers: &HeaderMap, limit: u64) -> Option<()> {
         let text = |name: header::HeaderName| -> Option<Option<&str>> {
             let mut values = headers.get_all(name).iter();
             match (values.next(), values.next()) {
@@ -431,7 +458,10 @@ impl Registry {
         };
         text(header::CONTENT_TYPE)??;
         let length: u64 = text(header::CONTENT_LENGTH)??.trim().parse().ok()?;
-        if length > MAX_BODY || headers.contains_key(header::TRANSFER_ENCODING) {
+        if length > limit || headers.contains_key(header::TRANSFER_ENCODING) {
+            return None;
+        }
+        if PHONE_HEADERS.iter().any(|name| headers.contains_key(*name)) {
             return None;
         }
         let identity =
@@ -719,6 +749,12 @@ mod tests {
         // A LAN or tailnet peer goes through Node's phone gate.
         assert_eq!(route(&Method::POST, &uri, &headers, "100.100.1.2:5000".parse().unwrap()), None);
         assert_eq!(route(&Method::POST, &uri, &headers, "192.168.1.7:5000".parse().unwrap()), None);
+        // So does a phone's call that another CoC server relays.
+        for name in PHONE_HEADERS {
+            let mut headers = headers.clone();
+            headers.insert(name, HeaderValue::from_static("1"));
+            assert_eq!(route(&Method::POST, &uri, &headers, local), None);
+        }
         assert_eq!(route(&Method::GET, &uri, &headers, local), None);
         let other: hyper::Uri = "/rpc/coc.v1.SettingService/GetSettings".parse().unwrap();
         assert_eq!(route(&Method::POST, &other, &headers, local), None);

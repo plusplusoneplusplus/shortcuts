@@ -15,15 +15,19 @@ import { gitFrontRegistration } from './git/front-registration';
 import { teamsChatsFrontRegistration, type FrontTeamsChats } from './messaging/front-teams-chats';
 import { repoPreferencesFrontRegistration } from './preferences/front-registration';
 import { chatEventsFrontRegistration } from './processes/front-chat-events';
+import { repoFilesFrontRegistration } from './repos/files-front-registration';
 import { pullRequestFrontRegistration } from './repos/front-registration';
 import type { RepoTreeService } from './repos/tree-service';
 import type { ChatContextDeps } from './rpc/chat-context';
 import { chatContextFrontRegistration } from './rpc/chat-context-front';
+import { pairingFrontRegistration, type DeviceServiceDeps } from './rpc/device-service';
 import { extensionContextFrontRegistration } from './rpc/extension-context';
 import { sandboxFrontRegistration, type SandboxServiceDeps } from './rpc/sandbox-service';
 import { workItemFrontRegistration } from './rpc/work-item-front';
 import { scheduleFrontRegistration } from './schedule/schedule-context';
 import type { ScheduleManager } from './schedule/schedule-manager';
+import { voiceFrontRegistration } from './voice/front-voice';
+import { projectFrontRegistration, type ProjectFrontDeps } from './workspaces/front-projects';
 import { projectClonesFrontRegistration } from './workspaces/front-registration';
 import type { ProcessWebSocketServer } from './streaming/websocket';
 
@@ -32,11 +36,13 @@ export interface FrontRegistrationDeps {
     dataDir: string;
     store: ProcessStore;
     scheduleManager: ScheduleManager;
-    repoTreeService: Pick<RepoTreeService, 'resolveRepoRecord'>;
+    repoTreeService: Pick<RepoTreeService, 'resolveRepoRecord' | 'refreshFileIndexes'>;
     /** The page sockets; undefined until they are up. */
     getWsServer: () => Pick<ProcessWebSocketServer, 'broadcastGitChanged' | 'broadcastProcessEvent'> | undefined;
     /** The queue's hooks that chat events update. */
     bridge: Pick<QueueExecutorBridge, 'updateTaskDisplayName'>;
+    /** ProjectService's parts that project changes share. */
+    projects: ProjectFrontDeps;
     /** SandboxService's parts that the `sandbox-context` query shares. */
     sandboxes: SandboxServiceDeps;
     /** The live config. */
@@ -47,6 +53,8 @@ export interface FrontRegistrationDeps {
     chats: ChatContextDeps;
     /** The Teams chats when `coc-server` owns them. */
     teamsChats: FrontTeamsChats | undefined;
+    /** The ways in for a phone that pairs. */
+    devices: Omit<DeviceServiceDeps, 'dataDir'>;
 }
 
 export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistration[] {
@@ -59,12 +67,16 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         extensionContextFrontRegistration({ dataDir, store, config, cronEnabled }),
         gitFrontRegistration(deps),
         pageCommentsFrontRegistration(deps),
+        pairingFrontRegistration(deps.devices),
         projectClonesFrontRegistration(deps),
+        projectFrontRegistration(deps.projects),
         pullRequestFrontRegistration(deps),
+        repoFilesFrontRegistration(deps),
         repoPreferencesFrontRegistration(deps),
         sandboxFrontRegistration(deps.sandboxes),
         scheduleFrontRegistration({ dataDir, store, manager }),
         teamsChatsFrontRegistration(deps),
+        voiceFrontRegistration(deps),
         workItemFrontRegistration(deps),
     ];
 }

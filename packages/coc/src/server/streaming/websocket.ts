@@ -18,6 +18,8 @@ import type { AIProcess, ProcessCompactionState } from '@plusplusoneplusplus/for
 import type { MarkdownComment } from '@plusplusoneplusplus/coc-shared';
 import { getServerLogger } from '../logging/server-logger';
 import { isLoopbackOrigin } from '../shared/cors';
+import { protectWebSocketMessage } from '../shared/websocket-message';
+import { InvalidRequestAddress, parseRequestPath, respondToUpgradeError } from '../shared/request-boundary';
 import { clientAddress } from '../front';
 import type { BotControlPresentation, ProcessAutoCompactState } from '@plusplusoneplusplus/coc-shared/coc';
 import { projectBotControl } from '../processes/bot-control-read-model';
@@ -269,15 +271,21 @@ export class ProcessWebSocketServer {
 
             ws.on('pong', () => { (ws as any).isAlive = true; });
 
-            ws.on('message', (data: Buffer | string) => {
+            ws.on('message', protectWebSocketMessage(ws, (data: Buffer | string) => {
+                let parsed: ClientMessage;
                 try {
                     const text = typeof data === 'string' ? data : data.toString('utf-8');
-                    const parsed = JSON.parse(text) as ClientMessage;
-                    this.handleClientMessage(client, parsed);
+                    parsed = JSON.parse(text) as ClientMessage;
                 } catch {
                     getServerLogger().debug({ clientId }, 'WebSocket message parse error');
+                    return;
                 }
-            });
+                try {
+                    return this.handleClientMessage(client, parsed);
+                } catch (err) {
+                    getServerLogger().warn({ clientId, err }, 'WebSocket message failed');
+                }
+            }));
 
             ws.on('close', (code: number, reason: Buffer) => {
                 this.disconnectClient(client);
@@ -369,13 +377,11 @@ export class ProcessWebSocketServer {
     /**
      * Publish a file-scoped event (a file comment change) to the change feed.
      *
-     * File paths are normalized via `decodeURIComponent` so that callers
-     * may pass either encoded (`folder%2Ffile.md`) or decoded (`folder/file.md`)
-     * forms.
+     * File paths come from comment storage, not a URL; keep literal percent
+     * signs and percent-like sequences in file names unchanged.
      */
     broadcastFileEvent(filePath: string, message: ServerMessage): void {
-        const normalizedPath = decodeURIComponent(filePath);
-        const event = { ...message, filePath: normalizedPath } as ServerMessage;
+        const event = { ...message, filePath } as ServerMessage;
         for (const listener of this.processEventListeners) {
             try { listener(event, undefined); } catch { /* listener errors are non-fatal */ }
         }
@@ -576,26 +582,37 @@ export function attachWebSocketUpgradeHandler(
     browserWs?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
 ): void {
     server.on('upgrade', (req, socket: Duplex, head: Buffer) => {
-        if (!isWebSocketOriginAllowed(req.headers['origin'])) {
-            // Reject cross-origin (non-loopback) browser upgrades before handing
-            // off to any ws server. Reply with 403 then destroy the socket.
-            socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
-            socket.destroy();
-            return;
-        }
-        const url = new URL(req.url!, `http://${req.headers.host}`);
-        if (url.pathname === '/ws') {
-            processWs.handleUpgrade(req, socket, head);
-        } else if (url.pathname === '/ws/terminal' && terminalWs) {
-            terminalWs.handleUpgrade(req, socket, head);
-        } else if (url.pathname === '/ws/language-server' && languageServerWs) {
-            languageServerWs.handleUpgrade(req, socket, head);
-        } else if (url.pathname === '/ws/rpc' && rpcWs) {
-            rpcWs.handleUpgrade(req, socket, head);
-        } else if (url.pathname === '/ws/browser' && browserWs) {
-            browserWs.handleUpgrade(req, socket, head);
-        } else {
-            socket.destroy();
+        try {
+            parseRequestPath(req.url);
+            if (!isWebSocketOriginAllowed(req.headers['origin'])) {
+                // Reject cross-origin (non-loopback) browser upgrades before handing
+                // off to any ws server. Reply with 403 then destroy the socket.
+                socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+                socket.destroy();
+                return;
+            }
+            let url: URL;
+            try {
+                url = new URL(req.url!, `http://${req.headers.host}`);
+            } catch (error) {
+                if (error instanceof TypeError) {throw new InvalidRequestAddress();}
+                throw error;
+            }
+            if (url.pathname === '/ws') {
+                processWs.handleUpgrade(req, socket, head);
+            } else if (url.pathname === '/ws/terminal' && terminalWs) {
+                terminalWs.handleUpgrade(req, socket, head);
+            } else if (url.pathname === '/ws/language-server' && languageServerWs) {
+                languageServerWs.handleUpgrade(req, socket, head);
+            } else if (url.pathname === '/ws/rpc' && rpcWs) {
+                rpcWs.handleUpgrade(req, socket, head);
+            } else if (url.pathname === '/ws/browser' && browserWs) {
+                browserWs.handleUpgrade(req, socket, head);
+            } else {
+                socket.destroy();
+            }
+        } catch (error) {
+            respondToUpgradeError(req, socket, error);
         }
     });
 }

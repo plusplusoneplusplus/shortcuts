@@ -6,8 +6,9 @@
  * on that one Git process: GitHub as Basic `x-access-token:<token>`, Azure
  * DevOps as a Bearer token from the Azure CLI for the chosen account. Nothing
  * is written to any Git config file, and the token never appears in argv.
- * A remote with no connected account (or an SSH remote) keeps the machine's
- * own Git credentials.
+ * The account is then the only sign-in for that host: a refused token is an
+ * error, and Git never goes on to the machine's own credentials. A remote with
+ * no connected account (or an SSH remote) keeps those.
  */
 
 import { getGitNetworkEnvProvider, setGitNetworkEnvProvider, type GitNetworkEnvProvider } from '@plusplusoneplusplus/coc-native';
@@ -40,10 +41,23 @@ export async function gitAuthHeader(dataDir: string, context: AccountContext, de
     return undefined;
 }
 
-/** `GIT_CONFIG_*` environment sending `header` to the https host of `remoteUrl`; `undefined` for other URLs. */
+/**
+ * Environment that makes Git send `header`, and no other sign-in, to the https
+ * host of `remoteUrl`; `undefined` for other URLs.
+ */
 export function gitHeaderEnv(remoteUrl: string, header: string | undefined): Record<string, string> | undefined {
     const key = header && gitExtraHeaderKey(remoteUrl);
-    return key ? { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: key, GIT_CONFIG_VALUE_0: header } : undefined;
+    if (!key) return undefined;
+    const host = key.slice('http.'.length, -'/.extraheader'.length);
+    return {
+        GIT_CONFIG_COUNT: '2',
+        GIT_CONFIG_KEY_0: key,
+        GIT_CONFIG_VALUE_0: header,
+        // An empty helper drops the ones configured before it.
+        GIT_CONFIG_KEY_1: `credential.${host}.helper`,
+        GIT_CONFIG_VALUE_1: '',
+        GIT_ASKPASS: '',
+    };
 }
 
 function samePath(a: string, b: string): boolean {

@@ -352,8 +352,10 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
 
     /** Save the full order after `change` rewrote it, and tell dashboards. */
     async function saveOrder(change: (current: string[]) => string[]): Promise<void> {
-        const current = orderEntries((await store.getWorkspaces()).map(w => w.id)).map(e => e.id);
-        writeSavedProjectOrder(dataDir, change(current));
+        await withRepoGroupMutation(dataDir, async () => {
+            const current = orderEntries((await store.getWorkspaces()).map(w => w.id)).map(e => e.id);
+            writeSavedProjectOrder(dataDir, change(current));
+        });
         deps.onProjectsReordered?.();
     }
 
@@ -444,6 +446,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             if (has('run_server_id') && !isRunServer(input.runServerId)) {
                 throw new ConnectError(`unknown server ${input.runServerId}`, Code.InvalidArgument);
             }
+            if (has('sort_order') && input.sortOrder < 0) {throw new ConnectError('sort_order must be 0 or more', Code.InvalidArgument);}
             const models = has('project_chat_model') || has('thread_model')
                 ? {
                     ...(has('project_chat_model') ? { orchestrator: fromModelChoice(input.projectChatModel) } : {}),
@@ -502,10 +505,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             }
             // A pin or unpin lands the project on top of its new section.
             if (has('pinned') && input.pinned !== wasPinned) {await saveOrder(current => moveProjectToFront(current, input.id));}
-            if (has('sort_order')) {
-                if (input.sortOrder < 0) {throw new ConnectError('sort_order must be 0 or more', Code.InvalidArgument);}
-                await saveOrder(current => moveProjectToPlace(current, input.id, input.sortOrder));
-            }
+            if (has('sort_order')) {await saveOrder(current => moveProjectToPlace(current, input.id, input.sortOrder));}
             deps.onProjectChanged?.(input.id, 'updated');
             return { project: await load(input.id) };
         },

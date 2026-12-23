@@ -1,5 +1,5 @@
 /**
- * Messages: the signed-in user's Teams and Slack chats in one list, newest first. Chat list on the left, the open chat
+ * Messages: the signed-in user's Teams, Slack and Telegram chats in one list, newest first. Chat list on the left, the open chat
  * on the right (newest at the bottom, live), composer with Enter to send. Below the chats, the Slack workspace's
  * channels (live) and the user's Teams teams and channels (refreshed every 30 seconds); a channel shows its posts with
  * their replies. A network appears once it is connected; badges and filters appear once two are. Message text is shown as plain text; provider HTML
@@ -8,13 +8,13 @@
 
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react';
 import {
-    channelConversationId, GroupAlerts, isSlackId, MessagingState, parseChannelConversationId, type Channel, type ChannelPost, type ChannelRef, type ChatMessage, type Conversation, type MessageSearchHit, type Team,
+    ACCOUNT_NETWORKS, channelConversationId, CHAT_NETWORKS, GroupAlerts, MessagingState, networkOf, parseChannelConversationId, type AccountNetwork, type Channel, type ChannelPost, type ChannelRef, type ChatMessage, type ChatNetwork, type Conversation, type MessageSearchHit, type Team,
 } from '@plusplusoneplusplus/coc-api';
 import { cn } from '../../ui';
 import { messagesChatHash, MESSAGES_HASH } from '../projects-shell/projectsModel';
 import {
     conversationTime, conversationTitle, getMessagingStore, IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_IMAGES, messageTime,
-    useMessaging, type MessagingSnapshot, type MessagingStore, type SendExtras,
+    useMessaging, type MessagingSnapshot, type MessagingStore, type NetworkAccount, type SendExtras,
 } from './messagingStore';
 import { startLiveRead } from '../../api/liveRead';
 import { tr } from '../../../i18n';
@@ -39,22 +39,22 @@ function initials(name: string): string {
     return (parts[0]?.[0] ?? '?').toUpperCase() + (parts[1]?.[0] ?? '').toUpperCase();
 }
 
-type Network = 'teams' | 'slack';
-const NETWORKS: Record<Network, { name: string; color: string }> = {
-    teams: { name: 'Teams', color: 'bg-[#5558af]' },
-    slack: { name: 'Slack', color: 'bg-[#611f69]' },
+const BADGES: Record<ChatNetwork, { letter: string; color: string }> = {
+    teams: { letter: 'T', color: 'bg-[#5558af]' },
+    slack: { letter: 'S', color: 'bg-[#611f69]' },
+    telegram: { letter: '➤', color: 'bg-[#1f7bb0]' },
 };
-const networkOf = (id: string): Network => isSlackId(id) ? 'slack' : 'teams';
 
-function Avatar({ name, network }: { name: string; network?: Network }) {
+function Avatar({ name, network }: { name: string; network?: ChatNetwork }) {
     if (network) {
-        const { name: title, color } = NETWORKS[network];
+        const { letter, color } = BADGES[network];
+        const title = CHAT_NETWORKS[network].name;
         return (
             <span className="relative shrink-0">
                 <Avatar name={name} />
                 <span role="img" aria-label={title} title={title} data-testid="messages-network"
                     className={cn('absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded border border-white text-[8px] font-bold text-white dark:border-[#1e1e1e]', color)}>
-                    {title[0]}
+                    {letter}
                 </span>
             </span>
         );
@@ -141,7 +141,7 @@ function EditBox({ message, store, onDone }: { message: ChatMessage; store: Mess
 
 /** A message's text, files and images. */
 function MessageContent({ message, store }: { message: ChatMessage; store: MessagingStore }) {
-    const elsewhere = tr(isSlackId(message.conversationId) ? 'messages.attachmentOrAppPostOpenInSlack' : 'messages.attachmentOrCardOpenInTeams');
+    const elsewhere = tr('messages.attachmentOrCardOpenInNetwork', { network: CHAT_NETWORKS[networkOf(message.conversationId)].name });
     return <>
         {message.text || (message.attachments.length === 0 && <span className={MUTED_TEXT}>{elsewhere}</span>)}
         {message.truncated && <span className={MUTED_TEXT}> …</span>}
@@ -521,7 +521,7 @@ function TeamsSection({ teams, openId, loaded, state, error }: {
     else if (error) {note = error;}
     else if (teams.length === 0) {note = tr('messages.youAreNotInAnyTeams');}
     return (
-        <ListSection testId="messages-teams" title={NETWORKS.teams.name}>
+        <ListSection testId="messages-teams" title={CHAT_NETWORKS.teams.name}>
             {note ? <div className={cn('px-2 py-2 text-[12px]', MUTED_TEXT)}>{note}</div> : teams.map(team => (
                 <div key={team.id} data-testid="messages-team">
                     <button type="button" onClick={() => setCollapsed(c => ({ ...c, [team.id]: !c[team.id] }))} aria-expanded={!collapsed[team.id]}
@@ -536,14 +536,15 @@ function TeamsSection({ teams, openId, loaded, state, error }: {
     );
 }
 
-/** The Slack workspace's channels, or why they can't be shown. */
-function SlackSection({ s, openId }: { s: MessagingSnapshot; openId: string | null }) {
-    const channels = s.slackTeams.flatMap(team => team.channels);
-    const ready = s.slackState === MessagingState.READY;
+/** An account's channels, or why it can't be used; nothing for a ready account without channels. */
+function AccountSection({ network, account, openId }: { network: AccountNetwork; account: NetworkAccount; openId: string | null }) {
+    const channels = account.teams.flatMap(team => team.channels);
+    const ready = account.state === MessagingState.READY;
+    const { name } = CHAT_NETWORKS[network];
+    if (ready && channels.length === 0) {return null;}
     return (
-        <ListSection testId="messages-slack" title={s.slackWorkspace || NETWORKS.slack.name}>
-            {!ready && <div className={cn('px-2 py-2 text-[12px]', MUTED_TEXT)}>{s.slackError || tr('messages.connectingToSlack')}</div>}
-            {ready && channels.length === 0 && <div className={cn('px-2 py-2 text-[12px]', MUTED_TEXT)}>{tr('messages.noChannels')}</div>}
+        <ListSection testId={`messages-${network}`} title={account.workspace || name}>
+            {!ready && <div className={cn('px-2 py-2 text-[12px]', MUTED_TEXT)}>{account.error || tr('messages.connectingToNetwork', { network: name })}</div>}
             {channels.map(channel => <ChannelLink key={channel.id} channel={channel} openId={openId} className="pl-2.5" />)}
         </ListSection>
     );
@@ -567,7 +568,7 @@ function PostMessage({ message, store, compact = false }: { message: ChatMessage
                         : <div className="whitespace-pre-wrap break-words text-[13px]"><MessageContent message={message} store={store} /></div>}
             </div>
             {/* Teams channels are read and written through Graph, which CoC uses only to post. */}
-            {isSlackId(message.conversationId) && !message.deleted && !editing && (
+            {networkOf(message.conversationId) !== 'teams' && !message.deleted && !editing && (
                 <MessageActions message={message} store={store} onEdit={() => setEditing(true)} className="right-0" />
             )}
         </div>
@@ -616,19 +617,19 @@ function PostCard({ post, allReplies, store, extras }: {
 
 function ChannelPane({ channel, s, store, isMobile }: { channel: ChannelRef; s: MessagingSnapshot; store: MessagingStore; isMobile: boolean }) {
     const bottom = useRef<HTMLDivElement>(null);
-    const slack = isSlackId(channel.teamId);
-    const team = (slack ? s.slackTeams : s.teams).find(t => t.id === channel.teamId);
-    const extras = useMemo<ComposerExtras>(() => slack
+    const network = networkOf(channel.teamId);
+    const live = network !== 'teams';
+    const team = (network === 'teams' ? s.teams : s.accounts[network].teams).find(t => t.id === channel.teamId);
+    const extras = useMemo<ComposerExtras>(() => live
         ? { people: writersOf(s.posts.flatMap(p => [...(p.message ? [p.message] : []), ...(s.replies[p.message?.id ?? ''] ?? [])])), allowImages: true }
-        : {}, [slack, s.posts, s.replies]);
+        : {}, [live, s.posts, s.replies]);
     const info = team?.channels.find(c => c.id === channel.channelId);
     const newestId = s.posts.at(-1)?.message?.id;
     useEffect(() => { bottom.current?.scrollIntoView?.({ block: 'end' }); }, [newestId]);
     useEffect(() => {
-        // Slack's channels are live.
-        if (slack) {return undefined;}
+        if (live) {return undefined;}
         return startLiveRead({ read: () => store.refreshChannel(), everyMs: CHANNEL_REFRESH_MS, readNow: false }).stop;
-    }, [store, slack, channel.teamId, channel.channelId]);
+    }, [store, live, channel.teamId, channel.channelId]);
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="messages-channel-view">
             <div className="flex items-center gap-2 border-b border-[#e0e0e0] px-4 py-2.5 dark:border-[#3c3c3c]">
@@ -666,10 +667,12 @@ function ChannelPane({ channel, s, store, isMobile }: { channel: ChannelRef; s: 
 export function MessagesView({ chatId, store = getMessagingStore(), isMobile = false }: { chatId: string | null; store?: MessagingStore; isMobile?: boolean }) {
     const s = useMessaging(store);
     const bottom = useRef<HTMLDivElement>(null);
+    const chatsReady = s.state === MessagingState.READY;
+    const anyReady = chatsReady || ACCOUNT_NETWORKS.some(network => s.accounts[network].state === MessagingState.READY);
     useEffect(() => store.retain(), [store]);
     useEffect(() => {
-        if ((s.state === MessagingState.READY || s.slackState === MessagingState.READY) && !s.conversationsLoaded) {void store.loadConversations();}
-    }, [s.state, s.slackState, s.conversationsLoaded, store]);
+        if (anyReady && !s.conversationsLoaded) {void store.loadConversations();}
+    }, [anyReady, s.conversationsLoaded, store]);
     useEffect(() => { void store.open(chatId); }, [chatId, store]);
     useEffect(() => { bottom.current?.scrollIntoView?.({ block: 'end' }); }, [s.messages.length, chatId]);
 
@@ -684,18 +687,15 @@ export function MessagesView({ chatId, store = getMessagingStore(), isMobile = f
     const people = useMemo(() => writersOf(s.messages), [s.messages]);
 
     const channel = parseChannelConversationId(chatId);
-    const chatsReady = s.state === MessagingState.READY;
-    const [filter, setFilter] = useState<Network | null>(null);
-    const slackOn = isSlackOn(s);
-    const teamsOn = !slackOn || !isTeamsOff(s);
-    const both = slackOn && teamsOn;
-    const shows = (network: Network) => !both || filter === null || filter === network;
-    if (!slackOn && !chatsReady && s.channelsState !== MessagingState.READY) {
+    const [filter, setFilter] = useState<ChatNetwork | null>(null);
+    const accounts = connectedAccounts(s);
+    const networks: ChatNetwork[] = accounts.length === 0 || !isTeamsOff(s) ? ['teams', ...accounts] : accounts;
+    const several = networks.length > 1;
+    const shows = (network: ChatNetwork) => !several || filter === null || !networks.includes(filter) || filter === network;
+    if (accounts.length === 0 && !chatsReady && s.channelsState !== MessagingState.READY) {
         return <div className="flex h-full" data-testid="messages-view"><NotReady state={s.state} error={s.error} /></div>;
     }
 
-    const slackReady = s.slackState === MessagingState.READY;
-    const anyReady = chatsReady || slackReady;
     const hits = s.searchHits.filter(h => shows(networkOf(h.conversationId)));
     const conversations = s.conversations.filter(c => shows(networkOf(c.id)));
 
@@ -704,18 +704,18 @@ export function MessagesView({ chatId, store = getMessagingStore(), isMobile = f
             <div className="flex items-center justify-between px-4 pt-4 pb-2">
                 <h1 className="m-0 text-[18px] font-bold">{tr('messages.messages')}</h1>
                 <span className="flex items-center gap-1.5">
-                    {!both && <span className={cn('text-[11px]', MUTED_TEXT)}>{NETWORKS[slackOn ? 'slack' : 'teams'].name}</span>}
+                    {!several && <span className={cn('text-[11px]', MUTED_TEXT)}>{CHAT_NETWORKS[networks[0]].name}</span>}
                     <NotificationSettings store={store} groups={s.groups} doNotDisturb={s.doNotDisturb} />
                 </span>
             </div>
-            {both && (
-                <div role="group" aria-label={tr('messages.network')} className="flex gap-1 px-3 pb-2">
-                    {([null, 'teams', 'slack'] as const).map(network => (
+            {several && (
+                <div role="group" aria-label={tr('messages.network')} className="flex flex-wrap gap-1 px-3 pb-2">
+                    {[null, ...networks].map(network => (
                         <button key={network ?? 'all'} type="button" data-testid="messages-filter" aria-pressed={filter === network} onClick={() => setFilter(network)}
                             className={cn('rounded-full border px-2.5 py-0.5 text-[12px]', filter === network
                                 ? 'border-[#5b4bdb] bg-[#5b4bdb] font-semibold text-white'
                                 : 'border-[#d0d0d0] hover:bg-[#f0f0f0] dark:border-[#4a4a4a] dark:hover:bg-[#2a2a2a]')}>
-                            {network ? NETWORKS[network].name : tr('messages.allNetworks')}
+                            {network ? CHAT_NETWORKS[network].name : tr('messages.allNetworks')}
                         </button>
                     ))}
                 </div>
@@ -733,12 +733,12 @@ export function MessagesView({ chatId, store = getMessagingStore(), isMobile = f
                 </div>
             ) : (
             <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" data-testid="messages-list">
-                {!chatsReady && teamsOn && shows('teams') && <div className={cn('px-2 py-3 text-[13px]', MUTED_TEXT)}><NotReadyText state={s.state} error={s.error} /></div>}
+                {!chatsReady && networks.includes('teams') && shows('teams') && <div className={cn('px-2 py-3 text-[13px]', MUTED_TEXT)}><NotReadyText state={s.state} error={s.error} /></div>}
                 {anyReady && !s.conversationsLoaded && <div className={cn('px-2 py-3 text-[13px]', MUTED_TEXT)}>{tr('messages.loadingChats')}</div>}
                 {anyReady && s.conversationsLoaded && conversations.length === 0 && <div className={cn('px-2 py-3 text-[13px]', MUTED_TEXT)}>{s.error || tr('messages.noChatsYet')}</div>}
-                {conversations.map(c => <ConversationRow key={c.id} conversation={c} active={c.id === chatId} showNetwork={both} />)}
-                {slackOn && shows('slack') && <SlackSection s={s} openId={chatId} />}
-                {teamsOn && shows('teams') && <TeamsSection teams={s.teams} openId={chatId} loaded={s.teamsLoaded} state={s.channelsState} error={s.teamsError} />}
+                {conversations.map(c => <ConversationRow key={c.id} conversation={c} active={c.id === chatId} showNetwork={several} />)}
+                {accounts.filter(shows).map(network => <AccountSection key={network} network={network} account={s.accounts[network]} openId={chatId} />)}
+                {networks.includes('teams') && shows('teams') && <TeamsSection teams={s.teams} openId={chatId} loaded={s.teamsLoaded} state={s.channelsState} error={s.teamsError} />}
             </div>
             )}
         </div>
@@ -789,9 +789,9 @@ export function MessagesView({ chatId, store = getMessagingStore(), isMobile = f
     );
 }
 
-/** Whether a Slack account is connected on this server, usable right now or not. */
-function isSlackOn(s: MessagingSnapshot): boolean {
-    return s.slackState !== MessagingState.UNSPECIFIED && s.slackState !== MessagingState.NOT_CONFIGURED;
+/** The networks with an account on this server, usable right now or not. */
+function connectedAccounts({ accounts }: MessagingSnapshot): AccountNetwork[] {
+    return ACCOUNT_NETWORKS.filter(network => accounts[network].state !== MessagingState.UNSPECIFIED && accounts[network].state !== MessagingState.NOT_CONFIGURED);
 }
 
 /** Whether neither Teams chats nor Teams channels are set up. */
@@ -799,10 +799,10 @@ function isTeamsOff(s: MessagingSnapshot): boolean {
     return (s.state === MessagingState.UNSPECIFIED || s.state === MessagingState.NOT_CONFIGURED) && s.channelsState !== MessagingState.READY;
 }
 
-/** Unread total for the sidebar badge; `null` while neither Teams nor Slack is set up. */
+/** Unread total for the sidebar badge; `null` while no network is set up. */
 export function useMessagesUnread(store: MessagingStore = getMessagingStore()): number | null {
     const s = useMessaging(store);
     useEffect(() => store.retain(), [store]);
-    if (isTeamsOff(s) && !isSlackOn(s)) {return null;}
+    if (isTeamsOff(s) && connectedAccounts(s).length === 0) {return null;}
     return s.totalUnread || s.conversations.filter(c => c.unread && !c.muted).length;
 }

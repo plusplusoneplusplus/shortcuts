@@ -15,11 +15,13 @@ use coc_server::accounts::{self, Providers};
 use coc_server::chat_database::ChatDatabase;
 use coc_server::file_store::FileStore;
 use coc_server::internal::{self, Secret};
+use coc_server::pairings::PhonePairings;
 use coc_server::proxy::{self, Readiness};
 use coc_server::rpc::Upstream;
 use coc_server::services::{self, Registry};
 use coc_server::stores::Stores;
 use coc_server::teams_chats::TeamsChats;
+use coc_server::voice::Voice;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
 use hyper::header::HeaderValue;
@@ -143,6 +145,22 @@ impl Front {
     pub async fn with_teams(chats: &TeamsChats) -> Front {
         let stores = Stores { teams_chats: Some(chats.clone()), ..Stores::default() };
         Self::start_with("MESSAGING_SERVICE", stores, Answers::new(), None).await
+    }
+
+    /// The phone pairing methods, with Node's answer to `pairing-door`.
+    pub async fn with_pairings(pairings: PhonePairings, door: Value) -> Front {
+        let stores = Stores { pairings: Some(pairings), ..Stores::default() };
+        let answers = Answers::from([("pairing-door", door.into())]);
+        Self::start_with("SERVER_SERVICE", stores, answers, None).await
+    }
+
+    /// The voice methods, with Node's `context` and its AI model's `reply`.
+    pub async fn with_voice(voice: Voice, context: Value, reply: &str) -> Front {
+        let stores = Stores { voice: Some(voice), ..Stores::default() };
+        let reply = json!({ "reply": reply });
+        let answers =
+            Answers::from([("voice-context", context.into()), ("dictation-ai", reply.into())]);
+        Self::start_with("SERVER_SERVICE", stores, answers, None).await
     }
 
     async fn start_with(

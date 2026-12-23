@@ -15,6 +15,7 @@ pub mod chat_context;
 pub mod context;
 pub mod extensions;
 pub mod file;
+pub mod lock;
 pub mod ops;
 pub mod order;
 pub mod project_access;
