@@ -134,5 +134,10 @@ async fn reads_and_writes_go_to_the_provider_and_only_the_repo_is_nodes() {
     assert_eq!(asked(&front), ["/rpc/coc.v1.PullRequestService/ListPullRequestChats"]);
     let gone = rpc("GetPullRequest", json!({ "repoId": "gone", "number": 1 })).await;
     assert_eq!(gone["message"], "Repo gone not found");
+    // A failed query is an error, not a call for Node to answer.
+    front.node_got();
+    let broken = rpc("GetPullRequest", json!({ "repoId": "broken", "number": 1 })).await;
+    assert_eq!(broken["code"], "internal");
+    assert_eq!(asked(&front), [SCOPE]);
     assert_eq!(taken(&calls), Vec::<String>::new());
 }

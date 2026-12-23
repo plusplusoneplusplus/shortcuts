@@ -401,6 +401,7 @@ dependencies = [
 name = "coc-server"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "auth",
  "base64 0.22.1",
  "bytes",

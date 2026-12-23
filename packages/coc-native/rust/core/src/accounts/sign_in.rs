@@ -19,10 +19,15 @@ pub fn github_client_id(configured: Option<&str>) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// Whether the single GitHub token older versions kept in `providers.json` can
-/// be offered for import: it is there, and `file` has no GitHub account.
-pub fn legacy_github_token_offered(data_dir: &Path, file: &Js) -> bool {
+/// The single GitHub token older versions kept in `providers.json`, when it can
+/// be offered for import: `file` has no GitHub account.
+pub fn legacy_github_token(data_dir: &Path, file: &Js) -> Option<String> {
     let github = Js::str("github");
-    !items(&file.prop("accounts")).iter().any(|a| a.prop("provider").strict_eq(&github))
-        && old_github_token(data_dir).is_some()
+    let connected =
+        items(&file.prop("accounts")).iter().any(|a| a.prop("provider").strict_eq(&github));
+    if connected {
+        None
+    } else {
+        old_github_token(data_dir)
+    }
 }

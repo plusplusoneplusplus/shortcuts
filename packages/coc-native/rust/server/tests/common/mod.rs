@@ -3,6 +3,7 @@
 // Each test file compiles its own copy and uses part of it.
 #![allow(dead_code)]
 
+use std::collections::HashMap;
 use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -12,6 +13,7 @@ use bytes::Bytes;
 use coc_api::v1::{BackgroundCommand, Chat, ListChatsResponse};
 use coc_api::Message;
 use coc_base::service_owner::ServiceOwners;
+use coc_server::accounts::{self, Providers};
 use coc_server::chat_database::ChatDatabase;
 use coc_server::file_store::FileStore;
 use coc_server::internal::{self, Secret};
@@ -24,13 +26,9 @@ use hyper::body::Incoming;
 use hyper::header::HeaderValue;
 use hyper::{Request, Response};
 use hyper_util::rt::TokioIo;
-use serde_json::Value;
+use serde_json::{json, Value};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
-
-/// What the fake Node server knows about schedules.
-const CONTEXT: &str =
-    r#"{"result":{"timeZone":"UTC","workspaces":[{"id":"ws","running":[],"lastRuns":{}}]}}"#;
 
 /// Node's part of the asked chats: `busy` runs a command, the reply of `live`
 /// is streaming.
@@ -61,6 +59,8 @@ fn pull_request_scope(body: &str, data_dir: &str) -> Value {
     let remote = match id.as_str() {
         "github" => "https://github.com/acme/app.git",
         "ado" => "https://dev.azure.com/acme/web/_git/app",
+        // A query that fails.
+        "broken" => return serde_json::json!({ "error": { "code": "internal" } }),
         _ => return serde_json::json!({ "result": null }),
     };
     serde_json::json!({ "result": {
@@ -74,32 +74,32 @@ fn pull_request_scope(body: &str, data_dir: &str) -> Value {
     } })
 }
 
-async fn fake_node(data_dir: String) -> (SocketAddr, Seen) {
+async fn fake_node(answers: HashMap<&'static str, Value>) -> (SocketAddr, Seen) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let seen = Seen::default();
     let record = Arc::clone(&seen);
+    let answers = Arc::new(answers);
     tokio::spawn(async move {
         loop {
             let (stream, _) = listener.accept().await.unwrap();
-            let (record, data_dir) = (Arc::clone(&record), data_dir.clone());
+            let (record, answers) = (Arc::clone(&record), Arc::clone(&answers));
             tokio::spawn(async move {
                 let service = hyper::service::service_fn(move |req: Request<Incoming>| {
-                    let (record, data_dir) = (Arc::clone(&record), data_dir.clone());
+                    let (record, answers) = (Arc::clone(&record), Arc::clone(&answers));
                     async move {
                         let path = req.uri().path().to_owned();
                         let body = req.into_body().collect().await.unwrap().to_bytes();
                         let body = String::from_utf8_lossy(&body).into_owned();
-                        let answer = match path.rsplit_once("/query/").map(|(_, name)| name) {
-                            Some("schedule-context") => CONTEXT.to_owned(),
-                            Some("data-dir") => {
-                                serde_json::json!({ "result": { "dataDir": data_dir } }).to_string()
+                        let name = path.rsplit_once("/query/").map(|(_, name)| name);
+                        let answer = match name.and_then(|name| answers.get(name)) {
+                            Some(result) => json!({ "result": result }).to_string(),
+                            None if name == Some("chat-context") => chat_context(&body),
+                            None if name == Some("pull-request-scope") => {
+                                let data_dir = answers["data-dir"]["dataDir"].as_str().unwrap();
+                                pull_request_scope(&body, data_dir).to_string()
                             }
-                            Some("pull-request-scope") => {
-                                pull_request_scope(&body, &data_dir).to_string()
-                            }
-                            Some("chat-context") => chat_context(&body),
-                            _ => "\"node\"".to_owned(),
+                            None => "\"node\"".to_owned(),
                         };
                         record.lock().unwrap().push((path, body));
                         Ok::<_, Infallible>(Response::new(Full::new(Bytes::from(answer))))
@@ -129,9 +129,30 @@ impl Front {
 
     /// [`Self::start`] with a Node server that uses `data_dir`.
     pub async fn start_on(env: &str, data_dir: &str) -> Front {
+        let schedules = json!({
+            "timeZone": "UTC", "workspaces": [{ "id": "ws", "running": [], "lastRuns": {} }],
+        });
+        let data_dir = json!({ "dataDir": data_dir });
+        let answers = HashMap::from([("schedule-context", schedules), ("data-dir", data_dir)]);
+        Self::start_with(env, None, answers).await
+    }
+
+    /// The account methods with these `providers`, and Node's `answers` to queries.
+    pub async fn with_accounts(
+        providers: Providers,
+        answers: HashMap<&'static str, Value>,
+    ) -> Front {
+        Self::start_with("SETTING_SERVICE", Some(providers), answers).await
+    }
+
+    async fn start_with(
+        env: &str,
+        providers: Option<Providers>,
+        answers: HashMap<&'static str, Value>,
+    ) -> Front {
         let vars = [(format!("COC_SERVICE_OWNER_{env}"), "server".to_owned())];
         let owners = ServiceOwners::from_vars(services::SERVED, vars).unwrap();
-        let (node, seen) = fake_node(data_dir.to_owned()).await;
+        let (node, seen) = fake_node(answers).await;
         let node = Upstream { addr: node, secret: HeaderValue::from_static("s") };
         let stores = Stores {
             comments: Some(FileStore::comments()),
@@ -149,7 +170,10 @@ impl Front {
         let (tx, ready) = watch::channel(Readiness::Ready(node.addr));
         // Keep the sender alive with the proxy.
         std::mem::forget(tx);
-        let registry = Registry::for_owners(&owners, &node, &stores);
+        let mut registry = Registry::for_owners(&owners, &node, &stores);
+        if let (Some(providers), Some(store)) = (providers, &stores.accounts) {
+            accounts::register(&mut registry, &node, store, providers);
+        }
         let local = Arc::new(OnceLock::from(registry));
         tokio::spawn(proxy::serve_with(listener, node.secret, ready, local));
         Front { public, channel, seen }

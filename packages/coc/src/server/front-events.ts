@@ -13,7 +13,7 @@
  */
 import type * as http from 'http';
 
-import { INTERNAL_PROTOCOL_VERSION, type InternalChannelErrorCode } from '@plusplusoneplusplus/coc-native';
+import { INTERNAL_PROTOCOL_VERSION, type InternalChannelErrorCode, type ProjectCloneState } from '@plusplusoneplusplus/coc-native';
 
 import { isLoopbackAddress, sentByFront } from './front';
 import { readJsonBody } from './shared/router';
@@ -50,12 +50,18 @@ export type FrontEventHandlers = { [Name in EventName]: (event: Record<typeof EV
 export interface FrontQueryHandlers {
     /** Which connected account the repo folder `root` uses, and where its tokens are kept. */
     'account-context': (body: Record<string, unknown>) => Promise<object | undefined>;
+    /** Where the GitHub tokens are kept. */
+    'github-token-store': () => Promise<object>;
+    /** `owner/name` of this server's repos on the GitHub host `host`. */
+    'github-repos': (body: Record<string, unknown>) => Promise<object | undefined>;
     /** The registered repo a pull request call names (`repos/pr-routes.ts`); null when there is none. */
     'pull-request-scope': (body: Record<string, unknown>) => Promise<object | null | undefined>;
     /** Schedules' runs, folders and project members (`schedule/schedule-context.ts`). */
     'schedule-context': (body: Record<string, unknown>) => Promise<object | undefined>;
     /** What only this process knows of chats (`rpc/chat-context.ts`). */
     'chat-context': (body: Record<string, unknown>) => Promise<object | undefined>;
+    /** This computer's name and the project repos being cloned (`workspaces/project-repo-clones.ts`). */
+    'project-clones': () => Promise<{ hostname: string; clones: Record<string, ProjectCloneState> }>;
     /** This server's data directory, which never changes while it runs. */
     'data-dir': () => Promise<{ dataDir: string }>;
     /** The live settings ExtensionService's handlers go by (`rpc/extension-context.ts`). */

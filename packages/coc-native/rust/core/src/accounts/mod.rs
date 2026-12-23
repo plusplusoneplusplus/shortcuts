@@ -7,6 +7,7 @@
 //! account for a remote.
 
 mod file;
+mod gh_cli;
 mod git;
 mod kusto;
 mod old_token;
@@ -17,9 +18,10 @@ mod token_access;
 use crate::ralph::json::Js;
 
 pub use file::{change, load, read, ACCOUNTS_FILE};
+pub use gh_cli::{config_dir as gh_config_dir, signed_in as gh_accounts, GhAccount};
 pub use git::header_key;
 pub use old_token::old_github_token;
-pub use sign_in::{github_client_id, legacy_github_token_offered, GITHUB_CLIENT_ID_ENV};
+pub use sign_in::{github_client_id, legacy_github_token, GITHUB_CLIENT_ID_ENV};
 
 /// Runs one operation; `op` names it. An error is the message to throw.
 pub fn run(op: &Js) -> Result<Js, String> {
@@ -36,6 +38,7 @@ pub fn run(op: &Js) -> Result<Js, String> {
         "githubClientId" => {
             Js::opt_str(github_client_id(Some(text(&op.prop("configured")))).as_deref())
         }
+        "ghAccounts" => gh_cli::accounts(text(&op.prop("text"))),
         "githubAccount" => registry::github_account(op)?,
         "azureAccount" => registry::azure_account(op)?,
         "newAzureAccount" => registry::new_azure_account(op)?,

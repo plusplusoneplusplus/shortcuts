@@ -5,8 +5,9 @@
 use std::time::Duration;
 
 use coc_api::v1::{
-    PeerServiceAckRequest, PeerServiceAckResponse, PeerServiceDeliverRequest,
-    PeerServiceDeliverResponse, PeerServiceStreamRequest, PeerServiceStreamResponse,
+    PeerServiceAckRequest, PeerServiceAckResponse, PeerServiceAnswerRequest,
+    PeerServiceAnswerResponse, PeerServiceDeliverRequest, PeerServiceDeliverResponse,
+    PeerServiceStreamRequest, PeerServiceStreamResponse,
 };
 use coc_api::Message;
 
@@ -104,6 +105,15 @@ impl Client {
 
     pub async fn ack(&self, base: &str, req: &PeerServiceAckRequest) -> Result<(), CallError> {
         self.unary::<_, PeerServiceAckResponse>(base, "Ack", req).await.map(|_| ())
+    }
+
+    /// Answer a request `base` sent on its stream.
+    pub async fn answer(
+        &self,
+        base: &str,
+        req: &PeerServiceAnswerRequest,
+    ) -> Result<(), CallError> {
+        self.unary::<_, PeerServiceAnswerResponse>(base, "Answer", req).await.map(|_| ())
     }
 
     /// Open the stream of events `base` keeps for this server.

@@ -6,6 +6,7 @@ import { takeOwnerSwitches } from './owner-switches';
 import { createFrontEventHandler } from './front-events';
 import { createChatContext } from './rpc/chat-context';
 import { createScheduleContextQuery } from './schedule/schedule-context';
+import { getProjectRepoClones } from './workspaces/project-repo-clones';
 import { createExtensionContextQuery } from './rpc/extension-context';
 import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
 /**
@@ -108,6 +109,7 @@ import { TeamsChannelsRuntime } from './messaging/teams-channels-runtime';
 import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
 import { SlackChatsRuntime } from './messaging/slack-chats-runtime';
 import { readCocVersion } from './core/build-metadata';
+import { githubReposOn } from './rpc/account-settings';
 import { registerRpcServices } from './rpc/register-services';
 import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
 import { PeerChannel } from './peers/peer-channel';
@@ -1114,6 +1116,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             tokenStore: githubTokenStoreOptions(dataDir),
             context: await accountContextForRoot(dataDir, store, root) ?? null,
         },
+        'github-token-store': async () => githubTokenStoreOptions(dataDir),
+        'github-repos': async ({ host }) => typeof host === 'string' && host ? githubReposOn(store, host) : undefined,
         'pull-request-scope': async ({ repoId }) => {
             if (typeof repoId !== 'string' || !repoId) {return undefined;}
             const repo = await repoTreeService.resolveRepoRecord(repoId);
@@ -1133,6 +1137,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             chatUpdates: rpcDeps.chatUpdates, chatSettings: rpcDeps.chatSettings, queue: rpcDeps.queue,
             botControlEnabled: () => runtimeConfigService.config.features.botManagedConversations === true,
         }).query,
+        'project-clones': async () => ({ hostname: os.hostname(), clones: getProjectRepoClones(dataDir, store).states() }),
         'data-dir': async () => ({ dataDir }),
         'extension-context': createExtensionContextQuery({
             dataDir, store, config: () => runtimeConfigService.config, cronEnabled: resolvedConfig?.cron?.enabled ?? false,
