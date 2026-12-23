@@ -313,7 +313,7 @@ export function ContextTab({ scope, taskId, choices, onOpenFileInPanel }: { scop
             {project.kind === 'repo' && (
                 <div className="flex flex-col rounded-lg bg-[#f3f3f3] px-3 py-2 text-[12.5px] dark:bg-[#252526]">
                     <span className="font-medium">{project.name}</span>
-                    {project.rootPath && <span className="truncate text-[11.5px] text-[#616161]">{project.rootPath}</span>}
+                    {project.rootPath && <span className="truncate text-[11.5px] text-[#616161] dark:text-[#a0a0a0]">{project.rootPath}</span>}
                 </div>
             )}
             {project.kind === 'repo' && canEdit && (
@@ -881,7 +881,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
             <div className="flex min-h-0 flex-1 flex-col" data-testid="projects-panel-artifact">
                 <div className="flex flex-none items-center gap-2 border-b border-[#e0e0e0] px-2 py-1.5 text-[12.5px] dark:border-[#2b2b2b]">
                     <button type="button" onClick={() => setOpenArtifact(null)} aria-label={tr('projects.backToThreads')} data-testid="projects-panel-back"
-                        className="rounded-md px-1.5 text-[16px] leading-none text-[#616161] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">‹</button>
+                        className="rounded-md px-1.5 text-[16px] leading-none text-[#616161] dark:text-[#a0a0a0] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">‹</button>
                     <span className="min-w-0 flex-1 truncate font-medium">{openArtifact.title || tr('projects.untitled')}</span>
                 </div>
                 <div className="flex min-h-0 flex-1 flex-col">

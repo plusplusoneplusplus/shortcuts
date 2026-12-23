@@ -112,7 +112,7 @@ function PopOutContent({
         <ToastProvider value={{ addToast, removeToast, toasts }}>
             <WorkspaceOwnerContext.Provider value={owner}>
             <ChatPreferencesProvider workspaceId={workspaceId ?? ''}>
-                <div className="flex flex-col h-screen bg-white dark:bg-[#1e1e1e]" data-testid="popout-shell">
+                <div className="flex flex-col h-dvh bg-white dark:bg-[#1e1e1e]" data-testid="popout-shell">
                     <ChatDetail
                         taskId={taskId}
                         workspaceId={workspaceId ?? undefined}
@@ -146,7 +146,7 @@ export function PopOutChatShell() {
 
     if (!parsed) {
         return (
-            <div className="flex items-center justify-center h-screen text-sm text-[#848484]">
+            <div className="flex items-center justify-center h-dvh text-sm text-[#848484]">
                 {tr(hasInvalidHashPath(hash) ? 'layout.invalidLink' : 'layout.invalidPopOutUrl')}
             </div>
         );

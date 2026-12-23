@@ -138,7 +138,7 @@ export function GitAutoPullControl({ value, onChange, status, compact, embedded 
         <div className="relative inline-flex shrink-0" ref={rootRef} data-testid="git-autopull-control">
             <button
                 type="button"
-                className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap hover:bg-[#f3f3f3] dark:hover:bg-[#3c3c3c] transition-colors disabled:opacity-50 ${embedded ? 'h-full rounded-r-md border-l border-[#e0e0e0] dark:border-[#3c3c3c]' : 'rounded-md border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#2d2d2d]'} ${enabled ? 'text-[#16825d]' : 'text-[#616161] dark:text-[#999]'} ${compact ? `${embedded ? '' : 'h-[18px] '}px-1 text-[10px] leading-[16px]` : `${embedded ? '' : 'h-6 '}px-1.5 text-[11px] leading-[22px]`}`}
+                className={`tap-target justify-center inline-flex shrink-0 items-center gap-1 whitespace-nowrap hover:bg-[#f3f3f3] dark:hover:bg-[#3c3c3c] transition-colors disabled:opacity-50 ${embedded ? 'h-full rounded-r-md border-l border-[#e0e0e0] dark:border-[#3c3c3c]' : 'rounded-md border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#2d2d2d]'} ${enabled ? 'text-[#16825d]' : 'text-[#616161] dark:text-[#999]'} ${compact ? `${embedded ? '' : 'h-[18px] '}px-1 text-[10px] leading-[16px]` : `${embedded ? '' : 'h-6 '}px-1.5 text-[11px] leading-[22px]`}`}
                 onClick={toggleOpen}
                 title={title}
                 data-testid="git-autopull-toggle"

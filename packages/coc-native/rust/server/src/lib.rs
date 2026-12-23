@@ -13,6 +13,7 @@
 
 pub mod accounts;
 pub mod acp_turns;
+pub mod agent_tools;
 pub mod azure_cli;
 pub mod batch;
 pub mod canvas_extensions;
@@ -110,7 +111,11 @@ fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Resul
             }
         }
     }
-    let in_database = [(StoreId::Queue, "queue is"), (StoreId::Sandboxes, "sandbox records are")];
+    let in_database = [
+        (StoreId::Queue, "queue is"),
+        (StoreId::Sandboxes, "sandbox records are"),
+        (StoreId::AgentTools, "chats agents read are"),
+    ];
     for (store, what) in in_database {
         if owners.owner(store) == StoreOwner::Server
             && owners.owner(StoreId::Sqlite) == StoreOwner::Node
@@ -156,6 +161,12 @@ fn internal_registry(stores: &Stores) -> Result<internal::Registry, String> {
         eprintln!(
             "[coc-server] running Copilot CLI turns here ({}=server)",
             TurnProvider::Copilot.env_var()
+        );
+    }
+    if stores.agent_tools.is_some() {
+        eprintln!(
+            "[coc-server] serving agents their tools here ({}=server)",
+            StoreId::AgentTools.env_var()
         );
     }
     Ok(registry)
@@ -298,6 +309,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         }
                         if let Some(servers) = &stores.language_servers {
                             servers.connect(&node);
+                        }
+                        if let Some(tools) = &stores.agent_tools {
+                            tools.connect(&node);
                         }
                         if let Some(skills) = &stores.chat_skills {
                             skills.connect(&node);

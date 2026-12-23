@@ -130,7 +130,7 @@ interface ActionButtonProps {
 function ActionButton({ label, title, onClick, disabled, colorClass, testId }: ActionButtonProps) {
     return (
         <button
-            className={`w-5 h-5 flex items-center justify-center rounded font-bold text-xs ${colorClass} disabled:opacity-40 disabled:cursor-not-allowed transition-colors`}
+            className={`tap-target w-5 h-5 flex items-center justify-center rounded font-bold text-xs ${colorClass} disabled:opacity-40 disabled:cursor-not-allowed transition-colors`}
             title={title}
             onClick={(e) => { e.stopPropagation(); onClick(); }}
             disabled={disabled}
@@ -182,7 +182,7 @@ function FileActions({
     return (
         <span className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity flex-shrink-0">
             <button
-                className="w-5 h-5 flex items-center justify-center rounded text-[10px] text-[#848484] hover:bg-[#e8e8e8] dark:hover:bg-[#3c3c3c] transition-colors"
+                className="tap-target w-5 h-5 flex items-center justify-center rounded text-[10px] text-[#848484] hover:bg-[#e8e8e8] dark:hover:bg-[#3c3c3c] transition-colors"
                 title={copied ? tr('common.copiedExclaim') : tr('git.copyPath')}
                 onClick={handleCopyPath}
                 data-testid={`copy-path-btn-${change.filePath}`}
@@ -284,7 +284,7 @@ function Section({ title, count, children, defaultExpanded = true, onStageAll, o
                 <span className="text-xs text-[#848484] flex-shrink-0 mr-1">{count}</span>
                 {onStageAll && count > 0 && (
                     <button
-                        className="text-[10px] px-1.5 py-0.5 rounded border border-[#5b4bdb] text-[#5b4bdb] hover:bg-[#5b4bdb] hover:text-white dark:border-[#8577f5] dark:text-[#8577f5] dark:hover:bg-[#8577f5] dark:hover:text-white transition-colors disabled:opacity-40 flex-shrink-0"
+                        className="tap-target text-[10px] px-1.5 py-0.5 rounded border border-[#5b4bdb] text-[#5b4bdb] hover:bg-[#5b4bdb] hover:text-white dark:border-[#8577f5] dark:text-[#8577f5] dark:hover:bg-[#8577f5] dark:hover:text-white transition-colors disabled:opacity-40 flex-shrink-0"
                         onClick={(e) => { e.stopPropagation(); onStageAll(); }}
                         disabled={stagingAll}
                         title={tr('git.stageAll')}
@@ -295,7 +295,7 @@ function Section({ title, count, children, defaultExpanded = true, onStageAll, o
                 )}
                 {onUnstageAll && count > 0 && (
                     <button
-                        className="text-[10px] px-1.5 py-0.5 rounded border border-[#f57c00] text-[#f57c00] hover:bg-[#f57c00] hover:text-white dark:border-[#ffb74d] dark:text-[#ffb74d] dark:hover:bg-[#ffb74d] dark:hover:text-[#1e1e1e] transition-colors disabled:opacity-40 flex-shrink-0"
+                        className="tap-target text-[10px] px-1.5 py-0.5 rounded border border-[#f57c00] text-[#f57c00] hover:bg-[#f57c00] hover:text-white dark:border-[#ffb74d] dark:text-[#ffb74d] dark:hover:bg-[#ffb74d] dark:hover:text-[#1e1e1e] transition-colors disabled:opacity-40 flex-shrink-0"
                         onClick={(e) => { e.stopPropagation(); onUnstageAll(); }}
                         disabled={stagingAll}
                         title={tr('git.unstageAll')}
@@ -666,7 +666,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                         onClick={(e) => { e.stopPropagation(); openCommitDialog(); }}
                         disabled={totalCount === 0 || stagingAll || discardingAll}
                         title={staged.length > 0 ? tr('git.commitTheStagedFilesWithAn') : tr('git.stageAndCommitAllChangesWith')}
-                        className="ml-1 inline-flex items-center gap-1 text-[10.5px] px-1.5 py-0.5 rounded border border-[#16825d]/35 dark:border-[#3fb950]/40 text-[#16825d] dark:text-[#3fb950] hover:bg-[#16825d] hover:text-white dark:hover:bg-[#3fb950] dark:hover:text-[#1e1e1e] transition-colors flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                        className="ml-1 inline-flex items-center gap-1 tap-target justify-center text-[10.5px] px-1.5 py-0.5 rounded border border-[#16825d]/35 dark:border-[#3fb950]/40 text-[#16825d] dark:text-[#3fb950] hover:bg-[#16825d] hover:text-white dark:hover:bg-[#3fb950] dark:hover:text-[#1e1e1e] transition-colors flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                         data-testid="working-tree-commit-btn"
                     >
                         {compact ? tr('git.commit3') : tr('git.commit4')}
@@ -675,7 +675,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                         <button
                             onClick={(e) => { e.stopPropagation(); onAllChangesClick(); }}
                             title={tr('git.showAllWorkingChangesInOne')}
-                            className="ml-1 inline-flex items-center gap-1 text-[10.5px] px-1.5 py-0.5 rounded border border-transparent hover:border-[#5b4bdb]/35 dark:hover:border-[#8577f5]/35 text-[#616161] dark:text-[#9d9d9d] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] transition-colors flex-shrink-0"
+                            className="ml-1 inline-flex items-center gap-1 tap-target justify-center text-[10.5px] px-1.5 py-0.5 rounded border border-transparent hover:border-[#5b4bdb]/35 dark:hover:border-[#8577f5]/35 text-[#616161] dark:text-[#9d9d9d] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] transition-colors flex-shrink-0"
                             data-testid="working-tree-all-changes-btn"
                         >
                             {compact ? '≡' : tr('git.allDiffs')}
@@ -685,7 +685,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                         <button
                             onClick={(e) => { e.stopPropagation(); onAllCommentsClick(); }}
                             title={tr('git.showAllWorkingTreeComments')}
-                            className="ml-1 inline-flex items-center gap-1 text-[10.5px] px-1.5 py-0.5 rounded border border-transparent hover:border-[#5b4bdb]/35 dark:hover:border-[#8577f5]/35 text-[#616161] dark:text-[#9d9d9d] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] transition-colors flex-shrink-0"
+                            className="ml-1 inline-flex items-center gap-1 tap-target justify-center text-[10.5px] px-1.5 py-0.5 rounded border border-transparent hover:border-[#5b4bdb]/35 dark:hover:border-[#8577f5]/35 text-[#616161] dark:text-[#9d9d9d] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] transition-colors flex-shrink-0"
                             data-testid="working-tree-all-comments-btn"
                         >
                             💬 {compact ? (allWorkingComments.length || '') : tr('git.commentsCount', { count: allWorkingComments.length > 0 ? allWorkingComments.length : '' })}
@@ -700,7 +700,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                                 data-testid="working-tree-bulk-actions"
                             >
                                 <button
-                                    className="text-[10px] px-1.5 py-0.5 rounded border border-[#d32f2f] text-[#d32f2f] hover:bg-[#d32f2f] hover:text-white dark:border-[#f48771] dark:text-[#f48771] dark:hover:bg-[#f48771] dark:hover:text-[#1e1e1e] transition-colors disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 flex-shrink-0"
+                                    className="tap-target text-[10px] px-1.5 py-0.5 rounded border border-[#d32f2f] text-[#d32f2f] hover:bg-[#d32f2f] hover:text-white dark:border-[#f48771] dark:text-[#f48771] dark:hover:bg-[#f48771] dark:hover:text-[#1e1e1e] transition-colors disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 flex-shrink-0"
                                     onClick={(e) => { e.stopPropagation(); handleDiscardAll(); }}
                                     disabled={discardingAll || stagingAll}
                                     title={tr('git.discardAllChangesStagedUnstagedAnd')}

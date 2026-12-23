@@ -6,4 +6,4 @@
 
 import { nativeTool } from './native-tool';
 
-export const createReactTool = () => nativeTool<{ emoji: string }>('react', { sync: true });
+export const createReactTool = () => nativeTool<{ emoji: string }>('react', { sync: true, served: true });

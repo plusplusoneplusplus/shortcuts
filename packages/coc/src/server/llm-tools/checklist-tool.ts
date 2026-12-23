@@ -12,4 +12,4 @@ export interface ChecklistArgs {
     steps: Array<{ text: string; status: 'done' | 'in_progress' | 'pending' }>;
 }
 
-export const createChecklistTool = () => nativeTool<ChecklistArgs>('update_checklist', { sync: true });
+export const createChecklistTool = () => nativeTool<ChecklistArgs>('update_checklist', { sync: true, served: true });

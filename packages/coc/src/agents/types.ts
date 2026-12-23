@@ -3,7 +3,7 @@
  * features that extend or wrap the SDK's surface.
  */
 
-import type { DeliveryMode, ReasoningEffort } from '@plusplusoneplusplus/coc-native';
+import type { DeliveryMode, LlmToolHost, ReasoningEffort } from '@plusplusoneplusplus/coc-native';
 import type { ToolCall } from './tool-call';
 import type { MidTurnTokenUsageCallback } from './mid-turn-usage';
 import type {
@@ -42,7 +42,7 @@ export type {
     ToolResultType, JsonValue, ToolBinaryResult, ToolTelemetry, ToolResultObject,
     ToolInvocation, ToolHandler, ZodSchema, Tool,
 } from '@plusplusoneplusplus/forge';
-import type { ToolHandler, ZodSchema, Tool, ToolResultObject } from '@plusplusoneplusplus/forge';
+import type { ToolHandler, ToolInvocation, ZodSchema, Tool, ToolResultObject } from '@plusplusoneplusplus/forge';
 
 /**
  * Local implementation of the SDK's `defineTool` helper.
@@ -62,6 +62,25 @@ export function defineTool<T = unknown>(
 ): Tool<T> {
     return { name, ...config };
 }
+
+/** What `coc-server` needs to run a tool itself. */
+export interface ServedTool {
+    /** The ids the model may not choose, such as `processId`. */
+    context: () => object;
+    /** The operations it may ask this server for, bound to one call. */
+    host: (invocation: ToolInvocation) => LlmToolHost;
+}
+
+const served = new WeakMap<NonNullable<Tool<any>['handler']>, ServedTool>();
+
+/** Mark a tool as one `coc-server` can run itself. */
+export function servedByCocServer<TArgs>(tool: Tool<TArgs>, binding: ServedTool): Tool<TArgs> {
+    if (tool.handler) {served.set(tool.handler, binding);}
+    return tool;
+}
+
+/** What {@link servedByCocServer} marked the tool with; nothing once its handler is wrapped. */
+export const servedToolOf = (tool: Tool<any>): ServedTool | undefined => tool.handler && served.get(tool.handler);
 
 /**
  * Local implementation of the SDK's `approveAll` permission handler.

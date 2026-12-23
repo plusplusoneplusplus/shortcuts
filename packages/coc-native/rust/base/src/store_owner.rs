@@ -92,6 +92,9 @@ pub enum StoreId {
     /// The remote servers: their records (in `Sqlite`, which this one needs), and
     /// the `ssh` and `devtunnel` connections to them.
     RemoteServers,
+    /// CoC's own agent tools: the endpoint agents call them on, and the tools that
+    /// run there (`rust/server/src/agent_tools.rs`). Needs `Sqlite` moved too.
+    AgentTools,
     /// The server's recent log lines, which `WatchLogs` shows (not the log files).
     Logs,
     /// The main SQLite database.
@@ -107,7 +110,7 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 20] = [
+    pub const ALL: [StoreId; 21] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -123,6 +126,7 @@ impl StoreId {
         StoreId::ToolScripts,
         StoreId::ChatSkills,
         StoreId::RemoteServers,
+        StoreId::AgentTools,
         StoreId::Logs,
         StoreId::Sqlite,
         StoreId::GitOps,
@@ -148,6 +152,7 @@ impl StoreId {
             StoreId::ToolScripts => "tool_scripts",
             StoreId::ChatSkills => "chat_skills",
             StoreId::RemoteServers => "remote_servers",
+            StoreId::AgentTools => "agent_tools",
             StoreId::Logs => "logs",
             StoreId::Sqlite => "sqlite",
             StoreId::GitOps => "git_ops",
@@ -338,6 +343,7 @@ mod tests {
                 "tool_scripts",
                 "chat_skills",
                 "remote_servers",
+                "agent_tools",
                 "logs",
                 "sqlite",
                 "git_ops",
