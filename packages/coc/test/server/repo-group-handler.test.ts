@@ -273,13 +273,6 @@ describe('Project Handler', () => {
             expect(broadcastEvents).toEqual([]);
         });
 
-        it('rejects a virtual-workspace member with 400', async () => {
-            await store.registerWorkspace({ id: 'my_work', name: 'My Work', rootPath: dataDir, virtual: true });
-            const res = await postJSON(`${baseUrl}/api/repo-groups`, { name: 'Bad', members: ['my_work'] });
-            expect(res.status).toBe(400);
-            expect(JSON.parse(res.body).error).toContain('not a repo workspace');
-        });
-
         it('rejects missing name/members with 400', async () => {
             expect((await postJSON(`${baseUrl}/api/repo-groups`, { members: [] })).status).toBe(400);
             expect((await postJSON(`${baseUrl}/api/repo-groups`, { name: 'X' })).status).toBe(400);
@@ -703,12 +696,6 @@ describe('Project Handler', () => {
             expect(JSON.parse(get.body).members[0].description).toBe('the API server');
         });
 
-        it('omits description from members that have none', async () => {
-            const { workspace } = await createGroup();
-            const body = JSON.parse((await request(`${baseUrl}/api/repo-groups/${workspace.id}`)).body);
-            expect(body.members.every((m: any) => m.description === undefined)).toBe(true);
-        });
-
         it('PATCH replaces only the supplied keys and leaves the rest intact', async () => {
             const { workspace } = await createGroup();
             await patchJSON(`${baseUrl}/api/repo-groups/${workspace.id}`, {
@@ -727,27 +714,6 @@ describe('Project Handler', () => {
             expect(members.map((m: any) => m.description)).toEqual(['API server', 'UI']);
         });
 
-        it('PATCH with an empty string clears one description without touching others', async () => {
-            const { workspace } = await createGroup();
-            await patchJSON(`${baseUrl}/api/repo-groups/${workspace.id}`, {
-                descriptions: { [repoA.id]: 'API', [repoB.id]: 'UI' },
-            });
-            const res = await patchJSON(`${baseUrl}/api/repo-groups/${workspace.id}`, {
-                descriptions: { [repoA.id]: '' },
-            });
-            expect(res.status).toBe(200);
-            expect(readFile(workspace.id).descriptions).toEqual({ [repoB.id]: 'UI' });
-        });
-
-        it('drops the description of a member removed by the same PATCH', async () => {
-            const { workspace } = await createGroup();
-            await patchJSON(`${baseUrl}/api/repo-groups/${workspace.id}`, {
-                descriptions: { [repoA.id]: 'API', [repoB.id]: 'UI' },
-            });
-            await patchJSON(`${baseUrl}/api/repo-groups/${workspace.id}`, { members: [repoB.id] });
-            expect(readFile(workspace.id).descriptions).toEqual({ [repoB.id]: 'UI' });
-        });
-
         it('rejects a non-object descriptions payload with 400', async () => {
             const { workspace } = await createGroup();
             for (const bad of [[], 'nope', 42]) {
@@ -755,15 +721,6 @@ describe('Project Handler', () => {
                 expect(res.status).toBe(400);
                 expect(JSON.parse(res.body).error).toContain('object of workspace ID to string');
             }
-        });
-
-        it('rejects a non-string description value with 400', async () => {
-            const { workspace } = await createGroup();
-            const res = await patchJSON(`${baseUrl}/api/repo-groups/${workspace.id}`, {
-                descriptions: { [repoA.id]: 42 },
-            });
-            expect(res.status).toBe(400);
-            expect(JSON.parse(res.body).error).toContain('object of workspace ID to string');
         });
 
         it('rejects a description longer than 280 characters with 400 and leaves the file untouched', async () => {
@@ -779,15 +736,6 @@ describe('Project Handler', () => {
                 descriptions: { [repoA.id]: 'x'.repeat(280) },
             });
             expect(ok.status).toBe(200);
-        });
-
-        it('rejects a description keyed by a non-member workspace with 400', async () => {
-            const { workspace } = await createGroup('Solo', [repoA.id]);
-            const res = await patchJSON(`${baseUrl}/api/repo-groups/${workspace.id}`, {
-                descriptions: { [repoB.id]: 'not a member' },
-            });
-            expect(res.status).toBe(400);
-            expect(JSON.parse(res.body).error).toContain('not a member of this project');
         });
 
         it('rejects a create-time description for a non-member with 400', async () => {

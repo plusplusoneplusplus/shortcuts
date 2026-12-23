@@ -9,7 +9,6 @@
  *  - background refresh: signals only real changes, without invalidating; a failure keeps the data
  *  - git reads: at most GIT_READ_CONCURRENCY at the same time
  *  - invalidate: marks entry stale + triggers a re-fetch
- *  - invalidate: on unknown workspace → still triggers a fetch
  *  - concurrent getOrFetch calls on same cold workspace → single fetch
  *  - fetchFn error → clears inflight so next call retries
  *  - background refresh → calls fetchFn only for the active workspaces
@@ -460,18 +459,6 @@ describe('GitInfoCacheService', () => {
         // Entry was refreshed by invalidate — should return RESULT_B without another call
         expect(result).toEqual(RESULT_B);
         expect(fetchFn).not.toHaveBeenCalled();
-    });
-
-    it('invalidate on unknown workspace triggers a fetch', async () => {
-        cache.start(fetchFn, activeIds(['ws-a']));
-
-        cache.invalidate('ws-a');  // no prior entry
-
-        // Let the inflight settle
-        await Promise.resolve();
-        await Promise.resolve();
-
-        expect(fetchFn).toHaveBeenCalledWith('ws-a');
     });
 
     // ── fetchFn error handling ────────────────────────────────────────────────

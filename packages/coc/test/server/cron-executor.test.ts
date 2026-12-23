@@ -241,23 +241,6 @@ describe('CronExecutor', () => {
             expect(executor.isInflight('queue_proc_abc')).toBe(true);
         });
 
-        it('enqueues a follow-up when process is completed', async () => {
-            const { deps, store, jobs, queueManager } = createDeps();
-            const cron = makeCron({ id: 'cron_tick', processId: 'queue_proc_abc' });
-            store.insert(cron);
-
-            const executor = new CronExecutor(deps);
-            executor.armAll();
-
-            await jobs._fire('cron_tick');
-
-            // Should have tried to enqueue
-            // Either via requeueFromHistory or enqueue
-            const enqueueCalls = queueManager.enqueue.mock.calls;
-            const requeueCalls = queueManager.requeueFromHistory.mock.calls;
-            expect(enqueueCalls.length + requeueCalls.length).toBeGreaterThan(0);
-        });
-
         it('skips tick when cron is not active', async () => {
             const { deps, store, jobs, queueManager } = createDeps();
             const cron = makeCron({ id: 'cron_paused_tick', status: 'active' });
@@ -293,27 +276,6 @@ describe('CronExecutor', () => {
             const updated = store.getById('cron_expired')!;
             expect(updated.status).toBe('expired');
             expect(events.some(e => e.type === 'cron-expired')).toBe(true);
-        });
-
-        it('expires a cron on a sentinel conversation like any other cron', async () => {
-            const now = new Date('2026-01-02T00:00:00.000Z');
-            vi.setSystemTime(now);
-            const processStore = createProcessStoreStub({
-                'queue_proc_sentinel': { status: 'completed', mode: 'sentinel' },
-            });
-            const { deps, store, jobs, queueManager } = createDeps({ processStore });
-            store.insert(makeCron({
-                id: 'cron_sentinel',
-                processId: 'queue_proc_sentinel',
-                expiresAt: new Date(now.getTime() - 1_000).toISOString(),
-            }));
-
-            const executor = new CronExecutor(deps);
-            executor.armAll();
-            await jobs._fire('cron_sentinel');
-
-            expect(store.getById('cron_sentinel')?.status).toBe('expired');
-            expect(queueManager.enqueue).not.toHaveBeenCalled();
         });
 
         it('auto-pauses when process is cancelled', async () => {

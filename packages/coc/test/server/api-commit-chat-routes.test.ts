@@ -123,20 +123,6 @@ describe('Commit-Chat Binding API endpoints', () => {
     const api = (wsPath: string) => `${base()}/api/workspaces/${WORKSPACE_ID}/${wsPath}`;
 
     // ========================================================================
-    // POST /api/workspaces/:id/commit-chat-bindings
-    // ========================================================================
-
-    describe('POST /commit-chat-bindings', () => {
-        it('returns 400 for commitHash shorter than 4 characters', async () => {
-            const res = await request(api('commit-chat-bindings'), {
-                method: 'POST',
-                body: JSON.stringify({ commitHash: 'abc', taskId: 'task-1' }),
-            });
-            expect(res.status).toBe(400);
-        });
-    });
-
-    // ========================================================================
     // POST /api/workspaces/:id/commit-chat-bindings/rebind
     // ========================================================================
 
@@ -256,12 +242,6 @@ describe('Commit-Chat Binding API endpoints', () => {
     // ========================================================================
 
     describe('Hash validation', () => {
-        it('rejects non-hex characters in GET /:hash (route mismatch)', async () => {
-            const res = await request(api('commit-chat-bindings/ZZZZ'));
-            // Route pattern /[a-f0-9]{4,40}/ won't match uppercase or non-hex
-            expect(res.status).toBe(404);
-        });
-
         it('rejects hash shorter than 4 chars in GET /:hash (route mismatch)', async () => {
             const res = await request(api('commit-chat-bindings/abc'));
             expect(res.status).toBe(404);

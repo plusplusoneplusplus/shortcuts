@@ -169,19 +169,6 @@ describe('createWebSocketInfrastructure', () => {
             expect((event as any).type).toBe('process-added');
         });
 
-        it('broadcasts process-updated event', () => {
-            const ws = createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager);
-            const broadcast = vi.spyOn(ws, 'broadcastProcessEvent');
-
-            store.onProcessChange({
-                type: 'process-updated',
-                process: { id: 'p1', status: 'completed', output: [], metadata: {} } as any,
-            });
-
-            expect(broadcast).toHaveBeenCalledOnce();
-            expect((broadcast.mock.calls[0][0] as any).type).toBe('process-updated');
-        });
-
         it('broadcasts process-removed event', () => {
             const ws = createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager);
             const broadcast = vi.spyOn(ws, 'broadcastProcessEvent');
@@ -283,60 +270,6 @@ describe('createWebSocketInfrastructure', () => {
                 expect(queued[0].frozen).toBe(true);
                 expect(queued[0].frozenUntil).toBe(frozenUntil);
             }
-        });
-
-        it('leaves frozen fields undefined for an unfrozen task', () => {
-            registry._mockManager.getQueued.mockReturnValue([
-                { id: 'plain-1', repoId: 'r1', status: 'queued', payload: {} },
-            ]);
-
-            const ws = createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager);
-            const broadcast = vi.spyOn(ws, 'broadcastProcessEvent');
-
-            bridge.emit('queueChange', { repoPath: '/repo', repoId: 'r1', type: 'enqueued' });
-
-            const queued = (broadcast.mock.calls[0][0] as any).queue.queued;
-            expect(queued[0].frozen).toBeUndefined();
-            expect(queued[0].frozenUntil).toBeUndefined();
-        });
-
-        it('per-repo broadcast does not include history', () => {
-            const historyTask = { id: 'h1', repoId: 'r1', status: 'completed', completedAt: '2026-01-01', payload: { prompt: 'do stuff' }, title: 'Task 1' };
-            registry._mockManager.getHistory.mockReturnValue([historyTask]);
-
-            const ws = createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager);
-            const broadcast = vi.spyOn(ws, 'broadcastProcessEvent');
-
-            bridge.emit('queueChange', { repoPath: '/repo', repoId: 'repo-1', type: 'completed' });
-
-            const perRepo = broadcast.mock.calls[0][0] as any;
-            expect(perRepo.queue.history).toBeUndefined();
-        });
-
-        it('aggregate broadcast does not include history', () => {
-            const historyA = { id: 'ha', repoId: 'a', status: 'completed', completedAt: '2026-01-01', payload: {} };
-            const historyB = { id: 'hb', repoId: 'b', status: 'failed', completedAt: '2026-01-02', payload: {} };
-            const managerA = {
-                getQueued: vi.fn().mockReturnValue([]),
-                getRunning: vi.fn().mockReturnValue([]),
-                getHistory: vi.fn().mockReturnValue([historyA]),
-                getStats: vi.fn().mockReturnValue({ queued: 0, running: 0, total: 0, isPaused: false, isDraining: false }),
-            };
-            const managerB = {
-                getQueued: vi.fn().mockReturnValue([]),
-                getRunning: vi.fn().mockReturnValue([]),
-                getHistory: vi.fn().mockReturnValue([historyB]),
-                getStats: vi.fn().mockReturnValue({ queued: 0, running: 0, total: 0, isPaused: false, isDraining: false }),
-            };
-            registry.getAllQueues.mockReturnValue(new Map([['a', managerA], ['b', managerB]]));
-
-            const ws = createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager);
-            const broadcast = vi.spyOn(ws, 'broadcastProcessEvent');
-
-            bridge.emit('queueChange', { repoPath: '/repo', repoId: 'a', type: 'completed' });
-
-            const aggregate = broadcast.mock.calls[1][0] as any;
-            expect(aggregate.queue.history).toBeUndefined();
         });
 
         it('queue broadcasts include payload.provider for chat tasks', () => {

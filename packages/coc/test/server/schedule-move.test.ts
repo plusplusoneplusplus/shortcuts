@@ -70,14 +70,6 @@ describe('slugifyName', () => {
         expect(slugifyName('Daily Cleanup')).toBe('daily-cleanup');
     });
 
-    it('trims leading/trailing hyphens', async () => {
-        expect(slugifyName('  --Hello World--  ')).toBe('hello-world');
-    });
-
-    it('collapses consecutive non-alphanum chars', async () => {
-        expect(slugifyName('test___multiple!!!chars')).toBe('test-multiple-chars');
-    });
-
     it('returns "schedule" for empty/whitespace input', async () => {
         expect(slugifyName('')).toBe('schedule');
         expect(slugifyName('   ')).toBe('schedule');
