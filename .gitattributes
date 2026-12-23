@@ -43,3 +43,4 @@ packages/coc-native/rust/core/tests/fixtures/processes/** -text
 packages/coc-native/rust/core/tests/fixtures/git_file_history/** -text
 packages/coc-native/rust/core/tests/fixtures/chat_tools/** -text
 packages/coc-native/rust/core/tests/fixtures/chat_rules/** -text
+packages/coc-native/rust/server/tests/fixtures/json/** -text
