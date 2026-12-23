@@ -193,9 +193,9 @@ beforeEach(() => {
     vi.clearAllMocks();
     mirrorEditors.length = 0;
     mockExplorerApi.readBlob.mockImplementation(async (_ws: string, path: string) => ({
-        content: `text of ${path}`, encoding: 'utf-8', mimeType: 'text/plain',
+        content: `text of ${path}`, encoding: 'utf-8', mimeType: 'text/plain', revision: 'r1',
     }));
-    mockExplorerApi.writeBlob.mockResolvedValue({ success: true });
+    mockExplorerApi.writeBlob.mockResolvedValue({ success: true, revision: 'r2' });
     localStorage.clear();
     clearUnifiedPanelState();
     clearSourceSplits();
@@ -382,8 +382,13 @@ describe('editing in two panes (AC-02)', () => {
         // Ctrl/Cmd+S in the second view writes through the tab's own save.
         await act(async () => { await mirrorEditors[0].action.run(); });
         expect(mockExplorerApi.writeBlob).toHaveBeenCalledTimes(1);
-        expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith(WS, 'src/a.ts', 'shared edit');
+        expect(mockExplorerApi.writeBlob).toHaveBeenNthCalledWith(1, WS, 'src/a.ts', 'shared edit', undefined, 'r1');
         await waitFor(() => expect(screen.queryByTestId(`unified-panel-tab-dirty-${a}`)).toBeNull());
+        fireEvent.change(screen.getByTestId('mock-monaco-textarea'), { target: { value: 'second edit' } });
+        fireEvent.click(screen.getByTestId('save-btn'));
+        await waitFor(() => expect(mockExplorerApi.writeBlob).toHaveBeenNthCalledWith(
+            2, WS, 'src/a.ts', 'second edit', undefined, 'r2',
+        ));
     });
 
     it('keeps separate buffers for equal paths from different owners', async () => {
@@ -435,9 +440,14 @@ describe('editing in two panes (AC-02)', () => {
 
         await act(async () => { await mirrorEditors[0].action.run(); });
 
-        await waitFor(() => expect(screen.getByTestId(`unified-panel-tab-error-${a}`)).toBeTruthy());
-        expect(screen.getByTestId('preview-error').textContent).toContain('disk full');
+        expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith(WS, 'src/a.ts', 'unsaved', undefined, 'r1');
+        expect(await screen.findByRole('alert')).toHaveTextContent('disk full');
         expect(screen.getByTestId(`unified-panel-tab-${a}`)).toBeTruthy();
+        expect(screen.getByTestId(`unified-panel-tab-dirty-${a}`)).toBeTruthy();
+        expect(screen.getByTestId('mock-monaco-textarea')).toHaveValue('unsaved');
+        await act(async () => { await mirrorEditors[0].action.run(); });
+        expect(mockExplorerApi.writeBlob).toHaveBeenNthCalledWith(2, WS, 'src/a.ts', 'unsaved', undefined, 'r1');
+        await waitFor(() => expect(screen.queryByTestId(`unified-panel-tab-dirty-${a}`)).toBeNull());
     });
 
     it('guards closing a dirty pane file and keeps the split until the close is confirmed', async () => {
