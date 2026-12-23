@@ -46,6 +46,7 @@ pub mod streams;
 mod task_queues;
 pub mod teams_chats;
 pub mod terminals;
+pub mod tool_scripts;
 pub mod turn_settings;
 pub mod turns;
 pub mod voice;
@@ -358,6 +359,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
     }
     if let Some(extensions) = &stores.canvas_extensions {
         extensions.stop().await;
+    }
+    if let Some(scripts) = &stores.tool_scripts {
+        scripts.stop().await;
     }
     if let Some(clients) = &stores.mcp_client {
         clients.stop().await;
