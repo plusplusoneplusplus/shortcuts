@@ -21,6 +21,7 @@ use coc_api::v1::{
 use coc_base::claude_proxy::{is_valid_base_url, INVALID_BASE_URL};
 
 use crate::accounts::{self, Providers};
+use crate::live_config::LiveConfig;
 
 use super::setting_keys::SettingKeys;
 use super::settings::{self, invalid, js_of, Context};
@@ -39,13 +40,14 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let accounts = context.stores.accounts.as_ref();
     let accounts = accounts
         .map(|store| accounts::register(registry, &context.node, store, Providers::default()));
-    let service = Settings { node: context.node.clone(), keys: SettingKeys::new(accounts) };
+    let live = context.stores.settings.clone();
+    let service = Settings { node: context.node.clone(), live, keys: SettingKeys::new(accounts) };
     let reader = service.clone();
     registry.register_unary(GET_SETTINGS, move |request| {
         let service = reader.clone();
         async move { service.get(request).await }
     });
-    if context.stores.settings {
+    if context.stores.settings.is_some() {
         registry.register_unary(UPDATE_SETTINGS, move |request| {
             let service = service.clone();
             // Its own task: a client that goes away must not leave a saved
@@ -62,6 +64,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
 #[derive(Clone)]
 struct Settings {
     node: Upstream,
+    live: Option<LiveConfig>,
     keys: SettingKeys,
 }
 
@@ -114,7 +117,7 @@ impl Settings {
         let needs_repo =
             keys.any(|key| settings::is_task_key(key) || SettingKeys::is_instructions(key));
         let id = scope.filter(|_| needs_repo).map_or("", |scope| scope.id.as_str());
-        Context::ask(&self.node, id).await
+        Context::ask(&self.node, self.live.as_ref(), id).await
     }
 }
 

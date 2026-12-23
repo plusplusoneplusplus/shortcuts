@@ -69,7 +69,7 @@ async fn front(data_dir: &Path, plugins: bool, settings: bool) -> (Registry, See
     let owners = [("COC_SERVICE_OWNER_EXTENSION_SERVICE".to_owned(), "server".to_owned())];
     let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
     let node = Upstream { addr, secret: HeaderValue::from_static("s") };
-    let stores = Stores { settings, ..Stores::default() };
+    let stores = Stores { settings: settings.then(Default::default), ..Stores::default() };
     (Registry::for_owners(&owners, &node, &stores), seen)
 }
 

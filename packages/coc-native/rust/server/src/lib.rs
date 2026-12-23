@@ -29,6 +29,7 @@ pub mod internal;
 pub mod json;
 pub mod language_servers;
 pub mod live;
+pub mod live_config;
 pub mod pairings;
 pub mod proxy;
 pub mod remote_servers;

@@ -43,7 +43,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let roots = Roots { node: context.node.clone(), data_dir: Arc::default() };
     let list = roots.clone();
     registry.register_unary(LIST_ROOTS, move |req| list.clone().list(req));
-    if context.stores.settings {
+    if context.stores.settings.is_some() {
         let create = roots.clone();
         registry.register_unary(CREATE_ROOT, move |req| create.clone().create(req));
         registry.register_unary(DELETE_ROOT, move |req| roots.clone().delete(req));

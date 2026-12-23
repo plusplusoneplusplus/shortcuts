@@ -21,6 +21,7 @@ use crate::chat_database::ChatDatabase;
 use crate::file_store::FileStore;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::language_servers::LanguageServers;
+use crate::live_config::LiveConfig;
 use crate::pairings::PhonePairings;
 use crate::remote_servers::RemoteServers;
 use crate::sandboxes::Sandboxes;
@@ -58,8 +59,9 @@ pub struct Stores {
     /// Any process reads them directly, since a write replaces a file in one
     /// step and nothing is cached. Node changes one with `changeSettingsFile`
     /// (coc-native `src/settings-files.ts`): the file is swapped only if it
-    /// still holds the text the change was computed from.
-    pub settings: bool,
+    /// still holds the text the change was computed from. The settings
+    /// themselves are changed through the [`LiveConfig`].
+    pub settings: Option<LiveConfig>,
     pub queue: Option<TaskQueues>,
 }
 
@@ -90,7 +92,7 @@ impl Stores {
             pull_requests: Arc::default(),
             chats,
             sandboxes,
-            settings: owned(StoreId::Settings),
+            settings: owned(StoreId::Settings).then(LiveConfig::default),
             queue: queued.map(TaskQueues::new),
         }
     }
@@ -157,7 +159,8 @@ impl Stores {
         if let Some(queue) = &self.queue {
             queue.register(&mut registry);
         }
-        if self.settings {
+        if let Some(live) = &self.settings {
+            live.register(&mut registry, StoreId::Settings.as_str());
             registry.register(StoreId::Settings.as_str(), "swap", |body| async move {
                 let text = |key: &str| body[key].as_str().map(str::to_owned);
                 let (Some(file), Some(content)) = (text("filePath"), text("content")) else {
@@ -173,7 +176,7 @@ impl Stores {
 }
 
 /// A store operation on a blocking thread.
-async fn blocking<T: Into<Value> + Send + 'static>(
+pub(crate) async fn blocking<T: Into<Value> + Send + 'static>(
     work: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<Value, ChannelError> {
     let failed = |message| ChannelError::new(ErrorCode::Internal, message);
