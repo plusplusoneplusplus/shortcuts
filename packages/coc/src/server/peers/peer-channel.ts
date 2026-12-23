@@ -40,6 +40,12 @@ export interface PeerEventIn<T = unknown> {
     /** The sending server's identity. */
     from: string;
     createdAt: string;
+    /**
+     * The sender dialed this server (`PeerService.Deliver`), so it can reach
+     * its API. False for a request sent back up a connection this server
+     * opened.
+     */
+    dialedIn: boolean;
 }
 
 /**
@@ -129,6 +135,9 @@ export class PeerChannel {
     private native!: PeerChannelNative;
 
     /** `native` is for tests; the server opens the Rust end at `<dataDir>/peer-channel.db`. */
+    /** Events being handled for `PeerService.Deliver` (`sender\0id`). */
+    private readonly dialedIn = new Set<string>();
+
     public constructor(public readonly identity: string, dataDir: string | null, native?: (onEvent: (inbound: NativePeerInbound) => void, onGivenUp: (events: NativeDeadPeerEvent[]) => void) => PeerChannelNative) {
         const onEvent = (inbound: NativePeerInbound) => { void this.onNativeEvent(inbound); };
         const onGivenUp = (events: NativeDeadPeerEvent[]) => {
@@ -268,7 +277,8 @@ export class PeerChannel {
             }
             return undefined;
         }
-        const result = await handler({ id: event.id, type: event.type, payload: parse(event.payloadJson), from: sender, createdAt: event.createdAt });
+        const dialedIn = this.dialedIn.has(`${sender}\0${event.id}`);
+        const result = await handler({ id: event.id, type: event.type, payload: parse(event.payloadJson), from: sender, createdAt: event.createdAt, dialedIn });
         return result === undefined ? undefined : JSON.stringify(result);
     }
 
@@ -294,12 +304,16 @@ export class PeerChannel {
                 results.push({ id: event.id, accepted: false, resultJson: '', error: 'waiting for an earlier event' });
                 continue;
             }
+            const key = `${from}\0${event.id}`;
+            this.dialedIn.add(key);
             try {
                 const result = await this.native.receive(from, event);
                 results.push({ id: event.id, accepted: true, resultJson: result ?? '', error: '' });
             } catch (error) {
                 blocked = true;
                 results.push({ id: event.id, accepted: false, resultJson: '', error: errorText(error) || 'the handler failed' });
+            } finally {
+                this.dialedIn.delete(key);
             }
         }
         return results;

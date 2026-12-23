@@ -7,6 +7,7 @@
  * stubbed workspace directory so the body and identity checks are visible.
  */
 
+import { fetchPeers } from '../../helpers/fetch-peers';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { create } from '@bufbuild/protobuf';
 import { PullRequestSchema, PullRequestState } from '@plusplusoneplusplus/coc-api';
@@ -62,6 +63,14 @@ function makeBareRepo(root: string, name: string): string {
     return bare;
 }
 
+/** The event channel's `rpc.call` to the remote, carried here by HTTP to its own API. */
+function httpPeers(fetchImpl: typeof fetch = remoteFetch): Pick<PeerChannel, 'request'> {
+    return fetchPeers(() => remoteBase, fetchImpl);
+}
+
+/** The remote's base URL, for {@link httpPeers}. */
+let remoteBase = '';
+
 async function listen(routes: Route[], mcp?: (req: http.IncomingMessage, res: http.ServerResponse) => boolean): Promise<{ server: http.Server; url: string }> {
     const router = createRouter({ routes, spaHtml: '' });
     const server = http.createServer((req, res) => { if (!mcp?.(req, res)) router(req, res); });
@@ -90,7 +99,6 @@ describe('remote project chats', () => {
     let remoteOnline: boolean;
     let remoteKind: 'url' | 'devtunnel';
     let remoteStartChat: ReturnType<typeof vi.fn>;
-    let startRemoteChat: ReturnType<typeof vi.fn>;
     let chats: RemoteProjectChats;
     let groupId: string;
     let linksChanged: ReturnType<typeof vi.fn>;
@@ -104,7 +112,7 @@ describe('remote project chats', () => {
             execFileSync('git', ['-C', cwd, ...args.map(arg => bare[arg] ?? arg)], { encoding: 'utf-8' });
 
         hostStore = createMockProcessStore();
-        remoteStartChat = vi.fn(async () => 'queue_remote-1');
+        remoteStartChat = vi.fn(async () => 'queue_task-1');
         host = new SandboxService({ dataDir: path.join(tmp, 'remote'), store: hostStore, isEnabled: () => true, maxSandboxes: () => 10, git: runner, startChat: remoteStartChat });
         const remoteRoutes: Route[] = [];
         registerSandboxRoutes(remoteRoutes, host);
@@ -114,6 +122,7 @@ describe('remote project chats', () => {
         // The origin reaches the host's sandboxes through its SandboxService RPCs.
         const rpc = createRpcHandler(router => registerSandboxService(router, { host }));
         remote = await listen(remoteRoutes, rpc);
+        remoteBase = remote.url;
 
         localStore = createMockProcessStore();
         for (const [id, name, url] of [['ws-app', 'app', URL_APP], ['ws-docs', 'docs', URL_DOCS]]) {
@@ -126,7 +135,6 @@ describe('remote project chats', () => {
 
         remoteOnline = true;
         remoteKind = 'url';
-        startRemoteChat = vi.fn(async () => ({ serverIdentity: 'remote-identity', processId: 'queue_task-1' }));
         linksChanged = vi.fn();
         pluginSnapshot = vi.fn(async () => undefined);
         chats = new RemoteProjectChats({
@@ -134,12 +142,11 @@ describe('remote project chats', () => {
             dataDir: localData,
             store: localStore,
             remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: remoteKind, url: remote.url, serverIdentity: 'remote-identity', addedAt: 0, updatedAt: 0, ...(remoteOnline ? { effectiveUrl: remote.url } : {}) } as any] },
-            directory: { startRemoteChat },
             // `thread.start` handled by the host's sandbox manager, as its event channel does it.
             peerThreads: { start: async (_identity, body) => host.create(body) },
             serverIdentity: 'local-identity',
             pluginSnapshot,
-            fetchImpl: remoteFetch,
+            peers: httpPeers(),
         });
         const localRoutes: Route[] = [];
         registerRemoteProjectChatRoutes(localRoutes, chats);
@@ -151,6 +158,11 @@ describe('remote project chats', () => {
         await new Promise<void>(resolve => local.server.close(() => resolve()));
         fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     });
+
+    /** `thread.start` handled by the host's sandbox manager, as its event channel does it. */
+    function viaHost() {
+        return { start: async (_identity: string, body: any) => host.create(body) };
+    }
 
     async function settle(sandboxId: string) {
         await host.waitForPrepared(sandboxId);
@@ -198,11 +210,8 @@ describe('remote project chats', () => {
         const autoCompact = { enabled: true, thresholdTokens: 345_678 };
         const link = await chats.start(groupId, { content: 'Fix it', autoCompact });
         await settle(link.sandboxId);
-        if (kind === 'url') {
-            expect(startRemoteChat.mock.calls[0][0].body.payload.context.autoCompact).toEqual(autoCompact);
-        } else {
-            expect(remoteStartChat).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ autoCompact }));
-        }
+        // Every remote takes the first message with the sandbox, over the channel.
+        expect(remoteStartChat).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ autoCompact }));
     });
 
     it.each(['url', 'devtunnel'] as const)('carries uploaded images to the first message on a %s host', async kind => {
@@ -210,11 +219,7 @@ describe('remote project chats', () => {
         const attachments = [{ name: 'screen.png', mimeType: 'image/png', size: 3, dataUrl: 'data:image/png;base64,AQID' }];
         const link = await chats.start(groupId, { content: 'Fix this screen', attachments });
         await settle(link.sandboxId);
-        if (kind === 'url') {
-            expect(startRemoteChat.mock.calls[0][0].body.payload.attachments).toEqual(attachments);
-        } else {
-            expect(remoteStartChat).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ attachments }));
-        }
+        expect(remoteStartChat).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ attachments }));
     });
 
     it('stores runOn in group.json and clears it with null', async () => {
@@ -239,13 +244,10 @@ describe('remote project chats', () => {
         expect(sandbox.available?.map(r => [r.url, r.readOnly])).toEqual([[URL_DOCS, true]]);
 
         await settle(created.sandboxId);
-        expect(startRemoteChat).toHaveBeenCalledTimes(1);
-        const request = startRemoteChat.mock.calls[0][0];
-        expect(request).toMatchObject({ serverId: 'devbox', kind: 'queue' });
-        expect(request.body).toMatchObject({
-            type: 'chat', workspaceId: sandbox.workspaceId, displayName: 'Fix the login bug',
-            payload: { kind: 'chat', mode: 'autopilot', prompt: 'Fix the login bug\nmore detail', workspaceId: sandbox.workspaceId, provider: 'claude' },
-        });
+        expect(remoteStartChat).toHaveBeenCalledTimes(1);
+        const [queuedIn, request] = remoteStartChat.mock.calls[0];
+        expect(queuedIn).toMatchObject({ id: created.sandboxId, workspaceId: sandbox.workspaceId });
+        expect(request).toMatchObject({ mode: 'autopilot', content: 'Fix the login bug\nmore detail', provider: 'claude' });
 
         const listed = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`)).json().chats;
         expect(listed).toHaveLength(1);
@@ -253,7 +255,7 @@ describe('remote project chats', () => {
 
         // Advancing again never queues a second time.
         await chats.advance();
-        expect(startRemoteChat).toHaveBeenCalledTimes(1);
+        expect(remoteStartChat).toHaveBeenCalledTimes(1);
     });
 
     it('signals a new thread as soon as it is recorded, again when its chat starts, and when it is forgotten', async () => {
@@ -302,8 +304,8 @@ describe('remote project chats', () => {
             fs.writeFileSync(image, bytes);
             const created = await chats.start(groupId, { content: `Build the palette. Reference screenshot at ${image} if accessible.` });
             await settle(created.sandboxId);
-            const payload = startRemoteChat.mock.calls[0][0].body.payload;
-            expect(payload.prompt).toBe('Build the palette. Reference screenshot at image.jpg (attached to this message) if accessible.');
+            const payload = remoteStartChat.mock.calls[0][1];
+            expect(payload.content).toBe('Build the palette. Reference screenshot at image.jpg (attached to this message) if accessible.');
             expect(payload.attachments).toEqual([
                 { name: 'image.jpg', mimeType: 'image/jpeg', size: bytes.length, dataUrl: `data:image/jpeg;base64,${bytes.toString('base64')}` },
             ]);
@@ -324,15 +326,15 @@ describe('remote project chats', () => {
             const [link] = await chats.list(groupId);
             expect(link).toMatchObject({ state: 'started', attachmentWarning: 'Optional attachments omitted (missing: 1).' });
             expect(link.error).toBeUndefined();
-            if (kind === 'devtunnel') expect(created.attachmentWarning).toBe(link.attachmentWarning);
-            const payload = kind === 'url' ? startRemoteChat.mock.calls[0][0].body.payload : remoteStartChat.mock.calls[0][1];
+            expect(created.attachmentWarning).toBe(link.attachmentWarning);
+            const payload = remoteStartChat.mock.calls[0][1];
             expect(payload.attachments.map((a: { name: string }) => a.name)).toEqual(['notes.txt']);
         } finally {
             fs.rmSync(upload, { recursive: true, force: true });
         }
     });
 
-    it('reports files that disappear between sandbox admission and delayed first-message delivery', async () => {
+    it('reads the files the first message names when the thread starts, so removing them later loses nothing', async () => {
         const upload = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-attach-'));
         const advance = vi.spyOn(chats, 'advance').mockResolvedValue(undefined);
         try {
@@ -342,11 +344,11 @@ describe('remote project chats', () => {
             fs.unlinkSync(file);
             advance.mockRestore();
             await settle(created.sandboxId);
-            expect((await chats.list(groupId))[0]).toMatchObject({
-                state: 'started', attachmentWarning: 'Optional attachments omitted (missing: 1).',
-            });
-            expect(startRemoteChat.mock.calls[0][0].body.payload.prompt).toBe(`Read ${file}`);
-            expect(startRemoteChat.mock.calls[0][0].body.payload.attachments).toBeUndefined();
+            const [link] = await chats.list(groupId);
+            expect(link.state).toBe('started');
+            expect(link.attachmentWarning).toBeUndefined();
+            expect(remoteStartChat.mock.calls[0][1].content).toBe('Read temporary.txt (attached to this message)');
+            expect(remoteStartChat.mock.calls[0][1].attachments.map((a: { name: string }) => a.name)).toEqual(['temporary.txt']);
         } finally {
             advance.mockRestore();
             fs.rmSync(upload, { recursive: true, force: true });
@@ -364,10 +366,10 @@ describe('remote project chats', () => {
         it('attaches the named images to the first message once the sandbox is ready', async () => {
             const created = await chats.start(groupId, { content: 'Fix what the screenshot shows', parentProcessId: 'orch-1', imageIds: [chatImageId(PNG)] });
             await settle(created.sandboxId);
-            expect(startRemoteChat.mock.calls[0][0].body.payload.attachments).toEqual([wire()]);
+            expect(remoteStartChat.mock.calls[0][1].attachments).toEqual([wire()]);
         });
 
-        it('sends them with the first chat over the remote\'s /mcp', async () => {
+        it('sends them with the first chat to a tunnel remote too', async () => {
             remoteKind = 'devtunnel';
             const created = await chats.start(groupId, { content: 'Fix it', parentProcessId: 'orch-1', imageIds: [chatImageId(PNG)] });
             await settle(created.sandboxId);
@@ -384,7 +386,7 @@ describe('remote project chats', () => {
     it('sends no attachments when the first message names no upload', async () => {
         const created = await chats.start(groupId, { content: `Read ${path.join(tmp, 'clones', 'app', 'README.md')}` });
         await settle(created.sandboxId);
-        expect(startRemoteChat.mock.calls[0][0].body.payload).not.toHaveProperty('attachments');
+        expect(remoteStartChat.mock.calls[0][1]).not.toHaveProperty('attachments');
     });
 
     it('sends the project instructions with the sandbox and the thread model with its first message', async () => {
@@ -392,30 +394,28 @@ describe('remote project chats', () => {
         const created = await chats.start(groupId, { content: 'Fix it', provider: 'claude', model: 'claude-opus-4-8', reasoningEffort: 'high' });
         expect((await host.get(created.sandboxId))!.origin).toEqual({ server: 'local-identity', project: groupId, instructions: 'Keep PRs small.' });
         await settle(created.sandboxId);
-        expect(startRemoteChat.mock.calls[0][0].body).toMatchObject({
-            payload: { provider: 'claude', model: 'claude-opus-4-8' },
-            config: { model: 'claude-opus-4-8', reasoningEffort: 'high' },
-        });
+        expect(remoteStartChat.mock.calls[0][1]).toMatchObject({ provider: 'claude', model: 'claude-opus-4-8', reasoningEffort: 'high' });
 
         const tiered = await chats.start(groupId, { content: 'Fix more', provider: 'claude', effortTier: 'low' });
         await settle(tiered.sandboxId);
-        expect(startRemoteChat.mock.calls[1][0].body.config).toEqual({ effortTier: 'low' });
+        expect(remoteStartChat.mock.calls[1][1]).toMatchObject({ effortTier: 'low' });
+        expect(remoteStartChat.mock.calls[1][1]).not.toHaveProperty('model');
     });
 
     it('uses the project\'s default thread model when the first message names none', async () => {
         await updateRepoGroup(localData, localStore, groupId, { models: { threads: { provider: 'codex', effortTier: 'high', model: 'tier-model' } } });
         const created = await chats.start(groupId, { content: 'Fix it' });
         await settle(created.sandboxId);
-        expect(startRemoteChat.mock.calls[0][0].body.payload).toMatchObject({ provider: 'codex' });
-        expect(startRemoteChat.mock.calls[0][0].body.config).toEqual({ effortTier: 'high' });
+        expect(remoteStartChat.mock.calls[0][1]).toMatchObject({ provider: 'codex', effortTier: 'high' });
+        expect(remoteStartChat.mock.calls[0][1]).not.toHaveProperty('model');
     });
 
     it('keeps the default thread tier when the project routes providers automatically', async () => {
         await updateRepoGroup(localData, localStore, groupId, { models: { threads: { effortTier: 'medium', autoProviderRouting: true } } });
         const created = await chats.start(groupId, { content: 'Fix it' });
         await settle(created.sandboxId);
-        expect(startRemoteChat.mock.calls[0][0].body.payload.provider).toBeUndefined();
-        expect(startRemoteChat.mock.calls[0][0].body.config).toEqual({ effortTier: 'medium' });
+        expect(remoteStartChat.mock.calls[0][1].provider).toBeUndefined();
+        expect(remoteStartChat.mock.calls[0][1]).toMatchObject({ effortTier: 'medium' });
     });
 
     it('lists the linked chat\'s question and activity, and the other chats in its sandbox', async () => {
@@ -472,12 +472,12 @@ describe('remote project chats', () => {
         expect(fs.readFileSync(path.join(app.path, 'ran.txt'), 'utf-8')).toBe('ok');
     });
 
-    it('marks the chat uncertain when the remote does not confirm admission', async () => {
-        startRemoteChat.mockRejectedValueOnce(new RemoteChatAdmissionError('Admission is uncertain', 'uncertain'));
+    it('fails the chat when the host cannot queue its first message', async () => {
+        remoteStartChat.mockRejectedValueOnce(new Error('Admission refused'));
         const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
         await settle(created.sandboxId);
         const [chat] = await chats.list(groupId);
-        expect(chat).toMatchObject({ state: 'uncertain', error: 'Admission is uncertain' });
+        expect(chat).toMatchObject({ state: 'failed', error: expect.stringContaining('Admission refused') });
     });
 
     it('fails the chat when the sandbox fails', async () => {
@@ -487,7 +487,7 @@ describe('remote project chats', () => {
         const [chat] = await chats.list(groupId);
         expect(chat.state).toBe('failed');
         expect(chat.sandboxStatus).toBe('failed');
-        expect(startRemoteChat).not.toHaveBeenCalled();
+        expect(remoteStartChat).not.toHaveBeenCalled();
     });
 
     it('names the host a started thread\'s chat lives on, by its host chat id or link id, while the host is reachable', async () => {
@@ -513,10 +513,10 @@ describe('remote project chats', () => {
     it('reports a started thread whose chat the reachable host does not have as failed and lost, not working', async () => {
         const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Replace the adapters' })).json().chat;
         await settle(created.sandboxId);
-        const later = new RemoteProjectChats({
-            dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity', fetchImpl: remoteFetch,
+        const later = new RemoteProjectChats({ peerThreads: viaHost(),
+            dataDir: localData, store: localStore, serverIdentity: 'local-identity', peers: httpPeers(),
             now: () => new Date(Date.now() + 10 * 60_000),
-            remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, addedAt: 0, updatedAt: 0, effectiveUrl: remote.url } as any] },
+            remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, serverIdentity: 'remote-identity', addedAt: 0, updatedAt: 0, effectiveUrl: remote.url } as any] },
         });
 
         // Just started: the host may not list the chat yet.
@@ -542,10 +542,10 @@ describe('remote project chats', () => {
     it('says the brief was not saved for a lost thread without a saved start request', async () => {
         const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Replace the adapters' })).json().chat;
         await settle(created.sandboxId);
-        const later = new RemoteProjectChats({
-            dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity', fetchImpl: remoteFetch,
+        const later = new RemoteProjectChats({ peerThreads: viaHost(),
+            dataDir: localData, store: localStore, serverIdentity: 'local-identity', peers: httpPeers(),
             now: () => new Date(Date.now() + 10 * 60_000),
-            remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, addedAt: 0, updatedAt: 0, effectiveUrl: remote.url } as any] },
+            remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, serverIdentity: 'remote-identity', addedAt: 0, updatedAt: 0, effectiveUrl: remote.url } as any] },
         });
         const links = (later as any).links;
         const stored = links.get(groupId, created.id);
@@ -564,17 +564,16 @@ describe('remote project chats', () => {
             content: 'Replace the adapters', provider: 'gemini', model: 'gemini-neon', reasoningEffort: 'high', mode: 'ask', parentProcessId: 'queue_parent',
         });
         await settle(created.sandboxId);
-        expect(startRemoteChat).toHaveBeenCalledTimes(1);
+        expect(remoteStartChat).toHaveBeenCalledTimes(1);
 
         const again = await chats.restart(groupId, created.id);
         await settle(again.sandboxId);
 
         expect(again.id).not.toBe(created.id);
         expect(again.parentProcessId).toBe('queue_parent');
-        expect(startRemoteChat).toHaveBeenCalledTimes(2);
-        expect(startRemoteChat.mock.calls[1][0].body).toMatchObject({
-            payload: { provider: 'gemini', model: 'gemini-neon', prompt: 'Replace the adapters', mode: 'ask' },
-            config: { model: 'gemini-neon', reasoningEffort: 'high' },
+        expect(remoteStartChat).toHaveBeenCalledTimes(2);
+        expect(remoteStartChat.mock.calls[1][1]).toMatchObject({
+            provider: 'gemini', model: 'gemini-neon', reasoningEffort: 'high', content: 'Replace the adapters', mode: 'ask',
         });
         expect((await chats.list(groupId)).map(c => c.id)).toEqual([again.id]);
         await expect(chats.restart(groupId, created.id)).rejects.toMatchObject({ status: 404 });
@@ -590,8 +589,8 @@ describe('remote project chats', () => {
         expect((await chats.list(groupId))[0]).toMatchObject({ online: true, chatStatus: 'completed', resolvedAt: '2026-12-12T11:00:00.000Z' });
 
         remoteOnline = false;
-        const restarted = new RemoteProjectChats({
-            dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity',
+        const restarted = new RemoteProjectChats({ peerThreads: viaHost(),
+            dataDir: localData, store: localStore, serverIdentity: 'local-identity',
             remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, addedAt: 0, updatedAt: 0 } as any] },
         });
         for (const list of [chats, restarted]) {
@@ -657,10 +656,10 @@ describe('remote project chats', () => {
         expect((await chats.list(groupId))[0]).toMatchObject({ id: created.id, online: true, sandboxStatus: 'ready' });
 
         const signalled = vi.fn();
-        const restarted = new RemoteProjectChats({
+        const restarted = new RemoteProjectChats({ peerThreads: viaHost(),
             onLinksChanged: signalled,
-            dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity', fetchImpl: remoteFetch,
-            remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, effectiveUrl: remote.url, addedAt: 0, updatedAt: 0 } as any] },
+            dataDir: localData, store: localStore, serverIdentity: 'local-identity', peers: httpPeers(),
+            remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, effectiveUrl: remote.url, serverIdentity: 'remote-identity', addedAt: 0, updatedAt: 0 } as any] },
         });
         const realList = host.list.bind(host);
         let release!: () => void;
@@ -751,16 +750,15 @@ describe('remote project chats', () => {
         await settle(created.sandboxId);
         expect(remoteStartChat).toHaveBeenCalledTimes(1);
         expect(remoteStartChat.mock.calls[0][1]).toMatchObject({ content: 'Fix the login bug', mode: 'autopilot', provider: 'claude' });
-        expect(startRemoteChat).not.toHaveBeenCalled();
-        expect((await host.get(created.sandboxId))?.firstChat).toEqual({ state: 'started', processId: 'queue_remote-1', queuedAt: expect.any(String) });
-        expect((await chats.list(groupId))[0]).toMatchObject({ id: created.id, state: 'started', processId: 'queue_remote-1' });
+        expect((await host.get(created.sandboxId))?.firstChat).toEqual({ state: 'started', processId: 'queue_task-1', queuedAt: expect.any(String) });
+        expect((await chats.list(groupId))[0]).toMatchObject({ id: created.id, state: 'started', processId: 'queue_task-1' });
     });
 
     describe('over the event channel', () => {
         function overChannel(peerThreads?: { start(identity: string, body: any): Promise<any> }, serverIdentity: string | null = 'remote-identity') {
             remoteKind = 'devtunnel';
             return new RemoteProjectChats({
-                dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity', fetchImpl: remoteFetch,
+                dataDir: localData, store: localStore, serverIdentity: 'local-identity', peers: httpPeers(),
                 remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'devtunnel', url: remote.url, effectiveUrl: remote.url, ...(serverIdentity ? { serverIdentity } : {}), addedAt: 0, updatedAt: 0 } as any] },
                 peerThreads,
             });
@@ -842,7 +840,7 @@ describe('remote project chats', () => {
         await host.waitForPrepared(first.id);
         expect(remoteStartChat).toHaveBeenCalledTimes(1);
         expect(remoteStartChat.mock.calls[0][1]).toEqual({ content: 'Go', mode: 'ask' });
-        expect((await host.get(first.id))?.firstChat).toEqual({ state: 'started', processId: 'queue_remote-1', queuedAt: expect.any(String) });
+        expect((await host.get(first.id))?.firstChat).toEqual({ state: 'started', processId: 'queue_task-1', queuedAt: expect.any(String) });
     });
 
     it('refuses a first chat without content, or on a server that cannot start chats', async () => {
@@ -881,8 +879,8 @@ describe('remote project chats', () => {
         await updateRepoGroupPinnedFiles(localData, groupId, { pin: 'gone.md', pinned: true });
         const created = await chats.start(groupId, { content: 'Follow the plan' });
         await settle(created.sandboxId);
-        const payload = startRemoteChat.mock.calls[0][0].body.payload;
-        expect(payload.prompt).toBe('Follow the plan');
+        const payload = remoteStartChat.mock.calls[0][1];
+        expect(payload.content).toBe('Follow the plan');
         expect(payload.attachments).toEqual([
             { name: 'plan.md', mimeType: 'text/plain', size: 6, dataUrl: `data:text/plain;base64,${Buffer.from('# Plan').toString('base64')}` },
         ]);
@@ -997,8 +995,8 @@ describe('remote project chats', () => {
             expect(stored(created.id)).toMatchObject({ sandboxStatus: 'removed', removedAt: chat.resolvedAt });
             expect((await listed())[0].resolvedAt).toBe(chat.resolvedAt);
             remoteOnline = false;
-            const restarted = new RemoteProjectChats({
-                dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity',
+            const restarted = new RemoteProjectChats({ peerThreads: viaHost(),
+                dataDir: localData, store: localStore, serverIdentity: 'local-identity',
                 remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, addedAt: 0, updatedAt: 0 } as any] },
             });
             expect((await restarted.list(groupId))[0]).toMatchObject({ online: false, sandboxStatus: 'removed', resolvedAt: chat.resolvedAt });
@@ -1046,7 +1044,7 @@ describe('remote project chats', () => {
         });
 
         it('keeps a failed start failed, not resolved, when its sandbox is gone', async () => {
-            startRemoteChat.mockRejectedValueOnce(new RemoteChatAdmissionError('Remote refused the chat', 'rejected'));
+            remoteStartChat.mockRejectedValueOnce(new Error('Remote refused the chat'));
             const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
             await settle(created.sandboxId);
             await host.remove(created.sandboxId, { force: true });
@@ -1059,13 +1057,13 @@ describe('remote project chats', () => {
         it('stamps the removal when result reporting finds the sandbox gone, before anyone lists it', async () => {
             const reportRun = vi.fn(async () => ({ state: 'reported' as const }));
             let online = true;
-            const reporting = new RemoteProjectChats({
-                dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity', reportRun,
-                remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, addedAt: 0, updatedAt: 0, effectiveUrl: remote.url } as any] },
-                fetchImpl: async (input, init) => {
+            const reporting = new RemoteProjectChats({ peerThreads: viaHost(),
+                dataDir: localData, store: localStore, serverIdentity: 'local-identity', reportRun,
+                remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, serverIdentity: 'remote-identity', addedAt: 0, updatedAt: 0, effectiveUrl: remote.url } as any] },
+                peers: httpPeers(async (input, init) => {
                     if (!online && String(input instanceof Request ? input.url : input).endsWith('/GetChat')) throw new Error('unreachable');
                     return remoteFetch(input, init);
-                },
+                }),
             });
             const created = await reporting.start(groupId, { content: 'Go', parentProcessId: 'queue_orchestrator' });
             await host.waitForPrepared(created.sandboxId);
@@ -1085,10 +1083,10 @@ describe('remote project chats', () => {
     it('pulls threads every minute only while all their hosts push changes', async () => {
         let now = Date.now();
         let pushing = true;
-        const reporting = new RemoteProjectChats({
-            dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity',
-            reportRun: vi.fn(async () => ({ state: 'reported' as const })), now: () => new Date(now), pushesChanges: () => pushing,
-            remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, addedAt: 0, updatedAt: 0, effectiveUrl: remote.url } as any] },
+        const reporting = new RemoteProjectChats({ peerThreads: viaHost(), awaitRunEvents: false,
+            dataDir: localData, store: localStore, serverIdentity: 'local-identity',
+            reportRun: vi.fn(async () => ({ state: 'reported' as const })), now: () => new Date(now), pushesChanges: () => pushing, peers: httpPeers(),
+            remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, serverIdentity: 'remote-identity', addedAt: 0, updatedAt: 0, effectiveUrl: remote.url } as any] },
         });
         const created = await reporting.start(groupId, { content: 'Go', parentProcessId: 'queue_orchestrator' });
         await host.waitForPrepared(created.sandboxId);
@@ -1120,15 +1118,15 @@ describe('remote project chats', () => {
         let reportNow: (() => Date) | undefined;
 
         function createReporting(fetchImpl: typeof fetch = remoteFetch) {
-            return new RemoteProjectChats({
+            // Reads runs from listings; `thread.run` events are tested in test/server/peers.
+            return new RemoteProjectChats({ peerThreads: viaHost(), awaitRunEvents: false,
                 dataDir: localData,
                 store: localStore,
                 remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, addedAt: 0, updatedAt: 0,
                     serverIdentity: 'remote-identity', ...(remoteOnline ? { effectiveUrl: remote.url } : {}) } as any] },
-                directory: { startRemoteChat },
-                serverIdentity: 'local-identity',
+                    serverIdentity: 'local-identity',
                 reportRun,
-                fetchImpl,
+                peers: httpPeers(fetchImpl),
                 ...(readPrState ? { pullRequestState: readPrState } : {}),
                 ...(reportNow ? { now: reportNow } : {}),
             });
@@ -1175,9 +1173,9 @@ describe('remote project chats', () => {
             const otherProject = (await createRepoGroup(localData, localStore, { name: 'Other', members: ['ws-app'] })).id;
             await updateRepoGroup(localData, localStore, otherProject, { runOn: { serverId: 'devbox' } });
             const first = await startThread();
-            startRemoteChat.mockResolvedValueOnce({ serverIdentity: 'remote-identity', processId: 'queue_task-2' });
+            remoteStartChat.mockResolvedValueOnce('queue_task-2');
             const second = await startThread(ORCHESTRATOR, otherProject);
-            startRemoteChat.mockResolvedValueOnce({ serverIdentity: 'remote-identity', processId: 'queue_task-3' });
+            remoteStartChat.mockResolvedValueOnce('queue_task-3');
             const third = await startThread();
             await finishRun(first.sandbox.workspaceId, 'First', '2026-12-14T01:00:00Z');
             await finishRun(second.sandbox.workspaceId, 'Second', '2026-12-14T01:00:00Z', 'completed', undefined, 'queue_task-2');
@@ -1222,15 +1220,15 @@ describe('remote project chats', () => {
 
         it('reports an online host while another server is offline', async () => {
             const online = await startThread();
-            startRemoteChat.mockResolvedValueOnce({ serverIdentity: 'remote-identity', processId: 'queue_task-2' });
+            remoteStartChat.mockResolvedValueOnce('queue_task-2');
             const offline = await startThread();
             await finishRun(online.sandbox.workspaceId, 'Online result', '2026-12-14T01:00:00Z');
             const links = new DocumentCollection<any>(localStore.getDatabase(), 'remote-project-chats');
             links.put(groupId, offline.created.id, { ...links.get(groupId, offline.created.id), serverId: 'offline' });
-            reporting = new RemoteProjectChats({
-                dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity', reportRun, fetchImpl: remoteFetch,
+            reporting = new RemoteProjectChats({ peerThreads: viaHost(), awaitRunEvents: false,
+                dataDir: localData, store: localStore, serverIdentity: 'local-identity', reportRun, peers: httpPeers(),
                 remoteServers: { list: () => [
-                    { id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, effectiveUrl: remote.url, addedAt: 0, updatedAt: 0 },
+                    { id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, effectiveUrl: remote.url, serverIdentity: 'remote-identity', addedAt: 0, updatedAt: 0 },
                     { id: 'offline', label: 'Offline', kind: 'url', url: remote.url, addedAt: 0, updatedAt: 0 },
                 ] as any },
             });
@@ -1338,10 +1336,10 @@ describe('remote project chats', () => {
                     batching: () => DEFAULT_THREAD_RESULT_BATCHING,
                     activeTask: () => busy ? { status: 'running' } : undefined,
                 });
-                return new RemoteProjectChats({
-                    dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity',
+                return new RemoteProjectChats({ peerThreads: viaHost(), awaitRunEvents: false,
+                    dataDir: localData, store: localStore, serverIdentity: 'local-identity',
                     reportRun: reporter, endReportPass: running => reporter.endPass(running),
-                    fetchImpl: remoteFetch,
+                    peers: httpPeers(),
                     remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url,
                         effectiveUrl: remote.url, addedAt: 0, updatedAt: 0, serverIdentity: 'remote-identity' } as any] },
                 });
@@ -1416,8 +1414,8 @@ describe('remote project chats', () => {
         it('ends each pass with the parent chats whose threads still run, and waits on a held result without a retry', async () => {
             const endReportPass = vi.fn(async (_running: ReadonlySet<string>) => {});
             reportRun.mockImplementation(async () => ({ state: 'wait' as const, reason: 'Held' }));
-            reporting = new RemoteProjectChats({
-                dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity', reportRun, endReportPass, fetchImpl: remoteFetch,
+            reporting = new RemoteProjectChats({ peerThreads: viaHost(), awaitRunEvents: false,
+                dataDir: localData, store: localStore, serverIdentity: 'local-identity', reportRun, endReportPass, peers: httpPeers(),
                 remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, effectiveUrl: remote.url, addedAt: 0, updatedAt: 0, serverIdentity: 'remote-identity' } as any] },
             });
             const { created, sandbox } = await startThread();
@@ -1437,8 +1435,8 @@ describe('remote project chats', () => {
 
         it('reports a thread waiting on the user\'s answer once, without holding back other results', async () => {
             const endReportPass = vi.fn(async (_running: ReadonlySet<string>) => {});
-            reporting = new RemoteProjectChats({
-                dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity', reportRun, endReportPass, fetchImpl: remoteFetch,
+            reporting = new RemoteProjectChats({ peerThreads: viaHost(), awaitRunEvents: false,
+                dataDir: localData, store: localStore, serverIdentity: 'local-identity', reportRun, endReportPass, peers: httpPeers(),
                 remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, effectiveUrl: remote.url, addedAt: 0, updatedAt: 0, serverIdentity: 'remote-identity' } as any] },
             });
             const { sandbox } = await startThread();
@@ -1938,8 +1936,8 @@ describe('remote project chats', () => {
 
             // The same run is never reported twice, across passes or a new instance (restart).
             await reporting.report();
-            const restarted = new RemoteProjectChats({
-                dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity', reportRun, fetchImpl: remoteFetch,
+            const restarted = new RemoteProjectChats({ peerThreads: viaHost(),
+                dataDir: localData, store: localStore, serverIdentity: 'local-identity', reportRun, peers: httpPeers(),
                 remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, effectiveUrl: remote.url, addedAt: 0, updatedAt: 0, serverIdentity: 'remote-identity' } as any] },
             });
             await restarted.report();
@@ -2242,7 +2240,7 @@ describe('remote project chats', () => {
         });
 
         it('reports a thread that never started, once', async () => {
-            startRemoteChat.mockRejectedValueOnce(new RemoteChatAdmissionError('Remote refused the chat', 'rejected'));
+            remoteStartChat.mockRejectedValueOnce(new Error('Remote refused the chat'));
             const { created } = await startThread();
             expect((await reporting.list(groupId))[0].state).toBe('failed');
             await reporting.report();

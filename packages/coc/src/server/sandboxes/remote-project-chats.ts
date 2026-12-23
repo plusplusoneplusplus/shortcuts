@@ -8,18 +8,18 @@
  *   2. record a link here (`documents` collection `remote-project-chats`, keyed by project),
  *      with the request in it,
  *   3. create the sandbox with `origin = {server: <this server's identity>, project}` and the
- *      link's id as its `requestId`: `SandboxService.CreateSandbox` on the remote, or this
- *      server's `SandboxService` in-process (`local: true`, so the hosting switch doesn't apply).
- *      A server that does not answer is asked again with the same id, which makes one sandbox
- *      however often it is asked,
- *   4. once the sandbox is `ready`, queue the first message in its workspace: on a remote
- *      added by URL through the workspace directory's guarded `startRemoteChat` (identity
- *      checks, no blind retry), locally through the normal queue.
+ *      link's id as its `requestId`, in this server's `SandboxService` in-process (`local: true`,
+ *      so the hosting switch doesn't apply),
+ *   4. once the sandbox is `ready`, queue the first message in its workspace through the
+ *      normal queue.
  *
- * A remote reached through a tunnel (`devtunnel`, `ssh`) does 3 and 4 itself: one
- * `thread.start` request over the event channel makes the sandbox with the first
- * message, which the remote queues once it is ready; the link reads the outcome from
- * `sandbox.firstChat`. A remote without the channel is refused, never reached another way.
+ * A remote does 3 and 4 itself: one `thread.start` request over the event channel makes
+ * the sandbox with the first message, which the remote queues once it is ready; the link
+ * reads the outcome from `sandbox.firstChat`. A server that does not answer is asked
+ * again with the same id, which makes one sandbox however often it is asked. Every other
+ * call to a remote (listings, results, removal) also goes over the channel, addressed by
+ * the remote's identity (`rpc.call`). A remote without the channel is refused, never
+ * reached another way.
  *
  * Every sandbox has its own workspace and so its own queue: a project's chats
  * run side by side, each in its own worktrees.
@@ -47,7 +47,7 @@ import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import { projectFilesRoot, readRepoGroup } from '../workspaces/repo-group-workspace';
 import { resolveProjectFilePath } from '@plusplusoneplusplus/coc-native';
 import { listProjectContext } from '@plusplusoneplusplus/coc-native';
-import { RemoteChatAdmissionError, type RemoteServerSource, type WorkspaceDirectory } from '../servers/workspace-directory';
+import { RemoteChatAdmissionError, type RemoteServerSource } from '../servers/workspace-directory';
 import { buildChatTaskSpec, type SendToConversationEffortTier } from '../llm-tools/send-to-conversation-tool';
 import type { ChatProvider } from '../tasks/task-types';
 import { SandboxError, type SandboxCopySource, type SandboxService } from './sandbox-service';
@@ -56,8 +56,10 @@ import { projectExtensionsForSandbox } from '../workspaces/project-extensions';
 import { findLocalAttachmentPaths, prepareFirstMessageAttachments, attachmentOmissionWarning } from './forward-attachments';
 import { resolveChatImages } from '../processes/chat-image-ids';
 import { Code, ConnectError } from '@connectrpc/connect';
-import { createCocClient, createCocTransport, SandboxService as SandboxRpc } from '@plusplusoneplusplus/coc-api';
-import { createSandboxRequestMessage, sandboxJson } from './sandbox-messages';
+import { createCocClient, SandboxService as SandboxRpc } from '@plusplusoneplusplus/coc-api';
+import type { PeerChannel } from '../peers/peer-channel';
+import { peerTransport } from '../peers/peer-rpc';
+import { sandboxJson } from './sandbox-messages';
 import { threadParentKey, threadRunSummary } from './thread-run-reports';
 import { processFromChat } from '../rpc/chat-detail';
 
@@ -204,7 +206,6 @@ export interface RemoteProjectChatsOptions {
     pushesChanges?: (serverId: string) => boolean;
     store: ProcessStore;
     remoteServers: RemoteServerSource;
-    directory: Pick<WorkspaceDirectory, 'startRemoteChat'>;
     /** This server's durable identity, sent as the sandbox origin. */
     serverIdentity: string;
     /** Snapshot enabled plugins and Global skills for a remote sandbox. */
@@ -232,7 +233,8 @@ export interface RemoteProjectChatsOptions {
      * still preparing, instead of when its chat starts.
      */
     onLinksChanged?: (projectId: string) => void;
-    fetchImpl?: typeof fetch;
+    /** The event channel, which carries every call to a remote. */
+    peers?: Pick<PeerChannel, 'request'>;
     /**
      * Starts a sandbox thread on a remote over the event channel
      * (`thread.start`), the only way one server starts a thread on another.
@@ -242,6 +244,11 @@ export interface RemoteProjectChatsOptions {
     peerThreads?: {
         start(serverIdentity: string, body: CreateSandboxRequest): Promise<SandboxInfo | undefined>;
     };
+    /**
+     * Whether a remote thread's finished run is first awaited as its host's
+     * `thread.run` event before a listing reports it (default: with `peerThreads`).
+     */
+    awaitRunEvents?: boolean;
     /**
      * Reads a PR's state by URL. A removed sandbox no longer tracks its PRs, so
      * a thread's remembered open PRs are re-read with this (merged or closed ones never are).
@@ -313,13 +320,13 @@ interface SandboxHost {
     create(body: CreateSandboxRequest, copy: Array<SandboxCopySource | undefined>): Promise<SandboxInfo | undefined>;
     /**
      * `create` also takes the thread's first chat, which the host queues once the
-     * sandbox is ready. Remotes reached through a tunnel or SSH do; the others get it by `startChat`.
+     * sandbox is ready. Every remote does; this server's own get it by `startChat`.
      */
     firstChatOnHost?: boolean;
     get(id: string): Promise<SandboxInfo | undefined>;
     list(origin: string): Promise<SandboxInfo[]>;
-    /** Queue the first chat of the thread `linkId`; resolves to the process id. */
-    startChat(taskSpec: Record<string, unknown>, linkId: string): Promise<string>;
+    /** Queue the first chat of the thread `linkId`; resolves to the process id (hosts without `firstChatOnHost`). */
+    startChat?(taskSpec: Record<string, unknown>, linkId: string): Promise<string>;
     /** A chat's latest finished reply and error, for result reports. */
     readResult(workspaceId: string, chat: SandboxChat): Promise<{ reply: string; error?: string } | undefined>;
     /** A deleted sandbox's chat, which its host keeps until the thread is forgotten; null when it is gone too. */
@@ -353,7 +360,6 @@ interface Listing {
 
 export class RemoteProjectChats {
     private readonly links: DocumentCollection<StoredLink>;
-    private readonly fetchImpl: typeof fetch;
     private readonly now: () => Date;
     private advancing?: Promise<void>;
     /** Links whose server is being asked for their sandbox now. */
@@ -376,7 +382,6 @@ export class RemoteProjectChats {
 
     constructor(private readonly options: RemoteProjectChatsOptions) {
         this.links = new DocumentCollection<StoredLink>(options.store.getDatabase(), COLLECTION);
-        this.fetchImpl = options.fetchImpl ?? fetch;
         this.now = options.now ?? (() => new Date());
         options.scheduler?.register({
             id: ADVANCE_JOB_ID,
@@ -925,7 +930,7 @@ export class RemoteProjectChats {
      * tells runs in the order they ended. After {@link RUN_EVENT_WAIT_MS} it is read instead.
      */
     private awaitsRunEvent({ id, serverId }: StoredLink, key: string): boolean {
-        if (serverId === LOCAL_SANDBOX_SERVER_ID || !this.options.peerThreads) return false;
+        if (serverId === LOCAL_SANDBOX_SERVER_ID || !(this.options.awaitRunEvents ?? !!this.options.peerThreads)) return false;
         const now = this.now().getTime();
         const listed = this.listedRuns.get(id);
         if (listed?.key !== key) this.listedRuns.set(id, { key, at: now });
@@ -1063,6 +1068,7 @@ export class RemoteProjectChats {
                 const payload = taskSpec.payload as Record<string, unknown>;
                 payload.context = { ...(payload.context as Record<string, unknown> | undefined), relayFrom };
             }
+            if (!host.startChat) throw new SandboxError(500, `${host.label} queues the first chat itself`);
             const processId = await host.startChat(taskSpec, link.id);
             await this.finish(link, { state: 'started', processId, sandboxStatus: 'ready', branch: sandbox.branch, chatQueuedAt: this.now().toISOString(), ...diagnostics });
         } catch (error) {
@@ -1144,21 +1150,19 @@ export class RemoteProjectChats {
         const server = this.options.remoteServers.list().find(s => s.id === serverId);
         if (!server) return undefined;
         const baseUrl = server.effectiveUrl;
+        // Every call goes to the server's identity over the event channel.
+        const sandboxes = () => createCocClient(SandboxRpc, this.peerTransport(server.label, server.serverIdentity));
+        const chats = () => createCocClient(ChatService, this.peerTransport(server.label, server.serverIdentity));
         return {
             label: server.label,
             reachable: !!baseUrl,
             baseUrl,
-            // Remotes reached through a tunnel or SSH take the whole thread over the event channel.
-            ...(server.kind !== 'url' ? {
-                firstChatOnHost: true,
-                create: (body: CreateSandboxRequest) => this.startRemoteThread(server.label, server.serverIdentity, body),
-            } : {
-                create: async (body: CreateSandboxRequest) => sandboxJson((await this.sandboxClient(baseUrl!).createSandbox(
-                    createSandboxRequestMessage(body), { timeoutMs: REQUEST_TIMEOUT_MS }).catch(error => createError(server.label, error))).sandbox!),
-            }),
+            // The host takes the whole thread, first chat included, in one `thread.start`.
+            firstChatOnHost: true,
+            create: (body: CreateSandboxRequest) => this.startRemoteThread(server.label, server.serverIdentity, body),
             get: async id => {
                 try {
-                    const { sandbox } = await this.sandboxClient(baseUrl!).getSandbox({ id }, { timeoutMs: REQUEST_TIMEOUT_MS });
+                    const { sandbox } = await sandboxes().getSandbox({ id }, { timeoutMs: REQUEST_TIMEOUT_MS });
                     return sandbox ? sandboxJson(sandbox) : undefined;
                 } catch (error) {
                     // The host's answer: deleted, not unreachable.
@@ -1166,20 +1170,19 @@ export class RemoteProjectChats {
                     return rpcError(error);
                 }
             },
-            list: async origin => (await this.sandboxClient(baseUrl!).listSandboxes({ origin }, { timeoutMs: REQUEST_TIMEOUT_MS }).catch(rpcError))
+            list: async origin => (await sandboxes().listSandboxes({ origin }, { timeoutMs: REQUEST_TIMEOUT_MS }).catch(rpcError))
                 .sandboxes.map(sandboxJson),
-            purge: async id => { await this.sandboxClient(baseUrl!).deleteSandbox({ id, purge: true }, { timeoutMs: REQUEST_TIMEOUT_MS }).catch(rpcError); },
-            startChat: async body => (await this.options.directory.startRemoteChat({ serverId: server.id, kind: 'queue', body })).processId,
+            purge: async id => { await sandboxes().deleteSandbox({ id, purge: true }, { timeoutMs: REQUEST_TIMEOUT_MS }).catch(rpcError); },
             readResult: async (workspaceId, chat) => {
                 const { processId } = chat;
-                const chats = createCocClient(ChatService, createCocTransport({ baseUrl: baseUrl!, fetch: this.fetchImpl }));
+                const service = chats();
                 const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-                const { chat: read } = await chats.getChat({ id: processId, view: ChatView.FULL, turnsLimit: 4, workspaceId }, { signal });
+                const { chat: read } = await service.getChat({ id: processId, view: ChatView.FULL, turnsLimit: 4, workspaceId }, { signal });
                 if (!read) return undefined;
                 const record = processFromChat(read);
-                const page = await chats.listMessages({ chatId: read.id, pageSize: 4, view: MessageView.FULL }, { signal });
+                const page = await service.listMessages({ chatId: read.id, pageSize: 4, view: MessageView.FULL }, { signal });
                 record.conversationTurns = page.messages.filter(m => m.turn).map(m => turnFromProto(m.turn!));
-                const { chat: verified } = await chats.getChat({ id: processId, view: ChatView.FULL, turnsLimit: 4, workspaceId }, { signal });
+                const { chat: verified } = await service.getChat({ id: processId, view: ChatView.FULL, turnsLimit: 4, workspaceId }, { signal });
                 const proc = record as unknown as AIProcess;
                 const verifiedProcess = verified ? processFromChat(verified) as unknown as AIProcess : undefined;
                 // Read twice: a run that started meanwhile would mix two runs' messages.
@@ -1187,18 +1190,18 @@ export class RemoteProjectChats {
                 return finishedRun(proc, chat, threadRunSummary(proc));
             },
             chatMissing: async (workspaceId, processId) => {
-                const chats = createCocClient(ChatService, createCocTransport({ baseUrl: baseUrl!, fetch: this.fetchImpl }));
+                const service = chats();
                 try {
-                    await chats.getChat({ id: processId, view: ChatView.FULL, turnsLimit: 1, workspaceId }, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+                    await service.getChat({ id: processId, view: ChatView.FULL, turnsLimit: 1, workspaceId }, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
                     return false;
                 } catch (error) {
                     return error instanceof ConnectError && error.code === Code.NotFound;
                 }
             },
             lastChat: async (workspaceId, processId) => {
-                const chats = createCocClient(ChatService, createCocTransport({ baseUrl: baseUrl!, fetch: this.fetchImpl }));
+                const service = chats();
                 try {
-                    const { chat } = await chats.getChat({ id: processId, view: ChatView.RECORD, workspaceId }, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+                    const { chat } = await service.getChat({ id: processId, view: ChatView.RECORD, workspaceId }, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
                     return chat ? listedChat(processFromChat(chat) as unknown as AIProcess) : null;
                 } catch (error) {
                     if (error instanceof ConnectError && error.code === Code.NotFound) return null;
@@ -1258,39 +1261,21 @@ export class RemoteProjectChats {
         };
     }
 
-    /** The remote's SandboxService over Connect. */
-    private sandboxClient(baseUrl: string) {
-        return createCocClient(SandboxRpc, createCocTransport({ baseUrl, fetch: this.fetchImpl }));
-    }
-
-    private async request(baseUrl: string, path: string, init?: { method: 'POST'; body: unknown } | { method: 'DELETE' }): Promise<any> {
-        const res = await this.fetchImpl(`${baseUrl}${path}`, {
-            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-            ...(init?.method === 'POST' ? { method: init.method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(init.body) }
-                : init ? { method: init.method } : {}),
-        });
-        const text = await res.text();
-        let body: any;
-        try { body = text ? JSON.parse(text) : undefined; } catch { body = undefined; }
-        if (!res.ok) throw new Error(typeof body?.error === 'string' ? body.error : `HTTP ${res.status}`);
-        return body;
+    /**
+     * Calls to a remote go to its identity over the event channel; without the
+     * channel, or before the remote identified itself, it can't be reached.
+     */
+    private peerTransport(label: string, serverIdentity: string | undefined) {
+        const peers = this.options.peers;
+        if (!peers) throw new SandboxError(503, 'This server cannot reach other CoC servers (its event channel is off).');
+        if (!serverIdentity) throw new SandboxError(409, `${label} has not identified itself to this server yet. Wait until it shows online.`);
+        return peerTransport(peers, serverIdentity, REQUEST_TIMEOUT_MS, label);
     }
 }
 
 /** A remote's refusal keeps its own message, like the REST error body did. */
 function rpcError(error: unknown): never {
     throw error instanceof ConnectError ? new Error(error.rawMessage) : error;
-}
-
-/** Codes a server answers a create with when it made nothing; any other may come from the connection. */
-const REFUSED_CODES: ReadonlySet<Code> = new Set([
-    Code.InvalidArgument, Code.NotFound, Code.PermissionDenied, Code.Unauthenticated, Code.ResourceExhausted, Code.FailedPrecondition, Code.Unimplemented,
-]);
-
-/** A create that failed: the remote's refusal as a {@link SandboxError}, else no answer. */
-function createError(label: string, error: unknown): never {
-    if (error instanceof ConnectError && REFUSED_CODES.has(error.code)) throw new SandboxError(502, `${label} did not create a sandbox: ${error.rawMessage}`);
-    return rpcError(error);
 }
 
 /** What a report reads of a sandbox its host has deleted, besides its ids and chat. */
