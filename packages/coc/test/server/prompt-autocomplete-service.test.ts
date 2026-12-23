@@ -124,10 +124,28 @@ describe('PromptAutocompleteService', () => {
         expect(result).toEqual({ completion: 'queue autocomplete tests', source: 'ai' });
         expect(aiService.sendMessage).toHaveBeenCalledWith(expect.objectContaining({
             model: 'gpt-4.1',
-            timeoutMs: 20000,
+            // Behind the 20 s after which the model is stopped.
+            timeoutMs: 25000,
             loadDefaultMcpConfig: false,
         }));
         expect(aiService.sendMessage.mock.calls[0][0].prompt).toContain('Prefix: "fix the "');
+    });
+
+    it('stops the model and answers from history once the time is up', async () => {
+        await writePrefs({ enabled: true, ai: { enabled: true, timeoutMs: 1000 } });
+        const store = makeStore();
+        store.getBestPromptCompletion.mockReturnValue({ completion: 'history suffix', source: 'initial' });
+        store.getPromptAutocompleteContext.mockReturnValue(makeContext());
+        // Never answers, not even when it is stopped.
+        const aiService = { sendMessage: vi.fn(() => new Promise(() => {})) };
+
+        const service = new PromptAutocompleteService({ store: store as any, dataDir: tmpDir, aiService: aiService as any });
+        const result = await service.getCompletion({ prefix: 'fix the ', workspaceId: 'ws1' });
+
+        expect(result).toEqual({ completion: 'history suffix', source: 'history', historySource: 'initial' });
+        const [asked] = aiService.sendMessage.mock.calls[0] as unknown as [{ signal: AbortSignal; timeoutMs: number }];
+        expect(asked.signal.aborted).toBe(true);
+        expect(asked.timeoutMs).toBeGreaterThan(1000);
     });
 
     it('falls back to history when AI output is invalid', async () => {

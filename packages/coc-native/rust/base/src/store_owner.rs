@@ -109,6 +109,9 @@ pub enum StoreId {
     Sqlite,
     /// Git operation jobs, `git-ops.json` per repo (`GitOpsStore`).
     GitOps,
+    /// The repos' git status that the repo lists show, in memory
+    /// (`rust/server/src/services/repo_status.rs`). Needs `Sqlite` moved too.
+    GitStatus,
     /// The settings files, `config.yaml` and `preferences.json` (`core::settings_files`):
     /// their writes.
     Settings,
@@ -131,7 +134,7 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 28] = [
+    pub const ALL: [StoreId; 29] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -154,6 +157,7 @@ impl StoreId {
         StoreId::Logs,
         StoreId::Sqlite,
         StoreId::GitOps,
+        StoreId::GitStatus,
         StoreId::Settings,
         StoreId::Queue,
         StoreId::ChatTimers,
@@ -187,6 +191,7 @@ impl StoreId {
             StoreId::Logs => "logs",
             StoreId::Sqlite => "sqlite",
             StoreId::GitOps => "git_ops",
+            StoreId::GitStatus => "git_status",
             StoreId::Settings => "settings",
             StoreId::Queue => "queue",
             StoreId::ChatTimers => "chat_timers",
@@ -385,6 +390,7 @@ mod tests {
                 "logs",
                 "sqlite",
                 "git_ops",
+                "git_status",
                 "settings",
                 "queue",
                 "chat_timers",
