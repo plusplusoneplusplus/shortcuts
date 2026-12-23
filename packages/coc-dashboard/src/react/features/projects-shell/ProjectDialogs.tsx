@@ -166,7 +166,7 @@ export function NewProjectDialog({ open, onClose, onCreated }: { open: boolean; 
                 {showRepos
                     ? <RepoAndFolderPicker exclude={empty} picked={picker.picked} onToggle={picker.toggle} folder={picker.folder} onFolder={picker.setFolder} />
                     : <button type="button" onClick={() => setShowRepos(true)} data-testid="projects-show-repos"
-                        className="self-start border-0 bg-transparent p-0 text-[12.5px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]">{tr('projects.addReposOrFoldersOptional')}</button>}
+                        className="tap-target self-start border-0 bg-transparent p-0 text-[12.5px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]">{tr('projects.addReposOrFoldersOptional')}</button>}
                 {picker.error && <div role="alert" className="text-[12px] text-[#dc2626]">{picker.error}</div>}
             </div>
         </Dialog>

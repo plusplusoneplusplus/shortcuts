@@ -3,7 +3,8 @@
 //!
 //! The configuration file, its rules and the installs are `coc_native_core`'s,
 //! which Node runs through the addon. Node writes the file too, under the same
-//! file lock. The sessions run in the Node process, behind its WebSocket: its
+//! file lock. The sessions run here (`crate::language_servers`) when this front
+//! owns them, and else in the Node process, behind its WebSocket: its
 //! `language-servers` query lists and restarts them, and its
 //! `language-servers-changed` event makes it replace those whose definition
 //! changed.
@@ -33,31 +34,36 @@ use super::git_service::{invalid, time};
 use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry};
 use crate::chat_messages::values::text;
 use crate::json::{json_struct, struct_json};
+use crate::language_servers::LanguageServers as OwnServers;
 use crate::rpc::{self, Upstream};
 
-pub fn register(registry: &mut Registry, node: &Upstream) {
-    let get_node = node.clone();
+pub fn register(registry: &mut Registry, own: Option<&OwnServers>, node: &Upstream) {
+    if let Some(own) = own {
+        own.accept(registry);
+    }
+    let source = Source { node: node.clone(), own: own.cloned() };
+    let get_source = source.clone();
     registry.register_unary("coc.v1.ExtensionService/GetLanguageServers", move |req| {
-        get(get_node.clone(), req)
+        get(get_source.clone(), req)
     });
-    let update_node = node.clone();
+    let update_source = source.clone();
     registry.register_unary("coc.v1.ExtensionService/UpdateLanguageServers", move |req| {
-        update(update_node.clone(), req)
+        update(update_source.clone(), req)
     });
-    let install_node = node.clone();
+    let install_source = source.clone();
     registry.register_unary("coc.v1.ExtensionService/InstallLanguageServer", move |req| {
-        install_one(install_node.clone(), req)
+        install_one(install_source.clone(), req)
     });
-    let retry_node = node.clone();
     registry.register_unary("coc.v1.ExtensionService/RetryLanguageServer", move |req| {
-        retry(retry_node.clone(), req)
+        retry(source.clone(), req)
     });
 }
 
-// ── What Node knows ─────────────────────────────────────────────────────────
+// ── The sessions ───────────────────────────────────────────────────────────
 
-/// Node's `language-servers` answer (coc's
-/// `server/language-servers/front-registration.ts`).
+/// A repo's sessions, and what Node knows of this machine: its
+/// `language-servers` answer (coc's
+/// `server/language-servers/front-registration.ts`) while it runs them.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Live {
@@ -70,24 +76,63 @@ struct Live {
     retried: bool,
 }
 
-impl Live {
-    async fn ask(node: &Upstream, repo_id: &str) -> Result<Self, Answer> {
-        Self::query(node, json!({ "repoId": repo_id })).await
+/// Who runs the language servers.
+#[derive(Clone)]
+struct Source {
+    node: Upstream,
+    own: Option<OwnServers>,
+}
+
+impl Source {
+    async fn ask(&self, repo_id: &str) -> Result<Live, Answer> {
+        match &self.own {
+            Some(own) => Self::own(own, repo_id, false).await,
+            None => self.query(json!({ "repoId": repo_id })).await,
+        }
     }
 
     /// Restarts a session and waits until it runs or fails.
-    async fn retry(node: &Upstream, repo_id: &str, session_id: &str) -> Result<Self, Answer> {
-        Self::query(node, json!({ "repoId": repo_id, "retry": session_id })).await
+    async fn retry(&self, repo_id: &str, session_id: &str) -> Result<Live, Answer> {
+        let Some(own) = &self.own else {
+            return self.query(json!({ "repoId": repo_id, "retry": session_id })).await;
+        };
+        let retried = own.retry(repo_id, session_id).await;
+        let retried = retried.map_err(|error| failed("restarting the language server", error))?;
+        Self::own(own, repo_id, retried).await
     }
 
-    async fn query(node: &Upstream, body: Value) -> Result<Self, Answer> {
-        let answer = rpc::slow_query(node, "language-servers", &body).await;
+    /// Replaces the sessions whose definition changed. The old processes may
+    /// take seconds to stop; nobody waits for them.
+    async fn changed(&self, repo_id: &str) {
+        match &self.own {
+            Some(own) => drop(tokio::spawn(own.config_changed(repo_id))),
+            None => {
+                let body = json!({ "repoId": repo_id });
+                rpc::send_event(&self.node, "language-servers-changed", &body).await;
+            }
+        }
+    }
+
+    async fn own(own: &OwnServers, repo_id: &str, retried: bool) -> Result<Live, Answer> {
+        let asked = own.context(repo_id).await;
+        let context =
+            asked.map_err(|error| node_query_failed("asking Node about the repo", error))?;
+        let states = own.states(repo_id).await;
+        let sessions = states.map_err(|error| failed("listing the language servers", error))?;
+        let (data_dir, facts) = (context.data_dir, context.facts);
+        Ok(Live { data_dir, facts, sessions: Some(sessions), retried })
+    }
+
+    async fn query(&self, body: Value) -> Result<Live, Answer> {
+        let answer = rpc::slow_query(&self.node, "language-servers", &body).await;
         let answer =
             answer.map_err(|error| node_query_failed("asking Node for the sessions", error))?;
         serde_json::from_value(answer)
             .map_err(|error| failed("reading Node's language server sessions", error))
     }
+}
 
+impl Live {
     /// What settings show for the repo.
     async fn language_servers(self, repo_id: &str) -> Result<LanguageServers, Answer> {
         let repo_id = repo_id.to_owned();
@@ -127,16 +172,16 @@ fn required(repo_id: &str) -> Result<(), Answer> {
 }
 
 async fn get(
-    node: Upstream,
+    source: Source,
     req: GetLanguageServersRequest,
 ) -> Result<GetLanguageServersResponse, Answer> {
     required(&req.repo_id)?;
-    let shown = Live::ask(&node, &req.repo_id).await?.language_servers(&req.repo_id).await?;
+    let shown = source.ask(&req.repo_id).await?.language_servers(&req.repo_id).await?;
     Ok(GetLanguageServersResponse { language_servers: Some(shown) })
 }
 
 async fn update(
-    node: Upstream,
+    source: Source,
     req: UpdateLanguageServersRequest,
 ) -> Result<UpdateLanguageServersResponse, Answer> {
     let paths = req.update_mask.unwrap_or_default().paths;
@@ -164,7 +209,7 @@ async fn update(
         (named("definitions"), named("search_paths"), named("disabled"));
     let (repo_id, keep_omitted) = (req.repo_id, !paths.is_empty());
     let shown = finish(async move {
-        let data_dir = Live::ask(&node, &repo_id).await?.data_dir;
+        let data_dir = source.ask(&repo_id).await?.data_dir;
         let id = repo_id.clone();
         let saved = blocking(move || {
             let parts = ConfigParts {
@@ -185,8 +230,8 @@ async fn update(
             }
         });
         saved.await??;
-        rpc::send_event(&node, "language-servers-changed", &json!({ "repoId": repo_id })).await;
-        Live::ask(&node, &repo_id).await?.language_servers(&repo_id).await
+        source.changed(&repo_id).await;
+        source.ask(&repo_id).await?.language_servers(&repo_id).await
     });
     Ok(UpdateLanguageServersResponse { language_servers: Some(shown.await?) })
 }
@@ -209,7 +254,7 @@ fn rejection(errors: Vec<LanguageServerFieldError>, stored: ConfigRead) -> Answe
 }
 
 async fn install_one(
-    node: Upstream,
+    source: Source,
     req: InstallLanguageServerRequest,
 ) -> Result<InstallLanguageServerResponse, Answer> {
     required(&req.repo_id)?;
@@ -218,7 +263,7 @@ async fn install_one(
     }
     let (repo_id, definition_id) = (req.repo_id, req.definition_id);
     let shown = finish(async move {
-        let live = Live::ask(&node, &repo_id).await?;
+        let live = source.ask(&repo_id).await?;
         let (data_dir, facts) = (live.data_dir.clone(), live.facts.clone());
         let shown = live.language_servers(&repo_id).await?;
         if !shown.installable.contains(&definition_id) {
@@ -232,12 +277,12 @@ async fn install_one(
             Ok(Err(message)) => return failure(message),
             Err(_) => return failure("Install was stopped".to_owned()),
         }
-        let mut live = Live::ask(&node, &repo_id).await?;
+        let mut live = source.ask(&repo_id).await?;
         for session in live.sessions.clone().unwrap_or_default() {
             let waiting = !["ready", "indexing"].iter().any(|status| session["status"] == *status);
             if session["definitionId"] == definition_id.as_str() && waiting {
                 let session_id = session["sessionId"].as_str().unwrap_or_default();
-                live = Live::retry(&node, &repo_id, session_id).await?;
+                live = source.retry(&repo_id, session_id).await?;
             }
         }
         live.language_servers(&repo_id).await
@@ -246,14 +291,14 @@ async fn install_one(
 }
 
 async fn retry(
-    node: Upstream,
+    source: Source,
     req: RetryLanguageServerRequest,
 ) -> Result<RetryLanguageServerResponse, Answer> {
     required(&req.repo_id)?;
     if req.session_id.is_empty() {
         return Err(invalid("sessionId is required"));
     }
-    let live = Live::retry(&node, &req.repo_id, &req.session_id).await?;
+    let live = source.retry(&req.repo_id, &req.session_id).await?;
     let refuse = |code, message: &str| Err(ConnectError::new(code, message).into());
     if live.sessions.is_none() {
         return refuse(Code::Unavailable, "Language-server runtime is unavailable");

@@ -1033,7 +1033,7 @@ export function FollowUpInputArea({
                                 buttonRef={providerChipRef}
                                 model={composerModel}
                             />}
-                            {!settingsPending && <span aria-hidden="true" data-testid="chat-toolbar-divider-provider" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />}
+                            {!settingsPending && <span aria-hidden="true" data-testid="chat-toolbar-divider-provider" className="inline-block [@container_(max-width:339px)]:hidden w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />}
                             {/* Mode pill selector — desktop (≥1024px viewport) with a pane wide enough for the
                                 segmented control. */}
                             {!hideModeSelector && !settingsPending && !isToolbarTight && (
@@ -1067,7 +1067,7 @@ export function FollowUpInputArea({
                             )}
                             {/* Divider between the mode zone and the model/tier zone. */}
                             {!hideModeSelector && !settingsPending && (modelCommand || useEffortTierMode) && (
-                                <span aria-hidden="true" data-testid="chat-toolbar-divider-mode" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />
+                                <span aria-hidden="true" data-testid="chat-toolbar-divider-mode" className="inline-block [@container_(max-width:339px)]:hidden w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />
                             )}
                             {/* Effort tier sits here, or in the "⋯" menu when the toolbar is minimal. */}
                             {effortTierSelector()}
@@ -1296,7 +1296,7 @@ export function FollowUpInputArea({
                                 onActiveChange={dictation.onActiveChange}
                                 controlRef={dictation.controlRef}
                             />
-                            <span aria-hidden="true" data-testid="chat-toolbar-divider-send" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />
+                            <span aria-hidden="true" data-testid="chat-toolbar-divider-send" className="inline-block [@container_(max-width:339px)]:hidden w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />
                             <WarmIndicatorDot status={warmStatus} className="mr-1 self-center" />
                             {isActiveGeneration && deliveryModeHint}
                             {isActiveGeneration ? stopButton : (

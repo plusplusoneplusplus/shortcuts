@@ -15,6 +15,7 @@ use coc_server::accounts::{self, Providers};
 use coc_server::chat_database::ChatDatabase;
 use coc_server::file_store::FileStore;
 use coc_server::internal::{self, Secret};
+use coc_server::language_servers::LanguageServers;
 use coc_server::pairings::PhonePairings;
 use coc_server::proxy::{self, Readiness};
 use coc_server::remote_servers::RemoteServers;
@@ -166,11 +167,28 @@ impl Front {
         Self::start_with("SERVER_SERVICE", stores, answers, None).await
     }
 
+    /// The setting methods, with Node's `settings-context`.
+    pub async fn with_settings(context: Value) -> Front {
+        let stores = Stores { settings: true, ..Stores::default() };
+        let answers = Answers::from([("settings-context", context.into())]);
+        Self::start_with("SETTING_SERVICE", stores, answers, None).await
+    }
+
     /// The terminals, with Node's answer to `terminal-context`.
     pub async fn with_terminals(terminals: Terminals, context: Value) -> Front {
         let stores = Stores { terminals: Some(terminals), ..Stores::default() };
         let answers = Answers::from([("terminal-context", context.into())]);
         Self::start_with("SERVER_SERVICE", stores, answers, None).await
+    }
+
+    /// The language servers, with Node's answer to `language-server-context`.
+    pub async fn with_language_servers(
+        servers: LanguageServers,
+        context: impl Fn(&str) -> String + Send + Sync + 'static,
+    ) -> Front {
+        let stores = Stores { language_servers: Some(servers), ..Stores::default() };
+        let answers = Answers::from([("language-server-context", NodeAnswer::reply(context))]);
+        Self::start_with("EXTENSION_SERVICE", stores, answers, None).await
     }
 
     /// The remote servers, with every change going to Node.
@@ -206,6 +224,9 @@ impl Front {
         }
         if let Some(terminals) = &stores.terminals {
             terminals.connect(&node);
+        }
+        if let Some(servers) = &stores.language_servers {
+            servers.connect(&node);
         }
         if let Some(servers) = &stores.remote_servers {
             servers.connect(&node);

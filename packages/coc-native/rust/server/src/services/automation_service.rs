@@ -1,7 +1,8 @@
 //! `coc.v1.AutomationService` methods answered by this front: list, get,
 //! create, update and delete of schedules, which are the files of the
-//! `schedules` store, and a schedule's runs when this front owns the chat
-//! database (`sqlite`). A chat's own automations, Ralph sessions, dreams, event
+//! `schedules` store, and a schedule's runs and the dream cards
+//! (`dream_cards`) when this front owns the chat database (`sqlite`). A chat's
+//! own automations, Ralph sessions, dream runs, event
 //! logs and prompt refinement live in Node, so requests for those are
 //! declined, and so is starting a run.
 //!
@@ -43,7 +44,7 @@ use coc_native_core::transcripts::json::Json;
 use prost_types::Timestamp;
 use serde::Deserialize;
 
-use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry};
+use super::{dream_cards, failed, node_query_failed, Answer, Code, ConnectError, Registry};
 use crate::services::ServiceContext;
 use crate::chat_database::ChatDatabase;
 use crate::file_store::FileStore;
@@ -88,7 +89,8 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     method!(CREATE, create);
     method!(UPDATE, update);
     method!(DELETE, delete);
-    if service.chats.is_some() {
+    if let Some(chats) = &service.chats {
+        dream_cards::register(registry, &context.node, chats);
         method!(LIST_RUNS, list_runs);
     }
 }

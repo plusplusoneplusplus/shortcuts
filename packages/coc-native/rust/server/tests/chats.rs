@@ -125,12 +125,15 @@ async fn reads_messages_once_the_chat_database_is_open() {
         assert_eq!(list(&registry, elsewhere).await, Answer::Decline);
     }
 
-    // A value the store never writes is Node's to read.
+    // A value that can't be read is an error, never left to Node.
     chat["id"] = json!("odd");
     chat["metadata"] = json!({ "workspaceId": "w" });
     chat["pendingAskUser"] = json!([{ "questionId": 5, "turnIndex": 1, "question": "?" }]);
     insert_process_json(&node_side, &chat.to_string(), &turns).unwrap();
-    assert_eq!(list(&registry, json!({ "chatId": "odd" })).await, Answer::Decline);
+    let Answer::Error(error) = list(&registry, json!({ "chatId": "odd" })).await else {
+        panic!("not an error")
+    };
+    assert!(error.message.contains("`questionId`"), "{error:?}");
 }
 
 #[tokio::test]

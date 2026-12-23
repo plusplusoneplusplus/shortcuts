@@ -324,7 +324,7 @@ export function ArtifactsView({ sources, unreachable = [], unreadable = [], open
                     <div role="group" aria-label={tr('projects.type')} className="-mt-1 flex flex-wrap gap-1.5" data-testid="projects-artifacts-types">
                         {ARTIFACT_TYPES.map(t => (
                             <button key={t.id} type="button" onClick={() => setType(t.id)} aria-pressed={type === t.id} data-testid={`projects-artifacts-type-${t.id}`}
-                                className={cn('rounded-full border px-2.5 py-0.5 text-[12px]', type === t.id
+                                className={cn('tap-target rounded-full border px-2.5 py-0.5 text-[12px]', type === t.id
                                     ? 'border-[#5b4bdb] bg-[#efedfc] font-semibold text-[#3f31b8] dark:border-[#8577f5] dark:bg-[#2b2750] dark:text-[#c9c2ff]'
                                     : 'border-[#e0e0e0] text-[#616161] hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:text-[#a0a0a0]')}>
                                 {t.label}

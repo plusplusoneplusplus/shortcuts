@@ -7,6 +7,8 @@ export interface BaseRemoteServer {
     id: string;
     label: string;
     kind: RemoteServerKind;
+    /** The identity the server last answered with; kept while it is offline, dropped when its address changes. */
+    knownIdentity?: string;
     addedAt: number;
     updatedAt: number;
 }

@@ -3,9 +3,10 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { DEFAULT_CONFIG, mergeConfig } from '../../src/config';
-import { CLIConfigSchema, validateConfigWithSchema } from '../../src/config/schema';
+import { validateConfigFile as validateConfigWithSchema } from '@plusplusoneplusplus/coc-native';
+import { CLIConfigSchema } from '../helpers/config-rules';
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
-import { ADMIN_CONFIG_FIELDS } from '../../src/server/admin/admin-config-fields';
+import { ADMIN_CONFIG_FIELDS } from '../helpers/config-rules';
 
 const binding = { workspaceId: 'workspace-alpha', dispatcherSkill: 'task-dispatcher' };
 

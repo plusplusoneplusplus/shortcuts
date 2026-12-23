@@ -760,7 +760,7 @@ export function UnifiedPanelTabStrip({
                                 draggable={false}
                                 onDragStart={event => { event.preventDefault(); event.stopPropagation(); }}
                                 className={cn(
-                                    'unified-panel-tab-close h-4 w-4 flex-shrink-0 cursor-pointer rounded-full border-none bg-transparent p-0 leading-none',
+                                    'unified-panel-tab-close h-4 w-4 [@media(pointer:coarse)]:h-8 [@media(pointer:coarse)]:w-7 flex-shrink-0 cursor-pointer rounded-full border-none bg-transparent p-0 leading-none',
                                     'text-[#848484] hover:text-[#1f1f1f] dark:hover:text-white',
                                     isDirty && 'hidden group-hover:block group-focus-within:block',
                                 )}

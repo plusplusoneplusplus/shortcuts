@@ -8,24 +8,19 @@ import * as path from 'path';
 import * as os from 'os';
 import { resolveDataDir, resolveHomePath } from './data-dir';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { validateConfigWithSchema } from './config/schema';
 import { printWarning } from './logger';
-import {
-    CONFIG_NAMESPACE_SOURCE_KEYS,
-    FILE_ONLY_TOP_LEVEL_LEAVES,
-    getNamespaceFieldSource,
-    mergeConfigNamespaces,
-} from './config/namespace-registry';
 import { type CLIConfig, type LoggingConfig, type ResolvedCLIConfig, type ResolvedLoggingConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     assertNodeMayOpenStore,
-    buildSpecDefaults,
     changeSettingsFile,
-    CONFIG_SPEC,
+    configSourceKeys,
+    configSources,
     DEFAULT_BUNDLED_SKILLS,
+    defaultConfig,
     dumpYaml,
-    loadYaml,
-    TOP_LEVEL_ADMIN_SETTING_KEYS,
+    getConfigValueAtPath,
+    mergeConfigFile,
+    parseConfigFile,
 } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
@@ -40,8 +35,8 @@ export const CONFIG_FILE_NAME = 'config.yaml';
 
 export { DEFAULT_BUNDLED_SKILLS };
 
-/** Defaults for every setting, built from CONFIG_SPEC. */
-export const DEFAULT_CONFIG: ResolvedCLIConfig = buildSpecDefaults(CONFIG_SPEC) as ResolvedCLIConfig;
+/** Defaults for every setting. */
+export const DEFAULT_CONFIG: ResolvedCLIConfig = defaultConfig();
 
 /**
  * Source indicator for each config field.
@@ -50,23 +45,8 @@ export const DEFAULT_CONFIG: ResolvedCLIConfig = buildSpecDefaults(CONFIG_SPEC) 
  */
 export type ConfigFieldSource = 'default' | 'file' | 'runtime';
 
-/**
- * Top-level (non-namespaced) scalar keys, generated from the admin registry
- * (editable scalars) plus the file-only scalar leaves. These are both the
- * source-tracked keys and the keys resolved by the generic top-level merge.
- */
-const TOP_LEVEL_CONFIG_SOURCE_KEYS: readonly string[] = [
-    ...TOP_LEVEL_ADMIN_SETTING_KEYS,
-    ...FILE_ONLY_TOP_LEVEL_LEAVES.map(leaf => leaf.key),
-];
-
-/**
- * All tracked config field keys (flat, with dot notation for nested fields)
- */
-export const CONFIG_SOURCE_KEYS = [
-    ...TOP_LEVEL_CONFIG_SOURCE_KEYS,
-    ...CONFIG_NAMESPACE_SOURCE_KEYS,
-] as const;
+/** The settings whose source is reported (flat, with dot notation for nested ones). */
+export const CONFIG_SOURCE_KEYS: readonly string[] = configSourceKeys();
 
 export type ConfigSourceKey = typeof CONFIG_SOURCE_KEYS[number];
 
@@ -87,27 +67,13 @@ export interface AdminConfigWithSource {
 // ============================================================================
 
 /**
- * Extract the default value for a dot-notation config key from DEFAULT_CONFIG.
- * Returns the primitive value at the leaf, or undefined if the path doesn't exist.
- */
-function getDefaultValueAtPath(key: string): unknown {
-    const segments = key.split('.');
-    let current: unknown = DEFAULT_CONFIG;
-    for (const seg of segments) {
-        if (typeof current !== 'object' || current === null) return undefined;
-        current = (current as Record<string, unknown>)[seg];
-    }
-    return current;
-}
-
-/**
  * Build a flat map of default values for all tracked config source keys.
  * Keyed by the same dot-notation used in `sources`.
  */
 export function getDefaultValues(): Record<ConfigSourceKey, unknown> {
     const defaults = {} as Record<ConfigSourceKey, unknown>;
     for (const key of CONFIG_SOURCE_KEYS) {
-        defaults[key] = getDefaultValueAtPath(key);
+        defaults[key] = getConfigValueAtPath(DEFAULT_CONFIG, key);
     }
     return defaults;
 }
@@ -173,53 +139,11 @@ function loadConfigFromPath(filePath: string): CLIConfig | undefined {
 }
 
 function parseConfigText(content: string, filePath: string): CLIConfig | undefined {
-    try {
-        const config = loadYaml(content);
-        return validateConfig(removeRetiredOpenCodeRouting(config, filePath));
-    } catch (error) {
-        if (error instanceof Error && error.message.startsWith('Invalid config file:')) {
-            throw new Error(`Failed to load ${filePath}: ${error.message}`);
-        }
-        throw new Error(`Failed to parse ${filePath}: ${error instanceof Error ? error.message : String(error)}`);
-    }
-}
-
-function isConfigObject(value: unknown): value is Record<string, unknown> {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function removeRetiredOpenCodeRouting(config: unknown, filePath: string): unknown {
-    if (!isConfigObject(config) || !isConfigObject(config.agentProviderRouting)) return config;
-    const routing = config.agentProviderRouting;
-    if (!isConfigObject(routing.auto)) return config;
-    const auto = routing.auto;
-    let removed = false;
-    if (Array.isArray(auto.rules)) {
-        const rules = auto.rules.filter(rule => !isConfigObject(rule) || rule.provider !== 'opencode');
-        if (rules.length !== auto.rules.length) {
-            auto.rules = rules;
-            removed = true;
-        }
-    }
-    if (auto.fallbackProvider === 'opencode') {
-        delete auto.fallbackProvider;
-        removed = true;
-    }
-    if (removed) {
+    const { config, droppedRetiredRouting } = parseConfigFile(content, filePath);
+    if (droppedRetiredRouting) {
         printWarning(`Ignoring removed OpenCode provider routing in ${filePath}. Save routing settings to remove it from the file.`);
     }
     return config;
-}
-
-/**
- * Validate and sanitize a config object using Zod schema.
- * @throws {Error} if config is invalid with detailed error message
- */
-function validateConfig(config: unknown): CLIConfig | undefined {
-    if (typeof config !== 'object' || config === null) {
-        return undefined;
-    }
-    return validateConfigWithSchema(config) as CLIConfig;
 }
 
 /**
@@ -274,30 +198,7 @@ export function resolveConfig(configPath?: string, preloaded?: CLIConfig): Resol
 }
 
 export function mergeConfig(base: ResolvedCLIConfig, override?: CLIConfig): ResolvedCLIConfig {
-    if (!override) {
-        return { ...base };
-    }
-
-    return {
-        ...mergeTopLevelScalars(base, override),
-        ...mergeConfigNamespaces(base, override),
-    } as ResolvedCLIConfig;
-}
-
-/**
- * Resolve every top-level scalar key with the same `override ?? base` rule the
- * hand-written merge used, driven by the registry-generated key list. Every key
- * is written (undefined included) so optional scalars keep present-as-undefined
- * shape, matching the prior literal merge.
- */
-function mergeTopLevelScalars(base: ResolvedCLIConfig, override: CLIConfig): Partial<ResolvedCLIConfig> {
-    const result: Record<string, unknown> = {};
-    const baseRecord = base as unknown as Record<string, unknown>;
-    const overrideRecord = override as unknown as Record<string, unknown>;
-    for (const key of TOP_LEVEL_CONFIG_SOURCE_KEYS) {
-        result[key] = overrideRecord[key] ?? baseRecord[key];
-    }
-    return result as Partial<ResolvedCLIConfig>;
+    return mergeConfigFile(base, override);
 }
 
 /**
@@ -307,34 +208,11 @@ function mergeTopLevelScalars(base: ResolvedCLIConfig, override: CLIConfig): Par
  */
 export function getResolvedConfigWithSource(configPath?: string, preloaded?: CLIConfig): AdminConfigWithSource {
     const fileConfig = preloaded ?? loadConfigFile(configPath);
-    const resolved = mergeConfig(DEFAULT_CONFIG, fileConfig);
-
-    const sources = {} as Record<ConfigSourceKey, ConfigFieldSource>;
-    for (const key of CONFIG_SOURCE_KEYS) {
-        sources[key] = getFieldSource(key, fileConfig);
-    }
-
     return {
-        resolved,
-        sources,
+        resolved: mergeConfig(DEFAULT_CONFIG, fileConfig),
+        sources: configSources(fileConfig),
         configFilePath: getConfigFilePath(),
     };
-}
-
-/**
- * Determine whether a config field value comes from file or default
- */
-function getFieldSource(key: ConfigSourceKey, fileConfig: CLIConfig | undefined): ConfigFieldSource {
-    if (!fileConfig) {
-        return 'default';
-    }
-
-    const namespaceSource = getNamespaceFieldSource(key, fileConfig);
-    if (namespaceSource) {
-        return namespaceSource;
-    }
-
-    return (fileConfig as Record<string, unknown>)[key] !== undefined ? 'file' : 'default';
 }
 
 // ============================================================================

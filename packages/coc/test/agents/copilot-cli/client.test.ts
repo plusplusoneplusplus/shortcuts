@@ -50,12 +50,20 @@ const fake = vi.hoisted(() => {
         methods(): string[] { return this.requests.map(r => r.method); }
         last(method: string): any { return [...this.requests].reverse().find(r => r.method === method)?.params; }
     }
-    return { FakeConnection };
+    /** What `COC_TURN_OWNER_COPILOT` says, and who asked. */
+    const owner = { value: 'node' as 'node' | 'server', asked: [] as string[] };
+    /** A connection "in coc-server": the same fake, marked. */
+    const RemoteConnection = {
+        open: async (launch: ConstructorParameters<typeof FakeConnection>[0]) => Object.assign(new FakeConnection(launch), { remote: true }),
+    };
+    return { FakeConnection, RemoteConnection, owner };
 });
 
 vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
     ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
     CopilotCliConnection: fake.FakeConnection,
+    RemoteCopilotCliConnection: fake.RemoteConnection,
+    turnOwner: (provider: string) => { fake.owner.asked.push(provider); return fake.owner.value; },
 }));
 
 import { CopilotCliClient, CopilotCliSession, COPILOT_PROTOCOL_VERSION, SHUTDOWN_TIMEOUT_MS } from '../../../src/agents/copilot-cli/client';
@@ -79,6 +87,8 @@ function defaultResponder(method: string, params: any): unknown {
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
 beforeEach(() => {
+    fake.owner.value = 'node';
+    fake.owner.asked.length = 0;
     FakeConnection.instances.length = 0;
     FakeConnection.responder = defaultResponder;
 });
@@ -187,6 +197,50 @@ describe('launch and handshake', () => {
     it('refuses a working directory that is a file', async () => {
         const client = new CopilotCliClient({ command: '/bin/copilot', cwd: __filename });
         await expect(client.start()).rejects.toThrow('does not exist or is not a directory');
+        expect(FakeConnection.instances).toHaveLength(0);
+    });
+});
+
+describe('turn owner (COC_TURN_OWNER_COPILOT)', () => {
+    it('starts the CLI here by default, as the switch says', async () => {
+        const { conn } = await started();
+        expect(fake.owner.asked).toEqual(['copilot']);
+        expect((conn as Fake & { remote?: boolean }).remote).toBeUndefined();
+    });
+
+    it('starts the CLI in coc-server with the same launch, token included, when the switch is server', async () => {
+        fake.owner.value = 'server';
+        const { client, conn } = await started({ args: ['/cli/index.js'], cwd: tmpdir(), gitHubToken: 'gho_fixture' });
+        expect((conn as Fake & { remote?: boolean }).remote).toBe(true);
+        expect(conn.launch).toEqual({
+            command: '/bin/copilot',
+            args: ['/cli/index.js', '--auth-token-env', 'COPILOT_SDK_AUTH_TOKEN'],
+            cwd: tmpdir(),
+            env: { PATH: '/x', COPILOT_RUNTIME_PROCESS_FILE_LOGGING: '1', COPILOT_SDK_AUTH_TOKEN: 'gho_fixture' },
+        });
+        // Everything above the connection is the same: sessions, events, stop.
+        const session = await client.createSession({});
+        const events: string[] = [];
+        session.on(event => events.push(event.type));
+        conn.event(session.sessionId, 'session.idle');
+        expect(events).toEqual(['session.idle']);
+        await client.stop();
+        expect(conn.methods()).toEqual(['connect', 'session.create', 'session.detach', 'runtime.shutdown']);
+    });
+
+    it('takes an explicit owner over the switch', async () => {
+        fake.owner.value = 'server';
+        const { conn } = await started({ turnOwner: 'node' });
+        expect(fake.owner.asked).toEqual([]);
+        expect((conn as Fake & { remote?: boolean }).remote).toBeUndefined();
+    });
+
+    it('refuses a CLI in WSL with the switch on, starting nothing anywhere', async () => {
+        fake.owner.value = 'server';
+        const wsl = { launch: vi.fn(), stop: vi.fn() };
+        const client = new CopilotCliClient({ command: '/bin/copilot', wsl: wsl as never });
+        await expect(client.start()).rejects.toThrow('Copilot CLI in WSL cannot run in coc-server yet (COC_TURN_OWNER_COPILOT=server)');
+        expect(wsl.launch).not.toHaveBeenCalled();
         expect(FakeConnection.instances).toHaveLength(0);
     });
 });

@@ -1476,6 +1476,11 @@ export declare class NativeRemoteServerStore {
    * whether anything was written.
    */
   rememberIdentity(serverJson: string, identity: string, now: number): boolean
+  /**
+   * Keeps the identity a server last answered with; answers whether
+   * anything was written.
+   */
+  rememberKnownIdentity(serverJson: string, identity: string, now: number): boolean
   /** Removes a server; answers its record, or `null`. */
   remove(id: string): string | null
   /**
@@ -2612,6 +2617,12 @@ export interface AddCanvasCommentResult {
   error?: string
   notFound: boolean
 }
+
+/**
+ * Add a comment to a note's comments file, in one step. `commentsJson` is
+ * the comment.
+ */
+export declare function addNoteCommentJson(request: NoteRootRequest, home: string, notePath: string, commentJson: string): Promise<NoteCommentsRead>
 
 /** Check a root path to add to the configured roots. */
 export declare function addNotesRoot(rootPath: string, existing: Array<string>): NativeNotesRootChange
@@ -4030,6 +4041,9 @@ export declare function computeRemoteHash(raw: string): string
  * (this platform's path rules).
  */
 export declare function computeWorkspaceId(rawHostname: string | undefined | null, rootPath: string): string
+
+/** Runs one operation (`op` names it; see `config_file::run`). */
+export declare function configFileRun(opJson: string): string
 
 /**
  * The next page token after a store page that started at `offset`, returned
@@ -6645,6 +6659,13 @@ export declare function moveTaskItem(repo: TaskRepoRequest, sourcePath: string, 
 export declare function mutateCommentsJson(commentsJson: string, commentId: string, mutationJson: string, now: string): string
 
 /**
+ * Apply one edit to one comment of a note, in one step. `mutationJson` is
+ * what `mutateCommentsJson` takes; `commentsJson` is `{ comment?, reply? }`
+ * or `{ error, status }`.
+ */
+export declare function mutateNoteCommentJson(request: NoteRootRequest, home: string, notePath: string, commentId: string, mutationJson: string, now: string): Promise<NoteCommentsRead>
+
+/**
  * Runs one operation on the My Work notes in `notes_dir` (see
  * `my_work::run_on_disk`).
  */
@@ -8669,12 +8690,6 @@ export declare function noteDocumentsWritten(): void
 /** The folder of a normalized note path; `null` at the notes root. */
 export declare function notePathSection(path: string): string | null
 
-/** Why a request was refused. */
-export interface NoteRefusal {
-  error: string
-  statusCode: number
-}
-
 /** The notes root a request names, before it is resolved. */
 export interface NoteRootRequest {
   dataDir: string
@@ -9239,6 +9254,12 @@ export declare function prepareGitHistory(options: GitLogOptions, rev?: string |
 export declare function prepareGitRevisionPatch(mode: string, base: string, head?: string | undefined | null, path?: string | undefined | null, contextLines?: number | undefined | null): Promise<string[]>
 
 export declare function prepareGitWorkingTreePatch(scope: string, path?: string | undefined | null, context?: number | undefined | null): Promise<string[][]>
+
+/**
+ * What "Resolve with AI" on a note with these comments sends:
+ * `{ run, total }` or `{ error, status? }`.
+ */
+export declare function prepareNoteResolveJson(workspaceId: string, notePath: string, commentsJson: string, bodyJson: string): string
 
 export interface PrErrorInfo {
   /** The HTTP status, when the error carries a numeric one. */
@@ -12314,12 +12335,6 @@ export declare function writeLanguageServerConfig(dataDir: string, workspaceId: 
  * rejecting when `expectedMtime` no longer matches disk.
  */
 export declare function writeNote(root: string, path: string, content: string, expectedMtime: number | undefined | null, options: NotesContentOptions): Promise<NotesWriteResult>
-
-/**
- * Replace a note's comments file, as version 2. Resolves to a refusal, or
- * nothing once written.
- */
-export declare function writeNoteCommentsJson(request: NoteRootRequest, home: string, notePath: string, commentsJson: string): Promise<NoteRefusal | null>
 
 /**
  * Persist one directory's custom sibling order. An empty `parentPath` means
