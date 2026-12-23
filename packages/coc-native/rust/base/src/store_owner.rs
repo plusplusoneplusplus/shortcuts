@@ -345,6 +345,7 @@ mod tests {
                 "canvas_extensions",
                 "mcp_client",
                 "tool_scripts",
+                "agent_catalog",
                 "chat_skills",
                 "remote_servers",
                 "agent_tools",
