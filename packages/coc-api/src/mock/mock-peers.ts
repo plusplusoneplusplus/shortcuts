@@ -4,7 +4,8 @@ import type { PeerService } from '../gen/coc/v1/peer_pb';
 /**
  * PeerService for the mock server: it has no features listening, so every
  * delivered event is accepted (as an unknown type is on a real server), it
- * keeps no events for anyone, and its stream only beats.
+ * keeps no events for anyone, its stream only beats, and it sends no requests,
+ * so an answer has nothing to match.
  */
 export function createMockPeerService(heartbeatMs: number): ServiceImpl<typeof PeerService> {
     return {
@@ -19,5 +20,6 @@ export function createMockPeerService(heartbeatMs: number): ServiceImpl<typeof P
             }
         },
         ack: () => ({}),
+        answer: () => ({}),
     };
 }

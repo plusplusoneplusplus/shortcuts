@@ -20,6 +20,7 @@ pub mod chat_status;
 pub mod field_mask;
 pub mod paging;
 pub mod path_contain;
+pub mod peer_delivery;
 pub mod project_order;
 pub mod queue_history;
 pub mod queue_insert;

@@ -1,7 +1,8 @@
 //! N-API surface of the server-to-server event channel
 //! (`coc_native_core::peer_channel`). Rust owns the outbox, ordering,
-//! retries and the links to dialed peers; JS runs the feature handlers and
-//! serves `PeerService` with `pending`, `ack`, `seen` and `markSeen`.
+//! retries, the links to dialed peers and the run-once record of received
+//! events; JS runs the feature handlers and serves `PeerService` with
+//! `receive`, `pending` and `ack`.
 //!
 //! A received event reaches JS through `onEvent` with a token; JS answers it
 //! with `complete(token, result, error)`.
@@ -32,7 +33,10 @@ pub struct NativePeerEvent {
     pub payload_json: String,
     pub from: String,
     pub created_at: String,
+    /// The sender's queue order; 0 for a request.
     pub seq: f64,
+    /// The sending database's epoch; empty for a request.
+    pub epoch: String,
 }
 
 impl From<PeerEvent> for NativePeerEvent {
@@ -44,6 +48,21 @@ impl From<PeerEvent> for NativePeerEvent {
             from: e.from,
             created_at: e.created_at,
             seq: e.seq as f64,
+            epoch: e.epoch,
+        }
+    }
+}
+
+impl From<NativePeerEvent> for PeerEvent {
+    fn from(e: NativePeerEvent) -> Self {
+        Self {
+            id: e.id,
+            r#type: e.event_type,
+            payload_json: e.payload_json,
+            from: e.from,
+            created_at: e.created_at,
+            seq: e.seq as i64,
+            epoch: e.epoch,
         }
     }
 }
@@ -69,6 +88,8 @@ pub struct NativePeerLink {
     pub url: String,
     pub connected: bool,
     pub supported: bool,
+    /// This server delivers its events to the peer itself.
+    pub delivering: bool,
     pub last_error: Option<String>,
 }
 
@@ -92,11 +113,6 @@ impl From<DeadEvent> for NativeDeadPeerEvent {
             reason: e.reason,
         }
     }
-}
-
-#[napi(object)]
-pub struct NativeSeenPeerEvent {
-    pub result: Option<String>,
 }
 
 type Waiters = Mutex<HashMap<u32, oneshot::Sender<std::result::Result<Option<String>, String>>>>;
@@ -206,7 +222,8 @@ impl NativePeerChannel {
         }
     }
 
-    /// Queue an event for `peer`; returns its id.
+    /// Queue an event for `peer`; returns its id. Sending again with the same
+    /// `id` is the same event.
     #[napi]
     pub fn send(
         &self,
@@ -214,9 +231,10 @@ impl NativePeerChannel {
         event_type: String,
         payload_json: String,
         coalesce_key: Option<String>,
+        id: Option<String>,
     ) -> Result<String> {
         self.channel
-            .send(&peer, &event_type, &payload_json, coalesce_key.as_deref())
+            .send(&peer, &event_type, &payload_json, coalesce_key.as_deref(), id.as_deref())
             .map_err(napi_err)
     }
 
@@ -250,17 +268,46 @@ impl NativePeerChannel {
         );
     }
 
-    /// Events queued for `peer` after `afterSeq`, oldest first.
+    /// This open database's epoch.
+    #[napi(getter)]
+    pub fn epoch(&self) -> String {
+        self.channel.epoch().to_owned()
+    }
+
+    /// Whether this server can dial `peer`.
+    #[napi]
+    pub fn dials(&self, peer: String) -> bool {
+        self.channel.dials(&peer)
+    }
+
+    /// Whether the stream `peer` holds here carries this server's events (not
+    /// while this server delivers them itself).
+    #[napi]
+    pub fn stream_carries_events(&self, peer: String) -> bool {
+        self.channel.stream_carries_events(&peer)
+    }
+
+    /// Handle `sender`'s event (from Deliver or as the answer path of a
+    /// request): run once, one at a time per sender; a repeat resolves with
+    /// the first run's result. Rejects when it was not handled.
+    #[napi]
+    pub async fn receive(&self, sender: String, event: NativePeerEvent) -> Result<Option<String>> {
+        let channel = self.channel.clone();
+        channel.receive(&sender, event.into()).await.map_err(napi_err)
+    }
+
+    /// Events queued for `peer` after `afterSeq` of `epoch`, oldest first.
     #[napi]
     pub fn pending(
         &self,
         peer: String,
         after_seq: f64,
+        epoch: String,
         limit: u32,
     ) -> Result<Vec<NativePeerEvent>> {
         Ok(self
             .channel
-            .pending(&peer, after_seq as i64, limit)
+            .pending(&peer, after_seq as i64, &epoch, limit)
             .map_err(napi_err)?
             .into_iter()
             .map(Into::into)
@@ -270,21 +317,6 @@ impl NativePeerChannel {
     #[napi]
     pub fn ack(&self, peer: String, up_to_seq: f64) -> Result<()> {
         self.channel.ack(&peer, up_to_seq as i64).map_err(napi_err)
-    }
-
-    /// Whether `sender`'s event `id` was handled here, with its result.
-    #[napi]
-    pub fn seen(&self, sender: String, id: String) -> Result<Option<NativeSeenPeerEvent>> {
-        Ok(self
-            .channel
-            .seen(&sender, &id)
-            .map_err(napi_err)?
-            .map(|s| NativeSeenPeerEvent { result: s.result }))
-    }
-
-    #[napi]
-    pub fn mark_seen(&self, sender: String, id: String, result: Option<String>) -> Result<()> {
-        self.channel.mark_seen(&sender, &id, result.as_deref()).map_err(napi_err)
     }
 
     /// Events given up on, newest first.
@@ -305,6 +337,7 @@ impl NativePeerChannel {
             .status()
             .into_iter()
             .map(|s| NativePeerLink {
+                delivering: s.delivering(),
                 peer: s.peer,
                 url: s.url,
                 connected: s.connected,
