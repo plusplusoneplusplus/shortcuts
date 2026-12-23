@@ -369,7 +369,7 @@ export function LogsView() {
                         <button
                             key={value}
                             className={cn(
-                                'h-6 px-2 rounded text-xs font-medium transition-colors',
+                                'tap-target h-6 px-2 rounded text-xs font-medium transition-colors',
                                 filterLevel === value
                                     ? 'bg-[#5b4bdb] text-white'
                                     : 'text-[#616161] dark:text-[#999] hover:bg-black/[0.07] dark:hover:bg-white/[0.1]',
@@ -385,7 +385,7 @@ export function LogsView() {
                 {/* Search */}
                 <input
                     type="text"
-                    className="h-6 px-2 rounded border border-[#d0d0d0] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-xs placeholder-[#aaa] focus:outline-none focus:border-[#5b4bdb] w-40"
+                    className="tap-target h-6 px-2 rounded border border-[#d0d0d0] dark:border-[#555] bg-white dark:bg-[#1e1e1e] text-xs placeholder-[#aaa] focus:outline-none focus:border-[#5b4bdb] w-40"
                     placeholder={tr('layout.search')}
                     value={search}
                     onChange={e => setSearch(e.target.value)}
@@ -403,7 +403,7 @@ export function LogsView() {
                 {/* Pause / Resume */}
                 <button
                     className={cn(
-                        'h-6 px-2 rounded text-xs font-medium transition-colors',
+                        'tap-target h-6 px-2 rounded text-xs font-medium transition-colors',
                         paused
                             ? 'bg-[#5b4bdb] text-white'
                             : 'text-[#616161] dark:text-[#999] hover:bg-black/[0.07] dark:hover:bg-white/[0.1]',
@@ -416,7 +416,7 @@ export function LogsView() {
 
                 {/* Clear */}
                 <button
-                    className="h-6 px-2 rounded text-xs text-[#616161] dark:text-[#999] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] transition-colors"
+                    className="tap-target h-6 px-2 rounded text-xs text-[#616161] dark:text-[#999] hover:bg-black/[0.07] dark:hover:bg-white/[0.1] transition-colors"
                     data-testid="clear-btn"
                     onClick={handleClear}
                 >

@@ -26,6 +26,15 @@ impl Issue {
         Issue { soft: true, ..Issue::hard(facts, message) }
     }
 
+    /// Where in the value: its keys and list positions, joined by dots.
+    pub fn dotted_path(&self) -> String {
+        self.path.iter().map(Js::js_string).collect::<Vec<_>>().join(".")
+    }
+
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+
     /// The issue as listed to callers.
     pub fn to_js(&self) -> Js {
         let mut entries = self.facts.clone();
@@ -38,13 +47,37 @@ impl Issue {
 type TextRule = fn(&str) -> bool;
 /// The message of each rule the value breaks.
 type ValueRule = fn(&Js) -> Vec<&'static str>;
+/// The path inside the value and the message of each rule it breaks.
+type FieldRule = fn(&Js) -> Vec<(Vec<&'static str>, &'static str)>;
+
+#[derive(Clone)]
+enum Rule {
+    Value(ValueRule),
+    Fields(FieldRule),
+}
+
+/// What an object does with keys it does not name.
+#[derive(Clone, Copy, PartialEq)]
+enum Unknown {
+    Drop,
+    Refuse,
+    Keep,
+}
 
 #[derive(Clone)]
 enum TextCheck {
     Min(usize),
     Max(usize),
     Refine(TextRule),
-    Pattern { pattern: &'static str, test: TextRule },
+    /// Like `Refine`, with its own message.
+    Say {
+        test: TextRule,
+        message: &'static str,
+    },
+    Pattern {
+        pattern: &'static str,
+        test: TextRule,
+    },
 }
 
 #[derive(Clone)]
@@ -52,6 +85,9 @@ enum NumberCheck {
     Int,
     Positive,
     NonNegative,
+    Above(f64),
+    Min(f64),
+    Max(f64),
 }
 
 #[derive(Clone)]
@@ -74,10 +110,16 @@ enum Kind {
     },
     /// Any JSON object, kept whole.
     Record,
+    /// An object whose values all fit one schema.
+    Map(Box<Schema>),
     Object {
         fields: Vec<(&'static str, Schema)>,
-        strict: bool,
+        unknown: Unknown,
     },
+    /// Any value.
+    Any,
+    /// A value that fits one of these.
+    Either(Vec<Schema>),
     /// Objects told apart by one key's literal values.
     Tagged {
         tag: &'static str,
@@ -89,11 +131,12 @@ enum Kind {
 pub struct Schema {
     kind: Kind,
     optional: bool,
-    rules: Vec<ValueRule>,
+    nullable: bool,
+    rules: Vec<Rule>,
 }
 
 fn schema(kind: Kind) -> Schema {
-    Schema { kind, optional: false, rules: Vec::new() }
+    Schema { kind, optional: false, nullable: false, rules: Vec::new() }
 }
 
 pub fn text() -> Schema {
@@ -124,9 +167,21 @@ pub fn record() -> Schema {
     schema(Kind::Record)
 }
 
-/// Unknown keys are dropped; see [`Schema::strict`].
+pub fn map(value: Schema) -> Schema {
+    schema(Kind::Map(Box::new(value)))
+}
+
+pub fn any() -> Schema {
+    schema(Kind::Any)
+}
+
+pub fn either(options: Vec<Schema>) -> Schema {
+    schema(Kind::Either(options))
+}
+
+/// Unknown keys are dropped; see [`Schema::strict`] and [`Schema::open`].
 pub fn object(fields: Vec<(&'static str, Schema)>) -> Schema {
-    schema(Kind::Object { fields, strict: false })
+    schema(Kind::Object { fields, unknown: Unknown::Drop })
 }
 
 pub fn tagged(tag: &'static str, options: Vec<Schema>) -> Schema {
@@ -186,6 +241,11 @@ impl Schema {
         self.text_check(TextCheck::Refine(rule))
     }
 
+    /// A rule with its own message.
+    pub fn must(self, test: TextRule, message: &'static str) -> Schema {
+        self.text_check(TextCheck::Say { test, message })
+    }
+
     pub fn pattern(self, pattern: &'static str, test: TextRule) -> Schema {
         self.text_check(TextCheck::Pattern { pattern, test })
     }
@@ -202,16 +262,43 @@ impl Schema {
         self.number_check(NumberCheck::NonNegative)
     }
 
+    pub fn above(self, limit: f64) -> Schema {
+        self.number_check(NumberCheck::Above(limit))
+    }
+
+    pub fn at_least(self, limit: f64) -> Schema {
+        self.number_check(NumberCheck::Min(limit))
+    }
+
+    pub fn at_most(self, limit: f64) -> Schema {
+        self.number_check(NumberCheck::Max(limit))
+    }
+
     pub fn optional(mut self) -> Schema {
         self.optional = true;
         self
     }
 
+    /// Accept `null` too.
+    pub fn nullable(mut self) -> Schema {
+        self.nullable = true;
+        self
+    }
+
     /// Refuse unknown keys.
-    pub fn strict(mut self) -> Schema {
+    pub fn strict(self) -> Schema {
+        self.on_unknown(Unknown::Refuse)
+    }
+
+    /// Keep unknown keys, after the named ones.
+    pub fn open(self) -> Schema {
+        self.on_unknown(Unknown::Keep)
+    }
+
+    fn on_unknown(mut self, choice: Unknown) -> Schema {
         match &mut self.kind {
-            Kind::Object { strict, .. } => *strict = true,
-            _ => unreachable!("strict on another type"),
+            Kind::Object { unknown, .. } => *unknown = choice,
+            _ => unreachable!("unknown keys on another type"),
         }
         self
     }
@@ -227,7 +314,13 @@ impl Schema {
 
     /// A rule over the whole value, run once its parts have their types.
     pub fn rule(mut self, rule: ValueRule) -> Schema {
-        self.rules.push(rule);
+        self.rules.push(Rule::Value(rule));
+        self
+    }
+
+    /// Like [`Schema::rule`], for rules that point at a field.
+    pub fn field_rule(mut self, rule: FieldRule) -> Schema {
+        self.rules.push(Rule::Fields(rule));
         self
     }
 
@@ -246,17 +339,25 @@ impl Schema {
         if self.optional && matches!(value, Js::Undef) {
             return Js::Undef;
         }
+        if self.nullable && matches!(value, Js::Null) {
+            return Js::Null;
+        }
         let start = issues.len();
         let parsed = self.kind.check(value, issues);
         for rule in &self.rules {
             if issues[start..].iter().any(|issue| !issue.soft) {
                 break;
             }
-            issues.extend(
-                rule(&parsed)
-                    .into_iter()
-                    .map(|message| Issue::soft(vec![("code", Js::str("custom"))], message)),
-            );
+            let broken = match rule {
+                Rule::Value(rule) => {
+                    rule(&parsed).into_iter().map(|message| (Vec::new(), message)).collect()
+                }
+                Rule::Fields(rule) => rule(&parsed),
+            };
+            issues.extend(broken.into_iter().map(|(path, message)| Issue {
+                path: path.into_iter().map(Js::str).collect(),
+                ..Issue::soft(vec![("code", Js::str("custom"))], message)
+            }));
         }
         parsed
     }
@@ -346,6 +447,9 @@ fn check_text(checks: &[TextCheck], value: &Js, issues: &mut Vec<Issue>) {
             (TextCheck::Refine(rule), _, Some(text)) if !rule(text) => {
                 issues.push(Issue::soft(vec![("code", Js::str("custom"))], "Invalid input"));
             }
+            (TextCheck::Say { test, message }, _, Some(text)) if !test(text) => {
+                issues.push(Issue::soft(vec![("code", Js::str("custom"))], *message));
+            }
             (TextCheck::Pattern { pattern, test }, _, Some(text)) if !test(text) => {
                 let message = format!("Invalid string: must match pattern {pattern}");
                 issues.push(format_issue("regex", pattern, message));
@@ -398,6 +502,18 @@ fn check_number(checks: &[NumberCheck], value: &Js, issues: &mut Vec<Issue>) {
             }
             NumberCheck::Positive if n <= 0.0 => issues.push(too_small(0.0, false)),
             NumberCheck::NonNegative if n < 0.0 => issues.push(too_small(0.0, true)),
+            NumberCheck::Above(limit) if n <= *limit => issues.push(too_small(*limit, false)),
+            NumberCheck::Min(limit) if n < *limit => issues.push(too_small(*limit, true)),
+            NumberCheck::Max(limit) if n > *limit => {
+                let facts = vec![
+                    ("origin", Js::str("number")),
+                    ("code", Js::str("too_big")),
+                    ("maximum", Js::Num(*limit)),
+                    ("inclusive", Js::Bool(true)),
+                ];
+                let message = format!("Too big: expected number to be <={limit}");
+                issues.push(Issue::soft(facts, message));
+            }
             _ => {}
         }
     }
@@ -413,7 +529,7 @@ fn under(key: Js, inner: Vec<Issue>, issues: &mut Vec<Issue>) {
 
 fn check_object(
     fields: &[(&'static str, Schema)],
-    strict: bool,
+    on_unknown: Unknown,
     value: &Js,
     issues: &mut Vec<Issue>,
 ) -> Js {
@@ -430,13 +546,11 @@ fn check_object(
             kept.push(((*key).to_owned(), parsed));
         }
     }
-    if strict {
-        let unknown: Vec<Js> = Js::Obj(entries.clone())
-            .spread_entries()
-            .into_iter()
-            .filter(|(key, _)| fields.iter().all(|(field, _)| field != key))
-            .map(|(key, _)| Js::Str(key))
-            .collect();
+    let unknown = entries.iter().filter(|(key, _)| fields.iter().all(|(field, _)| field != key));
+    if on_unknown == Unknown::Keep {
+        kept.extend(unknown.cloned());
+    } else if on_unknown == Unknown::Refuse {
+        let unknown: Vec<Js> = unknown.map(|(key, _)| Js::str(key)).collect();
         if !unknown.is_empty() {
             let names: Vec<String> = unknown.iter().map(literal_text).collect();
             let plural = if names.len() > 1 { "s" } else { "" };
@@ -511,7 +625,29 @@ impl Kind {
                     issues.push(wrong_type("record", value));
                 }
             }
-            Kind::Object { fields, strict } => return check_object(fields, *strict, value, issues),
+            Kind::Map(item) => {
+                let Js::Obj(entries) = value else {
+                    issues.push(wrong_type("record", value));
+                    return value.clone();
+                };
+                let mut kept = Vec::with_capacity(entries.len());
+                for (key, entry) in entries {
+                    let mut inner = Vec::new();
+                    kept.push((key.clone(), item.check(entry, &mut inner)));
+                    under(Js::str(key), inner, issues);
+                }
+                return Js::Obj(kept);
+            }
+            Kind::Any => {}
+            Kind::Either(options) => {
+                if let Some(parsed) = options.iter().find_map(|option| option.parse(value).ok()) {
+                    return parsed;
+                }
+                issues.push(Issue::hard(vec![("code", Js::str("invalid_union"))], "Invalid input"));
+            }
+            Kind::Object { fields, unknown } => {
+                return check_object(fields, *unknown, value, issues)
+            }
             Kind::Tagged { tag, options } => {
                 if !matches!(value, Js::Obj(_)) {
                     issues.push(wrong_type("object", value));

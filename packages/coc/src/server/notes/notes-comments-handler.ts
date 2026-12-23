@@ -9,11 +9,12 @@
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import {
-    addNoteComment, buildCommentAskAIPrompt, buildDocumentResolvePrompt, enqueueCommentResolution, mutateNoteComment, newNoteComment,
-    noteCommentResolveItem, NoteRequestError, readNoteComments, type TextAnchor,
+    addNoteComment, buildCommentAskAIPrompt, mutateNoteComment, newNoteComment, NoteRequestError, prepareNoteResolve,
+    readNoteComments, type TextAnchor,
 } from '@plusplusoneplusplus/coc-native';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import { CommentRequestError, type BaseComment, type BaseReply, type CommentKindHandler, type CommentTarget } from '../comments/comment-ops';
+import { startCommentResolution } from '../comments/resolve-chat';
 import { noteRootRequest } from './notes-root-request';
 
 /** A comment on a note, in the shared comment shape. */
@@ -77,36 +78,11 @@ export function createNoteCommentKind(dataDir: string, store: ProcessStore, brid
         /** One comment (`commentId`) or every open comment on the note. */
         async resolve(wsId, notePath, query, body) {
             if (!notePath) return { error: 'Missing required query parameter: key' };
-            const documentContent: unknown = body.documentContent;
-            if (typeof documentContent !== 'string' || !documentContent.trim()) return { error: 'Missing required field: documentContent' };
-            const all = await read({ wsId, key: notePath, query });
-            const targets = typeof body.commentId === 'string'
-                ? all.filter(c => c.id === body.commentId)
-                : all.filter(c => c.status === 'open');
-            if (targets.length === 0) {
-                return typeof body.commentId === 'string'
-                    ? { error: 'Comment not found', status: 404 }
-                    : { error: 'No open comments to resolve' };
-            }
+            const prepared = prepareNoteResolve(wsId, notePath, await read({ wsId, key: notePath, query }), body);
+            if ('error' in prepared) return prepared;
             if (!bridge) return { error: 'Queue unavailable: bridge not configured', status: 503 };
-
-            const ws = await findWorkspace(wsId);
-            const prompt = buildDocumentResolvePrompt({ displayPath: notePath, documentContent, items: targets.map(noteCommentResolveItem), userContext: body.userContext });
-            let taskId: string | undefined;
-            try {
-                taskId = enqueueCommentResolution(bridge, {
-                    workspaceId: ws.id,
-                    rootPath: ws.rootPath || process.cwd(),
-                    prompt,
-                    mode: 'ask',
-                    binding: { resolveComments: { documentUri: notePath, commentIds: targets.map(c => c.id), documentContent, wsId: ws.id } },
-                    skills: Array.isArray(body.skills) ? body.skills : undefined,
-                    displayName: `Resolve note comments: ${notePath}`,
-                });
-            } catch {
-                taskId = undefined;
-            }
-            return taskId ? { taskId, totalCount: targets.length } : { error: 'Queue unavailable: unable to enqueue resolve task', status: 503 };
+            const started = startCommentResolution(bridge, { ...prepared.run, workspaceId: wsId, rootPath: (await findWorkspace(wsId)).rootPath });
+            return 'error' in started ? started : { ...started, totalCount: prepared.total };
         },
     };
 }

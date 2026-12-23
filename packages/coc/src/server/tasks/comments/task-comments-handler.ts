@@ -8,9 +8,10 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { buildCommentAskAIPrompt, enqueueCommentResolution, resolveTaskRoot } from '@plusplusoneplusplus/coc-native';
+import { buildCommentAskAIPrompt, resolveTaskRoot } from '@plusplusoneplusplus/coc-native';
 import type { MultiRepoQueueRouter } from '../../queue/multi-repo-queue-router';
 import type { CommentKindHandler } from '../../comments/comment-ops';
+import { startCommentResolution } from '../../comments/resolve-chat';
 import { TaskCommentsManager, type TaskComment } from './task-comments-manager';
 
 // Re-export types and classes so existing importers don't break
@@ -69,12 +70,7 @@ export function createTaskCommentKind(dataDir: string, bridge: MultiRepoQueueRou
             const taskRoot = taskPath ? await resolveTaskRootPath(wsId) : undefined;
             const prepared = manager.store.prepareResolve(wsId, taskPath, body, taskRoot && path.join(taskRoot, taskPath!));
             if ('error' in prepared) return prepared;
-            const rootPath = (await findWorkspace(wsId))?.rootPath || process.cwd();
-            try {
-                return { taskId: enqueueCommentResolution(bridge, { ...prepared.run, workspaceId: wsId, rootPath }) };
-            } catch {
-                return { error: 'Queue unavailable: unable to enqueue resolve task', status: 503 };
-            }
+            return startCommentResolution(bridge, { ...prepared.run, workspaceId: wsId, rootPath: (await findWorkspace(wsId))?.rootPath });
         },
 
         counts: wsId => manager.getCommentCounts(wsId),

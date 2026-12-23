@@ -189,7 +189,7 @@ function HeaderBar({
                         <button
                             key={id}
                             onClick={() => onFilter(id)}
-                            className={`inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs font-medium transition-colors ${
+                            className={`tap-target inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs font-medium transition-colors ${
                                 filter === id
                                     ? 'bg-[#e8e8e8] dark:bg-[#2d2d30] text-[#1e1e1e] dark:text-[#e8e8e8]'
                                     : 'text-[#848484] dark:text-[#9d9d9d] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.04]'

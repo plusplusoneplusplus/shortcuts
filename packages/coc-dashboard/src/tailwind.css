@@ -1420,6 +1420,12 @@
         min-width: 32px;
         justify-content: center;
     }
+
+    /* Same idea for other small buttons and fields; desktop keeps their size. */
+    .tap-target {
+        min-height: 36px;
+        min-width: 32px;
+    }
 }
 
 .markdown-body .code-block-compact > .code-block-content {

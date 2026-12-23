@@ -83,12 +83,12 @@ fn listed(sites: Sites) -> Js {
 }
 
 /// `browserSites.list`.
-pub(super) fn list(args: &Js) -> Js {
+pub fn list(args: &Js) -> Js {
     listed(read(&file(args)))
 }
 
 /// `browserSites.replace`: with `args.sites`, or the default list.
-pub(super) fn replace(args: &Js) -> ToolResult {
+pub fn replace(args: &Js) -> ToolResult {
     let sites = args.prop("sites");
     write(&file(args), if sites.is_nullish() { defaults() } else { names(&sites) })
 }

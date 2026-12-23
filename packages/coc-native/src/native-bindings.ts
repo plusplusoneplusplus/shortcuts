@@ -4037,6 +4037,9 @@ export declare function computeRemoteHash(raw: string): string
  */
 export declare function computeWorkspaceId(rawHostname: string | undefined | null, rootPath: string): string
 
+/** Runs one operation (`op` names it; see `config_file::run`). */
+export declare function configFileRun(opJson: string): string
+
 /**
  * The next page token after a store page that started at `offset`, returned
  * `returned` rows and says whether more follow; empty when paging ends.
@@ -9246,6 +9249,12 @@ export declare function prepareGitHistory(options: GitLogOptions, rev?: string |
 export declare function prepareGitRevisionPatch(mode: string, base: string, head?: string | undefined | null, path?: string | undefined | null, contextLines?: number | undefined | null): Promise<string[]>
 
 export declare function prepareGitWorkingTreePatch(scope: string, path?: string | undefined | null, context?: number | undefined | null): Promise<string[][]>
+
+/**
+ * What "Resolve with AI" on a note with these comments sends:
+ * `{ run, total }` or `{ error, status? }`.
+ */
+export declare function prepareNoteResolveJson(workspaceId: string, notePath: string, commentsJson: string, bodyJson: string): string
 
 export interface PrErrorInfo {
   /** The HTTP status, when the error carries a numeric one. */

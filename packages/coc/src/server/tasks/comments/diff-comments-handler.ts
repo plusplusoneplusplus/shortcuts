@@ -6,10 +6,11 @@
 
 import type { DiffComment } from '@plusplusoneplusplus/coc-shared';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { buildCommentAskAIPrompt, enqueueCommentResolution, isValidDiffCommentKey } from '@plusplusoneplusplus/coc-native';
+import { buildCommentAskAIPrompt, isValidDiffCommentKey } from '@plusplusoneplusplus/coc-native';
 import type { ProcessWebSocketServer } from '../../streaming/websocket';
 import type { MultiRepoQueueRouter } from '../../queue/multi-repo-queue-router';
 import type { CommentChange, CommentKindHandler } from '../../comments/comment-ops';
+import { startCommentResolution } from '../../comments/resolve-chat';
 import { DiffCommentsManager } from './diff-comments-manager';
 
 // Re-exported so existing importers don't break
@@ -75,12 +76,8 @@ export function createDiffCommentKind(bridge: MultiRepoQueueRouter, store: Proce
         async resolve(wsId, _key, _query, body) {
             const prepared = manager.store.prepareResolve(wsId, undefined, body);
             if ('error' in prepared) return prepared;
-            const rootPath = await resolveWorkspaceRootPath(wsId) || process.cwd();
-            try {
-                return { taskId: enqueueCommentResolution(bridge, { ...prepared.run, workspaceId: wsId, rootPath }), totalCount: prepared.total };
-            } catch {
-                return { error: 'Queue unavailable: unable to enqueue resolve task', status: 503 };
-            }
+            const started = startCommentResolution(bridge, { ...prepared.run, workspaceId: wsId, rootPath: await resolveWorkspaceRootPath(wsId) });
+            return 'error' in started ? started : { ...started, totalCount: prepared.total };
         },
 
         counts: (wsId, query) => manager.getCommentCounts(wsId, {

@@ -16,7 +16,7 @@
 mod artifacts;
 pub(crate) mod ask_user;
 mod browser;
-mod browser_sites;
+pub mod browser_sites;
 mod chat;
 mod conversations;
 mod cron;

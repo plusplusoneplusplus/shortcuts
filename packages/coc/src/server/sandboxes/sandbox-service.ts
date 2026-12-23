@@ -62,6 +62,11 @@ export type { SandboxCopySource, SandboxGitRunner, SandboxSetupRunner } from './
 export interface SandboxServiceOptions {
     dataDir: string;
     store: ProcessStore;
+    /**
+     * Called after every sandbox record save (status, pull requests, removal):
+     * the server that a sandbox is hosted for is told through it.
+     */
+    onRecordSaved?: (record: SandboxInfo) => void;
     /** Stop one running or queued chat (as the chat's Stop does); without it, closing a busy sandbox stays refused. */
     cancelChat?: (processId: string, workspaceId: string) => Promise<unknown>;
     /** Delete one chat for good (queue history and process store); default: the process store only. */
@@ -180,6 +185,8 @@ export class SandboxService {
     constructor(private readonly options: SandboxServiceOptions) {
         this.now = options.now ?? (() => new Date().toISOString());
         const records = sandboxRecords(options.store.getDatabase());
+        // Saves outside the service (updateSandboxRecordByWorkspace) are told too.
+        if (options.onRecordSaved) {recordListeners.set(options.store.getDatabase(), options.onRecordSaved);}
         this.firstChats = new DocumentCollection<FirstChatRecord>(options.store.getDatabase(), FIRST_CHATS);
         const store = options.store;
         this.activity = {
@@ -200,7 +207,10 @@ export class SandboxService {
                 // Listed on every sandbox read and thread listing: kept in memory
                 // between writes, so a read never waits on SQLite.
                 get: id => records.getCached(RECORDS_KEY, id),
-                put: record => records.put(RECORDS_KEY, record.id, record),
+                put: record => {
+                    records.put(RECORDS_KEY, record.id, record);
+                    options.onRecordSaved?.(record);
+                },
                 list: () => records.listCached(RECORDS_KEY),
             },
             activity: this.activity,
@@ -1092,6 +1102,9 @@ function sanitizeFirstChat(value: SandboxFirstChatRequest): SandboxFirstChatRequ
 type SandboxDatabase = NonNullable<ReturnType<ProcessStore['getDatabase']>>;
 const recordCollections = new WeakMap<SandboxDatabase, DocumentCollection<SandboxInfo>>();
 
+/** Per database: the service's {@link SandboxServiceOptions.onRecordSaved}. */
+const recordListeners = new WeakMap<SandboxDatabase, (record: SandboxInfo) => void>();
+
 /** One sandbox record collection per database, so lookups share its statements and cache. */
 function sandboxRecords(db: SandboxDatabase): DocumentCollection<SandboxInfo> {
     let records = recordCollections.get(db);
@@ -1146,5 +1159,6 @@ export function updateSandboxRecordByWorkspace(
     const next = update(record);
     if (!next) {return false;}
     records.put(RECORDS_KEY, id, next);
+    recordListeners.get(db)?.(next);
     return true;
 }
