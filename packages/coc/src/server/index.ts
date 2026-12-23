@@ -24,7 +24,7 @@ import { startEventLoopWatchdog, trackRequest } from './logging/event-loop-watch
 import { installRequestPhases } from './logging/request-phases';
 import { builtinRoutes, createRequestHandler } from './router';
 import { createRpcWebSocketServer } from './rpc/rpc-websocket';
-import { getOrCreateServerIdentity } from '@plusplusoneplusplus/coc-native';
+import { getOrCreateServerIdentity, internalChannel } from '@plusplusoneplusplus/coc-native';
 import { registerAllRoutes } from './routes/index';
 import { ProcessWebSocketServer, toProcessSummary } from './streaming/websocket';
 import { generateDashboardHtml } from './spa';
@@ -1182,6 +1182,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     }
 
     await new Promise<void>((resolve, reject) => { server.on('error', reject); server.listen(port, host, resolve); });
+    if (front) {await internalChannel().listening((server.address() as AddressInfo).port);}
     if (tunnelPhonePort && hasTunnelPhones(dataDir)) {
         tunnelPhonePort.ensure().catch(err => process.stderr.write(`[devices] Dev Tunnel phone port: ${err instanceof Error ? err.message : String(err)}\n`));
     }

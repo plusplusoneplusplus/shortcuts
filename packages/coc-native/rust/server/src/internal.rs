@@ -7,6 +7,9 @@
 //! and serves:
 //!
 //! - `POST /__coc_internal/v1/ping`: answers `{"result":{"protocol":1,...}}`.
+//! - `POST /__coc_internal/v1/listening`: `{"port":n}`, the loopback port the
+//!   child's HTTP server got. Only the child knows the secret, so this names
+//!   the one server the front may proxy to. The first answer counts.
 //! - `POST /__coc_internal/v1/store/<store>/<op>`: a JSON body in, the
 //!   handler's JSON answer out as `{"result": ...}`.
 //!
@@ -33,6 +36,7 @@ use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
+use tokio::sync::watch;
 
 use crate::proxy::FRONT_HEADER;
 
@@ -180,13 +184,20 @@ pub async fn bind_loopback() -> std::io::Result<TcpListener> {
 }
 
 struct Shared {
+    listening: watch::Sender<Option<u16>>,
     secret: Secret,
     registry: Registry,
 }
 
-/// Answer internal calls on `listener` until the task is dropped.
-pub async fn serve(listener: TcpListener, secret: Secret, registry: Registry) {
-    let shared = Arc::new(Shared { secret, registry });
+/// Answer internal calls on `listener` until the task is dropped. `listening`
+/// gets the port the child says it listens on.
+pub async fn serve(
+    listener: TcpListener,
+    secret: Secret,
+    registry: Registry,
+    listening: watch::Sender<Option<u16>>,
+) {
+    let shared = Arc::new(Shared { listening, secret, registry });
     loop {
         let (stream, peer) = match listener.accept().await {
             Ok(accepted) => accepted,
@@ -246,7 +257,7 @@ async fn answer(
         return Err(ChannelError::new(ErrorCode::MethodNotAllowed, "internal calls are POST"));
     }
     let handler = match &route {
-        Route::Ping => None,
+        Route::Ping | Route::Listening => None,
         Route::Store { store, op } => {
             Some(shared.registry.get(store, op).cloned().ok_or_else(|| {
                 ChannelError::new(
@@ -266,9 +277,24 @@ async fn answer(
     }
     let body = read_json(req.into_body()).await?;
     match handler {
-        None => Ok(ping(body)),
         Some(handler) => handler(body).await,
+        None if route == Route::Listening => listening(shared, &body),
+        None => Ok(ping(body)),
     }
+}
+
+/// `listening`: where the child's HTTP server is.
+fn listening(shared: &Shared, body: &Value) -> Result<Value, ChannelError> {
+    let port = body["port"].as_u64().and_then(|port| u16::try_from(port).ok());
+    let port = port.filter(|port| *port != 0).ok_or_else(|| {
+        ChannelError::new(ErrorCode::InvalidArgument, "`port` must be a number in 1..65535")
+    })?;
+    shared.listening.send_if_modified(|current| {
+        let first = current.is_none();
+        current.get_or_insert(port);
+        first
+    });
+    Ok(Value::Null)
 }
 
 /// `ping`: the framing version and this binary's version.
@@ -283,6 +309,7 @@ fn ping(_body: Value) -> Value {
 #[derive(Debug, PartialEq, Eq)]
 enum Route {
     Ping,
+    Listening,
     Store { store: String, op: String },
 }
 
@@ -291,6 +318,9 @@ impl Route {
         let rest = path.strip_prefix(PATH_PREFIX)?;
         if rest == "ping" {
             return Some(Route::Ping);
+        }
+        if rest == "listening" {
+            return Some(Route::Listening);
         }
         let mut parts = rest.strip_prefix("store/")?.split('/');
         let (store, op) = (parts.next()?, parts.next()?);
@@ -370,6 +400,7 @@ mod tests {
     #[test]
     fn parses_routes() {
         assert_eq!(Route::parse("/__coc_internal/v1/ping"), Some(Route::Ping));
+        assert_eq!(Route::parse("/__coc_internal/v1/listening"), Some(Route::Listening));
         assert_eq!(
             Route::parse("/__coc_internal/v1/store/notes_index/search"),
             Some(Route::Store { store: "notes_index".into(), op: "search".into() })

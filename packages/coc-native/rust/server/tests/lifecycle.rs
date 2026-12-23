@@ -164,6 +164,19 @@ fn a_child_that_never_gets_healthy_is_stopped() {
     assert_eq!(status.code(), Some(43), "the child got SIGTERM");
 }
 
+/// The front proxies only to a server that knows its secret, never to
+/// whichever one answers on a loopback port.
+#[test]
+fn a_server_without_the_secret_never_counts_as_the_child() {
+    let Some(node) = node() else { return };
+    let mut front = Front::start(&node, &["--secret", "other"], &["--ready-timeout", "2"]);
+    let next = || front.line("[coc-server] ");
+    assert!(next().starts_with("listening on"));
+    let line = next();
+    assert!(line.starts_with("the Node server did not answer /api/health"), "{line}");
+    assert!(!front.wait().success());
+}
+
 #[cfg(unix)]
 #[test]
 fn sigterm_and_sigint_are_forwarded_to_the_child() {

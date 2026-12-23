@@ -8,6 +8,7 @@ use coc_server::internal::{self, ChannelError, ErrorCode, Registry, Secret};
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::watch;
 
 const SECRET: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const STEP: Duration = Duration::from_secs(10);
@@ -15,7 +16,7 @@ const STEP: Duration = Duration::from_secs(10);
 async fn channel(registry: Registry) -> SocketAddr {
     let listener = internal::bind_loopback().await.unwrap();
     let addr = listener.local_addr().unwrap();
-    tokio::spawn(internal::serve(listener, Secret::new(SECRET), registry));
+    tokio::spawn(internal::serve(listener, Secret::new(SECRET), registry, watch::channel(None).0));
     addr
 }
 
@@ -77,6 +78,27 @@ async fn ping_answers_with_the_secret() {
     assert_eq!(answer.version.as_deref(), Some("1"));
     assert_eq!(answer.body["result"]["protocol"], 1);
     assert_eq!(answer.body["result"]["server"], "coc-server");
+}
+
+/// Another front's child does not know the secret, so it cannot name itself.
+#[tokio::test]
+async fn takes_the_first_port_the_child_names() {
+    let listener = internal::bind_loopback().await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (tx, rx) = watch::channel(None);
+    tokio::spawn(internal::serve(listener, Secret::new(SECRET), Registry::default(), tx));
+    let path = "/__coc_internal/v1/listening";
+    let wrong = "f".repeat(SECRET.len());
+    assert_eq!(call(addr, "POST", path, &[&wrong], br#"{"port":4000}"#).await.status, 401);
+    for body in [&b""[..], b"{}", br#"{"port":0}"#, br#"{"port":65536}"#, br#"{"port":"1"}"#] {
+        let answer = call(addr, "POST", path, &[SECRET], body).await;
+        assert_eq!(answer.status, 400, "{}", answer.body);
+    }
+    assert_eq!(*rx.borrow(), None);
+    for body in [br#"{"port":4001}"#, br#"{"port":4002}"#] {
+        assert_eq!(call(addr, "POST", path, &[SECRET], body).await.status, 200);
+        assert_eq!(*rx.borrow(), Some(4001));
+    }
 }
 
 #[tokio::test]
@@ -160,7 +182,12 @@ async fn refuses_non_loopback_peers() {
     };
     let listener = TcpListener::bind(("0.0.0.0", 0)).await.unwrap();
     let port = listener.local_addr().unwrap().port();
-    tokio::spawn(internal::serve(listener, Secret::new(SECRET), Registry::default()));
+    tokio::spawn(internal::serve(
+        listener,
+        Secret::new(SECRET),
+        Registry::default(),
+        watch::channel(None).0,
+    ));
     let answer =
         call(SocketAddr::new(ip, port), "POST", "/__coc_internal/v1/ping", &[SECRET], b"").await;
     assert_eq!(answer.status, 403);

@@ -23,7 +23,8 @@ pub type ProxyBody = BoxBody<Bytes, hyper::Error>;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Readiness {
     Starting,
-    Ready,
+    /// Serving on this address.
+    Ready(SocketAddr),
     Failed,
 }
 
@@ -50,29 +51,20 @@ const HOP_BY_HOP: [&str; 8] = [
 /// per-launch secret it was started with (`COC_FRONT_SECRET`).
 pub const FRONT_HEADER: &str = "x-coc-front";
 
-/// Where to proxy, and the secret that marks requests as the front's.
-#[derive(Clone, Debug)]
-pub struct Upstream {
-    pub addr: SocketAddr,
-    pub secret: HeaderValue,
-}
-
 struct Shared {
-    upstream: SocketAddr,
     secret: HeaderValue,
     client: Client<HttpConnector, Incoming>,
     ready: watch::Receiver<Readiness>,
 }
 
 /// Accept connections on `listener` until the task is dropped, proxying each
-/// to `upstream` once `ready` says so.
-pub async fn serve(listener: TcpListener, upstream: Upstream, ready: watch::Receiver<Readiness>) {
+/// to the upstream `ready` names, marked with `secret` as the front's.
+pub async fn serve(listener: TcpListener, secret: HeaderValue, ready: watch::Receiver<Readiness>) {
     let mut connector = HttpConnector::new();
     connector.set_nodelay(true);
     let client =
         Client::builder(TokioExecutor::new()).pool_idle_timeout(POOL_IDLE).build(connector);
-    let shared =
-        Arc::new(Shared { upstream: upstream.addr, secret: upstream.secret, client, ready });
+    let shared = Arc::new(Shared { secret, client, ready });
     loop {
         let (stream, peer) = match listener.accept().await {
             Ok(accepted) => accepted,
@@ -99,8 +91,8 @@ pub async fn serve(listener: TcpListener, upstream: Upstream, ready: watch::Rece
 }
 
 async fn handle(shared: &Shared, req: Request<Incoming>, peer: SocketAddr) -> Response<ProxyBody> {
-    match wait_ready(shared.ready.clone()).await {
-        Readiness::Ready => {}
+    let upstream = match wait_ready(shared.ready.clone()).await {
+        Readiness::Ready(upstream) => upstream,
         Readiness::Starting => {
             let mut res =
                 local_error(StatusCode::SERVICE_UNAVAILABLE, "the CoC server is still starting");
@@ -110,15 +102,15 @@ async fn handle(shared: &Shared, req: Request<Incoming>, peer: SocketAddr) -> Re
         Readiness::Failed => {
             return local_error(StatusCode::SERVICE_UNAVAILABLE, "the CoC server failed to start")
         }
-    }
+    };
     if is_upgrade(req.headers()) {
-        return upgrade(shared, req, peer).await;
+        return upgrade(shared, upstream, req, peer).await;
     }
     let (mut parts, body) = req.into_parts();
     let original_host = parts.headers.get(header::HOST).cloned();
     strip_hop_by_hop(&mut parts.headers);
     add_forwarded(&mut parts.headers, peer, original_host, &shared.secret);
-    parts.uri = match upstream_uri(shared.upstream, &parts.uri) {
+    parts.uri = match upstream_uri(upstream, &parts.uri) {
         Ok(uri) => uri,
         Err(_) => return local_error(StatusCode::BAD_REQUEST, "invalid request target"),
     };
@@ -140,6 +132,7 @@ async fn handle(shared: &Shared, req: Request<Incoming>, peer: SocketAddr) -> Re
 /// copied into each other until either side closes.
 async fn upgrade(
     shared: &Shared,
+    upstream: SocketAddr,
     mut req: Request<Incoming>,
     peer: SocketAddr,
 ) -> Response<ProxyBody> {
@@ -156,7 +149,7 @@ async fn upgrade(
     };
     let request = Request::from_parts(parts, http_body_util::Empty::<Bytes>::new());
 
-    let stream = match TcpStream::connect(shared.upstream).await {
+    let stream = match TcpStream::connect(upstream).await {
         Ok(stream) => stream,
         Err(error) => {
             eprintln!("[coc-server] upstream connect failed: {error}");

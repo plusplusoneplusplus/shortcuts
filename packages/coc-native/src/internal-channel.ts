@@ -97,6 +97,11 @@ export class InternalChannelClient {
         return this.#post('ping', null) as Promise<InternalChannelPing>;
     }
 
+    /** Tell the front which loopback port this server listens on, so it proxies there. */
+    async listening(port: number): Promise<void> {
+        await this.#post('listening', { port });
+    }
+
     /** Run `op` on `store` in the front; resolves its JSON result. */
     call<T = unknown>(store: string, op: string, body: unknown = null): Promise<T> {
         if (!NAME.test(store) || !NAME.test(op)) {
