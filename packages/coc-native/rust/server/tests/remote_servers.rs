@@ -336,3 +336,198 @@ async fn a_tunnel_that_cannot_be_listed_fails_with_its_reason() {
     assert_eq!(added["status"], "REMOTE_SERVER_STATUS_FAILED", "{added}");
     assert!(added["lastError"].as_str().unwrap().contains("box-coc"), "{added}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_that_goes_down_is_still_known_by_its_identity_also_after_a_restart() {
+    let setup = Setup::new("", "").await;
+    let remote = Remote::start("box-1").await;
+    let added = setup.add("URL", &format!("http://127.0.0.1:{}", remote.port), 0).await;
+    assert_eq!(added["serverIdentity"], "box-1");
+    let id = added["id"].as_str().unwrap().to_owned();
+
+    *remote.identity.lock().unwrap() = "down";
+    let got = setup.rpc("GetRemoteServer", json!({ "id": id })).await;
+    assert_eq!(got["health"]["error"], "HTTP 502");
+    let down = setup.shows("status", "REMOTE_SERVER_STATUS_OFFLINE").await;
+    assert_eq!(down["serverIdentity"], "box-1");
+
+    // A restart here while it is still down: the saved identity is used.
+    let chats = ChatDatabase::default();
+    chats.open(setup.dir.path().to_str().unwrap()).unwrap();
+    let restarted = RemoteServers::new(chats, Options::default());
+    let front = Front::with_remote_servers(restarted).await;
+    let opened = front.store("remote_servers/open", json!({})).await;
+    assert_eq!(opened["result"]["value"][0]["serverIdentity"], "box-1");
+
+    // A different server at the address replaces it.
+    *remote.identity.lock().unwrap() = "box-2";
+    let got = front.rpc("ServerService/GetRemoteServer", json!({ "id": id })).await;
+    assert_eq!(got["health"]["serverIdentity"], "box-2");
+    let listed = front.rpc("ServerService/ListRemoteServers", json!({})).await;
+    assert_eq!(listed["servers"][0]["serverIdentity"], "box-2");
+}
+
+/// A CoC that answers `GetServer` and the two Git calls of a transfer with
+/// `diff` and `run` (none = a Connect `not_found`), and keeps what it was sent.
+struct GitCoc {
+    url: String,
+    sent: Arc<Mutex<Vec<(String, Value)>>>,
+}
+
+impl GitCoc {
+    async fn start(identity: &'static str, diff: Option<Value>, run: Option<Value>) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let sent = Arc::new(Mutex::new(Vec::new()));
+        let seen = sent.clone();
+        tokio::spawn(async move {
+            loop {
+                let (stream, _) = listener.accept().await.unwrap();
+                let (seen, diff, run) = (seen.clone(), diff.clone(), run.clone());
+                let service = hyper::service::service_fn(
+                    move |req: hyper::Request<hyper::body::Incoming>| {
+                        let (seen, diff, run) = (seen.clone(), diff.clone(), run.clone());
+                        async move {
+                            use http_body_util::BodyExt;
+                            let path = req.uri().path().to_owned();
+                            let body = req.into_body().collect().await.unwrap().to_bytes();
+                            let body: Value = serde_json::from_slice(&body).unwrap_or_default();
+                            let answer = match path.rsplit('/').next().unwrap() {
+                                "GetServer" => Some(json!({ "server": { "identity": identity } })),
+                                "Diff" => diff,
+                                "Run" => run,
+                                _ => None,
+                            };
+                            if !path.ends_with("GetServer") {
+                                seen.lock().unwrap().push((path, body));
+                            }
+                            let mut answer = match answer {
+                                Some(answer) => {
+                                    Response::new(Full::new(Bytes::from(answer.to_string())))
+                                }
+                                None => {
+                                    let error = json!({ "code": "not_found", "message": "Repo not found: source-ws" });
+                                    let mut answer =
+                                        Response::new(Full::new(Bytes::from(error.to_string())));
+                                    *answer.status_mut() = StatusCode::NOT_FOUND;
+                                    answer
+                                }
+                            };
+                            answer
+                                .headers_mut()
+                                .insert("content-type", "application/json".parse().unwrap());
+                            Ok::<_, Infallible>(answer)
+                        }
+                    },
+                );
+                tokio::spawn(async move {
+                    let _ = hyper::server::conn::http1::Builder::new()
+                        .serve_connection(TokioIo::new(stream), service)
+                        .await;
+                });
+            }
+        });
+        Self { url, sent }
+    }
+
+    fn sent(&self) -> Vec<(String, Value)> {
+        self.sent.lock().unwrap().clone()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn moves_commits_from_one_remote_server_to_another() {
+    let full = "cba987654321cba987654321cba987654321cba9";
+    let exported = json!({
+        "diff": "From abc123def456 Mon Sep 17 00:00:00 2001\n",
+        "patchSource": {
+            "repoId": "source-ws", "repoName": "Source Repo",
+            "normalizedRemoteUrl": "example.test/org/repo", "repoSlug": "org/repo",
+            "commits": [{ "sha": "abc123def456", "subject": "Move feature" }, { "sha": full, "subject": "Second move" }],
+        },
+    });
+    let applied = json!({ "success": true, "sha": "def456abc789", "targetBranch": "main", "appliedCount": 2 });
+    let source = GitCoc::start("source-coc", Some(exported), None).await;
+    let target = GitCoc::start("target-coc", None, Some(applied)).await;
+    let setup = Setup::new("", "").await;
+    let add = |label: &str, url: &str| json!({ "kind": "REMOTE_SERVER_KIND_URL", "label": label, "address": url });
+    let from = setup.rpc("CreateRemoteServer", add("Source Server", &source.url)).await;
+    let to = setup.rpc("CreateRemoteServer", add("Target Server", &target.url)).await;
+    let (from, to) = (from["server"]["id"].as_str().unwrap(), to["server"]["id"].as_str().unwrap());
+
+    let request = json!({
+        "sourceServerId": from, "sourceRepoId": "source-ws", "shas": [" abc123def456 ", full],
+        "targetServerId": to, "targetRepoId": "target-ws", "stash": true,
+    });
+    let moved = setup.rpc("TransferCommits", request.clone()).await;
+    assert_eq!(moved["result"]["sha"], "def456abc789");
+    assert_eq!(moved["result"]["appliedCount"], 2);
+    assert_eq!(moved["source"]["serverId"], from);
+    assert_eq!(moved["source"]["serverLabel"], "Source Server");
+    assert_eq!(moved["source"]["commits"][1]["sha"], full);
+    assert_eq!(moved["targetServerLabel"], "Target Server");
+    let shas = json!({ "shas": ["abc123def456", full] });
+    assert_eq!(
+        source.sent(),
+        [(
+            "/rpc/coc.v1.GitService/Diff".to_owned(),
+            json!({ "repoId": "source-ws", "formatPatch": shas })
+        )]
+    );
+    let sent = target.sent();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].0, "/rpc/coc.v1.GitService/Run");
+    let apply = &sent[0].1["applyPatch"];
+    assert_eq!(sent[0].1["repoId"], "target-ws");
+    assert_eq!(apply["stash"], true);
+    assert_eq!(apply["patch"], "From abc123def456 Mon Sep 17 00:00:00 2001\n");
+    assert_eq!(apply["source"]["serverLabel"], "Source Server");
+    assert_eq!(apply["source"]["normalizedRemoteUrl"], "example.test/org/repo");
+
+    // A failed export names the server and phase, keeps the code, and never
+    // reaches the target.
+    let mut swapped = request.clone();
+    swapped["sourceServerId"] = json!(to);
+    swapped["targetServerId"] = json!(from);
+    let failed = setup.rpc("TransferCommits", swapped).await;
+    assert_eq!(failed["code"], "not_found");
+    let said =
+        format!("Cherry-pick export failed on Target Server ({to}): Repo not found: source-ws");
+    assert_eq!(failed["message"], said);
+    assert_eq!(source.sent().len(), 1);
+
+    let refused = |body: Value| async { setup.rpc("TransferCommits", body).await };
+    let base = json!({ "sourceRepoId": "s", "targetRepoId": "t" });
+    let with = |extra: Value| {
+        let mut body = base.clone();
+        body.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        body
+    };
+    let bad = refused(with(json!({ "shas": ["not-a-hash!"] }))).await;
+    assert_eq!(bad["message"], "shas must all be git commit hashes");
+    let none = refused(with(json!({ "shas": [" "] }))).await;
+    assert_eq!(none["message"], "at least one sha is required");
+    let gone = refused(with(json!({ "shas": ["abc1234"], "sourceServerId": "gone" }))).await;
+    assert_eq!(
+        (gone["code"].as_str(), gone["message"].as_str()),
+        (Some("not_found"), Some("Remote server not found: gone"))
+    );
+    // This test's front has no public address of its own.
+    let here = refused(with(json!({ "shas": ["abc1234"] }))).await;
+    assert_eq!(here["code"], "unavailable");
+    let no_repo = refused(json!({ "sourceRepoId": "s", "shas": ["abc1234"] })).await;
+    assert_eq!(no_repo["message"], "target_repo_id is required");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_transfer_from_a_server_that_is_down_says_so() {
+    let setup = Setup::new("", "").await;
+    let remote = Remote::start("box-1").await;
+    let added = setup.add("URL", &format!("http://127.0.0.1:{}", remote.port), 0).await;
+    *remote.identity.lock().unwrap() = "down";
+    let id = added["id"].as_str().unwrap();
+    let body = json!({ "sourceServerId": id, "sourceRepoId": "s", "shas": ["abc1234"], "targetRepoId": "t" });
+    let refused = setup.rpc("TransferCommits", body).await;
+    assert_eq!(refused["code"], "unavailable");
+    assert_eq!(refused["message"], "Remote server \"Box\" is not online: HTTP 502");
+}

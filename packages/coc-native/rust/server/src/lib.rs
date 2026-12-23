@@ -326,6 +326,7 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         }
                         if let Some(servers) = &stores.remote_servers {
                             servers.connect(&node);
+                            servers.serve_locally_at(public);
                         }
                         services::Registry::for_owners(&owners, &node, &stores)
                     });
