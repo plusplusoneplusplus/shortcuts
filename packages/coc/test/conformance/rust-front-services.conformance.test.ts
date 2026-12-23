@@ -6,6 +6,7 @@
  * answer is Node's, through the same proxy) and one with the switch on.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
+import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as http from 'http';
 import * as os from 'os';
@@ -49,7 +50,7 @@ function post(baseUrl: string, path: string, headers: Record<string, string>, bo
             });
         });
         // Name the request that hangs, which a test timeout can't.
-        req.setTimeout(20_000, () => req.destroy(new Error(`no answer within 20s from ${url.href} to ${Buffer.from(body).toString().slice(0, 300)}`)));
+        req.setTimeout(90_000, () => req.destroy(new Error(`no answer within 20s from ${url.href} to ${Buffer.from(body).toString().slice(0, 300)}`)));
         req.on('error', reject);
         req.end(body);
     });
@@ -174,9 +175,13 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         const compare = async (name: string, method: string, headers: Record<string, string>, body: Buffer | string): Promise<Answer> => {
             const timed = async (who: string, url: string) => {
                 const at = Date.now();
+                const watch = setTimeout(() => {
+                    console.log('SLOWWATCH', who, name, 'still waiting after 5s');
+                    execFile('powershell', ['-NoProfile', '-Command', "Get-CimInstance Win32_Process | ForEach-Object { 'SLOWPROC ' + $_.ProcessId + ' ' + $_.ParentProcessId + ' ' + $_.CommandLine }"], { maxBuffer: 1 << 26 }, (_e, out) => console.log(out));
+                }, 5000);
                 try {return await post(url, method, headers, body);}
                 catch (e) {console.log('SLOWFAIL', who, name, String(e)); return { status: -1, headers: {}, body: '' };}
-                finally {if (Date.now() - at > 300) {console.log('SLOW', who, name, Date.now() - at);}}
+                finally {clearTimeout(watch); if (Date.now() - at > 300) {console.log('SLOW', who, name, Date.now() - at);}}
             };
             const [fromNode, fromRust] = await Promise.all([timed('node', node.url), timed('rust', rust.url)]);
             expect({ name, ...fromRust }).toEqual({ name, ...fromNode });

@@ -11,8 +11,9 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      max-parallel: 6
       matrix:
-        n: [1, 2, 3]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -48,7 +49,7 @@ jobs:
           bin=$(ls ../coc-native/coc-server.*.exe)
           COC_SERVER_BIN=$(cygpath -wa "$bin")
           export COC_SERVER_BIN
-          for i in $(seq 1 15); do
+          for i in $(seq 1 2); do
             echo "ROUND $i"
             npx vitest run test/conformance/rust-front-services.conformance.test.ts > out.txt 2>&1 || { echo "ROUNDFAIL $i"; tail -150 out.txt; }
             grep -a "SLOW" out.txt || true
