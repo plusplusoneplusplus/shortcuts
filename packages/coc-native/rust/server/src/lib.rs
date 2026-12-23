@@ -11,6 +11,7 @@
 //! (`acp_turns`, `claude_turns`, `codex_turns`, `copilot_turns`), and the
 //! turns it writes to the chat database it owns (`turn_writes`).
 
+pub mod account_chats;
 pub mod accounts;
 pub mod acp_turns;
 pub mod agent_catalog;
@@ -396,6 +397,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                     let node = Upstream { addr: upstream, secret: secret.clone() };
                     let services = local.get_or_init(|| {
                         if let Some(chats) = &stores.teams_chats {
+                            tokio::spawn(chats.clone().relay(node.clone()));
+                        }
+                        if let Some(chats) = &stores.account_chats {
                             tokio::spawn(chats.clone().relay(node.clone()));
                         }
                         if let Some(sandboxes) = &stores.sandboxes {
