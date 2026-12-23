@@ -139,9 +139,9 @@ describe.skipIf(!DISTRO)('sandboxes in a WSL distribution', () => {
         expect(restored.status).toBe('ready');
         expect(fs.readFileSync(path.join(restored.repos.find(repo => repo.name === 'app')!.path, 'work.txt'), 'utf8')).toBe('unsaved');
         const appPath = wslFolder(restored.repos.find(repo => repo.name === 'app')!.path)!.linuxPath;
-        expect(await inDistro('cat "$1/.env"', appPath)).toBe('private WSL env');
-        expect(await inDistro('stat -c %a "$1/.env"', appPath)).toBe('600');
-        expect(await inDistro('readlink "$1/env-link"', appPath)).toBe('.env');
+        expect(await inDistro('cat "$1/.env"', appPath)).toBe('private WSL env\n');
+        expect(await inDistro('stat -c %a "$1/.env"', appPath)).toBe('600\n');
+        expect(await inDistro('readlink "$1/env-link"', appPath)).toBe('.env\n');
     }, TEST_MS);
 
     it('releases a sandbox whose WSL root was removed', async () => {

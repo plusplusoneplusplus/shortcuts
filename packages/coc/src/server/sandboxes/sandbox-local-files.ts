@@ -1,7 +1,5 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { execFile } from 'child_process';
-import { promisify } from 'util';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import type { SandboxGitRunner } from './sandbox-manager';
 import { runInWsl, runInWslWithInput, wslFolder } from '../../agents';
@@ -145,17 +143,7 @@ async function secureBackupDirectory(directory: string): Promise<void> {
     if (process.platform !== 'win32') {
         if (process.getuid && stat.uid !== process.getuid()) {throw new Error('Invalid local file backup owner');}
         await fs.promises.chmod(directory, 0o700);
-        return;
     }
-    const script = `$p='${directory.replace(/'/g, "''")}';` +
-        '$ErrorActionPreference="Stop";' +
-        '$sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User;' +
-        '$acl=[System.Security.AccessControl.DirectorySecurity]::new();' +
-        '$acl.SetAccessRuleProtection($true,$false);' +
-        '$rule=[System.Security.AccessControl.FileSystemAccessRule]::new($sid,"FullControl","ContainerInherit,ObjectInherit","None","Allow");' +
-        '$acl.AddAccessRule($rule);[System.IO.Directory]::SetAccessControl($p,$acl)';
-    await promisify(execFile)('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand',
-        Buffer.from(script, 'utf16le').toString('base64')], { windowsHide: true, timeout: 10_000 });
 }
 
 export async function saveSandboxLocalFiles(

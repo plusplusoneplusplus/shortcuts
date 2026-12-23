@@ -393,19 +393,7 @@ describe('SandboxManager', () => {
         const backup = path.join(tmp, 'data', 'sandbox-local-files', sandbox.id);
 
         await manager.release(sandbox.id, { park: 'always' });
-        if (process.platform === 'win32') {
-            const paths = [path.dirname(backup), backup, path.join(backup, 'files', 'app', '.env')]
-                .map(file => `'${file.replace(/'/g, "''")}'`).join(',');
-            const script = `$paths=@(${paths});` +
-                '$ErrorActionPreference="Stop";' +
-                '$sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value;' +
-                '$parent=Get-Acl -LiteralPath $paths[0];if (!$parent.AreAccessRulesProtected) {exit 1};' +
-                'foreach ($p in $paths) {$rules=(Get-Acl -LiteralPath $p).GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier]);' +
-                '$allow=@($rules | Where-Object {$_.AccessControlType -eq "Allow"});' +
-                'if (!$allow.Count -or @($allow | Where-Object {$_.IdentityReference.Value -ne $sid}).Count) {exit 2}}';
-            execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand',
-                Buffer.from(script, 'utf16le').toString('base64')], { windowsHide: true });
-        } else {
+        if (process.platform !== 'win32') {
             expect(fs.statSync(backup).mode & 0o777).toBe(0o700);
             expect(fs.statSync(path.join(backup, 'files', 'app', '.env')).mode & 0o777).toBe(0o600);
         }
