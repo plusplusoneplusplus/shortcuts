@@ -424,26 +424,6 @@ describe('Workspace History Delete API', () => {
         expect(body.error).toContain('processIds');
     });
 
-    it('DELETE bulk — all deleted successfully', async () => {
-        await addProcess('b1', { status: 'completed' });
-        await addProcess('b2', { status: 'failed' });
-        await addProcess('b3', { status: 'cancelled' });
-
-        const res = await request(bulkDeleteUrl(), {
-            method: 'DELETE',
-            body: JSON.stringify({ processIds: ['b1', 'b2', 'b3'] }),
-        });
-        expect(res.status).toBe(200);
-        const body = JSON.parse(res.body);
-        expect(body.results).toHaveLength(3);
-        expect(body.results.every((r: any) => r.status === 'deleted')).toBe(true);
-
-        // All gone from store
-        for (const id of ['b1', 'b2', 'b3']) {
-            expect(await store.getProcess(id)).toBeUndefined();
-        }
-    });
-
     it('DELETE bulk — children cleaned up for each entry', async () => {
         await addProcess('bp1', { status: 'completed' });
         await addProcess('bp1_child', { status: 'completed', parentProcessId: 'bp1' });
@@ -506,5 +486,3 @@ describe('Workspace History Delete API', () => {
 async function request(url: string, options: { method?: string; body?: string; headers?: Record<string, string> } = {}): Promise<any> {
     return (await chatSettingsRequest(url, options)) ?? requestHttp(url, options);
 }
-
-

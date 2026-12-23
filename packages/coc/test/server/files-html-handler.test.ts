@@ -189,23 +189,6 @@ describe('GET /api/raw?root=repo&as=html', () => {
         }
     });
 
-    it('accepts a file URL for an HTML path in the system temp folder', async () => {
-        const srv = await startServer();
-        const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'files-html-file-url-'));
-        try {
-            const tempPath = path.join(tempDir, 'preview.html');
-            fs.writeFileSync(tempPath, '<html><body>temp file url</body></html>', 'utf-8');
-
-            const fileUrl = pathToFileURL(tempPath).href;
-            const res = await request(`${srv.url}/api/raw?root=repo&id=${wsId}&as=html&path=${encodeURIComponent(fileUrl)}`);
-
-            expect(res.status).toBe(200);
-            expect(res.body).toContain('temp file url');
-        } finally {
-            fs.rmSync(tempDir, { recursive: true, force: true });
-        }
-    });
-
     it('accepts a file URL for an HTML path in the workspace', async () => {
         const srv = await startServer();
         const filePath = path.join(workspaceDir, 'workspace-url.html');

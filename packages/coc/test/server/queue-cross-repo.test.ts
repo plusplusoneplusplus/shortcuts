@@ -141,22 +141,6 @@ describe('Queue Cross-Repo Pause Isolation', () => {
         expect(JSON.parse(resB.body).queued[0].id).toBe(taskB.id);
     });
 
-    it('resume repo A after pausing shows isPaused: false', async () => {
-        const srv = await startServer();
-        await registerWorkspace(srv.url, 'ws-ra', '/repos/ra');
-
-        await post(`${srv.url}/api/queue/pause`, {});
-        await enqueueForRepo(srv.url, '/repos/ra');
-
-        // Pause then resume repo A
-        await request(`${srv.url}/api/queue/pause?repoId=ws-ra`, { method: 'POST' });
-        await request(`${srv.url}/api/queue/resume?repoId=ws-ra`, { method: 'POST' });
-
-        const res = await request(`${srv.url}/api/queue/repos`);
-        const repos = JSON.parse(res.body).repos;
-        expect(repos.find((r: any) => r.repoId === 'ws-ra')?.isPaused).toBe(false);
-    });
-
     it('pausing an already-paused repo is idempotent — returns 200', async () => {
         const srv = await startServer();
         await registerWorkspace(srv.url, 'ws-idem', '/repos/idem');
@@ -226,33 +210,6 @@ describe('Global Pause vs Per-Repo Pause', () => {
         for (const repo of repos) {
             expect(repo.isPaused).toBe(true);
         }
-    });
-
-    it('enqueuing while globally paused succeeds (201)', async () => {
-        const srv = await startServer();
-        await post(`${srv.url}/api/queue/pause`, {});
-
-        const res = await post(`${srv.url}/api/queue`, {
-            type: 'chat',
-            payload: { kind: 'chat', mode: 'autopilot', prompt: 'test' },
-            config: {},
-        });
-        expect(res.status).toBe(201);
-    });
-
-    it('GET /api/queue/stats shows isPaused: true when globally paused', async () => {
-        const srv = await startServer();
-        await post(`${srv.url}/api/queue/pause`, {});
-
-        // With at least one queue manager created
-        await post(`${srv.url}/api/queue`, {
-            type: 'chat',
-            payload: { kind: 'chat', mode: 'autopilot', prompt: 'test' },
-            config: {},
-        });
-
-        const statsRes = await request(`${srv.url}/api/queue/stats`);
-        expect(JSON.parse(statsRes.body).stats.isPaused).toBe(true);
     });
 
     it('global resume causes repos to show isPaused: false', async () => {

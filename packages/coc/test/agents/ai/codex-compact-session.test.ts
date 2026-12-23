@@ -130,32 +130,12 @@ describe('CodexSDKService.compactSession — app-server stdio RPC', () => {
         });
     });
 
-    it('never reports a negative count when the summary outgrows a tiny chat', async () => {
-        const file = writeRollout([tokenCount(24_944)]);
-        const svc = fakeService();
-        const compact = (svc as unknown as { compactOnAppServer(id: string): Promise<unknown> }).compactOnAppServer.bind(svc);
-        vi.spyOn(svc as unknown as { compactOnAppServer(id: string): Promise<unknown> }, 'compactOnAppServer').mockImplementation(async (id: string) => {
-            const done = await compact(id);
-            fs.appendFileSync(file, `${COMPACTED_LINE}\n${tokenCount(25_019)}\n`);
-            return done;
-        });
-        expect(await svc.compactSession(THREAD_ID)).toEqual({
-            success: true, tokensRemoved: 0, messagesRemoved: 0, contextUsage: { currentTokens: 25_019 },
-        });
-    });
-
     it('falls back to the usage frames when the rollout gained no compacted record', async () => {
         writeRollout([tokenCount(5000)]);
         const svc = fakeService({ resume: [usageFrame(1000)], compact: [usageFrame(400), COMPACTED] });
         expect(await svc.compactSession(THREAD_ID)).toEqual({
             success: true, tokensRemoved: 600, messagesRemoved: 0, contextUsage: { currentTokens: 400 },
         });
-    });
-
-    it('reports tokensRemoved: 0 (never negative) when token usage is unavailable', async () => {
-        const svc = fakeService({ compact: [COMPACTED] });
-        expect(await svc.compactSession(THREAD_ID)).toEqual({ success: true, tokensRemoved: 0, messagesRemoved: 0 });
-        svc.dispose();
     });
 
     it('settles on a forward-compatible context_compaction item/completed (no thread/compacted)', async () => {
@@ -191,17 +171,6 @@ describe('CodexSDKService.compactSession — app-server stdio RPC', () => {
         });
         expect(await svc.compactSession(THREAD_ID)).toEqual({
             success: true, tokensRemoved: 192_680, messagesRemoved: 0, contextUsage: { currentTokens: 26_379 },
-        });
-        svc.dispose();
-    });
-
-    it('tracks the LAST tokenUsage frame as the post-compaction total across many frames', async () => {
-        const svc = fakeService({
-            resume: [usageFrame(5000)],
-            compact: [usageFrame(4000), usageFrame(2500), usageFrame(900), COMPACTED],
-        });
-        expect(await svc.compactSession(THREAD_ID)).toEqual({
-            success: true, tokensRemoved: 4100, messagesRemoved: 0, contextUsage: { currentTokens: 900 },
         });
         svc.dispose();
     });

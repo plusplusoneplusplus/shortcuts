@@ -141,6 +141,27 @@ describe.skipIf(why !== undefined)(`Rust front pull requests${why ? ` [skipped: 
         await same('GetCheckLog', { repoId: 'app', number: 1, checkId: 'check-99' }, 404);
     });
 
+    it('finds the pull requests of a commit', async () => {
+        const find = (sha: string, status?: number) => same('ListCommitPullRequests', { repoId: 'app', sha }, status);
+        const found = await find(local.base);
+        expect(found.json.pullRequests.map((p: { number: number }) => p.number)).toEqual([3, 1, 5, 4]);
+        expect(found.github.length).toBe(1);
+        await find(ELSEWHERE.head);
+        await find('9'.repeat(40), 500);
+        for (const sha of ['main', '123456', 'g'.repeat(40), `${local.head}\n`, 'a'.repeat(65)]) {
+            expect((await find(sha, 400)).github).toEqual([]);
+        }
+        for (const [status, message] of [[403, 'Forbidden for you'], [401, 'Bad credentials'], [404, 'Not Found'], [500, 'Broken']] as const) {
+            for (const { github } of [node, rust]) {github.fail.set('/commits/', { status, message });}
+            const [fromNode, fromRust] = await Promise.all([node, rust].map(side => call(side, 'ListCommitPullRequests', { repoId: 'app', sha: local.head })));
+            expect(fromRust, String(status)).toEqual(fromNode);
+            expect(fromRust.status).not.toBe(200);
+        }
+        for (const { github } of [node, rust]) {github.fail.clear();}
+        await same('ListCommitPullRequests', { repoId: 'nowhere', sha: local.head }, 404);
+        await same('ListCommitPullRequests', { repoId: 'plain', sha: local.head }, 401);
+    });
+
     it('reads diffs and file sides, from the clone or from GitHub', async () => {
         const diff = (body: Body, status?: number) => same('GetPullRequestDiff', { repoId: 'app', ...body }, status);
         expect((await diff({ number: 1 })).json.diff).toBe(local.diff);
@@ -193,6 +214,7 @@ describe.skipIf(why !== undefined)(`Rust front pull requests${why ? ` [skipped: 
 
     it('refuses bad requests', async () => {
         const bad: [string, Body][] = [
+            ['ListCommitPullRequests', {}], ['ListCommitPullRequests', { repoId: 'app' }],
             ['ListPullRequests', {}], ['ListPullRequests', { repoId: 'app', pageToken: 'x' }],
             ...['GetPullRequest', 'ListPullRequestCommits', 'ListPullRequestChecks', 'ListReviewers', 'ListReviewThreads', 'GetPullRequestDiff', 'SetAutoMerge', 'MergePullRequest', 'GetCheckLog', 'SubmitReview', 'CreateReviewComment', 'UpdateReviewThread', 'UpdateReviewer']
                 .flatMap((method): [string, Body][] => [[method, {}], [method, { repoId: 'app' }]]),

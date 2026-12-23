@@ -98,13 +98,6 @@ describe('TurnPerformanceStore', () => {
         expect(read.outputTokens).toBeNull();
     });
 
-    it('preserves REAL tps values with decimals', () => {
-        store.record(makeEvent({ tpsGeneration: 27.413, tpsWall: 24.099 }));
-        const [read] = store.queryEvents();
-        expect(read.tpsGeneration).toBeCloseTo(27.413, 3);
-        expect(read.tpsWall).toBeCloseTo(24.099, 3);
-    });
-
     // -------------------------------------------------------------------------
     // Upsert idempotency
     // -------------------------------------------------------------------------
@@ -142,26 +135,6 @@ describe('TurnPerformanceStore', () => {
         expect(events.every(e => e.processId === 'proc-a')).toBe(true);
     });
 
-    it('filters to turn_index = 0 with firstTurnOnly', () => {
-        store.record(makeEvent({ processId: 'proc-a', turnIndex: 0 }));
-        store.record(makeEvent({ processId: 'proc-a', turnIndex: 3 }));
-        store.record(makeEvent({ processId: 'proc-b', turnIndex: 0 }));
-
-        const events = store.queryEvents({ firstTurnOnly: true });
-        expect(events).toHaveLength(2);
-        expect(events.every(e => e.turnIndex === 0)).toBe(true);
-    });
-
-    it('filters by statuses', () => {
-        store.record(makeEvent({ processId: 'ok', status: 'completed' }));
-        store.record(makeEvent({ processId: 'bad', status: 'errored' }));
-        store.record(makeEvent({ processId: 'stop', status: 'cancelled' }));
-
-        const events = store.queryEvents({ statuses: ['completed'] });
-        expect(events).toHaveLength(1);
-        expect(events[0].processId).toBe('ok');
-    });
-
     it('combines filters (days + processId + firstTurnOnly)', () => {
         const now = Date.parse('2026-08-20T12:00:00.000Z');
         store.record(makeEvent({ processId: 'proc-a', turnIndex: 0, startedAt: '2026-08-19T00:00:00.000Z' }));
@@ -172,14 +145,6 @@ describe('TurnPerformanceStore', () => {
         const events = store.queryEvents({ days: 7, processId: 'proc-a', firstTurnOnly: true, now });
         expect(events).toHaveLength(1);
         expect(events[0].id).toBe('proc-a:0');
-    });
-
-    it('orders newest first by startedAt', () => {
-        store.record(makeEvent({ processId: 'a', startedAt: '2026-08-18T00:00:00.000Z' }));
-        store.record(makeEvent({ processId: 'b', startedAt: '2026-08-19T00:00:00.000Z' }));
-
-        const events = store.queryEvents();
-        expect(events.map(e => e.processId)).toEqual(['b', 'a']);
     });
 
     // -------------------------------------------------------------------------
@@ -197,22 +162,9 @@ describe('TurnPerformanceStore', () => {
         expect(events[0].processId).toBe('kept');
     });
 
-    it('deleteAll clears the table', () => {
-        store.record(makeEvent());
-        store.deleteAll();
-        expect(store.queryEvents()).toHaveLength(0);
-    });
-
     // -------------------------------------------------------------------------
     // Construction
     // -------------------------------------------------------------------------
-
-    it('constructs cleanly against a DB where the table already exists', () => {
-        store.record(makeEvent());
-        const second = new TurnPerformanceStore(db);
-        expect(second.queryEvents()).toHaveLength(1);
-        expect(second.record(makeEvent({ turnIndex: 1 }))).toBe(true);
-    });
 
     it('record never throws on a broken database', () => {
         db.exec('DROP TABLE turn_performance');

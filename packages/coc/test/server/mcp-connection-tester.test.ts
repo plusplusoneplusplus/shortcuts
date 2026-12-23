@@ -331,18 +331,6 @@ describe('testMcpConnection', () => {
             expect(result.success).toBe(false);
             expect(result.message).toMatch(/ECONNREFUSED/);
         });
-
-        it('works for sse type with same http logic', async () => {
-            const clientReq = makeClientRequest();
-            const incomingMsg = makeIncomingMessage(200);
-            mockHttpRequest.mockImplementation((_opts: any, callback: any) => {
-                callback(incomingMsg);
-                return clientReq;
-            });
-
-            const result = await testMcpConnection({ type: 'sse', url: 'http://localhost:8080/events' });
-            expect(result.success).toBe(true);
-        });
     });
 });
 

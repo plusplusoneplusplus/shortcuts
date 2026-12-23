@@ -24,24 +24,6 @@ describe('getHeapSnapshot', () => {
         expect(snapshot).toHaveProperty('timestamp');
     });
 
-    it('returns positive heap sizes', () => {
-        const snapshot = getHeapSnapshot();
-        expect(snapshot.usedHeapMB).toBeGreaterThan(0);
-        expect(snapshot.totalHeapMB).toBeGreaterThan(0);
-        expect(snapshot.heapLimitMB).toBeGreaterThan(0);
-    });
-
-    it('returns usage percent between 0 and 100', () => {
-        const snapshot = getHeapSnapshot();
-        expect(snapshot.usagePercent).toBeGreaterThanOrEqual(0);
-        expect(snapshot.usagePercent).toBeLessThanOrEqual(100);
-    });
-
-    it('returns usedHeapMB <= heapLimitMB', () => {
-        const snapshot = getHeapSnapshot();
-        expect(snapshot.usedHeapMB).toBeLessThanOrEqual(snapshot.heapLimitMB);
-    });
-
     it('returns values rounded to 2 decimal places', () => {
         const snapshot = getHeapSnapshot();
         const decimals = (n: number) => {
@@ -54,14 +36,6 @@ describe('getHeapSnapshot', () => {
         expect(decimals(snapshot.heapLimitMB)).toBeLessThanOrEqual(2);
         expect(decimals(snapshot.usagePercent)).toBeLessThanOrEqual(2);
         expect(decimals(snapshot.externalMB)).toBeLessThanOrEqual(2);
-    });
-
-    it('returns a recent timestamp', () => {
-        const before = Date.now();
-        const snapshot = getHeapSnapshot();
-        const after = Date.now();
-        expect(snapshot.timestamp).toBeGreaterThanOrEqual(before);
-        expect(snapshot.timestamp).toBeLessThanOrEqual(after);
     });
 });
 

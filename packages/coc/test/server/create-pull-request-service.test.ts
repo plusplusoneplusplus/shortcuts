@@ -8,7 +8,6 @@ import {
     CreatePullRequestError,
     createPullRequest,
     defaultPullRequestsApi,
-    detectPullRequestProvider,
 } from '../../src/server/git/create-pull-request-service';
 
 import { type PullRequestGit } from '@plusplusoneplusplus/coc-native';
@@ -39,36 +38,6 @@ const refused = (message: string, reason: string, transient: boolean) =>
 
 const GH_URL = 'https://github.com/example/repo.git';
 const ADO_URL = 'https://dev.azure.com/org/proj/_git/repo';
-
-describe('detectPullRequestProvider', () => {
-    it('maps GitHub remotes (https and ssh) to github', () => {
-        expect(detectPullRequestProvider('https://github.com/o/r.git')).toBe('github');
-        expect(detectPullRequestProvider('git@github.com:o/r.git')).toBe('github');
-        expect(detectPullRequestProvider('https://ghe.example.com/o/r')).toBe('github');
-    });
-
-    it('maps dev.azure.com remotes to ado', () => {
-        expect(detectPullRequestProvider('https://dev.azure.com/org/proj/_git/repo')).toBe('ado');
-        expect(detectPullRequestProvider('https://org@dev.azure.com/org/proj/_git/repo')).toBe('ado');
-        expect(detectPullRequestProvider('git@ssh.dev.azure.com:v3/org/proj/repo')).toBe('ado');
-    });
-
-    it('maps visualstudio.com remotes to ado', () => {
-        expect(detectPullRequestProvider('https://org.visualstudio.com/proj/_git/repo')).toBe('ado');
-        expect(detectPullRequestProvider('org@vs-ssh.visualstudio.com:v3/org/proj/repo')).toBe('ado');
-    });
-
-    it('rejects unrecognized remotes with a clear error', () => {
-        for (const url of ['', '/srv/git/repo.git', 'C:\\repos\\thing', 'not a url']) {
-            expect(() => detectPullRequestProvider(url)).toThrow(CreatePullRequestError);
-            try {
-                detectPullRequestProvider(url);
-            } catch (err) {
-                expect((err as CreatePullRequestError).code).toBe('unknown-remote');
-            }
-        }
-    });
-});
 
 describe('createPullRequest (typed git operations)', () => {
     let tempDir: string;

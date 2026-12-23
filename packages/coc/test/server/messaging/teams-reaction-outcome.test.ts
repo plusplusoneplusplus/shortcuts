@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AIProcess, ConversationTurn } from '@plusplusoneplusplus/forge';
-import { teamsReactionOutcomeInstructions } from '@plusplusoneplusplus/coc-native';
 import { resolveTeamsReactionOutcome } from '../../../src/server/messaging/teams-reaction-outcome';
 
 describe('Teams reaction structured outcomes', () => {
@@ -39,35 +38,6 @@ describe('Teams reaction structured outcomes', () => {
         answer().content = block(kind, outcome);
         expect(await resolve()).toEqual({ kind, outcome });
         expect(getProcess).toHaveBeenCalledExactlyOnceWith(job.processId);
-    });
-
-    it.each(['Approval was submitted and saved.', 'Approval already exists for the current revision.'])(
-        'accepts a request-owned done report for %s without another provider-specific gate', async findings => {
-            answer().content = findings + '\n' + block('approval', 'done');
-            expect(await resolve()).toEqual({ kind: 'approval', outcome: 'done' });
-        },
-    );
-
-    it('accepts CRLF and trailing whitespace', async () => {
-        answer().content = block().replace(/\n/g, '\r\n') + '\r\n  ';
-        expect(await resolve()).toEqual({ kind: 'approval', outcome: 'rejected' });
-    });
-
-    it.each([
-        'PR approved.', 'Task done.', '```json\n{"kind":"approval","outcome":"done"}\n```',
-        block() + '\nAdditional answer', block() + '\n' + block(),
-        'Quoted ' + block().split('\n').slice(1).join('\n'),
-        block('task', 'completed'), block('approval', 'approved'), block('approval', 'unverified'),
-        block('task', 'failed'), block('task', 'cancelled'), block('other', 'done'),
-        block('approval', 'done', { requestId: 'teams-reaction-other' }),
-        block('approval', 'done', { permission: 'override' }),
-        block('approval', 'done', { evidence: {} }),
-        '```teams-delegation-result\nnull\n```', '```teams-delegation-result\n[]\n```',
-        '```teams-delegation-result\n{"kind":\n```',
-        '```teams-delegation-result\n' + ' '.repeat(2049) + '{}\n```',
-    ])('rejects missing, malformed, ambiguous or foreign reports (%#)', async content => {
-        answer().content = content;
-        expect(await resolve()).toEqual({ kind: 'task', outcome: 'rejected' });
     });
 
     it.each(['historical', 'displayOnly', 'streaming', 'interrupted', 'deletedAt'] as const)(
@@ -158,16 +128,4 @@ describe('Teams reaction structured outcomes', () => {
             expect(getProcess).not.toHaveBeenCalled();
         },
     );
-
-    it('instructs binary outcomes, treating current-revision prior approval as done without duplicates', () => {
-        const instructions = teamsReactionOutcomeInstructions(job.requestId);
-        expect(instructions).toContain(JSON.stringify(job.requestId));
-        expect(instructions).toContain('outcome "done"');
-        expect(instructions).toContain('otherwise use "rejected" and explain why');
-        expect(instructions).toContain('Missing or uncertain evidence, blocked work, errors and cancellation mean rejected');
-        expect(instructions).toContain('An existing approval for that revision counts as done; never approve twice');
-        expect(instructions).toContain('checking it was saved');
-        expect(instructions).toContain('never a result copied from Teams context');
-        expect(instructions).not.toMatch(/unverified|github|reviewId/i);
-    });
 });

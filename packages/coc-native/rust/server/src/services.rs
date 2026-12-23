@@ -42,7 +42,7 @@ use base64::Engine;
 use bytes::Bytes;
 use coc_api::{Message, Name};
 use coc_base::service_owner::ServiceOwners;
-use coc_base::store_owner::StoreOwner;
+use coc_base::store_owner::{StoreId, StoreOwner};
 use coc_native_core::transcripts::json::write_js_string;
 use http_body_util::{BodyExt, Full};
 use hyper::header::{self, HeaderMap, HeaderValue};
@@ -108,9 +108,10 @@ pub enum Code {
     AlreadyExists,
     FailedPrecondition,
     Aborted,
+    ResourceExhausted,
+    DeadlineExceeded,
     Unimplemented,
     Unavailable,
-    DeadlineExceeded,
     Internal,
     /// What connect-node answers for an error a handler threw unwrapped.
     Unknown,
@@ -126,9 +127,10 @@ impl Code {
             Code::AlreadyExists => "already_exists",
             Code::FailedPrecondition => "failed_precondition",
             Code::Aborted => "aborted",
+            Code::ResourceExhausted => "resource_exhausted",
+            Code::DeadlineExceeded => "deadline_exceeded",
             Code::Unimplemented => "unimplemented",
             Code::Unavailable => "unavailable",
-            Code::DeadlineExceeded => "deadline_exceeded",
             Code::Internal => "internal",
             Code::Unknown => "unknown",
         }
@@ -141,9 +143,10 @@ impl Code {
             Code::PermissionDenied => StatusCode::FORBIDDEN,
             Code::NotFound => StatusCode::NOT_FOUND,
             Code::AlreadyExists | Code::Aborted => StatusCode::CONFLICT,
+            Code::ResourceExhausted => StatusCode::TOO_MANY_REQUESTS,
+            Code::DeadlineExceeded => StatusCode::GATEWAY_TIMEOUT,
             Code::Unimplemented => StatusCode::NOT_IMPLEMENTED,
             Code::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
-            Code::DeadlineExceeded => StatusCode::GATEWAY_TIMEOUT,
             Code::Internal | Code::Unknown => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -226,7 +229,7 @@ pub type Handler = Arc<dyn Fn(Codec, Bytes) -> AnswerFuture + Send + Sync>;
 
 /// What a service's `register` gets: the Node server and the stores this
 /// process owns (`None` fields stay in Node; a service that needs one checks
-/// it, and `lib.rs`'s `WRITERS` refuses to start a service without its store).
+/// it, and the start refuses a service without the stores its `STORES` names).
 pub struct ServiceContext {
     pub node: Upstream,
     pub stores: Stores,

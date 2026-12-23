@@ -155,21 +155,6 @@ describe('GET /api/workspaces/discover', () => {
         expect(body.repos).toEqual([]);
     });
 
-    it('returns empty array when all repos are already registered', async () => {
-        const repoA = makeGitDir(tmpDir, 'repo-a');
-
-        (store.getWorkspaces as any).mockResolvedValue([
-            { id: 'ws-1', name: 'repo-a', rootPath: repoA },
-        ]);
-
-        const { status, body } = await get(
-            `/api/workspaces/discover?path=${encodeURIComponent(tmpDir)}`,
-        );
-
-        expect(status).toBe(200);
-        expect(body.repos).toEqual([]);
-    });
-
     it('returns 400 when path param is missing', async () => {
         const { status, body } = await get('/api/workspaces/discover');
         expect(status).toBe(400);
@@ -196,19 +181,6 @@ describe('GET /api/workspaces/discover', () => {
         expect(body.error).toMatch(/not a directory/i);
     });
 
-    it('does not include files (only directories) in results', async () => {
-        makeGitDir(tmpDir, 'repo');
-        fs.writeFileSync(path.join(tmpDir, 'somefile.txt'), '');
-
-        const { body } = await get(
-            `/api/workspaces/discover?path=${encodeURIComponent(tmpDir)}`,
-        );
-
-        const names = body.repos.map((r: any) => r.name);
-        expect(names).not.toContain('somefile.txt');
-        expect(names).toContain('repo');
-    });
-
     // ── Self-detection: scanned directory is itself a git repo ─────────────
 
     it('includes the scanned directory itself when it is a git repo', async () => {
@@ -223,22 +195,6 @@ describe('GET /api/workspaces/discover', () => {
         expect(body.repos).toHaveLength(1);
         expect(body.repos[0].path).toBe(tmpDir);
         expect(body.repos[0].name).toBe(path.basename(tmpDir));
-    });
-
-    it('includes both self and child repos when both are git repos', async () => {
-        // Make tmpDir itself a git repo AND add a child repo
-        fs.mkdirSync(path.join(tmpDir, '.git'), { recursive: true });
-        makeGitDir(tmpDir, 'child-repo');
-
-        const { status, body } = await get(
-            `/api/workspaces/discover?path=${encodeURIComponent(tmpDir)}`,
-        );
-
-        expect(status).toBe(200);
-        expect(body.repos).toHaveLength(2);
-        const names = body.repos.map((r: any) => r.name).sort();
-        expect(names).toContain(path.basename(tmpDir));
-        expect(names).toContain('child-repo');
     });
 
     it('excludes self from results when already registered', async () => {

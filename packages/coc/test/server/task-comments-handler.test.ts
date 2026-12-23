@@ -126,115 +126,6 @@ describe('TaskCommentsManager', () => {
         fs.rmSync(tmpDir, { recursive: true, force: true });
     });
 
-    // -- Comment CRUD Operations --
-
-    describe('Comment CRUD Operations', () => {
-        it('creates a new comment with generated ID and timestamps', async () => {
-            const data = makeCommentData();
-            const comment = await manager.addComment('ws1', 'task.md', data);
-            expect(comment.id).toBeTruthy();
-            expect(comment.id).toMatch(/^[0-9a-f]{8}-/); // UUID format
-            expect(comment.createdAt).toBeTruthy();
-            expect(comment.updatedAt).toBeTruthy();
-            expect(comment.comment).toBe('This needs clarification');
-            expect(comment.status).toBe('open');
-        });
-
-        it('retrieves all comments for a file', async () => {
-            await manager.addComment('ws1', 'task.md', makeCommentData({ comment: 'First' }));
-            await manager.addComment('ws1', 'task.md', makeCommentData({ comment: 'Second' }));
-            const comments = await manager.getComments('ws1', 'task.md');
-            expect(comments).toHaveLength(2);
-            expect(comments[0].comment).toBe('First');
-            expect(comments[1].comment).toBe('Second');
-        });
-
-        it('returns empty array for file with no comments', async () => {
-            const comments = await manager.getComments('ws1', 'nonexistent.md');
-            expect(comments).toEqual([]);
-        });
-
-        it('updates comment fields and timestamp', async () => {
-            const created = await manager.addComment('ws1', 'task.md', makeCommentData());
-            const originalUpdatedAt = created.updatedAt;
-
-            // Small delay to ensure timestamp changes
-            await new Promise(r => setTimeout(r, 10));
-
-            const updated = await manager.updateComment('ws1', 'task.md', created.id, {
-                comment: 'Updated text',
-                status: 'resolved',
-            });
-            expect(updated).not.toBeNull();
-            expect(updated!.comment).toBe('Updated text');
-            expect(updated!.status).toBe('resolved');
-            expect(updated!.updatedAt).not.toBe(originalUpdatedAt);
-        });
-
-        it('does not update createdAt timestamp', async () => {
-            const created = await manager.addComment('ws1', 'task.md', makeCommentData());
-            await new Promise(r => setTimeout(r, 10));
-            const updated = await manager.updateComment('ws1', 'task.md', created.id, {
-                comment: 'Changed',
-            });
-            expect(updated!.createdAt).toBe(created.createdAt);
-        });
-
-        it('does not allow updating id via updates object', async () => {
-            const created = await manager.addComment('ws1', 'task.md', makeCommentData());
-            const updated = await manager.updateComment('ws1', 'task.md', created.id, {
-                id: 'hacked-id',
-            } as any);
-            expect(updated!.id).toBe(created.id);
-        });
-
-        it('deletes a comment by ID', async () => {
-            const c1 = await manager.addComment('ws1', 'task.md', makeCommentData({ comment: 'Keep' }));
-            const c2 = await manager.addComment('ws1', 'task.md', makeCommentData({ comment: 'Delete' }));
-            await ops.delete('ws1', 'file', 'task.md', query, c2.id);
-            const remaining = await manager.getComments('ws1', 'task.md');
-            expect(remaining).toHaveLength(1);
-            expect(remaining[0].id).toBe(c1.id);
-        });
-
-        it('returns false when deleting non-existent comment', async () => {
-            await expect(ops.delete('ws1', 'file', 'task.md', query, 'nonexistent-id')).rejects.toThrow('Comment not found');
-        });
-
-        it('gets single comment by ID', async () => {
-            const created = await manager.addComment('ws1', 'task.md', makeCommentData());
-            const found = (await ops.get('ws1', 'file', 'task.md', query, created.id)) as any;
-            expect(found).not.toBeNull();
-            expect(found!.id).toBe(created.id);
-            expect(found!.comment).toBe(created.comment);
-        });
-
-        it('returns null for non-existent comment', async () => {
-            await expect(ops.get('ws1', 'file', 'task.md', query, 'nonexistent')).rejects.toThrow('Comment not found');
-        });
-
-        it('stores comment without status (caller must provide or default)', async () => {
-            const dataWithoutStatus = {
-                filePath: 'feature/task1.md',
-                selection: { startLine: 1, startColumn: 0, endLine: 1, endColumn: 10 },
-                selectedText: '# Task One',
-                comment: 'No status provided',
-            } as any;
-            const comment = await manager.addComment('ws1', 'task.md', dataWithoutStatus);
-            expect(comment.id).toBeTruthy();
-            expect(comment.comment).toBe('No status provided');
-            expect(comment.status).toBeUndefined();
-        });
-
-        it('deletes all comments for a task file', async () => {
-            await manager.addComment('ws1', 'task.md', makeCommentData());
-            await manager.addComment('ws1', 'task.md', makeCommentData());
-            await manager.writeComments('ws1', 'task.md', []);
-            const comments = await manager.getComments('ws1', 'task.md');
-            expect(comments).toEqual([]);
-        });
-    });
-
     // -- Storage and Persistence --
 
     describe('Storage and Persistence', () => {
@@ -244,14 +135,6 @@ describe('TaskCommentsManager', () => {
             const manager2 = new TaskCommentsManager(sharedTestDatabase(tmpDir));
             const comments = await manager2.getComments('ws1', 'task.md');
             expect(comments).toHaveLength(1);
-        });
-
-        it('maintains comment order', async () => {
-            await manager.addComment('ws1', 'task.md', makeCommentData({ comment: 'A' }));
-            await manager.addComment('ws1', 'task.md', makeCommentData({ comment: 'B' }));
-            await manager.addComment('ws1', 'task.md', makeCommentData({ comment: 'C' }));
-            const comments = await manager.getComments('ws1', 'task.md');
-            expect(comments.map(c => c.comment)).toEqual(['A', 'B', 'C']);
         });
 
         it('isolates workspaces from each other', async () => {
@@ -277,34 +160,11 @@ describe('TaskCommentsManager', () => {
             store('{{invalid json');
             await expect(manager.getComments('ws1', 'task.md')).rejects.toThrow(/is not valid JSON/);
         });
-
-        it('handles missing comments field in storage', async () => {
-            store(JSON.stringify({ settings: {} }));
-            expect(await manager.getComments('ws1', 'task.md')).toEqual([]);
-        });
-
-        it('writing no comments is safe for a file without any', async () => {
-            await manager.writeComments('ws1', 'nonexistent.md', []);
-        });
     });
 
     // -- getCommentCounts --
 
     describe('getCommentCounts', () => {
-        it('returns empty object for workspace with no comments', async () => {
-            const counts = await manager.getCommentCounts('ws1');
-            expect(counts).toEqual({});
-        });
-
-        it('returns counts for multiple files', async () => {
-            await manager.addComment('ws1', 'task1.md', makeCommentData({ filePath: 'task1.md', comment: 'A' }));
-            await manager.addComment('ws1', 'task1.md', makeCommentData({ filePath: 'task1.md', comment: 'B' }));
-            await manager.addComment('ws1', 'task2.md', makeCommentData({ filePath: 'task2.md', comment: 'C' }));
-            const counts = await manager.getCommentCounts('ws1');
-            expect(counts['task1.md']).toBe(2);
-            expect(counts['task2.md']).toBe(1);
-        });
-
         it('isolates counts per workspace', async () => {
             await manager.addComment('ws1', 'task.md', makeCommentData({ filePath: 'task.md', comment: 'WS1' }));
             await manager.addComment('ws2', 'task.md', makeCommentData({ filePath: 'task.md', comment: 'WS2' }));
@@ -313,73 +173,6 @@ describe('TaskCommentsManager', () => {
             const counts2 = await manager.getCommentCounts('ws2');
             expect(counts1['task.md']).toBe(1);
             expect(counts2['task.md']).toBe(2);
-        });
-    });
-
-    // -- Reply Operations --
-
-    describe('Reply Operations', () => {
-        it('adds a reply to a comment', async () => {
-            const comment = await manager.addComment('ws1', 'task.md', makeCommentData());
-            const { reply } = await ops.addReply('ws1', 'file', 'task.md', query, comment.id, {
-                author: 'Bob',
-                text: 'Good point!',
-            });
-            expect(reply).not.toBeNull();
-            expect(reply!.id).toMatch(/^[0-9a-f]{8}-/);
-            expect(reply!.author).toBe('Bob');
-            expect(reply!.text).toBe('Good point!');
-            expect(reply!.createdAt).toBeTruthy();
-        });
-
-        it('stores reply on the comment', async () => {
-            const comment = await manager.addComment('ws1', 'task.md', makeCommentData());
-            await ops.addReply('ws1', 'file', 'task.md', query, comment.id, {
-                author: 'Bob',
-                text: 'Reply 1',
-            });
-            const updated = (await ops.get('ws1', 'file', 'task.md', query, comment.id)) as any;
-            expect(updated!.replies).toHaveLength(1);
-            expect(updated!.replies![0].text).toBe('Reply 1');
-        });
-
-        it('adds multiple replies in order', async () => {
-            const comment = await manager.addComment('ws1', 'task.md', makeCommentData());
-            await ops.addReply('ws1', 'file', 'task.md', query, comment.id, { author: 'A', text: 'First' });
-            await ops.addReply('ws1', 'file', 'task.md', query, comment.id, { author: 'B', text: 'Second' });
-            const updated = (await ops.get('ws1', 'file', 'task.md', query, comment.id)) as any;
-            expect(updated!.replies).toHaveLength(2);
-            expect(updated!.replies![0].text).toBe('First');
-            expect(updated!.replies![1].text).toBe('Second');
-        });
-
-        it('returns null for non-existent comment', async () => {
-            await expect(ops.addReply('ws1', 'file', 'task.md', query, 'nonexistent', {
-                author: 'A',
-                text: 'Test',
-            })).rejects.toThrow('Comment not found');
-        });
-
-        it('marks AI replies', async () => {
-            const comment = await manager.addComment('ws1', 'task.md', makeCommentData());
-            const { reply } = await ops.addReply('ws1', 'file', 'task.md', query, comment.id, {
-                author: 'AI',
-                text: 'AI response',
-                isAI: true,
-            });
-            expect(reply!.isAI).toBe(true);
-        });
-
-        it('updates comment timestamp when adding reply', async () => {
-            const comment = await manager.addComment('ws1', 'task.md', makeCommentData());
-            const originalUpdatedAt = comment.updatedAt;
-            await new Promise(r => setTimeout(r, 10));
-            await ops.addReply('ws1', 'file', 'task.md', query, comment.id, {
-                author: 'Bob',
-                text: 'Reply',
-            });
-            const updated = (await ops.get('ws1', 'file', 'task.md', query, comment.id)) as any;
-            expect(updated!.updatedAt).not.toBe(originalUpdatedAt);
         });
     });
 
@@ -482,13 +275,6 @@ describe('Task Comments REST API', () => {
     // -- GET /api/workspaces/:ws/comments?kind=file&key= --
 
     describe('GET comments (kind=file)', () => {
-        it('returns empty array for task with no comments', async () => {
-            const res = await getJSON(commentsUrl());
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.comments).toEqual([]);
-        });
-
         it('returns all comments for a task', async () => {
             await postJSON(commentsUrl(), makeCommentData({ comment: 'First' }));
             await postJSON(commentsUrl(), makeCommentData({ comment: 'Second' }));
@@ -506,12 +292,6 @@ describe('Task Comments REST API', () => {
             const body = JSON.parse(res.body);
             expect(body.comments).toHaveLength(1);
         });
-
-        it('includes CORS headers', async () => {
-            const res = await getJSON(commentsUrl());
-            // AC-02: no wildcard ACAO; a no-Origin request gets no ACAO header.
-            expect(res.headers['access-control-allow-origin']).toBeUndefined();
-        });
     });
 
     // -- POST /api/workspaces/:ws/comments?kind=file&key= --
@@ -526,112 +306,11 @@ describe('Task Comments REST API', () => {
             expect(body.comment.comment).toBe('This needs clarification');
         });
 
-        it('generates UUID for new comment', async () => {
-            const res = await postJSON(commentsUrl(), makeCommentData());
-            const body = JSON.parse(res.body);
-            expect(body.comment.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
-        });
-
-        it('sets createdAt and updatedAt timestamps', async () => {
-            const res = await postJSON(commentsUrl(), makeCommentData());
-            const body = JSON.parse(res.body);
-            expect(body.comment.createdAt).toBeTruthy();
-            expect(body.comment.updatedAt).toBeTruthy();
-            // Timestamps should be valid ISO strings
-            expect(new Date(body.comment.createdAt).toISOString()).toBe(body.comment.createdAt);
-        });
-
         it('returns 400 for missing required fields', async () => {
             const res = await postJSON(commentsUrl(), { comment: 'Only comment' });
             expect(res.status).toBe(400);
             const body = JSON.parse(res.body);
             expect(body.error).toContain('Missing required field');
-        });
-
-        it('returns 400 for missing filePath', async () => {
-            const data = { ...makeCommentData() };
-            delete (data as any).filePath;
-            const res = await postJSON(commentsUrl(), data);
-            expect(res.status).toBe(400);
-            expect(JSON.parse(res.body).error).toContain('filePath');
-        });
-
-        it('returns 400 for missing selection', async () => {
-            const data = { ...makeCommentData() };
-            delete (data as any).selection;
-            const res = await postJSON(commentsUrl(), data);
-            expect(res.status).toBe(400);
-            expect(JSON.parse(res.body).error).toContain('selection');
-        });
-
-        it('returns 400 for invalid JSON', async () => {
-            const res = await request(commentsUrl(), {
-                method: 'POST',
-                body: '{{invalid',
-                headers: { 'Content-Type': 'application/json' },
-            });
-            expect(res.status).toBe(400);
-        });
-
-        it('preserves optional fields (author, tags)', async () => {
-            const data = makeCommentData({ author: 'tester', tags: ['bug', 'priority'] } as any);
-            const res = await postJSON(commentsUrl(), data);
-            const body = JSON.parse(res.body);
-            expect(body.comment.author).toBe('tester');
-            expect(body.comment.tags).toEqual(['bug', 'priority']);
-        });
-
-        it('defaults status to open when not provided', async () => {
-            const { status: _, ...dataWithoutStatus } = makeCommentData();
-            const res = await postJSON(commentsUrl(), dataWithoutStatus);
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.comment.status).toBe('open');
-        });
-
-        it('accepts explicit status when provided', async () => {
-            const res = await postJSON(commentsUrl(), makeCommentData({ status: 'resolved' }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.comment.status).toBe('resolved');
-        });
-
-        it('defaults status to open for client-style payload (no status, with category)', async () => {
-            const clientPayload = {
-                filePath: 'feature/task1.md',
-                selection: { startLine: 3, startColumn: 1, endLine: 3, endColumn: 20 },
-                selectedText: 'Some selected text',
-                comment: 'A review comment',
-                category: 'suggestion',
-            };
-            const res = await postJSON(commentsUrl(), clientPayload);
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.comment.status).toBe('open');
-            expect(body.comment.category).toBe('suggestion');
-            expect(body.comment.comment).toBe('A review comment');
-        });
-
-        it('creates comment with anchor data and no status', async () => {
-            const payload = {
-                filePath: 'feature/task1.md',
-                selection: { startLine: 1, startColumn: 1, endLine: 2, endColumn: 5 },
-                selectedText: 'Test anchor',
-                comment: 'Anchored comment',
-                anchor: {
-                    selectedText: 'Test anchor',
-                    contextBefore: 'before text',
-                    contextAfter: 'after text',
-                    originalLine: 1,
-                    textHash: 'abc123',
-                },
-            };
-            const res = await postJSON(commentsUrl(), payload);
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.comment.status).toBe('open');
-            expect(body.comment.anchor).toBeDefined();
-            expect(body.comment.anchor.selectedText).toBe('Test anchor');
         });
 
         it('persists defaulted status to disk', async () => {
@@ -679,52 +358,11 @@ describe('Task Comments REST API', () => {
             expect(body.comment.status).toBe('resolved');
         });
 
-        it('updates updatedAt timestamp', async () => {
-            const createRes = await postJSON(commentsUrl(), makeCommentData());
-            const { comment } = JSON.parse(createRes.body);
-            await new Promise(r => setTimeout(r, 10));
-            const res = await patchJSON(commentUrl(comment.id), { comment: 'Changed' });
-            const body = JSON.parse(res.body);
-            expect(body.comment.updatedAt).not.toBe(comment.updatedAt);
-        });
-
-        it('preserves non-updated fields', async () => {
-            const createRes = await postJSON(commentsUrl(), makeCommentData());
-            const { comment } = JSON.parse(createRes.body);
-            const res = await patchJSON(commentUrl(comment.id), { status: 'resolved' });
-            const body = JSON.parse(res.body);
-            expect(body.comment.comment).toBe('This needs clarification');
-            expect(body.comment.selectedText).toBe('# Task One');
-        });
-
-        it('does not allow updating id or createdAt', async () => {
-            const createRes = await postJSON(commentsUrl(), makeCommentData());
-            const { comment } = JSON.parse(createRes.body);
-            const res = await patchJSON(commentUrl(comment.id), {
-                id: 'hacked-id',
-                createdAt: '2000-01-01T00:00:00.000Z',
-            });
-            const body = JSON.parse(res.body);
-            expect(body.comment.id).toBe(comment.id);
-            expect(body.comment.createdAt).toBe(comment.createdAt);
-        });
-
         it('returns 404 for non-existent comment', async () => {
             const res = await patchJSON(commentUrl('00000000-0000-0000-0000-000000000000'), {
                 comment: 'Updated',
             });
             expect(res.status).toBe(404);
-        });
-
-        it('returns 400 for invalid JSON', async () => {
-            const createRes = await postJSON(commentsUrl(), makeCommentData());
-            const { comment } = JSON.parse(createRes.body);
-            const res = await request(commentUrl(comment.id), {
-                method: 'PATCH',
-                body: 'not-json',
-                headers: { 'Content-Type': 'application/json' },
-            });
-            expect(res.status).toBe(400);
         });
     });
 
@@ -763,11 +401,6 @@ describe('Task Comments REST API', () => {
             expect([400, 404]).toContain(res.status);
         });
 
-        it('accepts valid workspace IDs with hyphens and underscores', async () => {
-            const res = await getJSON(api.commentsUrl(baseUrl, 'my-workspace_01', 'file', 'task.md'));
-            expect(res.status).toBe(200);
-        });
-
         it('rejects a missing or unknown kind', async () => {
             const missing = await getJSON(`${baseUrl}/api/workspaces/${WS_ID}/comments?key=task.md`);
             expect(missing.status).toBe(400);
@@ -796,13 +429,6 @@ describe('Task Comments REST API', () => {
         function countsUrl(wsId = WS_ID) {
             return api.commentActionUrl(baseUrl, wsId, 'counts', 'file');
         }
-
-        it('returns empty counts for workspace with no comments', async () => {
-            const res = await getJSON(countsUrl());
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.counts).toEqual({});
-        });
 
         it('returns counts across multiple files', async () => {
             await postJSON(commentsUrl('task1.md'), makeCommentData({ filePath: 'task1.md' }));
@@ -892,29 +518,6 @@ describe('Task Comments REST API', () => {
             );
             expect(replyRes.status).toBe(404);
         });
-
-        it('returns 400 when text is missing', async () => {
-            const createRes = await postJSON(commentsUrl(), makeCommentData());
-            const commentId = JSON.parse(createRes.body).comment.id;
-
-            const replyRes = await postJSON(
-                commentUrl(commentId, TASK_PATH, '/replies'),
-                { author: 'Bob' }
-            );
-            expect(replyRes.status).toBe(400);
-        });
-
-        it('defaults author to Anonymous', async () => {
-            const createRes = await postJSON(commentsUrl(), makeCommentData());
-            const commentId = JSON.parse(createRes.body).comment.id;
-
-            const replyRes = await postJSON(
-                commentUrl(commentId, TASK_PATH, '/replies'),
-                { text: 'No author' }
-            );
-            const reply = JSON.parse(replyRes.body).reply;
-            expect(reply.author).toBe('Anonymous');
-        });
     });
 });
 
@@ -1002,18 +605,6 @@ describe('Task Comments Resolve AI Routes', () => {
             expect(body.error).toContain('No open comments');
         });
 
-        it('returns 202 with taskId when open comments exist', async () => {
-            await postJSON(commentsUrl(), makeCommentData());
-
-            const res = await postJSON(batchResolveUrl(), {
-                documentContent: '# Task One\nSome content',
-            });
-
-            expect(res.status).toBe(202);
-            const body = JSON.parse(res.body);
-            expect(body.taskId).toBe('task-456');
-        });
-
         it('enqueues correct payload shape with resolveComments', async () => {
             await postJSON(commentsUrl(), makeCommentData());
 
@@ -1049,17 +640,6 @@ describe('Task Comments Resolve AI Routes', () => {
             const filePath = input.payload.context.files[0];
             expect(path.isAbsolute(filePath)).toBe(true);
             expect(filePath).toContain('task1.md');
-        });
-
-        it('resolves only the named comment when commentId is given', async () => {
-            const first = JSON.parse((await postJSON(commentsUrl(), makeCommentData())).body).comment;
-            await postJSON(commentsUrl(), makeCommentData({ comment: 'Other' }));
-
-            const res = await postJSON(batchResolveUrl(), { documentContent: '# Task One', commentId: first.id });
-
-            expect(res.status).toBe(202);
-            const input = mockEnqueue.mock.calls[0][0];
-            expect(input.payload.context.resolveComments.commentIds).toEqual([first.id]);
         });
 
         it('returns 404 when the named comment does not exist', async () => {

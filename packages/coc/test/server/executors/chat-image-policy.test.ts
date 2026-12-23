@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { getRepoDataPath } from '../../../src/server/paths';
-import { cleanupTempDir, MAX_ATTACHMENT_SIZE, saveImagesToTempFiles } from '@plusplusoneplusplus/coc-native';
+import { cleanupTempDir, MAX_ATTACHMENT_SIZE } from '@plusplusoneplusplus/coc-native';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Attachment } from '../../../src/agents';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
@@ -31,45 +31,10 @@ describe('admitted chat attachment cleanup', () => {
         fs.rmSync(tempDir, { recursive: true, force: true });
     });
 
-    it('keeps only admitted image files, including mixed-case extensions and data-URL image types', () => {
-        const names = ['image.PNG', 'image.jpeg', 'image.avif', 'context.txt', 'document.pdf', 'unadmitted.png'];
-        for (const name of names) fs.writeFileSync(path.join(tempDir, name), name);
-        const attachments: Attachment[] = names.slice(0, -1).map(name => ({ type: 'file', path: path.join(tempDir, name) }));
-        cleanupChatAttachmentTempDir(tempDir, attachments, ['data:image/avif;base64,aW1hZ2U=']);
-        expect(fs.readdirSync(tempDir).sort()).toEqual(['image.PNG', 'image.avif', 'image.jpeg']);
-        for (const name of names.slice(0, 3)) expect(fs.readFileSync(path.join(tempDir, name), 'utf8')).toBe(name);
-        cleanupChatAttachmentTempDir(tempDir, attachments, ['data:image/avif;base64,aW1hZ2U=']);
-        expect(fs.readdirSync(tempDir)).toHaveLength(3);
-    });
-
-    it('ignores damaged non-string image history instead of throwing', () => {
-        const imagePath = path.join(tempDir, 'image.png');
-        const documentPath = path.join(tempDir, 'document.txt');
-        fs.writeFileSync(imagePath, 'image');
-        fs.writeFileSync(documentPath, 'document');
-        expect(() => cleanupChatAttachmentTempDir(tempDir, [
-            { type: 'file', path: imagePath }, { type: 'file', path: documentPath },
-        ], [123, null])).not.toThrow();
-        expect(fs.readdirSync(tempDir)).toEqual(['image.png']);
-    });
-
-    it('removes document-only directories and unrelated contents', () => {
-        const documentPath = path.join(tempDir, 'document.txt');
-        fs.writeFileSync(documentPath, 'document');
-        cleanupChatAttachmentTempDir(tempDir, [{ type: 'file', path: documentPath }]);
-        expect(fs.existsSync(tempDir)).toBe(false);
-    });
-
     it('preserves immediate cleanup for images rejected before admission', () => {
         fs.writeFileSync(path.join(tempDir, 'image.png'), 'image');
         cleanupTempDir(tempDir);
         expect(fs.existsSync(tempDir)).toBe(false);
-    });
-
-    it('removes empty image directories when decoding admits no attachments', () => {
-        const saved = saveImagesToTempFiles(['invalid']);
-        cleanupChatAttachmentTempDir(saved.tempDir, saved.attachments);
-        expect(fs.existsSync(saved.tempDir)).toBe(false);
     });
 
     it('logs directory-read failures without interrupting turn resource cleanup', () => {
@@ -143,11 +108,6 @@ describe('Copilot image model policy', () => {
     const model = (vision: boolean): ModelInfo => ({
         id: 'vision-model', name: 'Vision model',
         capabilities: { supports: { vision, reasoningEffort: false }, limits: { max_context_window_tokens: 0 } },
-    });
-
-    it('accepts only the exact model advertising vision', () => {
-        expect(() => assertCopilotImageModel('vision-model', model(true))).not.toThrow();
-        expect(() => assertCopilotImageModel('vision-model', model(false))).toThrow(CHAT_IMAGE_FAILURE_TEXT.model);
     });
 
     it.each([

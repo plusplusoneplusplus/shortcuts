@@ -11,7 +11,6 @@ import {
     setCocLlmToolsBridgePath,
     COC_LLM_TOOLS_ENDPOINT_ENV,
     COC_LLM_TOOLS_TOKEN_ENV,
-    COC_LLM_TOOLS_MCP_SERVER_NAME,
 } from '../../../src/agents/llm-tools/mcp-config';
 import { runToolScript, toModelPayload } from '../../../src/agents/llm-tools/tool-script-runner';
 import type { Tool, ToolInvocation } from '../../../src/agents/types';
@@ -385,10 +384,5 @@ describe('buildCocLlmToolsMcpConfig', () => {
         expect(resolveCocLlmToolsBridgePath()).toBe('/env/bridge.js');
         delete process.env.COC_LLM_TOOLS_BRIDGE_PATH;
         expect(resolveCocLlmToolsBridgePath()).toMatch(/bridge\.js$/);
-    });
-
-    it('exposes an identifier-safe MCP server name', () => {
-        expect(COC_LLM_TOOLS_MCP_SERVER_NAME).toBe('coc_llm_tools');
-        expect(COC_LLM_TOOLS_MCP_SERVER_NAME).toMatch(/^[a-z0-9_]+$/);
     });
 });

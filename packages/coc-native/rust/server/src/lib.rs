@@ -23,12 +23,14 @@ pub mod json;
 pub mod proxy;
 pub mod rpc;
 pub mod services;
+pub mod snippets;
 pub mod stores;
+pub mod teams_chats;
 
 use std::sync::{Arc, OnceLock};
 
 use coc_base::service_owner::{env_var, ServiceOwners};
-use coc_base::store_owner::{process_store_owners, StoreId, StoreOwner};
+use coc_base::store_owner::{process_store_owners, StoreOwner, StoreOwners};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
@@ -40,30 +42,30 @@ use crate::stores::Stores;
 /// How often the log says how many calls were answered here and left to Node.
 const TALLY_EVERY: std::time::Duration = std::time::Duration::from_secs(600);
 
-/// The service that needs each store: its handlers work only while this front
-/// owns the store.
-const WRITERS: [(StoreId, &str); 5] = [
-    (StoreId::Comments, services::comment_service::SERVICE),
-    (StoreId::Schedules, services::automation_service::SERVICE),
-    (StoreId::Sqlite, services::chat_service::SERVICE),
-    (StoreId::Sqlite, services::sandbox_service::SERVICE),
-    (StoreId::Sqlite, services::project_service::SERVICE),
-];
-
 /// The stores this front owns.
 fn stores_for(services: &ServiceOwners) -> Result<Stores, String> {
     let owners = process_store_owners().map_err(|error| error.to_string())?;
-    for (store, service) in WRITERS {
-        if owners.owner(store) == StoreOwner::Node && services.owner(service) == StoreOwner::Server
-        {
-            return Err(format!(
-                "{}=server needs {}=server: a service moves after the stores it uses",
-                env_var(service),
-                store.env_var()
-            ));
+    check_service_stores(owners, services)?;
+    Ok(Stores::for_owners(owners))
+}
+
+/// Refuses a `server` service whose stores are still Node's. Each service
+/// names the stores it needs in its own file (`STORES`).
+fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Result<(), String> {
+    for &(service, needs) in services::SERVICE_STORES {
+        for &store in needs {
+            if owners.owner(store) == StoreOwner::Node
+                && services.owner(service) == StoreOwner::Server
+            {
+                return Err(format!(
+                    "{}=server needs {}=server: a service moves after the stores it uses",
+                    env_var(service),
+                    store.env_var()
+                ));
+            }
         }
     }
-    Ok(Stores::for_owners(owners))
+    Ok(())
 }
 
 /// Run the front until the Node child exits; answers this process's exit code.
@@ -184,8 +186,12 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                 health_done = true;
                 if let Ok(Some(upstream)) = healthy {
                     let node = Upstream { addr: upstream, secret: secret.clone() };
-                    let services = local
-                        .get_or_init(|| services::Registry::for_owners(&owners, &node, &stores));
+                    let services = local.get_or_init(|| {
+                        if let Some(chats) = &stores.teams_chats {
+                            tokio::spawn(chats.clone().relay(node.clone()));
+                        }
+                        services::Registry::for_owners(&owners, &node, &stores)
+                    });
                     if !services.is_empty() {
                         eprintln!("[coc-server] answering here: {}", services.methods().join(", "));
                         let tally = services.tally();
@@ -286,4 +292,56 @@ async fn futures_select_all<F: std::future::Future<Output = i32> + Unpin>(
         std::task::Poll::Pending
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use coc_base::store_owner::StoreId;
+
+    fn store_owners(vars: &[(&str, &str)]) -> StoreOwners {
+        let vars: Vec<(String, String)> =
+            vars.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+        StoreOwners::from_env(|name| vars.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone()))
+            .unwrap()
+    }
+
+    fn service_owners(service: &str) -> ServiceOwners {
+        let vars = [(env_var(service), "server".to_owned())];
+        ServiceOwners::from_vars(services::SERVED, vars).unwrap()
+    }
+
+    #[test]
+    fn a_service_starts_only_with_the_stores_it_names() {
+        for &(service, needs) in services::SERVICE_STORES {
+            assert!(services::SERVED.contains(&service), "{service}");
+            assert!(!needs.is_empty(), "{service}");
+            let error = check_service_stores(&store_owners(&[]), &service_owners(service));
+            let expected = format!(
+                "{}=server needs {}=server: a service moves after the stores it uses",
+                env_var(service),
+                needs[0].env_var()
+            );
+            assert_eq!(error, Err(expected));
+            let owned: Vec<(String, &str)> =
+                needs.iter().map(|store| (store.env_var(), "server")).collect();
+            let owned: Vec<(&str, &str)> = owned.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+            assert_eq!(
+                check_service_stores(&store_owners(&owned), &service_owners(service)),
+                Ok(())
+            );
+        }
+    }
+
+    #[test]
+    fn the_services_that_moved_with_their_stores_name_them() {
+        let needs = |service: &str| {
+            services::SERVICE_STORES.iter().find(|(s, _)| *s == service).map(|(_, n)| n.to_vec())
+        };
+        assert_eq!(needs(services::comment_service::SERVICE), Some(vec![StoreId::Comments]));
+        assert_eq!(needs(services::automation_service::SERVICE), Some(vec![StoreId::Schedules]));
+        assert_eq!(needs(services::chat_service::SERVICE), Some(vec![StoreId::Sqlite]));
+        assert_eq!(needs(services::project_service::SERVICE), Some(vec![StoreId::Sqlite]));
+        assert_eq!(needs(services::setting_service::SERVICE), None);
+    }
 }

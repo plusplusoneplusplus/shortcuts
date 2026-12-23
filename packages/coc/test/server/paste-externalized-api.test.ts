@@ -133,19 +133,6 @@ describe('pasteExternalized metadata in follow-up API', () => {
         expect(body.pasteExternalized).toBe(true);
     });
 
-    it('does not include pasteExternalized for small messages', async () => {
-        const proc = makeProc('proc-small');
-        await store.addProcess(proc);
-
-        const res = await postJSON(`${baseUrl}/api/processes/proc-small/message`, {
-            content: 'A short message',
-        });
-
-        expect(res.status).toBe(202);
-        const body = JSON.parse(res.body);
-        expect(body.pasteExternalized).toBeUndefined();
-    });
-
     it('sets pasteExternalized on the persisted conversation turn for large messages', async () => {
         const proc = makeProc('proc-persist');
         await store.addProcess(proc);

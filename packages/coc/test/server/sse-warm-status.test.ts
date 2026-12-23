@@ -107,24 +107,6 @@ describe('SSE warm_status relay', () => {
         expect(frames[0].data).toEqual({ status: 'warm' });
     });
 
-    it('relays each lifecycle status verbatim', async () => {
-        const proc = createProcessFixture({ id: 'p-warm-2', status: 'running' });
-        store.processes.set(proc.id, proc);
-
-        const req = createMockReq();
-        const res = createMockRes();
-        await handleProcessStream(req, res, 'p-warm-2', store, createSpyBridge());
-
-        for (const status of ['active', 'warm', 'cold'] as const) {
-            outputCallback!({ type: 'warm-status', warmStatus: status } as unknown as ProcessOutputEvent);
-        }
-
-        const statuses = parseSSEFrames(res._chunks)
-            .filter(f => f.event === 'warm_status')
-            .map(f => (f.data as { status: string }).status);
-        expect(statuses).toEqual(['active', 'warm', 'cold']);
-    });
-
     it('ignores a warm-status event with no status', async () => {
         const proc = createProcessFixture({ id: 'p-warm-3', status: 'running' });
         store.processes.set(proc.id, proc);

@@ -1,0 +1,72 @@
+/**
+ * Every area's events and queries for `coc-server` (see `front-events.ts`).
+ * An area owns its names in a module of its own that returns a
+ * {@link FrontRegistration}; this list only names those modules, one line
+ * each, so parallel changes never edit the same line. A name registered twice
+ * stops the start.
+ */
+import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import { accountsFrontRegistration } from './accounts/front-registration';
+import { pageCommentsFrontRegistration } from './comments/front-registration';
+import type { QueueExecutorBridge } from './core/api-handler';
+import type { FrontRegistration } from './front-events';
+import { gitFrontRegistration } from './git/front-registration';
+import { teamsChatsFrontRegistration, type FrontTeamsChats } from './messaging/front-teams-chats';
+import { repoPreferencesFrontRegistration } from './preferences/front-registration';
+import { chatEventsFrontRegistration } from './processes/front-chat-events';
+import { repoFilesFrontRegistration } from './repos/files-front-registration';
+import { pullRequestFrontRegistration } from './repos/front-registration';
+import type { RepoTreeService } from './repos/tree-service';
+import type { ChatContextDeps } from './rpc/chat-context';
+import { chatContextFrontRegistration } from './rpc/chat-context-front';
+import { extensionContextFrontRegistration } from './rpc/extension-context';
+import { sandboxFrontRegistration, type SandboxServiceDeps } from './rpc/sandbox-service';
+import { workItemFrontRegistration } from './rpc/work-item-front';
+import { scheduleFrontRegistration } from './schedule/schedule-context';
+import type { ScheduleManager } from './schedule/schedule-manager';
+import { projectClonesFrontRegistration } from './workspaces/front-registration';
+import type { ProcessWebSocketServer } from './streaming/websocket';
+
+/** What the registrations are made from; `index.ts` builds it once. */
+export interface FrontRegistrationDeps {
+    dataDir: string;
+    store: ProcessStore;
+    scheduleManager: ScheduleManager;
+    repoTreeService: Pick<RepoTreeService, 'resolveRepoRecord' | 'refreshFileIndexes'>;
+    /** The page sockets; undefined until they are up. */
+    getWsServer: () => Pick<ProcessWebSocketServer, 'broadcastGitChanged' | 'broadcastProcessEvent'> | undefined;
+    /** The queue's hooks that chat events update. */
+    bridge: Pick<QueueExecutorBridge, 'updateTaskDisplayName'>;
+    /** SandboxService's parts that the `sandbox-context` query shares. */
+    sandboxes: SandboxServiceDeps;
+    /** The live config. */
+    config: () => ResolvedCLIConfig;
+    /** Whether crons were on when the server started. */
+    cronEnabled: boolean;
+    /** ChatService's parts that the `chat-context` query shares. */
+    chats: ChatContextDeps;
+    /** The Teams chats when `coc-server` owns them. */
+    teamsChats: FrontTeamsChats | undefined;
+}
+
+export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistration[] {
+    const { dataDir, store, scheduleManager: manager, config, cronEnabled } = deps;
+    // One registration per line, in alphabetical order: insert a new line alphabetically.
+    return [
+        accountsFrontRegistration(deps),
+        chatContextFrontRegistration(deps.chats),
+        chatEventsFrontRegistration(deps),
+        extensionContextFrontRegistration({ dataDir, store, config, cronEnabled }),
+        gitFrontRegistration(deps),
+        pageCommentsFrontRegistration(deps),
+        projectClonesFrontRegistration(deps),
+        pullRequestFrontRegistration(deps),
+        repoFilesFrontRegistration(deps),
+        repoPreferencesFrontRegistration(deps),
+        sandboxFrontRegistration(deps.sandboxes),
+        scheduleFrontRegistration({ dataDir, store, manager }),
+        teamsChatsFrontRegistration(deps),
+        workItemFrontRegistration(deps),
+    ];
+}

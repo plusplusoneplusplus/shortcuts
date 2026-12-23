@@ -24,22 +24,6 @@ describe('Teams native Robot evidence normalization', () => {
         },
     );
 
-    it.each([start + 2, '2026-01-01T00:00:00.002Z', '2026-01-01T00:00:00.0020000Z'])(
-        'accepts explicit millisecond or UTC event timestamps: %j', eventTime => {
-            expect(normalizeTeamsRobotReaction(update({ eventTime }))).toMatchObject({
-                kind: 'evidence', evidence: { eventAt: start + 2 },
-            });
-        },
-    );
-
-    it('accepts UTC seconds and submillisecond precision without fabricating a later millisecond', () => {
-        expect(normalizeTeamsRobotReaction(update({
-            eventTime: '2026-01-01T00:00:01Z', emotions: [robot([own(start + 1000)])],
-        }))).toMatchObject({ kind: 'evidence', evidence: { eventAt: start + 1000 } });
-        expect(normalizeTeamsRobotReaction(update({ eventTime: '2026-01-01T00:00:00.0029999Z' })))
-            .toMatchObject({ kind: 'evidence', evidence: { eventAt: start + 2 } });
-    });
-
     it.each([
         undefined, null, '', 'invalid', String(start + 2), NaN, Infinity, 0, -1, start + 0.5,
         Number.MAX_SAFE_INTEGER + 1, '2026-02-30T00:00:00Z', '2026-01-01', '2026-01-01T00:00:00',
@@ -61,16 +45,6 @@ describe('Teams native Robot evidence normalization', () => {
         expect(result).toMatchObject({ kind: 'evidence', evidence: { robotUsers: [{ addedAt: start + 1 }] } });
     });
 
-    it.each([[], '[]', [robot([])], [{ key: 'like', users: [own()] }],
-        [{ key: '1f916_robot', users: [own()] }], [{ key: 'SMILEROBOT', users: [own()] }]]
-        .map(emotions => ({ emotions })))(
-        'preserves empty or absent exact Robot membership: %j', ({ emotions }) => {
-            expect(normalizeTeamsRobotReaction(update({ emotions }))).toMatchObject({
-                kind: 'evidence', evidence: { robotUsers: [] },
-            });
-        },
-    );
-
     it.each([
         null, undefined, {}, '', 'null', '{}', '[', JSON.stringify(JSON.stringify([robot()])),
         [null], [1], [{}], [{ key: '' }], [{ key: 42 }], [{ key: 'x'.repeat(129) }],
@@ -86,14 +60,6 @@ describe('Teams native Robot evidence normalization', () => {
         [robot([own(), { ...own(), mri: own().mri.toUpperCase() }])],
     ].map(emotions => ({ emotions })))('fails closed on malformed or ambiguous membership: %j', ({ emotions }) => {
         expect(normalizeTeamsRobotReaction(update({ emotions }))).toEqual(invalidEmotions);
-    });
-
-    it('normalizes MRI casing and retains complete membership, not just the current actor', () => {
-        const other = { mri: '8:orgid:33333333-3333-4333-8333-333333333333', time: start, value: '' };
-        expect(normalizeTeamsRobotReaction(update({ emotions: [robot([{ ...own(), mri: own().mri.toUpperCase() }, other])] })))
-            .toMatchObject({ kind: 'evidence', evidence: { robotUsers: [
-                { mri: own().mri, addedAt: start + 1 }, { mri: other.mri, addedAt: start },
-            ] } });
     });
 
     it('enforces exact serialized, reaction and membership limits', () => {

@@ -40,6 +40,14 @@ export function registerPeerService(router: ConnectRouter, channel: PeerChannel)
             channel.ack(requireIdentity(req.peer, 'peer'), Number(req.upToSeq));
             return {};
         },
+        fetch: async req => {
+            const chunk = await channel.fetchChunk(requireIdentity(req.peer, 'peer'), req.id, Number(req.offset));
+            return chunk === null ? { found: false } : { found: true, chunk: new Uint8Array(chunk) };
+        },
+        put: async req => {
+            const outcome = await channel.putChunk(requireIdentity(req.from, 'from'), req.id, Number(req.offset), req.chunk);
+            return { next: BigInt(outcome.next), done: outcome.done, known: outcome.known };
+        },
         answer: req => {
             const from = requireIdentity(req.from, 'from');
             if (req.result) {channel.answer(from, { id: req.result.id, accepted: req.result.accepted, resultJson: req.result.resultJson, error: req.result.error });}

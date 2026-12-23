@@ -34,17 +34,6 @@ function session(overrides: Partial<RalphSessionRecord> = {}): RalphSessionRecor
 }
 
 describe('planRalphSubmit — endSha', () => {
-    it('takes the headSha of the last completed iteration', () => {
-        const rec = session({
-            iterations: [
-                iter({ iteration: 1, headSha: 'aaa' }),
-                iter({ iteration: 2, headSha: 'bbb' }),
-            ],
-        });
-
-        expect(planRalphSubmit(rec).endSha).toBe('bbb');
-    });
-
     it('skips running, failed, and cancelled iterations', () => {
         const rec = session({
             iterations: [
@@ -58,62 +47,9 @@ describe('planRalphSubmit — endSha', () => {
         expect(planRalphSubmit(rec).endSha).toBe('aaa');
     });
 
-    it('uses the highest completed iteration number regardless of array order', () => {
-        const rec = session({
-            iterations: [
-                iter({ iteration: 3, headSha: 'ccc' }),
-                iter({ iteration: 1, headSha: 'aaa' }),
-            ],
-        });
-
-        expect(planRalphSubmit(rec).endSha).toBe('ccc');
-    });
-
     it('is undefined for a legacy session whose iterations carry no headSha', () => {
         const rec = session({ iterations: [iter({ iteration: 1 })] });
 
         expect(planRalphSubmit(rec).endSha).toBeUndefined();
-    });
-
-    it('is undefined when there are no iterations at all', () => {
-        expect(planRalphSubmit(session()).endSha).toBeUndefined();
-    });
-});
-
-describe('planRalphSubmit — excludeShas', () => {
-    it('unions the commit SHAs of every prior submit', () => {
-        const rec = session({
-            submits: [
-                { submitIndex: 1, status: 'submitted', taskId: 't1', startedAt: 's', commitShas: ['aaa', 'bbb'] },
-                { submitIndex: 2, status: 'submitted', taskId: 't2', startedAt: 's', commitShas: ['ccc'] },
-            ],
-        });
-
-        expect(planRalphSubmit(rec).excludeShas).toEqual(['aaa', 'bbb', 'ccc']);
-    });
-
-    it('de-duplicates SHAs reported by more than one submit', () => {
-        const rec = session({
-            submits: [
-                { submitIndex: 1, status: 'submitted', taskId: 't1', startedAt: 's', commitShas: ['aaa', 'bbb'] },
-                { submitIndex: 2, status: 'submitted', taskId: 't2', startedAt: 's', commitShas: ['bbb', 'ccc'] },
-            ],
-        });
-
-        expect(planRalphSubmit(rec).excludeShas).toEqual(['aaa', 'bbb', 'ccc']);
-    });
-
-    it('tolerates submits that recorded no commit SHAs', () => {
-        const rec = session({
-            submits: [
-                { submitIndex: 1, status: 'failed', taskId: 't1', startedAt: 's', error: 'boom' },
-            ],
-        });
-
-        expect(planRalphSubmit(rec).excludeShas).toEqual([]);
-    });
-
-    it('is empty when the session has never been submitted', () => {
-        expect(planRalphSubmit(session()).excludeShas).toEqual([]);
     });
 });

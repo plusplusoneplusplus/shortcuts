@@ -5,7 +5,7 @@
 //!
 //! Every provider read and write of a repo is made here, so a write can drop
 //! the reads it changes. Node says on each call which repo an id is and which
-//! account it uses ([`rpc::pull_request_scope`]); tokens come from
+//! account it uses ([`pull_request_scope`]); tokens come from
 //! [`Credentials`] only when a provider is asked.
 //!
 //! Node's own caches are not used then, so its list refresher asks for a fresh
@@ -46,13 +46,14 @@ use coc_native_core::ralph::json::Js;
 use coc_native_core::repos::rules;
 use coc_native_core::server_git::auto_pull_state::date_parse;
 use coc_native_core::shared_git::pull_requests::{sort_created_desc, PullRequestSortFacts};
+use serde::Deserialize;
 use tokio::task::{spawn_blocking, JoinSet};
 
 use super::pull_request_cache::{now_ms, Cache, Lifetime};
 use super::{node_query_failed, Answer, Code, ConnectError};
-use crate::credentials::{CredentialError, Credentials};
+use crate::credentials::{AccountScope, CredentialError, Credentials};
 use crate::internal::{ChannelError, ErrorCode};
-use crate::rpc::{self, PullRequestScope, Upstream};
+use crate::rpc::{self, RpcError, Upstream};
 
 const MINUTE_MS: f64 = 60_000.0;
 const LIST_LIFE: Lifetime = Lifetime::ms(60.0 * MINUTE_MS);
@@ -297,6 +298,27 @@ impl Caches {
     }
 }
 
+/// A registered repo as pull request calls need it.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PullRequestScope {
+    #[serde(flatten)]
+    pub accounts: AccountScope,
+    pub local_path: String,
+    /// The repo's origin, shared by every clone of it: what caches are keyed by.
+    pub storage_origin_id: String,
+}
+
+/// The repo `repo_id` for a pull request call; `None` when none is registered.
+/// Asked on every call, like [`crate::credentials::account_scope`].
+pub async fn pull_request_scope(
+    node: &Upstream,
+    repo_id: &str,
+) -> Result<Option<PullRequestScope>, RpcError> {
+    let body = serde_json::json!({ "repoId": repo_id });
+    rpc::query_as(node, "pull-request-scope", &body).await
+}
+
 /// A registered repo.
 pub struct Repo {
     id: String,
@@ -336,7 +358,7 @@ impl Actions {
     /// DevOps repo uses the Azure CLI's active one, which only Node may do:
     /// every call about such a repo is Node's.
     async fn repo(&self, id: &str) -> Outcome<Arc<Repo>> {
-        let scope = rpc::pull_request_scope(&self.node, id).await;
+        let scope = pull_request_scope(&self.node, id).await;
         let scope =
             scope.map_err(|error| match node_query_failed("asking Node for the repo", error) {
                 Answer::Error(error) => Failure::Query(error),
@@ -604,6 +626,14 @@ impl Actions {
             Ok(provider!(service, get_commits(&repo.id, &number))?)
         };
         cache.load(&key, None, |_| COMMITS_LIFE, load).await
+    }
+
+    /// The pull requests that contain a commit, newest first.
+    pub async fn for_commit(&self, repo_id: &str, sha: &str) -> Outcome<Vec<PullRequest>> {
+        let repo = self.repo(repo_id).await?;
+        let service = self.service(&repo).await?;
+        provider!(service, list_pull_requests_for_commit(&repo.id, sha))
+            .map_err(|error| Failure::from(error).of_provider(false))
     }
 
     pub async fn reviewers(

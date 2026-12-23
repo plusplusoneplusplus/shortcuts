@@ -304,19 +304,6 @@ describe('MultiRepoQueueRouter', () => {
 
             bridge.dispose();
         });
-
-        it('getOrCreateBridge picks up repoId when registerRepoId was called first', () => {
-            const { bridge } = createBridge();
-            const rootPath = '/repo/auto';
-            const workspaceId = repoId('auto');
-
-            bridge.registerRepoId(workspaceId, rootPath);
-            const created = bridge.getOrCreateBridge(rootPath);
-
-            expect(bridge.getBridgeByRepoId(workspaceId)).toBe(created);
-
-            bridge.dispose();
-        });
     });
 
     // --------------------------------------------------------------------

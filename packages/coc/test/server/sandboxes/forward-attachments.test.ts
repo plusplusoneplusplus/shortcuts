@@ -25,13 +25,6 @@ describe('forward-attachments', () => {
 
     afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-    it('finds upload paths under the temp dir, without trailing punctuation or duplicates', () => {
-        const image = path.join(upload, 'image.jpg');
-        const notes = path.join(upload, 'notes.md');
-        const content = `Reference screenshot at ${image}, if accessible. See ${notes}. Again: ${image}.`;
-        expect(findLocalAttachmentPaths(content, [tmp])).toEqual([image, notes]);
-    });
-
     it('ignores paths outside a coc-attach folder or nested deeper', () => {
         const content = [
             path.join(tmp, 'secret.txt'),

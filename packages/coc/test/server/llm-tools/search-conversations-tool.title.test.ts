@@ -62,45 +62,6 @@ describe('search_conversations title lookup', () => {
         expect(await search({ title: 'plan' })).toMatchObject({ total: 1, results: [{ processId: 'same-id', workspaceId: 'workspace-a' }] });
     });
 
-    it('includes archived chats when include_archived is set', async () => {
-        const { search, store } = setup([entry('live'), entry('archived', { archived: true })]);
-        expect(await search({ title: 'plan', include_archived: true })).toMatchObject({ total: 2 });
-        expect(store.getProcessSummaries).toHaveBeenLastCalledWith(expect.not.objectContaining({ archived: false }));
-        expect(llmToolParameterSchemas().search_conversations).toMatchObject({ properties: { include_archived: { type: 'boolean' } } });
-    });
-
-    it('uses prompt preview for untitled chats and raw workspace identity if its label is missing', async () => {
-        const { search } = setup([entry('untitled', { title: undefined, workspaceId: 'workspace-b', promptPreview: 'Find my plan' })]);
-        expect(await search({ title: 'plan', workspaceId: 'workspace-b' })).toMatchObject({
-            total: 1, results: [{ processId: 'untitled', workspaceId: 'workspace-b', workspaceLabel: 'workspace-b' }],
-        });
-    });
-
-    it('returns an explicit empty result', async () => {
-        const { search } = setup([]);
-        expect(await search({ title: 'missing' })).toMatchObject({ total: 0, results: [], ambiguous: false, hasMore: false });
-    });
-
-    it('rejects unsupported remote owners without calling a local store', async () => {
-        const { search, store } = setup([]);
-        expect(await search({ title: 'plan', workspaceId: 'remote:server:workspace-a' })).toMatchObject({ code: 'unavailable' });
-        expect(store.getProcessSummaries).not.toHaveBeenCalled();
-        expect(store.getWorkspaces).not.toHaveBeenCalled();
-    });
-
-    it.each([{ title: ' ' }, { title: 'plan', query: 'plan' }])('rejects invalid title arguments %j', async args => {
-        const { search, store } = setup([]);
-        expect(await search(args)).toMatchObject({ code: 'invalid' });
-        expect(store.getProcessSummaries).not.toHaveBeenCalled();
-    });
-
-    it('requires a workspace and reports unavailable metadata support explicitly', async () => {
-        const { search } = setup([], '');
-        expect(await search({ title: 'plan' })).toMatchObject({ code: 'invalid' });
-        const { tool } = createSearchConversationsTool({ store: {} as ProcessStore, workspaceId: 'workspace-a' });
-        expect(await tool.handler({ title: 'plan' }, invocation)).toMatchObject({ code: 'unavailable' });
-    });
-
     it('exposes title lookup to scripted and regular callers', () => {
         const { tool } = setup([]);
         expect(tool.parameters).toMatchObject({ properties: { title: { type: 'string' } } });

@@ -30,7 +30,7 @@ const step = async (name, fn) => {
 };
 (async () => {
     await step('owners', () => { out.ownersList = JSON.stringify(addon.storeOwners()); });
-    for (const id of ['notes_index', 'comments', 'schedules', 'accounts', 'sqlite', 'git_ops', 'settings']) {
+    for (const id of ['notes_index', 'comments', 'schedules', 'accounts', 'teams_chats', 'sqlite', 'git_ops', 'settings']) {
         await step('assert:' + id, () => addon.assertNodeMayOpenStore(id));
     }
     await step('notesIndex', () => addon.buildNotesIndex(process.argv[2]));
@@ -71,7 +71,7 @@ function notesRoot(): string {
 
 describe('store owners', () => {
     it('are all node by default, and Node may open every store', () => {
-        expect(storeOwners()).toEqual({ notes_index: 'node', comments: 'node', schedules: 'node', accounts: 'node', sqlite: 'node', git_ops: 'node', settings: 'node' });
+        expect(storeOwners()).toEqual({ notes_index: 'node', comments: 'node', schedules: 'node', accounts: 'node', teams_chats: 'node', sqlite: 'node', git_ops: 'node', settings: 'node' });
         for (const id of STORE_IDS) {
             expect(storeOwner(id)).toBe('node');
             expect(() => assertNodeMayOpenStore(id)).not.toThrow();
@@ -85,11 +85,11 @@ describe('store owners', () => {
     it('opens every store in Node when the owners are unset', () => {
         const out = inChild({}, notesRoot());
         expect(JSON.parse(out.ownersList)).toEqual([
-            { id: 'notes_index', owner: 'node' }, { id: 'comments', owner: 'node' }, { id: 'schedules', owner: 'node' }, { id: 'accounts', owner: 'node' }, { id: 'sqlite', owner: 'node' },
+            { id: 'notes_index', owner: 'node' }, { id: 'comments', owner: 'node' }, { id: 'schedules', owner: 'node' }, { id: 'accounts', owner: 'node' }, { id: 'teams_chats', owner: 'node' }, { id: 'sqlite', owner: 'node' },
             { id: 'git_ops', owner: 'node' }, { id: 'settings', owner: 'node' },
         ]);
         expect(out).toMatchObject({
-            'assert:notes_index': 'ok', 'assert:comments': 'ok', 'assert:schedules': 'ok', 'assert:accounts': 'ok', 'assert:sqlite': 'ok', notesIndex: 'ok', pageComments: 'ok', scheduleWrite: 'ok', storedComments: 'ok', gitOps: 'ok', settings: 'ok',
+            'assert:notes_index': 'ok', 'assert:comments': 'ok', 'assert:schedules': 'ok', 'assert:accounts': 'ok', 'assert:teams_chats': 'ok', 'assert:sqlite': 'ok', notesIndex: 'ok', pageComments: 'ok', scheduleWrite: 'ok', storedComments: 'ok', gitOps: 'ok', settings: 'ok',
         });
     });
 

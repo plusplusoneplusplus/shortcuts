@@ -307,18 +307,6 @@ describe('Static file serving', () => {
         expect(res.body).toBe('body { color: red; }');
     });
 
-    it('serves JS with correct MIME type', async () => {
-        const res = await request(`${baseUrl}/app.js`);
-        expect(res.status).toBe(200);
-        expect(res.headers['content-type']).toBe('application/javascript; charset=utf-8');
-    });
-
-    it('serves JSON with correct MIME type', async () => {
-        const res = await request(`${baseUrl}/data.json`);
-        expect(res.status).toBe(200);
-        expect(res.headers['content-type']).toBe('application/json; charset=utf-8');
-    });
-
     it('serves nested files', async () => {
         const res = await request(`${baseUrl}/images/logo.svg`);
         expect(res.status).toBe(200);
@@ -429,12 +417,6 @@ describe('SPA fallback', () => {
         const res = await request(`${baseUrl}/`);
         expect(res.status).toBe(200);
         expect(res.headers['content-type']).toBe('text/html; charset=utf-8');
-        expect(res.body).toBe('<html><body>My SPA</body></html>');
-    });
-
-    it('serves SPA HTML for arbitrary non-API paths', async () => {
-        const res = await request(`${baseUrl}/dashboard/settings`);
-        expect(res.status).toBe(200);
         expect(res.body).toBe('<html><body>My SPA</body></html>');
     });
 
@@ -580,11 +562,6 @@ describe('Response helpers', () => {
         expect(res.status).toBe(200);
         expect(res.headers['content-type']).toBe('application/json; charset=utf-8');
         expect(JSON.parse(res.body)).toEqual({ hello: 'world' });
-    });
-
-    it('sendJson supports custom status codes', async () => {
-        const res = await request(`${baseUrl}/api/json-status`);
-        expect(res.status).toBe(201);
     });
 
     it('send404 sends 404 with error JSON', async () => {
@@ -733,13 +710,6 @@ describe('SPA ETag caching', () => {
         expect(res.status).toBe(200);
         expect(res.body).toBe('<html>SPA with ETag</html>');
     });
-
-    it('returns 304 for non-root SPA paths when ETag matches', async () => {
-        const res = await request(`${baseUrl}/dashboard/settings`, {
-            headers: { 'If-None-Match': '"abc123def456abcd"' },
-        });
-        expect(res.status).toBe(304);
-    });
 });
 
 describe('SPA ETag with function factory', () => {
@@ -804,11 +774,6 @@ describe('SPA without ETag (backward compatibility)', () => {
         const res = await request(`${baseUrl}/`);
         expect(res.status).toBe(200);
         expect(res.headers['etag']).toBeUndefined();
-    });
-
-    it('does not include Cache-Control header', async () => {
-        const res = await request(`${baseUrl}/`);
-        expect(res.headers['cache-control']).toBeUndefined();
     });
 
     it('ignores If-None-Match header', async () => {

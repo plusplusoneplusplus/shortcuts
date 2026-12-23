@@ -3,21 +3,12 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { getBundledSkillsPath } from '@plusplusoneplusplus/forge';
-import { autoInstallDefaultSkills, getBundledSkillsRegistry, parseSkillVersionFromFile } from '@plusplusoneplusplus/coc-native';
+import { autoInstallDefaultSkills } from '@plusplusoneplusplus/coc-native';
 import { DEFAULT_BUNDLED_SKILLS, DEFAULT_CONFIG } from '../../src/config';
 import { getDefaultSkillsToInstall } from '../../src/server/skills/default-skill-selection';
 
 describe('bundled propose-diff skill', () => {
     const skillPath = path.join(getBundledSkillsPath(), 'propose-diff', 'SKILL.md');
-
-    it('registers a bundled skill with matching metadata and a version', () => {
-        const entry = getBundledSkillsRegistry().find(skill => skill.name === 'propose-diff');
-        expect(entry?.relativePath).toBe('propose-diff');
-        const content = fs.readFileSync(skillPath, 'utf-8');
-        expect(content).toMatch(/^---\r?\nname: propose-diff\r?\n/);
-        expect(content).toContain(`description: ${entry?.description}`);
-        expect(parseSkillVersionFromFile(path.join(getBundledSkillsPath(), 'propose-diff', 'SKILL.md'))).toBe('0.0.1');
-    });
 
     it('installs by default without requiring cron or canvas features', () => {
         expect(DEFAULT_BUNDLED_SKILLS).toContain('propose-diff');

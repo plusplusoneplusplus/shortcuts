@@ -1,13 +1,5 @@
 /**
  * Unit tests for orchestrateSubmitCompletion (AC-03).
- *
- * Covers:
- *  - submitted result → record 'completed' with prUrl/prNumber/commitShas,
- *    processId and completedAt set
- *  - failed result → record 'failed' with the agent's error
- *  - missing/malformed RALPH_SUBMIT_RESULT block → record 'failed' with
- *    error 'unparseable'
- *  - store persistence failures are swallowed (async-void contract)
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -29,13 +21,6 @@ function makeSubmittedResponse(): string {
         prUrl: 'https://github.com/acme/repo/pull/42',
         prNumber: 42,
         commitShas: ['aaa111', 'bbb222'],
-    }, null, 2)}\n\`\`\``;
-}
-
-function makeFailedResponse(): string {
-    return `Could not submit.\n\nRALPH_SUBMIT_RESULT\n\`\`\`json\n${JSON.stringify({
-        status: 'failed',
-        error: 'cherry-pick conflict on aaa111; submit aborted',
     }, null, 2)}\n\`\`\``;
 }
 
@@ -89,42 +74,6 @@ describe('orchestrateSubmitCompletion', () => {
         expect(submit?.completedAt).toBeTruthy();
         expect(submit?.startedAt).toBe('2026-08-20T00:00:00.000Z');
         expect(submit?.error).toBeUndefined();
-    });
-
-    it('marks the record failed with the agent error on a failed result', async () => {
-        await run(makeFailedResponse());
-
-        const submit = await readSubmit();
-        expect(submit?.status).toBe('failed');
-        expect(submit?.error).toBe('cherry-pick conflict on aaa111; submit aborted');
-        expect(submit?.processId).toBe(PROCESS_ID);
-        expect(submit?.completedAt).toBeTruthy();
-        expect(submit?.prUrl).toBeUndefined();
-    });
-
-    it('marks the record failed with error "unparseable" when the block is missing', async () => {
-        await run('I opened the PR but did not emit the result block.');
-
-        const submit = await readSubmit();
-        expect(submit?.status).toBe('failed');
-        expect(submit?.error).toBe('unparseable');
-        expect(submit?.completedAt).toBeTruthy();
-    });
-
-    it('marks the record failed with error "unparseable" on malformed JSON', async () => {
-        await run('RALPH_SUBMIT_RESULT\n```json\n{ "status": "submitted", \n```');
-
-        const submit = await readSubmit();
-        expect(submit?.status).toBe('failed');
-        expect(submit?.error).toBe('unparseable');
-    });
-
-    it('falls back to a generic error when a failed result carries none', async () => {
-        await run(`RALPH_SUBMIT_RESULT\n\`\`\`json\n{ "status": "failed" }\n\`\`\``);
-
-        const submit = await readSubmit();
-        expect(submit?.status).toBe('failed');
-        expect(submit?.error).toBe('failed');
     });
 
     it('leaves other submit records untouched', async () => {

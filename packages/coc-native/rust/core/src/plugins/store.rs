@@ -4,8 +4,9 @@
 //! commit, downloaded into `tmp/`, and moved into place only when complete.
 //!
 //! Operations that change the state read it, change it and write it back, and
-//! an operation that fails writes nothing; the caller runs them one at a time
-//! ([`changes_state`]).
+//! an operation that fails writes nothing. They run one at a time under a lock
+//! on `state.lock`, whichever process runs them: the Node server, `coc-server`
+//! or the `coc plugin` command.
 
 use std::fs;
 use std::sync::{Mutex, PoisonError};
@@ -28,7 +29,7 @@ use crate::skills::mirror::copy_tree;
 
 const MAX_PREVIEWS: usize = 200;
 
-/// Whether an operation changes `state.json`, so it must wait its turn.
+/// Whether an operation changes `state.json`, so it runs alone.
 pub fn changes_state(op: &str) -> bool {
     !matches!(op, "browse" | "preview" | "download")
 }
@@ -180,10 +181,22 @@ impl PluginStore {
                 _ => self.download(ctx, args),
             };
         }
+        let _changing = self.lock()?;
         let mut state = read_state(&self.root);
         let answer = self.change(ctx, &mut state, op, args)?;
         write_state(&self.root, &state).map_err(PluginError::other)?;
         Ok(answer)
+    }
+
+    /// Wait for the changes other processes and threads make; held until dropped.
+    fn lock(&self) -> Result<fs::File> {
+        fs::create_dir_all(&self.root)
+            .map_err(|e| PluginError::other(node_error(&e, "mkdir", Some(&self.root), None)))?;
+        let path = node_path::join(&[&self.root, "state.lock"]);
+        // Not `append`: Windows refuses to lock a file opened only for that.
+        let file = fs::File::options().create(true).truncate(false).write(true).open(&path);
+        let file = file.and_then(|file| file.lock().map(|()| file));
+        file.map_err(|e| PluginError::other(node_error(&e, "lock", Some(&path), None)))
     }
 
     fn change(&self, ctx: &Context, state: &mut Json, op: &str, args: &Json) -> Result<Json> {

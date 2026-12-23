@@ -7,7 +7,8 @@ use std::time::Duration;
 use coc_api::v1::{
     PeerServiceAckRequest, PeerServiceAckResponse, PeerServiceAnswerRequest,
     PeerServiceAnswerResponse, PeerServiceDeliverRequest, PeerServiceDeliverResponse,
-    PeerServiceStreamRequest, PeerServiceStreamResponse,
+    PeerServiceFetchRequest, PeerServiceFetchResponse, PeerServicePutRequest,
+    PeerServicePutResponse, PeerServiceStreamRequest, PeerServiceStreamResponse,
 };
 use coc_api::Message;
 
@@ -105,6 +106,22 @@ impl Client {
 
     pub async fn ack(&self, base: &str, req: &PeerServiceAckRequest) -> Result<(), CallError> {
         self.unary::<_, PeerServiceAckResponse>(base, "Ack", req).await.map(|_| ())
+    }
+
+    pub async fn fetch(
+        &self,
+        base: &str,
+        req: &PeerServiceFetchRequest,
+    ) -> Result<PeerServiceFetchResponse, CallError> {
+        self.unary(base, "Fetch", req).await
+    }
+
+    pub async fn put(
+        &self,
+        base: &str,
+        req: &PeerServicePutRequest,
+    ) -> Result<PeerServicePutResponse, CallError> {
+        self.unary(base, "Put", req).await
     }
 
     /// Answer a request `base` sent on its stream.

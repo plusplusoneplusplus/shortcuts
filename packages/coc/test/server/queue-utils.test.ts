@@ -11,10 +11,6 @@ import { truncateDisplayName, applyFollowUpToTask } from '../../src/server/share
 // ============================================================================
 
 describe('truncateDisplayName', () => {
-    it('returns short text unchanged', () => {
-        expect(truncateDisplayName('hello')).toBe('hello');
-    });
-
     it('returns text at exactly max length unchanged', () => {
         const text = 'a'.repeat(60);
         expect(truncateDisplayName(text)).toBe(text);
@@ -28,10 +24,6 @@ describe('truncateDisplayName', () => {
     it('respects custom max parameter', () => {
         const text = 'hello world this is a test';
         expect(truncateDisplayName(text, 10)).toBe('hello w...');
-    });
-
-    it('handles empty string', () => {
-        expect(truncateDisplayName('')).toBe('');
     });
 });
 

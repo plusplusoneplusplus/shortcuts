@@ -1,14 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createFrontChatEvents } from '../../../src/server/processes/front-chat-events';
+import { chatEventsFrontRegistration } from '../../../src/server/processes/front-chat-events';
 
 function setup(process?: object) {
     const onProcessChange = vi.fn();
     const updateTaskDisplayName = vi.fn();
     const broadcastProcessEvent = vi.fn();
-    const events = createFrontChatEvents({
+    const { events: registered } = chatEventsFrontRegistration({
         store: { onProcessChange, getProcess: async () => process } as never,
         bridge: { updateTaskDisplayName }, getWsServer: () => ({ broadcastProcessEvent }) as never,
     });
+    const events = Object.fromEntries(Object.entries(registered!).map(([name, event]) => [name, event.handle])) as Record<string, (event: Record<string, string>) => void | Promise<void>>;
     return { events, onProcessChange, updateTaskDisplayName, broadcastProcessEvent };
 }
 

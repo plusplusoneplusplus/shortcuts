@@ -83,6 +83,11 @@ describe('serveFrontEnv', () => {
     it('never forwards an inherited passed-on pid', () => {
         expect(serveFrontEnv({ COC_SERVE_LOOP_PID_VIA_FRONT: '9', KEEP: 'x' }, 1, 'linux')).toEqual({ KEEP: 'x' });
     });
+
+    it('passes through the data directory without inventing one', () => {
+        expect(serveFrontEnv({ COC_DATA_DIR: 'separate-data' }, 1, 'linux')).toEqual({ COC_DATA_DIR: 'separate-data' });
+        expect(serveFrontEnv({}, 1, 'linux')).not.toHaveProperty('COC_DATA_DIR');
+    });
 });
 
 function fakeFront(): ChildProcess {

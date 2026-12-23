@@ -6,6 +6,7 @@ import {
     applyModeJson, applyResultMessage, capacityMessage, closeCheckMessage, createSandboxRequestJson, pullRequestResultMessage,
     sandboxMessage, sandboxOverviewMessage, sandboxThreadMessage,
 } from '../sandboxes/sandbox-messages';
+import type { FrontRegistration } from '../front-events';
 import { SandboxError, type SandboxService as SandboxHost } from '../sandboxes/sandbox-service';
 import type { RemoteProjectChats } from '../sandboxes/remote-project-chats';
 import { serverMachineName } from '../sandboxes/machine-name';
@@ -206,6 +207,11 @@ export function createSandboxContextQuery(deps: SandboxServiceDeps) {
         if (!Array.isArray(servers) || !servers.every(server => typeof server === 'string')) {return undefined;}
         return deps.host ? { host: true, ...deps.host.overviewContext(servers) } : { host: false };
     };
+}
+
+/** The `sandbox-context` query coc-server's SandboxService asks (see `front-events.ts`). */
+export function sandboxFrontRegistration(deps: SandboxServiceDeps): FrontRegistration {
+    return { queries: { 'sandbox-context': createSandboxContextQuery(deps) } };
 }
 
 export function registerSandboxService(router: ConnectRouter, deps: SandboxServiceDeps, machineName?: () => string): void {

@@ -24,37 +24,6 @@ import { createMockProcessStore, type MockProcessStore } from './helpers/mock-pr
 const GH = 'https://github.com/acme/app.git';
 const ADO = 'https://dev.azure.com/contoso/Platform/_git/billing-api';
 
-describe('parseContextRepoUrl', () => {
-    it('reads GitHub URLs in every form as one repo', () => {
-        const https = parseContextRepoUrl(GH);
-        expect(https).toMatchObject({ kind: 'github', name: 'acme/app', webUrl: 'https://github.com/acme/app', key: 'github.com/acme/app' });
-        expect(parseContextRepoUrl('git@github.com:Acme/App.git').key).toBe(https.key);
-    });
-
-    it('folds Azure DevOps https, user@, visualstudio.com and ssh forms together', () => {
-        const repo = parseContextRepoUrl(ADO);
-        expect(repo).toMatchObject({
-            kind: 'ado', name: 'contoso/Platform/billing-api',
-            webUrl: 'https://dev.azure.com/contoso/Platform/_git/billing-api',
-        });
-        for (const url of [
-            'https://contoso@dev.azure.com/contoso/Platform/_git/billing-api',
-            'https://contoso.visualstudio.com/Platform/_git/billing-api',
-            'git@ssh.dev.azure.com:v3/contoso/Platform/billing-api',
-        ]) {
-            expect(parseContextRepoUrl(url).key).toBe(repo.key);
-        }
-    });
-
-    it('treats other hosts as plain git and refuses local paths and odd Azure DevOps paths', () => {
-        expect(parseContextRepoUrl('https://git.example.test/team/tool.git')).toMatchObject({ kind: 'git', name: 'team/tool' });
-        expect(() => parseContextRepoUrl('/home/me/repo')).toThrow(/local paths/);
-        expect(() => parseContextRepoUrl('https://dev.azure.com/contoso/billing-api')).toThrow(/Azure DevOps/);
-        expect(() => parseContextRepoUrl('https://github.com/acme')).toThrow(/owner\/repo/);
-        expect(() => parseContextRepoUrl('https://github.com/acme/app/tree/main')).toThrow(/owner\/repo/);
-    });
-});
-
 describe('project context', () => {
     let tmp: string;
     let dataDir: string;

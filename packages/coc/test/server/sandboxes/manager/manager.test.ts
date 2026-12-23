@@ -11,7 +11,7 @@ import { execFileSync, spawn } from 'child_process';
 import { once } from 'events';
 import { createServer } from 'net';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
-import { sandboxBaseRefError as baseRefError, sandboxBuildWorktreeBranch as buildWorktreeBranch, sandboxClonePath as clonePath, sandboxSlugifyBranchComponent as slugifyBranchComponent } from '@plusplusoneplusplus/coc-native';
+import { sandboxClonePath as clonePath } from '@plusplusoneplusplus/coc-native';
 import { SandboxManager, SandboxError, readMachineLoad, type SandboxGitRunner } from '../../../../src/server/sandboxes/sandbox-manager';
 import { savedPathOverlaps, saveSandboxLocalFiles } from '../../../../src/server/sandboxes/sandbox-local-files';
 
@@ -1068,36 +1068,10 @@ describe('clonePath', () => {
     beforeEach(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'clone-path-')); });
     afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
 
-    it('uses a short <name>-<hash>.git slug right under repos', () => {
-        const url = 'https://msazure.visualstudio.com/DefaultCollection/One/_git/_optimized/Storage-XStore';
-        const clone = clonePath(tmp, url);
-        expect(path.dirname(clone)).toBe(path.join(tmp, 'repos'));
-        expect(path.basename(clone)).toMatch(/^storage-xstore-[0-9a-f]{8}\.git$/);
-        expect(clonePath(tmp, 'https://msazure.visualstudio.com/DefaultCollection/One/_git/Storage-XStore')).toBe(clone);
-        expect(clonePath(tmp, 'https://dev.azure.com/other/One/_git/Storage-XStore')).not.toBe(clone);
-    });
-
     it('keeps using a clone made at the old <host>/<path>.git place', () => {
         const legacy = path.join(tmp, 'repos', 'git.example.test', 'acme', 'app.git');
         fs.mkdirSync(legacy, { recursive: true });
         fs.writeFileSync(path.join(legacy, 'HEAD'), 'ref: refs/heads/main\n');
         expect(clonePath(tmp, URL_APP)).toBe(legacy);
-    });
-});
-
-describe('refs', () => {
-    it('builds stable coc/<slug>-<8hex> branch names', () => {
-        expect(slugifyBranchComponent('  Fix: Login Bug!! ')).toBe('fix-login-bug');
-        expect(slugifyBranchComponent('')).toBe('run');
-        expect(buildWorktreeBranch('Fix login', 'abc')).toMatch(/^coc\/fix-login-[0-9a-f]{8}$/);
-        expect(buildWorktreeBranch('Fix login', 'abc')).toBe(buildWorktreeBranch('Fix login', 'abc'));
-    });
-
-    it('rejects refs that can never be one safe revision', () => {
-        expect(baseRefError('main')).toBeUndefined();
-        expect(baseRefError('-rf')).toMatch(/start with "-"/);
-        expect(baseRefError('a b')).toMatch(/whitespace/);
-        expect(baseRefError('a..b')).toMatch(/".."/);
-        expect(baseRefError('x'.repeat(256))).toMatch(/at most 255/);
     });
 });

@@ -2,12 +2,13 @@
  * Tests for the `coc admin wipe-data` command execution.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { executeWipeData } from '../../src/commands/wipe-data';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { PassThrough } from 'stream';
 
 // ============================================================================
 // Helpers
@@ -87,6 +88,7 @@ describe('executeWipeData', () => {
     });
 
     it('should show dry-run without deleting', async () => {
+        const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
         const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
         await store.addProcess({
             id: 'p1', type: 'clarification', promptPreview: 'test', fullPrompt: 'test', status: 'completed', startTime: new Date(),
@@ -99,12 +101,39 @@ describe('executeWipeData', () => {
         });
 
         expect(exitCode).toBe(0);
+        expect(stderr.mock.calls.map(call => String(call[0])).join('')).toContain(`Data directory: ${dataDir}`);
+        stderr.mockRestore();
 
         // Data should still exist
         const store2 = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
         const processes = await store2.getAllProcesses();
         expect(processes).toHaveLength(1);
         store2.close();
+    });
+
+    it('shows the data directory before asking for confirmation', async () => {
+        const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
+        await store.addProcess({
+            id: 'p1', type: 'clarification', promptPreview: 'test', fullPrompt: 'test', status: 'completed', startTime: new Date(),
+        });
+        store.close();
+        const stdinDescriptor = Object.getOwnPropertyDescriptor(process, 'stdin')!;
+        const stdin = new PassThrough();
+        const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+        Object.defineProperty(process, 'stdin', { value: stdin, configurable: true });
+        try {
+            const result = executeWipeData({ dataDir });
+            await vi.waitFor(() => expect(stderr.mock.calls.map(call => String(call[0])).join('')).toContain("Type 'DELETE ALL DATA'"));
+            const output = stderr.mock.calls.map(call => String(call[0])).join('');
+            expect(output.indexOf(`Data directory: ${dataDir}`)).toBeLessThan(output.indexOf("Type 'DELETE ALL DATA'"));
+            expect(output).toContain(`Data directory: ${dataDir}`);
+            stdin.write('no\n');
+            expect(await result).toBe(0);
+        } finally {
+            stdin.destroy();
+            Object.defineProperty(process, 'stdin', stdinDescriptor);
+            stderr.mockRestore();
+        }
     });
 
     it('should preserve config.yaml', async () => {

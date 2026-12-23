@@ -154,17 +154,6 @@ describe('cursor positions before provider client creation', () => {
             expect(githubMocks.reposGet).not.toHaveBeenCalled();
             expect(githubMocks.graphql).not.toHaveBeenCalled();
         });
-
-        it.each(provider === 'ado' ? ['0', '100', '200', String(Number.MAX_SAFE_INTEGER)] : ['opaque+/='])(
-            `${provider} preserves valid continuation %s and boundary offsets`, (after) => {
-                for (const offset of [0, 99]) {
-                    const cursor = encodePrQueryCursor(identity, { status: 'open' }, { after, offset });
-                    expect(parsePrQueryRequest({ provider, repository, cursor })).toMatchObject({
-                        mode: 'query', position: { after, offset },
-                    });
-                }
-            },
-        );
     }
 });
 

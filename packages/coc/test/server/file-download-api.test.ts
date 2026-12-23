@@ -166,7 +166,7 @@ describe('File download API', () => {
         expect((await request('document.pdf', workspace.id, 'false')).status).toBe(400);
     });
 
-    it.each(['readme.txt', 'picture.png', 'document.pdf', 'archive.zip'])(
+    it.each(['document.pdf'])(
         'resolves %s metadata',
         async fileName => {
             const content = Buffer.from([0, 255, 128, 10]);

@@ -36,6 +36,7 @@
 //! `server/sandboxes/sandbox-service.ts` (`overview`) and
 //! `sandbox-messages.ts` (`sandboxOverviewMessage`).
 
+use coc_base::store_owner::StoreId;
 use std::collections::{BTreeSet, HashMap};
 
 use coc_api::v1::{
@@ -62,6 +63,9 @@ use crate::chat_database::ChatDatabase;
 use crate::rpc::{query, Upstream};
 
 pub const SERVICE: &str = "SandboxService";
+
+/// The start refuses this service unless this process owns the chat database.
+pub const STORES: &[StoreId] = &[StoreId::Sqlite];
 pub const LIST_SANDBOXES: &str = "coc.v1.SandboxService/ListSandboxes";
 pub const GET_SANDBOX: &str = "coc.v1.SandboxService/GetSandbox";
 pub const LIST_SANDBOX_THREADS: &str = "coc.v1.SandboxService/ListSandboxThreads";

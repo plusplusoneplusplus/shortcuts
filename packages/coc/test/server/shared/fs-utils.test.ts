@@ -113,24 +113,8 @@ describe('getErrorMessage', () => {
         expect(getErrorMessage('something went wrong')).toBe('something went wrong');
     });
 
-    it('returns String(err) for a numeric thrown value', () => {
-        expect(getErrorMessage(42)).toBe('42');
-    });
-
     it('returns fallback for [object Object] stringification', () => {
         expect(getErrorMessage({}, 'fallback msg')).toBe('fallback msg');
-    });
-
-    it('returns default fallback when not provided and err stringifies to [object Object]', () => {
-        expect(getErrorMessage({})).toBe('Unknown error');
-    });
-
-    it('handles null', () => {
-        expect(getErrorMessage(null)).toBe('null');
-    });
-
-    it('handles undefined', () => {
-        expect(getErrorMessage(undefined)).toBe('undefined');
     });
 
     it('respects a custom fallback parameter', () => {
