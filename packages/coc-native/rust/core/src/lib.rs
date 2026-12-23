@@ -58,6 +58,7 @@ pub mod live_relays;
 pub mod llm_tool_registry;
 pub mod llm_tools;
 pub mod mcp_bridge;
+pub mod mcp_client;
 pub mod mcp_config;
 pub mod mcp_oauth;
 pub mod messaging;

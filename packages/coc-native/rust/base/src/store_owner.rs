@@ -82,6 +82,8 @@ pub enum StoreId {
     LanguageServers,
     /// The running canvas extensions.
     CanvasExtensions,
+    /// `run_tool_script`'s connections to a turn's MCP servers.
+    McpClient,
     /// The remote servers: their records (in `Sqlite`, which this one needs), and
     /// the `ssh` and `devtunnel` connections to them.
     RemoteServers,
@@ -100,7 +102,7 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 17] = [
+    pub const ALL: [StoreId; 18] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -112,6 +114,7 @@ impl StoreId {
         StoreId::Terminals,
         StoreId::LanguageServers,
         StoreId::CanvasExtensions,
+        StoreId::McpClient,
         StoreId::RemoteServers,
         StoreId::Logs,
         StoreId::Sqlite,
@@ -134,6 +137,7 @@ impl StoreId {
             StoreId::Terminals => "terminals",
             StoreId::LanguageServers => "language_servers",
             StoreId::CanvasExtensions => "canvas_extensions",
+            StoreId::McpClient => "mcp_client",
             StoreId::RemoteServers => "remote_servers",
             StoreId::Logs => "logs",
             StoreId::Sqlite => "sqlite",
@@ -321,6 +325,7 @@ mod tests {
                 "terminals",
                 "language_servers",
                 "canvas_extensions",
+                "mcp_client",
                 "remote_servers",
                 "logs",
                 "sqlite",
