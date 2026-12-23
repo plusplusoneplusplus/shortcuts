@@ -64,12 +64,20 @@ zlib-rs = "0.6"
 # Ids of new comments and replies; coc-native-core's version.
 uuid = { version = "1", features = ["v4"] }
 
+# Teams chats for the Messages view (`teams_chats`): the crates the SDK addon
+# links for Node, without their N-API bindings.
+async-trait = "0.1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+messaging-core = { path = "../../sdks/messaging-sdk/crates/messaging-core" }
+messaging-store = { path = "../../sdks/messaging-sdk/crates/messaging-store" }
+teams = { path = "../../sdks/messaging-sdk/crates/teams", default-features = false, features = ["client"] }
+
 [target.'cfg(unix)'.dependencies]
 # `kill(2)` to forward signals to the child's process group, and Linux's
 # `prctl(PR_SET_PDEATHSIG)`.
 libc = "0.2"
 
 [dev-dependencies]
-# Stand-ins for auth-sdk's HTTP transport; auth-sdk already brings it.
-async-trait = "0.1"
+# The in-memory Teams service.
+teams = { path = "../../sdks/messaging-sdk/crates/teams", default-features = false, features = ["client", "mock"] }
 tempfile = "3"

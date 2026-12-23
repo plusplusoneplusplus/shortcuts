@@ -24,6 +24,7 @@ pub mod proxy;
 pub mod rpc;
 pub mod services;
 pub mod stores;
+pub mod teams_chats;
 
 use std::sync::{Arc, OnceLock};
 
@@ -42,11 +43,12 @@ const TALLY_EVERY: std::time::Duration = std::time::Duration::from_secs(600);
 
 /// The service that needs each store: its handlers work only while this front
 /// owns the store.
-const WRITERS: [(StoreId, &str); 4] = [
+const WRITERS: [(StoreId, &str); 5] = [
     (StoreId::Comments, services::comment_service::SERVICE),
     (StoreId::Schedules, services::automation_service::SERVICE),
     (StoreId::Sqlite, services::chat_service::SERVICE),
     (StoreId::Sqlite, services::project_service::SERVICE),
+    (StoreId::TeamsChats, services::messaging_service::SERVICE),
 ];
 
 /// The stores this front owns.
@@ -183,8 +185,12 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                 health_done = true;
                 if let Ok(Some(upstream)) = healthy {
                     let node = Upstream { addr: upstream, secret: secret.clone() };
-                    let services = local
-                        .get_or_init(|| services::Registry::for_owners(&owners, &node, &stores));
+                    let services = local.get_or_init(|| {
+                        if let Some(chats) = &stores.teams_chats {
+                            tokio::spawn(chats.clone().relay(node.clone()));
+                        }
+                        services::Registry::for_owners(&owners, &node, &stores)
+                    });
                     if !services.is_empty() {
                         eprintln!("[coc-server] answering here: {}", services.methods().join(", "));
                         let tally = services.tally();

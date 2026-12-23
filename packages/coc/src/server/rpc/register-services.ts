@@ -26,7 +26,7 @@ import { createArtifactFiles, type ArtifactFilesDeps } from './artifact-files';
 import { registerExtensionService } from './extension-service';
 import { registerFileService, type FileServiceDeps } from './file-service';
 import { registerGitService, type GitServiceDeps } from './git-service';
-import { createMessagingWatchHandler, registerMessagingService, type MessagingServiceDeps } from './messaging-service';
+import { createMessagingWatchHandler, registerMessagingService } from './messaging-service';
 import type { MessagingChannelsDeps } from './messaging-channels';
 import { withSlackEvents } from './messaging-slack';
 import type { SlackChatsRuntime } from '../messaging/slack-chats-runtime';
@@ -58,7 +58,7 @@ export interface RpcServerContext {
     canvasExtensions: NonNullable<ArtifactFilesDeps['canvasExtensions']>;
     notes: FileServiceDeps['notes'];
     scheduleManager: AutomationServiceDeps['manager'];
-    teamsChats: MessagingServiceDeps;
+    teamsChats: Parameters<typeof registerMessagingService>[1];
     slackChats: SlackChatsRuntime;
     /** Teams channels for the Messages view; absent leaves the channel RPCs unimplemented. */
     teamsChannels?: MessagingChannelsDeps;

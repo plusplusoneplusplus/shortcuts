@@ -19,7 +19,8 @@ import { isLoopbackAddress, sentByFront } from './front';
 import { readJsonBody } from './shared/router';
 
 const PATH = new RegExp(`^/__coc_internal/v${INTERNAL_PROTOCOL_VERSION}/(event|query)/(.*)$`, 's');
-const MAX_BODY = 64 * 1024;
+/** Above a live chat message with its HTML. */
+const MAX_BODY = 1024 * 1024;
 
 const STATUS = {
     permission_denied: 403, unauthenticated: 401, not_found: 404, method_not_allowed: 405, invalid_argument: 400, internal: 500,
@@ -37,6 +38,10 @@ const EVENTS = {
     'accounts-changed': [],
     /** The front saved a repo's preferences. */
     'repo-preferences-changed': ['workspaceId'],
+    /** A live event of the Teams chats, a `WatchMessagesResponse` as JSON text. */
+    'teams-chats-event': ['event'],
+    /** The front found the user's Teams region, and uses it once this is answered. */
+    'teams-region-found': ['region'],
 } as const;
 
 type EventName = keyof typeof EVENTS;
