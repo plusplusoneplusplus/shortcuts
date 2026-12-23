@@ -38,6 +38,7 @@ pub mod streams;
 mod task_queues;
 pub mod teams_chats;
 pub mod terminals;
+pub mod turns;
 pub mod voice;
 pub mod websocket;
 
@@ -261,7 +262,7 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                             terminals.connect(&node);
                         }
                         if let Some(queue) = &stores.queue {
-                            queue.start(node.clone());
+                            queue.start(node.clone(), Vec::new());
                         }
                         if let Some(servers) = &stores.remote_servers {
                             servers.connect(&node);
