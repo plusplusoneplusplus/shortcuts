@@ -4,13 +4,15 @@
 //!   cargo run -p coc-server --example account_check -- <data dir> <remote url>...
 //!
 //! For each remote it names the account CoC would use and lets `git ls-remote`
-//! prove the token. It only reads, but a GitHub token about to expire is
+//! prove the token. For a GitHub remote it also asks GitHub whose the token for
+//! API requests is, which without a connected account is the old one of
+//! `providers.json`. It only reads, but a GitHub token about to expire is
 //! renewed and saved, as CoC itself would.
 
 use std::path::PathBuf;
 use std::process::Stdio;
 
-use coc_native_core::providers::accounts::AccountContext;
+use coc_native_core::providers::accounts::{fetch_github_user, AccountContext, FetchUserOptions};
 use coc_server::credentials::{AccountScope, Credentials, TokenStoreScope};
 
 #[tokio::main]
@@ -36,6 +38,28 @@ async fn main() {
     let mut failed = false;
     for remote_url in args {
         let context = AccountContext { remote_url: remote_url.clone(), ..Default::default() };
+        match credentials.github(&scope, &context).await {
+            Ok(Some(found)) => {
+                let source = if found.login.is_some() { "its account" } else { "providers.json" };
+                let options = FetchUserOptions {
+                    token: found.token.expose().to_owned(),
+                    host: Some(found.host),
+                    fetch: None,
+                };
+                match fetch_github_user(options).await {
+                    Ok(user) => println!("{remote_url}: API token of {} from {source}", user.login),
+                    Err(error) => {
+                        println!(
+                            "{remote_url}: GitHub refused the API token from {source}: {error}"
+                        );
+                        failed = true;
+                    }
+                }
+            }
+            Ok(None) => println!("{remote_url}: no API token"),
+            // The lookup for Git below fails the same way and says why.
+            Err(_) => {}
+        }
         let env = match credentials.find(&scope, &context).await {
             Ok(Some(found)) => {
                 println!("{remote_url}: account {}", found.account.login);
