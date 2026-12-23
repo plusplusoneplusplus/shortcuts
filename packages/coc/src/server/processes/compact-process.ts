@@ -22,7 +22,7 @@ import type { QueueExecutorBridge } from '../core/api-handler';
 import { conversationExecutionAdmission, processOperationAdmission } from './process-operation-admission';
 import { pendingMessageTask } from './queued-pending-message';
 import { checkCompactable, usageAfterCompaction } from '@plusplusoneplusplus/coc-native';
-import { APIError, badRequest, chatRule, internalError } from '../errors';
+import { APIError, badRequest, nativeRule, internalError } from '../errors';
 import { type ChatProvider } from '../tasks/task-types';
 import { readActiveProviderSession, turnProviderAttribution } from './active-provider-session';
 
@@ -57,7 +57,7 @@ function usageNumber(value: unknown): number | undefined {
 /** The guard error that prevents compacting `proc` right now, if any. */
 export function compactGuardError(proc: AIProcess): APIError | undefined {
     try {
-        chatRule(() => checkCompactable({
+        nativeRule(() => checkCompactable({
             status: proc.status, pending: proc.pendingMessages?.length ?? 0, sessionId: readActiveProviderSession(proc).sessionId,
         }));
     } catch (error) {

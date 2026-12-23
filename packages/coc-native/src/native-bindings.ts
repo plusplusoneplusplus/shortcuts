@@ -5586,6 +5586,9 @@ export declare function gitResolvedGitDir(path: string): Promise<string | null>
 /** `resolveWorkingTreePath`: the absolute path, or `null` outside the root. */
 export declare function gitResolveWorkingTreePath(repoRoot: string, filePath: string, win32?: boolean | undefined | null): string | null
 
+/** Runs one rule (`op` names it; see `server_git::git_rules::run`). */
+export declare function gitRuleRun(opJson: string): string
+
 /**
  * Read the full working-tree change list for a repository.
  *
@@ -10516,8 +10519,6 @@ export declare function serverGitDetectPullRequestProvider(remoteUrl: string): s
 
 export declare function serverGitEncodePrQueryCursor(identityJson: string, filtersJson: string, positionJson: string): string
 
-export declare function serverGitFirstTickDelayMs(lastRunAt: string | undefined | null, intervalMinutes: number, now: number, staggerIndex?: number | undefined | null): number
-
 export declare function serverGitLatestGithubVotes(reviewersJson: string): string
 
 export declare function serverGitMapAdoPullRequests(prsJson: string, webRepoUrl: string): string
@@ -10539,6 +10540,19 @@ export declare function serverGitPrQueryError(probeJson: string, provider: strin
 export declare function serverGitReadAutoPullState(file: string): string | null
 
 export declare function serverGitRebaseReorderPrompt(repoRoot: string, commits: Array<string>, windows: boolean): string
+
+/**
+ * `pull --rebase` on the current branch, rolled back when it stops on a
+ * conflict: `{ result, job, logs }`. `networkEnv` is layered onto the pull;
+ * `credentialsError` fails it instead.
+ */
+export declare function serverGitSafePull(repoRoot: string, networkEnv?: Record<string, string> | undefined | null, credentialsError?: string | undefined | null): Promise<string>
+
+/**
+ * Why the repository must not be pulled unattended now: `{ skip, logs }`,
+ * `skip` null when it can be.
+ */
+export declare function serverGitSafePullCheck(repoRoot: string): Promise<string>
 
 export declare function serverGitSummarizeChecks(statuses: Array<string>): string
 

@@ -1,49 +1,6 @@
-/**
- * Reading a checkout's GitHub origin: the origin remote URL and its owner/repo.
- */
+/** Reading a checkout's origin remote URL. */
 
-import { getRemoteUrl } from '@plusplusoneplusplus/coc-native';
-import { NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
-
-export function parseGitHubRemoteUrl(remoteUrl: string, host = 'github.com'): { owner: string; repo: string; url: string } | undefined {
-    const trimmed = remoteUrl.trim();
-    if (!trimmed) return undefined;
-
-    const normalized = trimmed.replace(/^git\+/, '');
-    let owner: string | undefined;
-    let repo: string | undefined;
-
-    const scpLike = normalized.match(/^git@([^:]+):([^/]+)\/(.+)$/i);
-    if (scpLike) {
-        if (scpLike[1].toLowerCase() !== host) return undefined;
-        owner = scpLike[2];
-        repo = scpLike[3];
-    } else {
-        try {
-            const parsed = new URL(normalized);
-            if (parsed.hostname.toLowerCase() !== host || parsed.port) return undefined;
-            const parts = parsed.pathname.replace(/^\/+/, '').split('/');
-            if (parts.length >= 2) {
-                owner = parts[0];
-                repo = parts[1];
-            }
-        } catch {
-            return undefined;
-        }
-    }
-
-    const cleanOwner = owner?.trim();
-    const cleanRepo = repo?.trim().replace(/\.git$/i, '');
-    if (!cleanOwner || !cleanRepo || cleanOwner.includes('/') || cleanRepo.includes('/')) {
-        return undefined;
-    }
-
-    return {
-        owner: cleanOwner,
-        repo: cleanRepo,
-        url: `https://${host}/${cleanOwner}/${cleanRepo}`,
-    };
-}
+import { getRemoteUrl, NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 
 /**
  * The repository's `origin` URL, or `undefined` when there is not one.
