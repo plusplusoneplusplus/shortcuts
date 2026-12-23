@@ -19,7 +19,7 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 
 - **Storage:** the process database, its schema and migrations, search and queue state.
 - **Task queue:** scheduling state, order and history (`queue_state`), a task's moves between them with their bookkeeping, cancel relinking, admission rollback and the stats (`queue_state::tasks`), the queue executor's concurrency slots and cancel marks and the repository registry's keys (`forge_queue`). forge keeps the task objects (callers mutate running tasks by reference), the dispatch loop and the events. `rust/core/tests/fixtures/forge_queue_runtime/golden.json` pins the executor and registry, replayed end to end by forge's `queue-runtime-parity.test.ts`; `queue_taskstore/golden.json` pins the task bookkeeping, replayed end to end by forge's `task-queue-taskstore-parity.test.ts`.
-- **Files:** repo listing, content search, symbol index, watching, notes files and sync planning, skill discovery and installs, task folder scans, large pasted prompts moved to `paste-context` files and their stale-file cleanup.
+- **Files:** repo listing, content search, symbol index, watching, notes files and sync planning, skill discovery and installs, task files and file previews, large pasted prompts moved to `paste-context` files and their stale-file cleanup.
 - **Git and hosting:** Git reads and commands, GitHub and Azure DevOps clients and providers.
 - **Agents:** turn state, stdio protocols for Copilot, Claude, Codex and ACP, transcripts, the tool bridge, warm-client bookkeeping. `agent_rules` holds the model, effort-tier, tool-inventory and Claude log rules shared by the providers in `packages/coc/src/agents`; its `golden.json` pins the TypeScript they replaced.
 - **Messaging text:** Teams and WhatsApp answer, question and failure text (`rust/core/src/messaging/`). `markdown.rs` ports the `marked` 12 lexer exactly, quirks included, because sent parts are matched against their echoes; do not swap in another Markdown crate.
@@ -146,6 +146,13 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - `notes_roots` (`src/notes-roots.ts`) resolves a workspace's task roots (managed `<dataDir>/repos/<id>/tasks`, legacy `.vscode/tasks`, `tasks-settings.json` folders; existing ones canonical and deduplicated by a comparison key that is lowercased on Windows) and its Notes roots: the default managed root, protected task-derived collections with opaque `task:<sha256>` ids, and configured repo folders (`resolveNotesRoot` answers 400/403 refusals as values). `createNotesRootOps` serves list/add/remove over an injected `additionalNotesRoots` preference reader/writer; coc passes its preferences module.
 - Every path rule takes an explicit Node `path` flavour (`NodePath`), and the file system sits behind `RootFs`, so Windows behaviour (drive letters, UNC, backslashes, case-insensitive keys) is replayed on any host. Wrapper functions take an optional `platform` for tests; production uses the host.
 - `rust/core/tests/fixtures/notes_roots/golden.json` pins the TypeScript it replaced: path-only cases in both flavours, in-memory file system scenarios in both flavours (Rust only), and real temp-directory scenarios (`tests/notes_roots.rs` and `test/notes-roots-boundary.test.ts`). Regenerate with `generate-golden.cjs`, which runs the pre-port sources from git.
+
+### Task files and file previews
+
+- `task_files` (`src/task-files.ts`) serves a repo's task files. `TaskFiles` holds the tree over every task root (`forge_tasks::scan`), reads, writes with a last-known time, creates, renames, statuses, moves (across repos too), archiving, deletes and the task folder settings. `WorkspacePreviews` finds the file a chat link means (the repo, a project's member repos, sandbox checkouts) and reads its preview.
+- A path is checked again after following links, and a caller may only name a root inside the repo, a trusted folder or a configured task folder. Refusals cross as `refused:<status>\n<message>` and the wrapper throws `TaskOpError`, `TaskConflictError` or `FilePreviewError`.
+- coc keeps the workspace lookups, the tree cache and watcher, the raw file route and YAML: the scan hands over each task's frontmatter and the caller reads its status.
+- `rust/core/tests/fixtures/task_files/golden.json` pins the TypeScript it replaced, files on disk included; `tests/task_files.rs` replays it and `test/task-files-boundary.test.ts` covers the wrapper.
 
 ### Crons and schedules
 

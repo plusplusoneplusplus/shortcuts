@@ -120,6 +120,7 @@ mod skills;
 mod sqlite;
 mod storage_snapshot;
 mod task;
+mod task_files;
 mod task_group_store;
 mod teams_receipts;
 mod teams_requests;
