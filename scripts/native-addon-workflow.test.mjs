@@ -595,11 +595,11 @@ test('native SDKs are submodules linked into their own addon, tested in their ow
     }
     const workspace = readFileSync(new URL('Cargo.toml', rustRoot), 'utf8');
     assert.match(workspace, /^members = \["api", "api-core", "base", "core", "lsp", "napi", "server"\]$/m);
-    assert.doesNotMatch(workspace, /sdks|auth-sdk/, 'the main addon no longer builds the SDKs');
+    assert.match(workspace, /^\[patch\."https:\/\/github\.com\/plusplusoneplusplus\/auth-sdk"\]\r?\nauth = \{ path = "\.\.\/sdks\/auth-sdk" \}$/m, 'teams uses the auth-sdk submodule too');
     const mainAddon = readFileSync(new URL('napi/Cargo.toml', rustRoot), 'utf8');
     assert.doesNotMatch(mainAddon, /sdks\/|^(auth|teams|whatsapp|messaging-connector) = /m);
     const mainLock = readFileSync(new URL('Cargo.lock', rustRoot), 'utf8');
-    assert.doesNotMatch(mainLock, /^name = "(auth-node|teams|whatsapp|messaging-connector)"$/m);
+    assert.doesNotMatch(mainLock, /^name = "(auth-node|messaging-node|whatsapp)"$/m);
     const front = readFileSync(new URL('server/Cargo.toml', rustRoot), 'utf8');
     assert.match(front, /^auth = \{ path = "\.\.\/\.\.\/sdks\/auth-sdk", default-features = false \}$/m, 'only coc-server links auth, from the submodule');
 
@@ -630,10 +630,11 @@ test('native SDKs are submodules linked into their own addon, tested in their ow
     const main = caches.find((step) => step.id === 'native-cache');
     const sdks = caches.find((step) => step.id === 'sdks-cache');
     assert.ok(main && sdks);
-    assert.doesNotMatch(main.with.key, /sdks\/(?!skiff\/|auth-sdk\/)/, 'a messaging-sdk bump does not rebuild the main addon');
-    // coc-server links the auth crate (not its N-API bindings).
-    assert.match(main.with.key, /'packages\/coc-native\/sdks\/auth-sdk\/\*\*'/);
-    assert.match(main.with.key, /'!packages\/coc-native\/sdks\/auth-sdk\/node\/\*\*'/);
+    // coc-server links the auth and Teams crates (not their N-API bindings).
+    for (const sdk of ['auth-sdk', 'messaging-sdk']) {
+        assert.ok(main.with.key.includes(`'packages/coc-native/sdks/${sdk}/**'`));
+        assert.ok(main.with.key.includes(`'!packages/coc-native/sdks/${sdk}/node/**'`));
+    }
     // The skiff helper is built and cached with the main binaries, not the SDK addon.
     assert.match(main.with.key, /'packages\/coc-native\/sdks\/skiff\/\*\*'/);
     assert.match(sdks.with.key, /'!packages\/coc-native\/sdks\/skiff\/\*\*'/);

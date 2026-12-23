@@ -129,6 +129,11 @@ export async function startFakeGitHub(pulls: FakePull[], files: Record<string, s
             issueComments.push(made);
             return [201, made];
         }
+        const commit = /^\/commits\/(\w+)\/pulls$/.exec(repo);
+        if (commit) {
+            const found = pulls.filter(p => p.head === commit[1] || p.base === commit[1]);
+            return found.length ? [200, found.map(pullJson)] : [422, { message: `No commit found for SHA: ${commit[1]}` }];
+        }
         if (/\/check-runs$/.test(repo)) {
             return [200, { total_count: 2, check_runs: [
                 { id: 11, name: 'build', status: 'completed', conclusion: 'success', started_at: AT, completed_at: '2026-03-04T05:07:07Z', app: { name: 'Actions', slug: 'github-actions' }, html_url: 'https://github.com/acme/app/actions/runs/1/job/11', details_url: 'https://github.com/acme/app/actions/runs/1/job/11', output: { title: 'ok' } },

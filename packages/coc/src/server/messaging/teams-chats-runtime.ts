@@ -1,7 +1,7 @@
 import * as path from 'path';
 import { randomUUID } from 'crypto';
 import {
-    Ic3ChatClient, isSameTeamsUser, MessageStore, readTeamsChatSettings, saveTeamsChatSettings, storeConversationId, TeamsOperationError,
+    assertNodeMayOpenStore, Ic3ChatClient, isSameTeamsUser, MessageStore, readTeamsChatSettings, saveTeamsChatSettings, storeConversationId, TeamsOperationError,
     type Ic3DirectMessageOptions, type StoreAccount, type TeamsChatSettings, type TeamsIc3Cursor, type TeamsIc3LiveEvent,
     type TeamsIc3NotifyPolicy,
 } from '@plusplusoneplusplus/coc-native';
@@ -79,6 +79,7 @@ export class TeamsChatsRuntime {
     private detectedAt = 0;
 
     constructor(private readonly options: TeamsChatsRuntimeOptions) {
+        assertNodeMayOpenStore('teams_chats');
         this.retryDelay = options.retryDelayMs ?? 5_000;
         this.enabled = options.enabled ?? true;
         this.settings = readTeamsChatSettings(this.settingsPath());

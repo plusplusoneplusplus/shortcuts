@@ -91,7 +91,9 @@ async function adoAuth(dataDir: string, org: string | undefined, login: string |
         const found = (await service.store.read()).accounts
             .find(a => a.provider === 'ado' && a.login.toLowerCase() === login.toLowerCase());
         if (!found) throw new AccountNotSignedInError('dev.azure.com', login, 'not connected');
-        account = found.tenant && found.subscription ? { upn: found.login, tenant: found.tenant, subscription: found.subscription } : undefined;
+        // Without both, `az` would answer for whichever account is active.
+        if (!found.tenant || !found.subscription) throw new AccountNotSignedInError('dev.azure.com', login, 'its Azure CLI account is not known');
+        account = { upn: found.login, tenant: found.tenant, subscription: found.subscription };
     } else {
         account = (await service.credentialsFor({ remoteUrl: `https://dev.azure.com/${org ?? ''}` })).adoAccount;
     }

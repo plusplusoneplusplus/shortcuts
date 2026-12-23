@@ -1,8 +1,9 @@
-//! `coc.v1.ChatService` reads answered by this front when it owns the chat
+//! `coc.v1.ChatService` methods answered by this front when it owns the chat
 //! database (`sqlite`): a chat's messages here, chats in `chat_reads` and
-//! `chat_records`. Sending, stopping, live updates and every other method are
-//! Node's, and so is what the database does not have: a chat still waiting in
-//! the queue, side notes.
+//! `chat_records`, search in `chat_search`, attachments, recent prompts and
+//! groups in `chat_lookups`, changes of a chat's record in `chat_updates`. Sending,
+//! stopping, live updates and every other method are Node's, and so is what
+//! the database does not have: a chat still waiting in the queue, side notes.
 //!
 //! The Node implementation is coc's `server/rpc/chat-service.ts` and
 //! `chat-reads.ts`; the mapping of a turn is in `chat_messages`.
@@ -10,6 +11,7 @@
 use std::sync::Arc;
 
 use coc_api::v1::{ListMessagesRequest, ListMessagesResponse, Message, MessageView};
+use coc_api::Name;
 use coc_api_core::paging::parse_offset_token;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::{Database, Error as SqliteError};
@@ -17,8 +19,10 @@ use coc_native_core::store::process_ops::{
     get_pinned_turns_json, get_process_head_json, get_process_history_json,
 };
 
-use super::chat_reads::ChatReads;
+use super::chat_lookups;
+use super::chat_reads::{blocking, ChatReads};
 use super::{failed, Answer, Registry};
+use crate::chat_database::ChatDatabase;
 use crate::chat_messages::{
     add_file_edits, has_strayed_steer, limit_outputs, number_attachments, pinned_at, turn_index,
     whole_turn, Chat, Read,
@@ -29,6 +33,12 @@ pub const SERVICE: &str = "ChatService";
 pub const LIST_MESSAGES: &str = "coc.v1.ChatService/ListMessages";
 pub const GET_CHAT: &str = "coc.v1.ChatService/GetChat";
 pub const LIST_CHATS: &str = "coc.v1.ChatService/ListChats";
+pub const SEARCH_CHATS: &str = "coc.v1.ChatService/SearchChats";
+pub const GET_ATTACHMENT: &str = "coc.v1.ChatService/GetAttachment";
+pub const LIST_RECENT_PROMPTS: &str = "coc.v1.ChatService/ListRecentPrompts";
+pub const LIST_CHAT_GROUPS: &str = "coc.v1.ChatService/ListChatGroups";
+pub const UPDATE_CHAT: &str = "coc.v1.ChatService/UpdateChat";
+pub const UPDATE_MESSAGE: &str = "coc.v1.ChatService/UpdateMessage";
 
 /// Turns read when the caller names no number.
 pub const PAGE_SIZE: i64 = 20;
@@ -46,13 +56,36 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let reads = ChatReads::new(chats.clone(), context.node.clone());
     let one = Arc::clone(&reads);
     registry.register_unary(GET_CHAT, move |request| Arc::clone(&one).get(request));
+    let updates = Arc::clone(&reads);
+    let marks = Arc::clone(&reads);
+    let searches = Arc::clone(&reads);
     registry.register_unary(LIST_CHATS, move |request| Arc::clone(&reads).list(request));
-    registry.register_unary(LIST_MESSAGES, move |request| {
+    registry.register_unary(SEARCH_CHATS, move |request| Arc::clone(&searches).search(request));
+    registry.register_unary(UPDATE_CHAT, move |request| Arc::clone(&updates).update(request));
+    registry
+        .register_unary(UPDATE_MESSAGE, move |request| Arc::clone(&marks).update_message(request));
+    register_read(registry, &chats, LIST_MESSAGES, list_messages);
+    register_read(registry, &chats, GET_ATTACHMENT, chat_lookups::attachment);
+    register_read(registry, &chats, LIST_RECENT_PROMPTS, chat_lookups::recent_prompts);
+    register_read(registry, &chats, LIST_CHAT_GROUPS, chat_lookups::groups);
+}
+
+/// A method that only reads the database.
+fn register_read<Req, Res>(
+    registry: &mut Registry,
+    chats: &ChatDatabase,
+    method: &'static str,
+    read: fn(&Database, &Req) -> Read<Res>,
+) where
+    Req: coc_api::Message + Name + Default + Send + Sync + 'static,
+    Res: coc_api::Message + Name + Send + 'static,
+{
+    let chats = chats.clone();
+    registry.register_unary(method, move |request: Req| {
         let database = chats.get();
         async move {
             let database = database.ok_or(Answer::Decline)?;
-            let read = move || list_messages(&database, &request);
-            tokio::task::spawn_blocking(read).await.unwrap_or(Err(Answer::Decline))
+            blocking(move || read(&database, &request)).await
         }
     });
 }

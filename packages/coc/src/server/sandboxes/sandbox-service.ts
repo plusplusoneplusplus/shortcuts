@@ -430,6 +430,25 @@ export class SandboxService {
     }
 
     /**
+     * What only this process knows of {@link overview}'s rows, for coc-server,
+     * which reads the rest itself: the labels of the named servers that have one,
+     * and each sandbox's last disk measurement.
+     */
+    overviewContext(servers: readonly string[]): {
+        serverLabels: Record<string, string>;
+        measurements: Record<string, { measuredAt: string; sizeBytes?: number }>;
+    } {
+        const labels: Array<[string, string]> = [];
+        for (const server of servers) {
+            const label = this.options.serverLabel?.(server);
+            if (label !== undefined) {labels.push([server, label]);}
+        }
+        const measurements = [...this.diskMeasurements].map(([id, { measuredAt, sizeBytes }]) =>
+            [id, { measuredAt, ...(sizeBytes !== undefined ? { sizeBytes } : {}) }] as const);
+        return { serverLabels: Object.fromEntries(labels), measurements: Object.fromEntries(measurements) };
+    }
+
+    /**
      * Remove a sandbox: its worktrees, its branch, its folder and its hidden
      * workspace. Refused while a chat in it is running, and, without `force`,
      * while a writable worktree has uncommitted changes.
@@ -1058,6 +1077,12 @@ export function readSandboxRecordByWorkspace(store: { getDatabase?(): ReturnType
     } catch {
         return undefined;
     }
+}
+
+/** The sandboxes on this server whose chats can run now. */
+export function readReadySandboxRecords(store: { getDatabase?(): ReturnType<ProcessStore['getDatabase']> }): SandboxInfo[] {
+    const db = store.getDatabase?.();
+    return db ? sandboxRecords(db).list(RECORDS_KEY).filter(record => record.status === 'ready') : [];
 }
 
 function originKey(record: SandboxInfo): string | undefined {
