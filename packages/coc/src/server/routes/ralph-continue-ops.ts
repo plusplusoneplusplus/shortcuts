@@ -16,7 +16,7 @@ import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import type { RalphSessionRecord } from '../ralph/types';
-import { buildRalphIterationTask } from '../ralph/enqueue-iteration';
+import { buildRalphIterationTask } from '@plusplusoneplusplus/coc-native';
 import {
     findInFlightRalphTask,
     parseAdditionalIterations,

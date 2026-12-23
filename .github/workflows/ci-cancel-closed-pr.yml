@@ -1,14 +1,13 @@
-# Cancels a pull request's CI run when the pull request is merged or closed.
+# Cancels a pull request's CI runs when the pull request is merged or closed.
 #
 # Pull requests here are often merged once their build passes, without waiting
 # for the full run; main's full runs cover their code afterwards. Their CI run
 # stays queued, though, and its macOS jobs hold the 5 macOS runners everything
 # else waits for (Dec 23: 31 queued runs belonged to closed pull requests).
 #
-# Concurrency groups span every workflow in the repository, so joining ci.yml's
-# group for this pull request with cancel-in-progress cancels its run there.
-# The group string must match ci.yml's exactly: for a pull_request event it is
-# ci-pull_request-<number>.
+# Each pull request run of ci.yml has its own concurrency group, so this cancels
+# the runs through the API (scripts/ci/cancel-runs.mjs), as ci.yml's changes job
+# does for the runs a new push replaces.
 name: Cancel CI of closed pull requests
 
 on:
@@ -16,15 +15,22 @@ on:
     branches: [main]
     types: [closed]
 
-concurrency:
-  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
-
-permissions: {}
+permissions:
+  actions: write
+  contents: read
 
 jobs:
-  cancelled:
+  cancel:
     runs-on: ubuntu-latest
-    timeout-minutes: 1
+    timeout-minutes: 2
     steps:
-      - run: echo "Cancelled CI for closed pull request #${{ github.event.pull_request.number }}"
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: scripts/ci
+      - name: Cancel the pull request's CI runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: node scripts/ci/cancel-runs.mjs "$PR" "$HEAD_REPO"

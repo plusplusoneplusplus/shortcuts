@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildRalphIterationTask } from '../../../src/server/ralph/enqueue-iteration';
+import { buildRalphIterationTask } from '@plusplusoneplusplus/coc-native';
 
 describe('buildRalphIterationTask', () => {
     it('builds an iteration prompt with skill pointer and <goal> block', () => {

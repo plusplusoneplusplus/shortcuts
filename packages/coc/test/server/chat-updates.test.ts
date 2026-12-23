@@ -7,7 +7,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createChatUpdates, ChatUpdateError, type ChatUpdateStore } from '../../src/server/processes/chat-updates';
-import type { ChatFolderGroupStore } from '../../src/server/processes/chat-folders';
+import type { ChatLayout } from '@plusplusoneplusplus/coc-native';
 import { createMockProcessStore, type MockProcessStore } from './helpers/mock-process-store';
 
 describe('createChatUpdates().move', () => {
@@ -38,7 +38,7 @@ describe('createChatUpdates().move', () => {
         broadcastSpy = vi.fn();
         const updates = createChatUpdates({
             store: store as unknown as ChatUpdateStore,
-            folders: {} as ChatFolderGroupStore,
+            layout: {} as ChatLayout,
             getWsServer: () => ({ broadcastProcessEvent: broadcastSpy }) as any,
         });
         move = updates.move;
@@ -85,7 +85,7 @@ describe('createChatUpdates().setUnread', () => {
             markUnseen: (id: string) => calls.push(['unseen', id]),
             onProcessChange: (event: unknown) => changes.push(event),
         } as unknown as ChatUpdateStore;
-        const updates = createChatUpdates({ store, folders: {} as ChatFolderGroupStore });
+        const updates = createChatUpdates({ store, layout: {} as ChatLayout });
         return { updates, calls, changes, process };
     }
 

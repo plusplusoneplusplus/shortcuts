@@ -1,10 +1,10 @@
 /**
- * Tests for `deriveSubmitCommitRange` — the pure derivation that closes a
+ * Tests for `planRalphSubmit` — the pure derivation that closes a
  * Ralph session's PR-submit commit range and drops already-submitted commits.
  */
 
 import { describe, it, expect } from 'vitest';
-import { deriveSubmitCommitRange } from '../../../src/server/ralph/enqueue-submit';
+import { planRalphSubmit } from '@plusplusoneplusplus/coc-native';
 import type { RalphIterationRecord, RalphSessionRecord } from '../../../src/server/ralph/types';
 
 function iter(overrides: Partial<RalphIterationRecord>): RalphIterationRecord {
@@ -33,7 +33,7 @@ function session(overrides: Partial<RalphSessionRecord> = {}): RalphSessionRecor
     };
 }
 
-describe('deriveSubmitCommitRange — endSha', () => {
+describe('planRalphSubmit — endSha', () => {
     it('takes the headSha of the last completed iteration', () => {
         const rec = session({
             iterations: [
@@ -42,7 +42,7 @@ describe('deriveSubmitCommitRange — endSha', () => {
             ],
         });
 
-        expect(deriveSubmitCommitRange(rec).endSha).toBe('bbb');
+        expect(planRalphSubmit(rec).endSha).toBe('bbb');
     });
 
     it('skips running, failed, and cancelled iterations', () => {
@@ -55,7 +55,7 @@ describe('deriveSubmitCommitRange — endSha', () => {
             ],
         });
 
-        expect(deriveSubmitCommitRange(rec).endSha).toBe('aaa');
+        expect(planRalphSubmit(rec).endSha).toBe('aaa');
     });
 
     it('uses the highest completed iteration number regardless of array order', () => {
@@ -66,21 +66,21 @@ describe('deriveSubmitCommitRange — endSha', () => {
             ],
         });
 
-        expect(deriveSubmitCommitRange(rec).endSha).toBe('ccc');
+        expect(planRalphSubmit(rec).endSha).toBe('ccc');
     });
 
     it('is undefined for a legacy session whose iterations carry no headSha', () => {
         const rec = session({ iterations: [iter({ iteration: 1 })] });
 
-        expect(deriveSubmitCommitRange(rec).endSha).toBeUndefined();
+        expect(planRalphSubmit(rec).endSha).toBeUndefined();
     });
 
     it('is undefined when there are no iterations at all', () => {
-        expect(deriveSubmitCommitRange(session()).endSha).toBeUndefined();
+        expect(planRalphSubmit(session()).endSha).toBeUndefined();
     });
 });
 
-describe('deriveSubmitCommitRange — excludeShas', () => {
+describe('planRalphSubmit — excludeShas', () => {
     it('unions the commit SHAs of every prior submit', () => {
         const rec = session({
             submits: [
@@ -89,7 +89,7 @@ describe('deriveSubmitCommitRange — excludeShas', () => {
             ],
         });
 
-        expect(deriveSubmitCommitRange(rec).excludeShas).toEqual(['aaa', 'bbb', 'ccc']);
+        expect(planRalphSubmit(rec).excludeShas).toEqual(['aaa', 'bbb', 'ccc']);
     });
 
     it('de-duplicates SHAs reported by more than one submit', () => {
@@ -100,7 +100,7 @@ describe('deriveSubmitCommitRange — excludeShas', () => {
             ],
         });
 
-        expect(deriveSubmitCommitRange(rec).excludeShas).toEqual(['aaa', 'bbb', 'ccc']);
+        expect(planRalphSubmit(rec).excludeShas).toEqual(['aaa', 'bbb', 'ccc']);
     });
 
     it('tolerates submits that recorded no commit SHAs', () => {
@@ -110,10 +110,10 @@ describe('deriveSubmitCommitRange — excludeShas', () => {
             ],
         });
 
-        expect(deriveSubmitCommitRange(rec).excludeShas).toEqual([]);
+        expect(planRalphSubmit(rec).excludeShas).toEqual([]);
     });
 
     it('is empty when the session has never been submitted', () => {
-        expect(deriveSubmitCommitRange(session()).excludeShas).toEqual([]);
+        expect(planRalphSubmit(session()).excludeShas).toEqual([]);
     });
 });

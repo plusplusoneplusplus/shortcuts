@@ -4,12 +4,13 @@ import * as os from 'os';
 import * as path from 'path';
 import {
     ChatSideNotesManager,
-    MAX_SIDENOTES_PER_PROCESS,
     MAX_TURNS_PER_SIDENOTE,
     buildSideNoteLabel,
     fingerprintSelection,
     threadTurns,
-} from '../../src/server/processes/chat-sidenotes/chat-sidenotes-manager';
+} from '@plusplusoneplusplus/coc-native';
+
+const MAX_SIDENOTES_PER_PROCESS = 200;
 
 describe('ChatSideNotesManager', () => {
     let dataDir: string;

@@ -22,18 +22,18 @@ function decide(event, files = [], lines = [], env = {}) {
 
 test("main covers every platform and suite", () => {
     for (const event of ["push", "schedule", "workflow_dispatch"]) {
-        assert.deepEqual(decide(event), { exclude: "[]", coc_test_exclude: "[]", docs_only: "false", deps_changed: "true", full: "true", rust_changed: "true", monaco_kit: "all", wsl: "true", skippable: "[]", native_others: "true" });
+        assert.deepEqual(decide(event), { exclude: "[]", coc_test_exclude: "[]", docs_only: "false", deps_changed: "true", full: "true", rust_changed: "true", monaco_kit: "all", wsl: "true", skippable: "[]", macos: "true", windows: "true", coc_test_macos: "true" });
     }
 });
 
 test("a pull request outside the native and desktop packages skips macOS", () => {
     assert.deepEqual(decide("pull_request", ["packages/coc/src/server.ts", "packages/forge/src/index.ts"]),
-        { exclude: MACOS, coc_test_exclude: MACOS_WINDOWS, docs_only: "false", deps_changed: "false", full: "true", rust_changed: "false", monaco_kit: "none", wsl: "false", skippable: '["dependency-security","native-rust-checks","wsl-sandbox-test"]', native_others: "true" });
+        { exclude: MACOS, coc_test_exclude: MACOS_WINDOWS, docs_only: "false", deps_changed: "false", full: "true", rust_changed: "false", monaco_kit: "none", wsl: "false", skippable: '["dependency-security","native-rust-checks","wsl-sandbox-test","coc-native-macos","forge-test-macos","coc-desktop-test-macos","coc-test-macos"]', macos: "false", windows: "true", coc_test_macos: "false" });
 });
 
 test("native, desktop and workflow changes run macOS, but leave the coc-test shards to main", () => {
     for (const file of ["packages/coc-native/rust/core/src/lib.rs", "packages/coc-desktop/src/main.ts", "packages/coc-native/src/devtunnel/host.ts", ".github/workflows/ci.yml"]) {
-        const { deps_changed: _deps, full: _full, rust_changed: _rust, monaco_kit: _monaco, wsl: _wsl, skippable: _skip, native_others: _others, ...platforms } = decide("pull_request", ["packages/coc/src/a.ts", file]);
+        const { deps_changed: _deps, full: _full, rust_changed: _rust, monaco_kit: _monaco, wsl: _wsl, skippable: _skip, macos: _macos, windows: _windows, coc_test_macos: _cocTestMacos, ...platforms } = decide("pull_request", ["packages/coc/src/a.ts", file]);
         assert.deepEqual(platforms, { exclude: "[]", coc_test_exclude: file === ".github/workflows/ci.yml" || file.startsWith("packages/coc-") ? MACOS : MACOS_WINDOWS, docs_only: "false" }, file);
     }
 });
@@ -77,8 +77,8 @@ test("Markdown alone never runs the Windows coc-test shards", () => {
 test("a draft pull request runs the fast tier: Linux only, no full-tier jobs", () => {
     for (const file of ["packages/coc/src/a.ts", "packages/coc-native/rust/core/src/lib.rs", ".github/workflows/ci.yml"]) {
         const draft = decide("pull_request", [file], ["+const p = path.join(a, b);"], { DRAFT: "true" });
-        assert.deepEqual({ exclude: draft.exclude, coc_test_exclude: draft.coc_test_exclude, full: draft.full, native_others: draft.native_others },
-            { exclude: MACOS_WINDOWS, coc_test_exclude: MACOS_WINDOWS, full: "false", native_others: "false" }, file);
+        assert.deepEqual({ exclude: draft.exclude, coc_test_exclude: draft.coc_test_exclude, full: draft.full, macos: draft.macos, windows: draft.windows },
+            { exclude: MACOS_WINDOWS, coc_test_exclude: MACOS_WINDOWS, full: "false", macos: "false", windows: "false" }, file);
     }
     assert.equal(decide("pull_request", ["package-lock.json"], [], { DRAFT: "true" }).deps_changed, "true", "drafts still audit changed dependencies");
     assert.equal(decide("pull_request", ["packages/coc/src/a.ts"], [], { DRAFT: "false" }).full, "true", "a ready pull request runs the full tier");

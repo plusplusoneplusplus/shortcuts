@@ -13,6 +13,7 @@
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
+import { decode, jsonParseError } from './ralph-internals';
 
 /** The slice of the addon this capability needs. */
 export interface NativeRalphAddon {
@@ -59,35 +60,6 @@ export function loadNativeRalph(): NativeRalphAddon {
         `@plusplusoneplusplus/coc-native: ${nativeAddonStatus().binaryPath} loaded but does not export the Ralph capability.\n` +
             'Rebuild it with `npm run build:native -w packages/coc-native`.',
     );
-}
-
-/** `JSON.parse`'s message for agent JSON the native parser rejected. */
-function jsonParseError(raw: string): string {
-    try {
-        JSON.parse(raw);
-        return 'Unsupported JSON value';
-    } catch (err) {
-        return err instanceof Error ? err.message : String(err);
-    }
-}
-
-/** Parse native JSON, turning `{"$undefined":true}` markers back into `undefined` keys. */
-function fromNativeJson<T>(json: string): T {
-    return restoreUndefined(JSON.parse(json)) as T;
-}
-
-function restoreUndefined(value: unknown): unknown {
-    if (Array.isArray(value)) {
-        for (let i = 0; i < value.length; i++) value[i] = restoreUndefined(value[i]);
-        return value;
-    }
-    if (value && typeof value === 'object') {
-        const record = value as Record<string, unknown>;
-        const keys = Object.keys(record);
-        if (keys.length === 1 && record['$undefined'] === true) return undefined;
-        for (const key of keys) record[key] = restoreUndefined(record[key]);
-    }
-    return value;
 }
 
 // ============================================================================
@@ -495,7 +467,7 @@ export function buildRalphSubmitPrompt(input: BuildRalphSubmitPromptInput): stri
  * with the detail in `error`.
  */
 export function parseRalphSubmitResult(response: string): RalphSubmitResult {
-    return fromNativeJson(loadNativeRalph().ralphParseSubmitResult(response, jsonParseError));
+    return decode(loadNativeRalph().ralphParseSubmitResult(response, jsonParseError));
 }
 
 /** Hard cap for the user-supplied synthesis hint, in UTF-16 units. Mirrors the route validator. */
@@ -770,7 +742,7 @@ export function decideRalphIterationActions<TAdapterContext = Record<string, unk
     input: DecideRalphIterationActionsInput<TAdapterContext>,
 ): RalphIterationDecision<TAdapterContext> {
     const { adapterContext, ...rest } = input;
-    const decision = fromNativeJson<RalphIterationDecision<TAdapterContext>>(
+    const decision = decode<RalphIterationDecision<TAdapterContext>>(
         loadNativeRalph().ralphDecideIterationActions(JSON.stringify(rest), jsonParseError),
     );
     for (const action of decision.actions) action.adapterContext = adapterContext;
@@ -786,7 +758,7 @@ export function decideRalphFinalCheckActions<TAdapterContext = Record<string, un
     input: DecideRalphFinalCheckActionsInput<TAdapterContext>,
 ): RalphFinalCheckDecision<TAdapterContext> {
     const { adapterContext, ...rest } = input;
-    const decision = fromNativeJson<RalphFinalCheckDecision<TAdapterContext>>(
+    const decision = decode<RalphFinalCheckDecision<TAdapterContext>>(
         loadNativeRalph().ralphDecideFinalCheckActions(
             JSON.stringify({ ...rest, nowIso: rest.nowIso ?? new Date().toISOString() }),
             jsonParseError,
