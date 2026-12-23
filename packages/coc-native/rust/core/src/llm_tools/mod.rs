@@ -68,6 +68,24 @@ impl ToolError {
 pub type ToolResult = Result<Js, ToolError>;
 pub type HostFuture<'a> = Pin<Box<dyn Future<Output = ToolResult> + Send + 'a>>;
 
+/// A host operation as the text a host in another place gets: `{ op, args }`.
+pub fn host_request(op: &str, args: Vec<Js>) -> String {
+    Js::obj(vec![("op", Js::str(op)), ("args", Js::Arr(args))]).stringify().unwrap_or_default()
+}
+
+/// What such a host answers: `{ ok? }` or `{ error: { message, name?, id? } }`.
+pub fn host_answer(text: &str) -> ToolResult {
+    let answer = Js::parse(text).ok_or_else(|| ToolError::new("the host answer is not JSON"))?;
+    match answer.get("error") {
+        Some(error) => Err(ToolError {
+            message: error.prop("message").js_string(),
+            name: error.get("name").map(Js::js_string),
+            host_id: error.get("id").map(Js::to_number),
+        }),
+        None => Ok(answer.prop("ok")),
+    }
+}
+
 /// The server around a tool call.
 pub trait Host {
     fn call<'a>(&'a self, op: &'a str, args: Vec<Js>) -> HostFuture<'a>;

@@ -8,10 +8,12 @@
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { accountsFrontRegistration } from './accounts/front-registration';
+import { canvasExtensionsFrontRegistration } from './canvas-extensions/front-registration';
 import { pageCommentsFrontRegistration } from './comments/front-registration';
 import type { QueueExecutorBridge } from './core/api-handler';
 import type { FrontRegistration } from './front-events';
 import { gitFrontRegistration } from './git/front-registration';
+import { languageServersFrontRegistration } from './language-servers/front-registration';
 import { teamsChatsFrontRegistration, type FrontTeamsChats } from './messaging/front-teams-chats';
 import { repoPreferencesFrontRegistration, type SettingsFrontDeps } from './preferences/front-registration';
 import { chatEventsFrontRegistration } from './processes/front-chat-events';
@@ -81,12 +83,14 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
     // One registration per line, in alphabetical order: insert a new line alphabetically.
     return [
         accountsFrontRegistration(deps),
+        canvasExtensionsFrontRegistration(deps),
         changesFrontRegistration(deps.changes),
         chatActivityFrontRegistration({ store }),
         chatContextFrontRegistration(deps.chats),
         chatEventsFrontRegistration(deps),
         extensionContextFrontRegistration({ dataDir, store, config, cronEnabled }),
         gitFrontRegistration(deps),
+        languageServersFrontRegistration(deps),
         pageCommentsFrontRegistration(deps),
         pairingFrontRegistration(deps.devices),
         projectClonesFrontRegistration(deps),

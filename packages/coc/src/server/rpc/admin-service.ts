@@ -3,7 +3,7 @@ import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import type { ServiceImpl } from '@connectrpc/connect';
 import {
     DataStatsSchema, ServerDataStatsSchema, LogEntrySchema, LogLevel, WatchLogsResponseSchema,
-    type DataStats, type LogEntry, type ServerDataStats, type ServerService, type WatchLogsResponse,
+    type DataStats, type LogEntry, type ServerDataStats, type ServerService, type WatchLogsRequest, type WatchLogsResponse,
 } from '@plusplusoneplusplus/coc-api';
 import type { AdminDataOps } from '../admin/admin-data-ops';
 import type { WipeResult } from '../storage/data-wiper';
@@ -14,6 +14,8 @@ import {
 export interface AdminServiceDeps {
     /** Data stats, wipe and restart. */
     admin: Pick<AdminDataOps, 'stats' | 'wipe' | 'restart'>;
+    /** The log's watch when `coc-server` keeps it. */
+    watchFrontLogs?: (req: WatchLogsRequest, signal: AbortSignal) => AsyncIterable<WatchLogsResponse>;
     /** Tests: how often WatchLogs sends a heartbeat. */
     logHeartbeatMs?: number;
 }
@@ -65,6 +67,10 @@ export function createAdminMethods(deps: AdminServiceDeps): Pick<ServiceImpl<typ
 
     return {
         async *watchLogs(req, context): AsyncGenerator<WatchLogsResponse> {
+            if (deps.watchFrontLogs) {
+                yield* deps.watchFrontLogs(req, context.signal);
+                return;
+            }
             const level = levelOf(req.minLevel);
             const sessionId = req.sessionId || undefined;
             const matches = (e: CapturedLogEntry) =>

@@ -115,19 +115,23 @@ impl Credential {
     /// put it in arguments or a config file.
     pub fn git_env(&self, remote_url: &str) -> Vec<(String, String)> {
         let Some(key) = accounts::header_key(remote_url) else { return Vec::new() };
-        let header = match self.account.provider {
+        vec![
+            ("GIT_CONFIG_COUNT".into(), "1".into()),
+            ("GIT_CONFIG_KEY_0".into(), key),
+            ("GIT_CONFIG_VALUE_0".into(), self.header()),
+        ]
+    }
+
+    /// The HTTP header that signs a Git request in. It holds the token.
+    pub fn header(&self) -> String {
+        match self.account.provider {
             AccountProvider::Github => {
                 let pair = format!("x-access-token:{}", self.token.expose());
                 let pair = base64::engine::general_purpose::STANDARD.encode(pair);
                 format!("Authorization: Basic {pair}")
             }
             AccountProvider::Ado => format!("Authorization: Bearer {}", self.token.expose()),
-        };
-        vec![
-            ("GIT_CONFIG_COUNT".into(), "1".into()),
-            ("GIT_CONFIG_KEY_0".into(), key),
-            ("GIT_CONFIG_VALUE_0".into(), header),
-        ]
+        }
     }
 }
 
@@ -235,7 +239,21 @@ impl Credentials {
             data_dir: Some(data_dir.to_owned()),
             account: Some(AdoCliAccount { upn: account.login.clone(), tenant, subscription }),
         };
-        let token = self.ado.resolve_value(&options).await;
+        self.resolve_ado(&options).await
+    }
+
+    /// A token of the account `az account set` points at. Only sandbox clones
+    /// may use it, for a remote that no connected account is picked for.
+    pub async fn active_ado_token(&self, data_dir: &Path) -> Result<Secret, CredentialError> {
+        let data_dir = Some(data_dir.to_owned());
+        self.resolve_ado(&ResolveAdoAccessTokenOptions { data_dir, account: None }).await
+    }
+
+    async fn resolve_ado(
+        &self,
+        options: &ResolveAdoAccessTokenOptions,
+    ) -> Result<Secret, CredentialError> {
+        let token = self.ado.resolve_value(options).await;
         token.map(Secret::new).map_err(|error| match error {
             ProviderError::Auth { message, code } => CredentialError::Auth { message, code },
             error => CredentialError::Failed(error.to_string()),
@@ -348,16 +366,17 @@ fn azure_cli_tokens() -> TokenFetcher {
 }
 
 fn azure_cli_provider(request: &TokenRequest) -> Result<MicrosoftTokenProvider, ProviderError> {
-    let account = request.account.clone().ok_or_else(|| {
-        ProviderError::other("an Azure DevOps token is only asked for a chosen account")
-    })?;
-    let source = MicrosoftTokenSource::AzureCli(AzureCliOptions {
-        namespace: request.namespace.clone(),
-        resource: request.resource.clone(),
-        selection: AzureCliSelection::Explicit {
+    let selection = match request.account.clone() {
+        Some(account) => AzureCliSelection::Explicit {
             account: Account { id: account.upn, tenant: account.tenant },
             subscription: account.subscription,
         },
+        None => AzureCliSelection::ActiveAccount,
+    };
+    let source = MicrosoftTokenSource::AzureCli(AzureCliOptions {
+        namespace: request.namespace.clone(),
+        resource: request.resource.clone(),
+        selection,
     });
     let mut options = ProviderOptions::new(source, Refresh::Auto);
     options.expiry_margin_seconds = request.expiry_margin_seconds;

@@ -370,8 +370,8 @@ fn find<'a>(records: &'a [JsJson], id: &str) -> Option<&'a JsJson> {
     records.iter().find(|r| r.get("id") == Some(&JsJson::string(id)))
 }
 
-/// A request's `data` as JSON, its keys sorted: `json::decode` gives none.
-fn struct_json(mut data: Struct) -> JsJson {
+/// A request's `data` as JSON.
+fn struct_json(data: Struct) -> JsJson {
     fn json(value: coc_api::json::Value) -> JsJson {
         match value.kind {
             None | Some(Kind::Null(_)) => JsJson::Null,
@@ -382,7 +382,6 @@ fn struct_json(mut data: Struct) -> JsJson {
             Some(Kind::List(list)) => JsJson::Arr(list.values.into_iter().map(json).collect()),
         }
     }
-    data.fields.sort_by(|a, b| a.key.cmp(&b.key));
     data.fields
         .into_iter()
         .fold(ObjectBuilder::new(), |out, entry| {

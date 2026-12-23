@@ -91,6 +91,30 @@ describe('chat activity for coc-server', () => {
         expect(listeners.size).toBe(0);
     });
 
+    it('sends the reply each time it has grown, not for each piece', async () => {
+        const { store, listeners, emit } = listeningStore();
+        let live: LiveStreamingTurn | undefined;
+        store.getLiveStreamingTurn = () => live;
+        const lines: unknown[] = [];
+        const say = (content: string) => {
+            live = { content, timeline: [] };
+            emit({ type: 'chunk', content: 'x' });
+        };
+        const stop = chatActivityFrontRegistration({ store }).streams!['chat-reply']({ chatId: 'c' }, line => { lines.push(structuredClone(line)); });
+        say('a');
+        await vi.waitFor(() => expect(lines).toHaveLength(1));
+        for (const content of ['ab', 'abc', 'abcd']) {say(content);}
+        await vi.waitFor(() => expect(lines).toHaveLength(2));
+        expect(lines).toEqual([{ content: 'a', timeline: [] }, { content: 'abcd', timeline: [] }]);
+        // Its last piece came with the end of the turn: the stored reply has it.
+        live = undefined;
+        emit({ type: 'chunk', content: 'x' });
+        await new Promise(resolve => setTimeout(resolve, 150));
+        expect(lines).toHaveLength(2);
+        stop!();
+        expect(listeners.size).toBe(0);
+    });
+
     it('refuses a body without a chat', () => {
         expect(open({ provider: 'codex' }).stop).toBeUndefined();
     });

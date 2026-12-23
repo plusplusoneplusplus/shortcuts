@@ -19,6 +19,7 @@ use coc_server::pairings::PhonePairings;
 use coc_server::proxy::{self, Readiness};
 use coc_server::remote_servers::RemoteServers;
 use coc_server::rpc::Upstream;
+use coc_server::sandboxes::Sandboxes;
 use coc_server::services::{self, Registry};
 use coc_server::stores::Stores;
 use coc_server::teams_chats::TeamsChats;
@@ -196,11 +197,15 @@ impl Front {
         let node_down = Arc::new(AtomicBool::new(false));
         let (node, seen) = fake_node(answers, Arc::clone(&node_down)).await;
         let node = Upstream { addr: node, secret: HeaderValue::from_static("s") };
+        let chats = ChatDatabase::default();
+        let sandboxes = Sandboxes::new(chats.clone());
+        sandboxes.connect(node.clone());
         let stores = Stores {
+            sandboxes: Some(sandboxes),
             comments: Some(FileStore::comments()),
             schedules: Some(FileStore::schedules()),
             accounts: Some(FileStore::accounts()),
-            chats: Some(ChatDatabase::default()),
+            chats: Some(chats),
             ..stores
         };
         if let Some(chats) = &stores.teams_chats {

@@ -23,6 +23,7 @@ import { CanvasExtensionHostRegistry } from './canvas-extensions/host-registry';
 import { releaseOrchestratorWarmClients } from './executors/orchestrator-profile';
 import { listCanvasMcpServers } from './canvas-extensions/mcp-server-list';
 import { createCanvasExtensionOps } from './canvas-extensions/canvas-extension-ops';
+import { handOverLogs } from './logging/front-logs';
 import { getServerLogger } from './logging/server-logger';
 import { startEventLoopWatchdog, trackRequest } from './logging/event-loop-watchdog';
 import { installRequestPhases } from './logging/request-phases';
@@ -306,6 +307,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const front = takeFrontConfig();
     // Agents, terminals and sandboxes started from here must not inherit them.
     takeOwnerSwitches();
+    if (storeOwner('logs') === 'server') {handOverLogs();}
     const publicHost = front?.host ?? host;
     const dataDir = options.dataDir ?? path.join(os.homedir(), '.coc');
     const devTunnelProfile = selectDevTunnelProfile({ profile: options.devTunnelProfile });

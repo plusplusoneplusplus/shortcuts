@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use coc_native_core::language_servers::config_store;
+use coc_native_core::language_servers::config_store::{self, ConfigParts};
 use coc_native_core::language_servers::file_identity::{self, HostFs};
 use coc_native_core::language_servers::host::{
     HostCall, HostEvent, HostFacts, HostOptions, LanguageServerHost, SessionLimits,
@@ -219,24 +219,28 @@ pub fn read_language_server_config(data_dir: String, workspace_id: String) -> Re
 }
 
 /// Validates and stores a configuration (`{ definitions?, searchPaths?,
-/// disabled? }` as JSON text). Answers `{ ok: true, config }`, or
+/// disabled? }` as JSON text). An omitted part keeps what is stored with
+/// `keepOmitted`, and is emptied without. Answers `{ ok: true, config }`, or
 /// `{ ok: false, errors }` with nothing written.
 #[napi]
 pub fn write_language_server_config(
     data_dir: String,
     workspace_id: String,
     config: String,
+    keep_omitted: Option<bool>,
 ) -> Result<String> {
     let parts: HashMap<String, Box<RawValue>> =
         serde_json::from_str(&config).map_err(|e| invalid(e.to_string()))?;
-    let empty = RawValue::from_string("[]".to_owned()).map_err(|e| invalid(e.to_string()))?;
-    let part = |key: &str| parts.get(key).unwrap_or(&empty);
+    let part = |key: &str| parts.get(key).map(|part| part.as_ref());
     let result = config_store::write_config(
         &data_dir,
         &workspace_id,
-        part("definitions"),
-        part("searchPaths"),
-        part("disabled"),
+        ConfigParts {
+            definitions: part("definitions"),
+            search_paths: part("searchPaths"),
+            disabled: part("disabled"),
+        },
+        keep_omitted.unwrap_or(false),
     )
     .map_err(Error::from_reason)?;
     serde_json::to_string(&result).map_err(|e| Error::from_reason(e.to_string()))

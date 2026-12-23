@@ -1,9 +1,15 @@
-/** What coc-server's chat activity (`rust/server/src/services/watch_chat.rs`) needs of a turn that runs here. */
+/**
+ * What coc-server needs of a turn that runs here, for a chat's activity and for
+ * its messages (`watch_chat.rs` and `watch_messages.rs` in `rust/server/src/services`).
+ */
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { FrontRegistration } from '../front-events';
 import { getServerLogger } from '../logging/server-logger';
+import { liveOutputWaker } from '../rpc/chat-service';
 import { backgroundTasksRegistry, type BackgroundTasksRegistry } from './background-tasks-registry';
 import { warmStatusBridge, type WarmStatusBridge } from './warm-status-bridge';
+
+const REPLY_INTERVAL_MS = 100;
 
 export function chatActivityFrontRegistration({ store, warmBridge = warmStatusBridge, backgroundTasks = backgroundTasksRegistry }: {
     store: ProcessStore;
@@ -40,6 +46,27 @@ export function chatActivityFrontRegistration({ store, warmBridge = warmStatusBr
                 return () => {
                     closed = true;
                     stop?.();
+                };
+            },
+            /** The streaming reply, whole, each time it has grown; at most every {@link REPLY_INTERVAL_MS}. */
+            'chat-reply': ({ chatId }, send) => {
+                if (typeof chatId !== 'string' || !chatId) {return undefined;}
+                const closing = new AbortController();
+                const output = liveOutputWaker(store, chatId, closing.signal);
+                void (async () => {
+                    let sent: string | undefined;
+                    while (!closing.signal.aborted) {
+                        // The bound is for a new turn: its output comes on a new emitter.
+                        await output.wait(1_000);
+                        const live = closing.signal.aborted ? undefined : store.getLiveStreamingTurn?.(chatId);
+                        if (live && live.content !== sent) {send(live);}
+                        sent = live?.content;
+                        await new Promise(resolve => setTimeout(resolve, REPLY_INTERVAL_MS));
+                    }
+                })().catch(error => getServerLogger().error({ err: error, chatId }, 'Chat reply for coc-server failed'));
+                return () => {
+                    closing.abort();
+                    output.close();
                 };
             },
         },
