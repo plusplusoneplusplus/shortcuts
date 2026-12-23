@@ -171,6 +171,15 @@ impl<'a> Entry<'a> {
         }
     }
 
+    /// The repo the chat is in; empty in a project and in no workspace.
+    pub fn repo_id(&self) -> &'a str {
+        match self.workspace {
+            GLOBAL_WORKSPACE => "",
+            id if is_group_id(id) => "",
+            id => id,
+        }
+    }
+
     /// The chat as a list shows it.
     pub fn row(&self, workspace: &Workspace, runs_commands: bool) -> Read<Chat> {
         let record = self.record;
@@ -194,7 +203,6 @@ impl<'a> Entry<'a> {
             }
             _ => display_title(record),
         };
-        let elsewhere = !in_project && self.workspace != GLOBAL_WORKSPACE;
         let compaction = object(record, "metadata").and_then(|data| object(data, "compaction"));
         let compaction = compaction.or_else(|| object(record, "compaction"));
         Ok(Chat {
@@ -204,7 +212,7 @@ impl<'a> Entry<'a> {
             title: if title.is_empty() { "Untitled chat".to_owned() } else { title },
             project_id: if in_project { self.workspace.to_owned() } else { String::new() },
             parent_chat_id: parent.to_owned(),
-            repo_id: if elsewhere { self.workspace.to_owned() } else { String::new() },
+            repo_id: self.repo_id().to_owned(),
             pinned: self.pinned(),
             unread: self.unread(workspace.seen.get(self.id).map(String::as_str)),
             preview: slice(&visible(text(record, "lastMessagePreview")), PREVIEW_LENGTH)
