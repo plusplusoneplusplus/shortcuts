@@ -162,6 +162,24 @@ export function createPairingPort(main: http.Server, check: PhoneGateCheck): Pai
     };
 }
 
+/**
+ * Listen on `port` of `address`; false when another program has it or the
+ * system keeps it for itself (Windows reserves blocks of ports, for Hyper-V
+ * for example, and answers EACCES for them).
+ */
+export function tryListen(server: http.Server, port: number, address: string): Promise<boolean> {
+    return new Promise((resolve, reject) => {
+        const onError = (err: NodeJS.ErrnoException) => {
+            server.off('listening', onListening);
+            if (err.code === 'EADDRINUSE' || err.code === 'EACCES') {resolve(false);} else {reject(err);}
+        };
+        const onListening = () => { server.off('error', onError); resolve(true); };
+        server.once('error', onError);
+        server.once('listening', onListening);
+        server.listen(port, address);
+    });
+}
+
 export interface TunnelPhonePort {
     /** Listen (once) on the loopback phone port and return it. */
     ensure(): Promise<number>;
@@ -171,6 +189,7 @@ export interface TunnelPhonePort {
 
 const TUNNEL_PHONE_FILE = 'tunnel-phone.json';
 const TUNNEL_PHONE_FALLBACKS = 10;
+export const MAX_PORT = 65535;
 
 /**
  * The loopback port Dev Tunnel phones reach, through a tunnel port of its own
@@ -186,21 +205,11 @@ export function createTunnelPhonePort(main: http.Server, check: PhoneGateCheck, 
     const saved = (): number | undefined => {
         try {
             const port = (JSON.parse(fs.readFileSync(file, 'utf8')) as { port?: unknown }).port;
-            return typeof port === 'number' && Number.isInteger(port) && port > 0 && port < 65536 ? port : undefined;
+            return typeof port === 'number' && Number.isInteger(port) && port > 0 && port <= MAX_PORT ? port : undefined;
         } catch {
             return undefined;
         }
     };
-    const tryListen = (next: http.Server, port: number) => new Promise<boolean>((resolve, reject) => {
-        const onError = (err: NodeJS.ErrnoException) => {
-            next.off('listening', onListening);
-            if (err.code === 'EADDRINUSE') {resolve(false);} else {reject(err);}
-        };
-        const onListening = () => { next.off('error', onError); resolve(true); };
-        next.once('error', onError);
-        next.once('listening', onListening);
-        next.listen(port, '127.0.0.1');
-    });
     async function start(): Promise<number> {
         const next = http.createServer((req, res) => {
             const verdict = check('tunnel', req);
@@ -214,9 +223,11 @@ export function createTunnelPhonePort(main: http.Server, check: PhoneGateCheck, 
         });
         const mainPort = getMainPort();
         const previous = saved();
-        const candidates = [...new Set([...(previous ? [previous] : []), ...Array.from({ length: TUNNEL_PHONE_FALLBACKS }, (_, i) => mainPort + 1 + i)])];
-        for (const port of candidates) {
-            if (await tryListen(next, port)) {
+        const nearby = Array.from({ length: TUNNEL_PHONE_FALLBACKS }, (_, i) => mainPort + 1 + i).filter(port => port <= MAX_PORT);
+        // Last, any free port (0): Windows can reserve all the nearby ones.
+        for (const candidate of new Set([...(previous ? [previous] : []), ...nearby, 0])) {
+            if (await tryListen(next, candidate, '127.0.0.1')) {
+                const { port } = next.address() as AddressInfo;
                 if (port !== previous) {
                     try { fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(file, JSON.stringify({ port })); } catch { /* best effort */ }
                 }
@@ -224,7 +235,7 @@ export function createTunnelPhonePort(main: http.Server, check: PhoneGateCheck, 
                 return port;
             }
         }
-        throw new Error(`ports ${mainPort + 1}-${mainPort + TUNNEL_PHONE_FALLBACKS} are all in use on 127.0.0.1; no Dev Tunnel phone port`);
+        throw new Error('no free port on 127.0.0.1 for Dev Tunnel phones');
     }
     return {
         ensure() {
