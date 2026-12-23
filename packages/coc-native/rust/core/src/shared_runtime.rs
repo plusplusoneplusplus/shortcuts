@@ -8,7 +8,7 @@ use crate::transcripts::js_trim;
 
 const RESIDUAL_PREFIX: &str = "Reply finished \u{b7} still running: ";
 const SANDBOX_CLOSED: &str = "This thread's sandbox was closed. Start a new thread to continue.";
-const STOPPED_MESSAGE: &str = "This stopped chat cannot be continued because the saved SDK session could not be resumed. Start a new chat manually.";
+pub const STOPPED_MESSAGE: &str = "This stopped chat cannot be continued because the saved SDK session could not be resumed. Start a new chat manually.";
 /// The error of a turn whose agent never took the message.
 pub const PROMPT_NOT_DELIVERED_REASON: &str = "Your message did not reach the agent: the turn ended before it took the message, also after one automatic retry.";
 const COLORS: &[&str] = &["purple", "green", "amber", "blue", "red", "pink"];

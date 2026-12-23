@@ -1135,6 +1135,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         comments: { queues: bridge, sendMessage: rpcDeps.chatMessages.sendMessage },
         projects: { ...rpcDeps.projects, changes: changeFeed },
         workspaceDirectory: rpcDeps.workspaceDirectory,
+        chatMessages: rpcDeps.chatMessages,
         sandboxes: rpcDeps.sandboxes,
         machineName: getServerName,
         serverInfo: { server: serverDeps, methods: () => rpcMethods() },
