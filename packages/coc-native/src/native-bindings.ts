@@ -3132,6 +3132,8 @@ export declare function canvasExtDiscoverDirectory(directory: string, ownerWorks
  * - `log`: `text`, a line for the server log.
  * - `joined`: `text`, JSON `{ declarations, tools, commands }`.
  * - `startFailed`: `error`; the process is gone.
+ * - `stopped`: `running` is false from now on; comes before the failures of
+ *   what was pending.
  * - `call`: `id`, `method` and `text` (JSON params); answer with `answer`.
  * - `abort`: `id`, and `error`, the reason when there is one.
  * - `reply`: `id`, and `text` (JSON) or `error` (JSON `{ message, code?,
