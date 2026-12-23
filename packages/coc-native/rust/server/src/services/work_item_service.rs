@@ -19,7 +19,7 @@ use coc_native_core::schedules::js_trim;
 use coc_native_core::workspaces::my_work;
 use serde_json::json;
 
-use super::{Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::rpc::{query, Upstream};
 
 pub const SERVICE: &str = "WorkItemService";
@@ -60,7 +60,7 @@ impl Service {
             return Ok(data_dir.clone());
         }
         let answer = query(&self.node, DATA_DIR_QUERY, &json!({})).await;
-        let answer = answer.map_err(|_| Answer::Decline)?;
+        let answer = answer.map_err(|error| node_query_failed("asking Node for the data folder", error))?;
         let data_dir = answer["dataDir"].as_str().filter(|dir| !dir.is_empty());
         let data_dir = data_dir.ok_or(Answer::Decline)?;
         Ok(self.data_dir.get_or_init(|| data_dir.to_owned()).clone())
@@ -78,7 +78,9 @@ impl Service {
         }
         let data_dir = self.data_dir().await?;
         let read = tokio::task::spawn_blocking(move || my_work::list(&data_dir)).await;
-        let tasks = read.ok().and_then(Result::ok).ok_or(Answer::Decline)?;
+        let tasks = read
+            .map_err(|error| failed("reading My Work", error))?
+            .map_err(|error| failed("reading My Work", format!("{error:?}")))?;
         let lists = [tasks.prop("actionItems"), tasks.prop("followUps")];
         Ok(lists.iter().flat_map(tasks_of).map(work_item).collect())
     }

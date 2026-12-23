@@ -32,7 +32,7 @@ use coc_native_core::server_git::git_reads::{read_checkout, ReadCache, ReadError
 use coc_native_core::store::chat_bindings::{BoundTo, ChatBindings};
 use coc_native_core::transcripts::json::Json;
 
-use super::{git_run, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{failed, git_run, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::chat_database::ChatDatabase;
 use crate::rpc::repo_root;
 use crate::stores::GitOps;
@@ -94,7 +94,7 @@ impl Repo {
             let cache = ReadCache::default();
             read_checkout(&repo, safe_directory, &cache, &id, cancelled, op, &input)
         });
-        let (answer, logs) = read.await.map_err(|_| Answer::Decline)?;
+        let (answer, logs) = read.await.map_err(|error| failed("the Git read", error))?;
         for (message, error) in logs {
             eprintln!(
                 "[coc-server] git: {message}{}",
@@ -379,7 +379,10 @@ async fn get_commit(
         }
         Ok::<_, coc_native_core::sqlite::Error>(String::new())
     });
-    let chat_id = chat.await.map_err(|_| Answer::Decline)?.map_err(|_| Answer::Decline)?;
+    let chat_id = chat
+        .await
+        .map_err(|error| failed("finding the commit's chat", error))?
+        .map_err(|error| failed("finding the commit's chat", error))?;
     Ok(GetCommitResponse {
         commit: Some(Commit { chat_id, ..commit(&found) }),
         files: items(&files, "files").iter().map(file_change).collect(),
@@ -523,7 +526,7 @@ async fn get_operation(
             store.get_by_id(&repo.id, &id)
         }
     });
-    let Some(job) = job.await.map_err(|_| Answer::Decline)? else {
+    let Some(job) = job.await.map_err(|error| failed("reading the Git operation", error))? else {
         if req.id.is_empty() {
             return Ok(GetOperationResponse::default());
         }

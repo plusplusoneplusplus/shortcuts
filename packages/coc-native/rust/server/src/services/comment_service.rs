@@ -29,7 +29,7 @@ use coc_native_core::storage_snapshot::json::{utf16, ObjectBuilder};
 use coc_api::json::{Kind, Struct};
 use prost_types::Timestamp;
 
-use super::{Answer, Code, Codec, ConnectError, Registry};
+use super::{failed, Answer, Code, Codec, ConnectError, Registry};
 use crate::services::ServiceContext;
 use crate::file_store::FileStore;
 use crate::json;
@@ -191,7 +191,7 @@ impl Service {
         check(&ws, chat.as_deref())?;
         let chat = chat.ok_or_else(|| invalid("Missing required query parameter: key"))?;
         self.with_store(move |store| {
-            let records = store.read(&ws, &chat).map_err(|_| Answer::Decline)?;
+            let records = store.read(&ws, &chat).map_err(|error| failed("reading the comments", error))?;
             let comments = records
                 .iter()
                 .map(|r| WireComment::of(&ws, &chat, r))
@@ -205,7 +205,9 @@ impl Service {
         let at = Target::from_id(&req.id)?;
         at.check()?;
         self.with_store(move |store| {
-            let records = store.read(&at.ws, &at.chat).map_err(|_| Answer::Decline)?;
+            let records = store
+                .read(&at.ws, &at.chat)
+                .map_err(|error| failed("reading the comments", error))?;
             let mut record = find(&records, &at.comment_id)
                 .cloned()
                 .ok_or_else(|| refused(404, "Comment not found"))?;
@@ -340,7 +342,8 @@ impl Service {
                 let Target { ws, chat, comment_id, .. } = &target;
                 // A record this front cannot answer goes to Node before it
                 // changes: declining later would apply the edit twice.
-                let records = store.read(ws, chat).map_err(|_| Answer::Decline)?;
+                let records =
+                    store.read(ws, chat).map_err(|error| failed("reading the comments", error))?;
                 if let Some(record) = find(&records, comment_id) {
                     WireComment::of(ws, chat, record)?;
                 }

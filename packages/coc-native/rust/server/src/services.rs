@@ -18,6 +18,13 @@
 //! Node's decoder words its own error for, a root whose files only Node
 //! knows); the buffered request is then proxied.
 //!
+//! `Decline` is ONLY for input this front does not model yet, or data only
+//! Node owns (a store this process does not own, a repo id Node refuses).
+//! Never decline because something failed: an I/O, database or Git error, a
+//! panicked task or a failed query to Node is answered with [`failed`] or
+//! [`node_query_failed`], so a broken Rust part shows as an error instead of
+//! Node quietly answering in its place (no fallbacks).
+//!
 //! Answers follow connect-node's: the response in the request's codec, or a
 //! JSON `{"code","message"}` error with the Connect HTTP status, plus the
 //! CORS headers coc's `rpc-handler.ts` adds. Like there, an answer of
@@ -145,6 +152,28 @@ pub enum Answer {
     Error(ConnectError),
     /// Not answered here: proxy the request to Node.
     Decline,
+}
+
+/// A request this front could not answer because something failed here: a
+/// file, database or Git read, a blocking task, or a query to Node. It is
+/// logged and answered as an `Internal` error, never declined: `Decline` is
+/// only for input this front does not model yet (see the module docs), so a
+/// broken Rust part shows instead of Node quietly answering in its place.
+pub fn failed(what: &str, error: impl std::fmt::Display) -> Answer {
+    eprintln!("[coc-server] {what} failed: {error}");
+    ConnectError::new(Code::Internal, format!("{what} failed: {error}")).into()
+}
+
+/// A query to the Node server over the internal channel that failed:
+/// `Unavailable` when Node did not answer, otherwise [`failed`].
+pub fn node_query_failed(what: &str, error: crate::rpc::RpcError) -> Answer {
+    match error {
+        crate::rpc::RpcError::Transport(error) => {
+            eprintln!("[coc-server] {what}: the Node server is not reachable: {error}");
+            ConnectError::new(Code::Unavailable, "the CoC server is not reachable").into()
+        }
+        error => failed(what, error),
+    }
 }
 
 impl From<ConnectError> for Answer {
@@ -464,6 +493,25 @@ pub fn add_cors(headers: &mut HeaderMap, request: &HeaderMap) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_failure_here_is_an_error_never_a_decline() {
+        let answer = super::failed("reading the comments", "bad JSON");
+        assert_eq!(
+            answer,
+            Answer::Error(ConnectError::new(Code::Internal, "reading the comments failed: bad JSON"))
+        );
+        let refused = crate::rpc::RpcError::Status(StatusCode::BAD_REQUEST, "no".into());
+        assert!(matches!(
+            super::node_query_failed("asking Node", refused),
+            Answer::Error(ConnectError { code: Code::Internal, .. })
+        ));
+        let gone = crate::rpc::RpcError::Transport("refused".into());
+        assert_eq!(
+            super::node_query_failed("asking Node", gone),
+            Answer::Error(ConnectError::new(Code::Unavailable, "the CoC server is not reachable"))
+        );
+    }
+
     use super::*;
 
     #[test]
