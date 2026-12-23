@@ -193,7 +193,8 @@ impl PluginStore {
         fs::create_dir_all(&self.root)
             .map_err(|e| PluginError::other(node_error(&e, "mkdir", Some(&self.root), None)))?;
         let path = node_path::join(&[&self.root, "state.lock"]);
-        let file = fs::File::options().create(true).append(true).open(&path);
+        // Not `append`: Windows refuses to lock a file opened only for that.
+        let file = fs::File::options().create(true).truncate(false).write(true).open(&path);
         let file = file.and_then(|file| file.lock().map(|()| file));
         file.map_err(|e| PluginError::other(node_error(&e, "lock", Some(&path), None)))
     }
