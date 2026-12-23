@@ -6,14 +6,32 @@
 //! For each remote it names the account CoC would use and lets `git ls-remote`
 //! prove the token. For a GitHub remote it also asks GitHub whose the token for
 //! API requests is, which without a connected account is the old one of
-//! `providers.json`. It only reads, but a GitHub token about to expire is
+//! `providers.json`, and reads the repository with it; name a private one,
+//! since anyone can read a public one. It only reads, but a GitHub token about to expire is
 //! renewed and saved, as CoC itself would.
 
 use std::path::PathBuf;
 use std::process::Stdio;
 
-use coc_native_core::providers::accounts::{fetch_github_user, AccountContext, FetchUserOptions};
+use coc_native_core::providers::accounts::{
+    fetch_github_user, github_api_base, reqwest_fetch, AccountContext, FetchRequest,
+    FetchUserOptions,
+};
 use coc_server::credentials::{AccountScope, Credentials, TokenStoreScope};
+
+/// Whether GitHub shows the repository of `remote_url` to `token`.
+async fn reads_repo(host: &str, remote_url: &str, token: &str) -> bool {
+    let path = remote_url.trim_end_matches('/').trim_end_matches(".git").replace(':', "/");
+    let mut parts = path.rsplit('/');
+    let (Some(repo), Some(owner)) = (parts.next(), parts.next()) else { return false };
+    let request = FetchRequest {
+        url: format!("{}/repos/{owner}/{repo}", github_api_base(host)),
+        method: "GET".into(),
+        headers: vec![("Authorization".into(), format!("Bearer {token}"))],
+        body: None,
+    };
+    reqwest_fetch()(request).await.is_ok_and(|response| response.ok())
+}
 
 #[tokio::main]
 async fn main() {
@@ -41,8 +59,15 @@ async fn main() {
         match credentials.github(&scope, &context).await {
             Ok(Some(found)) => {
                 let source = if found.login.is_some() { "its account" } else { "providers.json" };
+                let token = found.token.expose();
+                let reads = reads_repo(&found.host, &remote_url, token).await;
+                println!(
+                    "{remote_url}: the API token from {source} {} the repository",
+                    if reads { "reads" } else { "does not read" }
+                );
+                failed |= !reads;
                 let options = FetchUserOptions {
-                    token: found.token.expose().to_owned(),
+                    token: token.to_owned(),
                     host: Some(found.host),
                     fetch: None,
                 };
