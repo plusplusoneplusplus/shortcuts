@@ -1,0 +1,104 @@
+//! The connected accounts served by the front: the `accounts` store over the
+//! internal channel, and the `SettingService` account methods through the
+//! proxy. The answers' bytes are compared with Node's in coc's
+//! `rust-front-accounts.conformance.test.ts`.
+
+mod common;
+
+use common::Front;
+use serde_json::{json, Value};
+
+fn account(login: &str) -> Value {
+    json!({
+        "id": login, "provider": "github", "host": "github.com", "login": login,
+        "source": "pat", "scopes": ["repo"], "addedAt": "then",
+    })
+}
+
+async fn start(dir: &tempfile::TempDir) -> Front {
+    let front = Front::start("SETTING_SERVICE").await;
+    let opened = front.store("accounts/open", json!({ "dataDir": dir.path() })).await;
+    assert_eq!(opened, json!({ "result": null }));
+    front
+}
+
+#[tokio::test]
+async fn node_changes_the_accounts_over_the_internal_channel() {
+    let dir = tempfile::tempdir().unwrap();
+    let front = start(&dir).await;
+    let change = |op: Value| json!({ "dataDir": dir.path(), "args": op.to_string() });
+    let saved = front
+        .store("accounts/change", change(json!({ "op": "save", "account": account("me") })))
+        .await;
+    assert!(saved["result"].as_str().unwrap().contains(r#""login":"me""#), "{saved}");
+    let none =
+        front.store("accounts/change", change(json!({ "op": "remove", "id": "none" }))).await;
+    assert_eq!(none, json!({ "result": "false" }));
+
+    let file = dir.path().join("accounts.json");
+    assert!(std::fs::read_to_string(&file).unwrap().contains(r#""github.com": "me""#));
+    for body in [json!({}), json!({ "dataDir": dir.path(), "args": "{" })] {
+        assert_eq!(front.store("accounts/change", body).await["error"]["code"], "invalid_argument");
+    }
+    std::fs::write(&file, "{").unwrap();
+    let refused =
+        front.store("accounts/change", change(json!({ "op": "remove", "id": "me" }))).await;
+    assert_eq!(refused["error"]["code"], "internal");
+    assert!(refused["error"]["message"].as_str().unwrap().contains("is damaged"), "{refused}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "{");
+    assert!(front.node_got().is_empty());
+}
+
+#[tokio::test]
+async fn the_list_is_answered_here_and_node_hears_of_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("accounts.json");
+    let front = Front::start("SETTING_SERVICE").await;
+    // Until Node says where the store is, Node answers.
+    assert_eq!(front.rpc("SettingService/ListAccounts", json!({})).await, "node");
+    front.store("accounts/open", json!({ "dataDir": dir.path() })).await;
+    front.node_got();
+    assert_eq!(front.rpc("SettingService/ListAccounts", json!({})).await, json!({}));
+
+    let stored = json!({
+        "version": 1, "accounts": [account("me"), account("you")],
+        "defaults": { "github.com": "me" },
+    });
+    std::fs::write(&file, stored.to_string()).unwrap();
+    let listed = front.rpc("SettingService/ListAccounts", json!({})).await;
+    assert_eq!(listed["accounts"][0]["isDefault"], true);
+    assert_eq!(listed["accounts"][1]["login"], "you");
+    assert!(front.node_got().is_empty());
+
+    let update =
+        |id: &str| json!({ "account": { "id": id, "isDefault": true }, "updateMask": "isDefault" });
+    assert_eq!(
+        front.rpc("SettingService/UpdateAccount", update("you")).await["account"]["isDefault"],
+        true
+    );
+    let changed = ("/__coc_internal/v1/event/accounts-changed".to_owned(), "{}".to_owned());
+    assert_eq!(front.node_got(), [changed]);
+    let gone = front.rpc("SettingService/UpdateAccount", update("none")).await;
+    assert_eq!(gone, json!({ "code": "not_found", "message": "Unknown account" }));
+}
+
+#[tokio::test]
+async fn node_answers_what_needs_a_provider_and_sees_damage_and_repair() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("accounts.json");
+    let front = start(&dir).await;
+    for request in [json!({ "verify": true }), json!({ "azureCli": true })] {
+        assert_eq!(front.rpc("SettingService/ListAccounts", request).await, "node");
+    }
+    assert_eq!(front.rpc("SettingService/DeleteAccount", json!({ "id": "me" })).await, "node");
+
+    std::fs::write(&file, "{").unwrap();
+    assert_eq!(front.rpc("SettingService/ListAccounts", json!({})).await, "node");
+    let update = json!({ "account": { "id": "me", "isDefault": true }, "updateMask": "isDefault" });
+    assert_eq!(front.rpc("SettingService/UpdateAccount", update).await, "node");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "{");
+    // The first read after the repair is Node's too, so it sees it.
+    std::fs::remove_file(&file).unwrap();
+    assert_eq!(front.rpc("SettingService/ListAccounts", json!({})).await, "node");
+    assert_eq!(front.rpc("SettingService/ListAccounts", json!({})).await, json!({}));
+}

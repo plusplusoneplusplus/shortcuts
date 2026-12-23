@@ -8,6 +8,7 @@
 //! The Node child calls back into it over the internal channel (`internal`),
 //! a separate loopback port for store calls.
 
+pub mod accounts;
 pub mod batch;
 pub mod chat_database;
 mod chat_messages;

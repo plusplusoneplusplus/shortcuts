@@ -33,6 +33,8 @@ const EVENTS = {
     'page-comments-changed': ['workspaceId', 'processId'],
     /** The front added, changed or deleted a schedule. */
     'schedule-changed': ['workspaceId', 'scheduleId'],
+    /** The front changed the connected accounts. */
+    'accounts-changed': [],
 } as const;
 
 type EventName = keyof typeof EVENTS;

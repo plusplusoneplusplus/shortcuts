@@ -48,6 +48,7 @@ import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { deleteGeneratedCanvasRecords, listSessionWorkspaceOwners, loadCanvasExtensionInstances } from '@plusplusoneplusplus/coc-native';
 import { warmWslDistroCache } from '@plusplusoneplusplus/coc-native';
 import { getAccountsService } from './accounts/accounts-service';
+import { notifyAccountsChanged } from './accounts/accounts-store';
 import { accountContextForRoot, registerGitNetworkCredentials } from './accounts/git-credentials';
 import { githubTokenStoreOptions } from './accounts/github-tokens';
 import { keepGitRootsCurrent, startAgentGitCredentials } from './accounts/git-credential-helper';
@@ -1095,6 +1096,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         },
         'page-comments-changed': ({ workspaceId, processId }) => notifyPageCommentsChanged(dataDir, workspaceId, processId),
         'schedule-changed': ({ workspaceId, scheduleId }) => scheduleManager.refreshSchedule(workspaceId, scheduleId),
+        'accounts-changed': () => notifyAccountsChanged(dataDir),
     }, {
         'account-context': async ({ root }) => typeof root !== 'string' || !root ? undefined : {
             dataDir: path.resolve(dataDir),
@@ -1148,6 +1150,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const chatPadStore = new ChatPadStore(store.getDatabase(), dataDir);
     const pageCommentStore = new PageCommentStore(dataDir);
     await pageCommentStore.open().catch(error => getServerLogger().warn({ err: error }, 'coc-server did not open the comments store'));
+    await getAccountsService(dataDir).store.open().catch(error => getServerLogger().warn({ err: error }, 'coc-server did not open the accounts store'));
     wsServer = createWebSocketInfrastructure(
         server, store, bridge, registry, scheduleManager,
         terminalInfra?.terminalWsServer,

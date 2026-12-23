@@ -113,6 +113,7 @@ impl Front {
         let stores = Stores {
             comments: Some(FileStore::comments()),
             schedules: Some(FileStore::schedules()),
+            accounts: Some(FileStore::accounts()),
             chats: Some(ChatDatabase::default()),
             ..Stores::default()
         };
