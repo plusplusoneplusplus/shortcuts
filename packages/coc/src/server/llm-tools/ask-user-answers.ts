@@ -15,7 +15,7 @@
 
 import { callNativeToolSync } from './native-tool';
 import { PROJECT_ACCESS_OPTIONS, projectAccessOf, projectAccessQuestion, type ProjectAccessApproval } from '@plusplusoneplusplus/coc-native';
-import { getProcessInfo, type ConversationTurn, type PendingAskUserAnswerEntry, type ProcessStore, type ToolCall } from '@plusplusoneplusplus/forge';
+import { getProcessInfo, type ConversationTurn, type PendingAskUserAnswerEntry, type PendingAskUserQuestion, type ProcessStore, type ToolCall } from '@plusplusoneplusplus/forge';
 
 /** Metadata key the notes are kept under. */
 export const ASK_USER_ANSWERS_KEY = 'askUserAnswers';
@@ -30,6 +30,8 @@ export interface AskUserAnswerNote {
     deferred?: boolean;
     /** Typed in the chat instead of on the card (closed by the model). */
     inChat?: boolean;
+    /** The question as asked, so its card can be shown without reading the turn. */
+    card?: Pick<PendingAskUserQuestion, 'question' | 'type' | 'options'>;
 }
 
 type ProcessLike = { metadata?: unknown };
@@ -48,18 +50,18 @@ export function notesFromAnswerRecord(batchId: string, answers: readonly Pending
     return callNativeToolSync('askUser.notes', { batchId, answers });
 }
 
-/** The process metadata with `notes` added (replacing earlier notes for the same questions). */
-export function metadataWithAskUserAnswers(process: ProcessLike | undefined, notes: readonly AskUserAnswerNote[]): Record<string, unknown> {
+/** The process metadata with `notes` added (replacing earlier notes for the same questions), each with its question from `pending`. */
+export function metadataWithAskUserAnswers(process: ProcessLike | undefined, notes: readonly AskUserAnswerNote[], pending: readonly PendingAskUserQuestion[] = []): Record<string, unknown> {
     const meta = process?.metadata && typeof process.metadata === 'object' ? process.metadata as Record<string, unknown> : {};
-    return { ...meta, [ASK_USER_ANSWERS_KEY]: callNativeToolSync('askUser.addNotes', { existing: askUserAnswersOf(process), notes }) };
+    return { ...meta, [ASK_USER_ANSWERS_KEY]: callNativeToolSync('askUser.addNotes', { existing: askUserAnswersOf(process), notes, pending }) };
 }
 
 /** Save `notes` on the process, read fresh so concurrent metadata writes are kept. */
-export async function noteAskUserAnswers(store: Pick<ProcessStore, 'getProcess' | 'updateProcess'>, processId: string, notes: readonly AskUserAnswerNote[]): Promise<void> {
+export async function noteAskUserAnswers(store: Pick<ProcessStore, 'getProcess' | 'updateProcess'>, processId: string, notes: readonly AskUserAnswerNote[], pending: readonly PendingAskUserQuestion[] = []): Promise<void> {
     if (notes.length === 0) return;
     const process = await getProcessInfo(store as ProcessStore, processId);
     if (!process) return;
-    await store.updateProcess(processId, { metadata: metadataWithAskUserAnswers(process, notes) as typeof process.metadata });
+    await store.updateProcess(processId, { metadata: metadataWithAskUserAnswers(process, notes, pending) as typeof process.metadata });
 }
 
 const isTool = (name: string | undefined, tool: string) => !!name && (name === tool || name.endsWith(`__${tool}`) || name.endsWith(`-${tool}`));
@@ -107,8 +109,18 @@ export interface AnsweredQuestion {
     question: string;
     type: string;
     options: string[];
+    /** What picking each option means, in the order of `options`; '' for none. */
+    optionDescriptions: string[];
     multiple: boolean;
     answer: string;
+    /** Indexes into `options` of the ones picked. */
+    chosen: number[];
+    /** What was typed instead of an option, or besides the ones picked. */
+    typed: string;
+    /** Skipped, or more context asked for; `answer` says which. */
+    skipped: boolean;
+    /** The set it was asked in, when known. */
+    batchId?: string;
     /** Set when the card asked to add a repo or folder to a project. */
     projectAccess?: ProjectAccessApproval;
 }
@@ -125,4 +137,10 @@ export function answeredQuestionsOf(call: Pick<ToolCall, 'name' | 'args' | 'resu
         : parse(call.args)?.questions;
     const answered = callNativeToolSync<AnsweredQuestion[]>('askUser.answeredQuestions', { questions, result: call.result });
     return access ? answered.map(question => ({ ...question, projectAccess: access })) : answered;
+}
+
+/** The questions answered on a chat's cards, oldest first. */
+export function answeredCardsOf(process: ProcessLike | undefined): AnsweredQuestion[] {
+    const notes = askUserAnswersOf(process);
+    return notes.length === 0 ? [] : callNativeToolSync('askUser.answeredCards', { notes });
 }
