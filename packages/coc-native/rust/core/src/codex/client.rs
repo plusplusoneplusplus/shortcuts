@@ -3,7 +3,7 @@
 //! a running turn can be steered or interrupted.
 //!
 //! Ported from coc's agent `CodexAppServerClient`. One actor thread owns
-//! the [`CodexAppServerConnection`] and all state; callers talk to it through
+//! the [`CodexClientConnection`] and all state; callers talk to it through
 //! a channel, and the connection's events come through the same channel, so
 //! every decision sees events in wire order. Turn output goes to the caller's
 //! sink in batches, one per wire batch.
@@ -37,7 +37,9 @@ use tokio::sync::oneshot;
 
 use super::turn::{app_server_input, CodexTurn, TurnEnd};
 use super::wire::{Outcome, Params};
-use super::{CodexAppServerConnection, CodexAppServerEvent, CodexAppServerSpawnOptions};
+use super::connection::CodexClientConnection;
+use super::wire::{self, COMMAND_APPROVAL, FILE_CHANGE_APPROVAL, MCP_ELICITATION};
+use super::{CodexAppServerEvent, CodexAppServerSpawnOptions};
 use crate::transcripts::json::{write_js_string, Json};
 
 /// How long a request may wait for its answer.
@@ -77,6 +79,10 @@ pub struct ThreadOptions {
 pub enum TurnOutput {
     /// An exec-style event as JSON text.
     Event(String),
+    /// Codex asks whether to run a command, as JSON text:
+    /// `{"approvalId":n,"command":"...","cwd":"..."}`. The turn waits for
+    /// [`CodexClient::answer_approval`].
+    Approval(String),
     /// The turn ended after its last event.
     Done,
     /// The turn failed: the message the TypeScript client threw.
@@ -106,6 +112,7 @@ enum Message {
     RunTurn(Box<TurnRequest>),
     Cancel(TurnId),
     Steer(String, String, oneshot::Sender<bool>),
+    Approve(TurnId, u64, bool),
     Close,
 }
 
@@ -206,6 +213,12 @@ impl CodexClient {
         rx
     }
 
+    /// Answer a [`TurnOutput::Approval`]: run the command (`allow`) or decline
+    /// it. A turn that ended meanwhile ignores it.
+    pub fn answer_approval(&self, turn: TurnId, approval: u64, allow: bool) {
+        self.send(Message::Approve(turn, approval, allow));
+    }
+
     /// Stop the process and fail running turns with `Codex app-server closed`;
     /// later work fails with `Codex app-server client is closed`.
     pub fn close(&self) {
@@ -237,10 +250,29 @@ fn refuse(message: Message) {
             let _ = reply.send(false);
         }
         Message::Wire(..)
+        | Message::Approve(..)
         | Message::SetThreadConfig(_)
         | Message::SetSkillRoots(_)
         | Message::Cancel(_)
         | Message::Close => {}
+    }
+}
+
+/// The approval policy under which Codex asks the client before it runs a
+/// command that is not known to be read-only, whatever the sandbox allows.
+pub const ASKING_POLICY: &str = "untrusted";
+
+/// Refuse a server→client request as the wire does.
+fn refuse_request(live: &Live, id: &str, method: Option<&str>) {
+    let message = wire::refusal_for(method.unwrap_or("this request"));
+    live.connection.respond_error(id, wire::METHOD_NOT_FOUND, &message);
+}
+
+fn decision(allow: bool) -> &'static str {
+    if allow {
+        r#"{"decision":"accept"}"#
+    } else {
+        r#"{"decision":"decline"}"#
     }
 }
 
@@ -273,7 +305,7 @@ struct Pending {
 }
 
 struct Live {
-    connection: CodexAppServerConnection,
+    connection: CodexClientConnection,
     generation: u64,
     ready: bool,
     alive: bool,
@@ -302,6 +334,8 @@ struct Turn {
     translator: Option<CodexTurn>,
     turn_id: Option<String>,
     out: Vec<TurnOutput>,
+    /// Command approvals asked of the caller, by approval id: the request's id.
+    approvals: HashMap<u64, String>,
 }
 
 struct Actor {
@@ -321,6 +355,7 @@ struct Actor {
     skill_roots: Vec<String>,
     /// Process generation that last got `skill_roots`.
     skill_roots_generation: u64,
+    next_approval: u64,
 }
 
 impl Actor {
@@ -345,6 +380,7 @@ impl Actor {
             loaded_config_key: String::new(),
             skill_roots: Vec::new(),
             skill_roots_generation: 0,
+            next_approval: 0,
         }
     }
 
@@ -412,6 +448,7 @@ impl Actor {
             Message::RunTurn(request) => self.start_turn(*request),
             Message::Cancel(id) => self.cancel(id),
             Message::Steer(thread_id, input, reply) => self.steer(thread_id, input, reply),
+            Message::Approve(turn, approval, allow) => self.answer_approval(turn, approval, allow),
             Message::Close => self.close(),
         }
     }
@@ -443,7 +480,7 @@ impl Actor {
         self.generation += 1;
         let generation = self.generation;
         let tx = self.tx.clone();
-        let spawned = CodexAppServerConnection::spawn(&spawn.to_spawn_options(), move |events| {
+        let spawned = CodexClientConnection::spawn(&spawn.to_spawn_options(), move |events| {
             let _ = tx.send(Message::Wire(generation, events));
         });
         match spawned {
@@ -717,8 +754,9 @@ impl Actor {
                 CodexAppServerEvent::Notification { method, params } => {
                     self.on_notification(&method, params)
                 }
-                // Already refused on the wire (-32601).
-                CodexAppServerEvent::Request { .. } => {}
+                CodexAppServerEvent::Request { id, method, params } => {
+                    self.on_request(&id, &method, params.as_deref())
+                }
                 CodexAppServerEvent::Response { id, outcome } => {
                     if let Some(pending) = self.pending.remove(&(generation, id)) {
                         self.on_response(pending, outcome);
@@ -738,6 +776,78 @@ impl Actor {
                     return;
                 }
             }
+        }
+    }
+
+    /// An approval request of a thread that runs with the `untrusted`
+    /// policy. Only a command is put to the caller; file changes and MCP tool
+    /// calls Codex would otherwise have run are allowed, so a thread that asks
+    /// about commands behaves as one that never asks about anything else.
+    /// Anything else is refused as on the wire.
+    fn on_request(&mut self, id: &str, method: &str, params: Option<&str>) {
+        let method = Json::parse(method).and_then(|m| m.as_str().map(str::to_owned));
+        let params = params.and_then(Json::parse);
+        let generation = self.generation;
+        let thread_id = params.as_ref().and_then(|p| p.get("threadId")).and_then(Json::as_str);
+        let turn = thread_id.and_then(|thread_id| {
+            self.turns.values_mut().find(|turn| {
+                turn.generation == generation
+                    && matches!(turn.phase, Phase::Starting | Phase::Running)
+                    && turn.thread_id.as_deref() == Some(thread_id)
+                    && turn.options.approval_policy.as_deref() == Some(ASKING_POLICY)
+            })
+        });
+        let (Some(live), Some(turn), Some(method)) = (&self.live, turn, method) else {
+            if let Some(live) = &self.live {
+                refuse_request(live, id, None);
+            }
+            return;
+        };
+        let params = params.unwrap_or(Json::Null);
+        match method.as_str() {
+            COMMAND_APPROVAL => {
+                let command = params.get("command").and_then(Json::as_str);
+                let is_command =
+                    params.get("kind").and_then(Json::as_str).is_none_or(|kind| kind == "command");
+                match command {
+                    Some(command) if is_command => {
+                        self.next_approval += 1;
+                        let approval = self.next_approval;
+                        turn.approvals.insert(approval, id.to_owned());
+                        let mut entries = vec![
+                            ("approvalId".to_owned(), Json::Num(approval as f64)),
+                            ("command".to_owned(), Json::Str(command.to_owned())),
+                        ];
+                        if let Some(cwd) = params.get("cwd").and_then(Json::as_str) {
+                            entries.push(("cwd".to_owned(), Json::Str(cwd.to_owned())));
+                        }
+                        turn.out.push(TurnOutput::Approval(Json::Obj(entries).stringify()));
+                    }
+                    _ => {
+                        let _ = live.connection.respond(id, decision(true));
+                    }
+                }
+            }
+            FILE_CHANGE_APPROVAL => {
+                let _ = live.connection.respond(id, decision(true));
+            }
+            MCP_ELICITATION
+                if params
+                    .get("_meta")
+                    .and_then(|meta| meta.get("codex_approval_kind"))
+                    .and_then(Json::as_str)
+                    == Some("mcp_tool_call") =>
+            {
+                let _ = live.connection.respond(id, r#"{"action":"accept","content":null}"#);
+            }
+            _ => refuse_request(live, id, Some(&method)),
+        }
+    }
+
+    fn answer_approval(&mut self, id: TurnId, approval: u64, allow: bool) {
+        let request = self.turns.get_mut(&id).and_then(|turn| turn.approvals.remove(&approval));
+        if let (Some(request), Some(live)) = (request, &self.live) {
+            let _ = live.connection.respond(&request, decision(allow));
         }
     }
 
@@ -805,6 +915,7 @@ impl Actor {
                 translator: None,
                 turn_id: None,
                 out: Vec::new(),
+                approvals: HashMap::new(),
             },
         );
         self.ensure_connection(&spawn);
@@ -1021,6 +1132,11 @@ impl Actor {
         if !settled {
             if let Some(thread_id) = &turn.thread_id {
                 self.loaded.remove(thread_id);
+            }
+        }
+        if let Some(live) = &self.live {
+            for request in turn.approvals.values() {
+                let _ = live.connection.respond(request, decision(false));
             }
         }
         let out = std::mem::take(&mut turn.out);
