@@ -392,6 +392,22 @@ impl PullRequestsRest {
             })
     }
 
+    /// The pull requests that merged `sha` or whose merge commit it is (Azure
+    /// DevOps finds open ones only by their merge commit), each once.
+    pub async fn get_pull_requests_for_commit(&self, repo: &str, sha: &str) -> Res<Vec<Value>> {
+        let api = self.git().await?;
+        let body = json!({"queries": [
+            {"type": "commit", "items": [sha]},
+            {"type": "lastMergeCommit", "items": [sha]},
+        ]});
+        let answer = api
+            .json("git.getPullRequestQuery", self.repo_params(repo), Some(body), None, false)
+            .await
+            .map_err(Fail::wrapper(format!("Failed to find pull requests for commit {sha}")))?
+            .unwrap_or(Value::Null);
+        Ok(pull_requests_in_query(&answer))
+    }
+
     pub async fn get_pull_request_commits(&self, repo: &str, id: i64) -> Res<Vec<Value>> {
         let api = self.git().await?;
         api.json(
@@ -509,4 +525,23 @@ impl PullRequestsRest {
         let api = self.git().await?;
         api.raw("git.getItemContent", self.item_params(repo, path, commit_id)).await
     }
+}
+
+/// The pull requests in a pull request query's answer: `results` holds one map
+/// per query, from each commit to its pull requests. Each once, in order.
+pub(crate) fn pull_requests_in_query(answer: &Value) -> Vec<Value> {
+    let mut seen = std::collections::HashSet::new();
+    let mut found = Vec::new();
+    for result in answer.get("results").and_then(Value::as_array).into_iter().flatten() {
+        for prs in result.as_object().into_iter().flat_map(|m| m.values()) {
+            for pr in prs.as_array().into_iter().flatten() {
+                let id = pr.get("pullRequestId").and_then(Value::as_i64);
+                if id.is_none_or(|id| seen.insert(id)) {
+                    let typed = format_response(Some(pr.clone()), Some(&GIT_PULL_REQUEST), false);
+                    found.push(typed.unwrap_or_else(|| pr.clone()));
+                }
+            }
+        }
+    }
+    found
 }

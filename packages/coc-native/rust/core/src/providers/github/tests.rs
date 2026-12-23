@@ -394,6 +394,27 @@ async fn diff_and_commits() {
     assert!(log.lock().unwrap()[0].body.is_empty());
 }
 
+#[tokio::test]
+async fn pull_requests_for_commit_newest_first() {
+    let (base, log) = serve(|req| match req.route().as_str() {
+        "GET /repos/o/r/commits/abc/pulls" => {
+            let mut older = pr_json();
+            older["number"] = json!(3);
+            older["created_at"] = json!("2023-01-01T00:00:00Z");
+            ok(json!([older, pr_json()]))
+        }
+        _ => status(404, "Not Found"),
+    });
+    let service = prs(&base);
+    assert!(service.capabilities().list_pull_requests_for_commit);
+    let list = service.list_pull_requests_for_commit("o/r", "abc").await.unwrap();
+    assert_eq!(list.iter().map(|p| p.number).collect::<Vec<_>>(), vec![7, 3]);
+    assert!(log.lock().unwrap()[0].path.contains("per_page=100"));
+
+    let (base, _) = serve(|_| status(422, "No commit found for SHA: nope"));
+    assert!(prs(&base).list_pull_requests_for_commit("o/r", "nope").await.is_err());
+}
+
 fn checks_server(runs: Option<Value>, statuses: Option<Value>) -> (String, Log) {
     serve(move |req| match req.route().as_str() {
         "GET /repos/o/r/pulls/7" => ok(pr_json()),
