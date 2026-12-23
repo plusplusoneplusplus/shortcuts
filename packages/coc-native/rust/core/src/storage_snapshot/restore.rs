@@ -88,7 +88,11 @@ fn invalid_path_message(value: &JsJson) -> String {
 
 /// `getRepoDataPath(dataDir, repoId, filename)`, throwing like `path.join`
 /// for a repo id that is not a string.
-fn repo_path(data_dir: &str, repo_id: &JsJson, filename: &str) -> Result<String, String> {
+pub(super) fn repo_path(
+    data_dir: &str,
+    repo_id: &JsJson,
+    filename: &str,
+) -> Result<String, String> {
     match repo_id {
         JsJson::Str(units) => {
             Ok(repo_data_path(data_dir, &String::from_utf16_lossy(units), filename))
