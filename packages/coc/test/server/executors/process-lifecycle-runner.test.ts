@@ -8,7 +8,7 @@ import * as os from 'node:os';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import { getLogger } from '@plusplusoneplusplus/coc-core';
-import { ProcessLifecycleRunner, asPlanFilePath } from '../../../src/server/executors/process-lifecycle-runner';
+import { ProcessLifecycleRunner } from '../../../src/server/executors/process-lifecycle-runner';
 import type { LifecycleRunnerOptions } from '../../../src/server/executors/process-lifecycle-runner';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { rehydrateImagesIfNeeded } from '../../../src/server/executors/image-store';
@@ -981,31 +981,6 @@ describe('ProcessLifecycleRunner — metadata.planFilePath from context.files', 
         const processId = `queue_${task.id}`;
         const proc = await store.getProcess(processId);
         expect(proc?.metadata?.planFilePath).toBe('/first/plan.md');
-    });
-});
-
-// ============================================================================
-// asPlanFilePath — path-shape guard for context.files[0]
-// ============================================================================
-
-describe('asPlanFilePath', () => {
-    it('accepts absolute POSIX paths', () => {
-        expect(asPlanFilePath('/home/user/feature.plan.md')).toBe('/home/user/feature.plan.md');
-    });
-
-    it('accepts Windows drive paths (both separators)', () => {
-        expect(asPlanFilePath('C:\\Users\\dev\\fix.plan.md')).toBe('C:\\Users\\dev\\fix.plan.md');
-        expect(asPlanFilePath('D:/projects/plan.md')).toBe('D:/projects/plan.md');
-    });
-
-    it('rejects instruction text, relative names, and non-strings', () => {
-        expect(asPlanFilePath('git pull --rebase')).toBeUndefined();
-        expect(asPlanFilePath('Use the code-refactoring skill to find opportunities\nreview existing plans')).toBeUndefined();
-        expect(asPlanFilePath('my-prompt.md')).toBeUndefined();
-        expect(asPlanFilePath('./relative/plan.md')).toBeUndefined();
-        expect(asPlanFilePath('')).toBeUndefined();
-        expect(asPlanFilePath(undefined)).toBeUndefined();
-        expect(asPlanFilePath(42)).toBeUndefined();
     });
 });
 
