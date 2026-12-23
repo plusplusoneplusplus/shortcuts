@@ -4,13 +4,17 @@
 //! of a follow-up, the reply text of a turn and the prompt a queued task
 //! carries. Also the skill folder resolution and staging (`skill_config`),
 //! the chat-style re-injection decision (`chat_style`) and the chat title
-//! text (`title`).
+//! text (`title`). The executors' policies (`src/executor-policies.ts`): the
+//! tool-call ledger fold (`tool_ledger`), the chat image policy
+//! (`chat_image`), the reasoning half of the turn policy (`turn_policy`) and
+//! the LLM tool approval gate's fixed rules (`tool_approval`).
 //!
 //! Inputs arrive as the JSON the TypeScript wrapper
 //! (`packages/coc-native/src/executor-prompts.ts`) writes: a key the
 //! TypeScript left `undefined` is absent, which is how `??`, `!== undefined`
 //! and optional chaining are told apart from `null`.
 
+pub mod chat_image;
 pub mod chat_mode;
 pub mod chat_style;
 pub mod compaction;
@@ -21,6 +25,9 @@ pub mod reply_text;
 pub mod skill_config;
 pub mod system_message;
 pub mod title;
+pub mod tool_approval;
+pub mod tool_ledger;
+pub mod turn_policy;
 
 use serde_json::Value as Json;
 

@@ -57,6 +57,7 @@ export * from './dangerous-command';
 export * from './decisions';
 export * from './devtunnel';
 export * from './dreams';
+export * from './executor-policies';
 export * from './executor-prompts';
 export * from './file-category';
 export * from './forge-ai';

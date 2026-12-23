@@ -49,6 +49,7 @@ mod dangerous_command;
 mod decisions;
 mod devtunnel;
 mod dreams;
+mod executor_policies;
 mod executor_prompts;
 mod file_category;
 mod forge_ai;
