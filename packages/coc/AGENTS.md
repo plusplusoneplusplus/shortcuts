@@ -26,7 +26,7 @@ The CoC CLI, server and agent providers. Follow the [root guidance](../../AGENTS
 - The orchestrator is read-only and starts work only in project-owned sandboxes. It never falls back to the user's checkout.
 - Threads cannot start threads. They message the project chat or another thread.
 - Record a delegated job before it runs. The first final result wins, and child output cannot change where it is delivered.
-- Remote delegation is sender-only, idempotent, and never resends an uncertain request.
+- A message to a project on another server, and its reply, go over the peer channel (`server/peers/project-messages.ts`). An older server gives an error that says to update it.
 
 ## Tools
 

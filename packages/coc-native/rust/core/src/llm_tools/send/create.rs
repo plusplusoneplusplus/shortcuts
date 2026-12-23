@@ -648,8 +648,6 @@ impl<H: Host> Send<'_, H> {
         workspace: Js,
         mut choice: Selection,
     ) -> ToolResult {
-        let title = first_set(vec![spec.prop("title"), Js::str("Remote delegated work")]);
-        let origin = self.result_origin(title).await?;
         if is(&choice.provider, "auto") {
             match self.remote_auto(&server, &choice.model).await {
                 Ok(Ok(provider)) => choice.provider = provider,
@@ -687,7 +685,6 @@ impl<H: Host> Send<'_, H> {
             ("serverId", server.clone()),
             ("kind", Js::str(if ralph { "ralph" } else { "queue" })),
             ("body", body),
-            ("resultOrigin", origin),
         ]);
         let started = match self.call("directory.startChat", vec![request]).await {
             Ok(started) => started,
@@ -704,14 +701,11 @@ impl<H: Host> Send<'_, H> {
             Ok(link) => link,
             Err(err) => return Ok(err.into_result()),
         };
-        let reply = first_set(vec![
-            started.prop("resultDelivery"),
-            untracked_reply(Js::str(
-                "The remote job was started, but automatic result return to the originating \
-                 conversation (including WhatsApp/Teams) is unavailable. Use openLink to inspect \
-                 its outcome; do not launch a duplicate job.",
-            )),
-        ]);
+        let reply = untracked_reply(Js::str(
+            "The remote job was started, but automatic result return to the originating \
+             conversation (including WhatsApp/Teams) is unavailable. Use openLink to inspect \
+             its outcome; do not launch a duplicate job.",
+        ));
         let grilling = is(&self.arg("entryPoint"), "grill");
         let owner = Js::obj(vec![("workspaceId", workspace), ("serverId", server)]);
         Ok(Js::obj(vec![

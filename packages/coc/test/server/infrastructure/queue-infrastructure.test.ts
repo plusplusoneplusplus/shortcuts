@@ -22,16 +22,13 @@ import { createQueueInfrastructure } from '../../../src/server/infrastructure/qu
 import { DEFAULT_QUEUE_RUNTIME_CONFIG } from '../../../src/server/queue/queue-runtime-config';
 import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue-router';
 import { SqliteQueuePersistence } from '../../../src/server/queue/sqlite-queue-persistence';
-import { RepoQueueRegistry, SqliteQueueStore, toQueueProcessId } from '@plusplusoneplusplus/forge';
-import { RemoteDelegationAdmissionStore } from '../../../src/server/delegation/remote-delegation-admission-store';
-import type { RemoteDelegationClaim } from '@plusplusoneplusplus/coc-native';
+import { RepoQueueRegistry } from '@plusplusoneplusplus/forge';
 import { CLITaskExecutor } from '../../../src/server/queue/queue-executor-bridge';
 import type { ExecutorRuntimeCapabilities } from '../../../src/server/executors/executor-runtime-contracts';
 import { ConversationToolInventoryStore } from '@plusplusoneplusplus/coc-native';
 import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
-import { randomUUID } from 'node:crypto';
 import { DelegatedJobStore } from '../../../src/server/delegation/delegated-job-store';
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
 
@@ -76,11 +73,10 @@ describe('createQueueInfrastructure', () => {
         expect(typeof result.activateQueueProcessing).toBe('function');
     });
 
-    it('retains unreturned destination execution evidence across restart independently of history limits', () => {
-        const admissions = new RemoteDelegationAdmissionStore(dataDir);
-        const workspaceId = 'destination-repo';
-        const otherWorkspaceId = 'other-destination-repo';
-        const repoPath = path.join(dataDir, 'destination-repo');
+    it('keeps the finished run of a message from another server until its result is recorded', () => {
+        const [workspaceId, otherWorkspaceId] = ['project', 'other-project'];
+        const repoPath = path.join(dataDir, 'project');
+        const jobs = new DelegatedJobStore(store.getDatabase(), dataDir);
         const first = createQueueInfrastructure(
             store, dataDir, { queue: { autoStart: false, historyLimit: 1 } },
             DEFAULT_QUEUE_RUNTIME_CONFIG, getWsServer,
@@ -88,54 +84,27 @@ describe('createQueueInfrastructure', () => {
         first.bridge.registerRepoId(workspaceId, repoPath);
         first.bridge.getOrCreateBridge(repoPath);
         const manager = first.registry.getQueueForRepo(repoPath)!;
-        const cases = [
-            { state: 'dispatching', kind: 'launch', status: 'completed' },
-            { state: 'uncertain', kind: 'follow-up', status: 'failed' },
-            { state: 'accepted', kind: 'follow-up', status: 'cancelled' },
-            { state: 'accepted', kind: 'launch', status: 'completed' },
-            { state: 'rejected', kind: 'launch', status: 'failed' },
-            { state: 'recorded', kind: 'launch', status: 'completed' },
-        ] as const;
-        const bindings = cases.map(entry => {
-            const proof: RemoteDelegationClaim = {
-                version: 1, requestId: randomUUID(), originServerIdentity: 'origin-owner',
-                parent: { workspaceId: 'origin-workspace', processId: 'parent-sentinel' },
-                destination: { serverIdentity: admissions.serverIdentity, workspaceId },
-                kind: entry.kind, intentDigest: 'a'.repeat(64), proofToken: 'b'.repeat(64),
-                ...(entry.kind === 'follow-up' ? { targetProcessId: 'existing-chat' } : {}),
-            };
-            const { executionId } = admissions.claim(proof).receipt;
-            const processId = entry.kind === 'follow-up' ? 'existing-chat' : toQueueProcessId(executionId);
-            const taskId = entry.state === 'uncertain' ? `pending-${processId}-${executionId}` : executionId;
-            manager.enqueue({
-                id: taskId, type: 'chat', repoId: workspaceId, processId,
-                payload: { kind: 'chat', workspaceId,
-                    ...(entry.kind === 'follow-up' ? { processId, relayRequestId: executionId } : {}) },
+        const message = (id: string, project = workspaceId) => {
+            const chat = { workspaceId: project, processId: 'project-chat' };
+            jobs.register({
+                id, kind: 'project-message', title: 'Message from another project', parent: chat, child: { ...chat, requestId: id },
+                replyTo: { serverIdentity: 'sender', workspaceId: 'their-project', jobId: `${id}-there` },
             });
-            if (entry.status === 'cancelled') manager.cancelTask(taskId);
-            else {
-                manager.markStarted(taskId);
-                if (entry.status === 'failed') manager.markFailed(taskId, 'Exact turn failed');
-                else manager.markCompleted(taskId, 'Exact turn response');
-            }
-            if (entry.state === 'uncertain' || entry.state === 'rejected') admissions.settle(proof, entry.state);
-            if (entry.state === 'accepted' || entry.state === 'recorded') admissions.accept(proof, { processId });
-            if (entry.state === 'recorded') admissions.recordResult(proof, {
-                terminalEventId: 'ignored', outcome: 'completed', summary: 'Already recorded', links: [],
-            });
-            return { proof, executionId, taskId, status: entry.status };
-        });
-        // A real ledger in another workspace must not retain this workspace's row.
-        const foreignProof = { ...bindings[0].proof, requestId: randomUUID(),
-            destination: { serverIdentity: admissions.serverIdentity, workspaceId: otherWorkspaceId } };
-        const foreignId = admissions.claim(foreignProof).receipt.executionId;
-        const sqliteQueue = new SqliteQueueStore(store.getDatabase());
-        sqliteQueue.upsertQueueTask({
-            id: foreignId, type: 'chat', status: 'failed', priority: 'normal', createdAt: Date.now(),
-            repoId: workspaceId, payload: { kind: 'chat', workspaceId }, config: {},
-        });
-        expect(manager.getHistory()).toHaveLength(1);
-        expect(sqliteQueue.getQueueTasks(workspaceId)).toHaveLength(7);
+        };
+        const run = (id: string) => {
+            manager.enqueue({ id, type: 'chat', repoId: workspaceId, processId: 'project-chat', payload: { kind: 'chat', workspaceId, processId: 'project-chat' } });
+            manager.markStarted(id);
+            manager.markCompleted(id, 'Done');
+        };
+        const record = (store: DelegatedJobStore, id: string) =>
+            store.recordResult(workspaceId, id, { terminalEventId: 'e1', outcome: 'completed', summary: 'Done', links: [] });
+        message('direct');
+        message('queued');
+        message('recorded');
+        message('foreign', otherWorkspaceId);
+        record(jobs, 'recorded');
+        const kept = ['direct', 'pending-project-chat-queued'];
+        for (const id of [...kept, 'recorded', 'foreign', 'newest']) run(id);
         first.queuePersistence.dispose();
         first.bridge.dispose();
         store.close();
@@ -146,33 +115,12 @@ describe('createQueueInfrastructure', () => {
             DEFAULT_QUEUE_RUNTIME_CONFIG, getWsServer,
         );
         try {
-            const restoredQueue = new SqliteQueueStore(store.getDatabase());
-            expect(restoredQueue.getQueueTasks(workspaceId)).toHaveLength(4);
-            expect(restored.queueFacade.getHistory()).toEqual([]);
-            for (const binding of bindings.slice(0, 4)) {
-                expect(restored.queuePersistence.getRetainedTerminalTask(workspaceId, binding.taskId))
-                    .toMatchObject({ id: binding.taskId, repoId: workspaceId, status: binding.status });
-                expect(restored.queuePersistence.getRetainedTerminalTask(otherWorkspaceId, binding.taskId)).toBeUndefined();
-            }
-            restored.bridge.getOrCreateBridge(repoPath);
-            const freshManager = restored.registry.getQueueForRepo(repoPath)!;
-            for (let index = 0; index < 3; index++) {
-                const taskId = freshManager.enqueue({ type: 'custom', payload: {} });
-                freshManager.markStarted(taskId);
-                freshManager.markCompleted(taskId);
-            }
-            expect(restored.queueFacade.getHistory()).toHaveLength(1);
-            expect(restored.queuePersistence.getRetainedTerminalTask(workspaceId, bindings[0].executionId)).toBeDefined();
-
-            const pending = bindings[0];
-            admissions.accept(pending.proof, { processId: toQueueProcessId(pending.executionId) });
-            admissions.recordResult(pending.proof, {
-                terminalEventId: 'ignored', outcome: 'completed', summary: 'Durably captured', links: [],
-            });
-            expect(restored.queuePersistence.getRetainedTerminalTask(workspaceId, pending.executionId)).toBeUndefined();
-            restored.queuePersistence.restore();
-            expect(restoredQueue.getQueueTasks(workspaceId).map(task => task.id)).not.toContain(pending.executionId);
-            expect(restoredQueue.getQueueTasks(workspaceId)).toHaveLength(3);
+            const task = (id: string) => restored.queuePersistence.getRetainedTerminalTask(workspaceId, id);
+            for (const id of kept) expect(task(id)).toMatchObject({ id, repoId: workspaceId, status: 'completed' });
+            expect(task('recorded')).toBeUndefined();
+            expect(task('foreign')).toBeUndefined();
+            record(new DelegatedJobStore(store.getDatabase(), dataDir), 'direct');
+            expect(task('direct')).toBeUndefined();
         } finally {
             restored.queuePersistence.dispose();
             restored.bridge.dispose();

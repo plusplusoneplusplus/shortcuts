@@ -21,7 +21,6 @@ import { TeamsMessagingManager } from '../../src/server/messaging/teams-messagin
 import { WhatsAppMessagingManager } from '../../src/server/messaging/whatsapp-messaging-manager';
 import { MessagingJobNotices } from '../../src/server/messaging/job-notices';
 import { DelegatedJobResults } from '../../src/server/delegation/delegated-job-results';
-import { RemoteDelegationResults } from '../../src/server/delegation/remote-delegation-results';
 import { DelegatedJobStore } from '../../src/server/delegation/delegated-job-store';
 import { TeamsChannelBindings } from '../../src/server/messaging/teams-channel-binding';
 import { createMockProcessStore } from '../helpers/mock-process-store';
@@ -603,11 +602,6 @@ describe('registerAllRoutes', () => {
                 'taskCompleted', 'taskFailed', 'taskCancelled',
                 'taskCompleted', 'taskFailed', 'taskCancelled',
                 'ralphSessionComplete',
-                // Destination remote result capture and its private whole-session recorder.
-                'taskCompleted', 'taskFailed', 'taskCancelled',
-                'ralphSessionComplete',
-                'taskCompleted', 'taskFailed', 'taskCancelled',
-                'ralphSessionComplete',
                 'taskCompleted', 'taskFailed', 'taskCancelled',
                 // Teams IC3 own-command replies, subscribed even while the feature is off.
                 'taskCompleted', 'taskFailed', 'taskCancelled',
@@ -626,8 +620,6 @@ describe('registerAllRoutes', () => {
         const notices = vi.spyOn(MessagingJobNotices.prototype, 'restore').mockImplementation(() =>
             new Promise<void>(resolve => { finishNotices = resolve; }));
         const results = vi.spyOn(DelegatedJobResults.prototype, 'restore').mockResolvedValue(undefined);
-        // Destination-only capture never schedules connector sends; keep its private recorder out of this count.
-        vi.spyOn(RemoteDelegationResults.prototype, 'restore').mockResolvedValue(undefined);
         registerAllRoutes([], makeOpts());
         expect(notices).toHaveBeenCalledOnce();
         expect(results).not.toHaveBeenCalled();

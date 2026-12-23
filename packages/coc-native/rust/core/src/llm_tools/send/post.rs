@@ -231,12 +231,6 @@ impl<H: Host> Send<'_, H> {
                  duplicate follow-up.",
             )
         };
-        let origin = if reporting.truthy() {
-            Ok(Js::Undef)
-        } else {
-            self.result_origin(Js::str("Remote follow-up")).await
-        };
-        let Ok(origin) = origin else { return Ok(failed()) };
         let request = Js::obj(vec![
             ("serverId", server),
             ("workspaceId", workspace.clone()),
@@ -246,7 +240,6 @@ impl<H: Host> Send<'_, H> {
             ("model", self.model.clone()),
             ("effortTier", when(!self.model.truthy(), self.effort_tier.clone())),
             ("deliveryMode", some(delivery_mode)),
-            ("resultOrigin", origin),
         ]);
         let Ok(sent) = self.call("directory.postChat", vec![request]).await else {
             return Ok(failed());
@@ -264,7 +257,6 @@ impl<H: Host> Send<'_, H> {
             return Ok(failed());
         };
         let reply = first_set(vec![
-            sent.prop("resultDelivery"),
             when(reporting.truthy(), tracked_reply(reporting)),
             untracked_reply(Js::str(
                 "The remote follow-up was admitted, but automatic result return to the \
