@@ -63,7 +63,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         fs.mkdirSync(data);
         fs.mkdirSync(repo);
         fs.writeFileSync(path.join(data, 'config.yaml'),
-            'defaultProvider: freehand\nfreehand:\n  enabled: true\nskills:\n  autoUpdate: false\n  defaultSkills: []\n');
+            'defaultProvider: freehand\nfreehand:\n  enabled: true\nfeatures:\n  chatPad: true\nskills:\n  autoUpdate: false\n  defaultSkills: []\n');
         const freehand = path.join(dir, 'freehand');
         fs.writeFileSync(freehand, `#!/bin/sh\n[ "$1" = models ] && echo mock-1 && exit\nexec "${process.execPath}" "${MOCK}" "$@"\n`, { mode: 0o755 });
         github = await startFakeGitHub([]);
@@ -101,6 +101,17 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         await call('get_conversation', { processId: 'no-such-chat' });
         // Node runs this one, whoever serves the tools.
         await call('list_projects', {});
+    }, 120_000);
+
+    it('a fact the agent notes is in the pad of the chat', async () => {
+        const pad = async () => (await client(ChatService).getChat({ id: chat })).chat!.pad;
+        expect((await call('pad_set', { key: 'Incident', value: 'IcM 1' })).isError).toBe(false);
+        await call('pad_set', { key: 'incident', value: 'IcM 2' });
+        await call('pad_set', { key: 'Owner', value: 'Ann' });
+        await call('pad_set', { key: 'k'.repeat(65), value: 'too long' });
+        expect((await pad())?.rows.map(row => [row.key, row.value])).toEqual([['Incident', 'IcM 2'], ['Owner', 'Ann']]);
+        await call('pad_set', { key: 'Owner', value: '' });
+        expect((await pad())?.rows).toHaveLength(1);
     }, 120_000);
 
     it('a card the agent posts reaches the chat, and a tap or the agent settles it', async () => {

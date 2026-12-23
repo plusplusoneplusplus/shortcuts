@@ -44,6 +44,7 @@ use crate::task_queues::TaskQueues;
 use crate::teams_chats::TeamsChats;
 use crate::terminals::Terminals;
 use crate::tool_scripts::ToolScripts;
+use crate::transforms::Transforms;
 use crate::turn_prompt::TurnPrompt;
 use crate::voice::Voice;
 use crate::whatsapp_connection::WhatsAppConnection;
@@ -66,6 +67,8 @@ pub struct Stores {
     pub mcp_client: Option<McpClients>,
     pub tool_scripts: Option<ToolScripts>,
     pub agent_catalog: Option<AgentCatalog>,
+    /// With `agent_catalog`.
+    pub transforms: Option<Transforms>,
     /// With `agent_catalog` and the chat database.
     pub prompt_completion: Option<PromptCompletion>,
     pub chat_skills: Option<ChatSkills>,
@@ -117,6 +120,7 @@ impl Stores {
             }
             _ => None,
         };
+        let transforms = owned(StoreId::AgentCatalog).then(Transforms::default);
         Self {
             comments: owned(StoreId::Comments).then(FileStore::comments),
             schedules,
@@ -143,9 +147,12 @@ impl Stores {
             // `check_stores` refuses this one without the database.
             remote_servers: (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
                 .map(|chats| RemoteServers::new(chats, Default::default())),
-            agent_tools: (chats.clone().filter(|_| owned(StoreId::AgentTools)))
-                .map(|chats| AgentTools::new(chats, mcp_client.clone().unwrap_or_default())),
+            agent_tools: (chats.clone().filter(|_| owned(StoreId::AgentTools))).map(|chats| {
+                let mcp = mcp_client.clone().unwrap_or_default();
+                AgentTools::new(chats, mcp, transforms.clone())
+            }),
             mcp_client,
+            transforms,
             logs: owned(StoreId::Logs).then(ServerLogs::default),
             pull_requests: Arc::default(),
             chat_timers: (chats.clone().filter(|_| owned(StoreId::ChatTimers)))

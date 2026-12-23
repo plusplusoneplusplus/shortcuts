@@ -24,6 +24,8 @@
 //   session.send       -> { messageId }, then the turn's `session.event`s,
 //                         scripted by the prompt (see `turn` below); a send
 //                         with mode `immediate` during a waiting turn steers it
+//                         a prompt with no script gets FAKE_COPILOT_SAYS, else
+//                         an echo of itself
 //   session.abort      -> an `abort` event; session.detach -> { success }
 //   session.model.switchTo -> {} (a later turn on `gone-model` fails as an
 //                         unavailable model)
@@ -222,7 +224,7 @@ function turn(sessionId, prompt) {
         setTimeout(() => { process.stderr.write('oops\n'); process.exit(3); }, 50);
         return;
     }
-    reply(sessionId, `echo: ${prompt}`);
+    reply(sessionId, process.env.FAKE_COPILOT_SAYS ?? `echo: ${prompt}`);
 }
 
 function onSession(id, method, params) {

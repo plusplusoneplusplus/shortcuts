@@ -10,7 +10,7 @@ import { answerDecision } from '../llm-tools/decision-tools';
 import type { QueueLink } from '../queue/queue-link';
 import { QueueOpError, type QueueOps } from '../queue/queue-ops';
 import type { AutoCompactSettingsRequest } from '@plusplusoneplusplus/coc-shared/coc';
-import type { ReplacePadInput } from '../pad/pad-store';
+import type { ReplacePadInput } from '@plusplusoneplusplus/coc-native';
 import type { ChatActions } from './chat-actions';
 import type { ChatMessageOps } from './chat-message-ops';
 import { PadConflictError, type ChatSettingsOps } from './chat-settings-ops';
