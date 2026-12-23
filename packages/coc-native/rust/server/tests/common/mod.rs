@@ -210,7 +210,7 @@ impl Front {
         Self::start_with("SERVER_SERVICE", stores, Answers::new(), None).await
     }
 
-    async fn start_with(
+    pub async fn start_with(
         env: &str,
         stores: Stores,
         answers: Answers,
