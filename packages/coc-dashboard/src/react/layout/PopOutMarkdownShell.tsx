@@ -91,7 +91,7 @@ function PopOutMarkdownContent({ params }: { params: PopOutMarkdownParams }) {
 
     return (
         <ToastProvider value={{ addToast, removeToast, toasts }}>
-            <div className="flex flex-col h-screen bg-white dark:bg-[#1e1e1e]" data-testid="popout-markdown-shell">
+            <div className="flex flex-col h-dvh bg-white dark:bg-[#1e1e1e]" data-testid="popout-markdown-shell">
                 {/* Minimal top bar */}
                 <div className="flex items-center justify-between px-4 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f8f8f8] dark:bg-[#252526]" style={{ minHeight: 44 }}>
                     <div className="flex items-center gap-2 min-w-0">
@@ -124,7 +124,7 @@ export function PopOutMarkdownShell() {
 
     if (!params) {
         return (
-            <div className="flex items-center justify-center h-screen text-sm text-[#848484]">
+            <div className="flex items-center justify-center h-dvh text-sm text-[#848484]">
                 {tr('layout.invalidPopOutUrl')}
             </div>
         );

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import ReactDOM from 'react-dom';
 import { cn } from './cn';
 import { useBreakpoint } from '../hooks/ui/useBreakpoint';
@@ -107,7 +107,8 @@ export function Dialog({ open, onClose, onMinimize, title, children, footer, cla
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, hidden]);
 
-    useEffect(() => {
+    // Before paint, so Escape works as soon as the dialog can be seen.
+    useLayoutEffect(() => {
         if (!open || hidden) return;
         const handler = (e: KeyboardEvent) => {
             if (e.key === 'Escape' && isTopDialog()) onClose();

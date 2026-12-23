@@ -66,7 +66,7 @@ export function LanguageStatusBadge({
             >
                 <button
                     type="button"
-                    className="flex min-w-0 items-center gap-1"
+                    className="tap-target flex min-w-0 items-center gap-1"
                     onClick={() => showDetails && setOpen(value => !value)}
                     aria-expanded={showDetails ? open : undefined}
                     data-testid="language-status-summary"
@@ -79,7 +79,7 @@ export function LanguageStatusBadge({
                 {status.canRestart && (
                     <button
                         type="button"
-                        className="flex-shrink-0 px-1 rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-50 transition-colors"
+                        className="tap-target flex-shrink-0 px-1 rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-50 transition-colors"
                         onClick={onRestart}
                         disabled={status.busy}
                         title={tr('languageServers.restartTheLanguageServer')}

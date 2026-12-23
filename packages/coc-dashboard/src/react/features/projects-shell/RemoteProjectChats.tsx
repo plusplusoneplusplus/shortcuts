@@ -807,7 +807,7 @@ function SandboxActions({ project, chat, onChanged, header, slot }: { project: S
             {chat.setupFailures.map(f => (
                 <details key={f.repo} className="px-4 pb-1.5 text-[12px] text-[#c2410c]" data-testid="projects-sandbox-setup-failed">
                     <summary>{tr('projects.setupCommandFailedInRepoThe', { repo: f.repo })}</summary>
-                    {f.output && <pre className="m-0 max-h-40 overflow-auto whitespace-pre-wrap text-[11px] text-[#616161]">{f.output}</pre>}
+                    {f.output && <pre className="m-0 max-h-40 overflow-auto whitespace-pre-wrap text-[11px] text-[#616161] dark:text-[#a0a0a0]">{f.output}</pre>}
                 </details>
             ))}
             {summary && (
@@ -876,10 +876,10 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
     const { chats, error, reload } = useRemoteProjectChats(project.workspaceId, project.baseUrl);
     const chat = chats?.find(c => c.id === linkId) ?? null;
     const [forgetError, setForgetError] = useState<string | null>(null);
-    if (chats === null && !error) return <div className="p-6 text-[13px] text-[#616161]" data-testid="projects-remote-chat-view">{tr('common.loading')}</div>;
+    if (chats === null && !error) return <div className="p-6 text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-remote-chat-view">{tr('common.loading')}</div>;
     if (!chat) {
         return (
-            <div className="p-6 text-[13px] text-[#616161]" data-testid="projects-remote-chat-view">
+            <div className="p-6 text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-remote-chat-view">
                 {error ?? tr('projects.thisRemoteChatIsNotLinked')}
             </div>
         );
