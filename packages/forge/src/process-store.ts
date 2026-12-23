@@ -5,7 +5,6 @@
 
 import { AIProcess, AIProcessStatus, AIProcessType, ProcessEvent, ConversationTurn, TimelineItem, type SerializedAIProcess } from './ai/process-types';
 import type { ActiveProviderSession, BotControlMetadata, PendingMessage, ProcessCompactionState, GoalCheckEvent } from './ai/process-interfaces';
-import type { PipelinePhaseEvent, PipelineProgressEvent, ItemProcessEventData } from './pipeline-types';
 import type { ConversationCostEstimate, ProviderCompactionEvent, TokenUsage } from '@plusplusoneplusplus/coc-native';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 
@@ -167,7 +166,7 @@ export interface HookStepEvent {
 }
 
 export interface ProcessOutputEvent {
-    type: 'chunk' | 'complete' | 'provider-session' | 'tool-start' | 'tool-complete' | 'tool-failed' | 'tool-progress' | 'permission-request' | 'pipeline-phase' | 'pipeline-progress' | 'item-process' | 'suggestions' | 'token-usage' | 'message-queued' | 'message-steering' | 'hook-step' | 'background-tasks' | 'pending-message-added' | 'note-file-edit' | 'ask-user' | 'ask-user-cleared' | 'mcp-oauth-required' | 'mcp-oauth-completed' | 'compaction' | 'goal-check';
+    type: 'chunk' | 'complete' | 'provider-session' | 'tool-start' | 'tool-complete' | 'tool-failed' | 'tool-progress' | 'permission-request' | 'suggestions' | 'token-usage' | 'message-queued' | 'message-steering' | 'hook-step' | 'background-tasks' | 'pending-message-added' | 'note-file-edit' | 'ask-user' | 'ask-user-cleared' | 'mcp-oauth-required' | 'mcp-oauth-completed' | 'compaction' | 'goal-check';
     /** Binding reported by the provider executing the assistant turn at turnIndex. */
     activeProviderSession?: ActiveProviderSession;
     /** Partial output text (for 'chunk' events). */
@@ -200,12 +199,6 @@ export interface ProcessOutputEvent {
     kind?: string;
     /** Human-readable permission description (for 'permission-request' events). */
     description?: string;
-    /** Pipeline phase event data (for 'pipeline-phase' events). */
-    pipelinePhase?: PipelinePhaseEvent;
-    /** Pipeline progress event data (for 'pipeline-progress' events). */
-    pipelineProgress?: PipelineProgressEvent;
-    /** Item-level process event data (for 'item-process' events). */
-    itemProcess?: ItemProcessEventData;
     /** Follow-up message suggestions (for 'suggestions' events). */
     suggestions?: string[];
     /** Per-turn token usage data (for 'token-usage' events). */

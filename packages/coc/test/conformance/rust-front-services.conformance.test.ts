@@ -683,7 +683,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         await call('UpdateWorkItem', { workItem: { archived: true }, updateMask: 'archived' });
     }, 60_000);
 
-    it('fetches, pushes and pulls like the Node server, and refuses an account that is not signed in', async () => {
+    it('fetches, pushes, pulls and clones like the Node server, and refuses an account that is not signed in', async () => {
         const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-net-')));
         const sides = await Promise.all([node, rust].map(async (front, i) => {
             const folder = path.join(dir, String(i));
@@ -700,7 +700,10 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 execFileSync('git', ['remote', 'set-url', 'origin', 'https://github.com/coc-conformance/none.git'], { cwd: rootPath });
                 repoId = (await projects.createRepo({ rootPath, name: 'front-github' })).repo!.id;
             };
+            fs.mkdirSync(path.join(folder, 'clones'));
             const call = async (method: string, request: JsonObject) => {
+                const clone = request.clone as JsonObject | undefined;
+                if (String(clone?.parentDir ?? '').trim()) {request = { clone: { ...clone, parentDir: path.join(folder, String(clone!.parentDir)) } };}
                 const { body, ...answer } = await post(front.url, `/rpc/${GitService.typeName}/${method}`, json, JSON.stringify({ repoId, ...request }));
                 // Git names the folder with forward slashes on Windows too.
                 const text = Buffer.from(body, 'base64').toString().replaceAll(JSON.stringify(folder).slice(1, -1), '<dir>').replaceAll(folder.replaceAll('\\', '/'), '<dir>');
@@ -743,6 +746,12 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 expect(await pull(op)).toMatchObject({ status: 'success' });
             }
             same('log', '--all', '--format=%H %s');
+
+            const url = '../remote.git';
+            for (const [clone, answer] of [
+                [{ url: ` ${url} ` }, 'remote"'], [{ url, dirName: ' named ' }, 'named"'], [{ url }, 'already exists'],
+                [{ url: '../gone.git' }, 'does not exist'], [{ url, parentDir: 'gone' }, 'gone'], [{ url: ' ' }, 'required'], [{ url, parentDir: ' ' }, 'required'],
+            ] as const) {expect(await both({ clone: { parentDir: 'clones', ...clone } })).toContain(answer);}
 
             // The account chosen for the host is gone, or the list can't be read: nothing else is tried.
             await Promise.all(sides.map(side => side.onGitHub()));
