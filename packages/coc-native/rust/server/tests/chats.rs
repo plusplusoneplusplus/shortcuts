@@ -295,6 +295,8 @@ async fn changes_a_chat_and_tells_node() {
     // Also while the chat's reply streams in Node.
     let live = update("live", "title", json!({ "title": "Live" })).await;
     assert_eq!(live["chat"]["title"], "Live");
+    let renamed = json!({ "chatId": "live", "change": "renamed" });
+    assert_eq!(events(&front), [("chat-changed".to_owned(), renamed)]);
 
     // Node makes this change, so nothing may be written here.
     assert_eq!(update("idle", "title,metadata", json!({ "title": "x" })).await, "node");
