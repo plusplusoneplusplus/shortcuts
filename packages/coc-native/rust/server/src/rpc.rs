@@ -17,6 +17,7 @@ use coc_api::v1::{
     ListReposResponse, Repo, Server,
 };
 use coc_api::Message;
+use coc_native_core::ralph::json::Js;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
 use hyper::client::conn::http1::SendRequest;
@@ -263,12 +264,23 @@ impl Lines {
     /// The next line. A stream has no end of its own, so its close is an
     /// error.
     pub async fn next<T: DeserializeOwned>(&mut self) -> Result<T, RpcError> {
+        let line = self.line().await?;
+        serde_json::from_slice(&line).map_err(|e| RpcError::Decode(e.to_string()))
+    }
+
+    /// The next line, its fields in the order Node wrote them.
+    pub async fn next_js(&mut self) -> Result<Js, RpcError> {
+        let line = self.line().await?;
+        let line = std::str::from_utf8(&line).ok().and_then(Js::parse);
+        line.ok_or_else(|| RpcError::Decode("not a line of JSON".to_owned()))
+    }
+
+    async fn line(&mut self) -> Result<BytesMut, RpcError> {
         // How much of the buffer is known to hold no line end.
         let mut searched = 0;
         loop {
             if let Some(end) = self.buffer[searched..].iter().position(|byte| *byte == b'\n') {
-                let line = self.buffer.split_to(searched + end + 1);
-                return serde_json::from_slice(&line).map_err(|e| RpcError::Decode(e.to_string()));
+                return Ok(self.buffer.split_to(searched + end + 1));
             }
             searched = self.buffer.len();
             let frame = self.body.frame().await.ok_or_else(|| transport("the stream closed"))?;
