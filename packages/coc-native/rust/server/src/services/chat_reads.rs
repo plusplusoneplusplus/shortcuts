@@ -39,7 +39,7 @@ use super::{failed, node_query_failed, Answer};
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::Read;
 use crate::chats::{Entry, Listed, Workspace, GLOBAL_WORKSPACE};
-use crate::rpc::{query_within, Upstream};
+use crate::rpc::{query_within, Upstream, SLOW_QUERY_TIMEOUT};
 
 const CONTEXT_QUERY: &str = "chat-context";
 /// Chats asked for at once; Node takes 500, and a body of 64 KiB.
@@ -95,9 +95,8 @@ pub struct Context {
 
 impl Context {
     pub async fn ask(node: &Upstream, chats: &[Asked], parts: Parts) -> Read<Self> {
-        // The dashboard has no default read deadline. Do not end its read while
-        // Node is busy; the caller can still cancel the request.
-        Self::ask_within(node, chats, parts, Duration::MAX).await
+        // Give a busy Node time to answer, but end the read if it stays stuck.
+        Self::ask_within(node, chats, parts, SLOW_QUERY_TIMEOUT).await
     }
 
     async fn ask_within(
