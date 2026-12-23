@@ -31,12 +31,12 @@
 //! [`COMPRESS_MIN_BYTES`] or more is gzipped for a client that accepts it; a
 //! client that would get Brotli from Node is proxied.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use bytes::Bytes;
 use coc_api::{Message, Name};
@@ -199,6 +199,64 @@ pub struct ServiceContext {
 #[derive(Clone, Default)]
 pub struct Registry {
     methods: HashMap<String, Handler>,
+    tally: Arc<Tally>,
+}
+
+/// How many calls of each method this front answered and how many it left
+/// to Node, so its log shows which switch is really in use.
+#[derive(Default)]
+pub struct Tally {
+    counts: Mutex<BTreeMap<String, Counts>>,
+    answered_once: Mutex<std::collections::HashSet<String>>,
+}
+
+/// One method's calls since the last [`Tally::take`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Counts {
+    pub answered: u64,
+    pub declined: u64,
+}
+
+impl Tally {
+    /// Count one call; true the first time this method is answered here.
+    pub fn record(&self, method: &str, answered: bool) -> bool {
+        let mut counts = self.counts.lock().unwrap_or_else(|e| e.into_inner());
+        let entry = counts.entry(method.to_owned()).or_default();
+        if answered {
+            entry.answered += 1;
+        } else {
+            entry.declined += 1;
+        }
+        drop(counts);
+        answered
+            && self
+                .answered_once
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(method.to_owned())
+    }
+
+    /// The counts since the last call, and start again from zero.
+    pub fn take(&self) -> BTreeMap<String, Counts> {
+        std::mem::take(&mut *self.counts.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+
+    /// One log line for [`Self::take`]'s counts, or `None` when no call came.
+    pub fn summary(counts: &BTreeMap<String, Counts>) -> Option<String> {
+        if counts.is_empty() {
+            return None;
+        }
+        let answered: u64 = counts.values().map(|c| c.answered).sum();
+        let declined: u64 = counts.values().map(|c| c.declined).sum();
+        let each: Vec<String> = counts
+            .iter()
+            .map(|(method, c)| format!("{method} {}/{}", c.answered, c.declined))
+            .collect();
+        Some(format!(
+            "answered here {answered}, left to Node {declined} (answered/left: {})",
+            each.join(", ")
+        ))
+    }
 }
 
 impl Registry {
@@ -237,15 +295,28 @@ impl Registry {
         Fut: Future<Output = Result<Bytes, Answer>> + Send + 'static,
     {
         let handler = Arc::new(handler);
+        let tally = Arc::clone(&self.tally);
+        let name: Arc<str> = path.into();
         let method: Handler = Arc::new(move |codec, body| {
             let handler = Arc::clone(&handler);
+            let tally = Arc::clone(&tally);
+            let name = Arc::clone(&name);
             Box::pin(async move {
                 let request = match codec {
                     Codec::Proto => Req::decode(body).ok(),
                     Codec::Json => json::decode(&body),
                 };
-                let Some(request) = request else { return Answer::Decline };
-                handler(codec, request).await.map_or_else(|answer| answer, Answer::Message)
+                let answer = match request {
+                    Some(request) => {
+                        handler(codec, request).await.map_or_else(|answer| answer, Answer::Message)
+                    }
+                    None => Answer::Decline,
+                };
+                let answered = !matches!(answer, Answer::Decline);
+                if tally.record(&name, answered) {
+                    eprintln!("[coc-server] first answer here: {name}");
+                }
+                answer
             })
         });
         self.methods.insert(path.to_owned(), method);
@@ -253,6 +324,11 @@ impl Registry {
 
     pub fn is_empty(&self) -> bool {
         self.methods.is_empty()
+    }
+
+    /// The calls counted so far (see [`Tally`]).
+    pub fn tally(&self) -> Arc<Tally> {
+        Arc::clone(&self.tally)
     }
 
     /// The registered paths, sorted.
@@ -516,6 +592,23 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn the_tally_counts_answers_and_declines_and_names_a_first_answer_once() {
+        let tally = Tally::default();
+        assert!(!tally.record("coc.v1.A/B", false));
+        assert!(tally.record("coc.v1.A/B", true));
+        assert!(!tally.record("coc.v1.A/B", true));
+        assert!(tally.record("coc.v1.C/D", true));
+        let counts = tally.take();
+        assert_eq!(counts["coc.v1.A/B"], Counts { answered: 2, declined: 1 });
+        assert_eq!(
+            Tally::summary(&counts).unwrap(),
+            "answered here 3, left to Node 1 (answered/left: coc.v1.A/B 2/1, coc.v1.C/D 1/0)"
+        );
+        assert_eq!(Tally::summary(&tally.take()), None);
+        assert!(!tally.record("coc.v1.A/B", true), "a first answer is named once per run");
+    }
 
     #[test]
     fn reads_unary_connect_content_types() {

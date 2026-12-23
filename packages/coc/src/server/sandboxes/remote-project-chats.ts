@@ -14,8 +14,9 @@
  *      checks, no blind retry), locally through the normal queue.
  *
  * A remote reached through a tunnel (`devtunnel`, `ssh`) does 2 and 4 itself: one
- * `send_message` call on its `/mcp` makes the sandbox with the first message, which
- * the remote queues once it is ready; the link reads the outcome from `sandbox.firstChat`.
+ * `thread.start` request over the event channel makes the sandbox with the first
+ * message, which the remote queues once it is ready; the link reads the outcome from
+ * `sandbox.firstChat`. A remote without the channel is refused, never reached another way.
  *
  * Every sandbox has its own workspace and so its own queue: a project's chats
  * run side by side, each in its own worktrees.
@@ -51,7 +52,6 @@ import { LOCAL_SANDBOX_SERVER_ID, runSandboxOpSync } from '@plusplusoneplusplus/
 import { projectExtensionsForSandbox } from '../workspaces/project-extensions';
 import { findLocalAttachmentPaths, prepareFirstMessageAttachments, attachmentOmissionWarning } from './forward-attachments';
 import { resolveChatImages } from '../processes/chat-image-ids';
-import { callRemoteMcpTool } from '../servers/remote-mcp-client';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { createCocClient, createCocTransport, SandboxService as SandboxRpc } from '@plusplusoneplusplus/coc-api';
 import { createSandboxRequestMessage, sandboxJson } from './sandbox-messages';
@@ -99,7 +99,7 @@ interface StoredLink extends RemoteProjectChat {
     pending?: PendingStart;
     /** How the thread was started (no uploads), so a lost thread can start again the same way. */
     startRequest?: StartRemoteProjectChatRequest;
-    /** The host queues the first message itself (a thread started over its `/mcp`); read it from `sandbox.firstChat`. */
+    /** The host queues the first message itself (a thread started with `thread.start`); read it from `sandbox.firstChat`. */
     firstChatOnHost?: boolean;
     /** The last run handed back to the parent chat (or given up on); the same run is never reported twice. */
     reportKey?: string;
@@ -213,12 +213,11 @@ export interface RemoteProjectChatsOptions {
      */
     onLinksChanged?: (projectId: string) => void;
     fetchImpl?: typeof fetch;
-    /** Calls a tool on a remote's `/mcp` (tests replace it). */
-    callMcpTool?: (baseUrl: string, name: string, args: Record<string, unknown>) => Promise<unknown>;
     /**
      * Starts a sandbox thread on a remote over the event channel
-     * (`thread.start`). Undefined when the remote did not take it (an older
-     * remote without the channel or the handler).
+     * (`thread.start`), the only way one server starts a thread on another.
+     * Undefined when the remote took the event but has no handler for it (an
+     * older CoC); throws when it can't be reached or has no channel at all.
      */
     peerThreads?: {
         start(serverIdentity: string, body: CreateSandboxRequest): Promise<SandboxInfo | undefined>;
@@ -299,8 +298,8 @@ interface SandboxHost {
     serverIdentity?: string;
     /**
      * Start a sandbox thread in one call: the host makes the sandbox and queues
-     * `firstChat` once it is ready. Remotes reached through a tunnel do this over
-     * their `/mcp` `send_message`; the others use `create` + `startChat`.
+     * `firstChat` once it is ready. Remotes reached through a tunnel or SSH do
+     * this over the event channel; the others use `create` + `startChat`.
      */
     startThread?(body: CreateSandboxRequest): Promise<SandboxInfo | undefined>;
     /** Delete a removed or failed sandbox's chats and their data (`purge`); refused while it exists. */
@@ -1047,33 +1046,30 @@ export class RemoteProjectChats {
                 }
             },
             ...(server.serverIdentity ? { serverIdentity: server.serverIdentity } : {}),
-            // Remotes reached through a tunnel arrive on loopback, so their `/mcp` takes the thread.
-            ...(server.kind !== 'url' ? { startThread: (body: CreateSandboxRequest) => this.startRemoteThread(baseUrl!, server.serverIdentity, body) } : {}),
+            // Remotes reached through a tunnel or SSH take the thread over the event channel.
+            ...(server.kind !== 'url' ? { startThread: (body: CreateSandboxRequest) => this.startRemoteThread(server.label, server.serverIdentity, body) } : {}),
         };
     }
 
     /**
-     * `thread.start` over the event channel, else `send_message` on the
-     * remote's `/mcp` (remotes from before the channel). Retries are safe:
-     * every try carries the same requestId, which the sandbox manager dedupes.
+     * `thread.start` over the event channel. There is no other way: a remote
+     * without the channel is refused with a message naming it, never reached
+     * some other way. A retry is safe: it carries the same requestId, which
+     * the sandbox manager dedupes.
      */
-    private async startRemoteThread(baseUrl: string, serverIdentity: string | undefined, body: CreateSandboxRequest): Promise<SandboxInfo | undefined> {
+    private async startRemoteThread(label: string, serverIdentity: string | undefined, body: CreateSandboxRequest): Promise<SandboxInfo> {
         const peers = this.options.peerThreads;
-        if (peers && serverIdentity) {
-            // Any failure falls back to `/mcp`: the same requestId makes a second start the first one.
-            const sandbox = await peers.start(serverIdentity, body).catch(() => undefined);
-            if (sandbox) return sandbox;
-        }
-        const call = this.options.callMcpTool ?? callRemoteMcpTool;
-        const { firstChat, ...sandbox } = body;
-        const args: Record<string, unknown> = { ...sandbox, ...firstChat };
-        let result: unknown;
+        if (!peers) throw new SandboxError(503, 'This server cannot reach other CoC servers (its event channel is off).');
+        if (!serverIdentity) throw new SandboxError(409, `${label} has not identified itself to this server yet. Wait until it shows online, then start the thread again.`);
+        let sandbox: SandboxInfo | undefined;
         try {
-            result = await call(baseUrl, 'send_message', args);
-        } catch {
-            result = await call(baseUrl, 'send_message', args);
+            sandbox = await peers.start(serverIdentity, body);
+        } catch (error) {
+            if (/no event channel/i.test(error instanceof Error ? error.message : String(error))) throw olderServer(label);
+            throw error;
         }
-        return (result as { sandbox?: SandboxInfo } | undefined)?.sandbox;
+        if (!sandbox) throw olderServer(label);
+        return sandbox;
     }
 
     private localHost(): SandboxHost | undefined {
@@ -1139,4 +1135,9 @@ function pinnedProjectFilePaths(dataDir: string, projectId: string, pinned: read
             return [];
         }
     });
+}
+
+/** The refusal for a remote whose CoC predates threads over the event channel. */
+function olderServer(label: string): SandboxError {
+    return new SandboxError(409, `${label} runs an older CoC that cannot take threads from other servers. Update CoC on ${label}, then start the thread again.`);
 }
