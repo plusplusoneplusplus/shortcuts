@@ -28,22 +28,14 @@ const MESSAGES_LIMIT: i32 = 50;
 const MAX_MESSAGES_LIMIT: i32 = 200;
 /// Matching messages read for each chat that can be answered.
 const HITS_PER_RESULT: i64 = 5;
-/// SQLite's code for a query it cannot parse.
-const SQLITE_ERROR: i32 = 1;
 
 fn limit(asked: i32, default: i32, most: i32) -> i32 {
     if asked > 0 { asked.min(most) } else { default }
 }
 
-/// Search the messages. Words the full-text index cannot parse match none.
 fn search(database: &Database, query: &str, filter: &SearchFilter) -> Read<SearchPage> {
-    match search_conversations(database, query, filter) {
-        Err(error) if error.extended_code() == Some(SQLITE_ERROR) => {
-            eprintln!("[coc-server] SearchChats: no message search for this query: {error}");
-            Ok(SearchPage { results: Vec::new(), total: 0 })
-        }
-        page => page.map_err(|error| failed("searching the messages", error)),
-    }
+    search_conversations(database, query, filter)
+        .map_err(|error| failed("searching the messages", error))
 }
 
 fn result(chat: Chat, message_id: String, found: Snippet) -> ChatSearchResult {

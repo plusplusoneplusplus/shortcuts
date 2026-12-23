@@ -287,6 +287,29 @@ fn column(database: &Database, sql: &str) -> Vec<String> {
 }
 
 #[test]
+fn project_message_search_uses_literal_terms_and_phrases() {
+    let database = database();
+    database.exec(
+        "CREATE TABLE conversation_turns (id INTEGER PRIMARY KEY, process_id TEXT, turn_index INTEGER, interrupted INTEGER);
+         CREATE VIRTUAL TABLE conversation_search USING fts5(content);
+         INSERT INTO conversation_turns VALUES (1, 'idle', 0, 0), (2, 'bare', 0, 0);
+         INSERT INTO conversation_search(rowid, content) VALUES
+            (1, 'node.js alpha beta AND'), (2, 'node.js beta alpha');",
+    ).unwrap();
+    let chats = ProjectChats::new(database);
+    let ids = |query: &str| {
+        let mut ids: Vec<_> =
+            chats.search("repo", query).unwrap().into_iter().map(|(id, _)| id).collect();
+        ids.sort();
+        ids
+    };
+    assert_eq!(ids("node.js"), ["bare", "idle"]);
+    assert_eq!(ids("\"alpha beta\""), ["idle"]);
+    assert_eq!(ids("AND"), ["idle"]);
+    assert_eq!(ids("\"alpha beta"), ["bare", "idle"]);
+}
+
+#[test]
 fn idle_chats_move_into_their_project_and_back() {
     let database = database();
     let chats = ProjectChats::new(database.clone());

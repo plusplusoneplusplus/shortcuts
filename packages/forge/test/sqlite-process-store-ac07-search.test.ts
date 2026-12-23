@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SqliteProcessStore } from '../src/sqlite-process-store';
 import type { SearchFilter, ConversationSearchResult } from '../src/process-store';
 
@@ -20,10 +20,8 @@ function createStore(): SqliteProcessStore {
     return store;
 }
 
-// The original TypeScript SQL implementation is kept as an independent oracle.
-// Compare serialized bytes rather than just field equality (including rank/snippet).
-function sqlOracle(store: SqliteProcessStore, raw: string, filter: SearchFilter = {}) {
-    const sanitized = raw.replace(/[*^:{}()"]/g, '').replace(/-/g, ' ').replace(/\s+/g, ' ').trim();
+// The SQL oracle receives the expected literal FTS expression explicitly.
+function sqlOracle(store: SqliteProcessStore, sanitized: string, filter: SearchFilter = {}) {
     const empty = { results: [] as ConversationSearchResult[], total: 0 };
     if (!sanitized) return empty;
     const params: unknown[] = [sanitized];
@@ -70,7 +68,7 @@ function sqlOracle(store: SqliteProcessStore, raw: string, filter: SearchFilter 
 }
 
 describe('AC-07 native FTS search parity', () => {
-    it('matches original SQL bytes across sanitization, BM25, 48-token snippet, paging and filters', async () => {
+    it('matches SQL bytes across literal queries, BM25, snippets, paging and filters', async () => {
         const store = createStore();
         const long = Array.from({ length: 90 }, (_, i) => i === 60 ? 'typescript' : `word${i}`).join(' ');
         for (const [id, workspace, status, content] of [
@@ -88,18 +86,18 @@ describe('AC-07 native FTS search parity', () => {
             }));
         }
         store.getDatabase().prepare('UPDATE processes SET archived = 1 WHERE id = ?').run('four');
-        const cases: Array<[string, SearchFilter]> = [
-            ['typescript', {}],
-            ['"typescript*" (rust)^:', {}],
-            ['\uFEFFtypescript\u00A0\u2028rust\uFEFF', {}],
-            ['typescript', { workspaceId: 'ws-a', status: ['completed'], type: 'chat' }],
-            ['typescript', { limit: 1, offset: 1 }],
-            ['typescript', { since: new Date('2020-01-01Z'), until: new Date('2030-01-01Z') }],
-            ['   ', {}],
+        const cases: Array<[string, string, SearchFilter]> = [
+            ['typescript', '"typescript"', {}],
+            ['"typescript*" (rust)^:', '"typescript*" "(rust)^:"', {}],
+            ['\uFEFFtypescript\u00A0\u2028rust\uFEFF', '"typescript" "rust"', {}],
+            ['typescript', '"typescript"', { workspaceId: 'ws-a', status: ['completed'], type: 'chat' }],
+            ['typescript', '"typescript"', { limit: 1, offset: 1 }],
+            ['typescript', '"typescript"', { since: new Date('2020-01-01Z'), until: new Date('2030-01-01Z') }],
+            ['   ', '', {}],
         ];
-        for (const [query, filter] of cases) {
+        for (const [query, expression, filter] of cases) {
             expect(JSON.stringify(await store.searchConversations(query, filter)))
-                .toBe(JSON.stringify(sqlOracle(store, query, filter)));
+                .toBe(JSON.stringify(sqlOracle(store, expression, filter)));
         }
         expect((await store.searchConversations('\uFEFFtypescript\u00A0\u2028rust\uFEFF'))
             .results.map(hit => hit.processId)).toEqual(['two']);
@@ -126,12 +124,12 @@ describe('AC-07 native FTS search parity', () => {
             turnIndex: index, role: 'assistant', content: 'typescript interrupted',
             interrupted: true, timestamp: new Date('2026-01-01T00:00:00Z'), timeline: [],
         }));
-        expect(sqlOracle(store, 'typescript').total).toBe(2);
+        expect(sqlOracle(store, '"typescript"').total).toBe(2);
         expect((await store.searchConversations('typescript')).results.map(hit => hit.turnIndex)).toEqual([0]);
         expect((await store.searchConversations('typescript')).total).toBe(1);
     });
 
-    it('returns empty only for malformed FTS syntax and propagates database failures', async () => {
+    it('treats operators as text and propagates database failures', async () => {
         const store = createStore();
         await store.addProcess({
             id: 'one', type: 'chat', status: 'completed', promptPreview: 'search',
@@ -139,10 +137,16 @@ describe('AC-07 native FTS search parity', () => {
             metadata: { type: 'chat', workspaceId: 'ws-a' },
         });
         await store.appendConversationTurn('one', index => ({
-            turnIndex: index, role: 'user', content: 'search term',
+            turnIndex: index, role: 'user', content: 'search AND node.js 100% C++',
             timestamp: new Date('2026-01-01T00:00:00Z'), timeline: [],
         }));
-        expect(await store.searchConversations('search AND')).toEqual({ results: [], total: 0 });
+        for (const query of ['search AND', 'node.js', '100%', 'C++']) {
+            expect((await store.searchConversations(query)).total).toBe(1);
+        }
+        const failure = vi.spyOn(store.getDatabase(), 'searchConversations')
+            .mockRejectedValueOnce(new Error('[sqlite:1] fts5: syntax error near "x"'));
+        await expect(store.searchConversations('search')).rejects.toThrow('fts5: syntax error');
+        failure.mockRestore();
         store.getDatabase().exec('DROP TABLE conversation_search');
         await expect(store.searchConversations('search')).rejects.toThrow('no such table: conversation_search');
     });
