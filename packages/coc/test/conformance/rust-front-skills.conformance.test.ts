@@ -77,7 +77,7 @@ esac
         const front = await startRustFront('127.0.0.1', {
             COC_SERVICE_OWNER_EXTENSION_SERVICE: owner, COC_STORE_OWNER_SETTINGS: owner, COC_STORE_OWNER_SQLITE: 'server',
             HOME: home, USERPROFILE: home, PATH: `${at('bin')}${path.delimiter}${process.env.PATH}`,
-        }, false, undefined, ['mine: kept', 'skills:', '  globalExtraFolders: []']);
+        }, false, undefined, ['  globalExtraFolders: []', 'mine: kept']);
         write(path.join(front.dataDir, 'skills', 'mine', 'SKILL.md'), skillText('mine'));
         write(path.join(front.dataDir, 'skills', 'shared', 'SKILL.md'), skillText('shared'));
         write(path.join(front.dataDir, 'preferences.json'), '{"theirs":1,"global":{"theme":"dark"}}');

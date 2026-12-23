@@ -93,7 +93,19 @@ impl RemoteServerRuntime {
         let url = if kind == "url" { server.prop("url") } else { state.prop("effectiveUrl") };
         // An answer from an earlier endpoint says nothing about this one.
         let same_endpoint = url.truthy() && health.prop("effectiveUrl") == url;
-        let identity = if same_endpoint { health.prop("serverIdentity") } else { Js::Undef };
+        let online_here = same_endpoint && health.prop("status") == Js::str("online");
+        let stale = url.truthy() && health != Js::Undef && !same_endpoint;
+        // Online, the server is what it answers now. Offline (or never probed
+        // since a restart here), it is still the one it last answered as, so
+        // calls to it wait on the event channel rather than being refused. An
+        // answer from another endpoint counts for neither until it is probed.
+        let identity = if online_here {
+            health.prop("serverIdentity")
+        } else if stale {
+            Js::Undef
+        } else {
+            server.prop("knownIdentity")
+        };
         let mut fields = vec![
             ("serverId", server.prop("id")),
             ("kind", server.prop("kind")),

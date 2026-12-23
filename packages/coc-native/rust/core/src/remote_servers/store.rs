@@ -169,7 +169,7 @@ fn update_input(value: &Js) -> Checked<Js> {
 }
 
 /// `server` with a checked `patch`. A new kind needs its own address; a
-/// changed SSH endpoint forgets the identity learned through the old one.
+/// changed address forgets the identities learned through the old one.
 fn updated(server: &Js, patch: &Js, now: f64) -> Checked<Js> {
     let choose = |key: &str| patch.get(key).cloned().unwrap_or_else(|| server.prop(key));
     let kind = choose("kind");
@@ -184,17 +184,33 @@ fn updated(server: &Js, patch: &Js, now: f64) -> Checked<Js> {
     };
     let mut fields =
         vec![("id", server.prop("id")), ("kind", kind.clone()), ("label", choose("label"))];
-    match kind_text.as_str() {
-        "url" => fields.push(("url", address("url")?)),
-        "devtunnel" => fields.push(("tunnelId", address("tunnelId")?)),
+    let same = match kind_text.as_str() {
+        "url" => {
+            let url = address("url")?;
+            let same = same_kind && server.prop("url") == url;
+            fields.push(("url", url));
+            same
+        }
+        "devtunnel" => {
+            let tunnel = address("tunnelId")?;
+            let same = same_kind && server.prop("tunnelId") == tunnel;
+            fields.push(("tunnelId", tunnel));
+            same
+        }
         _ => {
             let (host, port) = (address("host")?, address("localPort")?);
             let same = same_kind && server.prop("host") == host && server.prop("localPort") == port;
             let identity = if same { server.prop("expectedIdentity") } else { Js::Undef };
             fields.extend([("host", host), ("localPort", port), ("expectedIdentity", identity)]);
+            same
         }
-    }
-    fields.extend([("addedAt", server.prop("addedAt")), ("updatedAt", Js::Num(now))]);
+    };
+    let known = if same { server.prop("knownIdentity") } else { Js::Undef };
+    fields.extend([
+        ("knownIdentity", known),
+        ("addedAt", server.prop("addedAt")),
+        ("updatedAt", Js::Num(now)),
+    ]);
     Ok(Js::obj(fields))
 }
 
@@ -305,6 +321,33 @@ impl RemoteServerStore {
                 return Ok(false);
             }
             current.set("expectedIdentity", Js::str(identity));
+            self.put(&current, now)?;
+            Ok(true)
+        })?
+    }
+
+    /// Keeps the identity `server` last answered with, so it is still known
+    /// while the server is offline, also after a restart; unless its address
+    /// changed meanwhile. Answers whether anything was written.
+    pub fn remember_known_identity(
+        &self,
+        server: &Js,
+        identity: &str,
+        now: f64,
+    ) -> Result<bool, StoreError> {
+        self.database.transaction_with(|| {
+            let Some(mut current) = self.get(&text(server, "id"))? else { return Ok(false) };
+            let same = |key: &str| current.prop(key) == server.prop(key);
+            if !same("kind")
+                || !same("url")
+                || !same("tunnelId")
+                || !same("host")
+                || !same("localPort")
+                || current.prop("knownIdentity") == Js::str(identity)
+            {
+                return Ok(false);
+            }
+            current.set("knownIdentity", Js::str(identity));
             self.put(&current, now)?;
             Ok(true)
         })?

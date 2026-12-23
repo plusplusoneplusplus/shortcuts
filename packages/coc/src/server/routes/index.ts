@@ -41,21 +41,17 @@ import { featureFlags } from '../feature-flags';
 import { BrowserToolStateStore } from '../llm-tools/browser-tools';
 import { createSendMessageCapability } from '../processes/send-message-capability';
 import type { PeerChannel } from '../peers/peer-channel';
+import { createProjectMessages, type ProjectMessages } from '../peers/project-messages';
 import { registerThreadMessages } from '../peers/thread-messages';
 import { registerSandboxChanges } from '../peers/sandbox-changes';
 import { registerThreadRuns, startThreadRuns } from '../peers/thread-runs';
 import { registerThreadStart, startedSandbox, THREAD_START, THREAD_START_TIMEOUT_MS, type ThreadStartResult } from '../peers/thread-start';
 import { DelegatedJobStore } from '../delegation/delegated-job-store';
-import { RemoteDelegationRequestStore } from '../delegation/remote-delegation-request-store';
 import { createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING } from '../sandboxes/thread-run-reports';
-import { createRemoteDelegationOps, type RemoteDelegationOps } from '../delegation/remote-delegation-ops';
-import { RemoteDelegationAdmissionStore } from '../delegation/remote-delegation-admission-store';
-import { RemoteDelegationResults } from '../delegation/remote-delegation-results';
-import { RemoteDelegationReturn } from '../delegation/remote-delegation-return';
 import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { DelegatedJobResults } from '../delegation/delegated-job-results';
 import { DelegatedJobReviews } from '../delegation/delegated-job-reviews';
-import { ProcessMessageDeliveryService } from '../processes/process-message-delivery-service';
+import { emitDeliveryEvents, ProcessMessageDeliveryService } from '../processes/process-message-delivery-service';
 import { compactProcess } from '../processes/compact-process';
 import { registerTaskRoutes } from '../tasks/tasks-handler';
 import { createTasksFileOps, type TasksFileOps } from '../tasks/tasks-file-ops';
@@ -73,7 +69,7 @@ import { createSideNoteOps, type SideNoteOps } from '../processes/chat-sidenotes
 import { registerCanvasRoutes } from '../canvas/canvas-routes';
 import type { CanvasExtensionRuntime } from '../canvas-extensions/instance-service';
 import { createSkillOps } from '../skills/skill-ops';
-import { createMcpConfigOps } from './mcp-config-ops';
+import { createMcpConfigOps, type McpConfigOps } from './mcp-config-ops';
 import { createMcpExtensions } from '../rpc/mcp-extensions';
 import type { ChangeFeed } from '../rpc/change-feed';
 import { createLlmToolExtensions } from '../rpc/llm-tool-extensions';
@@ -124,7 +120,6 @@ import type { SshConnector } from '../servers/ssh-connector';
 import { createRalphSessionOps, type RalphSessionOps } from '../ralph/ralph-session-ops';
 import { prepareRalphGrilling } from '../ralph/grilling-ops';
 import { launchRalphSession, type LaunchRalphFn } from '../ralph/ralph-launch-service';
-import { createRemoteDelegationLaunch } from '../delegation/remote-delegation-launch';
 import type { GitServiceDeps } from '../rpc/git-service';
 import { RemoteProjectChats, projectCopySource } from '../sandboxes/remote-project-chats';
 import { pluginSnapshotForSandbox } from '../sandboxes/sandbox-plugin-snapshot';
@@ -309,7 +304,6 @@ export interface RpcRouteDeps {
     chatTerminal: LaunchChatTerminal;
     chatUpdates: ChatUpdates;
     comments: CommentOps;
-    delegation: RemoteDelegationOps;
     noteChats: NoteChatOps;
     dreams: DreamOps;
     extensions: ExtensionServiceDeps;
@@ -355,6 +349,7 @@ export interface RegisteredRoutes {
     teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>;
     teamsReactions?: { dispose(): Promise<void> };
     canvasMutations: ReturnType<typeof registerCanvasRoutes>;
+    mcpConfig: McpConfigOps;
     remoteServerRuntime: RemoteServerSource;
     rpc: RpcRouteDeps;
     /** The servers sandboxes here were made for, once recovery and the PR backfill are done. */
@@ -548,7 +543,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // ChatService.CreateChat (`task`) uses: provider/effort defaults resolution, then route +
     // enqueue via the per-repo queue manager.
     const delegatedJobs = new DelegatedJobStore(store.getDatabase(), dataDir);
-    const remoteDelegationRequests = new RemoteDelegationRequestStore(dataDir, delegatedJobs);
     const decisionService = opts.decisionService ?? createDecisionService(undefined);
     const previousRemoveWorkspace = store.removeWorkspace;
     const canvasRemoveWorkspace: ProcessStore['removeWorkspace'] = async id => opts.canvasExtensionRuntime
@@ -562,6 +556,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         locateAutoCompactionOrigin: async (proc, turnIndex) => autoCompactionOrigins?.locate(proc, turnIndex),
         authorizeAutoCompactionOrigin: async (origin, owner) => autoCompactionOrigins?.authorize(origin, owner) ?? 'wait',
     });
+    // Messages between this server's projects and other servers' (needs the remote servers, below).
+    let projectMessages: ProjectMessages | undefined;
     const delegatedJobReviews = new DelegatedJobReviews({
         jobs: delegatedJobs, store, queue: queueFacade,
         getRetainedTask: (workspaceId, taskId) => queuePersistence.getRetainedTerminalTask(workspaceId, taskId),
@@ -569,6 +565,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         reconcileMessagingNotices: () => jobNotices.reconcile(),
         delivery: new ProcessMessageDeliveryService({ store, bridge: bridgeWithResolvedDefaults }),
         recoverPendingMessages: (workspaceId, processId) => bridge.recoverPendingMessages(workspaceId, processId),
+        replyToServer: job => projectMessages?.reply(job),
     });
     const delegatedJobResults = new DelegatedJobResults({
         jobs: delegatedJobs, store, dataDir, queue: queueFacade, sessions: new RalphSessionStore({ dataDir }),
@@ -650,45 +647,25 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const remoteServerRuntime = remoteServers.runtime;
     // Local + remote repo directory behind `list_workspaces`, `send_message`
     // name / remote clone-key targets, and messaging `list remotes`.
-    const remoteReturn = new RemoteDelegationReturn({
-        requests: remoteDelegationRequests, jobs: delegatedJobs, store, remotes: remoteServerRuntime,
-        enabled: () => false,
-        onResult: job => delegatedJobReviews.schedule(job),
-    });
-    const remoteReturnReady = delegatedResultsRestored.then(() => remoteReturn.recover());
-    remoteReturn.start();
-    const workspaceDirectory = createWorkspaceDirectory({ store, dataDir, serverIdentity: getOrCreateServerIdentity(dataDir), remoteServers: remoteServerRuntime, remoteResults: remoteReturn, peers: opts.peerChannel });
-    const remoteAdmissions = new RemoteDelegationAdmissionStore(dataDir);
-    const remoteDelivery = new ProcessMessageDeliveryService({ store, bridge });
-    const remoteLaunch = createRemoteDelegationLaunch({
-        queue: { bridge, store, dataDir, state: queueGlobalState, globalWorkspaceRootPath,
-            getDefaultProvider: concreteDefaultProvider, resolveDefaultProvider, isAutoProviderRoutingActive,
-            getEffortTiersForProvider, validateProvider: validateSendToConversationProvider,
-            browserControlEnabled: () => getLiveFeatureFlags().browserControlEnabled },
-        getRalphEnabled,
-        getRetainedTask: (workspaceId, taskId) => queuePersistence.getRetainedTerminalTask(workspaceId, taskId),
-    });
-    const remoteResults = new RemoteDelegationResults({
-        admissions: remoteAdmissions, store, dataDir, queue: queueFacade,
-        sessions: new RalphSessionStore({ dataDir }),
-        getRetainedTask: (workspaceId, taskId) => queuePersistence.getRetainedTerminalTask(workspaceId, taskId),
-        findChild: async row => {
-            if (row.kind !== 'follow-up') return remoteLaunch.findChild(row);
-            const retained = queuePersistence.getRetainedTerminalTask(row.destination.workspaceId, row.executionId)
-                ?? queuePersistence.getRetainedTerminalTask(row.destination.workspaceId, `pending-${row.targetProcessId}-${row.executionId}`);
-            if (retained?.type === 'chat' && retained.payload.workspaceId === row.destination.workspaceId
-                && retained.processId === row.targetProcessId && retained.payload.processId === row.targetProcessId
-                && retained.payload.relayRequestId === row.executionId) return { processId: row.targetProcessId! };
-            return await remoteDelivery.findRemoteFollowUpReceipt(row.destination.workspaceId, row.targetProcessId!, row.executionId)
-                ? { processId: row.targetProcessId! } : undefined;
-        },
-    });
-    const remoteResultsReady = remoteResults.restore();
-    const remoteDelegation = createRemoteDelegationOps({
-        admissions: remoteAdmissions, store,
-        delivery: remoteDelivery, launch: remoteLaunch,
-        results: { ready: remoteResultsReady, capture: () => remoteResults.restore() },
-    });
+    const workspaceDirectory = createWorkspaceDirectory({ store, dataDir, serverIdentity: getOrCreateServerIdentity(dataDir), remoteServers: remoteServerRuntime, peers: opts.peerChannel });
+    const messagedProjectChat = createProjectOrchestratorLookup(dataDir, store, queueFacade, 'project-message');
+    if (opts.peerChannel) {
+        const delivery = new ProcessMessageDeliveryService({ store, bridge });
+        projectMessages = createProjectMessages({
+            channel: opts.peerChannel, jobs: delegatedJobs, store, remotes: remoteServerRuntime, ready: delegatedResultsRestored,
+            projectChat: async projectId => {
+                const chatId = await messagedProjectChat(projectId);
+                const chat = chatId ? await store.getProcess(chatId, projectId) : undefined;
+                return chat?.type === 'chat' && !chat.archived ? chatId : undefined;
+            },
+            deliver: async (projectId, chatId, receiptId, content) => {
+                const { events } = await delivery.deliverRemoteFollowUpOnce(projectId, chatId, receiptId, { content });
+                emitDeliveryEvents(store, chatId, events);
+            },
+            settle: () => delegatedJobResults.restore(),
+            onResult: job => delegatedJobReviews.schedule(job),
+        });
+    }
     // Connectors register their completion/result transports below.
     const sendToConversationRuntime: SendToConversationRuntimeOptions = {
         serverIdentity: getOrCreateServerIdentity(dataDir),
@@ -697,11 +674,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         validateProvider: validateSendToConversationProvider,
         getEffortTiersForProvider,
         workspaceDirectory,
-        getRemoteResultsEnabled: () => false,
         getDashboardDiscovery: () => getWsServer()?.dashboardDiscovery,
         trackMessagingJob: job => jobNotices.track(job),
         projectMessages: {
-            orchestrator: createProjectOrchestratorLookup(dataDir, store, queueFacade, 'project-message'),
+            orchestrator: messagedProjectChat,
+            sendRemote: projectMessages?.send,
             register: job => { delegatedJobs.register(job); },
             abandon: (workspaceId, jobId, reason) => {
                 delegatedJobs.recordResult(workspaceId, jobId, {
@@ -1287,8 +1264,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         whatsappRelay.dispose();
         jobNotices.dispose();
         delegatedJobResults.dispose();
-        remoteResults.dispose();
-        remoteReturn.dispose();
         delegatedJobReviews.dispose();
         if (store.removeWorkspace === canvasRemoveWorkspace) store.removeWorkspace = previousRemoveWorkspace;
     });
@@ -1304,7 +1279,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         bridge: bridgeWithResolvedDefaults, store, dataDir, getWsServer, getRalphEnabled, getGitWorktreeExecutionEnabled,
         onExecutionAdmitted: async (workspaceId, processId) => {
             await delegatedJobResults.reconcileExecutionOwner(workspaceId, processId);
-            await remoteResults.restore();
         },
     });
 
@@ -1676,9 +1650,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         },
     );
 
+    const mcpConfig = createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore });
     return { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService,
-        startupReady: Promise.all([remoteResultsReady, remoteReturnReady, threadRunsReady]).then(() => undefined),
-        teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime, sandboxOrigins,
+        startupReady: Promise.all([delegatedResultsRestored, threadRunsReady]).then(() => undefined),
+        teamsIc3OwnCommands, teamsReactions, canvasMutations, mcpConfig, remoteServerRuntime, sandboxOrigins,
         // One field per line; add new fields in alphabetical order.
         rpc: {
             chatPullRequests,
@@ -1731,12 +1706,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             chatGroups: taskGroupService,
             repoFiles: { tree: repoTreeService },
             sandboxes: sandboxRpc,
-            delegation: remoteDelegation,
             projectFiles: createProjectFileOps({
                 dataDir,
                 onPinsChanged: id => getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId: id, action: 'updated', timestamp: Date.now() }),
             }),
-            extensions: { dataDir, mcpAuthOps, languageServers: createLanguageServerOps(dataDir), isEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.plugins?.enabled === true, skills: createSkillOps({ store, dataDir }), mcp: createMcpExtensions(createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore })), llmTools: createLlmToolExtensions(createLlmToolsConfigOps({ store, dataDir, cronEnabled: opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags })) },
+            extensions: { dataDir, mcpAuthOps, languageServers: createLanguageServerOps(dataDir), isEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.plugins?.enabled === true, skills: createSkillOps({ store, dataDir }), mcp: createMcpExtensions(mcpConfig), llmTools: createLlmToolExtensions(createLlmToolsConfigOps({ store, dataDir, cronEnabled: opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags })) },
             projects: {
                 dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime, chatList: chatListOps,
                 pause: projectPause,

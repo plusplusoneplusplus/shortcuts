@@ -90,10 +90,11 @@ function source(scope: string, section: WorkspaceMcpSourceSection | WorkspaceMcp
     };
 }
 
-/** APIError (400/404/409) as Connect codes; 409 = `conflict`. */
+/** APIError (400/404/409/422) as Connect codes; 409 = `conflict`, 422 = a config file that must be fixed first. */
 function connectError(error: unknown, conflictCode: Code): unknown {
     if (!(error instanceof APIError)) {return error;}
-    const code = error.statusCode === 404 ? Code.NotFound : error.statusCode === 409 ? conflictCode : Code.InvalidArgument;
+    const code = error.statusCode === 404 ? Code.NotFound : error.statusCode === 409 ? conflictCode
+        : error.statusCode === 422 ? Code.FailedPrecondition : Code.InvalidArgument;
     return new ConnectError(error.message, code);
 }
 
