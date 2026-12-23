@@ -40,6 +40,8 @@ pub struct Found {
     /// The variables of its saved environment.
     pub environment: Option<Js>,
     pub default_model: Option<String>,
+    /// What the first message of a note chat gets instead.
+    pub note_model: Option<String>,
 }
 
 pub async fn find(chats: &ChatDatabase, asked: Asked) -> Result<Found, Answer> {
@@ -99,6 +101,9 @@ fn read(database: &Database, known: &Known, asked: &Asked) -> Result<Found, Answ
     };
     let preferences = repo_data_path(&data_dir, id, "preferences.json");
     let preferences = read_repo_preferences(&preferences, &ToolPolicy::current());
+    let last_note_model = preferences.get("lastModels").and_then(|models| models.get("note"));
+    let note_model = resolve_default_model(&preferences, Some("note"))
+        .or_else(|| last_note_model?.as_str().map(str::to_owned));
     Ok(Found {
         mcp_servers,
         project,
@@ -106,6 +111,7 @@ fn read(database: &Database, known: &Known, asked: &Asked) -> Result<Found, Answ
             .filter(Js::truthy)
             .and_then(|id| environment_of(&data_dir, &id.js_string())),
         default_model: resolve_default_model(&preferences, Some(asked.model_slot)),
+        note_model,
     })
 }
 
