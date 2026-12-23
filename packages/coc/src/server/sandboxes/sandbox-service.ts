@@ -125,7 +125,7 @@ export interface SandboxServiceOptions {
      */
     hasScheduledWork?: (processIds: string[]) => boolean | Promise<boolean>;
     /** Whether the sandbox has an open terminal session. */
-    hasOpenTerminal?: (workspaceId: string) => boolean;
+    hasOpenTerminal?: (workspaceId: string) => boolean | Promise<boolean>;
     now?: () => string;
     /** Shuts down and deletes the iOS simulators a closed sandbox's thread made (default: `cleanupSandboxSimulators`, macOS only; tests replace it). */
     cleanupSimulators?: (sandboxId: string) => Promise<unknown>;
@@ -187,7 +187,7 @@ export class SandboxService {
             isAutoBusy: async sandbox => {
                 const processes = await store.getAllProcesses({ workspaceId: sandbox.workspaceId, exclude: ['conversation', 'toolCalls'] });
                 const commands = new Set(backgroundCommandsTracker.processIds());
-                return options.hasOpenTerminal?.(sandbox.workspaceId) === true
+                return await options.hasOpenTerminal?.(sandbox.workspaceId) === true
                     || processes.some(proc => (RUNNING_STATUSES as readonly string[]).includes(proc.status) || commands.has(proc.id));
             },
             lastActivity: async sandbox =>

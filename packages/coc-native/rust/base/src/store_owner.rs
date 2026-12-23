@@ -76,6 +76,8 @@ pub enum StoreId {
     Voice,
     /// The sandboxes: their folders, shared clones and locks (`core::sandboxes::engine`).
     Sandboxes,
+    /// The web terminal: its shells and `repos/<repo>/terminals`.
+    Terminals,
     /// The main SQLite database.
     Sqlite,
     /// Git operation jobs, `git-ops.json` per repo (`GitOpsStore`).
@@ -89,7 +91,7 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 12] = [
+    pub const ALL: [StoreId; 13] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -98,6 +100,7 @@ impl StoreId {
         StoreId::Pairings,
         StoreId::Voice,
         StoreId::Sandboxes,
+        StoreId::Terminals,
         StoreId::Sqlite,
         StoreId::GitOps,
         StoreId::Settings,
@@ -115,6 +118,7 @@ impl StoreId {
             StoreId::Pairings => "pairings",
             StoreId::Voice => "voice",
             StoreId::Sandboxes => "sandboxes",
+            StoreId::Terminals => "terminals",
             StoreId::Sqlite => "sqlite",
             StoreId::GitOps => "git_ops",
             StoreId::Settings => "settings",
@@ -284,6 +288,7 @@ mod tests {
                 "pairings",
                 "voice",
                 "sandboxes",
+                "terminals",
                 "sqlite",
                 "git_ops",
                 "settings",

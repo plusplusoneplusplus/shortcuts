@@ -15,6 +15,7 @@
  */
 
 import * as http from 'http';
+import type { Duplex } from 'stream';
 
 export const INTERNAL_PORT_ENV = 'COC_FRONT_INTERNAL_PORT';
 /** The framing version this client speaks. */
@@ -148,6 +149,41 @@ export class InternalChannelClient {
             return Promise.reject(new InternalChannelError('invalid_argument', `invalid store or operation name: ${store}/${op}`));
         }
         return this.#post(`store/${store}/${op}`, body, timeoutMs) as Promise<T>;
+    }
+
+    /**
+     * Hand a browser's WebSocket over to the front's `route`, with its query.
+     * The caller has checked who asks. The socket ends when the front is not
+     * there or refuses, and with the front's own.
+     */
+    upgrade(route: string, req: http.IncomingMessage, socket: Duplex, head: Buffer): void {
+        const end = (): void => { socket.destroy(); };
+        socket.on('error', end);
+        const options = this.#options;
+        if (!options) {return end();}
+        const handshake = Object.entries(req.headers).filter(([name]) => name.startsWith('sec-websocket-'));
+        const { search } = new URL(req.url ?? '/', 'http://localhost');
+        const front = http.request({
+            host: '127.0.0.1',
+            port: options.port,
+            path: PATH_PREFIX + route + search,
+            agent: false,
+            headers: { ...Object.fromEntries(handshake), connection: 'Upgrade', upgrade: 'websocket', [FRONT_HEADER]: options.secret },
+        });
+        front.on('error', end);
+        front.on('response', () => { front.destroy(); end(); });
+        front.on('upgrade', (res, frontSocket, frontHead) => {
+            const headers = Object.entries(res.headers).map(([name, value]) => `${name}: ${value}\r\n`);
+            socket.write(`HTTP/1.1 101 Switching Protocols\r\n${headers.join('')}\r\n`);
+            socket.write(frontHead);
+            frontSocket.write(head);
+            frontSocket.on('error', end);
+            frontSocket.on('close', end);
+            socket.on('close', () => { frontSocket.destroy(); });
+            socket.pipe(frontSocket).pipe(socket);
+        });
+        socket.on('close', () => { front.destroy(); });
+        front.end();
     }
 
     /**

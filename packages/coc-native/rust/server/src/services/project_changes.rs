@@ -9,7 +9,7 @@
 
 use coc_api::v1::{
     CreateProjectRequest, CreateProjectResponse, DeleteProjectRequest, DeleteProjectResponse,
-    ModelChoice, Project, ProjectNotificationSettings, Repo, RepoAccess, RepoWriter,
+    ModelChoice, Project, ProjectNotificationSettings, Repo, RepoAccess,
     UpdateProjectRequest, UpdateProjectResponse,
 };
 use coc_native_core::dreams::{iso_from_millis, now_millis};
@@ -24,7 +24,7 @@ use coc_native_core::store::workspace::remove_workspace;
 use serde::Deserialize;
 use serde_json::json;
 
-use super::project_service::{get_project, items, not_found, text, with_database, Known};
+use super::project_service::{get_project, items, not_found, repo_writer, text, with_database, Known};
 use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry};
 use crate::chat_database::ChatDatabase;
 use crate::rpc::{self, Upstream};
@@ -75,12 +75,20 @@ pub(super) fn invalid(message: impl Into<String>) -> Answer {
     ConnectError::new(Code::InvalidArgument, message).into()
 }
 
-/// What Node answers before a change.
+/// What Node answers before a change, and before a list of who writes which
+/// repo.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Rules {
-    exclusive_writer: bool,
+pub(super) struct Rules {
+    pub(super) exclusive_writer: bool,
     server_ids: Vec<String>,
+}
+
+impl Rules {
+    pub(super) async fn ask(node: &Upstream) -> Result<Self, Answer> {
+        let rules = rpc::query_as::<Self>(node, "project-rules", &json!({})).await;
+        rules.map_err(|error| node_query_failed("the project settings", error))
+    }
 }
 
 #[derive(Clone)]
@@ -109,8 +117,7 @@ impl Changes {
     }
 
     async fn rules(&self, run_server: &str) -> Result<Rules, Answer> {
-        let rules = rpc::query_as::<Rules>(&self.node, "project-rules", &json!({})).await;
-        let rules = rules.map_err(|error| node_query_failed("the project settings", error))?;
+        let rules = Rules::ask(&self.node).await?;
         let known = ["", LOCAL_SANDBOX].contains(&run_server)
             || rules.server_ids.iter().any(|id| id == run_server);
         match known {
@@ -301,12 +308,7 @@ fn refused(error: GroupError) -> Answer {
     let mut repos: Vec<RepoAccess> = Vec::new();
     for conflict in items(&details.prop("conflicts")) {
         let repo_id = text(conflict, "workspaceId");
-        let writer = RepoWriter {
-            repo_id: text(conflict, "writerWorkspaceId"),
-            project_id: text(conflict, "writerGroupId"),
-            project_name: text(conflict, "writerGroupName"),
-            reason: text(conflict, "reason"),
-        };
+        let writer = repo_writer(conflict);
         match repos.iter_mut().find(|repo| repo.repo_id == repo_id) {
             Some(repo) => repo.writers.push(writer),
             None => repos.push(RepoAccess {
