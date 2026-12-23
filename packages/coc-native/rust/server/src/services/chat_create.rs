@@ -44,7 +44,7 @@ use crate::rpc::{query_and_wait, send_event, slow_query};
 
 /// The limits on files sent with one message.
 const MAX_ATTACHMENTS: usize = 10;
-const MAX_ATTACHMENT_BYTES: usize = 10 * 1024 * 1024;
+pub(super) const MAX_ATTACHMENT_BYTES: usize = 10 * 1024 * 1024;
 const TITLE_LENGTH: usize = 80;
 const PREVIEW_LENGTH: usize = 200;
 
@@ -76,7 +76,7 @@ fn from_node(value: &Value) -> Js {
 }
 
 /// The files as the task keeps them, `{name, mimeType, size, dataUrl}`.
-fn attachments(sent: &[Attachment]) -> Read<Js> {
+pub(super) fn attachments(sent: &[Attachment]) -> Read<Js> {
     if sent.len() > MAX_ATTACHMENTS {
         return Err(invalid(format!("at most {MAX_ATTACHMENTS} attachments per message")));
     }
@@ -196,7 +196,8 @@ fn starting_chat(id: String, req: &CreateChatRequest, project: Option<&Project>)
 
 /// The message as it will be stored; only images come back with their bytes.
 fn first_message(chat: &str, req: CreateChatRequest) -> Message {
-    let part = |text| Part { id: "text-1".into(), kind: Some(Kind::Text(text)), ..Default::default() };
+    let part =
+        |text| Part { id: "text-1".into(), kind: Some(Kind::Text(text)), ..Default::default() };
     let shown = |file: Attachment| Attachment {
         size_bytes: file.data.len() as i64,
         data: if file.mime_type.starts_with("image/") { file.data } else { Default::default() },
@@ -426,8 +427,8 @@ impl ChatQueue {
     async fn settings(&self, task: &Js) -> Read<Settings> {
         let (payload, config) = (task.prop("payload"), task.prop("config"));
         let own = payload.prop("provider");
-        let starts = text(&payload, "kind") == "chat"
-            && js_trim(text(&payload, "processId")).is_empty();
+        let starts =
+            text(&payload, "kind") == "chat" && js_trim(text(&payload, "processId")).is_empty();
         let body = json!({
             "workspaceId": string(&payload, "workspaceId"),
             "provider": provider(&own),
