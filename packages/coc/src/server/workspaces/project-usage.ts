@@ -65,7 +65,20 @@ export interface ProjectUsageDeps {
     now?: () => number;
 }
 
+/** The threads whose chats a project's usage counts, those on other servers with that server's answer. */
+export interface ProjectUsageThreads {
+    local: LocalUsageThread[];
+    /** Without `usage`, the server could not be asked. */
+    servers: Array<{ label: string; usage?: ProjectUsage; threads: RemoteUsageThread[] }>;
+}
+
+/** One of a chat's pull requests, as last read. */
+export interface UsagePullRequest { merged: boolean; additions: number; deletions: number }
+
 export interface ProjectUsageOps {
+    /** For the Rust server's `GetProjectUsage` too (`front-projects.ts`), as is `pullRequests`. */
+    threads(projectId: string, days: number): Promise<ProjectUsageThreads>;
+    pullRequests(chatIds: string[]): Promise<Record<string, UsagePullRequest[]>>;
     projectUsage(projectId: string, days: number): Promise<ProjectUsage>;
     /** Usage of the given chats on this server (a home server asking for its remote threads). */
     chatsUsage(chatIds: string[], days: number): Promise<ProjectUsage>;
@@ -131,6 +144,31 @@ export function createProjectUsageOps(deps: ProjectUsageDeps): ProjectUsageOps {
         if (timer) clearTimeout(timer);
     }
 
+    const pullRequestsOf = (chatId: string): UsagePullRequest[] => (deps.pullRequests?.forChat(chatId) ?? []).map(pr => ({
+        merged: pr.state === PullRequestState.MERGED,
+        additions: pr.diffStats?.additions ?? 0,
+        deletions: pr.diffStats?.deletions ?? 0,
+    }));
+
+    async function localThreadsOf(projectId: string): Promise<LocalUsageThread[]> {
+        return await deps.localThreads?.(projectId).catch(() => []) ?? [];
+    }
+
+    /** The project's threads on other servers: one call per reachable server. */
+    async function remoteServers(projectId: string, days: number): Promise<ProjectUsageThreads['servers']> {
+        const remote = await deps.remoteThreads?.(projectId).catch(() => []) ?? [];
+        const byServer = new Map<string, RemoteUsageThread[]>();
+        for (const t of remote) if (t.processId) byServer.set(t.serverId, [...(byServer.get(t.serverId) ?? []), t]);
+        return Promise.all([...byServer].map(async ([serverId, threads]) => {
+            const label = threads[0].serverLabel || serverId;
+            const baseUrl = threads.find(t => t.baseUrl)?.baseUrl;
+            const usage = baseUrl
+                ? await deps.remoteUsage?.(baseUrl, threads.map(t => t.processId!), days).catch(() => undefined)
+                : undefined;
+            return { label, usage, threads };
+        }));
+    }
+
     /** Usage of `processes` (already filtered), as threads of `projectId` when given. */
     function summarize(processes: AIProcess[], projectId: string | undefined, workspaceOf: Map<string, string> = new Map(), linkOf: Map<string, string> = new Map()): ProjectUsage {
         const wsOf = (p: AIProcess) => workspaceOf.get(p.id) ?? (p.metadata?.workspaceId as string | undefined) ?? '';
@@ -152,11 +190,7 @@ export function createProjectUsageOps(deps: ProjectUsageDeps): ProjectUsageOps {
             provider: textOr(p.metadata?.provider),
             usage: p.cumulativeTokenUsage,
             boundPullRequests: bound(p.id),
-            pullRequests: (deps.pullRequests?.forChat(p.id) ?? []).map(pr => ({
-                merged: pr.state === PullRequestState.MERGED,
-                additions: pr.diffStats?.additions ?? 0,
-                deletions: pr.diffStats?.deletions ?? 0,
-            })),
+            pullRequests: pullRequestsOf(p.id),
             artifacts: artifacts.get(p.id) ?? 0,
         })));
     }
@@ -178,27 +212,25 @@ export function createProjectUsageOps(deps: ProjectUsageDeps): ProjectUsageOps {
     }
 
     return {
+        async threads(projectId, days) {
+            const [local, servers] = await Promise.all([localThreadsOf(projectId), remoteServers(projectId, days)]);
+            return { local, servers };
+        },
+
+        async pullRequests(chatIds) {
+            await freshPullRequests();
+            return Object.fromEntries(chatIds.map(id => [id, pullRequestsOf(id)]));
+        },
+
         async projectUsage(projectId, days) {
             const cutoff = cutoffOf(days);
             await freshPullRequests();
-            const localThreads = await deps.localThreads?.(projectId).catch(() => []) ?? [];
+            const localThreads = await localThreadsOf(projectId);
             const workspaceIds = [projectId, ...new Set(localThreads.map(t => t.workspaceId).filter(id => id && id !== projectId))];
             const local = await processesIn(workspaceIds, cutoff);
             const linkOf = new Map(localThreads.filter(t => t.linkId).map(t => [t.workspaceId, t.linkId!]));
             const summary = summarize(local.processes, projectId, local.workspaceOf, linkOf);
-
-            // Remote threads: one call per reachable server.
-            const remote = await deps.remoteThreads?.(projectId).catch(() => []) ?? [];
-            const byServer = new Map<string, RemoteUsageThread[]>();
-            for (const t of remote) if (t.processId) byServer.set(t.serverId, [...(byServer.get(t.serverId) ?? []), t]);
-            const servers = await Promise.all([...byServer].map(async ([serverId, threads]) => {
-                const label = threads[0].serverLabel || serverId;
-                const baseUrl = threads.find(t => t.baseUrl)?.baseUrl;
-                const usage = baseUrl
-                    ? await deps.remoteUsage?.(baseUrl, threads.map(t => t.processId!), days).catch(() => undefined)
-                    : undefined;
-                return { label, usage, threads };
-            }));
+            const servers = await remoteServers(projectId, days);
             const files = await folderSize(projectFilesRoot(deps.dataDir, projectId));
             return mergeProjectUsage({ local: summary, servers, fileCount: files.count, fileBytes: files.bytes });
         },
