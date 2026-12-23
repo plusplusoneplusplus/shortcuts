@@ -5,14 +5,14 @@
 
 import * as fs from 'fs';
 import * as http from 'http';
-import * as net from 'net';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
 import { registerPeerService } from '../../../src/server/rpc/peer-service';
 import { PeerChannel, type PeerEventIn } from '../../../src/server/peers/peer-channel';
-import { dialablePeers } from '@plusplusoneplusplus/coc-native';
+import { dialablePeers, type NativeDeadPeerEvent } from '@plusplusoneplusplus/coc-native';
+import { tcpHop } from '../../helpers/tcp-hop';
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
@@ -35,31 +35,6 @@ async function serve(channel: PeerChannel): Promise<{ url: string; close(): Prom
     const { port } = server.address() as { port: number };
     const close = () => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); });
     return { url: `http://127.0.0.1:${port}`, close };
-}
-
-/** A TCP hop between the two servers (the tunnel) that can be cut and restored while both keep running. */
-async function tunnel(target: string): Promise<{ url: string; cut(): Promise<void>; restore(): Promise<void>; close(): Promise<void> }> {
-    const { port: targetPort } = new URL(target);
-    const sockets = new Set<net.Socket>();
-    let server: net.Server | undefined;
-    let port = 0;
-    const listen = async () => {
-        server = net.createServer(client => {
-            const upstream = net.connect(Number(targetPort), '127.0.0.1');
-            for (const s of [client, upstream]) { sockets.add(s); s.on('close', () => sockets.delete(s)); s.on('error', () => {}); }
-            client.pipe(upstream).pipe(client);
-        });
-        await new Promise<void>(resolve => server!.listen(port, '127.0.0.1', resolve));
-        port = (server!.address() as net.AddressInfo).port;
-    };
-    const cut = async () => {
-        const closing = server;
-        server = undefined;
-        for (const s of sockets) {s.destroy();}
-        if (closing) {await new Promise<void>(resolve => closing.close(() => resolve()));}
-    };
-    await listen();
-    return { url: `http://127.0.0.1:${port}`, cut, restore: listen, close: cut };
 }
 
 function open(identity: string, dataDir: string | null): PeerChannel {
@@ -147,7 +122,7 @@ describe('PeerChannel between two servers', () => {
         remote.on<{ n: number }>('ping', e => { atRemote.push(e.payload.n); });
         const server = await serve(remote);
         cleanups.push(() => server.close());
-        const link = await tunnel(server.url);
+        const link = await tcpHop(server.url);
         cleanups.push(() => link.close());
         home.setPeers([{ identity: 'remote-id', url: link.url }]);
         remote.send('home-id', 'ping', { n: 1 });
@@ -275,6 +250,18 @@ describe('PeerChannel between two servers', () => {
         // The same id from another sender is another event.
         await remote.deliver('other-id', [event]);
         expect(runs).toBe(2);
+    });
+
+    it('tells the listener of its type about each event it gave up on, and outlives one that throws', async () => {
+        let giveUp!: (events: NativeDeadPeerEvent[]) => void;
+        const channel = new PeerChannel('home', null, (_onEvent, onGivenUp) => { giveUp = onGivenUp; return {} as never; });
+        const told: string[] = [];
+        channel.onGivenUp('message', event => { told.push(event.id); if (event.id === 'a') {throw new Error('broken');} });
+        expect(() => channel.onGivenUp('message', () => {})).toThrow(/already registered/);
+        const event = (id: string, type: string) => ({ id, type, peer: 'remote', reason: 'expired' }) as NativeDeadPeerEvent;
+        giveUp([event('a', 'message'), event('b', 'other'), event('c', 'message')]);
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(told).toEqual(['a', 'c']);
     });
 
     it('dials only remotes with an identity and a URL, never itself', () => {

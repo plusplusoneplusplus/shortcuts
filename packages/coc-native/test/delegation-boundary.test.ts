@@ -1,5 +1,5 @@
 /**
- * Job ledger, request journals and remote claims through the built addon:
+ * The job ledger through the built addon:
  * replays `rust/core/tests/fixtures/delegation/golden.json` (what coc's
  * pre-port TypeScript answered; its generator describes the case format).
  */
@@ -9,7 +9,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
-    DelegationShapeError, loadNativeDelegation, ownsRemoteDelegationReceipt, parseRemoteClaim, readDelegatedJobs, readRemoteRequests, reserveRemoteRequest,
+    DelegationShapeError, loadNativeDelegation, readDelegatedJobs, registerDelegatedJob,
 } from '../src/index';
 
 type Json = any;
@@ -54,31 +54,28 @@ describe('delegation boundary', () => {
         const { delegationRun } = loadNativeDelegation();
         for (const { base, patch, answer } of golden.cases) {
             const op = operation(base, patch);
-            const input = { ...op, raw: JSON.stringify(op.rows), dataDir };
+            const input = { ...op, dataDir };
             expect(JSON.parse(delegationRun(JSON.stringify(input))), JSON.stringify([base, patch])).toEqual(fill(answer, op));
         }
     });
 
     it('throws a shape error with its issues, and a plain error otherwise', () => {
         const refused = (work: () => unknown) => { try { work(); } catch (error) { return error as DelegationShapeError; } };
-        const shape = refused(() => parseRemoteClaim({ version: 1, proofToken: 'secret-token' }))!;
+        const shape = refused(() => registerDelegatedJob({ workspaceId: 'repo', saved: undefined, dataDir }, { id: 'job', title: 5, parent: 'secret' } as never, '2026-12-01T10:00:00.000Z'))!;
         expect(shape).toBeInstanceOf(DelegationShapeError);
-        expect(shape.issues[0]).toMatchObject({ code: 'invalid_type', path: ['requestId'] });
-        expect(shape.message).not.toContain('secret-token');
+        expect(shape.issues[0]).toMatchObject({ code: 'invalid_type', path: ['parent'] });
+        expect(shape.message).not.toContain('secret');
         const plain = refused(() => readDelegatedJobs({ ...operation('jobs.list', []), workspaceId: 'other', dataDir }))!;
         expect(plain).not.toBeInstanceOf(DelegationShapeError);
         expect(plain.message).toBe('Invalid delegated job ownership or duplicate identity in other');
     });
 
-    it('tells an invalid reservation from a damaged journal', () => {
-        const { rows, serverIdentity, workspaceId, input, ...made } = operation('requests.reserve', []);
-        const journal = { workspaceId, serverIdentity, raw: JSON.stringify(rows) };
-        expect(reserveRemoteRequest(journal, { ...made, input: { ...input, title: '' } }).invalid?.issues[0].path).toEqual(['title']);
-        expect(() => reserveRemoteRequest({ ...journal, raw: '{' }, { ...made, input })).toThrow('not valid JSON');
-        expect(readRemoteRequests({ ...journal, raw: undefined })).toEqual([]);
-    });
-
-    it('owns no receipt without a digest', () => {
-        expect(ownsRemoteDelegationReceipt(undefined, 'ab'.repeat(32))).toBe(false);
+    it('keeps where a reply goes', () => {
+        const chat = { workspaceId: 'group-a', processId: 'chat' };
+        const replyTo = { serverIdentity: 'other', workspaceId: 'group-b', jobId: 'project-message-1' };
+        const { rows } = registerDelegatedJob({ workspaceId: 'group-a', saved: undefined, dataDir }, {
+            id: 'peer:other:project-message-1', kind: 'project-message', title: 'Message', parent: chat, child: { ...chat, requestId: 'peer:other:project-message-1' }, replyTo,
+        }, '2026-12-01T10:00:00.000Z');
+        expect(readDelegatedJobs({ workspaceId: 'group-a', saved: rows, dataDir })[0].replyTo).toEqual(replyTo);
     });
 });

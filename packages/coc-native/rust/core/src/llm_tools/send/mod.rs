@@ -14,7 +14,7 @@
 //! results call the chat `processId`.
 //!
 //! `ctx`: `workspaceId`, `parentProcessId` (the invoking chat), `sessionId`,
-//! `toolCallId`, `serverIdentity`, `remoteResults` (undefined, or whether results go back to messaging apps),
+//! `toolCallId`, `serverIdentity`,
 //! `projectThread` (`{ projectId?, toOrigin }` in a project thread) and `can`.
 //!
 //! Host operations. A chat is `{ id, status, workspaceId, parentProcessId,
@@ -634,21 +634,6 @@ impl<H: Host> Send<'_, H> {
         hyphenated(&hex)
     }
 
-    /// [`Self::admission_id`] as a valid UUID, which other servers require.
-    /// A digest that already is one stays as it was.
-    fn remote_request_id(&self) -> String {
-        let id = self.admission_id();
-        let mut hex: Vec<u8> = id.bytes().filter(|byte| *byte != b'-').collect();
-        let valid = matches!(hex[12], b'1'..=b'8') && matches!(hex[16], b'8' | b'9' | b'a' | b'b');
-        if valid {
-            return id;
-        }
-        let digit = (hex[16] as char).to_digit(16).unwrap_or(0);
-        hex[12] = b'8';
-        hex[16] = b"89ab"[(digit & 3) as usize];
-        hyphenated(&String::from_utf8_lossy(&hex))
-    }
-
     /// Why `provider` cannot run `model` or `tier`, if it cannot.
     async fn incompatible(
         &self,
@@ -687,11 +672,6 @@ impl<H: Host> Send<'_, H> {
         })
     }
 
-    /// The invoking chat, as other servers address results to it.
-    fn origin_chat(&self) -> Js {
-        Js::obj(vec![("workspaceId", self.workspace.clone()), ("processId", self.parent.clone())])
-    }
-
     fn known_chat(&self) -> bool {
         self.workspace.truthy() && self.parent.truthy()
     }
@@ -701,22 +681,6 @@ impl<H: Host> Send<'_, H> {
             return Ok(Js::Undef);
         }
         self.call("messaging.origin", vec![]).await.map(some)
-    }
-
-    /// Where another server returns this call's result. Tracked admission
-    /// carries no files, so a message with images is sent untracked.
-    async fn result_origin(&self, title: Js) -> ToolResult {
-        let enabled = self.ctx.prop("remoteResults");
-        if enabled == Js::Undef || !self.known_chat() || self.images != Js::Undef {
-            return Ok(Js::Undef);
-        }
-        let origin = if enabled.truthy() { self.messaging_origin().await? } else { Js::Undef };
-        Ok(Js::obj(vec![
-            ("parent", self.origin_chat()),
-            ("title", title),
-            ("requestId", Js::Str(self.remote_request_id())),
-            ("messagingOrigin", origin),
-        ]))
     }
 }
 
