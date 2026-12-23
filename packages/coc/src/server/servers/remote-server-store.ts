@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import { RemoteServerRecords, type NativeDatabase } from '@plusplusoneplusplus/coc-native';
-import { noteDocumentsWritten } from '../storage/document-collection';
+import { noteDocumentsWritten } from '@plusplusoneplusplus/coc-native';
 import { getServerLogger } from '../logging/server-logger';
 import type { RemoteServer, RemoteServerCreateInput, SshRemoteServer } from './remote-server-types';
 

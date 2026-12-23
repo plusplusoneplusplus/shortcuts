@@ -294,6 +294,13 @@ export declare class NativeAutopilotProgress {
   observe(eventType: string, subAgent: boolean, continuation: boolean, toolRequests: boolean): 'repeat-continuation' | 'text-only-continuation' | null
 }
 
+/** Browser commands sent to desktop windows: windows, turns, prompts, takeovers. */
+export declare class NativeBrowserRelay {
+  constructor()
+  /** Runs one operation (`op` names it; see `browser::BrowserRelay::run`). */
+  run(opJson: string): string
+}
+
 /** One running canvas extension. Dropping it kills the process. */
 export declare class NativeCanvasExtensionHost {
   /** Starts the extension. Events do not keep Node running. */
@@ -683,6 +690,21 @@ export declare class NativeCopilotCli {
   dispose(): void
 }
 
+/**
+ * The sessions of one `session-state` folder. A session's files are read
+ * again only when they change.
+ */
+export declare class NativeCopilotCliSessions {
+  constructor(sessionStateDir: string)
+  /** One page of a repo's sessions, newest activity first. */
+  list(query: CopilotCliSessionQuery): Promise<CopilotCliSessionPage>
+  /**
+   * A session as a new idle chat (process JSON with ISO dates), or `null`
+   * when it has no readable history.
+   */
+  importChat(sessionId: string, chat: CopilotCliNewChat): Promise<string | null>
+}
+
 /** A direct Copilot HTTP client with its catalog cache. */
 export declare class NativeCopilotHttp {
   /**
@@ -768,6 +790,13 @@ export declare class NativeCronStoreHandle {
   getAll(): Array<NativeCronEntry>
 }
 
+/** Read-only questions to an open dashboard. */
+export declare class NativeDashboardRelay {
+  constructor()
+  /** Runs one operation (`op` names it; see `dashboard::DashboardRelay::run`). */
+  run(opJson: string): string
+}
+
 export declare class NativeDatabaseHandle {
   constructor(path: string, options?: NativeDatabaseOptions | undefined | null)
   exec(sql: string): void
@@ -843,6 +872,26 @@ export declare class NativeDevTunnelHostRecovery {
   disconnected(): boolean
   nextDelay(random: number): DevTunnelReconnectDelay
   probeResult(hosts?: number | undefined | null): boolean
+}
+
+/** One collection of the `documents` table; creating it creates the table. */
+export declare class NativeDocumentsHandle {
+  constructor(database: NativeDatabaseHandle, collection: string)
+  /** The record's JSON text. */
+  get(workspaceId: string, id: string): string | null
+  /** The record's JSON text, from the cached listing. */
+  getCached(workspaceId: string, id: string): string | null
+  /** The workspace's records as one JSON array, ordered by id. */
+  list(workspaceId: string): string
+  /** `list`, from memory while nothing in this process wrote the table. */
+  listCached(workspaceId: string): string
+  listIds(workspaceId: string): Array<string>
+  listWorkspaceIds(): Array<string>
+  put(workspaceId: string, id: string, json: string, nowMs: number): void
+  /** Whether a record was removed. */
+  delete(workspaceId: string, id: string): boolean
+  /** Delete every workspace's records last written before `cutoffMs`. */
+  deleteOlderThan(cutoffMs: number): number
 }
 
 /** The dream lists over one shared `NativeDatabaseHandle`. */
@@ -1862,6 +1911,17 @@ export declare class NativeThreadRunReporter {
   endPass(contextJson: string, host: (request: string) => Promise<string>): Promise<string>
 }
 
+/** Each chat's latest tool inventory; creating it creates the table. */
+export declare class NativeToolInventoryHandle {
+  constructor(database: NativeDatabaseHandle)
+  /** Make the chat's row pending for this turn. */
+  begin(turn: NativeToolInventoryTurn): void
+  /** Store the turn's inventory; false when the turn no longer owns the row. */
+  record(turn: NativeToolInventoryTurn, inventory: string, unsafeSchemas: Array<number>): boolean
+  /** `null` when the process is missing or another workspace's. */
+  get(workspaceId: string, processId: string): NativeToolInventory | null
+}
+
 /** The trigger store's queries over one shared `NativeDatabaseHandle`. */
 export declare class NativeTriggerStoreHandle {
   /** Opens the store, creating the table (and the to-do columns) when missing. */
@@ -1880,6 +1940,17 @@ export declare class NativeTriggerStoreHandle {
   countActive(): number
   /** Take the SQLite writer inside an open transaction. */
   reserveWriter(): void
+}
+
+/** The turn timings; creating it creates the table and its indexes. */
+export declare class NativeTurnPerformanceHandle {
+  constructor(database: NativeDatabaseHandle)
+  /** Insert or replace one turn. */
+  record(row: NativeTurnPerformanceRow): void
+  /** The matching turns, newest first. */
+  query(query: NativeTurnPerformanceQuery): Array<NativeTurnPerformanceRow>
+  pruneOlderThan(cutoff: string): number
+  deleteAll(): void
 }
 
 /**
@@ -2167,6 +2238,18 @@ export declare class WorkItemsHandle {
 
 export declare function aadTokenEndpoint(authorizationServerUrl?: string | undefined | null): string | null
 
+/** The usable files among those sent (at most 10). */
+export declare function acceptAttachments(uploads: Array<AttachmentUpload>): Array<AcceptedAttachment>
+
+/** An accepted file; `index` is its place in the request. */
+export interface AcceptedAttachment {
+  index: number
+  name: string
+  mimeType: string
+  size: number
+  category: 'image' | 'text' | 'binary'
+}
+
 /**
  * How to start the agent. `env` is the whole environment; omitted, the
  * agent inherits this process's.
@@ -2420,6 +2503,14 @@ export declare function applyRepoPreferencesPatchJson(existingJson: string, rawP
 /** Move an item into the `archive` folder or back; its new path. */
 export declare function archiveTaskItem(repo: TaskRepoRequest, path: string, archived: boolean, root: string): Promise<string>
 
+/** A file that is neither text nor an image: the prompt names its path. */
+export interface AttachedBinaryFile {
+  name: string
+  filePath: string
+  mimeType: string
+  size: number
+}
+
 /** One file appended to a stored user prompt. */
 export interface AttachedFileBlock {
   name: string
@@ -2434,6 +2525,23 @@ export interface AttachedFileBlock {
 }
 
 export declare function attachedFileBlocks(text?: string | undefined | null): Array<AttachedFileBlock>
+
+/** A text file sent with a message: its content or its path goes into the prompt. */
+export interface AttachedTextFile {
+  name: string
+  content: string
+  filePath?: string
+  mimeType?: string
+  size?: number
+}
+
+/** A file as the client sent it; a field of the wrong type is left out. */
+export interface AttachmentUpload {
+  name?: string
+  mimeType?: string
+  size?: number
+  dataUrl?: string
+}
 
 export interface AutoProviderAvailability {
   enabled: boolean
@@ -3623,6 +3731,47 @@ export interface CopilotCliLaunch {
   env?: Record<string, string>
 }
 
+/** What the caller decides about an imported chat. */
+export interface CopilotCliNewChat {
+  id: string
+  workspaceId: string
+  workingDirectory?: string
+  nowMs: number
+}
+
+/** One session the Copilot CLI started on this machine. */
+export interface CopilotCliSession {
+  id: string
+  /** The CLI's summary or name, else the first user message, on one line. */
+  title: string
+  /** Folder the session started in (its git root when known). */
+  folder: string
+  branch?: string
+  /** Milliseconds since the epoch. */
+  createdAtMs?: number
+  updatedAtMs: number
+}
+
+export interface CopilotCliSessionPage {
+  sessions: Array<CopilotCliSession>
+  total: number
+}
+
+/** Which of a repo's sessions to list. */
+export interface CopilotCliSessionQuery {
+  /** The repo's root folder. */
+  root: string
+  /** Sessions that already are chats of the repo. */
+  hidden: Array<string>
+  /** Only sessions started in the root or below it. */
+  repoFolderOnly?: boolean
+  /** Text the title or folder contains. */
+  query?: string
+  offset?: number
+  /** 50 by default, at most 200. */
+  limit?: number
+}
+
 /**
  * A compaction reply's `contextWindow` (JSON text) as CoC's context fields,
  * or `null` when it carries no usable numbers.
@@ -3718,6 +3867,9 @@ export interface CopilotSessionPlan {
   /** Read the effective MCP config. */
   loadMcp: boolean
 }
+
+/** `<copilot home>/session-state`; `copilot_home` is `COPILOT_HOME`. */
+export declare function copilotSessionStateDir(home: string, copilotHome?: string | undefined | null): string
 
 /** What `usage` costs at a model's Copilot rates. */
 export interface CopilotTokenCostBreakdown {
@@ -3821,6 +3973,16 @@ export interface DashboardChatReference {
   artifactPath?: string
 }
 
+/** Decode a base64 data URL; only an image one with `images_only`. */
+export declare function decodeDataUrl(dataUrl: string, imagesOnly: boolean): DecodedDataUrl | null
+
+/** A decoded data URL. `extension` is set for images. */
+export interface DecodedDataUrl {
+  mimeType: string
+  extension?: string
+  buffer: Buffer
+}
+
 /**
  * `security -w` prints binary-safe values as bare hex; decode hex that
  * decodes to a JSON object, return anything else as is.
@@ -3848,6 +4010,9 @@ export declare function deleteWhisperModel(dataDir: string, model: string): bool
 
 /** The cached URL with `port` swapped in (kept when absent). */
 export declare function deriveDevTunnelPublicUrl(knownUrl?: string | undefined | null, port?: number | undefined | null): string | null
+
+/** The prompt's `<attached_file>` blocks for these files. */
+export declare function describeAttachments(texts: Array<AttachedTextFile>, binaries: Array<AttachedBinaryFile>): string
 
 /**
  * A short English summary of `expr`, or `expr` unchanged when it has no
@@ -5337,6 +5502,9 @@ export declare function isAgentStreamDestroyed(message: string): boolean
 
 export declare function isBlockquote(line: string): boolean
 
+/** Whether a browser action only looks at the page. */
+export declare function isBrowserReadAction(action: string): boolean
+
 /** Whether JSON text names the chat a job came from. */
 export declare function isChatJobOrigin(originJson: string): boolean
 
@@ -5381,6 +5549,9 @@ export declare function isRemovedLlmToolName(toolName: string): boolean
 /** `isSafeCanvasFilePath` for a string. */
 export declare function isSafeCanvasFilePath(relativePath: string): boolean
 
+/** A session id is one safe path segment. */
+export declare function isSafeCopilotSessionId(id: string): boolean
+
 export declare function isSameNormalizedOrigin(a?: string | undefined | null, b?: string | undefined | null): boolean
 
 export declare function isSameRepoClone(source: RepoIdentity, target: RepoIdentity): boolean
@@ -5389,6 +5560,9 @@ export declare function isSameTeamsUser(a: string, b: string): boolean
 
 /** Whether `run_tool_script` may call the tool. */
 export declare function isScriptableLlmTool(toolName: string): boolean
+
+/** Whether `folder` is `root` or inside it. */
+export declare function isSessionFolderWithin(folder: string, root: string): boolean
 
 /** A raster image Codex and Claude can take, by its extension (no SVG). */
 export declare function isSupportedCodexImagePath(filePath: string): boolean
@@ -5789,6 +5963,20 @@ export interface MermaidContext {
   edgeTargetNode?: string
   diagramType?: string
   elementType?: 'node' | 'edge'
+}
+
+/** Everything a message's files and images come to. */
+export interface MessageAttachments {
+  files: Array<SavedAttachmentFile>
+  /** The prompt's description of the files. */
+  context: string
+  /**
+   * The images the history keeps: places in the attachments, or in the
+   * message's `images` when `fromImages`.
+   */
+  imageIndexes: Array<number>
+  fromImages: boolean
+  accepted?: Array<AcceptedAttachment>
 }
 
 /** Every control command, in parse and help order. */
@@ -7338,6 +7526,23 @@ export interface NativeTerminalSession {
   truncated: boolean
 }
 
+export interface NativeToolInventory {
+  /** `unavailable`, `pending` or `captured`. */
+  state: string
+  turn?: NativeToolInventoryTurn
+  /** The captured inventory, as JSON text. */
+  snapshot?: string
+}
+
+export interface NativeToolInventoryTurn {
+  workspaceId: string
+  processId: string
+  turnId: string
+  turnIndex: number
+  provider: string
+  startedAt: string
+}
+
 export interface NativeTriggerActionRoute {
   ownerCheck: boolean
   error?: string
@@ -7444,6 +7649,43 @@ export interface NativeTriggerTickRoute {
   reason?: string
   /** Thrown by a manual repair. */
   error?: string
+}
+
+/** Which turns to read; an absent field does not restrict. */
+export interface NativeTurnPerformanceQuery {
+  days?: number
+  processId?: string
+  firstTurnOnly: boolean
+  statuses: Array<string>
+  /** The reference time of `days`, epoch milliseconds. */
+  nowMs: number
+}
+
+/** A `turn_performance` row. Absent optional fields are `null` in the database. */
+export interface NativeTurnPerformanceRow {
+  id: string
+  processId: string
+  turnIndex: number
+  workspaceId?: string
+  provider?: string
+  model?: string
+  effortTier?: string
+  mode?: string
+  kind?: string
+  enqueuedAt?: string
+  startedAt: string
+  firstOutputAt?: string
+  endedAt: string
+  ttftMs?: number
+  queueWaitMs?: number
+  generationMs?: number
+  wallMs: number
+  inputTokens?: number
+  outputTokens?: number
+  totalTokens?: number
+  tpsGeneration?: number
+  tpsWall?: number
+  status: string
 }
 
 /** An agent wake-up of the owner thread; `firesAtMs` is `Date.parse(firesAt)`. */
@@ -7621,6 +7863,9 @@ export interface NoteCommentsRead {
   error?: string
   statusCode?: number
 }
+
+/** Mark every cached `documents` listing stale, after a write with raw SQL. */
+export declare function noteDocumentsWritten(): void
 
 /** The folder of a normalized note path; `null` at the notes root. */
 export declare function notePathSection(path: string): string | null
@@ -8290,6 +8535,12 @@ export declare function processGitHistory(output: string): Promise<GitLogCommit[
 
 /** Shared supplied-patch processing, including summaries and truncation. */
 export declare function processGitPatch(raw: string, maxLines?: number | undefined | null): Promise<PatchResult>
+
+/**
+ * Save and describe what a message carries. In `images`, `null` stands for an
+ * entry that is not text.
+ */
+export declare function processMessageAttachments(uploads: Array<AttachmentUpload> | undefined | null, images: Array<string | undefined | null>, dir: string, tmpDir: string): MessageAttachments
 
 /**
  * A chat result object's JSON (`JSON.stringify`) without `toolCalls`,
@@ -8982,6 +9233,9 @@ export declare function removeRepoScheduleOverride(path: string, scheduleId: str
 
 export declare function removeTaskItem(repo: TaskRepoRequest, path: string, root: string): Promise<void>
 
+/** Remove a temp folder or file. Best effort. */
+export declare function removeTempPath(path: string): void
+
 /**
  * Rename or move an entry, carrying its `.comments.json` sidecar and its place
  * in the parent's `.order.json` with it.
@@ -9554,6 +9808,30 @@ export declare function sandboxWriteSpare(file: string, spare: NativeSandboxSpar
 
 export declare function sanitizeRequestScope(scope: string): string
 
+/** Write the usable files among those sent into `dir`. */
+export declare function saveAttachments(uploads: Array<AttachmentUpload>, dir: string): SavedAttachments
+
+/** A file on disk for the provider. */
+export interface SavedAttachmentFile {
+  path: string
+  displayName: string
+}
+
+export interface SavedAttachments {
+  files: Array<SavedAttachmentFile>
+  texts: Array<AttachedTextFile>
+  binaries: Array<AttachedBinaryFile>
+}
+
+/** Images saved to a new temp folder. */
+export interface SavedImages {
+  tempDir: string
+  files: Array<SavedAttachmentFile>
+}
+
+/** Decode images into a new folder under `tmp_dir`. */
+export declare function saveImageDataUrls(images: Array<string>, tmpDir: string): SavedImages
+
 /** Replaces a bridge's JSON file with `text`, whole or not at all. */
 export declare function saveMessagingFile(file: string, text: string): void
 
@@ -9675,6 +9953,9 @@ export interface SharedChatConstants {
 export declare function sharedHelper(operation: string, argsJson: string): string
 
 export declare function sharedHelperData(): string
+
+/** A host name as shown to people, without its LAN suffix (`.local`, `.lan`). */
+export declare function shortHostName(host: string): string
 
 /** Check placeholder flags without reading the file. */
 export declare function skillFileReadError(file: string): Promise<string | null>

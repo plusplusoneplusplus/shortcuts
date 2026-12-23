@@ -8,7 +8,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { DocumentCollection } from '../../src/server/storage/document-collection';
+import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 import { createFilePreviewOps } from '../../src/server/tasks/file-preview-ops';
 
 describe('sandbox file previews', () => {

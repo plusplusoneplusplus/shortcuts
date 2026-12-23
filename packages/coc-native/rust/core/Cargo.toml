@@ -99,6 +99,8 @@ same-file = "1"
 coc-base = { path = "../base" }
 # Plugin tarballs from GitHub are gzip; already in the tree under gix.
 zlib-rs = "0.6"
+# Copilot CLI sessions keep their metadata in a workspace.yaml.
+saphyr-parser = "0.4.1"
 
 [dev-dependencies]
 # Already in the tree under napi's `tokio_rt`; the GitHub client tests drive
