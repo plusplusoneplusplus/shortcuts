@@ -48,6 +48,7 @@ pub mod language_servers;
 pub mod live;
 pub mod live_config;
 pub mod mcp_client;
+pub mod messaging_channel;
 mod one_shot;
 pub mod page_sockets;
 pub mod pairings;
@@ -81,6 +82,7 @@ pub mod turn_writes;
 pub mod turns;
 pub mod voice;
 pub mod websocket;
+pub mod whatsapp_answers;
 pub mod whatsapp_connection;
 
 use std::path::Path;
