@@ -4,11 +4,8 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import {
-    createWorkspaceDirectory,
-    RemoteChatAdmissionError,
-    unknownRemoteServerMessage,
-} from '../../../src/server/servers/workspace-directory';
+import { RemoteChatAdmissionError, unknownRemoteServerMessage } from '../../../src/server/servers/workspace-directory';
+import { createWorkspaceDirectory } from '../../helpers/fetch-directory';
 
 const SERVER_ID = '57daa059-b035-4ac4-aa4a-f55063905b8a';
 const TYPO_ID = '57daa059-b035-4ac4-aa4a-f55063905b8';
