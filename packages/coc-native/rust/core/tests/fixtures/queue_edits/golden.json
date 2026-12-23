@@ -1,0 +1,10594 @@
+{
+ "scenarios": [
+  {
+   "name": "move up, down and to the top, markers included",
+   "trace": [
+    {
+     "step": [
+      "moveUp",
+      "missing"
+     ],
+     "result": false,
+     "events": [],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "moveDown",
+      "missing"
+     ],
+     "result": false,
+     "events": [],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "moveToTop",
+      "missing"
+     ],
+     "result": false,
+     "events": [],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "getPosition",
+      "missing"
+     ],
+     "result": -1,
+     "events": [],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "a"
+      }
+     ],
+     "result": "a",
+     "events": [
+      [
+       "change",
+       "added",
+       "a"
+      ],
+      [
+       "taskAdded",
+       "a"
+      ]
+     ],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveUp",
+      "a"
+     ],
+     "result": false,
+     "events": [],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveDown",
+      "a"
+     ],
+     "result": false,
+     "events": [],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToTop",
+      "a"
+     ],
+     "result": true,
+     "events": [],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "advance",
+      5
+     ],
+     "result": 1750000000005,
+     "events": [],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "b"
+      }
+     ],
+     "result": "b",
+     "events": [
+      [
+       "change",
+       "added",
+       "b"
+      ],
+      [
+       "taskAdded",
+       "b"
+      ]
+     ],
+     "queue": [
+      "a",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000005,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "advance",
+      5
+     ],
+     "result": 1750000000010,
+     "events": [],
+     "queue": [
+      "a",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000005,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "c",
+       "priority": "low"
+      }
+     ],
+     "result": "c",
+     "events": [
+      [
+       "change",
+       "added",
+       "c"
+      ],
+      [
+       "taskAdded",
+       "c"
+      ]
+     ],
+     "queue": [
+      "a",
+      "b",
+      "c"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000005,
+       null
+      ],
+      [
+       "c",
+       "low",
+       1750000000010,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "advance",
+      5
+     ],
+     "result": 1750000000015,
+     "events": [],
+     "queue": [
+      "a",
+      "b",
+      "c"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000005,
+       null
+      ],
+      [
+       "c",
+       "low",
+       1750000000010,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "d",
+       "priority": "high"
+      }
+     ],
+     "result": "d",
+     "events": [
+      [
+       "change",
+       "added",
+       "d"
+      ],
+      [
+       "taskAdded",
+       "d"
+      ]
+     ],
+     "queue": [
+      "d",
+      "a",
+      "b",
+      "c"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "d",
+       "high",
+       1750000000015,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000005,
+       null
+      ],
+      [
+       "c",
+       "low",
+       1750000000010,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "insertPauseMarker",
+      1
+     ],
+     "result": "1750000000015-f0j750o",
+     "events": [
+      [
+       "change",
+       "pause-marker-added",
+       "1750000000015-f0j750o"
+      ],
+      [
+       "pause-marker-added",
+       "1750000000015-f0j750o"
+      ]
+     ],
+     "queue": [
+      "d",
+      "a",
+      "marker:1750000000015-f0j750o",
+      "b",
+      "c"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "d",
+       "high",
+       1750000000015,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000015,
+       null,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000005,
+       null
+      ],
+      [
+       "c",
+       "low",
+       1750000000010,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "getPosition",
+      "a"
+     ],
+     "result": 2,
+     "events": [],
+     "queue": [
+      "d",
+      "a",
+      "marker:1750000000015-f0j750o",
+      "b",
+      "c"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "d",
+       "high",
+       1750000000015,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000015,
+       null,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000005,
+       null
+      ],
+      [
+       "c",
+       "low",
+       1750000000010,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "getPosition",
+      "c"
+     ],
+     "result": 5,
+     "events": [],
+     "queue": [
+      "d",
+      "a",
+      "marker:1750000000015-f0j750o",
+      "b",
+      "c"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "d",
+       "high",
+       1750000000015,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000015,
+       null,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000005,
+       null
+      ],
+      [
+       "c",
+       "low",
+       1750000000010,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveUp",
+      "c"
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "reordered",
+       "c"
+      ]
+     ],
+     "queue": [
+      "d",
+      "a",
+      "marker:1750000000015-f0j750o",
+      "c",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "d",
+       "high",
+       1750000000015,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000015,
+       null,
+       null
+      ],
+      [
+       "c",
+       "low",
+       1750000000010,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000005,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveUp",
+      "c"
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "reordered",
+       "c"
+      ]
+     ],
+     "queue": [
+      "d",
+      "a",
+      "c",
+      "marker:1750000000015-f0j750o",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "d",
+       "high",
+       1750000000015,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "c",
+       "low",
+       1750000000010,
+       null
+      ],
+      [
+       "marker",
+       1750000000015,
+       null,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000005,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveDown",
+      "d"
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "reordered",
+       "d"
+      ]
+     ],
+     "queue": [
+      "a",
+      "d",
+      "c",
+      "marker:1750000000015-f0j750o",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "d",
+       "high",
+       1750000000015,
+       null
+      ],
+      [
+       "c",
+       "low",
+       1750000000010,
+       null
+      ],
+      [
+       "marker",
+       1750000000015,
+       null,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000005,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveDown",
+      "c"
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "reordered",
+       "c"
+      ]
+     ],
+     "queue": [
+      "a",
+      "d",
+      "marker:1750000000015-f0j750o",
+      "c",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "d",
+       "high",
+       1750000000015,
+       null
+      ],
+      [
+       "marker",
+       1750000000015,
+       null,
+       null
+      ],
+      [
+       "c",
+       "low",
+       1750000000010,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000005,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveDown",
+      "c"
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "reordered",
+       "c"
+      ]
+     ],
+     "queue": [
+      "a",
+      "d",
+      "marker:1750000000015-f0j750o",
+      "b",
+      "c"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "d",
+       "high",
+       1750000000015,
+       null
+      ],
+      [
+       "marker",
+       1750000000015,
+       null,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000005,
+       null
+      ],
+      [
+       "c",
+       "low",
+       1750000000010,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveDown",
+      "c"
+     ],
+     "result": false,
+     "events": [],
+     "queue": [
+      "a",
+      "d",
+      "marker:1750000000015-f0j750o",
+      "b",
+      "c"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "d",
+       "high",
+       1750000000015,
+       null
+      ],
+      [
+       "marker",
+       1750000000015,
+       null,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000005,
+       null
+      ],
+      [
+       "c",
+       "low",
+       1750000000010,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToTop",
+      "c"
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "reordered",
+       "c"
+      ]
+     ],
+     "queue": [
+      "c",
+      "a",
+      "d",
+      "marker:1750000000015-f0j750o",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "c",
+       "high",
+       1749999999999,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "d",
+       "high",
+       1750000000015,
+       null
+      ],
+      [
+       "marker",
+       1750000000015,
+       null,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000005,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToTop",
+      "c"
+     ],
+     "result": true,
+     "events": [],
+     "queue": [
+      "c",
+      "a",
+      "d",
+      "marker:1750000000015-f0j750o",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "c",
+       "high",
+       1749999999999,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "d",
+       "high",
+       1750000000015,
+       null
+      ],
+      [
+       "marker",
+       1750000000015,
+       null,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000005,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToTop",
+      "b"
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "reordered",
+       "b"
+      ]
+     ],
+     "queue": [
+      "b",
+      "c",
+      "a",
+      "d",
+      "marker:1750000000015-f0j750o"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "b",
+       "high",
+       1749999999998,
+       null
+      ],
+      [
+       "c",
+       "high",
+       1749999999999,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "d",
+       "high",
+       1750000000015,
+       null
+      ],
+      [
+       "marker",
+       1750000000015,
+       null,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "e",
+       "priority": "high"
+      }
+     ],
+     "result": "e",
+     "events": [
+      [
+       "change",
+       "added",
+       "e"
+      ],
+      [
+       "taskAdded",
+       "e"
+      ]
+     ],
+     "queue": [
+      "b",
+      "c",
+      "e",
+      "a",
+      "d",
+      "marker:1750000000015-f0j750o"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "b",
+       "high",
+       1749999999998,
+       null
+      ],
+      [
+       "c",
+       "high",
+       1749999999999,
+       null
+      ],
+      [
+       "e",
+       "high",
+       1750000000015,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "d",
+       "high",
+       1750000000015,
+       null
+      ],
+      [
+       "marker",
+       1750000000015,
+       null,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "getStats"
+     ],
+     "result": {
+      "queued": 5,
+      "running": 0,
+      "completed": 0,
+      "failed": 0,
+      "cancelled": 0,
+      "total": 5,
+      "isPaused": false,
+      "isDraining": false,
+      "pausedRepos": [],
+      "isAutopilotPaused": false
+     },
+     "events": [],
+     "queue": [
+      "b",
+      "c",
+      "e",
+      "a",
+      "d",
+      "marker:1750000000015-f0j750o"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "b",
+       "high",
+       1749999999998,
+       null
+      ],
+      [
+       "c",
+       "high",
+       1749999999999,
+       null
+      ],
+      [
+       "e",
+       "high",
+       1750000000015,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "d",
+       "high",
+       1750000000015,
+       null
+      ],
+      [
+       "marker",
+       1750000000015,
+       null,
+       null
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "move a task to a position, clamped and truncated",
+   "trace": [
+    {
+     "step": [
+      "moveToPosition",
+      "missing",
+      0
+     ],
+     "result": false,
+     "events": [],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "a"
+      }
+     ],
+     "result": "a",
+     "events": [
+      [
+       "change",
+       "added",
+       "a"
+      ],
+      [
+       "taskAdded",
+       "a"
+      ]
+     ],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToPosition",
+      "a",
+      0
+     ],
+     "result": true,
+     "events": [],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToPosition",
+      "a",
+      5
+     ],
+     "result": true,
+     "events": [],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToPosition",
+      "a",
+      -2
+     ],
+     "result": true,
+     "events": [],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToPosition",
+      "a",
+      {
+       "$num": "NaN"
+      }
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "reordered",
+       "a"
+      ]
+     ],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "b"
+      }
+     ],
+     "result": "b",
+     "events": [
+      [
+       "change",
+       "added",
+       "b"
+      ],
+      [
+       "taskAdded",
+       "b"
+      ]
+     ],
+     "queue": [
+      "a",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "c"
+      }
+     ],
+     "result": "c",
+     "events": [
+      [
+       "change",
+       "added",
+       "c"
+      ],
+      [
+       "taskAdded",
+       "c"
+      ]
+     ],
+     "queue": [
+      "a",
+      "b",
+      "c"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "d",
+       "priority": "low"
+      }
+     ],
+     "result": "d",
+     "events": [
+      [
+       "change",
+       "added",
+       "d"
+      ],
+      [
+       "taskAdded",
+       "d"
+      ]
+     ],
+     "queue": [
+      "a",
+      "b",
+      "c",
+      "d"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "d",
+       "low",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "insertPauseMarker",
+      0
+     ],
+     "result": "1750000000000-f0j750o",
+     "events": [
+      [
+       "change",
+       "pause-marker-added",
+       "1750000000000-f0j750o"
+      ],
+      [
+       "pause-marker-added",
+       "1750000000000-f0j750o"
+      ]
+     ],
+     "queue": [
+      "a",
+      "marker:1750000000000-f0j750o",
+      "b",
+      "c",
+      "d"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "d",
+       "low",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToPosition",
+      "d",
+      0
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "reordered",
+       "d"
+      ]
+     ],
+     "queue": [
+      "d",
+      "a",
+      "marker:1750000000000-f0j750o",
+      "b",
+      "c"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "d",
+       "low",
+       1750000000000,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToPosition",
+      "d",
+      0
+     ],
+     "result": true,
+     "events": [],
+     "queue": [
+      "d",
+      "a",
+      "marker:1750000000000-f0j750o",
+      "b",
+      "c"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "d",
+       "low",
+       1750000000000,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToPosition",
+      "d",
+      99
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "reordered",
+       "d"
+      ]
+     ],
+     "queue": [
+      "a",
+      "marker:1750000000000-f0j750o",
+      "b",
+      "c",
+      "d"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "d",
+       "low",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToPosition",
+      "d",
+      {
+       "$num": "Infinity"
+      }
+     ],
+     "result": true,
+     "events": [],
+     "queue": [
+      "a",
+      "marker:1750000000000-f0j750o",
+      "b",
+      "c",
+      "d"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "d",
+       "low",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToPosition",
+      "d",
+      {
+       "$num": "-Infinity"
+      }
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "reordered",
+       "d"
+      ]
+     ],
+     "queue": [
+      "d",
+      "a",
+      "marker:1750000000000-f0j750o",
+      "b",
+      "c"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "d",
+       "low",
+       1750000000000,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToPosition",
+      "d",
+      2.7
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "reordered",
+       "d"
+      ]
+     ],
+     "queue": [
+      "a",
+      "marker:1750000000000-f0j750o",
+      "d",
+      "b",
+      "c"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "d",
+       "low",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToPosition",
+      "d",
+      2.7
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "reordered",
+       "d"
+      ]
+     ],
+     "queue": [
+      "a",
+      "marker:1750000000000-f0j750o",
+      "d",
+      "b",
+      "c"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "d",
+       "low",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToPosition",
+      "a",
+      1.2
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "reordered",
+       "a"
+      ]
+     ],
+     "queue": [
+      "marker:1750000000000-f0j750o",
+      "a",
+      "d",
+      "b",
+      "c"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "d",
+       "low",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToPosition",
+      "a",
+      {
+       "$num": "NaN"
+      }
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "reordered",
+       "a"
+      ]
+     ],
+     "queue": [
+      "a",
+      "marker:1750000000000-f0j750o",
+      "d",
+      "b",
+      "c"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "d",
+       "low",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToPosition",
+      "c",
+      {
+       "$num": "NaN"
+      }
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "reordered",
+       "c"
+      ]
+     ],
+     "queue": [
+      "c",
+      "a",
+      "marker:1750000000000-f0j750o",
+      "d",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "d",
+       "low",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToPosition",
+      "b",
+      -0.5
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "reordered",
+       "b"
+      ]
+     ],
+     "queue": [
+      "b",
+      "c",
+      "a",
+      "marker:1750000000000-f0j750o",
+      "d"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "d",
+       "low",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToPosition",
+      "b",
+      {
+       "$num": "-0"
+      }
+     ],
+     "result": true,
+     "events": [],
+     "queue": [
+      "b",
+      "c",
+      "a",
+      "marker:1750000000000-f0j750o",
+      "d"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "d",
+       "low",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToPosition",
+      "b",
+      3.9999
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "reordered",
+       "b"
+      ]
+     ],
+     "queue": [
+      "c",
+      "a",
+      "marker:1750000000000-f0j750o",
+      "b",
+      "d"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "d",
+       "low",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "getPosition",
+      "b"
+     ],
+     "result": 4,
+     "events": [],
+     "queue": [
+      "c",
+      "a",
+      "marker:1750000000000-f0j750o",
+      "b",
+      "d"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "d",
+       "low",
+       1750000000000,
+       null
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "pause markers at any position",
+   "trace": [
+    {
+     "step": [
+      "insertPauseMarker",
+      -1
+     ],
+     "result": "1750000000000-f0j750o",
+     "events": [
+      [
+       "change",
+       "pause-marker-added",
+       "1750000000000-f0j750o"
+      ],
+      [
+       "pause-marker-added",
+       "1750000000000-f0j750o"
+      ]
+     ],
+     "queue": [
+      "marker:1750000000000-f0j750o"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "insertPauseMarker",
+      0,
+      2
+     ],
+     "result": "1750000000000-g2239i0",
+     "events": [
+      [
+       "change",
+       "pause-marker-added",
+       "1750000000000-g2239i0"
+      ],
+      [
+       "pause-marker-added",
+       "1750000000000-g2239i0"
+      ]
+     ],
+     "queue": [
+      "marker:1750000000000-f0j750o",
+      "marker:1750000000000-g2239i0"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       2,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "a"
+      }
+     ],
+     "result": "a",
+     "events": [
+      [
+       "change",
+       "added",
+       "a"
+      ],
+      [
+       "taskAdded",
+       "a"
+      ]
+     ],
+     "queue": [
+      "marker:1750000000000-f0j750o",
+      "marker:1750000000000-g2239i0",
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       2,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "b"
+      }
+     ],
+     "result": "b",
+     "events": [
+      [
+       "change",
+       "added",
+       "b"
+      ],
+      [
+       "taskAdded",
+       "b"
+      ]
+     ],
+     "queue": [
+      "marker:1750000000000-f0j750o",
+      "marker:1750000000000-g2239i0",
+      "a",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       2,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "insertPauseMarker",
+      0,
+      1,
+      "autopilot"
+     ],
+     "result": "1750000000000-cfl0y2g",
+     "events": [
+      [
+       "change",
+       "pause-marker-added",
+       "1750000000000-cfl0y2g"
+      ],
+      [
+       "pause-marker-added",
+       "1750000000000-cfl0y2g"
+      ]
+     ],
+     "queue": [
+      "marker:1750000000000-f0j750o",
+      "marker:1750000000000-cfl0y2g",
+      "marker:1750000000000-g2239i0",
+      "a",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       1,
+       "autopilot"
+      ],
+      [
+       "marker",
+       1750000000000,
+       2,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "insertPauseMarker",
+      99
+     ],
+     "result": "1750000000000-bodj6bb",
+     "events": [
+      [
+       "change",
+       "pause-marker-added",
+       "1750000000000-bodj6bb"
+      ],
+      [
+       "pause-marker-added",
+       "1750000000000-bodj6bb"
+      ]
+     ],
+     "queue": [
+      "marker:1750000000000-f0j750o",
+      "marker:1750000000000-cfl0y2g",
+      "marker:1750000000000-g2239i0",
+      "a",
+      "b",
+      "marker:1750000000000-bodj6bb"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       1,
+       "autopilot"
+      ],
+      [
+       "marker",
+       1750000000000,
+       2,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "insertPauseMarker",
+      -7
+     ],
+     "result": "1750000000000-o7ps41g",
+     "events": [
+      [
+       "change",
+       "pause-marker-added",
+       "1750000000000-o7ps41g"
+      ],
+      [
+       "pause-marker-added",
+       "1750000000000-o7ps41g"
+      ]
+     ],
+     "queue": [
+      "marker:1750000000000-o7ps41g",
+      "marker:1750000000000-f0j750o",
+      "marker:1750000000000-cfl0y2g",
+      "marker:1750000000000-g2239i0",
+      "a",
+      "b",
+      "marker:1750000000000-bodj6bb"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       1,
+       "autopilot"
+      ],
+      [
+       "marker",
+       1750000000000,
+       2,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "insertPauseMarker",
+      1.5
+     ],
+     "result": "1750000000000-l0zsx4u",
+     "events": [
+      [
+       "change",
+       "pause-marker-added",
+       "1750000000000-l0zsx4u"
+      ],
+      [
+       "pause-marker-added",
+       "1750000000000-l0zsx4u"
+      ]
+     ],
+     "queue": [
+      "marker:1750000000000-o7ps41g",
+      "marker:1750000000000-f0j750o",
+      "marker:1750000000000-l0zsx4u",
+      "marker:1750000000000-cfl0y2g",
+      "marker:1750000000000-g2239i0",
+      "a",
+      "b",
+      "marker:1750000000000-bodj6bb"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       1,
+       "autopilot"
+      ],
+      [
+       "marker",
+       1750000000000,
+       2,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "insertPauseMarker",
+      2.999
+     ],
+     "result": "1750000000000-qnc0oog",
+     "events": [
+      [
+       "change",
+       "pause-marker-added",
+       "1750000000000-qnc0oog"
+      ],
+      [
+       "pause-marker-added",
+       "1750000000000-qnc0oog"
+      ]
+     ],
+     "queue": [
+      "marker:1750000000000-o7ps41g",
+      "marker:1750000000000-f0j750o",
+      "marker:1750000000000-l0zsx4u",
+      "marker:1750000000000-qnc0oog",
+      "marker:1750000000000-cfl0y2g",
+      "marker:1750000000000-g2239i0",
+      "a",
+      "b",
+      "marker:1750000000000-bodj6bb"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       1,
+       "autopilot"
+      ],
+      [
+       "marker",
+       1750000000000,
+       2,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "insertPauseMarker",
+      -1.5
+     ],
+     "result": "1750000000000-j5ylc2q",
+     "events": [
+      [
+       "change",
+       "pause-marker-added",
+       "1750000000000-j5ylc2q"
+      ],
+      [
+       "pause-marker-added",
+       "1750000000000-j5ylc2q"
+      ]
+     ],
+     "queue": [
+      "marker:1750000000000-j5ylc2q",
+      "marker:1750000000000-o7ps41g",
+      "marker:1750000000000-f0j750o",
+      "marker:1750000000000-l0zsx4u",
+      "marker:1750000000000-qnc0oog",
+      "marker:1750000000000-cfl0y2g",
+      "marker:1750000000000-g2239i0",
+      "a",
+      "b",
+      "marker:1750000000000-bodj6bb"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       1,
+       "autopilot"
+      ],
+      [
+       "marker",
+       1750000000000,
+       2,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "insertPauseMarker",
+      {
+       "$num": "NaN"
+      }
+     ],
+     "result": "1750000000000-sd4xfaj",
+     "events": [
+      [
+       "change",
+       "pause-marker-added",
+       "1750000000000-sd4xfaj"
+      ],
+      [
+       "pause-marker-added",
+       "1750000000000-sd4xfaj"
+      ]
+     ],
+     "queue": [
+      "marker:1750000000000-sd4xfaj",
+      "marker:1750000000000-j5ylc2q",
+      "marker:1750000000000-o7ps41g",
+      "marker:1750000000000-f0j750o",
+      "marker:1750000000000-l0zsx4u",
+      "marker:1750000000000-qnc0oog",
+      "marker:1750000000000-cfl0y2g",
+      "marker:1750000000000-g2239i0",
+      "a",
+      "b",
+      "marker:1750000000000-bodj6bb"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       1,
+       "autopilot"
+      ],
+      [
+       "marker",
+       1750000000000,
+       2,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "insertPauseMarker",
+      {
+       "$num": "Infinity"
+      }
+     ],
+     "result": "1750000000000-gdl3ex9",
+     "events": [
+      [
+       "change",
+       "pause-marker-added",
+       "1750000000000-gdl3ex9"
+      ],
+      [
+       "pause-marker-added",
+       "1750000000000-gdl3ex9"
+      ]
+     ],
+     "queue": [
+      "marker:1750000000000-sd4xfaj",
+      "marker:1750000000000-j5ylc2q",
+      "marker:1750000000000-o7ps41g",
+      "marker:1750000000000-f0j750o",
+      "marker:1750000000000-l0zsx4u",
+      "marker:1750000000000-qnc0oog",
+      "marker:1750000000000-cfl0y2g",
+      "marker:1750000000000-g2239i0",
+      "a",
+      "b",
+      "marker:1750000000000-bodj6bb",
+      "marker:1750000000000-gdl3ex9"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       1,
+       "autopilot"
+      ],
+      [
+       "marker",
+       1750000000000,
+       2,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "insertPauseMarker",
+      {
+       "$num": "-Infinity"
+      }
+     ],
+     "result": "1750000000000-bthjjor",
+     "events": [
+      [
+       "change",
+       "pause-marker-added",
+       "1750000000000-bthjjor"
+      ],
+      [
+       "pause-marker-added",
+       "1750000000000-bthjjor"
+      ]
+     ],
+     "queue": [
+      "marker:1750000000000-bthjjor",
+      "marker:1750000000000-sd4xfaj",
+      "marker:1750000000000-j5ylc2q",
+      "marker:1750000000000-o7ps41g",
+      "marker:1750000000000-f0j750o",
+      "marker:1750000000000-l0zsx4u",
+      "marker:1750000000000-qnc0oog",
+      "marker:1750000000000-cfl0y2g",
+      "marker:1750000000000-g2239i0",
+      "a",
+      "b",
+      "marker:1750000000000-bodj6bb",
+      "marker:1750000000000-gdl3ex9"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       1,
+       "autopilot"
+      ],
+      [
+       "marker",
+       1750000000000,
+       2,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "getPosition",
+      "b"
+     ],
+     "result": 11,
+     "events": [],
+     "queue": [
+      "marker:1750000000000-bthjjor",
+      "marker:1750000000000-sd4xfaj",
+      "marker:1750000000000-j5ylc2q",
+      "marker:1750000000000-o7ps41g",
+      "marker:1750000000000-f0j750o",
+      "marker:1750000000000-l0zsx4u",
+      "marker:1750000000000-qnc0oog",
+      "marker:1750000000000-cfl0y2g",
+      "marker:1750000000000-g2239i0",
+      "a",
+      "b",
+      "marker:1750000000000-bodj6bb",
+      "marker:1750000000000-gdl3ex9"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       1,
+       "autopilot"
+      ],
+      [
+       "marker",
+       1750000000000,
+       2,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "getQueueItems"
+     ],
+     "result": [
+      "$item:marker:1750000000000-bthjjor",
+      "$item:marker:1750000000000-sd4xfaj",
+      "$item:marker:1750000000000-j5ylc2q",
+      "$item:marker:1750000000000-o7ps41g",
+      "$item:marker:1750000000000-f0j750o",
+      "$item:marker:1750000000000-l0zsx4u",
+      "$item:marker:1750000000000-qnc0oog",
+      "$item:marker:1750000000000-cfl0y2g",
+      "$item:marker:1750000000000-g2239i0",
+      "$item:a",
+      "$item:b",
+      "$item:marker:1750000000000-bodj6bb",
+      "$item:marker:1750000000000-gdl3ex9"
+     ],
+     "events": [],
+     "queue": [
+      "marker:1750000000000-bthjjor",
+      "marker:1750000000000-sd4xfaj",
+      "marker:1750000000000-j5ylc2q",
+      "marker:1750000000000-o7ps41g",
+      "marker:1750000000000-f0j750o",
+      "marker:1750000000000-l0zsx4u",
+      "marker:1750000000000-qnc0oog",
+      "marker:1750000000000-cfl0y2g",
+      "marker:1750000000000-g2239i0",
+      "a",
+      "b",
+      "marker:1750000000000-bodj6bb",
+      "marker:1750000000000-gdl3ex9"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       1,
+       "autopilot"
+      ],
+      [
+       "marker",
+       1750000000000,
+       2,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveUp",
+      "b"
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "reordered",
+       "b"
+      ]
+     ],
+     "queue": [
+      "marker:1750000000000-bthjjor",
+      "marker:1750000000000-sd4xfaj",
+      "marker:1750000000000-j5ylc2q",
+      "marker:1750000000000-o7ps41g",
+      "marker:1750000000000-f0j750o",
+      "marker:1750000000000-l0zsx4u",
+      "marker:1750000000000-qnc0oog",
+      "marker:1750000000000-cfl0y2g",
+      "marker:1750000000000-g2239i0",
+      "b",
+      "a",
+      "marker:1750000000000-bodj6bb",
+      "marker:1750000000000-gdl3ex9"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       1,
+       "autopilot"
+      ],
+      [
+       "marker",
+       1750000000000,
+       2,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToTop",
+      "b"
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "reordered",
+       "b"
+      ]
+     ],
+     "queue": [
+      "b",
+      "marker:1750000000000-bthjjor",
+      "marker:1750000000000-sd4xfaj",
+      "marker:1750000000000-j5ylc2q",
+      "marker:1750000000000-o7ps41g",
+      "marker:1750000000000-f0j750o",
+      "marker:1750000000000-l0zsx4u",
+      "marker:1750000000000-qnc0oog",
+      "marker:1750000000000-cfl0y2g",
+      "marker:1750000000000-g2239i0",
+      "a",
+      "marker:1750000000000-bodj6bb",
+      "marker:1750000000000-gdl3ex9"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "b",
+       "high",
+       1749999999999,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       1,
+       "autopilot"
+      ],
+      [
+       "marker",
+       1750000000000,
+       2,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "dequeue"
+     ],
+     "result": "$item:b",
+     "events": [],
+     "queue": [
+      "marker:1750000000000-bthjjor",
+      "marker:1750000000000-sd4xfaj",
+      "marker:1750000000000-j5ylc2q",
+      "marker:1750000000000-o7ps41g",
+      "marker:1750000000000-f0j750o",
+      "marker:1750000000000-l0zsx4u",
+      "marker:1750000000000-qnc0oog",
+      "marker:1750000000000-cfl0y2g",
+      "marker:1750000000000-g2239i0",
+      "a",
+      "marker:1750000000000-bodj6bb",
+      "marker:1750000000000-gdl3ex9"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       1,
+       "autopilot"
+      ],
+      [
+       "marker",
+       1750000000000,
+       2,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "dequeue"
+     ],
+     "result": "$item:marker:1750000000000-bthjjor",
+     "events": [
+      [
+       "change",
+       "pause-marker-removed",
+       "1750000000000-bthjjor"
+      ],
+      [
+       "pause-marker-removed",
+       "1750000000000-bthjjor"
+      ]
+     ],
+     "queue": [
+      "marker:1750000000000-sd4xfaj",
+      "marker:1750000000000-j5ylc2q",
+      "marker:1750000000000-o7ps41g",
+      "marker:1750000000000-f0j750o",
+      "marker:1750000000000-l0zsx4u",
+      "marker:1750000000000-qnc0oog",
+      "marker:1750000000000-cfl0y2g",
+      "marker:1750000000000-g2239i0",
+      "a",
+      "marker:1750000000000-bodj6bb",
+      "marker:1750000000000-gdl3ex9"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       1,
+       "autopilot"
+      ],
+      [
+       "marker",
+       1750000000000,
+       2,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "the head of a move to the top is a marker",
+   "trace": [
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "a"
+      }
+     ],
+     "result": "a",
+     "events": [
+      [
+       "change",
+       "added",
+       "a"
+      ],
+      [
+       "taskAdded",
+       "a"
+      ]
+     ],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "advance",
+      10
+     ],
+     "result": 1750000000010,
+     "events": [],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "b",
+       "priority": "low"
+      }
+     ],
+     "result": "b",
+     "events": [
+      [
+       "change",
+       "added",
+       "b"
+      ],
+      [
+       "taskAdded",
+       "b"
+      ]
+     ],
+     "queue": [
+      "a",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "low",
+       1750000000010,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "advance",
+      10
+     ],
+     "result": 1750000000020,
+     "events": [],
+     "queue": [
+      "a",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "low",
+       1750000000010,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "insertPauseMarker",
+      -1
+     ],
+     "result": "1750000000020-f0j750o",
+     "events": [
+      [
+       "change",
+       "pause-marker-added",
+       "1750000000020-f0j750o"
+      ],
+      [
+       "pause-marker-added",
+       "1750000000020-f0j750o"
+      ]
+     ],
+     "queue": [
+      "marker:1750000000020-f0j750o",
+      "a",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000020,
+       null,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "low",
+       1750000000010,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToTop",
+      "b"
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "reordered",
+       "b"
+      ]
+     ],
+     "queue": [
+      "b",
+      "marker:1750000000020-f0j750o",
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "b",
+       "high",
+       1750000000019,
+       null
+      ],
+      [
+       "marker",
+       1750000000020,
+       null,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToTop",
+      "a"
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "reordered",
+       "a"
+      ]
+     ],
+     "queue": [
+      "a",
+      "b",
+      "marker:1750000000020-f0j750o"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "high",
+       1750000000018,
+       null
+      ],
+      [
+       "b",
+       "high",
+       1750000000019,
+       null
+      ],
+      [
+       "marker",
+       1750000000020,
+       null,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "c",
+       "priority": "high"
+      }
+     ],
+     "result": "c",
+     "events": [
+      [
+       "change",
+       "added",
+       "c"
+      ],
+      [
+       "taskAdded",
+       "c"
+      ]
+     ],
+     "queue": [
+      "a",
+      "b",
+      "marker:1750000000020-f0j750o",
+      "c"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "high",
+       1750000000018,
+       null
+      ],
+      [
+       "b",
+       "high",
+       1750000000019,
+       null
+      ],
+      [
+       "marker",
+       1750000000020,
+       null,
+       null
+      ],
+      [
+       "c",
+       "high",
+       1750000000020,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "getQueueItems"
+     ],
+     "result": [
+      "$item:a",
+      "$item:b",
+      "$item:marker:1750000000020-f0j750o",
+      "$item:c"
+     ],
+     "events": [],
+     "queue": [
+      "a",
+      "b",
+      "marker:1750000000020-f0j750o",
+      "c"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "high",
+       1750000000018,
+       null
+      ],
+      [
+       "b",
+       "high",
+       1750000000019,
+       null
+      ],
+      [
+       "marker",
+       1750000000020,
+       null,
+       null
+      ],
+      [
+       "c",
+       "high",
+       1750000000020,
+       null
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "admission refuses new work while draining or full",
+   "trace": [
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "a"
+      }
+     ],
+     "result": "a",
+     "events": [
+      [
+       "change",
+       "added",
+       "a"
+      ],
+      [
+       "taskAdded",
+       "a"
+      ]
+     ],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "insertPauseMarker",
+      0
+     ],
+     "result": "1750000000000-f0j750o",
+     "events": [
+      [
+       "change",
+       "pause-marker-added",
+       "1750000000000-f0j750o"
+      ],
+      [
+       "pause-marker-added",
+       "1750000000000-f0j750o"
+      ]
+     ],
+     "queue": [
+      "a",
+      "marker:1750000000000-f0j750o"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "b"
+      }
+     ],
+     "result": "b",
+     "events": [
+      [
+       "change",
+       "added",
+       "b"
+      ],
+      [
+       "taskAdded",
+       "b"
+      ]
+     ],
+     "queue": [
+      "a",
+      "marker:1750000000000-f0j750o",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "c"
+      }
+     ],
+     "result": {
+      "$throws": "Queue is full (max size: 2)"
+     },
+     "events": [],
+     "queue": [
+      "a",
+      "marker:1750000000000-f0j750o",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "markStarted",
+      "a"
+     ],
+     "result": "$item:a",
+     "events": [
+      [
+       "change",
+       "updated",
+       "a"
+      ],
+      [
+       "taskStarted",
+       "a"
+      ]
+     ],
+     "queue": [
+      "marker:1750000000000-f0j750o",
+      "b"
+     ],
+     "running": [
+      "a"
+     ],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "c"
+      }
+     ],
+     "result": "c",
+     "events": [
+      [
+       "change",
+       "added",
+       "c"
+      ],
+      [
+       "taskAdded",
+       "c"
+      ]
+     ],
+     "queue": [
+      "marker:1750000000000-f0j750o",
+      "b",
+      "c"
+     ],
+     "running": [
+      "a"
+     ],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "d"
+      }
+     ],
+     "result": {
+      "$throws": "Queue is full (max size: 2)"
+     },
+     "events": [],
+     "queue": [
+      "marker:1750000000000-f0j750o",
+      "b",
+      "c"
+     ],
+     "running": [
+      "a"
+     ],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "removeTask",
+      "b"
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "removed",
+       "b"
+      ],
+      [
+       "taskRemoved",
+       "b"
+      ]
+     ],
+     "queue": [
+      "marker:1750000000000-f0j750o",
+      "c"
+     ],
+     "running": [
+      "a"
+     ],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "enterDrainMode"
+     ],
+     "result": "$undefined",
+     "events": [
+      [
+       "change",
+       "drain-started",
+       null
+      ],
+      [
+       "drain-started",
+       null
+      ]
+     ],
+     "queue": [
+      "marker:1750000000000-f0j750o",
+      "c"
+     ],
+     "running": [
+      "a"
+     ],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "e"
+      }
+     ],
+     "result": {
+      "$throws": "Queue is draining — no new tasks accepted"
+     },
+     "events": [],
+     "queue": [
+      "marker:1750000000000-f0j750o",
+      "c"
+     ],
+     "running": [
+      "a"
+     ],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "exitDrainMode"
+     ],
+     "result": "$undefined",
+     "events": [
+      [
+       "change",
+       "drain-cancelled",
+       null
+      ],
+      [
+       "drain-cancelled",
+       null
+      ]
+     ],
+     "queue": [
+      "marker:1750000000000-f0j750o",
+      "c"
+     ],
+     "running": [
+      "a"
+     ],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "e"
+      }
+     ],
+     "result": "e",
+     "events": [
+      [
+       "change",
+       "added",
+       "e"
+      ],
+      [
+       "taskAdded",
+       "e"
+      ]
+     ],
+     "queue": [
+      "marker:1750000000000-f0j750o",
+      "c",
+      "e"
+     ],
+     "running": [
+      "a"
+     ],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "e",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "getStats"
+     ],
+     "result": {
+      "queued": 2,
+      "running": 1,
+      "completed": 0,
+      "failed": 0,
+      "cancelled": 0,
+      "total": 3,
+      "isPaused": false,
+      "isDraining": false,
+      "pausedRepos": [],
+      "isAutopilotPaused": false
+     },
+     "events": [],
+     "queue": [
+      "marker:1750000000000-f0j750o",
+      "c",
+      "e"
+     ],
+     "running": [
+      "a"
+     ],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "e",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a fractional queue cap",
+   "trace": [
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "a"
+      }
+     ],
+     "result": "a",
+     "events": [
+      [
+       "change",
+       "added",
+       "a"
+      ],
+      [
+       "taskAdded",
+       "a"
+      ]
+     ],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "b"
+      }
+     ],
+     "result": "b",
+     "events": [
+      [
+       "change",
+       "added",
+       "b"
+      ],
+      [
+       "taskAdded",
+       "b"
+      ]
+     ],
+     "queue": [
+      "a",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "c"
+      }
+     ],
+     "result": {
+      "$throws": "Queue is full (max size: 1.5)"
+     },
+     "events": [],
+     "queue": [
+      "a",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a large queue cap",
+   "trace": [
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "a"
+      }
+     ],
+     "result": "a",
+     "events": [
+      [
+       "change",
+       "added",
+       "a"
+      ],
+      [
+       "taskAdded",
+       "a"
+      ]
+     ],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a negative queue cap is no cap",
+   "trace": [
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "a"
+      }
+     ],
+     "result": "a",
+     "events": [
+      [
+       "change",
+       "added",
+       "a"
+      ],
+      [
+       "taskAdded",
+       "a"
+      ]
+     ],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "b"
+      }
+     ],
+     "result": "b",
+     "events": [
+      [
+       "change",
+       "added",
+       "b"
+      ],
+      [
+       "taskAdded",
+       "b"
+      ]
+     ],
+     "queue": [
+      "a",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "enterDrainMode"
+     ],
+     "result": "$undefined",
+     "events": [
+      [
+       "change",
+       "drain-started",
+       null
+      ],
+      [
+       "drain-started",
+       null
+      ]
+     ],
+     "queue": [
+      "a",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "c"
+      }
+     ],
+     "result": {
+      "$throws": "Queue is draining — no new tasks accepted"
+     },
+     "events": [],
+     "queue": [
+      "a",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a queue cap of one",
+   "trace": [
+    {
+     "step": [
+      "enterDrainMode"
+     ],
+     "result": "$undefined",
+     "events": [
+      [
+       "change",
+       "drain-started",
+       null
+      ],
+      [
+       "drain-started",
+       null
+      ]
+     ],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "a"
+      }
+     ],
+     "result": {
+      "$throws": "Queue is draining — no new tasks accepted"
+     },
+     "events": [],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "exitDrainMode"
+     ],
+     "result": "$undefined",
+     "events": [
+      [
+       "change",
+       "drain-cancelled",
+       null
+      ],
+      [
+       "drain-cancelled",
+       null
+      ]
+     ],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "a"
+      }
+     ],
+     "result": "a",
+     "events": [
+      [
+       "change",
+       "added",
+       "a"
+      ],
+      [
+       "taskAdded",
+       "a"
+      ]
+     ],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "b"
+      }
+     ],
+     "result": {
+      "$throws": "Queue is full (max size: 1)"
+     },
+     "events": [],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "enterDrainMode"
+     ],
+     "result": "$undefined",
+     "events": [
+      [
+       "change",
+       "drain-started",
+       null
+      ],
+      [
+       "drain-started",
+       null
+      ]
+     ],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "b"
+      }
+     ],
+     "result": {
+      "$throws": "Queue is draining — no new tasks accepted"
+     },
+     "events": [],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "freeze limits and deadlines",
+   "trace": [
+    {
+     "step": [
+      "freezeTask",
+      "missing"
+     ],
+     "result": false,
+     "events": [],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "freezeTask",
+      "missing",
+      2
+     ],
+     "result": false,
+     "events": [],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "freezeTask",
+      "missing",
+      0
+     ],
+     "result": {
+      "$throws": "durationHours must be a number greater than 0 and at most 24"
+     },
+     "events": [],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "a"
+      }
+     ],
+     "result": "a",
+     "events": [
+      [
+       "change",
+       "added",
+       "a"
+      ],
+      [
+       "taskAdded",
+       "a"
+      ]
+     ],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "freezeTask",
+      "a",
+      0
+     ],
+     "result": {
+      "$throws": "durationHours must be a number greater than 0 and at most 24"
+     },
+     "events": [],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "freezeTask",
+      "a",
+      -1
+     ],
+     "result": {
+      "$throws": "durationHours must be a number greater than 0 and at most 24"
+     },
+     "events": [],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "freezeTask",
+      "a",
+      24.000001
+     ],
+     "result": {
+      "$throws": "durationHours must be a number greater than 0 and at most 24"
+     },
+     "events": [],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "freezeTask",
+      "a",
+      25
+     ],
+     "result": {
+      "$throws": "durationHours must be a number greater than 0 and at most 24"
+     },
+     "events": [],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "freezeTask",
+      "a",
+      {
+       "$num": "NaN"
+      }
+     ],
+     "result": {
+      "$throws": "durationHours must be a number greater than 0 and at most 24"
+     },
+     "events": [],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "freezeTask",
+      "a",
+      {
+       "$num": "Infinity"
+      }
+     ],
+     "result": {
+      "$throws": "durationHours must be a number greater than 0 and at most 24"
+     },
+     "events": [],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "freezeTask",
+      "a",
+      {
+       "$num": "-Infinity"
+      }
+     ],
+     "result": {
+      "$throws": "durationHours must be a number greater than 0 and at most 24"
+     },
+     "events": [],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "freezeTask",
+      "a",
+      "2"
+     ],
+     "result": {
+      "$throws": "durationHours must be a number greater than 0 and at most 24"
+     },
+     "events": [],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "freezeTask",
+      "a",
+      null
+     ],
+     "result": {
+      "$throws": "durationHours must be a number greater than 0 and at most 24"
+     },
+     "events": [],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "freezeTask",
+      "a",
+      true
+     ],
+     "result": {
+      "$throws": "durationHours must be a number greater than 0 and at most 24"
+     },
+     "events": [],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "freezeTask",
+      "a",
+      24
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "frozen",
+       "a"
+      ]
+     ],
+     "queue": [
+      "a*"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       1750086400000
+      ]
+     ]
+    },
+    {
+     "step": [
+      "freezeTask",
+      "a",
+      0.1
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "frozen",
+       "a"
+      ]
+     ],
+     "queue": [
+      "a*"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       1750000360000
+      ]
+     ]
+    },
+    {
+     "step": [
+      "freezeTask",
+      "a",
+      1e-9
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "frozen",
+       "a"
+      ]
+     ],
+     "queue": [
+      "a*"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       1750000000000.0037
+      ]
+     ]
+    },
+    {
+     "step": [
+      "freezeTask",
+      "a",
+      1.23456789
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "frozen",
+       "a"
+      ]
+     ],
+     "queue": [
+      "a*"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       1750004444444.404
+      ]
+     ]
+    },
+    {
+     "step": [
+      "freezeTask",
+      "a"
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "frozen",
+       "a"
+      ]
+     ],
+     "queue": [
+      "a*"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "unfreezeTask",
+      "a"
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "unfrozen",
+       "a"
+      ]
+     ],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "unfreezeTask",
+      "a"
+     ],
+     "result": false,
+     "events": [],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "freezeTask",
+      "a",
+      0.5
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "frozen",
+       "a"
+      ]
+     ],
+     "queue": [
+      "a*"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       1750001800000
+      ]
+     ]
+    },
+    {
+     "step": [
+      "advance",
+      1800000
+     ],
+     "result": 1750001800000,
+     "events": [],
+     "queue": [
+      "a*"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       1750001800000
+      ]
+     ]
+    },
+    {
+     "step": [
+      "peek"
+     ],
+     "result": "$item:a",
+     "events": [
+      [
+       "change",
+       "unfrozen",
+       "a"
+      ]
+     ],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "getQueueItems"
+     ],
+     "result": [
+      "$item:a"
+     ],
+     "events": [],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "task delay limits",
+   "trace": [
+    {
+     "step": [
+      "setTaskDelayMinutes",
+      "all",
+      0
+     ],
+     "result": {
+      "$throws": "Task delay must be an integer between 1 and 1440 minutes, or null"
+     },
+     "events": [],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "setTaskDelayMinutes",
+      "all",
+      -1
+     ],
+     "result": {
+      "$throws": "Task delay must be an integer between 1 and 1440 minutes, or null"
+     },
+     "events": [],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "setTaskDelayMinutes",
+      "all",
+      1441
+     ],
+     "result": {
+      "$throws": "Task delay must be an integer between 1 and 1440 minutes, or null"
+     },
+     "events": [],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "setTaskDelayMinutes",
+      "all",
+      1.5
+     ],
+     "result": {
+      "$throws": "Task delay must be an integer between 1 and 1440 minutes, or null"
+     },
+     "events": [],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "setTaskDelayMinutes",
+      "all",
+      "5"
+     ],
+     "result": {
+      "$throws": "Task delay must be an integer between 1 and 1440 minutes, or null"
+     },
+     "events": [],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "setTaskDelayMinutes",
+      "all",
+      {
+       "$num": "NaN"
+      }
+     ],
+     "result": {
+      "$throws": "Task delay must be an integer between 1 and 1440 minutes, or null"
+     },
+     "events": [],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "setTaskDelayMinutes",
+      "all",
+      {
+       "$num": "Infinity"
+      }
+     ],
+     "result": {
+      "$throws": "Task delay must be an integer between 1 and 1440 minutes, or null"
+     },
+     "events": [],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "setTaskDelayMinutes",
+      "autopilot",
+      true
+     ],
+     "result": {
+      "$throws": "Task delay must be an integer between 1 and 1440 minutes, or null"
+     },
+     "events": [],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "setTaskDelayMinutes",
+      "all",
+      1
+     ],
+     "result": "$undefined",
+     "events": [
+      [
+       "change",
+       "task-delay-changed",
+       null
+      ],
+      [
+       "task-delay-changed",
+       "all"
+      ]
+     ],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "setTaskDelayMinutes",
+      "autopilot",
+      1440
+     ],
+     "result": "$undefined",
+     "events": [
+      [
+       "change",
+       "task-delay-changed",
+       null
+      ],
+      [
+       "task-delay-changed",
+       "autopilot"
+      ]
+     ],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "setTaskDelayMinutes",
+      "all",
+      null
+     ],
+     "result": "$undefined",
+     "events": [
+      [
+       "change",
+       "task-delay-changed",
+       null
+      ],
+      [
+       "task-delay-changed",
+       "all"
+      ]
+     ],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "getTaskDelayMinutes",
+      "all"
+     ],
+     "result": "$undefined",
+     "events": [],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "getTaskDelayMinutes",
+      "autopilot"
+     ],
+     "result": 1440,
+     "events": [],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    }
+   ]
+  },
+  {
+   "name": "positions that are not numbers read as Math.min reads them",
+   "trace": [
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "a"
+      }
+     ],
+     "result": "a",
+     "events": [
+      [
+       "change",
+       "added",
+       "a"
+      ],
+      [
+       "taskAdded",
+       "a"
+      ]
+     ],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "b"
+      }
+     ],
+     "result": "b",
+     "events": [
+      [
+       "change",
+       "added",
+       "b"
+      ],
+      [
+       "taskAdded",
+       "b"
+      ]
+     ],
+     "queue": [
+      "a",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "c"
+      }
+     ],
+     "result": "c",
+     "events": [
+      [
+       "change",
+       "added",
+       "c"
+      ],
+      [
+       "taskAdded",
+       "c"
+      ]
+     ],
+     "queue": [
+      "a",
+      "b",
+      "c"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToPosition",
+      "c",
+      null
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "reordered",
+       "c"
+      ]
+     ],
+     "queue": [
+      "c",
+      "a",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToPosition",
+      "c",
+      "2"
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "reordered",
+       "c"
+      ]
+     ],
+     "queue": [
+      "a",
+      "b",
+      "c"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToPosition",
+      "c",
+      " 1 "
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "reordered",
+       "c"
+      ]
+     ],
+     "queue": [
+      "a",
+      "c",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToPosition",
+      "c",
+      "x"
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "reordered",
+       "c"
+      ]
+     ],
+     "queue": [
+      "c",
+      "a",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "moveToPosition",
+      "c",
+      true
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "reordered",
+       "c"
+      ]
+     ],
+     "queue": [
+      "a",
+      "c",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "insertPauseMarker",
+      null
+     ],
+     "result": "1750000000000-f0j750o",
+     "events": [
+      [
+       "change",
+       "pause-marker-added",
+       "1750000000000-f0j750o"
+      ],
+      [
+       "pause-marker-added",
+       "1750000000000-f0j750o"
+      ]
+     ],
+     "queue": [
+      "a",
+      "marker:1750000000000-f0j750o",
+      "c",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "insertPauseMarker",
+      "1"
+     ],
+     "result": "1750000000000-g2239i0",
+     "events": [
+      [
+       "change",
+       "pause-marker-added",
+       "1750000000000-g2239i0"
+      ],
+      [
+       "pause-marker-added",
+       "1750000000000-g2239i0"
+      ]
+     ],
+     "queue": [
+      "a",
+      "marker:1750000000000-f0j750o",
+      "c",
+      "b",
+      "marker:1750000000000-g2239i0"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "insertPauseMarker",
+      "0"
+     ],
+     "result": "1750000000000-cfl0y2g",
+     "events": [
+      [
+       "change",
+       "pause-marker-added",
+       "1750000000000-cfl0y2g"
+      ],
+      [
+       "pause-marker-added",
+       "1750000000000-cfl0y2g"
+      ]
+     ],
+     "queue": [
+      "a",
+      "marker:1750000000000-cfl0y2g",
+      "marker:1750000000000-f0j750o",
+      "c",
+      "b",
+      "marker:1750000000000-g2239i0"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "insertPauseMarker",
+      ""
+     ],
+     "result": "1750000000000-bodj6bb",
+     "events": [
+      [
+       "change",
+       "pause-marker-added",
+       "1750000000000-bodj6bb"
+      ],
+      [
+       "pause-marker-added",
+       "1750000000000-bodj6bb"
+      ]
+     ],
+     "queue": [
+      "a",
+      "marker:1750000000000-bodj6bb",
+      "marker:1750000000000-cfl0y2g",
+      "marker:1750000000000-f0j750o",
+      "c",
+      "b",
+      "marker:1750000000000-g2239i0"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "insertPauseMarker",
+      "x"
+     ],
+     "result": "1750000000000-o7ps41g",
+     "events": [
+      [
+       "change",
+       "pause-marker-added",
+       "1750000000000-o7ps41g"
+      ],
+      [
+       "pause-marker-added",
+       "1750000000000-o7ps41g"
+      ]
+     ],
+     "queue": [
+      "marker:1750000000000-o7ps41g",
+      "a",
+      "marker:1750000000000-bodj6bb",
+      "marker:1750000000000-cfl0y2g",
+      "marker:1750000000000-f0j750o",
+      "c",
+      "b",
+      "marker:1750000000000-g2239i0"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "insertPauseMarker",
+      false
+     ],
+     "result": "1750000000000-l0zsx4u",
+     "events": [
+      [
+       "change",
+       "pause-marker-added",
+       "1750000000000-l0zsx4u"
+      ],
+      [
+       "pause-marker-added",
+       "1750000000000-l0zsx4u"
+      ]
+     ],
+     "queue": [
+      "marker:1750000000000-o7ps41g",
+      "marker:1750000000000-l0zsx4u",
+      "a",
+      "marker:1750000000000-bodj6bb",
+      "marker:1750000000000-cfl0y2g",
+      "marker:1750000000000-f0j750o",
+      "c",
+      "b",
+      "marker:1750000000000-g2239i0"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ]
+     ]
+    },
+    {
+     "step": [
+      "getQueueItems"
+     ],
+     "result": [
+      "$item:marker:1750000000000-o7ps41g",
+      "$item:marker:1750000000000-l0zsx4u",
+      "$item:a",
+      "$item:marker:1750000000000-bodj6bb",
+      "$item:marker:1750000000000-cfl0y2g",
+      "$item:marker:1750000000000-f0j750o",
+      "$item:c",
+      "$item:b",
+      "$item:marker:1750000000000-g2239i0"
+     ],
+     "events": [],
+     "queue": [
+      "marker:1750000000000-o7ps41g",
+      "marker:1750000000000-l0zsx4u",
+      "a",
+      "marker:1750000000000-bodj6bb",
+      "marker:1750000000000-cfl0y2g",
+      "marker:1750000000000-f0j750o",
+      "c",
+      "b",
+      "marker:1750000000000-g2239i0"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "a",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ],
+      [
+       "c",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "b",
+       "normal",
+       1750000000000,
+       null
+      ],
+      [
+       "marker",
+       1750000000000,
+       null,
+       null
+      ]
+     ]
+    }
+   ]
+  }
+ ],
+ "edits": [
+  {
+   "op": "moveUp",
+   "args": [
+    "missing"
+   ],
+   "before": [],
+   "result": false,
+   "after": []
+  },
+  {
+   "op": "moveDown",
+   "args": [
+    "missing"
+   ],
+   "before": [],
+   "result": false,
+   "after": []
+  },
+  {
+   "op": "moveToTop",
+   "args": [
+    "missing"
+   ],
+   "before": [],
+   "result": false,
+   "after": []
+  },
+  {
+   "op": "getPosition",
+   "args": [
+    "missing"
+   ],
+   "before": [],
+   "result": -1,
+   "after": []
+  },
+  {
+   "op": "moveUp",
+   "args": [
+    "a"
+   ],
+   "before": [
+    {
+     "id": "a",
+     "marker": false
+    }
+   ],
+   "result": false,
+   "after": [
+    {
+     "id": "a",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveDown",
+   "args": [
+    "a"
+   ],
+   "before": [
+    {
+     "id": "a",
+     "marker": false
+    }
+   ],
+   "result": false,
+   "after": [
+    {
+     "id": "a",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveToTop",
+   "args": [
+    "a"
+   ],
+   "before": [
+    {
+     "id": "a",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "a",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "insertPauseMarker",
+   "args": [
+    1
+   ],
+   "before": [
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    }
+   ],
+   "result": 2,
+   "after": [
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000015-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "getPosition",
+   "args": [
+    "a"
+   ],
+   "before": [
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000015-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    }
+   ],
+   "result": 2,
+   "after": [
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000015-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "getPosition",
+   "args": [
+    "c"
+   ],
+   "before": [
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000015-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    }
+   ],
+   "result": 5,
+   "after": [
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000015-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveUp",
+   "args": [
+    "c"
+   ],
+   "before": [
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000015-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000015-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveUp",
+   "args": [
+    "c"
+   ],
+   "before": [
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000015-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "1750000000015-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveDown",
+   "args": [
+    "d"
+   ],
+   "before": [
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "1750000000015-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "1750000000015-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveDown",
+   "args": [
+    "c"
+   ],
+   "before": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "1750000000015-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "1750000000015-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveDown",
+   "args": [
+    "c"
+   ],
+   "before": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "1750000000015-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "1750000000015-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveDown",
+   "args": [
+    "c"
+   ],
+   "before": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "1750000000015-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    }
+   ],
+   "result": false,
+   "after": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "1750000000015-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveToTop",
+   "args": [
+    "c"
+   ],
+   "before": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "1750000000015-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "1750000000015-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveToTop",
+   "args": [
+    "c"
+   ],
+   "before": [
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "1750000000015-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "1750000000015-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveToTop",
+   "args": [
+    "b"
+   ],
+   "before": [
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "1750000000015-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "1750000000015-f0j750o",
+     "marker": true
+    }
+   ]
+  },
+  {
+   "op": "moveToPosition",
+   "args": [
+    "missing",
+    0
+   ],
+   "before": [],
+   "result": false,
+   "after": []
+  },
+  {
+   "op": "moveToPosition",
+   "args": [
+    "a",
+    0
+   ],
+   "before": [
+    {
+     "id": "a",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "a",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveToPosition",
+   "args": [
+    "a",
+    5
+   ],
+   "before": [
+    {
+     "id": "a",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "a",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveToPosition",
+   "args": [
+    "a",
+    -2
+   ],
+   "before": [
+    {
+     "id": "a",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "a",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveToPosition",
+   "args": [
+    "a",
+    {
+     "$num": "NaN"
+    }
+   ],
+   "before": [
+    {
+     "id": "a",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "a",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "insertPauseMarker",
+   "args": [
+    0
+   ],
+   "before": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "d",
+     "marker": false
+    }
+   ],
+   "result": 1,
+   "after": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "d",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveToPosition",
+   "args": [
+    "d",
+    0
+   ],
+   "before": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "d",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveToPosition",
+   "args": [
+    "d",
+    0
+   ],
+   "before": [
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveToPosition",
+   "args": [
+    "d",
+    99
+   ],
+   "before": [
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "d",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveToPosition",
+   "args": [
+    "d",
+    {
+     "$num": "Infinity"
+    }
+   ],
+   "before": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "d",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "d",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveToPosition",
+   "args": [
+    "d",
+    {
+     "$num": "-Infinity"
+    }
+   ],
+   "before": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "d",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveToPosition",
+   "args": [
+    "d",
+    2.7
+   ],
+   "before": [
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveToPosition",
+   "args": [
+    "d",
+    2.7
+   ],
+   "before": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveToPosition",
+   "args": [
+    "a",
+    1.2
+   ],
+   "before": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveToPosition",
+   "args": [
+    "a",
+    {
+     "$num": "NaN"
+    }
+   ],
+   "before": [
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveToPosition",
+   "args": [
+    "c",
+    {
+     "$num": "NaN"
+    }
+   ],
+   "before": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveToPosition",
+   "args": [
+    "b",
+    -0.5
+   ],
+   "before": [
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "d",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "d",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveToPosition",
+   "args": [
+    "b",
+    {
+     "$num": "-0"
+    }
+   ],
+   "before": [
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "d",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "d",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveToPosition",
+   "args": [
+    "b",
+    3.9999
+   ],
+   "before": [
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "d",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "d",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "getPosition",
+   "args": [
+    "b"
+   ],
+   "before": [
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "d",
+     "marker": false
+    }
+   ],
+   "result": 4,
+   "after": [
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "d",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "insertPauseMarker",
+   "args": [
+    -1
+   ],
+   "before": [],
+   "result": 0,
+   "after": [
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    }
+   ]
+  },
+  {
+   "op": "insertPauseMarker",
+   "args": [
+    0,
+    2
+   ],
+   "before": [
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    }
+   ],
+   "result": 1,
+   "after": [
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    }
+   ]
+  },
+  {
+   "op": "insertPauseMarker",
+   "args": [
+    0,
+    1,
+    "autopilot"
+   ],
+   "before": [
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ],
+   "result": 1,
+   "after": [
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "insertPauseMarker",
+   "args": [
+    99
+   ],
+   "before": [
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ],
+   "result": 5,
+   "after": [
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-bodj6bb",
+     "marker": true
+    }
+   ]
+  },
+  {
+   "op": "insertPauseMarker",
+   "args": [
+    -7
+   ],
+   "before": [
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-bodj6bb",
+     "marker": true
+    }
+   ],
+   "result": 0,
+   "after": [
+    {
+     "id": "1750000000000-o7ps41g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-bodj6bb",
+     "marker": true
+    }
+   ]
+  },
+  {
+   "op": "insertPauseMarker",
+   "args": [
+    1.5
+   ],
+   "before": [
+    {
+     "id": "1750000000000-o7ps41g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-bodj6bb",
+     "marker": true
+    }
+   ],
+   "result": 2,
+   "after": [
+    {
+     "id": "1750000000000-o7ps41g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-l0zsx4u",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-bodj6bb",
+     "marker": true
+    }
+   ]
+  },
+  {
+   "op": "insertPauseMarker",
+   "args": [
+    2.999
+   ],
+   "before": [
+    {
+     "id": "1750000000000-o7ps41g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-l0zsx4u",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-bodj6bb",
+     "marker": true
+    }
+   ],
+   "result": 3,
+   "after": [
+    {
+     "id": "1750000000000-o7ps41g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-l0zsx4u",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-qnc0oog",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-bodj6bb",
+     "marker": true
+    }
+   ]
+  },
+  {
+   "op": "insertPauseMarker",
+   "args": [
+    -1.5
+   ],
+   "before": [
+    {
+     "id": "1750000000000-o7ps41g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-l0zsx4u",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-qnc0oog",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-bodj6bb",
+     "marker": true
+    }
+   ],
+   "result": 0,
+   "after": [
+    {
+     "id": "1750000000000-j5ylc2q",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-o7ps41g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-l0zsx4u",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-qnc0oog",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-bodj6bb",
+     "marker": true
+    }
+   ]
+  },
+  {
+   "op": "insertPauseMarker",
+   "args": [
+    {
+     "$num": "NaN"
+    }
+   ],
+   "before": [
+    {
+     "id": "1750000000000-j5ylc2q",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-o7ps41g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-l0zsx4u",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-qnc0oog",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-bodj6bb",
+     "marker": true
+    }
+   ],
+   "result": 0,
+   "after": [
+    {
+     "id": "1750000000000-sd4xfaj",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-j5ylc2q",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-o7ps41g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-l0zsx4u",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-qnc0oog",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-bodj6bb",
+     "marker": true
+    }
+   ]
+  },
+  {
+   "op": "insertPauseMarker",
+   "args": [
+    {
+     "$num": "Infinity"
+    }
+   ],
+   "before": [
+    {
+     "id": "1750000000000-sd4xfaj",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-j5ylc2q",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-o7ps41g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-l0zsx4u",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-qnc0oog",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-bodj6bb",
+     "marker": true
+    }
+   ],
+   "result": 11,
+   "after": [
+    {
+     "id": "1750000000000-sd4xfaj",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-j5ylc2q",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-o7ps41g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-l0zsx4u",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-qnc0oog",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-bodj6bb",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-gdl3ex9",
+     "marker": true
+    }
+   ]
+  },
+  {
+   "op": "insertPauseMarker",
+   "args": [
+    {
+     "$num": "-Infinity"
+    }
+   ],
+   "before": [
+    {
+     "id": "1750000000000-sd4xfaj",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-j5ylc2q",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-o7ps41g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-l0zsx4u",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-qnc0oog",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-bodj6bb",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-gdl3ex9",
+     "marker": true
+    }
+   ],
+   "result": 0,
+   "after": [
+    {
+     "id": "1750000000000-bthjjor",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-sd4xfaj",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-j5ylc2q",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-o7ps41g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-l0zsx4u",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-qnc0oog",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-bodj6bb",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-gdl3ex9",
+     "marker": true
+    }
+   ]
+  },
+  {
+   "op": "getPosition",
+   "args": [
+    "b"
+   ],
+   "before": [
+    {
+     "id": "1750000000000-bthjjor",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-sd4xfaj",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-j5ylc2q",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-o7ps41g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-l0zsx4u",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-qnc0oog",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-bodj6bb",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-gdl3ex9",
+     "marker": true
+    }
+   ],
+   "result": 11,
+   "after": [
+    {
+     "id": "1750000000000-bthjjor",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-sd4xfaj",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-j5ylc2q",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-o7ps41g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-l0zsx4u",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-qnc0oog",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-bodj6bb",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-gdl3ex9",
+     "marker": true
+    }
+   ]
+  },
+  {
+   "op": "moveUp",
+   "args": [
+    "b"
+   ],
+   "before": [
+    {
+     "id": "1750000000000-bthjjor",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-sd4xfaj",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-j5ylc2q",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-o7ps41g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-l0zsx4u",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-qnc0oog",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-bodj6bb",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-gdl3ex9",
+     "marker": true
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "1750000000000-bthjjor",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-sd4xfaj",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-j5ylc2q",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-o7ps41g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-l0zsx4u",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-qnc0oog",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-bodj6bb",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-gdl3ex9",
+     "marker": true
+    }
+   ]
+  },
+  {
+   "op": "moveToTop",
+   "args": [
+    "b"
+   ],
+   "before": [
+    {
+     "id": "1750000000000-bthjjor",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-sd4xfaj",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-j5ylc2q",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-o7ps41g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-l0zsx4u",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-qnc0oog",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-bodj6bb",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-gdl3ex9",
+     "marker": true
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-bthjjor",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-sd4xfaj",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-j5ylc2q",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-o7ps41g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-l0zsx4u",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-qnc0oog",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-bodj6bb",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-gdl3ex9",
+     "marker": true
+    }
+   ]
+  },
+  {
+   "op": "insertPauseMarker",
+   "args": [
+    -1
+   ],
+   "before": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ],
+   "result": 0,
+   "after": [
+    {
+     "id": "1750000000020-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveToTop",
+   "args": [
+    "b"
+   ],
+   "before": [
+    {
+     "id": "1750000000020-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000020-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveToTop",
+   "args": [
+    "a"
+   ],
+   "before": [
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000020-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000020-f0j750o",
+     "marker": true
+    }
+   ]
+  },
+  {
+   "op": "insertPauseMarker",
+   "args": [
+    0
+   ],
+   "before": [
+    {
+     "id": "a",
+     "marker": false
+    }
+   ],
+   "result": 1,
+   "after": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    }
+   ]
+  },
+  {
+   "op": "moveToPosition",
+   "args": [
+    "c",
+    null
+   ],
+   "before": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveToPosition",
+   "args": [
+    "c",
+    "2"
+   ],
+   "before": [
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveToPosition",
+   "args": [
+    "c",
+    " 1 "
+   ],
+   "before": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveToPosition",
+   "args": [
+    "c",
+    "x"
+   ],
+   "before": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "moveToPosition",
+   "args": [
+    "c",
+    true
+   ],
+   "before": [
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ],
+   "result": true,
+   "after": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "insertPauseMarker",
+   "args": [
+    null
+   ],
+   "before": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ],
+   "result": 1,
+   "after": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ]
+  },
+  {
+   "op": "insertPauseMarker",
+   "args": [
+    "1"
+   ],
+   "before": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    }
+   ],
+   "result": 4,
+   "after": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    }
+   ]
+  },
+  {
+   "op": "insertPauseMarker",
+   "args": [
+    "0"
+   ],
+   "before": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    }
+   ],
+   "result": 1,
+   "after": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    }
+   ]
+  },
+  {
+   "op": "insertPauseMarker",
+   "args": [
+    ""
+   ],
+   "before": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    }
+   ],
+   "result": 1,
+   "after": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-bodj6bb",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    }
+   ]
+  },
+  {
+   "op": "insertPauseMarker",
+   "args": [
+    "x"
+   ],
+   "before": [
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-bodj6bb",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    }
+   ],
+   "result": 0,
+   "after": [
+    {
+     "id": "1750000000000-o7ps41g",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-bodj6bb",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    }
+   ]
+  },
+  {
+   "op": "insertPauseMarker",
+   "args": [
+    false
+   ],
+   "before": [
+    {
+     "id": "1750000000000-o7ps41g",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-bodj6bb",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    }
+   ],
+   "result": 1,
+   "after": [
+    {
+     "id": "1750000000000-o7ps41g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-l0zsx4u",
+     "marker": true
+    },
+    {
+     "id": "a",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-bodj6bb",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-cfl0y2g",
+     "marker": true
+    },
+    {
+     "id": "1750000000000-f0j750o",
+     "marker": true
+    },
+    {
+     "id": "c",
+     "marker": false
+    },
+    {
+     "id": "b",
+     "marker": false
+    },
+    {
+     "id": "1750000000000-g2239i0",
+     "marker": true
+    }
+   ]
+  }
+ ],
+ "admissions": [
+  {
+   "draining": false,
+   "taskCount": 0,
+   "maxQueueSize": 0,
+   "error": null
+  },
+  {
+   "draining": false,
+   "taskCount": 1,
+   "maxQueueSize": 0,
+   "error": null
+  },
+  {
+   "draining": false,
+   "taskCount": 2,
+   "maxQueueSize": 0,
+   "error": null
+  },
+  {
+   "draining": false,
+   "taskCount": 3,
+   "maxQueueSize": 0,
+   "error": null
+  },
+  {
+   "draining": false,
+   "taskCount": 4,
+   "maxQueueSize": 0,
+   "error": null
+  },
+  {
+   "draining": false,
+   "taskCount": 0,
+   "maxQueueSize": 2,
+   "error": null
+  },
+  {
+   "draining": false,
+   "taskCount": 1,
+   "maxQueueSize": 2,
+   "error": null
+  },
+  {
+   "draining": false,
+   "taskCount": 2,
+   "maxQueueSize": 2,
+   "error": "Queue is full (max size: 2)"
+  },
+  {
+   "draining": true,
+   "taskCount": 1,
+   "maxQueueSize": 2,
+   "error": "Queue is draining — no new tasks accepted"
+  },
+  {
+   "draining": false,
+   "taskCount": 0,
+   "maxQueueSize": 1.5,
+   "error": null
+  },
+  {
+   "draining": false,
+   "taskCount": 1,
+   "maxQueueSize": 1.5,
+   "error": null
+  },
+  {
+   "draining": false,
+   "taskCount": 2,
+   "maxQueueSize": 1.5,
+   "error": "Queue is full (max size: 1.5)"
+  },
+  {
+   "draining": false,
+   "taskCount": 0,
+   "maxQueueSize": 1e+21,
+   "error": null
+  },
+  {
+   "draining": false,
+   "taskCount": 0,
+   "maxQueueSize": -1,
+   "error": null
+  },
+  {
+   "draining": false,
+   "taskCount": 1,
+   "maxQueueSize": -1,
+   "error": null
+  },
+  {
+   "draining": true,
+   "taskCount": 2,
+   "maxQueueSize": -1,
+   "error": "Queue is draining — no new tasks accepted"
+  },
+  {
+   "draining": true,
+   "taskCount": 0,
+   "maxQueueSize": 1,
+   "error": "Queue is draining — no new tasks accepted"
+  },
+  {
+   "draining": false,
+   "taskCount": 0,
+   "maxQueueSize": 1,
+   "error": null
+  },
+  {
+   "draining": false,
+   "taskCount": 1,
+   "maxQueueSize": 1,
+   "error": "Queue is full (max size: 1)"
+  },
+  {
+   "draining": true,
+   "taskCount": 1,
+   "maxQueueSize": 1,
+   "error": "Queue is draining — no new tasks accepted"
+  }
+ ],
+ "freezes": [
+  {
+   "hours": {
+    "$undefined": true
+   },
+   "now": 1750000000000,
+   "found": false,
+   "until": null,
+   "error": null,
+   "rangeError": false
+  },
+  {
+   "hours": 2,
+   "now": 1750000000000,
+   "found": false,
+   "until": null,
+   "error": null,
+   "rangeError": false
+  },
+  {
+   "hours": 0,
+   "now": 1750000000000,
+   "found": null,
+   "until": null,
+   "error": "durationHours must be a number greater than 0 and at most 24",
+   "rangeError": true
+  },
+  {
+   "hours": -1,
+   "now": 1750000000000,
+   "found": null,
+   "until": null,
+   "error": "durationHours must be a number greater than 0 and at most 24",
+   "rangeError": true
+  },
+  {
+   "hours": 24.000001,
+   "now": 1750000000000,
+   "found": null,
+   "until": null,
+   "error": "durationHours must be a number greater than 0 and at most 24",
+   "rangeError": true
+  },
+  {
+   "hours": 25,
+   "now": 1750000000000,
+   "found": null,
+   "until": null,
+   "error": "durationHours must be a number greater than 0 and at most 24",
+   "rangeError": true
+  },
+  {
+   "hours": {
+    "$num": "NaN"
+   },
+   "now": 1750000000000,
+   "found": null,
+   "until": null,
+   "error": "durationHours must be a number greater than 0 and at most 24",
+   "rangeError": true
+  },
+  {
+   "hours": {
+    "$num": "Infinity"
+   },
+   "now": 1750000000000,
+   "found": null,
+   "until": null,
+   "error": "durationHours must be a number greater than 0 and at most 24",
+   "rangeError": true
+  },
+  {
+   "hours": {
+    "$num": "-Infinity"
+   },
+   "now": 1750000000000,
+   "found": null,
+   "until": null,
+   "error": "durationHours must be a number greater than 0 and at most 24",
+   "rangeError": true
+  },
+  {
+   "hours": "2",
+   "now": 1750000000000,
+   "found": null,
+   "until": null,
+   "error": "durationHours must be a number greater than 0 and at most 24",
+   "rangeError": true
+  },
+  {
+   "hours": null,
+   "now": 1750000000000,
+   "found": null,
+   "until": null,
+   "error": "durationHours must be a number greater than 0 and at most 24",
+   "rangeError": true
+  },
+  {
+   "hours": true,
+   "now": 1750000000000,
+   "found": null,
+   "until": null,
+   "error": "durationHours must be a number greater than 0 and at most 24",
+   "rangeError": true
+  },
+  {
+   "hours": 24,
+   "now": 1750000000000,
+   "found": true,
+   "until": 1750086400000,
+   "error": null,
+   "rangeError": false
+  },
+  {
+   "hours": 0.1,
+   "now": 1750000000000,
+   "found": true,
+   "until": 1750000360000,
+   "error": null,
+   "rangeError": false
+  },
+  {
+   "hours": 1e-9,
+   "now": 1750000000000,
+   "found": true,
+   "until": 1750000000000.0037,
+   "error": null,
+   "rangeError": false
+  },
+  {
+   "hours": 1.23456789,
+   "now": 1750000000000,
+   "found": true,
+   "until": 1750004444444.404,
+   "error": null,
+   "rangeError": false
+  },
+  {
+   "hours": {
+    "$undefined": true
+   },
+   "now": 1750000000000,
+   "found": true,
+   "until": null,
+   "error": null,
+   "rangeError": false
+  },
+  {
+   "hours": 0.5,
+   "now": 1750000000000,
+   "found": true,
+   "until": 1750001800000,
+   "error": null,
+   "rangeError": false
+  }
+ ],
+ "delays": [
+  {
+   "minutes": 0,
+   "error": "Task delay must be an integer between 1 and 1440 minutes, or null",
+   "rangeError": true
+  },
+  {
+   "minutes": -1,
+   "error": "Task delay must be an integer between 1 and 1440 minutes, or null",
+   "rangeError": true
+  },
+  {
+   "minutes": 1441,
+   "error": "Task delay must be an integer between 1 and 1440 minutes, or null",
+   "rangeError": true
+  },
+  {
+   "minutes": 1.5,
+   "error": "Task delay must be an integer between 1 and 1440 minutes, or null",
+   "rangeError": true
+  },
+  {
+   "minutes": "5",
+   "error": "Task delay must be an integer between 1 and 1440 minutes, or null",
+   "rangeError": true
+  },
+  {
+   "minutes": {
+    "$num": "NaN"
+   },
+   "error": "Task delay must be an integer between 1 and 1440 minutes, or null",
+   "rangeError": true
+  },
+  {
+   "minutes": {
+    "$num": "Infinity"
+   },
+   "error": "Task delay must be an integer between 1 and 1440 minutes, or null",
+   "rangeError": true
+  },
+  {
+   "minutes": true,
+   "error": "Task delay must be an integer between 1 and 1440 minutes, or null",
+   "rangeError": true
+  },
+  {
+   "minutes": 1,
+   "error": null,
+   "rangeError": false
+  },
+  {
+   "minutes": 1440,
+   "error": null,
+   "rangeError": false
+  },
+  {
+   "minutes": null,
+   "error": null,
+   "rangeError": false
+  }
+ ]
+}

@@ -1775,6 +1775,35 @@ export declare class NativeTaskQueueStateHandle {
    */
   moveQueued(from: number, to: number): boolean
   /**
+   * The first queued task with `id` swaps with the item before it. Its
+   * key, when it moved.
+   */
+  moveQueuedUp(id: string): number | null
+  /**
+   * The first queued task with `id` swaps with the item after it. Its
+   * key, when it moved.
+   */
+  moveQueuedDown(id: string): number | null
+  /** The first queued task with `id` goes to the head. */
+  moveQueuedToTop(id: string): QueueOrderTopMove | null
+  /**
+   * The first queued task with `id` goes to `target`, clamped to the
+   * queue (`NaN` is the head, a fraction truncates).
+   */
+  moveQueuedToPosition(id: string, target: number): QueueOrderMove | null
+  /**
+   * Insert an item at `index`, clamped to the queue as `Math.max(0,
+   * Math.min(index, length))` and truncated (`NaN` is the head); its key.
+   */
+  insertQueuedClamped(index: number, item: QueueSchedulerEntry, status?: string | undefined | null): number
+  /** The 1-based place of the first queued item with `id`, or -1. */
+  queuedPosition(id: string): number
+  /**
+   * Why `enqueue` may not admit a task (draining, or `max_queue_size`
+   * queued tasks when it is positive), as the message it throws.
+   */
+  checkAdmission(maxQueueSize: number): string | null
+  /**
    * Replace the fields and status of the item with `key`, which keeps its
    * place. Whether it was queued.
    */
@@ -4932,6 +4961,12 @@ export declare function forgeQueueEnsureProcessId(id: string): string
 
 export declare function forgeQueueFailurePlan(retryOnFailure: boolean, retryCount?: number | undefined | null, retryAttempts?: number | undefined | null, retryDelayMs?: number | undefined | null): QueueExecutorFailurePlan
 
+/**
+ * `hours` is `undefined` for an indefinite freeze; the wrapper passes any
+ * other value that is not a number as `NaN`.
+ */
+export declare function forgeQueueFreezeUntil(hours: number | undefined | null, now: number): QueueFreezeUntil
+
 export declare function forgeQueueIsProcessId(id: string): boolean
 
 export declare function forgeQueueIsValidPauseHours(value: number): boolean
@@ -4942,6 +4977,12 @@ export declare function forgeQueueMarkerPauseUntil(durationHours: number | undef
 
 /** Sums per-repository counts in order, as `getStats().totals`. */
 export declare function forgeQueueRegistryTotals(stats: Array<QueueRegistryTotals>): QueueRegistryTotals
+
+/**
+ * The `RangeError` message for a cooldown setting, if it is invalid;
+ * `minutes` is `null` for off, `NaN` for any value that is not a number.
+ */
+export declare function forgeQueueTaskDelayError(minutes?: number | undefined | null): string | null
 
 export declare function forgeQueueTaskTimeout(timeoutMs?: number | undefined | null): number | null
 
@@ -9358,6 +9399,12 @@ export interface QueueExecutorSlotCounts {
 
 export declare function queueExtractImplementPlanPrSubmitResult(response: string): ImplementPlanPrSubmitExtract
 
+/** A timed freeze's deadline, or the `RangeError` message for its hours. */
+export interface QueueFreezeUntil {
+  until?: number
+  error?: string
+}
+
 /**
  * What adding a finished task did: its key, and the keys trimmed off the
  * oldest end (the new key among them when the cap keeps nothing).
@@ -9486,6 +9533,12 @@ export interface QueueOrderItem {
   entry: QueueSchedulerEntry
 }
 
+/** A queued task an edit by id found: its key and whether it moved. */
+export interface QueueOrderMove {
+  key: number
+  moved: boolean
+}
+
 /** A queued item: its key and its index in the queue. */
 export interface QueueOrderSlot {
   key: number
@@ -9498,6 +9551,15 @@ export interface QueueOrderSweep {
   resumeAutopilot: boolean
   /** Keys of queued tasks whose timed freeze ended, in queue order. */
   unfreeze: Array<number>
+}
+
+/**
+ * A queued task moved to the top: its key and, when it moved, the key of
+ * the item that headed the queue.
+ */
+export interface QueueOrderTopMove {
+  key: number
+  headKey?: number
 }
 
 /** Why a repository was paused: the caller's JSON. */

@@ -1,0 +1,866 @@
+[
+ {
+  "name": "move up, down and to the top, markers included",
+  "steps": [
+   [
+    "moveUp",
+    "missing"
+   ],
+   [
+    "moveDown",
+    "missing"
+   ],
+   [
+    "moveToTop",
+    "missing"
+   ],
+   [
+    "getPosition",
+    "missing"
+   ],
+   [
+    "enqueue",
+    {
+     "id": "a"
+    }
+   ],
+   [
+    "moveUp",
+    "a"
+   ],
+   [
+    "moveDown",
+    "a"
+   ],
+   [
+    "moveToTop",
+    "a"
+   ],
+   [
+    "advance",
+    5
+   ],
+   [
+    "enqueue",
+    {
+     "id": "b"
+    }
+   ],
+   [
+    "advance",
+    5
+   ],
+   [
+    "enqueue",
+    {
+     "id": "c",
+     "priority": "low"
+    }
+   ],
+   [
+    "advance",
+    5
+   ],
+   [
+    "enqueue",
+    {
+     "id": "d",
+     "priority": "high"
+    }
+   ],
+   [
+    "insertPauseMarker",
+    1
+   ],
+   [
+    "getPosition",
+    "a"
+   ],
+   [
+    "getPosition",
+    "c"
+   ],
+   [
+    "moveUp",
+    "c"
+   ],
+   [
+    "moveUp",
+    "c"
+   ],
+   [
+    "moveDown",
+    "d"
+   ],
+   [
+    "moveDown",
+    "c"
+   ],
+   [
+    "moveDown",
+    "c"
+   ],
+   [
+    "moveDown",
+    "c"
+   ],
+   [
+    "moveToTop",
+    "c"
+   ],
+   [
+    "moveToTop",
+    "c"
+   ],
+   [
+    "moveToTop",
+    "b"
+   ],
+   [
+    "enqueue",
+    {
+     "id": "e",
+     "priority": "high"
+    }
+   ],
+   [
+    "getStats"
+   ]
+  ]
+ },
+ {
+  "name": "move a task to a position, clamped and truncated",
+  "steps": [
+   [
+    "moveToPosition",
+    "missing",
+    0
+   ],
+   [
+    "enqueue",
+    {
+     "id": "a"
+    }
+   ],
+   [
+    "moveToPosition",
+    "a",
+    0
+   ],
+   [
+    "moveToPosition",
+    "a",
+    5
+   ],
+   [
+    "moveToPosition",
+    "a",
+    -2
+   ],
+   [
+    "moveToPosition",
+    "a",
+    {
+     "$num": "NaN"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "b"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "c"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "d",
+     "priority": "low"
+    }
+   ],
+   [
+    "insertPauseMarker",
+    0
+   ],
+   [
+    "moveToPosition",
+    "d",
+    0
+   ],
+   [
+    "moveToPosition",
+    "d",
+    0
+   ],
+   [
+    "moveToPosition",
+    "d",
+    99
+   ],
+   [
+    "moveToPosition",
+    "d",
+    {
+     "$num": "Infinity"
+    }
+   ],
+   [
+    "moveToPosition",
+    "d",
+    {
+     "$num": "-Infinity"
+    }
+   ],
+   [
+    "moveToPosition",
+    "d",
+    2.7
+   ],
+   [
+    "moveToPosition",
+    "d",
+    2.7
+   ],
+   [
+    "moveToPosition",
+    "a",
+    1.2
+   ],
+   [
+    "moveToPosition",
+    "a",
+    {
+     "$num": "NaN"
+    }
+   ],
+   [
+    "moveToPosition",
+    "c",
+    {
+     "$num": "NaN"
+    }
+   ],
+   [
+    "moveToPosition",
+    "b",
+    -0.5
+   ],
+   [
+    "moveToPosition",
+    "b",
+    {
+     "$num": "-0"
+    }
+   ],
+   [
+    "moveToPosition",
+    "b",
+    3.9999
+   ],
+   [
+    "getPosition",
+    "b"
+   ]
+  ]
+ },
+ {
+  "name": "pause markers at any position",
+  "steps": [
+   [
+    "insertPauseMarker",
+    -1
+   ],
+   [
+    "insertPauseMarker",
+    0,
+    2
+   ],
+   [
+    "enqueue",
+    {
+     "id": "a"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "b"
+    }
+   ],
+   [
+    "insertPauseMarker",
+    0,
+    1,
+    "autopilot"
+   ],
+   [
+    "insertPauseMarker",
+    99
+   ],
+   [
+    "insertPauseMarker",
+    -7
+   ],
+   [
+    "insertPauseMarker",
+    1.5
+   ],
+   [
+    "insertPauseMarker",
+    2.999
+   ],
+   [
+    "insertPauseMarker",
+    -1.5
+   ],
+   [
+    "insertPauseMarker",
+    {
+     "$num": "NaN"
+    }
+   ],
+   [
+    "insertPauseMarker",
+    {
+     "$num": "Infinity"
+    }
+   ],
+   [
+    "insertPauseMarker",
+    {
+     "$num": "-Infinity"
+    }
+   ],
+   [
+    "getPosition",
+    "b"
+   ],
+   [
+    "getQueueItems"
+   ],
+   [
+    "moveUp",
+    "b"
+   ],
+   [
+    "moveToTop",
+    "b"
+   ],
+   [
+    "dequeue"
+   ],
+   [
+    "dequeue"
+   ]
+  ]
+ },
+ {
+  "name": "the head of a move to the top is a marker",
+  "steps": [
+   [
+    "enqueue",
+    {
+     "id": "a"
+    }
+   ],
+   [
+    "advance",
+    10
+   ],
+   [
+    "enqueue",
+    {
+     "id": "b",
+     "priority": "low"
+    }
+   ],
+   [
+    "advance",
+    10
+   ],
+   [
+    "insertPauseMarker",
+    -1
+   ],
+   [
+    "moveToTop",
+    "b"
+   ],
+   [
+    "moveToTop",
+    "a"
+   ],
+   [
+    "enqueue",
+    {
+     "id": "c",
+     "priority": "high"
+    }
+   ],
+   [
+    "getQueueItems"
+   ]
+  ]
+ },
+ {
+  "name": "admission refuses new work while draining or full",
+  "options": {
+   "maxQueueSize": 2
+  },
+  "steps": [
+   [
+    "enqueue",
+    {
+     "id": "a"
+    }
+   ],
+   [
+    "insertPauseMarker",
+    0
+   ],
+   [
+    "enqueue",
+    {
+     "id": "b"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "c"
+    }
+   ],
+   [
+    "markStarted",
+    "a"
+   ],
+   [
+    "enqueue",
+    {
+     "id": "c"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "d"
+    }
+   ],
+   [
+    "removeTask",
+    "b"
+   ],
+   [
+    "enterDrainMode"
+   ],
+   [
+    "enqueue",
+    {
+     "id": "e"
+    }
+   ],
+   [
+    "exitDrainMode"
+   ],
+   [
+    "enqueue",
+    {
+     "id": "e"
+    }
+   ],
+   [
+    "getStats"
+   ]
+  ]
+ },
+ {
+  "name": "a fractional queue cap",
+  "options": {
+   "maxQueueSize": 1.5
+  },
+  "steps": [
+   [
+    "enqueue",
+    {
+     "id": "a"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "b"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "c"
+    }
+   ]
+  ]
+ },
+ {
+  "name": "a large queue cap",
+  "options": {
+   "maxQueueSize": 1e+21
+  },
+  "steps": [
+   [
+    "enqueue",
+    {
+     "id": "a"
+    }
+   ]
+  ]
+ },
+ {
+  "name": "a negative queue cap is no cap",
+  "options": {
+   "maxQueueSize": -1
+  },
+  "steps": [
+   [
+    "enqueue",
+    {
+     "id": "a"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "b"
+    }
+   ],
+   [
+    "enterDrainMode"
+   ],
+   [
+    "enqueue",
+    {
+     "id": "c"
+    }
+   ]
+  ]
+ },
+ {
+  "name": "a queue cap of one",
+  "options": {
+   "maxQueueSize": 1
+  },
+  "steps": [
+   [
+    "enterDrainMode"
+   ],
+   [
+    "enqueue",
+    {
+     "id": "a"
+    }
+   ],
+   [
+    "exitDrainMode"
+   ],
+   [
+    "enqueue",
+    {
+     "id": "a"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "b"
+    }
+   ],
+   [
+    "enterDrainMode"
+   ],
+   [
+    "enqueue",
+    {
+     "id": "b"
+    }
+   ]
+  ]
+ },
+ {
+  "name": "freeze limits and deadlines",
+  "steps": [
+   [
+    "freezeTask",
+    "missing"
+   ],
+   [
+    "freezeTask",
+    "missing",
+    2
+   ],
+   [
+    "freezeTask",
+    "missing",
+    0
+   ],
+   [
+    "enqueue",
+    {
+     "id": "a"
+    }
+   ],
+   [
+    "freezeTask",
+    "a",
+    0
+   ],
+   [
+    "freezeTask",
+    "a",
+    -1
+   ],
+   [
+    "freezeTask",
+    "a",
+    24.000001
+   ],
+   [
+    "freezeTask",
+    "a",
+    25
+   ],
+   [
+    "freezeTask",
+    "a",
+    {
+     "$num": "NaN"
+    }
+   ],
+   [
+    "freezeTask",
+    "a",
+    {
+     "$num": "Infinity"
+    }
+   ],
+   [
+    "freezeTask",
+    "a",
+    {
+     "$num": "-Infinity"
+    }
+   ],
+   [
+    "freezeTask",
+    "a",
+    "2"
+   ],
+   [
+    "freezeTask",
+    "a",
+    null
+   ],
+   [
+    "freezeTask",
+    "a",
+    true
+   ],
+   [
+    "freezeTask",
+    "a",
+    24
+   ],
+   [
+    "freezeTask",
+    "a",
+    0.1
+   ],
+   [
+    "freezeTask",
+    "a",
+    1e-09
+   ],
+   [
+    "freezeTask",
+    "a",
+    1.23456789
+   ],
+   [
+    "freezeTask",
+    "a"
+   ],
+   [
+    "unfreezeTask",
+    "a"
+   ],
+   [
+    "unfreezeTask",
+    "a"
+   ],
+   [
+    "freezeTask",
+    "a",
+    0.5
+   ],
+   [
+    "advance",
+    1800000
+   ],
+   [
+    "peek"
+   ],
+   [
+    "getQueueItems"
+   ]
+  ]
+ },
+ {
+  "name": "task delay limits",
+  "steps": [
+   [
+    "setTaskDelayMinutes",
+    "all",
+    0
+   ],
+   [
+    "setTaskDelayMinutes",
+    "all",
+    -1
+   ],
+   [
+    "setTaskDelayMinutes",
+    "all",
+    1441
+   ],
+   [
+    "setTaskDelayMinutes",
+    "all",
+    1.5
+   ],
+   [
+    "setTaskDelayMinutes",
+    "all",
+    "5"
+   ],
+   [
+    "setTaskDelayMinutes",
+    "all",
+    {
+     "$num": "NaN"
+    }
+   ],
+   [
+    "setTaskDelayMinutes",
+    "all",
+    {
+     "$num": "Infinity"
+    }
+   ],
+   [
+    "setTaskDelayMinutes",
+    "autopilot",
+    true
+   ],
+   [
+    "setTaskDelayMinutes",
+    "all",
+    1
+   ],
+   [
+    "setTaskDelayMinutes",
+    "autopilot",
+    1440
+   ],
+   [
+    "setTaskDelayMinutes",
+    "all",
+    null
+   ],
+   [
+    "getTaskDelayMinutes",
+    "all"
+   ],
+   [
+    "getTaskDelayMinutes",
+    "autopilot"
+   ]
+  ]
+ },
+ {
+  "name": "positions that are not numbers read as Math.min reads them",
+  "steps": [
+   [
+    "enqueue",
+    {
+     "id": "a"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "b"
+    }
+   ],
+   [
+    "enqueue",
+    {
+     "id": "c"
+    }
+   ],
+   [
+    "moveToPosition",
+    "c",
+    null
+   ],
+   [
+    "moveToPosition",
+    "c",
+    "2"
+   ],
+   [
+    "moveToPosition",
+    "c",
+    " 1 "
+   ],
+   [
+    "moveToPosition",
+    "c",
+    "x"
+   ],
+   [
+    "moveToPosition",
+    "c",
+    true
+   ],
+   [
+    "insertPauseMarker",
+    null
+   ],
+   [
+    "insertPauseMarker",
+    "1"
+   ],
+   [
+    "insertPauseMarker",
+    "0"
+   ],
+   [
+    "insertPauseMarker",
+    ""
+   ],
+   [
+    "insertPauseMarker",
+    "x"
+   ],
+   [
+    "insertPauseMarker",
+    false
+   ],
+   [
+    "getQueueItems"
+   ]
+  ]
+ }
+]
