@@ -1,9 +1,11 @@
-//! The server's own headless Chromium: which browser to start and how, what
-//! to say when it stops, and what one viewer input is to a page. coc keeps the
+//! The server's own headless Chromium: which browser to start, what to say when
+//! it stops, which pages a window may show, which cookies a shared sign-in
+//! brings, and what one viewer input is to a page. coc keeps the
 //! process, its pipes and the tabs.
 
 mod chromium;
 mod input;
+mod pages;
 
 use crate::ralph::json::Js;
 
@@ -19,6 +21,9 @@ pub fn run(op: &Js) -> Result<Js, String> {
         }
         "exitMessage" => Js::Str(chromium::exit_message(op)),
         "inputCall" => input::call(&op.prop("input"), &op.prop("size"), &text("platform")),
+        "pageAllowed" => Js::Bool(pages::allowed(&text("url"), &op.prop("sites"))),
+        "pageRefusal" => Js::Str(pages::refusal(&text("url"), &op.prop("sites"))),
+        "signIn" => pages::sign_in(&text("url"), &op.prop("cookies"))?,
         other => return Err(format!("unknown server browser operation {other}")),
     })
 }

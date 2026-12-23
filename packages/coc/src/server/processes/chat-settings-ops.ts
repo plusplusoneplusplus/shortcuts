@@ -13,7 +13,8 @@ import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import type { AutoCompactSettingsRequest, ProcessAutoCompactState } from '@plusplusoneplusplus/coc-shared/coc';
 import type { QueueExecutorBridge } from '../core/api-handler';
-import { APIError } from '../errors';
+import { planChatPatch } from '@plusplusoneplusplus/coc-native';
+import { APIError, chatRule } from '../errors';
 import { emitPadUpdated } from '../streaming/sse-handler';
 import { ChatPadStore, PadValidationError, type ChatPad, type ReplacePadInput } from '../pad/pad-store';
 import { readEffectiveDisabledLlmTools } from '../preferences-handler';
@@ -21,9 +22,6 @@ import { processOperationAdmission } from './process-operation-admission';
 import { cancelQueuedCompaction, compactProcess } from './compact-process';
 import { parseAutoCompactSettings, resumeAutoCompact, saveAutoCompactSettings } from './auto-compact';
 import { cancelConversation, type ConversationCancellationResult } from './cancel-conversation';
-
-/** Metadata keys the server owns; apps can't write them. */
-export const SERVER_OWNED_METADATA_KEYS = ['workspaceId', 'botControl', 'autoCompact'] as const;
 
 /** Changes to a chat's own fields; unset = unchanged. */
 export interface ChatPatch {
@@ -81,10 +79,6 @@ export interface ChatSettingsDeps {
     getRestartResume?: () => { resumeNow(processId: string): Promise<boolean>; cancel(processId: string): Promise<boolean> } | undefined;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 export function createChatSettingsOps(deps: ChatSettingsDeps): ChatSettingsOps {
     const { store, bridge, dataDir } = deps;
     const padStore = dataDir ? new ChatPadStore(store.getDatabase(), dataDir) : undefined;
@@ -106,37 +100,12 @@ export function createChatSettingsOps(deps: ChatSettingsDeps): ChatSettingsOps {
             const initial = await find(id);
             return processOperationAdmission.runExclusive(initial.id, async () => {
                 const existing = await find(initial.id);
-                const updates: Partial<AIProcess> = {};
-                if (patch.metadata !== undefined) {
-                    if (!isRecord(patch.metadata)) {throw new APIError(400, 'metadata must be an object');}
-                    for (const key of SERVER_OWNED_METADATA_KEYS) {
-                        if (key in patch.metadata) {throw new APIError(400, `metadata.${key} is managed by the server`);}
-                    }
-                    const browserMode = patch.metadata.browserMode;
-                    if (browserMode !== undefined && browserMode !== null && typeof browserMode !== 'boolean') {
-                        throw new APIError(400, 'browserMode must be a boolean');
-                    }
-                    if (browserMode === true) {
-                        const workspaceId = existing.metadata?.workspaceId;
-                        if (deps.getLiveFeatureFlags?.()?.browserControlEnabled !== true
-                            || typeof workspaceId !== 'string'
-                            || (dataDir && readEffectiveDisabledLlmTools(dataDir, workspaceId).includes('browser'))) {
-                            throw new APIError(400, 'Browser control is disabled');
-                        }
-                    }
-                    const next: Record<string, unknown> = { ...(existing.metadata ?? {}) };
-                    for (const [key, value] of Object.entries(patch.metadata)) {
-                        if (value === null) {delete next[key];} else {next[key] = value;}
-                    }
-                    updates.metadata = next as AIProcess['metadata'];
-                }
-                if (patch.customTitle !== undefined) {
-                    const raw = patch.customTitle;
-                    if (raw !== null && typeof raw !== 'string') {throw new APIError(400, 'customTitle must be a string or null');}
-                    const trimmed = typeof raw === 'string' ? raw.trim() : '';
-                    if (trimmed.length > 80) {throw new APIError(400, 'customTitle exceeds 80 characters');}
-                    updates.customTitle = trimmed;
-                }
+                const workspaceId = existing.metadata?.workspaceId;
+                const browserEnabled = patch.metadata?.browserMode === true
+                    && deps.getLiveFeatureFlags?.()?.browserControlEnabled === true
+                    && typeof workspaceId === 'string'
+                    && !(dataDir && readEffectiveDisabledLlmTools(dataDir, workspaceId).includes('browser'));
+                const updates = chatRule(() => planChatPatch(patch, existing.metadata, browserEnabled)) as Partial<AIProcess>;
                 if (Object.keys(updates).length > 0) {await store.updateProcess(existing.id, updates);}
                 // Keep the queue task's display name in step with a renamed chat.
                 if (updates.customTitle !== undefined && isQueueProcessId(existing.id) && bridge) {

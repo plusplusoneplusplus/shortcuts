@@ -68,8 +68,16 @@ describe('registered remote relay', () => {
         });
         expect(await response.json()).toEqual({ path: '/rpc/coc.v1.ChatService/GetChat?read=1', body: '{"id":"chat"}' });
         expect(response.headers.has('set-cookie')).toBe(false);
-        expect(headers).toMatchObject({ 'content-type': 'application/json' });
+        expect(headers).toMatchObject({ 'content-type': 'application/json', 'x-coc-phone': '1' });
         for (const name of ['x-coc-device', 'cookie', 'authorization', 'origin']) expect(headers[name]).toBeUndefined();
+    });
+
+    it('says a phone is asking only when one is, across several relays', async () => {
+        const call = (extra: Record<string, string>) => fetch(`${route()}/api/health`, { headers: extra });
+        await call({});
+        expect(headers['x-coc-phone']).toBeUndefined();
+        await call({ 'x-coc-phone': '1' });
+        expect(headers['x-coc-phone']).toBe('1');
     });
 
     it('streams the first frame without waiting for EOF and cancels upstream on disconnect', async () => {

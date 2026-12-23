@@ -12,6 +12,9 @@ import { PairingError, type Pairings } from '@plusplusoneplusplus/coc-native';
 import { COC_DEVTUNNEL_PROFILE, type DevTunnelPairingAdapter, type DevTunnelProfile } from '@plusplusoneplusplus/coc-native/devtunnel';
 import { cliTunnelAccess, createDeviceMethods } from '../../src/server/rpc/device-service';
 
+/** The context of a call from the desktop, not from a phone. */
+const desktop = { requestHeader: new Headers() } as never;
+
 function hostKeyLine(): string {
     const jwk = crypto.generateKeyPairSync('ed25519').publicKey.export({ format: 'jwk' }) as { x: string };
     const str = (b: Buffer) => { const l = Buffer.alloc(4); l.writeUInt32BE(b.length); return Buffer.concat([l, b]); };
@@ -105,9 +108,9 @@ describe.each([undefined, COC_DEVTUNNEL_PROFILE])('Connect RPC: ServerService de
             authorizedKeysPath: authorizedKeys, hostKeyDir: path.join(tmp, 'etc-ssh'), pairingWindowMs: 50,
         });
         try {
-            const payload = decodePairingQr((await short.methods.createPairing({ mode: PairingMode.SSH, sshHost: 'box', sshPort: 0, sshUser: '' } as never, {} as never)).qrText);
+            const payload = decodePairingQr((await short.methods.createPairing({ mode: PairingMode.SSH, sshHost: 'box', sshPort: 0, sshUser: '' } as never, desktop)).qrText);
             await new Promise(resolve => setTimeout(resolve, 80));
-            await expect(short.methods.createDevice({ pairingSecret: payload.pairingSecret, name: '', publicKey: phoneKey() } as never, {} as never))
+            await expect(short.methods.createDevice({ pairingSecret: payload.pairingSecret, name: '', publicKey: phoneKey() } as never, desktop))
                 .rejects.toMatchObject({ code: Code.PermissionDenied });
             expect(keyLines()).toEqual([]);
         } finally {
@@ -193,27 +196,27 @@ describe('device service profile wiring', () => {
         try {
             expect(create).toHaveBeenCalledExactlyOnceWith({ dataDir, authorizedKeysPath, hostKeyDir, windowMs: 42_000 });
             port = 4200;
-            const started = await service.methods.createPairing({ mode: PairingMode.DEV_TUNNEL } as never, {} as never);
+            const started = await service.methods.createPairing({ mode: PairingMode.DEV_TUNNEL } as never, desktop);
             expect(decodePairingQr(started.qrText)).toMatchObject({
                 serverName: 'custom-box', serverIdentity: 'server-id', pairingSecret: 'pair-secret',
                 connection: { case: 'tunnel', value: { url: 'https://custom.example.com', token: 'custom-1' } },
             });
             expect(backend.open).toHaveBeenCalledWith('tunnel', 4200);
             port = 4300;
-            const registered = await service.methods.createDevice({ pairingSecret: 'pair-secret', name: 'phone' } as never, {} as never);
+            const registered = await service.methods.createDevice({ pairingSecret: 'pair-secret', name: 'phone' } as never, desktop);
             expect(registered).toMatchObject({ device: { id: 'custom-device' }, deviceSecret: 'device-secret', tunnelToken: 'custom-2' });
             expect(backend.claim).toHaveBeenCalledWith('pair-secret', 'phone', undefined, 4300);
             port = 4400;
-            expect(await service.methods.renewTunnelAccess({ deviceId: device.id, deviceSecret: 'device-secret' } as never, {} as never))
+            expect(await service.methods.renewTunnelAccess({ deviceId: device.id, deviceSecret: 'device-secret' } as never, desktop))
                 .toMatchObject({ token: 'custom-3', url: 'https://custom.example.com' });
             expect(backend.authenticate).toHaveBeenCalledWith(device.id, 'device-secret', 'tunnel');
             expect(observed).toEqual([4200, 4300, 4400].map(port => ({ dataDir, port, phonePort: 6000 })));
             expect(mintAccess.mock.calls[0][0].phonePort).toBe(phonePort);
             expect(mintAccess.mock.calls[0][0].env).toBe(process.env);
-            expect((await service.methods.listDevices({} as never, {} as never)).devices).toMatchObject([{ id: device.id }]);
-            await service.methods.deleteDevice({ id: device.id } as never, {} as never);
+            expect((await service.methods.listDevices({} as never, desktop)).devices).toMatchObject([{ id: device.id }]);
+            await service.methods.deleteDevice({ id: device.id } as never, desktop);
             expect(backend.remove).toHaveBeenCalledWith(device.id);
-            await service.methods.deletePairing({ pairingId: 'custom-window' } as never, {} as never);
+            await service.methods.deletePairing({ pairingId: 'custom-window' } as never, desktop);
             expect(backend.close).toHaveBeenCalledWith('custom-window');
             expect(create).toHaveBeenCalledTimes(1);
             expect(scheduler.register).toHaveBeenCalledWith(expect.objectContaining({ id: 'devices:pairing-sweep', when: { every: 60_000 } }));
@@ -243,7 +246,7 @@ describe('device service profile wiring', () => {
             getServer: () => ({ name: 'box', identity: 'id' }), mintTunnelAccess,
         });
         try {
-            await expect(service.methods.createPairing({ mode: PairingMode.DEV_TUNNEL } as never, {} as never))
+            await expect(service.methods.createPairing({ mode: PairingMode.DEV_TUNNEL } as never, desktop))
                 .rejects.toMatchObject({ code: Code.FailedPrecondition, rawMessage: 'override failure' });
             expect(mintTunnelAccess).toHaveBeenCalledTimes(1);
             expect(mintAccess).not.toHaveBeenCalled();

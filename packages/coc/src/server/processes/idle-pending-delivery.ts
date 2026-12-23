@@ -20,6 +20,7 @@
 
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ConversationTurn, PendingMessage, ProcessStore } from '@plusplusoneplusplus/forge';
+import { pendingSteerRefusal } from '@plusplusoneplusplus/coc-native';
 import { emitMessageQueued, emitMessageSteering } from '../streaming/sse-handler';
 import { readActiveProviderSession, turnProviderAttribution, type ProcessBindingSource } from './active-provider-session';
 
@@ -47,22 +48,6 @@ export interface IdlePendingDeliveryDeps {
 export function wasSteeredAlready(turns: readonly ConversationTurn[] | undefined, message: PendingMessage): boolean {
     return !!turns?.some(turn => turn.role === 'user' && ((turn.steered === true && turn.optimisticId === message.id)
         || turn.timeline?.some(item => item.type === 'steering' && item.steeringId === message.id)));
-}
-
-/** Why a queued message cannot join the running turn as a steer; undefined when it can. */
-export function pendingSteerRefusal(message: PendingMessage, provider?: string): string | undefined {
-    if (message.images?.length) return 'has images';
-    if (message.attachments?.length || message.fileAttachmentMeta?.length) return 'has attachments';
-    if (message.skillNames?.length) return 'has skills';
-    if (message.resumeSessionId) return 'has a resume target';
-    if (message.queuePriority || message.respectQueueBarriers) return 'has queue scheduling';
-    // Server-owned reviews use their receipt as the message id and never steer.
-    if (message.relayRequestId !== undefined && message.relayRequestId === message.id) return 'is a server-owned review';
-    const context = message.context as Record<string, unknown> | undefined;
-    if (context?.browserDemo) return 'has a review context';
-    if (provider && message.provider && message.provider !== provider) return `provider ${message.provider} differs from the running turn's ${provider}`;
-    if (message.content.trim().length === 0) return 'is empty';
-    return undefined;
 }
 
 /** True when a queued message can join the running turn as a steer without losing anything. */

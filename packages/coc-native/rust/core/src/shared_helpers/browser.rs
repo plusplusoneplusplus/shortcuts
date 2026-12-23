@@ -189,6 +189,8 @@ fn local(host: &str) -> bool {
             .is_ok_and(|ip| ip.to_ipv4_mapped().is_some_and(|ip| ip.octets()[0] == 127))
 }
 
+/// The site (registrable domain) that an approval for `url` covers; `None` for
+/// this machine's own pages and for anything but http(s).
 pub(crate) fn site(url: &str) -> Option<String> {
     let url = Url::parse(url).ok()?;
     if !["http", "https"].contains(&url.scheme()) {

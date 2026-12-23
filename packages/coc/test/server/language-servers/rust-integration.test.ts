@@ -79,6 +79,7 @@ const APP_WITH_ERROR_RS = APP_RS.replace(
     '    let broken = ;\n    consume_widget(widget)',
 );
 
+const REPO_ROOT = fileURLToPath(new URL('../../../../../', import.meta.url));
 let root: string;
 let session: HostSession;
 const diagnostics = new Map<string, Diagnostic[]>();
@@ -100,6 +101,9 @@ function createProject(): string {
 resolver = "2"
 members = ["core-fixture", "fixture-derive", "app"]
 `);
+    // The repository's pinned toolchain, whose rust-analyzer CI installs. Outside
+    // the repository rustup would use the machine's default one.
+    fs.copyFileSync(path.join(REPO_ROOT, 'rust-toolchain.toml'), path.join(root, 'rust-toolchain.toml'));
     write('core-fixture/Cargo.toml', `[package]
 name = "core-fixture"
 version = "0.1.0"

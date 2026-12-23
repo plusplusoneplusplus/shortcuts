@@ -146,11 +146,17 @@ ws.browserControl.setEnabledGetter(() => fixtureConfig.browserControl.enabled);
 ws.attach(server);
 const browserState = new BrowserToolStateStore(path.join(data, 'coc-data'));
 let lastBrowserResult;
+let runningCommands = 0;
 const executeBrowser = ws.browserControl.execute.bind(ws.browserControl);
 ws.browserControl.execute = async (...args) => {
-    const result = await executeBrowser(...args);
-    if (args[1] === 'conversation-large') lastBrowserResult = result;
-    return result;
+    runningCommands++;
+    try {
+        const result = await executeBrowser(...args);
+        if (args[1] === 'conversation-large') lastBrowserResult = result;
+        return result;
+    } finally {
+        runningCommands--;
+    }
 };
 const processes = new Map();
 const store = {
@@ -506,7 +512,7 @@ app.whenReady().then(async () => {
     let stoppedWait;
     const beginNativeWait = async () => {
         stoppedWait = nativeContext.tools.find(tool => tool.name === 'browser').handler({ action: 'wait', ms: 30000 });
-        await until(() => ws.browserControl.pending.size > 0, 'pending native control wait');
+        await until(() => runningCommands > 0, 'pending native control wait');
     };
     if (engine === 'electron') {
         const popup = BrowserWindow.getAllWindows().find(win => !win.isDestroyed() && win.webContents.getURL().includes('native=popup'));

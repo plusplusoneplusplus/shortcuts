@@ -21,7 +21,8 @@ import { randomUUID } from 'crypto';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import { conversationExecutionAdmission, processOperationAdmission } from './process-operation-admission';
 import { pendingMessageTask } from './queued-pending-message';
-import { APIError, badRequest, internalError } from '../errors';
+import { checkCompactable, usageAfterCompaction } from '@plusplusoneplusplus/coc-native';
+import { APIError, badRequest, chatRule, internalError } from '../errors';
 import { type ChatProvider } from '../tasks/task-types';
 import { readActiveProviderSession, turnProviderAttribution } from './active-provider-session';
 
@@ -53,62 +54,15 @@ function usageNumber(value: unknown): number | undefined {
     return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
-/**
- * Resolve the context-window fields to persist after a successful compaction.
- *
- * A provider-supplied `contextUsage` snapshot wins field-for-field. Anything the
- * provider did not supply is derived by subtraction: compaction summarizes the
- * conversation history and leaves the system prompt and tool definitions alone,
- * so a known total reduction is charged entirely to the conversation segment.
- * That keeps the segmented bar internally coherent, which it would not be if
- * only the total moved. Clamping at 0 is safe to persist — the stores skip only
- * `undefined`, so a `0` writes as `0`.
- *
- * Returns `undefined` (write nothing) when the compaction failed, or when there
- * is neither a snapshot nor a usable prior total to subtract from — a compaction
- * that freed nothing must not write a usage row.
- */
-export function resolvePostCompactionUsage(
-    proc: AIProcess,
-    result: { success?: boolean; contextUsage?: Record<string, unknown> } | undefined,
-    tokensRemoved: number,
-): Partial<AIProcess> | undefined {
-    if (!result?.success) return undefined;
-    const snapshot = result.contextUsage;
-    const hasSnapshot = Boolean(snapshot && Object.keys(snapshot).length > 0);
-    const priorCurrent = usageNumber(proc.currentTokens);
-    if (!hasSnapshot && (priorCurrent == null || tokensRemoved <= 0)) return undefined;
-
-    const subtract = (prior: number | undefined): number | undefined =>
-        prior == null ? undefined : Math.max(0, prior - tokensRemoved);
-
-    const usage: Partial<AIProcess> = {};
-    const currentTokens = usageNumber(snapshot?.currentTokens) ?? subtract(priorCurrent);
-    if (currentTokens != null) usage.currentTokens = currentTokens;
-    const conversationTokens = usageNumber(snapshot?.conversationTokens)
-        ?? subtract(usageNumber(proc.conversationTokens));
-    if (conversationTokens != null) usage.conversationTokens = conversationTokens;
-    // The untouched segments are only written when the provider measured them;
-    // otherwise the stored values already hold.
-    const tokenLimit = usageNumber(snapshot?.tokenLimit);
-    if (tokenLimit != null) usage.tokenLimit = tokenLimit;
-    const systemTokens = usageNumber(snapshot?.systemTokens);
-    if (systemTokens != null) usage.systemTokens = systemTokens;
-    const toolDefinitionsTokens = usageNumber(snapshot?.toolDefinitionsTokens);
-    if (toolDefinitionsTokens != null) usage.toolDefinitionsTokens = toolDefinitionsTokens;
-
-    return Object.keys(usage).length > 0 ? usage : undefined;
-}
-
 /** The guard error that prevents compacting `proc` right now, if any. */
 export function compactGuardError(proc: AIProcess): APIError | undefined {
-    if (!readActiveProviderSession(proc).sessionId) {
-        return badRequest('Process has no SDK session to compact');
-    }
-    // Idle guard: a running/queued/cancelling status — or any buffered
-    // pending message — would race the compaction. Mirror the rewind guard.
-    if (!IDLE_STATUSES.has(proc.status) || (proc.pendingMessages?.length ?? 0) > 0) {
-        return new APIError(409, 'Conversation must be idle (not running, queued, or streaming) to compact.', 'CONVERSATION_NOT_IDLE');
+    try {
+        chatRule(() => checkCompactable({
+            status: proc.status, pending: proc.pendingMessages?.length ?? 0, sessionId: readActiveProviderSession(proc).sessionId,
+        }));
+    } catch (error) {
+        if (error instanceof APIError) {return error;}
+        throw error;
     }
     return undefined;
 }
@@ -266,7 +220,7 @@ async function admitCompaction(
         // Without this the meter stays frozen at the pre-compaction
         // number until the next turn ends, contradicting the "freed ~N
         // tokens" result turn we are about to append.
-        const usage = resolvePostCompactionUsage(proc, result, tokensRemoved);
+        const usage = usageAfterCompaction(proc, result, tokensRemoved);
         // Best-effort multi-tab nicety only: a terminal-status process
         // has no SSE subscriber, so the durable delivery is the store
         // write above plus the client's post-compaction refresh. Emitted
