@@ -29,6 +29,13 @@ service PeerService {
   // Answer carries the caller's answer to a request this server sent it on
   // its Stream.
   rpc Answer(PeerServiceAnswerRequest) returns (PeerServiceAnswerResponse);
+  // Large data (over the 256 KB an event may carry) is announced with a
+  // small queued event and moved in pieces by whichever server can dial:
+  // Fetch pulls a piece of data this server shares with the caller, Put
+  // pushes a piece of data the caller shares with this server. Both resume
+  // from where the receiver stands.
+  rpc Fetch(PeerServiceFetchRequest) returns (PeerServiceFetchResponse);
+  rpc Put(PeerServicePutRequest) returns (PeerServicePutResponse);
 }
 
 // One event between two servers.
@@ -113,3 +120,39 @@ message PeerServiceAnswerRequest {
 }
 
 message PeerServiceAnswerResponse {}
+
+message PeerServiceFetchRequest {
+  // The caller's server identity (the data's receiver).
+  string peer = 1;
+  // The shared data's id, from its ready event.
+  string id = 2;
+  // Where the caller's copy stands. At the data's size, the caller has it
+  // all and this server may let it go.
+  int64 offset = 3;
+}
+
+message PeerServiceFetchResponse {
+  // Up to 1 MB from `offset`; empty at the end.
+  bytes chunk = 1;
+  // False when this server no longer has the data (given up after 24 hours).
+  bool found = 2;
+}
+
+message PeerServicePutRequest {
+  // The caller's server identity (the data's sender).
+  string from = 1;
+  string id = 2;
+  // Where `chunk` starts. A piece that doesn't start where this server's
+  // copy stands is not written; the answer says where to go on from.
+  int64 offset = 3;
+  bytes chunk = 4;
+}
+
+message PeerServicePutResponse {
+  // Where this server's copy stands now.
+  int64 next = 1;
+  // This server has the whole data and checked it.
+  bool done = 2;
+  // False when this server has no ready event for the id yet.
+  bool known = 3;
+}

@@ -10,6 +10,9 @@
 //!   handled from it ([`coc_api_core::peer_delivery`] decides with it), so a
 //!   repeat is told apart by number and a new stream resumes after it.
 //! - `dead`: events given up on, for the admin page and logs.
+//! - `data_out` / `data_in`: large data this server shares with a peer, and
+//!   data a peer shares with it, with how much of it is here
+//!   ([`super::data`] keeps the bytes in files beside the database).
 //!
 //! The rules (what runs, when an event is given up, how long a record is
 //! kept) are `coc_api_core::peer_delivery`, proved with Verus.
@@ -56,6 +59,26 @@ CREATE TABLE IF NOT EXISTS inbox (
     seen_ms INTEGER NOT NULL
 );
 DROP TABLE IF EXISTS cursor;
+CREATE TABLE IF NOT EXISTS data_out (
+    id TEXT PRIMARY KEY,
+    peer TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
+    created_ms INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS data_in (
+    sender TEXT NOT NULL,
+    id TEXT NOT NULL,
+    type TEXT NOT NULL,
+    meta TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
+    received INTEGER NOT NULL DEFAULT 0,
+    done INTEGER NOT NULL DEFAULT 0,
+    handled INTEGER NOT NULL DEFAULT 0,
+    created_ms INTEGER NOT NULL,
+    PRIMARY KEY (sender, id)
+);
 CREATE TABLE IF NOT EXISTS dead (
     seq INTEGER NOT NULL,
     peer TEXT NOT NULL,
@@ -429,6 +452,197 @@ impl Store {
         }
         tx.commit().map_err(err)
     }
+
+    pub fn add_data_out(&self, row: &DataOut, now_ms: i64) -> Result<(), String> {
+        self.conn
+            .lock()
+            .execute(
+                "INSERT INTO data_out (id, peer, size, sha256, created_ms) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![row.id, row.peer, row.size, row.sha256, now_ms],
+            )
+            .map_err(err)?;
+        Ok(())
+    }
+
+    /// Data shared with `peer` (all peers when `None`) that it doesn't have yet.
+    pub fn data_out(&self, peer: Option<&str>) -> Result<Vec<DataOut>, String> {
+        let conn = self.conn.lock();
+        let mut stmt = conn
+            .prepare_cached(
+                "SELECT id, peer, size, sha256 FROM data_out WHERE ?1 IS NULL OR peer = ?1 ORDER BY created_ms",
+            )
+            .map_err(err)?;
+        let rows = stmt
+            .query_map(params![peer], |row| {
+                Ok(DataOut {
+                    id: row.get(0)?,
+                    peer: row.get(1)?,
+                    size: row.get(2)?,
+                    sha256: row.get(3)?,
+                })
+            })
+            .map_err(err)?;
+        rows.collect::<Result<_, _>>().map_err(err)
+    }
+
+    pub fn remove_data_out(&self, id: &str) -> Result<(), String> {
+        self.conn.lock().execute("DELETE FROM data_out WHERE id = ?1", params![id]).map_err(err)?;
+        Ok(())
+    }
+
+    /// Note data `sender` announced; a repeat changes nothing.
+    pub fn add_data_in(&self, sender: &str, row: &DataIn, now_ms: i64) -> Result<(), String> {
+        self.conn
+            .lock()
+            .execute(
+                "INSERT INTO data_in (sender, id, type, meta, size, sha256, created_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT(sender, id) DO NOTHING",
+                params![sender, row.id, row.data_type, row.meta, row.size, row.sha256, now_ms],
+            )
+            .map_err(err)?;
+        Ok(())
+    }
+
+    pub fn data_in(&self, sender: &str, id: &str) -> Result<Option<DataIn>, String> {
+        self.conn
+            .lock()
+            .query_row(
+                "SELECT id, type, meta, size, sha256, received, done, handled FROM data_in WHERE sender = ?1 AND id = ?2",
+                params![sender, id],
+                data_in_row,
+            )
+            .optional()
+            .map_err(err)
+    }
+
+    /// Data from `sender` (all senders when `None`) still coming or not yet handled.
+    pub fn data_in_open(&self, sender: Option<&str>) -> Result<Vec<(String, DataIn)>, String> {
+        let conn = self.conn.lock();
+        let mut stmt = conn
+            .prepare_cached(
+                "SELECT id, type, meta, size, sha256, received, done, handled, sender FROM data_in WHERE handled = 0 AND (?1 IS NULL OR sender = ?1) ORDER BY created_ms",
+            )
+            .map_err(err)?;
+        let rows = stmt
+            .query_map(params![sender], |row| Ok((row.get(8)?, data_in_row(row)?)))
+            .map_err(err)?;
+        rows.collect::<Result<_, _>>().map_err(err)
+    }
+
+    pub fn set_data_in(
+        &self,
+        sender: &str,
+        id: &str,
+        received: i64,
+        done: bool,
+    ) -> Result<(), String> {
+        self.conn
+            .lock()
+            .execute(
+                "UPDATE data_in SET received = ?3, done = ?4 WHERE sender = ?1 AND id = ?2",
+                params![sender, id, received, done],
+            )
+            .map_err(err)?;
+        Ok(())
+    }
+
+    pub fn data_in_handled(&self, sender: &str, id: &str) -> Result<(), String> {
+        self.conn
+            .lock()
+            .execute(
+                "UPDATE data_in SET handled = 1 WHERE sender = ?1 AND id = ?2",
+                params![sender, id],
+            )
+            .map_err(err)?;
+        Ok(())
+    }
+
+    /// Shared data past its time: outgoing after `EVENT_TTL_MS` (given up),
+    /// incoming after `SEEN_TTL_MS`. Their rows are removed; the caller
+    /// removes their files.
+    pub fn expire_data(&self, now_ms: i64) -> Result<ExpiredData, String> {
+        let mut conn = self.conn.lock();
+        let tx = conn.transaction().map_err(err)?;
+        let out: Vec<DataOut> = {
+            let mut stmt = tx
+                .prepare("SELECT id, peer, size, sha256, created_ms FROM data_out")
+                .map_err(err)?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok((
+                        DataOut {
+                            id: row.get(0)?,
+                            peer: row.get(1)?,
+                            size: row.get(2)?,
+                            sha256: row.get(3)?,
+                        },
+                        row.get::<_, i64>(4)?,
+                    ))
+                })
+                .map_err(err)?;
+            let mut out = Vec::new();
+            for row in rows {
+                let (data, created_ms) = row.map_err(err)?;
+                if peer_delivery::give_up(ms(created_ms), ms(now_ms)) {
+                    out.push(data);
+                }
+            }
+            out
+        };
+        for data in &out {
+            tx.execute("DELETE FROM data_out WHERE id = ?1", params![data.id]).map_err(err)?;
+        }
+        let gone: Vec<(String, String)> = {
+            let mut stmt =
+                tx.prepare("SELECT sender, id FROM data_in WHERE created_ms < ?1").map_err(err)?;
+            let rows = stmt
+                .query_map(params![now_ms - SEEN_TTL_MS], |row| Ok((row.get(0)?, row.get(1)?)))
+                .map_err(err)?;
+            rows.collect::<Result<_, _>>().map_err(err)?
+        };
+        tx.execute("DELETE FROM data_in WHERE created_ms < ?1", params![now_ms - SEEN_TTL_MS])
+            .map_err(err)?;
+        tx.commit().map_err(err)?;
+        Ok((out, gone))
+    }
+}
+
+/// Data this server shares with `peer`.
+/// Data given up on the sending side, and `(sender, id)` of data let go here.
+pub type ExpiredData = (Vec<DataOut>, Vec<(String, String)>);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+
+pub struct DataOut {
+    pub id: String,
+    pub peer: String,
+    pub size: i64,
+    pub sha256: String,
+}
+
+/// Data a peer shares with this server, and how much of it is here.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DataIn {
+    pub id: String,
+    pub data_type: String,
+    pub meta: String,
+    pub size: i64,
+    pub sha256: String,
+    pub received: i64,
+    pub done: bool,
+    pub handled: bool,
+}
+
+fn data_in_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<DataIn> {
+    Ok(DataIn {
+        id: row.get(0)?,
+        data_type: row.get(1)?,
+        meta: row.get(2)?,
+        size: row.get(3)?,
+        sha256: row.get(4)?,
+        received: row.get(5)?,
+        done: row.get(6)?,
+        handled: row.get(7)?,
+    })
 }
 
 /// What to do with a received event.
