@@ -207,7 +207,7 @@ export interface RegisterRoutesOptions {
     queueFacade: TaskQueueManager;
     scheduleManager: ScheduleManager;
     /** Source status and skip log for schedules' repo-event triggers. */
-    repoEventPoller?: RepoEventPoller;
+    repoEventPoller?: Pick<RepoEventPoller, 'status' | 'skips'>;
     notesGitTimerManager: NotesGitTimerManager;
     dataDir: string;
     configPath: string | undefined;

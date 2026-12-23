@@ -15,7 +15,8 @@
 //! (`schedule-ralph`) and says when its session ended
 //! (`schedule_runs/ralph_ended`). It tells the open pages of each run (the
 //! `schedule-run` event), and hears when a fire it named has run or never
-//! will (`schedule-settled`).
+//! will (`schedule-settled`). What happens in the repos comes from
+//! [`crate::repo_events`].
 //!
 //! The clocks start once Node is healthy ([`ScheduleRuns::start`]) and stop
 //! when it closes (`schedule_runs/stop`).
@@ -53,6 +54,7 @@ use crate::chat_database::ChatDatabase;
 use crate::clocks::Clocks;
 use crate::file_store::FileStore;
 use crate::internal::{argument, ChannelError, ErrorCode, Registry};
+use crate::repo_events::{RepoEvents, POLL_EVERY};
 use crate::rpc::{self, Upstream};
 use crate::services::pull_request_cache::now_ms;
 use crate::task_queues::{Ended, TaskQueues};
@@ -82,6 +84,8 @@ struct Shared {
     /// Held while a workspace's schedules are read and their clocks set, so
     /// that the last read is the newest.
     reading: tokio::sync::Mutex<()>,
+    /// Held during a pass over the repos.
+    events: tokio::sync::Mutex<RepoEvents>,
     state: Mutex<State>,
 }
 
@@ -95,6 +99,8 @@ struct Key {
 struct State {
     /// The workspaces Node named, with their folders.
     workspaces: HashMap<String, Option<String>>,
+    /// The schedules that wait for repo events, by workspace.
+    watched: HashMap<String, Vec<Js>>,
     /// The zone cron expressions are read in.
     time_zone: String,
     /// The cron expression each set clock follows.
@@ -117,8 +123,15 @@ type Outcome = Result<(), String>;
 /// What starts a run: `{trigger, text?, summary?, event?}`.
 struct Fire {
     what: Js,
-    /// What Node calls it, to hear when it is over.
-    name: Option<String>,
+    over: Option<Over>,
+}
+
+/// Who hears that a fire's run has ended, or that it will never start.
+enum Over {
+    /// Node, by its name for the fire.
+    Node(String),
+    /// Dropping it says the same.
+    Here(oneshot::Sender<()>),
 }
 
 impl Fire {
@@ -142,7 +155,7 @@ struct Run {
     row: ScheduleRunRow,
     /// Its Ralph session, when it is one.
     session: Option<String>,
-    fire: Option<String>,
+    over: Option<Over>,
 }
 
 impl Run {
@@ -189,6 +202,7 @@ impl ScheduleRuns {
         queues: TaskQueues,
         now: fn() -> f64,
     ) -> Self {
+        let events = RepoEvents::new(chats.clone(), now);
         Self(Arc::new(Shared {
             chats,
             files,
@@ -197,8 +211,10 @@ impl ScheduleRuns {
             node: OnceLock::new(),
             clocks: Clocks::new(now),
             reading: tokio::sync::Mutex::default(),
+            events: tokio::sync::Mutex::new(events),
             state: Mutex::new(State {
                 workspaces: HashMap::new(),
+                watched: HashMap::new(),
                 time_zone: "UTC".to_owned(),
                 armed: HashMap::new(),
                 running: HashMap::new(),
@@ -259,7 +275,7 @@ impl ScheduleRuns {
             async move {
                 let Fired { workspace_id, schedule_id, fire, name } = argument(body)?;
                 let key = Key { workspace: workspace_id, schedule: schedule_id };
-                let fire = Fire { what: Js::from_value(&fire), name };
+                let fire = Fire { what: Js::from_value(&fire), over: name.map(Over::Node) };
                 let fired = runs.fire(key, fire).await;
                 fired.map_err(|error| ChannelError::new(ErrorCode::Internal, error))
             }
@@ -297,6 +313,26 @@ impl ScheduleRuns {
             self.read(workspace).await;
         }
         eprintln!("[coc-server] schedules: {} with a time set", self.state().armed.len());
+        loop {
+            tokio::time::sleep(POLL_EVERY).await;
+            if self.0.clocks.stopped() {
+                return;
+            }
+            self.poll_repo_events().await;
+        }
+    }
+
+    /// Look once for new events in the repos of the schedules that wait for them.
+    pub async fn poll_repo_events(&self) {
+        let Some(node) = self.0.node.get() else { return };
+        let mut events = self.0.events.lock().await;
+        let polled = match events.open() {
+            Ok(()) => events.poll(self, node).await,
+            Err(error) => Err(error),
+        };
+        if let Err(error) = polled {
+            eprintln!("[coc-server] repo events not read: {error}");
+        }
     }
 
     fn ended(&self, task: &Ended) {
@@ -322,8 +358,24 @@ impl ScheduleRuns {
 
     fn schedules(&self, workspace: &str) -> Result<RepoSchedules, String> {
         let data_dir = self.0.files.data_dir().ok_or("the schedules store is not open")?;
-        let root = self.state().workspaces.get(workspace).cloned().flatten();
+        let root = self.root(workspace);
         Ok(RepoSchedules::new(Path::new(data_dir), workspace, root.as_deref()))
+    }
+
+    /// A workspace's folder, once Node knows it.
+    pub(crate) fn root(&self, workspace: &str) -> Option<String> {
+        self.state().workspaces.get(workspace).cloned().flatten()
+    }
+
+    /// The schedules that wait for repo events, with their workspaces.
+    pub(crate) fn watched(&self) -> Vec<(String, Js)> {
+        let state = self.state();
+        let mut watched: Vec<_> = state.watched.iter().collect();
+        watched.sort_by_key(|(workspace, _)| *workspace);
+        let each = watched.into_iter().flat_map(|(workspace, schedules)| {
+            schedules.iter().map(|schedule| (workspace.clone(), schedule.clone()))
+        });
+        each.collect()
     }
 
     /// A schedule as its file has it now.
@@ -363,8 +415,11 @@ impl ScheduleRuns {
             self.arm(&key, schedule);
             there.insert(key);
         }
+        let waits = |schedule: &Js| matches!(schedule.prop("events"), Js::Arr(events) if !events.is_empty());
+        let watched = entries.into_iter().filter(waits).collect();
+        self.state().watched.insert(workspace.to_owned(), watched);
         for fire in self.forget_all_but(workspace, &there) {
-            self.settled(fire).await;
+            self.settled(fire.over).await;
         }
     }
 
@@ -425,7 +480,7 @@ impl ScheduleRuns {
         if !matches!((schedule.prop("cron"), cron), (Js::Str(now), Some(then)) if now == then) {
             return self.arm(&key, &schedule);
         }
-        let fire = Fire { what: Js::obj(vec![("trigger", Js::str("cron"))]), name: None };
+        let fire = Fire { what: Js::obj(vec![("trigger", Js::str("cron"))]), over: None };
         if self.enter(&key, true) {
             self.begin(key, schedule, fire).await;
         } else {
@@ -446,6 +501,19 @@ impl ScheduleRuns {
         }
         *state.running.entry(key.clone()).or_default() += 1;
         true
+    }
+
+    /// Fire a schedule for a repo event: `what` is `{text, summary, event}`.
+    pub(crate) async fn fire_event(
+        &self,
+        workspace: &str,
+        schedule: &str,
+        what: &Js,
+        over: oneshot::Sender<()>,
+    ) -> Result<Value, String> {
+        let key = Key { workspace: workspace.to_owned(), schedule: schedule.to_owned() };
+        let what = what.spread(vec![("trigger", Js::str("event"))]);
+        self.fire(key, Fire { what, over: Some(Over::Here(over)) }).await
     }
 
     /// Start a run for something other than a clock, or have it wait.
@@ -490,14 +558,13 @@ impl ScheduleRuns {
         Ok(json!({ "run": self.begin(key, schedule, fire).await }))
     }
 
-    /// Node may stop caring for a fire it named.
-    async fn settled(&self, fire: Fire) {
-        self.settled_name(fire.name).await;
-    }
-
-    async fn settled_name(&self, name: Option<String>) {
-        if let (Some(name), Some(node)) = (name, self.0.node.get()) {
-            rpc::send_event(node, "schedule-settled", &json!({ "name": name })).await;
+    async fn settled(&self, over: Option<Over>) {
+        match (over, self.0.node.get()) {
+            (Some(Over::Node(name)), Some(node)) => {
+                rpc::send_event(node, "schedule-settled", &json!({ "name": name })).await;
+            }
+            (Some(Over::Here(over)), _) => drop(over.send(())),
+            _ => {}
         }
     }
 
@@ -509,7 +576,7 @@ impl ScheduleRuns {
     /// queued.
     async fn begin(&self, key: Key, schedule: Js, fire: Fire) -> Value {
         let row = self.row(&key, fire.trigger(), summarize(&fire.what), "running");
-        let mut run = Run { key, schedule, row, session: None, fire: fire.name.clone() };
+        let mut run = Run { key, schedule, row, session: None, over: fire.over };
         self.save(&run).await;
         self.tell("schedule-triggered", &run).await;
         let work = self.queue(&mut run, &fire.what).await;
@@ -679,7 +746,7 @@ impl ScheduleRuns {
             left == 0
         };
         self.tell("schedule-run-complete", &run).await;
-        self.settled_name(run.fire).await;
+        self.settled(run.over).await;
         if idle {
             self.next(&key).await;
         }
@@ -744,9 +811,9 @@ impl ScheduleRuns {
                     }
                     Some(_) => {
                         self.state().running.remove(key);
-                        self.settled(fire).await;
+                        self.settled(fire.over).await;
                     }
-                    None => self.settled(fire).await,
+                    None => self.settled(fire.over).await,
                 }
             }
         }
@@ -757,7 +824,7 @@ impl ScheduleRuns {
         row.completed_at = Some(row.started_at.clone());
         row.duration_ms = Some(0.0);
         row.error = Some("Previous schedule run still active".to_owned());
-        let run = Run { key, schedule, row, session: None, fire: None };
+        let run = Run { key, schedule, row, session: None, over: None };
         self.save(&run).await;
         self.tell("schedule-run-complete", &run).await;
         // The run may have ended meanwhile, before this clock was gone.
@@ -889,7 +956,7 @@ fn random(length: usize) -> String {
     uuid::Uuid::new_v4().simple().to_string()[..length].to_owned()
 }
 
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     tokio::task::spawn_blocking(work).await.map_err(|error| error.to_string())?
