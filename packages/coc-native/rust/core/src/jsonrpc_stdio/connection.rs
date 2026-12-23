@@ -413,6 +413,12 @@ impl<P: Protocol> Connection<P> {
         Ok(())
     }
 
+    /// Send a line the caller built, for a protocol that matches requests and
+    /// responses itself; a no-op once closed.
+    pub fn write_line(&self, line: String) {
+        send(&lock(&self.inner.state), line);
+    }
+
     /// Answer a peer→client request with JSON `result`; a no-op once closed.
     pub fn respond(&self, id: &str, result: &str) -> Result<(), CallError> {
         let result = checked(Some(result))?.unwrap_or("{}");

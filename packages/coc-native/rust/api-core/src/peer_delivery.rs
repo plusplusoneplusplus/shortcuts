@@ -31,6 +31,9 @@
 //! - The retry wait stays between its bounds and never overflows.
 //! - The two directions between two servers that can both dial each other use
 //!   one path each.
+//! - A call names the server it is for; one named for another identity is
+//!   refused whole, and one that names no one (an older sender) is accepted
+//!   ([`addressed`]).
 //! - Large data moves in pieces that are written only where the receiver's
 //!   copy ends: whatever pieces arrive, by Fetch or Put, repeated, late or out
 //!   of order, the copy is always a gap-free prefix of the data that only
@@ -401,6 +404,21 @@ pub fn stream_carries_events(dials_peer: bool, delivering: bool) -> (r: bool)
         r == !(dials_peer && delivering),
 {
     !(dials_peer && delivering)
+}
+
+/// Whether a call to this server is acted on. `to_given`: the caller named
+/// the identity it means to reach; `to_is_me`: that is this server's own.
+/// A call named for another identity (a different server took the address)
+/// is refused before anything in it is applied, so an event is never run
+/// by a server it was not queued for; a call that names no one (a sender
+/// from before `to`) is accepted, so either server can be updated first.
+pub fn addressed(to_given: bool, to_is_me: bool) -> (r: bool)
+    ensures
+        r == (!to_given || to_is_me),
+        !to_given ==> r,
+        to_given && !to_is_me ==> !r,
+{
+    !to_given || to_is_me
 }
 
 /// The most an event may carry; larger data goes as shared data.

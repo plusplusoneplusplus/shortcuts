@@ -1087,6 +1087,11 @@ export declare class NativePeerChannel {
   receive(sender: string, event: NativePeerEvent): Promise<string | null>
   /** Events queued for `peer` after `afterSeq` of `epoch`, oldest first. */
   pending(peer: string, afterSeq: number, epoch: string, limit: number): Array<NativePeerEvent>
+  /**
+   * Refuses (with why) a call named for another identity; an empty `to`
+   * (an older sender) is accepted.
+   */
+  addressed(to: string): void
   ack(peer: string, upToSeq: number): void
   /** Events given up on, newest first. */
   dead(limit: number): Array<NativeDeadPeerEvent>
@@ -11751,6 +11756,9 @@ export interface ToolCallLike {
   result?: unknown
   status?: string
 }
+
+/** The program a `run_tool_script` script runs inside, for a worker thread. */
+export declare function toolScriptWorkerSource(): string
 
 /**
  * The `on:` block (JSON text) for a timer and event triggers, or `null`

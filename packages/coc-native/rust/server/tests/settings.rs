@@ -13,7 +13,7 @@ const UPDATE: &str = "SettingService/UpdateSettings";
 fn context(dir: &std::path::Path) -> Value {
     json!({
         "dataDir": dir, "configPath": dir.join("config.yaml"), "revision": 4,
-        "address": { "host": "127.0.0.1", "port": 4321 }, "repoRoot": null, "trustedDirs": [],
+        "address": null, "repoRoot": null, "trustedDirs": [],
     })
 }
 
@@ -31,18 +31,27 @@ fn node_got(front: &Front) -> Vec<String> {
 }
 
 #[tokio::test]
-async fn a_saved_config_is_reported_to_node_and_answered_with_its_revision() {
+async fn a_saved_config_is_live_and_reported_to_node() {
     let dir = tempfile::tempdir().unwrap();
     let front = Front::with_settings(context(dir.path())).await;
     let server = json!({ "kind": "SETTING_SCOPE_KIND_SERVER" });
 
     let saved = front.rpc(UPDATE, json!({ "scope": server, "values": { "timeout": 90 } })).await;
-    assert_eq!((&saved["values"]["timeout"], &saved["revision"]), (&json!(90), &json!("4")));
-    assert_eq!(node_got(&front), ["settings-context", "config-saved {}", "settings-context"]);
+    assert_eq!((&saved["values"]["timeout"], &saved["revision"]), (&json!(90), &json!("1")));
+    let got = node_got(&front);
+    assert_eq!((got.len(), &*got[0]), (2, "settings-context"));
+    let event: Value = serde_json::from_str(got[1].strip_prefix("config-saved ").unwrap()).unwrap();
+    let live: Value = serde_json::from_str(event["snapshot"].as_str().unwrap()).unwrap();
+    assert_eq!((&live["config"]["timeout"], &live["revision"]), (&json!(90), &json!(1)));
+    assert_eq!(
+        (&live["sources"]["timeout"], &live["sources"]["model"]),
+        (&json!("file"), &json!("default"))
+    );
 
-    let read = front.rpc(GET, json!({ "scope": server, "keys": ["serve.port"] })).await;
-    assert_eq!(read["values"], json!({ "serve.port": 4321 }));
-    assert_eq!(read["sources"]["serve.port"], "SETTING_SOURCE_RUNTIME");
+    // An edit by hand waits for the next save.
+    std::fs::write(dir.path().join("config.yaml"), "timeout: 5\n").unwrap();
+    let read = front.rpc(GET, json!({ "scope": server, "keys": ["timeout"] })).await;
+    assert_eq!((&read["values"], &read["revision"]), (&json!({ "timeout": 90 }), &json!("1")));
     assert_eq!(read["sources"]["timeout"], "SETTING_SOURCE_FILE");
 
     node_got(&front);

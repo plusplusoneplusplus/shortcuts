@@ -43,8 +43,11 @@ import {
     claudeResultFailureLog,
     claudeToolInventory,
     claudeUserText,
+    closeRemoteClaudeSessions,
     createClaudeTurn,
     readClaudeCliModels,
+    RemoteClaudeRun,
+    turnOwner,
     unavailableToolInventory,
     type ClaudeFailureContext,
     type ClaudeTurnOutput,
@@ -72,6 +75,9 @@ import { sdkServiceRegistry, CLAUDE_PROVIDER } from './sdk-service-registry';
 import {
     CLAUDE_AGENT_SDK_VERSION,
     claudeCodeBinaryPackages,
+    claudeServerLaunch,
+    query,
+    remoteQuery,
     resolveClaudeCodeBinary,
     type ClaudeAccountInfo,
     type ClaudeCanUseTool,
@@ -449,6 +455,14 @@ interface ClaudeLiveSession {
     cliPid?: number;
 }
 
+/** This side's part of a live session that runs in coc-server (`COC_TURN_OWNER_CLAUDE=server`). */
+interface ClaudeServerSession {
+    /** CoC tool bridge registration kept across turns; each turn swaps in its runtime. */
+    registration?: CocToolBridgeRegistration;
+    /** A turn is running on the session. */
+    busy: boolean;
+}
+
 // ============================================================================
 // Internal active-session record
 // ============================================================================
@@ -457,7 +471,7 @@ interface ActiveClaudeSession {
     sessionId: string;
     abortController: AbortController;
     /** Pushes a message into the running turn; false once the turn can no longer take it. */
-    steer?: (prompt: string, attachments?: Attachment[]) => boolean;
+    steer?: (prompt: string, attachments?: Attachment[]) => boolean | Promise<boolean>;
     /** Ends the background tasks of an idle turn and completes it; false when not idle. */
     stopBackgroundTasks?: () => Promise<boolean>;
 }
@@ -536,6 +550,7 @@ const CLAUDE_QUOTA_TIMEOUT_MS = 30_000;
  * Override with a positive `COC_CLAUDE_CONTEXT_USAGE_TIMEOUT_MS` (primarily for tests).
  */
 const CLAUDE_CONTEXT_USAGE_TIMEOUT_MS = 5_000;
+const contextUsageTimeoutMs = (): number => claudeLimitMs(process.env.COC_CLAUDE_CONTEXT_USAGE_TIMEOUT_MS, CLAUDE_CONTEXT_USAGE_TIMEOUT_MS);
 /**
  * Wall-clock guard for the `supportedCommands()` capability probe at the top of
  * a `/compact` turn (AC-04). The spike measured ~550ms; 5s leaves generous
@@ -618,6 +633,8 @@ export class ClaudeSDKService implements ISDKService {
     /** Cap on live sessions; shares `COC_PINNED_WARM_MAX` with warm clients. `0` disables. */
     private readonly maxLiveSessions = resolvePinnedWarmMax();
     private liveSeq = 0;
+    /** What this side holds for the live sessions coc-server keeps, by warm key. */
+    private readonly serverSessions = new Map<string, ClaudeServerSession>();
 
     /** Pending forks (rewind): the CLI writes them on the next run. */
     private readonly forks: ClaudeForkStore;
@@ -847,6 +864,8 @@ export class ClaudeSDKService implements ISDKService {
         if (wsl) options = wsl.withNote(options);
 
         const queryFn = this.queryFn!;
+        // `COC_TURN_OWNER_CLAUDE=server`: this prepares the turn, coc-server runs it.
+        const inServer = queryFn === remoteQuery || (queryFn === query && turnOwner(CLAUDE_PROVIDER) === 'server');
         const sessionId = options.sessionId ?? crypto.randomUUID();
         let currentSessionId = sessionId;
         const abortController = new AbortController();
@@ -885,6 +904,10 @@ export class ClaudeSDKService implements ISDKService {
         let liveKey: string | undefined;
         let live: ClaudeLiveSession | undefined;
         let liveTurnSettled = false;
+        // The same for a turn in coc-server, which keeps the session itself.
+        let serverSession: ClaudeServerSession | undefined;
+        // Undefined until coc-server says how the turn left it.
+        let serverSessionOpen: boolean | undefined;
 
         // Background-task drain-cap timer (AC-04); cleared on settle/teardown.
         let drainCapTimer: ReturnType<typeof setTimeout> | undefined;
@@ -997,15 +1020,15 @@ export class ClaudeSDKService implements ISDKService {
         // The finished turn's result. Empty chunk signals end-of-stream; the
         // context-window snapshot was already captured at turn end (before the
         // input gate closed), while the subprocess could still answer.
-        const completedResult = (): IInvocationResult => {
+        const completedResult = (finished: Partial<Pick<NativeClaudeTurn, 'response' | 'tokenUsage' | 'userMessageEventId'>> = turn ?? {}): IInvocationResult => {
             // An empty chunk signals end-of-stream.
             options.onStreamingChunk?.('');
-            const usage = turn?.tokenUsage;
+            const usage = finished.tokenUsage;
             const tokenUsage = usage ? JSON.parse(usage) as TokenUsage : undefined;
-            const userMessageEventId = turn?.userMessageEventId ?? undefined;
+            const userMessageEventId = finished.userMessageEventId ?? undefined;
             return {
                 success: true,
-                response: turn?.response ?? '',
+                response: finished.response ?? '',
                 sessionId: currentSessionId,
                 ...(tokenUsage ? { tokenUsage } : {}),
                 effectiveModel: model,
@@ -1036,7 +1059,16 @@ export class ClaudeSDKService implements ISDKService {
                 options.environmentVariables ?? null, getClaudeBaseUrl(),
                 options.dangerousCommandGuard?.enabled === true, claudeExecutable ?? null,
             ]) : '';
-            if (liveKey) {
+            if (liveKey && inServer) {
+                serverSession = this.serverSessions.get(liveKey) ?? { busy: false };
+                if (serverSession.busy) {
+                    serverSession = undefined; // a turn is already running on it: run this one cold
+                    liveKey = undefined;
+                } else {
+                    serverSession.busy = true;
+                    this.serverSessions.set(liveKey, serverSession);
+                }
+            } else if (liveKey) {
                 const existing = this.liveSessions.get(liveKey);
                 if (existing?.busy) {
                     liveKey = undefined; // a turn is already running on it: run this one cold
@@ -1051,12 +1083,13 @@ export class ClaudeSDKService implements ISDKService {
             }
 
             const { servers: mcpServers, allowedTools, cleanup, inventoryTools, runtime: toolRuntime, registration: toolRegistration } =
-                await this.buildClaudeMcpServers(options, live?.registration);
+                await this.buildClaudeMcpServers(options, live?.registration ?? serverSession?.registration);
+            if (serverSession && toolRegistration) serverSession.registration = toolRegistration;
             mcpServerNames = Object.keys(mcpServers).sort();
             // A live session owns the bridge registration (closing it unregisters
             // it); a turn on one only disposes its own runtime.
             mcpCleanup = () => {
-                if (toolRegistration && live?.registration === toolRegistration) toolRuntime?.dispose();
+                if (toolRegistration && (live ?? serverSession)?.registration === toolRegistration) toolRuntime?.dispose();
                 else cleanup();
             };
             // With the guard on, `Bash` leaves the allow list (an allow rule
@@ -1109,12 +1142,13 @@ export class ClaudeSDKService implements ISDKService {
             // The prompt's uuid: the CLI stores the prompt under it, so it is the
             // turn's rewind anchor once the CLI took the prompt.
             const promptUuid = crypto.randomUUID();
+            const initialMessages = this.buildClaudeInitialMessages(options, promptUuid);
             if (live) {
                 inputGate = live.inputGate;
                 live.canUseTool = canUseTool;
-                for (const message of this.buildClaudeInitialMessages(options, promptUuid)) inputGate.push(message);
+                for (const message of initialMessages) inputGate.push(message);
             } else {
-                inputGate = new ClaudeInputGate(this.buildClaudeInitialMessages(options, promptUuid));
+                inputGate = new ClaudeInputGate(initialMessages);
             }
             // In a packaged desktop build the SDK's own `require.resolve` of the
             // native binary yields an unspawnable `app.asar` path; pass the
@@ -1164,6 +1198,157 @@ export class ClaudeSDKService implements ISDKService {
                 },
             };
 
+            let inventoryCaptured = false;
+            const captureInventory = async (frame?: Record<string, unknown>) => {
+                if (inventoryCaptured || !options.onToolInventory || abortController.signal.aborted) return;
+                inventoryCaptured = true;
+                await options.onToolInventory(frame
+                    ? claudeToolInventory(frame, inventoryTools)
+                    : unavailableToolInventory(CLAUDE_PROVIDER));
+            };
+            // The `ToolCall` records the result carries, from the native tool events.
+            const recordToolEvent = (event: ToolEvent, args: Record<string, unknown>) => {
+                const now = new Date();
+                const existing = toolCalls.get(event.toolCallId);
+                if (event.type === 'tool-start') {
+                    toolCalls.set(event.toolCallId, {
+                        id: event.toolCallId,
+                        name: event.toolName ?? 'unknown_tool',
+                        status: 'running',
+                        startTime: now,
+                        args,
+                        ...(event.parentToolCallId ? { parentToolCallId: event.parentToolCallId } : {}),
+                    });
+                } else if (event.type === 'tool-complete' || event.type === 'tool-failed') {
+                    const outcome = event.type === 'tool-failed'
+                        ? { status: 'failed' as const, error: event.error ?? 'Claude tool failed' }
+                        : { status: 'completed' as const, result: event.result ?? '' };
+                    if (existing) {
+                        existing.endTime = now;
+                        existing.args = args;
+                        Object.assign(existing, outcome);
+                    } else {
+                        toolCalls.set(event.toolCallId, {
+                            id: event.toolCallId,
+                            name: event.toolName ?? 'unknown_tool',
+                            startTime: now,
+                            endTime: now,
+                            args,
+                            ...outcome,
+                        });
+                    }
+                }
+                this.emitToolEvent(options, event);
+            };
+            const logResultFailure = (frame: ClaudeSDKMessage): void => {
+                if (!this.isResultMessage(frame)) return;
+                this.logClaudeResultFailure(frame, {
+                    requestedModel: options.model,
+                    effectiveModel: model,
+                    workingDirectory: options.workingDirectory,
+                    permissionMode: permissionOptions.permissionMode,
+                    mcpServerNames,
+                    latestRateLimitInfo,
+                });
+            };
+            // What a turn only reports, whoever runs it (here or coc-server).
+            const relayOutput = (output: ClaudeTurnOutput): void => {
+                switch (output.kind) {
+                    case 'chunk':
+                        options.onStreamingChunk?.(output.text ?? '');
+                        break;
+                    case 'sessionId':
+                        publishProviderSessionId(output.text);
+                        break;
+                    case 'tool':
+                        recordToolEvent(JSON.parse(output.json!) as ToolEvent, JSON.parse(output.args!) as Record<string, unknown>);
+                        break;
+                    case 'backgroundTasks':
+                        emitBackgroundTasksChanged(output.json!);
+                        break;
+                    case 'compaction':
+                        try {
+                            if (options.onCompaction) watchdog.reportCompaction(JSON.parse(output.json!) as ProviderCompactionEvent);
+                        } catch {
+                            // Observational only: never fails the turn.
+                        }
+                        break;
+                    case 'rateLimit': {
+                        const info = JSON.parse(output.json!) as ClaudeRateLimitInfo;
+                        getSDKLogger().debug(
+                            '[ClaudeQuota] session rate_limit_event — status=%s type=%s utilization=%s',
+                            info.status,
+                            info.rateLimitType ?? '(none)',
+                            info.utilization ?? info.surpassedThreshold ?? '(none)',
+                        );
+                        latestRateLimitInfo = info;
+                        this.lastRateLimitInfo = info;
+                        break;
+                    }
+                    case 'permissionDenied':
+                        this.logClaudePermissionDenied(JSON.parse(output.json!) as ClaudeSystemSubtypeMap['permission_denied'], permissionOptions.permissionMode);
+                        break;
+                }
+            };
+            if (inServer) {
+                const run = new RemoteClaudeRun({
+                    ...claudeServerLaunch(queryOptions.options!),
+                    content: initialMessages[0]!.message.content,
+                    sessionId,
+                    permissions: !!canUseTool,
+                    inventory: !!options.onToolInventory,
+                    usage: !!options.onTokenUsage,
+                    textOnly: !!options.textOnly,
+                    idleTimeoutMs: options.idleTimeoutMs ?? 0,
+                    drainCapMs,
+                    contextUsageTimeoutMs: contextUsageTimeoutMs(),
+                    ...(liveKey ? { live: { key: liveKey, fingerprint: liveFingerprint, resume: options.sessionId, max: this.maxLiveSessions } } : {}),
+                }, {
+                    onOutput: relayOutput,
+                    onResultFailed: frame => logResultFailure(JSON.parse(frame) as ClaudeSDKMessage),
+                    onUsage: usage => {
+                        try {
+                            options.onTokenUsage?.(usage);
+                        } catch {
+                            // Best effort: never fails the turn.
+                        }
+                    },
+                    onAccount: info => { this.lastAccountInfo = info; },
+                    onQuestion: async (type, payload, signal) => {
+                        if (type === 'permission') {
+                            const { toolName, input, toolUseID } = payload as { toolName: string; input: Record<string, unknown>; toolUseID: string };
+                            return canUseTool!(toolName, input, { signal, toolUseID });
+                        }
+                        const frame = payload.frame as string | null;
+                        await captureInventory(frame ? JSON.parse(frame) as Record<string, unknown> : undefined);
+                        return null;
+                    },
+                    onLog: (level, message, fields) => getSDKLogger()[level]({ provider: CLAUDE_PROVIDER, ...fields }, message),
+                });
+                const stop = () => run.stop();
+                abortController.signal.addEventListener('abort', stop);
+                if (abortController.signal.aborted) stop();
+                activeSession.steer = (prompt, attachments) => {
+                    if (abortController.signal.aborted) return false;
+                    try {
+                        return run.steer(this.buildClaudeUserContent(prompt, attachments, options.workingDirectory));
+                    } catch {
+                        return false;
+                    }
+                };
+                activeSession.stopBackgroundTasks = () => run.stopBackgroundTasks();
+                const done = await run.done;
+                serverSessionOpen = done.live;
+                for (const key of done.closed) this.forgetServerSession(key);
+                if (done.killed) void wsl?.stop();
+                const { result } = done;
+                if (done.thrown) throw new Error(result.error);
+                if (result.success) return completedResult({ response: result.response ?? '', tokenUsage: result.tokenUsage, userMessageEventId: result.userMessageEventId });
+                const failed: IInvocationResult = { success: false, error: result.error, sessionId: currentSessionId, effectiveModel: model };
+                if (done.retry) PROMPT_NOT_TAKEN.add(failed);
+                return failed;
+            }
+
             const handle = live?.handle ?? queryFn(queryOptions);
             if (!live) handle.accountInfo?.().then(info => { this.lastAccountInfo = info; }).catch(() => {});
             if (!live && liveKey) {
@@ -1205,7 +1390,9 @@ export class ClaudeSDKService implements ISDKService {
                 if (!contextUsageCaptured && !options.textOnly) {
                     contextUsageCaptured = true;
                     const context = await this.safeGetClaudeContextUsage(handle);
-                    if (context) claudeTurn.addContextUsage(JSON.stringify(context));
+                    if (context) {
+                        claudeTurn.addContextUsage(JSON.stringify(context));
+                    }
                 }
                 // A live session stays open: the turn just stops reading frames.
                 if (liveTurn()) liveTurnSettled = true;
@@ -1296,48 +1483,6 @@ export class ClaudeSDKService implements ISDKService {
                 postDrainSettleTimer.unref?.();
             };
 
-            let inventoryCaptured = false;
-            const captureInventory = async (frame?: Record<string, unknown>) => {
-                if (inventoryCaptured || !options.onToolInventory || abortController.signal.aborted) return;
-                inventoryCaptured = true;
-                await options.onToolInventory(frame
-                    ? claudeToolInventory(frame, inventoryTools)
-                    : unavailableToolInventory(CLAUDE_PROVIDER));
-            };
-            // The `ToolCall` records the result carries, from the native tool events.
-            const recordToolEvent = (event: ToolEvent, args: Record<string, unknown>) => {
-                const now = new Date();
-                const existing = toolCalls.get(event.toolCallId);
-                if (event.type === 'tool-start') {
-                    toolCalls.set(event.toolCallId, {
-                        id: event.toolCallId,
-                        name: event.toolName ?? 'unknown_tool',
-                        status: 'running',
-                        startTime: now,
-                        args,
-                        ...(event.parentToolCallId ? { parentToolCallId: event.parentToolCallId } : {}),
-                    });
-                } else if (event.type === 'tool-complete' || event.type === 'tool-failed') {
-                    const outcome = event.type === 'tool-failed'
-                        ? { status: 'failed' as const, error: event.error ?? 'Claude tool failed' }
-                        : { status: 'completed' as const, result: event.result ?? '' };
-                    if (existing) {
-                        existing.endTime = now;
-                        existing.args = args;
-                        Object.assign(existing, outcome);
-                    } else {
-                        toolCalls.set(event.toolCallId, {
-                            id: event.toolCallId,
-                            name: event.toolName ?? 'unknown_tool',
-                            startTime: now,
-                            endTime: now,
-                            args,
-                            ...outcome,
-                        });
-                    }
-                }
-                this.emitToolEvent(options, event);
-            };
             // A failed `result` ends the turn with this.
             let failure: IInvocationResult | undefined;
             // Runs the native turn's outputs in order. `frame` is the frame they
@@ -1345,20 +1490,8 @@ export class ClaudeSDKService implements ISDKService {
             const runTurnOutputs = async (outputs: ClaudeTurnOutput[], frame?: ClaudeSDKMessage): Promise<void> => {
                 for (const output of outputs) {
                     switch (output.kind) {
-                        case 'chunk':
-                            options.onStreamingChunk?.(output.text ?? '');
-                            break;
-                        case 'sessionId':
-                            publishProviderSessionId(output.text);
-                            break;
                         case 'inventory':
                             await captureInventory(output.json ? JSON.parse(output.json) as Record<string, unknown> : undefined);
-                            break;
-                        case 'tool':
-                            recordToolEvent(JSON.parse(output.json!) as ToolEvent, JSON.parse(output.args!) as Record<string, unknown>);
-                            break;
-                        case 'backgroundTasks':
-                            emitBackgroundTasksChanged(output.json!);
                             break;
                         case 'retireLive':
                             // Background work settles through drain/idle frames that
@@ -1376,16 +1509,7 @@ export class ClaudeSDKService implements ISDKService {
                             await settleNow();
                             break;
                         case 'fail':
-                            if (frame && this.isResultMessage(frame)) {
-                                this.logClaudeResultFailure(frame, {
-                                    requestedModel: options.model,
-                                    effectiveModel: model,
-                                    workingDirectory: options.workingDirectory,
-                                    permissionMode: permissionOptions.permissionMode,
-                                    mcpServerNames,
-                                    latestRateLimitInfo,
-                                });
-                            }
+                            if (frame) logResultFailure(frame);
                             failure = {
                                 success: false,
                                 error: output.text ?? 'Claude returned an unsuccessful result',
@@ -1393,28 +1517,8 @@ export class ClaudeSDKService implements ISDKService {
                                 effectiveModel: model,
                             };
                             break;
-                        case 'compaction':
-                            try {
-                                if (options.onCompaction) watchdog.reportCompaction(JSON.parse(output.json!) as ProviderCompactionEvent);
-                            } catch {
-                                // Observational only: never fails the turn.
-                            }
-                            break;
-                        case 'rateLimit': {
-                            const info = JSON.parse(output.json!) as ClaudeRateLimitInfo;
-                            getSDKLogger().debug(
-                                '[ClaudeQuota] session rate_limit_event — status=%s type=%s utilization=%s',
-                                info.status,
-                                info.rateLimitType ?? '(none)',
-                                info.utilization ?? info.surpassedThreshold ?? '(none)',
-                            );
-                            latestRateLimitInfo = info;
-                            this.lastRateLimitInfo = info;
-                            break;
-                        }
-                        case 'permissionDenied':
-                            this.logClaudePermissionDenied(JSON.parse(output.json!) as ClaudeSystemSubtypeMap['permission_denied'], permissionOptions.permissionMode);
-                            break;
+                        default:
+                            relayOutput(output);
                     }
                 }
             };
@@ -1525,6 +1629,11 @@ export class ClaudeSDKService implements ISDKService {
                 // Idempotent: unblocks the streaming-input generator if the turn
                 // ended via abort/throw before a settle signal closed it.
                 inputGate?.close();
+            }
+            if (serverSession && liveKey) {
+                if (serverSessionOpen === undefined) await closeRemoteClaudeSessions({ key: liveKey }).catch(() => {});
+                serverSession.busy = false;
+                if (!serverSessionOpen) this.forgetServerSession(liveKey);
             }
             signalCleanup?.();
             mcpCleanup();
@@ -1782,6 +1891,20 @@ export class ClaudeSDKService implements ISDKService {
         }
     }
 
+    /** Close matching live sessions kept in coc-server; one in use closes when its turn ends. */
+    private async closeServerSessions(match: { key?: string; sessionId?: string }): Promise<void> {
+        if (this.serverSessions.size === 0) return;
+        for (const key of await closeRemoteClaudeSessions(match)) this.forgetServerSession(key);
+    }
+
+    /** Release the tool bridge of a session coc-server closed. */
+    private forgetServerSession(key: string): void {
+        const session = this.serverSessions.get(key);
+        if (!session || session.busy) return;
+        this.serverSessions.delete(key);
+        session.registration?.unregister();
+    }
+
     /** End a live session's `claude` process and release its tool bridge. Idempotent. */
     private closeLiveSession(session: ClaudeLiveSession): void {
         if (this.liveSessions.get(session.warmKey) === session) this.liveSessions.delete(session.warmKey);
@@ -1808,6 +1931,7 @@ export class ClaudeSDKService implements ISDKService {
     public async evictWarm(options: WarmClientRef): Promise<void> {
         if (!options.warmKey) return;
         this.retireLiveSessions(session => session.warmKey === options.warmKey);
+        await this.closeServerSessions({ key: options.warmKey }).catch(() => {});
     }
 
     /** Number of live sessions kept open (test/diagnostics helper). */
@@ -1838,7 +1962,7 @@ export class ClaudeSDKService implements ISDKService {
 
     private async safeGetClaudeContextUsage(handle: ClaudeQueryHandle): Promise<ClaudeContextUsage | undefined> {
         if (!handle.getContextUsage) return undefined;
-        const timeoutMs = claudeLimitMs(process.env.COC_CLAUDE_CONTEXT_USAGE_TIMEOUT_MS, CLAUDE_CONTEXT_USAGE_TIMEOUT_MS);
+        const timeoutMs = contextUsageTimeoutMs();
         const TIMED_OUT = Symbol('claude-context-usage-timeout');
         let timer: ReturnType<typeof setTimeout> | undefined;
         try {
@@ -2023,6 +2147,7 @@ export class ClaudeSDKService implements ISDKService {
         if (this.disposed) throw new Error('ClaudeSDKService has been disposed');
         // A live process holds the old transcript in memory; never reuse it after a rewind.
         this.retireLiveSessions(session => session.sessionId === sessionId);
+        await this.closeServerSessions({ sessionId });
         const plan = await this.forks.planRewind(sessionId, eventId);
         const newSessionId = await this.forks.record(plan.fork);
         return {
@@ -2054,6 +2179,7 @@ export class ClaudeSDKService implements ISDKService {
         // Compaction runs its own resumed `query()`; a live process on the same
         // session would keep the uncompacted history, so close it first.
         this.retireLiveSessions(session => session.sessionId === sessionId);
+        await this.closeServerSessions({ sessionId });
         const avail = await this.isAvailable();
         if (!avail.available) throw new Error(avail.error ?? 'Claude Code SDK is not available');
         const queryFn = this.queryFn!;
@@ -2239,6 +2365,8 @@ export class ClaudeSDKService implements ISDKService {
         }
         this.sessions.clear();
         for (const session of [...this.liveSessions.values()]) this.closeLiveSession(session);
+        await this.closeServerSessions({}).catch(() => {});
+        for (const key of [...this.serverSessions.keys()]) this.forgetServerSession(key);
         this.availabilityCache = null;
         this.queryFn = null;
         this.lastRateLimitInfo = null;

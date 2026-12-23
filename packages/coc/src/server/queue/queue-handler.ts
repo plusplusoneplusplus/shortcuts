@@ -65,5 +65,5 @@ export function registerQueueRoutes(
     };
     const enqueueOps = createQueueEnqueueOps(ctx);
     const ops = createQueueOps(ctx);
-    return Object.assign(ops, enqueueOps, createQueueProviderOps(ctx), { front: createFrontQueue(ctx, ops) });
+    return Object.assign(ops, enqueueOps, createQueueProviderOps(ctx), { front: createFrontQueue(ctx, { cancel: ops.cancel, add: enqueueOps.add }) });
 }

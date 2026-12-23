@@ -344,6 +344,44 @@ impl Repo {
     }
 }
 
+/// The MCP servers the chats of repo `id` get: those its page lists, without
+/// what is turned off. `folder` is where the chat runs, for a repo that is not
+/// registered. `Undef` when nothing is set up at all, which leaves the choice to
+/// the provider.
+pub(super) fn of_chat(known: &Known, id: &str, folder: &str, home: &str) -> Js {
+    let own = known.get(id);
+    if own.is_none() && is_group_id(id) {
+        // A project that can't be read gets no servers rather than all of them.
+        return Js::obj(vec![]);
+    }
+    let root = own.map_or_else(String::new, |own| text(own, "rootPath"));
+    let repo = Repo {
+        data_dir: known.data_dir(),
+        files: Files { home: home.to_owned(), root: if root.is_empty() { folder.into() } else { root } },
+        enabled: own.map_or(Js::Null, |own| own.prop("enabledMcpServers")),
+        group: is_group_id(id),
+        id: id.to_owned(),
+    };
+    let run = project_activity::run(&Js::obj(vec![
+        ("op", Js::str("runtimeMcpServers")),
+        ("servers", repo.resolve(known).servers),
+        ("enabledMcpServers", repo.enabled.clone()),
+        ("enabledMcpTools", tools_on(&repo.data_dir, id)),
+    ]));
+    run.expect("runtimeMcpServers is an operation")
+}
+
+/// What a project adds to its threads' sandboxes on this server: its own
+/// servers, and the names of those it turned off.
+pub(super) fn of_project(known: &Known, id: &str, home: &str) -> Option<Js> {
+    known.group(id)?;
+    let repo = Repo::find(known, id, home.to_owned()).ok()?;
+    let found = repo.resolve(known);
+    let names = found.servers.js_entries().into_iter().map(|(name, _)| name);
+    let off = names.filter(|name| !is_on(&repo.enabled, name)).map(Js::str).collect();
+    Some(Js::obj(vec![("mcpServers", servers_of(&found.workspace)), ("mcpOff", Js::Arr(off))]))
+}
+
 fn servers_of(load: &McpConfigLoad) -> Js {
     let server = |(name, config): &(String, _)| {
         let config = coc_native_core::transcripts::json::Json::stringify(config);
@@ -568,7 +606,8 @@ impl Resolution {
 impl McpServers {
     pub(super) fn new(context: &ServiceContext) -> Self {
         let stores = &context.stores;
-        Self { node: context.node.clone(), chats: stores.chats.clone(), settings: stores.settings }
+        let settings = stores.settings.is_some();
+        Self { node: context.node.clone(), chats: stores.chats.clone(), settings }
     }
 
     /// Runs `work` on a blocking thread with the repo. Node answers while it

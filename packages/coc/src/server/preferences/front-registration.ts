@@ -14,7 +14,7 @@ import { applyRepoPreferencesLiveEffects, type RepoPreferencesLiveEffectsOptions
 export interface SettingsFrontDeps extends RepoPreferencesLiveEffectsOptions {
     dataDir: string;
     store: Pick<ProcessStore, 'getWorkspaces'>;
-    runtimeConfig: Pick<RuntimeConfigService, 'config' | 'configPath' | 'revision' | 'sources' | 'reload'>;
+    runtimeConfig: Pick<RuntimeConfigService, 'config' | 'configPath' | 'revision' | 'sources' | 'saved'>;
     tasks?: Pick<TasksFileOps, 'foldersChanged'>;
 }
 
@@ -22,8 +22,8 @@ export function repoPreferencesFrontRegistration(deps: SettingsFrontDeps): Front
     const { dataDir, store, runtimeConfig } = deps;
     return {
         events: {
-            /** The front saved the config file. */
-            'config-saved': { fields: [], handle: () => { runtimeConfig.reload(); } },
+            /** The front saved the config file; `snapshot`: the live config after it, as JSON. */
+            'config-saved': { fields: ['snapshot'], handle: ({ snapshot }) => runtimeConfig.saved(snapshot) },
             /** The front saved a repo's preferences from the LLM tool settings. */
             'repo-preferences-changed': { fields: ['workspaceId'], handle: ({ workspaceId }) => notifyRepoPreferencesChanged(dataDir, workspaceId) },
             /** The front saved a repo's settings; `sync`: "changed" when its notes sync may have to start again. */
