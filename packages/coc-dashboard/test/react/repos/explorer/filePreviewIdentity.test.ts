@@ -78,9 +78,9 @@ describe('createFilePreviewTransport', () => {
             workspaceId: 'ws-1', routingRef: null, filePath: 'a.ts',
         }));
         await transport.read(signal);
-        await transport.write!('new');
+        await transport.write!('new', 'r1');
         expect(mockExplorerApi.readBlob).toHaveBeenCalledWith('ws-1', 'a.ts', { signal }, null);
-        expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith('ws-1', 'a.ts', 'new', null);
+        expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith('ws-1', 'a.ts', 'new', null, 'r1');
     });
 
     it('uses the trusted and workspace-preview readers and offers no write', async () => {
