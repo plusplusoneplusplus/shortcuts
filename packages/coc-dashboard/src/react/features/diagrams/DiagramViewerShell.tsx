@@ -122,7 +122,7 @@ function DiagramViewerContent({ params }: { params: DiagramViewerParams }) {
     }, []);
 
     return (
-        <div className="flex flex-col h-screen bg-white dark:bg-[#1e1e1e]" data-testid="diagram-viewer-shell">
+        <div className="flex flex-col h-dvh bg-white dark:bg-[#1e1e1e]" data-testid="diagram-viewer-shell">
             {/* Top bar */}
             <div className="flex items-center gap-2 px-3 py-2 border-b border-[#e0e0e0] dark:border-[#333] bg-[#f5f5f5] dark:bg-[#252526] shrink-0">
                 <button
@@ -199,7 +199,7 @@ export function DiagramViewerShell() {
     if (!SHOW_EXCALIDRAW_DIAGRAMS) {
         return (
             <ThemeProvider>
-                <div className="flex items-center justify-center h-screen text-sm text-[#848484]">
+                <div className="flex items-center justify-center h-dvh text-sm text-[#848484]">
                     {tr('canvas.pageNotFound')}
                 </div>
             </ThemeProvider>
@@ -209,7 +209,7 @@ export function DiagramViewerShell() {
     if (!params) {
         return (
             <ThemeProvider>
-                <div className="flex items-center justify-center h-screen text-sm text-[#848484]">
+                <div className="flex items-center justify-center h-dvh text-sm text-[#848484]">
                     {tr(hasInvalidHashPath(window.location.pathname) ? 'layout.invalidLink' : 'canvas.invalidDiagramUrl')}
                 </div>
             </ThemeProvider>

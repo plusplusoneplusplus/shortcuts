@@ -49,7 +49,7 @@ function PopOutGitReviewContent({ params }: { params: PopOutGitReviewParams }) {
 
     return (
         <ToastProvider value={{ addToast, removeToast, toasts }}>
-            <div className="flex flex-col h-screen bg-white dark:bg-[#1e1e1e]" data-testid="popout-git-review-shell">
+            <div className="flex flex-col h-dvh bg-white dark:bg-[#1e1e1e]" data-testid="popout-git-review-shell">
                 {/* Minimal top bar */}
                 <div className="shrink-0 flex flex-col px-4 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f8f8f8] dark:bg-[#252526]">
                     {/* Primary title row */}
@@ -119,7 +119,7 @@ export function PopOutGitReviewShell() {
 
     if (!params) {
         return (
-            <div className="flex items-center justify-center h-screen text-sm text-[#848484]">
+            <div className="flex items-center justify-center h-dvh text-sm text-[#848484]">
                 {tr(hasInvalidHashPath(hash) ? 'layout.invalidLink' : 'layout.invalidPopOutUrl')}
             </div>
         );

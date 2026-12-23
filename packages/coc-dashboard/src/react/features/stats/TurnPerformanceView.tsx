@@ -45,8 +45,8 @@ function excludedSummary(excluded: { nonCompleted: number; noFirstToken: number;
 }
 
 const thClass =
-    'px-3 py-2 text-left font-semibold text-xs text-[var(--vscode-descriptionForeground)] ' +
-    'uppercase border-b border-[var(--vscode-panel-border)] whitespace-nowrap';
+    'px-3 py-2 text-left font-semibold text-xs text-[#616161] dark:text-[#a0a0a0] ' +
+    'uppercase border-b border-[#e0e0e0] dark:border-[#3c3c3c] whitespace-nowrap';
 
 const tdClass = 'px-3 py-1.5 align-top whitespace-nowrap';
 
@@ -60,10 +60,10 @@ export function TurnPerformanceView() {
     const groups = data?.groups ?? null;
 
     return (
-        <div className="border-t border-[var(--vscode-panel-border)]">
+        <div className="border-t border-[#e0e0e0] dark:border-[#3c3c3c]">
             {/* Controls bar */}
-            <div className="flex items-center gap-3 px-4 py-2 border-b border-[var(--vscode-panel-border)] flex-wrap">
-                <span className="text-xs font-semibold uppercase text-[var(--vscode-descriptionForeground)]">
+            <div className="flex items-center gap-3 px-4 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c] flex-wrap">
+                <span className="text-xs font-semibold uppercase text-[#616161] dark:text-[#a0a0a0]">
                     {tr('models.performance')}
                 </span>
 
@@ -71,7 +71,7 @@ export function TurnPerformanceView() {
                     aria-label={tr('models.performanceDimension')}
                     value={groupBy}
                     onChange={e => setGroupBy(e.target.value as TurnPerformanceGroupBy)}
-                    className="text-xs bg-[var(--vscode-dropdown-background)] text-[var(--vscode-dropdown-foreground)] border border-[var(--vscode-dropdown-border)] rounded px-2 py-1 cursor-pointer"
+                    className="tap-target text-xs bg-[#ffffff] dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] border border-[#d4d4d4] dark:border-[#3c3c3c] rounded px-2 py-1 cursor-pointer"
                 >
                     {DIMENSION_OPTIONS.map(o => (
                         <option key={o.value} value={o.value}>
@@ -84,7 +84,7 @@ export function TurnPerformanceView() {
                     aria-label={tr('models.performanceDayRange')}
                     value={days ?? ''}
                     onChange={e => setDays(e.target.value === '' ? undefined : Number(e.target.value))}
-                    className="text-xs bg-[var(--vscode-dropdown-background)] text-[var(--vscode-dropdown-foreground)] border border-[var(--vscode-dropdown-border)] rounded px-2 py-1 cursor-pointer"
+                    className="tap-target text-xs bg-[#ffffff] dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] border border-[#d4d4d4] dark:border-[#3c3c3c] rounded px-2 py-1 cursor-pointer"
                 >
                     {DAY_OPTIONS.map(o => (
                         <option key={o.label} value={o.value ?? ''}>
@@ -93,7 +93,7 @@ export function TurnPerformanceView() {
                     ))}
                 </select>
 
-                <label className="flex items-center gap-1.5 text-xs text-[var(--vscode-foreground)] cursor-pointer">
+                <label className="flex items-center gap-1.5 text-xs text-[#1e1e1e] dark:text-[#cccccc] cursor-pointer">
                     <input
                         type="checkbox"
                         checked={firstTurnOnly}
@@ -105,35 +105,35 @@ export function TurnPerformanceView() {
                 <button
                     onClick={reload}
                     disabled={loading}
-                    className="text-xs px-2 py-1 rounded border border-[var(--vscode-button-border)] bg-[var(--vscode-button-secondaryBackground)] text-[var(--vscode-button-secondaryForeground)] hover:bg-[var(--vscode-button-secondaryHoverBackground)] disabled:opacity-50"
+                    className="tap-target text-xs px-2 py-1 rounded border border-[#d4d4d4] dark:border-[#3c3c3c] bg-[#ffffff] dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f0f0f0] dark:hover:bg-[#2d2d2d] disabled:opacity-50"
                 >
                     {tr('models.refreshPerformance')}
                 </button>
 
                 {data && (
-                    <span className="text-xs text-[var(--vscode-descriptionForeground)] ml-auto">
+                    <span className="text-xs text-[#616161] dark:text-[#a0a0a0] ml-auto">
                         {tr('models.totalEventsTurnsValue', { totalEvents: data.totalEvents, value: excludedSummary(data.excludedEvents) ? ` · ${excludedSummary(data.excludedEvents)}` : '' })}
                     </span>
                 )}
             </div>
 
             {loading && (
-                <div className="flex items-center justify-center py-8 text-[var(--vscode-descriptionForeground)] text-sm">
+                <div className="flex items-center justify-center py-8 text-[#616161] dark:text-[#a0a0a0] text-sm">
                     {tr('models.loadingPerformance')}
                 </div>
             )}
 
             {!loading && error && (
                 <div className="flex flex-col items-center justify-center gap-3 py-8">
-                    <p className="text-[var(--vscode-errorForeground)] text-sm">{error}</p>
-                    <button onClick={reload} className="text-xs underline text-[var(--vscode-textLink-foreground)]">
+                    <p className="text-[#d32f2f] dark:text-[#f48771] text-sm">{error}</p>
+                    <button onClick={reload} className="text-xs underline text-[#5b4bdb] dark:text-[#8577f5]">
                         {tr('common.retry')}
                     </button>
                 </div>
             )}
 
             {!loading && !error && groups && groups.length === 0 && (
-                <p className="p-6 text-sm text-[var(--vscode-descriptionForeground)]">
+                <p className="p-6 text-sm text-[#616161] dark:text-[#a0a0a0]">
                     {tr('models.noTurnMetricsRecordedYetMetrics')}
                 </p>
             )}
@@ -156,9 +156,9 @@ export function TurnPerformanceView() {
                         {groups.map((group, i) => (
                             <tr
                                 key={JSON.stringify(group.key)}
-                                className={`border-b border-[var(--vscode-panel-border)] ${i % 2 === 0 ? '' : 'bg-[var(--vscode-list-hoverBackground)]'}`}
+                                className={`border-b border-[#e0e0e0] dark:border-[#3c3c3c] ${i % 2 === 0 ? '' : 'bg-[#f0f0f0] dark:bg-[#2d2d2d]'}`}
                             >
-                                <td className={`${tdClass} text-[var(--vscode-foreground)] truncate max-w-[240px]`} title={groupLabel(group)}>
+                                <td className={`${tdClass} text-[#1e1e1e] dark:text-[#cccccc] truncate max-w-[240px]`} title={groupLabel(group)}>
                                     {groupLabel(group)}
                                 </td>
                                 <td className={tdClass}>{group.turnCount}</td>

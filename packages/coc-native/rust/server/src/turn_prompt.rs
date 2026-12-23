@@ -7,19 +7,18 @@
 //!
 //! The chat must have its new user message: the blocks the model gets with it
 //! are recorded on it. A block the session still holds is not sent again; the
-//! rules for that are in `coc_native_core::executors`. The chat's stored mode is
-//! the previous one here, so this runs before the new one is saved.
+//! rules for that are in `coc_native_core::executors`. The mode in [`Ask::chat`]
+//! is the previous one: that is the chat as the turn found it.
 //!
 //! The chat database must be this front's. Node is asked for the settings, the
-//! skill folders, the project repos that have no checkout yet, and the repos of
-//! other servers when a message names one (`#repo@server`).
+//! skill folders, and the repos of other servers when a message names one
+//! (`#repo@server`).
 //!
 //! No turn takes this path yet. Tests compare it with Node's over the internal
 //! channel (`turn_prompt/prompt`).
 
 use std::sync::{Arc, OnceLock};
 
-use coc_base::logging::hostname;
 use coc_base::workspace::Host;
 use coc_native_core::agent_rules;
 use coc_native_core::chat_tools::image_ids_block;
@@ -47,7 +46,6 @@ use coc_native_core::repo_groups::values::is_group_id;
 use coc_native_core::shared_reference;
 use coc_native_core::sqlite::Database;
 use coc_native_core::storage_snapshot::layout::repo_data_path;
-use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process::update_last_user_turn_field;
 use coc_native_core::store::process_ops::{
     get_process_head_json, get_process_json, get_workspaces_json, update_process_json,
@@ -60,11 +58,12 @@ use crate::chat_skills::{for_chat, Picked, Place};
 use crate::chat_turns::{Ask, Prompt, Settings, Start, Style};
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::live_config::LiveConfig;
-use crate::rpc::{query, query_and_wait, Upstream};
-use crate::sandboxes::{COLLECTION, RECORDS_KEY};
+use crate::rpc::{query, Upstream};
 use crate::services::sandbox_service::NoHost;
 use crate::services::settings::Context;
+use crate::services::turn_place;
 use crate::services::Answer;
+use crate::turn_settings::sent_images;
 
 const SANDBOX_PREFIX: &str = "sandbox-";
 
@@ -185,10 +184,9 @@ impl TurnPrompt {
             chat_id: ask.turn.process_id.clone(),
         };
         let node = self.node()?;
-        let (context, skills, project, remote_repos) = tokio::try_join!(
+        let (context, skills, remote_repos) = tokio::try_join!(
             async { Context::ask(node, "").await.map_err(reason) },
             async { for_chat(node, place).await.map_err(reason) },
-            self.project(repo.as_deref()),
             remote_repos(node, message.text()),
         )?;
         let (ask, settings, tools) = (ask.clone(), settings.clone(), tools.clone());
@@ -205,7 +203,6 @@ impl TurnPrompt {
                 tools: &tools,
                 texts: Texts::of(&config),
                 skills,
-                project,
                 remote_repos,
             };
             match message {
@@ -214,22 +211,6 @@ impl TurnPrompt {
             }
         })
         .await
-    }
-
-    /// What a chat in this repo, project or sandbox is told of the project, and
-    /// the project's folders. Clones its repos that have no checkout yet, which
-    /// can take long the first time.
-    pub async fn project(&self, repo: Option<&str>) -> Result<Option<Project>, String> {
-        let Some(repo) = repo.map(str::to_owned) else { return Ok(None) };
-        let mut failures = Js::Arr(Vec::new());
-        if is_group_id(&repo) {
-            let body = json!({ "projectId": repo });
-            let made = query_and_wait(self.node()?, "project-clones-made", &body).await;
-            let made = made.map_err(|error| format!("cloning the project's repos: {error}"))?;
-            failures = Js::from_value(&made["failures"]);
-        }
-        self.work(move |database, data_dir| Project::read(database, data_dir, &repo, failures))
-            .await
     }
 
     fn node(&self) -> Result<&Upstream, String> {
@@ -297,7 +278,17 @@ impl TurnPrompt {
             config: "{}".to_owned(),
         };
         let ask = Ask::new(turn, chat.await?)?;
+        let place = turn_place::Asked {
+            repo_id: body.repo.unwrap_or_default(),
+            folder: body.folder.clone(),
+            model_slot: "ask",
+            ..Default::default()
+        };
+        let place = turn_place::find(&self.chats, place).await.map_err(reason)?;
+        let project = place.project.stringify().unwrap_or_default();
+        let project = serde_json::from_str(&project).unwrap_or(Value::Null);
         let settings = Settings {
+            project_context: text_of(project.get("promptBlock")),
             provider: body.provider,
             chat_mode: body.chat_mode,
             model: body.model,
@@ -310,9 +301,7 @@ impl TurnPrompt {
         told["style"] = prompt.style.map_or(Value::Null, |style| json!([style.name, style.block]));
         told["pasteFile"] = json!(prompt.paste_file);
         told["cocTools"] = json!(prompt.coc_tools);
-        let project = self.project(body.repo.as_deref()).await?;
-        told["folders"] =
-            project.map_or(Value::Null, |project| json!([project.writable, project.read_only]));
+        told["folders"] = json!([project["additionalDirectories"], project["readOnlyDirectories"]]);
         Ok(told)
     }
 }
@@ -425,56 +414,6 @@ async fn remote_repos(node: &Upstream, text: &str) -> Result<Js, String> {
     Ok(Js::from_value(&repos["entries"]))
 }
 
-// ── The project ─────────────────────────────────────────────────────────────
-
-/// What a chat in a project, in one of its sandboxes or in a repo of it knows.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Project {
-    pub block: String,
-    /// The repos' folders: those the agent may change, and the others.
-    pub writable: Option<Vec<String>>,
-    pub read_only: Option<Vec<String>>,
-}
-
-impl Project {
-    fn read(
-        database: &Database,
-        data_dir: &str,
-        repo: &str,
-        clone_failures: Js,
-    ) -> Result<Option<Self>, String> {
-        let input = if let Some(sandbox) = repo.strip_prefix(SANDBOX_PREFIX) {
-            let records = Documents::new(database.clone(), COLLECTION).map_err(text)?;
-            let Some(record) = records.get(RECORDS_KEY, sandbox).map_err(text)? else {
-                return Ok(None);
-            };
-            let record = Js::parse(&record).ok_or("the sandbox's record is not JSON")?;
-            vec![("op", Js::str("sandboxChatContext")), ("sandbox", record)]
-        } else {
-            let workspaces = get_workspaces_json(database).map_err(text)?;
-            let workspaces = Js::parse(&workspaces).ok_or("the workspaces are not JSON")?;
-            let op = if is_group_id(repo) { "chatContext" } else { "memberChatContext" };
-            vec![
-                ("op", Js::str(op)),
-                ("groupId", Js::str(repo)),
-                ("workspaceId", Js::str(repo)),
-                ("workspaces", workspaces),
-                ("hostname", Js::str(hostname())),
-                ("cloneFailures", clone_failures),
-            ]
-        };
-        let context = ops::run(data_dir, &Js::obj(input), "").map_err(group_error)?;
-        let Js::Str(block) = context.prop("promptBlock") else { return Ok(None) };
-        let folders = |key: &str| match context.prop(key) {
-            Js::Arr(folders) => Some(folders.iter().map(Js::js_string).collect()),
-            _ => None,
-        };
-        let (writable, read_only) =
-            (folders("additionalDirectories"), folders("readOnlyDirectories"));
-        Ok(Some(Self { block, writable, read_only }))
-    }
-}
-
 // ── One turn ────────────────────────────────────────────────────────────────
 
 struct Writer<'a> {
@@ -487,7 +426,6 @@ struct Writer<'a> {
     tools: &'a Tools,
     texts: Texts,
     skills: Picked,
-    project: Option<Project>,
     remote_repos: Js,
 }
 
@@ -562,9 +500,9 @@ impl Writer<'_> {
             }
             _ => get(get(payload, "context"), "skills").cloned(),
         };
-        let images: Vec<String> = strings(get(payload, "images"));
-        let project = self.project.as_ref();
-        self.record("repo_group_context", project.map(|project| project.block.as_str()));
+        let images = sent_images(&self.ask.payload);
+        let project = self.settings.project_context.as_deref();
+        self.record("repo_group_context", project);
         let prompt = self.decorated(prompt, picked.as_ref(), project, &images)?;
         Ok(Prompt { paste_file, style, ..self.told(prompt, system, orchestrator) })
     }
@@ -603,13 +541,11 @@ impl Writer<'_> {
         let (guidance, before_prompt) = self.context_text(orchestrator, browser)?;
         let system = self.system_message(&guidance, get(metadata, "notePath"));
 
-        let sent = self
-            .project
-            .as_ref()
-            .filter(|project| !resumes || lacks_project_context(&turns, &project.block, compacted));
-        self.record("repo_group_context", sent.map(|project| project.block.as_str()));
+        let sent = self.settings.project_context.as_deref();
+        let sent = sent.filter(|block| !resumes || lacks_project_context(&turns, block, compacted));
+        self.record("repo_group_context", sent);
         let prompt = before(Some(&before_prompt), message);
-        let images = strings(get(payload, "images"));
+        let images = payload.map(sent_images).unwrap_or_default();
         let prompt = self.decorated(prompt, get(context, "skills"), sent, &images)?;
 
         let rules = (!orchestrator).then(|| self.mode_rules(mode)).flatten();
@@ -818,7 +754,7 @@ impl Writer<'_> {
         &self,
         prompt: String,
         skills: Option<&Value>,
-        project: Option<&Project>,
+        project: Option<&str>,
         images: &[String],
     ) -> Result<String, String> {
         let skills = skills.filter(|skills| truthy(Some(skills)));
@@ -839,8 +775,7 @@ impl Writer<'_> {
             (Js::Arr(_), Js::Str(block)) => Some(block),
             _ => None,
         };
-        for block in [project.map(|project| &project.block), remote.as_ref()].into_iter().flatten()
-        {
+        for block in [project, remote.as_deref()].into_iter().flatten() {
             out.push_str("\n\n");
             out.push_str(block);
         }
@@ -927,11 +862,6 @@ fn parse(json: &str) -> Result<Value, String> {
 
 fn text_of(value: Option<&Value>) -> Option<String> {
     as_str(value).filter(|text| !text.is_empty()).map(str::to_owned)
-}
-
-fn strings(value: Option<&Value>) -> Vec<String> {
-    let items = value.and_then(Value::as_array).into_iter().flatten();
-    items.filter_map(Value::as_str).map(str::to_owned).collect()
 }
 
 fn before(block: Option<&str>, prompt: String) -> String {

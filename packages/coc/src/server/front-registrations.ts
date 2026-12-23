@@ -14,6 +14,7 @@ import { canvasExtensionsFrontRegistration } from './canvas-extensions/front-reg
 import { type CommentFrontDeps, commentsFrontRegistration } from './comments/front-registration';
 import type { QueueExecutorBridge } from './core/api-handler';
 import { dreamsFrontRegistration } from './dreams/front-registration';
+import { turnFrontRegistration, type FrontTurnDeps } from './executors/front-turns';
 import type { FrontRegistration } from './front-events';
 import { gitFrontRegistration } from './git/front-registration';
 import { languageServerContextFrontRegistration } from './language-servers/front-language-servers';
@@ -92,6 +93,8 @@ export interface FrontRegistrationDeps {
     /** The remote servers when `coc-server` owns them, and how the pages hear of a change. */
     remoteServers: FrontRemoteServers | undefined;
     onRemoteServerChanged: (serverId: string, action: RemoteServerTopologyAction) => void;
+    /** What a chat turn that `coc-server` runs needs of this process. */
+    turns: Omit<FrontTurnDeps, 'dataDir' | 'store' | 'config'>;
     /** The ways in for a phone that pairs. */
     devices: Omit<DeviceServiceDeps, 'dataDir'>;
 }
@@ -128,6 +131,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         skillsFrontRegistration(deps),
         teamsChatsFrontRegistration(deps),
         terminalFrontRegistration(deps),
+        turnFrontRegistration({ ...deps.turns, dataDir, store, config }),
         voiceFrontRegistration(deps),
         workItemFrontRegistration(deps),
     ];

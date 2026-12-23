@@ -187,7 +187,7 @@ export function AccountMenuView(props: AccountMenuViewProps) {
                             return row.error
                                 ? (
                                     <button key={row.id} type="button" role="menuitem" title={title}
-                                        className={cn(rowClass, 'rounded-md hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e]')}
+                                        className={cn(rowClass, 'tap-target rounded-md hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e]')}
                                         data-testid="projects-account-usage-row" data-provider={row.id} onClick={act(() => onNavigate('#admin/agents'))}>
                                         {content}
                                     </button>

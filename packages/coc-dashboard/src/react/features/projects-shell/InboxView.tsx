@@ -321,13 +321,13 @@ export function InboxView({ items, projects, read, unreachable = [], unreadable 
                 <UnreadableServers servers={split.failed} offline={split.offline} />
                 {resolveError && <div role="alert">{tr('projects.couldNotResolveTheThread')}</div>}
                 {visible.length === 0 && read?.status === 'failed' && (
-                    <div role="alert" data-testid="projects-inbox-error" className="flex items-center gap-2 text-[13px] text-[#616161]">
+                    <div role="alert" data-testid="projects-inbox-error" className="flex items-center gap-2 text-[13px] text-[#616161] dark:text-[#a0a0a0]">
                         <span>{tr('projects.couldNotLoadYourThreads')}</span>
                         <button type="button" onClick={read.retry} className="rounded border border-[#c8c8c8] px-2 py-0.5 text-[12px] hover:bg-[#f0f0f0] dark:border-[#3c3c3c] dark:hover:bg-[#2a2a2a]">{tr('projects.tryAgain')}</button>
                     </div>
                 )}
-                {visible.length === 0 && read?.status === 'loading' && <div role="status" className="text-[13px] text-[#616161]">{tr('common.loading')}</div>}
-                {visible.length === 0 && (!read || read.status === 'ready') && <div className="text-[13px] text-[#616161]">{tr('projects.nothingNeedsYouRightNow')}</div>}
+                {visible.length === 0 && read?.status === 'loading' && <div role="status" className="text-[13px] text-[#616161] dark:text-[#a0a0a0]">{tr('common.loading')}</div>}
+                {visible.length === 0 && (!read || read.status === 'ready') && <div className="text-[13px] text-[#616161] dark:text-[#a0a0a0]">{tr('projects.nothingNeedsYouRightNow')}</div>}
                 {visible.map((item, index) => {
                     const { summary, sandbox: thread, state } = item;
                     const workspaceId = summary?.workspaceId ?? '';

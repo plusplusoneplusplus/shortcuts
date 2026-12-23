@@ -37,8 +37,6 @@ import { buildDangerousCommandGuardWiring } from './dangerous-command-guard-wiri
 import { recordDangerousCommandDecision } from './dangerous-command-audit';
 import {
     approveAllPermissions,
-    findClaudeCatalogModel,
-    modelMetadataStore,
     resolveModelForProvider,
 } from '../../agents';
 import {
@@ -77,6 +75,7 @@ import type { SendToConversationRuntimeOptions } from '../llm-tools/send-to-conv
 import { buildChatModeDirective, buildChatTurnSystemMessage, prependChatModeDirective } from '@plusplusoneplusplus/coc-native';
 import { loadChatModeInstructions, persistChatModeContextOnUserTurn } from './chat-mode-directive';
 import { resolveChatTurnPolicy } from './chat-turn-policy-resolver';
+import { ProviderModels } from './provider-models';
 import { assertIncomingImageFiles, assertChatImageTransport, cleanupChatAttachmentTempDir } from './chat-image-policy';
 import { assertCopilotImageModel, createToolCallLedger, getChatImageAttachments } from '@plusplusoneplusplus/coc-native';
 import { chatImageIdsBlock } from '@plusplusoneplusplus/coc-native';
@@ -269,19 +268,14 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
     protected readonly runtime: ChatExecutorRuntime;
     /** Active AI provider — used to guard against provider mismatches on follow-up resume. */
     protected readonly provider: 'copilot' | 'codex' | 'claude' | 'freehand';
-    /**
-     * Per-provider model-metadata cache for reasoning-effort resolution. The
-     * shared `modelMetadataStore` is warmed from the default provider only, so
-     * non-default providers (Codex/Claude) resolve from their own `listModels()`
-     * result, cached here to avoid re-spawning a CLI on every turn.
-     */
-    private readonly providerReasoningModelCache = new Map<ChatProvider, ModelInfo[]>();
+    private readonly providerModels: ProviderModels;
 
     constructor(store: ProcessStore, options: ChatModeExecutorOptions, dataDir?: string) {
         super(store, dataDir);
         this.approvePermissions = options.approvePermissions !== false;
         this.defaultWorkingDirectory = options.workingDirectory;
         this.aiService = options.aiService;
+        this.providerModels = new ProviderModels(options.aiService);
         // A caller that supplies no port keeps exactly the values it passed.
         // `askUser` stays opt-in here (rather than following DEFAULT_CONFIG)
         // because a caller with no config service has not enabled the feature.
@@ -498,22 +492,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         provider?: ChatProvider,
         service?: ISDKService,
     ): Promise<ModelInfo | undefined> {
-        if (provider && provider !== 'copilot') {
-            return service ? this.getProviderReasoningModel(provider, service, modelId) : undefined;
-        }
-
-        if (modelId) {
-            let model = modelMetadataStore.getModel(modelId);
-            if (!model && !modelMetadataStore.isInitialized()) {
-                await modelMetadataStore.initialize(this.aiService as unknown as { listModels(): Promise<ModelInfo[]> });
-                model = modelMetadataStore.getModel(modelId);
-            }
-            if (model) {
-                return model;
-            }
-        }
-
-        return undefined;
+        return this.providerModels.forTurn(provider ?? 'copilot', service, modelId);
     }
 
     protected async assertChatImageModel(
@@ -525,36 +504,8 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         if (provider !== 'copilot' || !getChatImageAttachments(attachments).length) return;
         // Use this provider's service, never the shared default-provider cache:
         // its catalog may belong to a different provider with the same model ID.
-        const model = modelId ? await this.getProviderReasoningModel(provider, service, modelId) : undefined;
+        const model = modelId ? await this.providerModels.inCatalog(provider, service, modelId) : undefined;
         assertCopilotImageModel(modelId, model);
-    }
-
-    private async getProviderReasoningModel(
-        provider: ChatProvider,
-        service: ISDKService,
-        modelId: string | undefined,
-    ): Promise<ModelInfo | undefined> {
-        let models = this.providerReasoningModelCache.get(provider);
-        if (!models) {
-            if (typeof service.listModels !== 'function') {
-                return undefined;
-            }
-            try {
-                models = await service.listModels() as unknown as ModelInfo[];
-                this.providerReasoningModelCache.set(provider, models);
-            } catch {
-                // Leave the cache unset so a later turn can retry discovery.
-                return undefined;
-            }
-        }
-        // Claude catalogs use CLI alias ids ('default'/'opus'/'haiku') while
-        // configs and effort tiers may carry family aliases ('sonnet') or
-        // legacy dashed/dotted ids — bridge those shapes. Other providers
-        // match by exact id only.
-        if (provider === 'claude') {
-            return findClaudeCatalogModel(models, modelId);
-        }
-        return modelId ? models.find(m => m.id === modelId) : undefined;
     }
 
     // ========================================================================

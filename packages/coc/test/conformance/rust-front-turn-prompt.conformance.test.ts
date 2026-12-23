@@ -326,6 +326,9 @@ describe.skipIf(why !== undefined)(`Rust front turn prompt${why ? ` [skipped: ${
             expect((await first('unstyled', provider, { chatStyle: 'default' })).prompt).not.toContain('<chat-style>');
             await first('skills', provider, { context: { skills: ['own', 'missing', 'own'] } });
             await first('images', provider, { images: [IMAGE] });
+            write(at('images.json'), JSON.stringify([IMAGE]));
+            const moved = await first('images in a file', provider, { images: [], imagesFilePath: at('images.json') });
+            expect(moved.prompt.length).toBeGreaterThan(ask.prompt.length);
             await first('no repo', provider, { workspaceId: undefined, workingDirectory: at('box') });
             expect((await first('another server', provider, { prompt: 'Compare with #far@box' })).prompt).toContain('far-repo');
             expect((await first('long', provider, { prompt: 'word '.repeat(40_000) })).prompt.length).toBeLessThan(10_000);

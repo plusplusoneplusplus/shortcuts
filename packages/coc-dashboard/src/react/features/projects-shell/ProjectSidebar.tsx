@@ -485,7 +485,7 @@ export function ProjectSidebar({
                                     {...reorderProps(`section:${section.label}`, section.projects, project)}>
                                     {dropLine(project)}
                                     {projectRow(project, 'projects-project-row',
-                                        project.offline ? <span className="ml-auto text-[11px] text-[#616161]">{tr('projects.offline')}</span> : undefined)}
+                                        project.offline ? <span className="ml-auto text-[11px] text-[#616161] dark:text-[#a0a0a0]">{tr('projects.offline')}</span> : undefined)}
                                 </div>
                             ))}
                         </div>
