@@ -11,6 +11,10 @@
  * a client that connects directly (or through the tailnet listener, the
  * pairing port or the Dev Tunnel phone port) cannot claim another address.
  *
+ * This server binds a free loopback port and names it to the front on the
+ * internal channel (server/index.ts), so the front never proxies to a server it
+ * did not start.
+ *
  * The front also says where it listens (`COC_FRONT_HOST`, `COC_FRONT_PORT`):
  * that is the address clients, phones and tunnels use, so the server reports
  * and derives ports from it rather than from its own loopback port.

@@ -17,7 +17,7 @@ pub mod proxy;
 pub mod rpc;
 pub mod services;
 
-use std::net::SocketAddr;
+use std::sync::{Arc, OnceLock};
 
 use coc_base::service_owner::{env_var, ServiceOwners};
 use coc_base::store_owner::{process_store_owners, StoreId, StoreOwner};
@@ -25,7 +25,8 @@ use tokio::net::TcpListener;
 use tokio::sync::watch;
 
 use crate::child::{FrontEnv, NodeCommand};
-use crate::proxy::{Readiness, Upstream};
+use crate::proxy::Readiness;
+use crate::rpc::Upstream;
 
 /// Whether this front owns the comments store. Its RPC handlers write the
 /// store, so they need it to.
@@ -83,47 +84,29 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
             return 1;
         }
     };
-    let child_port = match child::free_loopback_port() {
-        Ok(port) => port,
+    // The internal channel, where the child also says which port it got.
+    let bound = internal::bind_loopback().await;
+    let (internal, internal_port) = match bound
+        .and_then(|listener| listener.local_addr().map(|addr| (listener, addr.port())))
+    {
+        Ok(bound) => bound,
         Err(error) => {
-            eprintln!("[coc-server] no free loopback port for the Node server: {error}");
+            eprintln!("[coc-server] cannot listen for the internal channel: {error}");
             return 1;
         }
     };
-    let upstream = SocketAddr::from(([127, 0, 0, 1], child_port));
-    let node_server = Upstream {
-        addr: upstream,
-        secret: hyper::header::HeaderValue::from_str(&secret).expect("hex is a valid header value"),
-    };
     let comments = comments_store::CommentsStore::default();
-    let local = services::Registry::for_owners(&owners, &node_server, &comments);
     let mut stores = internal::Registry::default();
     if comments_here {
         comments.register(&mut stores);
     }
-    // The internal channel. While Node owns every store, a channel that cannot
-    // listen only leaves the child without one (its calls fail with
-    // `Unavailable`).
-    let needed = !stores.is_empty();
-    let internal = match internal::bind_loopback().await {
-        Ok(listener) => match listener.local_addr() {
-            Ok(addr) => {
-                let channel = internal::serve(listener, internal::Secret::new(&secret), stores);
-                Some((addr.port(), tokio::spawn(channel)))
-            }
-            Err(error) => {
-                eprintln!("[coc-server] internal channel has no address: {error}");
-                None
-            }
-        },
-        Err(error) => {
-            eprintln!("[coc-server] cannot listen for the internal channel: {error}");
-            None
-        }
-    };
-    if needed && internal.is_none() {
-        return 1;
-    }
+    let (listening_tx, listening) = watch::channel(None);
+    let internal = tokio::spawn(internal::serve(
+        internal,
+        internal::Secret::new(&secret),
+        stores,
+        listening_tx,
+    ));
     let command = NodeCommand {
         node: options.node,
         entry,
@@ -134,9 +117,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
         secret: secret.clone(),
         host: options.host.clone(),
         port: public.port(),
-        internal_port: internal.as_ref().map(|(port, _)| *port),
+        internal_port,
     };
-    let mut node = match child::spawn(&command, child_port, &front) {
+    let mut node = match child::spawn(&command, &front) {
         Ok(node) => node,
         Err(error) => {
             eprintln!(
@@ -158,11 +141,13 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
     }
 
     let (ready_tx, ready_rx) = watch::channel(Readiness::Starting);
-    if !local.is_empty() {
-        eprintln!("[coc-server] answering here: {}", local.methods().join(", "));
-    }
-    let proxy = tokio::spawn(proxy::serve_with(listener, node_server, ready_rx, local));
-    let health = tokio::spawn(child::wait_healthy(upstream, options.ready_timeout));
+    let secret =
+        hyper::header::HeaderValue::from_str(&secret).expect("hex is a valid header value");
+    // Built once the child has named its address, which handlers may call.
+    let local = Arc::new(OnceLock::new());
+    let proxy =
+        tokio::spawn(proxy::serve_with(listener, secret.clone(), ready_rx, Arc::clone(&local)));
+    let health = tokio::spawn(child::wait_healthy(listening, options.ready_timeout));
     tokio::pin!(health);
     let mut health_done = false;
     let mut signals = Signals::new();
@@ -180,8 +165,14 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
             }
             healthy = &mut health, if !health_done => {
                 health_done = true;
-                if matches!(healthy, Ok(true)) {
-                    let _ = ready_tx.send(Readiness::Ready);
+                if let Ok(Some(upstream)) = healthy {
+                    let node = Upstream { addr: upstream, secret: secret.clone() };
+                    let services = local
+                        .get_or_init(|| services::Registry::for_owners(&owners, &node, &comments));
+                    if !services.is_empty() {
+                        eprintln!("[coc-server] answering here: {}", services.methods().join(", "));
+                    }
+                    let _ = ready_tx.send(Readiness::Ready(upstream));
                     eprintln!("[coc-server] ready: proxying to the Node server on {upstream}");
                     // The first RPC the front makes itself, typed by coc-api.
                     match rpc::get_server(upstream).await {
@@ -206,9 +197,7 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
         }
     };
     proxy.abort();
-    if let Some((_, channel)) = internal {
-        channel.abort();
-    }
+    internal.abort();
     code
 }
 

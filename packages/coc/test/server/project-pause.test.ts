@@ -12,7 +12,7 @@ import { createRepoGroup, readRepoGroup, setRepoGroupPaused } from '../../src/se
 import { createProjectPauseOps, PROJECT_RESUME_MESSAGE, type ProjectPauseDeps } from '../../src/server/workspaces/project-pause';
 import { readActiveProviderSession } from '../../src/server/processes/active-provider-session';
 import { resolveContinuationMode } from '@plusplusoneplusplus/coc-native';
-import { buildConversationHandoff } from '../../src/server/executors/conversation-handoff';
+import { buildConversationHandoff } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 
 describe('project pause', () => {

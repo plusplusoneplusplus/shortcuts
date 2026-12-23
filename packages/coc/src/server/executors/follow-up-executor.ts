@@ -42,7 +42,7 @@ import {
 import { getModelContextWindow, resolveModelForProvider } from '../../agents';
 import { mergeConsecutiveContentItems, USER_STOP_INTERRUPTION_REASON, getProcessInfo } from '@plusplusoneplusplus/forge';
 import { buildOpenQuestionsBlock } from '../llm-tools/ask-user-close';
-import { buildConversationHandoff, conversationHandoffOmittedHistory } from './conversation-handoff';
+import { buildConversationHandoff, conversationHandoffOmittedHistory } from '@plusplusoneplusplus/coc-native';
 import { isOrchestratorMetadata } from '../processes/relay-sender';
 import { resolveContinuationMode } from '@plusplusoneplusplus/coc-native';
 import { suppressesPlanSaveGuidance } from './auto-folder-utils';

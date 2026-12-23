@@ -43,7 +43,8 @@ use zlib_rs::{Deflate, DeflateFlush, Status};
 
 use crate::comments_store::CommentsStore;
 use crate::json;
-use crate::proxy::{ProxyBody, Upstream};
+use crate::proxy::ProxyBody;
+use crate::rpc::Upstream;
 
 pub mod comment_service;
 pub mod setting_service;

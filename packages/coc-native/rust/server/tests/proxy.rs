@@ -138,21 +138,20 @@ impl hyper::body::Body for ChannelBody {
 
 const SECRET: &str = "front-secret-for-tests";
 
-async fn start_proxy(upstream: SocketAddr, ready: watch::Receiver<Readiness>) -> SocketAddr {
+async fn start_proxy(ready: watch::Receiver<Readiness>) -> SocketAddr {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let upstream =
-        proxy::Upstream { addr: upstream, secret: hyper::header::HeaderValue::from_static(SECRET) };
-    tokio::spawn(proxy::serve(listener, upstream, ready));
+    let secret = hyper::header::HeaderValue::from_static(SECRET);
+    tokio::spawn(proxy::serve(listener, secret, ready));
     addr
 }
 
 async fn ready_proxy() -> (SocketAddr, Arc<Notify>) {
     let release = Arc::new(Notify::new());
     let upstream = upstream(Arc::clone(&release)).await;
-    let (tx, rx) = watch::channel(Readiness::Ready);
+    let (tx, rx) = watch::channel(Readiness::Ready(upstream));
     std::mem::forget(tx);
-    (start_proxy(upstream, rx).await, release)
+    (start_proxy(rx).await, release)
 }
 
 type Sender = hyper::client::conn::http1::SendRequest<Body>;
@@ -347,8 +346,8 @@ async fn dead_upstream_is_502() {
             drop(stream);
         }
     });
-    let (tx, rx) = watch::channel(Readiness::Ready);
-    let proxy = start_proxy(free, rx).await;
+    let (tx, rx) = watch::channel(Readiness::Ready(free));
+    let proxy = start_proxy(rx).await;
     let mut sender = connect(proxy).await;
     let res = sender.send_request(get("/api/health")).await.unwrap();
     assert_eq!(res.status(), StatusCode::BAD_GATEWAY);
@@ -368,12 +367,12 @@ async fn dead_upstream_is_502() {
 async fn requests_wait_for_readiness() {
     let upstream = upstream(Arc::new(Notify::new())).await;
     let (tx, rx) = watch::channel(Readiness::Starting);
-    let proxy = start_proxy(upstream, rx).await;
+    let proxy = start_proxy(rx).await;
     let mut sender = connect(proxy).await;
     let pending = tokio::spawn(async move { sender.send_request(get("/early")).await });
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert!(!pending.is_finished(), "held while the upstream starts");
-    tx.send(Readiness::Ready).unwrap();
+    tx.send(Readiness::Ready(upstream)).unwrap();
     let res = tokio::time::timeout(STEP, pending).await.unwrap().unwrap().unwrap();
     assert_eq!(res.status(), 200);
     assert!(text(res).await.starts_with("GET /early\n"));
@@ -381,9 +380,8 @@ async fn requests_wait_for_readiness() {
 
 #[tokio::test]
 async fn failed_start_is_503() {
-    let upstream = upstream(Arc::new(Notify::new())).await;
     let (tx, rx) = watch::channel(Readiness::Starting);
-    let proxy = start_proxy(upstream, rx).await;
+    let proxy = start_proxy(rx).await;
     tx.send(Readiness::Failed).unwrap();
     let mut sender = connect(proxy).await;
     let res = sender.send_request(get("/api/health")).await.unwrap();

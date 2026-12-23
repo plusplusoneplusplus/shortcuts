@@ -32,7 +32,7 @@ use prost_types::{Struct, Timestamp};
 use super::{Answer, Code, Codec, ConnectError, Registry};
 use crate::comments_store::CommentsStore;
 use crate::json;
-use crate::proxy::Upstream;
+use crate::rpc::Upstream;
 
 pub const SERVICE: &str = "CommentService";
 pub const LIST: &str = "coc.v1.CommentService/ListComments";

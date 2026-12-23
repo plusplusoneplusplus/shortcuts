@@ -5,14 +5,15 @@
 
 use std::convert::Infallible;
 use std::net::SocketAddr;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use base64::Engine;
 use bytes::Bytes;
 use coc_base::service_owner::ServiceOwners;
 use coc_server::comments_store::CommentsStore;
 use coc_server::internal::{self, Secret};
-use coc_server::proxy::{self, Readiness, Upstream};
+use coc_server::proxy::{self, Readiness};
+use coc_server::rpc::Upstream;
 use coc_server::services::{self, Registry};
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
@@ -72,14 +73,16 @@ impl Front {
         comments.register(&mut stores);
         let internal = internal::bind_loopback().await.unwrap();
         let channel = internal.local_addr().unwrap();
-        tokio::spawn(internal::serve(internal, Secret::new("s"), stores));
+        let (listening, _) = watch::channel(None);
+        tokio::spawn(internal::serve(internal, Secret::new("s"), stores, listening));
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let public = listener.local_addr().unwrap();
-        let (tx, ready) = watch::channel(Readiness::Ready);
+        let (tx, ready) = watch::channel(Readiness::Ready(node.addr));
         // Keep the sender alive with the proxy.
         std::mem::forget(tx);
         let registry = Registry::for_owners(&owners, &node, &comments);
-        tokio::spawn(proxy::serve_with(listener, node, ready, registry));
+        let local = Arc::new(OnceLock::from(registry));
+        tokio::spawn(proxy::serve_with(listener, node.secret, ready, local));
         Front { public, channel, seen }
     }
 

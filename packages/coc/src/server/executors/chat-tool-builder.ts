@@ -20,8 +20,8 @@ import { McpScriptScope, createExcludedMcpToolFilter } from '../llm-tools/mcp-sc
 import { readApprovalRequiredLlmTools, readEffectiveDisabledLlmTools } from '../preferences-handler';
 import { applyLlmToolApprovalGate, type LlmToolApprovalRecord } from './llm-tool-approval-gate';
 import { createReplyPageCommentTool } from '../llm-tools/page-comment-tools';
+import { applyLlmToolPreferences } from '@plusplusoneplusplus/coc-native';
 import {
-    applyLlmToolPreferences,
     buildAskUserAddon,
     buildCanvasToolsAddon,
     buildKustoToolsAddon,

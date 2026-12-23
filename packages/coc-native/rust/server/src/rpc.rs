@@ -17,7 +17,7 @@ use hyper::{Request, StatusCode};
 use hyper_util::rt::TokioIo;
 use tokio::net::TcpStream;
 
-use crate::proxy::{Upstream, FRONT_HEADER};
+use crate::proxy::FRONT_HEADER;
 use crate::services::{Answer, Code, ConnectError};
 
 /// Path prefix the Node server mounts its Connect services under.
@@ -45,6 +45,13 @@ impl std::fmt::Display for RpcError {
 }
 
 impl std::error::Error for RpcError {}
+
+/// The Node server, and the secret that marks requests as this front's.
+#[derive(Clone, Debug)]
+pub struct Upstream {
+    pub addr: SocketAddr,
+    pub secret: HeaderValue,
+}
 
 /// One POST to the Node server; answers a successful response's body.
 async fn post(
