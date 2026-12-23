@@ -23,6 +23,12 @@ pub enum Js {
     Obj(Vec<(String, Js)>),
 }
 
+impl From<bool> for Js {
+    fn from(value: bool) -> Js {
+        Js::Bool(value)
+    }
+}
+
 impl Js {
     pub fn str(text: impl Into<String>) -> Js {
         Js::Str(text.into())
@@ -46,6 +52,14 @@ impl Js {
         match self {
             Js::Obj(entries) => entries.iter().find(|(k, _)| k == key).map(|(_, v)| v),
             _ => None,
+        }
+    }
+
+    /// `Object.entries(value)`: an object's entries in JavaScript's key order.
+    pub fn js_entries(&self) -> Vec<&(String, Js)> {
+        match self {
+            Js::Obj(entries) => js_key_order(entries),
+            _ => Vec::new(),
         }
     }
 

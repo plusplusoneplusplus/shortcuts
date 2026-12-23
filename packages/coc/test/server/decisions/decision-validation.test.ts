@@ -2,10 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { DecisionBackendError } from '../../../src/server/decisions/decision-backend';
 import {
     DECISION_LIMITS,
-    entropyConfidence,
-    parseDecisionOutput,
     validateDecisionRequest,
 } from '../../../src/server/decisions/decision-validation';
+import { decisionConfidence as entropyConfidence, parseDecisionOutput } from '@plusplusoneplusplus/coc-native';
 
 const mixedBody = {
     state: { ticket: 'Login fails on Safari', severity: 'high' },

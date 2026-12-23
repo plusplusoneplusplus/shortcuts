@@ -320,8 +320,8 @@ fn replay(flavour_name: &str) {
         } else {
             let mut actual = reply.get("value").cloned().unwrap_or(Json::Null);
             if let (Json::Arr(ids), "installableDefinitionIds") = (&mut actual, function) {
-                // Came after the golden, and depends on this machine's JDKs.
-                ids.retain(|id| id.as_str() != Some("java"));
+                // Came after the golden, and depend on this machine.
+                ids.retain(|id| !matches!(id.as_str(), Some("java" | "terraform")));
             }
             if function == "planInstall" {
                 // The golden recorded only the outcome's kind and message.
@@ -338,9 +338,23 @@ fn replay(flavour_name: &str) {
         }
         if !["installFailureMessage", "planInstall", "installableDefinitionIds"].contains(&function)
         {
+            // Terraform's managed install came after the golden, so where its
+            // server is looked for differs.
+            let comparable = |calls: &[Json]| {
+                let looked_for = |call: &Json| {
+                    let call = call.stringify();
+                    call.contains("isExecutable") && call.contains("terraform-ls")
+                };
+                calls
+                    .iter()
+                    .filter(|call| !looked_for(call))
+                    .map(Json::stringify)
+                    .collect::<Vec<_>>()
+            };
+            let Some(Json::Arr(expected_calls)) = case.get("calls") else { panic!("no calls") };
             assert_eq!(
-                Json::Arr(host.calls.into_inner()).stringify(),
-                case.get("calls").unwrap().stringify(),
+                comparable(&host.calls.into_inner()),
+                comparable(expected_calls),
                 "probes of {}",
                 context_text()
             );

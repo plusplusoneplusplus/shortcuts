@@ -10,6 +10,7 @@
 use super::installer::{is_cmd_shim, managed_server_root};
 use super::npath::NodePath;
 use super::{toolchain, truthy, DefinitionView, Probe, Runtime, RuntimeContext, RuntimeHost};
+use crate::transcripts::json::Json;
 use sha1::{Digest, Sha1};
 
 /// Oldest Java the pinned server runs on.
@@ -26,6 +27,13 @@ pub(super) const MISSING_JAVA: &str =
 /// Keeps Eclipse's `.project`, `.classpath` and `.settings` in the data folder
 /// instead of writing them into the repository.
 const NO_PROJECT_FILES: &str = "-Djava.import.generatesMetadataFilesAtProjectRoot=false";
+
+/// Definitions in the JDK and libraries come back as `jdt:` URIs, which the
+/// host can read, instead of not at all.
+pub(super) fn initialization_options() -> Json {
+    let support = Json::Obj(vec![("classFileContentsSupport".to_owned(), Json::Bool(true))]);
+    Json::Obj(vec![("extendedClientCapabilities".to_owned(), support)])
+}
 
 /// A Java installation new enough to run the server.
 #[derive(Debug, Clone, PartialEq, Eq)]

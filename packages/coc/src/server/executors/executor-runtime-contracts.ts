@@ -49,7 +49,7 @@ import type { KustoToolsRuntime } from '../kusto/kusto-client-runtime';
 import type { OwnerScriptRunner } from './owner-script-runner';
 import type { BrowserControlRuntime } from '@plusplusoneplusplus/coc-shared/coc';
 import type { BrowserToolStateStore } from '../llm-tools/browser-tools';
-import type { ConversationToolInventoryStore } from '../storage/conversation-tool-inventory-store';
+import type { ConversationToolInventoryStore } from '@plusplusoneplusplus/coc-native';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 
 // ============================================================================

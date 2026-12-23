@@ -14,7 +14,7 @@ import type { TurnPerformanceEvent } from '@plusplusoneplusplus/coc-native';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerServerService } from '../../src/server/rpc/server-service';
 import { createStatsOps } from '../../src/server/admin/stats-ops';
-import type { TurnPerformanceStore } from '../../src/server/storage/turn-performance-store';
+import type { TurnPerformanceStore } from '@plusplusoneplusplus/coc-native';
 
 function makeTurnEvent(overrides: Partial<TurnPerformanceEvent> = {}): TurnPerformanceEvent {
     return {

@@ -24,6 +24,8 @@ pub fn uv_code(error: &io::Error) -> Option<(&'static str, &'static str)> {
             libc::EROFS => ("EROFS", "read-only file system"),
             libc::EBUSY => ("EBUSY", "resource busy or locked"),
             libc::EIO => ("EIO", "i/o error"),
+            libc::EINVAL => ("EINVAL", "invalid argument"),
+            libc::EXDEV => ("EXDEV", "cross-device link not permitted"),
             libc::ENAMETOOLONG => ("ENAMETOOLONG", "name too long"),
             _ => return None,
         };

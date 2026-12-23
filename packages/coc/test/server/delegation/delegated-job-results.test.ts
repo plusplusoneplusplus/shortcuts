@@ -12,7 +12,7 @@ import { _clearFinalCheckEnqueuedSet } from '../../../src/server/ralph/enqueue-f
 import { orchestrateFinalCheck } from '../../../src/server/ralph/orchestrate-final-check';
 import type { RalphSessionRecord } from '../../../src/server/ralph/types';
 import type { RalphSessionCompleteEvent } from '../../../src/server/queue/queue-executor-bridge';
-import { DocumentCollection } from '../../../src/server/storage/document-collection';
+import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 import { sharedTestDatabase } from '../../helpers/test-database';
 
 const parentWorkspace = 'ws-parent';

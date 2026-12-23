@@ -7,8 +7,7 @@
 
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import type { RuntimeDashboardConfig } from '@plusplusoneplusplus/coc-shared/coc';
-import { shortenHostname } from '../core/hostname-utils';
-import { buildRuntimeFeatureFlags } from '@plusplusoneplusplus/coc-native';
+import { buildRuntimeFeatureFlags, shortenHostname } from '@plusplusoneplusplus/coc-native';
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 
 /**

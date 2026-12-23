@@ -218,11 +218,3 @@ pub fn copilot_normalize_account_quota(raw_json: String) -> String {
     let raw = Json::parse(&raw_json).unwrap_or(Json::Null);
     quota::normalize_account_quota(&raw).stringify()
 }
-
-/// A compaction reply's `contextWindow` (JSON text) as CoC's context fields,
-/// or `null` when it carries no usable numbers.
-#[napi]
-pub fn copilot_compact_context_usage(context_window_json: Option<String>) -> Option<String> {
-    let window = context_window_json.as_deref().and_then(Json::parse);
-    quota::compact_context_usage(window.as_ref()).map(|usage| usage.stringify())
-}

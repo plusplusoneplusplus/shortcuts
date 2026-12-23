@@ -52,6 +52,7 @@ import { cocToolBridgeServer } from '../llm-tools/bridge-server';
 import { buildCocLlmToolsHttpMcpConfig, buildCocLlmToolsMcpConfig } from '../llm-tools/mcp-config';
 import {
     AcpTurn,
+    acpTokenUsage,
     definedEnv,
     probeAcpAgent,
     type AcpPermissionVerdict,
@@ -275,7 +276,7 @@ export class AcpSDKService implements ISDKService {
                     reply.append(output.text ?? '', output.newBlock ?? false);
                     return;
                 case 'usage':
-                    tokenUsage = usageFrom(output, tokenUsage);
+                    tokenUsage = acpTokenUsage(output, tokenUsage);
                     return;
                 case 'permission':
                     this.answerPermission(active, output, options, toolCalls, () => cancelled);
@@ -552,16 +553,6 @@ function handleToolOutput(
             return;
         default:
     }
-}
-
-function usageFrom(output: AcpTurnOutput, previous: TokenUsage | undefined): TokenUsage {
-    const usage: TokenUsage = previous ?? {
-        inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 0, turnCount: 1,
-    };
-    if (typeof output.used === 'number') {usage.currentTokens = output.used;}
-    if (typeof output.size === 'number') {usage.tokenLimit = output.size;}
-    if (typeof output.cost === 'number') {usage.cost = output.cost;}
-    return usage;
 }
 
 /** CoC MCP configs for the turn; Rust maps them to ACP `McpServer` entries. */

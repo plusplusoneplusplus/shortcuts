@@ -13,7 +13,7 @@ import { saveSandboxProjectExtensions, withProjectMcpServers } from '@pluspluson
 import { projectExtensionsForSandbox, readProjectExtensions, sandboxProjectExtensions } from '../../../src/server/workspaces/project-extensions';
 import { resolveChatMcpServersForWorkspace } from '../../../src/server/executors/mcp-tool-enforcement';
 import { resolveSkillConfig } from '../../../src/server/executors/skill-config-resolver';
-import { DocumentCollection } from '../../../src/server/storage/document-collection';
+import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 import { createSandboxRequestJson, createSandboxRequestMessage } from '../../../src/server/sandboxes/sandbox-messages';
 import { create } from '@bufbuild/protobuf';
 import { CreateSandboxRequestSchema } from '@plusplusoneplusplus/coc-api';
