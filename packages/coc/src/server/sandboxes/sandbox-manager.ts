@@ -109,8 +109,10 @@ export interface SandboxRecordStore {
 
 /** What the host knows about work inside a sandbox. */
 export interface SandboxActivity {
-    /** Whether a chat, tracked background command, or terminal is active. */
+    /** Whether a chat is active. */
     isBusy(sandbox: SandboxInfo): Promise<boolean>;
+    /** Whether additional work prevents automatic cleanup. */
+    isAutoBusy?(sandbox: SandboxInfo): Promise<boolean>;
     /** Latest activity in the sandbox (ms since epoch); `Infinity` while busy, 0 when none. */
     lastActivity(sandbox: SandboxInfo): Promise<number>;
     /** Whether the work in the sandbox is finished (every thread resolved), so it can be parked now. */
@@ -383,8 +385,9 @@ export class SandboxManager {
     /** The machine's load and how many sandboxes are working on it (preparing, or a chat queued or running). */
     private async hostLoad(records: SandboxInfo[]): Promise<SandboxHostLoad> {
         const machine = (this.options.machine ?? readMachineLoad)();
-        const busy = await Promise.all(records.map(record => record.status === 'preparing'
-            || (record.status === 'ready' && this.options.activity.isBusy(record).catch(() => false))));
+        const busy = await Promise.all(records.map(async record => record.status === 'preparing'
+            || (record.status === 'ready' && (await this.options.activity.isBusy(record).catch(() => false)
+                || await this.options.activity.isAutoBusy?.(record).catch(() => false) === true))));
         const limits = sandboxHostLimits(machine.cpus, this.options.maxBusy?.(), this.options.minAvailableMemBytes?.());
         return {
             ...machine,
@@ -546,15 +549,15 @@ export class SandboxManager {
      * `force`, a writable worktree with uncommitted changes refuses that.
      * Releasing a parked sandbox removes it for good.
      */
-    async release(id: string, options: { force?: boolean; park?: boolean | 'always' } = {}): Promise<SandboxInfo> {
+    async release(id: string, options: { force?: boolean; park?: boolean | 'always'; automatic?: boolean } = {}): Promise<SandboxInfo> {
         return this.withSandboxLock(id, () => this.releaseLocked(id, options));
     }
 
-    private async releaseLocked(id: string, options: { force?: boolean; park?: boolean | 'always' }): Promise<SandboxInfo> {
+    private async releaseLocked(id: string, options: { force?: boolean; park?: boolean | 'always'; automatic?: boolean }): Promise<SandboxInfo> {
         const record = this.options.records.get(id);
         if (!record || record.status === 'removed') {throw new SandboxError(404, `Sandbox "${id}" not found`);}
         if (this.pending.has(id)) {throw new SandboxError(409, 'The sandbox is still being prepared');}
-        if (record.status !== 'parked' && await this.options.activity.isBusy(record)) {throw new SandboxError(409, 'A chat, background command, or terminal in this sandbox is still running');}
+        if (record.status !== 'parked') {await this.assertNotBusy(record, options.automatic === true);}
 
         const location = path.dirname(record.rootPath);
         const parkMode = options.park === 'always' ? 'always' : options.park === true ? 'if-work' : 'never';
@@ -592,7 +595,7 @@ export class SandboxManager {
                     }
                 }
             }
-            await this.discardFolder(record);
+            await this.discardFolder(record, options.automatic === true);
             // Once the folder moves, even a failed housekeeping step must not
             // leave a ready record pointing at a checkout that no longer exists.
             const { sizeBytes: _size, error: _error, ...rest } = record;
@@ -787,7 +790,7 @@ export class SandboxManager {
                 const activity = await this.options.activity.lastActivity(record).catch(() => 0);
                 const idle = sandboxIdle(record.updatedAt, activity, now, idleDays);
                 if (!idle && !(await this.options.activity.isResolved?.(record).catch(() => false))) {continue;}
-                await this.release(record.id, { force: true, park: true });
+                await this.release(record.id, { force: true, park: true, automatic: true });
                 released.push(record.id);
             } catch {
                 // A chat started meanwhile, or Git refused: try again next sweep.
@@ -883,7 +886,14 @@ export class SandboxManager {
      * never fall back to deleting in place: Windows can allow deletion of the
      * contents while a process's current directory keeps the root locked.
      */
-    private async discardFolder(record: SandboxInfo): Promise<void> {
+    private async assertNotBusy(record: SandboxInfo, automatic: boolean): Promise<void> {
+        if (await this.options.activity.isBusy(record)) {throw new SandboxError(409, 'A chat in this sandbox is still running');}
+        if (automatic && await this.options.activity.isAutoBusy?.(record)) {
+            throw new SandboxError(409, 'A background command or terminal in this sandbox is still open');
+        }
+    }
+
+    private async discardFolder(record: SandboxInfo, automatic: boolean): Promise<void> {
         const trashDir = path.join(path.dirname(record.rootPath), TRASH_DIR);
         const trash = path.join(trashDir, `${record.id}-${Date.now()}`);
         if (!fs.existsSync(record.rootPath)) {return;}
@@ -892,7 +902,7 @@ export class SandboxManager {
         } catch (error) {
             throw new SandboxError(409, `Cannot move sandbox "${record.id}" for cleanup: ${error instanceof Error ? error.message : String(error)}. The checkout and branches have been kept. Close terminals or tools using this sandbox (including processes with its current directory), then retry; no processes were stopped.`);
         }
-        if (await this.options.activity.isBusy(record)) {throw new SandboxError(409, 'A chat, background command, or terminal in this sandbox is still running');}
+        await this.assertNotBusy(record, automatic);
         try {
             await fs.promises.rename(record.rootPath, trash);
         } catch (error) {

@@ -172,7 +172,8 @@ export class SandboxService {
         this.firstChats = new DocumentCollection<FirstChatRecord>(options.store.getDatabase(), FIRST_CHATS);
         const store = options.store;
         this.activity = {
-            isBusy: async sandbox => {
+            isBusy: async sandbox => (await store.getAllProcesses({ workspaceId: sandbox.workspaceId, status: [...RUNNING_STATUSES], exclude: ['conversation'] })).length > 0,
+            isAutoBusy: async sandbox => {
                 const processes = await store.getAllProcesses({ workspaceId: sandbox.workspaceId, exclude: ['conversation', 'toolCalls'] });
                 const commands = new Set(backgroundCommandsTracker.processIds());
                 return options.hasOpenTerminal?.(sandbox.workspaceId) === true
@@ -370,7 +371,7 @@ export class SandboxService {
         if (options.purge) {
             if (!record) {throw new SandboxError(404, `Sandbox "${id}" not found`);}
             if (record.status !== 'removed' && record.status !== 'failed') {throw new SandboxError(409, 'Only a deleted or failed sandbox\'s chats can be purged');}
-            if (await this.activity.isBusy(record)) {throw new SandboxError(409, 'A chat, background command, or terminal in this sandbox is still running');}
+            if (await this.activity.isBusy(record)) {throw new SandboxError(409, 'A chat in this sandbox is still running');}
             const removed = record.status === 'removed' ? record : await this.manager.release(id, { force: true });
             await this.purgeChats(removed);
             return removed;
@@ -471,7 +472,7 @@ export class SandboxService {
         if (!record || record.status === 'removed') {throw new SandboxError(404, `Sandbox "${id}" not found`);}
         if (!record.local) {throw new SandboxError(400, 'Only sandboxes on this computer can be applied to its folders');}
         if (record.status !== 'ready') {throw new SandboxError(409, 'The sandbox is not ready');}
-        if (await this.activity.isBusy(record)) {throw new SandboxError(409, 'A chat, background command, or terminal in this sandbox is still running');}
+        if (await this.activity.isBusy(record)) {throw new SandboxError(409, 'A chat in this sandbox is still running');}
 
         const results: SandboxApplyResult[] = [];
         for (const repo of record.repos) {
@@ -496,12 +497,12 @@ export class SandboxService {
         return this.manager.settleDeletes();
     }
 
-    async park(id: string, options: { stopChats?: boolean } = {}): Promise<SandboxInfo> {
+    async park(id: string, options: { stopChats?: boolean; automatic?: boolean } = {}): Promise<SandboxInfo> {
         const record = this.manager.get(id);
         this.assertEnabled(record);
         if (record && record.status !== 'ready' && record.status !== 'parked') {throw new SandboxError(409, 'Only a ready sandbox can be closed');}
         if (record?.status === 'ready' && options.stopChats) {await this.stopChats(record);}
-        const released = record?.status === 'parked' ? record : await this.manager.release(id, { park: 'always' });
+        const released = record?.status === 'parked' ? record : await this.manager.release(id, { park: 'always', automatic: options.automatic });
         const parked = await this.refreshUnpushed(id) ?? released;
         await this.resolveChats(parked);
         return this.withChats(parked);
@@ -548,9 +549,12 @@ export class SandboxService {
     private async stopChats(record: SandboxInfo): Promise<void> {
         const cancel = this.options.cancelChat;
         if (!cancel) {return;}
-        const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, status: [...RUNNING_STATUSES], exclude: ['conversation', 'toolCalls'] });
+        const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] });
+        const commands = new Set(backgroundCommandsTracker.processIds());
         for (const proc of processes) {
-            await cancel(proc.id, record.workspaceId).catch(() => undefined);
+            if ((RUNNING_STATUSES as readonly string[]).includes(proc.status) || commands.has(proc.id)) {
+                await cancel(proc.id, record.workspaceId);
+            }
         }
         // Cancelling hands the turn a stop signal; give it a moment to finish.
         for (let attempt = 0; attempt < STOP_CHATS_POLLS; attempt++) {
@@ -723,11 +727,11 @@ export class SandboxService {
                 const finished = await this.isFinished(record);
                 if (!finished) {continue;}
                 if (finished === 'done') {
-                    await this.park(record.id);
+                    await this.park(record.id, { automatic: true });
                 } else {
                     // Idle with no PR: free the slot but leave the thread as it is
                     // (it may still await review); a new message brings the sandbox back.
-                    await this.manager.release(record.id, { park: 'always' });
+                    await this.manager.release(record.id, { park: 'always', automatic: true });
                     await this.refreshUnpushed(record.id);
                 }
                 getServerLogger().info({ sandboxId: record.id, title: record.title, reason: finished === 'done' ? 'work done' : 'idle' }, 'Closed finished sandbox');
