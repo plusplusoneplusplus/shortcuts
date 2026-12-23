@@ -13,7 +13,7 @@ import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
-import { buildRalphIterationTask } from './enqueue-iteration';
+import { buildRalphIterationTask } from '@plusplusoneplusplus/coc-native';
 import { RALPH_DEFAULT_MAX_ITERATIONS, readRepoPreferences } from '../preferences-handler';
 import { parseRalphAiSelection } from '../routes/ralph-route-utils';
 import { parseWorktreeExecutionRequest } from '../worktree/worktree-request';

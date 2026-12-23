@@ -13,17 +13,22 @@
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
-import { isValidWorkspaceId, cleanupTempDir, isImageDataUrl, saveImagesToTempFiles } from '@plusplusoneplusplus/coc-native';
-import { resolveDefaultModel } from '../../preferences-handler';
-import type { ChatSideNote, ChatSideNoteTurn } from './chat-sidenotes-manager';
 import {
     ChatSideNotesManager,
     MAX_TURNS_PER_SIDENOTE,
+    buildRegionAskPrompt,
     buildSideNoteLabel,
+    buildSideNotePrompt,
+    cleanupTempDir,
     fingerprintSelection,
+    isImageDataUrl,
+    isValidWorkspaceId,
+    saveImagesToTempFiles,
     threadTurns,
-} from './chat-sidenotes-manager';
-import { buildRegionAskPrompt, buildSideNotePrompt } from './chat-sidenotes-prompt';
+    type ChatSideNote,
+    type ChatSideNoteTurn,
+} from '@plusplusoneplusplus/coc-native';
+import { resolveDefaultModel } from '../../preferences-handler';
 import { invokeSideNoteAI, invokeSideNoteVisionAI } from './chat-sidenotes-ai';
 import type { SideNoteVisionInvoke } from './chat-sidenotes-ai';
 

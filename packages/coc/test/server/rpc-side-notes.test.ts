@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { SideNoteAIInvoke } from '../../src/server/processes/chat-sidenotes/side-note-ops';
 import { sideNoteRestOverRpc, type SideNoteRestRequest } from '../helpers/side-note-rest-over-rpc';
-import { MAX_TURNS_PER_SIDENOTE } from '../../src/server/processes/chat-sidenotes/chat-sidenotes-manager';
+import { MAX_TURNS_PER_SIDENOTE } from '@plusplusoneplusplus/coc-native';
 
 const KNOWN_PROCESS = 'queue_p1';
 

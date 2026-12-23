@@ -93,7 +93,7 @@ import {
     serializeRalphMetadata,
     serializeTaskGroupMetadata,
 } from '../tasks/task-types';
-import { deriveScriptTitle } from './title-generator';
+import { deriveScriptTitle } from '@plusplusoneplusplus/coc-native';
 import { buildPromptPreview } from '@plusplusoneplusplus/coc-native';
 import { BaseExecutor } from './base-executor';
 import { EMPTY_EXECUTOR_RUNTIME } from './executor-runtime-contracts';

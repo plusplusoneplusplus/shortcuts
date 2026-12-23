@@ -231,7 +231,7 @@ pub fn build_install_command(
                 "--no-document",
                 target,
             ]),
-            env_add: vec![("GEM_HOME".to_owned(), root.to_owned())],
+            env_add: gem_env(root),
         }),
     })
 }
@@ -239,6 +239,13 @@ pub fn build_install_command(
 /// The URL and SHA-256 of the archive for this machine.
 fn binary_release(ctx: &RuntimeContext) -> Option<(&'static str, &'static str)> {
     terraform::release(&ctx.platform, std::env::consts::ARCH)
+}
+
+/// Points RubyGems at CoC's own folder: to install into it, and to start the
+/// server, whose launcher looks its gem up there and which installs a few
+/// helper gems on its first start.
+pub(super) fn gem_env(root: &str) -> Vec<(String, String)> {
+    vec![("GEM_HOME".to_owned(), root.to_owned())]
 }
 
 /// What `installLanguageServer` does before it runs anything.

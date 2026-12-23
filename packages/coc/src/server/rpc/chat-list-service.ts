@@ -12,9 +12,8 @@ import {
     ChatFolderSchema, ChatGroupPlacementSchema, ChatListSchema, PinnedItemSchema,
     type ChatFolder, type ChatGroupPlacement, type PinnedItem, type ProjectService,
 } from '@plusplusoneplusplus/coc-api';
-import type { ChatFolder as FolderRecord } from '../processes/chat-folders';
-import { ChatListError, type ChatGroupState, type ChatListOps, type PinOrderEntry } from '../processes/chat-list-ops';
-import { parseGroupFolderKey } from '../processes/group-folder-store';
+import { ChatLayoutError, type ChatFolder as FolderRecord, type ChatGroupState, type PinOrderItem } from '@plusplusoneplusplus/coc-native';
+import type { ChatListOps } from '../processes/chat-list-ops';
 import { checkUpdateMask } from './paging';
 
 type ChatListMethods = Pick<ServiceImpl<typeof ProjectService>,
@@ -52,7 +51,7 @@ async function guard<T>(run: () => Promise<T> | T): Promise<T> {
     try {
         return await run();
     } catch (error) {
-        if (error instanceof ChatListError) {throw new ConnectError(error.message, CODES[error.status]);}
+        if (error instanceof ChatLayoutError) {throw new ConnectError(error.message, CODES[error.status]);}
         throw error;
     }
 }
@@ -87,13 +86,10 @@ export function createChatListMethods(ops: ChatListOps | undefined): ChatListMet
         }),
 
         deleteChatFolder: req => guard(async () => {
-            const { unfiled, unfiledGroups } = await need().deleteFolder(req.scopeId, req.id);
+            const { chats, groups } = await need().deleteFolder(req.scopeId, req.id);
             return {
-                unfiledChatIds: unfiled,
-                unfiledGroups: unfiledGroups.flatMap(key => {
-                    const parsed = parseGroupFolderKey(key);
-                    return parsed ? [create(ChatGroupPlacementSchema, { type: parsed.type, id: parsed.groupId })] : [];
-                }),
+                unfiledChatIds: chats,
+                unfiledGroups: groups.map(g => create(ChatGroupPlacementSchema, { type: g.type, id: g.groupId })),
             };
         }),
 
@@ -117,12 +113,12 @@ export function createChatListMethods(ops: ChatListOps | undefined): ChatListMet
             if (!req.scopeId) {throw new ConnectError('scope_id is required', Code.InvalidArgument);}
             const pinned: PinnedItem[] = [];
             if (paths.includes('pin_order')) {
-                const entries: PinOrderEntry[] = req.pinOrder.map(p => {
-                    if (p.item.case === 'chatId') {return { kind: 'chat', id: p.item.value };}
-                    if (p.item.case === 'group') {return { kind: 'group', type: p.item.value.type, groupId: p.item.value.id };}
+                const items: PinOrderItem[] = req.pinOrder.map(p => {
+                    if (p.item.case === 'chatId') {return { id: p.item.value };}
+                    if (p.item.case === 'group') {return { type: p.item.value.type, id: p.item.value.id };}
                     throw new ConnectError('each pin_order item needs chat_id or group', Code.InvalidArgument);
                 });
-                const result = await need().setPinOrder(req.scopeId, entries);
+                const result = await need().setPinOrder(req.scopeId, items);
                 for (const c of result.chats) {pinned.push(create(PinnedItemSchema, { item: { case: 'chatId', value: c.id }, pinnedAt: ts(c.pinnedAt) }));}
                 for (const g of result.groups) {
                     pinned.push(create(PinnedItemSchema, { item: { case: 'group', value: create(ChatGroupPlacementSchema, { type: g.type, id: g.groupId }) }, pinnedAt: ts(g.pinnedAt) }));

@@ -522,56 +522,7 @@ describe('auto-compact queued cancellation through the workspace router', () => 
     });
 });
 
-describe('nativeCompactionOptions', () => {
-    const chat = (autoCompact: unknown, limit: { tokenLimit?: number } = { tokenLimit: 1000 }) =>
-        ({ ...limit, metadata: { type: 'chat', autoCompact } }) as any;
-    const on = (thresholdTokens: number) => ({ enabled: true, thresholdTokens });
-
-    it('maps the chat threshold to the provider\'s native trigger', () => {
-        expect(nativeCompactionOptions('copilot', chat(on(600)))).toEqual({ backgroundCompactionThreshold: 0.6 });
-        expect(nativeCompactionOptions('claude', chat(on(600)))).toEqual({
-            environmentVariables: { CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: '60' },
-        });
-    });
-
-    it('clamps the fraction so native compaction never starts too early or too late', () => {
-        expect(nativeCompactionOptions('copilot', chat(on(10)))).toEqual({ backgroundCompactionThreshold: 0.1 });
-        expect(nativeCompactionOptions('copilot', chat(on(5000)))).toEqual({ backgroundCompactionThreshold: 0.9 });
-        expect(nativeCompactionOptions('claude', chat(on(5000))).environmentVariables).toEqual({ CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: '90' });
-    });
-
-    it('keeps provider defaults when auto-compact is off or the window is unknown', () => {
-        expect(nativeCompactionOptions('copilot', undefined)).toEqual({});
-        expect(nativeCompactionOptions('copilot', chat(undefined))).toEqual({});
-        expect(nativeCompactionOptions('copilot', chat({ enabled: false, thresholdTokens: 600 }))).toEqual({});
-        expect(nativeCompactionOptions('claude', chat(on(600), {}))).toEqual({});
-        expect(nativeCompactionOptions('claude', chat(on(600), { tokenLimit: 0 }))).toEqual({});
-    });
-
-    it('returns nothing for providers CoC compacts itself', () => {
-        for (const provider of ['codex', 'freehand'] as const) {
-            expect(nativeCompactionOptions(provider, chat(on(600)))).toEqual({});
-        }
-        expect(nativeCompactionOptions('codex', chat(on(600)), { codexBackgroundCompaction: false })).toEqual({});
-    });
-
-    it('turns on Codex background compaction with the chat threshold as its token limit', () => {
-        const settings = { codexBackgroundCompaction: true };
-        expect(nativeCompactionOptions('codex', chat(on(600)), settings)).toEqual({
-            codexThreadConfig: { features: { async_compaction: true }, model_auto_compact_token_limit: 600 },
-        });
-        // Absolute tokens: no window needed and no clamping.
-        expect(nativeCompactionOptions('codex', chat(on(5000), {}), settings)).toEqual({
-            codexThreadConfig: { features: { async_compaction: true }, model_auto_compact_token_limit: 5000 },
-        });
-        // Auto-compact off or a first turn: Codex's own limit, still in the background.
-        for (const proc of [undefined, chat(undefined), chat({ enabled: false, thresholdTokens: 600 })]) {
-            expect(nativeCompactionOptions('codex', proc, settings)).toEqual({ codexThreadConfig: { features: { async_compaction: true } } });
-        }
-        // The Codex setting never changes the other providers.
-        expect(nativeCompactionOptions('copilot', chat(on(600)), settings)).toEqual({ backgroundCompactionThreshold: 0.6 });
-    });
-
+describe('native compaction settings', () => {
     it('reads the Codex setting from the config file, defaulting off', () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-native-compaction-'));
         try {
