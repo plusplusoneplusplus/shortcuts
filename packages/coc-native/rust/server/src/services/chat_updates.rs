@@ -15,7 +15,7 @@
 use std::sync::Arc;
 
 use coc_api::v1::{
-    Chat, ChatState, GetChatRequest, UpdateChatRequest, UpdateChatResponse, UpdateMessageRequest,
+    Chat, ChatState, UpdateChatRequest, UpdateChatResponse, UpdateMessageRequest,
     UpdateMessageResponse,
 };
 use coc_native_core::chat_tools::thread_resolve::ThreadResolveRequests;
@@ -33,7 +33,7 @@ use coc_native_core::store::process_ops::{get_process_head_json, update_process_
 use serde_json::json;
 
 use super::chat_reads::{blocking, ChatReads};
-use super::chat_service::History;
+use super::chat_service::{History, PAGE_SIZE};
 use super::{failed, Answer, Code, ConnectError};
 use crate::chat_messages::{pinned_at, turn_index, Chat as Messages, Read};
 use crate::chats::Entry;
@@ -78,8 +78,8 @@ impl ChatReads {
         }
         // Read before anything is written: what Rust leaves to Node must be left
         // before the change, or it would be made twice.
-        let request = GetChatRequest { id: chat.id.clone(), ..Default::default() };
-        let mut known = Arc::clone(&self).get(request).await?.chat.ok_or(Answer::Decline)?;
+        let light = self.light(chat.id.clone()).await?.ok_or(Answer::Decline)?;
+        let (mut known, live) = (light.chat, light.live);
         if paths.iter().any(|path| path == "folder_id") {
             known.folder_id = chat.folder_id.clone();
         }
@@ -99,7 +99,13 @@ impl ChatReads {
             let body = json!({ "chatId": id, "change": change });
             send_event(&self.node, "chat-changed", &body).await;
         }
-        let chat = blocking(move || store.light_chat(&store.history(&id)?, known)).await;
+        let chat = blocking(move || {
+            let history = History::read(&store.database, &id, "", PAGE_SIZE, None)?;
+            let mut history = history.ok_or(Answer::Decline)?;
+            history.with_live(live.as_ref());
+            store.light_chat(&history, known)
+        });
+        let chat = chat.await;
         let chat = chat.map_err(|answer| match answer {
             Answer::Decline => failed("reading the changed chat", "it can't be read any more"),
             answer => answer,

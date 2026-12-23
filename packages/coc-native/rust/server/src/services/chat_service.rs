@@ -28,6 +28,7 @@ use super::chat_queue::{is_queue_change, ChatQueue};
 use super::chat_reads::{blocking, ChatReads};
 use super::{failed, Answer, Registry};
 use crate::chat_database::ChatDatabase;
+use crate::chat_messages::values::{is_true, text};
 use crate::chat_messages::{
     add_file_edits, has_strayed_steer, limit_outputs, number_attachments, pinned_at, turn_index,
     whole_turn, Chat, Read,
@@ -181,6 +182,48 @@ impl History {
         Ok(Some(history))
     }
 
+    /// As [`Self::read`], back far enough to hold the reply each steered
+    /// message went into.
+    pub fn read_whole_replies(
+        database: &Database,
+        chat: &str,
+        workspace: &str,
+        limit: i64,
+        before: Option<i64>,
+    ) -> Read<Option<Self>> {
+        let (mut extra, mut size) = (8, limit);
+        loop {
+            let history = Self::read(database, chat, workspace, size, before)?;
+            let strayed = match &history {
+                Some(page) => page.has_more && has_strayed_steer(&page.turns)?,
+                None => false,
+            };
+            let wider = (limit + extra).min(MAX_PAGE_SIZE);
+            if !strayed || extra > STEER_LOOKBACK || wider == size {
+                return Ok(history);
+            }
+            size = wider;
+            extra *= 2;
+        }
+    }
+
+    /// Puts the reply as Node has it (`live`) into the stored one, which lags
+    /// it. `false` when the two are not of one moment: the reply was saved, or
+    /// its first text stored, after Node answered.
+    pub fn with_live(&mut self, live: Option<&Js>) -> bool {
+        let streaming =
+            |turn: &&mut Js| text(turn, "role") == "assistant" && is_true(turn, "streaming");
+        match (self.turns.iter_mut().rev().find(streaming), live) {
+            (Some(turn), Some(live)) => {
+                let fields = ["content", "timeline"].map(|key| (key, live.prop(key)));
+                *turn = turn.spread(fields.into());
+                true
+            }
+            (Some(turn), None) => text(turn, "content").is_empty(),
+            (None, live) => live.is_none(),
+        }
+    }
+
     fn oldest(&self) -> Read<Option<i32>> {
         self.turns.first().map(turn_index).transpose()
     }
@@ -217,23 +260,10 @@ fn list_messages(
     if full {
         return full_messages(database, req, limit, before);
     }
-    let read = |limit| {
-        // Node looks for a chat that is not here in its queue.
-        History::read(database, &req.chat_id, &req.workspace_id, limit, before)?
-            .ok_or(Answer::Decline)
-    };
-    let mut history = read(limit)?;
-    // Back far enough to hold the reply each steered message went into.
-    let (mut extra, mut size) = (8, limit);
-    while extra <= STEER_LOOKBACK && history.has_more && has_strayed_steer(&history.turns)? {
-        let wider = (limit + extra).min(MAX_PAGE_SIZE);
-        if wider == size {
-            break;
-        }
-        size = wider;
-        history = read(size)?;
-        extra *= 2;
-    }
+    let (id, workspace) = (&req.chat_id, &req.workspace_id);
+    let history = History::read_whole_replies(database, id, workspace, limit, before)?;
+    // Node looks for a chat that is not here in its queue.
+    let history = history.ok_or(Answer::Decline)?;
     let mut messages = Chat::of(&req.chat_id, &history.process)?.messages(&history.turns)?;
     for message in &mut messages {
         add_file_edits(message, req.tool_output_max_bytes);
@@ -335,4 +365,40 @@ pub fn resolve_with(
         return Ok(Some((id.to_owned(), record)));
     }
     Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn js(json: &str) -> Js {
+        Js::parse(json).unwrap()
+    }
+
+    #[test]
+    fn the_live_reply_replaces_the_stored_one() {
+        let stored = js(r#"[{"role":"assistant","content":"old","streaming":true,"timeline":[],"turnIndex":1},{"role":"user","content":"steer"}]"#);
+        let Js::Arr(turns) = stored else { panic!("a list") };
+        let mut history = History {
+            process: Js::Null,
+            turns,
+            has_more: false,
+            total: 2,
+            revision: 0,
+        };
+        let live = js(r#"{"content":"old new","timeline":[{"type":"content"}]}"#);
+        assert!(history.with_live(Some(&live)));
+        assert_eq!(
+            history.turns[0].to_json(),
+            r#"{"role":"assistant","content":"old new","streaming":true,"timeline":[{"type":"content"}],"turnIndex":1}"#
+        );
+        // Text stored after Node said that there was none.
+        assert!(!history.with_live(None));
+        // The reply was saved after Node sent it.
+        history.turns[0] = js(r#"{"role":"assistant","content":"old new"}"#);
+        assert!(!history.with_live(Some(&live)));
+        assert!(history.with_live(None));
+        history.turns[0] = js(r#"{"role":"assistant","content":"","streaming":true}"#);
+        assert!(history.with_live(None));
+    }
 }

@@ -28,6 +28,13 @@ const STEPS = {
         if (last?.type === 'content') {last.content += text;} else {turn.timeline.push({ type: 'content', timestamp: new Date(), content: text });}
         store.emitProcessOutput(id, text);
     },
+    /** Stores the reply so far, as an executor does every few seconds. */
+    store(id) { return store.requestFlush(id); },
+    /** A finished tool call. */
+    tool(id, toolCall) {
+        const at = new Date();
+        turns.get(id).timeline.push({ type: 'tool-complete', timestamp: at, toolCall: { status: 'completed', startTime: at, endTime: at, ...toolCall } });
+    },
     event(id, event) { store.emitProcessEvent(id, event); },
     async finish(id, status) {
         const { content, timeline } = turns.get(id);
