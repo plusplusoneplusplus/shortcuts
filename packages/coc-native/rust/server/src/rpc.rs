@@ -13,10 +13,12 @@ use coc_api::v1::{
 };
 use coc_api::Message;
 use http_body_util::{BodyExt, Full};
-use hyper::{header, Request, StatusCode};
+use hyper::header::{self, HeaderValue};
+use hyper::{Request, StatusCode};
 use hyper_util::rt::TokioIo;
 use tokio::net::TcpStream;
 
+use crate::proxy::FRONT_HEADER;
 use crate::services::{Answer, Code, ConnectError};
 
 /// Path prefix the Node server mounts its Connect services under.
@@ -45,6 +47,47 @@ impl std::fmt::Display for RpcError {
 
 impl std::error::Error for RpcError {}
 
+/// The Node server, and the secret that marks requests as this front's.
+#[derive(Clone, Debug)]
+pub struct Upstream {
+    pub addr: SocketAddr,
+    pub secret: HeaderValue,
+}
+
+/// One POST to the Node server; answers a successful response's body.
+async fn post(
+    addr: SocketAddr,
+    path: &str,
+    content_type: &str,
+    (name, value): (&str, HeaderValue),
+    body: Vec<u8>,
+) -> Result<Bytes, RpcError> {
+    let transport = |e: &dyn std::fmt::Display| RpcError::Transport(e.to_string());
+    let call = async {
+        let stream = TcpStream::connect(addr).await.map_err(|e| transport(&e))?;
+        let (mut sender, conn) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
+            .await
+            .map_err(|e| transport(&e))?;
+        tokio::spawn(conn);
+        let req = Request::post(path)
+            .header(header::HOST, addr.to_string())
+            .header(header::CONTENT_TYPE, content_type)
+            .header(name, value)
+            .body(Full::new(Bytes::from(body)))
+            .map_err(|e| transport(&e))?;
+        let res = sender.send_request(req).await.map_err(|e| transport(&e))?;
+        let status = res.status();
+        let body = res.into_body().collect().await.map_err(|e| transport(&e))?.to_bytes();
+        if !status.is_success() {
+            return Err(RpcError::Status(status, String::from_utf8_lossy(&body).into_owned()));
+        }
+        Ok(body)
+    };
+    tokio::time::timeout(CALL_TIMEOUT, call)
+        .await
+        .map_err(|_| RpcError::Transport(format!("no answer within {}s", CALL_TIMEOUT.as_secs())))?
+}
+
 /// One unary Connect call: `request` encoded as `application/proto`, the answer
 /// decoded as `Res`.
 async fn unary<Req: Message, Res: Message + Default>(
@@ -53,30 +96,22 @@ async fn unary<Req: Message, Res: Message + Default>(
     method: &str,
     request: &Req,
 ) -> Result<Res, RpcError> {
-    let transport = |e: &dyn std::fmt::Display| RpcError::Transport(e.to_string());
-    let call = async {
-        let stream = TcpStream::connect(addr).await.map_err(|e| transport(&e))?;
-        let (mut sender, conn) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
-            .await
-            .map_err(|e| transport(&e))?;
-        tokio::spawn(conn);
-        let req = Request::post(format!("{RPC_PATH_PREFIX}/coc.v1.{service}/{method}"))
-            .header(header::HOST, addr.to_string())
-            .header(header::CONTENT_TYPE, "application/proto")
-            .header("connect-protocol-version", "1")
-            .body(Full::new(Bytes::from(request.encode_to_vec())))
-            .map_err(|e| transport(&e))?;
-        let res = sender.send_request(req).await.map_err(|e| transport(&e))?;
-        let status = res.status();
-        let body = res.into_body().collect().await.map_err(|e| transport(&e))?.to_bytes();
-        if !status.is_success() {
-            return Err(RpcError::Status(status, String::from_utf8_lossy(&body).into_owned()));
-        }
-        Res::decode(body).map_err(|e| RpcError::Decode(e.to_string()))
-    };
-    tokio::time::timeout(CALL_TIMEOUT, call)
-        .await
-        .map_err(|_| RpcError::Transport(format!("no answer within {}s", CALL_TIMEOUT.as_secs())))?
+    let path = format!("{RPC_PATH_PREFIX}/coc.v1.{service}/{method}");
+    let version = ("connect-protocol-version", HeaderValue::from_static("1"));
+    let body = post(addr, &path, "application/proto", version, request.encode_to_vec()).await?;
+    Res::decode(body).map_err(|e| RpcError::Decode(e.to_string()))
+}
+
+/// Tell the Node server that something this process did has happened (coc's
+/// `server/front-events.ts` lists the names). Returns once Node has acted on
+/// it. A failure is only logged: the work it reports is already done.
+pub async fn send_event(node: &Upstream, name: &str, body: &serde_json::Value) {
+    let path = format!("{}event/{name}", crate::internal::PATH_PREFIX);
+    let secret = (FRONT_HEADER, node.secret.clone());
+    let body = body.to_string().into_bytes();
+    if let Err(error) = post(node.addr, &path, "application/json", secret, body).await {
+        eprintln!("[coc-server] the Node server did not take the event {name}: {error}");
+    }
 }
 
 /// `ServerService.GetServer`: the Node server's name, version, identity and

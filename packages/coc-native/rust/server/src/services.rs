@@ -41,9 +41,12 @@ use hyper::header::{self, HeaderMap, HeaderValue};
 use hyper::{Method, Response, StatusCode};
 use zlib_rs::{Deflate, DeflateFlush, Status};
 
+use crate::comments_store::CommentsStore;
 use crate::json;
 use crate::proxy::ProxyBody;
+use crate::rpc::Upstream;
 
+pub mod comment_service;
 pub mod file_service;
 pub mod setting_service;
 
@@ -57,7 +60,8 @@ pub const COMPRESS_MIN_BYTES: usize = 1024;
 /// The services that have Rust handlers, by proto name. A service needs an
 /// entry here (and in [`Registry::for_owners`]) before
 /// `COC_SERVICE_OWNER_<SERVICE>=server` is accepted.
-pub const SERVED: &[&str] = &[file_service::SERVICE, setting_service::SERVICE];
+pub const SERVED: &[&str] =
+    &[comment_service::SERVICE, file_service::SERVICE, setting_service::SERVICE];
 
 /// The request's (and so the answer's) encoding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -164,12 +168,15 @@ pub struct Registry {
 
 impl Registry {
     /// The handlers of every service `owners` gives to `server`. `node` is
-    /// the Node server's address, for handlers that ask it for what only its
-    /// stores know.
-    pub fn for_owners(owners: &ServiceOwners, node: SocketAddr) -> Self {
+    /// the Node server, for handlers that ask it for what only its stores
+    /// know, or tell it what they changed.
+    pub fn for_owners(owners: &ServiceOwners, node: &Upstream, comments: &CommentsStore) -> Self {
         let mut registry = Self::default();
+        if owners.owner(comment_service::SERVICE) == StoreOwner::Server {
+            comment_service::register(&mut registry, node, comments);
+        }
         if owners.owner(file_service::SERVICE) == StoreOwner::Server {
-            file_service::register(&mut registry, node);
+            file_service::register(&mut registry, node.addr);
         }
         if owners.owner(setting_service::SERVICE) == StoreOwner::Server {
             setting_service::register(&mut registry);
@@ -187,6 +194,20 @@ impl Registry {
         F: Fn(Req) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<Res, Answer>> + Send + 'static,
     {
+        self.register_encoded(path, move |codec, request| {
+            let response = handler(request);
+            async move { response.await.map(|response| encode(codec, &response)) }
+        });
+    }
+
+    /// [`Self::register_unary`] for a handler that encodes its response
+    /// itself, because the message type cannot hold what Node writes.
+    pub fn register_encoded<Req, F, Fut>(&mut self, path: &str, handler: F)
+    where
+        Req: Message + Name + Default + Send + 'static,
+        F: Fn(Codec, Req) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<Bytes, Answer>> + Send + 'static,
+    {
         let handler = Arc::new(handler);
         let method: Handler = Arc::new(move |codec, body| {
             let handler = Arc::clone(&handler);
@@ -196,13 +217,7 @@ impl Registry {
                     Codec::Json => json::decode(&body),
                 };
                 let Some(request) = request else { return Answer::Decline };
-                match handler(request).await {
-                    Ok(response) => Answer::Message(match codec {
-                        Codec::Proto => Bytes::from(response.encode_to_vec()),
-                        Codec::Json => Bytes::from(json::encode(&response)),
-                    }),
-                    Err(answer) => answer,
-                }
+                handler(codec, request).await.map_or_else(|answer| answer, Answer::Message)
             })
         });
         self.methods.insert(path.to_owned(), method);
@@ -264,6 +279,14 @@ impl Registry {
             }
         }
         Some((Arc::clone(handler), codec))
+    }
+}
+
+/// `response` in the request's codec.
+fn encode<Res: Message + Name>(codec: Codec, response: &Res) -> Bytes {
+    match codec {
+        Codec::Proto => Bytes::from(response.encode_to_vec()),
+        Codec::Json => Bytes::from(json::encode(response)),
     }
 }
 
@@ -451,8 +474,12 @@ mod tests {
             [("COC_SERVICE_OWNER_SETTING_SERVICE".to_owned(), "server".to_owned())],
         )
         .unwrap();
-        let node: SocketAddr = "127.0.0.1:1".parse().unwrap();
-        let registry = Registry::for_owners(&owners, node);
+        let node = Upstream {
+            addr: "127.0.0.1:1".parse().unwrap(),
+            secret: HeaderValue::from_static("s"),
+        };
+        let comments = CommentsStore::default();
+        let registry = Registry::for_owners(&owners, &node, &comments);
         assert_eq!(registry.methods(), [setting_service::CHECK_CLAUDE_PROXY]);
         let uri: hyper::Uri = "/rpc/coc.v1.SettingService/CheckClaudeProxy".parse().unwrap();
         let mut headers = HeaderMap::new();
@@ -495,7 +522,7 @@ mod tests {
         // Node would answer in Brotli.
         assert_eq!(accept("br, gzip"), None);
         // Nothing is answered here with the default owners.
-        let default = Registry::for_owners(&ServiceOwners::default(), node);
+        let default = Registry::for_owners(&ServiceOwners::default(), &node, &comments);
         assert!(default.is_empty());
         assert!(default.route(&Method::POST, &uri, &headers, local).is_none());
     }

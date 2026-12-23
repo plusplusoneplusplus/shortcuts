@@ -3,8 +3,9 @@
 //!
 //! - [`ops`]: the edits every comment kind shares (update, delete, replies,
 //!   the Ask AI reply) as operations on a target's comment list;
-//! - [`page`] and [`page_store`]: web page comments (`kind=page`): request
-//!   parsing, the chat message, and the per-chat JSON file with screenshots;
+//! - [`page`], [`page_store`] and [`page_service`]: web page comments
+//!   (`kind=page`): request parsing, the chat message, the per-chat JSON file
+//!   with screenshots, and its operations by name for the store's owner;
 //! - [`stored`]: task file and diff comments (`kind=file`, `kind=diff`): their
 //!   records, request checks, counts and "Resolve with AI" runs;
 //! - [`relocate`]: where a task comment's text went when its file changed;
@@ -24,6 +25,7 @@ pub mod ask_ai;
 pub mod items;
 pub mod ops;
 pub mod page;
+pub mod page_service;
 pub mod page_store;
 pub mod relocate;
 pub mod stored;

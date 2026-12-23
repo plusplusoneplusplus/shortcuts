@@ -10,6 +10,7 @@ use coc_native_core::comments::ops::{mutate, Mutation};
 use coc_native_core::comments::page::{
     format_message, is_valid_process_id, parse_image, parse_selection, parse_update,
 };
+use coc_native_core::comments::page_service;
 use coc_native_core::comments::page_store::PageCommentStore;
 use coc_native_core::comments::JsJson;
 use coc_native_core::storage_snapshot::json::{utf16, ObjectBuilder};
@@ -349,4 +350,50 @@ fn store_refuses_a_full_chat() {
     let body = JsJson::parse(r#"{"comment":"x","selection":{"kind":"area","rect":{"x":0,"y":0,"width":1,"height":1},"page":{"url":"http://x","viewport":{"width":1,"height":1,"devicePixelRatio":1}}}}"#).unwrap();
     let refused = store.create("ws", Some("chat"), &body, "id", "now").unwrap().unwrap_err();
     assert_eq!(refused.status, 409);
+}
+
+fn page_call(dir: &tempfile::TempDir, op: &str, args: &str) -> JsJson {
+    page_service::call(dir.path().to_str().unwrap(), op, &JsJson::parse(args).unwrap()).unwrap()
+}
+
+#[test]
+fn concurrent_edits_of_one_chat_all_land() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = PageCommentStore::new(dir.path().to_str().unwrap());
+    store.write("ws", "chat", &[], &[comment("a", false)]).unwrap();
+    std::thread::scope(|scope| {
+        for i in 0..16 {
+            let dir = &dir;
+            scope.spawn(move || {
+                let args = match i % 2 {
+                    0 => format!(
+                        r#"{{"ws":"ws","chat":"chat","commentId":"a","now":"n","mutation":{{"op":"addReply","replyId":"r{i}","body":{{"text":"t"}}}}}}"#
+                    ),
+                    _ => r#"{"ws":"ws","chat":"chat","nowMs":0,"args":{"commentId":"a","text":"t"}}"#
+                        .to_owned(),
+                };
+                page_call(dir, if i % 2 == 0 { "mutate" } else { "agentReply" }, &args);
+            });
+        }
+    });
+    let replies = store.read("ws", "chat").unwrap()[0].get("replies").cloned().unwrap();
+    assert_eq!(replies.as_array().unwrap().len(), 16);
+}
+
+#[test]
+fn page_operations_refuse_malformed_calls() {
+    let dir = tempfile::tempdir().unwrap();
+    let call = |op: &str, args: &str| {
+        page_service::call(dir.path().to_str().unwrap(), op, &JsJson::parse(args).unwrap())
+    };
+    assert_eq!(call("list", r#"{"ws":"w"}"#).unwrap_err(), "page comments: chat must be a string");
+    assert_eq!(
+        call("nope", r#"{"ws":"w","chat":"c"}"#).unwrap_err(),
+        "page comments: unknown operation nope"
+    );
+    let refused = page_call(&dir, "create", r#"{"ws":"w","id":"i","now":"n","body":{}}"#);
+    assert_eq!(
+        refused.stringify(),
+        r#"{"error":"Missing required query parameter: key","status":400}"#
+    );
 }

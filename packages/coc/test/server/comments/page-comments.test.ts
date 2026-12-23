@@ -145,8 +145,8 @@ describe('page comments', () => {
     it('removes everything with the chat', async () => {
         const c = await create();
         const store = new PageCommentStore(dataDir);
-        store.deleteChat(WS, CHAT);
-        expect(store.read(WS, CHAT)).toEqual([]);
+        await store.deleteChat(WS, CHAT);
+        expect(await store.read(WS, CHAT)).toEqual([]);
         expect(fs.existsSync(imagePath(c.id))).toBe(false);
     });
 });

@@ -8778,36 +8778,10 @@ export declare function openRepoFiles(root: string, ttlMs?: number | undefined |
 export declare function openTeamsCommandHistory(command: string): NativeTeamsCommandHistory | null
 
 /**
- * Create a page comment from a request body: `{ comment, key }` or
- * `{ error, status }`.
+ * Run one operation of the page comment store (`comments::page_service`) in
+ * this process. Throws when the store belongs to coc-server.
  */
-export declare function pageCommentsCreateJson(dataDir: string, wsId: string, processId: string | undefined | null, bodyJson: string, id: string, now: string): string
-
-/** The chat was deleted: its comment file and screenshots go. */
-export declare function pageCommentsDeleteChat(dataDir: string, wsId: string, processId: string): void
-
-/** Mark sent comments `sent` unless they changed since `prepare`. */
-export declare function pageCommentsMarkSentJson(dataDir: string, wsId: string, processId: string, sentJson: string, now: string): void
-
-/**
- * The open comments to send: `{ content, attachments, sent, count }` or
- * `{ error, status }`. `comment_ids_json` is `null` for every open comment.
- */
-export declare function pageCommentsPrepareSendJson(dataDir: string, wsId: string, processId: string, commentIdsJson?: string | undefined | null): string
-
-/** A comment's screenshot as a PNG data URL; `null` when there is none. */
-export declare function pageCommentsReadImageJson(dataDir: string, wsId: string, processId: string, commentJson: string): string | null
-
-/** A chat's comment file as text; `null` when there is none. */
-export declare function pageCommentsReadText(dataDir: string, wsId: string, processId: string): string | null
-
-export declare function pageCommentsWriteImage(dataDir: string, wsId: string, processId: string, commentId: string, png: Buffer): void
-
-/**
- * Replace a chat's comments (`current` is what `next` was made from);
- * screenshots of comments that are gone are removed.
- */
-export declare function pageCommentsWriteJson(dataDir: string, wsId: string, processId: string, currentJson: string, nextJson: string): void
+export declare function pageCommentsCallJson(dataDir: string, op: string, argsJson: string): string
 
 /**
  * The offset a list RPC's `page_token` names: 0 for the empty token, the

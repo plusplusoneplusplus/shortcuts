@@ -3,6 +3,7 @@ import type { AddressInfo } from 'net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { internalChannel } from '@plusplusoneplusplus/coc-native';
 import { FRONT_HEADER, clientAddress, isLoopbackAddress, setFrontSecret, takeFrontConfig } from '../../src/server/front';
+import { createFrontEventHandler } from '../../src/server/front-events';
 import { fromTailnet, installTailnetGate } from '../../src/server/phone-gate';
 import { isLoopbackRequest } from '../../src/server/mcp/mcp-routes';
 
@@ -123,6 +124,42 @@ describe('local-only checks behind the front', () => {
             expect((await fetch(url, { headers: { [FRONT_HEADER]: SECRET, 'x-forwarded-for': '100.64.0.9' } })).status).toBe(401);
             expect((await fetch(url, { headers: { [FRONT_HEADER]: SECRET, 'x-forwarded-for': '192.168.1.9' } })).status).toBe(200);
             expect((await fetch(url, { headers: { [FRONT_HEADER]: 'guess', 'x-forwarded-for': '100.64.0.9' } })).status).toBe(200);
+        } finally {
+            server.closeAllConnections();
+            await new Promise<void>(resolve => server.close(() => resolve()));
+        }
+    });
+});
+
+describe('events from the front', () => {
+    it('reach the handler only from the front itself, and only by a known name', async () => {
+        setFrontSecret(SECRET);
+        const events: unknown[] = [];
+        const handle = createFrontEventHandler({ 'page-comments-changed': event => { events.push(event); } });
+        const server = http.createServer((req, res) => { if (!handle(req, res)) { res.writeHead(418).end(); } });
+        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+        const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/__coc_internal/v1/event/`;
+        const event = JSON.stringify({ workspaceId: 'w', processId: 'p' });
+        const send = async (name: string, headers: Record<string, string>, init: RequestInit = { method: 'POST', body: event }) => {
+            const res = await fetch(base + name, { ...init, headers });
+            return [res.status, res.headers.get('x-coc-internal-version'), await res.json()];
+        };
+        const own = { [FRONT_HEADER]: SECRET };
+        const refused = (status: number, code: string) => [status, '1', { error: { code, message: expect.any(String) } }];
+        try {
+            // A client's request the front proxied has the secret too, and names the client.
+            expect(await send('page-comments-changed', { ...own, 'x-forwarded-for': '127.0.0.1' })).toEqual(refused(401, 'unauthenticated'));
+            expect(await send('page-comments-changed', {})).toEqual(refused(401, 'unauthenticated'));
+            expect(await send('page-comments-changed', { [FRONT_HEADER]: 'b'.repeat(64) })).toEqual(refused(401, 'unauthenticated'));
+            expect(await send('toString', own)).toEqual(refused(404, 'not_found'));
+            expect(await send('page-comments-changed', own, { method: 'GET' })).toEqual(refused(405, 'method_not_allowed'));
+            for (const body of ['', 'null', '{}', '{"workspaceId":"w"}', '{"workspaceId":1,"processId":"x"}', `"${'x'.repeat(70_000)}"`]) {
+                expect(await send('page-comments-changed', own, { method: 'POST', body })).toEqual(refused(400, 'invalid_argument'));
+            }
+            expect(events).toEqual([]);
+            expect(await send('page-comments-changed', own)).toEqual([200, '1', { result: null }]);
+            expect(events).toEqual([{ workspaceId: 'w', processId: 'p' }]);
+            expect((await fetch(new URL('/other', base))).status).toBe(418);
         } finally {
             server.closeAllConnections();
             await new Promise<void>(resolve => server.close(() => resolve()));
