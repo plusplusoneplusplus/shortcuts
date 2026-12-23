@@ -90,7 +90,11 @@ describe('FileService repo root', () => {
         const rpc = fileRpcClient({ tree: {
             ...tree,
             resolveRepoRoot: async () => dir,
-            readBlob: async () => ({ content: fs.readFileSync(target, 'utf8'), encoding: 'utf-8', mimeType: 'text/plain' }),
+            readBlob: async () => {
+                const bytes = fs.readFileSync(target);
+                const binary = bytes.includes(0);
+                return { content: bytes.toString(binary ? 'base64' : 'utf8'), encoding: binary ? 'base64' : 'utf-8', mimeType: 'text/plain' };
+            },
             writeBlob: async (_id: string, _path: string, content: string) => { fs.writeFileSync(target, content); },
         } as RepoTreeService });
         const get = () => rpc.getFile({ root: repo, path: 'a.txt' });
@@ -100,7 +104,7 @@ describe('FileService repo root', () => {
         try {
             fs.writeFileSync(target, 'one');
             const first = (await get()).file!.revision;
-            expect(first).toMatch(/^[a-f0-9]{64}$/);
+            expect(first).toBe('7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed');
             fs.writeFileSync(target, 'newer');
             const newer = (await get()).file!.revision;
             expect(newer).not.toBe(first);
@@ -119,8 +123,12 @@ describe('FileService repo root', () => {
             fs.unlinkSync(target);
             await expect(save('mine', third)).rejects.toMatchObject({ code: Code.Aborted });
             expect(fs.existsSync(target)).toBe(false);
-            await save('forced', '');
+            const forced = (await save('forced', '')).file!.revision;
             expect(fs.readFileSync(target, 'utf8')).toBe('forced');
+            const binary = (await save('with\0nul', forced)).file!.revision;
+            expect((await get()).binary).toBe(true);
+            expect((await get()).file!.revision).toBe(binary);
+            await save('text again', binary);
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }

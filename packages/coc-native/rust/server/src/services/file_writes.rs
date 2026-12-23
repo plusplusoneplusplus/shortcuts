@@ -30,10 +30,12 @@ use coc_native_core::repo_files::{
 use coc_native_core::repos::rules;
 
 use super::file_service::{
-    blocking, clean, file, files_changed, invalid, repo_error, repo_root, repo_root_id, required,
-    traverses, unknown_repo, TRAVERSAL,
+    blocking, clean, file, files_changed, invalid, repo_error, repo_revision, repo_root,
+    repo_root_id, required, traverses, unknown_repo, TRAVERSAL,
 };
-use super::{failed, failed_unknown, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{
+    failed, failed_unknown, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext,
+};
 use crate::rpc::{self, Upstream};
 
 pub const CREATE_FILE: &str = "coc.v1.FileService/CreateFile";
@@ -43,6 +45,8 @@ pub const REPLACE_TEXT: &str = "coc.v1.FileService/ReplaceText";
 
 /// The fields `UpdateFile` knows of any root.
 const UPDATABLE: [&str; 5] = ["content", "path", "pinned", "order", "note_chat"];
+// Keep two saves from checking the same revision before either writes.
+static REPO_WRITES: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let node = context.node.clone();
@@ -65,7 +69,9 @@ async fn create(node: Upstream, req: CreateFileRequest) -> Result<CreateFileResp
         let message = format!("{path} already exists");
         return Err(ConnectError::new(Code::AlreadyExists, message).into());
     }
-    Ok(CreateFileResponse { file: Some(write(node, id, path, req.content, req.binary).await?) })
+    Ok(CreateFileResponse {
+        file: Some(write(node, id, path, req.content, req.binary, String::new()).await?),
+    })
 }
 
 /// Node's `exists`: a read that finds the file, or a folder (`Not a file`)
@@ -92,6 +98,7 @@ async fn write(
     path: String,
     content: String,
     binary: bool,
+    base_revision: String,
 ) -> Result<coc_api::v1::File, Answer> {
     if binary {
         return Err(invalid("repo files are written as text"));
@@ -101,18 +108,41 @@ async fn write(
     }
     let folder = repo_root(node.addr, &id).await?.ok_or_else(|| unknown_repo(&id))?;
     let size = content.len() as i64;
+    let revision = repo_revision(&content, false)?;
     let relative = path.clone();
     detached(async move {
-        let written =
-            blocking(move || write_blob(folder.as_ref(), &relative, &content).map_err(repo_error))
-                .await;
+        let written = blocking(move || {
+            let _guard = REPO_WRITES.lock().map_err(|error| {
+                Answer::from(ConnectError::new(
+                    Code::Internal,
+                    format!("Repo write lock failed: {error}"),
+                ))
+            })?;
+            if !base_revision.is_empty() {
+                let current = read_blob(folder.as_ref(), &relative).map_err(|_| {
+                    Answer::from(ConnectError::new(
+                        Code::Aborted,
+                        format!("Cannot check revision of {relative}"),
+                    ))
+                })?;
+                if repo_revision(&current.content, current.encoding == "base64")? != base_revision {
+                    return Err(ConnectError::new(
+                        Code::Aborted,
+                        format!("{relative} changed on disk"),
+                    )
+                    .into());
+                }
+            }
+            write_blob(folder.as_ref(), &relative, &content).map_err(repo_error)
+        })
+        .await;
         if written.is_ok() {
             files_changed(&node, &id).await;
         }
         written
     })
     .await?;
-    Ok(file(path, size))
+    Ok(coc_api::v1::File { revision, ..file(path, size) })
 }
 
 async fn update(node: Upstream, req: UpdateFileRequest) -> Result<UpdateFileResponse, Answer> {
@@ -126,11 +156,8 @@ async fn update(node: Upstream, req: UpdateFileRequest) -> Result<UpdateFileResp
     if mask.is_empty() {
         return Err(invalid("update_mask is required"));
     }
-    let unknown: Vec<&str> = mask
-        .iter()
-        .map(String::as_str)
-        .filter(|field| !UPDATABLE.contains(field))
-        .collect();
+    let unknown: Vec<&str> =
+        mask.iter().map(String::as_str).filter(|field| !UPDATABLE.contains(field)).collect();
     if !unknown.is_empty() {
         return Err(invalid(format!("can't update {}", unknown.join(", "))));
     }
@@ -149,7 +176,7 @@ async fn update(node: Upstream, req: UpdateFileRequest) -> Result<UpdateFileResp
     }
     let mut result = None;
     if has("content") {
-        result = Some(write(node, id, path, req.content, req.binary).await?);
+        result = Some(write(node, id, path, req.content, req.binary, req.base_revision).await?);
     }
     if has("path") {
         required(clean(&req.file.unwrap_or_default().path), "file.path")?;

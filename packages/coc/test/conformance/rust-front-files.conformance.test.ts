@@ -125,6 +125,35 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
     };
     const answer = (a: Answer) => JSON.parse(a.body.toString()) as Record<string, unknown>;
 
+    it('refuses stale repo-file saves and chains revisions across accepted saves', async () => {
+        const target = { root, path: 'revision.txt' };
+        const created = answer(await compare('CreateFile', { ...target, content: 'one' })) as { file: { revision: string } };
+        const first = created.file.revision;
+        const read = answer(await compare('GetFile', target)) as { file: { revision: string } };
+        expect(read.file.revision).toBe(first);
+        expect(first).toMatch(/^[a-f0-9]{64}$/);
+        for (const repo of repos) fs.writeFileSync(path.join(repo, target.path), 'newer');
+        for (const baseRevision of [first, 'stale']) {
+            const refused = await compare('UpdateFile', { ...target, content: 'mine', baseRevision, updateMask: 'content' });
+            expect(refused.status).toBe(409);
+            expect(answer(refused)).toMatchObject({ code: 'aborted' });
+            for (const repo of repos) expect(fs.readFileSync(path.join(repo, target.path), 'utf8')).toBe('newer');
+        }
+        let revision = (answer(await compare('GetFile', target)) as { file: { revision: string } }).file.revision;
+        for (const content of ['two', 'three']) {
+            const saved = answer(await compare('UpdateFile', { ...target, content, baseRevision: revision, updateMask: 'content' })) as { file: { revision: string } };
+            expect(saved.file.revision).not.toBe(revision);
+            revision = saved.file.revision;
+            expect((answer(await compare('GetFile', target)) as { file: { revision: string } }).file.revision).toBe(revision);
+        }
+        for (const repo of repos) fs.unlinkSync(path.join(repo, target.path));
+        const missing = await compare('UpdateFile', { ...target, content: 'mine', baseRevision: revision, updateMask: 'content' });
+        expect(answer(missing)).toMatchObject({ code: 'aborted' });
+        for (const repo of repos) expect(fs.existsSync(path.join(repo, target.path))).toBe(false);
+        await compare('UpdateFile', { ...target, content: 'forced', baseRevision: '', updateMask: 'content' });
+        for (const repo of repos) expect(fs.readFileSync(path.join(repo, target.path), 'utf8')).toBe('forced');
+    }, 120_000);
+
     it('creates, writes and deletes repo files like the Node server', async () => {
         // Warm Node's file index first: a write must still show in a name search at once.
         await compare('SearchFiles', { root, query: 'fresh' });

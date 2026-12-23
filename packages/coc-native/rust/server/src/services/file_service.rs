@@ -8,6 +8,8 @@
 //! - `CreateFile`, `UpdateFile`, `DeleteFile` and `ReplaceText` on repo roots
 //!   (`file_writes`), which also tell Node to walk the repo's file indexes
 //!   again (`repo-files-changed`);
+//! - repo reads and writes carry content revisions; a nonempty base revision
+//!   must match before an update can write.
 //! - `ListRoots`, and `CreateRoot` and `DeleteRoot` while this process owns
 //!   the settings files (`file_roots`).
 //!
@@ -38,6 +40,7 @@
 
 use std::net::SocketAddr;
 
+use base64::Engine;
 use coc_api::v1::{
     BrowseRoot, File, FileSearchResult, FileView, GetFileRequest, GetFileResponse,
     ListFilesRequest, ListFilesResponse, Root, RootKind, SearchFilesRequest, SearchFilesResponse,
@@ -51,6 +54,7 @@ use coc_native_core::repo_files::{
 };
 use coc_native_core::workspaces::server_fs;
 use serde_json::json;
+use sha2::{Digest, Sha256};
 
 use super::{node_query_failed, Answer, Code, ConnectError, Registry};
 use crate::rpc::{self, Upstream};
@@ -136,13 +140,28 @@ async fn get(node: SocketAddr, req: GetFileRequest) -> Result<GetFileResponse, A
     let blob = blocking(move || read_blob(folder.as_ref(), &relative).map_err(repo_error)).await?;
     let binary = blob.encoding == "base64";
     let size = if binary { base64_size(&blob.content) } else { blob.content.len() };
+    let revision = repo_revision(&blob.content, binary)?;
     Ok(GetFileResponse {
-        file: Some(file(path, size as i64)),
+        file: Some(File { revision, ..file(path, size as i64) }),
         content: blob.content,
         binary,
         mime_type: blob.mime_type.to_owned(),
         ..Default::default()
     })
+}
+
+/// Hash the blob bytes, independent of their wire encoding.
+pub(crate) fn repo_revision(content: &str, binary: bool) -> Result<String, Answer> {
+    let mut hash = Sha256::new();
+    if binary {
+        let bytes = base64::engine::general_purpose::STANDARD.decode(content).map_err(|error| {
+            Answer::from(ConnectError::new(Code::Internal, format!("Invalid repo blob: {error}")))
+        })?;
+        hash.update(bytes);
+    } else {
+        hash.update(content.as_bytes());
+    }
+    Ok(format!("{:x}", hash.finalize()))
 }
 
 /// The folder of repo `id`, after Node's `known`: a `..` segment is refused

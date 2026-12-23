@@ -36,6 +36,7 @@ coc-native-core = { path = "../core" }
 # Connect JSON for any `coc.v1` message (`json.rs`). In the lockfile already:
 # protox compiles the schema with it, and coc-native-core has base64.
 base64 = "0.22"
+sha2 = "0.10"
 prost-reflect = { version = "0.16", default-features = false }
 prost-types = "0.14"
 # The patterns of chat text, read as JavaScript reads them; coc-native-core's

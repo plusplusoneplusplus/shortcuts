@@ -236,7 +236,7 @@ const timestamp = (iso?: string | number) => {
 };
 const TEXT_TYPES = /^(text\/|application\/(json|xml|javascript)|image\/svg\+xml)/;
 const repoRevision = (content: string, binary = false) =>
-    createHash('sha256').update(binary ? 'base64\0' : 'utf-8\0').update(content).digest('hex');
+    createHash('sha256').update(Buffer.from(content, binary ? 'base64' : 'utf8')).digest('hex');
 
 /** Case-insensitive ranges of `needle` in `text`, in code points. */
 function rangesOf(text: string, needle: string): { start: number; length: number }[] {
