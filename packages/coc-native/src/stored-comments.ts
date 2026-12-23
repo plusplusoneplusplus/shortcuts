@@ -5,7 +5,8 @@
  * - {@link StoredCommentStore}: one kind's comments in the shared `documents`
  *   table: requests, edits, counts, where a task comment's text went when its
  *   file changed, and what "Resolve with AI" sends;
- * - {@link buildCommentAskAIPrompt}: the Ask AI prompt of every kind.
+ * - {@link buildCommentAskAIPrompt}: the Ask AI prompt of every kind;
+ * - {@link prepareNoteResolve}: "Resolve with AI" on a note.
  *
  * Pinned by `rust/core/tests/fixtures/task_comments/golden.json`. There is
  * no JavaScript fallback.
@@ -19,7 +20,7 @@ import { observed } from './observe';
 import { type NativeDatabase, nativeDatabaseHandle, withSqliteError } from './sqlite';
 
 const FUNCTIONS = [
-    'isValidWorkspaceId', 'isValidDiffCommentKey', 'diffCommentKey', 'commentAskAiPromptJson',
+    'isValidWorkspaceId', 'isValidDiffCommentKey', 'diffCommentKey', 'commentAskAiPromptJson', 'prepareNoteResolveJson',
     'NativeStoredCommentsHandle',
 ] as const;
 
@@ -69,6 +70,11 @@ export function hashDiffContext(diff: DiffCommentTarget): string {
  */
 export function buildCommentAskAIPrompt(subject: 'document' | 'diff', comment: object, body: object): string {
     return loadNativeStoredComments().commentAskAiPromptJson(subject === 'diff', JSON.stringify(comment), JSON.stringify(body));
+}
+
+/** What "Resolve with AI" on a note with these comments sends for a request body. */
+export function prepareNoteResolve(wsId: string, notePath: string, comments: readonly object[], body: unknown): PreparedCommentResolve | CommentErrorResult {
+    return JSON.parse(loadNativeStoredComments().prepareNoteResolveJson(wsId, notePath, JSON.stringify(comments), JSON.stringify(body ?? {})));
 }
 
 /** Which diff comments a count takes; an empty `statuses` takes all. */

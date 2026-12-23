@@ -265,8 +265,8 @@ impl WireComment {
                         id: id_of(Some(&reply_id)),
                         parent_id: id.clone(),
                         target: Some(target.clone()),
-                        author: text(reply, "author")?,
-                        text: text(reply, "text")?,
+                        author: string(reply, "author")?,
+                        text: string(reply, "text")?,
                         is_ai: reply.get("isAI") == Some(&JsJson::Bool(true)),
                         created_at: time(reply, "createdAt")?,
                         updated_at: time(reply, "updatedAt")?,
@@ -325,14 +325,20 @@ impl WireComment {
     }
 }
 
+/// A string field of a record, empty when there is none.
+fn string(record: &JsJson, key: &str) -> Result<String, Answer> {
+    match record.get(key) {
+        None | Some(JsJson::Null) => Ok(String::new()),
+        Some(value) => value
+            .as_units()
+            .and_then(|units| String::from_utf16(units).ok())
+            .ok_or(Answer::Decline),
+    }
+}
+
 /// A non-empty string field of a record.
 fn text(record: &JsJson, key: &str) -> Result<String, Answer> {
-    record
-        .get(key)
-        .and_then(JsJson::as_units)
-        .and_then(|units| String::from_utf16(units).ok())
-        .filter(|text| !text.is_empty())
-        .ok_or(Answer::Decline)
+    Some(string(record, key)?).filter(|text| !text.is_empty()).ok_or(Answer::Decline)
 }
 
 /// A time field: an ISO instant, or nothing.
@@ -416,6 +422,19 @@ impl Fields {
         }
         let items: Vec<_> = encoded.iter().map(|b| String::from_utf8_lossy(b)).collect();
         self.field(number, name, Vec::new, || format!("[{}]", items.join(",")))
+    }
+
+    /// A `google.protobuf.Struct` field.
+    pub fn object(self, number: u32, name: &str, object: &JsJson) -> Self {
+        self.field(number, name, || struct_bytes(object), || object.stringify())
+    }
+
+    /// A string field; an empty one is not set.
+    pub fn text(self, number: u32, name: &str, text: &str) -> Self {
+        if text.is_empty() {
+            return self;
+        }
+        self.field(number, name, || text.into(), || JsJson::string(text).stringify())
     }
 
     /// The `map<string, int64>` of a counts object.
