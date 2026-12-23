@@ -42,6 +42,7 @@ pub mod language_servers;
 pub mod live;
 pub mod live_config;
 pub mod mcp_client;
+pub mod page_sockets;
 pub mod pairings;
 pub mod prompt_completion;
 pub mod proxy;
@@ -314,6 +315,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         }
                         if let Some(servers) = &stores.language_servers {
                             servers.connect(&node);
+                        }
+                        if let Some(pages) = &stores.page_sockets {
+                            pages.connect(&node);
                         }
                         if let Some(tools) = &stores.agent_tools {
                             tools.connect(&node);

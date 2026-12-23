@@ -352,6 +352,9 @@ impl Registry {
         let context = ServiceContext { node: node.clone(), stores: stores.clone() };
         let mut registry = Self::default();
         register_owned(&mut registry, owners, &context);
+        if let Some(pages) = &stores.page_sockets {
+            pages.accept(&mut registry);
+        }
         registry
     }
 
