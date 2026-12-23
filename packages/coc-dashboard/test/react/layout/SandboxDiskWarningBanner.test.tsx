@@ -35,18 +35,26 @@ const status = {
 describe('SandboxDiskWarningBanner', () => {
     beforeEach(() => mocks.capacity.mockReset());
 
-    it('shows both remote problems and links to their threads', async () => {
+    it('combines both remote problems in one low-space notice with thread links', async () => {
         mocks.capacity.mockResolvedValue(status);
         render(<SandboxDiskWarningBanner />);
         const low = await screen.findByTestId('sandbox-disk-warning-free');
-        const large = screen.getByTestId('sandbox-disk-warning-size');
+        expect(screen.getAllByRole('alert')).toHaveLength(1);
+        expect(screen.queryByTestId('sandbox-disk-warning-size')).not.toBeInTheDocument();
         expect(low).toHaveTextContent('ubuntu-arm');
         expect(low).toHaveTextContent('18');
+        expect(low).toHaveTextContent('40');
+        expect(within(low).getByRole('link', { name: 'Build thread' })).toHaveAttribute('href', '#process/thread-1?server=remote-id');
+        expect(within(low).getByRole('link', { name: 'Fix thread' })).toHaveAttribute('href', '#process/thread-2?server=remote-id');
+    });
+
+    it('shows a large-sandbox notice when free space is healthy', async () => {
+        mocks.capacity.mockResolvedValue({ ...status, diskWarningLowFree: false });
+        render(<SandboxDiskWarningBanner />);
+        const large = await screen.findByTestId('sandbox-disk-warning-size');
         expect(large).toHaveTextContent('ubuntu-arm');
-        for (const notice of [low, large]) {
-            expect(within(notice).getByRole('link', { name: 'Build thread' })).toHaveAttribute('href', '#process/thread-1?server=remote-id');
-            expect(within(notice).getByRole('link', { name: 'Fix thread' })).toHaveAttribute('href', '#process/thread-2?server=remote-id');
-        }
+        expect(screen.getAllByRole('alert')).toHaveLength(1);
+        expect(screen.queryByTestId('sandbox-disk-warning-free')).not.toBeInTheDocument();
     });
 
     it('shows no notice when disk space and sandbox sizes are healthy', async () => {

@@ -58,7 +58,7 @@ export function SandboxDiskWarningBanner(): JSX.Element | null {
         if (status.diskWarningLowFree) {
             notices.push(<Notice key={`${identity}:free`} host={host} kind="free" freeBytes={status.freeBytesKnown ? Number(status.freeBytes) : undefined} largest={largest} identity={identity} />);
         }
-        if (measuredAboveLimit.length) {
+        else if (measuredAboveLimit.length) {
             notices.push(<Notice key={`${identity}:size`} host={host} kind="size" threshold={formatGb(Number(status.diskWarningMaxSandboxBytes))} largest={largest} identity={identity} />);
         }
         return notices;
