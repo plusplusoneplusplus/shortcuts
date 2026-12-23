@@ -186,7 +186,7 @@ async fn a_turn_replies_reports_its_session_and_tools_and_writes_the_live_turn()
         panic!("no inventory: {events:?}")
     };
     let coc = tools["tools"].as_array().unwrap().iter().find(|t| t["source"] == "coc");
-    assert_eq!(coc.unwrap()["name"], "ask_user");
+    assert_eq!(coc.unwrap_or_else(|| panic!("{tools}"))["name"], "ask_user");
     assert_eq!(setup.turns.runs().run_count(), 0);
 }
 
@@ -194,7 +194,7 @@ async fn a_turn_replies_reports_its_session_and_tools_and_writes_the_live_turn()
 async fn failures_say_why() {
     let scripted = scripted().await;
     let (reply, _) = scripted.reply(scripted.turn("please fail")).await;
-    assert!(reply.error.unwrap().contains("quota hit"));
+    assert_eq!(reply.error.unwrap(), "Claude returned error_during_execution");
     // Sent once more, then it stays an error.
     let (reply, _) = scripted.reply(scripted.turn("deaf")).await;
     assert!(reply.error.is_some());

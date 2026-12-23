@@ -60,7 +60,7 @@ async function onUser(message) {
     if (message.uuid) write({ type: 'system', subtype: 'status', status: null, user_message_uuid: message.uuid });
     if (!initDone) {
         initDone = true;
-        write({ type: 'system', subtype: 'init', tools: ['Bash', 'Read', 'mcp__coc_llm_tools__ask_user'], mcp_servers: [], model: 'claude-test' });
+        write({ type: 'system', subtype: 'init', tools: ['Bash', 'Read', 'mcp__coc_llm_tools__ask_user'], mcp_servers: [{ name: 'coc_llm_tools', status: 'connected' }], model: 'claude-test' });
     }
     if (waitingTurn) {
         waitingTurn = false;
