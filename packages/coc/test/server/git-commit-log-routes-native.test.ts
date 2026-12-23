@@ -17,19 +17,12 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
 });
 
 vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
-    const actual = await importOriginal<Record<string, unknown>>();
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return {
         ...actual,
-        // Forwards to the real git unless a failure is armed, so every other
-        // case in this file drives a real repository.
-        execGitAsync: (...args: Parameters<typeof actual.execGitAsync>) => {
-            if (state.failWith) { return Promise.reject(state.failWith); }
-            return actual.execGitAsync(...args);
-        },
-        loadGitHistory: (...args: Parameters<typeof actual.loadGitHistory>) => {
-            if (state.failWith) { return Promise.reject(state.failWith); }
-            return actual.loadGitHistory(...args);
-        },
+        // The real reads, unless a failure is armed.
+        readGit: (...args: Parameters<typeof actual.readGit>) =>
+            state.failWith ? Promise.reject(state.failWith) : actual.readGit(...args),
     };
 });
 
@@ -40,7 +33,7 @@ import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
-import { gitCache } from '../../src/server/git/git-cache';
+import { forgetGitReads } from '@plusplusoneplusplus/coc-native';
 
 const REBUILD = 'npm run build:native -w packages/coc-native';
 const WORKSPACE_ID = 'ws-commit-log-native';
@@ -147,7 +140,7 @@ afterAll(async () => {
 
 beforeEach(() => {
     state.failWith = undefined;
-    gitCache.clear();
+    forgetGitReads();
 });
 
 describe('GET /api/workspaces/:id/git/commits against a real repository', () => {

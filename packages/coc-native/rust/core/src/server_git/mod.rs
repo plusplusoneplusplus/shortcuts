@@ -13,6 +13,10 @@
 //! - [`rebase_prompt`]: the commit-reorder autopilot prompt.
 //! - [`auto_pull_state`]: the per-repo `auto-pull-state.json` file and the
 //!   boot scheduling math (was `auto-pull-state.ts`).
+//! - [`git_reads`]: the Git tab's reads of a checkout and their cache.
+//! - [`git_rules`]: request checks, clone and GitHub remote names, the AI
+//!   commit message, patch-transfer refusals and the auto-pull schedule.
+//! - [`safe_pull`]: one unattended `pull --rebase`.
 //!
 //! Values cross as JSON text in JavaScript's key order ([`out::Out`] writes
 //! UTF-16 strings, so a cut inside a surrogate pair keeps its lone half as
@@ -21,10 +25,13 @@
 
 pub mod auto_pull_state;
 pub mod create_pr;
+pub mod git_reads;
+pub mod git_rules;
 pub mod out;
 pub mod patch_metadata;
 pub mod pr_query;
 pub mod rebase_prompt;
+pub mod safe_pull;
 
 use crate::preferences::Val;
 

@@ -3,15 +3,17 @@ import type * as Bindings from './native-bindings';
 import type { NativeAddonStatus } from './types';
 
 /**
- * forge's queue rules: follow-prompt text, pause and delay limits, queue
- * process ids; the `QueueExecutor`'s concurrency slots, cancel marks and
+ * forge's queue rules: follow-prompt text, pause and delay limits (with the
+ * `RangeError`s a value outside them gets, and a timed freeze's deadline),
+ * queue process ids; the `QueueExecutor`'s concurrency slots, cancel marks and
  * failure rules ({@link NativeQueueExecutorState}); and the
  * `RepoQueueRegistry`'s repository keys ({@link NativeRepoQueueKeys}). The
  * executor and registry are pinned to the TypeScript they replaced by
- * `rust/core/tests/fixtures/forge_queue_runtime/golden.json`.
+ * `rust/core/tests/fixtures/forge_queue_runtime/golden.json`, the limits'
+ * errors and the freeze deadline by `queue_edits/golden.json`.
  */
 const FUNCTIONS = [
-    'forgeQueueIsValidPauseHours', 'forgeQueueIsValidTaskDelay',
+    'forgeQueueIsValidPauseHours', 'forgeQueueIsValidTaskDelay', 'forgeQueueFreezeUntil', 'forgeQueueTaskDelayError',
     'forgeQueueToProcessId', 'forgeQueueToTaskId', 'forgeQueueIsProcessId', 'forgeQueueEnsureProcessId',
     'forgeQueueFailurePlan', 'forgeQueueTaskTimeout', 'forgeQueueMarkerPauseUntil', 'forgeQueueRegistryTotals',
     'NativeQueueExecutorStateHandle', 'NativeRepoQueueKeysHandle',
@@ -51,6 +53,25 @@ export function forgeQueueIsValidPauseHours(value: unknown): boolean {
 
 export function forgeQueueIsValidTaskDelay(value: unknown): boolean {
     return typeof value === 'number' && loadNativeForgeQueue().forgeQueueIsValidTaskDelay(value);
+}
+
+/**
+ * When a task frozen at `now` for `durationHours` thaws; `undefined` for an
+ * indefinite freeze (no hours). Throws a `RangeError` for anything but a
+ * number in (0, 24].
+ */
+export function forgeQueueFreezeUntil(durationHours: unknown, now: number): number | undefined {
+    const hours = durationHours === undefined ? undefined : typeof durationHours === 'number' ? durationHours : NaN;
+    const { until, error } = loadNativeForgeQueue().forgeQueueFreezeUntil(hours, now);
+    if (typeof error === 'string') throw new RangeError(error);
+    return until ?? undefined;
+}
+
+/** Throws a `RangeError` for a cooldown that is neither `null` (off) nor whole minutes in [1, 1440]. */
+export function forgeQueueCheckTaskDelay(minutes: unknown): void {
+    const value = minutes === null ? null : typeof minutes === 'number' ? minutes : NaN;
+    const error = loadNativeForgeQueue().forgeQueueTaskDelayError(value);
+    if (typeof error === 'string') throw new RangeError(error);
 }
 
 export function forgeQueueToProcessId(taskId: string): string {

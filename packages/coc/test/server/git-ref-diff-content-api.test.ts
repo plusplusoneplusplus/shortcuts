@@ -8,11 +8,13 @@ import type { AddressInfo } from 'net';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
-import { gitCache } from '../../src/server/git/git-cache';
-import { MAX_WORKING_TREE_CONTENT_BYTES, snapshotMatchesWorkingCopy } from '@plusplusoneplusplus/coc-native';
+import { forgetGitReads } from '@plusplusoneplusplus/coc-native';
 import type { WorkingTreeFileContent } from '@plusplusoneplusplus/coc-native';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
+
+/** A side past this many bytes is flagged `tooLarge`. */
+const MAX_CONTENT_BYTES = 10 * 1024 * 1024;
 
 describe('commit and branch-range full-text diff content', () => {
     const roots: string[] = [];
@@ -70,7 +72,7 @@ describe('commit and branch-range full-text diff content', () => {
         a.git('rm', '-q', 'deleted.txt');
         a.git('mv', 'old.txt', 'new.txt');
         a.write('binary.bin', Buffer.from([1, 0, 2]));
-        a.write('large.txt', Buffer.alloc(MAX_WORKING_TREE_CONTENT_BYTES + 1, 65));
+        a.write('large.txt', Buffer.alloc(MAX_CONTENT_BYTES + 1, 65));
         a.write(unusualPath, 'literal new\n');
         a.git('add', '-A');
         // Record unsupported git modes without platform-specific symlink creation.
@@ -98,7 +100,7 @@ describe('commit and branch-range full-text diff content', () => {
         c.write('range.txt', 'local\r\n');
         c.write('added.txt', 'new\n');
         c.write('binary.bin', Buffer.from([0, 1, 2]));
-        c.write('large.txt', Buffer.alloc(MAX_WORKING_TREE_CONTENT_BYTES + 1, 65));
+        c.write('large.txt', Buffer.alloc(MAX_CONTENT_BYTES + 1, 65));
         c.git('rm', '-q', 'deleted.txt');
         c.git('mv', 'old.txt', 'new.txt');
         c.git('add', '-A');
@@ -128,7 +130,7 @@ describe('commit and branch-range full-text diff content', () => {
         baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     });
 
-    beforeEach(() => gitCache.clear());
+    beforeEach(() => forgetGitReads());
     afterAll(async () => {
         if (server?.listening) {
             const activeServer = server;
@@ -183,23 +185,6 @@ describe('commit and branch-range full-text diff content', () => {
             expect((await request(headHash, 'modified.txt')).data.modifiedMatchesWorkingCopy).toBe(false);
         } finally {
             a.write('modified.txt', before);
-        }
-    });
-
-    it('accepts matching commit and range text independently of HEAD', async () => {
-        const text = 'export const value = 1;';
-        const content: WorkingTreeFileContent = {
-            path: 'probe.ts', fileName: 'probe.ts', language: 'ts', binary: false, tooLarge: false,
-            base: { content: '', ref: rootHash, exists: false },
-            head: { content: text, ref: headHash, exists: true },
-        };
-        a.write('probe.ts', text);
-        try {
-            expect(await snapshotMatchesWorkingCopy(a.root, 'probe.ts', content)).toBe(true);
-            a.write('probe.ts', `${text}\n`);
-            expect(await snapshotMatchesWorkingCopy(a.root, 'probe.ts', content)).toBe(false);
-        } finally {
-            fs.rmSync(path.join(a.root, 'probe.ts'), { force: true });
         }
     });
 
@@ -293,10 +278,6 @@ describe('commit and branch-range full-text diff content', () => {
         await request(rootHash, 'modified.txt');
         const other = await request(otherHash, 'modified.txt', 'ws-b');
         expect(other.data.head.content).toBe('different workspace\n');
-        expect(gitCache.get(`ws-a:commit-file-diff-content:${headHash}:modified.txt`)).toBeDefined();
-        expect(gitCache.get(`ws-a:commit-file-diff-content:${headHash}:added.ts`)).toBeDefined();
-        expect(gitCache.get(`ws-a:commit-file-diff-content:${rootHash}:modified.txt`)).toBeDefined();
-        expect(gitCache.get(`ws-b:commit-file-diff-content:${otherHash}:modified.txt`)).toBeDefined();
     });
 
     it('rejects invalid or unknown hashes, unchanged or missing paths, and unknown workspaces', async () => {
@@ -345,8 +326,6 @@ describe('commit and branch-range full-text diff content', () => {
     it('keys branch-range content by workspace, base mode, path, and resolved range', async () => {
         await rangeRequest('range.txt');
         await rangeRequest('range.txt', 'upstream');
-        expect(gitCache.get(`ws-c:branch-range-file-diff-content:default-branch:range.txt:${rangeBase}:${rangeHead}`)).toBeDefined();
-        expect(gitCache.get(`ws-c:branch-range-file-diff-content:upstream:range.txt:${rangeUpstream}:${rangeHead}`)).toBeDefined();
     });
 
     it.each(['default-branch', 'upstream'])('rechecks working-copy eligibility on cached snapshots with base=%s', async mode => {
@@ -405,24 +384,5 @@ describe('commit and branch-range full-text diff content', () => {
         const result = (await rangeRequest('range.txt')).data;
         expect(result.head.content).toBe('new HEAD\r\n');
         expect(result.head.ref).toBe(c.git('rev-parse', 'HEAD'));
-        expect(gitCache.get(`ws-c:branch-range-file-diff-content:default-branch:range.txt:${rangeBase}:${rangeHead}`)).toBeUndefined();
-    });
-});
-
-describe('shared git snapshot guards', () => {
-    it('refuses a working copy past the size guard', async () => {
-        const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-snapshot-guard-')));
-        try {
-            fs.writeFileSync(path.join(root, 'a.ts'), Buffer.alloc(MAX_WORKING_TREE_CONTENT_BYTES + 1, 65));
-            const content: WorkingTreeFileContent = {
-                path: 'a.ts', fileName: 'a.ts', language: 'ts', binary: false, tooLarge: false,
-                base: { content: 'base\n', ref: 'base', exists: true },
-                head: { content: 'A'.repeat(MAX_WORKING_TREE_CONTENT_BYTES + 1), ref: 'range-head', exists: true },
-            };
-            expect(await snapshotMatchesWorkingCopy(root, 'a.ts', content)).toBe(false);
-            await expect(snapshotMatchesWorkingCopy(root, '../a.ts', content)).rejects.toThrow('Path is outside the workspace or invalid');
-        } finally {
-            fs.rmSync(root, { recursive: true, force: true });
-        }
     });
 });

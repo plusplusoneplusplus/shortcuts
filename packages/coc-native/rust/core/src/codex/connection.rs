@@ -116,6 +116,32 @@ fn utf16_tail(text: &str, limit: usize) -> &str {
     text
 }
 
+/// [`CodexAppServer`] for [`super::client::CodexClient`], which answers the
+/// approval requests of a thread started with an approval policy; every other
+/// server→client request is still refused at once.
+pub struct CodexClientProtocol;
+
+impl Protocol for CodexClientProtocol {
+    type Params = Params;
+    type Outcome = Outcome;
+    const NAME: &'static str = CodexAppServer::NAME;
+    const FRAMING: Framing = CodexAppServer::FRAMING;
+    const STDERR: StderrCapture = CodexAppServer::STDERR;
+    const DISPOSED_REASON: &'static str = CodexAppServer::DISPOSED_REASON;
+
+    fn classify(line: &str) -> Option<Classified<Params, Outcome>> {
+        wire::classify_for_client(line)
+    }
+
+    fn spawn_failure(command: &str, error: &io::Error) -> String {
+        CodexAppServer::spawn_failure(command, error)
+    }
+
+    fn exit_reason(code: Option<i32>, signal: Option<&str>, stderr: &str) -> String {
+        CodexAppServer::exit_reason(code, signal, stderr)
+    }
+}
+
 /// How to launch `codex` so that `command [...prefix_args, app-server,
 /// --listen, stdio://]` runs the app-server.
 #[derive(Clone, Debug, Default)]
@@ -143,6 +169,8 @@ impl CodexAppServerSpawnOptions {
 pub type CodexAppServerEvent = jsonrpc_stdio::Event<Params, Outcome>;
 /// A live app-server connection. Dropping it disposes it.
 pub type CodexAppServerConnection = jsonrpc_stdio::Connection<CodexAppServer>;
+/// A live connection of the client, which answers approval requests.
+pub type CodexClientConnection = jsonrpc_stdio::Connection<CodexClientProtocol>;
 
 #[cfg(test)]
 mod tests {

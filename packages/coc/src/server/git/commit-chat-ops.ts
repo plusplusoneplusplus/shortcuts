@@ -7,12 +7,10 @@
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { isQueueProcessId, toQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
-import { readCommitChatContext } from '@plusplusoneplusplus/coc-native';
-import { badRequest, notFound } from '../errors';
+import { checkCommitHash, readCommitChatContext } from '@plusplusoneplusplus/coc-native';
+import { badRequest, nativeRule, notFound } from '../errors';
 import { CommitChatBindingStore, type ChatBindings as CommitChatBindings } from '@plusplusoneplusplus/coc-native';
 import { startFreshLensChat } from '../processes/fresh-lens-chat-binding';
-
-const COMMIT_HASH_RE = /^[a-f0-9]{4,40}$/;
 
 export interface CommitChatOps {
     list(workspaceId: string): CommitChatBindings;
@@ -26,10 +24,8 @@ export interface CommitChatOps {
     fresh(workspaceId: string, hash: string): Promise<string | null>;
 }
 
-export function requireCommitHash(value: unknown, field: string): string {
-    if (typeof value !== 'string' || !COMMIT_HASH_RE.test(value)) {
-        throw badRequest(`Missing or invalid field: ${field}`);
-    }
+function requireCommitHash(value: string, field: string): string {
+    nativeRule(() => checkCommitHash(value, field));
     return value;
 }
 

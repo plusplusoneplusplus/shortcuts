@@ -1,13 +1,7 @@
 /**
- * One file's history and blame on the current branch, and the working-tree
- * path rules every per-file git read shares. Was coc's
- * `server/git/file-history.ts`, `server/git/file-blame.ts` and the path
- * helpers of `server/git/working-tree-file-content.ts`.
- *
- * Every call goes to `rust/core/src/git_file_history.rs`; git runs on
- * `execGitAsync`'s route. A bad request (a path outside the workspace, or a
- * git failure the routes answer with 400) rejects with
- * {@link GitFileRequestError}, which coc maps onto its `badRequest`.
+ * The working-tree path rules every per-file git read shares
+ * (`rust/core/src/git_file_history.rs`), and the shapes of a file's history
+ * and blame, which `git-reads.ts` loads.
  */
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
@@ -17,14 +11,11 @@ type NativeGitFileHistoryAddon = Pick<
     typeof Bindings,
     | 'gitResolveWorkingTreePath'
     | 'gitToRepoRelative'
-    | 'gitLoadFileHistory'
-    | 'gitLoadFileBlame'
-    | 'gitLoadRenamedCommitFilePatch'
 >;
 
 export function loadNativeGitFileHistory(): NativeGitFileHistoryAddon {
     const addon = loadNativeAddon() as Partial<NativeGitFileHistoryAddon> | null;
-    if (typeof addon?.gitLoadFileHistory === 'function' && typeof addon.gitResolveWorkingTreePath === 'function') {
+    if (typeof addon?.gitToRepoRelative === 'function' && typeof addon.gitResolveWorkingTreePath === 'function') {
         return addon as NativeGitFileHistoryAddon;
     }
     throw new NativeAddonLoadError(
@@ -33,7 +24,7 @@ export function loadNativeGitFileHistory(): NativeGitFileHistoryAddon {
     );
 }
 
-/** A request the caller should answer with 400, carrying the old message. */
+/** A request the caller should answer with 400, with this message. */
 export class GitFileRequestError extends Error {
     readonly code = 'GIT_FILE_BAD_REQUEST';
 
@@ -93,12 +84,6 @@ function flavour(platform: NodeJS.Platform | undefined): boolean | undefined {
     return platform === undefined ? undefined : platform === 'win32';
 }
 
-function unwrap<T>(text: string): T {
-    const answer = JSON.parse(text) as { value: T } | { badRequest: string };
-    if ('badRequest' in answer) throw new GitFileRequestError(answer.badRequest);
-    return answer.value;
-}
-
 /** Repository-relative, forward-slash path — the spelling git's pathspecs and tree lookups take. */
 export function toRepoRelative(repoRoot: string, absPath: string, platform?: NodeJS.Platform): string {
     return loadNativeGitFileHistory().gitToRepoRelative(repoRoot, absPath, flavour(platform));
@@ -110,35 +95,4 @@ export function toRepoRelative(repoRoot: string, absPath: string, platform?: Nod
  */
 export function resolveWorkingTreePath(repoRoot: string, filePath: string, platform?: NodeJS.Platform): string | null {
     return loadNativeGitFileHistory().gitResolveWorkingTreePath(repoRoot, filePath, flavour(platform)) ?? null;
-}
-
-/**
- * A page of one file's history: `git log --follow` from HEAD, newest first,
- * with the file's path at each commit. A repository without commits has none.
- */
-export async function loadFileHistory(
-    repoRoot: string,
-    requestPath: string,
-    page: { limit: number; skip: number },
-): Promise<FileHistoryPage> {
-    return unwrap(await loadNativeGitFileHistory().gitLoadFileHistory(repoRoot, requestPath, page.limit, page.skip));
-}
-
-/** Blame of one file at HEAD: one entry per line, whole-file renames followed. */
-export async function loadFileBlame(repoRoot: string, requestPath: string): Promise<FileBlame> {
-    return unwrap(await loadNativeGitFileHistory().gitLoadFileBlame(repoRoot, requestPath));
-}
-
-/**
- * Full-context patch for a commit that renamed or copied a file. Naming both
- * paths lets git pair them, where a single-path read shows an added file.
- */
-export async function loadRenamedCommitFilePatch(
-    repoRoot: string,
-    hash: string,
-    oldPath: string,
-    filePath: string,
-): Promise<{ diff: string }> {
-    const diff = unwrap<string>(await loadNativeGitFileHistory().gitLoadRenamedCommitFilePatch(repoRoot, hash, oldPath, filePath));
-    return { diff };
 }

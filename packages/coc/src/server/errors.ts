@@ -4,7 +4,7 @@
  */
 
 import * as http from 'http';
-import { ChatRuleError } from '@plusplusoneplusplus/coc-native';
+import { RuleError } from '@plusplusoneplusplus/coc-native';
 import { sendJSON } from './core/api-handler';
 import { getServerLogger } from './logging/server-logger';
 
@@ -48,13 +48,18 @@ export function missingFields(fields: string[]): APIError {
     return new APIError(400, `Missing required fields: ${fields.join(', ')}`, 'MISSING_FIELDS', { fields });
 }
 
-/** Run a coc-native chat rule; its refusal is thrown as an {@link APIError}. */
-export function chatRule<T>(rule: () => T): T {
+/** A coc-native rule's refusal as an {@link APIError}; any other error unchanged. */
+export function ruleApiError(error: unknown): unknown {
+    if (!(error instanceof RuleError)) {return error;}
+    return new APIError(error.status, error.message, error.code, error.fields && { fields: error.fields });
+}
+
+/** Run a coc-native rule; its refusal is thrown as an {@link APIError}. */
+export function nativeRule<T>(rule: () => T): T {
     try {
         return rule();
     } catch (error) {
-        if (!(error instanceof ChatRuleError)) {throw error;}
-        throw new APIError(error.status, error.message, error.code, error.fields && { fields: error.fields });
+        throw ruleApiError(error);
     }
 }
 

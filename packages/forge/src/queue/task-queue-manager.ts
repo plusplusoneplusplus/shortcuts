@@ -13,7 +13,10 @@
  * cap. The bookkeeping of a task's moves between the queue, the running set
  * and the history (busy conversations, cooldown clocks, trimming), which
  * queued tasks a cancellation relinks, admission rollback and the stats run
- * there too. This class owns the task objects, which callers hold and mutate
+ * there too, as do the queue edits: the admission check (drain mode, the
+ * queue cap), moves by id and pause-marker insertion with their index rules,
+ * and the freeze and cooldown limits with a timed freeze's deadline. This
+ * class owns the task objects, which callers hold and mutate
  * by reference, keyed by the key each queued item or history entry got in
  * the native state; it sets their fields, re-syncs an item there whenever it
  * changes a field the scheduler reads, and emits the events.
@@ -29,6 +32,8 @@
 import { EventEmitter } from 'events';
 import {
     NativeTaskQueueState,
+    forgeQueueCheckTaskDelay,
+    forgeQueueFreezeUntil,
     type NativeQueueHistoryAdd,
     type NativeQueueItemKind,
     type NativeQueueSchedulerEntry,
@@ -49,11 +54,7 @@ import {
     RepoGateState,
     TaskQueueManagerOptions,
     DEFAULT_QUEUE_MANAGER_OPTIONS,
-    MAX_PAUSE_DURATION_HOURS,
-    MAX_TASK_DELAY_MINUTES,
     generateTaskId,
-    isValidPauseDurationHours,
-    isValidTaskDelayMinutes,
 } from './types';
 
 // ============================================================================
@@ -69,11 +70,6 @@ function isPauseMarker(item: QueueItem): item is PauseMarker {
 function statusOf(item: QueueItem): string | undefined {
     if (isPauseMarker(item)) return undefined;
     return typeof item.status === 'string' ? item.status : undefined;
-}
-
-/** A position as `Array.prototype.splice` reads it, for a value already clamped to the queue. */
-function spliceIndex(index: number): number {
-    return Math.trunc(index) || 0;
 }
 
 export class TaskQueueManager extends EventEmitter {
@@ -136,14 +132,8 @@ export class TaskQueueManager extends EventEmitter {
      * @returns The ID of the queued task
      */
     enqueue(input: CreateTaskInput, options?: { beforeQueuedProcessTasks?: boolean }): string {
-        // Reject new tasks when in drain mode
-        if (this.state.isDraining()) {
-            throw new Error('Queue is draining — no new tasks accepted');
-        }
-
-        if (this.options.maxQueueSize > 0 && this.size() >= this.options.maxQueueSize) {
-            throw new Error(`Queue is full (max size: ${this.options.maxQueueSize})`);
-        }
+        // Rejects new tasks in drain mode and once the queue is full.
+        this.state.checkAdmission(Number(this.options.maxQueueSize));
 
         const task: QueuedTask = {
             ...input,
@@ -717,17 +707,11 @@ export class TaskQueueManager extends EventEmitter {
      * @throws RangeError if `durationHours` is outside (0, 24]
      */
     freezeTask(id: string, durationHours?: PauseDurationHours): boolean {
-        if (durationHours !== undefined && !isValidPauseDurationHours(durationHours)) {
-            throw new RangeError(
-                `durationHours must be a number greater than 0 and at most ${MAX_PAUSE_DURATION_HOURS}`
-            );
-        }
+        const frozenUntil = forgeQueueFreezeUntil(durationHours, Date.now());
         const task = this.findQueued(id)?.item as QueuedTask | undefined;
         if (!task) return false;
         task.frozen = true;
-        task.frozenUntil = durationHours === undefined
-            ? undefined
-            : Date.now() + durationHours * 60 * 60 * 1000;
+        task.frozenUntil = frozenUntil;
         this.syncQueued(task);
         this.emitChange('frozen', task);
         return true;
@@ -809,9 +793,8 @@ export class TaskQueueManager extends EventEmitter {
             ...(scope !== undefined ? { scope } : {}),
         };
 
-        // Clamp insertion index
-        const insertAt = Math.max(0, Math.min(afterIndex + 1, this.state.queuedLength()));
-        this.place(this.state.insertQueuedAt(spliceIndex(insertAt), this.project(marker), undefined), marker);
+        // Clamped to the queue; `Number` reads the index as `Math.min` would.
+        this.place(this.state.insertQueuedClamped(Number(afterIndex + 1), this.project(marker), undefined), marker);
 
         this.emitChange('pause-marker-added', undefined, marker);
         this.emit('pause-marker-added', marker);
@@ -842,18 +825,16 @@ export class TaskQueueManager extends EventEmitter {
      * @returns true if task was found and moved
      */
     moveToTop(id: string): boolean {
-        const queued = this.findQueued(id);
-        if (!queued || queued.index === 0) {
-            return !!queued; // Already at top
+        const moved = this.state.moveQueuedToTop(id);
+        if (moved?.headKey === undefined) {
+            return !!moved; // Already at top
         }
 
-        const task = queued.item as QueuedTask;
-        // The head once the task is out of the way (it sits further down).
-        const head = this.items.get(this.state.queuedKeys()[0]) as QueuedTask;
+        const task = this.items.get(moved.key) as QueuedTask;
+        const head = this.items.get(moved.headKey) as QueueItem;
         // Set to high priority and earliest timestamp to ensure it's first
         task.priority = 'high';
         task.createdAt = head.createdAt - 1;
-        this.state.moveQueued(queued.index, 0);
         this.syncQueued(task);
 
         this.emitChange('reordered', task);
@@ -866,15 +847,11 @@ export class TaskQueueManager extends EventEmitter {
      * @returns true if task was found and moved
      */
     moveUp(id: string): boolean {
-        const queued = this.findQueued(id);
-        if (!queued || queued.index === 0) {
+        const key = this.state.moveQueuedUp(id);
+        if (key === undefined) {
             return false;
         }
-
-        // Swap with previous item
-        this.state.moveQueued(queued.index, queued.index - 1);
-
-        this.emitChange('reordered', queued.item as QueuedTask);
+        this.emitChange('reordered', this.items.get(key) as QueuedTask);
         return true;
     }
 
@@ -884,15 +861,11 @@ export class TaskQueueManager extends EventEmitter {
      * @returns true if task was found and moved
      */
     moveDown(id: string): boolean {
-        const queued = this.findQueued(id);
-        if (!queued || queued.index >= this.state.queuedLength() - 1) {
+        const key = this.state.moveQueuedDown(id);
+        if (key === undefined) {
             return false;
         }
-
-        // Swap with next item
-        this.state.moveQueued(queued.index, queued.index + 1);
-
-        this.emitChange('reordered', queued.item as QueuedTask);
+        this.emitChange('reordered', this.items.get(key) as QueuedTask);
         return true;
     }
 
@@ -904,12 +877,10 @@ export class TaskQueueManager extends EventEmitter {
      * @returns true if the task was found (even if already at target), false if not found
      */
     moveToPosition(id: string, targetIndex: number): boolean {
-        const queued = this.findQueued(id);
-        if (!queued) return false;
-        const clamped = Math.max(0, Math.min(targetIndex, this.state.queuedLength() - 1));
-        if (queued.index === clamped) return true;
-        this.state.moveQueued(queued.index, spliceIndex(clamped));
-        this.emitChange('reordered', queued.item as QueuedTask);
+        // Clamped to the queue; `Number` reads the index as `Math.min` would.
+        const moved = this.state.moveQueuedToPosition(id, Number(targetIndex));
+        if (!moved) return false;
+        if (moved.moved) this.emitChange('reordered', this.items.get(moved.key) as QueuedTask);
         return true;
     }
 
@@ -919,8 +890,7 @@ export class TaskQueueManager extends EventEmitter {
      * @returns Position (1-based) or -1 if not found
      */
     getPosition(id: string): number {
-        const found = this.findQueued(id, 'any');
-        return found ? found.index + 1 : -1;
+        return this.state.queuedPosition(id);
     }
 
     // ========================================================================
@@ -1010,11 +980,7 @@ export class TaskQueueManager extends EventEmitter {
      * @throws RangeError when `minutes` is outside that range.
      */
     setTaskDelayMinutes(scope: PauseScope, minutes: number | null): void {
-        if (minutes !== null && !isValidTaskDelayMinutes(minutes)) {
-            throw new RangeError(
-                `Task delay must be an integer between 1 and ${MAX_TASK_DELAY_MINUTES} minutes, or null`
-            );
-        }
+        forgeQueueCheckTaskDelay(minutes);
         if (this.state.setTaskDelayMinutes(scope, minutes)) {
             this.emitChange('task-delay-changed');
             this.emit('task-delay-changed', scope);

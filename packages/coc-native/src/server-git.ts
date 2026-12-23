@@ -10,7 +10,7 @@
  *   auto-merge failure classification and branch names;
  * - patch-transfer provenance metadata;
  * - the commit-reorder autopilot prompt;
- * - the per-repo `auto-pull-state.json` file and the boot scheduling math.
+ * - the per-repo `auto-pull-state.json` file.
  *
  * Values cross as JSON text in JavaScript key order. Error objects cross as
  * probes: the fields the rules read, each as `null` (nullish), a number
@@ -31,7 +31,6 @@ const FUNCTIONS = [
     'serverGitDetectPullRequestProvider', 'serverGitCreatePrErrorInfo', 'serverGitNotAuthorizedMessage',
     'serverGitBranchBaseName', 'serverGitBuildPatchTransferMetadata', 'serverGitToGitOpCommitMetadata',
     'serverGitRebaseReorderPrompt', 'serverGitReadAutoPullState', 'serverGitWriteAutoPullState',
-    'serverGitFirstTickDelayMs',
 ] as const;
 
 type NativeServerGitAddon = Pick<typeof Bindings, typeof FUNCTIONS[number]>;
@@ -311,28 +310,4 @@ export function readAutoPullState(dataDir: string, workspaceId: string): AutoPul
 /** Writes a repo's run state atomically (write-then-rename). Best-effort. */
 export function writeAutoPullState(dataDir: string, workspaceId: string, state: AutoPullRunState): void {
     addon().serverGitWriteAutoPullState(autoPullStatePath(dataDir, workspaceId), json(state));
-}
-
-export interface FirstTickDelayOptions {
-    /** Persisted state, or `undefined` when the repo has never auto-pulled. */
-    state: AutoPullRunState | undefined;
-    intervalMinutes: number;
-    /** Epoch millis "now". */
-    now: number;
-    /** Position of this repo among the overdue repos armed in this pass. */
-    staggerIndex?: number;
-}
-
-/**
- * Delay (ms) until a repo's first tick after boot: a full interval when it
- * never ran, the rest of `lastRunAt + interval` when it ran recently, else a
- * short staggered delay.
- */
-export function computeFirstTickDelayMs(options: FirstTickDelayOptions): number {
-    return addon().serverGitFirstTickDelayMs(
-        options.state ? String(options.state.lastRunAt) : undefined,
-        options.intervalMinutes,
-        options.now,
-        options.staggerIndex,
-    );
 }
