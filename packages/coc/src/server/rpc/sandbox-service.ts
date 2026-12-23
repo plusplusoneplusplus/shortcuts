@@ -9,8 +9,9 @@ import {
 import type { FrontRegistration } from '../front-events';
 import { answerRequests } from '@plusplusoneplusplus/coc-native';
 import { SandboxError, type SandboxService as SandboxHost } from '../sandboxes/sandbox-service';
-import type { RemoteProjectChats } from '../sandboxes/remote-project-chats';
+import type { FrontThreadListed, RemoteProjectChats } from '../sandboxes/remote-project-chats';
 import { serverMachineName } from '../sandboxes/machine-name';
+import type { ChangeFeed } from './change-feed';
 import { attachmentsPayload } from './chat-service';
 
 /**
@@ -211,8 +212,16 @@ export function createSandboxContextQuery(deps: SandboxServiceDeps) {
 }
 
 /** What coc-server asks about sandboxes (see `front-events.ts`). */
-export function sandboxFrontRegistration(deps: SandboxServiceDeps): FrontRegistration {
+export function sandboxFrontRegistration(
+    deps: SandboxServiceDeps,
+    machineName: () => string,
+    changes: Pick<ChangeFeed, 'notifyIn'>,
+): FrontRegistration {
     return {
+        events: {
+            /** coc-server saved the record of a sandbox. */
+            'sandbox-saved': { fields: ['workspaceId'], handle: ({ workspaceId }) => changes.notifyIn(workspaceId, 'sandboxes') },
+        },
         queries: {
             'sandbox-context': createSandboxContextQuery(deps),
             /** The disk warnings of GetSandboxCapacity, given the free space coc-server measured. */
@@ -236,6 +245,25 @@ export function sandboxFrontRegistration(deps: SandboxServiceDeps): FrontRegistr
             'sandbox-copy-source': async ({ id, repo }) => {
                 if (typeof id !== 'string' || typeof repo !== 'string' || !deps.host) {return undefined;}
                 return { copy: await deps.host.copySourceFor(id, repo) };
+            },
+            /** What only this process knows of a project's threads (a `FrontThreadListing` as JSON text), for ListSandboxThreads. */
+            'sandbox-threads': async ({ projectId }) => {
+                if (typeof projectId !== 'string') {return undefined;}
+                return deps.threads
+                    ? { threads: true, listing: JSON.stringify({ machine: machineName(), ...await deps.threads.frontListing(projectId) }) }
+                    : { threads: false };
+            },
+            /** coc-server answered a list made from `sandbox-threads`; `rows` is `FrontThreadListed[]` as JSON text. */
+            'sandbox-threads-listed': async ({ projectId, rows }) => {
+                if (typeof projectId !== 'string' || typeof rows !== 'string' || !deps.threads) {return undefined;}
+                deps.threads.frontListed(projectId, JSON.parse(rows) as FrontThreadListed[]);
+                return {};
+            },
+            /** Forget a thread coc-server removed; with `purge`, its server deletes the chats of its deleted sandbox. */
+            'sandbox-thread-removed': async ({ projectId, id, serverId, sandboxId, purge }) => {
+                if (![projectId, id, serverId, sandboxId].every(value => typeof value === 'string') || !deps.threads) {return undefined;}
+                await deps.threads.frontRemoved(projectId as string, { id, serverId, sandboxId } as { id: string; serverId: string; sandboxId: string }, purge === true);
+                return {};
             },
             /** One operation the sandbox engine in coc-server needs of this server (`openSandboxManager`). */
             'sandbox-host': async ({ request }) => {
