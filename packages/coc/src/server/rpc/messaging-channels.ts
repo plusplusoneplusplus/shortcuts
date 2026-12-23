@@ -2,7 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
-    ChannelPostSchema, ChannelSchema, ChatMessageSchema, MessagingState, TeamSchema,
+    ChannelPostSchema, ChannelSchema, ChatMessageSchema, channelConversationId, MessagingState, TeamSchema,
     type ChatMessage, type MessagingService,
 } from '@plusplusoneplusplus/coc-api';
 import { GraphHttpError, GraphProtocolError, type GraphMessage } from '@plusplusoneplusplus/coc-native';
@@ -26,11 +26,6 @@ const STATES: Record<TeamsChannelsState, MessagingState> = {
     'signed-out': MessagingState.SIGNED_OUT,
     ready: MessagingState.READY,
 };
-
-/** The conversation id channel messages carry. */
-export function channelConversationId(teamId: string, channelId: string): string {
-    return `channel/${encodeURIComponent(teamId)}/${encodeURIComponent(channelId)}`;
-}
 
 /** Graph and sign-in failures as Connect errors; never provider bodies. */
 export function channelError(error: unknown): ConnectError {
