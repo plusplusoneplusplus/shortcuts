@@ -46,6 +46,16 @@ describe('DataWiper', () => {
     // ========================================================================
 
     describe('getDryRunSummary', () => {
+        it('reports and wipes private sandbox files even when they are the only data', async () => {
+            const file = path.join(dataDir, 'sandbox-local-files', 'sb123', 'files', 'secret');
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            fs.writeFileSync(file, 'secret');
+            const wiper = new DataWiper(dataDir, store);
+            expect((await wiper.getDryRunSummary()).deletedSandboxLocalFiles).toBe(true);
+            expect(fs.existsSync(file)).toBe(true);
+            expect((await wiper.wipeData()).errors).toEqual([]);
+            expect(fs.existsSync(file)).toBe(false);
+        });
         it('should return zeros for empty data directory', async () => {
             const wiper = new DataWiper(dataDir, store);
             const summary = await wiper.getDryRunSummary();

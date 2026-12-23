@@ -75,6 +75,7 @@ function printSummary(result: WipeResult, dryRun: boolean): void {
     printInfo(`  Git ops:      ${verb} ${cyan(String(result.deletedGitOps))}`);
     printInfo(`  Repo prefs:   ${verb} ${cyan(String(result.deletedRepoPreferences))}`);
     printInfo(`  Preferences:  ${result.deletedPreferences ? verb : 'None to delete'}`);
+    printInfo(`  Sandbox local files: ${result.deletedSandboxLocalFiles ? verb : 'None to delete'}`);
 
     if (result.preservedFiles.length > 0) {
         printInfo('');
@@ -111,7 +112,8 @@ export async function executeWipeData(options: WipeDataCommandOptions): Promise<
         const totalItems = preview.deletedProcesses
             + preview.deletedWorkspaces
             + preview.deletedQueues
-            + (preview.deletedPreferences ? 1 : 0);
+            + (preview.deletedPreferences ? 1 : 0)
+            + (preview.deletedSandboxLocalFiles ? 1 : 0);
 
         if (totalItems === 0) {
             printInfo('Nothing to delete — data directory is already clean.');

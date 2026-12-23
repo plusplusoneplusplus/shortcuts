@@ -8,7 +8,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { runInWsl, runInWslOrThrow, wslFolder } from '../../../src/agents';
 import { SandboxManager } from '../../../src/server/sandboxes/sandbox-manager';
@@ -41,7 +41,7 @@ describe.skipIf(!DISTRO)('sandboxes in a WSL distribution', () => {
             for name in app lib; do
                 git init -q -b main "$1/work-$name"; cd "$1/work-$name"
                 git config user.name Test; git config user.email test@example.test
-                printf '.env\\nnode_modules/\\nlink\\n' > .gitignore; echo "hello $name" > README.md
+                printf '.env\\nnode_modules/\\nlink\\nenv-link\\n' > .gitignore; echo "hello $name" > README.md
                 printf '#!/bin/sh\\necho ran\\n' > run.sh; chmod +x run.sh
                 git add -A; git commit -q -m init
                 git clone -q --bare . "$1/remotes/acme/$name.git"
@@ -125,7 +125,7 @@ describe.skipIf(!DISTRO)('sandboxes in a WSL distribution', () => {
         const lib = sandbox.repos.find(repo => repo.name === 'lib')!;
         expect(await manager.worktreeWork(sandbox, app)).toMatchObject([{ main: true, uncommitted: true }]);
         expect(await manager.worktreeWork(sandbox, lib)).toMatchObject([{ main: true, uncommitted: false }]);
-        await inDistro('ln -s /etc "$1/link" && mkdir -p "$1/node_modules/.bin" && ln -s ../../run.sh "$1/node_modules/.bin/run"', wslFolder(app.path)!.linuxPath);
+        await inDistro('printf "private WSL env\\n" > "$1/.env" && chmod 600 "$1/.env" && ln -s .env "$1/env-link" && ln -s /etc "$1/link" && mkdir -p "$1/node_modules/.bin" && ln -s ../../run.sh "$1/node_modules/.bin/run"', wslFolder(app.path)!.linuxPath);
 
         await expect(manager.release(sandbox.id)).rejects.toThrow('app has uncommitted changes');
         expect((await manager.release(sandbox.id, { park: true })).status).toBe('parked');
@@ -138,6 +138,31 @@ describe.skipIf(!DISTRO)('sandboxes in a WSL distribution', () => {
         const restored = manager.get(sandbox.id)!;
         expect(restored.status).toBe('ready');
         expect(fs.readFileSync(path.join(restored.repos.find(repo => repo.name === 'app')!.path, 'work.txt'), 'utf8')).toBe('unsaved');
+        const appPath = wslFolder(restored.repos.find(repo => repo.name === 'app')!.path)!.linuxPath;
+        expect(await inDistro('cat "$1/.env"', appPath)).toBe('private WSL env\n');
+        expect(await inDistro('stat -c %a "$1/.env"', appPath)).toBe('600\n');
+        expect(await inDistro('readlink "$1/env-link"', appPath)).toBe('.env\n');
+    }, TEST_MS);
+
+    it('releases a sandbox whose WSL root was removed', async () => {
+        const sandbox = await ready({ repos: [{ url: URL_APP }], title: 'Deleted root' });
+        await inDistro('rm -rf -- "$1"', wslFolder(sandbox.rootPath)!.linuxPath);
+        await expect(manager.release(sandbox.id, { park: true })).resolves.toMatchObject({ status: 'removed' });
+    }, TEST_MS);
+
+    it('skips a deleted WSL worktree and restores the remaining ignored files', async () => {
+        const sandbox = await ready({ repos: [{ url: URL_APP }], title: 'Deleted worktree' });
+        await inDistro('printf saved > "$1/.env"', wslFolder(sandbox.repos[0].path)!.linuxPath);
+        const original = manager.worktrees.bind(manager);
+        const worktrees = vi.spyOn(manager, 'worktrees').mockImplementation(async (record, repo) => [
+            ...await original(record, repo),
+            { dir: path.join(sandbox.rootPath, 'deleted-worktree') },
+        ]);
+        try {
+            await expect(manager.release(sandbox.id, { park: true })).resolves.toMatchObject({ status: 'parked' });
+        } finally {worktrees.mockRestore();}
+        await manager.restore(sandbox.id);
+        expect(fs.readFileSync(path.join(sandbox.repos[0].path, '.env'), 'utf8')).toBe('saved');
     }, TEST_MS);
 
     it('hands out a warm spare', async () => {

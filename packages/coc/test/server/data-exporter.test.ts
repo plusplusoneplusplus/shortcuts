@@ -54,6 +54,13 @@ describe('exportAllData', () => {
         fs.rmSync(dataDir, { recursive: true, force: true });
     });
 
+    it('does not export private sandbox local files', async () => {
+        writeFile(path.join(dataDir, 'sandbox-local-files', 'sb123', 'files', '.env'), 'private-sandbox-secret');
+        const payload = await exportAllData({ store, dataDir });
+        expect(JSON.stringify(payload)).not.toContain('private-sandbox-secret');
+        expect(JSON.stringify(payload)).not.toContain('sandbox-local-files');
+    });
+
     // ========================================================================
     // Empty store
     // ========================================================================
