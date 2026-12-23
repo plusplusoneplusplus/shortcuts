@@ -18,13 +18,13 @@ export function chatEventsFrontRegistration({ store, bridge, getWsServer }: {
 }): FrontRegistration {
     return {
         events: {
-            /** The front changed a chat's record; `change` is `renamed` or `updated`. */
+            /** The front changed a chat's record; `change` is `added`, `renamed` or `updated`. */
             'chat-changed': {
                 fields: ['chatId', 'change'],
                 async handle({ chatId, change }) {
                     const process = await getProcessInfo(store, chatId);
                     if (!process) {return;}
-                    store.onProcessChange?.({ type: 'process-updated', process });
+                    store.onProcessChange?.({ type: change === 'added' ? 'process-added' : 'process-updated', process });
                     if (change === 'renamed') {
                         const customTitle = process.customTitle ?? '';
                         bridge.updateTaskDisplayName?.(chatId, customTitle || process.title || process.promptPreview || chatId, { customTitle });

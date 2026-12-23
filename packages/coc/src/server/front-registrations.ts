@@ -63,6 +63,8 @@ export interface FrontRegistrationDeps {
     projects: ProjectFrontDeps;
     /** SandboxService's parts that the `sandbox-context` query shares. */
     sandboxes: SandboxServiceDeps;
+    /** This server's name, as a thread's run location shows it. */
+    machineName: () => string;
     /** SettingService's parts that saved settings are applied with. */
     settings: Omit<SettingsFrontDeps, 'store'>;
     /** The live config. */
@@ -114,7 +116,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         remoteServersFrontRegistration(deps),
         repoFilesFrontRegistration(deps),
         repoPreferencesFrontRegistration({ ...deps.settings, store }),
-        sandboxFrontRegistration(deps.sandboxes),
+        sandboxFrontRegistration(deps.sandboxes, deps.machineName, deps.changes),
         scheduleFrontRegistration({ dataDir, store, manager }),
         skillsFrontRegistration(deps),
         teamsChatsFrontRegistration(deps),

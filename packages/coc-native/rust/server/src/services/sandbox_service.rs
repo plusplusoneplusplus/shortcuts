@@ -17,8 +17,8 @@
 //!   condition (`sandbox_writes`).
 //! - `CreateSandboxPullRequests` and `ApplySandboxThread`, on the same
 //!   condition (`sandbox_results`).
-//! - `ListSandboxThreads` without a project id (`a project id is required`),
-//!   which Node checks before anything else.
+//! - `ListSandboxThreads` and `DeleteSandboxThread`, on the same condition
+//!   (`sandbox_threads`). Without a project id a list is refused here in any case.
 //!
 //! What only Node knows is asked for on every call, with the `sandbox-context`
 //! query (coc's `createSandboxContextQuery` in `server/rpc/sandbox-service.ts`):
@@ -31,10 +31,7 @@
 //!   while Node owns the sandboxes: they need its engine.
 //! - `CreateSandbox` with a first chat (which starts a turn), an environment,
 //!   or the extensions and plugins of the asking project.
-//! - `ListSandboxThreads` with a project: remote servers' threads come over
-//!   Node's peer connections, with live fields of the local ones.
-//! - `CreateSandboxThread` and `RestartSandboxThread`, which start a turn, and
-//!   `DeleteSandboxThread`: the threads' links have one writer, Node.
+//! - `CreateSandboxThread` and `RestartSandboxThread`, which start a turn.
 //!
 //! Until Node has opened the chat database every call is left to Node. A
 //! failure here (the database, a damaged record, the query to Node) is an
@@ -50,7 +47,7 @@ use std::collections::{BTreeSet, HashMap};
 use coc_api::v1::{
     ApplySandboxThreadRequest, CreateSandboxPullRequestsRequest,
     CreateSandboxRequest, DeleteSandboxRequest, GetSandboxCapacityRequest, GetSandboxRequest, ListSandboxThreadsRequest,
-    ListSandboxThreadsResponse, ListSandboxesRequest, ListSandboxesResponse, Sandbox,
+    DeleteSandboxThreadRequest, ListSandboxesRequest, ListSandboxesResponse, Sandbox,
     SandboxPullRequest, UpdateSandboxRequest,
 };
 use coc_native_core::llm_tools::{Host, HostFuture, ToolError};
@@ -86,6 +83,7 @@ pub const CREATE_PULL_REQUESTS: &str = "coc.v1.SandboxService/CreateSandboxPullR
 pub const APPLY_THREAD: &str = "coc.v1.SandboxService/ApplySandboxThread";
 pub const GET_CAPACITY: &str = "coc.v1.SandboxService/GetSandboxCapacity";
 pub const LIST_SANDBOX_THREADS: &str = "coc.v1.SandboxService/ListSandboxThreads";
+pub const DELETE_SANDBOX_THREAD: &str = "coc.v1.SandboxService/DeleteSandboxThread";
 
 /// Node's query for what only it knows (`server/front-events.ts`).
 const CONTEXT_QUERY: &str = "sandbox-context";
@@ -139,15 +137,17 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     registry.register_unary(APPLY_THREAD, move |request: ApplySandboxThreadRequest| {
         writes.clone().apply_thread(request)
     });
+    let threads = reads.clone();
+    registry.register_unary(LIST_SANDBOX_THREADS, move |request: ListSandboxThreadsRequest| {
+        threads.clone().list_threads(request)
+    });
+    let threads = reads.clone();
+    registry.register_unary(DELETE_SANDBOX_THREAD, move |request: DeleteSandboxThreadRequest| {
+        threads.clone().delete_thread(request)
+    });
     registry.register_unary(GET_CAPACITY, move |_: GetSandboxCapacityRequest| {
         let reads = reads.clone();
         async move { reads.capacity().await }
-    });
-    registry.register_unary(LIST_SANDBOX_THREADS, |request: ListSandboxThreadsRequest| async move {
-        if request.project_id.is_empty() {
-            return Err(invalid("a project id is required"));
-        }
-        Err::<ListSandboxThreadsResponse, _>(Answer::Decline)
     });
 }
 
