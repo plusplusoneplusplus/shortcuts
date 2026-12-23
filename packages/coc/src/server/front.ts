@@ -22,7 +22,7 @@
  * The front also serves an internal channel for store calls on its own
  * loopback port (`COC_FRONT_INTERNAL_PORT`), authenticated with the same
  * secret; {@link takeFrontConfig} points coc-native's `internalChannel()` at
- * it, for the stores `coc-server` owns (`COC_STORE_OWNER_<ID>=server`).
+ * it. Stores the front owns are called there.
  *
  * {@link takeFrontConfig} reads the variables and removes the secret and the
  * internal port from the environment, so the agents, terminals and tools this
@@ -31,7 +31,7 @@
 import * as crypto from 'crypto';
 import type * as http from 'http';
 
-import { configureInternalChannel, INTERNAL_PORT_ENV } from '@plusplusoneplusplus/coc-native';
+import { configureInternalChannel, internalChannel, INTERNAL_PORT_ENV } from '@plusplusoneplusplus/coc-native';
 
 export const FRONT_HEADER = 'x-coc-front';
 export const FRONT_SECRET_ENV = 'COC_FRONT_SECRET';
@@ -62,6 +62,19 @@ export function takeFrontConfig(env: NodeJS.ProcessEnv = process.env): FrontConf
     const port = Number(env[FRONT_PORT_ENV]);
     if (!value || !host || !isPort(port)) {return undefined;}
     return { host, port };
+}
+
+/**
+ * Call `stop` once the front that started this server is gone, however it
+ * ended: nobody can reach this server then, and a new front starts another one
+ * on the same data. Does nothing when there is no front.
+ */
+export function onFrontGone(stop: () => void): void {
+    const channel = internalChannel();
+    if (!channel.configured) {return;}
+    channel.gone().then(stop, (error: Error) => {
+        process.stderr.write(`[front] Cannot tell when coc-server stops: ${error.message}\n`);
+    });
 }
 
 function isPort(port: number): boolean {

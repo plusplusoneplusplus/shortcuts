@@ -298,7 +298,7 @@ describe('native build execution', () => {
             fs.writeFileSync(path.join(out, args[args.indexOf('--dts') + 1]), generated);
         });
         const options = {
-            packageRoot: root, run, logger: { log: vi.fn() },
+            packageRoot: root, run, logger: { log: vi.fn() }, ensureSubmodule: vi.fn(),
             buildSymbolsLsp: vi.fn(), buildCocServer: vi.fn(), buildWebView2: vi.fn(), buildWkWebView: vi.fn(),
             hostTriple: vi.fn(() => 'x86_64-unknown-linux-gnu'),
         };

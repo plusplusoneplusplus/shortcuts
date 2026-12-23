@@ -27,6 +27,8 @@ const STATUS = {
 
 /** Every event and the fields of its body, each a non-empty string. */
 const EVENTS = {
+    /** The front changed a repo with git; `trigger` names the operation for the open pages. */
+    'git-changed': ['repoId', 'trigger'],
     /** The front changed a chat's web page comments. */
     'page-comments-changed': ['workspaceId', 'processId'],
     /** The front added, changed or deleted a schedule. */
@@ -39,9 +41,11 @@ export type FrontEventHandlers = { [Name in EventName]: (event: Record<typeof EV
 
 /**
  * What each query answers, as JSON, from its body; `undefined` refuses the
- * body.
+ * body. An answer never holds a secret.
  */
 export interface FrontQueryHandlers {
+    /** Which connected account the repo folder `root` uses, and where its tokens are kept. */
+    'account-context': (body: Record<string, unknown>) => Promise<object | undefined>;
     /** Schedules' runs, folders and project members (`schedule/schedule-context.ts`). */
     'schedule-context': (body: Record<string, unknown>) => Promise<object | undefined>;
 }

@@ -41,14 +41,16 @@ use hyper::header::{self, HeaderMap, HeaderValue};
 use hyper::{Method, Response, StatusCode};
 use zlib_rs::{Deflate, DeflateFlush, Status};
 
-use crate::file_store::FileStores;
 use crate::json;
 use crate::proxy::ProxyBody;
 use crate::rpc::Upstream;
+use crate::stores::Stores;
 
 pub mod automation_service;
 pub mod comment_service;
 pub mod file_service;
+pub mod git_run;
+pub mod git_service;
 pub mod setting_service;
 
 /// The path prefix the Node server mounts its Connect services under.
@@ -65,6 +67,7 @@ pub const SERVED: &[&str] = &[
     automation_service::SERVICE,
     comment_service::SERVICE,
     file_service::SERVICE,
+    git_service::SERVICE,
     setting_service::SERVICE,
 ];
 
@@ -106,6 +109,7 @@ pub enum Code {
     InvalidArgument,
     NotFound,
     FailedPrecondition,
+    Aborted,
     Unavailable,
     Internal,
 }
@@ -116,6 +120,7 @@ impl Code {
             Code::InvalidArgument => "invalid_argument",
             Code::NotFound => "not_found",
             Code::FailedPrecondition => "failed_precondition",
+            Code::Aborted => "aborted",
             Code::Unavailable => "unavailable",
             Code::Internal => "internal",
         }
@@ -125,6 +130,7 @@ impl Code {
         match self {
             Code::InvalidArgument | Code::FailedPrecondition => StatusCode::BAD_REQUEST,
             Code::NotFound => StatusCode::NOT_FOUND,
+            Code::Aborted => StatusCode::CONFLICT,
             Code::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
             Code::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -173,18 +179,25 @@ pub struct Registry {
 
 impl Registry {
     /// The handlers of every service `owners` gives to `server`. `node` is
-    /// the Node server, for handlers that ask it for what only its stores
-    /// know, or tell it what they changed.
-    pub fn for_owners(owners: &ServiceOwners, node: &Upstream, stores: &FileStores) -> Self {
+    /// the Node server, for handlers that ask it for what only its stores know
+    /// or tell it what they changed.
+    pub fn for_owners(owners: &ServiceOwners, node: &Upstream, stores: &Stores) -> Self {
         let mut registry = Self::default();
-        if owners.owner(automation_service::SERVICE) == StoreOwner::Server {
-            automation_service::register(&mut registry, node, &stores.schedules);
+        if let (StoreOwner::Server, Some(schedules)) =
+            (owners.owner(automation_service::SERVICE), &stores.schedules)
+        {
+            automation_service::register(&mut registry, node, schedules);
         }
-        if owners.owner(comment_service::SERVICE) == StoreOwner::Server {
-            comment_service::register(&mut registry, node, &stores.comments);
+        if let (StoreOwner::Server, Some(comments)) =
+            (owners.owner(comment_service::SERVICE), &stores.comments)
+        {
+            comment_service::register(&mut registry, node, comments);
         }
         if owners.owner(file_service::SERVICE) == StoreOwner::Server {
             file_service::register(&mut registry, node.addr);
+        }
+        if owners.owner(git_service::SERVICE) == StoreOwner::Server {
+            git_service::register(&mut registry, stores, node);
         }
         if owners.owner(setting_service::SERVICE) == StoreOwner::Server {
             setting_service::register(&mut registry);
@@ -486,7 +499,7 @@ mod tests {
             addr: "127.0.0.1:1".parse().unwrap(),
             secret: HeaderValue::from_static("s"),
         };
-        let stores = FileStores::default();
+        let stores = Stores::default();
         let registry = Registry::for_owners(&owners, &node, &stores);
         assert_eq!(registry.methods(), [setting_service::CHECK_CLAUDE_PROXY]);
         let uri: hyper::Uri = "/rpc/coc.v1.SettingService/CheckClaudeProxy".parse().unwrap();

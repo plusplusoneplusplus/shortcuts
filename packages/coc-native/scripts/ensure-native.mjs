@@ -68,6 +68,9 @@ export const RUST_DIR = path.join(packageRoot, 'rust');
  */
 export const SDKS_DIR = path.join(packageRoot, 'sdks');
 
+/** What the main addon's build reads: `rust/`, and the auth-sdk crate `coc-server` links. */
+export const CORE_SOURCE_DIRS = [RUST_DIR, path.join(SDKS_DIR, 'auth-sdk', 'src'), path.join(SDKS_DIR, 'auth-sdk', 'core')];
+
 /** Directories never worth walking: cargo's own output is newer than every build. */
 const SKIPPED_DIRS = new Set(['target', 'node_modules', '.git']);
 
@@ -136,7 +139,8 @@ export function listRustSources(dir, deps = {}) {
  *
  * Accepts one path or several; with several the oldest wins, since a rebuild
  * regenerates all of them anyway and the youngest would hide a laggard.
- * Source roots are walked recursively, including nested workspace crates.
+ * Source roots (one or several) are walked recursively, including nested
+ * workspace crates.
  */
 export function checkStaleness(binaryPath, rustDir, deps = {}) {
     const exists = deps.exists ?? ((p) => fs.existsSync(p));
@@ -150,7 +154,7 @@ export function checkStaleness(binaryPath, rustDir, deps = {}) {
     }
 
     const binaryMtime = Math.min(...binaryPaths.map(mtimeOf));
-    for (const source of sourcesOf(rustDir)) {
+    for (const source of [rustDir].flat().flatMap(sourcesOf)) {
         let sourceMtime;
         try {
             sourceMtime = mtimeOf(source);
@@ -322,7 +326,7 @@ function defaultRunBuild(cargoPath, scriptName = 'build-native.mjs') {
  */
 export function ensureNative(options = {}) {
     const binaryPath = options.binaryPath ?? builtBinaryPaths();
-    const rustDir = options.rustDir ?? RUST_DIR;
+    const rustDir = options.rustDir ?? CORE_SOURCE_DIRS;
     const exists = options.exists ?? ((p) => fs.existsSync(p));
     const findCargo = options.findCargo ?? (() => resolveCargo());
     const runInstallRust = options.installRust ?? (() => installRust({ logger: options.logger }));
@@ -414,7 +418,8 @@ export function ensureNative(options = {}) {
 
 /**
  * Both addons, each against its own sources: the main addon from `rust/`, then
- * the SDK addon from `sdks/`. A change to one rebuilds only that one.
+ * the SDK addon from `sdks/`. A change to one rebuilds only that one, except
+ * that both link auth-sdk.
  */
 export function ensureAllNative(options = {}) {
     const ensure = options.ensureNative ?? ensureNative;

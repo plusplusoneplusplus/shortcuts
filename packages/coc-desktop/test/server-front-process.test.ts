@@ -3,10 +3,12 @@
  * built `dist/server-entry.js` (run by this Node, as Electron-as-Node would)
  * on a temporary data dir; the controller sees it ready through the front,
  * requests carry the front's client address, and quit drains it over stdin
- * and leaves no process behind. Skipped (with the reason) when coc-server or
+ * and leaves no process behind. `coc serve` started by a coc-server that is
+ * then killed stops by itself. Skipped (with the reason) when coc-server or
  * the built server is missing or coc-server is not executable here.
  */
 
+import { spawn } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -83,4 +85,42 @@ describe.skipIf(why !== undefined)(`desktop server through coc-server${why ? ` [
         expect(await probeHealth(DEFAULT_HOST, port)).toBe(false);
         expect(output.join('')).toContain('[coc-server] ready');
     }, 120_000);
+});
+
+describe.skipIf(why !== undefined)(`coc serve behind a coc-server that is killed${why ? ` [skipped: ${why}]` : ''}`, () => {
+    it('stops by itself', async () => {
+        const home = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-killed-'));
+        const started = path.join(home, 'started');
+        const stopped = path.join(home, 'stopped');
+        // Runs the real CLI and leaves a file behind when its process exits. It
+        // ignores the SIGTERM Linux sends it, so every system tests the same path.
+        const cli = path.join(pkgRoot, '..', 'coc', 'dist', 'index.js');
+        const wrapper = path.join(home, 'serve.cjs');
+        fs.writeFileSync(wrapper, `
+            const fs = require('fs');
+            fs.writeFileSync(${JSON.stringify(started)}, String(process.pid));
+            process.on('exit', code => fs.writeFileSync(${JSON.stringify(stopped)}, String(code)));
+            const on = process.on.bind(process);
+            on('SIGTERM', () => {});
+            process.on = (event, listener) => (event === 'SIGTERM' ? process : on(event, listener));
+            require(${JSON.stringify(cli)});
+        `);
+        const front = spawn(frontBinary()!, [
+            '--port', '0', '--node', process.execPath, '--entry', wrapper, '--', '--data-dir', path.join(home, 'data'),
+        ], { env: { ...process.env, HOME: home, USERPROFILE: home }, stdio: ['ignore', 'ignore', 'pipe'] });
+        let output = '';
+        front.stderr.setEncoding('utf8').on('data', (chunk: string) => { output += chunk; });
+        try {
+            await expect.poll(() => output, { timeout: 90_000 }).toContain('[coc-server] ready');
+            expect(fs.existsSync(stopped)).toBe(false);
+            front.kill('SIGKILL');
+            await expect.poll(() => fs.existsSync(stopped), { timeout: 30_000 }).toBe(true);
+        } finally {
+            front.kill('SIGKILL');
+            if (fs.existsSync(started) && !fs.existsSync(stopped)) {
+                try { process.kill(Number(fs.readFileSync(started, 'utf8')), 'SIGKILL'); } catch { /* already gone */ }
+            }
+            fs.rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+        }
+    }, 150_000);
 });

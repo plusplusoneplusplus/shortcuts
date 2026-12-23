@@ -9,9 +9,15 @@
  * - excludeTools context exclusion respected
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { buildChatTurnContext, PROJECT_ARTIFACT_GUIDANCE, projectThreadsTurnDigest, THREAD_BLOCKED_GUIDANCE, THREAD_CLEANUP_GUIDANCE, THREAD_REPLY_GUIDANCE, THREAD_OWN_TASK_GUIDANCE, THREAD_SLICES_GUIDANCE, THREAD_TESTS_GUIDANCE, UI_SCREENSHOT_GUIDANCE } from '../../../src/server/executors/chat-turn-context-builder';
+import { TURN_CONTEXT_GUIDANCE } from '@plusplusoneplusplus/coc-native';
+import { buildChatTurnContext, projectThreadsTurnDigest } from '../../../src/server/executors/chat-turn-context-builder';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { THREAD_RESOLVE_GUIDANCE } from '../../../src/server/processes/thread-auto-resolve';
+
+const {
+    PROJECT_ARTIFACT_GUIDANCE, THREAD_BLOCKED_GUIDANCE, THREAD_CLEANUP_GUIDANCE, THREAD_REPLY_GUIDANCE,
+    THREAD_OWN_TASK_GUIDANCE, THREAD_SLICES_GUIDANCE, THREAD_TESTS_GUIDANCE, UI_SCREENSHOT_GUIDANCE,
+} = TURN_CONTEXT_GUIDANCE;
 
 // ============================================================================
 // Mocks

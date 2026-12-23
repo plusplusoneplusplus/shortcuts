@@ -16,7 +16,7 @@ import {
     createProjectThreadsTool, formatProjectThreadsDigest, formatProjectThreadsDigestDelta, listProjectThreads,
     projectThreadsDigestEntries, type ProjectThreadRow, type ProjectThreadsDigestEntry,
 } from '../llm-tools/project-threads-tool';
-import { hasCompactionSince } from '@plusplusoneplusplus/coc-native';
+import { browserModePrompt, browserModeRequested, buildTurnContextText, projectThreadsDigestIsFull } from '@plusplusoneplusplus/coc-native';
 import { createResolveProjectThreadTool, createSetThreadReminderTool } from '../llm-tools/thread-reminder-tool';
 import { createSetThreadResolvedTool, SET_THREAD_RESOLVED_TOOL_NAME, THREAD_RESOLVE_GUIDANCE } from '../processes/thread-auto-resolve';
 import { isRepoGroupWorkspaceId, readRepoGroup } from '../workspaces/repo-group-workspace';
@@ -194,89 +194,6 @@ export interface ChatTurnContext {
  * }
  * ```
  */
-/** How project threads and orchestrators publish documents (shown on their Threads rows). */
-export const PROJECT_ARTIFACT_GUIDANCE = 'Artifacts: when you write a plan, design, report, spec, findings or other document the user will read or review, '
-    + 'save it with `write_artifact` (kind markdown, or html for a page) rather than as a repo file or a long reply. '
-    + 'Keep updating that same artifact (pass its artifactId) as it changes, and name it in one line in your reply: '
-    + 'it shows on this thread\'s row in the project\'s Threads list. Code changes still go in the repo.';
-
-/** Project threads show what a user-visible change looks like (desktop, web or iOS alike). */
-export const UI_SCREENSHOT_GUIDANCE = 'Screenshots: when you change something a user sees (UI or feature behavior), show it. '
-    + 'Screenshot the real app if you can and save the image with `save_artifact_file`; if you can\'t run it '
-    + '(e.g. no simulator here), make a quick mock of the new look as an html artifact and call it a mock. Name it in your reply.';
-
-/**
- * The thread list shows a thread as Needs you only while it has an open
- * question or decision card. A blocker written only in the final reply
- * leaves the thread Idle, so the user never sees it waits on them.
- */
-export const THREAD_BLOCKED_GUIDANCE = 'Blocked on the user: when you stop because only the user can unblock you '
-    + '(an approval, access, a credential, a machine or tool you cannot reach, or a choice that is theirs), '
-    + 'post that need with `ask_user` (or `request_decision` for a choice between options) before you end the turn, so the thread shows as Needs you. '
-    + 'A need written only in your reply leaves the thread Idle and the user will not see that it waits on them.';
-
-/**
- * A project thread's final reply goes back to the project chat as its result,
- * and the orchestrator relays it to the user: short by default, like the
- * orchestrator's own replies.
- */
-export const THREAD_REPLY_GUIDANCE = 'Final reply: your last reply goes back to the project chat as this thread\'s result, and the user reads it there. '
-    + 'Keep it short by default: 2-4 plain sentences on what changed, the PR link and its state (for example auto-merge on), and anything the user must do. '
-    + 'No headings or long bullet lists; detail belongs in the PR description or an artifact. '
-    + 'If the user asked for short updates, keep it shorter still; write a longer report only when the user asks for one. '
-    + 'Say each thing once: never repeat what is done or what is left in a second paragraph. '
-    + THREAD_BLOCKED_GUIDANCE;
-
-/**
- * A project thread given a task too big for one PR works through it in
- * slices until the user's own done criteria hold, instead of stopping after
- * the first slice and leaving the next step to the user.
- */
-export const THREAD_SLICES_GUIDANCE = 'Large tasks: when the task is too big for one PR, do it in slices (one PR each) and keep going until the user\'s own done criteria are met '
-    + '(for example "a library only counts once its old code is deleted"); one slice is not the result. '
-    + 'One PR at a time: base every PR on the default branch, never on another open PR\'s branch (a stacked PR gets only light CI). '
-    + 'Once a slice\'s PR is open, you may start the next slice locally, but open its PR only after the previous one merged, '
-    + 'on a branch rebased onto the latest default branch. '
-    + 'Every slice works in this same checkout: once the previous PR merged, start the next slice with `git fetch origin && git switch -c <new branch> origin/<default branch>`. '
-    + 'That is the expected way, not a branch switch to avoid, so do not ask the user about it or for a new sandbox. '
-    + 'Do not add a git worktree per slice: each one needs its own install and build and fills the disk. '
-    + 'After creating or switching a branch in a repo with a .gitmodules, run `git submodule update --init --recursive`. '
-    + 'Never push a new slice onto a PR that is already open: each push restarts its full CI, so it can never merge, and its title stops matching. '
-    + 'Push to an open PR only to fix its CI or review comments; if its scope changes anyway, update its title and description. '
-    + 'A small machine, slow builds or a long session are not reasons to stop; go slower instead. '
-    + 'End your turn before the criteria are met only when you are truly blocked or the user must decide something, and then say exactly what you need. '
-    + 'If a message tells you to continue, pick up the next slice. '
-    + 'A message that reaches you mid-turn comes before the next slice: read it and do what it asks first, even if it changes or stops the plan.';
-
-/**
- * iOS threads once left their own simulators booted after their work was done
- * (five at once on one Mac).
- */
-export const THREAD_CLEANUP_GUIDANCE = 'Cleanup: once your work or PR is done, shut down and delete the heavyweight things you created '
-    + '(iOS simulators, emulators, Docker containers, background dev servers). Never touch ones you did not create.';
-
-/**
- * A new thread's first message is the task the project chat delegated to it.
- * Wording such as "start ..." or "run it on the MacBook" once read as a
- * request to start a thread, and the thread sent its task back.
- */
-export const THREAD_OWN_TASK_GUIDANCE = 'Your task: you are the thread the project chat started for this work. '
-    + 'Your first message is your own task, even when it says to start, port or run something on a machine: do it yourself here. '
-    + 'Never send your own task back to the project chat.';
-
-/**
- * Hosts can be headless or have a locked screen (for example a Mac overnight);
- * a thread once blocked on the user to unlock it for unrelated GUI tests.
- * Another stopped before opening its PR to ask about failures that were
- * already on the default branch, on a card that named none of them.
- */
-export const THREAD_TESTS_GUIDANCE = 'Tests: run the tests related to your change. '
-    + 'When GUI-only tests (WebView, Electron, headed browser) cannot run on this host (no display, locked screen), skip them locally and let CI cover them. '
-    + 'Never ask the user to unlock a screen or keep a display awake. '
-    + 'Tests that also fail without your change (on the default branch) are not yours: do not fix them in this PR and do not ask the user about them. '
-    + 'Open the PR anyway, list those failures in its description, and let CI decide; ask only when CI fails because of your change. '
-    + 'Whenever you do ask about tests, name each failing test and its error in the question.';
-
 /**
  * A project thread's way back to its project chat, the one chat that starts
  * threads. A thread in the project folder belongs to that project; a sandbox
@@ -321,7 +238,8 @@ async function threadTitle(store: ProcessStore, processId: string): Promise<stri
 /**
  * What an orchestrator's thread list looked like when it was last sent
  * (`metadata.projectThreadsDigest`): the listed threads, and where the last
- * full list sits in the transcript.
+ * full list sits in the transcript. Its shape is checked natively
+ * (`projectThreadsDigestIsFull`).
  */
 interface ProjectThreadsDigestState {
     entries: ProjectThreadsDigestEntry[];
@@ -329,12 +247,6 @@ interface ProjectThreadsDigestState {
     fullAt: string;
     /** How many turns the transcript had when the last full list was sent. */
     fullTurnCount: number;
-}
-
-function readDigestState(value: unknown): ProjectThreadsDigestState | undefined {
-    const state = value as Partial<ProjectThreadsDigestState> | undefined;
-    return state && Array.isArray(state.entries) && typeof state.fullAt === 'string' && typeof state.fullTurnCount === 'number'
-        ? state as ProjectThreadsDigestState : undefined;
 }
 
 /**
@@ -354,10 +266,11 @@ export async function projectThreadsTurnDigest(
         return await processOperationAdmission.runExclusive(processId, async () => {
             const process = await store.getProcess(processId);
             const turns = process?.conversationTurns ?? [];
-            const previous = readDigestState(process?.metadata?.projectThreadsDigest);
-            const full = !sessionCarriesHistory || !previous || turns.length < previous.fullTurnCount
-                || hasCompactionSince(turns, previous.fullTurnCount - 1, previous.fullAt, process?.metadata?.compaction);
-            const text = full ? formatProjectThreadsDigest(rows, now) : formatProjectThreadsDigestDelta(rows, previous.entries, now);
+            const saved = process?.metadata?.projectThreadsDigest;
+            const full = projectThreadsDigestIsFull({ state: saved, sessionCarriesHistory, turns, compaction: process?.metadata?.compaction });
+            // Not full means the saved state has its shape.
+            const previous = full ? undefined : saved as ProjectThreadsDigestState;
+            const text = full ? formatProjectThreadsDigest(rows, now) : formatProjectThreadsDigestDelta(rows, previous!.entries, now);
             if (process && (full || text)) {
                 const next: ProjectThreadsDigestState = full
                     ? { entries, fullAt: new Date(now).toISOString(), fullTurnCount: turns.length }
@@ -502,7 +415,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         }));
     }
 
-    let canvasCatalog = '';
+    let canvasExtensions: { extensionKey: string; description?: string }[] | undefined;
     if (input.canvasExtensionRuntime && input.dataDir && input.workspaceId
         && toolBundle.tools.some(tool => (CANVAS_EXTENSION_LLM_TOOL_NAMES as readonly string[]).includes(tool.name))) {
         try {
@@ -510,11 +423,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
                 config: input.canvasExtensionRuntime.config(), dataDir: input.dataDir,
                 store: input.store, workspaceId: input.workspaceId,
             });
-            if (extensions.length) {
-                const line = (value: string) => value.replace(/\s+/g, ' ').trim();
-                canvasCatalog = '\n\nInstalled canvas extensions (use list_canvas_capabilities for canvases and actions):\n'
-                    + extensions.map(extension => `- ${line(extension.extensionKey)}${extension.description ? `: ${line(extension.description)}` : ''}`).join('\n');
-            }
+            canvasExtensions = extensions.map(({ extensionKey, description }) => ({ extensionKey, description }));
         } catch (error) {
             await toolBundle.mcpScope?.close();
             throw error;
@@ -543,25 +452,34 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         const processId = input.processId;
         browserPrompt = await processOperationAdmission.runExclusive(processId, async () => {
             const process = await getProcessInfo(input.store, processId, input.workspaceId);
-            const activated = input.browserActivation ?? /(?:^|\s)\/browser(?=\s|$)/i.test(input.query ?? '');
+            const activated = input.browserActivation ?? browserModeRequested(input.query);
             if (activated && process && process.metadata?.browserMode !== true) {
                 await input.store.updateProcess(processId, {
                     metadata: { type: process.metadata?.type ?? 'chat', ...process.metadata, browserMode: true },
                 });
             }
             return activated || process?.metadata?.browserMode === true
-                ? `Browser mode is active. Use the browser tool to browse and interact with ${input.browserRuntime?.getGuidance?.() ?? 'the desktop browser.'}`
+                ? browserModePrompt(input.browserRuntime?.getGuidance?.())
                 : '';
         });
     }
+    const text = buildTurnContextText({
+        baseGuidance: toolBundle.toolGuidance,
+        canvasExtensions,
+        orchestrator,
+        projectChat,
+        projectThread: projectThread !== undefined,
+        toolNames: toolBundle.tools.map(tool => tool.name),
+        orchestratorGuidance: ORCHESTRATOR_GUIDANCE,
+        threadResolveToolName: SET_THREAD_RESOLVED_TOOL_NAME,
+        threadResolveGuidance: THREAD_RESOLVE_GUIDANCE,
+        projectThreadsDigest,
+        browserPrompt,
+    });
     return {
-        browserPrompt: [projectThreadsDigest, browserPrompt].filter(Boolean).join('\n\n'),
+        browserPrompt: text.browserPrompt,
         tools: toolBundle.tools,
-        toolGuidance: toolBundle.toolGuidance + canvasCatalog + (orchestrator ? `\n\n${ORCHESTRATOR_GUIDANCE}` : '')
-            + (projectChat && toolBundle.tools.some(tool => tool.name === 'write_artifact') ? `\n\n${PROJECT_ARTIFACT_GUIDANCE}` : '')
-            + (projectThread ? `\n\n${THREAD_OWN_TASK_GUIDANCE}\n\n${THREAD_REPLY_GUIDANCE}\n\n${THREAD_SLICES_GUIDANCE}\n\n${THREAD_TESTS_GUIDANCE}\n\n${THREAD_CLEANUP_GUIDANCE}` : '')
-            + (projectThread && toolBundle.tools.some(tool => tool.name === 'write_artifact') ? `\n\n${UI_SCREENSHOT_GUIDANCE}` : '')
-            + (projectThread && toolBundle.tools.some(tool => tool.name === SET_THREAD_RESOLVED_TOOL_NAME) ? `\n\n${THREAD_RESOLVE_GUIDANCE}` : ''),
+        toolGuidance: text.toolGuidance,
         excludedTools,
         orchestrator,
         askUser: toolBundle.askUser,

@@ -28,7 +28,16 @@ import type {
     TaskExecutionResult,
     TurnSource,
 } from '@plusplusoneplusplus/forge';
-import { processResultText } from '@plusplusoneplusplus/coc-native';
+import {
+    asPlanFilePath,
+    finishedTurnTokenUpdates,
+    followUpFailureError,
+    isTerminalProcessStatus,
+    processResultText,
+    scanTurnsForPlanFile,
+    settledTurnStatus,
+    updateDreamMetadataFromResult,
+} from '@plusplusoneplusplus/coc-native';
 import type {
     Attachment,
     StoredEffortTiersMap,
@@ -108,80 +117,6 @@ import { readOrchestratorAutoCompactTokens } from '../processes/auto-compact';
 // ============================================================================
 // Constants
 // ============================================================================
-
-/** Statuses that represent a terminal (non-overwritable) process state. */
-const TERMINAL_STATUSES = new Set(['completed', 'failed', 'cancelled']);
-
-export { TERMINAL_STATUSES };
-
-/** Tool names that create files (mirrors client-side conversationScan.ts). */
-const CREATE_TOOL_NAMES = new Set(['create', 'write_file', 'create_file', 'apply_patch']);
-
-function getToolCallName(toolCall: NonNullable<ConversationTurn['timeline']>[number]['toolCall']): string {
-    if (!toolCall) return '';
-    return (toolCall as any).toolName || toolCall.name || '';
-}
-
-function extractApplyPatchResultPaths(result: string): string[] {
-    const paths: string[] = [];
-    const addedMatch = /Added \d+ file\(s\): (.+)/.exec(result);
-    if (addedMatch) {
-        paths.push(...addedMatch[1].split(',').map(s => s.trim()).filter(Boolean));
-    }
-    for (const match of result.matchAll(/^add:\s*(.+)$/gm)) {
-        const path = match[1].trim();
-        if (path) paths.push(path);
-    }
-    return paths;
-}
-
-/**
- * Scan conversation turns for a created `.plan.md` file.
- * Mirrors the client-side detection in ChatDetail.tsx.
- */
-export function scanTurnsForPlanFile(turns: ConversationTurn[]): string | undefined {
-    for (const turn of turns) {
-        for (const item of turn.timeline ?? []) {
-            if (item.type !== 'tool-complete' || !item.toolCall) continue;
-            const toolName = getToolCallName(item.toolCall);
-            if (!CREATE_TOOL_NAMES.has(toolName)) continue;
-
-            // Handle apply_patch: check result text and string args "*** Add File: ..."
-            if (toolName === 'apply_patch') {
-                const paths: string[] = [];
-                const result = item.toolCall.result;
-                if (typeof result === 'string') {
-                    paths.push(...extractApplyPatchResultPaths(result));
-                }
-                const rawArgs = item.toolCall.args as Record<string, unknown>;
-                const patchText = typeof rawArgs?.diff === 'string' ? rawArgs.diff : '';
-                for (const m of patchText.matchAll(/^\*\*\* Add File: (.+)$/gm)) {
-                    paths.push(m[1].trim());
-                }
-                const planPath = paths.find(p => p.endsWith('.plan.md'));
-                if (planPath) return planPath;
-                continue;
-            }
-
-            const args = item.toolCall.args ?? {};
-            const filePath = String(args.path || args.filePath || '');
-            if (filePath.endsWith('.plan.md')) return filePath;
-        }
-    }
-    return undefined;
-}
-
-/**
- * `context.files[0]` may carry raw instruction text rather than a file path
- * (scheduled chats enqueue `files: [schedule.target]` to drive prompt
- * construction). Only a path-shaped value (absolute POSIX or Windows drive
- * path, mirroring the SPA's isAbsolutePath) is recorded as the chat's plan
- * file, so prompt text never surfaces as a readable plan path in the UI.
- */
-export function asPlanFilePath(value: unknown): string | undefined {
-    if (typeof value !== 'string') return undefined;
-    return value.startsWith('/') || /^[A-Za-z]:[/\\]/.test(value) ? value : undefined;
-}
 
 // ============================================================================
 // Types
@@ -311,29 +246,6 @@ type AutoProviderRoutingMetadata = NonNullable<ChatPayload['context']>['autoProv
 
 function isConcreteProvider(provider: unknown): provider is ChatProvider {
     return resolveChatProvider(provider) !== undefined;
-}
-
-function updateDreamMetadataFromResult(
-    metadata: Record<string, unknown>,
-    result: unknown,
-): Record<string, unknown> | undefined {
-    const dream = metadata.dream;
-    if (!dream || typeof dream !== 'object' || Array.isArray(dream)) return undefined;
-    if (!result || typeof result !== 'object' || Array.isArray(result)) return undefined;
-    const processes = (result as Record<string, unknown>).processes;
-    if (!processes || typeof processes !== 'object' || Array.isArray(processes)) return undefined;
-    const record = processes as Record<string, unknown>;
-    const analyzerProcessId = typeof record.analyzerProcessId === 'string' ? record.analyzerProcessId : undefined;
-    const criticProcessId = typeof record.criticProcessId === 'string' ? record.criticProcessId : undefined;
-    if (!analyzerProcessId && !criticProcessId) return undefined;
-    return {
-        ...metadata,
-        dream: {
-            ...(dream as Record<string, unknown>),
-            ...(analyzerProcessId ? { analyzerProcessId } : {}),
-            ...(criticProcessId ? { criticProcessId } : {}),
-        },
-    };
 }
 
 async function resolveExecutionProvider(
@@ -615,9 +527,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 // Header only: reconcileRalphGoal reads the turns itself, and only for Ralph grilling chats.
                 const followUpProcess = await getProcessInfo(this.store, followUpPayload.processId!);
                 // Snapshot before hooks/draining can advance this chat to another request.
-                const followUpFailure = followUpProcess?.status === 'failed' || followUpProcess?.status === 'cancelled'
-                    ? new Error(followUpProcess.error ?? `Follow-up request ${followUpProcess.status}`)
-                    : undefined;
+                const followUpFailure = followUpFailureError(followUpProcess);
                 if (followUpProcess && this.dataDir) await reconcileRalphGoal(followUpProcess, { dataDir: this.dataDir, store: this.store });
                 const responded = !!opts.onResponseCompleted && !opts.cancelledTasks.has(task.id)
                     && followUpProcess?.status === 'completed';
@@ -987,80 +897,25 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                     {
                         filterStreaming: true,
                         additionalUpdates: (current) => {
-                            if (TERMINAL_STATUSES.has(current.status)) return {};
-                            const tokenLimit = tokenUsage?.tokenLimit ?? current.tokenLimit;
-                            const currentTokens = tokenUsage?.currentTokens ?? current.currentTokens;
-                            const systemTokens = tokenUsage?.systemTokens ?? current.systemTokens;
-                            const toolDefinitionsTokens = tokenUsage?.toolDefinitionsTokens ?? current.toolDefinitionsTokens;
-                            const conversationTokens = tokenUsage?.conversationTokens ?? current.conversationTokens;
-                            const prevCumulative = current.cumulativeTokenUsage;
-                            const cumulativeTokenUsage = tokenUsage ? {
-                                inputTokens: (prevCumulative?.inputTokens ?? 0) + tokenUsage.inputTokens,
-                                outputTokens: (prevCumulative?.outputTokens ?? 0) + tokenUsage.outputTokens,
-                                cacheReadTokens: (prevCumulative?.cacheReadTokens ?? 0) + tokenUsage.cacheReadTokens,
-                                cacheWriteTokens: (prevCumulative?.cacheWriteTokens ?? 0) + tokenUsage.cacheWriteTokens,
-                                totalTokens: (prevCumulative?.totalTokens ?? 0) + tokenUsage.totalTokens,
-                                turnCount: (prevCumulative?.turnCount ?? 0) + tokenUsage.turnCount,
-                                cost: tokenUsage.cost !== undefined
-                                    ? (prevCumulative?.cost ?? 0) + tokenUsage.cost
-                                    : prevCumulative?.cost,
-                                actualUsdCost: tokenUsage.actualUsdCost !== undefined
-                                    ? (prevCumulative?.actualUsdCost ?? 0) + tokenUsage.actualUsdCost
-                                    : prevCumulative?.actualUsdCost,
-                                duration: tokenUsage.duration !== undefined
-                                    ? (prevCumulative?.duration ?? 0) + tokenUsage.duration
-                                    : prevCumulative?.duration,
-                                tokenLimit: tokenUsage.tokenLimit ?? prevCumulative?.tokenLimit,
-                                currentTokens: tokenUsage.currentTokens ?? prevCumulative?.currentTokens,
-                                systemTokens: tokenUsage.systemTokens ?? prevCumulative?.systemTokens,
-                                toolDefinitionsTokens: tokenUsage.toolDefinitionsTokens ?? prevCumulative?.toolDefinitionsTokens,
-                                conversationTokens: tokenUsage.conversationTokens ?? prevCumulative?.conversationTokens,
-                            } : prevCumulative;
-                            // If cancellation was requested while executing, finalize as cancelled.
-                            const wasCancelled = opts.cancelledTasks.has(task.id) || current.status === 'cancelling';
-                            if (wasCancelled) {
-                                const baseMetadata = {
-                                    ...(current.metadata ?? {}),
-                                    type: current.metadata?.type ?? task.type,
-                                    model: effectiveModel ?? current.metadata?.model,
-                                };
-                                const metadata = baseMetadata;
-                                const finalMetadata = updateDreamMetadataFromResult(metadata, result) ?? metadata;
-                                return {
-                                    status: 'cancelled' as const,
-                                    endTime: new Date(),
-                                    result: processResultText(result),
-                                    ...(sessionId ? { sdkSessionId: sessionId } : {}),
-                                    metadata: finalMetadata,
-                                    ...(tokenLimit !== undefined ? { tokenLimit } : {}),
-                                    ...(currentTokens !== undefined ? { currentTokens } : {}),
-                                    ...(systemTokens !== undefined ? { systemTokens } : {}),
-                                    ...(toolDefinitionsTokens !== undefined ? { toolDefinitionsTokens } : {}),
-                                    ...(conversationTokens !== undefined ? { conversationTokens } : {}),
-                                    ...(cumulativeTokenUsage ? { cumulativeTokenUsage } : {}),
-                                };
-                            }
+                            // A stop requested while executing finalizes as cancelled.
+                            const status = settledTurnStatus('success', current.status, opts.cancelledTasks.has(task.id));
+                            if (!status) return {};
+                            const tokenUpdates = finishedTurnTokenUpdates(current, tokenUsage);
                             const baseMetadata = {
                                 ...(current.metadata ?? {}),
                                 type: current.metadata?.type ?? task.type,
                                 // A turn that reports no model keeps the chat's known one.
                                 model: effectiveModel ?? current.metadata?.model,
                             };
-                            const metadata = baseMetadata;
-                            const finalMetadata = updateDreamMetadataFromResult(metadata, result) ?? metadata;
+                            const finalMetadata = updateDreamMetadataFromResult(baseMetadata, result) ?? baseMetadata;
                             return {
-                                status: 'completed' as const,
+                                status,
                                 endTime: new Date(),
-                                ...clearStaleRestartError(current.error),
+                                ...(status === 'completed' ? clearStaleRestartError(current.error) : {}),
                                 result: processResultText(result),
                                 ...(sessionId ? { sdkSessionId: sessionId } : {}),
                                 metadata: finalMetadata,
-                                ...(tokenLimit !== undefined ? { tokenLimit } : {}),
-                                ...(currentTokens !== undefined ? { currentTokens } : {}),
-                                ...(systemTokens !== undefined ? { systemTokens } : {}),
-                                ...(toolDefinitionsTokens !== undefined ? { toolDefinitionsTokens } : {}),
-                                ...(conversationTokens !== undefined ? { conversationTokens } : {}),
-                                ...(cumulativeTokenUsage ? { cumulativeTokenUsage } : {}),
+                                ...tokenUpdates,
                             };
                         },
                     },
@@ -1097,7 +952,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 const combinedTurns = appendResult?.allTurns ?? process.conversationTurns ?? initialTurns;
 
                 const finalStatus = currentProc?.status === 'cancelled' ? 'cancelled' : 'completed';
-                if (!TERMINAL_STATUSES.has(currentProc?.status ?? '')) {
+                if (!isTerminalProcessStatus(currentProc?.status)) {
                     this.store.emitProcessComplete(processId, finalStatus, `${duration}ms`);
                 }
 
@@ -1177,9 +1032,9 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                     processId,
                     (task.payload as any)?.workspaceId as string | undefined,
                 );
-                if (!TERMINAL_STATUSES.has(currentProcess?.status ?? '')) {
-                    const wasCancelled = opts.cancelledTasks.has(task.id) || currentProcess?.status === 'cancelling';
-                    const finalStatus = wasCancelled ? 'cancelled' : 'failed';
+                const finalStatus = settledTurnStatus('failure', currentProcess?.status, opts.cancelledTasks.has(task.id));
+                if (finalStatus) {
+                    const wasCancelled = finalStatus === 'cancelled';
 
                     // Capture the accumulated streaming buffers BEFORE the
                     // finally block tears the session down. This is what

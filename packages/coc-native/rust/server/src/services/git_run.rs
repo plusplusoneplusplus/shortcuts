@@ -1,0 +1,625 @@
+//! `coc.v1.GitService/Run` for the operations that stay on this machine: the
+//! working tree, commits, branches, merge, stash, reset, cherry-pick and, while
+//! this front owns the git operation jobs, the background history rewrites.
+//!
+//! The operations are `coc_native_core::forge_git`'s, which Node runs through
+//! the addon; the answers follow coc's `server/rpc/git-service.ts`. After a
+//! change Node is told `git-changed`, so it drops what it cached of the repo
+//! and tells the open pages.
+//!
+//! Left to Node: notes, everything that needs credentials (fetch, pull, push,
+//! clone), and what needs chats, the queue, an AI call, workspaces or
+//! worktrees. A request goes to Node only before anything ran: once an
+//! operation started, its failure is answered here, so it never runs twice.
+
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use coc_api::v1::{run_request::Op, ChangeStage, ResetMode, RevertChange, RunRequest, RunResponse};
+use coc_native_core::forge_git::branch_service::{self, BranchService};
+use coc_native_core::forge_git::ops_store::GitOpsStore;
+use coc_native_core::forge_git::repo::{ExecOptions, RepoGit};
+use coc_native_core::forge_git::safe_directory;
+use coc_native_core::forge_git::services::{self, GitServices};
+use coc_native_core::forge_git::transport::ProcessSpawner;
+use coc_native_core::forge_utils::js_trim;
+use coc_native_core::git_file_history::resolve_working_tree_path;
+use coc_native_core::language_servers::runtimes::npath::NodePath;
+use coc_native_core::providers::util::iso_from_millis;
+use coc_native_core::server_git::git_reads::status_from_char;
+use coc_native_core::transcripts::json::Json;
+
+use super::git_service::{count, flag, invalid, required, s, string, text};
+use super::{Answer, Code, ConnectError, Registry};
+use crate::rpc::{repo_root, send_event, Upstream};
+use crate::stores::{GitOps, Stores};
+
+/// `execGitArgsAsync`'s limit, which `reset` runs under.
+const RESET_TIMEOUT_MS: u64 = 5000;
+
+pub fn register(registry: &mut Registry, stores: &Stores, node: &Upstream) {
+    let (node, git_ops) = (node.clone(), stores.git_ops.clone());
+    registry.register_unary("coc.v1.GitService/Run", move |req| {
+        run(node.clone(), git_ops.clone(), req)
+    });
+}
+
+async fn run(
+    node: Upstream,
+    git_ops: Option<Arc<GitOps>>,
+    req: RunRequest,
+) -> Result<RunResponse, Answer> {
+    let Some(op) = req.op.filter(|op| !req.notes && runs_here(op)) else {
+        return Err(Answer::Decline);
+    };
+    let jobs = git_ops.and_then(|git_ops| git_ops.store());
+    if jobs.is_none() && in_background(&op) {
+        return Err(Answer::Decline);
+    }
+    let root = repo_root(node.addr, &req.repo_id).await?;
+    let safe_directory = safe_directory::entry_for(&root).await;
+    let repo = Repo { id: req.repo_id, root, safe_directory, node, jobs };
+    // On its own task: a client that goes away must not leave a change
+    // unreported or a job unsettled.
+    tokio::spawn(async move { repo.run(op).await }).await.map_err(|_| failed())?
+}
+
+fn runs_here(op: &Op) -> bool {
+    in_background(op)
+        || matches!(
+            op,
+            Op::Stage(_)
+                | Op::Unstage(_)
+                | Op::Discard(_)
+                | Op::DeleteUntracked(_)
+                | Op::DiscardAll(_)
+                | Op::Revert(_)
+                | Op::Commit(_)
+                | Op::Amend(_)
+                | Op::BranchCreate(_)
+                | Op::BranchRename(_)
+                | Op::BranchDelete(_)
+                | Op::Merge(_)
+                | Op::Stash(_)
+                | Op::StashPop(_)
+                | Op::Reset(_)
+                | Op::CherryPick(_)
+        )
+}
+
+/// The operations that record a job (`abort_operation` records none, but pairs
+/// with `continue_operation`).
+fn in_background(op: &Op) -> bool {
+    matches!(
+        op,
+        Op::RebaseAutosquash(_)
+            | Op::Reword(_)
+            | Op::DropCommit(_)
+            | Op::ContinueOperation(_)
+            | Op::AbortOperation(_)
+    )
+}
+
+/// connect-node's answer when a handler throws something unexpected.
+fn failed() -> Answer {
+    ConnectError::new(Code::Internal, "internal error").into()
+}
+
+fn refused(message: impl Into<String>) -> RunResponse {
+    RunResponse { message: message.into(), ..Default::default() }
+}
+
+fn succeeded(result: &Json) -> bool {
+    flag(result, "success")
+}
+
+fn error_or<'a>(result: &'a Json, fallback: &'a str) -> &'a str {
+    Some(text(result, "error")).filter(|error| !error.is_empty()).unwrap_or(fallback)
+}
+
+fn strings(result: &Json, key: &str) -> Vec<String> {
+    let items = result.get(key).and_then(Json::as_array).unwrap_or_default();
+    items.iter().filter_map(Json::as_str).map(str::to_owned).collect()
+}
+
+/// An operation's result as it is: a failure keeps git's own message.
+fn outcome(result: &Json) -> RunResponse {
+    let conflict_paths = strings(result, "conflicts");
+    RunResponse {
+        success: result.get("success") != Some(&Json::Bool(false)),
+        message: error_or(result, text(result, "message")).to_owned(),
+        conflicts: flag(result, "conflicts") || !conflict_paths.is_empty(),
+        conflict_paths,
+        ..Default::default()
+    }
+}
+
+/// The result of an operation on many paths, `separator` between its errors.
+fn many(result: &Json, taken: &str, separator: &str) -> RunResponse {
+    let errors = strings(result, "errors");
+    RunResponse {
+        success: succeeded(result),
+        file_count: count(result, taken),
+        message: errors.join(separator),
+        errors,
+        ..Default::default()
+    }
+}
+
+fn input(fields: Vec<(&str, Json)>) -> Json {
+    Json::Obj(fields.into_iter().map(|(key, value)| (key.into(), value)).collect())
+}
+
+fn list(items: &[String]) -> Json {
+    Json::Arr(items.iter().map(s).collect())
+}
+
+fn log(entry: &Json) {
+    let error = text(entry, "error");
+    let separator = if error.is_empty() { "" } else { ": " };
+    eprintln!("[coc-server] git: {}{separator}{error}", text(entry, "message"));
+}
+
+/// An operation's `{"result"|"error", "logs"}`.
+fn unwrap(answer: &str) -> Result<Json, Answer> {
+    let answer = Json::parse(answer).ok_or_else(failed)?;
+    answer.get("logs").and_then(Json::as_array).unwrap_or_default().iter().for_each(log);
+    answer.get("result").cloned().ok_or_else(failed)
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |now| now.as_millis() as i64)
+}
+
+/// `<op>-<epochMillis>-<suffix>`, as Node names its jobs.
+fn job_id(op: &str) -> String {
+    let mut random = [0u8; 6];
+    // Without randomness the time still tells two jobs apart.
+    let _ = getrandom::getrandom(&mut random);
+    let digit = |byte: u8| char::from(b"0123456789abcdefghijklmnopqrstuvwxyz"[byte as usize % 36]);
+    format!("{op}-{}-{}", now_ms(), random.map(digit).iter().collect::<String>())
+}
+
+/// The repo a request is about, as Node resolved its id.
+#[derive(Clone)]
+struct Repo {
+    id: String,
+    root: String,
+    safe_directory: Option<String>,
+    node: Upstream,
+    jobs: Option<Arc<GitOpsStore>>,
+}
+
+/// A background operation: what to run and how its job reads.
+struct Job {
+    kind: &'static str,
+    already_running: Option<&'static str>,
+    op: &'static str,
+    input: Json,
+}
+
+impl Repo {
+    /// Run `work` on the repo on a blocking thread.
+    async fn git<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(RepoGit<'static>, Option<String>) -> T + Send + 'static,
+    ) -> Result<T, Answer> {
+        let (root, safe_directory) = (self.root.clone(), self.safe_directory.clone());
+        let work = move || work(RepoGit::open(root, safe_directory.clone()), safe_directory);
+        tokio::task::spawn_blocking(work).await.map_err(|_| failed())
+    }
+
+    /// One `WorkingTreeService` operation.
+    async fn tree(&self, op: &'static str, input: Json) -> Result<Json, Answer> {
+        let answer = self.git(move |repo, _| {
+            services::call_json(&GitServices::new(&repo, Arc::default()), op, &input.stringify())
+        });
+        unwrap(&answer.await?)
+    }
+
+    /// One `BranchService` operation. None that runs here uses the network, so
+    /// none gets credentials.
+    async fn branch(&self, op: &'static str, input: Json) -> Result<Json, Answer> {
+        let answer = self.git(move |repo, safe_directory| {
+            let (root, route) = (repo.repo_root().to_owned(), repo.route().clone());
+            let service = BranchService::new(
+                root,
+                route,
+                &ProcessSpawner,
+                safe_directory,
+                Vec::new(),
+                now_ms() / 1000,
+            );
+            branch_service::call_json(&service, op, &input.stringify())
+        });
+        unwrap(&answer.await?.map_err(|_| failed())?)
+    }
+
+    /// Tell Node the repo changed; `trigger` is what the open pages see.
+    async fn changed(&self, trigger: &str) {
+        let body = serde_json::json!({ "repoId": self.id, "trigger": trigger });
+        send_event(&self.node, "git-changed", &body).await;
+    }
+
+    /// Paths of the request, absolute: relative ones are relative to the repo.
+    fn paths(&self, paths: &[String], needed: bool) -> Result<Vec<String>, Answer> {
+        if (needed && paths.is_empty()) || paths.iter().any(|path| js_trim(path).is_empty()) {
+            return Err(invalid("paths must be non-empty"));
+        }
+        paths.iter().map(|path| self.path(path)).collect()
+    }
+
+    fn path(&self, path: &str) -> Result<String, Answer> {
+        resolve_working_tree_path(NodePath::new(cfg!(windows), ""), &self.root, path)
+            .ok_or_else(|| invalid("Path is outside the workspace"))
+    }
+
+    async fn run(&self, op: Op) -> Result<RunResponse, Answer> {
+        match op {
+            Op::Stage(op) => {
+                self.index(&op.paths, ["wt.stageFile", "wt.stageFiles"], "staged", "stage").await
+            }
+            Op::Unstage(op) => {
+                let ops = ["wt.unstageFile", "wt.unstageFiles"];
+                self.index(&op.paths, ops, "unstaged", "unstage").await
+            }
+            Op::Discard(op) => {
+                self.each(&op.paths, "wt.discardChanges", ("discard", "discard")).await
+            }
+            Op::DeleteUntracked(op) => {
+                let words = ("delete", "delete-untracked");
+                self.each(&op.paths, "wt.deleteUntrackedFile", words).await
+            }
+            Op::DiscardAll(_) => {
+                let result = self.tree("wt.discardAll", input(vec![])).await?;
+                self.changed("discard-all").await;
+                Ok(many(&result, "discarded", "; "))
+            }
+            Op::Revert(op) => self.revert(op).await,
+            Op::Commit(op) => {
+                let message = js_trim(required(&op.message, "message")?);
+                let result =
+                    self.tree("wt.commitChanges", input(vec![("message", s(message))])).await?;
+                if !succeeded(&result) {
+                    return Ok(refused(error_or(&result, "Commit failed")));
+                }
+                self.changed("commit").await;
+                Ok(RunResponse {
+                    success: true,
+                    sha: string(&result, "hash"),
+                    file_count: count(&result, "fileCount"),
+                    commit_mode: string(&result, "mode"),
+                    ..Default::default()
+                })
+            }
+            Op::Amend(op) => {
+                let mut fields = vec![("title", s(required(&op.title, "title")?))];
+                if !op.body.is_empty() {
+                    fields.push(("body", s(op.body)));
+                }
+                let result = self.branch("amendCommitMessage", input(fields)).await?;
+                if !succeeded(&result) {
+                    return Ok(refused(error_or(&result, "Failed to amend commit message")));
+                }
+                self.changed("amend").await;
+                Ok(RunResponse {
+                    success: true,
+                    sha: string(&result, "hash"),
+                    ..Default::default()
+                })
+            }
+            Op::BranchCreate(op) => {
+                let name = s(required(&op.name, "name")?);
+                let fields = vec![("branchName", name), ("checkout", Json::Bool(op.checkout))];
+                Ok(outcome(&self.branch("createBranch", input(fields)).await?))
+            }
+            Op::BranchRename(op) => {
+                let old = s(required(&op.old_name, "old_name")?);
+                let fields =
+                    vec![("oldName", old), ("newName", s(required(&op.new_name, "new_name")?))];
+                Ok(outcome(&self.branch("renameBranch", input(fields)).await?))
+            }
+            Op::BranchDelete(op) => {
+                let name = s(required(&op.name, "name")?);
+                let fields = vec![("branchName", name), ("force", Json::Bool(op.force))];
+                Ok(outcome(&self.branch("deleteBranch", input(fields)).await?))
+            }
+            Op::Merge(name) => {
+                let fields = vec![("branchName", s(required(&name, "merge")?))];
+                self.plain("mergeBranch", fields, "merge").await
+            }
+            Op::Stash(op) => {
+                let fields =
+                    if op.message.is_empty() { vec![] } else { vec![("message", s(op.message))] };
+                self.plain("stashChanges", fields, "stash").await
+            }
+            Op::StashPop(_) => self.plain("popStash", vec![], "stash-pop").await,
+            Op::Reset(op) => {
+                let sha = required(&op.sha, "sha")?.to_owned();
+                let mode = match ResetMode::try_from(op.mode) {
+                    Ok(ResetMode::Soft) => "--soft",
+                    Ok(ResetMode::Mixed) => "--mixed",
+                    _ => "--hard",
+                };
+                let args = ["reset".to_owned(), mode.to_owned(), sha];
+                let options = ExecOptions { timeout_ms: RESET_TIMEOUT_MS, ..ExecOptions::exec() };
+                if let Err(error) = self.git(move |repo, _| repo.exec(&args, &options)).await? {
+                    return Ok(refused(format!("Failed to reset: {error}")));
+                }
+                self.changed("reset").await;
+                Ok(RunResponse { success: true, ..Default::default() })
+            }
+            Op::CherryPick(op) => self.cherry_pick(&op.shas, js_trim(&op.target_branch)).await,
+            Op::RebaseAutosquash(_) => {
+                self.start(Job {
+                    kind: "rebase-autosquash",
+                    already_running: Some("A rebase-autosquash operation is already running"),
+                    op: "rebaseAutosquash",
+                    input: input(vec![]),
+                })
+                .await
+            }
+            Op::Reword(op) => {
+                let sha = s(required(&op.sha, "sha")?);
+                let title = s(required(&op.title, "title")?);
+                self.start(Job {
+                    kind: "reword",
+                    already_running: Some("A reword operation is already running"),
+                    op: "rewordCommit",
+                    input: input(vec![("hash", sha), ("title", title)]),
+                })
+                .await
+            }
+            Op::DropCommit(sha) => {
+                self.start(Job {
+                    kind: "drop-commit",
+                    already_running: Some("A drop-commit operation is already running"),
+                    op: "dropCommit",
+                    input: input(vec![("hash", s(required(&sha, "drop_commit")?))]),
+                })
+                .await
+            }
+            Op::ContinueOperation(_) => {
+                let (kind, op) = match self.in_progress().await? {
+                    Stopped::Merge => ("merge-continue", "mergeContinue"),
+                    Stopped::Rebase => ("rebase-continue", "rebaseContinue"),
+                };
+                self.start(Job { kind, already_running: None, op, input: input(vec![]) }).await
+            }
+            Op::AbortOperation(_) => {
+                let (op, trigger, fallback) = match self.in_progress().await? {
+                    Stopped::Merge => ("mergeAbort", "merge-abort", "Failed to abort merge"),
+                    Stopped::Rebase => ("rebaseAbort", "rebase-abort", "Failed to abort rebase"),
+                };
+                let result = self.branch(op, input(vec![])).await?;
+                if !succeeded(&result) {
+                    return Ok(refused(error_or(&result, fallback)));
+                }
+                self.changed(trigger).await;
+                Ok(RunResponse { success: true, ..Default::default() })
+            }
+            // `runs_here` let nothing else in, and nothing has run.
+            _ => Err(Answer::Decline),
+        }
+    }
+
+    /// Stage or unstage: one path or a batch.
+    async fn index(
+        &self,
+        paths: &[String],
+        [one, batch]: [&'static str; 2],
+        taken: &str,
+        trigger: &str,
+    ) -> Result<RunResponse, Answer> {
+        let paths = self.paths(paths, false)?;
+        if let [path] = paths.as_slice() {
+            let result = self.tree(one, input(vec![("filePath", s(path))])).await?;
+            self.changed(trigger).await;
+            return Ok(outcome(&result));
+        }
+        let result = self.tree(batch, input(vec![("filePaths", list(&paths))])).await?;
+        self.changed(&format!("{trigger}-batch")).await;
+        Ok(many(&result, taken, ", "))
+    }
+
+    /// One operation per path; the others still run when one fails.
+    async fn each(
+        &self,
+        paths: &[String],
+        op: &'static str,
+        (verb, trigger): (&str, &str),
+    ) -> Result<RunResponse, Answer> {
+        let mut errors = Vec::new();
+        for path in self.paths(paths, true)? {
+            let result = self.tree(op, input(vec![("filePath", s(&path))])).await?;
+            if !succeeded(&result) {
+                errors.push(error_or(&result, &format!("{verb} {path} failed")).to_owned());
+            }
+        }
+        self.changed(trigger).await;
+        Ok(RunResponse {
+            success: errors.is_empty(),
+            message: errors.join(", "),
+            errors,
+            ..Default::default()
+        })
+    }
+
+    /// A branch operation that is reported whether or not it worked.
+    async fn plain(
+        &self,
+        op: &'static str,
+        fields: Vec<(&str, Json)>,
+        trigger: &str,
+    ) -> Result<RunResponse, Answer> {
+        let result = self.branch(op, input(fields)).await?;
+        self.changed(trigger).await;
+        Ok(outcome(&result))
+    }
+
+    async fn revert(&self, op: RevertChange) -> Result<RunResponse, Answer> {
+        let stage = |stage: i32| match ChangeStage::try_from(stage) {
+            Ok(ChangeStage::Staged) => Some("staged"),
+            Ok(ChangeStage::Unstaged) => Some("unstaged"),
+            Ok(ChangeStage::Untracked) => Some("untracked"),
+            _ => None,
+        };
+        let missing = || invalid("path, stage and expected rows are required");
+        let row_stage = stage(op.stage).filter(|_| !op.path.is_empty()).ok_or_else(missing)?;
+        let mut expected = Vec::new();
+        for row in &op.expected {
+            let known = stage(row.stage).filter(|_| !row.path.is_empty() && !row.status.is_empty());
+            let mut fields = vec![
+                ("filePath", s(&row.path)),
+                ("stage", s(known.ok_or_else(missing)?)),
+                ("status", s(status_from_char(&row.status))),
+            ];
+            if !row.old_path.is_empty() {
+                fields.push(("originalPath", s(&row.old_path)));
+            }
+            expected.push(input(fields));
+        }
+        if expected.is_empty() {
+            return Err(missing());
+        }
+        self.path(&op.path)?;
+        for row in &op.expected {
+            self.path(&row.path)?;
+            if !row.old_path.is_empty() {
+                self.path(&row.old_path)?;
+            }
+        }
+        let request = input(vec![
+            ("filePath", s(op.path)),
+            ("stage", s(row_stage)),
+            ("expected", Json::Arr(expected)),
+        ]);
+        let result = self.tree("wt.revertChange", input(vec![("request", request)])).await?;
+        if succeeded(&result) {
+            self.changed("revert").await;
+        }
+        Ok(outcome(&result))
+    }
+
+    async fn cherry_pick(&self, shas: &[String], target: &str) -> Result<RunResponse, Answer> {
+        let shas: Vec<String> =
+            shas.iter().map(|sha| js_trim(sha).to_owned()).filter(|sha| !sha.is_empty()).collect();
+        let Some(last) = shas.last() else { return Err(invalid("shas is required")) };
+        let mut options = Vec::new();
+        if shas.len() > 1 {
+            options.push(("hashes", list(&shas)));
+        }
+        if !target.is_empty() {
+            let branches = self.branch("getLocalBranches", input(vec![])).await?;
+            let branches = branches.as_array().unwrap_or_default();
+            if !branches.iter().any(|branch| text(branch, "name") == target) {
+                return Err(invalid("Target branch must be a local branch"));
+            }
+            options.push(("targetBranch", s(target)));
+        }
+        let fields = vec![("hash", s(last)), ("options", input(options))];
+        let result = self.branch("cherryPick", input(fields)).await?;
+        let message = text(&result, "message");
+        if succeeded(&result) {
+            self.changed("cherry-pick").await;
+            return Ok(RunResponse {
+                success: true,
+                target_branch: string(&result, "targetBranch"),
+                original_branch: string(&result, "originalBranch"),
+                applied_shas: strings(&result, "appliedHashes"),
+                ..Default::default()
+            });
+        }
+        if flag(&result, "dirty") {
+            return Ok(refused(message));
+        }
+        if flag(&result, "conflicts") {
+            let aborted = "Cherry-pick failed; changes were aborted and branch restored.";
+            let message = if message.is_empty() { aborted } else { message };
+            return Ok(RunResponse { conflicts: true, ..refused(message) });
+        }
+        Ok(refused(format!("Cherry-pick failed: {message}")))
+    }
+
+    /// The merge or rebase that stopped and waits for the user.
+    async fn in_progress(&self) -> Result<Stopped, Answer> {
+        let state = self.branch("getRepoState", input(vec![])).await?;
+        match text(&state, "operation") {
+            "merge" => Ok(Stopped::Merge),
+            "rebase" => Ok(Stopped::Rebase),
+            _ => {
+                let message = "No merge or rebase is in progress";
+                Err(ConnectError::new(Code::FailedPrecondition, message).into())
+            }
+        }
+    }
+
+    // ── Background operations ───────────────────────────────────────────────
+
+    /// One call on the job store.
+    async fn job_store<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&GitOpsStore, &mut Vec<String>) -> Result<T, String> + Send + 'static,
+    ) -> Result<T, Answer> {
+        let store = self.jobs.clone().ok_or_else(failed)?;
+        let done = tokio::task::spawn_blocking(move || {
+            let mut warnings = Vec::new();
+            let result = work(&store, &mut warnings);
+            for line in warnings.iter().chain(result.as_ref().err()) {
+                eprintln!("[coc-server] git operation jobs: {line}");
+            }
+            result.map_err(|_| failed())
+        });
+        done.await.map_err(|_| failed())?
+    }
+
+    /// Record a running job, answer its id, and settle it when git is done.
+    async fn start(&self, job: Job) -> Result<RunResponse, Answer> {
+        let (repo_id, kind) = (self.id.clone(), job.kind);
+        if let Some(message) = job.already_running {
+            let running =
+                self.job_store(move |store, _| Ok(store.get_running(&repo_id, Some(kind))));
+            if !running.await?.is_empty() {
+                return Err(ConnectError::new(Code::Aborted, message).into());
+            }
+        }
+        let id = job_id(kind);
+        let record = input(vec![
+            ("pid", Json::Num(std::process::id().into())),
+            ("id", s(&id)),
+            ("workspaceId", s(&self.id)),
+            ("op", s(kind)),
+            ("status", s("running")),
+            ("startedAt", s(iso_from_millis(now_ms()))),
+        ]);
+        self.job_store(move |store, warnings| store.create(record, warnings)).await?;
+        let (repo, job_id) = (self.clone(), id.clone());
+        tokio::spawn(async move { repo.finish(job, job_id).await });
+        Ok(RunResponse { success: true, job_id: id, ..Default::default() })
+    }
+
+    async fn finish(&self, job: Job, id: String) {
+        let (status, error) = match self.branch(job.op, job.input).await {
+            Ok(result) if succeeded(&result) => ("success", None),
+            Ok(result) => ("failed", result.get("error").cloned()),
+            Err(_) => ("failed", Some(s("Unknown error"))),
+        };
+        let repo_id = self.id.clone();
+        let update = self.job_store(move |store, warnings| {
+            let mut set = vec![
+                ("status".to_owned(), s(status)),
+                ("finishedAt".to_owned(), s(iso_from_millis(now_ms()))),
+            ];
+            set.extend(error.map(|error| ("error".to_owned(), error)));
+            store.update(&repo_id, &id, &set, &[], warnings)
+        });
+        // Already logged; the pages still have to hear of the change.
+        let _ = update.await;
+        self.changed(job.kind).await;
+    }
+}
+
+enum Stopped {
+    Merge,
+    Rebase,
+}

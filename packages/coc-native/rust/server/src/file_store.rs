@@ -1,4 +1,4 @@
-//! The stores this front can own that are files under the data directory:
+//! The stores this front can own (`stores`) that are files under the data directory:
 //! `comments` (web page comments) and `schedules`. Their operations are on
 //! the internal channel for the Node server, and the RPC handlers here learn
 //! from them where the files are.
@@ -29,25 +29,6 @@ pub struct FileStore {
     ops: &'static [&'static str],
     call: Call,
     data_dir: Arc<OnceLock<String>>,
-}
-
-/// Every store this front can own that is files.
-#[derive(Clone, Debug)]
-pub struct FileStores {
-    pub comments: FileStore,
-    pub schedules: FileStore,
-}
-
-impl Default for FileStores {
-    fn default() -> Self {
-        Self { comments: FileStore::comments(), schedules: FileStore::schedules() }
-    }
-}
-
-impl FileStores {
-    pub fn all(&self) -> [&FileStore; 2] {
-        [&self.comments, &self.schedules]
-    }
 }
 
 impl FileStore {

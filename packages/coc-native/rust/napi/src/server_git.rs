@@ -21,8 +21,6 @@ use coc_native_core::server_git::{
 use napi::{Error, Result, Status};
 use napi_derive::napi;
 
-use crate::forge_git::safe_directory_entry;
-
 fn parse(text: &str) -> Result<Val> {
     Val::parse(text).ok_or_else(|| Error::from_reason("server-git: invalid JSON from the wrapper"))
 }
@@ -236,7 +234,7 @@ async fn safe_pull_step(
     credentials_error: Option<String>,
     step: fn(&dyn safe_pull::Repository) -> Vec<(&'static str, Js)>,
 ) -> Result<String> {
-    let safe_directory = safe_directory_entry(&repo_root).await;
+    let safe_directory = coc_native_core::forge_git::safe_directory::entry_for(&repo_root).await;
     let host = Host::current();
     let context = host.resolve_context(Some(&repo_root));
     let system_root = std::env::var("SystemRoot").ok();

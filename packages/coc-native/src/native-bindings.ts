@@ -168,21 +168,15 @@ export declare class ForgeGitCancellation {
   cancel(): void
 }
 
-/**
- * forge's `GitOpsStore` over one data directory. Every method resolves with
- * `{"result": ..., "warnings": [...]}` as JSON text.
- */
+/** forge's `GitOpsStore` over one data directory. */
 export declare class ForgeGitOpsStore {
+  /** Throws when `coc-server` owns the store. */
   constructor(dataDir: string, maxJobs: number)
-  /** Append a job (JSON text) to its workspace's list. */
-  create(jobJson: string): Promise<string>
-  /** Merge `setJson` (an object) into a job and drop the `unset` keys. */
-  update(workspaceId: string, jobId: string, setJson: string, unset: Array<string>): Promise<string>
-  getById(workspaceId: string, jobId: string): Promise<string>
-  getLatest(workspaceId: string, op?: string | undefined | null): Promise<string>
-  getRunning(workspaceId: string, op?: string | undefined | null): Promise<string>
-  /** Mark jobs a restart left `running` as `interrupted` at `now` (ISO). */
-  markStaleRunningJobs(now: string): Promise<string>
+  /**
+   * Run one operation on its JSON input; resolves with
+   * `{"result": ..., "warnings": [...]}` as JSON text.
+   */
+  call(op: string, inputJson: string): Promise<string>
 }
 
 /**
@@ -2109,8 +2103,6 @@ export declare class NativeTriggerStoreHandle {
   getAll(): Array<NativeTriggerRecord>
   delete(id: string): boolean
   countActive(): number
-  /** Take the SQLite writer inside an open transaction. */
-  reserveWriter(): void
 }
 
 /** The turn timings; creating it creates the table and its indexes. */
@@ -4625,11 +4617,23 @@ export declare function executorApplyLlmToolPreferences(addons: Array<ExecutorTo
 /** The ask_user conflict error text, if any. */
 export declare function executorAskUserConflict(toolNames: Array<string> | undefined | null, nativeCallback: boolean): string | null
 
+/** The browser mode note. */
+export declare function executorBrowserModePrompt(guidance?: string | undefined | null): string
+
+/** Whether a prompt holds the `/browser` command. */
+export declare function executorBrowserModeRequested(query: string): boolean
+
 /**
  * `buildConversationHandoff` on `{ turns?, cutoffTurnIndex?, targetProvider,
  * contextWindow?, extendedBudget? }` (turns slimmed by the wrapper).
  */
 export declare function executorBuildConversationHandoff(inputJson: string): string | null
+
+/** One installed canvas extension. */
+export interface ExecutorCanvasExtension {
+  extensionKey: string
+  description?: string
+}
 
 /** `CHAT_IMAGE_FAILURE_TEXT` as JSON. */
 export declare function executorChatImageFailureText(): string
@@ -4659,8 +4663,23 @@ export declare function executorCopilotImageModelFailure(modelId?: string | unde
 /** The handoff's constants and the web search guidance suffix, as JSON. */
 export declare function executorDecisionConstants(): string
 
+/**
+ * The dream run ids a result's `processes` names (JSON), when the metadata
+ * has a `dream` object (JSON) to put them on.
+ */
+export declare function executorDreamProcessIds(dreamJson?: string | undefined | null, processesJson?: string | undefined | null): ExecutorDreamProcessIds | null
+
+/** The dream run ids a result names. */
+export interface ExecutorDreamProcessIds {
+  analyzerProcessId?: string
+  criticProcessId?: string
+}
+
 /** `estimateHandoffTokens`. */
 export declare function executorEstimateHandoffTokens(text: string): number
+
+/** The error of a follow-up that ended `failed` or `cancelled`. */
+export declare function executorFollowUpFailure(status?: string | undefined | null, errorJson?: string | undefined | null): string | null
 
 /**
  * The `globalDisabledSkills` of a parsed `preferences.json` (JSON text), as
@@ -4680,6 +4699,15 @@ export interface ExecutorImageAttachment {
   path: string
 }
 
+/** Whether a string is shaped like an absolute plan file path. */
+export declare function executorIsPlanFilePath(value: string): boolean
+
+/** Whether a status is terminal. */
+export declare function executorIsTerminalStatus(status: string): boolean
+
+/** The token fields a finished turn writes, as JSON. */
+export declare function executorLifecycleTokenUpdates(currentJson: string, usageJson?: string | undefined | null): string
+
 /** The approval gate's fixed texts and limits, as JSON. */
 export declare function executorLlmToolApprovalConstants(): string
 
@@ -4694,6 +4722,12 @@ export declare function executorMergeSkillNames(existingJson: string | undefined
 
 /** `resolvePersistedReasoningEffort` on the config's `models` block. */
 export declare function executorPersistedReasoningEffort(provider: string, modelId?: string | undefined | null, modelsJson?: string | undefined | null): string | null
+
+/**
+ * Whether an orchestrator's thread list goes out in full, on `{ state?,
+ * sessionCarriesHistory, turns, compaction? }` (turns slimmed).
+ */
+export declare function executorProjectThreadsDigestFull(inputJson: string): boolean
 
 /** `buildChatTurnSystemMessage(input)`: the chat-turn steps, built. */
 export declare function executorPromptsBuildChatTurnSystemMessage(inputJson: string): Promise<string | null>
@@ -4712,6 +4746,15 @@ export declare function executorPromptsConstants(): string
  * `{ provider, modelId?, model?, requestedEffort?, lowestEffort, models? }`.
  */
 export declare function executorResolveTurnReasoning(inputJson: string): string
+
+/** The first `.plan.md` the `tool-complete` tool calls (JSON array) created. */
+export declare function executorScanForPlanFile(toolCallsJson: string): string | null
+
+/**
+ * The status a finished (`success`) or failed (`failure`) turn settles in;
+ * `null` when the process is already terminal.
+ */
+export declare function executorSettledStatus(outcome: string, currentStatus: string | undefined | null, cancelRequested: boolean): string | null
 
 /**
  * `resolveEffectiveSkillPaths(args)` with `homedir` and `bundledDir` filled
@@ -4739,6 +4782,19 @@ export declare function executorTitleClean(text: string): string
 /** `deriveScriptTitle(script)`. */
 export declare function executorTitleDeriveScriptTitle(script: string): string
 
+/** The title policy for a chat of `provider`; `null` for one with none. */
+export declare function executorTitleGenerationPolicy(provider: string): ExecutorTitlePolicy | null
+
+/** The error for a title made with another model than the one asked for. */
+export declare function executorTitleModelMismatch(effectiveModel: string | undefined | null, expected: string): string | null
+
+/** The provider that names a chat, with its title model (and effort). */
+export interface ExecutorTitlePolicy {
+  provider: string
+  model: string
+  reasoningEffort?: string
+}
+
 /** The prompt asking a model for a chat title. */
 export declare function executorTitlePrompt(firstUser: string, firstAssistant: string): string
 
@@ -4758,6 +4814,33 @@ export declare function executorToolLedgerList(liveJson: string, storedJson?: st
 export interface ExecutorToolPreferences {
   masks: Array<Array<boolean>>
   toolGuidance: string
+}
+
+/** The project thread guidance constants by their old names, as JSON. */
+export declare function executorTurnGuidance(): string
+
+/** The turn's tool guidance and prompt prefix. */
+export declare function executorTurnText(input: ExecutorTurnTextInput): ExecutorTurnText
+
+/** A turn's tool guidance and prompt prefix. */
+export interface ExecutorTurnText {
+  toolGuidance: string
+  browserPrompt: string
+}
+
+/** What a turn's tool guidance and prompt prefix are made of. */
+export interface ExecutorTurnTextInput {
+  baseGuidance: string
+  canvasExtensions?: Array<ExecutorCanvasExtension>
+  orchestrator: boolean
+  projectChat: boolean
+  projectThread: boolean
+  toolNames: Array<string>
+  orchestratorGuidance: string
+  threadResolveToolName: string
+  threadResolveGuidance: string
+  projectThreadsDigest: string
+  browserPrompt: string
 }
 
 export declare function executorUnifiedSkillLayers(projectDirs: Array<string>, pluginDirs: Array<string>, globalDirs: Array<string>, globalEnabled: boolean): ExecutorUnifiedSkillLayers

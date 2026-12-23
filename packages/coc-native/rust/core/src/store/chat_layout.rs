@@ -236,9 +236,8 @@ impl ChatLayout {
             None | Some("") => default_color(),
             Some(color) => checked_color(color)?,
         };
-        let existing = self.folders(workspace_id)?;
-        self.database.transaction(|| {
-            for folder in &existing {
+        self.database.transaction_with(|| {
+            for folder in &self.folders(workspace_id)? {
                 let extra = Js::obj(vec![("sortIndex", Js::Num(folder.sort_index + 1.0))]);
                 self.patch(workspace_id, &folder.id, vec![("extra", extra)], now)?;
             }
@@ -253,9 +252,9 @@ impl ChatLayout {
                 ("updatedAt", Js::str(now)),
                 ("extra", Js::obj(vec![("color", Js::str(color)), ("sortIndex", Js::Num(0.0))])),
             ]);
-            upsert_group_json(&self.database, &record.to_json())
-        })?;
-        self.folder(workspace_id, id)
+            upsert_group_json(&self.database, &record.to_json())?;
+            self.folder(workspace_id, id)
+        })?
     }
 
     fn patch(
@@ -304,24 +303,24 @@ impl ChatLayout {
 
     /// Deletes a folder; the chats and groups in it stay, in no folder.
     pub fn delete_folder(&self, workspace_id: &str, id: &str) -> Result<Unfiled> {
-        self.folder(workspace_id, id)?;
-        let held: Vec<ChatGroup> = self
-            .filed_groups(workspace_id)?
-            .into_iter()
-            .filter(|group| group.folder_id.as_deref() == Some(id))
-            .collect();
-        let chats = self.database.transaction(|| {
+        self.database.transaction_with(|| {
+            self.folder(workspace_id, id)?;
+            let held: Vec<ChatGroup> = self
+                .filed_groups(workspace_id)?
+                .into_iter()
+                .filter(|group| group.folder_id.as_deref() == Some(id))
+                .collect();
             let members = task_group::get_member_rows(&self.database, workspace_id, id)?;
             for group in &held {
                 self.filed.delete(workspace_id, &filed_key(&group.group_type, &group.group_id))?;
             }
             task_group::remove_group(&self.database, workspace_id, id)?;
-            Ok(members
+            let chats = members
                 .iter()
                 .filter_map(|row| text_column(row, "process_id").map(str::to_owned))
-                .collect())
-        })?;
-        Ok(Unfiled { chats, groups: held })
+                .collect();
+            Ok(Unfiled { chats, groups: held })
+        })?
     }
 
     /// The groups filed in a folder, in the order they are stored.
@@ -422,19 +421,21 @@ impl ChatLayout {
         }
         let group_id = checked_group_id(group_id)?;
         let key = filed_key(group_type, group_id);
-        if let Some(folder_id) = folder_id {
-            self.check_target(workspace_id, folder_id)?;
-            let record = Js::obj(vec![
-                ("type", Js::str(group_type)),
-                ("groupId", Js::str(group_id)),
-                ("folderId", Js::str(folder_id)),
-                ("updatedAt", Js::Str(iso(now_ms))),
-            ]);
-            self.filed.put(workspace_id, &key, &record.to_json(), now_ms)?;
-        } else {
-            self.filed.delete(workspace_id, &key)?;
-        }
-        self.group(workspace_id, group_type, group_id)
+        self.database.transaction_with(|| {
+            if let Some(folder_id) = folder_id {
+                self.check_target(workspace_id, folder_id)?;
+                let record = Js::obj(vec![
+                    ("type", Js::str(group_type)),
+                    ("groupId", Js::str(group_id)),
+                    ("folderId", Js::str(folder_id)),
+                    ("updatedAt", Js::Str(iso(now_ms))),
+                ]);
+                self.filed.put(workspace_id, &key, &record.to_json(), now_ms)?;
+            } else {
+                self.filed.delete(workspace_id, &key)?;
+            }
+            self.group(workspace_id, group_type, group_id)
+        })?
     }
 
     /// Gives what is already pinned new pin times, a millisecond apart, so the
@@ -489,14 +490,14 @@ impl ChatLayout {
         folder_id: Option<&str>,
         now: &str,
     ) -> Result<()> {
-        if let Some(folder_id) = folder_id {
-            self.check_target(workspace_id, folder_id)?;
-        }
-        let current = self.folder_of(workspace_id, process_id)?;
-        if current.as_deref() == folder_id {
-            return Ok(());
-        }
-        self.database.transaction(|| {
+        self.database.transaction_with(|| {
+            if let Some(folder_id) = folder_id {
+                self.check_target(workspace_id, folder_id)?;
+            }
+            let current = self.folder_of(workspace_id, process_id)?;
+            if current.as_deref() == folder_id {
+                return Ok(());
+            }
             if let Some(current) = &current {
                 task_group::unlink_child(&self.database, workspace_id, current, process_id)?;
             }
@@ -510,8 +511,7 @@ impl ChatLayout {
                 task_group::link_child(&self.database, workspace_id, folder_id, &link)?;
             }
             Ok(())
-        })?;
-        Ok(())
+        })?
     }
 
     /// The folder a chat is filed in.

@@ -12,10 +12,13 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use parking_lot::ReentrantMutex;
 use rusqlite::{Connection, OpenFlags, Row as SqliteRow, Statement as SqliteStatement, ToSql};
+
+/// A wait for another process's write that is worth a line in the log.
+const SLOW_LOCK: Duration = Duration::from_millis(100);
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 /// libuv runs at most four async reads at once; the extra connections keep
@@ -222,6 +225,7 @@ impl ReadPool {
 }
 
 struct DatabaseInner {
+    readonly: bool,
     writer: ReentrantMutex<RefCell<Option<Connection>>>,
     readers: Option<ReadPool>,
     next_savepoint: AtomicU64,
@@ -289,6 +293,7 @@ impl Database {
             (path != Path::new(":memory:")).then(|| ReadPool::new(path.to_path_buf(), readonly));
         Ok(Self {
             inner: Arc::new(DatabaseInner {
+                readonly,
                 writer: ReentrantMutex::new(RefCell::new(Some(writer))),
                 readers,
                 next_savepoint: AtomicU64::new(0),
@@ -314,7 +319,13 @@ impl Database {
         Statement { database: self.clone(), sql: sql.into() }
     }
 
-    /// Run a fully synchronous callback inside a transaction.
+    /// Run a fully synchronous callback inside a transaction that may write.
+    ///
+    /// It takes SQLite's write lock at its start (`BEGIN IMMEDIATE`), waiting
+    /// for another process that holds it. A plain `BEGIN` takes the lock at
+    /// the first write, and fails at once, without waiting, when another
+    /// process has written since the transaction's first read. So a change
+    /// that depends on what it read belongs in here, read included.
     ///
     /// The re-entrant lock is intentional: statements invoked by the callback
     /// acquire the same writer on the same thread. Other threads remain blocked
@@ -336,7 +347,7 @@ impl Database {
         }
         match self.inner.writer.try_lock() {
             // Re-entrant: the transaction takes the guard this thread holds.
-            Some(_guard) => self.transaction(callback),
+            Some(_guard) => self.run_transaction("BEGIN", callback)?,
             None => callback(),
         }
     }
@@ -349,10 +360,31 @@ impl Database {
         &self,
         callback: impl FnOnce() -> std::result::Result<T, E>,
     ) -> Result<std::result::Result<T, E>> {
+        // A read-only connection cannot take the write lock.
+        self.run_transaction(
+            if self.inner.readonly { "BEGIN" } else { "BEGIN IMMEDIATE" },
+            callback,
+        )
+    }
+
+    fn run_transaction<T, E>(
+        &self,
+        begin: &str,
+        callback: impl FnOnce() -> std::result::Result<T, E>,
+    ) -> Result<std::result::Result<T, E>> {
         let _guard = self.inner.writer.lock();
         let savepoint = self.with_writer(|connection| {
             if connection.is_autocommit() {
-                connection.execute_batch("BEGIN")?;
+                let asked = Instant::now();
+                let begun = connection.execute_batch(begin);
+                let waited = asked.elapsed();
+                if waited >= SLOW_LOCK {
+                    eprintln!(
+                        "Waited {} ms for another process to finish writing the database",
+                        waited.as_millis()
+                    );
+                }
+                begun?;
                 Ok(None)
             } else {
                 let name = format!(
