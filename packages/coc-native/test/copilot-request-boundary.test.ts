@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copilotCompactContextUsage, createCopilotModelFallback, loadNativeCopilotRequest, normalizeCopilotAccountQuota } from '../src';
+import { createCopilotModelFallback, loadNativeCopilotRequest, normalizeCopilotAccountQuota } from '../src';
 
 const base = {
     hasModel: false,
@@ -119,12 +119,5 @@ describe('Copilot roots, quota and compaction numbers through the addon', () => 
             quotaSnapshots: { chat: { entitlement: 10, remainingPercentage: 25 }, over: { remainingPercentage: 140 } },
         })).toEqual({ quotaSnapshots: { chat: { entitlement: 10, remainingPercentage: 0.25 }, over: { remainingPercentage: 1 } } });
         expect(normalizeCopilotAccountQuota(undefined)).toEqual({ quotaSnapshots: {} });
-    });
-
-    it('keeps usable compaction context numbers', () => {
-        expect(copilotCompactContextUsage({ tokenLimit: 100, currentTokens: -1, conversationTokens: 4 }))
-            .toEqual({ tokenLimit: 100, conversationTokens: 4 });
-        expect(copilotCompactContextUsage({})).toBeUndefined();
-        expect(copilotCompactContextUsage(undefined)).toBeUndefined();
     });
 });

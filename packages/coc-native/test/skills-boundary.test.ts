@@ -16,6 +16,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
     EFFECTIVE_SKILLS_MARKER,
     findEffectiveSkillsFolder,
+    listGlobalSkills,
+    listWorkspaceSkills,
+    mirrorBundledSkills,
     nativeSkillsStatus,
     parseSkillMd,
     readSkillDirectory,
@@ -148,5 +151,53 @@ describe('effective skills folders', () => {
         fs.rmSync(path.join(tmp, 'cp-mirrors'), { recursive: true });
         fs.writeFileSync(path.join(tmp, 'cp-mirrors'), 'blocker');
         expect(() => withoutShadowedPluginSkills([plugin], folder)).toThrow(/^Cannot build the skill-filtered copy of plugin .*refusing to load it unfiltered/);
+    });
+});
+
+describe('skill lists and mirroring', () => {
+    const writeSkill = (folder: string, name: string, version = '1.0.0') => {
+        fs.mkdirSync(path.join(root, folder, name), { recursive: true });
+        fs.writeFileSync(path.join(root, folder, name, 'SKILL.md'), `---\ndescription: ${folder}\nmetadata:\n  version: ${version}\n---\n`);
+    };
+
+    it('merges a workspace\'s folders and labels each skill', async () => {
+        writeSkill('repo/.github/skills', 'shared');
+        writeSkill('member/.github/skills', 'from-member');
+        writeSkill('data/skills', 'shared');
+        writeSkill('data/skills', 'global');
+        writeSkill('other/.github/skills', 'linked');
+        writeSkill('drive', 'drive');
+        const at = (...parts: string[]) => path.join(root, ...parts);
+        const skills = await listWorkspaceSkills({
+            workspaceId: 'ws', rootPath: at('repo'), dataDir: at('data'), homeDir: at('home'),
+            members: [{ workspaceId: 'm', name: 'Member', rootPath: at('member') }],
+            extraFolders: [at('other', '.github', 'skills')], globalExtraFolders: ['relative'], oneDriveDirs: [at('drive')],
+            workspaces: [{ id: 'o', rootPath: at('other') }],
+        });
+        expect(skills.map(({ name, source, folderPath, sourceRepoId, folderLabel }) => ({ name, source, folderPath, sourceRepoId, folderLabel }))).toEqual([
+            { name: 'from-member', source: 'repo-group-member', folderPath: at('member', '.github', 'skills'), sourceRepoId: 'm', folderLabel: 'Member' },
+            { name: 'shared', source: 'repo', folderPath: at('repo', '.github', 'skills') },
+            { name: 'global', source: 'global', folderPath: at('data', 'skills') },
+            { name: 'linked', source: 'linked-repo', folderPath: at('other', '.github', 'skills'), sourceRepoId: 'o' },
+            { name: 'drive', source: 'extra-folder', folderPath: at('drive') },
+        ]);
+        expect(skills[1]).toMatchObject({ description: 'repo/.github/skills', references: [], scripts: [] });
+    });
+
+    it('orders the global skills by use', async () => {
+        for (const name of ['a', 'b', 'c']) writeSkill('data/skills', name);
+        fs.writeFileSync(path.join(root, 'data', 'preferences.json'), JSON.stringify({ globalSkillUsage: { c: '2026-01-02', b: '2026-01-01' } }));
+        expect((await listGlobalSkills(path.join(root, 'data'))).map(s => s.name)).toEqual(['c', 'b', 'a']);
+    });
+
+    it('mirrors new and newer skills, and reports what failed', async () => {
+        const mirror = () => mirrorBundledSkills('commands', path.join(root, 'skills'), path.join(root, 'to'));
+        writeSkill('skills', 'one');
+        expect(await mirror()).toEqual([{ skillName: 'one', status: 'copied' }]);
+        expect(await mirror()).toEqual([]);
+        writeSkill('skills', 'one', '1.1.0');
+        expect(await mirror()).toEqual([{ skillName: 'one', status: 'updated' }]);
+        fs.mkdirSync(path.join(root, 'skills', 'empty'));
+        expect(await mirror()).toEqual([{ skillName: 'empty', status: 'failed', error: 'Source skill does not exist' }]);
     });
 });

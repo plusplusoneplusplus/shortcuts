@@ -17,7 +17,7 @@ import { validateTransport } from './copilot-http/config';
 import type { CopilotProviderConfig } from './copilot-http/types';
 import type { CopilotCliClient as CopilotClient } from './copilot-cli/client';
 import { DEFAULT_MICROSOFT_CLIENT_ID } from '@plusplusoneplusplus/coc-native';
-import { copilotCompactContextUsage, loadNativeCopilotCli, normalizeCopilotAccountQuota } from '@plusplusoneplusplus/coc-native';
+import { copilotCompactResult, loadNativeCopilotCli, normalizeCopilotAccountQuota } from '@plusplusoneplusplus/coc-native';
 import { getAIServiceLogger } from './logger';
 import { createSdkClient, getLastCopilotElectronSpawn, resolveCopilotCli } from './sdk-client-factory';
 import { resolveCliStoredToken } from './cli-stored-token';
@@ -350,15 +350,7 @@ export class CopilotSDKService implements ISDKService {
      */
     private async runHistoryCompact(session: unknown, customInstructions?: string): Promise<CompactResult> {
         const request = customInstructions ? { customInstructions } : {};
-        const result = await (session as any).rpc.history.compact(request);
-        const contextUsage = copilotCompactContextUsage(result?.contextWindow) as Partial<TokenUsage> | undefined;
-        return {
-            success: result?.success ?? false,
-            tokensRemoved: result?.tokensRemoved ?? 0,
-            messagesRemoved: result?.messagesRemoved ?? 0,
-            summaryContent: result?.summaryContent,
-            ...(contextUsage ? { contextUsage } : {}),
-        };
+        return copilotCompactResult(await (session as any).rpc.history.compact(request));
     }
 
     public async listModels(): Promise<ModelInfo[]> {

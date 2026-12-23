@@ -1,4 +1,4 @@
-//! Replays `fixtures/{agent_rules,agent_tools,agent_wsl}/golden.json` (what coc's
+//! Replays `fixtures/{agent_rules,agent_tools,agent_wsl,agent_sessions}/golden.json` (what coc's
 //! TypeScript agent provider rules answered) against `agent_rules`.
 
 use coc_native_core::agent_rules::run;
@@ -24,6 +24,7 @@ fn answers_match_the_typescript() {
     assert!(replay(include_str!("fixtures/agent_rules/golden.json")) > 200);
     assert!(replay(include_str!("fixtures/agent_tools/golden.json")) > 50);
     assert!(replay(include_str!("fixtures/agent_wsl/golden.json")) > 100);
+    assert!(replay(include_str!("fixtures/agent_sessions/golden.json")) > 50);
 }
 
 /// Only an approval runs the command.

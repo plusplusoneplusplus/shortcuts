@@ -142,6 +142,36 @@ fn installing_java_is_a_checked_download() {
 }
 
 #[test]
+fn terraform_installs_a_pinned_release_for_each_platform() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    for (platform, name) in [("darwin", "darwin"), ("linux", "linux"), ("win32", "windows")] {
+        let mut ctx = context(home, json!({}));
+        ctx["platform"] = json!(platform);
+        let plan = ask(
+            "installer.plan",
+            json!({ "dataDir": home.join("data"), "definitionId": "terraform", "ctx": ctx }),
+        );
+        assert_eq!(plan["kind"], "download");
+        assert!(plan["url"].as_str().unwrap().contains(&format!("_{name}_")), "{plan}");
+        assert_eq!(plan["sha256"].as_str().unwrap().len(), 64);
+    }
+
+    let name = if cfg!(windows) { "terraform-ls.exe" } else { "terraform-ls" };
+    executable(&home.join("data/language-servers/terraform").join(name));
+    let runtime = ask(
+        "prepare",
+        json!({
+            "definition": preset("terraform"),
+            "rootPath": "/work/app",
+            "ctx": context(home, json!({ "pathext": ".EXE" })),
+        }),
+    );
+    assert_eq!(runtime["runtimeLabel"], "Server: installed by CoC");
+    assert_eq!(args(&runtime), ["serve"]);
+}
+
+#[test]
 fn csharp_installs_a_pinned_roslyn_and_is_asked_for_diagnostics() {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path();
@@ -440,4 +470,21 @@ fn real_go_server() {
     let main = "package main\n\nimport \"demo/greet\"\n\nfunc main() {\n\ttext := greet.Hello()\n\tvar bad int = \"text\"\n\t_, _ = text, bad\n}\n";
     write(project, "main.go", main);
     check_real_server("go", project, "main.go", (5, 17), "greet.go", "cannot use");
+}
+
+#[test]
+#[ignore = "downloads the server"]
+fn real_terraform_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = &fs::canonicalize(dir.path()).unwrap();
+    write(project, "variables.tf", "variable \"region\" {\n  type = string\n}\n");
+    write(project, "main.tf", "locals {\n  here = var.region\n  bad  = var.missing\n}\n");
+    check_real_server(
+        "terraform",
+        project,
+        "main.tf",
+        (1, 15),
+        "variables.tf",
+        "No declaration found",
+    );
 }

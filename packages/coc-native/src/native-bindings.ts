@@ -394,6 +394,18 @@ export declare class NativeChangeScopes {
   take(topic: number): NativeChangeScope
 }
 
+/** The chats bound to commits, or to pull requests, one per key and scope. */
+export declare class NativeChatBindings {
+  constructor(database: NativeDatabaseHandle, boundTo: 'commit' | 'pullRequest')
+  list(scope: string): Array<NativeChatBinding>
+  listByTask(scope: string, taskId: string): Array<NativeChatBinding>
+  get(scope: string, key: string): NativeChatBinding | null
+  bind(scope: string, key: string, taskId: string, now: string): void
+  unbind(scope: string, key: string): boolean
+  rebind(scope: string, from: string, to: string): boolean
+  migrate(scope: string, legacy: Array<string>): void
+}
+
 /** A live CLI child. Dropping it (or `dispose`) kills the whole process tree. */
 export declare class NativeClaudeCli {
   /**
@@ -3100,6 +3112,18 @@ export interface ChatUsageTotals {
   chats: Array<ChatUsage>
 }
 
+/** Refuses a name that is no provider's. */
+export declare function checkAgentProvider(provider: string): void
+
+/** The effort tiers to save; throws why they can't be. */
+export declare function checkEffortTiersJson(tiersJson: string): string
+
+/**
+ * Throws when a checked tier names a model or effort the provider doesn't
+ * offer. An empty catalog could not be read and refuses nothing.
+ */
+export declare function checkEffortTiersOffered(provider: string, tiersJson: string, catalog: Array<{ id: string }>): void
+
 export interface Checklist {
   title?: string
   steps: Array<ChecklistStep>
@@ -3384,6 +3408,9 @@ export interface ClaudeWriteSandbox {
   allowWrite: Array<string>
   denyWrite: Array<string>
 }
+
+/** The default efforts to save: those that name a model and an effort. */
+export declare function cleanModelEffortsJson(effortsJson: string): string
 
 export declare function cleanWhisperOutput(stdout: string): string
 
@@ -3794,12 +3821,6 @@ export interface CopilotCliSessionQuery {
   limit?: number
 }
 
-/**
- * A compaction reply's `contextWindow` (JSON text) as CoC's context fields,
- * or `null` when it carries no usable numbers.
- */
-export declare function copilotCompactContextUsage(contextWindowJson?: string | undefined | null): string | null
-
 /** What `ensureCopilotFolderTrusted` did. */
 export interface CopilotFolderTrust {
   /** The folder as stored and compared. */
@@ -3994,6 +4015,9 @@ export interface DashboardChatReference {
   processId: string
   artifactPath?: string
 }
+
+/** Runs one operation (`op` names it; see `decisions::run`). */
+export declare function decisionRun(opJson: string): string
 
 /** Decode a base64 data URL; only an image one with `images_only`. */
 export declare function decodeDataUrl(dataUrl: string, imagesOnly: boolean): DecodedDataUrl | null
@@ -4278,6 +4302,16 @@ export declare function dreamsResolveLimits(inputJson: string): string
 
 /** Why an entry is skipped before its turns are read, or `null`. */
 export declare function dreamsScreenEntry(workspaceId: string, entryJson: string): string | null
+
+/** An earlier resume of the chat. */
+export interface EarlierRestartResume {
+  attempt: number
+  fired: boolean
+  /** Its wakeup was still waiting and is now cancelled. */
+  wakeupCancelled: boolean
+  /** The saved wakeup's status otherwise. */
+  wakeupStatus?: string
+}
 
 /** `JSON.stringify` of the registry without the tools of features that are off. */
 export declare function effectiveLlmToolRegistryJson(flagsIn?: LlmToolRegistryFlags | undefined | null): string
@@ -5771,10 +5805,24 @@ export interface LineColumn {
 }
 
 /**
+ * `<dataDir>/skills` as `readSkillFolder` answers it, in the order of
+ * `preferences.json`'s `globalSkillUsage`.
+ */
+export declare function listGlobalSkills(dataDir: string): Promise<string>
+
+/**
  * The workspace's notes root list: default, task-derived, then the
  * configured roots that are not a task root.
  */
 export declare function listNotesRoots(dataDir: string, workspaceId: string, workspaceRoot: string, additionalRoots: Array<string>, win32?: boolean | undefined | null): Array<NativeNotesRootEntry>
+
+/**
+ * The skills a workspace's chats can use (`core::skills::lists`), as the JSON
+ * text of `readSkillFolder` entries with `source`, `folderPath`,
+ * `sourceRepoId?` and `folderLabel?`. Rejects when an extra folder's path
+ * can't be resolved on this machine.
+ */
+export declare function listWorkspaceSkills(request: WorkspaceSkillsRequest): Promise<string>
 
 /**
  * `{ description?, parameters }` of a tool as JSON; undefined when the addon
@@ -5999,6 +6047,27 @@ export declare function messagingHelpSegments(platformName?: string | undefined 
 /** The chat mode prefixes, in help order. */
 export declare function messagingModeSpecs(): Array<NativeMessagingModeSpec>
 
+/**
+ * Copy the bundled skills in `skillsDir` into a provider's folder
+ * (`core::skills::mirror`): as `<name>.md` files for `commands`, as whole
+ * folders for `folders`. Up-to-date copies and the user's own files are left
+ * alone and not reported.
+ */
+export declare function mirrorBundledSkills(layout: 'commands' | 'folders', skillsDir: string, targetDir: string): Promise<Array<MirroredSkill>>
+
+/** A bundled skill that was copied, updated or could not be. */
+export interface MirroredSkill {
+  skillName: string
+  status: 'copied' | 'updated' | 'failed'
+  error?: string
+}
+
+/** The text to show for a provider's failed answer. */
+export declare function modelQueryError(error?: string | undefined | null): string
+
+/** How long a one-off model query may take, in milliseconds. */
+export declare function modelQueryTimeout(requested?: number | undefined | null): number
+
 /** Usage filed under one model. */
 export interface ModelUsage {
   model: string
@@ -6094,6 +6163,13 @@ export interface NativeChatAutoCompaction {
   tokensRemoved?: number
   outcome?: string
   paused: boolean
+}
+
+/** A chat bound to a commit or a pull request. */
+export interface NativeChatBinding {
+  key: string
+  taskId: string
+  createdAt: string
 }
 
 export interface NativeChatGitChanges {
@@ -8610,6 +8686,32 @@ export declare function projectFilesWrite(root: string, relative: string, data: 
  */
 export declare function projectFolderSize(dir: string): Promise<FolderSize>
 
+/**
+ * `{ enabled, reasoningEfforts, effortTiers }` of a provider, from the config
+ * file's `models`.
+ */
+export declare function providerModelSettingsJson(modelsJson: string, provider: string): string
+
+/**
+ * `pausedByQuota` is absent when the queue runs, else whether this rule
+ * paused it.
+ */
+export declare function providerQuotaPause(quota: TightestProviderQuota | undefined | null, rule: ProviderQuotaPauseRule, pausedByQuota: boolean | undefined | null, now: number): ProviderQuotaPauseChange
+
+/** What the quota rule does to the queue now; neither field when nothing. */
+export interface ProviderQuotaPauseChange {
+  pauseUntil?: number
+  resume: boolean
+}
+
+/** When a low quota pauses the queue. */
+export interface ProviderQuotaPauseRule {
+  /** Pause at or below this fraction left. */
+  threshold: number
+  /** Don't pause when the plan allows use past the quota. */
+  respectOverage: boolean
+}
+
 export interface ProviderQuotaResult {
   id: 'copilot' | 'codex' | 'claude' | 'freehand'
   quotaTypes: ProviderQuotaType[]
@@ -8699,6 +8801,20 @@ export interface PullRequestSortable {
 }
 
 export declare function queueBuildImplementPlanPrSubmitPrompt(input: ImplementPlanPrSubmitPromptInput): string
+
+/** One chat job of a queue snapshot. */
+export interface QueueChatJob {
+  processId: string
+  /** The workspace the job was queued for. */
+  owner?: string
+  /** Its payload is a Ralph task's. */
+  ralph: boolean
+  /** The payload's mode. */
+  mode?: string
+}
+
+/** The mode of each job, in order; `null` when it is unknown. */
+export declare function queueChatJobModes(database: NativeDatabaseHandle | undefined | null, jobs: Array<QueueChatJob>): Array<'ask' | 'autopilot' | 'ralph' | null>
 
 /**
  * One concurrency option: `present` says whether the options object had
@@ -9553,6 +9669,27 @@ export declare function resolveWorkspaceExecutionContextAsync(workingDirectory?:
 
 export declare function resolveWorkspaceFile(workspace: PreviewRequest, path: string): Promise<ResolvedWorkspaceFile>
 
+/**
+ * What a chat that changed does to its resume plan: `none`, `cancel` it and
+ * its wakeup, `clear` a plan whose wakeup fired, or `markFired`.
+ */
+export declare function restartResumeChange(status: string, fired: boolean, firesAt: number | undefined | null, now: number): 'none' | 'cancel' | 'clear' | 'markFired'
+
+export declare function restartResumePlan(earlier?: EarlierRestartResume | undefined | null): RestartResumePlan
+
+/** Whether to resume a chat, and as which attempt. */
+export interface RestartResumePlan {
+  /** `skip`: the "continue" is already on its way, or someone stopped it. */
+  action: 'skip' | 'schedule' | 'giveUp'
+  attempt: number
+}
+
+/**
+ * Whether a chat was active recently enough to resume after a restart, by the
+ * latest of the times it names.
+ */
+export declare function restartResumeRecent(times: Array<number>, now: number): boolean
+
 export interface RestartResumeState {
   interruptedAt: string
   firesAt: string
@@ -9958,6 +10095,19 @@ export declare function shortHostName(host: string): string
 
 /** Check placeholder flags without reading the file. */
 export declare function skillFileReadError(file: string): Promise<string | null>
+
+/** A repo whose skills a project's own workspace inherits. */
+export interface SkillMemberRepo {
+  workspaceId: string
+  name?: string
+  rootPath: string
+}
+
+/** Another workspace, to name the repo an extra folder belongs to. */
+export interface SkillWorkspace {
+  id: string
+  rootPath: string
+}
 
 /**
  * Every run as the storage snapshot exports it, as JSON text:
@@ -10568,6 +10718,14 @@ pullRequests?: Array<{name:string;url:string;state?:string;known?:boolean}>
 links: Array<string>
 }
 
+/** The enabled provider quota with the least left. */
+export interface TightestProviderQuota {
+  /** Fraction left, 0 to 1. */
+  remaining?: number
+  allowedWhenExhausted: boolean
+  resetsAt?: number
+}
+
 export declare function toForwardSlashes(p: string): string
 
 export declare function toNativePath(p: string): string
@@ -10763,6 +10921,9 @@ export interface TurnPerformanceTotals {
  */
 export declare function updateMaskVerdict(known: Array<boolean>): NativeMaskVerdict
 
+/** The config file's `models` with `update` applied to a provider's settings. */
+export declare function updateProviderModelSettingsJson(modelsJson: string, provider: string, updateJson: string): string
+
 /** One day's totals; `byModel` in first-seen order. */
 export interface UsageDayTotals {
   date: string
@@ -10790,6 +10951,28 @@ export interface UsageRecordInput {
   /** `metadata.provider` when a string. */
   provider?: string
   usage: PartialTokenUsage
+}
+
+/**
+ * What a chat that changed (to any status but `failed`) does to its pending
+ * usage-limit retry: `none`, `cancel` the plan and its wakeup, or `clear` a
+ * plan whose wakeup already fired.
+ */
+export declare function usageRetryChange(status: string, firesAt: number | undefined | null, now: number): 'none' | 'cancel' | 'clear'
+
+/**
+ * `null` when the provider's quota must be asked first: pass the reset it
+ * names, if any, with `quotaAsked`. `random` is in 0..1.
+ */
+export declare function usageRetryPlan(previousAttempt: number | undefined | null, errorReset: number | undefined | null, quotaAsked: boolean, quotaReset: number | undefined | null, now: number, random: number): UsageRetryPlan | null
+
+/** When a chat that hit its usage limit continues. */
+export interface UsageRetryPlan {
+  firesAt: number
+  /** The stated reset; absent when it is a guess. */
+  resetsAt?: number
+  source: 'error' | 'quota' | 'backoff'
+  attempt: number
 }
 
 /** Admin usage stats. */
@@ -11090,6 +11273,23 @@ export declare function workspaceEnsureRoot(root: string, seedMyWork: boolean): 
 
 /** True when a workspace root holds `.git`. */
 export declare function workspaceHasGitDirectory(root: string): boolean
+
+/** Whose skills to list, and the folders the caller looked up for it. */
+export interface WorkspaceSkillsRequest {
+  workspaceId: string
+  rootPath: string
+  /** Holds the global `skills` folder and the workspace's usage times. */
+  dataDir?: string
+  homeDir: string
+  members: Array<SkillMemberRepo>
+  /** The workspace's extra folders, absolute or relative to its root. */
+  extraFolders: Array<string>
+  /** Folders set for every workspace, absolute or under `~`; others are skipped. */
+  globalExtraFolders: Array<string>
+  /** Waited for only briefly; see `core::skills::lists`. */
+  oneDriveDirs: Array<string>
+  workspaces: Array<SkillWorkspace>
+}
 
 /**
  * Validates and stores a configuration (`{ definitions?, searchPaths?,
