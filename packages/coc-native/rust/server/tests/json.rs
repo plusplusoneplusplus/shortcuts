@@ -1,0 +1,71 @@
+//! `json` against protobuf-es: `fixtures/json/golden.json` comes from
+//! `fixtures/json/generate-golden.cjs`.
+
+use coc_server::json::{decode_named, encode_named};
+use serde_json::Value;
+
+fn golden(section: &str) -> Vec<Vec<Value>> {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/json/golden.json");
+    let mut json: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    serde_json::from_value(json[section].take()).unwrap()
+}
+
+fn unhex(text: &str) -> Vec<u8> {
+    (0..text.len()).step_by(2).map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap()).collect()
+}
+
+#[test]
+fn writes_every_message_like_protobuf_es() {
+    let rows = golden("write");
+    assert!(rows.len() > 500, "{} samples", rows.len());
+    for row in rows {
+        let (name, bytes) = (row[0].as_str().unwrap(), unhex(row[1].as_str().unwrap()));
+        let (ours, theirs) = (encode_named(name, &bytes).unwrap(), row[2].as_str().unwrap());
+        let same = ours.bytes().zip(theirs.bytes()).take_while(|(a, b)| a == b).count();
+        let from = |text: &str| String::from_utf8_lossy(&text.as_bytes()[same..]).into_owned();
+        assert_eq!(from(&ours), from(theirs), "{name} differs after {same} bytes");
+    }
+}
+
+/// A body is read like protobuf-es or left to Node, never read differently.
+#[test]
+fn reads_no_body_differently_from_protobuf_es() {
+    // Whether the body was read. The JSON is compared, because prost leaves out
+    // the empty value of a map entry that protobuf-es writes.
+    let reads = |name: &str, json: &str, expected: Option<&str>| match decode_named(
+        name,
+        json.as_bytes(),
+    ) {
+        Some(bytes) => {
+            let expected = expected.and_then(|hex| encode_named(name, &unhex(hex)));
+            assert_eq!(encode_named(name, &bytes), expected, "{name} {json}");
+            true
+        }
+        None => false,
+    };
+    for row in golden("read") {
+        reads(row[0].as_str().unwrap(), row[1].as_str().unwrap(), row[2].as_str());
+    }
+    for row in golden("write") {
+        let (name, json) = (row[0].as_str().unwrap(), row[2].as_str().unwrap());
+        // `"NaN"` and `"Infinity"` for a number are Node's to read.
+        let finite = !json.contains("NaN") && !json.contains("Infinity");
+        assert!(reads(name, json, row[1].as_str()) || !finite, "{name} left to Node: {json}");
+    }
+}
+
+#[test]
+fn reads_the_bodies_clients_send() {
+    for (name, json) in [
+        ("DiffRequest", r#"{"repoId":"r","stage":"CHANGE_STAGE_STAGED","unknown":1}"#),
+        ("DiffRequest", r#"{"repo_id":"r","commitSha":""}"#),
+        ("DiffRequest", r#"{"formatPatch":{"shas":["a","b"]},"path":null}"#),
+        ("ListCommitsRequest", r#"{"repoId":"r","pageSize":50,"refresh":true}"#),
+        ("Attachment", r#"{"sizeBytes":"10000000000","data":"AAH+/w=="}"#),
+        ("Commit", r#"{"committedAt":"2023-11-14T22:13:20.123Z"}"#),
+        ("UpdateRepoRequest", r#"{"updateMask":"name,rootPath"}"#),
+    ] {
+        assert!(decode_named(&format!("coc.v1.{name}"), json.as_bytes()).is_some(), "{json}");
+    }
+}

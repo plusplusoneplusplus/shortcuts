@@ -32,15 +32,16 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use bytes::Bytes;
-use coc_api::Message;
+use coc_api::{Message, Name};
 use coc_base::service_owner::ServiceOwners;
 use coc_base::store_owner::StoreOwner;
+use coc_native_core::transcripts::json::write_js_string;
 use http_body_util::{BodyExt, Full};
 use hyper::header::{self, HeaderMap, HeaderValue};
 use hyper::{Method, Response, StatusCode};
-use serde_json::Value;
 use zlib_rs::{Deflate, DeflateFlush, Status};
 
+use crate::json;
 use crate::proxy::ProxyBody;
 
 pub mod setting_service;
@@ -153,16 +154,6 @@ type AnswerFuture = Pin<Box<dyn Future<Output = Answer> + Send>>;
 /// A method: the request body in its codec in, the answer out.
 pub type Handler = Arc<dyn Fn(Codec, Bytes) -> AnswerFuture + Send + Sync>;
 
-/// How a method's messages read and write as Connect JSON. `coc-api` has no
-/// JSON mapping, so each method says it; `decode` answers `None` for any body
-/// it would not read exactly like connect-es, and the request goes to Node.
-/// `encode` answers the JSON text itself (see [`JsonObject`]): the order of its
-/// fields is part of the answer.
-pub struct JsonCodec<Req, Res> {
-    pub decode: fn(&Value) -> Option<Req>,
-    pub encode: fn(&Res) -> String,
-}
-
 /// The methods this front answers, by Connect path without the `/rpc/`
 /// prefix.
 #[derive(Clone, Default)]
@@ -185,34 +176,26 @@ impl Registry {
     /// Serve the unary method at `path` (`coc.v1.Service/Method`). The
     /// handler's `Err` is its answer when it has no message: an error, or
     /// `Decline` to leave the request to Node.
-    pub fn register_unary<Req, Res, F, Fut>(
-        &mut self,
-        path: &str,
-        json: JsonCodec<Req, Res>,
-        handler: F,
-    ) where
-        Req: Message + Default + Send + 'static,
-        Res: Message + Send + 'static,
+    pub fn register_unary<Req, Res, F, Fut>(&mut self, path: &str, handler: F)
+    where
+        Req: Message + Name + Default + Send + 'static,
+        Res: Message + Name + Send + 'static,
         F: Fn(Req) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<Res, Answer>> + Send + 'static,
     {
         let handler = Arc::new(handler);
-        let json = Arc::new(json);
         let method: Handler = Arc::new(move |codec, body| {
             let handler = Arc::clone(&handler);
-            let json = Arc::clone(&json);
             Box::pin(async move {
                 let request = match codec {
                     Codec::Proto => Req::decode(body).ok(),
-                    Codec::Json => {
-                        serde_json::from_slice::<Value>(&body).ok().and_then(|v| (json.decode)(&v))
-                    }
+                    Codec::Json => json::decode(&body),
                 };
                 let Some(request) = request else { return Answer::Decline };
                 match handler(request).await {
                     Ok(response) => Answer::Message(match codec {
                         Codec::Proto => Bytes::from(response.encode_to_vec()),
-                        Codec::Json => Bytes::from((json.encode)(&response)),
+                        Codec::Json => Bytes::from(json::encode(&response)),
                     }),
                     Err(answer) => answer,
                 }
@@ -360,11 +343,14 @@ pub async fn respond(answer: Answer, codec: Codec, request: &HeaderMap) -> Respo
     let (status, content_type, body) = match answer {
         Answer::Message(bytes) => (StatusCode::OK, codec.content_type(), bytes),
         Answer::Error(error) => {
-            let mut body = JsonObject::default();
-            body.text("code", error.code.as_str());
-            // connect-es leaves out an empty message, too.
-            body.text("message", &error.message);
-            (error.code.status(), "application/json", Bytes::from(body.finish()))
+            let mut body = format!("{{\"code\":\"{}\"", error.code.as_str());
+            // connect-es leaves out an empty message.
+            if !error.message.is_empty() {
+                body.push_str(",\"message\":");
+                write_js_string(&mut body, &error.message);
+            }
+            body.push('}');
+            (error.code.status(), "application/json", Bytes::from(body))
         }
         Answer::Decline => unreachable!("a declined call is proxied"),
     };
@@ -401,79 +387,6 @@ pub async fn respond(answer: Answer, codec: Codec, request: &HeaderMap) -> Respo
         headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
     }
     res
-}
-
-/// A message's Connect JSON as connect-es writes it: the caller adds the fields
-/// in proto number order, and a field at its default value is left out.
-#[derive(Default)]
-pub struct JsonObject(String);
-
-impl JsonObject {
-    /// `json` is the field's value, already JSON.
-    pub fn raw(&mut self, name: &str, json: &str) {
-        self.0.push(if self.0.is_empty() { '{' } else { ',' });
-        self.0.push_str(&json_text(name));
-        self.0.push(':');
-        self.0.push_str(json);
-    }
-
-    pub fn text(&mut self, name: &str, value: &str) {
-        if !value.is_empty() {
-            self.raw(name, &json_text(value));
-        }
-    }
-
-    pub fn flag(&mut self, name: &str, value: bool) {
-        if value {
-            self.raw(name, "true");
-        }
-    }
-
-    /// 64-bit integers are JSON strings.
-    pub fn int64(&mut self, name: &str, value: i64) {
-        if value != 0 {
-            self.raw(name, &format!("\"{value}\""));
-        }
-    }
-
-    /// A repeated field; `items` are JSON.
-    pub fn list(&mut self, name: &str, items: impl Iterator<Item = String>) {
-        let mut list = String::new();
-        for item in items {
-            list.push(if list.is_empty() { '[' } else { ',' });
-            list.push_str(&item);
-        }
-        if !list.is_empty() {
-            list.push(']');
-            self.raw(name, &list);
-        }
-    }
-
-    pub fn finish(mut self) -> String {
-        if self.0.is_empty() {
-            self.0.push('{');
-        }
-        self.0.push('}');
-        self.0
-    }
-}
-
-/// `JSON.stringify` of a string.
-pub fn json_text(text: &str) -> String {
-    Value::from(text).to_string()
-}
-
-/// A JSON request body as connect-es reads a message: an object whose keys
-/// are a field's JSON name or proto name. Answers the one value given for
-/// the field (`null` when absent), or `None` when the body is not an object or
-/// names the field twice.
-pub fn json_field<'a>(body: &'a Value, json_name: &str, proto_name: &str) -> Option<&'a Value> {
-    let object = body.as_object()?;
-    match (object.get(json_name), object.get(proto_name)) {
-        (Some(_), Some(_)) if json_name != proto_name => None,
-        (Some(value), _) | (None, Some(value)) => Some(value),
-        (None, None) => Some(&Value::Null),
-    }
 }
 
 #[cfg(test)]
@@ -525,19 +438,6 @@ mod tests {
         assert!(is_loopback("::ffff:127.0.0.1".parse().unwrap()));
         assert!(!is_loopback("100.64.0.1".parse().unwrap()));
         assert!(!is_loopback("::ffff:10.0.0.1".parse().unwrap()));
-    }
-
-    #[test]
-    fn json_fields_by_either_name() {
-        let v: Value = serde_json::from_str(r#"{"baseUrl":"a","other":1}"#).unwrap();
-        assert_eq!(json_field(&v, "baseUrl", "base_url"), Some(&Value::from("a")));
-        let v: Value = serde_json::from_str(r#"{"base_url":"b"}"#).unwrap();
-        assert_eq!(json_field(&v, "baseUrl", "base_url"), Some(&Value::from("b")));
-        let v: Value = serde_json::from_str(r#"{}"#).unwrap();
-        assert_eq!(json_field(&v, "baseUrl", "base_url"), Some(&Value::Null));
-        let v: Value = serde_json::from_str(r#"{"baseUrl":"a","base_url":"b"}"#).unwrap();
-        assert_eq!(json_field(&v, "baseUrl", "base_url"), None);
-        assert_eq!(json_field(&Value::from(1), "baseUrl", "base_url"), None);
     }
 
     #[test]
@@ -594,24 +494,6 @@ mod tests {
         let default = Registry::for_owners(&ServiceOwners::default(), node);
         assert!(default.is_empty());
         assert!(default.route(&Method::POST, &uri, &headers, local).is_none());
-    }
-
-    #[test]
-    fn json_objects_leave_out_defaults_and_keep_order() {
-        assert_eq!(JsonObject::default().finish(), "{}");
-        let mut object = JsonObject::default();
-        object.text("z", "a\"\u{1}\u{2028}é");
-        object.text("empty", "");
-        object.flag("off", false);
-        object.flag("on", true);
-        object.int64("zero", 0);
-        object.int64("size", 1 << 60);
-        object.list("none", std::iter::empty());
-        object.list("a", ["1".to_owned(), "{}".to_owned()].into_iter());
-        assert_eq!(
-            object.finish(),
-            "{\"z\":\"a\\\"\\u0001\u{2028}é\",\"on\":true,\"size\":\"1152921504606846976\",\"a\":[1,{}]}"
-        );
     }
 
     #[tokio::test]

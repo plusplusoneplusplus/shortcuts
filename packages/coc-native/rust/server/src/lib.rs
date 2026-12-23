@@ -11,6 +11,7 @@
 pub mod child;
 pub mod cli;
 pub mod internal;
+pub mod json;
 pub mod proxy;
 pub mod rpc;
 pub mod services;

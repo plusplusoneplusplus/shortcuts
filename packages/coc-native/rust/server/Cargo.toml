@@ -28,6 +28,11 @@ coc-base = { path = "../base" }
 # folder picker), so both processes share one implementation. No N-API here
 # either.
 coc-native-core = { path = "../core" }
+# Connect JSON for any `coc.v1` message (`json.rs`). In the lockfile already:
+# protox compiles the schema with it, and coc-native-core has base64.
+base64 = "0.22"
+prost-reflect = { version = "0.16", default-features = false }
+prost-types = "0.14"
 # The per-launch secret that marks requests as coming from this front.
 getrandom = "0.2"
 http-body-util = "0.1"

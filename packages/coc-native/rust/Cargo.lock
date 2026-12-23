@@ -350,6 +350,7 @@ dependencies = [
 name = "coc-server"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "bytes",
  "coc-api",
  "coc-base",
@@ -359,6 +360,8 @@ dependencies = [
  "hyper",
  "hyper-util",
  "libc",
+ "prost-reflect",
+ "prost-types",
  "reqwest",
  "serde_json",
  "tokio",
