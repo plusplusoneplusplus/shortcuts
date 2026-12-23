@@ -21,10 +21,11 @@ use serde_json::json;
 use super::{chat_compaction, retry_at, Entry};
 use crate::chat_messages::token_usage;
 use crate::chat_messages::values::{
-    date_if_set, int32, is_true, number, object, string, text, text_or_empty, timestamp, Read,
+    date_if_set, int32, is_true, number, object, string, text, text_or_empty, timestamp,
+    unreadable, Read,
 };
 use crate::json::json_struct;
-use crate::services::{failed, Answer};
+use crate::services::failed;
 
 /// The model a Copilot CLI refused.
 static UNAVAILABLE_MODEL: LazyLock<Regex> = LazyLock::new(|| {
@@ -155,7 +156,7 @@ impl Entry<'_> {
     /// The detail every view and list row has.
     pub fn detail(&self, bot_control: Option<ChatBotControl>) -> Read<ChatListDetail> {
         let record = self.record;
-        let count = |key: &str| int32(number(record, key).unwrap_or(0.0));
+        let count = |key: &str| int32(key, number(record, key).unwrap_or(0.0));
         let waiting = match record.get("pendingAskUser") {
             Some(Js::Arr(questions)) => questions.len() as i32,
             _ => count("pendingAskUserCount")?,
@@ -221,7 +222,10 @@ impl Entry<'_> {
                 provider: text(session, "provider").to_owned(),
                 session_id: text(session, "sessionId").to_owned(),
                 segment_id: text(session, "segmentId").to_owned(),
-                first_turn_index: int32(number(session, "firstTurnIndex").unwrap_or(0.0))?,
+                first_turn_index: int32(
+                    "firstTurnIndex",
+                    number(session, "firstTurnIndex").unwrap_or(0.0),
+                )?,
                 bound_at: date_if_set(session, "boundAt")?.map(timestamp),
             })
         });
@@ -273,10 +277,13 @@ impl Entry<'_> {
             Some(ralph @ Js::Obj(_)) => Some(ChatRalphInfo {
                 session_id: text_or_empty(ralph, "sessionId")?.to_owned(),
                 phase: text_or_empty(ralph, "phase")?.to_owned(),
-                current_iteration: int32(number(ralph, "currentIteration").unwrap_or(0.0))?,
+                current_iteration: int32(
+                    "currentIteration",
+                    number(ralph, "currentIteration").unwrap_or(0.0),
+                )?,
                 original_goal: text_or_empty(ralph, "originalGoal")?.to_owned(),
             }),
-            Some(_) => return Err(Answer::Decline),
+            Some(_) => return Err(unreadable("ralph")),
             None => None,
         };
         Ok(ChatListDetail {
@@ -444,10 +451,10 @@ fn decision(card: &Js) -> Option<Read<ChatDecision>> {
             id: own("id"),
             question: own("question"),
             options,
-            recommended: int32(number(card, "recommended").unwrap_or(0.0))?,
+            recommended: int32("recommended", number(card, "recommended").unwrap_or(0.0))?,
             reason: own("reason"),
             state: own("state"),
-            chosen: number(card, "chosen").map(int32).transpose()?,
+            chosen: number(card, "chosen").map(|n| int32("chosen", n)).transpose()?,
             answered_by: own("answeredBy"),
             created_at: time("createdAt")?,
             settled_at: time("settledAt")?,
