@@ -1,15 +1,10 @@
 //! Work one chat hands to another, on this server or a remote one: the
-//! workspace's job ledger, the origin's request journal and the destination's
-//! admission journal, with the claims and receipts they exchange.
+//! workspace's job ledger.
 //!
-//! Everything here is a pure step over the saved text. coc reads and writes
-//! the ledger and the journals, makes the ids, the secrets and the times, and
-//! calls the other server.
+//! Everything here is a pure step over the saved rows. coc reads and writes
+//! the ledger, makes the ids and the times, and talks to the other server.
 
-mod admissions;
-mod claims;
 mod jobs;
-mod requests;
 mod shapes;
 
 use crate::js_schema::{Issue, Schema};
@@ -47,9 +42,6 @@ pub fn run(op: &Js) -> Answer {
     let name = string(&op.prop("op"));
     match name.split_once('.') {
         Some(("jobs", step)) => jobs::run(step, op),
-        Some(("requests", step)) => requests::run(step, op),
-        Some(("admissions", step)) => admissions::run(step, op),
-        Some(("claims", step)) => claims::run(step, op),
         _ => unknown(&name),
     }
 }
@@ -68,13 +60,6 @@ fn rows(value: Js) -> Vec<Js> {
         Js::Arr(items) => items,
         _ => Vec::new(),
     }
-}
-
-/// The rows a journal file holds; a missing file holds none.
-fn journal(schema: &Schema, raw: &Js) -> Result<Vec<Js>, Refusal> {
-    let Js::Str(raw) = raw else { return Ok(Vec::new()) };
-    let Some(saved) = Js::parse(raw) else { return Refusal::text("The journal is not valid JSON") };
-    parse(schema, &saved).map(rows)
 }
 
 fn string(value: &Js) -> String {

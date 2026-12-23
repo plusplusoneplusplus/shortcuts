@@ -18,6 +18,7 @@
 // rarely touch the same lines. Prefer `export *`; list names only to
 // rename or to resolve a clash.
 export * from './account-rules';
+export * from './config-file';
 export * from './acp';
 export * from './acp-freehand';
 export * from './acp-remote-turn';
@@ -54,6 +55,8 @@ export * from './connector';
 export type { InboundMessage, SendOptions } from './connector-view';
 export * from './copilot-cli';
 export * from './copilot-http';
+export * from './copilot-remote-cli';
+export * from './copilot-remote-run';
 export * from './copilot-request';
 export * from './copilot-trust';
 export * from './copilot-turn';

@@ -1,0 +1,279 @@
+/**
+ * Messages between projects on two servers: "home" sends to a project on "arm"
+ * and gets the reply back, over a real event channel, HTTP and job ledgers on
+ * disk, through a TCP hop that can be cut. Restarting a server opens a new one
+ * on the same stored data.
+ */
+
+import * as fs from 'fs';
+import * as http from 'http';
+import type { AddressInfo } from 'net';
+import * as os from 'os';
+import * as path from 'path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import type { DelegatedJob, DelegatedJobResult, NativeDeadPeerEvent } from '@plusplusoneplusplus/coc-native';
+import { DelegatedJobStore } from '../../../src/server/delegation/delegated-job-store';
+import { PeerChannel } from '../../../src/server/peers/peer-channel';
+import { createProjectMessages, PROJECT_MESSAGE, PROJECT_MESSAGE_RESULT, type ProjectMessageDeps } from '../../../src/server/peers/project-messages';
+import { ReviewDeliveryRejectedError } from '../../../src/server/processes/process-message-delivery-service';
+import { registerPeerService } from '../../../src/server/rpc/peer-service';
+import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
+import { tcpHop } from '../../helpers/tcp-hop';
+
+const cleanups: Array<() => Promise<void> | void> = [];
+const HOME = '11111111-1111-4111-8111-111111111111';
+const ARM = '22222222-2222-4222-8222-222222222222';
+/** Makes `identity` the server that owns `dataDir`. */
+const own = (dataDir: string, identity: string) =>
+    fs.writeFileSync(path.join(dataDir, 'server-identity.json'), JSON.stringify({ version: 1, serverIdentity: identity }));
+const until = (check: () => void) => vi.waitFor(check, { timeout: 15_000, interval: 20 });
+
+afterEach(async () => {
+    while (cleanups.length) await cleanups.pop()!();
+});
+
+describe('messages between projects on two servers', () => {
+    let tmp: string;
+    let hop: Awaited<ReturnType<typeof tcpHop>>;
+    let home: ReturnType<typeof openServer>;
+    let arm: ReturnType<typeof openServer>;
+    /** What reached arm's project chat, by receipt, as its chat store would keep it. */
+    let posted: Map<string, string>;
+    let armOver: Partial<ProjectMessageDeps>;
+    const parent = { workspaceId: 'group-home', processId: 'home-chat' };
+
+    beforeEach(async () => {
+        tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'project-messages-'));
+        cleanups.push(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+        posted = new Map();
+        armOver = {};
+        arm = openArm();
+        // Looks `arm` up per request, so a restarted one answers on the same address.
+        const server = http.createServer((req, res) => {
+            if (!arm.rpc(req, res)) { res.writeHead(404); res.end(); }
+        });
+        await new Promise<void>(resolve => { server.listen(0, '127.0.0.1', resolve); });
+        cleanups.push(() => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }));
+        hop = await tcpHop(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+        cleanups.push(() => hop.close());
+        home = openHome();
+    });
+
+    function openServer(name: string, project: string, over: Partial<ProjectMessageDeps>) {
+        const dataDir = path.join(tmp, name);
+        fs.mkdirSync(dataDir, { recursive: true });
+        own(dataDir, name === 'home' ? HOME : ARM);
+        const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
+        const jobs = new DelegatedJobStore(store.getDatabase(), dataDir);
+        const channel = new PeerChannel(jobs.serverIdentity, dataDir);
+        const messages = createProjectMessages({
+            channel, jobs, ready: Promise.resolve(),
+            store: { getWorkspaces: async () => [{ id: project }] as never },
+            remotes: { list: () => [{ id: 'arm', label: 'Arm box', serverIdentity: ARM }] as never },
+            projectChat: async id => id === 'group-arm' ? 'arm-chat' : undefined,
+            deliver: async (_project, _chat, receiptId, content) => { posted.set(receiptId, content); },
+            settle: async () => {}, onResult: async () => {},
+            ...over,
+        });
+        let open = true;
+        const close = () => {
+            if (!open) return;
+            open = false;
+            channel.close();
+            store.close();
+        };
+        cleanups.push(close);
+        const rpc = createRpcHandler(router => registerPeerService(router, channel));
+        return { jobs, channel, rpc, close, send: messages.send, reply: messages.reply, rows: () => jobs.list(project) };
+    }
+
+    const openArm = () => openServer('arm', 'group-arm', armOver);
+    /** `results`: every reply handed to home's chat, as often as it is handed over. */
+    const results: DelegatedJob[] = [];
+    function openHome() {
+        results.length = 0;
+        const server = openServer('home', 'group-home', { onResult: async job => { results.push(job); } });
+        server.channel.setPeers([{ identity: ARM, url: hop.url }]);
+        return server;
+    }
+
+    const send = () => home.send({ serverId: 'arm', projectId: 'group-arm', title: 'Arm', content: 'How is the build?', parent });
+    /** The turn that arm's project chat ran for its one message ends. */
+    function finishTurn(result: Partial<DelegatedJobResult> = {}) {
+        const [job] = arm.rows();
+        arm.jobs.recordResult('group-arm', job.id, {
+            terminalEventId: `turn:${job.id}`, outcome: 'completed', summary: 'It is green.', links: ['/chats/arm-only'], ...result,
+        });
+        return arm.rows()[0];
+    }
+    /** Hands arm's recorded result back, as DelegatedJobReviews does. */
+    const reply = (job: DelegatedJob) => arm.reply(job);
+
+    it('posts the message in the project chat and brings the reply back', async () => {
+        const sent = await send();
+        expect(sent).toMatchObject({ serverIdentity: ARM, processId: 'arm-chat' });
+        await until(() => expect(arm.rows()).toHaveLength(1));
+        const receipt = `peer:${HOME}:${sent.jobId}`;
+        expect([...posted]).toEqual([[receipt, 'How is the build?']]);
+        expect(arm.rows()[0]).toMatchObject({
+            id: receipt, child: { workspaceId: 'group-arm', processId: 'arm-chat', requestId: receipt },
+            replyTo: { serverIdentity: HOME, workspaceId: 'group-home', jobId: sent.jobId },
+        });
+        reply(finishTurn());
+        await until(() => expect(results).toHaveLength(1));
+        expect(results[0]).toMatchObject({
+            id: sent.jobId, title: 'Arm', parent, remote: { serverIdentity: ARM },
+            terminal: { result: { outcome: 'completed', summary: 'It is green.', links: [] } },
+        });
+    });
+
+    it('delivers once when the connection is cut and both servers restart, before the message and before the reply', async () => {
+        // The check gets through, then the connection drops before the message does.
+        const request = home.channel.request.bind(home.channel);
+        vi.spyOn(home.channel, 'request').mockImplementation(async (...args) => {
+            const answer = await request(...args as Parameters<typeof request>);
+            await hop.cut();
+            return answer as never;
+        });
+        const { jobId } = await send();
+        expect(posted.size).toBe(0);
+        home.close();
+        arm.close();
+        arm = openArm();
+        home = openHome();
+        await hop.restore();
+        await until(() => expect(arm.rows()).toHaveLength(1));
+
+        await hop.cut();
+        reply(finishTurn());
+        arm.close();
+        home.close();
+        home = openHome();
+        arm = openArm();
+        expect(results).toEqual([]);
+        await hop.restore();
+        await until(() => expect(results).toHaveLength(1));
+        expect(results[0]).toMatchObject({ id: jobId, terminal: { result: { summary: 'It is green.' } } });
+        expect(posted.size).toBe(1);
+        expect(arm.rows()).toHaveLength(1);
+    }, 40_000);
+
+    it('registers once when the server stops after posting the message', async () => {
+        let stopped = false;
+        armOver = { deliver: async (_project, _chat, receiptId, content) => {
+            posted.set(receiptId, content);
+            if (!stopped) { stopped = true; throw new Error('stopped'); }
+        } };
+        arm.close();
+        arm = openArm();
+        await send();
+        await until(() => expect(arm.rows()).toHaveLength(1));
+        expect(posted.size).toBe(1);
+    }, 20_000);
+
+    it('says to update a server that is too old, and sends nothing', async () => {
+        arm.close();
+        const old = new PeerChannel(ARM, null);
+        cleanups.push(() => old.close());
+        arm = { ...arm, rpc: createRpcHandler(router => registerPeerService(router, old)) };
+        await expect(send()).rejects.toMatchObject({
+            dispatchState: 'not-started',
+            message: '"Arm box" runs an older CoC that cannot take messages from other projects. Update CoC on "Arm box", then send the message again. Nothing was sent.',
+        });
+        expect(home.rows()).toEqual([]);
+    }, 20_000);
+
+    it('sends nothing to a server it cannot reach, or to a project without a chat', async () => {
+        await expect(home.send({ serverId: 'arm', projectId: 'group-other', title: 'Other', content: 'Hi', parent }))
+            .rejects.toMatchObject({ dispatchState: 'not-started', message: expect.stringContaining('no project chat') });
+        await hop.cut();
+        await expect(send()).rejects.toMatchObject({ dispatchState: 'not-started', message: expect.stringMatching(/^Could not reach "Arm box": .*Nothing was sent\.$/) });
+        expect(home.rows()).toEqual([]);
+    }, 40_000);
+
+    it('returns a refusal of the project chat as a failed reply', async () => {
+        armOver = { deliver: async () => { throw new ReviewDeliveryRejectedError('The chat is archived.'); } };
+        arm.close();
+        arm = openArm();
+        await send();
+        await until(() => expect(results).toHaveLength(1));
+        expect(results[0].terminal!.result).toMatchObject({ outcome: 'failed', reason: 'The chat is archived.' });
+        expect(arm.rows()).toEqual([]);
+    }, 20_000);
+
+    it('takes a reply only from the server that got the message, and fails one it cannot read', async () => {
+        const { jobId } = await send();
+        const eve = new PeerChannel('eve-id', null);
+        cleanups.push(() => eve.close());
+        const server = http.createServer((req, res) => { eveRpc(req, res); });
+        const eveRpc = createRpcHandler(router => registerPeerService(router, eve));
+        await new Promise<void>(resolve => { server.listen(0, '127.0.0.1', resolve); });
+        cleanups.push(() => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }));
+        home.channel.setPeers([{ identity: ARM, url: hop.url }, { identity: 'eve-id', url: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }]);
+        const result = { terminalEventId: 'x', outcome: 'completed', summary: 'Forged', links: [] };
+        const seen = new Promise<void>(resolve => { home.channel.on('told', () => resolve()); });
+        eve.send(HOME, PROJECT_MESSAGE_RESULT, { workspaceId: 'group-home', jobId, result });
+        eve.send(HOME, 'told', {});
+        await seen;
+        expect(results).toEqual([]);
+
+        arm.channel.send(HOME, PROJECT_MESSAGE_RESULT, { workspaceId: 'group-home', jobId, result: { outcome: 'great' } });
+        await until(() => expect(results).toHaveLength(1));
+        expect(results[0].terminal!.result).toMatchObject({ outcome: 'failed', summary: 'The reply could not be read.' });
+    }, 20_000);
+});
+
+describe('project messages that were given up on', () => {
+    function deps() {
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'project-messages-'));
+        own(tmp, HOME);
+        const store = new SqliteProcessStore({ dbPath: path.join(tmp, 'processes.db') });
+        cleanups.push(() => { store.close(); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); });
+        const givenUp = new Map<string, (event: NativeDeadPeerEvent) => Promise<void>>();
+        const jobs = new DelegatedJobStore(store.getDatabase(), tmp);
+        const channel = { identity: HOME, on: vi.fn(), send: vi.fn(), request: async () => ({ chatId: 'arm-chat' }), onGivenUp: (type: string, listener: never) => givenUp.set(type, listener) };
+        const onResult = vi.fn(async () => {});
+        const { send } = createProjectMessages({
+            channel: channel as never, jobs, onResult, ready: Promise.resolve(), settle: async () => {},
+            store: { getWorkspaces: async () => [{ id: 'group' }] as never },
+            remotes: { list: () => [{ id: 'arm', label: 'Arm box', serverIdentity: ARM }] as never },
+            projectChat: async () => undefined, deliver: async () => {},
+        });
+        const giveUp = (type: string, id: string) => givenUp.get(type)!({ id, type, peer: ARM, reason: 'not delivered within 24 hours' } as NativeDeadPeerEvent);
+        return { jobs, channel, onResult, send, giveUp };
+    }
+    const chat = { workspaceId: 'group', processId: 'chat' };
+
+    it('tells the sending chat that its message was not delivered', async () => {
+        const { send, giveUp, onResult } = deps();
+        const { jobId } = await send({ serverId: 'arm', projectId: 'group-arm', title: 'Arm', content: 'Hi', parent: chat });
+        await giveUp(PROJECT_MESSAGE, jobId);
+        expect(onResult).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+            id: jobId, terminal: expect.objectContaining({ result: expect.objectContaining({ outcome: 'failed', reason: 'not delivered within 24 hours' }) }),
+        }));
+    });
+
+    it('queues a reply again for a server that was away for a day, but not for more than a week', async () => {
+        const { jobs, channel, giveUp } = deps();
+        const id = `peer:${ARM}:m1`;
+        jobs.register({ id, kind: 'project-message', title: 'Message', parent: chat, child: { ...chat, requestId: id }, replyTo: { serverIdentity: ARM, workspaceId: 'their-group', jobId: 'm1' } });
+        jobs.recordResult('group', id, { terminalEventId: 'e1', outcome: 'completed', summary: 'Done', links: [] });
+        await giveUp(PROJECT_MESSAGE_RESULT, 'm1:result');
+        expect(channel.send).toHaveBeenCalledExactlyOnceWith(ARM, PROJECT_MESSAGE_RESULT,
+            { workspaceId: 'their-group', jobId: 'm1', result: expect.objectContaining({ summary: 'Done' }) }, { id: 'm1:result' });
+        vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 8 * 24 * 60 * 60 * 1000);
+        await giveUp(PROJECT_MESSAGE_RESULT, 'm1:result');
+        vi.restoreAllMocks();
+        expect(channel.send).toHaveBeenCalledOnce();
+    });
+
+    it('fails a message that could not be queued, without telling the chat twice', async () => {
+        const { jobs, channel, send, onResult } = deps();
+        channel.send.mockImplementation(() => { throw new Error('event is too large'); });
+        await expect(send({ serverId: 'arm', projectId: 'group-arm', title: 'Arm', content: 'Hi', parent: chat }))
+            .rejects.toMatchObject({ dispatchState: 'not-started', message: 'event is too large. Nothing was sent.' });
+        expect(jobs.list('group')[0].terminal).toMatchObject({ result: { outcome: 'failed' }, delivery: { state: 'failed' } });
+        expect(onResult).not.toHaveBeenCalled();
+    });
+});

@@ -19,7 +19,7 @@ import { isCronEnabled } from '../../utils/config';
 import { BotManagementBadge } from './BotManagementBadge';
 import { ChatArtifactsMenu } from './ChatArtifactsMenu';
 import {
-    CodeIcon, ExportIcon, FloatIcon, ForkIcon, NewChatIcon, NoteIcon,
+    CodeIcon, CopyIcon, ExportIcon, FloatIcon, ForkIcon, NewChatIcon, NoteIcon,
     PinIcon, PopOutIcon, SelectIcon, UnpinIcon, ArchiveIcon, UnarchiveIcon, TrashIcon,
 } from './icons/ChatMenuIcons';
 import { tr } from '../../../i18n';
@@ -160,6 +160,9 @@ export function buildOverflowItems(
         onToggleArchive?: () => void;
         onDelete?: () => void;
         cleanupBlocked?: boolean;
+        /** Phones: Copy lives here instead of on the header row. */
+        onCopy?: () => void;
+        copied?: boolean;
     },
 ): OverflowMenuItem[] {
     // Rows are grouped (conversation → export → window); the menu draws a
@@ -213,6 +216,15 @@ export function buildOverflowItems(
             disabled: props.cleanupBlocked,
             title: blockedHint,
             danger: true,
+        });
+    }
+
+    if (props.onCopy && !props.loading && props.turns.length > 0) {
+        exportItems.push({
+            key: 'copy-conversation',
+            label: props.copied ? tr('common.copied') : tr('chat.copyConversation'),
+            icon: <CopyIcon />,
+            onClick: props.onCopy,
         });
     }
 
@@ -396,7 +408,16 @@ export function ChatHeader({
     };
 
     const isWide = tier === 'wide';
+    // Phones keep one row: the title yields, and Copy moves into the menu.
+    const oneRow = isMobile && variant !== 'floating';
     const isNarrow = tier === 'narrow';
+    const wrapsActions = isNarrow && !oneRow;
+    const copyConversation = () => {
+        void copyToClipboard(formatConversationAsText(turns)).then(() => {
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+        });
+    };
     const showFloatPopout = isWide || (!isNarrow);
     const orchestrator = isProjectOrchestratorChat(task, metadataProcess);
     const providerBadgeProvider = orchestrator ? undefined : getTaskProviderBadgeProvider(task);
@@ -433,7 +454,9 @@ export function ChatHeader({
         onToggleArchive,
         onDelete,
         cleanupBlocked,
-    }), extraActions ? extraActions(taskId) : []), [extraActions, isPinned, pinPending, onTogglePin, onShowPad, isArchived, archivePending, onToggleArchive, onDelete, cleanupBlocked, tier, task, loading, turns, isPending, variant, isPopOut, isMobile, taskId, copiedHtml, onFloat, onPopOut, isFloating, onToggleSelecting, isSelecting, onFork, forking, onStartFreshSameContext, startingFreshSameContext]); // eslint-disable-line react-hooks/exhaustive-deps
+        onCopy: oneRow ? copyConversation : undefined,
+        copied,
+    }), extraActions ? extraActions(taskId) : []), [extraActions, isPinned, pinPending, onTogglePin, onShowPad, isArchived, archivePending, onToggleArchive, onDelete, cleanupBlocked, oneRow, copied, tier, task, loading, turns, isPending, variant, isPopOut, isMobile, taskId, copiedHtml, onFloat, onPopOut, isFloating, onToggleSelecting, isSelecting, onFork, forking, onStartFreshSameContext, startingFreshSameContext]); // eslint-disable-line react-hooks/exhaustive-deps
 
     return (
         <div
@@ -443,7 +466,7 @@ export function ChatHeader({
                 'flex justify-between gap-2',
                 // Narrow panes let the action group wrap onto a full second row (see the right group's `w-full`
                 // below) instead of overlapping the identity/title. Wider tiers stay on a single centered row.
-                isNarrow ? 'flex-wrap items-center' : 'items-center',
+                wrapsActions ? 'flex-wrap items-center' : 'items-center',
                 variant === 'floating'
                     ? 'px-2 py-1'
                     : 'px-4 py-1 border-b border-[#e0e0e0] dark:border-[#3c3c3c]',
@@ -502,7 +525,7 @@ export function ChatHeader({
                 {isCronEnabled() && (cronCount ?? 0) > 0 && (
                     <CronBadge count={cronCount!} hasActiveCrons={hasActiveCrons} onClick={onToggleCronPanel} />
                 )}
-                {providerBadgeProvider && (
+                {providerBadgeProvider && !oneRow && (
                     <ProviderBadge provider={providerBadgeProvider} />
                 )}
                 <BotManagementBadge control={metadataProcess?.botControl} compact={!isWide} />
@@ -517,7 +540,7 @@ export function ChatHeader({
                 data-testid="chat-header-actions"
                 className={cn(
                     'flex items-center flex-shrink-0',
-                    isNarrow && 'w-full justify-end',
+                    wrapsActions && 'w-full justify-end',
                 )}
             >
                 {/* View toggle (Thread / Agents), when provided by the host. */}
@@ -580,17 +603,12 @@ export function ChatHeader({
                         </svg>
                     </button>
                 )}
-                {/* Copy conversation — always visible */}
-                <button
+                {/* Copy conversation — in the overflow menu on phones */}
+                {!oneRow && <button
                     title={tr('chat.copyConversation')}
                     data-testid="copy-conversation-btn"
                     disabled={loading || turns.length === 0}
-                    onClick={() => {
-                        void copyToClipboard(formatConversationAsText(turns)).then(() => {
-                            setCopied(true);
-                            setTimeout(() => setCopied(false), 2000);
-                        });
-                    }}
+                    onClick={copyConversation}
                     className={ICON_BTN_CLASS}
                 >
                     {copied ? (
@@ -604,7 +622,7 @@ export function ChatHeader({
                             <path d="M3 2h7a1 1 0 011 1v10a1 1 0 01-1 1H3a1 1 0 01-1-1V3a1 1 0 011-1z" stroke="currentColor" strokeWidth="1.5"/>
                         </svg>
                     )}
-                </button>
+                </button>}
                 {/* Overflow menu — HTML, PDF, Select, and Metadata always via overflow */}
                 <ChatHeaderOverflowMenu items={overflowItems} wsId={wsId} />
                 </div>

@@ -210,7 +210,7 @@ impl Known {
     }
 
     /// One of `repo_groups`'s operations on a project.
-    fn run(&self, op: &str, project: &str, more: Vec<(&str, Js)>) -> Read<Js> {
+    pub(super) fn run(&self, op: &str, project: &str, more: Vec<(&str, Js)>) -> Read<Js> {
         let mut input = vec![
             ("op", Js::str(op)),
             ("groupId", Js::str(project)),

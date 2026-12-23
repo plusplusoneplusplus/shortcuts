@@ -645,6 +645,16 @@ describe('ChatHeader', () => {
             expect(screen.getByTestId('chat-header').className).toContain('flex-wrap');
         });
 
+        it('keeps one row on a phone, with Copy in the overflow menu', () => {
+            setTier('narrow');
+            mockBreakpoint.isMobile = true;
+            render(<ChatHeader {...defaultProps()} />);
+            expect(screen.getByTestId('chat-header').className).not.toContain('flex-wrap');
+            expect(screen.getByTestId('chat-header-actions').className).not.toContain('w-full');
+            expect(screen.queryByTestId('copy-conversation-btn')).toBeNull();
+            expect(screen.getByTestId('overflow-menu').dataset.keys).toContain('copy-conversation');
+        });
+
         it('keeps the action group inline (single row, not wrapped) at wide and medium', () => {
             for (const t of ['wide', 'medium'] as const) {
                 setTier(t);

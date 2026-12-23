@@ -39,12 +39,12 @@ use crate::sandboxes::HOST_LIMIT;
 
 const HOSTING_OFF: &str = "This server does not host sandboxes (Admin > Sandboxes > Host sandboxes for other servers is off)";
 
-fn refusal(status: u16, message: impl Into<String>) -> Answer {
+pub fn refusal(status: u16, message: impl Into<String>) -> Answer {
     refused(Refusal { status: Some(status), message: message.into() })
 }
 
 /// Hosting must be on, except for a local sandbox.
-fn assert_enabled(record: &Js, context: &Context) -> Result<(), Answer> {
+pub fn assert_enabled(record: &Js, context: &Context) -> Result<(), Answer> {
     if context.enabled || record.prop("local").truthy() {
         return Ok(());
     }
@@ -53,13 +53,13 @@ fn assert_enabled(record: &Js, context: &Context) -> Result<(), Answer> {
 
 /// Runs a change on a task of its own, so a client that goes away can't stop
 /// it halfway.
-async fn detached<T: Send + 'static>(
+pub async fn detached<T: Send + 'static>(
     work: impl Future<Output = Result<T, Answer>> + Send + 'static,
 ) -> Result<T, Answer> {
     tokio::spawn(work).await.unwrap_or_else(|error| Err(failed("changing the sandbox", error)))
 }
 
-fn status_is(record: &Js, status: &str) -> bool {
+pub fn status_is(record: &Js, status: &str) -> bool {
     matches!(record.prop("status"), Js::Str(found) if found == status)
 }
 
@@ -81,7 +81,7 @@ fn repo_spec(repo: SandboxRepoSpec) -> Js {
 
 impl Reads {
     /// Whether this process makes the changes; decided before any work.
-    fn writable(&self) -> Result<(), Answer> {
+    pub fn writable(&self) -> Result<(), Answer> {
         match (&self.sandboxes, self.chats.get()) {
             (Some(_), Some(_)) => Ok(()),
             _ => Err(Answer::Decline),
@@ -304,7 +304,7 @@ impl Reads {
 
     /// The sandbox's record (`Undef` when there is none) and what Node knows,
     /// asked before anything changes.
-    async fn known(&self, id: &str) -> Result<(Js, Context), Answer> {
+    pub async fn known(&self, id: &str) -> Result<(Js, Context), Answer> {
         let record = self.record(id).await?;
         let servers = servers_of(std::slice::from_ref(&record));
         let context = Context::ask(&self.node, &servers).await?;
@@ -324,7 +324,7 @@ impl Reads {
             .map_err(|error| node_query_failed("asking Node about the sandbox's chats", error))
     }
 
-    fn rules(&self) -> Result<Rules, Answer> {
+    pub fn rules(&self) -> Result<Rules, Answer> {
         let (_, engine) = self.engine()?;
         Ok(Rules { engine, database: self.store()?.database })
     }
@@ -349,7 +349,7 @@ impl Reads {
 
     /// Save how many of the sandbox's commits no remote branch has
     /// (`refreshUnpushed`). When Git can't count them, the saved number stays.
-    async fn count_unpushed(&self, id: &str, record: Js) -> Result<Js, Answer> {
+    pub async fn count_unpushed(&self, id: &str, record: Js) -> Result<Js, Answer> {
         let rules = self.rules()?;
         let args = Js::obj(vec![("record", record.clone())]);
         let count = run("worktrees.unpushedCount", &args, &Js::obj(vec![]), &rules).await;
@@ -380,7 +380,7 @@ impl Reads {
     }
 
     /// The record as it is now; `Undef` when there is none.
-    async fn record(&self, id: &str) -> Result<Js, Answer> {
+    pub async fn record(&self, id: &str) -> Result<Js, Answer> {
         let (store, id) = (self.store()?, id.to_owned());
         blocking(move || store.record(&id)).await.map_err(unreadable)
     }
@@ -390,7 +390,7 @@ impl Reads {
     async fn resolve_chats(&self, record: &Js) -> Result<(), Answer> {
         let (database, workspace) = (self.store()?.database, record.prop("workspaceId"));
         let resolved = blocking(move || {
-            let ids = rule("chats.toResolve", "chats", chat_facts(&database, &workspace)?)?;
+            let ids = rule("chats.toResolve", Js::obj(vec![("chats", chat_facts(&database, &workspace)?)]))?;
             let ids: Vec<String> = items(&ids).iter().map(text).collect();
             let at = iso_from_millis(now_millis());
             for id in &ids {

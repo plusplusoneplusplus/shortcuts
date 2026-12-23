@@ -114,7 +114,7 @@ import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
 import { PeerChannel } from './peers/peer-channel';
 import { startPeerLinks } from './peers/peer-links';
 import { registerPeerRpc } from './peers/peer-rpc';
-import { startSandboxChangeSignals } from './peers/sandbox-changes';
+import { signalSandboxOrigins, startSandboxChangeSignals } from './peers/sandbox-changes';
 import { createNotesFileOps } from './notes/notes-file-ops';
 import { gitInfoCache } from './git/git-info-cache';
 import { NotesGitTimerManager } from './notes/git/notes-git-timer-manager';
@@ -956,7 +956,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // after the startup capability checks so a failed start never leaves
     // peer-channel.db open (Windows then can't remove the data folder).
     const peerChannel = new PeerChannel(serverIdentity, dataDir);
-    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime, rpc: rpcDeps } = registerAllRoutes(routes, {
+    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, mcpConfig, remoteServerRuntime, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
         store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler, changeFeed, peerChannel,
         notesGitTimerManager,
         dataDir, configPath: options.configPath,
@@ -1119,8 +1119,11 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         dataDir, store, scheduleManager, repoTreeService,
         getWsServer: () => wsServer,
         bridge,
+        comments: { queues: bridge, sendMessage: rpcDeps.chatMessages.sendMessage },
         projects: { ...rpcDeps.projects, changes: changeFeed },
         sandboxes: rpcDeps.sandboxes,
+        mcpConfig,
+        settings: { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService },
         teamsChats: frontTeamsChats,
         queueLink,
         remoteServers: frontRemoteServers,
@@ -1221,6 +1224,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             return record && !record.local ? record.origin?.server : undefined;
         },
     });
+    // With the listeners above in place, tell each server sandboxes here were
+    // made for to read them again: a change from before now is not lost.
+    void sandboxOrigins.then(origins => signalSandboxOrigins(peerChannel, origins));
     // Calls from servers that dial this one run against its own API.
     registerPeerRpc(peerChannel, () => handleRpc.router());
     const stopPeerLinks = startPeerLinks(peerChannel, () => remoteServerRuntime.list(), backgroundScheduler);
@@ -1391,7 +1397,7 @@ export type { ProcessStore } from '@plusplusoneplusplus/forge';
 // Runtime Config Service
 export { prepareChatDatabase } from './front';
 export { RuntimeConfigService } from '../config/runtime-config-service';
-export type { RuntimeConfigSnapshot, RuntimeConfigUpdateResult, ConfigChangeEffect, ConfigFieldRuntime, ConfigChangeListener } from '../config/runtime-config-service';
+export type { RuntimeConfigSnapshot, RuntimeConfigUpdateResult, ConfigChangeListener } from '../config/runtime-config-service';
 
 // HTTP helpers (canonical source: shared/router.ts)
 export { sendJson, send404, send400, send500, sendError, readJsonBody } from './shared/router';
@@ -1463,8 +1469,8 @@ export type { CoCExportPayload, ImportOptions } from './storage/export-import-ty
 export { EXPORT_SCHEMA_VERSION, validateExportPayload } from './storage/export-import-types';
 
 // Admin
-export { registerAdminRoutes, getBuiltInPrompts } from './admin/admin-handler';
-export type { AdminRouteOptions, BuiltInPrompt } from './admin/admin-handler';
+export { registerAdminRoutes } from './admin/admin-handler';
+export type { AdminRouteOptions } from './admin/admin-handler';
 
 // Scheduling
 export { ScheduleYamlPersistence } from './schedule/schedule-yaml-persistence';

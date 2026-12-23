@@ -214,6 +214,25 @@
     }
 }
 
+/* Phone width: only the selected one keeps its name, so the strip's last button (Hide panel) stays on screen. */
+@container unified-panel-strip (max-width: 460px) {
+    .unified-panel-host-tab:not([data-active]) .unified-panel-host-tab-label {
+        display: none;
+    }
+}
+
+/* Touch: finger-sized tabs and strip buttons. */
+@media (pointer: coarse) {
+    .unified-panel-tab-strip[data-variant='pills'] {
+        min-height: 44px;
+    }
+
+    .unified-panel-pill,
+    .unified-panel-tab-strip[data-variant='pills'] :is(.unified-panel-tab, .unified-panel-open-menu, [data-placement='strip'], [data-testid='unified-panel-repo-picker']) {
+        height: 36px;
+    }
+}
+
 @media (forced-colors: active) {
     .unified-panel-tab[aria-selected='true'] {
         outline: 2px solid Highlight;

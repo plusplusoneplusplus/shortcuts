@@ -22,7 +22,7 @@ use prost_types::Timestamp;
 use super::chat_service::History;
 use super::{failed, Answer, Code, ConnectError};
 use crate::json::json_struct;
-use crate::chat_messages::values::{date_if_set, int32, is_true, items, number, text, Read};
+use crate::chat_messages::values::{date_if_set, int32, is_true, items, number, text, unreadable, Read};
 use crate::chat_messages::{attachments, timestamp, turn_index, units};
 use crate::chats::GLOBAL_WORKSPACE;
 
@@ -119,7 +119,7 @@ fn group(record: &Js) -> Read<ChatGroup> {
     let members: Vec<_> = items(record, "children")?.iter().map(member).collect::<Read<_>>()?;
     let extra = match record.get("extra") {
         Some(extra @ Js::Obj(fields)) => (!fields.is_empty()).then(|| json_struct(extra)),
-        Some(_) => return Err(Answer::Decline),
+        Some(_) => return Err(unreadable("extra")),
         None => None,
     };
     Ok(ChatGroup {
@@ -146,7 +146,7 @@ fn member(link: &Js) -> Read<ChatGroupMember> {
         chat_id: owned("processId"),
         task_id: owned("taskId"),
         item_key: owned("itemKey"),
-        member_index: number(link, "memberIndex").map(int32).transpose()?,
+        member_index: number(link, "memberIndex").map(|n| int32("memberIndex", n)).transpose()?,
         linked_at: time(link, "linkedAt")?,
     })
 }

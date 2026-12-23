@@ -623,8 +623,9 @@ impl ChatQueue {
             send_event(&self.reads.node, "chats-cleared", &json!({})).await;
             answer.cleared += count(cleared as usize);
         }
+        // What was asked is done, so a repo without a queue is an empty one here, not an error.
         let stats =
-            GetQueueRequest { repo_id: repo.to_owned(), stats_only: true, ..Default::default() };
+            GetQueueRequest { repo_id: repo.to_owned(), stats_only: has_queue, ..Default::default() };
         answer.queue = Some(self.read(stats).await?);
         Ok(answer)
     }

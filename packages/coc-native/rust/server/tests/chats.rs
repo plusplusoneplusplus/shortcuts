@@ -125,12 +125,15 @@ async fn reads_messages_once_the_chat_database_is_open() {
         assert_eq!(list(&registry, elsewhere).await, Answer::Decline);
     }
 
-    // A value the store never writes is Node's to read.
+    // A value that can't be read is an error, never left to Node.
     chat["id"] = json!("odd");
     chat["metadata"] = json!({ "workspaceId": "w" });
     chat["pendingAskUser"] = json!([{ "questionId": 5, "turnIndex": 1, "question": "?" }]);
     insert_process_json(&node_side, &chat.to_string(), &turns).unwrap();
-    assert_eq!(list(&registry, json!({ "chatId": "odd" })).await, Answer::Decline);
+    let Answer::Error(error) = list(&registry, json!({ "chatId": "odd" })).await else {
+        panic!("not an error")
+    };
+    assert!(error.message.contains("`questionId`"), "{error:?}");
 }
 
 #[tokio::test]
@@ -309,4 +312,70 @@ async fn changes_a_chat_and_tells_node() {
     assert_eq!(marked["message"]["pinned"], true);
     let [(name, body)] = &events(&front)[..] else { panic!("one event") };
     assert_eq!((name.as_str(), &body["mark"]), ("message-marked", &json!("pinned")));
+}
+
+#[tokio::test]
+async fn lists_the_commands_of_a_chats_repo() {
+    let data = tempfile::tempdir().unwrap();
+    let root = data.path().to_str().unwrap().to_owned();
+    let skill = |path: &str| {
+        let dir = data.path().join(path);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("SKILL.md"), format!("---\ndescription: In {path}\n---\n"))
+            .unwrap();
+    };
+    ["skills/zeta", "skills/model", "skills/off"].into_iter().for_each(skill);
+    ["Beta", "alpha", "off"].iter().for_each(|name| skill(&format!("r/.github/skills/{name}")));
+    let context = move |body: &str| {
+        let body: Value = serde_json::from_str(body).unwrap();
+        let repo = json!({
+            "id": "r", "rootPath": format!("{root}/r"), "disabledSkills": ["off", "gone"],
+            "configured": [], "extraFolders": [], "enDevVisible": false, "members": [],
+            "projectSkillsOff": [], "workspaces": [],
+        });
+        let context = json!({
+            "dataDir": root, "cwd": root, "home": root, "bundledDir": format!("{root}/none"),
+            "configFile": format!("{root}/config.yaml"), "pluginsEnabled": true,
+            "globalExtraFolders": [], "autoDetectDefaultFolders": false,
+            "repo": if body["repoId"] == "r" { repo } else { Value::Null },
+        });
+        json!({ "result": context }).to_string()
+    };
+    let front =
+        Front::start_answering("CHAT_SERVICE", [("skill-context", NodeAnswer::reply(context))])
+            .await;
+    let list = async |request: Value| front.rpc("ChatService/ListCommands", request).await;
+    let names = |answer: &Value| -> Vec<String> {
+        let commands = answer["commands"].as_array().unwrap().iter();
+        commands.map(|command| command["name"].as_str().unwrap().to_owned()).collect()
+    };
+    assert_eq!(list(json!({ "chatId": "c" })).await, "node", "the database is not open yet");
+
+    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
+    for (id, workspace) in [("c", "r"), ("thread", "group-1"), ("free", "global-workspace-00")] {
+        let chat = json!({
+            "id": id, "type": "chat", "promptPreview": id, "fullPrompt": id, "status": "completed",
+            "startTime": "2026-01-01T00:00:00.000Z", "metadata": { "workspaceId": workspace },
+        });
+        insert_process_json(&node_side, &chat.to_string(), "[]").unwrap();
+    }
+    let of_chat = list(json!({ "chatId": "c", "repoId": "other" })).await;
+    assert_eq!(names(&of_chat), ["compact", "model", "alpha", "Beta", "zeta"]);
+    assert_eq!(of_chat["commands"][0]["argsHint"], "[instructions]");
+    let alpha = json!({
+        "name": "alpha", "description": "In r/.github/skills/alpha", "kind": "COMMAND_KIND_SKILL",
+    });
+    assert_eq!(of_chat["commands"][2], alpha);
+    assert_eq!(list(json!({ "repoId": "r" })).await, of_chat);
+    for elsewhere in [json!({}), json!({ "chatId": "thread" }), json!({ "chatId": "free" })] {
+        assert_eq!(names(&list(elsewhere).await), ["compact", "model", "off", "zeta"]);
+    }
+    for (request, message) in [
+        (json!({ "repoId": "other" }), "repo other not found"),
+        (json!({ "chatId": "none" }), "chat none not found"),
+    ] {
+        let refused = list(request).await;
+        assert_eq!((&refused["code"], &refused["message"]), (&json!("not_found"), &json!(message)));
+    }
 }

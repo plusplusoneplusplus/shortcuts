@@ -1,4 +1,4 @@
-import { BranchService, buildRemoteCloneKey, parseRemoteCloneKey, parseRemoteDelegationBody, resolvePathForHostFilesystem, runRemoteServerOp } from '@plusplusoneplusplus/coc-native';
+import { BranchService, buildRemoteCloneKey, parseRemoteCloneKey, resolvePathForHostFilesystem, runRemoteServerOp } from '@plusplusoneplusplus/coc-native';
 import { stat } from 'node:fs/promises';
 import { Code, ConnectError } from '@connectrpc/connect';
 import type { JsonObject } from '@bufbuild/protobuf';
@@ -102,7 +102,6 @@ export interface RemoteChatRequest {
     /** `queue` → ChatService.CreateChat (`task`); `ralph` → AutomationService.CreateAutomation (`ralph.launch`). */
     kind: 'queue' | 'ralph';
     body: Record<string, unknown>;
-    resultOrigin?: import('../delegation/remote-delegation-return').RemoteResultOrigin;
 }
 
 export interface RemoteChatResult {
@@ -111,7 +110,6 @@ export interface RemoteChatResult {
     processId: string;
     /** Ralph only. */
     sessionId?: string;
-    resultDelivery?: import('../llm-tools/send-to-conversation-tool').TrackedResultDelivery | import('../delegation/remote-delegation-return').UnavailableRemoteResult;
 }
 
 export interface RemoteChatPostRequest {
@@ -126,7 +124,6 @@ export interface RemoteChatPostRequest {
     deliveryMode?: 'immediate' | 'enqueue' | 'steer';
     /** Wire (`dataUrl`) attachments; the destination decodes them like composer uploads. Untracked sends only. */
     attachments?: import('@plusplusoneplusplus/coc-native').AttachmentPayload[];
-    resultOrigin?: import('../delegation/remote-delegation-return').RemoteResultOrigin;
 }
 
 export interface RemoteChatPostResult {
@@ -136,7 +133,6 @@ export interface RemoteChatPostResult {
     turnIndex: number;
     /** What the destination did with a plain follow-up: joined the running turn, or queued it. */
     delivery?: 'steered' | 'queued';
-    resultDelivery?: import('../llm-tools/send-to-conversation-tool').TrackedResultDelivery | import('../delegation/remote-delegation-return').UnavailableRemoteResult;
 }
 
 /** What a Stop on a remote chat really did. */
@@ -247,7 +243,6 @@ export interface WorkspaceDirectoryOptions {
     startTimeoutMs?: number;
     /** Override the shared last-known remote cache (tests). */
     lastKnownCache?: CacheHandle<WorkspaceDirectoryEntry[]>;
-    remoteResults?: Pick<import('../delegation/remote-delegation-return').RemoteDelegationReturn, 'dispatch'>;
     /** The event channel: every call to a remote goes through it. */
     peers?: Pick<PeerChannel, 'request'>;
 }
@@ -689,27 +684,6 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
             }
             // ChatService.CreateChat in its JSON form: `task` is the queue body.
             const path = '/coc.v1.ChatService/CreateChat';
-            let resultDelivery: import('../delegation/remote-delegation-return').UnavailableRemoteResult | undefined;
-            if (request.resultOrigin && options.remoteResults) {
-                const launch = request.kind === 'ralph' ? parseRemoteDelegationBody('ralph', {
-                    goalSpec: request.body.goalSpec, entryPoint: request.body.entryPoint, title: request.body.title,
-                    provider: request.body.provider, autoProviderRouting: request.body.autoProviderRouting, config: request.body.config,
-                }) : parseRemoteDelegationBody('launch', {
-                    content: (request.body.payload as Record<string, unknown>)?.prompt,
-                    mode: (request.body.payload as Record<string, unknown>)?.mode,
-                    priority: request.body.priority, title: request.body.displayName,
-                    provider: (request.body.payload as Record<string, unknown>)?.provider,
-                    autoProviderRouting: !!((request.body.payload as Record<string, unknown>)?.context as { autoProviderRouting?: unknown })?.autoProviderRouting,
-                    config: request.body.config,
-                });
-                const tracked = await options.remoteResults.dispatch(request.serverId, {
-                    version: 1, kind: request.kind === 'ralph' ? 'ralph' : 'launch',
-                    workspaceId: String(request.body.workspaceId ?? (request.body.payload as Record<string, unknown>)?.workspaceId),
-                    body: JSON.parse(JSON.stringify(launch)),
-                }, request.resultOrigin, serverIdentity);
-                if (tracked && !('unavailable' in tracked)) return tracked;
-                resultDelivery = tracked?.unavailable;
-            }
             let answer: unknown;
             try {
                 answer = request.kind === 'ralph'
@@ -727,7 +701,7 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
             } catch (err) {
                 throw new RemoteChatAdmissionError((err as Error).message, 'uncertain');
             }
-            return { serverIdentity, ...admitted, ...(resultDelivery ? { resultDelivery } : {}) };
+            return { serverIdentity, ...admitted };
         },
 
         async cancelRemoteChat(request) {
@@ -820,19 +794,10 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 if (error instanceof RemoteChatAdmissionError) { throw error; }
                 if (isOlderServer(error)) throw new RemoteChatAdmissionError(`${(error as ConnectError).rawMessage} No follow-up was sent.`, 'not-started');
                 const reason = isTimeout(error) ? 'timed out' : 'failed';
-                throw new RemoteChatAdmissionError(`Remote follow-up verification ${reason} at ${verificationStep}. No follow-up was sent.`, 'not-started');
+                const cause = error instanceof ConnectError ? error.rawMessage : error instanceof Error ? error.message : String(error);
+                throw new RemoteChatAdmissionError(`Remote follow-up verification ${reason} at ${verificationStep} (${cause}). No follow-up was sent.`, 'not-started');
             }
             let body: any;
-            let resultDelivery: import('../delegation/remote-delegation-return').UnavailableRemoteResult | undefined;
-            if (request.resultOrigin && options.remoteResults) {
-                const tracked = await options.remoteResults.dispatch(request.serverId, {
-                    version: 1, kind: 'follow-up', workspaceId: request.workspaceId, targetProcessId: request.processId,
-                    body: { content: request.content, ...(request.mode ? { mode: request.mode } : {}),
-                        ...(model ? { model } : {}), ...(reasoningEffort ? { reasoningEffort } : {}) },
-                }, request.resultOrigin, serverIdentity);
-                if (tracked && !('unavailable' in tracked)) return tracked;
-                resultDelivery = tracked?.unavailable;
-            }
             try {
                 // ChatService.SendMessage (`delivery_only`): the body travels as the
                 // message handler's fields, and the answer is its acknowledgment.
@@ -866,8 +831,7 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 throw new RemoteChatAdmissionError('Remote follow-up admission is uncertain: owner or acknowledgment unavailable. Do not send a duplicate follow-up.', 'uncertain');
             }
             return { serverIdentity, processId: request.processId, turnIndex: body.turnIndex,
-                ...(body.delivery === 'steered' || body.delivery === 'queued' ? { delivery: body.delivery } : {}),
-                ...(resultDelivery ? { resultDelivery } : {}) };
+                ...(body.delivery === 'steered' || body.delivery === 'queued' ? { delivery: body.delivery } : {}) };
         },
     };
 }

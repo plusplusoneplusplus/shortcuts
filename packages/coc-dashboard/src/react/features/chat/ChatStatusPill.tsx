@@ -90,7 +90,7 @@ export function ChatStatusPill({
             data-status={status}
             aria-label={ariaLabel}
             className={cn(
-                'inline-flex items-center gap-1.5 border rounded-full whitespace-nowrap',
+                'inline-flex flex-shrink-0 items-center gap-1.5 border rounded-full whitespace-nowrap',
                 'text-[11px] leading-none font-medium',
                 iconOnly ? 'h-[18px] w-[18px] justify-center p-0' : 'h-[20px] px-2',
                 variant.pill,
