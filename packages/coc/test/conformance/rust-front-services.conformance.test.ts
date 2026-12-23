@@ -124,7 +124,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         const dates = { GIT_AUTHOR_DATE: '2026-02-03T04:05:06Z', GIT_COMMITTER_DATE: '2026-02-03T04:05:06Z' };
         [node, rust, proxy] = await Promise.all([
             startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'node', COC_SERVICE_OWNER_GIT_SERVICE: 'node', COC_SERVICE_OWNER_FILE_SERVICE: 'node', COC_SERVICE_OWNER_WORK_ITEM_SERVICE: 'node' }),
-            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'server', COC_SERVICE_OWNER_GIT_SERVICE: 'server', COC_SERVICE_OWNER_FILE_SERVICE: 'server', COC_SERVICE_OWNER_WORK_ITEM_SERVICE: 'server', COC_STORE_OWNER_GIT_OPS: 'server', COC_STORE_OWNER_SETTINGS: 'server' }),
+            startRustFront('127.0.0.1', { ...dates, COC_SERVICE_OWNER_SETTING_SERVICE: 'server', COC_SERVICE_OWNER_GIT_SERVICE: 'server', COC_SERVICE_OWNER_FILE_SERVICE: 'server', COC_SERVICE_OWNER_WORK_ITEM_SERVICE: 'server', COC_STORE_OWNER_GIT_OPS: 'server', COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_SQLITE: 'server' }),
             fakeProxy(),
         ]);
     }, 120_000);
@@ -174,9 +174,18 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             return repo!.id;
         };
         const [nodeId, rustId] = await Promise.all([add(node), add(rust)]);
-        const { diff, listCommits, compare, blame, listBranches } = GitService.method;
+        const { diff, listCommits, getCommit, compare, blame, listBranches } = GitService.method;
+        // One chat is bound to a full sha, one to the short sha it was opened with.
+        const short = binary.slice(0, 9);
+        for (const [front, repoId] of [[node, nodeId], [rust, rustId]] as const) {
+            const git = createCocClient(GitService, createCocTransport({ baseUrl: front.url }));
+            await git.run({ repoId, op: { case: 'bindChat', value: { sha: renamed, chatId: 'chat-full' } } });
+            await git.run({ repoId, op: { case: 'bindChat', value: { sha: short, chatId: 'chat-short' } } });
+            expect((await git.getCommit({ repoId, sha: renamed.slice(0, 7) })).commit?.chatId).toBe('chat-full');
+            expect((await git.getCommit({ repoId, sha: short })).commit?.chatId).toBe('chat-short');
+        }
         const upstream = 'COMPARE_BASE_UPSTREAM';
-        const calls: Array<[typeof diff | typeof listCommits | typeof compare | typeof blame | typeof listBranches, JsonObject]> = [
+        const calls: Array<[typeof diff | typeof listCommits | typeof getCommit | typeof compare | typeof blame | typeof listBranches, JsonObject]> = [
             [compare, {}],
             [compare, { base: upstream }],
             [compare, { base: 'COMPARE_BASE_DEFAULT_BRANCH', refresh: true }],
@@ -201,6 +210,13 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             [listCommits, { path: 'b.txt', pageSize: 1 }],
             [listCommits, { path: 'gone.txt' }],
             [listCommits, { path: '../outside.txt' }],
+            [getCommit, { sha: renamed }],
+            [getCommit, { sha: short }],
+            [getCommit, { sha: binary, skipFiles: true }],
+            [getCommit, { sha: `${renamed}^` }],
+            [getCommit, { sha: '0123456789' }],
+            [getCommit, { sha: 'HEAD' }],
+            [getCommit, {}],
             [diff, {}],
             [diff, { stage: 'CHANGE_STAGE_UNSPECIFIED' }],
             [diff, { stage: 'CHANGE_STAGE_STAGED', path: 'b.txt' }],
