@@ -73,3 +73,5 @@ libc = "0.2"
 # Stand-ins for auth-sdk's HTTP transport; auth-sdk already brings it.
 async-trait = "0.1"
 tempfile = "3"
+# A paused clock for time limits.
+tokio = { version = "1", features = ["test-util"] }

@@ -52,6 +52,11 @@ pub fn reqwest_fetch() -> AccountsFetch {
     fetch_with(reqwest::Client::builder().timeout(TIMEOUT))
 }
 
+/// [`reqwest_fetch`] whose callers set the time limit.
+pub fn untimed_fetch() -> AccountsFetch {
+    fetch_with(reqwest::Client::builder())
+}
+
 /// [`reqwest_fetch`] that follows no redirect, so a token never goes to
 /// another host, and gives up after 10 s.
 pub fn direct_fetch() -> AccountsFetch {

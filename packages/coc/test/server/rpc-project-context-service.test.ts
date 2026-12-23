@@ -190,6 +190,13 @@ describe('Connect RPC: project context', () => {
         expect(await code(ado({ pageToken: 'nope' }))).toBe(Code.InvalidArgument);
     });
 
+    it('never lists with another Azure DevOps account than the named one', async () => {
+        const { store } = getAccountsService(dataDir);
+        await store.change('save', { account: { id: 'ado:dev.azure.com:ann@contoso.test', provider: 'ado', host: 'dev.azure.com', login: 'ann@contoso.test', source: 'azure-cli', addedAt: '2026-01-01T00:00:00Z' } });
+        expect(await code(api.listRemoteRepos({ login: 'ann@contoso.test', source: { case: 'adoOrgs', value: {} } }))).toBe(Code.FailedPrecondition);
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it('answers a slow Azure DevOps listing with DeadlineExceeded, not cached', async () => {
         fetchMock.mockImplementation(async () => { throw Object.assign(new Error('timed out'), { name: 'TimeoutError' }); });
         const ado = () => api.listRemoteRepos({ source: { case: 'ado', value: { org: 'contoso', project: 'Platform' } } });
