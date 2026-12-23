@@ -25,7 +25,8 @@ vi.mock('fs', async (importOriginal) => {
         readFileSync: vi.fn(actual.readFileSync),
         // Fake workspace paths stay no-ops; temp and data dirs (skill staging) are really created.
         mkdirSync: vi.fn((p: any, o: any) => {
-            const roots = [process.env.COC_DATA_DIR, os.tmpdir()].filter(Boolean) as string[];
+            // Tests may use the resolved temp dir, which differs from os.tmpdir() on Windows (short names) and macOS (symlink).
+            const roots = [process.env.COC_DATA_DIR, os.tmpdir(), actual.realpathSync.native(os.tmpdir())].filter(Boolean) as string[];
             return roots.some((r) => String(p).startsWith(r)) ? actual.mkdirSync(p, o) : undefined;
         }),
     };
