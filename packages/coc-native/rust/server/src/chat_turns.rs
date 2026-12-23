@@ -112,8 +112,16 @@ pub struct Settings {
     pub additional_directories: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub read_only_directories: Vec<String>,
+    /// What the model is told about the project the chat belongs to. The prompt
+    /// carries it when the session does not have it yet.
+    #[serde(skip)]
+    pub project_context: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub attachments: Vec<Value>,
+    /// The folder the attachments were saved in for this turn, to remove at
+    /// its end.
+    #[serde(skip)]
+    pub attachments_dir: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plugin_directories: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -139,6 +147,10 @@ pub struct Settings {
     /// Ask the user before a dangerous command, whatever is allowed.
     #[serde(skip)]
     pub guard_commands: bool,
+    /// Someone wrote the message and can answer. Without anyone, as when a
+    /// timer starts the turn, what would be asked is refused.
+    #[serde(skip)]
+    pub attended: bool,
 }
 
 /// What the model is told. Serialized like [`Settings`].
