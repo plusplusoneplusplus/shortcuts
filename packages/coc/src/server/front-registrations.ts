@@ -26,6 +26,7 @@ import { sandboxFrontRegistration, type SandboxServiceDeps } from './rpc/sandbox
 import { workItemFrontRegistration } from './rpc/work-item-front';
 import { scheduleFrontRegistration } from './schedule/schedule-context';
 import type { ScheduleManager } from './schedule/schedule-manager';
+import { voiceFrontRegistration } from './voice/front-voice';
 import { projectFrontRegistration, type ProjectFrontDeps } from './workspaces/front-projects';
 import { projectClonesFrontRegistration } from './workspaces/front-registration';
 import type { ProcessWebSocketServer } from './streaming/websocket';
@@ -75,6 +76,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         sandboxFrontRegistration(deps.sandboxes),
         scheduleFrontRegistration({ dataDir, store, manager }),
         teamsChatsFrontRegistration(deps),
+        voiceFrontRegistration(deps),
         workItemFrontRegistration(deps),
     ];
 }
