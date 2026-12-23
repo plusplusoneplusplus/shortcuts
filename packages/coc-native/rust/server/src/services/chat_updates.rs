@@ -8,8 +8,8 @@
 //! `message-marked`, `server/processes/front-chat-events.ts`): it updates the
 //! open pages, the services that follow chats and a renamed queue task.
 //!
-//! Left to Node, whole request: every other field, because it needs the queue,
-//! a live setting or a timer; a message's text, which runs a turn; and a chat
+//! Left to Node, whole request: every other field, because it needs a live
+//! setting, a timer or the queue (`chat_queue` takes a waiting chat's place); a message's text, which runs a turn; and a chat
 //! whose reply is streaming.
 
 use std::sync::Arc;
