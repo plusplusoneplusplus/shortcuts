@@ -274,7 +274,7 @@ function FolderHeaderAction({ label, testId, onClick, disabled, children }: Fold
         <button
             type="button"
             className={cn(
-                'inline-flex items-center justify-center h-[18px] w-[22px] rounded-[3px] transition-opacity',
+                'tap-target inline-flex items-center justify-center h-[18px] w-[22px] rounded-[3px] transition-opacity',
                 'text-[#848484] dark:text-[#a0a0a0] hover:bg-[#e8e8e8] dark:hover:bg-[#2f2f2f] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',
                 'opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 md:group-focus-within:opacity-100',
                 disabled && 'opacity-40 md:group-hover:opacity-40 hover:bg-transparent dark:hover:bg-transparent cursor-default',
@@ -352,7 +352,7 @@ export function ChatFolderSection({
             <div className="group sticky top-0 z-[2] w-full flex items-center gap-1 pr-3 border-b backdrop-blur-md backdrop-saturate-150 bg-white/[0.94] dark:bg-[#1e1e1e]/[0.94] border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80 hover:bg-[#f5f5f5] dark:hover:bg-[#252526] transition-colors">
                 <button
                     type="button"
-                    className="flex-1 min-w-0 flex items-center text-left pl-3 py-1"
+                    className="tap-target flex-1 min-w-0 flex items-center text-left pl-3 py-1"
                     onClick={onToggleSection}
                     data-testid="chat-folders-section-toggle"
                     aria-expanded={expanded}

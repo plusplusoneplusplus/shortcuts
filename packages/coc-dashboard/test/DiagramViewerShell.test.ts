@@ -8,6 +8,10 @@ import { parseDiagramViewerRoute } from '../src/react/features/diagrams/DiagramV
 // ── parseDiagramViewerRoute ────────────────────────────────────────────────────
 
 describe('parseDiagramViewerRoute', () => {
+    it.each(['/diagram/%ZZ/canvas', '/diagram/ws/100%'])('rejects %s and accepts the next valid route', path => {
+        expect(parseDiagramViewerRoute(path)).toBeNull();
+        expect(parseDiagramViewerRoute('/diagram/ws/100%25')?.canvasId).toBe('100%');
+    });
     it('parses a valid /diagram/<wsId>/<canvasId> route', () => {
         const result = parseDiagramViewerRoute('/diagram/ws-abc123/architecture');
         expect(result).toEqual({

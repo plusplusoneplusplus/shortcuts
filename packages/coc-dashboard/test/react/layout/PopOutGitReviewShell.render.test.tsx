@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { gitReviewFileControl } from '../../helpers/gitReviewFileMenu';
 
@@ -300,6 +300,7 @@ describe('PopOutGitReviewShell selected-file rendering', () => {
             isDesktop: true,
             breakpoint: 'desktop',
         });
+
         mocks.commitDiffPath.mockImplementation((workspaceId: string, hash: string) => (
             `/workspaces/${encodeURIComponent(workspaceId)}/git/commits/${encodeURIComponent(hash)}/diff`
         ));
@@ -318,6 +319,19 @@ describe('PopOutGitReviewShell selected-file rendering', () => {
         mocks.listCommitFiles.mockResolvedValue({ files: [{ path: 'src/app.ts', status: 'M', additions: 1, deletions: 1 }] });
         mocks.getPr.mockResolvedValue({ title: 'Fix PR risk', headSha: 'head-sha-42' });
         mocks.getPrDiff.mockResolvedValue(PR_DIFF);
+    });
+
+    it.each(['%ZZ', 'pr/100%'])('recovers from a malformed review link %s', async part => {
+        window.history.replaceState(null, '', `/?workspace=ws1#popout/git-review/${part}`);
+        mocks.getCommit.mockResolvedValue({ hash: 'abc123', shortHash: 'abc123', subject: 'Fix app', parentHashes: [] });
+        render(<PopOutGitReviewShell />);
+        expect(screen.getByText("This link isn't valid")).toBeTruthy();
+        act(() => {
+            window.history.replaceState(null, '', '/?workspace=ws1#popout/git-review/abc123');
+            window.dispatchEvent(new HashChangeEvent('hashchange'));
+        });
+        expect(screen.queryByText("This link isn't valid")).toBeNull();
+        expect(await screen.findByTestId('commit-info-header')).toBeTruthy();
     });
 
     it.each(['commit', 'branch-range', 'pr'] as const)(

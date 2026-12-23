@@ -1,7 +1,6 @@
 //! A stored conversation turn as a whole `Turn` (coc-api's `turnToProto`), for
 //! clients that render every timeline entry.
 
-use coc_api::json::{Entry, Kind as JsonKind, ListValue, Struct, Value};
 use coc_api::v1::turn_timeline_entry::Kind;
 use coc_api::v1::{
     GoalCheck, PrAutoFix, ProviderCompaction, SteeringMarker, ToolEvent, ToolEventKind,
@@ -9,6 +8,8 @@ use coc_api::v1::{
     TurnTokenUsage, TurnToolCall, UsdCostBreakdown,
 };
 use coc_native_core::ralph::json::Js;
+
+use crate::json::json_struct;
 
 use super::steer::{is_user, turn_index};
 use super::values::{
@@ -18,30 +19,6 @@ use super::values::{
 
 fn owned(value: &Js, key: &str) -> String {
     text(value, key).to_owned()
-}
-
-/// A JSON object as a `Struct`, its fields in JavaScript's order.
-pub fn json_struct(value: &Js) -> Struct {
-    let field =
-        |(key, value): &(String, Js)| Entry { key: key.clone(), value: Some(json_value(value)) };
-    let fields = value.js_entries().into_iter().filter(|(_, value)| *value != Js::Undef);
-    Struct { fields: fields.map(field).collect() }
-}
-
-fn json_value(value: &Js) -> Value {
-    let kind = match value {
-        Js::Undef | Js::Null => JsonKind::Null(0),
-        // `JSON.stringify` writes `null` for these.
-        Js::Num(n) if !n.is_finite() => JsonKind::Null(0),
-        Js::Num(n) => JsonKind::Number(*n),
-        Js::Bool(value) => JsonKind::Bool(*value),
-        Js::Str(text) => JsonKind::Text(text.clone()),
-        Js::Arr(items) => {
-            JsonKind::List(ListValue { values: items.iter().map(json_value).collect() })
-        }
-        Js::Obj(_) => JsonKind::Struct(json_struct(value)),
-    };
-    Value { kind: Some(kind) }
 }
 
 fn tool_call(call: &Js) -> Read<TurnToolCall> {
@@ -91,9 +68,13 @@ fn timeline_entry(item: &Js) -> Read<Option<TurnTimelineEntry>> {
         "tool-failed" => event(ToolEventKind::Failed)?,
         "steering" => Kind::Steering(SteeringMarker {
             steering_id: owned(item, "steeringId"),
-            content_offset: int32(number(item, "contentOffset").unwrap_or(0.0))?,
-            timeline_index: number(item, "timelineIndex").map(int32).transpose()?,
-            event_offset: number(item, "eventOffset").map(int32).transpose()?,
+            content_offset: int32("contentOffset", number(item, "contentOffset").unwrap_or(0.0))?,
+            timeline_index: number(item, "timelineIndex")
+                .map(|n| int32("timelineIndex", n))
+                .transpose()?,
+            event_offset: number(item, "eventOffset")
+                .map(|n| int32("eventOffset", n))
+                .transpose()?,
         }),
         "compaction" => {
             let compaction = object(item, "compaction").unwrap_or(&none);
@@ -111,7 +92,7 @@ fn timeline_entry(item: &Js) -> Read<Option<TurnTimelineEntry>> {
             let check = object(item, "goalCheck").unwrap_or(&none);
             Kind::GoalCheck(GoalCheck {
                 id: owned(check, "id"),
-                round: int32(number(check, "round").unwrap_or(0.0))?,
+                round: int32("round", number(check, "round").unwrap_or(0.0))?,
                 phase: owned(check, "phase"),
                 reason: owned(check, "reason"),
             })
@@ -171,7 +152,7 @@ fn turn_source(source: &Js) -> TurnSource {
             pr_url: owned(fix, "prUrl"),
             failing_checks: number(fix, "failingChecks")
                 .filter(|count| *count >= 0.0)
-                .and_then(|count| int32(count).ok()),
+                .and_then(|count| int32("failingChecks", count).ok()),
         }),
     }
 }

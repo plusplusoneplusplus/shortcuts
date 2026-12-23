@@ -100,6 +100,27 @@ describe('rpc.call between two servers', () => {
         await linked(home, 'remote-id');
         await expect(home.request('remote-id', PEER_RPC, { path: '/coc.v1.ChatService/DeleteChat', header: {}, body: '' }))
             .rejects.toThrow(/cannot be called from another server/);
+        // CreateAutomation only launches Ralph: no schedules or other automations.
+        const call = (body: unknown, type = 'application/json') => home.request('remote-id', PEER_RPC, {
+            path: '/coc.v1.AutomationService/CreateAutomation',
+            header: { 'content-type': type, 'connect-protocol-version': '1' },
+            body: Buffer.from(JSON.stringify(body)).toString('base64'),
+        });
+        await expect(call({ cron: { name: 'every hour' } })).rejects.toThrow(/cannot be called from another server/);
+        await expect(call({ ralph: { capabilities: {} }, cron: {} })).rejects.toThrow(/cannot be called from another server/);
+        await expect(call({ ralph: { capabilities: {} } }, 'application/proto')).rejects.toThrow(/cannot be called from another server/);
+        // A Ralph call passes the check and reaches the router (this test server has no AutomationService).
+        await expect(call({ ralph: { capabilities: {} } })).rejects.toThrow(/no handler registered/);
+        // FileService only reads a chat's artifacts: no repo, notes or server files.
+        const file = (body: unknown) => home.request('remote-id', PEER_RPC, {
+            path: '/coc.v1.FileService/GetFile',
+            header: { 'content-type': 'application/json', 'connect-protocol-version': '1' },
+            body: Buffer.from(JSON.stringify(body)).toString('base64'),
+        });
+        for (const kind of ['ROOT_KIND_REPO', 'ROOT_KIND_SERVER', 'ROOT_KIND_NOTES', undefined]) {
+            await expect(file({ root: kind ? { kind, id: 'r' } : undefined, path: 'secret' })).rejects.toThrow(/cannot be called from another server/);
+        }
+        await expect(file({ root: { kind: 'ROOT_KIND_ARTIFACTS', name: 'c1' }, path: 'a1' })).rejects.toThrow(/no handler registered/);
     });
 
     it('refuses a call sent back up a connection the receiver opened', async () => {

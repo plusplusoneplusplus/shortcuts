@@ -6,10 +6,9 @@
  * - `send_message` with `project` posts to that project's orchestrator. On
  *   this server the message is tracked: the orchestrator's answer comes back
  *   to the sending chat as a "Result from ‹project›" turn (a delegated job
- *   with `kind: 'project-message'`). On a remote server it is admitted through
- *   the sender-polling delegation protocol, and this server polls that server
- *   for the reply (a remote job with the same kind). A server too old for that
- *   protocol still gets the message, untracked.
+ *   with `kind: 'project-message'`). To a remote server the message and its
+ *   reply travel over the event channel (`peers/project-messages.ts`); a server
+ *   too old for that refuses it with an error that says to update it.
  * - Outside `project`, a chat in one project cannot post to, cancel, or start
  *   chats in another project.
  *
@@ -17,6 +16,7 @@
  */
 
 import type { DelegatedJobRegistration } from '../delegation/delegated-job-store';
+import type { ProjectMessages } from '../peers/project-messages';
 import type { WorkspaceDirectory } from '../servers/workspace-directory';
 import { nativeTool } from './native-tool';
 
@@ -30,6 +30,8 @@ export interface ProjectMessagesCapability {
     register(job: DelegatedJobRegistration): void;
     /** Mark a registered message as never delivered; nothing returns. */
     abandon(parentWorkspaceId: string, jobId: string, reason: string): void;
+    /** Message a project on another server; its answer returns to the sender the same way. */
+    sendRemote?: ProjectMessages['send'];
 }
 
 export function createListProjectsTool({ directory, projects, workspaceId }: {

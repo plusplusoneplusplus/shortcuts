@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import type { ConnectEventsOptions } from '../../../src/react/api/coc-client';
 
@@ -77,6 +77,17 @@ beforeEach(() => {
 });
 
 describe('PopOutChatShell selection ownership', () => {
+    it('recovers in the same window after a malformed chat link', () => {
+        window.history.replaceState(null, '', '/?workspace=ws-1#popout/activity/%ZZ');
+        render(<PopOutChatShell />);
+        expect(screen.getByText("This link isn't valid")).toBeTruthy();
+        act(() => {
+            window.history.replaceState(null, '', '/?workspace=ws-1#popout/activity/100%25');
+            window.dispatchEvent(new HashChangeEvent('hashchange'));
+        });
+        expect(screen.queryByText("This link isn't valid")).toBeNull();
+        expect(screen.getByTestId('chat-owner')).toBeTruthy();
+    });
     const owners: Array<[string, string?]> = [
         ['ws-1', undefined],
         ['remote:server-a:ws-1', 'https://clone-a.example.test'],

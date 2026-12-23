@@ -20,7 +20,8 @@ import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
 import { PeerChannel } from '../../src/server/peers/peer-channel';
 import type { PeerRpcCall } from '../../src/server/peers/peer-rpc';
-import { createWorkspaceDirectory, RemoteChatAdmissionError } from '../../src/server/servers/workspace-directory';
+import { RemoteChatAdmissionError } from '../../src/server/servers/workspace-directory';
+import { createWorkspaceDirectory } from '../helpers/fetch-directory';
 
 const WORKSPACE = 'ws-destination';
 const CONNECTION = 'connection-1';
@@ -251,7 +252,7 @@ describe('remote follow-up through the real remote router', () => {
 
         await expect(directory.postRemoteChat!({
             serverId: CONNECTION, workspaceId: WORKSPACE, processId: 'chat-timeout', content: 'Do not send',
-        })).rejects.toMatchObject({ dispatchState: 'not-started', message: expect.stringContaining('timed out at ChatService.GetChat') });
+        })).rejects.toMatchObject({ dispatchState: 'not-started', message: expect.stringContaining('timed out at ChatService.GetChat (no answer in time') });
         expect(sendMessageCalls(calls)).toHaveLength(0);
         expect(await queuedTasks(remote)).toHaveLength(0);
     });
@@ -286,8 +287,9 @@ describe('remote follow-up through the real remote router', () => {
             serverId: CONNECTION, workspaceId: WORKSPACE, processId: 'chat-lost', content: 'Exactly once',
         }).catch(err => err);
 
-        expect(error).toMatchObject({ dispatchState: 'uncertain' });
-        expect(error.message).toContain('Do not send a duplicate follow-up');
+        // Message and state together, so a failure shows why (a verification failure names its cause).
+        expect({ dispatchState: error.dispatchState, message: error.message })
+            .toMatchObject({ dispatchState: 'uncertain', message: expect.stringContaining('Do not send a duplicate follow-up') });
         expect(sendMessageCalls(calls)).toHaveLength(1);
         const tasks = await queuedTasks(remote);
         expect(tasks.map(task => task.payload.prompt)).toEqual(['Exactly once']);
@@ -325,6 +327,34 @@ describe('mixed versions', () => {
         await expect(directory.cancelRemoteChat!({ serverId: CONNECTION, workspaceId: WORKSPACE, processId: 'chat-old' }))
             .rejects.toThrow(/Update CoC on Devbox/);
         expect(await queuedTasks(remote)).toHaveLength(0);
+    });
+
+    it('refuses a new chat on a server that predates rpc.call with an update message, and lists it offline', async () => {
+        const directory = createWorkspaceDirectory({
+            store: new SqliteProcessStore({ dbPath: ':memory:' }),
+            remoteServers: { list: () => [{ id: CONNECTION, label: 'Devbox', kind: 'url', effectiveUrl: remote.server.url, serverIdentity: remote.identity } as never] },
+            peers: olderPeer,
+        });
+        const task = { type: 'chat', payload: { kind: 'chat', prompt: 'Start', workspaceId: WORKSPACE, mode: 'ask' } };
+        await expect(directory.startRemoteChat({ serverId: CONNECTION, kind: 'queue', body: task }))
+            .rejects.toMatchObject({ dispatchState: 'not-started', message: expect.stringContaining('Update CoC on Devbox') });
+        await expect(directory.isRemoteAutoProviderRoutingAvailable!(CONNECTION)).rejects.toThrow(/Update CoC on Devbox/);
+        expect((await directory.list()).servers.find(server => server.serverId === CONNECTION)).toMatchObject({ online: false });
+        expect(await queuedTasks(remote)).toHaveLength(0);
+    });
+
+    it('starts a chat and lists repos and chats over the event channel, with no HTTP call', async () => {
+        await addChat(remote, 'chat-listed');
+        const { directory, calls } = directoryFor(remote);
+        const task = { type: 'chat', payload: { kind: 'chat', prompt: 'Start', workspaceId: WORKSPACE, mode: 'ask' } };
+        const started = await directory.startRemoteChat({ serverId: CONNECTION, kind: 'queue', body: task });
+        expect(started).toMatchObject({ serverIdentity: remote.identity, processId: expect.stringMatching(/^queue_/) });
+        expect((await directory.listRemoteChats!(CONNECTION, WORKSPACE, 10)).map(chat => chat.id)).toContain('chat-listed');
+        expect((await directory.list()).servers.find(server => server.serverId === CONNECTION)).toMatchObject({ online: true });
+        expect(calls.every(call => call.url.startsWith('peer:'))).toBe(true);
+        expect(calls.map(call => call.url)).toEqual(expect.arrayContaining([
+            'peer:/coc.v1.ChatService/CreateChat', 'peer:/coc.v1.ChatService/ListChats', 'peer:/coc.v1.ProjectService/ListRepos',
+        ]));
     });
 
     it('still takes a follow-up from a server on an older CoC, which sends it over HTTP', async () => {
@@ -369,7 +399,7 @@ describe('remote Auto availability through the real remote router', () => {
 
         expect(await onDirectory.directory.isRemoteAutoProviderRoutingAvailable!(CONNECTION)).toBe(true);
         expect(await offDirectory.directory.isRemoteAutoProviderRoutingAvailable!(CONNECTION)).toBe(false);
-        expect(onDirectory.calls.map(call => new URL(call.url).pathname)).toEqual(['/rpc/coc.v1.ServerService/GetServer']);
+        expect(onDirectory.calls.map(call => call.url)).toEqual(['peer:/coc.v1.ServerService/GetServer']);
 
         // The answer matches the remote's own admission of an Auto chat.
         const autoTask = {
@@ -386,7 +416,7 @@ describe('remote Auto availability through the real remote router', () => {
 
     it('does not report Auto as off when the remote cannot be reached', async () => {
         const remote = await startRemote({ autoAgentProviderRouting: true });
-        const { directory } = directoryFor(remote, undefined, (async () => { throw new TypeError('fetch failed'); }) as typeof fetch);
+        const { directory } = directoryFor(remote, async () => { throw new Error(`server ${remote.identity} cannot be reached from here`); });
         await expect(directory.isRemoteAutoProviderRoutingAvailable!(CONNECTION)).rejects.toThrow();
     });
 });

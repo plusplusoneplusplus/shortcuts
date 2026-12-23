@@ -26,6 +26,7 @@ use super::{delete_key, get_mut, js_string, obj, set_key, truthy, Json, PluginEr
 use crate::forge_skills::node_fs::{node_error, remove_all};
 use crate::forge_skills::node_path;
 use crate::skills::mirror::copy_tree;
+use crate::storage_snapshot::fs::lock_file;
 
 const MAX_PREVIEWS: usize = 200;
 
@@ -190,13 +191,7 @@ impl PluginStore {
 
     /// Wait for the changes other processes and threads make; held until dropped.
     fn lock(&self) -> Result<fs::File> {
-        fs::create_dir_all(&self.root)
-            .map_err(|e| PluginError::other(node_error(&e, "mkdir", Some(&self.root), None)))?;
-        let path = node_path::join(&[&self.root, "state.lock"]);
-        // Not `append`: Windows refuses to lock a file opened only for that.
-        let file = fs::File::options().create(true).truncate(false).write(true).open(&path);
-        let file = file.and_then(|file| file.lock().map(|()| file));
-        file.map_err(|e| PluginError::other(node_error(&e, "lock", Some(&path), None)))
+        lock_file(&node_path::join(&[&self.root, "state.lock"])).map_err(PluginError::other)
     }
 
     fn change(&self, ctx: &Context, state: &mut Json, op: &str, args: &Json) -> Result<Json> {

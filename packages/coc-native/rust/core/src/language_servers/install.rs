@@ -90,7 +90,11 @@ fn run(
     };
     std::fs::create_dir_all(bin_dir).map_err(|e| e.to_string())?;
     let mut command = child_process::command(&install.command, &install.args, Stdio::null());
-    command.current_dir(root).envs(install.env_add);
+    command.current_dir(root);
+    for (key, _) in std::env::vars_os().filter(|(key, _)| child_process::is_switch(key)) {
+        command.env_remove(key);
+    }
+    command.envs(install.env_add);
     let mut child =
         command.spawn().map_err(|e| child_process::spawn_error_message(&install.command, &e))?;
 

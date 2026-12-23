@@ -15,6 +15,16 @@
 //!   this process ends, a kill included, and the child then stops too.
 //! - `POST /__coc_internal/v1/store/<store>/<op>`: a JSON body in, the
 //!   handler's JSON answer out as `{"result": ...}`.
+//! - The same path for a streamed operation ([`Registry::register_stream`],
+//!   e.g. `codex_turns/run`, `codex_turns.rs`): a JSON body in, and once the
+//!   handler accepted it, a 200 answer of type `application/x-ndjson` whose
+//!   lines are the handler's JSON values, sent as they come. The answer ends
+//!   when the handler drops its sender; a client that goes away closes the
+//!   handler's receiver ([`mpsc::Sender::closed`]), so the handler can stop
+//!   its work. A refusal before the stream starts is the usual error answer.
+//! - `GET /__coc_internal/v1/<route>?…`: a WebSocket the child has checked, for
+//!   what this front runs ([`Registry::accept_sockets`]): `terminal`
+//!   (`terminals`) and `language-server` (`language_servers`).
 //!
 //! Errors are `{"error":{"code","message"}}` with a matching HTTP status
 //! ([`ErrorCode`]). Every request must come from a loopback peer (else 403)
@@ -33,16 +43,17 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::Bytes;
-use http_body_util::{BodyExt, Full, Limited};
-use hyper::body::Incoming;
+use http_body_util::{BodyExt, Either, Full, Limited};
+use hyper::body::{Frame, Incoming};
 use hyper::header::{self, HeaderValue};
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
-use tokio::sync::watch;
+use tokio::sync::{mpsc, watch};
 
 use crate::proxy::FRONT_HEADER;
+use crate::websocket::SocketHandler;
 
 /// The framing version, the first path segment after the prefix.
 pub const PROTOCOL_VERSION: u32 = 1;
@@ -120,10 +131,18 @@ type HandlerFuture = Pin<Box<dyn Future<Output = Result<Value, ChannelError>> + 
 /// A store operation: the request's JSON body in, the result out.
 pub type Handler = Arc<dyn Fn(Value) -> HandlerFuture + Send + Sync>;
 
+/// A streamed operation's lines, as the handler sends them.
+pub type Lines = mpsc::Receiver<Value>;
+type StreamFuture = Pin<Box<dyn Future<Output = Result<Lines, ChannelError>> + Send>>;
+/// A streamed operation: the request's JSON body in, its lines out.
+pub type StreamHandler = Arc<dyn Fn(Value) -> StreamFuture + Send + Sync>;
+
 /// The store operations this front serves, by `(store, op)`.
 #[derive(Clone, Default)]
 pub struct Registry {
     handlers: HashMap<(String, String), Handler>,
+    sockets: HashMap<&'static str, SocketHandler>,
+    streams: HashMap<(String, String), StreamHandler>,
 }
 
 impl Registry {
@@ -137,12 +156,32 @@ impl Registry {
         self.handlers.insert((store.to_owned(), op.to_owned()), handler);
     }
 
+    /// Serve `op` on `store` as a stream of JSON lines; a later
+    /// registration of the same pair wins.
+    pub fn register_stream<F, Fut>(&mut self, store: &str, op: &str, handler: F)
+    where
+        F: Fn(Value) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<Lines, ChannelError>> + Send + 'static,
+    {
+        let handler: StreamHandler = Arc::new(move |body| Box::pin(handler(body)));
+        self.streams.insert((store.to_owned(), op.to_owned()), handler);
+    }
+
     pub fn get(&self, store: &str, op: &str) -> Option<&Handler> {
         self.handlers.get(&(store.to_owned(), op.to_owned()))
     }
 
+    /// Hand the WebSockets of a route to `handler`.
+    pub fn accept_sockets(&mut self, route: &'static str, handler: SocketHandler) {
+        self.sockets.insert(route, handler);
+    }
+
+    pub fn get_stream(&self, store: &str, op: &str) -> Option<&StreamHandler> {
+        self.streams.get(&(store.to_owned(), op.to_owned()))
+    }
+
     pub fn is_empty(&self) -> bool {
-        self.handlers.is_empty()
+        self.handlers.is_empty() && self.streams.is_empty()
     }
 }
 
@@ -225,16 +264,46 @@ pub async fn serve(
             });
             let _ = hyper::server::conn::http1::Builder::new()
                 .serve_connection(TokioIo::new(stream), service)
+                .with_upgrades()
                 .await;
         });
     }
 }
 
-async fn handle(
-    shared: &Shared,
-    req: Request<Incoming>,
-    peer: SocketAddr,
-) -> Response<Full<Bytes>> {
+/// An internal answer: whole, or a stream of JSON lines.
+pub type Answer = Either<Full<Bytes>, LineBody>;
+
+/// A streamed answer's body: one JSON value per line.
+pub struct LineBody {
+    lines: Lines,
+}
+
+impl hyper::body::Body for LineBody {
+    type Data = Bytes;
+    type Error = Infallible;
+
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Result<Frame<Bytes>, Infallible>>> {
+        self.lines.poll_recv(cx).map(|line| {
+            line.map(|value| {
+                let mut text = value.to_string();
+                text.push('\n');
+                Ok(Frame::data(Bytes::from(text)))
+            })
+        })
+    }
+}
+
+async fn handle(shared: &Shared, req: Request<Incoming>, peer: SocketAddr) -> Response<Answer> {
+    let route = req.uri().path().strip_prefix(PATH_PREFIX);
+    if let Some(accept) = route.and_then(|route| shared.registry.sockets.get(route)) {
+        return match authenticate(shared, req.headers(), peer) {
+            Ok(()) => accept(req).map(Either::Left),
+            Err(error) => refusal(&error),
+        };
+    }
     let (parts, body) = req.into_parts();
     let outcome = match check(shared, &parts, peer) {
         Ok(target) => match read_json(body).await {
@@ -243,6 +312,10 @@ async fn handle(
                 Target::Listening => listening(shared, &body),
                 Target::Hold => std::future::pending().await,
                 Target::Store(handler) => handler(body).await,
+                Target::Stream(handler) => match handler(body).await {
+                    Ok(lines) => return stream_reply(lines),
+                    Err(error) => Err(error),
+                },
             },
             Err(error) => Err(error),
         },
@@ -253,11 +326,13 @@ async fn handle(
     };
     match outcome {
         Ok(result) => reply(StatusCode::OK, &json!({ "result": result })),
-        Err(error) => reply(
-            error.code.status(),
-            &json!({ "error": { "code": error.code.as_str(), "message": error.message } }),
-        ),
+        Err(error) => refusal(&error),
     }
+}
+
+fn refusal(error: &ChannelError) -> Response<Answer> {
+    let body = json!({ "error": { "code": error.code.as_str(), "message": error.message } });
+    reply(error.code.status(), &body)
 }
 
 /// What an accepted request calls.
@@ -266,26 +341,37 @@ enum Target {
     Listening,
     Hold,
     Store(Handler),
+    Stream(StreamHandler),
 }
 
-/// Every check that needs only the request head: the peer, the secret, the
-/// route, the method and the declared length.
+/// The request is the child's own: the peer and the secret.
+fn authenticate(
+    shared: &Shared,
+    headers: &hyper::HeaderMap,
+    peer: SocketAddr,
+) -> Result<(), ChannelError> {
+    if !is_loopback_peer(&peer) {
+        return Err(ChannelError::new(ErrorCode::PermissionDenied, "loopback peers only"));
+    }
+    let mut presented = headers.get_all(FRONT_HEADER).iter();
+    let authenticated = match (presented.next(), presented.next()) {
+        (Some(value), None) => shared.secret.matches(value.as_bytes()),
+        _ => false,
+    };
+    if !authenticated || headers.contains_key("x-forwarded-for") {
+        return Err(ChannelError::new(ErrorCode::Unauthenticated, "not sent by the Node server"));
+    }
+    Ok(())
+}
+
+/// Every check that needs only the request head: who sent it, the route, the
+/// method and the declared length.
 fn check(
     shared: &Shared,
     parts: &hyper::http::request::Parts,
     peer: SocketAddr,
 ) -> Result<Target, ChannelError> {
-    if !is_loopback_peer(&peer) {
-        return Err(ChannelError::new(ErrorCode::PermissionDenied, "loopback peers only"));
-    }
-    let mut presented = parts.headers.get_all(FRONT_HEADER).iter();
-    let authenticated = match (presented.next(), presented.next()) {
-        (Some(value), None) => shared.secret.matches(value.as_bytes()),
-        _ => false,
-    };
-    if !authenticated || parts.headers.contains_key("x-forwarded-for") {
-        return Err(ChannelError::new(ErrorCode::Unauthenticated, "not sent by the Node server"));
-    }
+    authenticate(shared, &parts.headers, peer)?;
     let route = Route::parse(parts.uri.path())
         .ok_or_else(|| ChannelError::new(ErrorCode::NotFound, "unknown internal path"))?;
     if parts.method != Method::POST {
@@ -295,6 +381,9 @@ fn check(
         Route::Ping => Target::Ping,
         Route::Listening => Target::Listening,
         Route::Hold => Target::Hold,
+        Route::Store { store, op } if shared.registry.get_stream(store, op).is_some() => {
+            Target::Stream(shared.registry.get_stream(store, op).cloned().expect("checked"))
+        }
         Route::Store { store, op } => {
             Target::Store(shared.registry.get(store, op).cloned().ok_or_else(|| {
                 ChannelError::new(
@@ -411,11 +500,20 @@ async fn read_json(body: Incoming) -> Result<Value, ChannelError> {
     })
 }
 
-fn reply(status: StatusCode, body: &Value) -> Response<Full<Bytes>> {
-    let mut res = Response::new(Full::new(Bytes::from(body.to_string())));
+fn reply(status: StatusCode, body: &Value) -> Response<Answer> {
+    let mut res = Response::new(Either::Left(Full::new(Bytes::from(body.to_string()))));
     *res.status_mut() = status;
     let headers = res.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    headers.insert(VERSION_HEADER, HeaderValue::from(PROTOCOL_VERSION));
+    res
+}
+
+/// A streamed answer: 200, one JSON value per line.
+fn stream_reply(lines: Lines) -> Response<Answer> {
+    let mut res = Response::new(Either::Right(LineBody { lines }));
+    let headers = res.headers_mut();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/x-ndjson"));
     headers.insert(VERSION_HEADER, HeaderValue::from(PROTOCOL_VERSION));
     res
 }

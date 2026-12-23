@@ -39,7 +39,7 @@ import { WarmClientEngine } from './warm-client-runner';
 import { getSDKLogger } from './logger';
 import { dynamicImportModule } from './sdk-esm-loader';
 import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
-import { CodexAppServerClient, codexRolloutSize, compactCodexThread, readCodexRateLimits, readCodexRolloutModel, readCodexRolloutTailTokens, scanCodexRolloutCompactions, codexCatalogModels, codexCompactResult, codexNormalizeModel, codexRateLimitsQuota, codexTextOnlyConfig, codexTurnInput, codexTurnUsage, createCodexExecTurn, createCodexFileDiffs, planCodexThread, type CodexCompaction, type CodexExecOutput, type NativeCodexExecTurn } from '@plusplusoneplusplus/coc-native';
+import { CodexAppServerClient, RemoteCodexClient, remoteCodexDebugModels, remoteCompactCodexThread, remoteReadCodexRateLimits, turnOwner, codexRolloutSize, compactCodexThread, readCodexRateLimits, readCodexRolloutModel, readCodexRolloutTailTokens, scanCodexRolloutCompactions, codexCatalogModels, codexCompactResult, codexNormalizeModel, codexRateLimitsQuota, codexTextOnlyConfig, codexTurnInput, codexTurnUsage, createCodexExecTurn, createCodexFileDiffs, planCodexThread, turnWrites, type CodexCompaction, type CodexExecOutput, type RemoteCodexThread } from '@plusplusoneplusplus/coc-native';
 import { layeredMatcher, screenDangerousCommand, type DangerousCommandGuardOptions } from './dangerous-command-guard';
 import { CocToolRuntime } from './llm-tools/coc-tool-runtime';
 import { cocToolBridgeServer } from './llm-tools/bridge-server';
@@ -49,6 +49,7 @@ import { type MidTurnTokenUsage } from './mid-turn-usage';
 import { idleTimeoutErrorMessage } from './idle-watchdog';
 import { linkAbortSignal, TurnEngine } from './turn-engine';
 import { resolveCodexExecutablePath } from './codex-exec-path';
+import { agentCatalogInServer, agentLaunch, serverAgentModels, type AgentLaunch } from './server-agent-catalog';
 import { findEffectiveSkillsFolder } from './effective-skills';
 import type { CocToolBridgeRegistration } from './llm-tools/bridge-server';
 import { getModelContextWindow, unavailableToolInventory } from '@plusplusoneplusplus/coc-native';
@@ -154,8 +155,15 @@ interface CodexClient {
     resumeThread(threadId: string, options?: CodexStartThreadOptions): CodexThread;
 }
 
+/** A turn client's extras, optional so tests can stub them. */
+type TurnClientExtras = Partial<Pick<CodexAppServerClient, 'connect' | 'close' | 'setThreadConfig' | 'setSkillRoots' | 'steer'>>;
 /** A turn client: {@link CodexAppServerClient}, whose extras are optional so tests can stub it. */
-type AppServerTurnClient = CodexClient & Partial<Pick<CodexAppServerClient, 'connect' | 'close' | 'setThreadConfig' | 'setSkillRoots' | 'steer'>>;
+type AppServerTurnClient = CodexClient & TurnClientExtras;
+/**
+ * The client a turn runs on: in this process, or in coc-server
+ * ({@link RemoteCodexClient}, `COC_TURN_OWNER_CODEX=server`).
+ */
+type TurnClient = CodexClient | RemoteCodexClient;
 
 /**
  * Constructor options accepted by the `Codex` client. Only `config` is used by
@@ -239,7 +247,7 @@ interface ActiveCodexSession {
     threadId: string;
     abortController: AbortController;
     /** The app-server client running this turn, which can steer it. */
-    client?: CodexClient;
+    client?: TurnClient;
 }
 
 // ============================================================================
@@ -255,7 +263,7 @@ interface ActiveCodexSession {
  */
 export class CodexSDKService implements ISDKService {
     private availabilityCache: IAvailabilityResult | null = null;
-    private sdk: CodexClient | null = null;
+    private sdk: TurnClient | null = null;
     /** Cached Codex constructor, used to build per-request clients carrying MCP config. */
     private codexCtor: CodexClientCtor | null = null;
     private disposed = false;
@@ -373,9 +381,9 @@ export class CodexSDKService implements ISDKService {
      */
     private async resolveRequestClient(
         options: SendMessageOptions,
-        baseClient?: CodexClient,
+        baseClient?: TurnClient,
         wsl?: WslAgent,
-    ): Promise<{ client: CodexClient; cleanup: () => void }> {
+    ): Promise<{ client: TurnClient; cleanup: () => void }> {
         const tools = options.tools;
         // Chat environment variables are process-level: such a turn gets its own
         // short-lived app-server launched with them, never the warm or shared one.
@@ -397,8 +405,8 @@ export class CodexSDKService implements ISDKService {
             // No tools: reuse the warm client when one was acquired for this
             // turn, otherwise the shared cold-turn client. Only the warm client
             // takes the turn's own thread config; the shared one never does.
-            (baseClient as AppServerTurnClient | undefined)?.setThreadConfig?.(extraConfig);
-            (baseClient as AppServerTurnClient | undefined)?.setSkillRoots?.(skillRoots ? [skillRoots] : []);
+            (baseClient as TurnClientExtras | undefined)?.setThreadConfig?.(extraConfig);
+            (baseClient as TurnClientExtras | undefined)?.setSkillRoots?.(skillRoots ? [skillRoots] : []);
             return { client: baseClient ?? this.sdk!, cleanup: () => {} };
         }
         if (!tools || tools.length === 0) {
@@ -425,12 +433,12 @@ export class CodexSDKService implements ISDKService {
         };
 
         if (baseClient && !env) {
-            const warmClient = baseClient as AppServerTurnClient;
+            const warmClient = baseClient as TurnClient & TurnClientExtras;
             // A warm client keeps one bridge route for its whole life, pointed at
             // each turn's runtime, so its loaded threads keep the same MCP URL and
             // the process is not restarted per turn.
             let registration = this.warmBridgeRegistrations.get(warmClient);
-            if (registration) registration.replace(runtime);
+            if (registration) await registration.replace(runtime);
             else {
                 registration = await cocToolBridgeServer.register(runtime);
                 this.warmBridgeRegistrations.set(warmClient, registration);
@@ -465,15 +473,33 @@ export class CodexSDKService implements ISDKService {
     private readonly warmBridgeRegistrations = new WeakMap<object, CocToolBridgeRegistration>();
 
     /** Test seam: builds turn clients in place of {@link CodexAppServerClient}. */
-    private appServerClientFactory: ((options: { idleClose?: boolean; env?: Record<string, string>; wsl?: WslAgent }) => AppServerTurnClient) | null = null;
+    private appServerClientFactory: ((options: { idleClose?: boolean; env?: Record<string, string>; wsl?: WslAgent }) => AppServerTurnClient | RemoteCodexClient) | null = null;
+
+    /** Test seam: who runs Codex turns (`COC_TURN_OWNER_CODEX`, read once per process). */
+    private readTurnOwner: () => 'node' | 'server' = () => turnOwner('codex');
 
     /**
      * Build an app-server client that launches the same Codex binary CoC
      * resolves elsewhere; `env` is the whole process environment when given.
+     * With `COC_TURN_OWNER_CODEX=server` the process and its turns run in
+     * coc-server ({@link RemoteCodexClient}); never here as a fallback.
      */
-    private createAppServerClient(options: { idleClose?: boolean; env?: Record<string, string>; wsl?: WslAgent } = {}): AppServerTurnClient {
+    private createAppServerClient(options: { idleClose?: boolean; env?: Record<string, string>; wsl?: WslAgent } = {}): (AppServerTurnClient | RemoteCodexClient) & TurnClientExtras {
         if (this.appServerClientFactory) return this.appServerClientFactory(options);
         const { env, wsl, ...clientOptions } = options;
+        if (this.readTurnOwner() === 'server') {
+            // A WSL turn's `wsl.exe` command and environment are plain fields,
+            // computed here as for the in-process client; coc-server runs them.
+            const remote = new RemoteCodexClient(
+                () => ({ ...this.resolveCodexSpawn(wsl, env), ...(env && !wsl ? { env } : {}) }),
+                clientOptions,
+            );
+            if (wsl) {
+                const close = remote.close.bind(remote);
+                remote.close = () => { close(); void wsl.stop(); };
+            }
+            return remote;
+        }
         const client = new CodexAppServerClient(
             () => ({ ...this.resolveCodexSpawn(wsl, env), ...(env && !wsl ? { env } : {}) }),
             getSDKLogger(),
@@ -492,11 +518,23 @@ export class CodexSDKService implements ISDKService {
         if (this.disposed) throw new Error('CodexSDKService has been disposed');
         const avail = await this.isAvailable();
         if (!avail.available) throw new Error(avail.error ?? 'Codex SDK is not available');
+        if (agentCatalogInServer()) return serverAgentModels('codex', await this.catalogLaunch());
         return this.loadModelCatalog();
     }
 
+    /** How the CLI starts, for coc-server to read the models and the plan usage. */
+    public async catalogLaunch(): Promise<AgentLaunch> {
+        const avail = await this.isAvailable();
+        if (!avail.available) throw new Error(avail.error ?? 'Codex SDK is not available');
+        const { command, prefixArgs } = this.cliSpawn();
+        return agentLaunch(command, prefixArgs);
+    }
+
     private async loadModelCatalog(): Promise<IModelInfo[]> {
-        const { stdout } = await this.runCodexCli(['debug', 'models'], { timeout: 30_000 });
+        const stdout = this.readTurnOwner() === 'server'
+            // coc-server runs it, as `runCodexCli` would here (this process's environment).
+            ? await remoteCodexDebugModels(this.cliSpawn())
+            : (await this.runCodexCli(['debug', 'models'], { timeout: 30_000 })).stdout;
         return codexCatalogModels(stdout) as unknown as IModelInfo[];
     }
 
@@ -572,6 +610,12 @@ export class CodexSDKService implements ISDKService {
         return { command: process.execPath, prefixArgs: [this.resolveCodexBinPath()] };
     }
 
+    /** How {@link runCodexCli} launches the CLI: in this process's environment. */
+    private cliSpawn(): { command: string; prefixArgs: string[] } {
+        const { command, prefixArgs } = this.resolveCodexSpawn();
+        return { command, prefixArgs };
+    }
+
     /**
      * Run the bundled Codex CLI (`codex <args>`) as a child process, resolving
      * with its captured stdio. Shared by the model-catalog and quota RPCs so
@@ -579,7 +623,7 @@ export class CodexSDKService implements ISDKService {
      * {@link resolveCodexSpawn}), rather than relying on a `codex` binary on PATH.
      */
     private runCodexCli(args: string[], options: { timeout: number }): Promise<{ stdout: string; stderr: string }> {
-        const { command, prefixArgs } = this.resolveCodexSpawn();
+        const { command, prefixArgs } = this.cliSpawn();
         return execFileAsync(command, [...prefixArgs, ...args], {
             timeout: options.timeout,
             maxBuffer: 50 * 1024 * 1024,
@@ -601,7 +645,8 @@ export class CodexSDKService implements ISDKService {
 
     /** `account/rateLimits/read` on a fresh `codex app-server` (coc-native, 10 s). */
     private async readRateLimitsViaStdioAppServer(): Promise<CodexRateLimitsResult> {
-        return await readCodexRateLimits(this.resolveCodexSpawn()) as CodexRateLimitsResult;
+        const read = this.readTurnOwner() === 'server' ? remoteReadCodexRateLimits : readCodexRateLimits;
+        return await read(this.resolveCodexSpawn()) as CodexRateLimitsResult;
     }
 
     /** Map Codex rate limits response to the IAccountQuotaResult format. */
@@ -698,7 +743,7 @@ export class CodexSDKService implements ISDKService {
                     { key, provider: CODEX_PROVIDER, warmKey: options.warmKey, workingDirectory: options.workingDirectory, warmHit },
                     warmHit ? 'Warm client hit — reusing live process' : 'Warm client miss — cold start',
                 );
-                const result = await this.runTurn(options, handle.client as CodexClient);
+                const result = await this.runTurn(options, handle.client as TurnClient);
                 // Keep warm only on a clean, un-aborted success; abort/error tears
                 // the entry down.
                 const keepWarm = result.success === true && options.signal?.aborted !== true;
@@ -757,7 +802,7 @@ export class CodexSDKService implements ISDKService {
      * Execute a single Codex turn. `baseClient`, when provided (warm path), is the
      * warm app-server client the turn runs on, tools or not.
      */
-    private async runTurn(options: SendMessageOptions, baseClient?: CodexClient): Promise<IInvocationResult> {
+    private async runTurn(options: SendMessageOptions, baseClient?: TurnClient): Promise<IInvocationResult> {
         const abortController = new AbortController();
 
         // abortSession() and the caller's signal both terminate this thread.
@@ -767,8 +812,9 @@ export class CodexSDKService implements ISDKService {
         let sessionCreatedNotified = false;
         // Reply text, tool events and records, checklists and usage are read
         // natively (coc-native's codex/exec_turn.rs); created once the model
-        // is known.
-        let execTurn: NativeCodexExecTurn | undefined;
+        // is known. A turn run in coc-server reads them there and reports the
+        // count of running tools with each event.
+        let execTurn: { readonly activeToolCount: number } | undefined;
         const fileDiffs = createCodexFileDiffs(options.workingDirectory);
         // Releases the per-invocation CoC LLM-tool MCP bridge (no-op when no tools).
         let mcpCleanup: () => void = () => {};
@@ -862,16 +908,14 @@ export class CodexSDKService implements ISDKService {
             const { client: sdk, cleanup } = await this.resolveRequestClient(options, baseClient, wsl);
             mcpCleanup = cleanup;
 
-            let thread: CodexThread;
+            const remote = sdk instanceof RemoteCodexClient ? sdk : undefined;
             const hostThreadOptions = this.buildThreadOptions(options);
             const threadOptions = wsl ? wsl.toLinux(hostThreadOptions) : hostThreadOptions;
-            if (options.sessionId) {
-                // options.sessionId is the Codex thread ID persisted from the previous
-                // request via onSessionCreated — resume the existing conversation.
-                thread = sdk.resumeThread(options.sessionId, threadOptions);
-            } else {
-                thread = sdk.startThread(threadOptions);
-            }
+            // options.sessionId is the Codex thread ID persisted from the previous
+            // request via onSessionCreated — resume the existing conversation.
+            const thread: { readonly id: string | null } = options.sessionId
+                ? sdk.resumeThread(options.sessionId, threadOptions)
+                : sdk.startThread(threadOptions);
 
             const notifySessionCreated = (id: string) => {
                 if (sessionCreatedNotified) return;
@@ -883,28 +927,48 @@ export class CodexSDKService implements ISDKService {
 
             if (thread.id) notifySessionCreated(thread.id);
 
-            const turn = createCodexExecTurn(effectiveModel ? getModelContextWindow(effectiveModel) : undefined);
-            execTurn = turn;
-            if (options.workingDirectory) await fileDiffs.start();
+            const contextWindow = effectiveModel ? getModelContextWindow(effectiveModel) : undefined;
+            // In coc-server the turn's translation and file diffs run there.
+            const turn = remote ? undefined : createCodexExecTurn(contextWindow);
+            const remoteTurn = { activeToolCount: 0 };
+            execTurn = turn ?? remoteTurn;
+            if (options.workingDirectory && !remote) await fileDiffs.start();
             await compactionWatcher.begin(Boolean(options.sessionId));
             const input = this.buildCodexInput(options);
-            const streamed = await thread.runStreamed(wsl ? wsl.toLinux(input) : input, {
-                signal: abortController.signal,
-                ...(options.dangerousCommandGuard?.enabled && !options.textOnly
-                    ? {
-                        onCommandApproval: async request => {
-                            const decide = this.commandApprovalHandler(options.dangerousCommandGuard!, abortController.signal);
-                            openGuardQuestions++;
-                            try {
-                                return await decide(request);
-                            } finally {
-                                openGuardQuestions--;
-                                watchdog.resetIdleTimer();
-                            }
-                        },
-                    }
-                    : {}),
-            });
+            const turnInput = wsl ? wsl.toLinux(input) : input;
+            const approvals = options.dangerousCommandGuard?.enabled && !options.textOnly
+                ? {
+                    onCommandApproval: async (request: { command: string; cwd: string | null }) => {
+                        const decide = this.commandApprovalHandler(options.dangerousCommandGuard!, abortController.signal);
+                        openGuardQuestions++;
+                        try {
+                            return await decide(request);
+                        } finally {
+                            openGuardQuestions--;
+                            watchdog.resetIdleTimer();
+                        }
+                    },
+                }
+                : {};
+            const streamed = remote
+                ? undefined
+                : await (thread as CodexThread).runStreamed(turnInput, { signal: abortController.signal, ...approvals });
+            // coc-server writes the chat's reply too: its events reach the
+            // store's bus from there from now on.
+            const writesTurnOf = remote ? options.writesTurnOf : undefined;
+            if (writesTurnOf) await turnWrites().begin(writesTurnOf);
+            const remoteOutputs = remote
+                ? (thread as RemoteCodexThread).runTurn(turnInput, {
+                    ...(writesTurnOf ? { writesTurnOf } : {}),
+                    signal: abortController.signal,
+                    ...approvals,
+                    ...(contextWindow !== undefined ? { contextWindow } : {}),
+                    ...(options.workingDirectory ? { diffDirectory: options.workingDirectory } : {}),
+                    // coc-server also holds the turn to them; the watchdog here stays.
+                    ...(options.idleTimeoutMs ? { idleTimeoutMs: options.idleTimeoutMs } : {}),
+                    ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
+                })
+                : undefined;
             watchdog.start();
 
             let inventoryCaptured = false;
@@ -943,7 +1007,7 @@ export class CodexSDKService implements ISDKService {
                             const changes = JSON.parse(output.text ?? '[]') as CodexFileChange[];
                             const paths = changes.map(change => change?.path).filter((p): p is string => typeof p === 'string');
                             const diff = await fileDiffs.diff(paths);
-                            await runOutputs(turn.enriched(JSON.stringify({ changes, ...(diff ? { diff } : {}) }), Date.now()));
+                            await runOutputs(turn!.enriched(JSON.stringify({ changes, ...(diff ? { diff } : {}) }), Date.now()));
                             break;
                         }
                         case 'fail':
@@ -952,14 +1016,31 @@ export class CodexSDKService implements ISDKService {
                 }
             };
 
-            for await (const event of streamed.events) {
-                // Every provider frame counts as activity, whatever its type.
-                watchdog.resetIdleTimer();
-                await runOutputs(turn.push(JSON.stringify(event), Date.now()));
-            }
+            let outcome: { response: string; tokenUsage?: string | null; toolCalls: string } | undefined;
+            if (remoteOutputs) {
+                for await (const output of remoteOutputs) {
+                    if (output.kind === 'event') {
+                        // Every provider frame counts as activity, whatever its type.
+                        watchdog.resetIdleTimer();
+                        remoteTurn.activeToolCount = output.activeTools;
+                    } else if (output.kind === 'done') {
+                        outcome = output;
+                    } else {
+                        await runOutputs([output as CodexExecOutput]);
+                    }
+                }
+                if (!outcome) throw new Error('Codex turn in coc-server ended without an outcome');
+            } else {
+                for await (const event of streamed!.events) {
+                    // Every provider frame counts as activity, whatever its type.
+                    watchdog.resetIdleTimer();
+                    await runOutputs(turn!.push(JSON.stringify(event), Date.now()));
+                }
 
-            // A quiet stream also needs an explicit unavailable snapshot.
-            await runOutputs(turn.finish());
+                // A quiet stream also needs an explicit unavailable snapshot.
+                await runOutputs(turn!.finish());
+                outcome = { response: turn!.response, tokenUsage: turn!.tokenUsage, toolCalls: turn!.toolCalls };
+            }
 
             // A timed-out turn settles as a failure even when the provider ends
             // the stream quietly on abort instead of throwing.
@@ -977,7 +1058,7 @@ export class CodexSDKService implements ISDKService {
             // can be published after the final one.
             watchdog.stopUsagePolling();
             await compactionWatcher.scan();
-            let tokenUsage = turn.tokenUsage ? JSON.parse(turn.tokenUsage) as TokenUsage : undefined;
+            let tokenUsage = outcome.tokenUsage ? JSON.parse(outcome.tokenUsage) as TokenUsage : undefined;
             // A text-only thread is never saved, so it has no rollout to read.
             if (tokenUsage && threadId && !options.textOnly && !abortController.signal.aborted) {
                 tokenUsage = await this.enrichCodexContextUsage(tokenUsage, threadId);
@@ -989,7 +1070,7 @@ export class CodexSDKService implements ISDKService {
             // Empty chunk signals end-of-stream to the executor's streaming consumer.
             options.onStreamingChunk?.('');
 
-            const toolCalls = (JSON.parse(turn.toolCalls) as Array<ToolCall & { startTime: number; endTime?: number }>)
+            const toolCalls = (JSON.parse(outcome.toolCalls) as Array<ToolCall & { startTime: number; endTime?: number }>)
                 .map(call => ({
                     ...call,
                     startTime: new Date(call.startTime),
@@ -997,7 +1078,7 @@ export class CodexSDKService implements ISDKService {
                 }));
             return {
                 success: true,
-                response: turn.response,
+                response: outcome.response,
                 sessionId: threadId,
                 ...(tokenUsage ? { tokenUsage } : {}),
                 effectiveModel: reportedModel,
@@ -1344,9 +1425,10 @@ export class CodexSDKService implements ISDKService {
         }
     }
 
-    /** Compact a thread on its own fresh app-server (coc-native). */
+    /** Compact a thread on its own fresh app-server (coc-native; in coc-server with `COC_TURN_OWNER_CODEX=server`). */
     private async compactOnAppServer(threadId: string, workingDirectory?: string): Promise<CodexCompaction> {
-        return compactCodexThread(this.resolveCodexSpawn(await prepareWslAgent(CODEX_PROVIDER, workingDirectory)), threadId);
+        const spawn = this.resolveCodexSpawn(await prepareWslAgent(CODEX_PROVIDER, workingDirectory));
+        return this.readTurnOwner() === 'server' ? remoteCompactCodexThread(spawn, threadId) : compactCodexThread(spawn, threadId);
     }
 
     public async abortSession(sessionId: string): Promise<boolean> {
@@ -1368,7 +1450,7 @@ export class CodexSDKService implements ISDKService {
      * caller queues the message instead.
      */
     public async steerSession(sessionId: string, prompt: string, attachments?: Attachment[]): Promise<boolean> {
-        const client = this.sessions.get(sessionId)?.client as AppServerTurnClient | undefined;
+        const client = this.sessions.get(sessionId)?.client as TurnClientExtras | undefined;
         if (!client?.steer) return false;
         return client.steer(sessionId, this.buildCodexInput({ prompt, attachments }));
     }

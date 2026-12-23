@@ -2,8 +2,9 @@
 
 use super::super::projects::{chat_link, cross_project_refusal, not_started, tracked_reply};
 use super::super::{can, error_result, first_set, is, items, some, when, Host, ToolError};
-use super::{failure, one_of, project_of, Send, DELIVERY_MODES, LOCAL_SERVER};
-use crate::devtunnel::js::{regex, test};
+use super::{
+    failure, is_thread_id, one_of, thread_project, Send, Target, DELIVERY_MODES, LOCAL_SERVER,
+};
 use crate::language_servers::uri_mapping::encode_uri_component;
 use crate::llm_tools::conversations::{parse_remote_key, REMOTE_KEY_PREFIX};
 use crate::llm_tools::projects::untracked_reply;
@@ -19,17 +20,6 @@ fn remote_key(server: &Js, workspace: &Js) -> String {
         encode_uri_component(&server.js_string()),
         encode_uri_component(&workspace.js_string())
     )
-}
-
-/// The chat a follow-up goes to.
-struct Target {
-    process: String,
-    /// The requested or resolved workspace: an id or a remote clone key.
-    workspace: Option<String>,
-    /// The workspace the chat must be in.
-    expected: Js,
-    /// The project link used to address a sandbox chat.
-    thread: Js,
 }
 
 impl<H: Host> Send<'_, H> {
@@ -64,11 +54,8 @@ impl<H: Host> Send<'_, H> {
         // own, or a thread's project on this server (a thread in a sandbox
         // here, or in the project's folders).
         let project_thread = self.ctx.prop("projectThread");
-        let project = some(first_set(vec![
-            project_of(self.workspace.clone()),
-            project_thread.prop("projectId"),
-        ]));
-        let is_thread_id = test(&regex("^rc[0-9a-f]+$", ""), &process);
+        let project = thread_project(self.ctx);
+        let is_thread_id = is_thread_id(&process);
         let mut local = Js::Undef;
         if (project.truthy() || project_thread.truthy()) && requested == Js::Undef && !is_thread_id
         {
@@ -77,7 +64,7 @@ impl<H: Host> Send<'_, H> {
         }
         let mut target = Target { process, workspace, expected: Js::Undef, thread: Js::Undef };
         if is_thread_id {
-            if let Err(error) = self.resolve_thread(&project, &mut target).await {
+            if let Err(error) = target.resolve_thread(&project, self.ctx, self.host, false).await {
                 return Ok(error);
             }
         } else if project.truthy()
@@ -136,29 +123,34 @@ impl<H: Host> Send<'_, H> {
         }
         Ok(result.spread(vec![("threadId", target.thread)]))
     }
+}
 
-    /// Point `target` at the chat of a sandbox thread id, or say why not.
-    async fn resolve_thread(&self, project: &Js, target: &mut Target) -> Result<(), Js> {
-        if !project.truthy() || !can(self.ctx, "threads") {
-            return Err(not_started(
-                "A sandbox threadId must be continued from its owning project. No follow-up was \
-                 sent.",
-            ));
+impl Target {
+    /// Resolve a sandbox thread id for both posting and cancellation.
+    pub(super) async fn resolve_thread(
+        &mut self,
+        project: &Js,
+        ctx: &Js,
+        host: &impl Host,
+        stopping: bool,
+    ) -> Result<(), Js> {
+        let ending = if stopping { "Nothing was stopped." } else { "No follow-up was sent." };
+        if !project.truthy() || !can(ctx, "threads") {
+            return Err(not_started(format!(
+                "A sandbox threadId must be continued from its owning project. {ending}"
+            )));
         }
-        let threads = self.call("threads.list", vec![project.clone()]).await.map_err(|err| {
-            not_started(format!(
-                "Could not resolve the project thread: {}. No follow-up was sent.",
-                err.message
-            ))
+        let threads = host.call("threads.list", vec![project.clone()]).await.map_err(|err| {
+            not_started(format!("Could not resolve the project thread: {}. {ending}", err.message))
         })?;
         let thread = items(&threads)
             .iter()
-            .find(|link| is(&link.prop("id"), &target.process))
+            .find(|link| is(&link.prop("id"), &self.process))
             .filter(|link| link.prop("projectId") == *project)
             .ok_or_else(|| {
-                not_started(
-                    "That sandbox thread does not belong to this project. No follow-up was sent.",
-                )
+                not_started(format!(
+                    "That sandbox thread does not belong to this project. {ending}"
+                ))
             })?;
         let (server, workspace) = (thread.prop("serverId"), thread.prop("workspaceId"));
         let owner = if is(&server, LOCAL_SERVER) {
@@ -166,21 +158,22 @@ impl<H: Host> Send<'_, H> {
         } else {
             remote_key(&server, &workspace)
         };
-        if target.workspace.as_ref().is_some_and(|given| *given != owner) {
-            return Err(not_started(
+        if self.workspace.as_ref().is_some_and(|given| *given != owner) {
+            return Err(not_started(format!(
                 "workspaceId does not match the sandbox thread owner. Omit it when using a \
-                 project threadId. No follow-up was sent.",
-            ));
+                 project threadId. {ending}"
+            )));
         }
         let process = thread.prop("processId");
         if !process.truthy() || !workspace.truthy() {
             return Err(not_started(format!(
-                "The sandbox thread has not started its chat (state: {}). No follow-up was sent; \
+                "The sandbox thread has not started its chat (state: {}). {}; \
                  wait for it to start.",
-                thread.prop("state").js_string()
+                thread.prop("state").js_string(),
+                ending.trim_end_matches('.')
             )));
         }
-        *target = Target {
+        *self = Target {
             process: process.js_string(),
             workspace: Some(owner),
             expected: workspace,
@@ -188,7 +181,9 @@ impl<H: Host> Send<'_, H> {
         };
         Ok(())
     }
+}
 
+impl<H: Host> Send<'_, H> {
     /// The thread id when that chat is a project thread that reports each
     /// finished run back to the calling chat.
     async fn reporting(&self, server: Js, workspace: Js, process: &str) -> ToolResult {
@@ -231,12 +226,6 @@ impl<H: Host> Send<'_, H> {
                  duplicate follow-up.",
             )
         };
-        let origin = if reporting.truthy() {
-            Ok(Js::Undef)
-        } else {
-            self.result_origin(Js::str("Remote follow-up")).await
-        };
-        let Ok(origin) = origin else { return Ok(failed()) };
         let request = Js::obj(vec![
             ("serverId", server),
             ("workspaceId", workspace.clone()),
@@ -246,7 +235,6 @@ impl<H: Host> Send<'_, H> {
             ("model", self.model.clone()),
             ("effortTier", when(!self.model.truthy(), self.effort_tier.clone())),
             ("deliveryMode", some(delivery_mode)),
-            ("resultOrigin", origin),
         ]);
         let Ok(sent) = self.call("directory.postChat", vec![request]).await else {
             return Ok(failed());
@@ -264,7 +252,6 @@ impl<H: Host> Send<'_, H> {
             return Ok(failed());
         };
         let reply = first_set(vec![
-            sent.prop("resultDelivery"),
             when(reporting.truthy(), tracked_reply(reporting)),
             untracked_reply(Js::str(
                 "The remote follow-up was admitted, but automatic result return to the \

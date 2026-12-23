@@ -84,6 +84,7 @@ export interface PeerChannelNative {
     share(peer: string, path: string, dataType: string, metaJson: string): Promise<string>;
     fetchChunk(peer: string, id: string, offset: number): Promise<Buffer | null>;
     putChunk(from: string, id: string, offset: number, chunk: Buffer): Promise<{ next: number; done: boolean; known: boolean }>;
+    addressed(to: string): void;
     ack(peer: string, upToSeq: number): void;
     dead(limit: number): NativeDeadPeerEvent[];
     status(): NativePeerLink[];
@@ -127,6 +128,7 @@ export class PeerChannel {
     private readonly handlers = new Map<string, PeerHandler>();
     /** Open streams waiting for events, by peer. */
     private readonly wakers = new Map<string, Set<() => void>>();
+    private readonly givenUpListeners = new Map<string, (event: NativeDeadPeerEvent) => Promise<void> | void>();
     private readonly unknownTypes = new Set<string>();
     /** Open streams by peer: how many, how many take requests, and requests waiting to go out on them. */
     private readonly streams = new Map<string, { open: number; answering: number; requests: NativePeerEvent[] }>();
@@ -143,6 +145,7 @@ export class PeerChannel {
         const onGivenUp = (events: NativeDeadPeerEvent[]) => {
             for (const e of events) {
                 getServerLogger().child({ component: 'peer-channel' }).warn({ peer: e.peer, id: e.id, type: e.type, reason: e.reason }, 'Gave up delivering an event');
+                void this.tellGivenUp(e);
             }
         };
         this.native = native
@@ -154,6 +157,21 @@ export class PeerChannel {
     public on<T>(type: string, handler: PeerHandler<T>): void {
         if (this.handlers.has(type)) {throw new Error(`A handler for peer event "${type}" is already registered`);}
         this.handlers.set(type, handler as PeerHandler);
+    }
+
+    /** Called for each event of `type` this server gave up delivering, after 24 hours; one listener per type. */
+    public onGivenUp(type: string, listener: (event: NativeDeadPeerEvent) => Promise<void> | void): void {
+        if (this.givenUpListeners.has(type)) {throw new Error(`A listener for given-up "${type}" events is already registered`);}
+        this.givenUpListeners.set(type, listener);
+    }
+
+    /** A failing listener must not hide the other events of its batch. */
+    private async tellGivenUp(event: NativeDeadPeerEvent): Promise<void> {
+        try {
+            await this.givenUpListeners.get(event.type)?.(event);
+        } catch (error) {
+            getServerLogger().child({ component: 'peer-channel' }).error({ err: error, id: event.id, type: event.type }, 'Could not handle an undelivered event');
+        }
     }
 
     /**
@@ -364,6 +382,15 @@ export class PeerChannel {
                 }
             }
         }
+    }
+
+    /**
+     * Throws when a call names another server's identity in `to` (a different
+     * server now answers at the caller's address for it); nothing in such a
+     * call may be applied. An empty `to`, from a server before it, is accepted.
+     */
+    public addressed(to: string): void {
+        this.native.addressed(to);
     }
 
     /** `PeerService.Ack`. */

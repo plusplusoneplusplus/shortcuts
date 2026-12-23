@@ -348,7 +348,9 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     } : null), [isMobile, drawerOpen, inboxCount, hostNav]);
 
     let main: JSX.Element;
-    if (route.kind === 'inbox') {
+    if (route.kind === 'invalid') {
+        main = <div role="alert" className="p-4 text-sm text-[#d32f2f]">{tr('layout.invalidLink')}</div>;
+    } else if (route.kind === 'inbox') {
         main = <InboxView items={inbox} projects={allProjects} read={inboxRead} unreachable={unreachable} unreadable={unreadable} />;
     } else if (route.kind === 'plugins') {
         main = <PluginsPage />;
@@ -369,10 +371,10 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         main = <DashboardChatReferenceRoute key={route.hash} hash={route.hash} />;
     } else if (!scope && reposLoading) {
         // Opened straight from a link: the project list is still loading, so it is not "missing" yet.
-        main = <div className="flex h-full items-center justify-center text-[13px] text-[#616161]" data-testid="projects-loading">{tr('common.loading')}</div>;
+        main = <div className="flex h-full items-center justify-center text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-loading">{tr('common.loading')}</div>;
     } else if (!scope) {
         main = (
-            <div className="flex h-full flex-col items-center justify-center gap-3 text-[13px] text-[#616161]" data-testid="projects-empty">
+            <div className="flex h-full flex-col items-center justify-center gap-3 text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-empty">
                 <div>{tr('projects.thisProjectIsNotAvailable')}</div>
                 <a href={NEW_GLOBAL_CHAT_HASH} className="rounded-lg bg-[#5b4bdb] px-3 py-1.5 font-semibold text-white no-underline">{tr('projects.startANewChat')}</a>
             </div>

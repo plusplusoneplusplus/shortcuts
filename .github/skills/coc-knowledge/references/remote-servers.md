@@ -30,7 +30,7 @@ Windows has the same scripts as `.ps1`. The tunnel needs exactly one HTTP port, 
 - Serve its repos to this dashboard, including Git, files, terminals and chats.
 - Host sandboxes for this server's projects, with its own quotas and `sandboxes.hostEnabled` switch.
 - Receive commits from another server (`TransferCommits`) without a shared remote.
-- Accept delegated threads. The origin polls for results; the remote never calls back.
+- Take a message for one of its projects from a project here, and send the reply back when the turn ends (`peers/project-messages.ts`).
 
 ## Phones
 

@@ -12,11 +12,17 @@
  * Permission prompts and MCP OAuth arrive as `session.event`s and are
  * answered through RPC; user input arrives as the CLI request
  * `userInput.request`.
+ *
+ * With `COC_TURN_OWNER_COPILOT=server` the CLI child runs in coc-server
+ * (`RemoteCopilotCliConnection`), and so do whole chat turns on it
+ * (`../copilot-server-run.ts`); the calls that are not turns still go through
+ * this client, with the same messages. It never falls back to a child of this
+ * process.
  */
 
 import { randomUUID } from 'crypto';
 import { statSync } from 'fs';
-import { CopilotCliConnection, copilotModels, copilotSessionParams } from '@plusplusoneplusplus/coc-native';
+import { CopilotCliConnection, RemoteCopilotCliConnection, copilotModels, copilotSessionParams, turnOwner } from '@plusplusoneplusplus/coc-native';
 import type { WslAgent } from '../wsl/wsl-agent';
 import type { McpAuthHandler, McpAuthRequest, PermissionHandler, SessionEvent, UserInputHandler, UserInputRequest } from './types';
 
@@ -43,7 +49,15 @@ export interface CopilotCliLaunchOptions {
     useLoggedInUser?: boolean;
     /** Sent with `connect` (the CLI's own Entra sign-in for Microsoft accounts). */
     entra?: { clientId?: string; matsAppName?: string };
+    /**
+     * Where the CLI child runs: here (`node`) or in coc-server (`server`).
+     * Default: `COC_TURN_OWNER_COPILOT`, read once per process.
+     */
+    turnOwner?: 'node' | 'server';
 }
+
+/** The CLI connection: a child of this process, or one in coc-server. */
+type CliConnection = CopilotCliConnection | RemoteCopilotCliConnection;
 
 
 /** The `SessionConfig` fields CoC sets; handlers stay local, the rest goes on the wire. */
@@ -123,6 +137,8 @@ export class CopilotCliSession {
     private readonly handlers = new Set<(event: SessionEvent) => void>();
     private readonly typedHandlers = new Map<string, Set<(event: SessionEvent) => void>>();
     private disconnected = false;
+    /** Set while the CLI is asked to detach. */
+    private detaching?: Promise<void>;
     /** The `workspacePath` the CLI answered with. */
     workspacePath: string | undefined;
 
@@ -178,6 +194,12 @@ export class CopilotCliSession {
     /** Detach from the CLI session (two tries, like the SDK); later events are dropped. */
     async disconnect(): Promise<void> {
         if (this.disconnected) return;
+        // A turn that timed out may be detached by its timer and by its end.
+        this.detaching ??= this.detach().finally(() => { this.detaching = undefined; });
+        await this.detaching;
+    }
+
+    private async detach(): Promise<void> {
         let response: { success?: boolean; error?: string } = { success: false };
         for (let attempt = 0; attempt < 2 && !response.success; attempt++) {
             response = await this.request('session.detach', { sessionId: this.sessionId });
@@ -265,7 +287,7 @@ export class CopilotCliClient {
     // Set in the constructor as a non-enumerable property (no `declare`:
     // Playwright's Babel transform rejects declare fields).
     readonly rpc!: RpcProxy;
-    private connection: CopilotCliConnection | undefined;
+    private connection: CliConnection | undefined;
     private startPromise: Promise<void> | undefined;
     private readonly sessions = new Map<string, CopilotCliSession>();
     private models: Promise<any[]> | undefined;
@@ -301,10 +323,15 @@ export class CopilotCliClient {
         }
         if (this.options.useLoggedInUser === false) args.push('--no-auto-login');
         const wsl = this.options.wsl;
+        const remote = this.runsInServer;
+        if (remote && wsl) {
+            throw new Error('Copilot CLI in WSL cannot run in coc-server yet (COC_TURN_OWNER_COPILOT=server)');
+        }
         const launch = wsl?.launch(args, env);
-        const connection = new CopilotCliConnection(launch
+        const spec = launch
             ? { command: launch.command, args: launch.args, env: launch.env }
-            : { command: this.options.command, args, cwd, env });
+            : { command: this.options.command, args, cwd, env };
+        const connection: CliConnection = remote ? await RemoteCopilotCliConnection.open(spec) : new CopilotCliConnection(spec);
         this.connection = connection;
         connection.onNotification('session.event', params => this.onSessionEvent(params));
         connection.onNotification('session.lifecycle', () => { /* CoC reads none */ });
@@ -323,6 +350,20 @@ export class CopilotCliClient {
             connection.dispose();
             throw new Error(`Copilot CLI speaks protocol ${String(result?.protocolVersion)}; CoC needs ${COPILOT_PROTOCOL_VERSION}`);
         }
+    }
+
+    /** Whether the CLI, and chat turns on it, run in coc-server. */
+    get runsInServer(): boolean {
+        return (this.options.turnOwner ?? turnOwner('copilot')) === 'server';
+    }
+
+    /** The started CLI in coc-server, to run a turn on; only when {@link runsInServer}. */
+    async serverConnection(): Promise<RemoteCopilotCliConnection> {
+        await this.start();
+        if (!(this.connection instanceof RemoteCopilotCliConnection)) {
+            throw new Error('The Copilot CLI does not run in coc-server');
+        }
+        return this.connection;
     }
 
     /** @internal A request on the running CLI; rejects instead of starting one. */

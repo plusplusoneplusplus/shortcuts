@@ -8,15 +8,15 @@ use std::fs;
 use std::path::Path;
 
 use coc_native_core::queue_scheduler::DelayScope;
-use coc_native_core::queue_state::{RepoGate, RepoGateUpdate};
+use coc_native_core::queue_state::RepoGate;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::queue_persistence::QueuePersistence;
 use coc_native_core::store::schema;
-use coc_native_core::task_queue::{Change, IsExclusive, Options, Outcome, RepoOf, TaskQueue};
+use coc_native_core::task_queue::{
+    default_is_exclusive, Change, IsExclusive, Options, Outcome, RepoOf, TaskQueue,
+};
 use serde_json::{json, Value};
-
-const STALE: &str = "Task was force-failed (assumed stale)";
 
 fn js(v: &Value) -> Js {
     Js::parse(&v.to_string()).unwrap()
@@ -71,10 +71,6 @@ fn options(v: &Value) -> Options {
     }
 }
 
-fn gate_update(v: &Value) -> RepoGateUpdate {
-    RepoGateUpdate::from_record(&js(v))
-}
-
 fn gate_json(gate: &RepoGate) -> Value {
     json(&gate.to_record())
 }
@@ -111,37 +107,28 @@ fn stats_json(queue: &mut TaskQueue, now: f64) -> Value {
     }))
 }
 
+/// The recorded arguments as [`TaskQueue::apply`] takes them.
+fn call_args(step: &Value) -> Vec<Js> {
+    let args = step["args"].as_array().unwrap().iter();
+    let mut args: Vec<Js> = args
+        .map(|arg| if arg["$num"].is_null() { js(arg) } else { Js::Num(number(arg).unwrap()) })
+        .collect();
+    if step["op"] == "beginExecution" {
+        args[0] = args[0].prop("id");
+    }
+    args
+}
+
 /// Play one recorded step; its answer as the manager's.
 fn play(queue: &mut TaskQueue, step: &Value) -> Result<Value, String> {
     let now = step["now"].as_f64().unwrap();
     let args = &step["args"];
     let id = args[0].as_str().unwrap_or_default();
-    let second = args[1].as_str();
     let scope = if id == "autopilot" { DelayScope::Autopilot } else { DelayScope::All };
     let task = |task: Option<&Js>| task.map_or(Value::Null, json);
     Ok(match step["op"].as_str().unwrap() {
-        "enqueue" => {
-            let mut input = js(&args[0]);
-            if input.get("id").is_none() {
-                input.set("id", Js::str(step["result"].as_str().unwrap_or_default()));
-            }
-            queue.enqueue(input, args[1]["beforeQueuedProcessTasks"] == true, now)?;
-            step["result"].clone()
-        }
-        "restoreQueueItems" => {
-            queue.restore(args[0].as_array().unwrap().iter().map(js).collect());
-            Value::Null
-        }
         "peek" => task(queue.peek(now)),
         "dequeue" => task(queue.dequeue(now).as_ref()),
-        "beginExecution" => {
-            queue.begin_execution(&js(&args[0]));
-            Value::Null
-        }
-        "endExecution" => {
-            queue.end_execution(id);
-            Value::Null
-        }
         "getAll" => {
             queue.sweep(now);
             let queued = queue.items().filter(|item| item.get("kind").is_none());
@@ -167,101 +154,18 @@ fn play(queue: &mut TaskQueue, step: &Value) -> Result<Value, String> {
             json!({ "queued": queued, "running": running, "total": queued + running })
         }
         "getStats" => stats_json(queue, now),
-        "updateTask" => {
-            let updates = js(&args[1]).spread_entries();
-            json!(queue.update(id, &updates))
-        }
-        "removeTask" => json!(queue.remove(id)),
-        "cancelTask" => json!(queue.cancel(id, now)),
-        "markStarted" => task(queue.start(id, now).as_ref()),
-        "markCompleted" => {
-            let result = if args[1].is_null() { Js::Undef } else { js(&args[1]) };
-            task(queue.finish(id, Outcome::Completed(result), now).as_ref())
-        }
-        "markFailed" => {
-            task(queue.finish(id, Outcome::Failed(second.unwrap().to_owned()), now).as_ref())
-        }
-        "forceFailTask" => {
-            let error = second.unwrap_or(STALE).to_owned();
-            json!(queue.finish(id, Outcome::Failed(error), now).is_some())
-        }
-        "forceFailRunning" => json!(queue.fail_running(args[0].as_str().unwrap_or(STALE), now)),
-        "markRetry" => task(queue.retry(id, args[1] != false).as_ref()),
-        "requeueFromHistory" => json!(queue.requeue_finished(id)),
-        "returnToHistory" => json!(queue.return_finished(id, now)),
-        "reActivate" => json!(queue.reactivate(id, now)),
-        "removeHistoryEntry" => json!(queue.remove_finished(id)),
-        "freezeTask" => {
-            // Only a missing length is "until thawed"; null is refused.
-            let hours = args.get(1).map(|hours| limit(hours).unwrap_or(f64::NAN));
-            json!(queue.freeze(id, hours, now)?)
-        }
-        "unfreezeTask" => json!(queue.unfreeze(id)),
-        "admitTask" => json!(queue.admit(id, true)),
-        "unadmitTask" => json!(queue.admit(id, false)),
-        "insertPauseMarker" => {
-            let marker = present(json!({
-                "kind": "pause-marker",
-                "id": step["result"],
-                "createdAt": step["now"],
-                "durationHours": args[1],
-                "scope": args[2],
-            }));
-            queue.insert_marker(number(&args[0]).unwrap(), js(&marker));
-            step["result"].clone()
-        }
-        "removePauseMarker" => json!(queue.remove_marker(id)),
-        "moveToTop" => json!(queue.move_to_top(id)),
-        "moveUp" => json!(queue.move_up(id)),
-        "moveDown" => json!(queue.move_down(id)),
-        "moveToPosition" => json!(queue.move_to(id, number(&args[1]).unwrap())),
         "getPosition" => json!(queue.state().order().position(id)),
-        "pause" => {
-            queue.pause(number(&args[0]));
-            Value::Null
-        }
-        "resume" => {
-            queue.resume();
-            Value::Null
-        }
         "isPaused" => {
             queue.sweep(now);
             json!(queue.state().is_paused())
-        }
-        "pauseAutopilot" => {
-            queue.pause_autopilot(number(&args[0]));
-            Value::Null
-        }
-        "resumeAutopilot" => {
-            queue.resume_autopilot();
-            Value::Null
         }
         "isAutopilotPaused" => {
             queue.sweep(now);
             json!(queue.state().is_autopilot_paused())
         }
-        "setTaskDelayMinutes" => {
-            queue.set_task_delay(scope, limit(&args[1]))?;
-            Value::Null
-        }
         "getTaskDelayMinutes" => json!(queue.state().task_delay_minutes(scope)),
         "getTaskDelayUntil" => {
             json!(queue.state().queued_task_delay_until(scope, args[1].as_f64().unwrap_or(now)))
-        }
-        "skipTaskDelay" => {
-            queue.skip_task_delay(scope, now);
-            Value::Null
-        }
-        "pauseRepo" => {
-            let reason = js(&args[1]).truthy().then(|| args[1].to_string());
-            {
-                queue.pause_repo(id, reason.as_deref());
-                Value::Null
-            }
-        }
-        "resumeRepo" => {
-            queue.resume_repo(id);
-            Value::Null
         }
         "isRepoPaused" => json!(queue.state().is_repo_paused(id)),
         "getPausedRepos" => json!(queue.state().paused_repos()),
@@ -274,44 +178,8 @@ fn play(queue: &mut TaskQueue, step: &Value) -> Result<Value, String> {
             let gates = queue.state().gates().entries();
             gates.iter().map(|(repo, gate)| json!([repo, gate_json(gate)])).collect()
         }
-        "restoreRepoGate" => {
-            queue.restore_gate(id, RepoGate::from_record(&js(&args[1])).unwrap());
-            Value::Null
-        }
-        "recordRepoGateBaseline" => {
-            let update = gate_update(&json!({ "baselineSha": args[3] }));
-            json!(queue.update_gate(id, second.unwrap(), args[2].as_str(), &update))
-        }
-        "recordRepoGateCompletion" => {
-            let update = gate_update(&args[3]);
-            json!(queue.update_gate(id, second.unwrap(), args[2].as_str(), &update))
-        }
-        "recordRepoGateSubmission" => {
-            json!(queue.update_gate(id, second.unwrap(), None, &gate_update(&args[2])))
-        }
-        "releaseRepoGate" => json!(queue.release_gate(id, second)),
-        "enterDrainMode" => {
-            queue.set_draining(true);
-            Value::Null
-        }
-        "exitDrainMode" => {
-            queue.set_draining(false);
-            Value::Null
-        }
         "isDraining" => json!(queue.state().is_draining()),
-        "clear" => {
-            queue.clear(now);
-            Value::Null
-        }
-        "clearHistory" => {
-            queue.clear_history();
-            Value::Null
-        }
-        "reset" => {
-            queue.reset();
-            Value::Null
-        }
-        op => panic!("unknown operation {op}"),
+        op => json(&queue.apply(op, &call_args(step), step["result"].as_str(), now)?),
     })
 }
 
@@ -480,7 +348,7 @@ fn resuming_autopilot_is_saved_with_the_tasks_it_holds_again() {
 }
 
 #[test]
-fn a_failed_save_stores_nothing() {
+fn a_failed_save_stores_nothing_until_the_next_one() {
     let mut store = store();
     let mut queue = TaskQueue::new(Options::default());
     queue.enqueue(chat("a"), false, 1.0).unwrap();
@@ -495,6 +363,42 @@ fn a_failed_save_stores_nothing() {
     queue.enqueue(chat("good"), false, 2.0).unwrap();
     queue.enqueue(chat("bad"), false, 2.0).unwrap();
     assert!(queue.save(&mut store, REPO, ROOT).is_err());
+    assert!(!queue.is_saved());
     let (back, _) = stored(&mut store, 2.0);
     assert_eq!(ids(&all(back.items())), ["a"]);
+
+    // The next save stores what this one could not.
+    store.database().exec("DROP TRIGGER refuse").unwrap();
+    assert_eq!(queue.save(&mut store, REPO, ROOT).unwrap().len(), 2);
+    assert!(queue.is_saved());
+    let (back, _) = stored(&mut store, 2.0);
+    assert_eq!(ids(&all(back.items())), ["a", "good", "bad"]);
+}
+
+#[test]
+fn an_amendment_is_stored_with_the_next_change() {
+    let mut store = store();
+    let mut queue = TaskQueue::new(Options::default());
+    queue.enqueue(chat("a"), false, 1.0).unwrap();
+    queue.start("a", 1.0);
+    queue.save(&mut store, REPO, ROOT).unwrap();
+    let args = [Js::str("a"), js(&json!({ "config": { "model": "m" } })), js(&json!(["folder"]))];
+    assert_eq!(queue.apply("amendTask", &args, None, 2.0).unwrap(), Js::Bool(true));
+    assert!(queue.is_saved());
+    queue.apply("cancelTask", &args[..1], None, 3.0).unwrap();
+    let changes = queue.save(&mut store, REPO, ROOT).unwrap();
+    let model = changes[0].item.as_ref().unwrap().prop("config").prop("model");
+    assert_eq!(model, Js::str("m"));
+}
+
+#[test]
+fn only_autopilot_ralph_and_unshared_types_run_alone() {
+    let task = |kind: &str, payload: Value| js(&json!({ "type": kind, "payload": payload }));
+    let chat = |mode: &str| task("chat", json!({ "kind": "chat", "mode": mode }));
+    assert!(default_is_exclusive(&chat("autopilot")));
+    assert!(default_is_exclusive(&chat("ralph")));
+    assert!(!default_is_exclusive(&chat("ask")));
+    assert!(!default_is_exclusive(&task("chat", json!({ "kind": "compact" }))));
+    assert!(default_is_exclusive(&task("run-workflow", json!({ "kind": "run-workflow" }))));
+    assert!(default_is_exclusive(&task("no-such-type", json!({}))));
 }

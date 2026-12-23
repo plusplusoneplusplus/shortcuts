@@ -6,10 +6,11 @@
 
 import type { DiffComment } from '@plusplusoneplusplus/coc-shared';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { buildCommentAskAIPrompt, enqueueCommentResolution, isValidDiffCommentKey } from '@plusplusoneplusplus/coc-native';
+import { buildCommentAskAIPrompt, isValidDiffCommentKey } from '@plusplusoneplusplus/coc-native';
 import type { ProcessWebSocketServer } from '../../streaming/websocket';
 import type { MultiRepoQueueRouter } from '../../queue/multi-repo-queue-router';
-import type { CommentKindHandler } from '../../comments/comment-ops';
+import type { CommentChange, CommentKindHandler } from '../../comments/comment-ops';
+import { startCommentResolution } from '../../comments/resolve-chat';
 import { DiffCommentsManager } from './diff-comments-manager';
 
 // Re-exported so existing importers don't break
@@ -19,6 +20,22 @@ export { DiffCommentsManager, hashDiffContext } from './diff-comments-manager';
 function listParam(query: URLSearchParams, name: string): string[] | undefined {
     const values = (query.get(name) ?? '').split(',').map(s => s.trim()).filter(Boolean);
     return values.length > 0 ? values : undefined;
+}
+
+/** Tell the open pages about a changed diff comment. */
+export function broadcastDiffCommentChange(
+    wsServer: Pick<ProcessWebSocketServer, 'broadcastProcessEvent'> | undefined,
+    workspaceId: string,
+    storageKey: string,
+    change: CommentChange<DiffComment>,
+): void {
+    wsServer?.broadcastProcessEvent({
+        type: 'diff-comment-updated',
+        action: change.action,
+        workspaceId,
+        storageKey,
+        ...(change.action === 'deleted' ? { commentId: change.commentId } : { comment: change.comment }),
+    });
 }
 
 /**
@@ -42,7 +59,7 @@ export function createDiffCommentKind(bridge: MultiRepoQueueRouter, store: Proce
         kind: 'diff',
         isValidKey: isValidDiffCommentKey,
         read: t => manager.getComments(t.wsId, t.key),
-        write: (t, comments) => manager.writeComments(t.wsId, t.key, comments),
+        mutate: async (t, id, mutation) => manager.store.mutate(t.wsId, t.key, id, mutation),
 
         listAll: (wsId, query) => manager.listAllComments(wsId, query.get('oldRef') ?? undefined, query.get('newRef') ?? undefined),
 
@@ -59,12 +76,8 @@ export function createDiffCommentKind(bridge: MultiRepoQueueRouter, store: Proce
         async resolve(wsId, _key, _query, body) {
             const prepared = manager.store.prepareResolve(wsId, undefined, body);
             if ('error' in prepared) return prepared;
-            const rootPath = await resolveWorkspaceRootPath(wsId) || process.cwd();
-            try {
-                return { taskId: enqueueCommentResolution(bridge, { ...prepared.run, workspaceId: wsId, rootPath }), totalCount: prepared.total };
-            } catch {
-                return { error: 'Queue unavailable: unable to enqueue resolve task', status: 503 };
-            }
+            const started = startCommentResolution(bridge, { ...prepared.run, workspaceId: wsId, rootPath: await resolveWorkspaceRootPath(wsId) });
+            return 'error' in started ? started : { ...started, totalCount: prepared.total };
         },
 
         counts: (wsId, query) => manager.getCommentCounts(wsId, {
@@ -75,14 +88,6 @@ export function createDiffCommentKind(bridge: MultiRepoQueueRouter, store: Proce
 
         totals: (wsId, query) => manager.getCommentTotals(wsId, listParam(query, 'commits') ?? [], { statuses: listParam(query, 'status') }),
 
-        onChange({ wsId, key: storageKey }, change) {
-            getWsServer?.()?.broadcastProcessEvent({
-                type: 'diff-comment-updated',
-                action: change.action,
-                workspaceId: wsId,
-                storageKey,
-                ...(change.action === 'deleted' ? { commentId: change.commentId } : { comment: change.comment }),
-            });
-        },
+        onChange: ({ wsId, key }, change) => broadcastDiffCommentChange(getWsServer?.(), wsId, key, change),
     };
 }

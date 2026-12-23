@@ -4,20 +4,22 @@
 //!   remote servers, each with its orchestrator (project chat).
 //! - `send_message` with `project` posts to that project's orchestrator
 //!   ([`send`]). On this server the message is tracked: the answer comes back
-//!   to the sending chat as a "Result from ‹project›" turn. On a remote server
-//!   it is admitted through the sender-polling delegation protocol; a server
-//!   too old for that still gets the message, untracked.
+//!   to the sending chat as a "Result from ‹project›" turn. A message to a
+//!   remote server and its reply travel over the event channel between the
+//!   servers; one too old for that refuses the message.
 //! - Outside `project`, a chat in one project cannot post to, cancel, or start
 //!   chats in another project ([`cross_project_refusal`]).
 //!
 //! Host: `directory.list()`, `projects.orchestrator(id)` (`can.projects`),
 //! `projects.register(job)`, `projects.abandon(workspace, job, reason)`,
+//! `projects.sendRemote(input)` (`can.remoteProjects`), whose failure is an
+//! answer like `directory.postChat`'s,
 //! `chats.get(id, workspace)`, `chats.sender()`, `chats.post(input)`
 //! (`can.post`) and `directory.postChat(input)` (`can.remotePost`), whose
 //! failure is an answer: `{ failed: { message, dispatchState? } }`.
 
 use super::conversations::parse_remote_key;
-use super::{can, error_result, first_set, items, some, when, Host, ToolError, ToolResult};
+use super::{can, error_result, items, some, when, Host, ToolError, ToolResult};
 use crate::devtunnel::js::utf16_prefix;
 use crate::ralph::json::Js;
 use crate::repo_groups::values::is_group_id;
@@ -193,31 +195,30 @@ impl Delivery {
         ctx: &Js,
         host: &impl Host,
     ) -> Js {
-        if !can(ctx, "remotePost") {
+        let tracked = self.origin.truthy();
+        if !can(ctx, if tracked { "remoteProjects" } else { "remotePost" }) {
             return not_started("Remote follow-up transport is unavailable. Nothing was sent.");
         }
-        let tracked = self.origin.truthy();
-        let request = Js::obj(vec![
-            ("serverId", Js::str(server)),
-            ("workspaceId", Js::str(workspace)),
-            ("processId", self.orchestrator.clone()),
-            ("content", if tracked { Js::Str(content) } else { Js::str(text) }),
-            ("deliveryMode", Js::str("enqueue")),
-            // The caller polls that server for the reply, which comes back as
-            // a "Result from" row.
-            (
-                "resultOrigin",
-                when(
-                    tracked,
-                    Js::obj(vec![
-                        ("parent", self.origin.clone()),
-                        ("title", self.title.clone()),
-                        ("requestId", Js::Str(uuid::Uuid::new_v4().to_string())),
-                        ("purpose", Js::str("project-message")),
-                    ]),
-                ),
-            ),
-        ]);
+        let server = ("serverId", Js::str(server));
+        let (op, request) = if tracked {
+            let request = vec![
+                server,
+                ("projectId", Js::str(workspace)),
+                ("title", self.title.clone()),
+                ("content", Js::Str(content)),
+                ("parent", self.origin.clone()),
+            ];
+            ("projects.sendRemote", request)
+        } else {
+            let request = vec![
+                server,
+                ("workspaceId", Js::str(workspace)),
+                ("processId", self.orchestrator.clone()),
+                ("content", Js::str(text)),
+                ("deliveryMode", Js::str("enqueue")),
+            ];
+            ("directory.postChat", request)
+        };
         let failed = || {
             error_result(
                 "The remote project message failed. Check its chat before retrying; do not send \
@@ -225,7 +226,7 @@ impl Delivery {
             )
             .spread(vec![("dispatchState", Js::str("uncertain"))])
         };
-        let Ok(sent) = host.call("directory.postChat", vec![request]).await else {
+        let Ok(sent) = host.call(op, vec![Js::obj(request)]).await else {
             return failed();
         };
         let failure = sent.prop("failed");
@@ -238,17 +239,13 @@ impl Delivery {
         let chat = sent.prop("processId");
         let link = chat_link(&sent.prop("serverIdentity"), &Js::str(workspace), &chat);
         let (Js::Undef, Ok(link)) = (failure, link) else { return failed() };
-        let reply = sent.prop("resultDelivery");
-        let reply = if super::is(&reply.prop("status"), "tracked") {
-            tracked_reply(reply.prop("jobId"))
+        let reply = if tracked {
+            tracked_reply(sent.prop("jobId"))
         } else {
-            untracked_reply(first_set(vec![
-                reply.prop("reason"),
-                Js::str(
-                    "The reply stays on the other server. Use openLink to read it; do not send \
-                     the message again.",
-                ),
-            ]))
+            untracked_reply(Js::str(
+                "The reply stays on the other server. Use openLink to read it; do not send the \
+                 message again.",
+            ))
         };
         self.result(&sent, chat, link, reply)
     }

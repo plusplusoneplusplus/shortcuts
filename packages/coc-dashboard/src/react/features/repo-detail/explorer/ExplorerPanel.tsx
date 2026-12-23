@@ -50,6 +50,7 @@ import { quickOpenShortcut, registerExplorerQuickOpen } from '../unified-right-p
 import type { PaletteMode } from './paletteQuery';
 import type { WorkspaceSymbolResult } from '../../language-servers/workspaceSymbols';
 import { tr } from '../../../../i18n';
+import { decodeSegment, invalidExplorerOwner, tokenizeHash } from '../../../layout/routePath';
 
 /**
  * How much of the Explorer this mount renders.
@@ -280,7 +281,7 @@ function ToolbarButton({ onClick, title, disabled, busy, testId, children }: {
     return (
         <button
             type="button"
-            className="flex h-[22px] w-[22px] items-center justify-center rounded-[5px] text-[#424242] dark:text-[#c5c5c5] hover:bg-[#b8b8b8]/30 dark:hover:bg-[#5a5d5e]/50 disabled:opacity-40 disabled:hover:bg-transparent"
+            className="tap-target flex h-[22px] w-[22px] items-center justify-center rounded-[5px] text-[#424242] dark:text-[#c5c5c5] hover:bg-[#b8b8b8]/30 dark:hover:bg-[#5a5d5e]/50 disabled:opacity-40 disabled:hover:bg-transparent"
             onClick={onClick}
             title={title}
             aria-label={title}
@@ -322,6 +323,13 @@ export function ExplorerPanel({
     revealRequest,
 }: ExplorerPanelProps) {
     const ownerKey = routingRef ?? workspaceId;
+    const [invalidLink, setInvalidLink] = useState(() => invalidExplorerOwner(location.hash) === ownerKey);
+    useEffect(() => {
+        const update = () => setInvalidLink(invalidExplorerOwner(location.hash) === ownerKey);
+        update();
+        window.addEventListener('hashchange', update);
+        return () => window.removeEventListener('hashchange', update);
+    }, [ownerKey]);
     const writeRoute = useCallback((hash: string) => {
         location.hash = hash;
         onRouteWrite?.(location.hash);
@@ -634,14 +642,14 @@ export function ExplorerPanel({
     // clone stale hash left over from another workspace does not clobber this workspace's restored state — each
     // workspace's explorer stays independent.
     useEffect(() => {
-        const hash = location.hash.replace(/^#/, '');
-        const parts = hash.split('/');
+        const { segments: parts } = tokenizeHash(location.hash);
         // #repos/:id/explorer/:path
         if (parts[0] === 'repos'
-            && decodeURIComponent(parts[1] ?? '') === ownerKey
+            && decodeSegment(parts[1] ?? '') === ownerKey
             && parts[2] === 'explorer'
             && parts[3]) {
-            const decoded = decodeURIComponent(parts.slice(3).join('/'));
+            const decoded = decodeSegment(parts.slice(3).join('/'));
+            if (decoded === null) return;
             setSelectedPath(decoded);
             const segments = decoded.split('/').filter(Boolean);
             const lastName = segments[segments.length - 1] ?? '';
@@ -1530,6 +1538,7 @@ export function ExplorerPanel({
     return (
         <div ref={rootRef} className={`flex flex-col lg:flex-row h-full overflow-hidden${isDragging ? ' select-none' : ''}`} data-testid="explorer-panel">
             {fileIdentity.error}
+            {invalidLink && <div role="alert" className="p-3 text-sm text-[#d32f2f]">{tr('layout.invalidLink')}</div>}
             {/* Left aside — file tree (hidden on mobile when previewing a file) */}
             <aside
                 ref={sidebarRef}

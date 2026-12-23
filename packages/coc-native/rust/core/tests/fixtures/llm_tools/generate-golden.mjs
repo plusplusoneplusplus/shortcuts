@@ -11,6 +11,10 @@
 // on top of it; the modules they imported directly are stubbed in STUBS. The
 // clock stands at NOW and random ids are written as `<id>`. `context` is what
 // the server binds for one case. A long run of `x` is written as `<x*length>`.
+//
+// Changed by hand since: results of remote sends (`remoteResults`,
+// `resultOrigin`) are gone, and a message to a remote project goes through
+// `projects.sendRemote`.
 import { createRequire } from 'module';
 import fs from 'fs';
 import os from 'os';

@@ -11,6 +11,7 @@ export function parseWorkResourceRoute(hash: string): WorkResourceRoute | null {
     if (p[0] !== 'repos' || !p[1] || p[2] !== 'panel' || p[3] !== 'pull-requests' || !p[4]) return null;
     const scopeId = decodeSegment(p[1]);
     const ownerId = decodeSegment(p[4]);
+    if (scopeId === null || ownerId === null) return null;
     // A panel can never borrow an owner on a different server.
     if (parseRemoteCloneKey(scopeId)?.serverId !== parseRemoteCloneKey(ownerId)?.serverId) return null;
     return { scopeId, ownerId, kind: p[3], path: p.slice(5).join('/') };

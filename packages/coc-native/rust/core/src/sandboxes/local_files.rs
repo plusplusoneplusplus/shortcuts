@@ -1,0 +1,744 @@
+//! Private copies of a sandbox's small ignored files, kept while its folder is
+//! gone (was coc's `sandbox-local-files.ts`, whose format this keeps, so either
+//! side restores what the other saved).
+//!
+//! `<dataDir>/sandbox-local-files/<id>/` holds `manifest.json`, the JSON list
+//! of `{ path, mode, link? }` in UTF-16 order, and the files under `files/`.
+//! Files that could not go back stay in `<id>-conflicts`. Generated folders,
+//! compiled files and binaries are left out; more than 5 MB in one file or
+//! 50 MB in all is refused, so nothing is dropped silently.
+
+use std::collections::HashSet;
+use std::fs;
+use std::io::{self, ErrorKind, Read, Write};
+use std::path::Path;
+
+use crate::forge_git::branch_service::mkdtemp;
+use crate::forge_skills::node_fs::{exists, node_error, read_dir};
+use crate::forge_skills::node_path::{basename, dirname, is_absolute, join, relative, resolve};
+use crate::llm_tools::items;
+use crate::ralph::json::Js;
+use crate::sandbox_manager::{real_path_strict, remove_tree};
+
+#[rustfmt::skip]
+const GENERATED: [&str; 26] = [
+    "node_modules", "target", "dist", "build", ".venv", "venv", ".next", ".turbo", "coverage",
+    "__pycache__", ".pytest_cache", ".mypy_cache", ".gradle", ".dart_tool", "DerivedData", ".build",
+    "Pods", "obj", ".cache", ".parcel-cache", ".nuxt", ".svelte-kit", ".tox", "test-results",
+    "playwright-report", ".nyc_output",
+];
+#[rustfmt::skip]
+const COMPILED: [&str; 11] = [
+    "node", "o", "a", "so", "dylib", "dll", "exe", "pdb", "class", "pyc", "tsbuildinfo",
+];
+const MAX_FILE: u64 = 5 * 1024 * 1024;
+const MAX_TOTAL: u64 = 50 * 1024 * 1024;
+const TOO_BIG: &str = "Local files exceed the backup size limit";
+const CHANGED: &str = "Local files changed during backup";
+const FILE_CHANGED: &str = "A local file changed during backup";
+const SEP: char = std::path::MAIN_SEPARATOR;
+
+/// Runs git with arguments in a folder and answers its output as is.
+pub type RunGit<'a> = &'a dyn Fn(&[&str], &str) -> Result<String, String>;
+
+/// One of the sandbox's worktrees; `snapshot` when its changes get committed.
+pub struct Tree {
+    pub dir: String,
+    pub snapshot: bool,
+}
+
+#[derive(Clone)]
+struct Entry {
+    path: String,
+    mode: u32,
+    link: Option<String>,
+}
+
+impl Entry {
+    fn to_js(&self) -> Js {
+        let mut entry =
+            Js::obj(vec![("path", Js::str(&self.path)), ("mode", Js::Num(f64::from(self.mode)))]);
+        if let Some(link) = &self.link {
+            entry.set("link", Js::str(link));
+        }
+        entry
+    }
+}
+
+fn manifest(entries: &[Entry]) -> String {
+    Js::Arr(entries.iter().map(Entry::to_js).collect()).stringify().unwrap_or_default()
+}
+
+fn read_manifest(backup: &str) -> Result<Vec<Entry>, String> {
+    let file = join(&[backup, "manifest.json"]);
+    let text = String::from_utf8_lossy(&read(&file)?).into_owned();
+    let parsed = Js::parse(&text).ok_or("The saved local file list is not JSON")?;
+    Ok(items(&parsed)
+        .iter()
+        .map(|entry| Entry {
+            path: entry.prop("path").js_string(),
+            mode: entry.prop("mode").to_number() as u32,
+            link: entry.get("link").map(Js::js_string),
+        })
+        .collect())
+}
+
+fn read(file: &str) -> Result<Vec<u8>, String> {
+    fs::read(file).map_err(|e| node_error(&e, "open", Some(file), None))
+}
+
+#[derive(PartialEq)]
+enum Kind {
+    Directory,
+    File(u32),
+    Symlink(String),
+    Other,
+}
+
+/// `lstat`; a missing path is `Other`.
+fn stat(file: &str) -> Result<Kind, String> {
+    let meta = match fs::symlink_metadata(file) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Kind::Other),
+        Err(e) => return Err(node_error(&e, "lstat", Some(file), None)),
+    };
+    Ok(if meta.file_type().is_symlink() {
+        let link = fs::read_link(file).map_err(|e| node_error(&e, "readlink", Some(file), None))?;
+        Kind::Symlink(link.to_string_lossy().into_owned())
+    } else if meta.is_dir() {
+        Kind::Directory
+    } else if meta.is_file() {
+        Kind::File(mode_of(&meta))
+    } else {
+        Kind::Other
+    })
+}
+
+#[cfg(unix)]
+fn mode_of(meta: &fs::Metadata) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    meta.permissions().mode() & 0o7777
+}
+
+#[cfg(not(unix))]
+fn mode_of(meta: &fs::Metadata) -> u32 {
+    if meta.permissions().readonly() {
+        0o444
+    } else {
+        0o666
+    }
+}
+
+#[cfg(unix)]
+fn chmod(path: &str, mode: u32) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(path, fs::Permissions::from_mode(mode))
+        .map_err(|e| node_error(&e, "chmod", Some(path), None))
+}
+
+#[cfg(not(unix))]
+fn chmod(path: &str, mode: u32) -> Result<(), String> {
+    let set = || {
+        let mut permissions = fs::metadata(path)?.permissions();
+        permissions.set_readonly(mode & 0o200 == 0);
+        fs::set_permissions(path, permissions)
+    };
+    set().map_err(|e| node_error(&e, "chmod", Some(path), None))
+}
+
+/// `mkdir -p`, private to this user where new.
+fn make_dirs(dir: &str) -> Result<(), String> {
+    let mut builder = fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.create(dir).map_err(|e| node_error(&e, "mkdir", Some(dir), None))
+}
+
+/// Write a new file only this user can read; an existing one fails.
+fn write_new(file: &str, content: &[u8]) -> Result<(), String> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options
+        .open(file)
+        .and_then(|mut handle| handle.write_all(content))
+        .map_err(|e| node_error(&e, "open", Some(file), None))
+}
+
+fn symlink(link: &str, target: &str) -> Result<(), String> {
+    #[cfg(unix)]
+    let made = std::os::unix::fs::symlink(link, target);
+    #[cfg(windows)]
+    let made = if Path::new(&resolve(&dirname(target), &[link])).is_dir() {
+        std::os::windows::fs::symlink_dir(link, target)
+    } else {
+        std::os::windows::fs::symlink_file(link, target)
+    };
+    made.map_err(|e| node_error(&e, "symlink", Some(link), Some(target)))
+}
+
+/// Open for reading without following a link in the last place.
+fn open_no_follow(file: &str) -> io::Result<fs::File> {
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW);
+    }
+    options.open(file)
+}
+
+#[cfg(unix)]
+fn same_inode(a: &fs::Metadata, b: &fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    a.ino() == b.ino() && a.dev() == b.dev()
+}
+
+#[cfg(not(unix))]
+fn same_inode(_a: &fs::Metadata, _b: &fs::Metadata) -> bool {
+    true
+}
+
+fn is_binary(bytes: &[u8]) -> bool {
+    const MAGIC: [u32; 9] = [
+        0x7f45_4c46,
+        0xfeed_face,
+        0xcefa_edfe,
+        0xfeed_facf,
+        0xcffa_edfe,
+        0xcafe_babe,
+        0xbeba_feca,
+        0xcafe_babf,
+        0xbfba_feca,
+    ];
+    if let Some(head) = bytes.first_chunk::<4>() {
+        if MAGIC.contains(&u32::from_be_bytes(*head)) {
+            return true;
+        }
+    }
+    bytes.starts_with(b"MZ")
+}
+
+fn is_compiled(file: &str) -> bool {
+    Path::new(file)
+        .extension()
+        .is_some_and(|ext| COMPILED.contains(&ext.to_string_lossy().to_lowercase().as_str()))
+}
+
+fn is_generated(part: &str) -> bool {
+    GENERATED.contains(&part)
+}
+
+/// Whether a `relative()` answer names something strictly below its base.
+fn is_below(relative: &str) -> bool {
+    !relative.is_empty()
+        && relative != ".."
+        && !relative.starts_with(&format!("..{SEP}"))
+        && !is_absolute(relative)
+}
+
+fn backups(data_dir: &str) -> String {
+    join(&[data_dir, "sandbox-local-files"])
+}
+
+fn backup_path(data_dir: &str, id: &str) -> Result<String, String> {
+    let rest = id.strip_prefix("sb").unwrap_or_default();
+    if rest.is_empty() || !rest.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+        return Err("Invalid sandbox identifier".into());
+    }
+    Ok(join(&[&backups(data_dir), id]))
+}
+
+fn conflicts_path(data_dir: &str, id: &str) -> Result<String, String> {
+    Ok(format!("{}-conflicts", backup_path(data_dir, id)?))
+}
+
+fn secure_backups(dir: &str) -> Result<(), String> {
+    make_dirs(dir)?;
+    let meta = fs::symlink_metadata(dir).map_err(|e| node_error(&e, "lstat", Some(dir), None))?;
+    if !meta.is_dir() {
+        return Err("Invalid local file backup directory".into());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        // SAFETY: getuid has no preconditions and cannot fail.
+        if meta.uid() != unsafe { libc::getuid() } {
+            return Err("Invalid local file backup owner".into());
+        }
+        chmod(dir, 0o700)?;
+    }
+    Ok(())
+}
+
+/// The files being copied into a stage folder.
+struct Stage<'a> {
+    root: &'a str,
+    dir: &'a str,
+    git: RunGit<'a>,
+    entries: Vec<Entry>,
+    seen: HashSet<String>,
+    total: u64,
+}
+
+impl Stage<'_> {
+    fn hold(&mut self, size: u64) -> Result<(), String> {
+        self.total += size;
+        if size > MAX_FILE || self.total > MAX_TOTAL {
+            return Err(TOO_BIG.into());
+        }
+        Ok(())
+    }
+
+    /// Copy a file, or a folder's files. Names below `boundary` decide what is
+    /// generated, so a checkout may itself sit in a folder with such a name.
+    fn add(&mut self, file: &str, boundary: &str) -> Result<(), String> {
+        let path = relative("", self.root, file);
+        if !is_below(&path) {
+            return Err("Invalid local file path".into());
+        }
+        if relative("", boundary, file).split(SEP).any(is_generated) {
+            return Ok(());
+        }
+        if !self.seen.insert(path.clone()) {
+            return Ok(());
+        }
+        match stat(file)? {
+            Kind::Directory => {
+                if !is_generated(&basename(file)) {
+                    for name in names(file)? {
+                        self.add(&join(&[file, &name]), boundary)?;
+                    }
+                }
+                return Ok(());
+            }
+            Kind::Symlink(link) => {
+                self.hold(link.len() as u64)?;
+                self.entries.push(Entry { path, mode: 0, link: Some(link) });
+                return Ok(());
+            }
+            Kind::Other => return Ok(()),
+            Kind::File(_) if is_compiled(file) => return Ok(()),
+            Kind::File(_) => {}
+        }
+        let Some((content, mode)) = self.read(file)? else { return Ok(()) };
+        let target = join(&[self.dir, "files", &path]);
+        make_dirs(&dirname(&target))?;
+        write_new(&target, &content)?;
+        self.entries.push(Entry { path, mode, link: None });
+        Ok(())
+    }
+
+    /// A file's content and mode, nothing for a binary; one that changes
+    /// while it is read is refused.
+    fn read(&mut self, file: &str) -> Result<Option<(Vec<u8>, u32)>, String> {
+        let failed = |e: io::Error| node_error(&e, "open", Some(file), None);
+        let before = fs::symlink_metadata(file).map_err(failed)?;
+        let mut handle = open_no_follow(file).map_err(failed)?;
+        let initial = handle.metadata().map_err(failed)?;
+        if !initial.is_file() || !same_inode(&before, &initial) {
+            return Err(FILE_CHANGED.into());
+        }
+        let mut content = Vec::new();
+        (&mut handle).take(4).read_to_end(&mut content).map_err(failed)?;
+        if is_binary(&content) {
+            return Ok(None);
+        }
+        self.hold(initial.len())?;
+        (&mut handle).take(MAX_FILE + 1).read_to_end(&mut content).map_err(failed)?;
+        let last = handle.metadata().map_err(failed)?;
+        if content.len() as u64 != initial.len()
+            || last.len() != initial.len()
+            || last.modified().ok() != initial.modified().ok()
+        {
+            return Err(FILE_CHANGED.into());
+        }
+        Ok(Some((content, mode_of(&initial))))
+    }
+
+    /// Everything in the sandbox folder that is in none of its checkouts.
+    fn outside(&mut self, dir: &str, trees: &[String]) -> Result<(), String> {
+        for name in names(dir)? {
+            let full = join(&[dir, &name]);
+            if trees.contains(&full) {
+                continue;
+            }
+            if trees.iter().any(|tree| tree.starts_with(&format!("{full}{SEP}"))) {
+                if stat(&full)? != Kind::Directory {
+                    return Err("A checkout path is not a directory".into());
+                }
+                self.outside(&full, trees)?;
+            } else {
+                let root = self.root;
+                self.add(&full, root)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// A checkout's ignored files, and its submodules'. One whose changes no
+    /// snapshot commits must have none.
+    fn checkout(&mut self, dir: &str, real: &str, snapshot: bool) -> Result<(), String> {
+        let status = ["status", "--porcelain", "--untracked-files=normal"];
+        if !snapshot && !(self.git)(&status, dir)?.is_empty() {
+            return Err("A nested or read-only checkout has unsaved changes".into());
+        }
+        #[rustfmt::skip]
+        let ignored = [
+            "ls-files", "--others", "--ignored", "--exclude-standard", "--directory",
+            "--no-empty-directory", "-z",
+        ];
+        for name in (self.git)(&ignored, dir)?.split('\0').filter(|name| !name.is_empty()) {
+            self.add(&resolve(real, &[name]), real)?;
+        }
+        let indexed = (self.git)(&["ls-files", "--stage", "-z"], dir)?;
+        for entry in indexed.split('\0').filter(|entry| entry.starts_with("160000 ")) {
+            let (_, name) = entry.split_once('\t').ok_or("Invalid submodule entry")?;
+            let submodule = resolve(real, &[name]);
+            let below = relative("", real, &submodule);
+            if below.is_empty() || below.starts_with("..") || is_absolute(&below) {
+                return Err("Invalid submodule path".into());
+            }
+            match stat(&submodule)? {
+                Kind::Other => continue,
+                Kind::Directory => {}
+                _ => return Err("Invalid submodule directory".into()),
+            }
+            if stat(&join(&[&submodule, ".git"]))? != Kind::Other {
+                self.checkout(&resolve(dir, &[name]), &submodule, false)?;
+            } else if !names(&submodule)?.is_empty() {
+                let root = self.root;
+                self.add(&submodule, root)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn names(dir: &str) -> Result<Vec<String>, String> {
+    let entries = read_dir(dir).map_err(|e| node_error(&e, "scandir", Some(dir), None))?;
+    Ok(entries.into_iter().map(|entry| entry.name).collect())
+}
+
+/// Save the local files of the sandbox `id` at `root_path`; answers how many.
+/// With `verify`, only check that the last save still holds exactly them.
+pub fn save(
+    data_dir: &str,
+    id: &str,
+    root_path: &str,
+    trees: &[Tree],
+    git: RunGit,
+    verify: bool,
+) -> Result<usize, String> {
+    let Some(root) = real_path_strict(root_path)? else { return Ok(0) };
+    if stat(&root)? != Kind::Directory {
+        return Err("Sandbox root is not a directory".into());
+    }
+    let destination = backup_path(data_dir, id)?;
+    let parent = backups(data_dir);
+    secure_backups(&parent)?;
+    let prefix = format!(".{id}-pending-");
+    let stage = mkdtemp(Path::new(&parent), &prefix)?.to_string_lossy().into_owned();
+    let result = (|| {
+        chmod(&stage, 0o700)?;
+        let mut files = Stage {
+            root: &root,
+            dir: &stage,
+            git,
+            entries: Vec::new(),
+            seen: HashSet::new(),
+            total: 0,
+        };
+        let mut present = Vec::new();
+        for tree in trees {
+            if let Some(real) = real_path_strict(&tree.dir)? {
+                present.push((tree, real));
+            }
+        }
+        if present.iter().any(|(_, real)| !is_below(&relative("", &root, real))) {
+            return Err("A checkout is outside the sandbox root".to_owned());
+        }
+        let real: Vec<String> = present.iter().map(|(_, real)| real.clone()).collect();
+        files.outside(&root, &real)?;
+        for (tree, real) in &present {
+            files.checkout(&tree.dir, real, tree.snapshot)?;
+        }
+        let mut entries = files.entries;
+        entries.sort_by(|a, b| a.path.encode_utf16().cmp(b.path.encode_utf16()));
+        if verify {
+            unchanged(&destination, &stage, &entries)?;
+            remove_tree(&stage)?;
+        } else {
+            replace(&destination, &stage, &entries)?;
+            for name in names(&parent)?.iter().filter(|name| name.starts_with(&prefix)) {
+                remove_tree(&join(&[&parent, name]))?;
+            }
+        }
+        Ok(entries.len())
+    })();
+    if result.is_err() {
+        let _ = remove_tree(&stage);
+    }
+    result
+}
+
+/// Whether the backup is byte for byte what the stage holds.
+fn unchanged(destination: &str, stage: &str, entries: &[Entry]) -> Result<(), String> {
+    if exists(destination) == entries.is_empty() {
+        return Err(CHANGED.into());
+    }
+    if entries.is_empty() {
+        return Ok(());
+    }
+    if read(&join(&[destination, "manifest.json"]))? != manifest(entries).as_bytes() {
+        return Err(CHANGED.into());
+    }
+    for entry in entries.iter().filter(|entry| entry.link.is_none()) {
+        let copy = |dir: &str| read(&join(&[dir, "files", &entry.path]));
+        if copy(destination)? != copy(stage)? {
+            return Err(CHANGED.into());
+        }
+    }
+    Ok(())
+}
+
+/// Put the stage where the backup is; the old one goes only once it is there.
+fn replace(destination: &str, stage: &str, entries: &[Entry]) -> Result<(), String> {
+    let rename = |from: &str, to: &str| {
+        fs::rename(from, to).map_err(|e| node_error(&e, "rename", Some(from), Some(to)))
+    };
+    if entries.is_empty() {
+        remove_tree(stage)?;
+        return remove_tree(destination);
+    }
+    write_new(&join(&[stage, "manifest.json"]), manifest(entries).as_bytes())?;
+    let previous = format!("{stage}-previous");
+    let moved = exists(destination);
+    if moved {
+        rename(destination, &previous)?;
+    }
+    if let Err(error) = rename(stage, destination) {
+        if moved {
+            rename(&previous, destination)?;
+        }
+        return Err(error);
+    }
+    if moved {
+        remove_tree(&previous)?;
+    }
+    Ok(())
+}
+
+/// Put the saved files back, never over other content. Answers whether some
+/// remain in private storage instead.
+pub fn restore(data_dir: &str, id: &str, root_path: &str) -> Result<bool, String> {
+    let backup = backup_path(data_dir, id)?;
+    let kept = conflicts_path(data_dir, id)?;
+    let had_conflicts = exists(&kept);
+    if !exists(&backup) {
+        return Ok(had_conflicts);
+    }
+    let entries = read_manifest(&backup)?;
+    let root = real_path_strict(root_path)?.ok_or("Sandbox root is missing during restore")?;
+    let mut conflicts = Vec::new();
+    for entry in entries {
+        if !restore_one(&backup, &root, &entry)? {
+            conflicts.push(entry);
+        }
+    }
+    if conflicts.is_empty() {
+        return Ok(had_conflicts);
+    }
+    make_dirs(&kept)?;
+    let batch = mkdtemp(Path::new(&kept), "saved-")?.to_string_lossy().into_owned();
+    for entry in &conflicts {
+        let file = join(&[&batch, "files", &entry.path]);
+        make_dirs(&dirname(&file))?;
+        match &entry.link {
+            Some(link) => symlink(link, &file)?,
+            None => write_new(&file, &read(&join(&[&backup, "files", &entry.path]))?)?,
+        }
+    }
+    write_new(&join(&[&batch, "manifest.json"]), manifest(&conflicts).as_bytes())?;
+    Ok(true)
+}
+
+/// Whether the entry is back where it was, now or already.
+fn restore_one(backup: &str, root: &str, entry: &Entry) -> Result<bool, String> {
+    let target = resolve(root, &[&entry.path]);
+    let path = relative("", root, &target);
+    if !is_below(&path) {
+        return Err("Invalid saved file path".into());
+    }
+    let mut current = root.to_owned();
+    let parts: Vec<&str> = path.split(SEP).collect();
+    for part in &parts[..parts.len() - 1] {
+        current = join(&[&current, part]);
+        if fs::symlink_metadata(&current).is_err() {
+            make_dirs(&current)?;
+        }
+        if stat(&current)? != Kind::Directory {
+            return Ok(false);
+        }
+    }
+    if let Some(link) = &entry.link {
+        return match symlink(link, &target) {
+            Ok(()) => Ok(true),
+            Err(error) => match stat(&target)? {
+                Kind::Symlink(found) => Ok(&found == link),
+                _ if fs::symlink_metadata(&target).is_ok() => Ok(false),
+                _ => Err(error),
+            },
+        };
+    }
+    let saved = read(&join(&[backup, "files", &entry.path]))?;
+    match write_new(&target, &saved).and_then(|()| chmod(&target, entry.mode)) {
+        Ok(()) => Ok(true),
+        Err(error) if fs::symlink_metadata(&target).is_err() => Err(error),
+        Err(_) => Ok(match stat(&target)? {
+            Kind::File(mode) => (cfg!(windows) || mode == entry.mode) && read(&target)? == saved,
+            _ => false,
+        }),
+    }
+}
+
+pub fn remove(data_dir: &str, id: &str) -> Result<(), String> {
+    remove_tree(&backup_path(data_dir, id)?)
+}
+
+pub fn has_conflicts(data_dir: &str, id: &str) -> Result<bool, String> {
+    Ok(exists(&conflicts_path(data_dir, id)?))
+}
+
+/// The saved files' paths, relative to the sandbox folder.
+pub fn saved_paths(data_dir: &str, id: &str) -> Result<Vec<String>, String> {
+    let backup = backup_path(data_dir, id)?;
+    if !exists(&backup) {
+        return Ok(Vec::new());
+    }
+    Ok(read_manifest(&backup)?.into_iter().map(|entry| entry.path).collect())
+}
+
+/// Whether two paths name the same file, or one is a folder over the other.
+pub fn overlaps(a: &str, b: &str) -> bool {
+    let (a, b) = (a.replace(SEP, "/"), b.replace(SEP, "/"));
+    a == b || a.starts_with(&format!("{b}/")) || b.starts_with(&format!("{a}/"))
+}
+
+/// Everything kept for a sandbox that is gone for good.
+pub fn remove_all(data_dir: &str, id: &str) -> Result<(), String> {
+    remove(data_dir, id)?;
+    remove_tree(&conflicts_path(data_dir, id)?)?;
+    let parent = backups(data_dir);
+    if exists(&parent) {
+        let prefix = format!(".{id}-pending-");
+        for name in names(&parent)?.iter().filter(|name| name.starts_with(&prefix)) {
+            remove_tree(&join(&[&parent, name]))?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Fixture {
+        dir: tempfile::TempDir,
+        root: String,
+    }
+
+    const ID: &str = "sb0123";
+
+    impl Fixture {
+        /// A sandbox folder with one checkout, `app`, whose `.env` git ignores.
+        fn new() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let root = real_path_strict(&dir.path().to_string_lossy()).unwrap().unwrap();
+            let root = join(&[&root, ID]);
+            make_dirs(&join(&[&root, "app"])).unwrap();
+            fs::write(join(&[&root, "app", ".env"]), "secret").unwrap();
+            Fixture { dir, root }
+        }
+
+        fn data(&self) -> String {
+            join(&[&self.dir.path().to_string_lossy(), "data"])
+        }
+
+        fn save(&self, dirs: &[&str], verify: bool) -> Result<usize, String> {
+            let trees: Vec<Tree> = dirs
+                .iter()
+                .map(|dir| Tree { dir: join(&[&self.root, dir]), snapshot: true })
+                .collect();
+            let git = |args: &[&str], _: &str| {
+                let ignored = args.contains(&"--ignored");
+                Ok(if ignored { ".env\0".to_owned() } else { String::new() })
+            };
+            save(&self.data(), ID, &self.root, &trees, &git, verify)
+        }
+    }
+
+    #[test]
+    fn saves_and_restores_ignored_files_and_leaves_a_missing_checkout_out() {
+        let sandbox = Fixture::new();
+        fs::write(join(&[&sandbox.root, "notes.txt"]), "beside the checkout").unwrap();
+        assert_eq!(sandbox.save(&["app", "deleted"], false), Ok(2));
+        assert_eq!(sandbox.save(&["app", "deleted"], true), Ok(2));
+        let list = join(&[&sandbox.data(), "sandbox-local-files", ID, "manifest.json"]);
+        let list = fs::read_to_string(list).unwrap();
+        assert!(list.starts_with(r#"[{"path":"app"#), "{list}");
+
+        fs::write(join(&[&sandbox.root, "app", ".env"]), "changed").unwrap();
+        assert_eq!(sandbox.save(&["app"], true), Err(CHANGED.to_owned()));
+
+        fs::remove_dir_all(&sandbox.root).unwrap();
+        make_dirs(&sandbox.root).unwrap();
+        assert_eq!(restore(&sandbox.data(), ID, &sandbox.root), Ok(false));
+        let env = join(&[&sandbox.root, "app", ".env"]);
+        assert_eq!(fs::read_to_string(&env).unwrap(), "secret");
+
+        fs::write(&env, "newer").unwrap();
+        assert_eq!(restore(&sandbox.data(), ID, &sandbox.root), Ok(true));
+        assert_eq!(fs::read_to_string(&env).unwrap(), "newer");
+        assert_eq!(has_conflicts(&sandbox.data(), ID), Ok(true));
+        remove_all(&sandbox.data(), ID).unwrap();
+        assert!(names(&join(&[&sandbox.data(), "sandbox-local-files"])).unwrap().is_empty());
+    }
+
+    #[test]
+    fn refuses_a_checkout_outside_the_sandbox_and_leaves_no_stage() {
+        let sandbox = Fixture::new();
+        make_dirs(&join(&[&dirname(&sandbox.root), "elsewhere"])).unwrap();
+        let refused = sandbox.save(&["../elsewhere"], false);
+        assert_eq!(refused, Err("A checkout is outside the sandbox root".to_owned()));
+        assert!(names(&join(&[&sandbox.data(), "sandbox-local-files"])).unwrap().is_empty());
+    }
+
+    #[test]
+    fn leaves_generated_compiled_and_binary_files_out() {
+        let sandbox = Fixture::new();
+        let app = join(&[&sandbox.root, "app"]);
+        fs::remove_file(join(&[&app, ".env"])).unwrap();
+        make_dirs(&join(&[&sandbox.root, "node_modules"])).unwrap();
+        fs::write(join(&[&sandbox.root, "node_modules", "a.js"]), "x").unwrap();
+        fs::write(join(&[&sandbox.root, "a.so"]), "x").unwrap();
+        fs::write(join(&[&sandbox.root, "tool"]), b"\x7fELF...").unwrap();
+        assert_eq!(sandbox.save(&["app"], false), Ok(0));
+        assert!(!exists(&join(&[&sandbox.data(), "sandbox-local-files", ID])));
+    }
+
+    #[test]
+    fn refuses_ids_that_are_no_sandbox() {
+        assert!(remove("/tmp", "../x").is_err());
+        assert!(remove("/tmp", "sb").is_err());
+    }
+}

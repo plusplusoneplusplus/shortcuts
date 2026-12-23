@@ -454,7 +454,7 @@ export function ProjectSidebar({
                 <div className={HEADING}>
                     <span className="flex-1">{tr('projects.projects')}</span>
                     <button type="button" onClick={onNewProject} data-testid="projects-new-project" aria-label={tr('projects.newProject')}
-                        className="rounded px-1.5 text-[15px] leading-none text-[#616161] hover:bg-[#e0e0e0] dark:text-[#a0a0a0] dark:hover:bg-[#37373d]">
+                        className="tap-target rounded px-1.5 text-[15px] leading-none text-[#616161] hover:bg-[#e0e0e0] dark:text-[#a0a0a0] dark:hover:bg-[#37373d]">
                         +
                     </button>
                 </div>
@@ -485,7 +485,7 @@ export function ProjectSidebar({
                                     {...reorderProps(`section:${section.label}`, section.projects, project)}>
                                     {dropLine(project)}
                                     {projectRow(project, 'projects-project-row',
-                                        project.offline ? <span className="ml-auto text-[11px] text-[#616161]">{tr('projects.offline')}</span> : undefined)}
+                                        project.offline ? <span className="ml-auto text-[11px] text-[#616161] dark:text-[#a0a0a0]">{tr('projects.offline')}</span> : undefined)}
                                 </div>
                             ))}
                         </div>

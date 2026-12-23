@@ -22,9 +22,8 @@ export const DEFAULT_AUTOCOMMIT_INTERVAL_MS = 30 * 60 * 1_000;
  * Lifecycle:
  *   1. `startForWorkspace(wsId, notesDir, intervalMs)` — start/replace timer.
  *   2. `stopForWorkspace(wsId)` — stop and remove timer.
- *   3. `updateInterval(wsId, notesDir, intervalMs)` — replace with new interval.
- *   4. `startAll(store, dataDir)` — restore timers on server startup.
- *   5. `dispose()` — stop all timers (call on server shutdown).
+ *   3. `startAll(store, dataDir)` — restore timers on server startup.
+ *   4. `dispose()` — stop all timers (call on server shutdown).
  */
 export class NotesGitTimerManager {
     private timers = new Map<string, NotesAutoCommitTimer>();
@@ -42,10 +41,6 @@ export class NotesGitTimerManager {
             timer.stop();
             this.timers.delete(wsId);
         }
-    }
-
-    updateInterval(wsId: string, notesDir: string, intervalMs: number): void {
-        this.startForWorkspace(wsId, notesDir, intervalMs);
     }
 
     getTimer(wsId: string): NotesAutoCommitTimer | undefined {

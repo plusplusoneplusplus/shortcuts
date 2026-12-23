@@ -400,7 +400,7 @@ export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps)
                                     <span className="text-[10px] bg-[#f0f0f0] dark:bg-[#3c3c3c] text-[#848484] rounded px-1" data-testid="built-in-badge">{tr('languageServers.preset')}</span>
                                 )}
                                 <button
-                                    className="text-[#5b4bdb] hover:underline px-1"
+                                    className="tap-target text-[#5b4bdb] hover:underline px-1"
                                     disabled={saving}
                                     onClick={() => startEdit(def)}
                                     data-testid="edit-server-btn"

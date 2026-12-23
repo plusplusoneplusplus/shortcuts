@@ -4,15 +4,19 @@
  * Repos and projects are registered in the database and folders both read.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
+import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { createClient, type Client } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { CheckoutState, ProjectService } from '@plusplusoneplusplus/coc-api';
-import { GLOBAL_WORKSPACE_ID, createRepoGroup, mutateRepoGroup, writeSavedProjectOrder, type RepoGroupFile } from '@plusplusoneplusplus/coc-native';
-import { SqliteProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import { fromJson } from '@bufbuild/protobuf';
+import { ValueSchema } from '@bufbuild/protobuf/wkt';
+import { CheckoutState, ProjectService, SettingScopeKind, SettingService } from '@plusplusoneplusplus/coc-api';
+import { GLOBAL_WORKSPACE_ID, PullRequestChatBindingStore, createRepoGroup, mutateRepoGroup, projectFilesRoot, writeSavedProjectOrder, type RepoGroupFile } from '@plusplusoneplusplus/coc-native';
+import { SqliteProcessStore, type AIProcess, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import { CanvasStore } from '../../src/server/canvas/canvas-store';
 import { sameServiceAnswer } from './front-parity';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -167,8 +171,97 @@ describe.skipIf(why !== undefined)(`Rust front projects${why ? ` [skipped: ${why
         for (const discoverPath of [' ', path.join(dir, 'none'), path.join(front.dataDir, 'repos', full, 'group.json')]) {await list({ discoverPath });}
     });
 
-    it('leaves to Node the repo lists that need its state', async () => {
-        for (const request of [{ git: true }, { badges: true }, { access: true }, { access: true, accessProjectId: 'group-none' }]) {await list(request, false);}
+    it('counts the same badges', async () => {
+        for (const [id, status] of [['p-1', 'completed'], ['p-2', 'failed'], ['p-3', 'running'], ['p-4', 'completed']]) {
+            await store.addProcess({ id, type: 'chat', promptPreview: id, fullPrompt: id, status, startTime: new Date(T0), ...(status === 'running' ? {} : { endTime: new Date(T0) }), metadata: { type: 'chat', workspaceId: 'ws-github' } } as unknown as AIProcess);
+        }
+        store.markManySeen([{ processId: 'p-4', seenAt: T0 }]);
+        const session = (repoId: string, id: string, record: string) => {
+            const folder = path.join(front.dataDir, 'repos', repoId, 'ralph-sessions', id);
+            fs.mkdirSync(folder, { recursive: true });
+            fs.writeFileSync(path.join(folder, 'session.json'), record);
+        };
+        for (const repoId of ['ws-folder', full]) {
+            session(repoId, 'waits', '{"phase":"awaiting-input"}');
+            session(repoId, 'runs', '{"phase":"executing"}');
+            session(repoId, 'damaged', '{');
+        }
+        const { repos } = await list({ ids: ['ws-github', 'ws-folder', full, 'none', 'ws-ado'], badges: true });
+        const counts = Object.fromEntries((repos ?? []).map(r => [r.id, [r.unreadCount ?? 0, r.ralphAwaitingInput ?? 0]]));
+        expect(counts).toEqual({ 'ws-github': [2, 0], 'ws-folder': [0, 1], [full]: [0, 1], 'ws-ado': [0, 0] });
+        await list({ all: true, badges: true, tasks: true });
+        const ids = (count: number) => Array.from({ length: count }, (_, n) => `none-${n}`);
+        await list({ ids: ids(500), badges: true });
+        await list({ ids: ids(501), badges: true });
+    });
+
+    it('says the same about who writes each repo', async () => {
+        const requests = [
+            { access: true }, { access: true, accessProjectId: full }, { access: true, accessProjectId: ` ${pinned} `, ids: ['ws-ado'] }, { access: true, all: true, badges: true },
+            { access: true, accessProjectId: 'group-none' }, { access: true, accessProjectId: 'none' }, { accessProjectId: 'group-none' },
+        ];
+        for (const request of requests) {expect(await list(request)).not.toHaveProperty('exclusiveWriter');}
+        const settings = createClient(SettingService, createConnectTransport({ baseUrl: `${front.url}/rpc`, httpVersion: '1.1' }));
+        const exclusive = (on: boolean) => settings.updateSettings({ scope: { kind: SettingScopeKind.SERVER }, values: { 'features.repoGroupExclusiveWriter': fromJson(ValueSchema, on) } });
+        await exclusive(true);
+        for (const request of requests) {await list(request);}
+        const { repos } = await list(requests[1]);
+        const writers = (id: string) => (repos?.find(r => r.id === id)?.access as { shared?: boolean; writers?: Loose[] } | undefined);
+        expect(writers('ws-github')).toMatchObject({ shared: true });
+        expect(writers('ws-github')?.writers?.length).toBeGreaterThan(0);
+        expect(repos?.at(-1)).toMatchObject({ id: 'ws-removed', name: 'ws-removed', access: { unresolved: true } });
+        await exclusive(false);
+    });
+
+    it('shows the same git status', async () => {
+        const root = path.join(dir, await repo('ws-status', { remoteUrl: 'https://github.com/owner/status.git' }));
+        execFileSync('git', ['init', '-q', '-b', 'topic', root]);
+        fs.writeFileSync(path.join(root, 'new.txt'), 'new\n');
+        const { repos } = await list({ git: true });
+        expect(repos?.find(r => r.id === 'ws-status')?.git).toMatchObject({ isGitRepo: true, branch: 'topic', dirty: true, remoteUrl: 'https://github.com/owner/status.git' });
+        expect(repos?.find(r => r.id === 'ws-folder')).toHaveProperty('git', {});
+        // Not kept in the Rust server: it shows what a refresh reads now.
+        execFileSync('git', ['-C', root, 'symbolic-ref', 'HEAD', 'refs/heads/other']);
+        expect((await list({ git: true, refresh: true, ids: ['ws-status'] })).repos?.[0].git).toMatchObject({ branch: 'other' });
+        await list({ git: true, all: true, badges: true, access: true, accessProjectId: full });
+        await list({ git: true, ids: ['none'] });
+        await list({ git: true, discoverPath: dir });
+        await store.removeWorkspace('ws-status');
+    });
+
+    it('counts the same usage', async () => {
+        const chat = async (id: string, workspaceId: string, total: number, over: Record<string, unknown> = {}, model?: string) => {
+            await store.addProcess({
+                id, type: 'chat', promptPreview: `chat ${id}`, fullPrompt: id, status: 'completed', startTime: new Date(T0), endTime: new Date(T0),
+                metadata: { type: 'chat', workspaceId, ...(model ? { model, provider: 'claude' } : {}) },
+                ...(total ? { cumulativeTokenUsage: { inputTokens: total - 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: total, turnCount: 1 } } : {}), ...over,
+            } as unknown as AIProcess);
+        };
+        await chat('chat-1', full, 100, { title: 'The project chat' }, 'claude-opus-4-5');
+        await chat('queue_u-2', full, 5000, { customTitle: '  Named ' }, 'claude-sonnet-4-5');
+        await chat('u-3', full, 700, { startTime: new Date(), endTime: new Date() });
+        await chat('u-idle', full, 0);
+        await chat('u-other', 'ws-ado', 9000, {}, 'unknown-model');
+        const bindings = new PullRequestChatBindingStore(store.getDatabase());
+        bindings.bind('origin-x', '12', 'u-2');
+        bindings.bind('origin-y', '13', 'u-2');
+        new CanvasStore(front.dataDir).createCanvas({ workspaceId: full, type: 'markdown', title: 'Plan', content: '# Plan', processId: 'queue_u-2' });
+        const files = projectFilesRoot(front.dataDir, full);
+        fs.mkdirSync(path.join(files, 'deep'), { recursive: true });
+        fs.writeFileSync(path.join(files, 'deep', 'a.txt'), 'hello');
+
+        const usage = (request: object) => sameServiceAnswer<Loose>(front.url, ProjectService, 'getProjectUsage', request, true, 'generatedAt');
+        const all = await usage({ projectId: full });
+        expect((all.threads as Loose[]).map(t => [t.chatId, t.title, t.projectChat ?? false, t.pullRequests ?? 0, t.artifacts ?? 0])).toEqual([
+            ['queue_u-2', 'Named', false, 2, 1], ['u-3', 'chat u-3', false, 0, 0], ['chat-1', 'The project chat', true, 0, 0],
+        ]);
+        expect(all).toMatchObject({ threadCount: 2, fileCount: 1, fileBytes: '5' });
+        expect((await usage({ projectId: full, days: 1 })).threads).toHaveLength(1);
+        await usage({ projectId: plain });
+        expect((await usage({ chatIds: ['u-other', 'chat-1', 'none'], days: 0 })).threads).toHaveLength(2);
+        for (const request of [{}, { projectId: full, days: -1 }, { projectId: 'none' }, { projectId: 'group-none' }, { chatIds: Array.from({ length: 501 }, (_, n) => `${n}`) }]) {
+            await same('getProjectUsage', request);
+        }
     });
 
     it('lists the same context, clones that run or failed too', async () => {

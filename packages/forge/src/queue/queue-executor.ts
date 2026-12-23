@@ -8,6 +8,10 @@
  * for when a failed task is retried, how long a task may run, and when a
  * pause marker's pause ends. This class keeps the async dispatch loop, the
  * timers and the events.
+ *
+ * With a `dispatcher` there is no loop, no slots and no retries here: it picks
+ * each task and pause marker, has it started with {@link QueueExecutor.startItem}
+ * and run with {@link QueueExecutor.runTask}, and ends it in the queue itself.
  */
 
 import { EventEmitter } from 'events';
@@ -24,6 +28,7 @@ import {
     PauseMarker,
     TaskExecutor,
     TaskExecutionResult,
+    QueueDispatcher,
     QueueExecutorOptions,
 } from './types';
 
@@ -51,6 +56,8 @@ export class QueueExecutor extends EventEmitter {
     private readonly options: typeof DEFAULT_LOOP_OPTIONS;
     /** Processing loop promise */
     private processingPromise: Promise<void> | null = null;
+    /** Picks what starts, in place of the loop */
+    private readonly dispatcher?: QueueDispatcher;
 
     constructor(
         queueManager: TaskQueueManager,
@@ -63,6 +70,7 @@ export class QueueExecutor extends EventEmitter {
         this.state = new NativeQueueExecutorState(options);
         this.options = { ...DEFAULT_LOOP_OPTIONS, ...options } as typeof DEFAULT_LOOP_OPTIONS;
         this.isExclusive = this.options.isExclusive;
+        this.dispatcher = options.dispatcher;
 
         // Listen to queue events
         this.setupQueueListeners();
@@ -88,6 +96,10 @@ export class QueueExecutor extends EventEmitter {
         this.stopRequested = false;
         this.emit('started');
 
+        if (this.dispatcher) {
+            this.dispatcher.started(this.options.initialDelayMs, this.getSharedConcurrency(), this.getExclusiveConcurrency());
+            return;
+        }
         this.processingPromise = this.processLoop();
     }
 
@@ -101,6 +113,7 @@ export class QueueExecutor extends EventEmitter {
 
         this.stopRequested = true;
         this.running = false;
+        this.dispatcher?.stopped();
         this.emit('stopped');
     }
 
@@ -256,6 +269,8 @@ export class QueueExecutor extends EventEmitter {
 
         // Also cancel in queue manager
         this.queueManager.cancelTask(taskId);
+        // The mark is for this class's own loop, which reads it when the task ends.
+        if (this.dispatcher) this.state.forgetCancelled(taskId);
 
         // Notify executor if it has cancel support
         if (this.taskExecutor.cancel) {
@@ -302,18 +317,7 @@ export class QueueExecutor extends EventEmitter {
 
             // Handle pause marker — consume it and pause the queue
             if ((item as PauseMarker).kind === 'pause-marker') {
-                const marker = item as PauseMarker;
-                this.queueManager.dequeue();   // consume the marker
-                const pauseUntil = forgeQueueMarkerPauseUntil(marker.durationHours, Date.now());
-                if (marker.scope === 'autopilot') {
-                    // Autopilot-scoped: hold autopilot/ralph tasks only. Ask and
-                    // script tasks queued behind the marker keep flowing via the
-                    // existing `isExclusiveFn(task) && !task.admitted` filter in peek().
-                    this.queueManager.pauseAutopilot(pauseUntil);
-                } else {
-                    this.queueManager.pause(pauseUntil); // same as clicking ⏸, optionally timed
-                }
-                this.emit('pause-marker-reached', item);
+                this.reachPauseMarker(item as PauseMarker);
                 continue;
             }
 
@@ -333,7 +337,7 @@ export class QueueExecutor extends EventEmitter {
 
             // Slot reserved — start executing the task (don't await - let it run in parallel).
             // executeTask is responsible for releasing the slot when done.
-            this.executeTask(task, slot).catch(error => {
+            this.executeTask(task, () => this.state.release(slot)).catch(error => {
                 // Log error but don't crash the loop
                 this.emit('error', error);
             });
@@ -344,12 +348,45 @@ export class QueueExecutor extends EventEmitter {
     }
 
     /**
-     * Execute a single task. The caller (dispatch loop) must have already
-     * reserved a slot via `state.tryAcquire()` and pass its token in; this
-     * method is responsible for releasing it exactly once when execution
-     * completes (success, failure, or cancellation).
+     * Mark the queued task as started, or act on the pause marker, with this
+     * id: the dispatcher's decision. The item, or nothing when it is not queued any more.
      */
-    private async executeTask(task: QueuedTask, slot: number): Promise<void> {
+    startItem(itemId: string): QueuedTask | PauseMarker | undefined {
+        const item = this.running ? this.queueManager.getQueueItems().find(({ id }) => id === itemId) : undefined;
+        if (!item) return undefined;
+        if ((item as PauseMarker).kind === 'pause-marker') {
+            this.reachPauseMarker(item as PauseMarker);
+            return item;
+        }
+        return this.queueManager.markStarted(itemId);
+    }
+
+    /** Do the work of a task {@link startItem} started, within its time limit. Changes nothing in the queue. */
+    async runTask(task: QueuedTask): Promise<TaskExecutionResult> {
+        return this.executeWithTimeout(task);
+    }
+
+    /** Consume the marker and pause what it says. */
+    private reachPauseMarker(marker: PauseMarker): void {
+        this.queueManager.removePauseMarker(marker.id);
+        const pauseUntil = forgeQueueMarkerPauseUntil(marker.durationHours, Date.now());
+        if (marker.scope === 'autopilot') {
+            // Autopilot-scoped: hold autopilot/ralph tasks only. Ask and
+            // script tasks queued behind the marker keep flowing via the
+            // existing `isExclusiveFn(task) && !task.admitted` filter in peek().
+            this.queueManager.pauseAutopilot(pauseUntil);
+        } else {
+            this.queueManager.pause(pauseUntil); // same as clicking ⏸, optionally timed
+        }
+        this.emit('pause-marker-reached', marker);
+    }
+
+    /**
+     * Execute a single task. The caller must have already reserved a slot;
+     * this method calls `release` exactly once when execution completes
+     * (success, failure, or cancellation).
+     */
+    private async executeTask(task: QueuedTask, release: () => void): Promise<void> {
         const taskId = task.id;
         let startedTask: QueuedTask | undefined;
 
@@ -400,8 +437,8 @@ export class QueueExecutor extends EventEmitter {
                 this.emit('error', error);
             }
         } finally {
-            // Always release the slot the dispatch loop reserved for this task.
-            this.state.release(slot);
+            // Always release the slot reserved for this task.
+            release();
         }
     }
 
@@ -487,7 +524,7 @@ export class QueueExecutor extends EventEmitter {
     private setupQueueListeners(): void {
         // When queue is resumed, make sure we're processing
         this.queueManager.on('resumed', () => {
-            if (this.running && !this.processingPromise) {
+            if (this.running && !this.processingPromise && !this.dispatcher) {
                 this.processingPromise = this.processLoop();
             }
         });

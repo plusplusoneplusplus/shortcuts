@@ -30,6 +30,7 @@ import type {
 } from '../../agents';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-native';
 import { getSDKLogger, modelMetadataStore, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND, mergeEffortTiersWithDefaults, getDefaultEffortTiers, type MergedEffortTiersMap, type EffortTierDefaultsMap } from '../../agents';
+import { agentCatalogInServer, forgetServerAgentModels } from '../../agents/server-agent-catalog';
 import { getResolvedInstallState } from '../providers/provider-install';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { AgentProvidersQuotaCache, AgentProvidersQuotaContext } from './quota-cache';
@@ -202,6 +203,11 @@ const providerModelCache = new Map<string, ProviderModelEntry>();
 export function clearProviderModelCache(provider?: string): void {
     if (provider) providerModelCache.delete(provider);
     else providerModelCache.clear();
+    if (agentCatalogInServer()) {
+        forgetServerAgentModels(provider).catch((err: unknown) => {
+            getSDKLogger().warn({ module: 'ProviderModels', provider }, `coc-server still has the old model list. ${err instanceof Error ? err.message : String(err)}`);
+        });
+    }
 }
 
 function loadProviderModels(entry: ProviderModelEntry, sdkService: ISDKService, provider: string): Promise<ModelInfo[]> {

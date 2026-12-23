@@ -19,7 +19,9 @@ import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import {
     CheckClaudeProxyRequestSchema, GetFileRequestSchema, GetWorkItemRequestSchema, GitService, ListFilesRequestSchema, ListWorkItemsRequestSchema, ProjectService, RootKind, createCocClient, createCocTransport, SettingScopeKind, SettingService,
 } from '@plusplusoneplusplus/coc-api';
+import { GitWorktrees, NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { waitForChange } from '../helpers/watch-changes';
+import { sameServiceAnswer } from './front-parity';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();
@@ -367,6 +369,50 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         }
     }, 60_000);
 
+    it('lists and removes the worktrees of isolated runs like the Node server', async () => {
+        const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-worktrees-')));
+        const database = new NativeDatabase(path.join(rust.dataDir, 'processes.db'));
+        try {
+            const transport = createCocTransport({ baseUrl: rust.url });
+            // On both servers: other tests compare their settings.
+            const setting = (on: boolean) => Promise.all([node, rust].map(({ url }) => createCocClient(SettingService, createCocTransport({ baseUrl: url })).updateSettings({
+                scope: { kind: SettingScopeKind.SERVER }, values: { 'features.gitWorktreeExecution': fromJson(ValueSchema, on) },
+            })));
+            const { root } = makeRepo(dir);
+            const { repo } = await createCocClient(ProjectService, transport).createRepo({ rootPath: root, name: 'front-worktrees' });
+            const repoId = repo!.id;
+            const worktrees = new GitWorktrees(database, rust.dataDir);
+            const make = (runId: string, more = {}) => worktrees.create(root, { workspaceId: repoId, runId, slug: 'Fix login', ...more });
+            const list = (id = repoId) => sameServiceAnswer<{ worktrees?: JsonObject[] }>(rust.url, GitService, 'listWorktrees', { repoId: id });
+            const remove = (id: string) => sameServiceAnswer<JsonObject>(rust.url, GitService, 'run', { repoId, removeWorktree: id });
+
+            const clean = await make('run-clean');
+            await make('run-chat', { processId: 'queue_busy', baseRef: 'HEAD~1' });
+            await make('run-dirty', { ralphSessionId: 'gone' });
+            fs.writeFileSync(path.join(rust.dataDir, 'repos', repoId, 'git-worktrees', 'run-dirty', 'wip.txt'), 'wip');
+            database.prepare('INSERT INTO processes (id, workspace_id, status, start_time) VALUES (?, ?, ?, ?)').run('queue_busy', repoId, 'running', new Date().toISOString());
+
+            await setting(false);
+            expect(await list()).toEqual({});
+            expect(await remove('run-clean')).toMatchObject({ code: 'invalid_argument' });
+            await setting(true);
+            expect((await list()).worktrees?.map(w => w.id)).toEqual(['run-dirty', 'run-chat', 'run-clean']);
+            expect(await remove('')).toMatchObject({ code: 'invalid_argument' });
+            expect(await remove('nope')).toMatchObject({ code: 'not_found' });
+            expect(await remove('run-chat')).toMatchObject({ code: 'aborted', message: expect.stringContaining('still running') });
+            expect(await remove('run-dirty')).toMatchObject({ code: 'aborted', message: expect.stringContaining('modified or untracked') });
+            // The first request removes it; the others find it removed.
+            const removed = await createCocClient(GitService, transport).run({ repoId, op: { case: 'removeWorktree', value: 'run-clean' } });
+            expect(removed).toMatchObject({ success: true, alreadyRemoved: false, worktree: { id: 'run-clean', status: 'cleaned' } });
+            expect(fs.existsSync(clean.path)).toBe(false);
+            expect(await remove('run-clean')).toMatchObject({ success: true, alreadyRemoved: true });
+            await list();
+        } finally {
+            database.close();
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    }, 60_000);
+
     it('runs the local Git operations like the Node server, and open pages hear of them', async () => {
         const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-run-')));
         const url = `/rpc/${GitService.typeName}/Run`;
@@ -642,7 +688,48 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         for (const req of [{}, { pageToken: '200' }, { pageToken: '400' }, { pageToken: '450' }]) {await list(req);}
     }, 60_000);
 
-    it('fetches, pushes and pulls like the Node server, and refuses an account that is not signed in', async () => {
+    it('changes the My Work lists like the Node server, down to the files', async () => {
+        const repoId = 'my_work';
+        const files = (front: RustFront) => ['Action Items.md', 'Follow Ups.md']
+            .map(name => fs.readFileSync(path.join(front.dataDir, 'repos', repoId, 'notes', name), 'utf8'));
+        const call = async (method: string, request: object) => {
+            const body = JSON.stringify({ repoId, ...request });
+            const [fromNode, fromRust] = await Promise.all([node, rust].map(async front => {
+                const answer = await post(front.url, `/rpc/coc.v1.WorkItemService/${method}`, json, body);
+                return { method, request, ...answer, body: Buffer.from(answer.body, 'base64').toString(), files: files(front) };
+            }));
+            expect(fromRust).toEqual(fromNode);
+            return JSON.parse(fromRust.body) as { workItem?: { id: string }; archivedCount?: number };
+        };
+        for (const front of [node, rust]) {
+            const notes = path.join(front.dataDir, 'repos', repoId, 'notes');
+            fs.mkdirSync(notes, { recursive: true });
+            fs.writeFileSync(path.join(notes, 'Action Items.md'), '# Action Items\n- [ ] Same\n- [ ] Same @due(2026-08-19) #a\n\n## Archive\n- [x] Old\n');
+            fs.writeFileSync(path.join(notes, 'Follow Ups.md'), '# Follow Ups\r\n## Sarah\r\n- [ ] API timeline\r\n');
+        }
+        for (const request of [
+            {}, { title: ' ' }, { repoId: 'x', title: '' }, { repoId: 'x', title: 'a' }, { title: ' Écrire "le" parser 🎉 ' }, { title: 'Same' },
+            { title: 'Ship @due(2026-09-01) #two' }, { title: 'two\nlines' }, { title: 'Ask', person: ' Sarah ' }, { title: 'Ask', person: 'Bob B.' }, { title: 'x', person: '  ' },
+        ]) {await call('CreateWorkItem', request);}
+        for (const request of [
+            { repoId: 'x' }, {}, { workItem: {} }, { workItem: {}, updateMask: 'person,createdAt' }, { workItem: { id: 'x' }, updateMask: 'archived' },
+            { workItem: { archived: true }, updateMask: 'archived,title' }, { workItem: {}, updateMask: 'archived' }, { workItem: { title: ' ' }, updateMask: 'title' },
+            { workItem: { id: 'x', due: '2026-8-1' }, updateMask: 'due' }, { workItem: { id: 'x', due: '2026-08-01\n' }, updateMask: 'due' }, { workItem: { title: 'a' }, updateMask: 'title' }, { workItem: { id: 'missing' }, updateMask: 'status' },
+        ]) {await call('UpdateWorkItem', request);}
+        for (const [title, person] of [['Mine', ''], ['Theirs', 'Sarah']]) {
+            for (const [fields, updateMask] of [
+                [{ status: 'WORK_ITEM_STATUS_DONE' }, 'status'], [{ status: 'WORK_ITEM_STATUS_CREATED' }, 'status'], [{ due: '2026-10-01' }, 'due'], [{ due: '' }, 'due'],
+                [{ title: ' Renamed ', status: 'WORK_ITEM_STATUS_DONE', due: '2026-99-99' }, 'title,status,due'],
+            ] as const) {
+                const { workItem } = await call('CreateWorkItem', { title: `${title} ${JSON.stringify(fields)}`, person });
+                await call('UpdateWorkItem', { workItem: { id: workItem!.id, ...fields }, updateMask });
+            }
+        }
+        expect((await call('UpdateWorkItem', { workItem: { archived: true }, updateMask: 'archived' })).archivedCount).toBe(2);
+        await call('UpdateWorkItem', { workItem: { archived: true }, updateMask: 'archived' });
+    }, 60_000);
+
+    it('fetches, pushes, pulls and clones like the Node server, and refuses an account that is not signed in', async () => {
         const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-net-')));
         const sides = await Promise.all([node, rust].map(async (front, i) => {
             const folder = path.join(dir, String(i));
@@ -659,7 +746,10 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 execFileSync('git', ['remote', 'set-url', 'origin', 'https://github.com/coc-conformance/none.git'], { cwd: rootPath });
                 repoId = (await projects.createRepo({ rootPath, name: 'front-github' })).repo!.id;
             };
+            fs.mkdirSync(path.join(folder, 'clones'));
             const call = async (method: string, request: JsonObject) => {
+                const clone = request.clone as JsonObject | undefined;
+                if (String(clone?.parentDir ?? '').trim()) {request = { clone: { ...clone, parentDir: path.join(folder, String(clone!.parentDir)) } };}
                 const { body, ...answer } = await post(front.url, `/rpc/${GitService.typeName}/${method}`, json, JSON.stringify({ repoId, ...request }));
                 // Git names the folder with forward slashes on Windows too.
                 const text = Buffer.from(body, 'base64').toString().replaceAll(JSON.stringify(folder).slice(1, -1), '<dir>').replaceAll(folder.replaceAll('\\', '/'), '<dir>');
@@ -702,6 +792,12 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 expect(await pull(op)).toMatchObject({ status: 'success' });
             }
             same('log', '--all', '--format=%H %s');
+
+            const url = '../remote.git';
+            for (const [clone, answer] of [
+                [{ url: ` ${url} ` }, 'remote"'], [{ url, dirName: ' named ' }, 'named"'], [{ url }, 'already exists'],
+                [{ url: '../gone.git' }, 'does not exist'], [{ url, parentDir: 'gone' }, 'gone'], [{ url: ' ' }, 'required'], [{ url, parentDir: ' ' }, 'required'],
+            ] as const) {expect(await both({ clone: { parentDir: 'clones', ...clone } })).toContain(answer);}
 
             // The account chosen for the host is gone, or the list can't be read: nothing else is tried.
             await Promise.all(sides.map(side => side.onGitHub()));
@@ -906,9 +1002,10 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         }));
         const both = async (method: string, request: JsonObject, service = 'ExtensionService') => {
             const [fromNode, fromRust] = (await Promise.all(sides.map(call => call(service, method, request))))
-                .map(answer => ({ request, ...answer, body: Buffer.from(answer.body, 'base64').toString() }));
+                // Parsed: Rust keeps no order in the settings' maps.
+                .map(answer => ({ request, ...answer, body: JSON.parse(Buffer.from(answer.body, 'base64').toString()) as object }));
             expect(fromRust).toEqual(fromNode);
-            return JSON.parse(fromRust.body) as { code?: string; extensions?: JsonObject[]; extension?: JsonObject; llmToolPolicy?: JsonObject };
+            return fromRust.body as { code?: string; extensions?: JsonObject[]; extension?: JsonObject; llmToolPolicy?: JsonObject };
         };
         const flags = (values: JsonObject) => both('UpdateSettings', { scope: { kind: 'SETTING_SCOPE_KIND_SERVER' }, values }, 'SettingService');
         const tools = { kinds: ['EXTENSION_KIND_LLM_TOOL'], repoId: '$REPO' };

@@ -8,7 +8,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { openWorkspaceDock } from '../../../../src/react/features/repo-detail/WorkspaceDockToggle';
 import type { ShellProject } from '../../../../src/react/features/projects-shell/projectsModel';
 import type { SandboxThread } from '@plusplusoneplusplus/coc-api';
 import { SandboxThreadState } from '@plusplusoneplusplus/coc-api';
@@ -281,19 +282,29 @@ describe('Projects look below 1024px, where the Threads panel is hidden', () => 
         expect(screen.getByTestId('projects-narrow-threads-working').textContent).toBe('2');
         expect(screen.getByTestId('projects-narrow-threads-needs-you').textContent).toBe('1');
         fireEvent.click(button);
-        const list = screen.getByTestId('projects-narrow-threads');
+        const list = screen.getByTestId('projects-side-panel');
+        expect(list.dataset.covers).toBe('true');
+        expect(list.style.display).toBe('');
         await waitFor(() => expect(list.textContent).toContain('Fix the export button'));
         // A row opens the thread's full page; the list closes.
         fireEvent.click(within(list).getByText('Fix the export button'));
         await waitFor(() => expect(window.location.hash).toBe('#repos/group-p/remote-chats/link1'));
-        await waitFor(() => expect(screen.queryByTestId('projects-narrow-threads')).toBeNull());
+        await waitFor(() => expect(screen.getByTestId('projects-side-panel').style.display).toBe('none'));
     });
 
-    it('Back on the full-width list returns to the project chat', async () => {
+    it('closing the full-width panel returns to the project chat', async () => {
         renderProject();
         fireEvent.click(await screen.findByTestId('projects-narrow-threads-open'));
-        fireEvent.click(screen.getByTestId('projects-narrow-threads-back'));
-        expect(screen.queryByTestId('projects-narrow-threads')).toBeNull();
+        fireEvent.click(screen.getByTestId('unified-panel-hide'));
+        expect(screen.getByTestId('projects-side-panel').style.display).toBe('none');
         expect(window.location.hash).toBe('#repos/group-p/project');
+    });
+
+    it('starts on the project chat, and a link that opens the panel covers it', async () => {
+        renderProject();
+        await screen.findByText('View thread');
+        expect(screen.getByTestId('projects-side-panel').style.display).toBe('none');
+        act(() => openWorkspaceDock('group-p'));
+        expect(screen.getByTestId('projects-side-panel').style.display).toBe('');
     });
 });

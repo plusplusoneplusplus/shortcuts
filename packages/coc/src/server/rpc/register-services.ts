@@ -39,7 +39,8 @@ import { registerSandboxService } from './sandbox-service';
 import { registerServerService, type ServerServiceDeps } from './server-service';
 import { registerSettingService, type SettingServiceDeps } from './setting-service';
 import { registerWorkItemService } from './work-item-service';
-import { createMyWorkOps } from '@plusplusoneplusplus/coc-native';
+import { watchFrontLogs } from '../logging/front-logs';
+import { createMyWorkOps, storeOwner } from '@plusplusoneplusplus/coc-native';
 import { createProjectSearchOps } from '../workspaces/project-search-ops';
 import { createCopilotCliSessionOps } from '../copilot-cli-sessions';
 
@@ -51,7 +52,7 @@ export interface RpcServerContext {
     dataDir: string;
     store: ChatServiceDeps['store'];
     /** Values for ServerService.GetServer. */
-    server: Omit<ServerServiceDeps, 'dataDir' | 'stats'>;
+    server: ServerServiceDeps;
     /** Values for ServerService device pairing. */
     devices: Omit<DeviceServiceDeps, 'dataDir'>;
     canvases: ArtifactFilesDeps['canvases'];
@@ -127,6 +128,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
             canvases: ctx.canvases,
             canvasExtensions: ctx.canvasExtensions,
             remoteChats: { remoteChatHost: chatId => deps.sandboxes.threads?.remoteChatHost(chatId) },
+            peers: ctx.peers,
         }),
         noteChats: deps.noteChats,
         notes: ctx.notes,
@@ -163,16 +165,8 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
 
     registerSandboxService(router, deps.sandboxes, ctx.server.getName);
 
-    registerServerService(router, {
-        ...ctx.server,
-        dataDir: ctx.dataDir,
-        delegation: deps.delegation,
-        stats: deps.stats,
-        terminals: deps.terminals,
-        voice: deps.voice,
-        admin: deps.admin,
-    }, {
-        ...createAdminMethods({ admin: deps.admin }),
+    registerServerService(router, ctx.server, {
+        ...createAdminMethods({ admin: deps.admin, watchFrontLogs: storeOwner('logs') === 'server' ? watchFrontLogs : undefined }),
         ...createDeviceMethods({ dataDir: ctx.dataDir, ...ctx.devices }).methods,
         ...createRemoteServerMethods({ remoteServers: deps.remoteServers }),
     });

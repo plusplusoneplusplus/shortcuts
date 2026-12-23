@@ -18,6 +18,7 @@ use coc_api::v1::{
     ListRootsRequest, ListRootsResponse, Root, RootInfo, RootKind,
 };
 use coc_native_core::language_servers::runtimes::npath::NodePath;
+use coc_native_core::notes_files::RootRequest;
 use coc_native_core::notes_roots::{
     add_notes_root, list_notes_roots, remove_notes_root, HostFs, NotesRootEntry, NotesRootError,
     NotesRootErrorKind, DEFAULT_ROOT_ID, MAX_ADDITIONAL_NOTES_ROOTS,
@@ -37,13 +38,12 @@ pub const LIST_ROOTS: &str = "coc.v1.FileService/ListRoots";
 pub const CREATE_ROOT: &str = "coc.v1.FileService/CreateRoot";
 pub const DELETE_ROOT: &str = "coc.v1.FileService/DeleteRoot";
 
-const PREFERENCE: &str = "additionalNotesRoots";
+pub(super) const PREFERENCE: &str = "additionalNotesRoots";
 
-pub fn register(registry: &mut Registry, context: &ServiceContext) {
-    let roots = Roots { node: context.node.clone(), data_dir: Arc::default() };
+pub fn register(registry: &mut Registry, context: &ServiceContext, roots: Roots) {
     let list = roots.clone();
     registry.register_unary(LIST_ROOTS, move |req| list.clone().list(req));
-    if context.stores.settings {
+    if context.stores.settings.is_some() {
         let create = roots.clone();
         registry.register_unary(CREATE_ROOT, move |req| create.clone().create(req));
         registry.register_unary(DELETE_ROOT, move |req| roots.clone().delete(req));
@@ -51,8 +51,8 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
 }
 
 #[derive(Clone)]
-struct Roots {
-    node: Upstream,
+pub struct Roots {
+    pub(super) node: Upstream,
     /// Kept once Node has said it: it can't change while Node runs.
     data_dir: Arc<OnceLock<String>>,
 }
@@ -71,6 +71,28 @@ impl Workspace {
 }
 
 impl Roots {
+    pub fn new(node: Upstream) -> Self {
+        Self { node, data_dir: Arc::default() }
+    }
+
+    /// The notes root `name` of workspace `id`, to resolve.
+    pub(super) async fn notes_request(&self, id: &str, name: &str) -> Result<RootRequest, Answer> {
+        let workspace = self.workspace(id).await?;
+        let root = Some(name.to_owned());
+        blocking(move || {
+            let preferences =
+                read_repo_preferences(&workspace.preferences(), &ToolPolicy::current());
+            Ok(RootRequest {
+                root,
+                additional_roots: Some(strings(preferences.get(PREFERENCE))),
+                data_dir: workspace.data_dir,
+                workspace_id: workspace.id,
+                workspace_root: Some(workspace.root),
+            })
+        })
+        .await
+    }
+
     async fn list(self, req: ListRootsRequest) -> Result<ListRootsResponse, Answer> {
         notes_kind(req.kind)?;
         let id = required(&req.id, "id")?;
@@ -153,7 +175,7 @@ impl Roots {
         Ok(Workspace { id: repo.id, root: repo.root_path, data_dir: self.data_dir().await? })
     }
 
-    async fn data_dir(&self) -> Result<String, Answer> {
+    pub(super) async fn data_dir(&self) -> Result<String, Answer> {
         if let Some(data_dir) = self.data_dir.get() {
             return Ok(data_dir.clone());
         }
@@ -237,7 +259,7 @@ fn refusal(error: NotesRootError) -> Answer {
 }
 
 /// The string items of a preference list; `[]` when it is not a list.
-fn strings(value: Option<&Val>) -> Vec<String> {
+pub(super) fn strings(value: Option<&Val>) -> Vec<String> {
     match value {
         Some(Val::Arr(items)) => {
             items.iter().filter_map(Val::as_str).map(str::to_owned).collect()

@@ -7,6 +7,9 @@
  * The decisions and SQL run in Rust (coc-native's `NativeQueuePersistence`);
  * this class subscribes to the router's events, reads the queue managers'
  * state for them and applies the restore plans to the managers.
+ *
+ * When coc-server owns the queues it writes them (`queue-link.ts`): this class
+ * then only restores, and stops writing once it has ({@link SqliteQueuePersistence.dispose}).
  */
 
 import { NativeQueuePersistence, queueChangeKind, type NativeDatabase, type QueueChangeSnapshot } from '@plusplusoneplusplus/coc-native';
@@ -31,6 +34,8 @@ export interface SqliteQueuePersistenceOptions {
     restartPolicy?: RestartPolicy;
     /** Exact destination task IDs (including buffered aliases) still needed for remote results. */
     getRetainedTerminalTaskIds?: (workspaceId: string) => ReadonlySet<string>;
+    /** Set when coc-server writes the queues: resolves once it stored every change up to now. */
+    stored?: () => Promise<void>;
 }
 
 /** Shape of the bridge's augmented queueChange event. */
@@ -47,6 +52,9 @@ export class SqliteQueuePersistence {
     private readonly restartPolicy: RestartPolicy;
     private readonly getRetainedTerminalTaskIds?: SqliteQueuePersistenceOptions['getRetainedTerminalTaskIds'];
 
+    /** Resolves once every queue change up to now is in the database. */
+    readonly stored: () => Promise<void>;
+
     private readonly bridgeChangeListener: (event: BridgeQueueChangeEvent) => void;
     private readonly repoPathChangeListener = (repoId: string, rootPath: string): void => {
         this.native.repoPathChanged(repoId, rootPath);
@@ -62,6 +70,7 @@ export class SqliteQueuePersistence {
         this.store = new SqliteQueueStore(db);
         this.native = new NativeQueuePersistence(db);
         this.restartPolicy = options?.restartPolicy ?? 'requeue-if-retriable';
+        this.stored = options?.stored ?? (() => Promise.resolve());
         this.getRetainedTerminalTaskIds = options?.getRetainedTerminalTaskIds;
 
         this.bridgeChangeListener = (event: BridgeQueueChangeEvent) => {
@@ -231,10 +240,12 @@ export class SqliteQueuePersistence {
             ? { ...task.payload, processId, historyCutoffTurnIndex: plan.historyCutoffTurnIndex }
             : task.payload;
         const restore = () => {
-            let restoredId: string;
             try {
-                restoredId = queueManager.enqueue({
-                    ...(chat ? { id: task.id, processId } : {}),
+                queueManager.enqueue({
+                    // Under its own id, so that one write turns the running task into a
+                    // queued one: a stop in between can neither lose nor repeat it.
+                    id: task.id,
+                    ...(chat ? { processId } : {}),
                     type: task.type,
                     priority: 'high',
                     payload,
@@ -249,10 +260,7 @@ export class SqliteQueuePersistence {
                     || admitted.processId !== processId || admitted.payload !== payload
                     || admitted.botControl !== task.botControl) throw error;
                 console.error('[SqliteQueuePersistence] Restored chat observer failed; admission retained');
-                restoredId = task.id;
             }
-            // Chat receipts identify a logical request, not an execution attempt.
-            if (restoredId !== task.id) this.store.removeQueueTask(task.id);
         };
         if (chat) this.db.transaction(restore)();
         else restore();

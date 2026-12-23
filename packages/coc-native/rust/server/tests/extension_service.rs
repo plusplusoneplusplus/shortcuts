@@ -49,8 +49,14 @@ async fn front(data_dir: &Path, plugins: bool, settings: bool) -> (Registry, See
                             "coordinationDirectory": data_dir, "osStore": false,
                         },
                     });
+                    let result = match name.as_str() {
+                        "language-servers" => language_servers(&data_dir, &body),
+                        "canvas-extension-folders" => canvas_folders(&data_dir, &body),
+                        "skill-context" => skill_context(&data_dir, &body),
+                        _ => context,
+                    };
                     record.lock().unwrap().push((name, body));
-                    let answer = json!({ "result": context }).to_string();
+                    let answer = json!({ "result": result }).to_string();
                     Ok::<_, Infallible>(Response::new(Full::new(Bytes::from(answer))))
                 }
             });
@@ -63,12 +69,59 @@ async fn front(data_dir: &Path, plugins: bool, settings: bool) -> (Registry, See
     let owners = [("COC_SERVICE_OWNER_EXTENSION_SERVICE".to_owned(), "server".to_owned())];
     let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
     let node = Upstream { addr, secret: HeaderValue::from_static("s") };
-    let stores = Stores { settings, ..Stores::default() };
+    let stores = Stores { settings: settings.then(Default::default), ..Stores::default() };
     (Registry::for_owners(&owners, &node, &stores), seen)
 }
 
+/// Repo `r` has the session `s1`; no language server runs for `off`.
+fn language_servers(data_dir: &str, body: &Value) -> Value {
+    let session = json!({
+        "sessionId": "s1", "definitionId": "rust", "displayName": "Rust", "projectRoot": ".",
+        "status": "failed", "lastAttemptAt": "2026-01-02T03:04:05.678Z", "restarts": 2,
+    });
+    json!({
+        "dataDir": data_dir, "facts": { "nodePath": "node", "homeDir": data_dir },
+        "sessions": if body["repoId"] == "off" { Value::Null } else { json!([session]) },
+        "retried": body["retry"] == "s1",
+    })
+}
+
+fn skill_context(data_dir: &str, body: &Value) -> Value {
+    let repo = json!({
+        "id": "r", "rootPath": format!("{data_dir}/r"), "disabledSkills": [], "configured": [],
+        "extraFolders": [], "enDevVisible": false, "members": [], "projectSkillsOff": [],
+        "workspaces": [],
+    });
+    json!({
+        "dataDir": data_dir, "cwd": data_dir, "home": data_dir,
+        "bundledDir": format!("{data_dir}/bundled"), "configFile": format!("{data_dir}/config.yaml"),
+        "pluginsEnabled": true, "globalExtraFolders": [], "autoDetectDefaultFolders": false,
+        "repo": if body["repoId"] == "r" { repo } else { Value::Null },
+    })
+}
+
+fn canvas_folders(data_dir: &str, body: &Value) -> Value {
+    if body["repoId"] == "off" {
+        return json!([]);
+    }
+    json!([
+        { "directory": format!("{data_dir}/missing"), "ownerWorkspaceId": "r", "repoRoot": data_dir },
+        { "directory": format!("{data_dir}/extensions"), "ownerWorkspaceId": "global" },
+    ])
+}
+
+async fn refusal(registry: &Registry, method: &str, body: Value) -> (Code, String) {
+    match call(registry, method, body.clone()).await {
+        Err(Answer::Error(error)) => (error.code, error.message),
+        other => panic!("{method} {body}: {other:?}"),
+    }
+}
+
 async fn call(registry: &Registry, method: &str, body: Value) -> Result<Value, Answer> {
-    let body = body.to_string();
+    call_text(registry, method, body.to_string()).await
+}
+
+async fn call_text(registry: &Registry, method: &str, body: String) -> Result<Value, Answer> {
     let mut headers = HeaderMap::new();
     headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
     headers.insert(CONTENT_LENGTH, HeaderValue::from(body.len()));
@@ -144,9 +197,6 @@ async fn reads_the_plugin_store_and_leaves_sandboxes_to_node() {
     assert_eq!(ids, ["plugin:global@coc", "plugin:new@m", "marketplace:m"]);
     for (method, body) in [
         ("ListExtensions", json!({ "projectId": "sandbox-1" })),
-        ("ListExtensions", json!({ "kinds": ["EXTENSION_KIND_PLUGIN", "EXTENSION_KIND_SKILL"] })),
-        ("InstallExtension", json!({ "kind": "EXTENSION_KIND_SKILL", "source": "o/r" })),
-        ("DeleteExtension", json!({ "id": "skill:x" })),
         (
             "UpdateExtension",
             json!({
@@ -154,7 +204,6 @@ async fn reads_the_plugin_store_and_leaves_sandboxes_to_node() {
                 "updateMask": "projectSetting", "projectId": "sandbox-1",
             }),
         ),
-        ("GetExtension", json!({ "id": "skill:x" })),
     ] {
         let answer = call(&registry, method, body.clone()).await;
         assert_eq!(answer, Err(Answer::Decline), "{method} {body}");
@@ -194,4 +243,176 @@ async fn a_download_never_replaces_the_chosen_account() {
         assert!(error.message.contains("\"chosen\" (its token is missing"), "{}", error.message);
     }
     assert!(!dir.path().join("plugins/state.json").exists());
+}
+
+#[tokio::test]
+async fn saves_language_servers_and_tells_node() {
+    let dir = tempfile::tempdir().unwrap();
+    let (registry, seen) = front(dir.path(), true, false).await;
+    // As text: `json!` would sort the settings.
+    let definition = r#"{"id":"echo","displayName":"Echo","languageIds":["plaintext"],
+        "filePatterns":["**/*.txt"],"command":"node","args":[],"rootMarkers":[],
+        "settings":{"z":1,"a":{"c":2,"b":3}}}"#;
+    let body = format!(
+        r#"{{"repoId":"r","languageServers":{{"definitions":[{definition}],"disabled":["go"]}}}}"#
+    );
+    let answer = call_text(&registry, "UpdateLanguageServers", body).await.unwrap();
+    let servers = &answer["languageServers"];
+    assert_eq!((&servers["status"], &servers["disabled"]), (&json!("ok"), &json!(["go"])));
+    assert_eq!(
+        servers["sessions"],
+        json!([{
+            "id": "s1", "definitionId": "rust", "displayName": "Rust", "projectRoot": ".",
+            "status": "failed", "lastAttemptAt": "2026-01-02T03:04:05.678Z",
+        }])
+    );
+    let calls: Vec<_> = seen.lock().unwrap().iter().map(|(name, _)| name.clone()).collect();
+    assert_eq!(calls, ["language-servers", "language-servers-changed", "language-servers"]);
+    let file = dir.path().join("repos/r/language-servers.json");
+    let saved = std::fs::read_to_string(&file).unwrap();
+    let (z, a) = (saved.find("\"z\"").unwrap(), saved.find("\"a\"").unwrap());
+    let (c, b) = (saved.find("\"c\"").unwrap(), saved.find("\"b\"").unwrap());
+    assert!(z < a && a < c && c < b, "the settings keep their order: {saved}");
+
+    // Only what the mask names changes, and a refused save changes nothing.
+    let paths = json!({
+        "repoId": "r", "languageServers": { "searchPaths": ["~/bin"] }, "updateMask": "searchPaths",
+    });
+    let answer = call(&registry, "UpdateLanguageServers", paths).await.unwrap();
+    assert_eq!(answer["languageServers"]["disabled"], json!(["go"]));
+    let saved = std::fs::read_to_string(&file).unwrap();
+    seen.lock().unwrap().clear();
+    let invalid = json!({ "repoId": "r", "languageServers": { "definitions": [{ "id": "x" }] } });
+    let (code, message) = refusal(&registry, "UpdateLanguageServers", invalid).await;
+    assert_eq!(
+        (code, message.as_str()),
+        (Code::InvalidArgument, "Invalid language-server configuration")
+    );
+    let unknown = json!({ "updateMask": "status,sessions" });
+    let (_, message) = refusal(&registry, "UpdateLanguageServers", unknown).await;
+    assert_eq!(message, "cannot update status, sessions");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), saved);
+    assert!(seen.lock().unwrap().iter().all(|(name, _)| name == "language-servers"));
+}
+
+#[tokio::test]
+async fn restarts_a_session_in_node() {
+    let dir = tempfile::tempdir().unwrap();
+    let (registry, seen) = front(dir.path(), true, false).await;
+    let session = |repo: &str, id: &str| json!({ "repoId": repo, "sessionId": id });
+    let answer = call(&registry, "RetryLanguageServer", session("r", "s1")).await.unwrap();
+    assert_eq!(answer["languageServers"]["sessions"][0]["id"], "s1");
+    let asked = ("language-servers".to_owned(), json!({ "repoId": "r", "retry": "s1" }));
+    assert_eq!(*seen.lock().unwrap(), [asked]);
+    for (request, code, message) in [
+        (session("r", "s2"), Code::NotFound, "Language-server session was not found"),
+        (session("off", "s1"), Code::Unavailable, "Language-server runtime is unavailable"),
+        (session("r", ""), Code::InvalidArgument, "sessionId is required"),
+        (session("", "s1"), Code::InvalidArgument, "repo_id is required"),
+    ] {
+        let refused = refusal(&registry, "RetryLanguageServer", request).await;
+        assert_eq!(refused, (code, message.to_owned()));
+    }
+    let install = json!({ "repoId": "r", "definitionId": "no-such-server" });
+    let (code, message) = refusal(&registry, "InstallLanguageServer", install).await;
+    assert_eq!(code, Code::InvalidArgument);
+    assert_eq!(message, "CoC cannot install this language server on this machine");
+}
+
+#[tokio::test]
+async fn lists_the_canvas_extensions_of_nodes_folders() {
+    let dir = tempfile::tempdir().unwrap();
+    let extension = dir.path().join("extensions/viewer");
+    std::fs::create_dir_all(&extension).unwrap();
+    std::fs::write(extension.join("extension.mjs"), "").unwrap();
+    std::fs::write(extension.join("package.json"), r#"{"description":" Shows "}"#).unwrap();
+    let (registry, _) = front(dir.path(), true, false).await;
+    let list = |repo: &str| json!({ "kinds": ["EXTENSION_KIND_CANVAS_EXTENSION"], "repoId": repo });
+    let answer = call(&registry, "ListExtensions", list("r")).await.unwrap();
+    assert_eq!(
+        answer,
+        json!({ "extensions": [{
+            "id": "canvas-extension:global:viewer", "kind": "EXTENSION_KIND_CANVAS_EXTENSION",
+            "name": "viewer", "description": "Shows",
+            "installed": true, "supported": true, "enabled": true,
+        }] })
+    );
+    assert_eq!(call(&registry, "ListExtensions", list("off")).await.unwrap(), json!({}));
+    let (code, _) = refusal(&registry, "ListExtensions", list("")).await;
+    assert_eq!(code, Code::InvalidArgument);
+}
+
+#[tokio::test]
+async fn installs_deletes_and_turns_off_skills_and_tells_node() {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |file: &str, text: &str| {
+        let file = dir.path().join(file);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    };
+    write("bundled/cron/SKILL.md", "---\nname: cron\ndescription: B\n---\nBody");
+    write("config.yaml", "parallel: 3\n");
+    let (registry, seen) = front(dir.path(), true, true).await;
+    let told = |seen: &Seen| {
+        let calls = std::mem::take(&mut *seen.lock().unwrap());
+        calls.iter().filter(|(name, _)| name == "skills-changed").count()
+    };
+
+    let install = json!({ "kind": "EXTENSION_KIND_SKILL", "source": "bundled" });
+    let answer = call(&registry, "InstallExtension", install).await.unwrap();
+    assert_eq!(
+        answer["results"],
+        json!([{ "name": "cron", "action": "INSTALL_ACTION_INSTALLED" }])
+    );
+    assert_eq!(told(&seen), 1);
+    let list = json!({ "kinds": ["EXTENSION_KIND_SKILL"], "repoId": "r" });
+    let answer = call(&registry, "ListExtensions", list).await.unwrap();
+    assert_eq!(answer["extensions"][0]["id"], "skill:cron");
+    assert_eq!(told(&seen), 0);
+
+    let off = json!({
+        "extension": { "id": "skill:cron", "globalSetting": "EXTENSION_SETTING_OFF" },
+        "updateMask": "globalSetting",
+    });
+    let answer = call(&registry, "UpdateExtension", off).await.unwrap();
+    assert_eq!(answer["extension"]["globalSetting"], "EXTENSION_SETTING_OFF");
+    let saved = std::fs::read_to_string(dir.path().join("preferences.json")).unwrap();
+    let saved: Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(saved, json!({ "globalDisabledSkills": ["cron"] }));
+
+    let folder = json!({ "kind": "EXTENSION_KIND_SKILL_FOLDER", "source": "/x" });
+    call(&registry, "InstallExtension", folder).await.unwrap();
+    let detect = json!({
+        "extension": { "autoDetect": "EXTENSION_SETTING_ON" }, "updateMask": "autoDetect",
+    });
+    call(&registry, "UpdateExtension", detect).await.unwrap();
+    assert_eq!(told(&seen), 2);
+    let saved = std::fs::read_to_string(dir.path().join("config.yaml")).unwrap();
+    let skills = "skills:\n  globalExtraFolders:\n    - /x\n  autoDetectDefaultFolders: true\n";
+    assert_eq!(saved, format!("parallel: 3\n{skills}"));
+
+    call(&registry, "DeleteExtension", json!({ "id": "skill:cron" })).await.unwrap();
+    assert!(!dir.path().join("skills/cron").exists());
+    assert_eq!(told(&seen), 1);
+    let (code, _) =
+        refusal(&registry, "GetExtension", json!({ "id": "skill:cron", "repoId": "x" })).await;
+    assert_eq!(code, Code::NotFound);
+}
+
+/// The chat database and the settings files are Node's to write.
+#[tokio::test]
+async fn leaves_skill_settings_to_node_while_it_owns_their_stores() {
+    let dir = tempfile::tempdir().unwrap();
+    let (registry, _) = front(dir.path(), true, false).await;
+    let off = |path: &str, repo: &str| json!({ "extension": { "id": "skill:b" }, "updateMask": path, "repoId": repo });
+    for (method, body) in [
+        ("UpdateExtension", off("globalSetting", "")),
+        ("UpdateExtension", off("repoSetting", "r")),
+        ("InstallExtension", json!({ "kind": "EXTENSION_KIND_SKILL_FOLDER", "source": "/x" })),
+        ("DeleteExtension", json!({ "id": "skill-folder:/x", "repoId": "r" })),
+    ] {
+        let answer = call(&registry, method, body.clone()).await;
+        assert_eq!(answer, Err(Answer::Decline), "{method} {body}");
+    }
+    assert!(!dir.path().join("preferences.json").exists());
 }

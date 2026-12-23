@@ -23,22 +23,18 @@ import type {
 } from '../../../src/server/llm-tools/send-to-conversation-tool';
 import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
 import type { LaunchRalphFn } from '../../../src/server/ralph/ralph-launch-service';
-import { createWorkspaceDirectory as createRealWorkspaceDirectory, RemoteServerOfflineError, RemoteStopUnknownError, type WorkspaceDirectory } from '../../../src/server/servers/workspace-directory';
+import { RemoteServerOfflineError, RemoteStopUnknownError, type WorkspaceDirectory } from '../../../src/server/servers/workspace-directory';
 import { asRalphRpcServer } from '../helpers/ralph-rpc-remote';
 import { chatRpcOverRest } from '../../helpers/chat-rpc-over-rest';
 import { serverPeers } from '../../helpers/fetch-peers';
+import { createWorkspaceDirectory as createFetchDirectory, type FetchDirectoryOptions } from '../../helpers/fetch-directory';
 
 // Remote Ralph launches go over AutomationService.CreateAutomation and chat reads over
 // ChatService; these fakes model the old REST wire, so those calls reach them
 // translated (see helpers).
 // Follow-ups and stops go over the event channel, carried here by the same fake.
-const createWorkspaceDirectory: typeof createRealWorkspaceDirectory = options => {
-    const fetchImpl = options.fetchImpl ? asRalphRpcServer(chatRpcOverRest(options.fetchImpl)) : undefined;
-    return createRealWorkspaceDirectory({
-        ...options,
-        ...(fetchImpl ? { fetchImpl, peers: options.peers ?? serverPeers(() => (options.remoteServers?.list() ?? []) as never, fetchImpl) } : {}),
-    });
-};
+const createWorkspaceDirectory = (options: FetchDirectoryOptions): WorkspaceDirectory =>
+    createFetchDirectory({ ...options, ...(options.fetchImpl ? { fetchImpl: asRalphRpcServer(chatRpcOverRest(options.fetchImpl)) } : {}) });
 
 const SEND_MESSAGE = '/rpc/coc.v1.ChatService/SendMessage';
 
@@ -722,7 +718,7 @@ describe('createSendToConversationTool — remote create over HTTP (real directo
         const fetchImpl = vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/api/health') ? { serverIdentity: 'remote-installation' } : { chat: { id: 'queue_t-9', queue: { id: 't-9' } } }), { status: 201 })) as unknown as typeof fetch;
         const workspaceDirectory = createWorkspaceDirectory({
             store: makeStore([]),
-            remoteServers: { list: () => [{ id: 'srv-1', label: 'vm', kind: 'url', url: 'http://vm:4000', effectiveUrl: 'http://vm:4000', status: 'online' } as any] },
+            remoteServers: { list: () => [{ id: 'srv-1', label: 'vm', kind: 'url', url: 'http://vm:4000', effectiveUrl: 'http://vm:4000', status: 'online', serverIdentity: 'remote-installation' } as any] },
             fetchImpl,
         });
         const { tool } = makeTool({ runtime: { workspaceDirectory } });
@@ -745,7 +741,7 @@ describe('createSendToConversationTool — remote create over HTTP (real directo
             ), { status: 201 })) as unknown as typeof fetch;
         const workspaceDirectory = createWorkspaceDirectory({
             store: makeStore([]),
-            remoteServers: { list: () => [{ id: 'srv-1', label: 'vm', kind: 'url', effectiveUrl: 'http://vm:4000', status: 'online' } as any] },
+            remoteServers: { list: () => [{ id: 'srv-1', label: 'vm', kind: 'url', effectiveUrl: 'http://vm:4000', status: 'online', serverIdentity: 'remote-installation' } as any] },
             fetchImpl,
         });
         const { tool, enqueueChat } = makeTool({ runtime: { workspaceDirectory } });
@@ -766,7 +762,7 @@ describe('createSendToConversationTool — remote create over HTTP (real directo
         const fetchImpl = vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/api/health') ? { serverIdentity: 'remote-installation' } : { error: 'Unknown workspace' }), { status: url.endsWith('/api/health') ? 200 : 400 })) as unknown as typeof fetch;
         const workspaceDirectory = createWorkspaceDirectory({
             store: makeStore([]),
-            remoteServers: { list: () => [{ id: 'srv-1', label: 'vm', kind: 'url', effectiveUrl: 'http://vm:4000', status: 'online' } as any] },
+            remoteServers: { list: () => [{ id: 'srv-1', label: 'vm', kind: 'url', effectiveUrl: 'http://vm:4000', status: 'online', serverIdentity: 'remote-installation' } as any] },
             fetchImpl,
         });
         const { tool, enqueueChat } = makeTool({ runtime: { workspaceDirectory } });
@@ -778,72 +774,12 @@ describe('createSendToConversationTool — remote create over HTTP (real directo
     });
 });
 
-describe('remote request identities through the public tool', () => {
-    function fixture(parent = DEFAULT_PARENT_ID, workspace = 'ws-1') {
-        const startRemoteChat = vi.fn<WorkspaceDirectory['startRemoteChat']>().mockResolvedValue({
-            serverIdentity: 'destination-owner', processId: 'queue_child',
-        });
-        const postRemoteChat = vi.fn<NonNullable<WorkspaceDirectory['postRemoteChat']>>().mockResolvedValue({
-            serverIdentity: 'destination-owner', processId: 'queue_target', turnIndex: -1,
-        });
-        const directory: WorkspaceDirectory = { list: vi.fn(), listRemoteChats: vi.fn(), startRemoteChat, postRemoteChat };
-        const { tool, enqueueChat } = makeTool({ parentProcessId: parent, workspaceId: workspace,
-            storeWorkspaces: [workspace], runtime: { workspaceDirectory: directory, getRemoteResultsEnabled: () => true } });
-        return { tool, startRemoteChat, postRemoteChat, enqueueChat };
-    }
-
-    it('validates a deterministic corpus and preserves every already-valid candidate byte for byte', async () => {
-        const { tool, startRemoteChat, enqueueChat } = fixture();
-        const ids = new Set<string>();
-        const categories = new Set<string>();
-        for (let index = 0; index < 128; index++) {
-            const call = `synthetic-call-${index}`;
-            const candidate = admissionCandidate(DEFAULT_PARENT_ID, 'ws-1', call);
-            categories.add(`${/[1-8]/.test(candidate[14])}:${/[89ab]/.test(candidate[19])}`);
-            const invocation = { ...invocationStub, toolCallId: call };
-            const args = { content: 'Fixture work', workspaceId: 'remote:alias:target' };
-            asSuccess(await tool.handler(args, invocation));
-            const first = startRemoteChat.mock.lastCall![0].resultOrigin!.requestId!;
-            asSuccess(await tool.handler(args, invocation));
-            expect(startRemoteChat.mock.lastCall![0].resultOrigin!.requestId).toBe(first);
-            expect(z.uuid().parse(first)).toBe(first);
-            expect(first).toBe(first.toLowerCase());
-            if (z.uuid().safeParse(candidate).success) {
-                expect(first).toBe(candidate);
-            } else {
-                expect(first[14]).toBe('8');
-                expect(first[19]).toBe(((parseInt(candidate[19], 16) & 0x3) | 0x8).toString(16));
-                expect(first.slice(0, 14)).toBe(candidate.slice(0, 14));
-                expect(first.slice(15, 19)).toBe(candidate.slice(15, 19));
-                expect(first.slice(20)).toBe(candidate.slice(20));
-            }
-            ids.add(first);
-        }
-        expect(categories).toEqual(new Set(['true:true', 'true:false', 'false:true', 'false:false']));
-        expect(ids.size).toBe(128);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it('keeps parent and workspace identity in the request derivation', async () => {
-        const ids: string[] = [];
-        for (const [parent, workspace] of [[DEFAULT_PARENT_ID, 'ws-1'], ['queue_other', 'ws-1'], [DEFAULT_PARENT_ID, 'ws-2']]) {
-            const { tool, startRemoteChat } = fixture(parent, workspace);
-            asSuccess(await tool.handler({ content: 'Work', workspaceId: 'remote:alias:target' }, invocationStub));
-            ids.push(startRemoteChat.mock.lastCall![0].resultOrigin!.requestId!);
-        }
-        expect(new Set(ids).size).toBe(3);
-    });
-
-    it('uses the same remote identity in create and post without changing the local grilling key', async () => {
-        const { tool, startRemoteChat, postRemoteChat } = fixture();
-        asSuccess(await tool.handler({ content: 'Work', workspaceId: 'remote:alias:target' }, invocationStub));
-        asSuccess(await tool.handler({ content: 'Work', processId: 'queue_target', workspaceId: 'remote:alias:target' }, invocationStub));
-        const remoteId = startRemoteChat.mock.lastCall![0].resultOrigin!.requestId;
-        expect(postRemoteChat.mock.lastCall![0].resultOrigin!.requestId).toBe(remoteId);
+describe('request identity of a local grilling launch', () => {
+    it('comes from the calling chat, its workspace and the tool call', async () => {
         const launchRalph = vi.fn<LaunchRalphFn>().mockResolvedValue({
             ok: true, processId: 'queue_grill', sessionId: 'ralph-session', phase: 'grilling',
         });
-        const local = makeTool({ launchRalph, runtime: { getRemoteResultsEnabled: () => true } });
+        const local = makeTool({ launchRalph });
         asSuccess(await local.tool.handler({ content: 'Work', mode: 'ralph', entryPoint: 'grill' }, invocationStub));
         expect(launchRalph.mock.lastCall![0].requestId).toBe(admissionCandidate(DEFAULT_PARENT_ID, 'ws-1', invocationStub.toolCallId));
         asSuccess(await local.tool.handler({ content: 'Work', mode: 'ask' }, invocationStub));
@@ -859,25 +795,18 @@ describe('follow-ups to a remote project thread that reports back', () => {
         const reportingThread = vi.fn(() => reporting);
         const directory: WorkspaceDirectory = { list: vi.fn(), listRemoteChats: vi.fn(), startRemoteChat: vi.fn(), postRemoteChat };
         const { tool } = makeTool({ storeWorkspaces: ['ws-1'], runtime: {
-            workspaceDirectory: directory, getRemoteResultsEnabled: () => true,
+            workspaceDirectory: directory,
             projectThreads: { start: vi.fn(), list: vi.fn(), reportingThread },
         } });
         return { tool, postRemoteChat, reportingThread };
     }
 
-    it('reports tracked delivery for the project thread and sends no second result origin', async () => {
+    it('reports tracked delivery for the project thread', async () => {
         const { tool, postRemoteChat, reportingThread } = fixture('thread-7');
         const result = asSuccess(await tool.handler({ content: 'Next step', processId: 'queue_target', workspaceId: 'remote:srv-1:sandbox-1', mode: 'autopilot' }, invocationStub));
         expect(reportingThread).toHaveBeenCalledWith('ws-1', { serverId: 'srv-1', workspaceId: 'sandbox-1', processId: 'queue_target', parentProcessId: DEFAULT_PARENT_ID });
         expect(result.resultDelivery).toEqual({ status: 'tracked', jobId: 'thread-7' });
         expect(postRemoteChat.mock.lastCall![0]).toMatchObject({ mode: 'autopilot', workspaceId: 'sandbox-1' });
-        expect(postRemoteChat.mock.lastCall![0]).not.toHaveProperty('resultOrigin');
-    });
-
-    it('keeps the remote result origin for a chat that is not a reporting project thread', async () => {
-        const { tool, postRemoteChat } = fixture(undefined);
-        await tool.handler({ content: 'Next step', processId: 'queue_target', workspaceId: 'remote:srv-1:sandbox-1' }, invocationStub);
-        expect(postRemoteChat.mock.lastCall![0]).toHaveProperty('resultOrigin');
     });
 });
 
@@ -1046,63 +975,24 @@ describe('remote stop transport (real directory, isolated HTTP fixtures)', () =>
 });
 
 describe('remote follow-up transport (real directory, isolated HTTP fixtures)', () => {
-    it('reports unsupported result return without hiding a successful untracked remote launch', async () => {
-        const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => Response.json(
-            url.endsWith('/api/health') ? { serverIdentity: 'destination-owner' } : { chat: { id: 'queue_admitted', queue: { id: 'admitted' } } }));
-        const dispatch = vi.fn(async () => ({ unavailable: {
-            status: 'unavailable' as const, code: 'unsupported' as const, reason: 'Authenticated remote results are unsupported.',
-        } }));
-        const directory = createWorkspaceDirectory({ store: makeStore(),
-            remoteServers: { list: () => [{ id: 'alias', kind: 'url', url: 'http://fixture.test', effectiveUrl: 'http://fixture.test',
-                serverIdentity: 'destination-owner', status: 'online', addedAt: 1, updatedAt: 1 }] },
-            fetchImpl: fetchImpl as typeof fetch, remoteResults: { dispatch } });
-        const { tool, enqueueChat } = makeTool({ runtime: { workspaceDirectory: directory, getRemoteResultsEnabled: () => true } });
-        const result = asSuccess(await tool.handler({ content: 'Inspect', workspaceId: 'remote:alias:ws-1' }, invocationStub));
-        expect(result).toMatchObject({ processId: 'queue_admitted', resultDelivery: { status: 'unavailable', code: 'unsupported' } });
-        expect(fetchImpl.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
     it('routes a valid remote raw ID before local lookup, including colliding workspace/process IDs', async () => {
-        const postRemoteChat = vi.fn(async () => ({ serverIdentity: 'remote-owner', processId: 'queue_target', turnIndex: 2,
-            resultDelivery: { status: 'tracked' as const, jobId: 'remote-request' } }));
+        const postRemoteChat = vi.fn(async () => ({ serverIdentity: 'remote-owner', processId: 'queue_target', turnIndex: 2 }));
         const store = makeStore(['ws-1']);
         vi.mocked(store.getProcess).mockRejectedValue(new Error('Chat not found on origin'));
         const sendMessage = vi.fn();
         const enqueueChat = vi.fn();
         const { tool } = createSendToConversationTool({ store, workspaceId: 'ws-1', parentProcessId: DEFAULT_PARENT_ID,
-            enqueueChat, sendMessage, runtime: { serverIdentity: 'origin-owner', getRemoteResultsEnabled: () => true,
+            enqueueChat, sendMessage, runtime: { serverIdentity: 'origin-owner',
                 workspaceDirectory: { list: vi.fn(), listRemoteChats: vi.fn(), startRemoteChat: vi.fn(), postRemoteChat } } });
         const result = asSuccess(await tool.handler({ content: 'Follow up', processId: 'queue_target',
             workspaceId: 'remote:alias:ws-1' }, invocationStub));
-        expect(result).toMatchObject({ openLink: '#chat-references/remote-owner/ws-1/queue_target', resultDelivery: { status: 'tracked' } });
+        expect(result).toMatchObject({ openLink: '#chat-references/remote-owner/ws-1/queue_target', resultDelivery: { status: 'unavailable' } });
         expect(postRemoteChat).toHaveBeenCalledWith(expect.objectContaining({
             serverId: 'alias', workspaceId: 'ws-1', processId: 'queue_target',
-            resultOrigin: expect.objectContaining({ parent: { workspaceId: 'ws-1', processId: DEFAULT_PARENT_ID } }),
         }));
         expect(store.getProcess).not.toHaveBeenCalled();
         expect(sendMessage).not.toHaveBeenCalled();
         expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it.each(['queue', 'ralph'] as const)('uses compatible tracked %s admission once with private origin context outside the execution intent', async kind => {
-        const dispatch = vi.fn(async () => ({ serverIdentity: 'destination-owner', processId: 'queue_remote',
-            turnIndex: -1, resultDelivery: { status: 'tracked' as const, jobId: 'remote-job' } }));
-        const fetchImpl = vi.fn(async () => Response.json({ serverIdentity: 'destination-owner' }));
-        const directory = createWorkspaceDirectory({ store: makeStore(),
-            remoteServers: { list: () => [{ id: 'alias', label: 'Remote', kind: 'url', effectiveUrl: 'http://fixture.test',
-                url: 'http://fixture.test', serverIdentity: 'destination-owner', status: 'online', addedAt: 1, updatedAt: 1 }] },
-            fetchImpl: fetchImpl as typeof fetch, remoteResults: { dispatch } });
-        const result = await directory.startRemoteChat({ serverId: 'alias', kind,
-            body: kind === 'ralph' ? { workspaceId: 'ws-1', goalSpec: 'Goal', provider: 'copilot', config: { effortTier: 'medium' } }
-                : { type: 'chat', workspaceId: 'ws-1', priority: 'normal', payload: { kind: 'chat', workspaceId: 'ws-1', prompt: 'Goal', mode: 'ask' }, config: {} },
-            resultOrigin: { parent: { workspaceId: 'ws-1', processId: DEFAULT_PARENT_ID }, title: 'Remote task',
-                messagingOrigin: { connector: 'teams', chatKey: 'origin-chat' } } });
-        expect(result.resultDelivery).toEqual({ status: 'tracked', jobId: 'remote-job' });
-        expect(dispatch).toHaveBeenCalledOnce();
-        expect(dispatch.mock.calls[0][1]).toMatchObject({ version: 1, workspaceId: 'ws-1', kind: kind === 'queue' ? 'launch' : 'ralph' });
-        expect(JSON.stringify(dispatch.mock.calls[0][1])).not.toContain('messagingOrigin');
-        expect(fetchImpl.mock.calls.every(([, init]) => !init || init.method !== 'POST')).toBe(true);
     });
 
     function fixture(options: {
@@ -1558,12 +1448,13 @@ describe('Auto delegation capability fallback', () => {
             return new Response(JSON.stringify(mode === 'ralph' ? { processId: 'queue_r', sessionId: 'r' } : { chat: { id: 'queue_child', queue: { id: 'child' } } }), { status: 201 });
         });
         const workspaceDirectory = createWorkspaceDirectory({ store: makeStore([]),
-            remoteServers: { list: () => [{ id: 'srv-1', kind: 'url', effectiveUrl: 'http://vm:4000' } as any] }, fetchImpl: fetchImpl as typeof fetch,
+            remoteServers: { list: () => [{ id: 'srv-1', kind: 'url', effectiveUrl: 'http://vm:4000', serverIdentity: 'remote-installation' } as any] }, fetchImpl: fetchImpl as typeof fetch,
         });
         const validateProvider = vi.fn().mockRejectedValue(new Error('Local Codex disabled'));
         const { tool, enqueueChat } = makeTool({ parentMeta: { provider: 'codex', model: 'gpt-5.5', reasoningEffort: 'high' }, runtime: { workspaceDirectory, validateProvider } });
         asSuccess(await tool.handler({ content: 'goal', provider: 'auto', mode, workspaceId: 'remote:srv-1:w1' }, invocationStub));
-        expect(fetchImpl).toHaveBeenCalledTimes(5);
+        expect(fetchImpl).toHaveBeenCalledTimes(3);
+        expect(fetchImpl.mock.calls.some(([url]) => url.endsWith('/api/health'))).toBe(false);
         const posted = JSON.parse(fetchImpl.mock.calls.find(([url, init]) => init?.method === 'POST' && !url.includes('/rpc/coc.v1.ExtensionService/') && !url.includes('/rpc/coc.v1.ServerService/'))![1]!.body as string);
         const body = posted.task ?? posted;
         expect(mode === 'ralph' ? body.provider : body.payload.provider).toBe('codex');
@@ -1577,15 +1468,15 @@ describe('Auto delegation capability fallback', () => {
     it.each(['missing-endpoint', 'disabled-provider', 'capability-error', 'no-parent', 'bad-model', 'dispatch-error', 'auto-dispatch-error'] as const)('handles remote %s without blind retries', async scenario => {
         const fetchImpl = vi.fn(async (url: string, _init?: RequestInit) => {
             if (url.endsWith('/api/health')) return new Response(JSON.stringify({ serverIdentity: 'remote-installation' }));
-            // ServerService.GetServer; a plain 404 is a server without the RPC (Auto unproven), a 503 an outage.
-            if (url.endsWith('/rpc/coc.v1.ServerService/GetServer')) return scenario === 'missing-endpoint' ? new Response('not found', { status: 404 })
+            // ServerService.GetServer; the remote's own Unimplemented answer is a server without the RPC (Auto unproven), a 503 an outage.
+            if (url.endsWith('/rpc/coc.v1.ServerService/GetServer')) return scenario === 'missing-endpoint' ? Response.json({ code: 'unimplemented', message: 'not found' }, { status: 404 })
                 : scenario === 'capability-error' ? new Response('unavailable', { status: 503 })
                     : Response.json({ server: { features: { autoAgentProviderRoutingEnabled: scenario === 'auto-dispatch-error' } } });
             if (url.endsWith('/rpc/coc.v1.ExtensionService/ListExtensions')) return new Response(JSON.stringify({ extensions: scenario === 'disabled-provider' ? [] : [{ id: 'provider:codex', enabled: true, agentProvider: { available: true } }] }));
             return new Response(JSON.stringify(scenario.endsWith('dispatch-error') ? { error: 'quota exhausted' } : { chat: { id: 'queue_child', queue: { id: 'child' } } }), { status: scenario.endsWith('dispatch-error') ? 429 : 201 });
         });
         const workspaceDirectory = createWorkspaceDirectory({ store: makeStore([]),
-            remoteServers: { list: () => [{ id: 'srv-1', kind: 'url', effectiveUrl: 'http://vm:4000' } as any] }, fetchImpl: fetchImpl as typeof fetch,
+            remoteServers: { list: () => [{ id: 'srv-1', kind: 'url', effectiveUrl: 'http://vm:4000', serverIdentity: 'remote-installation' } as any] }, fetchImpl: fetchImpl as typeof fetch,
         });
         const { tool, enqueueChat } = makeTool({ parentProcessId: scenario === 'no-parent' ? null : DEFAULT_PARENT_ID, parentMeta: { provider: 'codex' }, runtime: { workspaceDirectory } });
         const result = await tool.handler({ content: 'goal', provider: 'auto', workspaceId: 'remote:srv-1:w1', model: scenario === 'bad-model' ? 'opus' : 'gpt-5.5' }, invocationStub);
@@ -1634,7 +1525,7 @@ describe('native Ralph grilling delegation contract', () => {
 describe('remote native grilling capability and admission boundary', () => {
     function remote(fetchImpl: typeof fetch, online = true) {
         const workspaceDirectory = createWorkspaceDirectory({ store: makeStore([]),
-            remoteServers: { list: () => [{ id: 'srv-grill', label: 'target', kind: 'url',
+            remoteServers: { list: () => [{ id: 'srv-grill', label: 'target', kind: 'url', serverIdentity: 'remote-installation',
                 ...(online ? { effectiveUrl: 'http://target:4000' } : {}), status: online ? 'online' : 'offline' } as any] }, fetchImpl });
         return makeTool({ runtime: { workspaceDirectory }, parentMeta: { provider: 'codex', model: 'gpt-5.4', reasoningEffort: 'high' } });
     }
@@ -1651,7 +1542,7 @@ describe('remote native grilling capability and admission boundary', () => {
         expect(result).toMatchObject({ phase: 'grilling', owner: { workspaceId: 'physical-target', serverId: 'srv-grill' },
             resultDelivery: { status: 'unavailable' } });
         expect(fetchImpl.mock.calls.map(call => call[0])).toEqual(['http://target:4000/rpc/coc.v1.ServerService/GetServer',
-            'http://target:4000/api/health', 'http://target:4000/api/ralph-launch/capabilities', 'http://target:4000/api/ralph-launch', 'http://target:4000/api/health']);
+            'http://target:4000/api/ralph-launch/capabilities', 'http://target:4000/api/ralph-launch']);
         const body = JSON.parse((fetchImpl.mock.calls.find((call: any) => call[1]?.method === 'POST' && !call[0].includes('/rpc/coc.v1.ServerService/')) as any)[1].body);
         expect(body).toMatchObject({ workspaceId: 'physical-target', entryPoint: 'grill', autoProviderRouting: true, config: { effortTier: 'medium' } });
         expect(body).not.toHaveProperty('workingDirectory'); expect(body).not.toHaveProperty('folderPath');
@@ -1663,7 +1554,7 @@ describe('remote native grilling capability and admission boundary', () => {
         const fetchImpl = vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/api/health') ? { serverIdentity: 'remote-installation' } : capabilities), { status: 200 }));
         const { tool, enqueueChat } = remote(fetchImpl as any);
         const result = await tool.handler({ ...args, provider: 'codex' }, invocationStub);
-        expect(result).toHaveProperty('error'); expect(fetchImpl).toHaveBeenCalledTimes(2);
+        expect(result).toHaveProperty('error'); expect(fetchImpl).toHaveBeenCalledTimes(1);
         expect(enqueueChat).not.toHaveBeenCalled();
     });
 
@@ -1682,7 +1573,7 @@ describe('remote native grilling capability and admission boundary', () => {
         const { tool, enqueueChat } = remote(fetchImpl as any);
         const result = await tool.handler({ ...args, provider: 'codex' }, invocationStub);
         expect((result as any).error).toContain('Admission is uncertain');
-        expect(fetchImpl).toHaveBeenCalledTimes(3); expect(enqueueChat).not.toHaveBeenCalled();
+        expect(fetchImpl).toHaveBeenCalledTimes(2); expect(enqueueChat).not.toHaveBeenCalled();
     });
 });
 
@@ -1712,26 +1603,20 @@ describe('durable job link ownership at admission', () => {
         expect(sendMessage).not.toHaveBeenCalled();
     });
 
-    it.each(['missing', 'replaced', 'offline', 'changed-before-post', 'changed-after-post', 'endpoint-after-post'] as const)(
+    it.each(['missing', 'offline', 'changed-before-post', 'lost-after-post'] as const)(
         'fails closed for %s remote ownership without a local launch or retry', async state => {
-            const server = { id: 'ssh-forward-22', kind: 'ssh', effectiveUrl: 'http://target:5000', serverIdentity: 'owning-installation' };
+            // Calls are addressed to the server's identity, so an unknown identity is unreachable.
+            const server = { id: 'ssh-forward-22', kind: 'ssh', effectiveUrl: state === 'offline' ? '' : 'http://target:5000',
+                serverIdentity: state === 'missing' ? undefined : 'owning-installation' };
             let posts = 0;
-            let healthReads = 0;
             const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
-                if (url.endsWith('/api/health')) {
-                    healthReads++;
-                    if (state === 'offline') throw new Error('private transport failure');
-                    return new Response(JSON.stringify(state === 'missing' ? {}
-                        : { serverIdentity: state === 'replaced' || (state === 'changed-after-post' && healthReads > 1)
-                            ? 'replacement-installation' : 'owning-installation' }));
-                }
                 if (url.endsWith('/capabilities')) {
                     if (state === 'changed-before-post') server.effectiveUrl = 'http://replacement:7000';
                     return new Response(JSON.stringify({ version: 1, grilling: true }));
                 }
                 if (init?.method === 'POST') {
                     posts++;
-                    if (state === 'endpoint-after-post') server.effectiveUrl = 'http://replacement:7000';
+                    if (state === 'lost-after-post') throw new Error('private transport failure');
                     return new Response(JSON.stringify({ processId: 'queue_remote', sessionId: 'ralph', phase: 'grilling' }));
                 }
                 throw new Error('Unexpected request');
@@ -1743,9 +1628,8 @@ describe('durable job link ownership at admission', () => {
                 provider: 'copilot', mode: 'ralph', entryPoint: 'grill' }, invocationStub);
             expect(result).toHaveProperty('error');
             expect(result).not.toHaveProperty('openLink');
-            expect(posts).toBe(state.endsWith('after-post') ? 1 : 0);
+            expect(posts).toBe(state === 'lost-after-post' ? 1 : 0);
             expect(result).toHaveProperty('dispatchState', posts ? 'uncertain' : 'not-started');
-            if (posts) expect((result as any).error).toContain('Do not launch a duplicate job');
             expect(JSON.stringify(result)).not.toContain('private transport failure');
             expect(enqueueChat).not.toHaveBeenCalled();
         });
@@ -1916,8 +1800,8 @@ describe('remote Ralph launch over AutomationService.CreateAutomation ralph', ()
     const args = { content: 'Interview the goal', mode: 'ralph' as const, entryPoint: 'grill' as const,
         workspaceId: 'remote:srv-rpc:physical-target', provider: 'codex' as const };
     function remote(fetchImpl: typeof fetch) {
-        const workspaceDirectory = createRealWorkspaceDirectory({ store: makeStore([]),
-            remoteServers: { list: () => [{ id: 'srv-rpc', label: 'target', kind: 'url', effectiveUrl: 'http://target:4000', status: 'online' } as any] }, fetchImpl });
+        const workspaceDirectory = createFetchDirectory({ store: makeStore([]),
+            remoteServers: { list: () => [{ id: 'srv-rpc', label: 'target', kind: 'url', effectiveUrl: 'http://target:4000', status: 'online', serverIdentity: 'remote-installation' } as any] }, fetchImpl });
         return makeTool({ runtime: { workspaceDirectory } });
     }
 

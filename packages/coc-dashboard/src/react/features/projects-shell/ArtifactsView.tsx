@@ -324,7 +324,7 @@ export function ArtifactsView({ sources, unreachable = [], unreadable = [], open
                     <div role="group" aria-label={tr('projects.type')} className="-mt-1 flex flex-wrap gap-1.5" data-testid="projects-artifacts-types">
                         {ARTIFACT_TYPES.map(t => (
                             <button key={t.id} type="button" onClick={() => setType(t.id)} aria-pressed={type === t.id} data-testid={`projects-artifacts-type-${t.id}`}
-                                className={cn('rounded-full border px-2.5 py-0.5 text-[12px]', type === t.id
+                                className={cn('tap-target rounded-full border px-2.5 py-0.5 text-[12px]', type === t.id
                                     ? 'border-[#5b4bdb] bg-[#efedfc] font-semibold text-[#3f31b8] dark:border-[#8577f5] dark:bg-[#2b2750] dark:text-[#c9c2ff]'
                                     : 'border-[#e0e0e0] text-[#616161] hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:text-[#a0a0a0]')}>
                                 {t.label}
@@ -332,9 +332,9 @@ export function ArtifactsView({ sources, unreachable = [], unreadable = [], open
                         ))}
                     </div>
                     <UnreadableServers servers={names.failed} offline={names.offline} />
-                    {loading && <div className="text-[13px] text-[#616161]">{tr('common.loading')}</div>}
+                    {loading && <div className="text-[13px] text-[#616161] dark:text-[#a0a0a0]">{tr('common.loading')}</div>}
                     {!loading && shown.length === 0 && (
-                        <div className="rounded-xl border border-dashed border-[#d4d4d4] px-6 py-10 text-center text-[13px] text-[#616161] dark:border-[#3c3c3c]">
+                        <div className="rounded-xl border border-dashed border-[#d4d4d4] px-6 py-10 text-center text-[13px] text-[#616161] dark:text-[#a0a0a0] dark:border-[#3c3c3c]">
                             {query || type !== 'all' ? tr('projects.noArtifactsMatch') : tr('projects.noArtifactsYetAskAChat')}
                         </div>
                     )}
@@ -365,7 +365,7 @@ export function ArtifactsView({ sources, unreachable = [], unreadable = [], open
                 <div className="flex min-w-0 flex-1 flex-col" data-testid="projects-artifacts-viewer">
                     <div className="flex h-10 flex-none items-center gap-2 border-b border-[#e0e0e0] px-3 text-[12.5px] dark:border-[#2b2b2b]">
                         <button type="button" onClick={() => select(null)} aria-label={tr('projects.backToArtifacts')} data-testid="projects-artifacts-back"
-                            className="rounded-md px-1.5 text-[16px] leading-none text-[#616161] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">‹</button>
+                            className="rounded-md px-1.5 text-[16px] leading-none text-[#616161] dark:text-[#a0a0a0] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">‹</button>
                         <span className="min-w-0 truncate text-[#616161] dark:text-[#a0a0a0]">{selected.source.name}</span>
                         <ServerName source={selected.source} testId="projects-artifacts-viewer-server" />
                         <span className="flex-1" />

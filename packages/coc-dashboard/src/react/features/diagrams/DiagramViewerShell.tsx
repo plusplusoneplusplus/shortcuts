@@ -15,6 +15,7 @@ import { getSpaCocClient } from '../../api/cocClient';
 import { SHOW_EXCALIDRAW_DIAGRAMS } from '../../featureFlags';
 import { parseSceneContent, buildViewerInitialData, type ExcalidrawScene } from './diagram-scene';
 import { tr } from '../../../i18n';
+import { decodeSegment, hasInvalidHashPath } from '../../layout/routePath';
 
 // Minimal subset of Excalidraw's imperative API that we actually consume. Avoids pulling the real (extremely heavy)
 // type into the module signature, which is also what the test-time stub of `@excalidraw/excalidraw` exposes.
@@ -37,10 +38,9 @@ export interface DiagramViewerParams {
 export function parseDiagramViewerRoute(pathname: string): DiagramViewerParams | null {
     const match = pathname.match(/^\/diagram\/([^/]+)\/([^/]+)$/);
     if (!match) return null;
-    return {
-        workspaceId: decodeURIComponent(match[1]),
-        canvasId: decodeURIComponent(match[2]),
-    };
+    const workspaceId = decodeSegment(match[1]);
+    const canvasId = decodeSegment(match[2]);
+    return workspaceId === null || canvasId === null ? null : { workspaceId, canvasId };
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
@@ -122,7 +122,7 @@ function DiagramViewerContent({ params }: { params: DiagramViewerParams }) {
     }, []);
 
     return (
-        <div className="flex flex-col h-screen bg-white dark:bg-[#1e1e1e]" data-testid="diagram-viewer-shell">
+        <div className="flex flex-col h-dvh bg-white dark:bg-[#1e1e1e]" data-testid="diagram-viewer-shell">
             {/* Top bar */}
             <div className="flex items-center gap-2 px-3 py-2 border-b border-[#e0e0e0] dark:border-[#333] bg-[#f5f5f5] dark:bg-[#252526] shrink-0">
                 <button
@@ -199,7 +199,7 @@ export function DiagramViewerShell() {
     if (!SHOW_EXCALIDRAW_DIAGRAMS) {
         return (
             <ThemeProvider>
-                <div className="flex items-center justify-center h-screen text-sm text-[#848484]">
+                <div className="flex items-center justify-center h-dvh text-sm text-[#848484]">
                     {tr('canvas.pageNotFound')}
                 </div>
             </ThemeProvider>
@@ -209,8 +209,8 @@ export function DiagramViewerShell() {
     if (!params) {
         return (
             <ThemeProvider>
-                <div className="flex items-center justify-center h-screen text-sm text-[#848484]">
-                    {tr('canvas.invalidDiagramUrl')}
+                <div className="flex items-center justify-center h-dvh text-sm text-[#848484]">
+                    {tr(hasInvalidHashPath(window.location.pathname) ? 'layout.invalidLink' : 'canvas.invalidDiagramUrl')}
                 </div>
             </ThemeProvider>
         );

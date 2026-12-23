@@ -1087,6 +1087,11 @@ export declare class NativePeerChannel {
   receive(sender: string, event: NativePeerEvent): Promise<string | null>
   /** Events queued for `peer` after `afterSeq` of `epoch`, oldest first. */
   pending(peer: string, afterSeq: number, epoch: string, limit: number): Array<NativePeerEvent>
+  /**
+   * Refuses (with why) a call named for another identity; an empty `to`
+   * (an older sender) is accepted.
+   */
+  addressed(to: string): void
   ack(peer: string, upToSeq: number): void
   /** Events given up on, newest first. */
   dead(limit: number): Array<NativeDeadPeerEvent>
@@ -1476,6 +1481,11 @@ export declare class NativeRemoteServerStore {
    * whether anything was written.
    */
   rememberIdentity(serverJson: string, identity: string, now: number): boolean
+  /**
+   * Keeps the identity a server last answered with; answers whether
+   * anything was written.
+   */
+  rememberKnownIdentity(serverJson: string, identity: string, now: number): boolean
   /** Removes a server; answers its record, or `null`. */
   remove(id: string): string | null
   /**
@@ -1549,6 +1559,16 @@ export declare class NativeRepoQueueKeysHandle {
   remove(cwd: string, repoPath: string): QueueRegistryKey | null
   entries(): Array<QueueRegistryKey>
   clear(): Array<QueueRegistryKey>
+}
+
+/**
+ * The sandbox manager (`core::sandboxes::engine`) over a host function it
+ * keeps; one per data folder.
+ */
+export declare class NativeSandboxEngine {
+  constructor(dataDir: string, host: (request: string) => Promise<string>)
+  /** Run one operation; answers `{ ok? }` or `{ error: { message, status? } }`. */
+  call(op: string, argsJson: string): Promise<string>
 }
 
 /**
@@ -1636,6 +1656,17 @@ export declare class NativeStoredCommentsHandle {
   create(workspaceId: string, key: string | undefined | null, bodyJson: string, id: string, now: string): string
   /** Merge fields into a comment; `null` when it is gone. */
   update(workspaceId: string, key: string, id: string, updatesJson: string, now: string): string | null
+  /**
+   * Apply one edit to one comment, as one step. `mutation_json` is what
+   * `mutate_comments_json` takes; returns `{ comment?, reply? }` or
+   * `{ error, status }`.
+   */
+  mutate(workspaceId: string, key: string, id: string, mutationJson: string, now: string): string
+  /**
+   * Every comment on a task file whose text is now `content`, those whose
+   * text moved stored where it is now.
+   */
+  relocated(workspaceId: string, key: string, content: string): string
   /** Every comment in the workspace, narrowed to a diff range. */
   listAll(workspaceId: string, oldRef?: string | undefined | null, newRef?: string | undefined | null): string
   /** Comments per task path or diff key; only diffs take the filters. */
@@ -2262,6 +2293,19 @@ export declare class NativeWhatsAppSelection {
   recordOutbound(messageId: string): void
 }
 
+export declare class NativeWorktrees {
+  constructor(database: NativeDatabaseHandle, dataDir: string)
+  /** A workspace's records, newest first. */
+  list(workspaceId: string): string
+  /** Makes a worktree of the repo at `repo_root` (see `Worktrees::create`). */
+  create(repoRoot: string, inputJson: string): Promise<string>
+  /**
+   * Removes a worktree's checkout and keeps its branch; `repo_root` is the
+   * workspace's folder, when it is known.
+   */
+  remove(workspaceId: string, id: string, repoRoot?: string | undefined | null): Promise<string>
+}
+
 /** An in-memory content index for one already-authorized Notes root. */
 export declare class NotesIndex {
   /**
@@ -2578,6 +2622,12 @@ export interface AddCanvasCommentResult {
   error?: string
   notFound: boolean
 }
+
+/**
+ * Add a comment to a note's comments file, in one step. `commentsJson` is
+ * the comment.
+ */
+export declare function addNoteCommentJson(request: NoteRootRequest, home: string, notePath: string, commentJson: string): Promise<NoteCommentsRead>
 
 /** Check a root path to add to the configured roots. */
 export declare function addNotesRoot(rootPath: string, existing: Array<string>): NativeNotesRootChange
@@ -3092,6 +3142,8 @@ export declare function canvasExtDiscoverDirectory(directory: string, ownerWorks
  * - `log`: `text`, a line for the server log.
  * - `joined`: `text`, JSON `{ declarations, tools, commands }`.
  * - `startFailed`: `error`; the process is gone.
+ * - `stopped`: `running` is false from now on; comes before the failures of
+ *   what was pending.
  * - `call`: `id`, `method` and `text` (JSON params); answer with `answer`.
  * - `abort`: `id`, and `error`, the reason when there is one.
  * - `reply`: `id`, and `text` (JSON) or `error` (JSON `{ message, code?,
@@ -3996,6 +4048,9 @@ export declare function computeRemoteHash(raw: string): string
  * (this platform's path rules).
  */
 export declare function computeWorkspaceId(rawHostname: string | undefined | null, rootPath: string): string
+
+/** Runs one operation (`op` names it; see `config_file::run`). */
+export declare function configFileRun(opJson: string): string
 
 /**
  * The next page token after a store page that started at `offset`, returned
@@ -5096,8 +5151,6 @@ export declare function forgeGitSubmoduleUpdateArgs(checkoutPath: string): Array
 
 /** `git worktree add` arguments: a new `branch`, or detached when absent. */
 export declare function forgeGitWorktreeAddArgs(target: string, base: string, branch?: string | undefined | null): Array<string>
-
-export declare function forgeGitWorktreeRemoveArgs(target: string, force: boolean): Array<string>
 
 export declare function forgeLatestNoteText(turns: Array<any>): string
 
@@ -6611,6 +6664,13 @@ export declare function moveTaskItem(repo: TaskRepoRequest, sourcePath: string, 
  * Returns `{ comments, index?, comment?, reply? }` or `{ error, status }`.
  */
 export declare function mutateCommentsJson(commentsJson: string, commentId: string, mutationJson: string, now: string): string
+
+/**
+ * Apply one edit to one comment of a note, in one step. `mutationJson` is
+ * what `mutateCommentsJson` takes; `commentsJson` is `{ comment?, reply? }`
+ * or `{ error, status }`.
+ */
+export declare function mutateNoteCommentJson(request: NoteRootRequest, home: string, notePath: string, commentId: string, mutationJson: string, now: string): Promise<NoteCommentsRead>
 
 /**
  * Runs one operation on the My Work notes in `notes_dir` (see
@@ -8637,12 +8697,6 @@ export declare function noteDocumentsWritten(): void
 /** The folder of a normalized note path; `null` at the notes root. */
 export declare function notePathSection(path: string): string | null
 
-/** Why a request was refused. */
-export interface NoteRefusal {
-  error: string
-  statusCode: number
-}
-
 /** The notes root a request names, before it is resolved. */
 export interface NoteRootRequest {
   dataDir: string
@@ -9207,6 +9261,12 @@ export declare function prepareGitHistory(options: GitLogOptions, rev?: string |
 export declare function prepareGitRevisionPatch(mode: string, base: string, head?: string | undefined | null, path?: string | undefined | null, contextLines?: number | undefined | null): Promise<string[]>
 
 export declare function prepareGitWorkingTreePatch(scope: string, path?: string | undefined | null, context?: number | undefined | null): Promise<string[][]>
+
+/**
+ * What "Resolve with AI" on a note with these comments sends:
+ * `{ run, total }` or `{ error, status? }`.
+ */
+export declare function prepareNoteResolveJson(workspaceId: string, notePath: string, commentsJson: string, bodyJson: string): string
 
 export interface PrErrorInfo {
   /** The HTTP status, when the error carries a numeric one. */
@@ -10133,9 +10193,6 @@ export declare function releasePrepareSlot(slots: NativePrepareSlots, max: numbe
 
 export declare function relocateAnchorPosition(content: string, anchor: BaseAnchorData, options?: AnchorMatchConfig | undefined | null): AnchorRelocationResult
 
-/** The comments moved to where their text is now; `null` when none moved. */
-export declare function relocateTaskCommentsJson(content: string, commentsJson: string): string | null
-
 /** The `list topics <reference>` reply for a remote repo. */
 export declare function remoteChatTopicList(repo: NativeChatRemoteRepo, reference: string, topics: Array<NativeChatTopic>, verbose: boolean, now: number): Array<NativeHelpSegment>
 
@@ -10796,6 +10853,21 @@ export interface SavedAttachments {
   texts: Array<AttachedTextFile>
   binaries: Array<AttachedBinaryFile>
 }
+
+/**
+ * Runs one change (`op`: `create`, `update` or `remove`) under the lock
+ * `coc-server` takes too. `update_json` holds the fields to set.
+ */
+export declare function savedEnvironmentsChange(dataDir: string, op: string, id: string, updateJson: string): Promise<string>
+
+/** Every saved environment, by name; secrets by name only. */
+export declare function savedEnvironmentsList(dataDir: string): Promise<string>
+
+/**
+ * The variables and secret values of an environment's processes; undefined
+ * when there is no environment.
+ */
+export declare function savedEnvironmentsProcessEnv(dataDir: string, id: string): Promise<string>
 
 /** Images saved to a new temp folder. */
 export interface SavedImages {
@@ -11685,6 +11757,9 @@ export interface ToolCallLike {
   status?: string
 }
 
+/** The program a `run_tool_script` script runs inside, for a worker thread. */
+export declare function toolScriptWorkerSource(): string
+
 /**
  * The `on:` block (JSON text) for a timer and event triggers, or `null`
  * when there are neither.
@@ -11806,6 +11881,19 @@ export declare function trimTrailingPathSeparators(p: string): string
 export declare function trimVoicePrompt(prompt?: string | undefined | null, max?: number | undefined | null): string | null
 
 export declare function truncateToLastLines(text: string, maxLines?: number | undefined | null): string
+
+/** One provider and the process that runs its turns (`node` or `server`). */
+export interface TurnOwnerEntry {
+  provider: string
+  owner: string
+}
+
+/**
+ * Every provider's turn owner, read once per process from
+ * `COC_TURN_OWNER_<PROVIDER>`. Throws on a value other than `node` or
+ * `server`, or a switch no provider has.
+ */
+export declare function turnOwners(): Array<TurnOwnerEntry>
 
 /** One metric's distribution; values absent when `n` is 0. */
 export interface TurnPerformanceDistributionOutput {
@@ -12245,10 +12333,11 @@ export interface WorkspaceSkillsRequest {
 
 /**
  * Validates and stores a configuration (`{ definitions?, searchPaths?,
- * disabled? }` as JSON text). Answers `{ ok: true, config }`, or
+ * disabled? }` as JSON text). An omitted part keeps what is stored with
+ * `keepOmitted`, and is emptied without. Answers `{ ok: true, config }`, or
  * `{ ok: false, errors }` with nothing written.
  */
-export declare function writeLanguageServerConfig(dataDir: string, workspaceId: string, config: string): string
+export declare function writeLanguageServerConfig(dataDir: string, workspaceId: string, config: string, keepOmitted?: boolean | undefined | null): string
 
 /**
  * Autosave one note through a `.tmp` sibling and a rename, so no reader ever
@@ -12256,12 +12345,6 @@ export declare function writeLanguageServerConfig(dataDir: string, workspaceId: 
  * rejecting when `expectedMtime` no longer matches disk.
  */
 export declare function writeNote(root: string, path: string, content: string, expectedMtime: number | undefined | null, options: NotesContentOptions): Promise<NotesWriteResult>
-
-/**
- * Replace a note's comments file, as version 2. Resolves to a refusal, or
- * nothing once written.
- */
-export declare function writeNoteCommentsJson(request: NoteRootRequest, home: string, notePath: string, commentsJson: string): Promise<NoteRefusal | null>
 
 /**
  * Persist one directory's custom sibling order. An empty `parentPath` means
@@ -12605,11 +12688,13 @@ export interface EmphasisSpan {
 
 /** What a feature folder holds for a from-feature prompt. */
 export interface FeatureFolderFiles {
-  /** `related.yaml` text, when the file exists and reads. */
-  relatedYaml?: string
+  /** `description` of `related.yaml`. */
+  description?: string
+  /** The paths of the files `related.yaml` lists. */
+  relatedFiles?: Array<string>
   /**
-   * Why an existing `related.yaml` did not read (the old code logged it
-   * and went on without related items).
+   * Why an existing `related.yaml` was left out: it did not read, or it is
+   * not YAML.
    */
   relatedError?: string
   planContent?: string

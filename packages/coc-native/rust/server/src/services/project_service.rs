@@ -1,15 +1,18 @@
 //! `coc.v1.ProjectService` answered by this front while it owns the chat
 //! database, which holds the registered repos: the reads `GetProject`,
 //! `ListRepos`, `ListContextItems` and `ListRemoteRepos` (`remote_repos.rs`),
-//! and the changes to projects (`project_changes.rs`) and repos
-//! (`repo_changes.rs`) and context items (`context_changes.rs`). Projects are read from their `group.json` files on
-//! every call (`coc_native_core::repo_groups`, the code the Node server runs
-//! through the addon); the rest follows coc's `server/rpc/project-service.ts`,
-//! `project-context-service.ts` and `workspaces/workspace-ops.ts`.
+//! the changes to projects (`project_changes.rs`), repos (`repo_changes.rs`)
+//! and context items (`context_changes.rs`), the chat list (`chat_list.rs`)
+//! the usage (`project_usage.rs`) and the saved environments (`environment_changes.rs`). Projects are read
+//! from their `group.json` files on every call (`coc_native_core::repo_groups`,
+//! the code the Node server runs through the addon); the rest follows coc's
+//! `server/rpc/project-service.ts`, `project-context-service.ts` and
+//! `workspaces/workspace-ops.ts`.
 //!
-//! Left to Node: every other change, and a `ListRepos` that asks for git status,
-//! badges or access, which come from Node's caches and settings. Which repos
-//! are being cloned is asked for with the `project-clones` query.
+//! Left to Node: every other change. What only Node knows is asked for: the
+//! repos' git status, which it caches (`repo-git-status`), whether one writer
+//! per repo is on (`project-rules`), and which repos are being cloned
+//! (`project-clones`).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -18,29 +21,34 @@ use std::time::UNIX_EPOCH;
 use coc_api::v1::{
     CheckoutState, ContextItem, ContextKind, GetProjectRequest, GetProjectResponse,
     ListContextItemsRequest, ListContextItemsResponse, ListReposRequest, ListReposResponse,
-    ModelChoice, Project, ProjectNotificationSettings, Repo, RepoSandboxSetup, RepoWsl, ThreadMark,
-    ThreadPin,
+    ModelChoice, Project, ProjectNotificationSettings, Repo, RepoAccess, RepoSandboxSetup,
+    RepoWriter, RepoWsl, ThreadMark, ThreadPin,
 };
 use coc_base::paths::{get_wsl_unc_root, to_forward_slashes, to_wsl_unc_path};
 use coc_base::store_owner::StoreId;
 use coc_native_core::forge_tasks::ScannedTaskFolder;
 use coc_native_core::ralph::json::Js;
+use coc_native_core::ralph::session_store;
 use coc_native_core::repo_files::locale_compare;
 use coc_native_core::repo_groups::file::{group_root, read as read_group, GROUP_FILE_NAME};
 use coc_native_core::repo_groups::values::is_group_id;
 use coc_native_core::repo_groups::{ops, order};
+use coc_native_core::schedules::js_trim;
 use coc_native_core::sqlite::Database;
+use coc_native_core::store::process::get_unseen_count;
 use coc_native_core::store::process_ops::get_workspaces_json;
 use coc_native_core::task_files::TaskRepo;
 use coc_native_core::workspaces::server_fs::{discover_repos, has_git_directory};
 use serde_json::json;
 
-use super::{context_changes, failed, node_query_failed, project_changes, remote_repos, repo_changes, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::project_changes::{invalid, Rules};
+use super::{chat_list, context_changes, environment_changes, failed, node_query_failed, project_changes, project_usage, remote_repos, repo_changes, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::date_if_set;
 use crate::chat_messages::{timestamp, Read};
 use crate::chats::GLOBAL_WORKSPACE;
-use crate::rpc::{query, Upstream};
+use crate::json::decode;
+use crate::rpc::{query, slow_query, Upstream};
 
 pub const SERVICE: &str = "ProjectService";
 /// Works only while this process owns these stores; the start checks.
@@ -52,6 +60,8 @@ pub const LIST_CONTEXT_ITEMS: &str = "coc.v1.ProjectService/ListContextItems";
 /// Node's query for this computer's name and the clones it runs
 /// (`server/front-events.ts`).
 pub(super) const CLONES_QUERY: &str = "project-clones";
+/// Node's query for the git status of repos (`workspaces/front-projects.ts`).
+const GIT_QUERY: &str = "repo-git-status";
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     // The start refuses this service without the stores in `STORES`.
@@ -61,13 +71,32 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         blocking(of.clone(), move |known| get_project(known, &request.id))
     });
     let of = chats.clone();
+    let node = context.node.clone();
     registry.register_unary(LIST_REPOS, move |request: ListReposRequest| {
-        blocking(of.clone(), move |known| list_repos(known, &request))
+        let (of, node) = (of.clone(), node.clone());
+        async move {
+            let discover = !request.discover_path.is_empty();
+            let asks_access = request.access && !discover;
+            let one_writer = asks_access && Rules::ask(&node).await?.exclusive_writer;
+            let git = (request.git && !discover).then(|| GitAsk::of(&request));
+            let (mut answer, listed) = with_database(&of, move |database, data_dir| {
+                let known = Known::read(database, data_dir)?;
+                list_repos(database, &known, &request, one_writer)
+            })
+            .await?;
+            if let Some(ask) = git {
+                ask.fill(&node, &mut answer.repos[..listed]).await?;
+            }
+            Ok(answer)
+        }
     });
     remote_repos::register(registry, &context.node, &chats);
     project_changes::register(registry, &context.node, &chats);
     repo_changes::register(registry, &context.node, &chats);
     context_changes::register(registry, &context.node, &chats);
+    chat_list::register(registry, &context.node, &chats);
+    environment_changes::register(registry, &context.node, &chats);
+    project_usage::register(registry, &context.node, &chats);
     let node = context.node.clone();
     registry.register_unary(LIST_CONTEXT_ITEMS, move |request: ListContextItemsRequest| {
         let items = context_items(chats.clone(), node.clone(), request.project_id);
@@ -121,11 +150,11 @@ pub(super) fn items(value: &Js) -> &[Js] {
     }
 }
 
-fn strings(value: &Js, key: &str) -> Vec<String> {
+pub(super) fn string_list(value: &Js, key: &str) -> Vec<String> {
     value.get(key).map_or(&[][..], items).iter().map(Js::js_string).collect()
 }
 
-fn date(value: &Js, key: &str) -> Read<Option<prost_types::Timestamp>> {
+pub(super) fn date(value: &Js, key: &str) -> Read<Option<prost_types::Timestamp>> {
     Ok(date_if_set(value, key)?.map(timestamp))
 }
 
@@ -181,7 +210,7 @@ impl Known {
     }
 
     /// One of `repo_groups`'s operations on a project.
-    fn run(&self, op: &str, project: &str, more: Vec<(&str, Js)>) -> Read<Js> {
+    pub(super) fn run(&self, op: &str, project: &str, more: Vec<(&str, Js)>) -> Read<Js> {
         let mut input = vec![
             ("op", Js::str(op)),
             ("groupId", Js::str(project)),
@@ -273,12 +302,12 @@ pub(super) fn get_project(known: &Known, id: &str) -> Read<GetProjectResponse> {
             })
         })?,
         sandbox_setup: map(&file, "sandboxSetup", |setup| {
-            Ok(RepoSandboxSetup { command: text(setup, "command"), copy: strings(setup, "copy") })
+            Ok(RepoSandboxSetup { command: text(setup, "command"), copy: string_list(setup, "copy") })
         })?,
         member_chats_in_repos: file.prop("memberChatsInRepos") == Js::Bool(true),
-        pinned_files: strings(&file, "pinnedFiles"),
+        pinned_files: string_list(&file, "pinnedFiles"),
         paused_at: date(&file, "pausedAt")?,
-        paused_chat_ids: strings(&file, "pausedChats"),
+        paused_chat_ids: string_list(&file, "pausedChats"),
         notifications: file.get("notifications").filter(|set| set.truthy()).map(|set| {
             ProjectNotificationSettings {
                 needs_input: flag(set, "needsInput"),
@@ -332,8 +361,44 @@ fn changed_at(data_dir: &str, id: &str) -> Option<prost_types::Timestamp> {
 
 // ---------------------------------------------------------------- ListRepos
 
-fn list_repos(known: &Known, request: &ListReposRequest) -> Read<ListReposResponse> {
-    let listed = |repos| Ok(ListReposResponse { repos, exclusive_writer: false });
+/// The most ids one call with `badges` may name.
+const MAX_BADGE_SCOPES: usize = 500;
+
+/// How a request wants the repos' git status read.
+struct GitAsk {
+    refresh: bool,
+    trigger: String,
+}
+
+impl GitAsk {
+    fn of(request: &ListReposRequest) -> Self {
+        Self { refresh: request.refresh, trigger: request.trigger.clone() }
+    }
+
+    /// Fills `Repo.git` from Node's cache, which reads what it does not have.
+    async fn fill(self, node: &Upstream, repos: &mut [Repo]) -> Read<()> {
+        let what = "reading the repos' git status";
+        let ids: Vec<&str> = repos.iter().map(|repo| repo.id.as_str()).collect();
+        let ask = json!({ "ids": ids, "refresh": self.refresh, "trigger": self.trigger });
+        let answer = slow_query(node, GIT_QUERY, &ask).await;
+        let answer = answer.map_err(|error| node_query_failed(what, error))?;
+        for repo in repos {
+            let git = answer.get(&repo.id).and_then(|git| decode(git.to_string().as_bytes()));
+            repo.git = Some(git.ok_or_else(|| failed(what, format!("no status of {}", repo.id)))?);
+        }
+        Ok(())
+    }
+}
+
+/// The answer without git status, and how many of its repos the request asked
+/// for: the ones after them are only there for their access. `one_writer`: the
+/// setting that lets one project at a time write a repo.
+fn list_repos(
+    database: &Database,
+    known: &Known,
+    request: &ListReposRequest,
+    one_writer: bool,
+) -> Read<(ListReposResponse, usize)> {
     if !request.discover_path.is_empty() {
         let roots: Vec<String> = known.all().iter().map(|own| text(own, "rootPath")).collect();
         let found = discover_repos(&request.discover_path, &roots);
@@ -343,10 +408,16 @@ fn list_repos(known: &Known, request: &ListReposRequest) -> Read<ListReposRespon
             root_path: text(repo, "path"),
             ..Default::default()
         };
-        return listed(items(&found).iter().map(repo).collect());
+        let repos: Vec<Repo> = items(&found).iter().map(repo).collect();
+        let listed = repos.len();
+        return Ok((ListReposResponse { repos, exclusive_writer: false }, listed));
     }
-    if request.git || request.badges || request.access {
-        return Err(Answer::Decline);
+    if request.badges && request.ids.len() > MAX_BADGE_SCOPES {
+        return Err(invalid(format!("at most {MAX_BADGE_SCOPES} ids with badges")));
+    }
+    let project = js_trim(&request.access_project_id);
+    if request.access && !project.is_empty() && known.group(project).is_none() {
+        return Err(not_found(project));
     }
     let mut picked: Vec<&Js> = match request.ids.is_empty() {
         true => known.all().iter().collect(),
@@ -376,7 +447,69 @@ fn list_repos(known: &Known, request: &ListReposRequest) -> Read<ListReposRespon
             repo.task_count = count_plans(&files.tree());
         }
     }
-    listed(repos)
+    if request.badges {
+        for repo in &mut repos {
+            let unread = get_unseen_count(database, &repo.id);
+            let unread = unread.map_err(|error| failed("counting the unread chats", error))?;
+            repo.unread_count = unread as i32;
+            repo.ralph_awaiting_input = count_ralph_awaiting_input(&known.data_dir(), &repo.id)?;
+        }
+    }
+    let listed = repos.len();
+    if one_writer {
+        add_access(known, project, &mut repos)?;
+    }
+    Ok((ListReposResponse { repos, exclusive_writer: one_writer }, listed))
+}
+
+/// `countRalphAwaitingInput`: the repo's Ralph sessions that wait for the user.
+fn count_ralph_awaiting_input(data_dir: &str, repo: &str) -> Read<i32> {
+    let run = |op: &str, session: &str| {
+        let op = [("op", op), ("ws", repo), ("sid", session)];
+        let op = Js::obj(op.into_iter().map(|(key, value)| (key, Js::str(value))).collect());
+        session_store::run(data_dir, &op, "")
+            .map_err(|error| failed("reading the Ralph sessions", error.message))
+    };
+    let mut waiting = 0;
+    for session in items(&run("listSessionIds", "")?) {
+        let record = run("readSessionRecord", &session.js_string())?;
+        waiting += i32::from(text(&record, "phase") == "awaiting-input");
+    }
+    Ok(waiting)
+}
+
+/// Fills who writes each repo. The members of `project`, if there is one, are
+/// listed even when the request leaves them out.
+fn add_access(known: &Known, project: &str, repos: &mut Vec<Repo>) -> Read<()> {
+    let access = known.run("access", project, vec![])?;
+    let access = access.prop("members");
+    if let Some(file) = known.group(project) {
+        for id in string_list(&file, "members") {
+            if !repos.iter().any(|repo| repo.id == id) {
+                repos.push(Repo { name: id.clone(), id, ..Default::default() });
+            }
+        }
+    }
+    for repo in repos {
+        let own = items(&access).iter().find(|member| text(member, "workspaceId") == repo.id);
+        repo.access = own.map(|member| RepoAccess {
+            repo_id: repo.id.clone(),
+            shared: member.prop("shared").truthy(),
+            unresolved: member.prop("unresolved").truthy(),
+            writers: items(&member.prop("writers")).iter().map(repo_writer).collect(),
+        });
+    }
+    Ok(())
+}
+
+/// A `RepoGroupWriterConflict`.
+pub(super) fn repo_writer(writer: &Js) -> RepoWriter {
+    RepoWriter {
+        repo_id: text(writer, "writerWorkspaceId"),
+        project_id: text(writer, "writerGroupId"),
+        project_name: text(writer, "writerGroupName"),
+        reason: text(writer, "reason"),
+    }
 }
 
 fn plain_repo(own: &Js) -> Repo {
@@ -527,7 +660,7 @@ fn context_item(item: &Js) -> Read<ContextItem> {
         checkout_error: text(item, "checkoutError"),
         missing: item.prop("missing").truthy(),
         machine: text(item, "machine"),
-        pinned_files: strings(item, "pinnedFiles"),
+        pinned_files: string_list(item, "pinnedFiles"),
     })
 }
 

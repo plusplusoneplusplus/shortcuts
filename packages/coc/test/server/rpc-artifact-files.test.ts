@@ -13,12 +13,18 @@ import { createFileService, type FileServiceDeps } from '../../src/server/rpc/fi
 import { registerCanvasRoutes } from '../../src/server/canvas/canvas-routes';
 import type { CanvasMutationService } from '../../src/server/canvas/canvas-mutation-service';
 import type { CanvasRecord } from '../../src/server/canvas/canvas-store';
+import { PeerChannel } from '../../src/server/peers/peer-channel';
+import { registerPeerRpc } from '../../src/server/peers/peer-rpc';
+import { registerPeerService } from '../../src/server/rpc/peer-service';
 
-/** A FileService that serves only artifacts roots. */
-const artifactsHandler = (deps: ArtifactFilesDeps) => createRpcHandler(router => router.service(FileService, createFileService({
-    artifacts: createArtifactFiles(deps), notes: {} as FileServiceDeps['notes'], repos: {} as FileServiceDeps['repos'],
-    projectFiles: {} as FileServiceDeps['projectFiles'],
-})));
+/** A FileService that serves only artifacts roots (and the event channel, given one). */
+const artifactsHandler = (deps: ArtifactFilesDeps, channel?: PeerChannel) => createRpcHandler(router => {
+    if (channel) {registerPeerService(router, channel);}
+    router.service(FileService, createFileService({
+        artifacts: createArtifactFiles(deps), notes: {} as FileServiceDeps['notes'], repos: {} as FileServiceDeps['repos'],
+        projectFiles: {} as FileServiceDeps['projectFiles'],
+    }));
+});
 
 const PROJECT = 'group-app';
 
@@ -31,7 +37,9 @@ describe('Connect RPC: FileService artifacts roots', () => {
     let a1: CanvasRecord;
     let img: CanvasRecord;
     /** What the remoteChats dep answers for `remote-chat`. */
-    let remoteHost: { baseUrl: string; chatId: string } | undefined;
+    let remoteHost: { peer: string; label: string; chatId: string } | undefined;
+    /** This server's event channel, once a test opens one. */
+    let channel: PeerChannel | undefined;
 
     const at = (record: CanvasRecord, iso: string) => {
         // Pin updatedAt so the newest-first order is deterministic.
@@ -43,6 +51,7 @@ describe('Connect RPC: FileService artifacts roots', () => {
     beforeEach(async () => {
         kusto = false;
         remoteHost = undefined;
+        channel = undefined;
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-rpc-docs-'));
         canvases = registerCanvasRoutes([], dataDir, undefined, undefined, () => kusto);
         a1 = canvases.records.createCanvas({ workspaceId: PROJECT, title: 'a1', type: 'markdown', content: '# Hello', processId: 'chat-1', editor: 'ai' });
@@ -53,6 +62,7 @@ describe('Connect RPC: FileService artifacts roots', () => {
         const handleRpc = artifactsHandler({
             store, canvases,
             remoteChats: { remoteChatHost: chatId => (chatId === 'remote-chat' ? remoteHost : undefined) },
+            peers: { request: (...args) => channel!.request(...args) },
         });
         rpcServer = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => rpcServer.listen(0, '127.0.0.1', resolve));
@@ -175,26 +185,39 @@ describe('Connect RPC: FileService artifacts roots', () => {
             await expect(files().getFile({ root: root(), path: '../escape' })).rejects.toMatchObject({ code: Code.NotFound });
         });
 
-        it('proxies a remote sandbox thread\'s record to that server\'s FileService', async () => {
+        it('reads a remote sandbox thread\'s record from that server\'s FileService over the event channel', async () => {
             const remoteDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-rpc-docs-remote-'));
             const remoteCanvases = registerCanvasRoutes([], remoteDir, undefined, undefined, () => false);
             remoteCanvases.records.createCanvas({ id: 'art-remote', workspaceId: 'sandbox-abc', title: 'Remote', type: 'html', content: '<p>remote</p>', processId: 'host-chat', editor: 'ai' });
             const remoteStore = { getProcess: async (id: string) => (id === 'host-chat' ? { id, metadata: { workspaceId: 'sandbox-abc' } } : undefined) } as unknown as ProcessStore;
-            const handle = artifactsHandler({ store: remoteStore, canvases: remoteCanvases });
+            const remoteChannel = new PeerChannel('remote-id', remoteDir);
+            channel = new PeerChannel('home-id', dataDir);
+            const handle = artifactsHandler({ store: remoteStore, canvases: remoteCanvases }, remoteChannel);
+            registerPeerRpc(remoteChannel, () => handle.router());
             const remote = http.createServer((req, res) => { if (!handle(req, res)) { res.writeHead(404); res.end(); } });
             await new Promise<void>(resolve => remote.listen(0, '127.0.0.1', resolve));
             try {
-                remoteHost = { baseUrl: `http://127.0.0.1:${(remote.address() as AddressInfo).port}`, chatId: 'host-chat' };
+                channel.setPeers([{ identity: 'remote-id', url: `http://127.0.0.1:${(remote.address() as AddressInfo).port}` }]);
+                remoteHost = { peer: 'remote-id', label: 'Devbox', chatId: 'host-chat' };
                 const { file, content } = await files().getFile({ root: root('', 'remote-chat'), path: 'art-remote' });
                 expect([file?.name, content, file?.document?.chatId]).toEqual(['Remote', '<p>remote</p>', 'host-chat']);
                 expect((await files().listFiles({ root: root('', 'remote-chat'), path: 'art-remote', versions: true })).files.map(f => f.revision)).toEqual(['1']);
                 await expect(files().getFile({ root: root('', 'remote-chat'), path: 'art-gone' })).rejects.toMatchObject({ code: Code.NotFound });
             } finally {
+                channel.close();
+                remoteChannel.close();
                 remote.closeAllConnections();
                 await new Promise<void>(resolve => remote.close(() => resolve()));
                 remoteCanvases.dispose();
                 fs.rmSync(remoteDir, { recursive: true, force: true });
             }
+        });
+
+        it('tells the user to update a remote server that predates calls over the event channel', async () => {
+            channel = { request: async () => undefined } as unknown as PeerChannel;
+            remoteHost = { peer: 'remote-id', label: 'Devbox', chatId: 'host-chat' };
+            await expect(files().getFile({ root: root('', 'remote-chat'), path: 'art-remote' }))
+                .rejects.toMatchObject({ code: Code.Unimplemented, rawMessage: expect.stringContaining('Update CoC on Devbox') });
         });
     });
 });

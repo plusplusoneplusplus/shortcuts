@@ -16,12 +16,30 @@ use coc_native_core::forge_git::ops_store::{GitOpsStore, OPERATIONS};
 use coc_native_core::settings_files;
 use serde_json::Value;
 
+use crate::agent_catalog::AgentCatalog;
+use crate::agent_tools::AgentTools;
+use crate::canvas_extensions::CanvasExtensions;
 use crate::chat_database::ChatDatabase;
+use crate::chat_skills::ChatSkills;
+use crate::chat_timers::ChatTimers;
 use crate::file_store::FileStore;
 use crate::internal::{ChannelError, ErrorCode, Registry};
+use crate::language_servers::LanguageServers;
+use crate::live_config::LiveConfig;
+use crate::mcp_client::McpClients;
+use crate::page_sockets::PageSockets;
 use crate::pairings::PhonePairings;
+use crate::prompt_completion::PromptCompletion;
+use crate::remote_servers::RemoteServers;
+use crate::sandboxes::Sandboxes;
+use crate::server_logs::ServerLogs;
+use crate::services::auto_pull::AutoPull;
 use crate::services::pull_request_actions::Actions;
+use crate::task_queues::TaskQueues;
 use crate::teams_chats::TeamsChats;
+use crate::terminals::Terminals;
+use crate::tool_scripts::ToolScripts;
+use crate::turn_prompt::TurnPrompt;
 use crate::voice::Voice;
 
 /// The stores this process opens; `None` for one that stays in Node.
@@ -33,33 +51,82 @@ pub struct Stores {
     pub teams_chats: Option<TeamsChats>,
     pub pairings: Option<PhonePairings>,
     pub voice: Option<Voice>,
+    pub terminals: Option<Terminals>,
+    pub language_servers: Option<LanguageServers>,
+    pub page_sockets: Option<PageSockets>,
+    pub canvas_extensions: Option<CanvasExtensions>,
+    pub mcp_client: Option<McpClients>,
+    pub tool_scripts: Option<ToolScripts>,
+    pub agent_catalog: Option<AgentCatalog>,
+    /// With `agent_catalog` and the chat database.
+    pub prompt_completion: Option<PromptCompletion>,
+    pub chat_skills: Option<ChatSkills>,
+    pub remote_servers: Option<RemoteServers>,
+    pub agent_tools: Option<AgentTools>,
+    pub logs: Option<ServerLogs>,
     pub git_ops: Option<Arc<GitOps>>,
+    /// Goes with `git_ops`.
+    pub auto_pull: Option<AutoPull>,
     /// The pull requests this front read, once it answers `PullRequestService`.
     pub pull_requests: Arc<OnceLock<Actions>>,
     pub chats: Option<ChatDatabase>,
+    pub sandboxes: Option<Sandboxes>,
     /// The writes of `config.yaml` and the `preferences.json` files
     /// (`settings_files`), which need no opening: each call names its file.
     /// Any process reads them directly, since a write replaces a file in one
     /// step and nothing is cached. Node changes one with `changeSettingsFile`
     /// (coc-native `src/settings-files.ts`): the file is swapped only if it
-    /// still holds the text the change was computed from.
-    pub settings: bool,
+    /// still holds the text the change was computed from. The settings
+    /// themselves are changed through the [`LiveConfig`].
+    pub settings: Option<LiveConfig>,
+    pub queue: Option<TaskQueues>,
+    pub chat_timers: Option<ChatTimers>,
+    /// What the turns run here tell the model; needs the chat database.
+    pub turn_prompt: Option<TurnPrompt>,
 }
 
 impl Stores {
     pub fn for_owners(owners: &StoreOwners) -> Self {
         let owned = |id| owners.owner(id) == StoreOwner::Server;
+        let git_ops: Option<Arc<GitOps>> = owned(StoreId::GitOps).then(Arc::default);
+        let chats = owned(StoreId::Sqlite).then(ChatDatabase::default);
+        // `lib.rs` refuses to start with either but not the chat database.
+        let sandboxes = chats.clone().filter(|_| owned(StoreId::Sandboxes)).map(Sandboxes::new);
+        let queued = chats.clone().filter(|_| owned(StoreId::Queue));
+        let settings = owned(StoreId::Settings).then(LiveConfig::default);
         Self {
             comments: owned(StoreId::Comments).then(FileStore::comments),
             schedules: owned(StoreId::Schedules).then(FileStore::schedules),
             accounts: owned(StoreId::Accounts).then(FileStore::accounts),
             teams_chats: owned(StoreId::TeamsChats).then(TeamsChats::default),
             pairings: owned(StoreId::Pairings).then(PhonePairings::default),
+            auto_pull: git_ops.clone().map(AutoPull::new),
+            git_ops,
             voice: owned(StoreId::Voice).then(Voice::default),
-            git_ops: owned(StoreId::GitOps).then(Arc::default),
+            terminals: owned(StoreId::Terminals).then(Terminals::default),
+            language_servers: owned(StoreId::LanguageServers).then(LanguageServers::default),
+            page_sockets: owned(StoreId::PageSockets).then(PageSockets::default),
+            canvas_extensions: owned(StoreId::CanvasExtensions).then(CanvasExtensions::default),
+            mcp_client: owned(StoreId::McpClient).then(McpClients::default),
+            tool_scripts: owned(StoreId::ToolScripts).then(ToolScripts::default),
+            agent_catalog: owned(StoreId::AgentCatalog).then(AgentCatalog::default),
+            prompt_completion: (chats.clone().filter(|_| owned(StoreId::AgentCatalog)))
+                .map(PromptCompletion::new),
+            chat_skills: owned(StoreId::ChatSkills).then(ChatSkills::default),
+            // `check_stores` refuses this one without the database.
+            remote_servers: (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
+                .map(|chats| RemoteServers::new(chats, Default::default())),
+            agent_tools: (chats.clone().filter(|_| owned(StoreId::AgentTools)))
+                .map(AgentTools::new),
+            logs: owned(StoreId::Logs).then(ServerLogs::default),
             pull_requests: Arc::default(),
-            chats: owned(StoreId::Sqlite).then(ChatDatabase::default),
-            settings: owned(StoreId::Settings),
+            chat_timers: (chats.clone().filter(|_| owned(StoreId::ChatTimers)))
+                .map(ChatTimers::new),
+            turn_prompt: chats.clone().map(|chats| TurnPrompt::new(chats, settings.clone())),
+            chats,
+            sandboxes,
+            settings,
+            queue: queued.map(TaskQueues::new),
         }
     }
 
@@ -78,6 +145,42 @@ impl Stores {
         if let Some(voice) = &self.voice {
             voice.register(&mut registry);
         }
+        if let Some(terminals) = &self.terminals {
+            terminals.register(&mut registry);
+        }
+        if let Some(servers) = &self.language_servers {
+            servers.register(&mut registry);
+        }
+        if let Some(pages) = &self.page_sockets {
+            pages.register(&mut registry);
+        }
+        if let Some(extensions) = &self.canvas_extensions {
+            extensions.register(&mut registry);
+        }
+        if let Some(clients) = &self.mcp_client {
+            clients.register(&mut registry);
+        }
+        if let Some(scripts) = &self.tool_scripts {
+            scripts.register(&mut registry);
+        }
+        if let Some(catalog) = &self.agent_catalog {
+            catalog.register(&mut registry);
+        }
+        if let Some(skills) = &self.chat_skills {
+            skills.register(&mut registry);
+        }
+        if let Some(turns) = &self.turn_prompt {
+            turns.register(&mut registry);
+        }
+        if let Some(servers) = &self.remote_servers {
+            servers.register(&mut registry);
+        }
+        if let Some(tools) = &self.agent_tools {
+            tools.register_channel(&mut registry);
+        }
+        if let Some(logs) = &self.logs {
+            logs.register(&mut registry);
+        }
         if let Some(git_ops) = &self.git_ops {
             for op in OPERATIONS {
                 let git_ops = Arc::clone(git_ops);
@@ -86,6 +189,9 @@ impl Stores {
                     async move { git_ops.call(op, &body).await }
                 });
             }
+        }
+        if let Some(auto_pull) = &self.auto_pull {
+            auto_pull.register(&mut registry);
         }
         let pull_requests = Arc::clone(&self.pull_requests);
         registry.register("pull_requests", "refresh-list", move |body| {
@@ -101,7 +207,17 @@ impl Stores {
         if let Some(chats) = &self.chats {
             chats.register(&mut registry);
         }
-        if self.settings {
+        if let Some(sandboxes) = &self.sandboxes {
+            sandboxes.register(&mut registry);
+        }
+        if let Some(queue) = &self.queue {
+            queue.register(&mut registry);
+        }
+        if let Some(timers) = &self.chat_timers {
+            timers.register(&mut registry);
+        }
+        if let Some(live) = &self.settings {
+            live.register(&mut registry, StoreId::Settings.as_str());
             registry.register(StoreId::Settings.as_str(), "swap", |body| async move {
                 let text = |key: &str| body[key].as_str().map(str::to_owned);
                 let (Some(file), Some(content)) = (text("filePath"), text("content")) else {
@@ -117,7 +233,7 @@ impl Stores {
 }
 
 /// A store operation on a blocking thread.
-async fn blocking<T: Into<Value> + Send + 'static>(
+pub(crate) async fn blocking<T: Into<Value> + Send + 'static>(
     work: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<Value, ChannelError> {
     let failed = |message| ChannelError::new(ErrorCode::Internal, message);

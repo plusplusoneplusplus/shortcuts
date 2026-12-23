@@ -99,12 +99,12 @@ describe('Projects look — thread in the center column', () => {
         expect(window.location.hash).toBe('#repos/group-p/project?thread=queue_c2');
     });
 
-    it('on a narrow screen (no side panel) going back keeps the panel thread', async () => {
+    it('on a narrow screen a side-panel thread in the link opens on its own page, and back goes to the project chat', async () => {
         setWide(false);
         window.location.hash = '#repos/group-p/chats/queue_c2?thread=sandbox%3Alink1';
         renderView({ taskId: 'queue_c2' });
         fireEvent.click(screen.getByTestId('projects-thread-bar-back'));
-        expect(window.location.hash).toBe('#repos/group-p/project?thread=sandbox%3Alink1');
+        expect(window.location.hash).toBe('#repos/group-p/project');
     });
 
     it('moves another chat of a sandbox to the side panel by its link and process', async () => {

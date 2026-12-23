@@ -1,6 +1,6 @@
 //! The reverse proxy: every request and WebSocket upgrade on the public port
 //! goes to the Node server on its loopback port, bodies streamed both ways,
-//! except the Connect calls this front answers itself (`services`).
+//! except the calls this front answers itself (`services`).
 
 use std::convert::Infallible;
 use std::net::SocketAddr;
@@ -17,7 +17,8 @@ use hyper_util::rt::{TokioExecutor, TokioIo};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 
-use crate::{batch, services};
+use crate::rpc::Upstream;
+use crate::{batch, services, streams, websocket};
 
 /// Response body: the upstream's streamed body, or a short local error.
 pub type ProxyBody = BoxBody<Bytes, hyper::Error>;
@@ -131,7 +132,33 @@ async fn handle(
         }
     };
     if is_upgrade(req.headers()) {
+        let local = shared.local.get();
+        let here = local.and_then(|l| l.socket(req.uri(), req.headers(), peer).cloned());
+        if let Some(accept) = here {
+            return accept(req).map(|body| body.map_err(|never| match never {}).boxed());
+        }
+        if let Some(local) =
+            shared.local.get().filter(|local| websocket::is_ours(local, &req, peer))
+        {
+            let node = Upstream { addr: upstream, secret: shared.secret.clone() };
+            return websocket::accept(local.clone(), node, req);
+        }
         return upgrade(shared, upstream, req, peer).await;
+    }
+    let here = shared
+        .local
+        .get()
+        .and_then(|local| local.http(req.method(), req.uri(), req.headers(), peer));
+    if let Some(handler) = here {
+        let (parts, body) = req.into_parts();
+        let Some(body) = read_local(body).await else {
+            return local_error(StatusCode::BAD_REQUEST, "the request body did not arrive");
+        };
+        let query = parts.uri.query().map(str::to_owned);
+        let call = services::HttpCall { query, headers: parts.headers.clone(), body };
+        let mut res = handler(call).await;
+        services::add_http_cors(res.headers_mut(), &parts.headers);
+        return res;
     }
     let here = shared
         .local
@@ -150,6 +177,20 @@ async fn handle(
                 return services::respond(answer, codec, &parts.headers).await;
             }
         }
+    }
+    let stream = shared
+        .local
+        .get()
+        .and_then(|local| local.route_stream(req.method(), req.uri(), req.headers(), peer));
+    if let Some((handler, codec)) = stream {
+        let (parts, body) = req.into_parts();
+        let Some(bytes) = read_local(body).await else {
+            return local_error(StatusCode::BAD_REQUEST, "the request body did not arrive");
+        };
+        return match streams::only_message(&bytes).and_then(|message| handler(codec, message)) {
+            Some(items) => streams::respond(items, codec, &parts.headers),
+            None => forward(shared, upstream, parts, full(bytes), peer).await,
+        };
     }
     let may_split = shared
         .local
@@ -388,7 +429,7 @@ fn upstream_uri(upstream: SocketAddr, uri: &hyper::Uri) -> Result<hyper::Uri, hy
         .build()
 }
 
-fn empty() -> ProxyBody {
+pub fn empty() -> ProxyBody {
     Full::new(Bytes::new()).map_err(|never: Infallible| match never {}).boxed()
 }
 

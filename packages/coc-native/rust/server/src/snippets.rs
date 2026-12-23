@@ -58,6 +58,15 @@ pub fn from_marked(marked: &str) -> Snippet {
 /// An excerpt of `text` around the first match of `query`, ignoring case,
 /// with every match in it highlighted; `None` when it has none.
 pub fn around(text: &str, query: &str) -> Option<Snippet> {
+    around_within(text, query, RADIUS)
+}
+
+/// Where `query` is in a whole line, ignoring case.
+pub fn ranges(text: &str, query: &str) -> Vec<TextRange> {
+    around_within(text, query, 10_000).unwrap_or_default().highlights
+}
+
+fn around_within(text: &str, query: &str, radius: usize) -> Option<Snippet> {
     let needle: Vec<String> =
         js_trim(query).to_lowercase().chars().map(|c| c.to_string()).collect();
     if needle.is_empty() {
@@ -71,8 +80,8 @@ pub fn around(text: &str, query: &str) -> Option<Snippet> {
         Some(from + found)
     };
     let first = find(0)?;
-    let start = first.saturating_sub(RADIUS);
-    let end = chars.len().min(first + needle.len() + RADIUS);
+    let start = first.saturating_sub(radius);
+    let end = chars.len().min(first + needle.len() + radius);
     let cut = |cut: bool| if cut { "…" } else { "" };
     let shown: String = chars[start..end].iter().collect();
     let mut highlights = Vec::new();

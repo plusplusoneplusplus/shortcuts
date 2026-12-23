@@ -11,6 +11,11 @@
 import { noteRestoredRoute } from './restoredRoute';
 import { buildWorkResourceHash, parseWorkResourceRoute, type WorkResourceRoute } from './workResourceRoute';
 import { openWorkResourceRoute } from '../features/repo-detail/unified-right-panel/workResourceNavigation';
+import { openPanelWorkspaceResource, panelOwnerForSelection } from '../features/repo-detail/unified-right-panel/unifiedPanelWorkspaceResources';
+import { parseCocAddress, type CocAddress } from '../features/repo-detail/unified-right-panel/unifiedPanelAddresses';
+import { showMobileGitList } from '../features/repo-detail/mobileWorkspacePane';
+import { setWorkspaceDockOpen } from '../features/repo-detail/WorkspaceDockToggle';
+import { MOBILE_QUERY } from '../hooks/ui/useBreakpoint';
 import type {
     DashboardTab,
     RepoSubTab,
@@ -36,6 +41,8 @@ import {
     encodeSegment,
     encodePath,
     decodePath,
+    hasInvalidHashPath,
+    invalidExplorerOwner,
     repoHashBase,
     tokenizeHash,
 } from './routePath';
@@ -112,6 +119,7 @@ export function parsePrDetailTab(hash: string): PrDetailTab {
 }
 
 export function parseActivityDeepLink(hash: string): string | null {
+    if (hasInvalidHashPath(hash)) return null;
     // Strip any `?query` (e.g. `?view=agents`) so it never bleeds into the taskId.
     const parts = tokenizeHash(hash).segments;
     if (parts[0] === 'repos' && parts[1] && (parts[2] === 'chats' || parts[2] === 'activity') && parts[3]) {
@@ -141,14 +149,11 @@ export function parseRalphSessionDeepLink(
         parts[3] === 'ralph' &&
         parts[4]
     ) {
-        const parsed: { workspaceId: string; sessionId: string; fileName?: string } = {
-            workspaceId: decodeSegment(parts[1]),
-            sessionId: decodeSegment(parts[4]),
-        };
-        if (parts[5]) {
-            parsed.fileName = decodeSegment(parts[5]);
-        }
-        return parsed;
+        const workspaceId = decodeSegment(parts[1]);
+        const sessionId = decodeSegment(parts[4]);
+        const fileName = parts[5] ? decodeSegment(parts[5]) : undefined;
+        if (workspaceId === null || sessionId === null || fileName === null) return null;
+        return { workspaceId, sessionId, ...(fileName !== undefined ? { fileName } : {}) };
     }
     return null;
 }
@@ -227,7 +232,7 @@ export function parseSettingsSection(hash: string): SettingsSection {
     const parts = hashSegments(hash);
     if (parts[0] === 'repos' && parts[2] === 'settings' && parts[3]) {
         const section = decodeSegment(parts[3]);
-        if (VALID_SETTINGS_SECTIONS.has(section)) return section as SettingsSection;
+        if (section !== null && VALID_SETTINGS_SECTIONS.has(section)) return section as SettingsSection;
     }
     return 'info';
 }
@@ -264,6 +269,7 @@ export interface RouteContext {
 /** A single ordered side effect a resolved route asks the applier to perform. */
 export type RouteEffect =
     | { kind: 'panel'; route: WorkResourceRoute; chatId: string | null }
+    | { kind: 'panelPage'; selectionId: string; address: PanelPageAddress; chatId: string | null }
     | { kind: 'app'; action: AppAction }
     | { kind: 'queue'; action: QueueAction }
     | { kind: 'navigate'; hash: string; mode: 'replace' | 'replaceState' };
@@ -276,14 +282,27 @@ export interface RouteResolution {
     processLink?: string;
 }
 
+type PanelPageAddress = Extract<CocAddress, { kind: 'git' | 'notes' | 'settings' | 'terminal' }>;
+
 /**
- * Route segments that select a page the right panel owns for an ordinary workspace: Notes/Settings (only My Work / My
- * Life have them as real pages) and Git, whose detail now lives in the panel's `coc://git` page tab for every
- * workspace except My Work / My Life, which keep a real Git page.
+ * Route segments that select a page the right panel owns for an ordinary workspace: Notes, Settings, Git and Terminal.
+ * Only My Work / My Life have them as real pages.
  */
 function isWorkspacePanelOnlySegment(segment: string | undefined, next: string | undefined): boolean {
     if (segment === 'settings') return next !== 'display';
-    return segment === 'notes' || segment === 'copilot' || segment === 'info' || segment === 'git';
+    return segment === 'notes' || segment === 'copilot' || segment === 'info' || segment === 'git' || segment === 'terminal';
+}
+
+/** A Git address that names no commit, file or member. */
+const isGitList = (address: PanelPageAddress) => address.kind === 'git' && !address.view && !address.gitMemberId;
+
+/** The `coc://` page a panel-only route names, or null when its path is not valid. */
+function panelPageAddress(segments: string[]): PanelPageAddress | null {
+    const [page, ...path] = segments;
+    if (page === 'terminal') return { kind: 'terminal' };
+    if (page !== 'git' && page !== 'notes') return { kind: 'settings' };
+    const address = parseCocAddress(['coc:/', page, ...path].join('/'));
+    return 'error' in address ? null : address as PanelPageAddress;
 }
 
 /**
@@ -297,6 +316,8 @@ function resolveReposRoute(hashIn: string, ctx: RouteContext, effects: RouteEffe
     if (!(parts.length >= 2 && parts[0] === 'repos' && parts[1])) return;
 
     const repoId = decodeSegment(parts[1]);
+    if (repoId === null) return;
+    const explicitPage = !!parts[2];
     if (!parts[2]) {
         // Expand a bare `#repos/{id}` to its remembered sub-route (or the default
         // chat tab) and canonicalize the URL, then keep parsing the expansion.
@@ -335,10 +356,21 @@ function resolveReposRoute(hashIn: string, ctx: RouteContext, effects: RouteEffe
         effects.push({ kind: 'navigate', hash: ['#repos', parts[1], resolveChatSubTab(), ...parts.slice(3)].join('/'), mode: 'replace' });
         return;
     }
-    // A repo or group has no Notes/Settings page: both are right-panel tabs, so a
-    // page selector lands on the workspace rather than selecting a hidden view.
+    // A repo or group has no Notes, Settings, Git or Terminal page: they are right-panel pages. A link opens its page
+    // beside the current chat; a remembered route only returns to the workspace.
     if (!isVirtualWorkspaceId(repoId) && isWorkspacePanelOnlySegment(parts[2], parts[3])) {
-        effects.push({ kind: 'navigate', hash: '#repos/' + parts[1] + '/' + resolveChatSubTab(), mode: 'replace' });
+        const address = explicitPage ? panelPageAddress(parts.slice(2)) : null;
+        // The Git list is part of the workspace, which an open chat hides on a phone.
+        const chatId = address && isGitList(address) ? null : ctx.queueState.selectedTaskIdByRepo?.[repoId] ?? null;
+        if (address?.kind === 'settings') {
+            const section = parts[2] === 'copilot' ? '/settings/' + (parts[3] ?? 'mcp') : '/' + parts.slice(2).join('/');
+            effects.push({ kind: 'app', action: { type: 'SET_SETTINGS_SECTION', section: parseSettingsSection('#repos/' + parts[1] + section) } });
+        }
+        if (address) effects.push({ kind: 'panelPage', selectionId: repoId, address, chatId });
+        effects.push({
+            kind: 'navigate', mode: 'replace',
+            hash: '#repos/' + parts[1] + '/' + resolveChatSubTab() + (chatId ? '/' + encodeSegment(chatId) : ''),
+        });
         return;
     }
     if (
@@ -430,6 +462,15 @@ export function resolveDashboardRoute(rawHash: string, ctx: RouteContext): Route
     if (rawHash === '#chat-references' || rawHash.startsWith('#chat-references/')) {
         return { effects, chatReference: parseDashboardChatReference(rawHash) };
     }
+    if (hasInvalidHashPath(rawHash)) {
+        const owner = invalidExplorerOwner(rawHash);
+        if (owner !== null && !isRepoGroupWorkspaceId(owner)) {
+            effects.push({ kind: 'app', action: { type: 'SET_ACTIVE_TAB', tab: 'repos' } });
+            effects.push({ kind: 'app', action: { type: 'SET_SELECTED_REPO', id: owner } });
+            effects.push({ kind: 'app', action: { type: 'SET_REPO_SUB_TAB', tab: resolveChatSubTab() } });
+        }
+        return { effects };
+    }
     // Strip any `?query` before parsing the path — it's metadata for components
     // (which read it from location.hash directly), never part of the routed path.
     const hash = stripHash(rawHash).split('?')[0];
@@ -502,6 +543,15 @@ export function applyRouteEffects(
             case 'panel':
                 openWorkResourceRoute(effect.route, effect.chatId);
                 break;
+            case 'panelPage': {
+                const { kind, ...options } = effect.address;
+                const owner = panelOwnerForSelection(effect.selectionId, effect.chatId);
+                if (isGitList(effect.address)) {
+                    showMobileGitList(owner.workspaceId);
+                    if (window.matchMedia?.(MOBILE_QUERY).matches) setWorkspaceDockOpen(owner.workspaceId, false);
+                } else openPanelWorkspaceResource(kind, owner, options);
+                break;
+            }
             case 'app':
                 handlers.dispatch(effect.action);
                 break;

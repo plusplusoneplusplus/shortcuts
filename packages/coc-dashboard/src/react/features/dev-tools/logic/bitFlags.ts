@@ -493,27 +493,6 @@ export interface FlagSelection {
     fields?: Readonly<Record<string, bigint>>;
 }
 
-/**
- * The reverse direction: turn ticked names and sub-field numbers back into a number. Unknown names are ignored so a
- * selection kept across a set switch degrades instead of throwing.
- */
-export function encodeSelection(entries: readonly FlagEntry[], selection: FlagSelection, width: CalcWidth): bigint {
-    const byName = new Map(entries.map(entry => [entry.name, entry]));
-    let value = 0n;
-
-    for (const name of selection.selected) {
-        const entry = byName.get(name);
-        if (!entry || (entry.kind !== 'flag' && entry.kind !== 'alias')) continue;
-        value |= entry.value;
-    }
-    for (const [name, fieldValue] of Object.entries(selection.fields ?? {})) {
-        const entry = byName.get(name);
-        if (!entry || entry.kind !== 'mask') continue;
-        value |= (fieldValue << BigInt(entry.shift ?? 0)) & entry.value;
-    }
-    return truncate(value, width);
-}
-
 /** The selection a number implies — what the checkboxes should show after the user types into the numeric box. */
 export function selectionFor(entries: readonly FlagEntry[], value: bigint, width: CalcWidth): FlagSelection {
     const decoded = decodeValue(entries, value, width);

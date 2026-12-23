@@ -74,6 +74,34 @@ pub enum StoreId {
     /// Voice dictation: whisper.cpp's downloads and warm server, and the
     /// learned fixes, `voice/dictation-fixes.json`.
     Voice,
+    /// The sandboxes: their folders, shared clones and locks (`core::sandboxes::engine`).
+    Sandboxes,
+    /// The web terminal: its shells and `repos/<repo>/terminals`.
+    Terminals,
+    /// The running language servers and the editors attached to them.
+    LanguageServers,
+    /// The dashboard's live connections (`/ws`) and the requests sent to one open
+    /// window over them (`core::live_relays`).
+    PageSockets,
+    /// The running canvas extensions.
+    CanvasExtensions,
+    /// `run_tool_script`'s connections to a turn's MCP servers.
+    McpClient,
+    /// The running scripts of `run_tool_script`.
+    ToolScripts,
+    /// The models and plan usage the agents' command line tools report.
+    AgentCatalog,
+    /// The skills a chat's agent gets, and `skills-effective/`, where they are
+    /// put together for it.
+    ChatSkills,
+    /// The remote servers: their records (in `Sqlite`, which this one needs), and
+    /// the `ssh` and `devtunnel` connections to them.
+    RemoteServers,
+    /// CoC's own agent tools: the endpoint agents call them on, and the tools that
+    /// run there (`rust/server/src/agent_tools.rs`). Needs `Sqlite` moved too.
+    AgentTools,
+    /// The server's recent log lines, which `WatchLogs` shows (not the log files).
+    Logs,
     /// The main SQLite database.
     Sqlite,
     /// Git operation jobs, `git-ops.json` per repo (`GitOpsStore`).
@@ -81,10 +109,16 @@ pub enum StoreId {
     /// The settings files, `config.yaml` and `preferences.json` (`core::settings_files`):
     /// their writes.
     Settings,
+    /// The task queues, `queue_*` tables in `Sqlite`, and which task starts
+    /// next (`rust/server/src/task_queues.rs`). Needs `Sqlite` moved too.
+    Queue,
+    /// The clocks of chats' repeating messages (crons) and wake-ups, and what each
+    /// does when it is due (`rust/server/src/chat_timers.rs`). Needs `Sqlite` moved too.
+    ChatTimers,
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 10] = [
+    pub const ALL: [StoreId; 24] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -92,9 +126,23 @@ impl StoreId {
         StoreId::TeamsChats,
         StoreId::Pairings,
         StoreId::Voice,
+        StoreId::Sandboxes,
+        StoreId::Terminals,
+        StoreId::LanguageServers,
+        StoreId::PageSockets,
+        StoreId::CanvasExtensions,
+        StoreId::McpClient,
+        StoreId::ToolScripts,
+        StoreId::AgentCatalog,
+        StoreId::ChatSkills,
+        StoreId::RemoteServers,
+        StoreId::AgentTools,
+        StoreId::Logs,
         StoreId::Sqlite,
         StoreId::GitOps,
         StoreId::Settings,
+        StoreId::Queue,
+        StoreId::ChatTimers,
     ];
 
     /// The id used in the environment, the TS API and channel paths.
@@ -107,9 +155,23 @@ impl StoreId {
             StoreId::TeamsChats => "teams_chats",
             StoreId::Pairings => "pairings",
             StoreId::Voice => "voice",
+            StoreId::Sandboxes => "sandboxes",
+            StoreId::Terminals => "terminals",
+            StoreId::LanguageServers => "language_servers",
+            StoreId::PageSockets => "page_sockets",
+            StoreId::CanvasExtensions => "canvas_extensions",
+            StoreId::McpClient => "mcp_client",
+            StoreId::ToolScripts => "tool_scripts",
+            StoreId::AgentCatalog => "agent_catalog",
+            StoreId::ChatSkills => "chat_skills",
+            StoreId::RemoteServers => "remote_servers",
+            StoreId::AgentTools => "agent_tools",
+            StoreId::Logs => "logs",
             StoreId::Sqlite => "sqlite",
             StoreId::GitOps => "git_ops",
             StoreId::Settings => "settings",
+            StoreId::Queue => "queue",
+            StoreId::ChatTimers => "chat_timers",
         }
     }
 
@@ -121,6 +183,19 @@ impl StoreId {
     pub fn parse(id: &str) -> Option<StoreId> {
         StoreId::ALL.into_iter().find(|store| store.as_str() == id)
     }
+}
+
+/// Whether an environment variable is one of the Rust switches
+/// (`COC_STORE_OWNER_*`, `COC_SERVICE_OWNER_*`, `COC_TURN_OWNER_*` and the two
+/// front ones). They belong to the CoC server alone: what it starts must not
+/// inherit them, or a CoC started there would run with them too (coc's
+/// `server/owner-switches.ts`).
+pub fn is_rust_switch(name: &str) -> bool {
+    let name = name.to_ascii_uppercase();
+    ["COC_STORE_OWNER_", "COC_SERVICE_OWNER_", "COC_TURN_OWNER_"]
+        .iter()
+        .any(|prefix| name.starts_with(prefix))
+        || ["COC_SERVE_RUST_FRONT", "COC_DESKTOP_RUST_FRONT"].contains(&name.as_str())
 }
 
 impl fmt::Display for StoreId {
@@ -274,10 +349,39 @@ mod tests {
                 "teams_chats",
                 "pairings",
                 "voice",
+                "sandboxes",
+                "terminals",
+                "language_servers",
+                "page_sockets",
+                "canvas_extensions",
+                "mcp_client",
+                "tool_scripts",
+                "agent_catalog",
+                "chat_skills",
+                "remote_servers",
+                "agent_tools",
+                "logs",
                 "sqlite",
                 "git_ops",
-                "settings"
+                "settings",
+                "queue",
+                "chat_timers"
             ]
         );
+    }
+
+    #[test]
+    fn knows_every_rust_switch() {
+        for name in [
+            "COC_STORE_OWNER_QUEUE",
+            "COC_TURN_OWNER_X",
+            "coc_service_owner_y",
+            "COC_SERVE_RUST_FRONT",
+        ] {
+            assert!(is_rust_switch(name), "{name}");
+        }
+        for name in ["COC_DATA_DIR", "PATH", "COC_SERVE_RUST_FRONT_X"] {
+            assert!(!is_rust_switch(name), "{name}");
+        }
     }
 }

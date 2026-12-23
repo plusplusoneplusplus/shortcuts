@@ -423,7 +423,7 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
                                 onSaved={() => { setEditingId(null); setRetainDeletedDraft(false); void reload(); }}
                             />
                         ) : items === null ? (
-                            <div className="text-[13px] text-[#616161]">{tr('projects.loadingSchedule')}</div>
+                            <div className="text-[13px] text-[#616161] dark:text-[#a0a0a0]">{tr('projects.loadingSchedule')}</div>
                         ) : (
                             <div className="rounded-lg border border-[#e0e0e0] px-4 py-3 text-[13px] text-[#616161] dark:border-[#3c3c3c] dark:text-[#a0a0a0]" data-testid="projects-scheduled-detail-unavailable">
                                 {tr('projects.scheduleDetailsAreUnavailableItMay')}
@@ -432,12 +432,12 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
                     </section>
                 ) : (
                     <>
-                {items === null && <div className="text-[13px] text-[#616161]">{tr('common.loading')}</div>}
+                {items === null && <div className="text-[13px] text-[#616161] dark:text-[#a0a0a0]">{tr('common.loading')}</div>}
                 {items !== null && items.length === 0 && followUps !== null && followUps.length > 0 && (
                     <div className="text-[13px] text-[#616161] dark:text-[#a0a0a0]">{tr('projects.noSchedulesYet')}</div>
                 )}
                 {items !== null && items.length === 0 && followUps !== null && followUps.length === 0 && (
-                    <div className="rounded-xl border border-dashed border-[#d4d4d4] px-6 py-10 text-center text-[13px] text-[#616161] dark:border-[#3c3c3c]">
+                    <div className="rounded-xl border border-dashed border-[#d4d4d4] px-6 py-10 text-center text-[13px] text-[#616161] dark:text-[#a0a0a0] dark:border-[#3c3c3c]">
                         {tr('projects.nothingScheduledYetClickNewSchedule')}
                     </div>
                 )}
@@ -472,7 +472,7 @@ export function ScheduledView({ sources, unreachable = [], unreadable = [], targ
                                                 : '',
                                         ].filter(Boolean).join(' · ')}
                                     </span>
-                                    <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', STATUS_STYLE[schedule.status] ?? 'bg-[#f0f0f0] text-[#616161] dark:bg-[#2a2a2a]')}>{STATUS_TEXT[schedule.status] ?? schedule.status}</span>
+                                    <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', STATUS_STYLE[schedule.status] ?? 'bg-[#f0f0f0] text-[#616161] dark:text-[#a0a0a0] dark:bg-[#2a2a2a]')}>{STATUS_TEXT[schedule.status] ?? schedule.status}</span>
                                     <button type="button" className={button} disabled={busy === key || schedule.isRunning} onClick={() => act(entry, 'run')} data-testid="projects-scheduled-run">{tr('projects.runNow')}</button>
                                     <button type="button" className={button} disabled={busy === key} onClick={() => act(entry, active ? 'pause' : 'resume')} data-testid="projects-scheduled-toggle">
                                         {active ? tr('projects.pause') : tr('projects.resume')}

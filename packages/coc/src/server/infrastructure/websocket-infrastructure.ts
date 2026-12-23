@@ -8,13 +8,12 @@
 import * as http from 'http';
 import type { Duplex } from 'stream';
 import { ProcessWebSocketServer, toProcessSummary, attachWebSocketUpgradeHandler } from '../streaming/websocket';
+import type { FrontPageSockets } from '../streaming/front-page-sockets';
 import { gitInfoCache } from '../git/git-info-cache';
 import type { AIProcess, ProcessStore, QueuedTask } from '@plusplusoneplusplus/forge';
 import { RepoQueueRegistry, toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import type { ScheduleManager } from '../schedule/schedule-manager';
-import type { TerminalWebSocketServer } from '../terminal/index';
-import type { LanguageServerWebSocketServer } from '../language-servers/ws-bridge';
 import { projectQueueTaskBotControl } from '../processes/bot-control-read-model';
 import { getServerLogger } from '../logging/server-logger';
 import { projectQueueJobModes } from '../shared/queue-job-mode';
@@ -39,16 +38,17 @@ export function createWebSocketInfrastructure(
     bridge: MultiRepoQueueRouter,
     registry: RepoQueueRegistry,
     scheduleManager: ScheduleManager,
-    terminalWsServer?: TerminalWebSocketServer,
-    languageServerWsServer?: LanguageServerWebSocketServer,
+    terminalWsServer?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
+    languageServerWsServer?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
     botManagedConversationsEnabled: () => boolean = () => false,
     onProcessModeChanged?: (process: AIProcess) => void,
     onProcessRemoved?: (process: AIProcess) => void,
     onProcessLifecycle?: NonNullable<ProcessStore['onProcessChange']>,
     rpcWsServer?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
     browserWsServer?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
+    frontPages?: FrontPageSockets,
 ): ProcessWebSocketServer {
-    const wsServer = new ProcessWebSocketServer();
+    const wsServer = new ProcessWebSocketServer(frontPages);
     wsServer.attachConnectionHandler();
     attachWebSocketUpgradeHandler(server, wsServer, terminalWsServer, languageServerWsServer, rpcWsServer, browserWsServer);
 

@@ -10,6 +10,7 @@ import type { MultiRepoQueueRouter } from './multi-repo-queue-router';
 import type { QueueGlobalState } from '../routes/queue-shared';
 import { createQueueEnqueueOps } from '../routes/queue-enqueue';
 import { createQueueProviderOps } from '../routes/queue-provider';
+import { createFrontQueue } from './front-queue';
 import { createQueueOps, type QueueOps } from './queue-ops';
 import type { ChatProvider } from '../tasks/task-types';
 import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
@@ -63,5 +64,6 @@ export function registerQueueRoutes(
         botManagedConversationsEnabled: options.botManagedConversationsEnabled,
     };
     const enqueueOps = createQueueEnqueueOps(ctx);
-    return Object.assign(createQueueOps(ctx), enqueueOps, createQueueProviderOps(ctx));
+    const ops = createQueueOps(ctx);
+    return Object.assign(ops, enqueueOps, createQueueProviderOps(ctx), { front: createFrontQueue(ctx, { cancel: ops.cancel, add: enqueueOps.add }) });
 }

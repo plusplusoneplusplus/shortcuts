@@ -1204,7 +1204,7 @@
                 "displayName": "$undefined",
                 "repoId": "ws-a",
                 "botControl": "$undefined",
-                "id": "<generated-1>",
+                "id": "r1",
                 "status": "queued",
                 "createdAt": 1800000000000,
                 "retryCount": 0
@@ -1220,7 +1220,7 @@
                 "displayName": "$undefined",
                 "repoId": "ws-a",
                 "botControl": "$undefined",
-                "id": "<generated-2>",
+                "id": "r2",
                 "status": "queued",
                 "createdAt": 1800000000000,
                 "retryCount": 0
@@ -1236,7 +1236,7 @@
                 "displayName": "$undefined",
                 "repoId": "ws-a",
                 "botControl": "$undefined",
-                "id": "<generated-3>",
+                "id": "r3",
                 "status": "queued",
                 "createdAt": 1800000000000,
                 "retryCount": 0
@@ -1305,7 +1305,7 @@
               "retry_count": 0,
               "error": null,
               "created_at": 1800000000000,
-              "id": "<generated-1>"
+              "id": "r1"
             },
             {
               "bot_control": null,
@@ -1322,7 +1322,7 @@
               "priority": "high",
               "result": null,
               "repo_id": "ws-a",
-              "id": "<generated-2>",
+              "id": "r2",
               "status": "queued",
               "type": "custom",
               "completed_at": null,
@@ -1353,7 +1353,7 @@
               "priority": "high",
               "concurrency_mode": null,
               "status": "queued",
-              "id": "<generated-3>",
+              "id": "r3",
               "bot_control": null,
               "frozen": 0,
               "created_at": 1800000000000,
@@ -1554,7 +1554,7 @@
                 "displayName": "$undefined",
                 "repoId": "ws-a",
                 "botControl": "$undefined",
-                "id": "<generated-1>",
+                "id": "r2",
                 "status": "queued",
                 "createdAt": 1800000000000,
                 "retryCount": 0
@@ -1582,7 +1582,7 @@
               "process_id": null,
               "type": "custom",
               "frozen_until": null,
-              "id": "<generated-1>",
+              "id": "r2",
               "payload": "{}",
               "bot_control": null,
               "display_name": null,
@@ -1769,7 +1769,7 @@
                 "displayName": "$undefined",
                 "repoId": "ws-a",
                 "botControl": "$undefined",
-                "id": "<generated-1>",
+                "id": "r2",
                 "status": "queued",
                 "createdAt": 1800000000000,
                 "retryCount": 0
@@ -1806,7 +1806,7 @@
               "type": "custom",
               "folder_path": null,
               "priority": "high",
-              "id": "<generated-1>",
+              "id": "r2",
               "scope": null,
               "concurrency_mode": null,
               "admitted": 0,

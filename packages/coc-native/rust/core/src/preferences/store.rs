@@ -27,8 +27,12 @@ fn parse_object(text: &str) -> Option<Val> {
 
 /// `readPreferences`: `{ global? }`, `{}` when missing or invalid.
 pub fn read_preferences(file_path: &str) -> Val {
+    validated_file(read_object(file_path).as_ref())
+}
+
+fn validated_file(parsed: Option<&Val>) -> Val {
     let mut result = Val::empty_obj();
-    if let Some(global) = read_object(file_path).as_ref().and_then(|v| v.get("global")) {
+    if let Some(global) = parsed.and_then(|v| v.get("global")) {
         if matches!(global, Val::Obj(_) | Val::Arr(_)) {
             let validated = validate_global_preferences(global);
             if validated.key_count() > 0 {
@@ -48,6 +52,37 @@ pub fn read_global_preferences(file_path: &str) -> Val {
 /// `writePreferences`: the data as given, pretty-printed.
 pub fn write_preferences(file_path: &str, data: &Val) -> Result<(), String> {
     write_atomic(file_path, &data.pretty().unwrap_or_default())
+}
+
+/// `updatePreferences`, for the process that owns the settings files: `edit`
+/// changes what the global file holds, `global` validated and every other key
+/// as it is. A missing or invalid file counts as empty.
+pub fn update_preferences(file_path: &str, edit: impl FnOnce(&mut Val)) -> Result<(), String> {
+    settings_files::change(file_path, |text| {
+        let file = text.and_then(Val::parse).filter(Val::is_obj).unwrap_or_else(Val::empty_obj);
+        let mut next = validated_file(Some(&file));
+        if let Val::Obj(entries) = file {
+            for (key, value) in entries.into_iter().filter(|(key, _)| key != "global") {
+                next.set(&key, value);
+            }
+        }
+        edit(&mut next);
+        next.pretty().unwrap_or_default()
+    })
+}
+
+/// `updatePreferences`, for the process that owns the settings files: the file
+/// holds what `edit` makes of the global preferences.
+pub fn update_global_preferences(
+    file_path: &str,
+    edit: impl FnOnce(&Val) -> Val,
+) -> Result<(), String> {
+    settings_files::change(file_path, |text| {
+        let mut file = validated_file(text.and_then(parse_object).as_ref());
+        let global = edit(file.get("global").unwrap_or(&Val::empty_obj()));
+        file.set("global", global);
+        file.pretty().unwrap_or_default()
+    })
 }
 
 /// `readRepoPreferences`: validated, `{}` when missing or invalid.

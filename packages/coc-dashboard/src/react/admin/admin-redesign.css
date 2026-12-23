@@ -24,7 +24,7 @@
   --ar-text: #ececf1;
   --ar-text-2: #b5b5c0;
   --ar-text-mute: #80808d;
-  --ar-text-dim: #5a5a66;
+  --ar-text-dim: #737380;
 
   --ar-accent: #8577f5;
   --ar-accent-hover: #9d8fff;
@@ -1212,6 +1212,7 @@
   border-top: 1px solid var(--ar-border);
   margin: 12px 20px;
 }
+.admin-redesign .ar-feature-group > .ar-muted { margin: 0; padding: 4px 16px 14px; }
 .admin-redesign .ar-muted {
   color: var(--ar-text-mute);
 }
@@ -2038,7 +2039,8 @@
   .admin-redesign .aip-page-head {
     grid-template-columns: 1fr;
   }
-  .admin-redesign .aip-toolbar {
+  .admin-redesign .aip-toolbar,
+  .admin-redesign .aip-toolbar.aip-toolbar-5col {
     grid-template-columns: 1fr;
   }
   .admin-redesign .aip-seg {

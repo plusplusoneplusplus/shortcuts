@@ -16,7 +16,7 @@
 mod artifacts;
 pub(crate) mod ask_user;
 mod browser;
-mod browser_sites;
+pub mod browser_sites;
 mod chat;
 mod conversations;
 mod cron;
@@ -67,6 +67,24 @@ impl ToolError {
 
 pub type ToolResult = Result<Js, ToolError>;
 pub type HostFuture<'a> = Pin<Box<dyn Future<Output = ToolResult> + Send + 'a>>;
+
+/// A host operation as the text a host in another place gets: `{ op, args }`.
+pub fn host_request(op: &str, args: Vec<Js>) -> String {
+    Js::obj(vec![("op", Js::str(op)), ("args", Js::Arr(args))]).stringify().unwrap_or_default()
+}
+
+/// What such a host answers: `{ ok? }` or `{ error: { message, name?, id? } }`.
+pub fn host_answer(text: &str) -> ToolResult {
+    let answer = Js::parse(text).ok_or_else(|| ToolError::new("the host answer is not JSON"))?;
+    match answer.get("error") {
+        Some(error) => Err(ToolError {
+            message: error.prop("message").js_string(),
+            name: error.get("name").map(Js::js_string),
+            host_id: error.get("id").map(Js::to_number),
+        }),
+        None => Ok(answer.prop("ok")),
+    }
+}
 
 /// The server around a tool call.
 pub trait Host {
@@ -147,6 +165,8 @@ pub async fn run(tool: &str, args: &Js, ctx: &Js, host: &impl Host) -> ToolResul
         "browserSites.add" => browser_sites::add(args),
         "system_one" => system_one::system_one(args, ctx, host).await,
         "create_pull_request" => pull_requests::create(args, ctx, host).await,
+        // `pullRequests.query(args)`: the answer as JSON text.
+        "query_pull_request" => host.call("pullRequests.query", vec![args.clone()]).await,
         "pullRequests.watchNote" => Ok(Js::Str(pull_requests::watch_note(
             &args.prop("scope"),
             args.prop("autoMerge").truthy(),

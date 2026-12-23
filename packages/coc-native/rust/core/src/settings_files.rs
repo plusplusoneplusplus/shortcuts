@@ -14,7 +14,8 @@ use crate::forge_skills::node_path::dirname;
 
 static WRITES: Mutex<()> = Mutex::new(());
 
-fn current_text(file_path: &str) -> Result<Option<String>, String> {
+/// The file's text; `None` when it does not exist.
+pub fn current_text(file_path: &str) -> Result<Option<String>, String> {
     exists(file_path)
         .then(|| read_text(file_path))
         .transpose()
@@ -53,7 +54,7 @@ pub fn swap(file_path: &str, expected: Option<&str>, content: &str) -> Result<bo
 }
 
 /// `mkdir -p` the parent, write `<file>.tmp`, rename it over the file.
-pub(crate) fn write_atomic(file_path: &str, text: &str) -> Result<(), String> {
+pub fn write_atomic(file_path: &str, text: &str) -> Result<(), String> {
     let dir = dirname(file_path);
     fs::create_dir_all(&dir).map_err(|e| node_error(&e, "mkdir", Some(&dir), None))?;
     let tmp = format!("{file_path}.tmp");

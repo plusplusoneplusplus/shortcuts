@@ -22,7 +22,7 @@ import * as path from 'path';
 import type { DescService } from '@bufbuild/protobuf';
 import type { Client } from '@connectrpc/connect';
 import { createCocClient, createCocTransport, ProjectService, startMockCocServer } from '@plusplusoneplusplus/coc-api';
-import { cocServerBinaryCandidates } from '@plusplusoneplusplus/coc-native';
+import { cocServerBinaryCandidates, InternalChannelClient } from '@plusplusoneplusplus/coc-native';
 import { createExecutionServer } from '../../src/server/index';
 
 export interface ConformanceTarget {
@@ -69,7 +69,7 @@ function target(name: string, baseUrl: string, isolated: boolean, close: () => P
 }
 
 /** Registers a folder with ProjectService.CreateRepo and forgets it with DeleteRepo. */
-function rpcAddRepo(baseUrl: string): NonNullable<ConformanceTarget['addRepo']> {
+export function rpcAddRepo(baseUrl: string): NonNullable<ConformanceTarget['addRepo']> {
     const projects = createCocClient(ProjectService, createCocTransport({ baseUrl }));
     return async (rootPath, name) => {
         const { repo } = await projects.createRepo({ rootPath, name });
@@ -142,7 +142,7 @@ function findCocServerBinary(): string | undefined {
 const COC_ENTRY = path.join(REPO_ROOT, 'packages', 'coc', 'dist', 'index.js');
 
 /** The coc-server to test, or an error that says what to build. */
-function builtCocServer(): string {
+export function builtCocServer(): string {
     const binary = findCocServerBinary();
     if (!binary) {
         throw new Error('rust-front: the coc-server binary is not built (npm run build:native:core -w packages/coc-native, or cargo build --manifest-path packages/coc-native/rust/Cargo.toml -p coc-server), or COC_SERVER_BIN names no file');
@@ -166,10 +166,53 @@ export function rustFrontUnavailable(): string | undefined {
     return undefined;
 }
 
+/** A coc-server whose Node server is this test process, on the internal channel. */
+export interface StandInFront {
+    channel: InternalChannelClient;
+    close(): Promise<void>;
+}
+
+/** Start one with a Node child that only passes on the channel's port and secret. */
+export async function startFrontBesideStandIn(env: Record<string, string>): Promise<StandInFront> {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-stand-in-front-'));
+    const [entry, found] = [path.join(dir, 'entry.mjs'), path.join(dir, 'env.json')];
+    fs.writeFileSync(entry, `import { renameSync, writeFileSync } from 'node:fs';
+const { COC_FRONT_INTERNAL_PORT: port, COC_FRONT_SECRET: secret } = process.env;
+writeFileSync(${JSON.stringify(`${found}.new`)}, JSON.stringify({ port: Number(port), secret }), { mode: 0o600 });
+renameSync(${JSON.stringify(`${found}.new`)}, ${JSON.stringify(found)});
+setInterval(() => {}, 1000);
+`);
+    const server = spawn(builtCocServer(), ['--port', '0', '--node', process.execPath, '--entry', entry, '--'], {
+        stdio: 'ignore', env: { ...process.env, ...env },
+    });
+    const close = async () => {
+        if (server.exitCode === null && server.signalCode === null) {
+            const exited = new Promise(resolve => server.once('exit', resolve));
+            server.kill();
+            await exited;
+        }
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    };
+    for (const deadline = Date.now() + 20_000; !fs.existsSync(found);) {
+        if (Date.now() > deadline) {
+            await close();
+            throw new Error('coc-server did not start its Node child in time');
+        }
+        await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    return { channel: new InternalChannelClient(JSON.parse(fs.readFileSync(found, 'utf-8'))), close };
+}
+
 export interface RustFront {
     /** The URL coc-server printed (its bound address). */
     readonly url: string;
+    /** coc-server's process id. */
+    readonly pid: number;
     readonly dataDir: string;
+    /** Everything coc-server and its Node child have printed. */
+    log(): string;
+    /** Kill coc-server without a word, and wait until its Node child has stopped too. The data stays. */
+    kill(): Promise<void>;
     close(): Promise<void>;
 }
 
@@ -181,30 +224,32 @@ export interface RustFront {
  * is ready. `env` is added to this process's environment for the front (and
  * its Node child), e.g. `COC_SERVICE_OWNER_<SERVICE>` switches.
  * Set `terminalEnabled` to exercise terminal WebSocket upgrades.
+ * `dataDir` starts it on the data a killed one left. `config` adds lines to config.yaml.
  */
-export async function startRustFront(host = '127.0.0.1', env: Record<string, string> = {}, terminalEnabled = false): Promise<RustFront> {
+export async function startRustFront(host = '127.0.0.1', env: Record<string, string> = {}, terminalEnabled = false, dataDir?: string, config: readonly string[] = []): Promise<RustFront> {
     // The front picks the Node server's port, frees it and then spawns the
     // server, so another process can take it in between. Retry that race.
     for (let attempt = 1; ; attempt++) {
         try {
-            return await startRustFrontOnce(host, env, terminalEnabled);
+            return await startRustFrontOnce(host, env, terminalEnabled, dataDir, config);
         } catch (err) {
             if (attempt >= 3 || !/is already in use/.test(String(err))) {throw err;}
         }
     }
 }
 
-async function startRustFrontOnce(host: string, env: Record<string, string>, terminalEnabled: boolean): Promise<RustFront> {
+async function startRustFrontOnce(host: string, env: Record<string, string>, terminalEnabled: boolean, keptDataDir: string | undefined, config: readonly string[]): Promise<RustFront> {
     const binary = builtCocServer();
-    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-rust-'));
-    fs.writeFileSync(path.join(dataDir, 'config.yaml'), [
+    const dataDir = keptDataDir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-rust-'));
+    if (!keptDataDir) {fs.writeFileSync(path.join(dataDir, 'config.yaml'), [
         'terminal:',
         `  enabled: ${terminalEnabled}`,
         'skills:',
         '  autoUpdate: false',
         '  defaultSkills: []',
+        ...config,
         '',
-    ].join('\n'));
+    ].join('\n'));}
     const child = spawn(binary, [
         '--port', '0', '--host', host, '--node', process.execPath, '--entry', COC_ENTRY,
         '--', '-d', dataDir, '--no-drain', '--no-color',
@@ -235,13 +280,22 @@ async function startRustFrontOnce(host: string, env: Record<string, string>, ter
         void exited.then(code => {
             clearTimeout(timer);
             // close() removes the folder itself, once the Node child is gone too.
-            if (!closing) {fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });}
+            if (!closing && !keptDataDir) {fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });}
             reject(new Error(`rust-front exited with ${code} before it was ready:\n${output}`));
         });
     });
     return {
         url: baseUrl,
+        pid: child.pid!,
         dataDir,
+        log: () => output,
+        async kill() {
+            closing = true;
+            // The Node child writes to the same pipes: they close once it has stopped too.
+            const gone = new Promise(resolve => child.once('close', resolve));
+            child.kill('SIGKILL');
+            await gone;
+        },
         async close() {
             // coc-server forwards SIGTERM to the Node child and exits with it.
             // Windows has no SIGTERM: end the tree, or the Node child outlives its front.

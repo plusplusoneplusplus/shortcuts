@@ -152,3 +152,35 @@ fn the_server_identity_is_kept_and_never_replaced() {
     assert!(identity::get_or_create(data).is_err());
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "{}");
 }
+
+#[test]
+fn a_known_identity_outlives_going_offline_and_an_edit_of_the_label_but_not_of_the_address() {
+    let store = RemoteServerStore::new(Database::open(":memory:", false).unwrap()).unwrap();
+    let input = Js::parse(r#"{"label":"Arm","kind":"devtunnel","tunnelId":"t-1"}"#).unwrap();
+    let server = store.create(&input, "s", 1.0).unwrap();
+    assert!(store.remember_known_identity(&server, "arm-id", 2.0).unwrap());
+    // The same answer again writes nothing.
+    assert!(!store.remember_known_identity(&server, "arm-id", 3.0).unwrap());
+    let saved = store.update("s", &Js::parse(r#"{"label":"Arm 2"}"#).unwrap(), 4.0).unwrap();
+    assert_eq!(saved.prop("knownIdentity"), Js::str("arm-id"));
+
+    // Offline (no answer, the tunnel not connected): still that server.
+    let mut known = RemoteServerRuntime::default();
+    known.begin_probe("s");
+    known.end_probe("s", Some(Js::parse(r#"{"status":"offline","error":"down"}"#).unwrap()));
+    assert_eq!(known.runtime(&saved, &Js::Null).prop("serverIdentity"), Js::str("arm-id"));
+    // A newer answer counts over the saved one.
+    let state = Js::parse(r#"{"status":"online","effectiveUrl":"http://127.0.0.1:9"}"#).unwrap();
+    known.begin_probe("s");
+    known.end_probe(
+        "s",
+        Some(Js::parse(r#"{"status":"online","effectiveUrl":"http://127.0.0.1:9","serverIdentity":"new-id"}"#).unwrap()),
+    );
+    assert_eq!(known.runtime(&saved, &state).prop("serverIdentity"), Js::str("new-id"));
+
+    // An identity read through an old address is not kept for a new one.
+    let moved = store.update("s", &Js::parse(r#"{"tunnelId":"t-2"}"#).unwrap(), 5.0).unwrap();
+    assert_eq!(moved.prop("knownIdentity"), Js::Undef);
+    assert!(!store.remember_known_identity(&saved, "arm-id", 6.0).unwrap());
+    assert_eq!(store.list().unwrap()[0].prop("knownIdentity"), Js::Undef);
+}

@@ -16,8 +16,10 @@ use std::fmt;
 
 use sha2::{Digest, Sha256};
 
-use super::items::{diff_comment_item, task_comment_item};
-use super::{is_str, s, JsJson};
+use super::items::{diff_comment_item, note_comment_item, task_comment_item};
+use super::ops::{self, Mutated, Mutation, MutationError};
+use super::relocate::relocate_comments;
+use super::{is_str, s, trim_units, JsJson};
 use crate::comment_resolution::{
     build_diff_resolve_prompt, build_document_resolve_prompt, ResolveFile,
 };
@@ -113,6 +115,11 @@ pub fn diff_storage_key(repository_id: &str, old_ref: &str, new_ref: &str, file:
 
 fn text_of(value: Option<&JsJson>) -> String {
     value.map_or_else(|| "undefined".to_owned(), JsJson::to_js_string)
+}
+
+/// The record id a diff comment lives under, from its own `context`.
+pub fn diff_comment_key(comment: &JsJson) -> String {
+    context_storage_key(comment.get("context"))
 }
 
 fn context_storage_key(context: Option<&JsJson>) -> String {
@@ -401,6 +408,47 @@ impl StoredComments {
         })?
     }
 
+    /// Apply one edit to the comment `id`, as one step.
+    pub fn mutate(
+        &self,
+        workspace_id: &str,
+        key: &str,
+        id: &str,
+        mutation: &Mutation,
+        now: &str,
+        now_ms: i64,
+    ) -> StoredResult<Result<Mutated, MutationError>> {
+        self.records.transaction_with(|| {
+            let done = match ops::mutate(&self.read(workspace_id, key)?, id, mutation, now) {
+                Ok(done) => done,
+                Err(refused) => return Ok(Err(refused)),
+            };
+            self.write(workspace_id, key, done.comments.clone(), now_ms)?;
+            Ok(Ok(done))
+        })?
+    }
+
+    /// Every comment on a task file whose text is now `content`; those whose
+    /// anchored text moved are stored where it is now.
+    pub fn relocated(
+        &self,
+        workspace_id: &str,
+        key: &str,
+        content: &str,
+        now_ms: i64,
+    ) -> StoredResult<Vec<JsJson>> {
+        let comments = self.read(workspace_id, key)?;
+        if relocate_comments(content, &comments).is_none() {
+            return Ok(comments);
+        }
+        self.records.transaction_with(|| {
+            let comments = self.read(workspace_id, key)?;
+            let Some(moved) = relocate_comments(content, &comments) else { return Ok(comments) };
+            self.write(workspace_id, key, moved.clone(), now_ms)?;
+            Ok(moved)
+        })?
+    }
+
     /// Every diff comment in the workspace. `oldRef` narrows only with
     /// `newRef`; empty refs do not narrow.
     pub fn list_all(
@@ -501,19 +549,10 @@ impl StoredComments {
             Some(content @ JsJson::Str(units)) if !units.is_empty() => content.clone(),
             _ => return Ok(Err(refused("Missing required field: documentContent"))),
         };
-        let wanted = body.get("commentId").filter(|v| v.as_units().is_some());
-        let mut targets = self.read(workspace_id, path)?;
-        targets.retain(|c| match wanted {
-            Some(id) => c.get("id") == Some(id),
-            None => is_open(c),
-        });
-        if targets.is_empty() {
-            let (status, message) = match wanted {
-                Some(_) => (404, "Comment not found"),
-                None => (400, "No open comments to resolve"),
-            };
-            return Ok(Err(Refused { status: Some(status), message: message.to_owned() }));
-        }
+        let targets = match wanted(self.read(workspace_id, path)?, body) {
+            Ok(targets) => targets,
+            Err(refused) => return Ok(Err(refused)),
+        };
         let items: Vec<_> = targets.iter().map(task_comment_item).collect();
         let user_context = body.get("userContext").and_then(units_text);
         let prompt = build_document_resolve_prompt(
@@ -627,6 +666,60 @@ impl StoredComments {
             .build();
         Ok(Ok(PreparedResolve { run, total }))
     }
+}
+
+/// The comment `commentId` names (any status), or every open one.
+fn wanted(mut comments: Vec<JsJson>, body: &JsJson) -> Result<Vec<JsJson>, Refused> {
+    let id = body.get("commentId").filter(|v| v.as_units().is_some());
+    comments.retain(|c| match id {
+        Some(id) => c.get("id") == Some(id),
+        None => is_open(c),
+    });
+    if !comments.is_empty() {
+        return Ok(comments);
+    }
+    let (status, message) = match id {
+        Some(_) => (404, "Comment not found"),
+        None => (400, "No open comments to resolve"),
+    };
+    Err(Refused { status: Some(status), message: message.to_owned() })
+}
+
+/// What "Resolve with AI" on a note sends for its `comments`: one comment
+/// (`commentId`) or every open one. The chat revises the text the body has.
+pub fn prepare_note_resolve(
+    workspace_id: &str,
+    note_path: &str,
+    comments: Vec<JsJson>,
+    body: &JsJson,
+) -> Result<PreparedResolve, Refused> {
+    let content = body
+        .get("documentContent")
+        .filter(|v| v.as_units().is_some_and(|units| !trim_units(units).is_empty()))
+        .ok_or_else(|| refused("Missing required field: documentContent"))?;
+    let targets = wanted(comments, body)?;
+    let items: Vec<_> = targets.iter().map(note_comment_item).collect();
+    let prompt = build_document_resolve_prompt(
+        note_path,
+        None,
+        units_text(content).as_deref(),
+        &items,
+        body.get("userContext").and_then(units_text).as_deref(),
+    );
+    let binding = ObjectBuilder::new()
+        .set("documentUri", Some(s(note_path)))
+        .set("commentIds", Some(ids(&targets)))
+        .set("documentContent", Some(content.clone()))
+        .set("wsId", Some(s(workspace_id)))
+        .build();
+    let run = ObjectBuilder::new()
+        .set("prompt", Some(s(&prompt)))
+        .set("mode", Some(s("ask")))
+        .set("binding", Some(ObjectBuilder::new().set("resolveComments", Some(binding)).build()))
+        .set("skills", skills(body))
+        .set("displayName", Some(s(&format!("Resolve note comments: {note_path}"))))
+        .build();
+    Ok(PreparedResolve { run, total: targets.len() })
 }
 
 fn units_text(value: &JsJson) -> Option<String> {

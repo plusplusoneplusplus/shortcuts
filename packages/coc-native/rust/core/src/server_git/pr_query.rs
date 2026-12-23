@@ -419,7 +419,7 @@ fn decode_cursor(
 
 // ── provider errors ─────────────────────────────────────────────────────────
 
-fn provider_label(provider: &str) -> &'static str {
+pub(crate) fn provider_label(provider: &str) -> &'static str {
     if provider == "github" {
         "GitHub"
     } else {

@@ -359,6 +359,19 @@ export interface QueueExecutorOptions {
      *  dependencies (e.g. AI service) time to stabilize after a server restart.
      *  Default: 0 (no delay). */
     initialDelayMs?: number;
+    /** Decides what starts, in place of the executor's own loop. */
+    dispatcher?: QueueDispatcher;
+}
+
+/**
+ * Who runs the queue, when it is not the executor: it starts what it picks with
+ * `QueueExecutor.startItem`, has the work done with `runTask`, and makes the
+ * change that ends the task.
+ */
+export interface QueueDispatcher {
+    /** Tasks may start, `delayMs` from now, up to these many at once. */
+    started(delayMs: number, sharedConcurrency: number, exclusiveConcurrency: number): void;
+    stopped(): void;
 }
 
 // ============================================================================
@@ -395,9 +408,11 @@ export interface TaskQueueManagerOptions {
      * If not provided, all tasks use standard priority insertion.
      */
     isExclusive?: (task: QueuedTask) => boolean;
+    /** The time (epoch ms) the queue goes by; default `Date.now`. */
+    clock?: () => number;
 }
 
-export const DEFAULT_QUEUE_MANAGER_OPTIONS: Required<Omit<TaskQueueManagerOptions, 'getTaskRepoId' | 'isExclusive'>> = {
+export const DEFAULT_QUEUE_MANAGER_OPTIONS: Required<Omit<TaskQueueManagerOptions, 'getTaskRepoId' | 'isExclusive' | 'clock'>> = {
     maxQueueSize: 0,
     keepHistory: true,
     maxHistorySize: 100,

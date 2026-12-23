@@ -22,7 +22,7 @@ use hyper::body::Incoming;
 use hyper::header::HeaderValue;
 use hyper::{Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tokio::sync::watch;
 
 /// The (path, body) of each request the fake Node server got.
@@ -198,7 +198,7 @@ async fn other_calls_still_reach_node() {
     let (addr, seen) = front(&[SWITCH]).await;
     let cases: Vec<Case> = vec![
         // Another method of the same service, and another service.
-        ("/rpc/coc.v1.SettingService/GetSettings", vec![JSON], b"{}"),
+        ("/rpc/coc.v1.SettingService/UpdateSettings", vec![JSON], b"{}"),
         ("/rpc/coc.v1.ServerService/GetServer", vec![JSON], b"{}"),
         // The moved method, in forms the front leaves to Node.
         (CHECK, vec![("content-type", "application/connect+json")], b"{}"),
@@ -321,16 +321,31 @@ async fn other_file_requests_go_to_node() {
     let (node, seen) = fake_node(vec![folder.repo("r")]).await;
     let addr = front_of(node, &[FILES]).await;
     for (method, body) in [
-        (LIST_FILES, r#"{}"#),
-        (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO"}}"#),
+        // A kind this version of the messages does not have.
+        (LIST_FILES, r#"{"root":{"kind":99,"id":"r"}}"#),
+        ("/rpc/coc.v1.FileService/RunCanvas", r#"{"root":{"kind":"ROOT_KIND_ARTIFACTS"}}"#),
+    ] {
+        let res = post(addr, method, &[JSON], body.as_bytes().to_vec()).await;
+        assert_eq!(res.body, format!("node:{method}"), "{body}");
+        assert_eq!(paths(&seen), [method], "{body}");
+    }
+}
+
+#[tokio::test]
+async fn answered_file_requests_do_not_go_to_node() {
+    let folder = Folder::new("answered");
+    let (node, seen) = fake_node(vec![folder.repo("r")]).await;
+    let addr = front_of(node, &[FILES]).await;
+    for (method, body) in [
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_NOTES","id":"r"}}"#),
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"r"}}"#),
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_TASKS","id":"r"}}"#),
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_ARTIFACTS","id":"r"}}"#),
-        (LIST_FILES, r#"{"root":{"kind":99,"id":"r"}}"#),
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"noteChats":true}"#),
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"recursive":true}"#),
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"path":"/.","recursive":true}"#),
+        (LIST_FILES, "{}"),
+        (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO"}}"#),
         (GET_FILE, r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"path":"/"}"#),
         (
             GET_FILE,
@@ -341,16 +356,19 @@ async fn other_file_requests_go_to_node() {
         ("/rpc/coc.v1.FileService/RevealFile", r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"}}"#),
     ] {
         let res = post(addr, method, &[JSON], body.as_bytes().to_vec()).await;
-        assert_eq!(res.body, format!("node:{method}"), "{body}");
-        assert_eq!(paths(&seen), [method], "{body}");
+        assert_ne!(res.body, format!("node:{method}"), "{body}");
+        // It may ask Node where the files are, never for the call itself.
+        assert!(!paths(&seen).iter().any(|path| path == method), "{body}");
     }
 }
 
 #[tokio::test]
 async fn a_repo_folder_needs_the_node_server() {
     let body = br#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"}}"#.to_vec();
-    let gone = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap();
-    let addr = front_of(gone, &[FILES]).await;
+    // Bound and never listening: refuses, and no other test can get the port.
+    let gone = TcpSocket::new_v4().unwrap();
+    gone.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let addr = front_of(gone.local_addr().unwrap(), &[FILES]).await;
     let res = post(addr, LIST_FILES, &[JSON], body.clone()).await;
     assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(res.body, r#"{"code":"unavailable","message":"the CoC server is not reachable"}"#);
