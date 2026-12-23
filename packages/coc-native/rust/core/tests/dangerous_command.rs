@@ -181,16 +181,179 @@ fn matches_a_dangerous_segment_anywhere_in_the_command() {
     assert!(!hit.description.is_empty());
 }
 
-/// The documented consequence of not parsing quotes.
-///
-/// A quoted string containing no separator is safe, because rules anchor at the
-/// start of a segment. A quoted string containing one splits, and the guard
-/// prompts — a false prompt, accepted deliberately over a shell parser.
+const DD: &str = "dd if=/dev/zero of=/dev/null count=1";
+
+#[test]
+fn catches_a_command_after_any_separator() {
+    for command in [
+        format!("true & {DD}"),
+        format!("true&{DD}"),
+        format!("true ; {DD}"),
+        format!("true;{DD}"),
+        format!("true | {DD}"),
+        format!("false || {DD}"),
+        format!("true && {DD}"),
+        format!("true\n{DD}"),
+        format!("true\r\n{DD}"),
+    ] {
+        assert_rule(&command, "disk-destructive-tool");
+    }
+}
+
+#[test]
+fn catches_a_command_in_a_subshell_or_group() {
+    assert_rule(&format!("({DD})"), "disk-destructive-tool");
+    assert_rule(&format!("{{ {DD}; }}"), "disk-destructive-tool");
+    assert_rule(&format!("true && ({DD}) && true"), "disk-destructive-tool");
+}
+
+#[test]
+fn catches_a_command_in_a_substitution() {
+    for command in [
+        format!("echo $({DD})"),
+        format!("echo `{DD}`"),
+        format!("cat <({DD})"),
+        format!("tee >({DD})"),
+        format!("echo \"$({DD})\""),
+        format!("echo \"`{DD}`\""),
+        format!("echo \"x: $(true; {DD})\""),
+        format!("echo $(echo $({DD}))"),
+    ] {
+        assert_rule(&command, "disk-destructive-tool");
+    }
+}
+
+#[test]
+fn catches_a_command_behind_a_keyword() {
+    for command in [
+        format!("if true; then {DD}; fi"),
+        format!("if {DD}; then true; fi"),
+        format!("while true; do {DD}; done"),
+        format!("while {DD}; do :; done"),
+        format!("until false; do {DD}; done"),
+        format!("! {DD}"),
+        format!("time {DD}"),
+        format!("time -p {DD}"),
+        format!("if a; then b; else {DD}; fi"),
+    ] {
+        assert_rule(&command, "disk-destructive-tool");
+    }
+}
+
+#[test]
+fn catches_a_command_quoted_for_a_shell() {
+    assert_rule(&format!("bash -c \"{DD}\""), "disk-destructive-tool");
+    assert_rule(&format!("sh -c '{DD}'"), "disk-destructive-tool");
+    assert_rule(&format!("sudo /bin/bash -c \"echo hi; {DD}\""), "disk-destructive-tool");
+    assert_rule(&format!("eval \"{DD}\""), "disk-destructive-tool");
+}
+
+#[test]
+fn an_unterminated_quote_does_not_hide_a_command() {
+    assert_rule(&format!("echo \"unterminated; {DD}"), "disk-destructive-tool");
+    assert_rule(&format!("echo 'unterminated; {DD}"), "disk-destructive-tool");
+}
+
+#[test]
+fn an_ampersand_in_a_redirect_is_not_a_separator() {
+    assert_eq!(segments("ls 2>&1"), vec!["ls 2>&1"]);
+    assert_eq!(segments("ls &>file"), vec!["ls &>file"]);
+    assert_eq!(segments("echo hi >&2"), vec!["echo hi >&2"]);
+    assert_eq!(segments("cat <&3"), vec!["cat <&3"]);
+    assert_clean("ls 2>&1");
+    assert_clean("ls &>file");
+    assert_clean("echo hi >&2");
+    assert_rule(&format!("make 2>&1 & {DD}"), "disk-destructive-tool");
+}
+
+/// The quote-blind split is kept on purpose: a false prompt costs a click, a
+/// missed command costs a machine.
 #[test]
 fn quoting_is_not_parsed_and_this_is_the_documented_behavior() {
     assert_clean("echo \"rm -rf /\"");
     assert_clean("git commit -m 'never run rm -rf /'");
     assert_rule("echo \"careful; rm -rf /\"", "rm-recursive-dangerous-target");
+    assert_rule("git commit -m \"fix a; dd b\"", "disk-destructive-tool");
+    assert_rule("echo 'a; dd if=x'", "disk-destructive-tool");
+    assert_rule("echo 'a & dd if=x'", "disk-destructive-tool");
+    assert_rule("echo \"hi & dd if=x\"", "disk-destructive-tool");
+}
+
+#[test]
+fn a_quote_never_hides_a_command() {
+    for command in [
+        format!("# don't worry\n{DD}\necho 'done'"),
+        format!("echo $'it\\'s'; {DD}; echo 'x'"),
+        format!("cat <<EOF\nit's here\nEOF\n{DD}\necho 'x'"),
+        format!("cmd /c \"dir && {DD}\""),
+        format!("powershell -Command \"x; {DD}\""),
+        format!("echo \"true; {DD}\" | sh"),
+        format!("C:\\Windows\\System32\\cmd.exe /c \"{DD}\""),
+        format!("pwsh.EXE -c '{DD}'"),
+    ] {
+        assert_rule(&command, "disk-destructive-tool");
+    }
+}
+
+#[test]
+fn everything_the_old_splitter_flagged_is_still_flagged() {
+    let old = regex::Regex::new(r"\|\||&&|;|\||\n|\r").unwrap();
+    let old_flags = |command: &str| {
+        let parts: Vec<&str> = old.split(command).map(str::trim).collect();
+        parts.iter().any(|part| {
+            let hit = match_command(part);
+            hit.is_some_and(|hit| hit.rule_id != "pipe-to-shell")
+        })
+    };
+    let commands = [
+        "echo \"careful; rm -rf /\"",
+        "git commit -m \"fix a; dd b\"",
+        "echo 'a; dd if=x'",
+        "bash -c \"echo hi; dd if=x\"",
+        "ls && rm -rf / && echo done",
+        "echo \"x\" && dd if=/dev/zero of=/dev/null",
+        "echo \"unterminated; dd if=x",
+        "echo 'it's; sudo reboot; echo 'x'",
+        "# don't\ndd if=x\necho 'y'",
+        "a | mkfs.ext4 /dev/sda1 | b",
+        "FOO=1 kill -9 -1; true",
+        "echo hi > /dev/sda",
+        "true\r\nshutdown now",
+    ];
+    for command in commands {
+        assert!(old_flags(command), "old splitter should flag: {command}");
+        assert!(match_command(command).is_some(), "no longer flagged: {command}");
+    }
+}
+
+#[test]
+fn random_strings_never_panic() {
+    let alphabet: Vec<&str> = vec![
+        "'", "\"", "`", "\\", "$(", "(", ")", "{", "}", "<(", ">(", ";", "|", "&", "&&", "||",
+        "\n", "\r", " ", "dd ", "if=x", "rm -rf /", "bash -c ", "é", "日本", "😀", "\u{0}", "#",
+        "!", "time ", "then ", ">", "<",
+    ];
+    let mut state: u64 = 0x2545_F491_4F6C_DD1D;
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    for _ in 0..5000 {
+        let len = (next() % 24) as usize;
+        let command: String =
+            (0..len).map(|_| alphabet[(next() % alphabet.len() as u64) as usize]).collect();
+        let _ = match_command(&command);
+        let _ = segments(&command);
+    }
+}
+
+#[test]
+fn keywords_alone_do_not_match() {
+    assert_clean("if true; then echo dd; fi");
+    assert_clean("echo time dd");
+    assert_clean("git status !dd");
 }
 
 #[test]
