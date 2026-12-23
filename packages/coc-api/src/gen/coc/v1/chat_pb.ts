@@ -3788,8 +3788,7 @@ export const WatchChatRequestSchema: GenMessage<WatchChatRequest> = /*@__PURE__*
  *   permission-request, suggestions, token-usage, message-queued, message-steering,
  *   pending-message-added, ask-user, ask-user-cleared, hook-step, background-tasks,
  *   compaction, goal-check, mcp-oauth-required, mcp-oauth-completed,
- *   canvas-updated, pad-updated, warm_status {status}, workflow-phase,
- *   workflow-progress, item-process, heartbeat {},
+ *   canvas-updated, pad-updated, warm_status {status}, heartbeat {},
  *   status {status, result?, error?, duration?}, done {processId}
  * Turns inside are the REST JSON shape (the shape turnFromProto returns).
  *
