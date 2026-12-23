@@ -4,8 +4,10 @@
  * Resolves per-workspace skill configuration: disabled skills (from workspace
  * config + global preferences) and skill directory paths (repo-local, global
  * ~/.coc/skills, and extra). The folder walks, the effective-skills staging and
- * the skill path diagnostics run natively (coc-native `executor-prompts`); this
- * module reads the stores and decides which folders are sources.
+ * the skill path diagnostics run natively (coc-native `executor-prompts`), and
+ * so do the global disabled-skill list check, the disabled-list merge and the
+ * unified layers (coc-native `executor-decisions`); this module reads the
+ * stores and files and checks which folders exist.
  */
 
 import * as fs from 'fs';
@@ -18,12 +20,15 @@ import {
     describeEffectiveSkillPaths,
     expandHomePath,
     expandSkillFolderCandidates,
+    globalDisabledSkillsFromPreferences,
     listOneDriveCloudStorageRoots,
+    mergeSkillNames,
     oneDriveCloudStorageDir,
     oneDriveSkillCandidates,
     resolvePathForHostFilesystem,
     resolveUnifiedSkills,
     resolveWorkspaceExecutionContext,
+    unifiedSkillLayers,
     type EffectiveSkillPathEntry,
     type ShadowedSkillCandidate,
 } from '@plusplusoneplusplus/coc-native';
@@ -191,7 +196,7 @@ export async function resolveSkillConfig(
     }
 
     if (options?.forwardedGlobal) {
-        disabledSkills = [...new Set([...(disabledSkills ?? []), ...options.forwardedGlobal.disabledSkills])];
+        disabledSkills = mergeSkillNames(disabledSkills, options.forwardedGlobal.disabledSkills);
     } else if (dataDir) {
         try {
             const prefsPath = path.join(dataDir, 'preferences.json');
@@ -200,15 +205,10 @@ export async function resolveSkillConfig(
                 return false;
             });
             if (prefsExists) {
-                const prefs = JSON.parse(await fs.promises.readFile(prefsPath, 'utf-8'));
-                const globalDisabled: string[] = prefs?.globalDisabledSkills;
-                if (options?.strict && (prefs === null || typeof prefs !== 'object' || Array.isArray(prefs)
-                    || (globalDisabled !== undefined
-                        && (!Array.isArray(globalDisabled) || globalDisabled.some(name => typeof name !== 'string'))))) {
-                    throw new Error('Invalid global disabled skill configuration.');
-                }
-                if (Array.isArray(globalDisabled) && globalDisabled.length > 0) {
-                    disabledSkills = [...new Set([...(disabledSkills ?? []), ...globalDisabled])];
+                const prefs: unknown = JSON.parse(await fs.promises.readFile(prefsPath, 'utf-8'));
+                const globalDisabled = globalDisabledSkillsFromPreferences(prefs, options?.strict === true);
+                if (globalDisabled.length > 0) {
+                    disabledSkills = mergeSkillNames(disabledSkills, globalDisabled);
                 }
             }
         } catch (error) {
@@ -285,7 +285,7 @@ export async function resolveSkillConfig(
     } else {
         const project = await sandboxProjectExtensions(store, dataDir, workspaceId).catch(() => undefined);
         if (project?.skillsDir) await tryAddSkillDirectory(project.skillsDir, 'project');
-        if (project?.skillsOff.length) disabledSkills = [...new Set([...(disabledSkills ?? []), ...project.skillsOff])];
+        if (project?.skillsOff.length) disabledSkills = mergeSkillNames(disabledSkills, project.skillsOff);
     }
 
     if (options?.forwardedGlobal) {
@@ -364,12 +364,8 @@ export async function resolveSkillConfig(
     }
 
     if (options?.unifiedSkills) {
-        const pluginDirs = (options.pluginSkillDirectories ?? []).filter((dir, index, all) =>
-            dir.length > 0 && all.indexOf(dir) === index,
-        );
-        const effectiveGlobalDirs = options.globalEnabled === false ? [] : globalDirs;
-        const unifiedDirs = [...projectDirs, ...pluginDirs, ...effectiveGlobalDirs]
-            .filter((dir, index, all) => all.indexOf(dir) === index);
+        const { pluginDirs, globalDirs: effectiveGlobalDirs, unifiedDirs } = unifiedSkillLayers(
+            projectDirs, options.pluginSkillDirectories ?? [], globalDirs, options.globalEnabled !== false);
         // Providers differ: Copilot treats `disabledSkills` as a name deny-list
         // (which would also hide a collision's winner), and Claude and Codex
         // ignore it. So every provider gets a staged folder of only the enabled

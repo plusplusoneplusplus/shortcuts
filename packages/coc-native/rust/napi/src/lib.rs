@@ -51,6 +51,7 @@ mod decisions;
 mod delegation;
 mod devtunnel;
 mod dreams;
+mod executor_decisions;
 mod executor_policies;
 mod executor_prompts;
 mod file_category;

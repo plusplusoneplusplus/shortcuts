@@ -7,7 +7,10 @@
 //! text (`title`). The executors' policies (`src/executor-policies.ts`): the
 //! tool-call ledger fold (`tool_ledger`), the chat image policy
 //! (`chat_image`), the reasoning half of the turn policy (`turn_policy`) and
-//! the LLM tool approval gate's fixed rules (`tool_approval`).
+//! the LLM tool approval gate's fixed rules (`tool_approval`). The
+//! executors' decisions (`src/executor-decisions.ts`): the provider handoff
+//! (`conversation_handoff`), the per-turn tool preferences
+//! (`tool_preferences`) and the skill source rules (`skill_sources`).
 //!
 //! Inputs arrive as the JSON the TypeScript wrapper
 //! (`packages/coc-native/src/executor-prompts.ts`) writes: a key the
@@ -19,14 +22,17 @@ pub mod chat_mode;
 pub mod chat_style;
 pub mod compaction;
 pub mod continuation;
+pub mod conversation_handoff;
 pub mod prompt_tags;
 pub mod prompt_text;
 pub mod reply_text;
 pub mod skill_config;
+pub mod skill_sources;
 pub mod system_message;
 pub mod title;
 pub mod tool_approval;
 pub mod tool_ledger;
+pub mod tool_preferences;
 pub mod turn_policy;
 
 use serde_json::Value as Json;
