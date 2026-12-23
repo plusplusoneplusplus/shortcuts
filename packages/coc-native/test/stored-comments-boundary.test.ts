@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildCommentResolutionTask } from '../src/comments';
 import { NativeDatabase } from '../src/sqlite';
 import {
-    buildCommentAskAIPrompt, hashDiffContext, isValidDiffCommentKey, isValidWorkspaceId, relocateTaskComments, StoredCommentStore,
+    buildCommentAskAIPrompt, hashDiffContext, isValidDiffCommentKey, isValidWorkspaceId, StoredCommentStore,
 } from '../src/stored-comments';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -44,7 +44,24 @@ describe('task and diff comments golden (through the wrapper)', () => {
     });
 
     it('moves comments with their text', () => {
-        for (const c of golden.relocate) expect(relocateTaskComments(c.content, c.comments) ?? null, c.content).toEqual(c.output);
+        const store = new StoredCommentStore<any>(db, 'task');
+        for (const [i, c] of golden.relocate.entries()) {
+            store.write('ws', `${i}.md`, c.comments);
+            const now = c.output ?? c.comments;
+            expect(store.relocated('ws', `${i}.md`, c.content), c.content).toEqual(now);
+            expect(store.read('ws', `${i}.md`), c.content).toEqual(now);
+        }
+    });
+
+    it('edits one stored comment', () => {
+        const store = new StoredCommentStore<any>(db, 'task');
+        const { id } = store.add('ws', 'a.md', { comment: 'x' });
+        const replied = store.mutate('ws', 'a.md', id, { op: 'addReply', replyId: 'r1', body: { text: 'why?', author: 'You' } });
+        expect(replied).toMatchObject({ comment: { id, comment: 'x', replies: [{ id: 'r1', text: 'why?' }] }, reply: { id: 'r1', author: 'You' } });
+        expect(store.read('ws', 'a.md')).toEqual([(replied as any).comment]);
+        expect(store.mutate('ws', 'a.md', 'gone', { op: 'delete' })).toEqual({ error: 'Comment not found', status: 404 });
+        expect(store.mutate('ws', 'a.md', id, { op: 'delete' })).toEqual({});
+        expect(store.read('ws', 'a.md')).toEqual([]);
     });
 
     for (const scenario of golden.stores) {

@@ -1646,6 +1646,17 @@ export declare class NativeStoredCommentsHandle {
   create(workspaceId: string, key: string | undefined | null, bodyJson: string, id: string, now: string): string
   /** Merge fields into a comment; `null` when it is gone. */
   update(workspaceId: string, key: string, id: string, updatesJson: string, now: string): string | null
+  /**
+   * Apply one edit to one comment, as one step. `mutation_json` is what
+   * `mutate_comments_json` takes; returns `{ comment?, reply? }` or
+   * `{ error, status }`.
+   */
+  mutate(workspaceId: string, key: string, id: string, mutationJson: string, now: string): string
+  /**
+   * Every comment on a task file whose text is now `content`, those whose
+   * text moved stored where it is now.
+   */
+  relocated(workspaceId: string, key: string, content: string): string
   /** Every comment in the workspace, narrowed to a diff range. */
   listAll(workspaceId: string, oldRef?: string | undefined | null, newRef?: string | undefined | null): string
   /** Comments per task path or diff key; only diffs take the filters. */
@@ -10153,9 +10164,6 @@ export declare function relayQuestionOptionLines(question: NativeRelayQuestion):
 export declare function releasePrepareSlot(slots: NativePrepareSlots, max: number): NativePrepareSlotStep
 
 export declare function relocateAnchorPosition(content: string, anchor: BaseAnchorData, options?: AnchorMatchConfig | undefined | null): AnchorRelocationResult
-
-/** The comments moved to where their text is now; `null` when none moved. */
-export declare function relocateTaskCommentsJson(content: string, commentsJson: string): string | null
 
 /** The `list topics <reference>` reply for a remote repo. */
 export declare function remoteChatTopicList(repo: NativeChatRemoteRepo, reference: string, topics: Array<NativeChatTopic>, verbose: boolean, now: number): Array<NativeHelpSegment>
