@@ -1,11 +1,16 @@
 /**
  * `ssh -N <host>` tunnels for SSH remote servers. The Rust core
  * (`createSshConnectorCore`) owns state, generations, retry backoff, error
- * texts and log lines; this shell spawns ssh, polls health, and runs the
- * timers and promises the core asks for.
+ * texts and log lines, and `createSshOutput` reads what ssh prints; this
+ * shell spawns ssh, polls health, and runs the timers and promises the core
+ * asks for.
  */
 import {
     createSshConnectorCore,
+    createSshOutput,
+    isSshForwardBindError,
+    sshCocNotAnswering,
+    sshPortConflict,
     type RemoteConnectorEffect,
     type SshConnectorCore,
     type SshServerRef,
@@ -307,7 +312,7 @@ export class SshConnector {
         } catch (error) {
             const reason = abort.signal.aborted ? abort.signal.reason : error;
             let message = reason instanceof Error ? reason.message : String(reason);
-            if (forwardFailed() || /could not request local forwarding|address already in use|cannot listen to port/i.test(message)) {
+            if (forwardFailed() || isSshForwardBindError(message)) {
                 const identity = await this.probeIdentity(attempt.effectiveUrl);
                 if (identity && server.expectedIdentity && identity === server.expectedIdentity) {
                     const outcome = this.core.attemptSucceeded(serverId, generation, Date.now());
@@ -318,9 +323,7 @@ export class SshConnector {
                     this.onStateChanged?.(serverId);
                     return this.getState(serverId)!;
                 }
-                const detail = !server.expectedIdentity ? 'no server identity is saved'
-                    : identity ? 'the server identity does not match' : 'it did not answer as a CoC server';
-                message = `Local port ${server.localPort} is in use and ${detail}. Free the port or choose another local port.`;
+                message = sshPortConflict(server.localPort, !!server.expectedIdentity, !!identity);
             }
             const forward = this.forwards.get(serverId);
             const outcome = !abort.signal.aborted && forward?.confirmed() && !forward.failed()
@@ -407,60 +410,28 @@ export class SshConnector {
         this.children.set(token, child);
         trackSshChild(child);
 
-        let stderr = '';
-        let listening = false;
-        let session = false;
-        let connectingDirectly = false;
-        let connected = false;
-        let failed = false;
-        const listenLine = new RegExp(`Local forwarding listening on (?:127\\.0\\.0\\.1|0\\.0\\.0\\.0|::) port ${server.localPort}\\.`);
-        const processLine = (line: string) => {
-            if (/^debug[123]:/.test(line)) {
-                if (/^debug[123]: Connecting to\b/.test(line)) connectingDirectly = true;
-                if (/Connection established\.|Remote protocol version\b|Authenticating to\b/.test(line)) {
-                    connected = true;
-                }
-            }
-            if (listenLine.test(line)) listening = true;
-            if (line.includes('Entering interactive session.')) session = true;
-            if (/could not request local forwarding|address already in use|cannot listen to port/i.test(line)) failed = true;
-            if (!/^debug[123]:/.test(line)) this.core.childStderr(serverId, token, `${line}\n`);
-        };
+        const output = createSshOutput(server.localPort);
+        const report = (text: string) => { if (text) this.core.childStderr(serverId, token, text); };
         child.stderr?.on('data', (chunk: Buffer | string) => {
-            stderr += chunk.toString();
-            const lines = stderr.split('\n');
-            stderr = (lines.pop() ?? '').slice(-4096);
-            for (const line of lines) processLine(line);
+            report(output.push(chunk.toString()));
         });
         child.once('exit', (code, signal) => {
-            if (stderr) processLine(stderr);
+            report(output.end());
             this.children.delete(token);
             if (this.forwards.get(serverId) === forward) this.forwards.delete(serverId);
             this.apply(this.core.childExit(serverId, token, code, signal, Date.now()));
         });
         child.once('error', (error) => {
-            if (stderr) processLine(stderr);
+            report(output.end());
             this.children.delete(token);
             if (this.forwards.get(serverId) === forward) this.forwards.delete(serverId);
             const code = (error as NodeJS.ErrnoException).code;
             this.apply(this.core.childError(serverId, token, error.message, typeof code === 'string' ? code : undefined, Date.now()));
         });
-        const confirmed = () => listening && session;
         const forward: ForwardStatus = {
-            confirmed,
-            failed: () => failed,
-            timeoutMessage: () => {
-                if (confirmed()) {
-                    return `Connected to ${server.label}, but CoC isn't answering there.`;
-                }
-                if (connected) {
-                    return `Connected to ${server.label}, but SSH sign-in didn't finish.`;
-                }
-                if (connectingDirectly) {
-                    return `${server.label} doesn't answer over SSH. It may be off, asleep or not on the network.`;
-                }
-                return undefined;
-            },
+            confirmed: () => output.confirmed(),
+            failed: () => output.failed(),
+            timeoutMessage: () => output.timeoutMessage(server.label) ?? undefined,
         };
         this.forwards.set(serverId, forward);
         return forward;
@@ -543,7 +514,7 @@ export class SshConnector {
                 const outcome = healthy
                     ? this.core.attemptSucceeded(serverId, adopted.generation, Date.now())
                     : this.core.forwardUnhealthy(serverId, adopted.generation,
-                        `Connected to ${adopted.server.label}, but CoC isn't answering there.`, Date.now());
+                        sshCocNotAnswering(adopted.server.label), Date.now());
                 this.apply(outcome.effects);
                 this.onStateChanged?.(serverId);
             }

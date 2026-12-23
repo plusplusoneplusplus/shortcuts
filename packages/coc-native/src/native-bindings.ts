@@ -1574,6 +1574,18 @@ export declare class NativeSshConnectorCore {
   retryDue(serverId: string, token: number, generation: number, hasPending: boolean): boolean
 }
 
+/** Reads the `ssh -v` output of one tunnel child. */
+export declare class NativeSshOutput {
+  constructor(localPort: number)
+  /** Returns the finished lines that are not debug output. */
+  push(chunk: string): string
+  /** The child ended: reads a last line without a newline. */
+  end(): string
+  confirmed(): boolean
+  failed(): boolean
+  timeoutMessage(label: string): string | null
+}
+
 export declare class NativeStatementHandle {
   allWithStats(values?: Array<number | string | Buffer | null>, names?: string[]): NativeSqliteReadStats
   run(values?: Array<number | string | Buffer | null>, names?: string[]): NativeRunResult
@@ -5971,6 +5983,8 @@ export declare function isScriptableLlmTool(toolName: string): boolean
 
 /** Whether `folder` is `root` or inside it. */
 export declare function isSessionFolderWithin(folder: string, root: string): boolean
+
+export declare function isSshForwardBindError(text: string): boolean
 
 /** A raster image Codex and Claude can take, by its extension (no SVG). */
 export declare function isSupportedCodexImagePath(filePath: string): boolean
@@ -10861,6 +10875,10 @@ export interface SseFrame {
   data: string
   id?: string
 }
+
+export declare function sshCocNotAnswering(label: string): string
+
+export declare function sshPortConflict(localPort: number, hasExpected: boolean, answered: boolean): string
 
 /** Judge each running task at `now`. */
 export declare function staleTaskVerdicts(tasks: Array<NativeStaleTaskInput>, now: number, defaultTimeoutMs: number, gracePeriodMs: number): Array<NativeStaleTaskVerdict>
