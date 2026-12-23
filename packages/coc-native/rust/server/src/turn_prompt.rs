@@ -897,10 +897,7 @@ impl Writer<'_> {
         let saved = update_last_user_turn_field(self.database, chat, field, block);
         if let Err(error) = saved {
             // The model gets it either way.
-            eprintln!(
-                "[coc-server] noting {field} on chat {} failed: {error}",
-                &self.ask.turn.process_id
-            );
+            eprintln!("[coc-server] noting {field} on chat {chat} failed: {error}");
         }
     }
 }
