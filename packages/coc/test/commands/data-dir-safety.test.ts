@@ -12,7 +12,7 @@ const server = vi.hoisted(() => vi.fn(async (options: { dataDir: string; store: 
     close: async () => { options.store.close(); return { drainOutcome: 'completed' }; },
 })));
 vi.mock('../../src/server/index', () => ({ createExecutionServer: server }));
-vi.mock('../../src/commands/serve-front', () => ({ serveFrontBinary: () => undefined, serveThroughFront: vi.fn() }));
+vi.mock('../../src/commands/serve-front', () => ({ serveStart: () => undefined, serveThroughFront: vi.fn() }));
 
 describe.each(['serve', 'admin wipe-data', 'admin compact-db'])('%s copied config safety', command => {
     let tmp: string;

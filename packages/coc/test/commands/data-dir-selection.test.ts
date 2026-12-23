@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('../../src/commands/serve', () => ({ executeServe: mocks.serve }));
 vi.mock('../../src/commands/wipe-data', () => ({ executeWipeData: mocks.wipe }));
-vi.mock('../../src/commands/serve-front', () => ({ serveFrontBinary: () => undefined, serveThroughFront: vi.fn() }));
+vi.mock('../../src/commands/serve-front', () => ({ serveStart: () => undefined, serveThroughFront: vi.fn() }));
 
 describe.each(['serve', 'admin wipe-data'])('%s data directory', command => {
     let tmp: string;
