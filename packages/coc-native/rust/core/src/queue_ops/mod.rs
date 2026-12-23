@@ -2,6 +2,7 @@
 //! - [`repo_paths`]: `MultiRepoQueueRouter`'s repo id <-> root path registry
 //!   (Node `path.resolve` keys, exact then longest-prefix lookups, moves);
 //! - [`input`]: `queue-ops`' request checks and their `QueueOpError` texts;
+//! - [`create`]: the checks and defaults of a new task;
 //! - [`history`]: `queue-ops`' history merge (in-memory rows, then persisted
 //!   summaries not seen yet; filters, newest first, the limit).
 //!
@@ -12,6 +13,7 @@
 //! `rust/core/tests/fixtures/queue_ops/golden.json` pins the TypeScript this
 //! replaced.
 
+pub mod create;
 pub mod history;
 pub mod input;
 pub mod repo_paths;
