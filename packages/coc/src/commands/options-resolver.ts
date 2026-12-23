@@ -7,15 +7,17 @@
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { WipeDataCommandOptions } from './wipe-data';
 import type { ServeCommandOptions } from '../server/types';
+import { resolveDataDir } from '../data-dir';
 
 export function resolveServeOptions(
     opts: Record<string, unknown>,
-    config: ResolvedCLIConfig
+    config: ResolvedCLIConfig,
+    savedDataDir?: string,
 ): ServeCommandOptions {
     return {
         port: (opts.port as number | undefined) ?? config.serve?.port,
         host: (opts.host as string | undefined) ?? config.serve?.host,
-        dataDir: (opts.dataDir as string | undefined) ?? config.serve?.dataDir,
+        dataDir: resolveDataDir(opts.dataDir as string | undefined, savedDataDir),
         open: opts.open as boolean | undefined,
         theme: ((opts.theme as string | undefined) ?? config.serve?.theme) as ServeCommandOptions['theme'],
         noColor: opts.color === false,
@@ -32,12 +34,12 @@ export function resolveServeOptions(
 
 export function resolveWipeDataOptions(
     opts: Record<string, unknown>,
-    config: ResolvedCLIConfig
+    savedDataDir?: string,
 ): WipeDataCommandOptions {
     return {
         confirm: Boolean(opts.confirm),
         dryRun: Boolean(opts.dryRun),
-        dataDir: (opts.dataDir as string | undefined) ?? config.serve?.dataDir,
+        dataDir: resolveDataDir(opts.dataDir as string | undefined, savedDataDir),
         noColor: opts.color === false,
     };
 }
