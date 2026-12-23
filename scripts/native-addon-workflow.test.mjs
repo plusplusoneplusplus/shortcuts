@@ -974,3 +974,18 @@ test("main runs the full suite nightly, and a push only refreshes the native cac
     }
     assert.deepEqual(needsOf("coc-coverage"), ["coc-test"], "coc-coverage skips with coc-test");
 });
+
+// A pull request merged on its build alone leaves its CI run queued, holding
+// macOS runners. ci-cancel-closed-pr.yml joins that run's concurrency group on
+// close and cancels it, which works only while the two group strings agree.
+test("closing a pull request cancels its CI run through the shared concurrency group", () => {
+    const cancel = loadWorkflow("ci-cancel-closed-pr.yml");
+    assert.deepEqual(cancel.on, { pull_request: { branches: ["main"], types: ["closed"] } });
+    assert.equal(cancel.concurrency["cancel-in-progress"], true);
+    // ci.yml's group for a pull_request event, with its fallbacks resolved.
+    const ciGroup = ciWorkflow.concurrency.group.replace(
+        "${{ github.event.pull_request.number || (github.event_name == 'push' && 'main') || github.sha }}",
+        "${{ github.event.pull_request.number }}");
+    assert.equal(cancel.concurrency.group, ciGroup, "ci-cancel-closed-pr.yml must join ci.yml's pull request group");
+    assert.ok(!ciWorkflow.on.pull_request.types.includes("closed"), "ci.yml must not run on close, or the two would cancel each other");
+});
