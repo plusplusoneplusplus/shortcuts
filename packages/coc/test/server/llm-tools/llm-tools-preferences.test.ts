@@ -2,7 +2,7 @@
  * Tests for:
  * - validatePerRepoPreferences with disabledLlmTools
  * - readRepoPreferences/writeRepoPreferences with disabledLlmTools
- * - applyLlmToolPreferences from prompt-builder
+ * - applyLlmToolPreferences (coc-native)
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -16,7 +16,7 @@ import {
     writeRepoPreferences,
 } from '../../../src/server/preferences-handler';
 import { getEffectiveDefaultDisabledTools } from '../../../src/server/llm-tools/llm-tool-registry';
-import { applyLlmToolPreferences } from '../../../src/server/executors/prompt-builder';
+import { applyLlmToolPreferences } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // validatePerRepoPreferences — disabledLlmTools

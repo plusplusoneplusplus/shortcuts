@@ -68,6 +68,9 @@ export function processFromChat(chat: Chat): Rec {
         decisions: d?.decisions.length ? d.decisions.map(decisionFromProto) : undefined,
         jobPreview: d?.jobPreview ? compact({ excerpt: d.jobPreview.excerpt, source: d.jobPreview.source, updatedAt: iso(d.jobPreview.updatedAt) }) : undefined,
         ...(d?.extra ?? {}),
+        backgroundCommands: chat.backgroundCommands.map(command => ({
+            id: command.id, description: command.description, pid: command.pid,
+        })),
     };
     for (const key of Object.keys(process)) {
         if (process[key] === undefined) {delete process[key];}

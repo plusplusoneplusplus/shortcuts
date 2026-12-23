@@ -11,7 +11,7 @@ import type { NativeAddonStatus } from './types';
  * `rust/core/tests/fixtures/forge_queue_runtime/golden.json`.
  */
 const FUNCTIONS = [
-    'forgeQueueBuildFollowPrompt', 'forgeQueueIsValidPauseHours', 'forgeQueueIsValidTaskDelay',
+    'forgeQueueIsValidPauseHours', 'forgeQueueIsValidTaskDelay',
     'forgeQueueToProcessId', 'forgeQueueToTaskId', 'forgeQueueIsProcessId', 'forgeQueueEnsureProcessId',
     'forgeQueueFailurePlan', 'forgeQueueTaskTimeout', 'forgeQueueMarkerPauseUntil', 'forgeQueueRegistryTotals',
     'NativeQueueExecutorStateHandle', 'NativeRepoQueueKeysHandle',
@@ -43,14 +43,6 @@ export function nativeForgeQueueStatus(): NativeAddonStatus {
     const status = nativeAddonStatus();
     if (!status.loaded || isForgeQueueAddon(loadNativeAddon())) return status;
     return { loaded: false, binaryPath: status.binaryPath, reason: 'Missing forge queue capability' };
-}
-
-export function forgeQueueBuildFollowPrompt(payload: {
-    promptContent?: string; promptFilePath?: string; planFilePath?: string; additionalContext?: string;
-}): string {
-    return loadNativeForgeQueue().forgeQueueBuildFollowPrompt(
-        payload.promptContent, payload.promptFilePath, payload.planFilePath, payload.additionalContext,
-    );
 }
 
 export function forgeQueueIsValidPauseHours(value: unknown): boolean {

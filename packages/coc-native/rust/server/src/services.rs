@@ -15,28 +15,33 @@
 //! a peer that is not loopback or with an `Origin` that is not plainly a
 //! loopback one: Node's phone gate and CORS rules decide those. A handler may
 //! also decline a request it would not answer byte for byte like Node (a body
-//! Node's decoder words its own error for); the buffered request is then
-//! proxied.
+//! Node's decoder words its own error for, a root whose files only Node
+//! knows); the buffered request is then proxied.
 //!
 //! Answers follow connect-node's: the response in the request's codec, or a
 //! JSON `{"code","message"}` error with the Connect HTTP status, plus the
-//! CORS headers coc's `rpc-handler.ts` adds.
+//! CORS headers coc's `rpc-handler.ts` adds. Like there, an answer of
+//! [`COMPRESS_MIN_BYTES`] or more is gzipped for a client that accepts it; a
+//! client that would get Brotli from Node is proxied.
 
 use std::collections::HashMap;
 use std::future::Future;
+use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
 use std::sync::Arc;
 
 use bytes::Bytes;
-use coc_api::Message;
+use coc_api::{Message, Name};
 use coc_base::service_owner::ServiceOwners;
 use coc_base::store_owner::StoreOwner;
+use coc_native_core::transcripts::json::write_js_string;
 use http_body_util::{BodyExt, Full};
 use hyper::header::{self, HeaderMap, HeaderValue};
 use hyper::{Method, Response, StatusCode};
-use serde_json::{Map, Value};
+use zlib_rs::{Deflate, DeflateFlush, Status};
 
+use crate::json;
 use crate::proxy::ProxyBody;
 
 pub mod setting_service;
@@ -45,6 +50,8 @@ pub mod setting_service;
 pub const RPC_PREFIX: &str = "/rpc/";
 /// Largest request body answered here; larger ones go to Node unread.
 pub const MAX_BODY: u64 = 64 * 1024;
+/// connect-node's default `compressMinBytes`.
+pub const COMPRESS_MIN_BYTES: usize = 1024;
 
 /// The services that have Rust handlers, by proto name. A service needs an
 /// entry here (and in [`Registry::for_owners`]) before
@@ -87,6 +94,7 @@ impl Codec {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Code {
     InvalidArgument,
+    NotFound,
     FailedPrecondition,
     Unavailable,
     Internal,
@@ -96,6 +104,7 @@ impl Code {
     pub fn as_str(self) -> &'static str {
         match self {
             Code::InvalidArgument => "invalid_argument",
+            Code::NotFound => "not_found",
             Code::FailedPrecondition => "failed_precondition",
             Code::Unavailable => "unavailable",
             Code::Internal => "internal",
@@ -105,6 +114,7 @@ impl Code {
     pub fn status(self) -> StatusCode {
         match self {
             Code::InvalidArgument | Code::FailedPrecondition => StatusCode::BAD_REQUEST,
+            Code::NotFound => StatusCode::NOT_FOUND,
             Code::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
             Code::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -134,17 +144,15 @@ pub enum Answer {
     Decline,
 }
 
+impl From<ConnectError> for Answer {
+    fn from(error: ConnectError) -> Self {
+        Answer::Error(error)
+    }
+}
+
 type AnswerFuture = Pin<Box<dyn Future<Output = Answer> + Send>>;
 /// A method: the request body in its codec in, the answer out.
 pub type Handler = Arc<dyn Fn(Codec, Bytes) -> AnswerFuture + Send + Sync>;
-
-/// How a method's messages read and write as Connect JSON. `coc-api` has no
-/// JSON mapping, so each method says it; `decode` answers `None` for any body
-/// it would not read exactly like connect-es, and the request goes to Node.
-pub struct JsonCodec<Req, Res> {
-    pub decode: fn(&Value) -> Option<Req>,
-    pub encode: fn(&Res) -> Value,
-}
 
 /// The methods this front answers, by Connect path without the `/rpc/`
 /// prefix.
@@ -154,8 +162,10 @@ pub struct Registry {
 }
 
 impl Registry {
-    /// The handlers of every service `owners` gives to `server`.
-    pub fn for_owners(owners: &ServiceOwners) -> Self {
+    /// The handlers of every service `owners` gives to `server`. `_node` is
+    /// the Node server's address, for handlers that ask it for what only its
+    /// stores know.
+    pub fn for_owners(owners: &ServiceOwners, _node: SocketAddr) -> Self {
         let mut registry = Self::default();
         if owners.owner(setting_service::SERVICE) == StoreOwner::Server {
             setting_service::register(&mut registry);
@@ -163,37 +173,31 @@ impl Registry {
         registry
     }
 
-    /// Serve the unary method at `path` (`coc.v1.Service/Method`).
-    pub fn register_unary<Req, Res, F, Fut>(
-        &mut self,
-        path: &str,
-        json: JsonCodec<Req, Res>,
-        handler: F,
-    ) where
-        Req: Message + Default + Send + 'static,
-        Res: Message + Send + 'static,
+    /// Serve the unary method at `path` (`coc.v1.Service/Method`). The
+    /// handler's `Err` is its answer when it has no message: an error, or
+    /// `Decline` to leave the request to Node.
+    pub fn register_unary<Req, Res, F, Fut>(&mut self, path: &str, handler: F)
+    where
+        Req: Message + Name + Default + Send + 'static,
+        Res: Message + Name + Send + 'static,
         F: Fn(Req) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<Res, ConnectError>> + Send + 'static,
+        Fut: Future<Output = Result<Res, Answer>> + Send + 'static,
     {
         let handler = Arc::new(handler);
-        let json = Arc::new(json);
         let method: Handler = Arc::new(move |codec, body| {
             let handler = Arc::clone(&handler);
-            let json = Arc::clone(&json);
             Box::pin(async move {
                 let request = match codec {
                     Codec::Proto => Req::decode(body).ok(),
-                    Codec::Json => {
-                        serde_json::from_slice::<Value>(&body).ok().and_then(|v| (json.decode)(&v))
-                    }
+                    Codec::Json => json::decode(&body),
                 };
                 let Some(request) = request else { return Answer::Decline };
                 match handler(request).await {
                     Ok(response) => Answer::Message(match codec {
                         Codec::Proto => Bytes::from(response.encode_to_vec()),
-                        Codec::Json => Bytes::from((json.encode)(&response).to_string()),
+                        Codec::Json => Bytes::from(json::encode(&response)),
                     }),
-                    Err(error) => Answer::Error(error),
+                    Err(answer) => answer,
                 }
             })
         });
@@ -247,12 +251,59 @@ impl Registry {
         {
             return None;
         }
+        if Compression::accepted(headers)? == Compression::Brotli {
+            return None;
+        }
         if let Some(origin) = text(header::ORIGIN)? {
             if !is_plain_loopback_origin(origin) {
                 return None;
             }
         }
         Some((Arc::clone(handler), codec))
+    }
+}
+
+/// How connect-node compresses its answer to a client.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Compression {
+    None,
+    Gzip,
+    Brotli,
+}
+
+impl Compression {
+    /// The first name in `Accept-Encoding` that connect-node has, matched as it
+    /// does: whole names, so `gzip;q=1` is not `gzip`. `None` for a header that
+    /// is not text.
+    pub fn accepted(headers: &HeaderMap) -> Option<Compression> {
+        for value in headers.get_all(header::ACCEPT_ENCODING) {
+            for name in value.to_str().ok()?.split(',') {
+                match name.trim() {
+                    "gzip" => return Some(Compression::Gzip),
+                    "br" => return Some(Compression::Brotli),
+                    _ => {}
+                }
+            }
+        }
+        Some(Compression::None)
+    }
+}
+
+/// `data` as one gzip member, at zlib's default level.
+fn gzip(data: &[u8]) -> io::Result<Vec<u8>> {
+    // 15 window bits, + 16 for the gzip wrapper.
+    let mut deflate = Deflate::new(6, true, 15 + 16);
+    let mut out = Vec::new();
+    let mut buffer = vec![0u8; 32 * 1024];
+    loop {
+        let (read, written) = (deflate.total_in() as usize, deflate.total_out());
+        let status = deflate
+            .compress(&data[read..], &mut buffer, DeflateFlush::Finish)
+            .map_err(|e| io::Error::other(e.as_str()))?;
+        out.extend_from_slice(&buffer[..(deflate.total_out() - written) as usize]);
+        if matches!(status, Status::StreamEnd) {
+            return Ok(out);
+        }
     }
 }
 
@@ -287,21 +338,35 @@ pub fn is_plain_loopback_origin(origin: &str) -> bool {
 
 /// The response for an answered call, with the headers connect-node and coc's
 /// CORS policy (`shared/cors.ts`, `rpc/rpc-handler.ts`) put on it.
-pub fn respond(answer: Answer, codec: Codec, origin: Option<&HeaderValue>) -> Response<ProxyBody> {
+/// `request` is the answered request's headers.
+pub async fn respond(answer: Answer, codec: Codec, request: &HeaderMap) -> Response<ProxyBody> {
     let (status, content_type, body) = match answer {
         Answer::Message(bytes) => (StatusCode::OK, codec.content_type(), bytes),
         Answer::Error(error) => {
-            let mut body = Map::new();
-            body.insert("code".into(), Value::from(error.code.as_str()));
-            body.insert("message".into(), Value::from(error.message));
-            (error.code.status(), "application/json", Bytes::from(Value::Object(body).to_string()))
+            let mut body = format!("{{\"code\":\"{}\"", error.code.as_str());
+            // connect-es leaves out an empty message.
+            if !error.message.is_empty() {
+                body.push_str(",\"message\":");
+                write_js_string(&mut body, &error.message);
+            }
+            body.push('}');
+            (error.code.status(), "application/json", Bytes::from(body))
         }
         Answer::Decline => unreachable!("a declined call is proxied"),
     };
+    let mut gzipped = None;
+    if body.len() >= COMPRESS_MIN_BYTES && Compression::accepted(request) == Some(Compression::Gzip)
+    {
+        let plain = body.clone();
+        // On failure the answer goes out as it is, which every client reads.
+        gzipped = tokio::task::spawn_blocking(move || gzip(&plain)).await.ok().and_then(Result::ok);
+    }
+    let compressed = gzipped.is_some();
+    let body = gzipped.map_or(body, Bytes::from);
     let mut res = Response::new(Full::new(body).map_err(|never| match never {}).boxed());
     *res.status_mut() = status;
     let headers = res.headers_mut();
-    if let Some(origin) = origin {
+    if let Some(origin) = request.get(header::ORIGIN) {
         headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin.clone());
         headers.insert(header::VARY, HeaderValue::from_static("Origin"));
         headers.insert(header::ACCESS_CONTROL_ALLOW_CREDENTIALS, HeaderValue::from_static("true"));
@@ -318,20 +383,10 @@ pub fn respond(answer: Answer, codec: Codec, origin: Option<&HeaderValue>) -> Re
         ),
     );
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
-    res
-}
-
-/// A JSON request body as connect-es reads a message: an object whose keys
-/// are a field's JSON name or proto name. Answers the one value given for
-/// the field (`null` when absent), or `None` when the body is not an object or
-/// names the field twice.
-pub fn json_field<'a>(body: &'a Value, json_name: &str, proto_name: &str) -> Option<&'a Value> {
-    let object = body.as_object()?;
-    match (object.get(json_name), object.get(proto_name)) {
-        (Some(_), Some(_)) if json_name != proto_name => None,
-        (Some(value), _) | (None, Some(value)) => Some(value),
-        (None, None) => Some(&Value::Null),
+    if compressed {
+        headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
     }
+    res
 }
 
 #[cfg(test)]
@@ -386,26 +441,14 @@ mod tests {
     }
 
     #[test]
-    fn json_fields_by_either_name() {
-        let v: Value = serde_json::from_str(r#"{"baseUrl":"a","other":1}"#).unwrap();
-        assert_eq!(json_field(&v, "baseUrl", "base_url"), Some(&Value::from("a")));
-        let v: Value = serde_json::from_str(r#"{"base_url":"b"}"#).unwrap();
-        assert_eq!(json_field(&v, "baseUrl", "base_url"), Some(&Value::from("b")));
-        let v: Value = serde_json::from_str(r#"{}"#).unwrap();
-        assert_eq!(json_field(&v, "baseUrl", "base_url"), Some(&Value::Null));
-        let v: Value = serde_json::from_str(r#"{"baseUrl":"a","base_url":"b"}"#).unwrap();
-        assert_eq!(json_field(&v, "baseUrl", "base_url"), None);
-        assert_eq!(json_field(&Value::from(1), "baseUrl", "base_url"), None);
-    }
-
-    #[test]
     fn routes_only_plain_unary_calls_from_loopback() {
         let owners = ServiceOwners::from_vars(
             SERVED,
             [("COC_SERVICE_OWNER_SETTING_SERVICE".to_owned(), "server".to_owned())],
         )
         .unwrap();
-        let registry = Registry::for_owners(&owners);
+        let node: SocketAddr = "127.0.0.1:1".parse().unwrap();
+        let registry = Registry::for_owners(&owners, node);
         assert_eq!(registry.methods(), [setting_service::CHECK_CLAUDE_PROXY]);
         let uri: hyper::Uri = "/rpc/coc.v1.SettingService/CheckClaudeProxy".parse().unwrap();
         let mut headers = HeaderMap::new();
@@ -438,25 +481,60 @@ mod tests {
         let mut identity = headers.clone();
         identity.insert("connect-content-encoding", HeaderValue::from_static("identity"));
         assert_eq!(route(&Method::POST, &uri, &identity, local), Some(Codec::Json));
+        let accept = |value: &'static str| {
+            let mut headers = headers.clone();
+            headers.insert(header::ACCEPT_ENCODING, HeaderValue::from_static(value));
+            route(&Method::POST, &uri, &headers, local)
+        };
+        assert_eq!(accept("gzip, deflate, br"), Some(Codec::Json));
+        assert_eq!(accept("gzip;q=1, identity"), Some(Codec::Json));
+        // Node would answer in Brotli.
+        assert_eq!(accept("br, gzip"), None);
         // Nothing is answered here with the default owners.
-        let default = Registry::for_owners(&ServiceOwners::default());
+        let default = Registry::for_owners(&ServiceOwners::default(), node);
         assert!(default.is_empty());
         assert!(default.route(&Method::POST, &uri, &headers, local).is_none());
     }
 
-    #[test]
-    fn errors_are_connect_json() {
+    #[tokio::test]
+    async fn gzips_large_answers_for_clients_that_accept_it() {
+        let body: Vec<u8> = (0..200_000u32).flat_map(|n| (n % 251).to_le_bytes()).collect();
+        let small = Bytes::from(body[..COMPRESS_MIN_BYTES - 1].to_vec());
+        let large = Bytes::from(body);
+        let mut accepts = HeaderMap::new();
+        accepts.insert(header::ACCEPT_ENCODING, HeaderValue::from_static("gzip, deflate"));
+        let send = |bytes: &Bytes, headers: &HeaderMap| {
+            let (bytes, headers) = (bytes.clone(), headers.clone());
+            async move {
+                let res = respond(Answer::Message(bytes), Codec::Proto, &headers).await;
+                let encoding = res.headers().get(header::CONTENT_ENCODING).cloned();
+                (encoding, res.into_body().collect().await.unwrap().to_bytes())
+            }
+        };
+        let (encoding, sent) = send(&large, &accepts).await;
+        assert_eq!(encoding.unwrap(), "gzip");
+        assert!(sent.len() < large.len());
+        assert_eq!(coc_native_core::plugins::tar::gunzip(&sent).unwrap(), large);
+        assert_eq!(send(&small, &accepts).await, (None, small.clone()));
+        assert_eq!(send(&large, &HeaderMap::new()).await, (None, large.clone()));
+    }
+
+    #[tokio::test]
+    async fn errors_are_connect_json() {
+        let mut request = HeaderMap::new();
+        request.insert(header::ORIGIN, HeaderValue::from_static("http://localhost:4000"));
         let res = respond(
             Answer::Error(ConnectError::new(Code::Unavailable, "down")),
             Codec::Proto,
-            Some(&HeaderValue::from_static("http://localhost:4000")),
-        );
+            &request,
+        )
+        .await;
         assert_eq!(res.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(res.headers()[header::CONTENT_TYPE], "application/json");
         assert_eq!(res.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN], "http://localhost:4000");
         assert_eq!(res.headers()[header::VARY], "Origin");
         assert_eq!(res.headers()[header::ACCESS_CONTROL_ALLOW_CREDENTIALS], "true");
-        let res = respond(Answer::Message(Bytes::new()), Codec::Proto, None);
+        let res = respond(Answer::Message(Bytes::new()), Codec::Proto, &HeaderMap::new()).await;
         assert_eq!(res.status(), StatusCode::OK);
         assert_eq!(res.headers()[header::CONTENT_TYPE], "application/proto");
         assert!(!res.headers().contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));

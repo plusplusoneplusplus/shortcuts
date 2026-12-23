@@ -2,8 +2,9 @@ import type { ChatRpc } from '../../api/chatRpc';
 import { tr } from '../../../i18n';
 
 /** Stop the chat over ChatService. */
-export async function stopChatAndCollectRestored(rpc: Pick<ChatRpc, 'stopChat'>, chatId: string): Promise<string[]> {
-    return [...(await rpc.stopChat({ id: chatId })).restoredMessages];
+export async function stopChatAndCollectRestored(rpc: Pick<ChatRpc, 'stopChat'>, chatId: string) {
+    const result = await rpc.stopChat({ id: chatId });
+    return { restoredMessages: [...result.restoredMessages], chat: result.chat };
 }
 
 /**

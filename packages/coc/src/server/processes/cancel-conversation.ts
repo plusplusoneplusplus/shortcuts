@@ -1,7 +1,7 @@
 import { getProcessInfo, isQueueProcessId, toQueueProcessId, toTaskId, type AIProcessStatus, type PendingMessage, type ProcessStore } from '@plusplusoneplusplus/forge';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import { APIError, badRequest, notFound } from '../errors';
-import { isAgentIdleOnBackgroundTasks } from '../streaming/background-tasks-registry';
+import { backgroundCommandsTracker, isAgentIdleOnBackgroundTasks } from '../streaming/background-tasks-registry';
 import { processOperationAdmission } from './process-operation-admission';
 
 /**
@@ -71,15 +71,23 @@ export async function cancelConversation(
         const hasPendingWork = queuedTask?.status === 'queued' || queuedTask?.status === 'running'
             || activeTask?.status === 'queued' || activeTask?.status === 'running'
             || !!current?.pendingMessages?.some(isUserTypedPendingMessage);
-        if (TERMINAL_STATUSES.has(status) && !hasPendingWork) {
-            return { ...result, cancelled: false, status };
-        }
+        const terminalWithoutPending = TERMINAL_STATUSES.has(status) && !hasPendingWork;
         const compaction = bridge?.findCompactionTask?.(canonicalId);
         const runningTask = activeTask?.status === 'running' ? bridge?.getTask?.(activeTask.id) : undefined;
-        if (compaction?.status === 'running'
+        if (!terminalWithoutPending && (compaction?.status === 'running'
             || (queuedTask?.status === 'running' && queuedTask.config.cancelRunning === false)
-            || runningTask?.config.cancelRunning === false) {
+            || runningTask?.config.cancelRunning === false)) {
             throw new APIError(409, 'This running operation cannot be cancelled.', 'CONFLICT');
+        }
+        let backgroundCommandsStopped = false;
+        try {
+            backgroundCommandsStopped = await backgroundCommandsTracker.stop(canonicalId);
+        } catch (error) {
+            throw new APIError(409, error instanceof Error ? error.message : 'Could not stop the background command.', 'BACKGROUND_STOP_FAILED');
+        }
+        if (terminalWithoutPending) {
+            return { ...result, cancelled: backgroundCommandsStopped, status,
+                ...(backgroundCommandsStopped ? { backgroundTasksStopped: true } : {}) };
         }
         // A finished reply held open only by background tasks (e.g. a dev
         // server): end the tasks and let the turn complete as Done, with its

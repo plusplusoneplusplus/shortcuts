@@ -275,21 +275,6 @@ export interface QueueChangeEvent {
     timestamp: number;
 }
 
-export interface QueueEvents {
-    change: (event: QueueChangeEvent) => void;
-    taskAdded: (task: QueuedTask) => void;
-    taskRemoved: (task: QueuedTask) => void;
-    taskUpdated: (task: QueuedTask, updates: TaskUpdate) => void;
-    taskStarted: (task: QueuedTask) => void;
-    taskCompleted: (task: QueuedTask, result: unknown) => void;
-    taskFailed: (task: QueuedTask, error: Error) => void;
-    taskCancelled: (task: QueuedTask) => void;
-    paused: () => void;
-    resumed: () => void;
-    'drain-started': () => void;
-    'drain-cancelled': () => void;
-}
-
 /**
  * Event types for the queue executor drain lifecycle
  */
@@ -304,13 +289,6 @@ export interface DrainCompleteEvent extends DrainEvent {
 
 export interface DrainTimeoutEvent extends DrainEvent {
     timeoutMs?: number;
-}
-
-export interface QueueExecutorDrainEvents {
-    'drain-start': (event: DrainEvent) => void;
-    'drain-progress': (event: DrainEvent) => void;
-    'drain-complete': (event: DrainCompleteEvent) => void;
-    'drain-timeout': (event: DrainTimeoutEvent) => void;
 }
 
 // ============================================================================

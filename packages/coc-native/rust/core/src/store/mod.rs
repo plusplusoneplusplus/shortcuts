@@ -25,6 +25,7 @@ pub mod domain;
 pub mod job_modes;
 pub mod note_chat;
 pub mod process;
+pub mod process_index;
 pub mod process_ops;
 pub mod prompt_history;
 pub mod queue;

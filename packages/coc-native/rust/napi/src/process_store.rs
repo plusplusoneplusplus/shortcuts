@@ -6,13 +6,18 @@
 //! an enclosing `NativeDatabase.transaction`. Rows cross as plain SQLite rows;
 //! forge maps them to domain objects.
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use coc_native_core::sqlite::process_writes::{self, StreamingTurnInput};
 use coc_native_core::sqlite::{Database, Row};
 use coc_native_core::store::process::{self, HistoryPage, ProcessRecord};
+use coc_native_core::store::process_index::{self, ReplyPreviews};
+use coc_native_core::store::process_ops::{self, PendingMessageEdit};
 use coc_native_core::store::prompt_history::{self, AutocompleteQuery};
 use coc_native_core::store::relay::{self, RelayProjection};
 use coc_native_core::store::tool_output::{self, CompactionBatch};
-use coc_native_core::store::{conversation, domain, process_ops, schema, workspace};
+use coc_native_core::store::{conversation, domain, schema, workspace};
 use napi::bindgen_prelude::AsyncTask;
 use napi::Result;
 use napi_derive::napi;
@@ -20,8 +25,9 @@ use napi_derive::napi;
 use crate::task::Blocking;
 
 use crate::sqlite::{
-    process_read_filter, to_core_value, to_js_row, to_js_rows, to_napi_error, JsSqliteRow,
-    JsSqliteValue, NativeDatabaseHandle, NativeProcessReadFilter,
+    process_read_filter, recent_filter, to_core_value, to_js_row, to_js_rows, to_napi_error,
+    JsSqliteRow, JsSqliteValue, NativeDatabaseHandle, NativeProcessReadFilter,
+    NativeRecentProcessFilter,
 };
 
 /// Apply the process database schema and migrations, then stamp the current
@@ -184,13 +190,14 @@ pub(crate) fn core_row(row: JsSqliteRow) -> Row {
 #[napi]
 pub struct NativeProcessStoreHandle {
     database: Database,
+    previews: Arc<ReplyPreviews>,
 }
 
 #[napi]
 impl NativeProcessStoreHandle {
     #[napi(constructor)]
     pub fn new(database: &NativeDatabaseHandle) -> Self {
-        Self { database: database.database.clone() }
+        Self { database: database.database.clone(), previews: Arc::default() }
     }
 
     /// Insert a process and its turns in one transaction.
@@ -387,13 +394,6 @@ impl NativeProcessStoreHandle {
             .map_err(to_napi_error)
     }
 
-    #[napi(ts_return_type = "Array<Record<string, number | string | Buffer | null>>")]
-    pub fn get_pinned_process_rows(&self, workspace_id: String) -> Result<Vec<JsSqliteRow>> {
-        process::get_pinned_process_rows(&self.database, &workspace_id)
-            .map(to_js_rows)
-            .map_err(to_napi_error)
-    }
-
     #[napi]
     pub fn set_turn_deleted(
         &self,
@@ -539,24 +539,6 @@ impl NativeProcessStoreHandle {
         conversation::touch_process(&self.database, &process_id, &last_event_at, preview.as_deref())
             .map(|changes| changes as f64)
             .map_err(to_napi_error)
-    }
-
-    /// Assign `last_event_at` and `last_message_preview`, `null` included.
-    #[napi]
-    pub fn set_last_activity(
-        &self,
-        process_id: String,
-        last_event_at: Option<String>,
-        preview: Option<String>,
-    ) -> Result<f64> {
-        conversation::set_last_activity(
-            &self.database,
-            &process_id,
-            last_event_at.as_deref(),
-            preview.as_deref(),
-        )
-        .map(|changes| changes as f64)
-        .map_err(to_napi_error)
     }
 
     /// Hard-delete turns from `fromTurnIndex` on; returns them in order.
@@ -816,13 +798,6 @@ impl NativeProcessStoreHandle {
         process_ops::get_pinned_turns_json(&self.database, &process_id).map_err(to_napi_error)
     }
 
-    /** Hard-delete the turns at or after `fromTurnIndex`; the removed turns. */
-    #[napi]
-    pub fn truncate_turns_json(&self, process_id: String, from_turn_index: i64) -> Result<String> {
-        process_ops::truncate_turns_json(&self.database, &process_id, from_turn_index)
-            .map_err(to_napi_error)
-    }
-
     /** A process's turns on a read connection. */
     #[napi(ts_return_type = "Promise<string>")]
     pub fn get_conversation_turns_json_async(
@@ -833,6 +808,92 @@ impl NativeProcessStoreHandle {
         AsyncTask::new(Blocking::new(move || {
             process_ops::get_conversation_turns_json(&database, &process_id).map_err(to_napi_error)
         }))
+    }
+
+    /// Rewind: hard-delete the turns at or after `fromTurnIndex` and restamp
+    /// the process from the rest. `{ removed, allTurns }`, or null when missing.
+    #[napi]
+    pub fn truncate_conversation_json(
+        &self,
+        process_id: String,
+        from_turn_index: i64,
+    ) -> Result<Option<String>> {
+        process_ops::truncate_conversation_json(&self.database, &process_id, from_turn_index)
+            .map_err(to_napi_error)
+    }
+
+    /// Buffer a message (JSON); the process's pending messages, or null when missing.
+    #[napi]
+    pub fn append_pending_message_json(
+        &self,
+        process_id: String,
+        message_json: String,
+    ) -> Result<Option<String>> {
+        let edit = PendingMessageEdit::Append(&message_json);
+        process_ops::edit_pending_messages(&self.database, &process_id, edit).map_err(to_napi_error)
+    }
+
+    /// Drop a buffered message; the process's pending messages, or null when missing.
+    #[napi]
+    pub fn remove_pending_message_json(
+        &self,
+        process_id: String,
+        message_id: String,
+    ) -> Result<Option<String>> {
+        let edit = PendingMessageEdit::Remove(&message_id);
+        process_ops::edit_pending_messages(&self.database, &process_id, edit).map_err(to_napi_error)
+    }
+
+    // -- Chat lists (`store::process_index`): forge's `ProcessIndexEntry` shape.
+
+    /// `{ entries, total }`, reply previews included. `lastOutput` holds the
+    /// ISO time each streaming chat last produced output.
+    #[napi(ts_return_type = "Promise<string>")]
+    pub fn get_process_summaries_json(
+        &self,
+        filter: Option<NativeProcessReadFilter>,
+        last_output: HashMap<String, String>,
+    ) -> AsyncTask<Blocking<String>> {
+        let (database, previews) = (self.database.clone(), self.previews.clone());
+        let filter = process_read_filter(filter);
+        AsyncTask::new(Blocking::new(move || {
+            process_index::summaries_json(&database, &previews, &filter, &last_output)
+                .map_err(to_napi_error)
+        }))
+    }
+
+    #[napi(ts_return_type = "Promise<string>")]
+    pub fn list_recent_processes_json(
+        &self,
+        filter: Option<NativeRecentProcessFilter>,
+    ) -> AsyncTask<Blocking<String>> {
+        let database = self.database.clone();
+        let filter = recent_filter(filter);
+        AsyncTask::new(Blocking::new(move || {
+            process_index::recent_json(&database, &filter).map_err(to_napi_error)
+        }))
+    }
+
+    #[napi]
+    pub fn get_pinned_processes_json(&self, workspace_id: String) -> Result<String> {
+        process_index::pinned_json(&self.database, &workspace_id).map_err(to_napi_error)
+    }
+
+    /// A workspace's chat heads as JSON rows; every status when `statuses` is empty.
+    #[napi]
+    pub fn process_heads_json(
+        &self,
+        workspace_id: String,
+        statuses: Vec<String>,
+    ) -> Result<String> {
+        process_index::heads_json(&self.database, &workspace_id, &statuses).map_err(to_napi_error)
+    }
+
+    #[napi]
+    pub fn next_turn_index(&self, process_id: String) -> Result<f64> {
+        process_index::next_turn_index(&self.database, &process_id)
+            .map(|index| index as f64)
+            .map_err(to_napi_error)
     }
 
     /** `getAllProcesses` on a read connection, as an `AIProcess[]` JSON. */

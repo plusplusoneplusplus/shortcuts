@@ -356,23 +356,6 @@ fn append_turn_json_row(
     Ok(())
 }
 
-fn query_json_array(connection: &Connection, sql: &str, parameters: &[Value]) -> Result<String> {
-    let mut statement = connection.prepare(sql)?;
-    let columns = json_columns(&statement);
-    let mut cursor = statement.query(params_from_iter(parameters))?;
-    let mut output = vec![b'['];
-    let mut first = true;
-    while let Some(row) = cursor.next()? {
-        if !first {
-            output.push(b',');
-        }
-        first = false;
-        append_json_row(&mut output, row, &columns)?;
-    }
-    output.push(b']');
-    Ok(String::from_utf8(output).expect("SQLite JSON rows are UTF-8"))
-}
-
 fn query_json_rows<Key>(
     connection: &Connection,
     sql: &str,
@@ -502,13 +485,6 @@ pub fn get_process_summaries(database: &Database, filter: &ProcessFilter) -> Res
     Ok(SummaryPage { rows, total })
 }
 
-pub fn get_process_summaries_json(database: &Database, filter: &ProcessFilter) -> Result<String> {
-    let (total, rows) = with_summary_page(database, filter, |connection, sql, values| {
-        query_json_array(connection, sql, values)
-    })?;
-    Ok(format!(r#"{{"total":{total},"rows":{rows}}}"#))
-}
-
 fn recent_query(filter: &RecentFilter) -> (String, Vec<Value>) {
     let mut conditions =
         if filter.include_archived { vec![] } else { vec!["archived = 0".to_owned()] };
@@ -551,13 +527,5 @@ pub fn list_recent_processes(database: &Database, filter: &RecentFilter) -> Resu
         check_process_schema(connection)?;
         let (sql, values) = recent_query(filter);
         query(connection, &sql, &Parameters::Positional(values))
-    })
-}
-
-pub fn list_recent_processes_json(database: &Database, filter: &RecentFilter) -> Result<String> {
-    database.with_read_connection(|connection| {
-        check_process_schema(connection)?;
-        let (sql, values) = recent_query(filter);
-        query_json_array(connection, &sql, &values)
     })
 }

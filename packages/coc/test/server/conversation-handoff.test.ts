@@ -1,5 +1,6 @@
 /**
- * Unit tests for the deterministic bounded context handoff (AC-05).
+ * Unit tests for the deterministic bounded context handoff (AC-05), which
+ * runs natively in coc-native (`executor-decisions.ts`).
  *
  * The invariants under test: the current user message is never quoted back to
  * the target provider, the handoff stays inside its token budget, and nothing
@@ -13,12 +14,16 @@ import {
     conversationHandoffOmittedHistory,
     estimateHandoffTokens,
     resolveHandoffTokenBudget,
+    CONVERSATION_HANDOFF_CONSTANTS,
+} from '@plusplusoneplusplus/coc-native';
+
+const {
     IMAGE_MARKER,
     TRUNCATION_MARKER,
     MAX_HANDOFF_TOKENS,
     UNKNOWN_WINDOW_HANDOFF_TOKENS,
     EXTENDED_UNKNOWN_WINDOW_HANDOFF_TOKENS,
-} from '../../src/server/executors/conversation-handoff';
+} = CONVERSATION_HANDOFF_CONSTANTS;
 
 function turn(turnIndex: number, role: 'user' | 'assistant', content: string, overrides: Partial<ConversationTurn> = {}): ConversationTurn {
     return {

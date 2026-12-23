@@ -1,5 +1,5 @@
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
-import type { DreamRunExecutor, DreamRunExecutionResult, DreamRunRequestOptions } from '../dreams/dream-runner';
+import type { DreamRunExecutor, DreamRunRequestOptions } from '../dreams/dream-runner';
 import type { DreamRunPayload, ReasoningEffort } from '../tasks/task-types';
 import { isDreamRunPayload } from '../tasks/task-types';
 
@@ -39,12 +39,11 @@ export class DreamTaskExecutor {
         cancelPoll.unref?.();
 
         try {
-            const result = await runner.runQueued(payload.workspaceId, payload.trigger, {
+            return { ...await runner.runQueued(payload.workspaceId, payload.trigger, {
                 ...dreamOptionsFromPayload(payload, task),
                 ...(task.processId ? { parentProcessId: task.processId } : {}),
                 signal: abortController.signal,
-            });
-            return summarizeDreamRun(result);
+            }) };
         } finally {
             clearInterval(cancelPoll);
         }
@@ -64,41 +63,5 @@ function dreamOptionsFromPayload(payload: DreamRunPayload, task: QueuedTask): Dr
         ...(typeof payload.maxCandidates === 'number' ? { maxCandidates: payload.maxCandidates } : {}),
         ...(typeof payload.conversationLimit === 'number' ? { conversationLimit: payload.conversationLimit } : {}),
         ...(typeof payload.minIdleMs === 'number' ? { minIdleMs: payload.minIdleMs } : {}),
-    };
-}
-
-function summarizeDreamRun(result: DreamRunExecutionResult): Record<string, unknown> {
-    const acceptedCount = result.analysis.candidates.length;
-    const rejectedCount = result.analysis.rejected.length;
-    const response = [
-        `Dream run ${result.run.id} completed.`,
-        `Trigger: ${result.run.trigger}.`,
-        `Sources: ${result.selection.conversations.length}.`,
-        `Accepted: ${acceptedCount}.`,
-        `Rejected: ${rejectedCount}.`,
-    ].join(' ');
-
-    return {
-        response,
-        run: result.run,
-        processes: {
-            ...(result.run.analyzerProcessId ? { analyzerProcessId: result.run.analyzerProcessId } : {}),
-            ...(result.run.criticProcessId ? { criticProcessId: result.run.criticProcessId } : {}),
-        },
-        cardCount: result.cards.length,
-        cardIds: result.cards.map(card => card.id),
-        selection: {
-            workspaceId: result.selection.workspaceId,
-            conversationCount: result.selection.conversations.length,
-            scannedProcessCount: result.selection.scannedProcessCount,
-            skipped: result.selection.skipped,
-        },
-        analysis: {
-            sourceRanges: result.analysis.sourceRanges,
-            rawCandidateCount: result.analysis.rawCandidateCount,
-            deterministicCandidateCount: result.analysis.deterministicCandidateCount,
-            acceptedCandidateCount: acceptedCount,
-            rejectedCandidateCount: rejectedCount,
-        },
     };
 }

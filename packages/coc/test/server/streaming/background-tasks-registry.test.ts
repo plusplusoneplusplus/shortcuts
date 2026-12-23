@@ -4,9 +4,12 @@
  * was emitted before it connected.
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { BackgroundTasksInfo } from '../../../src/agents';
 import { BackgroundTasksRegistry } from '../../../src/server/streaming/background-tasks-registry';
+
+// Registry-only consumers must load without resolving the process-identity dependency.
+vi.mock('child_process', () => ({}));
 
 function makeInfo(overrides: Partial<BackgroundTasksInfo> = {}): BackgroundTasksInfo {
     return {

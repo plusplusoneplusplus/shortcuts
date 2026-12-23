@@ -28,12 +28,12 @@ const DEFAULT_TIMEOUT_MS = 2000;
 
 /** Running shell tasks with a PID, or [] when the session cannot say. */
 export async function listRunningCopilotShells(session: CopilotTasksSession, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<ShellEntry[]> {
-    const list = session.rpc?.tasks?.list;
-    if (typeof list !== 'function') return [];
+    const tasks = session.rpc?.tasks;
+    if (typeof tasks?.list !== 'function') return [];
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
         const result = await Promise.race([
-            list.call(session.rpc!.tasks),
+            tasks.list(),
             new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), timeoutMs); }),
         ]);
         return copilotRunningShells(result?.tasks);
