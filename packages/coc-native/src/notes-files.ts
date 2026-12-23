@@ -16,13 +16,14 @@
 
 import * as crypto from 'crypto';
 import * as os from 'os';
+import type { CommentErrorResult, CommentMutation, CommentMutationResult } from './comments';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 import { observed } from './observe';
 import { type NativeDatabase, nativeDatabaseHandle, withSqliteError } from './sqlite';
 
 const FUNCTIONS = [
-    'readNoteCommentsJson', 'writeNoteCommentsJson', 'newNoteCommentJson', 'saveNoteAttachment', 'noteAttachmentFile',
+    'readNoteCommentsJson', 'addNoteCommentJson', 'mutateNoteCommentJson', 'newNoteCommentJson', 'saveNoteAttachment', 'noteAttachmentFile',
     'normalizeNotePath', 'notePathSection', 'NativeNoteChatBindingsHandle', 'NativeNoteSearchScopes',
 ] as const;
 
@@ -71,15 +72,30 @@ export interface TextAnchor {
  * Throws {@link NoteRequestError} when the root or the note is not allowed.
  */
 export async function readNoteComments<C extends object>(request: NoteRootRequest, notePath: string): Promise<C[]> {
-    const read = await loadNativeNotesFiles().readNoteCommentsJson(request, os.homedir(), notePath);
+    return commentsAnswer(await loadNativeNotesFiles().readNoteCommentsJson(request, os.homedir(), notePath));
+}
+
+function commentsAnswer<T>(read: Bindings.NoteCommentsRead): T {
     refuse(read);
     // Not JSON: parse it here so the error is the engine's own.
     return JSON.parse(read.commentsJson ?? read.invalidText ?? '');
 }
 
-/** Replace a note's comments file, as version 2. */
-export async function writeNoteComments(request: NoteRootRequest, notePath: string, comments: object[]): Promise<void> {
-    refuse(await loadNativeNotesFiles().writeNoteCommentsJson(request, os.homedir(), notePath, JSON.stringify(comments)) ?? {});
+/** Add a comment to a note, in one step: coc-server can change the same file. */
+export async function addNoteComment(request: NoteRootRequest, notePath: string, comment: object): Promise<void> {
+    commentsAnswer(await loadNativeNotesFiles().addNoteCommentJson(request, os.homedir(), notePath, JSON.stringify(comment)));
+}
+
+/** `mutateComments` on one of a note's comments, in one step. */
+export async function mutateNoteComment<C extends object>(
+    request: NoteRootRequest,
+    notePath: string,
+    commentId: string,
+    mutation: CommentMutation,
+): Promise<Omit<CommentMutationResult<C>, 'comments' | 'index'> | CommentErrorResult> {
+    return commentsAnswer(await loadNativeNotesFiles().mutateNoteCommentJson(
+        request, os.homedir(), notePath, commentId, JSON.stringify(mutation), new Date().toISOString(),
+    ));
 }
 
 /** A new open comment from a request body, or what the body is missing. */
