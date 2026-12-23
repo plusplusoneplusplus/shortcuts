@@ -4120,6 +4120,14 @@ export declare function createEmptyKustoState(seedJson?: string | undefined | nu
  */
 export declare function createNotesEntry(root: string, path: string, kind: string, options: NotesEntryOptions): Promise<NotesCreatedEntry>
 
+export interface CreatePrErrorInfo {
+  isAuthRefusal: boolean
+  errorText: string
+  transientAutoMergeFailure: boolean
+  /** The `autoMerge` result for this failure after `attempts` tries, as JSON. */
+  autoMergeFailureJson: string
+}
+
 export declare function createTaskFile(repo: TaskRepoRequest, folder: string, name: string, docType?: string | undefined | null): Promise<TaskItemPath>
 
 export declare function createTaskFolder(repo: TaskRepoRequest, parent: string, name: string): Promise<TaskItemPath>
@@ -8918,6 +8926,12 @@ export declare function prepareGitRevisionPatch(mode: string, base: string, head
 
 export declare function prepareGitWorkingTreePatch(scope: string, path?: string | undefined | null, context?: number | undefined | null): Promise<string[][]>
 
+export interface PrErrorInfo {
+  /** The HTTP status, when the error carries a numeric one. */
+  status?: number
+  rateLimited: boolean
+}
+
 export interface PreviewDirectoryEntry {
   name: string
   isDirectory: boolean
@@ -10504,6 +10518,52 @@ export declare function serverFolderBrowse(dir: string, showHidden: boolean): Pr
 
 /** `raw` with `~` expanded, resolved; the home folder when blank. */
 export declare function serverFolderResolve(raw: string, home: string): string
+
+export declare function serverGitAdoMergeability(statusJson?: string | undefined | null): string
+
+export declare function serverGitAdoVote(voteJson?: string | undefined | null): string
+
+export declare function serverGitBranchBaseName(shortSha: string, subject: string): string
+
+export declare function serverGitBuildPatchTransferMetadata(bodyJson: string, workspaceJson: string, targetBranchJson: string, targetHeadJson: string | undefined | null, stashedJson: string): string
+
+export declare function serverGitCreatePrErrorInfo(probeJson: string, attempts: number): CreatePrErrorInfo
+
+export declare function serverGitDetectPullRequestProvider(remoteUrl: string): string
+
+export declare function serverGitEncodePrQueryCursor(identityJson: string, filtersJson: string, positionJson: string): string
+
+export declare function serverGitFirstTickDelayMs(lastRunAt: string | undefined | null, intervalMinutes: number, now: number, staggerIndex?: number | undefined | null): number
+
+export declare function serverGitLatestGithubVotes(reviewersJson: string): string
+
+export declare function serverGitMapAdoPullRequests(prsJson: string, webRepoUrl: string): string
+
+export declare function serverGitMapGithubSearchNodes(nodesJson: string): string
+
+export declare function serverGitNotAuthorizedMessage(provider: string, detail: string): string
+
+export declare function serverGitParsePrQueryRequest(argsJson: string): string
+
+export declare function serverGitPrErrorInfo(probeJson: string): PrErrorInfo
+
+/**
+ * `toPrQueryError` (`context` `repository` or `request`) or, for context
+ * `search`, `toGitHubSearchError`: `{ code, message }` as JSON.
+ */
+export declare function serverGitPrQueryError(probeJson: string, provider: string, context: string): string
+
+export declare function serverGitReadAutoPullState(file: string): string | null
+
+export declare function serverGitRebaseReorderPrompt(repoRoot: string, commits: Array<string>, windows: boolean): string
+
+export declare function serverGitSummarizeChecks(statuses: Array<string>): string
+
+export declare function serverGitToGitOpCommitMetadata(payloadJson: string): string
+
+export declare function serverGitToPrAuthor(identityJson?: string | undefined | null): string
+
+export declare function serverGitWriteAutoPullState(file: string, stateJson: string): void
 
 /** This installation's identity, made the first time. */
 export declare function serverIdentity(dataDir: string): string

@@ -26,6 +26,12 @@ import * as os from 'os';
 import * as path from 'path';
 import { pullRequestGit, type PullRequestGit } from '@plusplusoneplusplus/coc-native';
 import { ProviderFactory, type AutoMergeRefusalReason, type IPullRequestsService } from '@plusplusoneplusplus/coc-native';
+import {
+    createPullRequestErrorInfo,
+    detectPullRequestProviderResult,
+    pullRequestBranchBaseName,
+    pullRequestNotAuthorizedMessage,
+} from '@plusplusoneplusplus/coc-native';
 import { readProvidersConfig } from '../providers/providers-config';
 import { AccountNotSignedInError, pullRequestsServiceOptions } from '../accounts/accounts-service';
 
@@ -139,7 +145,8 @@ function defaultDataDir(): string {
 }
 
 // ---------------------------------------------------------------------------
-// Provider selection
+// Provider selection (the rules, like the failure classification below, are
+// coc-native's)
 // ---------------------------------------------------------------------------
 
 /**
@@ -147,73 +154,9 @@ function defaultDataDir(): string {
  * other network remote to `github`. Local paths and unparseable values throw.
  */
 export function detectPullRequestProvider(remoteUrl: string): PullRequestProvider {
-    const url = remoteUrl.trim();
-    if (/(^|[/@.])(dev\.azure\.com|visualstudio\.com)([:/]|$)/i.test(url)) {
-        return 'ado';
-    }
-    if (/^(https?|ssh|git):\/\/[^/\s]+\/\S+/i.test(url) || /^[\w.-]+@[\w.-]+:\S+/.test(url)) {
-        return 'github';
-    }
-    throw new CreatePullRequestError(
-        'unknown-remote',
-        `Cannot tell the pull request provider from the origin remote URL ${JSON.stringify(url)}. `
-        + 'Expected a GitHub remote or an Azure DevOps (dev.azure.com / visualstudio.com) remote.',
-    );
-}
-
-// ---------------------------------------------------------------------------
-// Helpers (pure, exported for tests)
-// ---------------------------------------------------------------------------
-
-/** Git or provider output that means the remote refused the credentials CoC sent. */
-const AUTH_REFUSED = /permission to \S+ denied|authentication failed|bad credentials|resource not accessible by|could not read username|requires authentication|returned error: 40[13]\b|\b40[13] (?:forbidden|unauthorized)\b|TF40102[79]/i;
-
-const RATE_LIMITED = /rate limit|abuse detection|too many requests/i;
-
-/** GitHub answers rate limits with 403/429; those are not a credential refusal. */
-function isRateLimit(err: unknown): boolean {
-    const e = err as { status?: unknown; errorKind?: unknown; kind?: unknown; response?: { headers?: unknown }; headers?: unknown } | null;
-    if (e?.status === 429 || e?.errorKind === 'rate-limited' || e?.kind === 'rate-limited') return true;
-    if (RATE_LIMITED.test(errorText(err))) return true;
-    const headers = (e?.response?.headers ?? e?.headers) as Record<string, unknown> | { get?: (k: string) => string | null } | undefined;
-    const read = (k: string): string | undefined => {
-        if (!headers) return undefined;
-        if (typeof (headers as { get?: unknown }).get === 'function') return (headers as { get: (k: string) => string | null }).get(k) ?? undefined;
-        const v = (headers as Record<string, unknown>)[k];
-        return v == null ? undefined : String(v);
-    };
-    return read('x-ratelimit-remaining') === '0' || read('retry-after') !== undefined;
-}
-
-/** True when `err` (a Git failure or a provider API error) is the remote refusing CoC's credentials. */
-export function isAuthRefusal(err: unknown): boolean {
-    if (isRateLimit(err)) return false;
-    const status = (err as { status?: unknown } | null)?.status;
-    return status === 401 || status === 403 || AUTH_REFUSED.test(errorText(err));
-}
-
-/**
- * The `not-authorized` message: what the remote said, which account CoC used,
- * the permissions it needs, and that the agent must report it and preserve authorization.
- */
-export function notAuthorizedMessage(provider: PullRequestProvider, detail: string): string {
-    const needs = provider === 'ado'
-        ? 'The Azure DevOps account CoC uses for this remote needs Code (Read & write) access to the repository.'
-        : 'The GitHub account connected in CoC (Settings > Accounts) needs write access to the repository; '
-            + 'a fine-grained token needs Contents and Pull requests set to Read and write.';
-    return `The remote refused CoC's credentials: ${detail.trim()}\n${needs} `
-        + 'Tell the user what to fix. Do not hand the pull request to another chat to bypass access controls. An authorized CLI or API method in the same repository is allowed after checking for an existing PR; do not silently switch accounts.';
-}
-
-/** `pr/<short-sha>-<slug>` from the first commit's subject. */
-export function branchBaseName(shortSha: string, subject: string): string {
-    const slug = subject
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, 40)
-        .replace(/-+$/, '');
-    return `pr/${shortSha}${slug ? `-${slug}` : ''}`;
+    const result = detectPullRequestProviderResult(remoteUrl);
+    if (result.error) throw new CreatePullRequestError('unknown-remote', result.error.message);
+    return result.value;
 }
 
 // ---------------------------------------------------------------------------
@@ -253,9 +196,7 @@ export async function defaultPullRequestsApi(remoteUrl: string, dataDir: string)
 // ---------------------------------------------------------------------------
 
 function errorText(err: unknown): string {
-    const e = err as { stderr?: unknown; message?: unknown };
-    const stderr = typeof e?.stderr === 'string' ? e.stderr.trim() : '';
-    return stderr || (typeof e?.message === 'string' ? e.message : String(err));
+    return createPullRequestErrorInfo(err).errorText;
 }
 
 class PullRequestRun {
@@ -351,7 +292,7 @@ class PullRequestRun {
         const commits = await this.resolveCommits(repoRoot);
         await this.git(() => this.gitOps.fetchBranch(repoRoot, base));
 
-        const baseName = this.input.branch?.trim() || branchBaseName(
+        const baseName = this.input.branch?.trim() || pullRequestBranchBaseName(
             await this.git(() => this.gitOps.shortSha(repoRoot, commits[0])),
             await this.git(() => this.gitOps.commitSubject(repoRoot, commits[0])),
         );
@@ -471,8 +412,8 @@ class PullRequestRun {
         try {
             await this.gitOps.pushBranch(root, branch);
         } catch (err) {
-            const text = errorText(err);
-            if (isAuthRefusal(err)) throw new CreatePullRequestError('not-authorized', notAuthorizedMessage(target.provider, text), undefined, { provider: target.provider, step: 'push' });
+            const { errorText: text, isAuthRefusal: refused } = createPullRequestErrorInfo(err);
+            if (refused) throw new CreatePullRequestError('not-authorized', pullRequestNotAuthorizedMessage(target.provider, text), undefined, { provider: target.provider, step: 'push' });
             throw new CreatePullRequestError('command-failed', text);
         }
     }
@@ -481,8 +422,9 @@ class PullRequestRun {
         try {
             return await call();
         } catch (err) {
-            const text = `Could not ${what}: ${errorText(err)}`;
-            if (isAuthRefusal(err)) throw new CreatePullRequestError('not-authorized', notAuthorizedMessage(target.provider, text), undefined, { provider: target.provider, step: 'pull-request' });
+            const info = createPullRequestErrorInfo(err);
+            const text = `Could not ${what}: ${info.errorText}`;
+            if (info.isAuthRefusal) throw new CreatePullRequestError('not-authorized', pullRequestNotAuthorizedMessage(target.provider, text), undefined, { provider: target.provider, step: 'pull-request' });
             throw new CreatePullRequestError('command-failed', text);
         }
     }
@@ -501,8 +443,9 @@ class PullRequestRun {
                 await api.setAutoMerge('', id, true, { mergeMethod });
                 break;
             } catch (err) {
-                if (!isTransientAutoMergeFailure(err) || attempt >= delays.length) {
-                    return autoMergeFailure(err, attempt + 1);
+                const info = createPullRequestErrorInfo(err, attempt + 1);
+                if (!info.transientAutoMergeFailure || attempt >= delays.length) {
+                    return { ...info.autoMergeFailure, reason: info.autoMergeFailure.reason as CreatePullRequestAutoMerge['reason'] };
                 }
                 await this.sleep(delays[attempt]);
             }
@@ -545,37 +488,6 @@ class PullRequestRun {
     private sleep(ms: number): Promise<void> {
         return this.deps.sleep ? this.deps.sleep(ms) : new Promise(resolve => setTimeout(resolve, ms));
     }
-}
-
-function refusalReason(err: unknown): AutoMergeRefusalReason | undefined {
-    const reason = (err as { name?: unknown; reason?: unknown })?.reason;
-    return (err as { name?: unknown })?.name === 'AutoMergeRefusedError' && typeof reason === 'string'
-        ? reason as AutoMergeRefusalReason : undefined;
-}
-
-/** A refusal the provider marks as passing, or a 5xx / network failure. */
-function isTransientAutoMergeFailure(err: unknown): boolean {
-    if (refusalReason(err)) return (err as { transient?: unknown }).transient === true;
-    if ((err as { kind?: unknown })?.kind === 'network') return true;
-    const status = (err as { status?: unknown })?.status;
-    return typeof status === 'number' && status >= 500;
-}
-
-function autoMergeFailure(err: unknown, attempts: number): CreatePullRequestAutoMerge {
-    const reason = refusalReason(err);
-    const tries = attempts > 1 ? ` (${attempts} attempts)` : '';
-    if (reason === 'clean') {
-        return {
-            requested: true, enabled: false, reason,
-            warning: 'Auto-merge was not enabled: GitHub refused because the pull request is already clean - it can merge now, '
-                + 'with no required checks or reviews pending, so there is nothing for auto-merge to wait on. '
-                + `Merge it directly, or turn on auto-merge once checks start. GitHub said: ${errorText(err)}${tries}`,
-        };
-    }
-    return {
-        requested: true, enabled: false, reason: reason ?? 'error',
-        warning: `Pull request created, but auto-merge could not be enabled: ${errorText(err)}${tries}`,
-    };
 }
 
 function hasCommits(commits: CreatePullRequestInput['commits']): boolean {

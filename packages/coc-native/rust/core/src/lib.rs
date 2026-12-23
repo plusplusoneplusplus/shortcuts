@@ -90,6 +90,7 @@ pub mod sandbox_repo_url;
 pub mod sandboxes;
 pub mod schedules;
 pub mod server_browser;
+pub mod server_git;
 pub mod shared_chat;
 pub mod shared_editor;
 pub mod shared_git;
