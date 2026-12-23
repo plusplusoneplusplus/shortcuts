@@ -124,3 +124,4 @@ pub mod warm_scopes;
 pub mod watch;
 pub mod workspace_id;
 pub mod workspaces;
+pub mod worktrees;

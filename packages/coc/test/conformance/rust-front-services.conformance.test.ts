@@ -19,7 +19,9 @@ import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import {
     CheckClaudeProxyRequestSchema, GetFileRequestSchema, GetWorkItemRequestSchema, GitService, ListFilesRequestSchema, ListWorkItemsRequestSchema, ProjectService, RootKind, createCocClient, createCocTransport, SettingScopeKind, SettingService,
 } from '@plusplusoneplusplus/coc-api';
+import { GitWorktrees, NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { waitForChange } from '../helpers/watch-changes';
+import { sameServiceAnswer } from './front-parity';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();
@@ -363,6 +365,50 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 }
             }
         } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    }, 60_000);
+
+    it('lists and removes the worktrees of isolated runs like the Node server', async () => {
+        const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-worktrees-')));
+        const database = new NativeDatabase(path.join(rust.dataDir, 'processes.db'));
+        try {
+            const transport = createCocTransport({ baseUrl: rust.url });
+            // On both servers: other tests compare their settings.
+            const setting = (on: boolean) => Promise.all([node, rust].map(({ url }) => createCocClient(SettingService, createCocTransport({ baseUrl: url })).updateSettings({
+                scope: { kind: SettingScopeKind.SERVER }, values: { 'features.gitWorktreeExecution': fromJson(ValueSchema, on) },
+            })));
+            const { root } = makeRepo(dir);
+            const { repo } = await createCocClient(ProjectService, transport).createRepo({ rootPath: root, name: 'front-worktrees' });
+            const repoId = repo!.id;
+            const worktrees = new GitWorktrees(database, rust.dataDir);
+            const make = (runId: string, more = {}) => worktrees.create(root, { workspaceId: repoId, runId, slug: 'Fix login', ...more });
+            const list = (id = repoId) => sameServiceAnswer<{ worktrees?: JsonObject[] }>(rust.url, GitService, 'listWorktrees', { repoId: id });
+            const remove = (id: string) => sameServiceAnswer<JsonObject>(rust.url, GitService, 'run', { repoId, removeWorktree: id });
+
+            const clean = await make('run-clean');
+            await make('run-chat', { processId: 'queue_busy', baseRef: 'HEAD~1' });
+            await make('run-dirty', { ralphSessionId: 'gone' });
+            fs.writeFileSync(path.join(rust.dataDir, 'repos', repoId, 'git-worktrees', 'run-dirty', 'wip.txt'), 'wip');
+            database.prepare('INSERT INTO processes (id, workspace_id, status, start_time) VALUES (?, ?, ?, ?)').run('queue_busy', repoId, 'running', new Date().toISOString());
+
+            await setting(false);
+            expect(await list()).toEqual({});
+            expect(await remove('run-clean')).toMatchObject({ code: 'invalid_argument' });
+            await setting(true);
+            expect((await list()).worktrees?.map(w => w.id)).toEqual(['run-dirty', 'run-chat', 'run-clean']);
+            expect(await remove('')).toMatchObject({ code: 'invalid_argument' });
+            expect(await remove('nope')).toMatchObject({ code: 'not_found' });
+            expect(await remove('run-chat')).toMatchObject({ code: 'aborted', message: expect.stringContaining('still running') });
+            expect(await remove('run-dirty')).toMatchObject({ code: 'aborted', message: expect.stringContaining('modified or untracked') });
+            // The first request removes it; the others find it removed.
+            const removed = await createCocClient(GitService, transport).run({ repoId, op: { case: 'removeWorktree', value: 'run-clean' } });
+            expect(removed).toMatchObject({ success: true, alreadyRemoved: false, worktree: { id: 'run-clean', status: 'cleaned' } });
+            expect(fs.existsSync(clean.path)).toBe(false);
+            expect(await remove('run-clean')).toMatchObject({ success: true, alreadyRemoved: true });
+            await list();
+        } finally {
+            database.close();
             fs.rmSync(dir, { recursive: true, force: true });
         }
     }, 60_000);
