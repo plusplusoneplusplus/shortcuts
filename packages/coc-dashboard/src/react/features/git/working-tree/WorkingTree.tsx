@@ -7,7 +7,7 @@ import { useWorkspaceOwner } from '../../../repos/workspaceOwnerContext';
 import { useCommitContextOwner } from '../../chat/gitCommitContext';
 import { createWorkingTreeFileContextPayload, gitFileContextScopeError } from '../../chat/gitFileContext';
 import { useCocClient } from '../../../repos/cloneRouting';
-import { Spinner } from '../../../ui';
+import { Button, Dialog, Spinner } from '../../../ui';
 import { copyToClipboard } from '../../../utils/format';
 import type { DiffComment } from '../../../../comments/diff-comment-types';
 import { FlatFileList, FileTreeView, buildFileTree, compactFolders, STATUS_COLORS, STATUS_LABELS, normalizeStatus } from '../diff/FileTree';
@@ -15,6 +15,7 @@ import type { FileChange, FileNode } from '../diff/FileTree';
 import { useFilesViewMode } from '../hooks/useFilesViewMode';
 import { CommitMessageModal, type CommitMode, type CommitScope, type GeneratedCommitMessage } from './CommitMessageModal';
 import { gitService } from '../gitService';
+import { isTouchOnly } from '../commits/commitListTypes';
 import { commentsApi } from '../../../api/comments';
 import { readWorkingTree } from '../gitModels';
 import { tr } from '../../../../i18n';
@@ -351,6 +352,8 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
     const [busyFiles, setBusyFiles] = useState<Set<string>>(new Set());
     const [stagingAll, setStagingAll] = useState(false);
     const [discardingAll, setDiscardingAll] = useState(false);
+    /** The loss waiting for a yes on a touch screen; the dialog is open while set. */
+    const [pendingLoss, setPendingLoss] = useState<{ question: string; confirmLabel: string; run: () => void } | null>(null);
     const [workingChangesExpanded, setWorkingChangesExpanded] = useState(false);
     const [allWorkingComments, setAllWorkingComments] = useState<DiffComment[]>([]);
     /** Total untracked count and whether the server capped the untracked list. */
@@ -493,6 +496,12 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
         }
     }, [workspaceId, cloneClient, fetchChanges, onRefresh]);
 
+    // Discarding and deleting can't be undone and a finger easily hits the wrong button, so touch screens ask first.
+    const confirmLossOnTouch = (question: string, confirmLabel: string, run: () => void) => {
+        if (isTouchOnly()) setPendingLoss({ question, confirmLabel, run });
+        else run();
+    };
+
     const staged    = changes.filter(c => c.stage === 'staged');
     const unstaged  = changes.filter(c => c.stage === 'unstaged');
     const untracked = changes.filter(c => c.stage === 'untracked');
@@ -557,7 +566,13 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                     <FileLineCounts change={change} />
                     <FileActions
                         change={change}
-                        onAction={action => handleAction(action, change.filePath)}
+                        onAction={action => {
+                            const run = () => { void handleAction(action, change.filePath); };
+                            const path = relDisplayPath(change, multiRepo);
+                            if (action === 'discard') confirmLossOnTouch(tr('git.discardFileQuestion', { path }), tr('git.discard'), run);
+                            else if (action === 'delete') confirmLossOnTouch(tr('git.deleteFileQuestion', { path }), tr('common.delete'), run);
+                            else run();
+                        }}
                         busy={busyFiles.has(change.filePath)}
                     />
                 </span>
@@ -701,7 +716,10 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                             >
                                 <button
                                     className="tap-target text-[10px] px-1.5 py-0.5 rounded border border-[#d32f2f] text-[#d32f2f] hover:bg-[#d32f2f] hover:text-white dark:border-[#f48771] dark:text-[#f48771] dark:hover:bg-[#f48771] dark:hover:text-[#1e1e1e] transition-colors disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 flex-shrink-0"
-                                    onClick={(e) => { e.stopPropagation(); handleDiscardAll(); }}
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        confirmLossOnTouch(tr('git.discardAllQuestion'), tr('git.discard'), () => { void handleDiscardAll(); });
+                                    }}
                                     disabled={discardingAll || stagingAll}
                                     title={tr('git.discardAllChangesStagedUnstagedAnd')}
                                     data-testid="working-tree-discard-all"
@@ -752,6 +770,28 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                     </div>
                 )}
             </div>
+            {pendingLoss && (
+                <Dialog
+                    id="git-discard-confirm-dialog"
+                    open
+                    onClose={() => setPendingLoss(null)}
+                    title={pendingLoss.confirmLabel}
+                    footer={
+                        <>
+                            <Button variant="secondary" onClick={() => setPendingLoss(null)}>{tr('common.cancel')}</Button>
+                            <Button
+                                variant="danger"
+                                data-testid="git-discard-confirm-btn"
+                                onClick={() => { setPendingLoss(null); pendingLoss.run(); }}
+                            >
+                                {pendingLoss.confirmLabel}
+                            </Button>
+                        </>
+                    }
+                >
+                    <p className="break-words">{pendingLoss.question}</p>
+                </Dialog>
+            )}
             {commitDialogScope && (
                 <CommitMessageModal
                     initialScope={commitDialogScope}

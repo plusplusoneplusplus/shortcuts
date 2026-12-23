@@ -15,6 +15,9 @@
 //!   while this process owns the chat database;
 //! - every call on artifact and canvas records (`file_artifacts`, whose doc
 //!   says which few stay with Node);
+//! - `GetFile` on the server root and its views of a repo root: previews,
+//!   what a path names, an HTML check and a file's own spelling
+//!   (`file_previews`);
 //! - `ListRoots`, and `CreateRoot` and `DeleteRoot` while this process owns
 //!   the settings files (`file_roots`).
 //!
@@ -27,14 +30,12 @@
 //! failed question to Node is an error (`node_query_failed`), never Node's turn.
 //!
 //! Declined, so Node answers:
-//! - previews, and `ListFiles`/`GetFile` requests on repo roots without an id
-//!   or path, which Node refuses in its own words;
+//! - previews in a sandbox's own workspace while Node owns the chat database,
+//!   which holds the sandboxes;
 //! - `SearchFiles` with `tracked_only` on a WSL checkout: Node runs its
 //!   `git ls-files` through its WSL adapter;
 //! - `ReplaceText` with a regular expression the matcher refuses: Node words
 //!   the error with its JavaScript engine;
-//! - `GetFile` on the server root: which files may be read depends on Node's
-//!   data folder and workspace list;
 //! - `RunCanvas` (not registered): it runs Kusto queries with Node's accounts
 //!   and starts Copilot extensions in Node's canvas extension host.
 
@@ -56,6 +57,7 @@ use serde_json::json;
 
 use super::file_artifacts::{unsupported, Artifacts};
 use super::file_notes::Notes;
+use super::file_previews::Previews;
 use super::file_projects::ProjectFiles;
 use super::file_roots::Roots;
 use super::file_search::RepoSearch;
@@ -91,6 +93,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         tasks: Tasks { node: context.node.clone() },
         artifacts: Artifacts { roots: roots.clone(), chats: context.stores.chats.clone() },
         repos: RepoSearch::new(roots.clone()),
+        previews: Previews { roots: roots.clone(), chats: context.stores.chats.clone() },
     };
     let of = files.clone();
     registry.register_unary(LIST_FILES, move |req| list(of.clone(), req));
@@ -111,6 +114,7 @@ pub struct Files {
     pub tasks: Tasks,
     pub artifacts: Artifacts,
     pub repos: RepoSearch,
+    pub previews: Previews,
 }
 
 impl Files {
@@ -186,13 +190,14 @@ async fn list(files: Files, req: ListFilesRequest) -> Result<ListFilesResponse, 
             flatten(listed.entries, &mut files);
             Ok(ListFilesResponse { files, truncated: listed.truncated, ..Default::default() })
         }
-        _ => Err(Answer::Decline),
+        _ => Err(no_files_root(&root)),
     }
 }
 
 async fn get(files: Files, req: GetFileRequest) -> Result<GetFileResponse, Answer> {
     if req.view != FileView::Unspecified as i32 {
-        return Err(Answer::Decline);
+        let preview = Some(files.previews.view(req).await?);
+        return Ok(GetFileResponse { preview, ..Default::default() });
     }
     let node = files.node.addr;
     if of_tasks(req.root.as_ref()) {
@@ -214,12 +219,13 @@ async fn get(files: Files, req: GetFileRequest) -> Result<GetFileResponse, Answe
             let path = required(clean(&req.path), "path")?.to_owned();
             return files.project_files.get(id, path).await;
         }
-        _ => return Err(Answer::Decline),
+        Ok(RootKind::Server) => {
+            return files.previews.server_file(required(&req.path, "path")?.to_owned()).await;
+        }
+        _ => return Err(no_files_root(&root)),
     }
-    let path = clean(&req.path).to_owned();
-    if path.is_empty() {
-        return Err(Answer::Decline);
-    }
+    required(&root.id, "root.id")?;
+    let path = required(clean(&req.path), "path")?.to_owned();
     let folder = repo_folder(node, &root.id, &path).await?;
     let relative = path.clone();
     let blob = blocking(move || read_blob(folder.as_ref(), &relative).map_err(repo_error)).await?;
@@ -237,13 +243,16 @@ async fn get(files: Files, req: GetFileRequest) -> Result<GetFileResponse, Answe
 /// The folder of repo `id`, after Node's `known`: a `..` segment is refused
 /// before the repo is looked up.
 async fn repo_folder(node: SocketAddr, id: &str, path: &str) -> Result<String, Answer> {
-    if id.is_empty() {
-        return Err(Answer::Decline);
-    }
+    required(id, "root.id")?;
     if traverses(path) {
         return Err(invalid(TRAVERSAL));
     }
     repo_root(node, id).await?.ok_or_else(|| unknown_repo(id))
+}
+
+/// Node's refusal of a root that has no files of its own: a project, or none.
+fn no_files_root(root: &Root) -> Answer {
+    root_of(Some(root)).map_or_else(|refusal| refusal, |_| Answer::Decline)
 }
 
 /// Node's refusal of a path with a `..` segment.

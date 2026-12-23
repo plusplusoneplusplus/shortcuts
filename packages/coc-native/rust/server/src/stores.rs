@@ -16,6 +16,7 @@ use coc_native_core::forge_git::ops_store::{GitOpsStore, OPERATIONS};
 use coc_native_core::settings_files;
 use serde_json::Value;
 
+use crate::agent_tools::AgentTools;
 use crate::canvas_extensions::CanvasExtensions;
 use crate::chat_database::ChatDatabase;
 use crate::chat_skills::ChatSkills;
@@ -53,6 +54,7 @@ pub struct Stores {
     pub tool_scripts: Option<ToolScripts>,
     pub chat_skills: Option<ChatSkills>,
     pub remote_servers: Option<RemoteServers>,
+    pub agent_tools: Option<AgentTools>,
     pub logs: Option<ServerLogs>,
     pub git_ops: Option<Arc<GitOps>>,
     /// Goes with `git_ops`.
@@ -101,6 +103,8 @@ impl Stores {
             // `check_stores` refuses this one without the database.
             remote_servers: (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
                 .map(|chats| RemoteServers::new(chats, Default::default())),
+            agent_tools: (chats.clone().filter(|_| owned(StoreId::AgentTools)))
+                .map(AgentTools::new),
             logs: owned(StoreId::Logs).then(ServerLogs::default),
             pull_requests: Arc::default(),
             turn_prompt: chats.clone().map(|chats| TurnPrompt::new(chats, settings.clone())),
@@ -149,6 +153,9 @@ impl Stores {
         }
         if let Some(servers) = &self.remote_servers {
             servers.register(&mut registry);
+        }
+        if let Some(tools) = &self.agent_tools {
+            tools.register_channel(&mut registry);
         }
         if let Some(logs) = &self.logs {
             logs.register(&mut registry);

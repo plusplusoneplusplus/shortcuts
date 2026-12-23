@@ -56,6 +56,34 @@ test('Git file actions can be seen and tapped without a mouse', async ({ page, s
     await expect(page.locator('[data-testid^="unstage-btn-"][data-testid$="src/index.ts"]')).toBeVisible({ timeout: 15_000 });
 });
 
+test('Git discard, delete and Discard All ask first on a touch screen', async ({ page, serverUrl }) => {
+    const repo = path.join(tmp, 'test-repo');
+    const edited = fs.readFileSync(path.join(repo, 'src/index.ts'), 'utf8');
+    const dialog = page.locator('#git-discard-confirm-dialog');
+    const button = (action: string, file: string) => page.locator(`[data-testid^="${action}-btn-"][data-testid$="${file}"]`);
+    await page.goto(`${serverUrl}/#repos/phone-repo/git`);
+
+    await button('discard', 'src/index.ts').tap();
+    await expect(dialog).toContainText('Discard your changes to src/index.ts?');
+    await dialog.getByRole('button', { name: 'Cancel' }).tap();
+    await expect(dialog).toHaveCount(0);
+    expect(fs.readFileSync(path.join(repo, 'src/index.ts'), 'utf8')).toBe(edited);
+
+    await button('discard', 'src/index.ts').tap();
+    await page.getByTestId('git-discard-confirm-btn').tap();
+    await expect(button('discard', 'src/index.ts')).toHaveCount(0, { timeout: 15_000 });
+    expect(fs.readFileSync(path.join(repo, 'src/index.ts'), 'utf8')).not.toBe(edited);
+
+    await button('delete', 'src/untracked.ts').tap();
+    await expect(dialog).toContainText('Delete src/untracked.ts?');
+    await dialog.getByRole('button', { name: 'Cancel' }).tap();
+
+    await page.getByTestId('working-tree-discard-all').tap();
+    await expect(dialog).toContainText('Discard all changes and delete all untracked files?');
+    await dialog.getByRole('button', { name: 'Cancel' }).tap();
+    expect(fs.existsSync(path.join(repo, 'src/untracked.ts'))).toBe(true);
+});
+
 test('settings fields are finger-sized and do not make an iPhone zoom in', async ({ page, serverUrl }) => {
     await page.goto(`${serverUrl}/#admin/phones`);
     for (const id of ['admin-settings-search-input-mobile', 'phone-pairing-mode', 'phone-pairing-host', 'phone-pairing-start']) {

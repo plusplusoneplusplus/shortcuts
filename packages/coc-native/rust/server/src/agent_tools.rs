@@ -1,0 +1,538 @@
+//! CoC's own agent tools (`coc_llm_tools`), served to the agents from here
+//! (`COC_STORE_OWNER_AGENT_TOOLS=server`; needs the chat database).
+//!
+//! A chat turn registers its tools ([`AgentTools::register`]) and gets the
+//! address and token of the loopback MCP endpoint its agent calls
+//! ([`McpBridge`]). A turn prepared in this process calls these functions
+//! itself; for the turns Node prepares, coc's
+//! `agents/llm-tools/server-bridge.ts` does it over the internal channel.
+//!
+//! Who answers a tool is settled when it is registered ([`Tool::context`]) and
+//! never changes: a call that fails here has failed. A tool answered here runs
+//! `coc_native_core::llm_tools`, and this file is its [`Host`]: what the chat
+//! database holds is read and written here; the few operations only Node can
+//! answer (another server's chats, the dashboard) are asked of it one by one
+//! (`agent-tool-op`). Every other tool runs whole in Node (`agent-tool-call`).
+//! A tool the user has to approve is one of those, since the question is
+//! asked there.
+//!
+//! The rules that keep changes to one chat's decision cards apart hold one lock
+//! per process, so Node runs its own such changes here too (`run`).
+//!
+//! Nothing here logs what a call carries.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+
+use coc_base::store_owner::StoreId;
+use coc_native_core::agent_rules;
+use coc_native_core::dreams::now_millis;
+use coc_native_core::llm_tools::{self, Host, HostFuture, ToolError, ToolResult};
+use coc_native_core::mcp_bridge::{BridgeRegistration, HostRequest, McpBridge, ToolHost};
+use coc_native_core::ralph::json::Js;
+use coc_native_core::sqlite::process_reads::{ProcessFilter, RecentFilter};
+use coc_native_core::sqlite::process_search::{search_conversations, SearchFilter, SearchHit};
+use coc_native_core::sqlite::{Database, Error as SqliteError};
+use coc_native_core::store::process_index::{recent_json, summaries_json, ReplyPreviews};
+use coc_native_core::store::process_ops::{
+    get_conversation_turns_json, get_process_head_json, get_workspaces_json, update_process_json,
+};
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+use crate::chat_database::ChatDatabase;
+use crate::internal::{ChannelError, ErrorCode, Registry};
+use crate::rpc::{self, Upstream};
+
+/// What Node may run here by name (`run`).
+const SHARED: [&str; 3] =
+    ["decisions.answer", "decisions.postAuthRefusal", "decisions.clearAuthRefusal"];
+/// SQLite's code for a query it cannot parse.
+const SQLITE_ERROR: i32 = 1;
+
+/// One tool of a turn.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Tool {
+    pub name: String,
+    pub description: String,
+    pub input_schema: Value,
+    /// Set for a tool answered here: the ids the model may not choose, such as
+    /// `processId`. Without it Node runs the tool.
+    pub context: Option<Value>,
+}
+
+/// The tools a registration offers now. One turn after another uses it when the
+/// agent's process stays.
+#[derive(Default)]
+struct Offered {
+    /// Names the turn to Node. `None` between turns.
+    turn: Option<String>,
+    tools: Vec<Tool>,
+}
+
+struct Registration {
+    token: String,
+    offered: Arc<Mutex<Offered>>,
+}
+
+struct Inner {
+    bridge: McpBridge,
+    chats: ChatDatabase,
+    node: OnceLock<Upstream>,
+    registrations: Mutex<HashMap<String, Registration>>,
+}
+
+#[derive(Clone)]
+pub struct AgentTools(Arc<Inner>);
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// An MCP `CallToolResult` with one text.
+fn text_result(text: impl Into<String>, is_error: bool) -> Value {
+    json!({ "content": [{ "type": "text", "text": text.into() }], "isError": is_error })
+}
+
+/// A tool's value as an MCP `CallToolResult`, as coc's `normalizeToolResult`.
+fn tool_result(value: &Js) -> Value {
+    match value {
+        Js::Undef | Js::Null => text_result("", false),
+        Js::Str(text) => text_result(text.as_str(), false),
+        value => {
+            let text = || text_result(value.stringify().unwrap_or_default(), false);
+            match agent_rules::run("tool.result", value) {
+                Ok(result) if !result.is_nullish() => {
+                    serde_json::from_str(&result.to_json()).unwrap_or_else(|_| text())
+                }
+                _ => text(),
+            }
+        }
+    }
+}
+
+impl AgentTools {
+    pub fn new(chats: ChatDatabase) -> Self {
+        Self(Arc::new(Inner {
+            bridge: McpBridge::default(),
+            chats,
+            node: OnceLock::new(),
+            registrations: Mutex::default(),
+        }))
+    }
+
+    /// The Node server that runs the other tools.
+    pub fn connect(&self, node: &Upstream) {
+        let _ = self.0.node.set(node.clone());
+    }
+
+    /// Offer a turn's `tools` under a new token. `id` names the registration
+    /// for the calls below; `turn` names the turn to Node.
+    pub fn register(
+        &self,
+        id: &str,
+        turn: &str,
+        tools: Vec<Tool>,
+    ) -> std::io::Result<BridgeRegistration> {
+        let offered = Arc::new(Mutex::new(Offered { turn: Some(turn.to_owned()), tools }));
+        let (this, held) = (self.clone(), Arc::clone(&offered));
+        let host: ToolHost = Arc::new(move |request| {
+            let (this, offered) = (this.clone(), Arc::clone(&held));
+            Box::pin(async move { Ok(this.answer(&offered, request).await) })
+        });
+        let registration = self.0.bridge.register(host)?;
+        let held = Registration { token: registration.token.clone(), offered };
+        if let Some(old) = lock(&self.0.registrations).insert(id.to_owned(), held) {
+            self.0.bridge.unregister(&old.token);
+        }
+        Ok(registration)
+    }
+
+    /// Offer the next turn's tools under the same token; false for an unknown
+    /// registration.
+    pub fn replace(&self, id: &str, turn: &str, tools: Vec<Tool>) -> bool {
+        let registrations = lock(&self.0.registrations);
+        let Some(registration) = registrations.get(id) else { return false };
+        *lock(&registration.offered) = Offered { turn: Some(turn.to_owned()), tools };
+        true
+    }
+
+    /// The turn has ended: its tools can't be called any more. Does nothing
+    /// once the next turn's are offered.
+    pub fn end(&self, id: &str, turn: &str) {
+        if let Some(registration) = lock(&self.0.registrations).get(id) {
+            let mut offered = lock(&registration.offered);
+            if offered.turn.as_deref() == Some(turn) {
+                *offered = Offered::default();
+            }
+        }
+    }
+
+    pub fn unregister(&self, id: &str) {
+        if let Some(registration) = lock(&self.0.registrations).remove(id) {
+            self.0.bridge.unregister(&registration.token);
+        }
+    }
+
+    async fn answer(&self, offered: &Mutex<Offered>, request: HostRequest) -> Value {
+        match request {
+            HostRequest::List => {
+                let offered = lock(offered);
+                let tools = offered.tools.iter().map(|tool| {
+                    json!({
+                        "name": tool.name,
+                        "description": tool.description,
+                        "inputSchema": tool.input_schema,
+                    })
+                });
+                json!({ "tools": tools.collect::<Vec<_>>() })
+            }
+            HostRequest::Call { name, arguments } => {
+                let (turn, tool) = {
+                    let offered = lock(offered);
+                    let tool = offered.tools.iter().find(|tool| tool.name == name).cloned();
+                    (offered.turn.clone(), tool)
+                };
+                match (turn, tool) {
+                    (Some(turn), Some(tool)) => self.call(&turn, &tool, &arguments).await,
+                    (Some(_), None) => text_result(format!("Unknown tool: {name}"), true),
+                    (None, _) => {
+                        let ended = format!("The turn has ended; cannot call tool \"{name}\"");
+                        text_result(ended, true)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Run one tool of a turn. Answers an MCP `CallToolResult`; a failure is
+    /// one with `isError`.
+    pub async fn call(&self, turn: &str, tool: &Tool, arguments: &Value) -> Value {
+        let result = match &tool.context {
+            Some(context) => {
+                let (args, context) = (Js::from_value(arguments), Js::from_value(context));
+                let host = ServerHost { tools: self, node_turn: Some((turn, &tool.name)) };
+                host.run(&tool.name, &args, context).await.map(|value| tool_result(&value))
+            }
+            None => {
+                let call = json!({ "turn": turn, "name": tool.name, "arguments": arguments });
+                self.ask_node("agent-tool-call", &call).await
+            }
+        };
+        result.unwrap_or_else(|error| text_result(error.message, true))
+    }
+
+    /// Waits as long as it takes: the tool may be asking the user.
+    async fn ask_node(&self, query: &str, body: &Value) -> Result<Value, ToolError> {
+        let starting = || ToolError::new("the CoC server is still starting");
+        let node = self.0.node.get().ok_or_else(starting)?;
+        rpc::query_and_wait(node, query, body)
+            .await
+            .map_err(|error| ToolError::new(format!("the CoC server did not answer: {error}")))
+    }
+
+    /// Read or write the chat database on a blocking thread.
+    async fn database<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Database) -> Result<T, SqliteError> + Send + 'static,
+    ) -> Result<T, ToolError> {
+        let closed = || ToolError::new("the chat database is not open yet");
+        let database = self.0.chats.get().ok_or_else(closed)?;
+        tokio::task::spawn_blocking(move || work(&database))
+            .await
+            .map_err(|error| ToolError::new(error.to_string()))?
+            .map_err(|error| ToolError::new(error.to_string()))
+    }
+
+    /// The operations Node calls.
+    pub fn register_channel(&self, registry: &mut Registry) {
+        let store = StoreId::AgentTools.as_str();
+        #[derive(Deserialize)]
+        struct Body {
+            id: String,
+            turn: String,
+            tools: Vec<Tool>,
+        }
+        let offered = |body: Value| {
+            serde_json::from_value::<Body>(body)
+                .map_err(|error| ChannelError::new(ErrorCode::InvalidArgument, error.to_string()))
+        };
+        let text = |body: &Value, key: &str| body[key].as_str().unwrap_or_default().to_owned();
+        let this = self.clone();
+        registry.register(store, "register", move |body| {
+            let (this, body) = (this.clone(), offered(body));
+            async move {
+                let Body { id, turn, tools } = body?;
+                let made = this.register(&id, &turn, tools).map_err(|error| {
+                    let message = format!("the agent tool endpoint can't start: {error}");
+                    ChannelError::new(ErrorCode::Internal, message)
+                })?;
+                Ok(json!({
+                    "token": made.token, "endpoint": made.endpoint, "mcpUrl": made.mcp_url,
+                }))
+            }
+        });
+        let this = self.clone();
+        registry.register(store, "replace", move |body| {
+            let (this, body) = (this.clone(), offered(body));
+            async move {
+                let Body { id, turn, tools } = body?;
+                match this.replace(&id, &turn, tools) {
+                    true => Ok(Value::Null),
+                    false => Err(ChannelError::new(
+                        ErrorCode::NotFound,
+                        "the chat's tools are not registered any more",
+                    )),
+                }
+            }
+        });
+        let this = self.clone();
+        registry.register(store, "end", move |body| {
+            this.end(&text(&body, "id"), &text(&body, "turn"));
+            async { Ok(Value::Null) }
+        });
+        let this = self.clone();
+        registry.register(store, "unregister", move |body| {
+            this.unregister(&text(&body, "id"));
+            async { Ok(Value::Null) }
+        });
+        let this = self.clone();
+        registry.register(store, "run", move |body| {
+            let this = this.clone();
+            async move {
+                let tool =
+                    SHARED.into_iter().find(|tool| body["tool"] == *tool).ok_or_else(|| {
+                        ChannelError::new(ErrorCode::InvalidArgument, "not an operation run here")
+                    })?;
+                let (args, context) =
+                    (Js::from_value(&body["args"]), Js::from_value(&body["context"]));
+                let host = ServerHost { tools: &this, node_turn: None };
+                Ok(match host.run(tool, &args, context).await {
+                    Ok(value) => json!({ "ok": value.stringify() }),
+                    Err(error) => json!({ "error": error.message }),
+                })
+            }
+        });
+    }
+}
+
+/// What one call reads and changes outside itself.
+struct ServerHost<'a> {
+    tools: &'a AgentTools,
+    /// The turn and tool Node knows the call by; `None` when Node made the call.
+    node_turn: Option<(&'a str, &'a str)>,
+}
+
+impl ServerHost<'_> {
+    async fn run(&self, tool: &str, args: &Js, mut context: Js) -> ToolResult {
+        if context.get("nowMs").is_none() {
+            context.set("nowMs", Js::Num(now_millis() as f64));
+        }
+        let host = BoundHost { host: self, chat: context.prop("processId").js_string() };
+        llm_tools::run(tool, args, &context, &host).await
+    }
+
+    async fn node(&self, op: &str, args: Vec<Js>) -> ToolResult {
+        let unknown = || ToolError::new(format!("unknown operation {op}"));
+        let (turn, tool) = self.node_turn.ok_or_else(unknown)?;
+        let request = llm_tools::host_request(op, args);
+        let body = json!({ "turn": turn, "tool": tool, "request": request });
+        let answer = self.tools.ask_node("agent-tool-op", &body).await?;
+        llm_tools::host_answer(answer.as_str().unwrap_or_default())
+    }
+}
+
+/// [`ServerHost`] for the chat a call is bound to.
+struct BoundHost<'a> {
+    host: &'a ServerHost<'a>,
+    chat: String,
+}
+
+fn parsed(json: &str) -> Js {
+    Js::parse(json).unwrap_or(Js::Undef)
+}
+
+fn text(value: &Js, key: &str) -> Option<String> {
+    match value.prop(key) {
+        Js::Str(text) if !text.is_empty() => Some(text),
+        _ => None,
+    }
+}
+
+fn number(value: &Js, key: &str) -> Option<i64> {
+    value.get(key).filter(|n| !n.is_nullish()).map(|n| n.to_number() as i64)
+}
+
+fn flag(value: &Js, key: &str) -> Option<bool> {
+    match value.prop(key) {
+        Js::Bool(set) => Some(set),
+        _ => None,
+    }
+}
+
+/// The fields of a turn a transcript shows, as coc's `transcriptTurn`.
+fn transcript_turn(turn: &Js) -> Js {
+    let pick = |value: &Js, keys: &[&str]| {
+        Js::obj(keys.iter().map(|key| (*key, value.prop(key))).collect())
+    };
+    let mut out = pick(turn, &["role", "content", "turnIndex", "deletedAt"]);
+    if let Js::Arr(calls) = turn.prop("toolCalls") {
+        let calls =
+            calls.iter().map(|call| pick(call, &["name", "args", "status", "result", "error"]));
+        out.set("toolCalls", Js::Arr(calls.collect()));
+    }
+    out
+}
+
+fn search_hit(hit: SearchHit) -> Js {
+    Js::obj(vec![
+        ("processId", Js::Str(hit.process_id)),
+        ("snippet", Js::Str(hit.snippet)),
+        ("processTitle", Js::opt_str(hit.process_title.as_deref())),
+        ("promptPreview", Js::Str(hit.prompt_preview.unwrap_or_default())),
+        ("processStatus", Js::Str(hit.process_status)),
+        ("startTime", Js::Str(hit.start_time)),
+    ])
+}
+
+/// The workspace asked for, an empty id included: that one has no chats.
+fn workspace(filter: &Js) -> Option<String> {
+    match filter.prop("workspaceId") {
+        Js::Str(id) => Some(id),
+        _ => None,
+    }
+}
+
+fn search_filter(filter: &Js) -> SearchFilter {
+    SearchFilter {
+        workspace_id: workspace(filter),
+        since: text(filter, "since"),
+        until: text(filter, "until"),
+        limit: number(filter, "limit").unwrap_or(50),
+        offset: number(filter, "offset").unwrap_or(0),
+        include_archived: flag(filter, "includeArchived") == Some(true),
+        ..Default::default()
+    }
+}
+
+/// Words the full-text index cannot parse match no message.
+fn search(database: &Database, query: &str, filter: &Js) -> Result<Js, SqliteError> {
+    let (hits, total) = match search_conversations(database, query, &search_filter(filter)) {
+        Ok(page) => (page.results, page.total),
+        Err(error) if error.extended_code() == Some(SQLITE_ERROR) => (Vec::new(), 0),
+        Err(error) => return Err(error),
+    };
+    Ok(Js::obj(vec![
+        ("results", Js::Arr(hits.into_iter().map(search_hit).collect())),
+        ("total", Js::Num(total as f64)),
+    ]))
+}
+
+fn recent(database: &Database, filter: &Js) -> Result<Js, SqliteError> {
+    let filter = RecentFilter {
+        workspace_id: text(filter, "workspaceId"),
+        since: text(filter, "since"),
+        until: text(filter, "until"),
+        exclude_process_id: text(filter, "excludeProcessId"),
+        limit: number(filter, "limit").unwrap_or(10).clamp(1, 100),
+        offset: number(filter, "offset").unwrap_or(0).max(0),
+        include_archived: flag(filter, "includeArchived") == Some(true),
+    };
+    recent_json(database, &filter).map(|json| parsed(&json))
+}
+
+fn summaries(database: &Database, filter: &Js) -> Result<Js, SqliteError> {
+    let filter = ProcessFilter {
+        workspace_id: workspace(filter),
+        process_type: text(filter, "type"),
+        since: text(filter, "since"),
+        until: text(filter, "until"),
+        limit: number(filter, "limit"),
+        offset: number(filter, "offset"),
+        archived: flag(filter, "archived"),
+        ..Default::default()
+    };
+    // When a running chat last wrote is only known in Node, and no tool shows it.
+    summaries_json(database, &ReplyPreviews::default(), &filter, &HashMap::new())
+        .map(|json| parsed(&json))
+}
+
+/// A chat's record without its turns.
+fn head(database: &Database, id: &str) -> Result<Option<Js>, SqliteError> {
+    Ok(get_process_head_json(database, id, true)?.map(|json| parsed(&json)))
+}
+
+fn workspace_name(database: &Database, id: &str) -> Result<Js, SqliteError> {
+    let workspaces = parsed(&get_workspaces_json(database)?);
+    let Js::Arr(workspaces) = workspaces else { return Ok(Js::Undef) };
+    let found = workspaces.iter().find(|workspace| workspace.prop("id") == Js::str(id));
+    Ok(found.map_or(Js::Undef, |workspace| workspace.prop("name")))
+}
+
+impl BoundHost<'_> {
+    async fn answer(&self, op: &str, args: Vec<Js>) -> ToolResult {
+        let tools = self.host.tools;
+        let mut args = args.into_iter();
+        let mut next = || args.next().unwrap_or(Js::Undef);
+        match op {
+            "decisions.load" => {
+                let chat = self.chat.clone();
+                let head = tools.database(move |database| head(database, &chat)).await?;
+                Ok(head.map_or(Js::Null, |head| match head.prop("decisions") {
+                    Js::Undef => Js::Arr(Vec::new()),
+                    decisions => decisions,
+                }))
+            }
+            "decisions.save" => {
+                let updates = Js::obj(vec![("decisions", next())]).to_json();
+                let chat = self.chat.clone();
+                let keys = ["decisions".to_owned()];
+                tools
+                    .database(move |database| update_process_json(database, &chat, &updates, &keys))
+                    .await?;
+                if let Some(node) = tools.0.node.get() {
+                    let changed = json!({ "chatId": self.chat, "change": "updated" });
+                    rpc::send_event(node, "chat-changed", &changed).await;
+                }
+                Ok(Js::Undef)
+            }
+            "chats.search" => {
+                let (query, filter) = (next().js_string(), next());
+                tools.database(move |database| search(database, &query, &filter)).await
+            }
+            "chats.recent" => {
+                let filter = next();
+                tools.database(move |database| recent(database, &filter)).await
+            }
+            "chats.summaries" => {
+                let filter = next();
+                tools.database(move |database| summaries(database, &filter)).await
+            }
+            "chats.process" => {
+                let id = next().js_string();
+                let head = tools.database(move |database| head(database, &id)).await?;
+                Ok(head.unwrap_or(Js::Undef))
+            }
+            "chats.turns" => {
+                let id = next().js_string();
+                let turns = tools
+                    .database(move |database| get_conversation_turns_json(database, &id))
+                    .await?;
+                let Js::Arr(turns) = parsed(&turns) else { return Ok(Js::Undef) };
+                Ok(Js::Arr(turns.iter().map(transcript_turn).collect()))
+            }
+            "workspaces.name" => {
+                let id = next().js_string();
+                tools.database(move |database| workspace_name(database, &id)).await
+            }
+            _ => self.host.node(op, args.collect()).await,
+        }
+    }
+}
+
+impl Host for BoundHost<'_> {
+    fn call<'a>(&'a self, op: &'a str, args: Vec<Js>) -> HostFuture<'a> {
+        Box::pin(self.answer(op, args))
+    }
+}
