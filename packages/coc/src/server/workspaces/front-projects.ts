@@ -1,16 +1,19 @@
 /**
  * What this server does when `coc-server` changed a project or a repo: the same
- * hooks run as after a change made here. The `project-rules` query answers what only this
- * process knows before a change.
+ * hooks run as after a change made here. The queries answer what only this
+ * process knows.
  */
 
+import { toJson, type JsonValue } from '@bufbuild/protobuf';
+import { RepoGitSchema } from '@plusplusoneplusplus/coc-api';
 import type { FrontRegistration } from '../front-events';
 import { gitInfoCache } from '../git/git-info-cache';
 import { disposeLanguageServersForWorkspace } from '../language-servers/active';
 import type { ProjectServiceDeps } from '../rpc/project-service';
+import { readRepoGitSummaries } from './repo-git-summary';
 
 export type ProjectFrontDeps = Pick<ProjectServiceDeps,
-    'changes' | 'store' | 'exclusiveWriter' | 'remoteServers' | 'onProjectCreated' | 'onProjectChanged' | 'onThreadPinsChanged' | 'onProjectsReordered' | 'onRepoChanged'>;
+    'changes' | 'gitInfo' | 'store' | 'exclusiveWriter' | 'remoteServers' | 'onProjectCreated' | 'onProjectChanged' | 'onThreadPinsChanged' | 'onProjectsReordered' | 'onRepoChanged'>;
 
 type ChangeAction = 'added' | 'updated' | 'removed';
 
@@ -46,6 +49,12 @@ export function projectFrontRegistration(deps: ProjectFrontDeps): FrontRegistrat
             },
         },
         queries: {
+            /** The git status of the repos `ids`, by id, for a repo list. */
+            'repo-git-status': async ({ ids, refresh, trigger }) => {
+                if (!Array.isArray(ids) || !ids.every(id => typeof id === 'string')) {return undefined;}
+                const read = await readRepoGitSummaries(ids, { refresh: refresh === true, trigger: String(trigger), cache: deps.gitInfo });
+                return Object.fromEntries([...read].map(([id, git]): [string, JsonValue] => [id, toJson(RepoGitSchema, git)]));
+            },
             /** What a project change is checked against. */
             'project-rules': async () => ({
                 exclusiveWriter: deps.exclusiveWriter?.() === true,
