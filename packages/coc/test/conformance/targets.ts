@@ -69,7 +69,7 @@ function target(name: string, baseUrl: string, isolated: boolean, close: () => P
 }
 
 /** Registers a folder with ProjectService.CreateRepo and forgets it with DeleteRepo. */
-function rpcAddRepo(baseUrl: string): NonNullable<ConformanceTarget['addRepo']> {
+export function rpcAddRepo(baseUrl: string): NonNullable<ConformanceTarget['addRepo']> {
     const projects = createCocClient(ProjectService, createCocTransport({ baseUrl }));
     return async (rootPath, name) => {
         const { repo } = await projects.createRepo({ rootPath, name });

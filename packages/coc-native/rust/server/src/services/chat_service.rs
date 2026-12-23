@@ -2,8 +2,9 @@
 //! database (`sqlite`): a chat's messages here, chats in `chat_reads` and
 //! `chat_records`, search in `chat_search`, attachments, recent prompts and
 //! groups in `chat_lookups`, changes of a chat's record in `chat_updates`. With
-//! the task queues here too (`queue`), `chat_queue` answers the queue's calls.
-//! Sending, stopping, live updates and every other method are Node's, and so is
+//! the task queues here too (`queue`), `chat_queue` answers the queue's calls,
+//! deletes a chat and stops one that waits.
+//! Sending, stopping a turn, live updates and every other method are Node's, and so is
 //! what the database does not have: a chat still waiting in the queue, side notes.
 //!
 //! The Node implementation is coc's `server/rpc/chat-service.ts` and
@@ -44,6 +45,8 @@ pub const GET_ATTACHMENT: &str = "coc.v1.ChatService/GetAttachment";
 pub const LIST_RECENT_PROMPTS: &str = "coc.v1.ChatService/ListRecentPrompts";
 pub const LIST_CHAT_GROUPS: &str = "coc.v1.ChatService/ListChatGroups";
 pub const UPDATE_CHAT: &str = "coc.v1.ChatService/UpdateChat";
+pub const STOP_CHAT: &str = "coc.v1.ChatService/StopChat";
+pub const DELETE_CHAT: &str = "coc.v1.ChatService/DeleteChat";
 pub const GET_QUEUE: &str = "coc.v1.ChatService/GetQueue";
 pub const UPDATE_QUEUE: &str = "coc.v1.ChatService/UpdateQueue";
 pub const UPDATE_MESSAGE: &str = "coc.v1.ChatService/UpdateMessage";
@@ -71,6 +74,10 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let queue = queue.map(|queues| Arc::new(ChatQueue { reads: Arc::clone(&updates), queues }));
     if let Some(queue) = queue.clone() {
         let changes = Arc::clone(&queue);
+        let stops = Arc::clone(&queue);
+        let deletes = Arc::clone(&queue);
+        registry.register_unary(STOP_CHAT, move |request| Arc::clone(&stops).stop(request));
+        registry.register_unary(DELETE_CHAT, move |request| Arc::clone(&deletes).delete(request));
         registry.register_unary(GET_QUEUE, move |request| Arc::clone(&queue).get(request));
         registry.register_unary(UPDATE_QUEUE, move |request| Arc::clone(&changes).update(request));
     }
@@ -116,12 +123,13 @@ fn register_read<Req, Res>(
 pub struct History {
     pub process: Js,
     pub turns: Vec<Js>,
-    has_more: bool,
+    pub has_more: bool,
     pub total: i32,
-    revision: i64,
+    pub revision: i64,
 }
 
 impl History {
+    /// A page without the chat's stored result and full prompt.
     pub fn read(
         database: &Database,
         chat: &str,
@@ -129,8 +137,29 @@ impl History {
         limit: i64,
         before: Option<i64>,
     ) -> Read<Option<Self>> {
+        Self::page(database, chat, workspace, limit, before, true)
+    }
+
+    /// The newest turns, with everything the chat's row has.
+    pub fn newest(
+        database: &Database,
+        chat: &str,
+        workspace: &str,
+        limit: i64,
+    ) -> Read<Option<Self>> {
+        Self::page(database, chat, workspace, limit, None, false)
+    }
+
+    fn page(
+        database: &Database,
+        chat: &str,
+        workspace: &str,
+        limit: i64,
+        before: Option<i64>,
+        light: bool,
+    ) -> Read<Option<Self>> {
         let workspace = Some(workspace).filter(|workspace| !workspace.is_empty());
-        let page = get_process_history_json(database, chat, workspace, limit, before, true);
+        let page = get_process_history_json(database, chat, workspace, limit, before, light);
         let Some(page) = page.map_err(|error| failed("reading the chat's history", error))? else {
             return Ok(None);
         };
