@@ -19,7 +19,6 @@ use serde_json::Value;
 use crate::canvas_extensions::CanvasExtensions;
 use crate::chat_database::ChatDatabase;
 use crate::chat_skills::ChatSkills;
-use crate::turn_prompt::TurnPrompt;
 use crate::file_store::FileStore;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::language_servers::LanguageServers;
@@ -33,6 +32,7 @@ use crate::services::pull_request_actions::Actions;
 use crate::task_queues::TaskQueues;
 use crate::teams_chats::TeamsChats;
 use crate::terminals::Terminals;
+use crate::turn_prompt::TurnPrompt;
 use crate::voice::Voice;
 
 /// The stores this process opens; `None` for one that stays in Node.

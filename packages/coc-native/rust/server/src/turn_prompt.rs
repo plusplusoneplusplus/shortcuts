@@ -33,9 +33,8 @@ use coc_native_core::executors::turn_context::{
     THREAD_RESOLVE_GUIDANCE, THREAD_RESOLVE_TOOL,
 };
 use coc_native_core::executors::{
-    as_str, chat_mode, chat_style, compaction, get,
-    normalize_chat_mode_or_ask, orchestrator_profile, plan_save, resolve_instruction_mode,
-    system_message, truthy,
+    as_str, chat_mode, chat_style, compaction, get, normalize_chat_mode_or_ask,
+    orchestrator_profile, plan_save, resolve_instruction_mode, system_message, truthy,
 };
 use coc_native_core::forge_skills::discovery::load_instructions;
 use coc_native_core::forge_skills::node_fs::{ensure_directory, read_dir};
@@ -268,6 +267,7 @@ impl TurnPrompt {
             model: Option<String>,
             session_id: Option<String>,
             folder: String,
+            repo: Option<String>,
             tools: Tools,
         }
         let body: Compared = serde_json::from_value(body).map_err(text)?;
@@ -304,6 +304,10 @@ impl TurnPrompt {
         let mut told = serde_json::to_value(&prompt).map_err(text)?;
         told["style"] = prompt.style.map_or(Value::Null, |style| json!([style.name, style.block]));
         told["pasteFile"] = json!(prompt.paste_file);
+        told["cocTools"] = json!(prompt.coc_tools);
+        let project = self.project(body.repo.as_deref()).await?;
+        told["folders"] =
+            project.map_or(Value::Null, |project| json!([project.writable, project.read_only]));
         Ok(told)
     }
 }
@@ -594,9 +598,10 @@ impl Writer<'_> {
         let (guidance, before_prompt) = self.context_text(orchestrator, browser)?;
         let system = self.system_message(&guidance, get(metadata, "notePath"));
 
-        let sent = self.project.as_ref().filter(|project| {
-            !resumes || lacks_project_context(&turns, &project.block, compacted)
-        });
+        let sent = self
+            .project
+            .as_ref()
+            .filter(|project| !resumes || lacks_project_context(&turns, &project.block, compacted));
         self.record("repo_group_context", sent.map(|project| project.block.as_str()));
         let prompt = before(Some(&before_prompt), message);
         let images = strings(get(payload, "images"));
@@ -735,7 +740,8 @@ impl Writer<'_> {
             return Ok(String::new());
         }
         let change = || {
-            let head = get_process_head_json(self.database, &self.ask.turn.process_id, true).map_err(text)?;
+            let head = get_process_head_json(self.database, &self.ask.turn.process_id, true)
+                .map_err(text)?;
             let Some(head) = head else { return Ok(false) };
             let mut head = parse(&head)?;
             let on = get(get(Some(&head), "metadata"), "browserMode") == Some(&Value::Bool(true));
@@ -748,8 +754,13 @@ impl Writer<'_> {
             }
             metadata["browserMode"] = Value::Bool(true);
             let change = json!({ "metadata": metadata }).to_string();
-            update_process_json(self.database, &self.ask.turn.process_id, &change, &["metadata".to_owned()])
-                .map_err(text)
+            update_process_json(
+                self.database,
+                &self.ask.turn.process_id,
+                &change,
+                &["metadata".to_owned()],
+            )
+            .map_err(text)
         };
         let on: Result<bool, String> = self.database.transaction_with(change).map_err(text)?;
         let guidance = self.tools.browser_guidance.as_deref();
@@ -838,7 +849,8 @@ impl Writer<'_> {
         if !self.tools.has("ask_user") {
             return Ok(None);
         }
-        let head = get_process_head_json(self.database, &self.ask.turn.process_id, true).map_err(text)?;
+        let head =
+            get_process_head_json(self.database, &self.ask.turn.process_id, true).map_err(text)?;
         let head = head.as_deref().and_then(Js::parse).unwrap_or(Js::Undef);
         let pending = head.prop("pendingAskUser");
         if !matches!(&pending, Js::Arr(questions) if !questions.is_empty()) {
@@ -885,7 +897,10 @@ impl Writer<'_> {
         let saved = update_last_user_turn_field(self.database, chat, field, block);
         if let Err(error) = saved {
             // The model gets it either way.
-            eprintln!("[coc-server] noting {field} on chat {} failed: {error}", &self.ask.turn.process_id);
+            eprintln!(
+                "[coc-server] noting {field} on chat {} failed: {error}",
+                &self.ask.turn.process_id
+            );
         }
     }
 }
@@ -951,7 +966,8 @@ fn turns_of(chat: &Value) -> Value {
         let kept = KEYS.iter().filter_map(|key| Some((key.to_string(), get(turn, key)?.clone())));
         let mut slim: serde_json::Map<String, Value> = kept.collect();
         let items = get(turn, "timeline").and_then(Value::as_array).into_iter().flatten();
-        let compactions = items.filter(|item| as_str(get(Some(item), "type")) == Some("compaction"));
+        let compactions =
+            items.filter(|item| as_str(get(Some(item), "type")) == Some("compaction"));
         slim.insert("timeline".to_owned(), compactions.cloned().collect());
         Value::Object(slim)
     };
