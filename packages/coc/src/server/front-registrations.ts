@@ -25,6 +25,7 @@ import { languageServersFrontRegistration } from './language-servers/front-regis
 import { agentToolsFrontRegistration } from './llm-tools/front-registration';
 import { teamsChatsFrontRegistration, type FrontTeamsChats } from './messaging/front-teams-chats';
 import { repoPreferencesFrontRegistration, type SettingsFrontDeps } from './preferences/front-registration';
+import { chatActsFrontRegistration, type FrontChatActDeps } from './processes/front-chat-acts';
 import { chatEventsFrontRegistration } from './processes/front-chat-events';
 import { chatMessagesFrontRegistration, type FrontChatMessageDeps } from './processes/front-chat-messages';
 import { promptCompletionFrontRegistration } from './processes/prompt-completion-front';
@@ -97,6 +98,8 @@ export interface FrontRegistrationDeps {
     changes: ChangeFeed;
     /** ChatService's parts that the `chat-context` query shares. */
     chats: ChatContextDeps;
+    /** What stopping, compacting and answering a chat share with ChatService. */
+    chatActs: FrontChatActDeps['chatActs'];
     /** What sending a message shares with ChatService. */
     chatMessages: FrontChatMessageDeps['chatMessages'];
     /** A repo's MCP servers. */
@@ -127,6 +130,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         canvasExtensionsFrontRegistration(deps),
         changesFrontRegistration(deps.changes),
         chatActivityFrontRegistration({ store }),
+        chatActsFrontRegistration(deps),
         chatContextFrontRegistration(deps.chats),
         chatEventsFrontRegistration(deps),
         chatMessagesFrontRegistration(deps),

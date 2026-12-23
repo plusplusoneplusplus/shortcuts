@@ -1140,6 +1140,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         completionAi: resolvedAiService,
         projects: { ...rpcDeps.projects, changes: changeFeed },
         workspaceDirectory: rpcDeps.workspaceDirectory,
+        chatActs: rpcDeps,
         chatMessages: rpcDeps.chatMessages,
         sandboxes: rpcDeps.sandboxes,
         machineName: getServerName,
