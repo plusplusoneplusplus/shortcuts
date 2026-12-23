@@ -1366,6 +1366,8 @@ export declare class NativeQueueStoreHandle {
    */
   upsertQueueItemJson(itemJson: string, repoId: string, queuePosition?: number | undefined | null): void
   removeQueueTask(id: string): number
+  /** Remove a chat's finished tasks; how many there were. */
+  removeFinishedTasksOf(processId: string): number
   /** `QueuedTask[]` as JSON, in queue order (no pause markers). */
   getQueueTasksJson(repoId?: string | undefined | null, statuses?: Array<string> | undefined | null): string
   /** `QueueItem[]` (tasks and pause markers) as JSON, in queue order. */
@@ -3213,6 +3215,9 @@ export declare function chatRepoList(workspaces: Array<NativeChatWorkspace>): Ar
  */
 export declare function chatRestartRecovery(status: string, compacting: boolean, prior: string, followUpQueued: boolean): NativeChatRecovery
 
+/** Runs one rule (`op` names it; see `processes::chat_rules::run`). */
+export declare function chatRuleRun(opJson: string): string
+
 /** Fields a chat title can come from, most explicit first. */
 export interface ChatTitleSource {
   customTitle?: string | null
@@ -4049,6 +4054,12 @@ export interface CopilotSessionPlan {
 
 /** `<copilot home>/session-state`; `copilot_home` is `COPILOT_HOME`. */
 export declare function copilotSessionStateDir(home: string, copilotHome?: string | undefined | null): string
+
+/**
+ * The token the CLI stored for its selected account, or `null` without one.
+ * Throws when the config cannot be read or its credentials are malformed.
+ */
+export declare function copilotStoredToken(configPath: string): string | null
 
 /** What `usage` costs at a model's Copilot rates. */
 export interface CopilotTokenCostBreakdown {

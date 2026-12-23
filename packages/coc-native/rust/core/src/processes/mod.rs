@@ -2,8 +2,9 @@
 //! `server/processes` made in TypeScript: the restart intent file and how a
 //! shutdown's runs are classified at startup (`restart_intent`), the chat
 //! auto-compact state machine (`auto_compact`), which running queue tasks are
-//! stale (`stale_tasks`) and the orphaned output / queue entry cleanup
-//! (`output_pruner`).
+//! stale (`stale_tasks`), the orphaned output / queue entry cleanup
+//! (`output_pruner`) and what a chat's guards and changes allow
+//! (`chat_rules`).
 //!
 //! Every function is pure except the file IO the TypeScript did through
 //! Node's `fs`. Store reads and writes, admission locks and queue calls stay
@@ -11,6 +12,7 @@
 //! hands in plain values and applies the plans returned here.
 
 pub mod auto_compact;
+pub mod chat_rules;
 pub mod output_pruner;
 pub mod restart_intent;
 pub mod stale_tasks;
