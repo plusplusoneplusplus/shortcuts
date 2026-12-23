@@ -19,11 +19,22 @@ describe('TeamsNotificationScheduler facade', () => {
     });
 
     it('passes targeted roots without reconciling', async () => {
-        const s = setup();
+        // A wake arms a 0 ms timer on the addon's own thread, so two wakes in a
+        // row may or may not share a scan. Wakes that come in while a scan runs
+        // always wait for it and then go out together, so hold the first scan.
+        let release!: (result: { success: boolean; retryAt: number }) => void;
+        const scan = vi.fn((_hints: TeamsReadHints) => new Promise<{ success: boolean; retryAt: number }>(r => {
+            if (scan.mock.calls.length === 1) { release = r; } else { r({ success: true, retryAt: 0 }); }
+        }));
+        const s = setup(scan);
+        s.scheduler.wake({ cause: 'message', rootMessageId: 'first' });
+        await vi.waitFor(() => expect(scan).toHaveBeenCalledOnce());
+        expect(scan.mock.calls[0][0]).toMatchObject({ reconcile: false, rootMessageIds: ['first'] });
         s.scheduler.wake({ cause: 'message', rootMessageId: 'a' });
         s.scheduler.wake({ cause: 'message', rootMessageId: 'b' });
-        await vi.waitFor(() => expect(s.scan).toHaveBeenCalledOnce());
-        expect(s.scan.mock.calls[0][0]).toMatchObject({ reconcile: false, rootMessageIds: ['a', 'b'] });
+        release({ success: true, retryAt: 0 });
+        await vi.waitFor(() => expect(scan).toHaveBeenCalledTimes(2));
+        expect(scan.mock.calls[1][0]).toMatchObject({ reconcile: false, rootMessageIds: ['a', 'b'] });
     });
 
     it('counts a throwing scan as a failed read and does not retry in a tight loop', async () => {
