@@ -240,10 +240,12 @@ export class SqliteQueuePersistence {
             ? { ...task.payload, processId, historyCutoffTurnIndex: plan.historyCutoffTurnIndex }
             : task.payload;
         const restore = () => {
-            let restoredId: string;
             try {
-                restoredId = queueManager.enqueue({
-                    ...(chat ? { id: task.id, processId } : {}),
+                queueManager.enqueue({
+                    // Under its own id, so that one write turns the running task into a
+                    // queued one: a stop in between can neither lose nor repeat it.
+                    id: task.id,
+                    ...(chat ? { processId } : {}),
                     type: task.type,
                     priority: 'high',
                     payload,
@@ -258,10 +260,7 @@ export class SqliteQueuePersistence {
                     || admitted.processId !== processId || admitted.payload !== payload
                     || admitted.botControl !== task.botControl) throw error;
                 console.error('[SqliteQueuePersistence] Restored chat observer failed; admission retained');
-                restoredId = task.id;
             }
-            // Chat receipts identify a logical request, not an execution attempt.
-            if (restoredId !== task.id) this.store.removeQueueTask(task.id);
         };
         if (chat) this.db.transaction(restore)();
         else restore();
