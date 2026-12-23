@@ -70,6 +70,7 @@ describe('sandbox auto-release', () => {
     let scheduled: Set<string>;
     let terminals: Set<string>;
     let failIgnoredScan: boolean;
+    let location: string | undefined;
 
     beforeEach(() => {
         tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-release-')));
@@ -82,13 +83,14 @@ describe('sandbox auto-release', () => {
         scheduled = new Set();
         terminals = new Set();
         failIgnoredScan = false;
+        location = undefined;
         const runner: SandboxGitRunner = async (args, cwd) => {
             if (failIgnoredScan && args.includes('--ignored')) {throw new Error('test scan failure');}
             return execFileSync('git', ['-C', cwd, ...args.map(a => remotes[a] ?? a)], { encoding: 'utf-8' });
         };
         service = new SandboxService({
             dataDir: path.join(tmp, 'data'), store, isEnabled: () => false, maxSandboxes: () => 10, maxPerRepo: () => maxPerRepo,
-            git: runner, now: () => new Date(now).toISOString(),
+            git: runner, now: () => new Date(now).toISOString(), location: () => location,
             pullRequestState: async url => states[url] ?? 'open',
             branchMerged: async (_url, branch) => mergedBranches.has(branch),
             hasScheduledWork: ids => ids.some(id => scheduled.has(id)),
@@ -111,25 +113,62 @@ describe('sandbox auto-release', () => {
         await store.addProcess({ id, status: 'completed', startTime: new Date(now - 60_000), endTime: new Date(now - 30_000), metadata: { workspaceId }, ...extra } as never);
     }
 
-    it('does not park an idle sandbox with an ignored personal file', async () => {
-        const sandbox = await make([URL_APP]);
-        const repo = sandbox.repos[0].path;
-        fs.writeFileSync(path.join(repo, '.gitignore'), '.env\nbuild/\n');
-        git(repo, 'add', '.gitignore');
-        git(repo, '-c', 'user.name=Test', '-c', 'user.email=test@test.com', 'commit', '-qm', 'ignore local files');
-        fs.writeFileSync(path.join(repo, '.env'), 'secret\n');
-        fs.mkdirSync(path.join(repo, 'build'));
-        fs.writeFileSync(path.join(repo, 'build', 'output'), 'generated\n');
-        await chat('c1', sandbox.workspaceId);
-        now += 31 * 60 * 1000;
+    describe.each([
+        ['macOS', ['Users', 'alice', 'Library', 'Application Support', 'coc', 'sandboxes']],
+        ['Linux', ['home', 'alice', '.local', 'share', 'coc', 'sandboxes']],
+    ])('%s-style sandbox paths', (_platform, components) => {
+        beforeEach(() => {
+            location = path.join(tmp, ...components);
+        });
 
-        expect(await service.releaseFinished()).toEqual([]);
-        expect(fs.readFileSync(path.join(repo, '.env'), 'utf8')).toBe('secret\n');
-        expect((await service.get(sandbox.id))?.error).toMatch(/ignored/i);
-        expect((await service.overview()).find(row => row.id === sandbox.id)?.error).toMatch(/ignored/i);
-        expect(await service.sweepIdle(0)).toEqual([]);
-        fs.unlinkSync(path.join(repo, '.env'));
-        expect(await service.releaseFinished()).toEqual([sandbox.id]);
+        it('does not park an idle sandbox with an ignored personal file', async () => {
+            const sandbox = await make([URL_APP]);
+            expect(sandbox.rootPath).toBe(path.join(location!, sandbox.id));
+            const repo = sandbox.repos[0].path;
+            fs.writeFileSync(path.join(repo, '.gitignore'), '.env\nbuild/\n');
+            git(repo, 'add', '.gitignore');
+            git(repo, '-c', 'user.name=Test', '-c', 'user.email=test@test.com', 'commit', '-qm', 'ignore local files');
+            fs.writeFileSync(path.join(repo, '.env'), 'secret\n');
+            fs.mkdirSync(path.join(repo, 'build'));
+            fs.writeFileSync(path.join(repo, 'build', 'output'), 'generated\n');
+            await chat('c1', sandbox.workspaceId);
+            now += 31 * 60 * 1000;
+
+            expect(await service.releaseFinished()).toEqual([]);
+            expect(fs.readFileSync(path.join(repo, '.env'), 'utf8')).toBe('secret\n');
+            expect((await service.get(sandbox.id))?.error).toMatch(/ignored/i);
+            expect((await service.overview()).find(row => row.id === sandbox.id)?.error).toMatch(/ignored/i);
+            expect(await service.sweepIdle(0)).toEqual([]);
+            fs.unlinkSync(path.join(repo, '.env'));
+            expect(await service.releaseFinished()).toEqual([sandbox.id]);
+        });
+
+        it('does not park an idle sandbox with a tracked background command', async () => {
+            const sandbox = await make([URL_APP]);
+            expect(sandbox.rootPath).toBe(path.join(location!, sandbox.id));
+            await chat('c1', sandbox.workspaceId);
+            backgroundCommandsTracker.set('c1', [{ id: 'command', pid: process.pid }]);
+            now += 31 * 60 * 1000;
+
+            expect(await service.releaseFinished()).toEqual([]);
+            expect(fs.existsSync(sandbox.rootPath)).toBe(true);
+            expect(await service.sweepIdle(0)).toEqual([]);
+            backgroundCommandsTracker.set('c1', []);
+            expect(await service.releaseFinished()).toEqual([sandbox.id]);
+        });
+
+        it('does not park a sandbox with an open terminal', async () => {
+            const sandbox = await make([URL_APP]);
+            expect(sandbox.rootPath).toBe(path.join(location!, sandbox.id));
+            await chat('c1', sandbox.workspaceId);
+            terminals.add(sandbox.workspaceId);
+            now += 31 * 60 * 1000;
+
+            expect(await service.releaseFinished()).toEqual([]);
+            expect(await service.sweepIdle(0)).toEqual([]);
+            terminals.delete(sandbox.workspaceId);
+            expect(await service.releaseFinished()).toEqual([sandbox.id]);
+        });
     });
 
     it('keeps the sandbox when the ignored-file check fails', async () => {
@@ -184,31 +223,6 @@ describe('sandbox auto-release', () => {
 
         expect(await service.releaseFinished()).toEqual([]);
         expect(fs.readFileSync(path.join(submodule, '.env'), 'utf8')).toBe('secret\n');
-    });
-
-    it('does not park an idle sandbox with a tracked background command', async () => {
-        const sandbox = await make([URL_APP]);
-        await chat('c1', sandbox.workspaceId);
-        backgroundCommandsTracker.set('c1', [{ id: 'command', pid: process.pid }]);
-        now += 31 * 60 * 1000;
-
-        expect(await service.releaseFinished()).toEqual([]);
-        expect(fs.existsSync(sandbox.rootPath)).toBe(true);
-        expect(await service.sweepIdle(0)).toEqual([]);
-        backgroundCommandsTracker.set('c1', []);
-        expect(await service.releaseFinished()).toEqual([sandbox.id]);
-    });
-
-    it('does not park a sandbox with an open terminal', async () => {
-        const sandbox = await make([URL_APP]);
-        await chat('c1', sandbox.workspaceId);
-        terminals.add(sandbox.workspaceId);
-        now += 31 * 60 * 1000;
-
-        expect(await service.releaseFinished()).toEqual([]);
-        expect(await service.sweepIdle(0)).toEqual([]);
-        terminals.delete(sandbox.workspaceId);
-        expect(await service.releaseFinished()).toEqual([sandbox.id]);
     });
 
     it('closes an idle sandbox once the PR its chat opened merges, keeping the branch and resolving the thread', async () => {
