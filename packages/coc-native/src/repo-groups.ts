@@ -23,6 +23,7 @@ import type * as Bindings from './native-bindings';
 /** The slice of the addon this capability needs. */
 export interface NativeRepoGroupsAddon {
     repoGroupRun: typeof Bindings.repoGroupRun;
+    repoGroupLock: typeof Bindings.repoGroupLock;
     repoGroupIsId: typeof Bindings.repoGroupIsId;
     repoGroupIsEnvironmentId: typeof Bindings.repoGroupIsEnvironmentId;
     repoGroupIsAppearanceKey: typeof Bindings.repoGroupIsAppearanceKey;
@@ -37,6 +38,7 @@ export interface NativeRepoGroupsAddon {
 
 const ADDON_FUNCTIONS: readonly (keyof NativeRepoGroupsAddon)[] = [
     'repoGroupRun',
+    'repoGroupLock',
     'repoGroupIsId',
     'repoGroupIsEnvironmentId',
     'repoGroupIsAppearanceKey',
@@ -477,6 +479,7 @@ export function projectSettings(file: Pick<RepoGroupFile, 'instructions' | 'pinn
 // ---------------------------------------------------------------- the file
 
 // Serialize admission and persistence together, including saves from separate route registrations.
+// The lock file does the same across processes: coc-server changes projects too.
 const mutations = new Map<string, Promise<void>>();
 
 /** Runs `operation` after every earlier mutation of the same data dir. */
@@ -488,7 +491,12 @@ export async function withRepoGroupMutation<T>(dataDir: string, operation: () =>
     mutations.set(key, pending);
     await previous;
     try {
-        return await operation();
+        const lock = await loadNativeRepoGroups().repoGroupLock(key);
+        try {
+            return await operation();
+        } finally {
+            lock.release();
+        }
     } finally {
         release();
         if (mutations.get(key) === pending) mutations.delete(key);

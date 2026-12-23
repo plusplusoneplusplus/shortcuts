@@ -6,6 +6,7 @@ import { takeOwnerSwitches } from './owner-switches';
 import { createFrontEventHandler } from './front-events';
 import { createChatContext } from './rpc/chat-context';
 import { createScheduleContextQuery } from './schedule/schedule-context';
+import { createFrontProjectEvents, createProjectRulesQuery } from './workspaces/front-projects';
 import { getProjectRepoClones } from './workspaces/project-repo-clones';
 import { createExtensionContextQuery } from './rpc/extension-context';
 import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
@@ -1111,6 +1112,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         'schedule-changed': ({ workspaceId, scheduleId }) => scheduleManager.refreshSchedule(workspaceId, scheduleId),
         'accounts-changed': () => notifyAccountsChanged(dataDir),
         ...createFrontChatEvents({ store, bridge, getWsServer: () => wsServer }),
+        ...createFrontProjectEvents(rpcDeps.projects),
         'repo-preferences-changed': ({ workspaceId }) => notifyRepoPreferencesChanged(dataDir, workspaceId),
     }, {
         'account-context': async ({ root }) => typeof root !== 'string' || !root ? undefined : {
@@ -1139,6 +1141,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             chatUpdates: rpcDeps.chatUpdates, chatSettings: rpcDeps.chatSettings, queue: rpcDeps.queue,
             botControlEnabled: () => runtimeConfigService.config.features.botManagedConversations === true,
         }).query,
+        'project-rules': createProjectRulesQuery(rpcDeps.projects),
         'project-clones': async () => ({ hostname: os.hostname(), clones: getProjectRepoClones(dataDir, store).states() }),
         'data-dir': async () => ({ dataDir }),
         'extension-context': createExtensionContextQuery({

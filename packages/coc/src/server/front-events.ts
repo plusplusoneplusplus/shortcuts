@@ -41,6 +41,12 @@ const EVENTS = {
     'message-marked': ['chatId', 'turnIndex', 'mark', 'at'],
     /** The front saved a repo's preferences. */
     'repo-preferences-changed': ['workspaceId'],
+    /** The front created, changed or deleted a project; `action` is `added`, `updated` or `removed`. */
+    'project-changed': ['projectId', 'action'],
+    /** The front pinned or unpinned a project's threads. */
+    'project-pins-changed': ['projectId'],
+    /** The front changed the order of the projects. */
+    'project-order-changed': [],
 } as const;
 
 type EventName = keyof typeof EVENTS;
@@ -64,6 +70,8 @@ export interface FrontQueryHandlers {
     'schedule-context': (body: Record<string, unknown>) => Promise<object | undefined>;
     /** What only this process knows of chats (`rpc/chat-context.ts`). */
     'chat-context': (body: Record<string, unknown>) => Promise<object | undefined>;
+    /** What a project change is checked against (`workspaces/front-projects.ts`). */
+    'project-rules': (body: Record<string, unknown>) => Promise<object | undefined>;
     /** This computer's name and the project repos being cloned (`workspaces/project-repo-clones.ts`). */
     'project-clones': () => Promise<{ hostname: string; clones: Record<string, ProjectCloneState> }>;
     /** This server's data directory, which never changes while it runs. */

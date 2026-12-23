@@ -125,9 +125,14 @@ async fn internal_call(node: &Upstream, route: &str, body: &Value) -> Result<Val
 /// once Node has acted on it. A failure is only logged: the work it reports
 /// is already done.
 pub async fn send_event(node: &Upstream, name: &str, body: &Value) {
-    if let Err(error) = internal_call(node, &format!("event/{name}"), body).await {
+    if let Err(error) = tell(node, name, body).await {
         eprintln!("[coc-server] the Node server did not take the event {name}: {error}");
     }
+}
+
+/// [`send_event`] for a change that is not done until Node took the event.
+pub async fn tell(node: &Upstream, name: &str, body: &Value) -> Result<(), RpcError> {
+    internal_call(node, &format!("event/{name}"), body).await.map(|_| ())
 }
 
 /// Ask the Node server for something only it knows. Ask on every request and

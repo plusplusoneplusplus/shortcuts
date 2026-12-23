@@ -8,6 +8,7 @@
 //! response.
 
 use coc_native_core::ralph::json::Js;
+use coc_native_core::repo_groups::lock::{lock, GroupLock};
 use coc_native_core::repo_groups::{access, extensions, ops, values};
 use napi::{Error, Result};
 use napi_derive::napi;
@@ -26,6 +27,29 @@ pub fn repo_group_run(data_dir: String, op_json: String, now_iso: String) -> Res
         Err(error) => Js::obj(vec![("error", error.to_js())]),
     };
     Ok(answer.to_pretty_json().unwrap_or_default())
+}
+
+/// The lock on every project's files in a data directory, which `coc-server`
+/// takes too (`repo_groups::lock`).
+#[napi]
+pub struct RepoGroupLock(Option<GroupLock>);
+
+#[napi]
+impl RepoGroupLock {
+    /// Frees the lock; again does nothing.
+    #[napi]
+    pub fn release(&mut self) {
+        self.0 = None;
+    }
+}
+
+/// Waits for the lock on the project files of `data_dir`.
+#[napi]
+pub async fn repo_group_lock(data_dir: String) -> Result<RepoGroupLock> {
+    let held = napi::tokio::task::spawn_blocking(move || lock(&data_dir)).await;
+    let held = held.map_err(|e| Error::from_reason(e.to_string()))?;
+    let held = held.map_err(|e| Error::from_reason(e.to_js().prop("message").js_string()))?;
+    Ok(RepoGroupLock(Some(held)))
 }
 
 /// True for a well-formed group workspace id (`group-<slug>`).
