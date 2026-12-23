@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SandboxDiskWarningBanner } from '../../../src/react/layout/SandboxDiskWarningBanner';
 
@@ -51,8 +51,8 @@ describe('SandboxDiskWarningBanner', () => {
 
     it('shows no notice when disk space and sandbox sizes are healthy', async () => {
         mocks.capacity.mockResolvedValue({ ...status, diskWarningLowFree: false, largestSandboxes: [] });
-        render(<SandboxDiskWarningBanner />);
-        await waitFor(() => expect(mocks.capacity).toHaveBeenCalled());
+        await act(async () => { render(<SandboxDiskWarningBanner />); });
+        expect(mocks.capacity).toHaveBeenCalled();
         expect(screen.queryByTestId('sandbox-disk-notices')).not.toBeInTheDocument();
     });
 });
