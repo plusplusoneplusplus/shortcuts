@@ -48,7 +48,9 @@ use crate::rpc::Upstream;
 
 pub mod automation_service;
 pub mod comment_service;
+mod fields;
 pub mod file_service;
+pub mod server_service;
 pub mod setting_service;
 
 /// The path prefix the Node server mounts its Connect services under.
@@ -65,6 +67,7 @@ pub const SERVED: &[&str] = &[
     automation_service::SERVICE,
     comment_service::SERVICE,
     file_service::SERVICE,
+    server_service::SERVICE,
     setting_service::SERVICE,
 ];
 
@@ -149,9 +152,17 @@ impl ConnectError {
 pub enum Answer {
     /// The encoded response message.
     Message(Bytes),
+    /// The same, marked `Cache-Control: no-store`.
+    Uncached(Bytes),
     Error(ConnectError),
     /// Not answered here: proxy the request to Node.
     Decline,
+}
+
+impl From<Bytes> for Answer {
+    fn from(message: Bytes) -> Self {
+        Answer::Message(message)
+    }
 }
 
 impl From<ConnectError> for Answer {
@@ -186,6 +197,9 @@ impl Registry {
         if owners.owner(file_service::SERVICE) == StoreOwner::Server {
             file_service::register(&mut registry, node.addr);
         }
+        if owners.owner(server_service::SERVICE) == StoreOwner::Server {
+            server_service::register(&mut registry, node);
+        }
         if owners.owner(setting_service::SERVICE) == StoreOwner::Server {
             setting_service::register(&mut registry);
         }
@@ -209,12 +223,14 @@ impl Registry {
     }
 
     /// [`Self::register_unary`] for a handler that encodes its response
-    /// itself, because the message type cannot hold what Node writes.
-    pub fn register_encoded<Req, F, Fut>(&mut self, path: &str, handler: F)
+    /// itself, because the message type cannot hold what Node writes. It
+    /// answers those bytes, or an [`Answer`] that needs more said about them.
+    pub fn register_encoded<Req, Out, F, Fut>(&mut self, path: &str, handler: F)
     where
         Req: Message + Name + Default + Send + 'static,
+        Out: Into<Answer> + Send + 'static,
         F: Fn(Codec, Req) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<Bytes, Answer>> + Send + 'static,
+        Fut: Future<Output = Result<Out, Answer>> + Send + 'static,
     {
         let handler = Arc::new(handler);
         let method: Handler = Arc::new(move |codec, body| {
@@ -225,7 +241,7 @@ impl Registry {
                     Codec::Json => json::decode(&body),
                 };
                 let Some(request) = request else { return Answer::Decline };
-                handler(codec, request).await.map_or_else(|answer| answer, Answer::Message)
+                handler(codec, request).await.map_or_else(|answer| answer, Into::into)
             })
         });
         self.methods.insert(path.to_owned(), method);
@@ -375,8 +391,11 @@ pub fn is_plain_loopback_origin(origin: &str) -> bool {
 /// CORS policy (`shared/cors.ts`, `rpc/rpc-handler.ts`) put on it.
 /// `request` is the answered request's headers.
 pub async fn respond(answer: Answer, codec: Codec, request: &HeaderMap) -> Response<ProxyBody> {
+    let uncached = matches!(answer, Answer::Uncached(_));
     let (status, content_type, body) = match answer {
-        Answer::Message(bytes) => (StatusCode::OK, codec.content_type(), bytes),
+        Answer::Message(bytes) | Answer::Uncached(bytes) => {
+            (StatusCode::OK, codec.content_type(), bytes)
+        }
         Answer::Error(error) => {
             let mut body = format!("{{\"code\":\"{}\"", error.code.as_str());
             // connect-es leaves out an empty message.
@@ -418,6 +437,9 @@ pub async fn respond(answer: Answer, codec: Codec, request: &HeaderMap) -> Respo
         ),
     );
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+    if uncached {
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
     if compressed {
         headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
     }

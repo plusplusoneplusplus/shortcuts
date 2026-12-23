@@ -140,6 +140,7 @@ describe('events and queries from the front', () => {
             'schedule-changed': async event => { await Promise.resolve(); events.push(event); },
         }, {
             'schedule-context': async body => body.repoId === 'broken' ? Promise.reject(new Error('no')) : body.repoId ? { asked: body.repoId } : undefined,
+            'server-info': async () => ({}),
         });
         const server = http.createServer((req, res) => { if (!handle(req, res)) { res.writeHead(418).end(); } });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));

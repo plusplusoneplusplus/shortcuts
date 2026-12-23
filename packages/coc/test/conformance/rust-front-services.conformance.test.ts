@@ -15,7 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { gunzipSync } from 'zlib';
 import { toBinary, create, type MessageInitShape } from '@bufbuild/protobuf';
 import {
-    CheckClaudeProxyRequestSchema, GetFileRequestSchema, ListFilesRequestSchema, ProjectService, RootKind, createCocClient, createCocTransport,
+    CheckClaudeProxyRequestSchema, GetFileRequestSchema, GetServerRequestSchema, ListFilesRequestSchema, ProjectService, RootKind, createCocClient, createCocTransport,
 } from '@plusplusoneplusplus/coc-api';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -80,8 +80,8 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
     let proxy: Awaited<ReturnType<typeof fakeProxy>>;
     beforeAll(async () => {
         [node, rust, proxy] = await Promise.all([
-            startRustFront('127.0.0.1', { COC_SERVICE_OWNER_SETTING_SERVICE: 'node', COC_SERVICE_OWNER_FILE_SERVICE: 'node' }),
-            startRustFront('127.0.0.1', { COC_SERVICE_OWNER_SETTING_SERVICE: 'server', COC_SERVICE_OWNER_FILE_SERVICE: 'server' }),
+            startRustFront('127.0.0.1', { COC_SERVICE_OWNER_SETTING_SERVICE: 'node', COC_SERVICE_OWNER_FILE_SERVICE: 'node', COC_SERVICE_OWNER_SERVER_SERVICE: 'node' }),
+            startRustFront('127.0.0.1', { COC_SERVICE_OWNER_SETTING_SERVICE: 'server', COC_SERVICE_OWNER_FILE_SERVICE: 'server', COC_SERVICE_OWNER_SERVER_SERVICE: 'server' }),
             fakeProxy(),
         ]);
     }, 120_000);
@@ -121,6 +121,38 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             const [fromNode, fromRust] = await Promise.all([post(node.url, CHECK, headers, body), post(rust.url, CHECK, headers, body)]);
             expect({ name, ...fromRust }).toEqual({ name, ...fromNode });
         }
+    }, 60_000);
+
+    it('answers GetServer like the Node server', async () => {
+        const GET_SERVER = '/rpc/coc.v1.ServerService/GetServer';
+        const mask = (...paths: string[]) => Buffer.from(toBinary(GetServerRequestSchema, create(GetServerRequestSchema, { readMask: { paths } })));
+        const requests: Array<[string, Record<string, string>, Buffer | string]> = [
+            ['plain', json, '{}'],
+            ['data stats', json, '{"readMask":"dataStats"}'],
+            ['voice', json, '{"readMask":"voice"}'],
+            ['both', json, '{"readMask":"voice,dataStats"}'],
+            ['other fields', json, '{"readMask":"name,nope"}'],
+            ['loopback origin', { ...json, origin: 'http://localhost:4000' }, '{}'],
+            ['gzip', { ...json, 'accept-encoding': 'gzip' }, '{}'],
+            ['wrong mask', json, '{"readMask":5}'],
+            ['not JSON', json, 'nope'],
+            ['proto', binary, Buffer.alloc(0)],
+            ['proto both', binary, mask('data_stats', 'voice')],
+            ['proto camel case path', binary, mask('dataStats')],
+        ];
+        // Both answers are about one server, whose identity and start time are its
+        // own: a query in the URL makes coc-server leave the request to Node.
+        for (const [name, headers, body] of requests) {
+            const fromNode = await post(rust.url, `${GET_SERVER}?node`, headers, body);
+            const fromRust = await post(rust.url, GET_SERVER, headers, body);
+            expect({ name, ...fromRust }).toEqual({ name, ...fromNode });
+        }
+        // The answers above are compared, not asserted; this pins that they are full ones.
+        const full = await post(rust.url, GET_SERVER, json, '{"readMask":"voice,dataStats"}');
+        const { server } = JSON.parse(Buffer.from(full.body, 'base64').toString()) as { server: Record<string, unknown> };
+        expect(full.headers['cache-control']).toBe('no-store');
+        expect(server).toMatchObject({ features: { batchReadsGzip: true }, voice: {}, dataStats: {}, bindAddress: '127.0.0.1' });
+        expect(server.methods).toContain('coc.v1.ServerService/GetServer');
     }, 60_000);
 
     describe('FileService reads', () => {

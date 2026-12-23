@@ -4,6 +4,8 @@ import { createTailnetListener, type TailnetListener } from './tailnet-listener'
 import { takeFrontConfig } from './front';
 import { createFrontEventHandler } from './front-events';
 import { createScheduleContextQuery } from './schedule/schedule-context';
+import { createServerInfoQuery } from './rpc/server-service';
+import { servedMethods } from '@plusplusoneplusplus/coc-api';
 import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
 /**
  * Creates and manages an HTTP server for the `coc serve` command.
@@ -1039,24 +1041,25 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     runtimeConfigService.onChange(() => changeFeed.notify('config'));
     // Open file explorers watch their repo through the EventService `files` target.
     const explorerWatcher = new ExplorerWatcher(workspaceId => repoTreeService.resolveRepoRoot(workspaceId), undefined, watchService);
+    const serverInfo = {
+        getName: () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname),
+        version: readCocVersion(),
+        identity: serverIdentity,
+        startedAt: new Date(),
+        usageLimitAutoRetry: () => runtimeConfigService.config.chat?.usageLimitAutoRetry ?? true,
+        configFilePath: () => runtimeConfigService.configPath,
+        dashboardBuild: getDashboardBuildId,
+        chatCount: () => store.getProcessCount(),
+        runtime: () => ({ features: buildRuntimeFeatures(runtimeConfigService.config), revision: runtimeConfigService.revision }),
+        bindAddress: publicHost,
+    };
     const handleRpc = createRpcHandler(router => registerRpcServices(router, {
         dataDir,
         changes: changeFeed,
         files: explorerWatcher,
         peers: peerChannel,
         store,
-        server: {
-            getName: () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname),
-            version: readCocVersion(),
-            identity: serverIdentity,
-            startedAt: new Date(),
-            usageLimitAutoRetry: () => runtimeConfigService.config.chat?.usageLimitAutoRetry ?? true,
-            configFilePath: () => runtimeConfigService.configPath,
-            dashboardBuild: getDashboardBuildId,
-            chatCount: () => store.getProcessCount(),
-            runtime: () => ({ features: buildRuntimeFeatures(runtimeConfigService.config), revision: runtimeConfigService.revision }),
-            bindAddress: publicHost,
-        },
+        server: serverInfo,
         devices: {
             profile: devTunnelProfile,
             getPort: () => front?.port ?? (Number(new URL(localBaseUrl).port) || port),
@@ -1088,6 +1091,10 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         'schedule-changed': ({ workspaceId, scheduleId }) => scheduleManager.refreshSchedule(workspaceId, scheduleId),
     }, {
         'schedule-context': createScheduleContextQuery({ dataDir, store, manager: scheduleManager }),
+        'server-info': createServerInfoQuery(
+            { ...serverInfo, dataDir, delegation: rpcDeps.delegation, voice: rpcDeps.voice, admin: rpcDeps.admin },
+            () => servedMethods(handleRpc.router()!),
+        ),
     });
     installRequestPhases();
     const stopWatchdog = startEventLoopWatchdog();

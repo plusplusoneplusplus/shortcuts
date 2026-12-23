@@ -1,5 +1,8 @@
 //! A front with a fake Node server behind it that records what it gets.
 
+// Each test file compiles its own copy and uses part of it.
+#![allow(dead_code)]
+
 use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -24,6 +27,9 @@ use tokio::sync::watch;
 const CONTEXT: &str =
     r#"{"result":{"timeZone":"UTC","workspaces":[{"id":"ws","running":[],"lastRuns":{}}]}}"#;
 
+/// What it answers `server-info` with.
+const SERVER_INFO: &str = r#"{"result":{"server":{"name":"n","apiVersion":52,"chatCount":"3","timeZone":"UTC"},"features":"{\"z\":1,\"a\":{\"y\":[null],\"b\":true}}"}}"#;
+
 /// The (path, body) of each request the fake Node server got.
 type Seen = Arc<Mutex<Vec<(String, String)>>>;
 
@@ -43,9 +49,11 @@ async fn fake_node() -> (SocketAddr, Seen) {
                         let path = req.uri().path().to_owned();
                         let body = req.into_body().collect().await.unwrap().to_bytes();
                         let body = String::from_utf8_lossy(&body).into_owned();
-                        let answer = match path.ends_with("/query/schedule-context") {
-                            true => CONTEXT,
-                            false => "\"node\"",
+                        let answer = match path.rsplit_once("/query/").map(|(_, name)| name) {
+                            Some("schedule-context") => CONTEXT,
+                            // Node refuses this ask, as it does when it has no voice.
+                            Some("server-info") if !body.contains("\"voice\":true") => SERVER_INFO,
+                            _ => "\"node\"",
                         };
                         record.lock().unwrap().push((path, body));
                         Ok::<_, Infallible>(Response::new(Full::new(Bytes::from(answer))))
@@ -97,9 +105,12 @@ impl Front {
         serde_json::from_str(&post(self.channel, &path, body.to_string()).await).unwrap()
     }
 
+    pub async fn rpc_text(&self, method: &str, body: Value) -> String {
+        post(self.public, &format!("/rpc/coc.v1.{method}"), body.to_string()).await
+    }
+
     pub async fn rpc(&self, method: &str, body: Value) -> Value {
-        let path = format!("/rpc/coc.v1.{method}");
-        serde_json::from_str(&post(self.public, &path, body.to_string()).await).unwrap()
+        serde_json::from_str(&self.rpc_text(method, body).await).unwrap()
     }
 
     /// What Node got since the last call.

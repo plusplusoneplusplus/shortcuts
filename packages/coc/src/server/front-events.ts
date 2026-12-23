@@ -44,6 +44,8 @@ export type FrontEventHandlers = { [Name in EventName]: (event: Record<typeof EV
 export interface FrontQueryHandlers {
     /** Schedules' runs, folders and project members (`schedule/schedule-context.ts`). */
     'schedule-context': (body: Record<string, unknown>) => Promise<object | undefined>;
+    /** What GetServer answers (`createServerInfoQuery` in `rpc/server-service.ts`). */
+    'server-info': (body: Record<string, unknown>) => Promise<object | undefined>;
 }
 
 type Outcome = { result: unknown } | { error: { code: keyof typeof STATUS; message: string } };
