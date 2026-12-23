@@ -1005,10 +1005,26 @@ describe('ProcessLifecycleRunner — parentProcessId from context.spawnedFromPro
         expect((await store.getProcess(`queue_${task.id}`))?.metadata?.messagingOrigin).toEqual(origin);
 
         const bad = makeTask({
+            id: 'bad-origin',
             payload: { kind: 'chat', prompt: 'Job', workspaceId: 'ws-abc', context: { messagingOrigin: { connector: 'sms', chatKey: 'x' } } } as any,
         });
         await runner.run(bad, makeOpts());
         expect((await store.getProcess(`queue_${bad.id}`))?.metadata?.messagingOrigin).toBeUndefined();
+    });
+
+    it('goes on in the same chat when a task runs again after a cut-off run', async () => {
+        const task = makeTask({ payload: { kind: 'chat', prompt: 'Job', workspaceId: 'ws-abc' } as any });
+        const id = `queue_${task.id}`;
+        await runner.run(task, makeOpts());
+        const turns = (await store.getProcess(id))!.conversationTurns!.length;
+        await store.updateProcess(id, { status: 'failed', error: 'Process orphaned by server restart' });
+
+        await runner.run(task, makeOpts());
+        const again = (await store.getProcess(id))!;
+        expect(again.status).toBe('completed');
+        expect(again.error).toBeUndefined();
+        expect(again.conversationTurns!.filter(turn => turn.role === 'user')).toHaveLength(1);
+        expect(again.conversationTurns!.length).toBe(turns + 1);
     });
 
     it('keeps private desktop origin pins out of process-wide metadata', async () => {

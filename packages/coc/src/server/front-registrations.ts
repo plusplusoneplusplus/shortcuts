@@ -38,6 +38,7 @@ import { scheduleFrontRegistration } from './schedule/schedule-context';
 import type { ScheduleManager } from './schedule/schedule-manager';
 import { remoteServersFrontRegistration, type FrontRemoteServers } from './servers/front-remote-servers';
 import type { RemoteServerTopologyAction } from './servers/remote-servers';
+import { skillsFrontRegistration } from './skills/front-registration';
 import { diffCommentsFrontRegistration } from './tasks/comments/front-registration';
 import { terminalFrontRegistration } from './terminal/front-terminals';
 import { voiceFrontRegistration } from './voice/front-voice';
@@ -115,6 +116,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         repoPreferencesFrontRegistration({ ...deps.settings, store }),
         sandboxFrontRegistration(deps.sandboxes),
         scheduleFrontRegistration({ dataDir, store, manager }),
+        skillsFrontRegistration(deps),
         teamsChatsFrontRegistration(deps),
         terminalFrontRegistration(deps),
         voiceFrontRegistration(deps),

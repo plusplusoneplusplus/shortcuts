@@ -26,6 +26,8 @@ use std::sync::{Arc, LazyLock, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use serde::Deserialize;
+
 use self::events::{Effect, SessionEvents};
 use self::files::FilePages;
 use self::rpc::Source;
@@ -144,6 +146,9 @@ pub enum HostEvent {
     Joined { registrations: String },
     /// It never joined; its process is gone.
     StartFailed { message: String },
+    /// It takes no more requests; from now on [`ExtensionHost::running`] is
+    /// false. Comes before the failures of what was pending.
+    Stopped,
     /// Answer with [`ExtensionHost::answer`]. `params` is JSON text.
     Call { id: u32, method: &'static str, params: String },
     /// The work behind a call is no longer wanted; answering is still fine.
@@ -153,7 +158,8 @@ pub enum HostEvent {
 }
 
 /// Something to do in the extension, answered with [`HostEvent::Reply`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub enum HostRequest {
     /// `canvas.open`; a `file://` page is served on loopback.
     Open,
@@ -428,6 +434,7 @@ impl Host {
         }
         self.halted = true;
         self.stopped.store(true, Ordering::SeqCst);
+        self.emit(HostEvent::Stopped);
         self.cancel_scripts();
         self.pages.stop();
         for (_, outgoing) in std::mem::take(&mut self.outgoing) {
@@ -490,6 +497,7 @@ impl Host {
                 Some(Timer::Outgoing(id)) => match self.outgoing.remove(&id) {
                     Some(Outgoing::Open(request) | Outgoing::Request(request)) => {
                         self.stopped.store(true, Ordering::SeqCst);
+                        self.emit(HostEvent::Stopped);
                         self.reply_error(request, TIMED_OUT);
                         self.shut_down(STOPPED);
                     }

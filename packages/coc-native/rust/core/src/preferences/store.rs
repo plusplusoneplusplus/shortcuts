@@ -54,6 +54,23 @@ pub fn write_preferences(file_path: &str, data: &Val) -> Result<(), String> {
     write_atomic(file_path, &data.pretty().unwrap_or_default())
 }
 
+/// `updatePreferences`, for the process that owns the settings files: `edit`
+/// changes what the global file holds, `global` validated and every other key
+/// as it is. A missing or invalid file counts as empty.
+pub fn update_preferences(file_path: &str, edit: impl FnOnce(&mut Val)) -> Result<(), String> {
+    settings_files::change(file_path, |text| {
+        let file = text.and_then(Val::parse).filter(Val::is_obj).unwrap_or_else(Val::empty_obj);
+        let mut next = validated_file(Some(&file));
+        if let Val::Obj(entries) = file {
+            for (key, value) in entries.into_iter().filter(|(key, _)| key != "global") {
+                next.set(&key, value);
+            }
+        }
+        edit(&mut next);
+        next.pretty().unwrap_or_default()
+    })
+}
+
 /// `updatePreferences`, for the process that owns the settings files: the file
 /// holds what `edit` makes of the global preferences.
 pub fn update_global_preferences(
