@@ -1,0 +1,43 @@
+# TEMPORARY experiment (not for merge): native-rust-checks timing with and without debug info.
+# Run 1 fills a branch-local cache per variant; run 2 measures the warm case.
+name: tmp rust debuginfo experiment
+on:
+  push:
+    paths: [.github/workflows/tmp-rust-debuginfo-exp.yml]
+jobs:
+  checks:
+    name: ${{ matrix.os }} ${{ matrix.variant }}
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15, windows-latest]
+        variant: [default, nodebug]
+        include:
+          - os: ubuntu-latest
+            container: public.ecr.aws/docker/library/node:24-bookworm
+    env:
+      CARGO_PROFILE_DEV_DEBUG: ${{ matrix.variant == 'nodebug' && '0' || '' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            packages/coc-native/rust
+            packages/coc-native/sdks/connector
+          shared-key: exp-debuginfo-${{ matrix.variant }}
+          save-if: true
+      - name: Rust formatting, lint and crate suites
+        shell: bash
+        run: |
+          [ -z "$CARGO_PROFILE_DEV_DEBUG" ] && unset CARGO_PROFILE_DEV_DEBUG
+          start=$(date +%s)
+          bash scripts/ci/native-rust-checks.sh
+          echo "EXP_SECONDS=$(( $(date +%s) - start ))"
+          du -sh packages/coc-native/rust/target packages/coc-native/sdks/connector/target 2>/dev/null || true
