@@ -55,16 +55,38 @@ export type WakeupExecuteFollowUp = (
     turnSource: TurnSource,
 ) => Promise<void>;
 
-export interface WakeupExecutorDeps {
-    store: WakeupStore;
+export interface WakeupMessageDeps {
     processStore: ProcessStore;
+    executeFollowUp: WakeupExecuteFollowUp;
+}
+
+export interface WakeupExecutorDeps extends WakeupMessageDeps {
+    store: WakeupStore;
     /** Shared background scheduler; each pending wakeup is a `wakeup:<id>` one-shot. */
     scheduler: BackgroundScheduler;
-    executeFollowUp: WakeupExecuteFollowUp;
     /** Optional emitter for broadcasting wakeup state changes. */
     emit?: WakeupEventEmit;
     /** Clock injection for deterministic tests. Defaults to `Date.now`. */
     now?: () => number;
+}
+
+/** What the rest of the server uses of it; coc-server's timers are behind the same calls (`front-chat-timers.ts`). */
+export type WakeupTimers = Pick<WakeupExecutor, 'arm' | 'cancel' | 'fireNow'>;
+
+/** Run a wakeup's turn, with `note` before its prompt; ends with the turn. */
+export async function sendWakeupMessage(deps: WakeupMessageDeps, wakeup: WakeupEntry, note?: string): Promise<void> {
+    const mode = await resolveFollowUpMode(deps.processStore, wakeup.processId);
+    await deps.executeFollowUp(
+        wakeup.processId,
+        note ? `${note}\n\n${wakeup.prompt}` : wakeup.prompt,
+        undefined,
+        mode,
+        undefined,
+        undefined,
+        undefined,
+        wakeup.model ?? undefined,
+        { source: 'wakeup', wakeupId: wakeup.id },
+    );
 }
 
 // ============================================================================
@@ -204,7 +226,6 @@ export class WakeupExecutor {
             return;
         }
 
-        const turnSource: TurnSource = { source: 'wakeup', wakeupId };
         try {
             if (wakeupId.startsWith(RESTART_RESUME_WAKEUP_PREFIX)) {
                 const process = await this.deps.processStore.getProcess(wakeup.processId);
@@ -216,18 +237,7 @@ export class WakeupExecutor {
                     return;
                 }
             }
-            const mode = await resolveFollowUpMode(this.deps.processStore, wakeup.processId);
-            await this.deps.executeFollowUp(
-                wakeup.processId,
-                note ? `${note}\n\n${wakeup.prompt}` : wakeup.prompt,
-                undefined,
-                mode,
-                undefined,
-                undefined,
-                undefined,
-                wakeup.model ?? undefined,
-                turnSource,
-            );
+            await sendWakeupMessage(this.deps, wakeup, note);
             this.deps.store.markFired(wakeupId, new Date(this.now()).toISOString());
             const fired = this.deps.store.getById(wakeupId);
             if (fired) this.emit({ type: 'wakeup-fired', wakeup: fired });

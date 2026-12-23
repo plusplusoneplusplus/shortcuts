@@ -165,6 +165,8 @@ pub async fn run(tool: &str, args: &Js, ctx: &Js, host: &impl Host) -> ToolResul
         "browserSites.add" => browser_sites::add(args),
         "system_one" => system_one::system_one(args, ctx, host).await,
         "create_pull_request" => pull_requests::create(args, ctx, host).await,
+        // `pullRequests.query(args)`: the answer as JSON text.
+        "query_pull_request" => host.call("pullRequests.query", vec![args.clone()]).await,
         "pullRequests.watchNote" => Ok(Js::Str(pull_requests::watch_note(
             &args.prop("scope"),
             args.prop("autoMerge").truthy(),

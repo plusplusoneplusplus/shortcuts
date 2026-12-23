@@ -220,11 +220,13 @@ impl Front {
     }
 
     /// The agents' tools, with Node's `answers`.
-    pub async fn with_agent_tools(answers: [(&'static str, NodeAnswer); 2]) -> Front {
+    pub async fn with_agent_tools(
+        answers: impl IntoIterator<Item = (&'static str, NodeAnswer)>,
+    ) -> Front {
         let chats = ChatDatabase::default();
         let tools = AgentTools::new(chats.clone());
         let stores = Stores { chats: Some(chats), agent_tools: Some(tools), ..Stores::default() };
-        Self::start_with("CHAT_SERVICE", stores, answers.into(), None).await
+        Self::start_with("CHAT_SERVICE", stores, answers.into_iter().collect(), None).await
     }
 
     pub async fn start_with(
@@ -266,6 +268,9 @@ impl Front {
         }
         if let Some(skills) = &stores.chat_skills {
             skills.connect(&node);
+        }
+        if let Some(timers) = &stores.chat_timers {
+            tokio::spawn(timers.clone().start(node.clone()));
         }
         let internal = internal::bind_loopback().await.unwrap();
         let channel = internal.local_addr().unwrap();

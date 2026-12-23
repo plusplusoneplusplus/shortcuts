@@ -5,7 +5,7 @@
 
 import { logAutomationScopeMismatch } from '../shared/automation-scope';
 import { cancelCron as cancelCronEntry, pauseCron as pauseCronEntry, resumeCron as resumeCronEntry } from '@plusplusoneplusplus/coc-native';
-import type { CronExecutor, CronEventEmit } from './cron-executor';
+import type { CronTimers, CronEventEmit } from './cron-executor';
 import type { CronEntry, CronChangeEvent, CronStore } from './cron-types';
 
 // ============================================================================
@@ -14,7 +14,7 @@ import type { CronEntry, CronChangeEvent, CronStore } from './cron-types';
 
 export interface CronOpsContext {
     store: CronStore;
-    executor: CronExecutor;
+    executor: CronTimers;
     /** Optional WebSocket emitter for broadcasting cron state changes. */
     emit?: CronEventEmit;
     /**

@@ -13,7 +13,6 @@
 //! `false` when Node has to read it.
 
 use std::future::Future;
-use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -51,7 +50,7 @@ use tokio::task::{spawn_blocking, JoinSet};
 
 use super::pull_request_cache::{now_ms, Cache, Lifetime};
 use super::{node_query_failed, Answer, Code, ConnectError};
-use crate::credentials::{AccountScope, CredentialError, Credentials};
+use crate::credentials::{configured_ado_org, AccountScope, CredentialError, Credentials};
 use crate::internal::{ChannelError, ErrorCode};
 use crate::rpc::{self, RpcError, Upstream};
 
@@ -1148,16 +1147,6 @@ fn no_access(reason: &str, detected: Option<ProviderType>, repo: &Repo) -> Failu
         ..Default::default()
     };
     Failure::Status { status: 401, message: reason.to_owned(), access: Some(Box::new(access)) }
-}
-
-/// The Azure DevOps organization that `providers.json` names.
-fn configured_ado_org(data_dir: &Path) -> Option<String> {
-    let bytes = std::fs::read(data_dir.join("providers.json")).ok()?;
-    let config = Js::parse(&String::from_utf8_lossy(&bytes))?;
-    match config.prop("providers").prop("ado").prop("orgUrl") {
-        Js::Str(url) => Some(url),
-        _ => None,
-    }
 }
 
 async fn blocking<T: Send + 'static>(
