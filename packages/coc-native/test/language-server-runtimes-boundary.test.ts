@@ -92,6 +92,11 @@ function fakeDeps(fake: any, inject: string[], calls: string[][]): Record<string
     return Object.fromEntries(inject.map((name) => [name, fns[name]]));
 }
 
+/** Terraform's managed install came after the golden, so where its server is looked for differs. */
+function comparable(calls: string[][]): string[][] {
+    return calls.filter(([probe, file]) => probe !== 'isExecutable' || !file.includes('terraform-ls'));
+}
+
 function depsOf(entry: any, calls: string[][]): any {
     const deps: any = { ...entry.deps, ...fakeDeps(entry.fake, entry.inject, calls) };
     if (deps.pathApi === 'win32') deps.pathApi = path.win32;
@@ -166,7 +171,7 @@ function run(entry: any, deps: any): unknown {
         }
         case 'installableDefinitionIds':
             // Java came after the golden, and depends on this machine's JDKs.
-            return r.installableDefinitionIds(deps).filter((id) => id !== 'java');
+            return r.installableDefinitionIds(deps).filter((id) => id !== 'java' && id !== 'terraform');
         case 'prepareDefinitionForRoot':
             return r.prepareLanguageServerRuntime(a.definition, a.rootPath, deps) ?? null;
         case 'resolveDefinitionRoot':
@@ -232,7 +237,7 @@ describe('golden replay through the wrapper', () => {
                     expect(JSON.stringify(value ?? null), label).toBe(JSON.stringify(entry.expected.value));
                 }
                 if (!['installFailureMessage', 'planInstall', 'installableDefinitionIds'].includes(fn)) {
-                    expect(calls, `probes of ${label}`).toEqual(entry.calls);
+                    expect(comparable(calls), `probes of ${label}`).toEqual(comparable(entry.calls));
                 }
             }
         });

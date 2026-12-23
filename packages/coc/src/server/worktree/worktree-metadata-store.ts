@@ -16,7 +16,7 @@ import * as path from 'path';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-shared/coc';
 import { getRepoDataPath } from '../paths';
-import { DocumentCollection } from '../storage/document-collection';
+import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 
 export type { WorktreeMetadata };
 

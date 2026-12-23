@@ -48,29 +48,17 @@ vi.mock('../../src/ai-invoker', () => ({
 
 const mockLoadImages = vi.fn().mockResolvedValue([]);
 const mockCleanupTempDir = vi.fn();
-vi.mock('../../src/server/core/image-utils', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../src/server/core/image-utils')>();
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return {
         ...actual,
         cleanupTempDir: (dir: string) => {
             mockCleanupTempDir(dir);
             actual.cleanupTempDir(dir);
         },
+        ImageBlobStore: { loadImages: (...args: any[]) => mockLoadImages(...args) },
     };
 });
-vi.mock('../../src/server/queue/image-blob-store', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../src/server/queue/image-blob-store')>();
-    return {
-        ...actual,
-        ImageBlobStore: {
-            loadImages: (...args: any[]) => mockLoadImages(...args),
-            saveImages: vi.fn(),
-            deleteImages: vi.fn(),
-            getBlobsDir: vi.fn(),
-        },
-    };
-});
-
 // ============================================================================
 // Helpers
 // ============================================================================

@@ -27,9 +27,9 @@ import { NotesConflictError, NotesOpError, type NotesFileOps } from '../notes/no
 import {
     DEFAULT_ROOT_ID, type NativeNotesTreeNode, normalizeRelativeNotePath, NotesRootError, type NotesRootEntry, type NotesRootOps,
 } from '@plusplusoneplusplus/coc-native';
-import { FilePreviewError, type FilePreview, type FilePreviewOps } from '../tasks/file-preview-ops';
+import type { FilePreviewOps } from '../tasks/file-preview-ops';
 import { readTrustedServerFile, type ServerFsOptions } from '../workspaces/server-fs';
-import { ServerFsError, browseServerFolder } from '@plusplusoneplusplus/coc-native';
+import { FilePreviewError, ServerFsError, browseServerFolder, type FilePreview } from '@plusplusoneplusplus/coc-native';
 import { RepoFileActionError, replaceRepoText, repoFileIdentity, revealRepoFile } from '../repos/repo-file-actions';
 import type { NoteChatOps } from '../notes/note-chat-binding-ops';
 
@@ -100,21 +100,21 @@ async function previewCall<T>(work: () => Promise<T>): Promise<T> {
 
 /** A preview as FilePreview fields. */
 export function toPreviewFile(preview: FilePreview) {
-    const base = { path: preview.path, resolvedRepoId: preview.resolvedWorkspaceId };
+    const base = { path: preview.path, resolvedRepoId: preview.resolvedWorkspaceId, name: preview.name };
     switch (preview.type) {
         case 'directory':
             return {
-                ...base, kind: PreviewKind.DIRECTORY, name: preview.dirName,
+                ...base, kind: PreviewKind.DIRECTORY,
                 entries: preview.entries.map(e => ({ name: e.name, isDir: e.isDirectory })),
                 totalEntries: preview.totalEntries, truncated: preview.truncated,
             };
         case 'image':
-            return { ...base, kind: PreviewKind.IMAGE, name: preview.fileName, mimeType: preview.mimeType, data: new Uint8Array(preview.content), size: BigInt(preview.size) };
+            return { ...base, kind: PreviewKind.IMAGE, mimeType: preview.mimeType, data: new Uint8Array(preview.data), size: BigInt(preview.size) };
         case 'image-too-large':
-            return { ...base, kind: PreviewKind.IMAGE_TOO_LARGE, name: preview.fileName, size: BigInt(preview.size) };
+            return { ...base, kind: PreviewKind.IMAGE_TOO_LARGE, size: BigInt(preview.size) };
         case 'file':
             return {
-                ...base, kind: PreviewKind.FILE, name: preview.fileName, lines: preview.lines, totalLines: preview.totalLines,
+                ...base, kind: PreviewKind.FILE, lines: preview.lines, totalLines: preview.totalLines,
                 truncated: preview.truncated, language: preview.language, mtimeMs: preview.mtime, content: preview.content,
             };
     }

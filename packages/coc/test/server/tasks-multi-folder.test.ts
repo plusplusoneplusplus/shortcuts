@@ -1,8 +1,6 @@
 /**
  * Tests for multi-folder tasks support:
- * - mergeTaskFoldersAsVirtualRoot()
  * - resolveAllTaskRoots()
- * - tasks-settings.json persistence (readTasksSettings / writeTasksSettings)
  * - GET /tasks with folderPaths
  * - PATCH /tasks/settings
  * - GET /tasks/settings includes folderPaths
@@ -18,10 +16,9 @@ import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { resolveTaskRoot } from '@plusplusoneplusplus/coc-native';
 import { resolveAllTaskRoots } from '@plusplusoneplusplus/coc-native';
-import { mergeTaskFoldersAsVirtualRoot, readTasksSettings, writeTasksSettings } from '../../src/server/tasks/tasks-handler-utils';
+import { readTasksSettings, writeTasksSettings } from '../helpers/tasks-settings';
 import { isTasksUrl, tasksRequest } from '../helpers/tasks-rpc-request';
 import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
-import type { TaskFolder } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // Helpers
@@ -79,47 +76,6 @@ function postJSON(url: string, data: unknown) {
 }
 
 // ============================================================================
-// Unit tests: mergeTaskFoldersAsVirtualRoot
-// ============================================================================
-
-describe('mergeTaskFoldersAsVirtualRoot', () => {
-    function makeFolder(name: string): TaskFolder {
-        return {
-            name,
-            folderPath: `/mock/${name}`,
-            relativePath: '',
-            isArchived: false,
-            children: [],
-            tasks: [],
-            documentGroups: [],
-            singleDocuments: [],
-        };
-    }
-
-    it('returns synthetic root with children from each input folder', () => {
-        const a = makeFolder('a');
-        const b = makeFolder('b');
-        const result = mergeTaskFoldersAsVirtualRoot([
-            { folder: a, label: 'FolderA' },
-            { folder: b, label: 'FolderB' },
-        ]);
-        expect(result.name).toBe('Tasks');
-        expect(result.children).toHaveLength(2);
-        expect(result.children[0].name).toBe('FolderA');
-        expect(result.children[1].name).toBe('FolderB');
-    });
-
-    it('synthetic root has empty tasks/docs arrays', () => {
-        const result = mergeTaskFoldersAsVirtualRoot([
-            { folder: makeFolder('x'), label: 'X' },
-        ]);
-        expect(result.tasks).toEqual([]);
-        expect(result.documentGroups).toEqual([]);
-        expect(result.singleDocuments).toEqual([]);
-    });
-});
-
-// ============================================================================
 // Unit tests: resolveAllTaskRoots
 // ============================================================================
 
@@ -150,42 +106,6 @@ describe('resolveAllTaskRoots', () => {
         );
         expect(roots).toHaveLength(2);
         expect(roots[1].absolutePath).toBe(path.resolve('/repo', 'my-tasks'));
-    });
-});
-
-// ============================================================================
-// Unit tests: tasks-settings.json persistence
-// ============================================================================
-
-describe('tasks-settings persistence', () => {
-    let tmpDir: string;
-
-    beforeEach(() => {
-        tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tasks-settings-'));
-    });
-
-    afterEach(() => {
-        fs.rmSync(tmpDir, { recursive: true, force: true });
-    });
-
-    it('returns empty folderPaths when file does not exist', async () => {
-        const settings = await readTasksSettings(tmpDir, 'ws-missing');
-        expect(settings.folderPaths).toEqual([]);
-        expect(settings.persisted).toBe(false);
-    });
-
-    it('round-trips folderPaths', async () => {
-        await writeTasksSettings(tmpDir, 'ws-test', { folderPaths: ['/a', '/b'] });
-        const settings = await readTasksSettings(tmpDir, 'ws-test');
-        expect(settings.folderPaths).toEqual(['/a', '/b']);
-        expect(settings.persisted).toBe(true);
-    });
-
-    it('overwrites existing settings', async () => {
-        await writeTasksSettings(tmpDir, 'ws-test', { folderPaths: ['/old'] });
-        await writeTasksSettings(tmpDir, 'ws-test', { folderPaths: ['/new1', '/new2'] });
-        const settings = await readTasksSettings(tmpDir, 'ws-test');
-        expect(settings.folderPaths).toEqual(['/new1', '/new2']);
     });
 });
 
@@ -273,7 +193,7 @@ describe('Tasks Multi-Folder HTTP API', () => {
         fs.mkdirSync(path.join(workspaceDir, '.vscode', 'tasks'), { recursive: true });
 
         // Explicitly save empty list
-        await writeTasksSettings(dataDir, wsId, { folderPaths: [] });
+        writeTasksSettings(dataDir, wsId, { folderPaths: [] });
 
         const res = await request(`${srv.url}/api/workspaces/${wsId}/tasks/settings`);
         expect(res.status).toBe(200);
@@ -289,7 +209,7 @@ describe('Tasks Multi-Folder HTTP API', () => {
         fs.mkdirSync(path.join(workspaceDir, '.vscode', 'tasks'), { recursive: true });
 
         // Save custom paths
-        await writeTasksSettings(dataDir, wsId, { folderPaths: ['/some/path'] });
+        writeTasksSettings(dataDir, wsId, { folderPaths: ['/some/path'] });
 
         const res = await request(`${srv.url}/api/workspaces/${wsId}/tasks/settings`);
         expect(res.status).toBe(200);
@@ -303,7 +223,7 @@ describe('Tasks Multi-Folder HTTP API', () => {
         await registerWorkspace(srv, workspaceDir);
 
         // Write settings directly
-        await writeTasksSettings(dataDir, wsId, { folderPaths: ['/some/path'] });
+        writeTasksSettings(dataDir, wsId, { folderPaths: ['/some/path'] });
 
         const res = await request(`${srv.url}/api/workspaces/${wsId}/tasks/settings`);
         expect(res.status).toBe(200);
@@ -331,7 +251,7 @@ describe('Tasks Multi-Folder HTTP API', () => {
         expect(body.folderPaths).toEqual([extraDir]);
 
         // Verify persistence
-        const settings = await readTasksSettings(dataDir, wsId);
+        const settings = readTasksSettings(dataDir, wsId);
         expect(settings.folderPaths).toEqual([extraDir]);
     });
 
@@ -376,7 +296,7 @@ describe('Tasks Multi-Folder HTTP API', () => {
         });
 
         // Configure multi-folder
-        await writeTasksSettings(dataDir, wsId, { folderPaths: [extraDir] });
+        writeTasksSettings(dataDir, wsId, { folderPaths: [extraDir] });
 
         const res = await request(`${srv.url}/api/workspaces/${wsId}/summary`);
         expect(res.status).toBe(200);
@@ -423,7 +343,7 @@ describe('Tasks Multi-Folder HTTP API', () => {
 
         // Configure a non-existent additional path
         const nonExistent = path.join(workspaceDir, 'does-not-exist');
-        await writeTasksSettings(dataDir, wsId, { folderPaths: [nonExistent] });
+        writeTasksSettings(dataDir, wsId, { folderPaths: [nonExistent] });
 
         const res = await request(`${srv.url}/api/workspaces/${wsId}/summary`);
         expect(res.status).toBe(200);
@@ -448,7 +368,7 @@ describe('Tasks Multi-Folder HTTP API', () => {
         });
 
         // Configure multi-folder
-        await writeTasksSettings(dataDir, wsId, { folderPaths: [extraDir] });
+        writeTasksSettings(dataDir, wsId, { folderPaths: [extraDir] });
 
         const res = await patchJSON(`${srv.url}/api/workspaces/${wsId}/tasks/content`, {
             path: 'plan.md',
@@ -475,7 +395,7 @@ describe('Tasks Multi-Folder HTTP API', () => {
         });
 
         // Configure multi-folder
-        await writeTasksSettings(dataDir, wsId, { folderPaths: [extraDir] });
+        writeTasksSettings(dataDir, wsId, { folderPaths: [extraDir] });
 
         // Write without folderPath — server should find the file across all roots
         const res = await patchJSON(`${srv.url}/api/workspaces/${wsId}/tasks/content`, {

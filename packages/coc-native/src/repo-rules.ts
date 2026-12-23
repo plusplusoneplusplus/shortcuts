@@ -194,3 +194,8 @@ export interface ExplorerChange {
 export function explorerChangeFromBatch(batch: { paths: readonly string[]; rescan: boolean }): ExplorerChange {
     return run({ op: 'explorerChange', paths: batch.paths, rescan: batch.rescan });
 }
+
+/** The opt-in `worktree` field of a launch; no `value` when omitted or `enabled: false`. `error` is a client-facing message. */
+export function parseWorktreeRequest(request: unknown): { value?: { enabled: true; baseRef?: string }; error?: string } {
+    return run({ op: 'worktreeRequest', request });
+}

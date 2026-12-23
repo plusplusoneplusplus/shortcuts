@@ -42,6 +42,12 @@ pub fn server_identity(data_dir: String) -> Result<String> {
     identity::get_or_create(&data_dir).map_err(Error::from_reason)
 }
 
+/// A host name as shown to people, without its LAN suffix (`.local`, `.lan`).
+#[napi]
+pub fn short_host_name(host: String) -> String {
+    identity::short_host_name(&host).to_owned()
+}
+
 /// The saved remote servers.
 #[napi]
 pub struct NativeRemoteServerStore {

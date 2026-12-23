@@ -11,7 +11,7 @@ import {
     attachmentTempRoots, findLocalAttachmentPaths, forwardLocalAttachments,
     prepareFirstMessageAttachments, attachmentOmissionWarning,
 } from '../../../src/server/sandboxes/forward-attachments';
-import { MAX_ATTACHMENT_SIZE } from '../../../src/server/core/attachment-utils';
+import { MAX_ATTACHMENT_SIZE } from '@plusplusoneplusplus/coc-native';
 
 describe('forward-attachments', () => {
     let tmp: string;

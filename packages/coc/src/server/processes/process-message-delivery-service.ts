@@ -25,7 +25,7 @@ import type {
 import type { Attachment } from '../../agents';
 import { resolveModelForProvider } from '../../agents';
 import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
-import { CHAT_STYLES, DEFAULT_CHAT_STYLE, getRalphContext, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-native';
+import { CHAT_STYLES, DEFAULT_CHAT_STYLE, getRalphContext, isChatStyle, type ChatStyle, type FileAttachmentMeta } from '@plusplusoneplusplus/coc-native';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import type { ChatProvider } from '../tasks/task-types';
 import {
@@ -48,7 +48,6 @@ import { resolveFollowUpMode } from '../executors/follow-up-mode';
 import { emitMessageQueued, emitPendingMessageAdded, emitMessageSteering } from '../streaming/sse-handler';
 import { isAgentIdleOnBackgroundTasks as agentIdleOnBackgroundTasks } from '../streaming/background-tasks-registry';
 import { cleanupChatAttachmentTempDir } from '../executors/chat-image-policy';
-import type { FileAttachmentMeta } from '../core/attachment-utils';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 import { hasLiveAskUser } from '../llm-tools/ask-user-resume';
 import { routeFollowUp } from '@plusplusoneplusplus/coc-native';

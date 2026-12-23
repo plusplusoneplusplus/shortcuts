@@ -5,7 +5,7 @@
  */
 
 import * as os from 'os';
-import { shortenHostname } from '../core/hostname-utils';
+import { shortenHostname } from '@plusplusoneplusplus/coc-native';
 
 export function serverMachineName(): string {
     return shortenHostname(os.hostname());
