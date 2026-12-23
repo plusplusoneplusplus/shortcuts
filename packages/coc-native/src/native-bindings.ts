@@ -3877,6 +3877,9 @@ export interface DashboardChatReference {
   artifactPath?: string
 }
 
+/** Runs one operation (`op` names it; see `decisions::run`). */
+export declare function decisionRun(opJson: string): string
+
 /**
  * `security -w` prints binary-safe values as bare hex; decode hex that
  * decodes to a JSON object, return anything else as is.
