@@ -40,7 +40,7 @@ import { getSDKLogger } from './logger';
 import { dynamicImportModule } from './sdk-esm-loader';
 import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
 import { CodexAppServerClient, codexRolloutSize, compactCodexThread, readCodexRateLimits, readCodexRolloutModel, readCodexRolloutTailTokens, scanCodexRolloutCompactions, codexCatalogModels, codexCompactResult, codexNormalizeModel, codexRateLimitsQuota, codexTextOnlyConfig, codexTurnInput, codexTurnUsage, createCodexExecTurn, createCodexFileDiffs, planCodexThread, type CodexCompaction, type CodexExecOutput, type NativeCodexExecTurn } from '@plusplusoneplusplus/coc-native';
-import { screenDangerousCommand, unwrapShellCommand, type DangerousCommandGuardOptions } from './dangerous-command-guard';
+import { layeredMatcher, screenDangerousCommand, type DangerousCommandGuardOptions } from './dangerous-command-guard';
 import { CocToolRuntime } from './llm-tools/coc-tool-runtime';
 import { cocToolBridgeServer } from './llm-tools/bridge-server';
 import { buildCocLlmToolsHttpMcpConfig, COC_LLM_TOOLS_MCP_SERVER_NAME } from './llm-tools/mcp-config';
@@ -1125,7 +1125,7 @@ export class CodexSDKService implements ISDKService {
         signal: AbortSignal,
     ): NonNullable<CodexTurnOptions['onCommandApproval']> {
         return async ({ command }) => {
-            const result = await screenDangerousCommand('Bash', { command: unwrapShellCommand(command) }, guard, { signal });
+            const result = await screenDangerousCommand('Bash', { command }, guard, { signal, matcher: layeredMatcher() });
             if (result.match) {
                 getSDKLogger().info(
                     {

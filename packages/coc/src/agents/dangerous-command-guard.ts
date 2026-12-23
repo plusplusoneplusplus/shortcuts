@@ -224,19 +224,26 @@ function unwrapOnce(command: string): string | null {
 }
 
 /**
- * The script inside a shell wrapper, or the command unchanged. Codex reports
- * every command as its joined argv (`/bin/bash -lc '<script>'`, or
- * `powershell.exe -Command '<script>'` on Windows); the rules match at the
- * start of a command, so they must see the script. Nested wrappers are peeled.
+ * The command as reported, then each script inside nested shell wrappers.
+ * Every layer must be screened: a wrapper can carry words after its script
+ * (`bash -c 'ls'; rm -rf ~`) that the inner layer no longer holds. When the
+ * text does not split (open quote, heredoc, newline) only the raw text is left.
  */
-export function unwrapShellCommand(command: string): string {
+export function shellCommandLayers(command: string): string[] {
+    const layers = [command];
     let current = command;
     for (let depth = 0; depth < 4; depth++) {
         const inner = unwrapOnce(current);
         if (inner === null) break;
+        layers.push(inner);
         current = inner;
     }
-    return current;
+    return layers;
+}
+
+/** The innermost script of nested shell wrappers, or the command unchanged. */
+export function unwrapShellCommand(command: string): string {
+    return shellCommandLayers(command).pop() as string;
 }
 
 /** The matcher seam, so tests do not need the native addon. */
@@ -298,4 +305,17 @@ export async function screenDangerousCommand(
         // Ignore — the decision itself still stands.
     }
     return result;
+}
+
+/** A matcher that flags a command when it, or any unwrapped layer of it, matches. */
+export function layeredMatcher(base: DangerousCommandMatcher = tryMatchDangerousCommand): DangerousCommandMatcher {
+    return command => {
+        let clean: ReturnType<DangerousCommandMatcher> = null;
+        for (const layer of shellCommandLayers(command)) {
+            const verdict = base(layer);
+            if (verdict?.matched) return verdict;
+            clean = clean ?? verdict;
+        }
+        return clean;
+    };
 }
