@@ -21,6 +21,12 @@ Options:
       --forward-stdin        Copy this process's stdin to the child's, and close
                              the child's when it ends (a parent's control channel)
   -h, --help                 Show this help
+
+Environment:
+  COC_SERVICE_OWNER_<SERVICE>=node|server
+                             Answer that service's methods that have a Rust
+                             handler here instead of in Node (default node),
+                             e.g. COC_SERVICE_OWNER_SETTING_SERVICE=server
 ";
 
 #[derive(Debug, PartialEq)]
