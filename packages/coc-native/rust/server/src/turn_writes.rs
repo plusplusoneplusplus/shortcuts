@@ -289,6 +289,40 @@ impl State {
     }
 }
 
+/// Where a steered message sits in the reply while the provider decides
+/// whether it takes it ([`LiveTurn::steer`]). Dropped unsettled, the message
+/// counts as not taken.
+pub struct Place {
+    turn: Option<Arc<LiveTurn>>,
+    id: String,
+}
+
+impl Place {
+    /// The provider's answer: the message's boundary (coc's
+    /// `SteeringBoundary`: `{steeringId, contentOffset, timelineIndex,
+    /// eventOffset, timestamp}`) when it took it, for Node's `steerProcess`
+    /// to answer with; `None`, and no marker left, when it did not, and the
+    /// message waits for its own turn. Node flushes the reply's row after a
+    /// taken message so a reader that loads the chat sees the marker; the
+    /// caller does the same with [`LiveTurn::flush`].
+    pub fn settle(mut self, taken: bool) -> Option<Value> {
+        let turn = self.turn.take()?;
+        turn.settle_steering(&self.id, taken).map(|boundary| to_json(&boundary))
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        if let Some(turn) = self.turn.take() {
+            turn.settle_steering(&self.id, false);
+        }
+    }
+}
+
+fn to_json(value: &Js) -> Value {
+    value.stringify().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or(Value::Null)
+}
+
 /// forge's `mergeConsecutiveContentItems`.
 pub fn merge_content(timeline: Vec<Js>) -> Vec<Js> {
     let mut merged: Vec<Js> = Vec::with_capacity(timeline.len());
@@ -692,12 +726,13 @@ impl LiveTurn {
     }
 
     /// coc's `steerRunningTurn`, before the provider is asked: the marker of
-    /// steering `id` goes in at the reply's current end, not yet part of it.
-    /// `false` once the turn takes no more steering.
-    pub fn reserve_steering(&self, id: &str) -> bool {
+    /// steering `id` goes in at the reply's current end, not yet part of the
+    /// reply. `None` once the turn takes no more steering. Settle the
+    /// [`Place`] with the provider's answer.
+    pub fn steer(self: &Arc<Self>, id: &str) -> Option<Place> {
         let mut state = self.lock();
         if state.finalized || state.steering_closed {
-            return false;
+            return None;
         }
         let offset = state.content.encode_utf16().count() as f64;
         state.timeline.push(Js::obj(vec![
@@ -707,13 +742,12 @@ impl LiveTurn {
             ("timestamp", now()),
         ]));
         state.pending_steers.push(id.to_owned());
-        true
+        Some(Place { turn: Some(Arc::clone(self)), id: id.to_owned() })
     }
 
     /// The provider answered steering `id`: a message it did not take leaves
     /// no marker; one it took keeps its marker, which learns where it sits.
-    /// Its boundary (coc's `SteeringBoundary`) when taken.
-    pub fn settle_steering(&self, id: &str, taken: bool) -> Option<Js> {
+    fn settle_steering(&self, id: &str, taken: bool) -> Option<Js> {
         let mut state = self.lock();
         state.pending_steers.retain(|pending| pending != id);
         let is_marker =
@@ -1162,6 +1196,34 @@ mod tests {
             lines.push(line_value(line).to_string());
         }
         lines
+    }
+
+    #[test]
+    fn a_steered_message_has_its_place_until_the_provider_answers() {
+        let turns = LiveTurns::default();
+        let turn = turns.begin("p");
+        turn.chunk("Before ");
+        let place = turn.steer("st1").expect("a running turn takes steering");
+        assert_eq!(turn.reply().1.len(), 1, "not part of the reply yet");
+        turn.chunk("after");
+        let boundary = place.settle(true).expect("taken");
+        assert_eq!(
+            boundary,
+            json!({
+                "steeringId": "st1", "contentOffset": 7, "timelineIndex": 1, "eventOffset": 0,
+                "timestamp": boundary["timestamp"],
+            })
+        );
+        let kinds: Vec<String> =
+            turn.reply().1.iter().map(|i| text(i, "type").to_owned()).collect();
+        assert_eq!(kinds, ["content", "steering", "content"]);
+
+        // One the provider refused, or nobody settled, leaves no marker.
+        assert_eq!(turn.steer("st2").unwrap().settle(false), None);
+        drop(turn.steer("st3").unwrap());
+        assert_eq!(turn.reply().1.len(), 3);
+        turn.close_steering();
+        assert!(turn.steer("st4").is_none(), "no more steering once it is closed");
     }
 
     #[test]

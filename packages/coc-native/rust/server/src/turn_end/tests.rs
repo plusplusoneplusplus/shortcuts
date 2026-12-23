@@ -5,6 +5,8 @@
 
 use std::sync::Mutex as StdMutex;
 
+use tokio::sync::{mpsc, oneshot};
+
 use async_trait::async_trait;
 use coc_native_core::store::process_ops::{
     get_process_head_json, get_turns_json, insert_process_json,
@@ -13,8 +15,9 @@ use coc_native_core::store::turn_performance::{query_turns, TurnPerformanceFilte
 use serde_json::json;
 
 use super::*;
-use crate::chat_turns::{Links, Prompt};
+use crate::chat_turns::{Links, McpTokens, Provider, Steer};
 use crate::turn_guard::Approvals;
+use crate::turn_guard::Guard;
 use crate::turn_writes::Line;
 use crate::turns::Turn;
 
@@ -161,11 +164,125 @@ fn settings(resume: bool) -> Settings {
     }
 }
 
+/// A Node server that takes every event and keeps what it was told.
+#[derive(Clone, Default)]
+struct Node(Arc<StdMutex<Vec<(String, Value)>>>);
+
+impl Node {
+    async fn serve(&self) -> Upstream {
+        use http_body_util::BodyExt;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let told = Arc::clone(&self.0);
+        tokio::spawn(async move {
+            loop {
+                let Ok((stream, _)) = listener.accept().await else { return };
+                let told = Arc::clone(&told);
+                let service = hyper::service::service_fn(
+                    move |request: hyper::Request<hyper::body::Incoming>| {
+                        let told = Arc::clone(&told);
+                        async move {
+                            let path = request.uri().path().to_owned();
+                            let body = request.into_body().collect().await.unwrap().to_bytes();
+                            let body: Value = serde_json::from_slice(&body).unwrap();
+                            let name = path.rsplit('/').next().unwrap().to_owned();
+                            told.lock().unwrap().push((name, body));
+                            let answer = json!({ "result": null }).to_string();
+                            let answer = http_body_util::Full::new(bytes::Bytes::from(answer));
+                            hyper::Response::builder().status(200).body(answer)
+                        }
+                    },
+                );
+                let stream = hyper_util::rt::TokioIo::new(stream);
+                tokio::spawn(
+                    hyper::server::conn::http1::Builder::new().serve_connection(stream, service),
+                );
+            }
+        });
+        Upstream { addr, secret: hyper::header::HeaderValue::from_static("secret") }
+    }
+
+    fn told(&self) -> Vec<(String, Value)> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+/// A message the user steers in, and where its boundary goes.
+struct SteerRequest {
+    id: String,
+    answer: oneshot::Sender<Option<Value>>,
+}
+
+type Steers = Arc<tokio::sync::Mutex<mpsc::UnboundedReceiver<SteerRequest>>>;
+
+/// One run of the provider, as a runner does it: its events go to
+/// [`TurnEnd::event`] in order, and steered messages take their place in the
+/// reply before the provider is asked.
+async fn round(
+    end: &TurnEnd,
+    provider: &dyn Provider,
+    turn: Prepared,
+    cancel: &CancellationToken,
+    steers: Steers,
+) -> Reply {
+    let (events_tx, mut events) = mpsc::unbounded_channel();
+    let (steer_tx, steer_rx) = mpsc::unbounded_channel();
+    let guard = Guard {
+        enabled: false,
+        chat: "c".into(),
+        approvals: Approvals::default(),
+        approver: None,
+        events: events_tx.clone(),
+    };
+    let links = Links {
+        events: events_tx,
+        steers: steer_rx,
+        cancel: cancel.clone(),
+        guard,
+        mcp_tokens: Arc::new(NoTokens),
+    };
+    let mut steers = steers.lock().await;
+    let mut steering = Vec::new();
+    let run = provider.run(&turn, links);
+    tokio::pin!(run);
+    let reply = loop {
+        // The provider first: what it wrote before a steer came is before
+        // the steer's marker.
+        tokio::select! {
+            biased;
+            reply = &mut run => break reply,
+            Some(event) = events.recv() => end.event(&turn, event).await,
+            Some(request) = steers.recv() => {
+                let Some(place) = end.live().steer(&request.id) else {
+                    let _ = request.answer.send(None);
+                    continue;
+                };
+                let (taken_tx, taken_rx) = oneshot::channel();
+                let steer = Steer { text: "also this".into(), attachments: vec![], taken: taken_tx };
+                let sent = steer_tx.send(steer).is_ok();
+                steering.push(tokio::spawn(async move {
+                    let taken = sent && taken_rx.await.unwrap_or(false);
+                    let _ = request.answer.send(place.settle(taken));
+                }));
+            }
+        }
+    };
+    while let Ok(event) = events.try_recv() {
+        end.event(&turn, event).await;
+    }
+    drop(steer_tx);
+    for task in steering {
+        task.await.unwrap();
+    }
+    reply
+}
+
 struct Ran {
     outcome: Outcome,
     events: Vec<Value>,
     seen: Vec<(String, Option<String>)>,
     answers: Vec<Option<Value>>,
+    told: Vec<(String, Value)>,
 }
 
 async fn run(
@@ -178,46 +295,38 @@ async fn run(
     steers: Vec<&str>,
 ) -> Ran {
     let settings = settings(start != Start::First);
-    run_with(setup, start, prompt, rounds, checker, stop, steers, settings).await
+    let prompt = Prompt { prompt: prompt.to_owned(), ..Prompt::default() };
+    run_with(setup, start, rounds, checker, stop, steers, settings, prompt).await
 }
 
+/// A turn as the runner drives it, from [`TurnEnd::begin`] to
+/// [`TurnEnd::end`].
 #[allow(clippy::too_many_arguments)]
 async fn run_with(
     setup: &Setup,
     start: Start,
-    prompt: &str,
     rounds: Vec<(Vec<Step>, Reply)>,
     checker: Option<Arc<dyn GoalChecker>>,
     stop: bool,
     steers: Vec<&str>,
     settings: Settings,
+    prompt: Prompt,
 ) -> Ran {
-    let ask = ask(start, prompt);
-    let mut end = TurnEnd::begin(&setup.chats, &ask, Some(1_000.0)).await.unwrap();
+    let node = Node::default();
+    let upstream = node.serve().await;
+    let ask = ask(start, &prompt.prompt);
+    let end = TurnEnd::begin(&setup.chats, &upstream, &ask, Some(1_000.0)).await;
     let (_, mut lines) = end.live().follow();
-    end.prepared(&settings).await.unwrap();
     let cancel = CancellationToken::new();
-    let guard = Guard {
-        enabled: false,
-        chat: "c".into(),
-        approvals: Approvals::default(),
-        approver: None,
-        events: end.events(),
-    };
     let (steer_tx, steer_rx) = mpsc::unbounded_channel();
     let mut answers = Vec::new();
     for id in steers {
         let (answer, answered) = oneshot::channel();
-        steer_tx
-            .send(SteerRequest {
-                steering_id: id.into(),
-                text: "also this".into(),
-                attachments: vec![],
-                answer,
-            })
-            .unwrap();
+        steer_tx.send(SteerRequest { id: id.into(), answer }).unwrap();
         answers.push(answered);
     }
+    drop(steer_tx);
+    let steers: Steers = Arc::new(tokio::sync::Mutex::new(steer_rx));
     if stop {
         let cancel = cancel.clone();
         tokio::spawn(async move {
@@ -230,15 +339,25 @@ async fn run_with(
         rounds: StdMutex::new(rounds),
         seen: StdMutex::default(),
     };
-    let prepared = Prepared {
-        ask,
-        settings,
-        prompt: Prompt { prompt: prompt.to_owned(), ..Prompt::default() },
-        tools: None,
+    let prepared = Prepared { ask: ask.clone(), settings, prompt, tools: None };
+    let reply = match (turn_goal::parse_command(ask.text()), checker) {
+        (None, _) => round(&end, &provider, prepared.clone(), &cancel, Arc::clone(&steers)).await,
+        (Some(condition), Some(checker)) => {
+            let (end, provider, cancel_ref) = (&end, &provider, &cancel);
+            end.goal(&prepared, &condition, checker.as_ref(), &cancel, |next| {
+                let steers = Arc::clone(&steers);
+                async move { round(end, provider, next, cancel_ref, steers).await }
+            })
+            .await
+        }
+        (Some(_), None) => Reply {
+            error: Some("A /goal message needs a goal checker.".into()),
+            ..Reply::default()
+        },
     };
-    let around =
-        Around { cancel, guard, mcp_tokens: Arc::new(NoTokens), steers: steer_rx, checker };
-    let outcome = end.run(&provider, prepared, around).await;
+    let outcome = end
+        .end(Some(&prepared.settings), Some(&prepared.prompt), reply, cancel.is_cancelled())
+        .await;
     let mut events = Vec::new();
     while let Ok(line) = lines.try_recv() {
         if let Line::Event { event, .. } = line {
@@ -249,7 +368,13 @@ async fn run_with(
     for answered in answers {
         got.push(answered.await.unwrap_or(None));
     }
-    Ran { outcome, events, seen: provider.seen.into_inner().unwrap(), answers: got }
+    Ran {
+        outcome,
+        events,
+        seen: provider.seen.into_inner().unwrap(),
+        answers: got,
+        told: node.told(),
+    }
 }
 
 impl Setup {
@@ -676,8 +801,17 @@ async fn a_first_turn_that_fails_settles_the_chat() {
 async fn a_follow_up_that_fails_before_its_provider_stores_the_error() {
     let setup = follow_up_chat();
     let ask = ask(Start::FollowUp, "More");
-    let end = TurnEnd::begin(&setup.chats, &ask, None).await.unwrap();
-    let outcome = end.fail_before_start("Model m9 is not available".into(), false).await;
+    let node = Node::default();
+    let end = TurnEnd::begin(&setup.chats, &node.serve().await, &ask, None).await;
+    let paste = setup._data.path().join("paste.txt");
+    std::fs::write(&paste, "long").unwrap();
+    let error = Reply { error: Some("Model m9 is not available".into()), ..Reply::default() };
+    // The settings were picked, the prompt failed: what was saved goes.
+    let mut picked = settings(true);
+    let saved = setup._data.path().join("attachments");
+    std::fs::create_dir_all(saved.join("inner")).unwrap();
+    picked.attachments_dir = Some(saved.to_str().unwrap().to_owned());
+    let outcome = end.end(Some(&picked), None, error, false).await;
     assert_eq!(outcome, Outcome::Failed("Model m9 is not available".into()));
     let turn = setup.last();
     assert_eq!(
@@ -686,18 +820,56 @@ async fn a_follow_up_that_fails_before_its_provider_stores_the_error() {
     );
     assert_eq!(setup.chat()["status"], "failed");
     assert!(setup.performance().is_empty(), "the turn never began");
+    assert!(!saved.exists(), "the turn's attachments are removed");
+    assert!(paste.exists(), "no prompt, no pasted file of its own");
+    assert!(setup.chats.live_turns().get("c").is_none(), "the live turn is over");
+    let told = node.told();
+    assert!(told.iter().all(|(name, body)| name == "chat-changed" && body["chatId"] == "c"));
+    assert_eq!(told.len(), 2, "marked running, then settled");
+}
+
+#[tokio::test]
+async fn a_turn_whose_settings_failed_ends_with_their_error() {
+    let setup = follow_up_chat();
+    let ask = ask(Start::FollowUp, "More");
+    let end = TurnEnd::begin(&setup.chats, &Node::default().serve().await, &ask, None).await;
+    let error = Reply { error: Some("No such model".into()), ..Reply::default() };
+    let outcome = end.end(None, None, error, false).await;
+    assert_eq!(outcome, Outcome::Failed("No such model".into()));
+    assert_eq!(setup.last()["content"], "Error: No such model");
+}
+
+#[tokio::test]
+async fn a_chat_that_cannot_be_read_fails_the_turn_with_nothing_written() {
+    let setup = follow_up_chat();
+    let mut ask = ask(Start::First, "Hi");
+    ask.turn.process_id = "gone".into();
+    let node = Node::default();
+    let end = TurnEnd::begin(&setup.chats, &node.serve().await, &ask, None).await;
+    assert_eq!(end.failed(), Some("Process not found: gone"));
+    let turn = Prepared {
+        ask: ask.clone(),
+        settings: settings(false),
+        prompt: Prompt::default(),
+        tools: None,
+    };
+    end.event(&turn, Event::Session("s".into())).await;
+    let outcome = end.end(None, None, Reply::default(), false).await;
+    assert_eq!(outcome, Outcome::Failed("Process not found: gone".into()));
+    assert!(setup.chats.live_turns().get("gone").is_none());
+    assert!(node.told().is_empty());
 }
 
 #[tokio::test]
 async fn a_strict_resume_must_keep_its_session() {
     let setup = follow_up_chat();
     let ask = ask(Start::FollowUp, "More");
-    let mut end = TurnEnd::begin(&setup.chats, &ask, None).await.unwrap();
+    let end = TurnEnd::begin(&setup.chats, &Node::default().serve().await, &ask, None).await;
     let mut picked = settings(true);
     picked.strict_resume = true;
-    end.prepared(&picked).await.unwrap();
-    end.event(Event::Session("other".into())).await;
-    let outcome = end.finish(answered("x"), Vec::new(), false).await;
+    let turn = Prepared { ask, settings: picked, prompt: Prompt::default(), tools: None };
+    end.event(&turn, Event::Session("other".into())).await;
+    let outcome = end.end(Some(&turn.settings), Some(&turn.prompt), answered("x"), false).await;
     assert_eq!(outcome, Outcome::Failed(STRICT_RESUME_MISMATCH.into()));
     let chat = setup.chat();
     assert_eq!(chat["sdkSessionId"], "s1", "the stopped session is kept");
@@ -708,11 +880,13 @@ async fn a_strict_resume_must_keep_its_session() {
 async fn guard_decisions_keep_the_last_hundred() {
     let setup = follow_up_chat();
     let ask = ask(Start::FollowUp, "More");
-    let mut end = TurnEnd::begin(&setup.chats, &ask, None).await.unwrap();
+    let end = TurnEnd::begin(&setup.chats, &Node::default().serve().await, &ask, None).await;
+    let turn = Prepared { ask, settings: settings(true), prompt: Prompt::default(), tools: None };
     for n in 0..101 {
-        end.event(Event::Guarded(json!({ "ruleId": format!("r{n}"), "decision": "deny" }))).await;
+        let record = json!({ "ruleId": format!("r{n}"), "decision": "deny" });
+        end.event(&turn, Event::Guarded(record)).await;
     }
-    assert!(end.failure.is_none());
+    assert!(end.ending.as_ref().unwrap().moving().failure.is_none());
     let metadata = setup.chat()["metadata"].clone();
     let decisions = metadata["dangerousCommandGuard"]["decisions"].as_array().unwrap();
     assert_eq!((decisions.len(), decisions[0]["ruleId"].clone()), (100, json!("r1")));
@@ -720,7 +894,7 @@ async fn guard_decisions_keep_the_last_hundred() {
 }
 
 #[tokio::test]
-async fn compaction_and_background_tasks_reach_the_live_turn() {
+async fn compaction_reaches_the_live_turn_and_what_node_handles_is_left_alone() {
     let setup = follow_up_chat();
     let steps = vec![
         Step::Report(Event::Compaction(json!({ "id": "k1", "state": "running" }))),
@@ -728,6 +902,8 @@ async fn compaction_and_background_tasks_reach_the_live_turn() {
         Step::Report(Event::BackgroundTasks(
             json!({ "backgroundAgents": [], "backgroundShells": [{ "id": "b" }], "backgroundTotalActive": 1, "backgroundWaitingForDrain": false }),
         )),
+        Step::Report(Event::Tools(json!({ "tools": [] }))),
+        Step::Report(Event::SignIn(json!({ "serverName": "x" }))),
     ];
     let ran =
         run(&setup, Start::FollowUp, "More", vec![(steps, answered("ok"))], None, false, vec![])
@@ -738,10 +914,114 @@ async fn compaction_and_background_tasks_reach_the_live_turn() {
         last["timeline"].as_array().unwrap().iter().filter(|i| i["type"] == "compaction").collect();
     assert_eq!(compaction.len(), 1);
     assert_eq!(compaction[0]["compaction"]["state"], "done");
-    let background: Vec<&Value> =
-        ran.events.iter().filter(|e| e["type"] == "background-tasks").collect();
-    // A follow-up clears them after `complete` ended the events, as in Node.
-    assert_eq!(background.len(), 1);
+    assert!(
+        !ran.events.iter().any(|e| e["type"] == "background-tasks"),
+        "background tasks are the runner's to hand to Node"
+    );
+    let database = setup.chats.get().unwrap();
+    let inventories = database
+        .prepare("SELECT name FROM sqlite_master WHERE name LIKE '%tool_inventor%'")
+        .all(&coc_native_core::sqlite::Parameters::None)
+        .unwrap();
+    assert!(inventories.is_empty(), "the tool inventory is Node's");
+}
+
+#[tokio::test]
+async fn the_style_is_recorded_once_the_model_answered() {
+    let setup = follow_up_chat();
+    let style = Style {
+        name: "concise".into(),
+        block: Some("<chat-style>\nBe brief.\n</chat-style>".into()),
+    };
+    let paste = setup._data.path().join("paste.txt");
+    std::fs::write(&paste, "long").unwrap();
+    let prompt = Prompt {
+        prompt: "More".into(),
+        style: Some(style.clone()),
+        paste_file: Some(paste.to_str().unwrap().to_owned()),
+        ..Prompt::default()
+    };
+    let rounds = vec![(vec![Step::Text("Ok")], answered("Ok"))];
+    let ran =
+        run_with(&setup, Start::FollowUp, rounds, None, false, vec![], settings(true), prompt)
+            .await;
+    assert_eq!(ran.outcome, Outcome::Done(None));
+    assert!(!paste.exists(), "the pasted message's file is removed");
+    let turns = setup.turns();
+    assert_eq!(turns[2]["content"], format!("{}\n\nMore", style.block.as_ref().unwrap()));
+    let context = setup.chat()["metadata"]["chatStyleContext"].clone();
+    assert_eq!(
+        (context["style"].clone(), context["block"].clone()),
+        (json!("concise"), json!(style.block))
+    );
+    assert_eq!(
+        (context["turnIndex"].clone(), context["throughTurnIndex"].clone()),
+        (json!(2), json!(2))
+    );
+    assert!(context["injectedAt"].is_string());
+    let head = get_process_head_json(&setup.chats.get().unwrap(), "c", false).unwrap().unwrap();
+    assert!(
+        head.contains(r#""chatStyleContext":{"style":"concise","block":"<chat-style>"#),
+        "in Node's key order: {head}"
+    );
+
+    // Recorded again for the default style, without a block; the message
+    // keeps the block it has.
+    let rounds = vec![(vec![Step::Text("Ok")], answered("Ok"))];
+    let prompt = Prompt {
+        prompt: "More".into(),
+        style: Some(Style { name: "default".into(), block: None }),
+        ..Prompt::default()
+    };
+    let ran =
+        run_with(&setup, Start::FollowUp, rounds, None, false, vec![], settings(true), prompt)
+            .await;
+    assert_eq!(ran.outcome, Outcome::Done(None));
+    let context = setup.chat()["metadata"]["chatStyleContext"].clone();
+    assert_eq!(context["style"], "default");
+    assert!(context.get("block").is_none());
+    assert_eq!(setup.turns()[2]["content"], turns[2]["content"]);
+}
+
+#[tokio::test]
+async fn a_failed_turn_records_no_style() {
+    let setup = follow_up_chat();
+    let prompt = Prompt {
+        prompt: "More".into(),
+        style: Some(Style { name: "concise".into(), block: Some("<b>".into()) }),
+        ..Prompt::default()
+    };
+    let reply = Reply { error: Some("no".into()), ..Reply::default() };
+    let ran = run_with(
+        &setup,
+        Start::FollowUp,
+        vec![(vec![], reply)],
+        None,
+        false,
+        vec![],
+        settings(true),
+        prompt,
+    )
+    .await;
+    assert_eq!(ran.outcome, Outcome::Failed("no".into()));
+    assert!(setup.chat()["metadata"].get("chatStyleContext").is_none());
+    assert_eq!(setup.turns()[2]["content"], "More");
+}
+
+#[tokio::test]
+async fn node_hears_of_each_write_of_the_chat() {
+    let setup = follow_up_chat();
+    let steps = vec![Step::Report(Event::Session("s2".into())), Step::Text("Hi")];
+    let mut picked = settings(true);
+    picked.session_id = None;
+    let prompt = Prompt { prompt: "More".into(), ..Prompt::default() };
+    let rounds = vec![(steps, Reply { session_id: Some("s2".into()), ..answered("Hi") })];
+    let ran = run_with(&setup, Start::FollowUp, rounds, None, false, vec![], picked, prompt).await;
+    assert_eq!(ran.outcome, Outcome::Done(None));
+    let names: Vec<&str> = ran.told.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["chat-changed"; 3], "running, the new session, the end");
+    assert_eq!(ran.told[0].1, json!({ "chatId": "c", "change": "updated" }));
+    assert_ne!(setup.last()["segmentId"], "seg-a", "a new session begins a new segment");
 }
 
 #[tokio::test]
@@ -893,7 +1173,8 @@ mod golden {
         // Node's model metadata names no efforts, so the turn ran without one.
         let mut settings = settings(true);
         settings.reasoning_effort = None;
-        run_with(&setup, Start::FollowUp, message, rounds, checker, stop, steers, settings).await;
+        let prompt = Prompt { prompt: message.to_owned(), ..Prompt::default() };
+        run_with(&setup, Start::FollowUp, rounds, checker, stop, steers, settings, prompt).await;
         json!({
             "turn": normalize(&setup.last(), ""),
             "chat": normalize(&setup.chat(), ""),
