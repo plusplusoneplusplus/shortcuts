@@ -222,19 +222,19 @@ async fn the_other_targets_run_on_node_as_one_stream() {
     let addr = front(&node).await;
     let mut signals = node.changes().await;
     let chats = json!({ "id": "a", "chats": { "projectId": "p" } });
-    let files = json!({ "id": "b", "files": { "repoId": "r" } });
-    let mut watch = Http::watch(addr, json!([chats, changes("c", &["git"]), files])).await;
+    let messages = json!({ "id": "b", "messages": {} });
+    let mut watch = Http::watch(addr, json!([chats, changes("c", &["git"]), messages])).await;
     assert_eq!(watch.next().await, json!({ "heartbeat": true }));
     assert_eq!(watch.next().await, json!({ "subscriptionId": "c", "synced": true }));
     let (asked, mut events) = node.stream(WATCH).await;
     let (_, asked, _) = envelope(&asked).unwrap();
     let asked: Value = serde_json::from_slice(asked).unwrap();
-    assert_eq!(asked, json!({ "subscriptions": [chats, files] }));
+    assert_eq!(asked, json!({ "subscriptions": [chats, messages] }));
 
     // Node's own heartbeat stays out; its events pass as they are, also one
     // this front does not know, and in pieces.
     let odd = r#"{"subscriptionId":"a","later":{"z":1,"a":2}}"#;
-    let ended = r#"{"subscriptionId":"b","ended":{"code":"not_found","message":"no r"}}"#;
+    let ended = r#"{"subscriptionId":"b","ended":{"code":"not_found","message":"no b"}}"#;
     let sent = [framed(0, r#"{"heartbeat":true}"#), framed(0, odd), framed(0, ended)].concat();
     let (first, rest) = sent.split_at(30);
     events.send_data(Bytes::copy_from_slice(first)).await.unwrap();
