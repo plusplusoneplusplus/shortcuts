@@ -1568,6 +1568,7 @@ export declare class NativeSshConnectorCore {
   attemptSucceeded(serverId: string, generation: number, now: number): SshOutcome
   attemptFailed(serverId: string, generation: number, message: string, permanent: boolean, now: number): SshOutcome
   scheduleRetry(serverId: string, random: number, now: number): Array<ConnectorEffect>
+  forwardUnhealthy(serverId: string, generation: number, message: string, now: number): SshOutcome
   retryDue(serverId: string, token: number, generation: number, hasPending: boolean): boolean
 }
 
