@@ -32,6 +32,7 @@ mod copilot_cli;
 mod copilot_run;
 pub mod copilot_turns;
 pub mod credentials;
+mod data_transfer;
 pub mod file_store;
 pub mod internal;
 pub mod json;

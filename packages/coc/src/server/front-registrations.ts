@@ -8,6 +8,7 @@
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { accountsFrontRegistration } from './accounts/front-registration';
+import { importFrontRegistration, type ImportFrontDeps } from './admin/import-front';
 import { agentProvidersFrontRegistration } from './agent-providers/front-agent-providers';
 import type { CanvasMutationService } from './canvas/canvas-mutation-service';
 import { artifactsFrontRegistration } from './canvas/front-registration';
@@ -58,6 +59,8 @@ import type { ProcessWebSocketServer } from './streaming/websocket';
 
 /** What the registrations are made from; `index.ts` builds it once. */
 export interface FrontRegistrationDeps {
+    /** The steps of an import that are this server's. */
+    admin: ImportFrontDeps['admin'];
     dataDir: string;
     store: ProcessStore;
     scheduleManager: ScheduleManager;
@@ -130,6 +133,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         dreamsFrontRegistration(deps),
         extensionContextFrontRegistration({ dataDir, store, config, cronEnabled }),
         gitFrontRegistration(deps),
+        importFrontRegistration(deps),
         languageServerContextFrontRegistration(deps),
         languageServersFrontRegistration(deps),
         mcpFrontRegistration(deps),
