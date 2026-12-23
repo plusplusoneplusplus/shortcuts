@@ -1,7 +1,8 @@
 //! `coc.v1.ExtensionService` answered by this front: a repo's LLM tool
 //! settings (list, get, and update while this front owns the settings files),
 //! plugins and marketplaces (list, details, install, update and delete), the
-//! list of canvas extensions, a repo's language servers (`language_servers`),
+//! list of canvas extensions, the built-in prompts (`built_in_prompts`), a
+//! repo's language servers (`language_servers`),
 //! and its MCP servers (`mcp_servers`) while this front owns the chat database.
 //!
 //! The rules are `coc_native_core`'s, which the Node server runs through the
@@ -52,7 +53,7 @@ use serde_json::{json, Value};
 use super::git_run::now_ms;
 use super::git_service::{flag, invalid, items, string, text, time};
 use super::mcp_servers::McpServers;
-use super::{failed, language_servers, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{built_in_prompts, failed, language_servers, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::credentials::{AccountScope, CredentialError, Credentials};
 use crate::rpc::{self, Upstream};
 
@@ -273,6 +274,9 @@ async fn list_extensions(
     if req.kinds == [ExtensionKind::McpServer as i32] {
         return mcp.list(Context::ask(&node, "").await?.home()?, req).await;
     }
+    if req.kinds == [ExtensionKind::Prompt as i32] {
+        return Ok(built_in_prompts::list());
+    }
     if req.kinds == [ExtensionKind::CanvasExtension as i32] {
         return list_canvas_extensions(&node, &req.repo_id).await;
     }
@@ -387,6 +391,7 @@ async fn get_extension(
                 .ok_or_else(|| not_found(format!("LLM tool '{key}' not found")))?;
             tool_extension(tool, &tool_policy(&context, &req.repo_id))
         }
+        "prompt" => built_in_prompts::get(key).ok_or_else(|| not_found(format!("prompt '{key}' not found")))?,
         "marketplace" => {
             Context::ask(&node, "").await?.plugins()?.marketplace(key)?
         }
@@ -447,6 +452,9 @@ async fn install_extension(
     if req.kind == ExtensionKind::McpServer as i32 {
         return mcp.install(Context::ask(&node, "").await?.home()?, req).await;
     }
+    if req.kind == ExtensionKind::Prompt as i32 {
+        return Err(invalid("built-in prompts are not installed"));
+    }
     let plugin = req.kind == ExtensionKind::Plugin as i32;
     if !plugin && req.kind != ExtensionKind::Marketplace as i32 {
         return Err(Answer::Decline);
@@ -484,6 +492,7 @@ async fn delete_extension(
     if let Some(name) = mcp_name(&req.id) {
         return mcp.delete(Context::ask(&node, "").await?.home()?, req, name).await;
     }
+    built_in_prompts::refuse_change(&req.id)?;
     let refuse = |message: String| Err(ConnectError::new(Code::FailedPrecondition, message).into());
     let (kind, key) = store_id(&req.id)?;
     let plugins = Context::ask(&node, "").await?.plugins()?;
@@ -545,6 +554,7 @@ async fn update_extension(
     if mcp_server.is_some() || (!has_id && kind == ExtensionKind::McpServer as i32) {
         return mcp.update(Context::ask(&node, "").await?.home()?, req, mcp_server).await;
     }
+    built_in_prompts::refuse_change(named.map_or("", |extension| &extension.id))?;
     let own_kinds = [ExtensionKind::Unspecified, ExtensionKind::Plugin, ExtensionKind::Marketplace];
     if !has_id && !own_kinds.iter().any(|own| *own as i32 == kind) {
         // The LLM tool lists are in the settings files.
