@@ -14,6 +14,7 @@ import * as path from 'path';
 import type { Duplex } from 'stream';
 import { hasPairedDevices } from '@plusplusoneplusplus/coc-native';
 import { createPhoneGateCheck, MAX_PORT, refuse, refuseUpgrade, tryListen, type PhoneGateCheck } from './phone-gate';
+import { installRequestBoundary } from './shared/request-boundary';
 
 /** This machine's Tailscale IPv4 address (CGNAT range 100.64.0.0/10), if any. */
 export function findTailscaleAddress(interfaces: NodeJS.Dict<os.NetworkInterfaceInfo[]> = os.networkInterfaces()): string | undefined {
@@ -102,6 +103,7 @@ export function createTailnetListener(opts: TailnetListenerOptions): TailnetList
             if (verdict === 'allow') {opts.main.emit('upgrade', req, socket, head); return;}
             refuseUpgrade(socket, verdict);
         });
+        installRequestBoundary(next);
         // Phones keep the URL they paired with, so reuse the fallback port from last time; CoC's own port
         // may be taken on the Tailscale address (a `tailscale serve` rule, say), then try the next few.
         // A saved port outside CoC's own range is stale (a run on another port wrote it): ignore it, or

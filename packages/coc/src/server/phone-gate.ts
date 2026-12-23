@@ -26,6 +26,7 @@ import type { Duplex } from 'stream';
 import { createPhoneGate, hasPairedDevices, isTailnetAddress, type PhoneDoor, type PhoneGateVerdict } from '@plusplusoneplusplus/coc-native';
 import { parseRemoteProxyPath, REMOTE_PROXY_PREFIX } from '@plusplusoneplusplus/coc-native';
 import { clientAddress } from './front';
+import { installRequestBoundary } from './shared/request-boundary';
 
 export const DEVICE_HEADER = 'x-coc-device';
 /**
@@ -138,6 +139,7 @@ export function createPairingPort(main: http.Server, check: PhoneGateCheck): Pai
                     refuse(res, verdict);
                 });
                 next.on('upgrade', (_req, socket: Duplex) => refuseUpgrade(socket, 'forbidden'));
+                installRequestBoundary(next);
                 next.once('error', err => { starting = undefined; reject(err); });
                 next.listen(0, '127.0.0.1', () => {
                     server = next;
@@ -221,6 +223,7 @@ export function createTunnelPhonePort(main: http.Server, check: PhoneGateCheck, 
             if (verdict === 'allow') {main.emit('upgrade', req, socket, head); return;}
             refuseUpgrade(socket, verdict);
         });
+        installRequestBoundary(next);
         const mainPort = getMainPort();
         const previous = saved();
         const nearby = Array.from({ length: TUNNEL_PHONE_FALLBACKS }, (_, i) => mainPort + 1 + i).filter(port => port <= MAX_PORT);

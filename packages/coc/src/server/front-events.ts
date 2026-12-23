@@ -19,6 +19,8 @@ import { INTERNAL_PROTOCOL_VERSION, type InternalChannelErrorCode } from '@plusp
 
 import { isLoopbackAddress, sentByFront } from './front';
 import { readJsonBody } from './shared/router';
+import { getServerLogger } from './logging/server-logger';
+import { respondToRequestError } from './shared/request-boundary';
 
 const PATH = new RegExp(`^/__coc_internal/v${INTERNAL_PROTOCOL_VERSION}/(event|query)/(.*)$`, 's');
 /** Above a live chat message with its HTML. */
@@ -91,12 +93,15 @@ export function createFrontEventHandler(registrations: readonly FrontRegistratio
     return (req, res) => {
         const [, kind, name] = PATH.exec(req.url ?? '') ?? [];
         if (kind === undefined) {return false;}
-        void run(req, kind, name).catch(() => refuse('internal', `the ${kind} failed`)).then(outcome => {
+        void run(req, kind, name).catch(error => {
+            getServerLogger().error({ err: error }, 'Internal request handler error');
+            return refuse('internal', `the ${kind} failed`);
+        }).then(outcome => {
             res.writeHead('error' in outcome ? STATUS[outcome.error.code] : 200, {
                 'content-type': 'application/json', 'x-coc-internal-version': String(INTERNAL_PROTOCOL_VERSION),
             });
             res.end(JSON.stringify(outcome));
-        });
+        }).catch(error => respondToRequestError(req, res, error));
         return true;
     };
 }
