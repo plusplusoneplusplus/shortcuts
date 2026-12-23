@@ -1,4 +1,5 @@
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import { badRequest, notFound } from '../errors';
 
 interface ArchiveCapableProcessStore extends ProcessStore {
@@ -30,14 +31,15 @@ export async function startFreshLensChat(options: StartFreshLensChatOptions): Pr
         throw badRequest('Fresh lens chat is not supported by this process store');
     }
 
+    // A binding holds the bare task id; a queued chat is stored as `queue_<task id>`.
     const process = await store.getProcess(binding.taskId, workspaceId)
-        ?? await store.getProcess(binding.taskId);
+        ?? await store.getProcess(toQueueProcessId(binding.taskId), workspaceId);
     if (!process) {
         unbind();
         return null;
     }
 
-    store.archiveProcess(binding.taskId);
+    store.archiveProcess(process.id);
     unbind();
     return binding.taskId;
 }
