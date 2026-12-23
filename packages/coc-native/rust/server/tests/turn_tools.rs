@@ -8,6 +8,7 @@ use coc_native_core::ralph::json::Js;
 use coc_server::agent_tools::AgentTools;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::chat_turns::{Ask, CocTools, Settings};
+use coc_server::mcp_client::McpClients;
 use coc_server::rpc::Upstream;
 use coc_server::turn_guard::Decision;
 use coc_server::turn_tools::{self, TurnTools};
@@ -19,6 +20,7 @@ struct Setup {
     node: Upstream,
     agent: AgentTools,
     chats: ChatDatabase,
+    mcp: McpClients,
     seen: Seen,
 }
 
@@ -38,12 +40,13 @@ async fn setup(built: Value, decision: Value) -> Setup {
         ("turn-approval", decision.into()),
         ("agent-tool-call", result.into()),
         ("agent-script-call", NodeAnswer::reply(line)),
+        ("agent-tool-op", json!(r#"{"ok":"scope"}"#).into()),
     ])
     .await;
-    let chats = ChatDatabase::default();
-    let agent = AgentTools::new(chats.clone());
+    let (chats, mcp) = (ChatDatabase::default(), McpClients::default());
+    let agent = AgentTools::new(chats.clone(), mcp.clone());
     agent.connect(&node);
-    Setup { node, agent, chats, seen }
+    Setup { node, agent, chats, mcp, seen }
 }
 
 fn built() -> Value {
@@ -212,9 +215,13 @@ async fn a_turn_may_have_no_tools() {
     assert!(setup.open(&settings()).await.unwrap().tools.is_none());
 }
 
+fn node_command() -> String {
+    std::env::var("NODE").unwrap_or_else(|_| "node".into())
+}
+
 /// [`built`] with `run_tool_script`, whose scripts may call `echo` and `fail`.
 fn built_with_scripts() -> Value {
-    let node = std::env::var("NODE").unwrap_or_else(|_| "node".into());
+    let node = node_command();
     let tool = |name: &str| json!({ "name": name, "description": "", "inputSchema": { "type": "object" } });
     let mut script = tool("run_tool_script");
     script["scripts"] = json!({
@@ -284,4 +291,75 @@ async fn a_script_ends_with_its_turn() {
     let answer = tokio::time::timeout(std::time::Duration::from_secs(20), running).await;
     let answer = answer.expect("the script ends").unwrap().unwrap();
     assert!(answer.contains("The script was aborted"), "{answer}");
+}
+
+/// `slow` never answers and notes its cancelling; `called` answers once `slow`
+/// was called.
+const MCP_SERVER: &str = r#"
+const fs = require('fs');
+let called;
+const slow = new Promise(done => { called = done; });
+require('readline').createInterface({ input: process.stdin }).on('line', line => {
+    const { id, method, params } = JSON.parse(line);
+    const say = result => console.log(JSON.stringify({ jsonrpc: '2.0', id, result }));
+    if (method === 'initialize') say({ protocolVersion: params.protocolVersion, capabilities: {}, serverInfo: { name: 's', version: '1' } });
+    if (method === 'tools/list') say({ tools: ['echo', 'hidden', 'slow', 'called'].map(name => ({ name, inputSchema: { type: 'object' } })) });
+    if (method === 'tools/call' && params.name === 'echo') say({ content: [{ type: 'text', text: JSON.stringify(params.arguments) }] });
+    if (method === 'tools/call' && params.name === 'slow') called();
+    if (method === 'tools/call' && params.name === 'called') slow.then(() => say({ content: [{ type: 'text', text: 'yes' }] }));
+    if (method === 'notifications/cancelled') fs.writeFileSync('cancelled', '1');
+});
+"#;
+
+#[tokio::test]
+async fn a_script_reaches_the_turns_mcp_servers_from_here() {
+    let mut built = built_with_scripts();
+    let tools = &mut built["tools"][0]["scripts"]["tools"];
+    let node = node_command();
+    for name in ["mcp_list_tools", "mcp_call"] {
+        let tool = json!({ "name": name, "description": "", "inputSchema": {}, "context": {} });
+        tools.as_array_mut().unwrap().push(tool);
+    }
+    let setup = setup(built, Value::Null).await;
+    let dir = tempfile::tempdir().unwrap();
+    let scope = setup.mcp.open(json!({
+        "scope": "scope", "connectTimeoutMs": 15000, "completeResults": false,
+        "excluded": ["s-hidden"], "tokenCache": dir.path().join("none"),
+        "servers": [{ "name": "s", "type": "stdio", "command": node, "args": ["-e", MCP_SERVER], "cwd": dir.path() }],
+    }));
+    let scope = scope.unwrap();
+    let open = setup.open(&settings()).await.unwrap();
+    let tools = open.tools.clone().unwrap();
+
+    let code = "const { mcp_list_tools: list, mcp_call: call } = tools;
+        const failed = async promise => { try { return 'answered ' + await promise; } catch (error) { return error.message; } };
+        const listed = await list({ server: 's' });
+        return [listed.server ?? JSON.parse(listed).server, JSON.stringify(listed).includes('hidden'),
+            await call({ server: 's', tool: 'echo', args: { b: 1, a: 2 } }),
+            await failed(call({ server: 's', tool: 'hidden' })), await failed(call({ server: 's' })),
+            await failed(list({ server: 'none' })), await failed(list({}))];";
+    let answer = call_tool(&tools, "run_tool_script", json!({ "code": code })).await.unwrap();
+    let answer = answer.replace('\\', "");
+    let expected = r#"["s",false,{"b":1,"a":2},"tool-not-allowed: s/hidden","unknown-tool: s/undefined","unknown-server: none","unknown-server: undefined"]"#;
+    assert!(answer.contains(expected), "{answer}");
+
+    // A call the script does not wait for is cancelled at the server.
+    let code = "tools.mcp_call({ server: 's', tool: 'slow' }).catch(() => {});
+        return await tools.mcp_call({ server: 's', tool: 'called' });";
+    let answer = call_tool(&tools, "run_tool_script", json!({ "code": code })).await.unwrap();
+    assert!(answer.contains("yes"), "{answer}");
+    let cancelled = async {
+        while !dir.path().join("cancelled").exists() {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(20), cancelled).await.expect("cancelled");
+
+    // The turn's scope is over, though its tools are still offered.
+    drop(scope);
+    setup.mcp.stop().await;
+    let code = "return await tools.mcp_list_tools({ server: 's' });";
+    let answer = call_tool(&tools, "run_tool_script", json!({ "code": code })).await.unwrap();
+    assert!(answer.contains("MCP scope is closed"), "{answer}");
+    assert!(setup.got("agent-script-call", 0).await.is_empty(), "Node answers no MCP call");
 }

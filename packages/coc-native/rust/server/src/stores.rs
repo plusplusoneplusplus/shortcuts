@@ -104,6 +104,7 @@ impl Stores {
         let sandboxes = chats.clone().filter(|_| owned(StoreId::Sandboxes)).map(Sandboxes::new);
         let queued = chats.clone().filter(|_| owned(StoreId::Queue));
         let projects = chats.clone().filter(|_| owned(StoreId::Projects));
+        let mcp_client = owned(StoreId::McpClient).then(McpClients::default);
         let settings = owned(StoreId::Settings).then(LiveConfig::default);
         Self {
             comments: owned(StoreId::Comments).then(FileStore::comments),
@@ -122,7 +123,6 @@ impl Stores {
             language_servers: owned(StoreId::LanguageServers).then(LanguageServers::default),
             page_sockets: owned(StoreId::PageSockets).then(PageSockets::default),
             canvas_extensions: owned(StoreId::CanvasExtensions).then(CanvasExtensions::default),
-            mcp_client: owned(StoreId::McpClient).then(McpClients::default),
             tool_scripts: owned(StoreId::ToolScripts).then(ToolScripts::default),
             agent_catalog: owned(StoreId::AgentCatalog).then(AgentCatalog::default),
             prompt_completion: (chats.clone().filter(|_| owned(StoreId::AgentCatalog)))
@@ -132,7 +132,8 @@ impl Stores {
             remote_servers: (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
                 .map(|chats| RemoteServers::new(chats, Default::default())),
             agent_tools: (chats.clone().filter(|_| owned(StoreId::AgentTools)))
-                .map(AgentTools::new),
+                .map(|chats| AgentTools::new(chats, mcp_client.clone().unwrap_or_default())),
+            mcp_client,
             logs: owned(StoreId::Logs).then(ServerLogs::default),
             pull_requests: Arc::default(),
             chat_timers: (chats.clone().filter(|_| owned(StoreId::ChatTimers)))

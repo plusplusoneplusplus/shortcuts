@@ -11,9 +11,9 @@
 //! never changes: a call that fails here has failed. A tool answered here runs
 //! `coc_native_core::llm_tools`, and this file is its [`Host`]: what the chat
 //! database holds is read and written here, pull requests are opened and looked
-//! up here, and the web is searched here ([`web_search`]); the few operations only Node can answer (another server's
-//! chats, the dashboard, a chat's pull request links) are asked of it one by
-//! one (`agent-tool-op`). Every other tool runs whole in Node
+//! up here, and the web is searched here ([`web_search`]); the few operations
+//! only Node can answer (another server's chats, the dashboard, a chat's pull
+//! request links) are asked of it one by one (`agent-tool-op`). Every other tool runs whole in Node
 //! (`agent-tool-call`). A tool the user has to approve is one of those, since
 //! the question is asked there. The scripts of a turn that runs here run here
 //! too ([`scripts`]).
@@ -48,6 +48,7 @@ use serde_json::{json, Value};
 
 use crate::chat_database::ChatDatabase;
 use crate::internal::{ChannelError, ErrorCode, Registry};
+use crate::mcp_client::McpClients;
 use crate::pull_request_lookup::Lookup;
 use crate::pull_request_opener::{remote_url, Opener};
 use crate::rpc::{self, Upstream};
@@ -111,6 +112,7 @@ impl Drop for Registration {
 struct Inner {
     bridge: McpBridge,
     chats: ChatDatabase,
+    mcp: McpClients,
     pull_requests: Opener,
     lookup: Lookup,
     node: OnceLock<Upstream>,
@@ -147,10 +149,12 @@ fn tool_result(value: &Js) -> Value {
 }
 
 impl AgentTools {
-    pub fn new(chats: ChatDatabase) -> Self {
+    /// `mcp` holds the MCP connections of the scripts that run here.
+    pub fn new(chats: ChatDatabase, mcp: McpClients) -> Self {
         Self(Arc::new(Inner {
             bridge: McpBridge::default(),
             chats,
+            mcp,
             pull_requests: Opener::default(),
             lookup: Lookup::default(),
             node: OnceLock::new(),
