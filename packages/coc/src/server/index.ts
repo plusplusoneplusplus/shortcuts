@@ -6,6 +6,7 @@ import { takeOwnerSwitches } from './owner-switches';
 import { createFrontEventHandler } from './front-events';
 import { createChatContext } from './rpc/chat-context';
 import { createScheduleContextQuery } from './schedule/schedule-context';
+import { getProjectRepoClones } from './workspaces/project-repo-clones';
 import { createExtensionContextQuery } from './rpc/extension-context';
 import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
 /**
@@ -1133,6 +1134,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             chatUpdates: rpcDeps.chatUpdates, chatSettings: rpcDeps.chatSettings, queue: rpcDeps.queue,
             botControlEnabled: () => runtimeConfigService.config.features.botManagedConversations === true,
         }).query,
+        'project-clones': async () => ({ hostname: os.hostname(), clones: getProjectRepoClones(dataDir, store).states() }),
         'data-dir': async () => ({ dataDir }),
         'extension-context': createExtensionContextQuery({
             dataDir, store, config: () => runtimeConfigService.config, cronEnabled: resolvedConfig?.cron?.enabled ?? false,

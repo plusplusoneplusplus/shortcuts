@@ -142,6 +142,7 @@ describe('events and queries from the front', () => {
         }, {
             'account-context': async ({ root }) => typeof root === 'string' ? { of: root } : undefined,
             'schedule-context': async body => body.repoId === 'broken' ? Promise.reject(new Error('no')) : body.repoId ? { asked: body.repoId } : undefined,
+            'project-clones': async () => ({ hostname: 'pc', clones: {} }),
             'data-dir': async () => ({ dataDir: '/data' }),
             'pull-request-scope': async ({ repoId }) => typeof repoId === 'string' ? { of: repoId } : undefined,
         });

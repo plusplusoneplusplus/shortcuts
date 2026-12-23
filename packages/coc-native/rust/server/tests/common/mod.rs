@@ -61,6 +61,8 @@ fn pull_request_scope(body: &str, data_dir: &str) -> Value {
     let remote = match id.as_str() {
         "github" => "https://github.com/acme/app.git",
         "ado" => "https://dev.azure.com/acme/web/_git/app",
+        // A query that fails.
+        "broken" => return serde_json::json!({ "error": { "code": "internal" } }),
         _ => return serde_json::json!({ "result": null }),
     };
     serde_json::json!({ "result": {
