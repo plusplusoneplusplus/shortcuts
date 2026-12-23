@@ -4,7 +4,7 @@
  * Delegates to the provider-scoped GET /api/agent-providers/:provider/models endpoint. Consumers may pass an explicit
  * provider; otherwise the dashboard's active/default provider is used for backwards compatibility.
  */
-import { getModelEfforts, listProviderModels, providerTargetFor, setEnabledModels, setModelEffort } from '../api/providerModels';
+import { listProviderModels, providerTargetFor } from '../api/providerModels';
 import { useState, useEffect, useCallback } from 'react';
 import { getSupportedReasoningEfforts, KNOWN_REASONING_EFFORTS } from '@plusplusoneplusplus/coc-shared/models/model-reasoning';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
@@ -156,91 +156,4 @@ export function useModels(providerOverride?: string, baseUrl?: string, enabled =
     }, [provider, baseUrl, reloadToken, enabled]);
 
     return { models, loading, error, reload: load };
-}
-
-/**
- * @deprecated Use useProviderModelConfig from useProviderModels.ts for
- * provider-scoped model management in the Agent Provider admin page.
- * This wrapper is kept for backward compatibility with consumers that
- * still reference useModelConfig from this module.
- */
-export function useModelConfig(): {
-    models: ModelInfo[];
-    loading: boolean;
-    error: string | null;
-    saving: boolean;
-    reload: () => void;
-    toggleModel: (modelId: string, enabled: boolean) => Promise<void>;
-    /** Per-model persisted reasoning effort overrides (modelId → effort). */
-    reasoningEfforts: Record<string, string>;
-    /** Persist a reasoning effort override for a model. Empty string clears it. */
-    setReasoningEffort: (modelId: string, effort: string) => Promise<void>;
-} {
-    const { models, loading, error, reload } = useModels();
-    const [localModels, setLocalModels] = useState<ModelInfo[]>([]);
-    const [saving, setSaving] = useState(false);
-    const [reasoningEfforts, setReasoningEfforts] = useState<Record<string, string>>({});
-    const provider = getActiveProvider();
-
-    // Keep localModels in sync with fetched models
-    useEffect(() => {
-        setLocalModels(models);
-    }, [models]);
-
-    // Load persisted reasoning efforts on mount (through the session cache).
-    useEffect(() => {
-        let cancelled = false;
-        getOrFetchConfig(
-            configCacheKey.reasoningEfforts(provider),
-            () => getModelEfforts(provider),
-        )
-            .then((data: { reasoningEfforts?: Record<string, string> }) => {
-                if (cancelled) return;
-                if (data?.reasoningEfforts && typeof data.reasoningEfforts === 'object') {
-                    setReasoningEfforts(data.reasoningEfforts);
-                }
-            })
-            .catch(() => { /* reasoning efforts are optional */ });
-        return () => { cancelled = true; };
-    }, [provider]);
-
-    const toggleModel = useCallback(async (modelId: string, enabled: boolean) => {
-        // Optimistic update
-        setLocalModels(prev => prev.map(m => m.id === modelId ? { ...m, enabled } : m));
-        setSaving(true);
-        try {
-            const updated = localModels.map(m => m.id === modelId ? { ...m, enabled } : m);
-            const enabledModels = updated.filter(m => m.id === modelId ? enabled : m.enabled).map(m => m.id);
-            await setEnabledModels(provider, enabledModels);
-            // Enabled-model set changed — drop the cached catalog so the next read (e.g. the chat model picker)
-            // refetches.
-            invalidateConfig(configCacheKey.models(provider));
-        } catch {
-            // Revert optimistic update on error
-            setLocalModels(models);
-        } finally {
-            setSaving(false);
-        }
-    }, [localModels, models, provider]);
-
-    const setReasoningEffortFn = useCallback(async (modelId: string, effort: string) => {
-        const prev = { ...reasoningEfforts };
-        // Optimistic update
-        if (effort === '') {
-            const next = { ...reasoningEfforts };
-            delete next[modelId];
-            setReasoningEfforts(next);
-        } else {
-            setReasoningEfforts({ ...reasoningEfforts, [modelId]: effort });
-        }
-        try {
-            await setModelEffort(provider, modelId, effort);
-            // Reasoning-effort map changed — drop the cached map so the next read refetches.
-            invalidateConfig(configCacheKey.reasoningEfforts(provider));
-        } catch {
-            setReasoningEfforts(prev);
-        }
-    }, [reasoningEfforts, provider]);
-
-    return { models: localModels, loading, error, saving, reload, toggleModel, reasoningEfforts, setReasoningEffort: setReasoningEffortFn };
 }
