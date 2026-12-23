@@ -219,6 +219,17 @@ export async function removeSandboxLocalFiles(dataDir: string, id: string): Prom
     await fs.promises.rm(backupPath(dataDir, id), { recursive: true, force: true });
 }
 
+export function hasSandboxLocalFileConflicts(dataDir: string, id: string): boolean {
+    return fs.existsSync(`${backupPath(dataDir, id)}-conflicts`);
+}
+
+export async function savedSandboxLocalPaths(dataDir: string, id: string): Promise<string[]> {
+    const backup = backupPath(dataDir, id);
+    if (!fs.existsSync(backup)) {return [];}
+    const entries: Entry[] = JSON.parse(await fs.promises.readFile(path.join(backup, 'manifest.json'), 'utf8'));
+    return entries.map(entry => entry.path);
+}
+
 export async function removeAllSandboxLocalFiles(dataDir: string, id: string): Promise<void> {
     await removeSandboxLocalFiles(dataDir, id);
     await fs.promises.rm(`${backupPath(dataDir, id)}-conflicts`, { recursive: true, force: true });

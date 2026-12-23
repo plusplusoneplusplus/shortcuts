@@ -405,6 +405,34 @@ describe('SandboxManager', () => {
         expect(fs.existsSync(backup)).toBe(false);
     });
 
+    it('keeps the sandbox copy when configured ignored files are copied before or after restore', async () => {
+        const source = path.join(tmp, 'app-work');
+        fs.writeFileSync(path.join(source, '.gitignore'), '.env\n');
+        git(source, 'add', '.gitignore');
+        git(source, 'commit', '-q', '-m', 'ignore env');
+        git(source, 'push', '-q', path.join(tmp, 'app.git'), 'main');
+        fs.writeFileSync(path.join(source, '.env'), 'source');
+        const copy = { from: source, patterns: ['.env'] };
+        const created = await manager.acquire({ repos: [{ url: URL_APP }], title: 'Copy' }, { local: true, copy: [copy] });
+        await manager.waitForPrepared(created.id);
+        const sandbox = manager.get(created.id)!;
+        const env = path.join(sandbox.repos[0].path, '.env');
+        expect(fs.readFileSync(env, 'utf8')).toBe('source');
+        fs.writeFileSync(env, 'sandbox');
+        await manager.release(sandbox.id, { park: 'always' });
+
+        failPrepare = true;
+        await expect(manager.restore(sandbox.id)).rejects.toThrow('workspace refused');
+        fs.unlinkSync(env);
+        await manager['copyIgnored'](copy, sandbox.repos[0].path, sandbox);
+        expect(fs.existsSync(env)).toBe(false);
+        failPrepare = false;
+        const restored = await manager.restore(sandbox.id);
+        expect(restored.error).toBeUndefined();
+        await manager['copyIgnored'](copy, sandbox.repos[0].path, sandbox);
+        expect(fs.readFileSync(env, 'utf8')).toBe('sandbox');
+    });
+
     it('keeps a sandbox when an ignored database exceeds the size limit', async () => {
         const sandbox = await ready();
         const repo = sandbox.repos[0].path;
@@ -527,6 +555,13 @@ describe('SandboxManager', () => {
         await expect(manager.release(sandbox.id, { park: 'always', automatic: true })).rejects.toThrow('checked again later');
         lastActivity = Date.parse(now) + 1;
         await manager.release(sandbox.id, { park: 'always', automatic: true });
+        await manager.restore(sandbox.id);
+        lastActivity = Number.POSITIVE_INFINITY;
+        fs.truncateSync(db, 60 * 1024 * 1024);
+        await expect(manager.release(sandbox.id, { park: 'always', automatic: true })).rejects.toThrow('size limit');
+        fs.truncateSync(db, 1);
+        lastActivity = Date.parse(now) + 2;
+        await expect(manager.release(sandbox.id, { park: 'always', automatic: true })).resolves.toMatchObject({ status: 'parked' });
         await manager.restore(sandbox.id);
         fs.truncateSync(db, 60 * 1024 * 1024);
         await expect(manager.release(sandbox.id, { park: 'always', automatic: true })).rejects.toThrow('size limit');

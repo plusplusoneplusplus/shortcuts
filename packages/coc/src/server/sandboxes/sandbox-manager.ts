@@ -67,7 +67,7 @@ import {
 import type { NativeHost, ParsedRepoUrl, PrepareSlotCounts, SandboxPlannedRepo, SandboxSpare as WarmSpare, SandboxUpkeepRecord } from '@plusplusoneplusplus/coc-native';
 import { configureWslClone, copyTree, diskFreeBytes, removeTree, runWslSetup, withWslCredentialHelper } from './sandbox-wsl';
 import { wslFolder } from '../../agents';
-import { removeAllSandboxLocalFiles, removeSandboxLocalFiles, restoreSandboxLocalFiles, saveSandboxLocalFiles } from './sandbox-local-files';
+import { hasSandboxLocalFileConflicts, removeAllSandboxLocalFiles, removeSandboxLocalFiles, restoreSandboxLocalFiles, savedSandboxLocalPaths, saveSandboxLocalFiles } from './sandbox-local-files';
 
 /**
  * Runs git with `-C cwd`. `network` marks clone/fetch, which get no timeout and
@@ -562,7 +562,8 @@ export class SandboxManager {
         const retry = this.localFileRetry.get(id);
         if (options.automatic && retry && Date.parse(this.now()) < retry.until) {
             const activity = await this.options.activity.lastActivity(record).catch(() => retry.activity);
-            if (activity <= retry.activity) {throw new SandboxError(409, 'Sandbox local files will be checked again later');}
+            const resumed = activity > retry.activity || (retry.activity === Number.POSITIVE_INFINITY && Number.isFinite(activity));
+            if (!resumed) {throw new SandboxError(409, 'Sandbox local files will be checked again later');}
         }
         if (record.status !== 'parked') {await this.assertNotBusy(record, options.automatic === true);}
         if (options.automatic && record.status !== 'ready' && record.status !== 'parked' && fs.existsSync(record.rootPath)) {
@@ -584,7 +585,7 @@ export class SandboxManager {
             }
             try {
                 savedFiles = (await saveSandboxLocalFiles(this.options.dataDir, record, worktrees, this.git)) > 0;
-                hasUnsavedWork ||= savedFiles;
+                hasUnsavedWork ||= savedFiles || hasSandboxLocalFileConflicts(this.options.dataDir, record.id);
             } catch {
                 if (options.automatic) {
                     const activity = await this.options.activity.lastActivity(record).catch(() => Number.POSITIVE_INFINITY);
@@ -1345,7 +1346,7 @@ export class SandboxManager {
         if (planned.copy) {
             const copy = planned.copy;
             try {
-                next = { ...next, copied: await timed('copy', repo.name, () => this.copyIgnored(copy, repo.path)) };
+                next = { ...next, copied: await timed('copy', repo.name, () => this.copyIgnored(copy, repo.path, sandbox)) };
             } catch (error) {
                 copyError = sandboxCopyErrorMessage(error instanceof Error ? error.message : String(error));
             }
@@ -1367,12 +1368,15 @@ export class SandboxManager {
     }
 
     /** Copy the ignored entries of `source.from` that match its patterns into `target`, never over existing files. */
-    private async copyIgnored(source: SandboxCopySource, target: string): Promise<string[]> {
+    private async copyIgnored(source: SandboxCopySource, target: string, sandbox: SandboxInfo): Promise<string[]> {
         const listed = await this.git(['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'], source.from);
+        const saved = await savedSandboxLocalPaths(this.options.dataDir, sandbox.id);
         const max = sandboxMaxCopied();
         const copied: string[] = [];
         for (const rel of sandboxCopyCandidates(listed, source.patterns)) {
             const dest = path.join(target, rel);
+            const relative = path.relative(sandbox.rootPath, dest);
+            if (saved.some(file => file === relative || file.startsWith(`${relative}${path.sep}`) || relative.startsWith(`${file}${path.sep}`))) {continue;}
             if (fs.existsSync(dest)) {continue;}
             await fs.promises.mkdir(path.dirname(dest), { recursive: true });
             await copyTree(path.join(source.from, rel), dest);
