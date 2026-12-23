@@ -2089,6 +2089,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                             // later processDetails spread re-hydrates the answered batch.
                             setPendingAskUserBatch(null);
                             setProcessDetails((prev: any) => prev?.pendingAskUser ? { ...prev, pendingAskUser: undefined } : prev);
+                            // The asking message shows the picks from here on.
+                            if (processId) void refreshConversation(processId);
                         }}
                         workspaceId={workspaceId}
                         isScrolledUp={isScrolledUp}

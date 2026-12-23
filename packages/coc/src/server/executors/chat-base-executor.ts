@@ -192,10 +192,10 @@ export interface ChatModeAIOptions {
     /** Clean up resources (e.g. script MCP clients) after execution. */
     dispose?: () => void;
     /**
-     * Dangerous-command guard wiring for this turn. Set only by the ask-mode
-     * path — autopilot and Ralph are explicitly user-authorized and are not
-     * gated. Omitted (or `{ enabled: false }`) leaves the turn exactly as it
-     * was before the guard existed.
+     * Dangerous-command guard wiring for this turn. Set by the ask-mode path,
+     * which can ask the user. Autopilot and Ralph are explicitly
+     * user-authorized and are not gated. Any other turn that leaves it out
+     * refuses a dangerous command while the guard is on.
      */
     dangerousCommandGuard?: DangerousCommandGuardOptions;
 }
@@ -883,7 +883,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     const batchOf = new Map((process?.pendingAskUser ?? []).map(q => [q.questionId, q.batchId]));
                     await noteAskUserAnswers(this.store, processId, result.closed.flatMap(item => item.answer
                         ? [{ questionId: item.questionId, batchId: batchOf.get(item.questionId), answer: item.answer, inChat: true }]
-                        : [])).catch(() => { /* the close itself went through */ });
+                        : []), process?.pendingAskUser).catch(() => { /* the close itself went through */ });
                     if (!remaining) {
                         this.store.emitProcessEvent(processId, { type: 'ask-user-cleared' });
                     } else {
@@ -1141,7 +1141,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     parts: own.parts ?? { projectThreadsDigest: '', ...browser?.parts, toolGuidance: own.toolGuidance },
                     dispose,
                 },
-                // As for these chats here: nothing asks the user, so a dangerous command is refused.
+                // As for these chats here, nothing asks the user.
                 askApproval: async () => 'deny',
                 close: async answered => {
                     abort.abort();
@@ -1405,6 +1405,10 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         const workingDirectory = payload.workingDirectory || payload.folderPath || this.defaultWorkingDirectory;
 
         let { agentMode, systemMessage, tools, effectivePrompt, excludedTools, pinWarm, dispose: modeDispose, dangerousCommandGuard } = await this.buildModeOptions(task, prompt, workingDirectory, turnAbort.signal);
+        if (agentMode !== 'autopilot') {
+            // The specialized chat executors have nobody to ask, so a dangerous command is refused.
+            dangerousCommandGuard ??= this.buildDangerousCommandGuardWiring(processId, { isInteractive: () => false });
+        }
         // Specialized chat executors keep their own bundles but share the browser turn context.
         const browser = await this.addBrowserTools(processId, payload, prompt, tools, turnAbort.signal);
         if (browser?.browserPrompt) effectivePrompt = `${browser.browserPrompt}\n\n${effectivePrompt}`;

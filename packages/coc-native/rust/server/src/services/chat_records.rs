@@ -137,6 +137,7 @@ fn record_chat(
     });
     name_project_chat(&mut chat);
     chat.metadata = whole.and_then(|_| entry.shown_metadata());
+    chat.answered_questions = entry.answered_questions()?;
     complete(&mut chat, part);
     Ok(chat)
 }

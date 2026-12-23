@@ -34,6 +34,7 @@ use crate::pr_watches::PrWatches;
 use crate::prompt_completion::PromptCompletion;
 use crate::remote_servers::RemoteServers;
 use crate::sandboxes::Sandboxes;
+use crate::schedule_runs::ScheduleRuns;
 use crate::server_logs::ServerLogs;
 use crate::services::auto_pull::AutoPull;
 use crate::services::project_upkeep::ProjectUpkeep;
@@ -90,6 +91,7 @@ pub struct Stores {
     pub queue: Option<TaskQueues>,
     pub chat_timers: Option<ChatTimers>,
     pub pr_watches: Option<PrWatches>,
+    pub schedule_runs: Option<ScheduleRuns>,
     pub projects: Option<ProjectUpkeep>,
     /// What the turns run here tell the model; needs the chat database.
     pub turn_prompt: Option<TurnPrompt>,
@@ -106,9 +108,19 @@ impl Stores {
         let projects = chats.clone().filter(|_| owned(StoreId::Projects));
         let mcp_client = owned(StoreId::McpClient).then(McpClients::default);
         let settings = owned(StoreId::Settings).then(LiveConfig::default);
+        let schedules = owned(StoreId::Schedules).then(FileStore::schedules);
+        let queue = queued.map(TaskQueues::new);
+        // `check_stores` refuses this one without the others.
+        let schedule_runs = match (&chats, &schedules, &queue) {
+            (Some(chats), Some(files), Some(queue)) if owned(StoreId::ScheduleRuns) => {
+                Some(ScheduleRuns::new(chats.clone(), files.clone(), queue.clone()))
+            }
+            _ => None,
+        };
         Self {
             comments: owned(StoreId::Comments).then(FileStore::comments),
-            schedules: owned(StoreId::Schedules).then(FileStore::schedules),
+            schedules,
+            schedule_runs,
             accounts: owned(StoreId::Accounts).then(FileStore::accounts),
             teams_chats: owned(StoreId::TeamsChats).then(TeamsChats::default),
             account_chats: owned(StoreId::AccountChats).then(AccountChats::default),
@@ -143,7 +155,7 @@ impl Stores {
             chats,
             sandboxes,
             settings,
-            queue: queued.map(TaskQueues::new),
+            queue,
             projects: projects.map(ProjectUpkeep::new),
         }
     }
@@ -255,6 +267,9 @@ impl Stores {
         }
         if let Some(watches) = &self.pr_watches {
             watches.register(&mut registry);
+        }
+        if let Some(runs) = &self.schedule_runs {
+            runs.register(&mut registry);
         }
         if let Some(projects) = &self.projects {
             projects.register(&mut registry);

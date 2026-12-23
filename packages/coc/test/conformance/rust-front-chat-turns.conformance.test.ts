@@ -10,9 +10,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { JsonObject } from '@bufbuild/protobuf';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
-import { ChatMode, ChatService, DeliveryMode, ProjectService } from '@plusplusoneplusplus/coc-api';
+import { ChatMode, ChatService, CommentService, DeliveryMode, ProjectService } from '@plusplusoneplusplus/coc-api';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { COC_ENTRY, rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -110,8 +111,8 @@ require(${JSON.stringify(COC_ENTRY)});
 
     /** All that the database has of a chat, with its JSON read. */
     stored(id: string): unknown {
-        // A title comes later, on its own.
-        const rows = [{ ...this.chat(id), title: undefined }, ...this.turns(id), ...this.query('SELECT * FROM turn_performance WHERE process_id = ? ORDER BY turn_index', id)];
+        // A title comes later, on its own; how often a live reply was stored decides the turns' ids.
+        const rows = [{ ...this.chat(id), title: undefined }, ...this.turns(id).map(turn => ({ ...turn, id: undefined })), ...this.query('SELECT * FROM turn_performance WHERE process_id = ? ORDER BY turn_index', id)];
         return rows.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) =>
             [key, typeof value === 'string' && /^[[{]/.test(value) ? JSON.parse(value) as unknown : value])));
     }
@@ -146,6 +147,15 @@ require(${JSON.stringify(COC_ENTRY)});
     async create(text: string, mode = ChatMode.UNSPECIFIED, provider = 'copilot'): Promise<string> {
         const { chat } = await this.client(ChatService).createChat({ repoId: REPO, text, mode, title: 'Turns', model: { provider } });
         await until(() => expect(this.chat(chat!.id)).toBeDefined());
+        return chat!.id;
+    }
+
+    /** A chat of a kind that CoC starts from somewhere else than the message box. */
+    async open(prompt: string, payload: JsonObject, provider = 'copilot'): Promise<string> {
+        const { chat } = await this.client(ChatService).createChat({ task: {
+            type: 'chat', repoId: REPO, displayName: 'Turns',
+            payload: { kind: 'chat', mode: 'ask', prompt, workspaceId: REPO, workingDirectory: path.join(this.dir, 'repo'), provider, ...payload },
+        } });
         return chat!.id;
     }
 
@@ -291,6 +301,34 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         });
     }, 60_000);
 
+    it.each(['copilot', 'claude'])('force-fails a first turn and a follow-up of %s: they stop, and the chat stays failed', async provider => {
+        const seen = await same(async host => {
+            const waits = async (start: () => Promise<string>) => {
+                const before = [host.sent().length, host.claude().length];
+                const id = await start();
+                await until(() => {
+                    if (provider === 'claude') {expect(host.claude().slice(before[1]).at(-1)?.method).toBe('user');} else {expect(host.sent().slice(before[0]).at(-1)?.method).toBe('session.send');}
+                });
+                return id;
+            };
+            const forceFail = async (id: string, turns: number) => {
+                await host.client(ChatService).stopChat({ id, forceFail: true, reason: 'Lost' });
+                expect(host.chat(id)).toMatchObject({ status: 'failed', error: 'Lost' });
+                // The next chat of the repository starts once the turn has ended.
+                const next = await host.create('hello', ChatMode.AUTOPILOT);
+                await until(() => expect(host.chat(next)?.status).toBe('completed'));
+                await host.settled(id, 'failed', turns);
+                return host.chat(id).error;
+            };
+            const id = await waits(() => host.create('please wait', ChatMode.AUTOPILOT, provider));
+            const first = await forceFail(id, 2);
+            await waits(async () => { await host.send(id, 'please wait'); return id; });
+            const second = await forceFail(id, 4);
+            return [first, second, words(host, id)];
+        }, /^$/);
+        expect(seen.slice(0, 2)).toEqual(['Lost', 'Lost']);
+    }, 60_000);
+
     it('goes on after a restart: a cut-off chat is told to continue, and a finished one resumes its session', async () => {
         const seen = await same(async host => {
             const done = await host.create('hello');
@@ -306,6 +344,58 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         }, /^session\./);
         expect(seen[1][2][1]).toMatch(/^echo: Continue where you left off/);
     }, 90_000);
+
+    const NOTE = { context: { noteChat: { notePath: 'Plans/a.md', noteTitle: 'A' } } };
+
+    it.each<[string, JsonObject]>([
+        ['a commit', { context: { commitChat: { commitHash: 'abc123', commitMessage: 'Fix it' } } }],
+        ['a note', NOTE],
+        ['a note, in autopilot', { ...NOTE, mode: 'autopilot' }],
+        ['comments on a diff', { context: { resolveDiffCommentsMulti: { files: [{ storageKey: 'k', commentIds: ['c1'], filePath: 'a.ts' }], wsId: REPO, oldRef: 'a', newRef: 'b' } } }],
+        ['a new task file', { context: { taskGeneration: { targetFolder: 'parser', name: 'Split it' } } }],
+    ])('runs the first message of a chat about %s', async (_name, payload) => {
+        for (const provider of ['copilot', 'claude']) {
+            const seen = await same(async host => {
+                const id = await host.open('hello', payload, provider);
+                await host.settled(id, 'completed', 2);
+                await host.send(id, 'and then?');
+                await host.settled(id, 'completed', 4);
+                return words(host, id);
+            });
+            expect(seen[1][1]).not.toBe('');
+        }
+    }, 120_000);
+
+    it.each([['copilot', 'ask permission: rm -rf /', 'reject'], ['claude', 'ask danger', 'deny']])('refuses a dangerous command in a note chat: %s', async (provider, prompt, told) => {
+        const seen = await same(async host => {
+            const id = await host.open(prompt, NOTE, provider);
+            await host.settled(id, 'completed', 2);
+            return words(host, id);
+        });
+        expect(seen[1][1]).toContain(told);
+    }, 60_000);
+
+    it('resolves the comments that the AI says it addressed', async () => {
+        const target = { repoId: REPO, kind: 'file', key: 'plan.md' };
+        const seen = await same(async host => {
+            const comments = host.client(CommentService);
+            const ids: string[] = [];
+            for (const comment of ['first', 'second']) {
+                const made = await comments.createComment({ target, data: {
+                    filePath: 'plan.md', comment, status: 'open', selectedText: 'a', selection: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 2 },
+                } });
+                // The id over the API holds the target too; the AI is given the last part.
+                ids.push(JSON.parse(Buffer.from(made.comment!.id, 'base64url').toString()).at(-1));
+            }
+            const id = await host.open(`call tool resolve_comment ${JSON.stringify({ commentId: ids[0], summary: 'Done' })}`, {
+                context: { resolveComments: { documentUri: 'plan.md', documentContent: 'a', filePath: 'plan.md', wsId: REPO, commentIds: ids } },
+            });
+            await host.settled(id, 'completed', 2);
+            const { comments: after } = await comments.listComments({ target });
+            return after.map(({ data }) => [data!.comment, data!.status]);
+        });
+        expect(seen).toEqual([['first', 'resolved'], ['second', 'open']]);
+    }, 60_000);
 
     describe('Claude', () => {
         /** A chat whose turn waits, its message with the CLI. */

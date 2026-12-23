@@ -161,6 +161,8 @@ export interface QueueExecutorBridge {
     /** Chats with a provider turn running now. Synchronous (read on shutdown). */
     getLiveTurns?(): Array<{ processId: string; provider: string }>;
     cancelProcess?(processId: string): Promise<void>;
+    /** Abort the chat's live turn and session; its queued tasks stay. */
+    abortTurn?(processId: string): Promise<void>;
     steerProcess?(processId: string, message: string, steeringId?: string, attachments?: Attachment[]): Promise<boolean | SteeringBoundary>;
     /**
      * End the background tasks of a running turn whose reply is finished, so
@@ -236,6 +238,8 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
     private readonly aiService: ISDKService;
     private queueManager?: TaskQueueManager;
     private queueExecutor?: QueueExecutor;
+    /** Stops the running tasks that have no turn to abort, such as scripts. */
+    private readonly stops = new Map<string, AbortController>();
     private readonly executors: ExecutorRegistry;
     private readonly titleGenerationService: TitleGenerationService;
     /**
@@ -817,7 +821,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                 executeByTypeFn: async (t, p) => {
                     const pid = toQueueProcessId(t.id);
                     const provider = await this.serverTurnProvider(t, pid);
-                    if (!provider) return this.executors.dispatch(t, p, takePreparedSandbox());
+                    if (!provider) return this.executors.dispatch(t, p, takePreparedSandbox(), this.stopSignal(t.id));
                     return new ServerTurnResult(await this.executors.followUpExecutor.runServerTurn(t, { processId: pid, provider, message: p }));
                 },
                 getWorkingDirectoryFn: (t) => this.executors.getWorkingDirectory(t),
@@ -855,6 +859,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             throw error;
         } finally {
             this.cancelledTasks.delete(task.id);
+            this.stops.delete(task.id);
         }
     }
 
@@ -930,7 +935,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             || !payload.workspaceId || !this.dataDir) return;
         const processId = payload.processId ?? task.processId ?? toQueueProcessId(task.id);
         const process = await getProcessInfo(this.store, processId, payload.workspaceId);
-        const cancelled = this.cancelledTasks.has(task.id)
+        const cancelled = (this.cancelledTasks.has(task.id) && task.status !== 'failed')
             || (process?.metadata?.workspaceId === payload.workspaceId && process.status === 'cancelled');
         if (result.success && !cancelled) return;
         const journal = new RalphSessionStore({ dataDir: this.dataDir });
@@ -981,8 +986,17 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         this.cancelledTasks.delete(taskId);
     }
 
+    /** Fires when the task is cancelled while it runs. */
+    private stopSignal(taskId: string): AbortSignal {
+        const stop = new AbortController();
+        this.stops.set(taskId, stop);
+        if (this.cancelledTasks.has(taskId)) {stop.abort();}
+        return stop.signal;
+    }
+
     cancel(taskId: string): void {
         this.cancelledTasks.add(taskId);
+        this.stops.get(taskId)?.abort();
         // Abort the in-flight sendMessage turn (if any) so cancellation does
         // not depend on an sdkSessionId lookup. Follow-up tasks may carry an
         // auto-generated id that does not map back to a process id; that path
@@ -1020,6 +1034,10 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
         } else if (taskId) {
             this.cancelledTasks.add(taskId);
         }
+        await this.abortTurn(processId);
+    }
+
+    async abortTurn(processId: string): Promise<void> {
         // Abort by process id as well: covers turns whose queue task id is
         // auto-generated (follow-up requeues) and turns that have not yet
         // persisted an sdkSessionId.
@@ -1211,7 +1229,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             pendingAskUser: remaining,
         });
         // The answered card stays on its message, showing the picks.
-        await noteAskUserAnswers(this.store, proc.id, notesFromAnswerRecord(batchId, record.answers))
+        await noteAskUserAnswers(this.store, proc.id, notesFromAnswerRecord(batchId, record.answers), batchQuestions)
             .catch(err => getLogger().debug(LogCategory.AI, `[Bridge] Failed to note ask_user answers for ${proc.id}: ${err instanceof Error ? err.message : String(err)}`));
         this.showNextAskUserBatch(proc.id, remaining);
 
