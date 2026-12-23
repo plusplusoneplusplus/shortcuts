@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use bytes::Bytes;
 use coc_base::service_owner::ServiceOwners;
+use coc_server::chat_database::ChatDatabase;
 use coc_server::file_store::FileStore;
 use coc_server::internal::{self, Secret};
 use coc_server::proxy::{self, Readiness};
@@ -96,7 +97,7 @@ pub struct Front {
 }
 
 impl Front {
-    /// A front that owns the stores of files and answers the service `env`
+    /// A front that owns the stores of files and the chat database and answers the service `env`
     /// names (`COMMENT_SERVICE`).
     pub async fn start(env: &str) -> Front {
         Self::start_on(env, "").await
@@ -111,6 +112,7 @@ impl Front {
         let stores = Stores {
             comments: Some(FileStore::comments()),
             schedules: Some(FileStore::schedules()),
+            chats: Some(ChatDatabase::default()),
             ..Stores::default()
         };
         let internal = internal::bind_loopback().await.unwrap();

@@ -14,6 +14,8 @@ use coc_api::v1::{GetStatusRequest, GetStatusResponse};
 use coc_api::Message;
 use coc_base::service_owner::ServiceOwners;
 use coc_base::store_owner::StoreOwners;
+use coc_native_core::sqlite::Database;
+use coc_native_core::store::chat_bindings::{BoundTo, ChatBindings};
 use coc_server::internal::ErrorCode;
 use coc_server::rpc::Upstream;
 use coc_server::services::{self, Answer, Codec, Registry};
@@ -325,4 +327,48 @@ async fn background_operations_record_a_job_and_settle_it() {
     let job = message(call(&registry, "GetOperation", &status).await);
     assert!(job.contains(r#""status":"failed""#) && job.contains(r#""finishedAt""#), "{job}");
     assert!(job.contains("upstream"), "{job}");
+}
+
+#[tokio::test]
+async fn answers_a_commit_with_its_chat_once_the_chat_database_is_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    git(&root, &["init", "-q", "-b", "main"]);
+    std::fs::write(root.join("a.txt"), "one\n").unwrap();
+    git(&root, &["add", "-A"]);
+    git(&root, &["commit", "-q", "-m", "first"]);
+    let head = Command::new("git").current_dir(&root).args(["rev-parse", "HEAD"]).output().unwrap();
+    let sha = String::from_utf8(head.stdout).unwrap().trim().to_owned();
+
+    let owners = [("COC_SERVICE_OWNER_GIT_SERVICE".to_owned(), "server".to_owned())];
+    let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
+    let folder = root.to_string_lossy().trim_start_matches(r"\\?\").to_owned();
+    let (node, _) = fake_node(folder).await;
+    let in_node = Registry::for_owners(&owners, &upstream(node), &Stores::default());
+    assert!(!in_node.methods().contains(&"coc.v1.GitService/GetCommit"));
+
+    let owned = |key: &str| (key == "COC_STORE_OWNER_SQLITE").then(|| "server".to_owned());
+    let stores = Stores::for_owners(&StoreOwners::from_env(owned).unwrap());
+    let registry = Registry::for_owners(&owners, &upstream(node), &stores);
+    let body = format!(r#"{{"repoId":"r","sha":"{sha}"}}"#);
+    assert_eq!(call(&registry, "GetCommit", &body).await, Answer::Decline);
+
+    let data = tempfile::tempdir().unwrap();
+    let open = stores.channel();
+    open.get("sqlite", "open").unwrap()(json!({ "dataDir": data.path() })).await.unwrap();
+    let answer = async || match call(&registry, "GetCommit", &body).await {
+        Answer::Message(bytes) => serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    let unbound = answer().await;
+    assert_eq!(unbound["commit"]["subject"], "first");
+    assert_eq!(unbound["commit"]["chatId"], serde_json::Value::Null);
+    assert_eq!(unbound["files"][0]["path"], "a.txt");
+
+    // As Node does: another connection to the file binds the chat.
+    let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
+    let bindings = ChatBindings::new(node_side, BoundTo::Commit);
+    bindings.bind("other", &sha, "chat-2", "2026-01-01T00:00:00.000Z").unwrap();
+    bindings.bind("r", &sha, "chat-1", "2026-01-01T00:00:00.000Z").unwrap();
+    assert_eq!(answer().await["commit"]["chatId"], "chat-1");
 }

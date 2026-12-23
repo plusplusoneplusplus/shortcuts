@@ -10,7 +10,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -83,6 +83,8 @@ pub enum Error {
     Sqlite(rusqlite::Error),
     Closed,
     UnsupportedVersion(i64),
+    /// The database's schema version when the process that upgrades it has not.
+    NotUpgraded(i64),
     /// The database predates [`crate::store::schema::MIN_SUPPORTED_SCHEMA_VERSION`].
     SchemaTooOld(i64),
     /// A caller passed a column or value the typed store does not accept.
@@ -107,6 +109,11 @@ impl std::fmt::Display for Error {
             Self::UnsupportedVersion(version) => {
                 write!(formatter, "unsupported process database user_version: {version}")
             }
+            Self::NotUpgraded(version) => write!(
+                formatter,
+                "the chat database has schema v{version}, not v{}; coc-server upgrades it, so start CoC through coc-server",
+                crate::store::schema::SCHEMA_VERSION
+            ),
             Self::SchemaTooOld(version) => write!(
                 formatter,
                 "process database schema v{version} is older than the oldest supported schema"
@@ -226,6 +233,8 @@ impl ReadPool {
 
 struct DatabaseInner {
     readonly: bool,
+    /// Another process writes the file too.
+    shared: AtomicBool,
     writer: ReentrantMutex<RefCell<Option<Connection>>>,
     readers: Option<ReadPool>,
     next_savepoint: AtomicU64,
@@ -294,12 +303,53 @@ impl Database {
         Ok(Self {
             inner: Arc::new(DatabaseInner {
                 readonly,
+                shared: AtomicBool::new(false),
                 writer: ReentrantMutex::new(RefCell::new(Some(writer))),
                 readers,
                 next_savepoint: AtomicU64::new(0),
                 checkpointer: Mutex::new(None),
             }),
         })
+    }
+
+    /// Say that another process writes this file too, so nothing read from it
+    /// may be kept without asking [`Self::outside_version`].
+    pub fn share(&self) {
+        self.inner.shared.store(true, Ordering::SeqCst);
+    }
+
+    /// A number that changes when another process has written the file; always
+    /// 0 when none does. `None` while another thread is writing: ask again
+    /// rather than wait for it.
+    pub fn outside_version(&self) -> Result<Option<i64>> {
+        if !self.inner.shared.load(Ordering::SeqCst) {
+            return Ok(Some(0));
+        }
+        let Some(guard) = self.inner.writer.try_lock() else { return Ok(None) };
+        let slot = guard.borrow();
+        let connection = slot.as_ref().ok_or(Error::Closed)?;
+        Ok(Some(connection.query_row("PRAGMA data_version", [], |row| row.get(0))?))
+    }
+
+    /// Whether a process has the database at `path` open, this one included.
+    /// Asks for the file alone, which fails while any connection is open.
+    pub fn in_use(path: impl AsRef<Path>) -> Result<bool> {
+        let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let connection = Connection::open_with_flags(path, flags)?;
+        connection.busy_timeout(Duration::ZERO)?;
+        connection.query_row("PRAGMA locking_mode = EXCLUSIVE", [], |_| Ok(()))?;
+        match connection.execute_batch("BEGIN EXCLUSIVE; COMMIT") {
+            Ok(()) => Ok(false),
+            Err(error)
+                if matches!(
+                    error.sqlite_error_code(),
+                    Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
+                ) =>
+            {
+                Ok(true)
+            }
+            Err(error) => Err(error.into()),
+        }
     }
 
     pub fn exec(&self, sql: &str) -> Result<()> {

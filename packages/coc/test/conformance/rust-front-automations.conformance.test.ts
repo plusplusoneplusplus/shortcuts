@@ -59,7 +59,8 @@ describe.skipIf(why !== undefined)(`Rust front automations${why ? ` [skipped: ${
         fronts = await Promise.all([
             { COC_STORE_OWNER_SCHEDULES: 'node', COC_SERVICE_OWNER_AUTOMATION_SERVICE: 'node' },
             { COC_STORE_OWNER_SCHEDULES: 'server', COC_SERVICE_OWNER_AUTOMATION_SERVICE: 'node' },
-            { COC_STORE_OWNER_SCHEDULES: 'server', COC_SERVICE_OWNER_AUTOMATION_SERVICE: 'server' },
+            // With the chat database too, coc-server also answers the runs.
+            { COC_STORE_OWNER_SCHEDULES: 'server', COC_SERVICE_OWNER_AUTOMATION_SERVICE: 'server', COC_STORE_OWNER_SQLITE: 'server' },
         ].map(env => startRustFront('127.0.0.1', env)));
         for (const front of fronts) {
             const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-automations-')));
@@ -189,9 +190,12 @@ describe.skipIf(why !== undefined)(`Rust front automations${why ? ` [skipped: ${
             ['getAutomation', { id: made[0], includeEvents: true }, 200],
             ['getAutomation', { id: id('sch_none') }, 404], ['getAutomation', { id: id('repo:broken') }, 404], ['getAutomation', { id: id('chat-cron:x') }, 404],
             ['getAutomation', { id: id('x', 'ws-none') }, 404], ['getAutomation', { id: '%' }, 404], ['getAutomation', {}, 404],
+            ['listAutomationRuns', { id: made[2] }, 200], ['listAutomationRuns', { id: made[0] }, 200], ['listAutomationRuns', { id: id('chat-cron:x') }, 200],
+            ['listAutomationRuns', { id: id('sch_none') }, 404], ['listAutomationRuns', { id: '%' }, 404], ['listAutomationRuns', {}, 404],
             ['listAutomations', { projectId: project, projectOnly: true }, 200],
             ['listAutomations', { repoId: 'ws-none' }, 200],
         ];
+        expect(JSON.parse((await post(front.url, 'listAutomationRuns', { id: made[2] })).body.toString()).runs).toHaveLength(1);
         const compare = async (method: Method, request: object, proto: boolean): Promise<Answer[]> =>
             [await post(front.url, method, request, { proto }), await post(front.url, method, request, { proto, node: true })];
         for (const proto of [false, true]) {

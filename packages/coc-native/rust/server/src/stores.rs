@@ -11,6 +11,7 @@ use coc_native_core::forge_git::ops_store::{GitOpsStore, OPERATIONS};
 use coc_native_core::settings_files;
 use serde_json::Value;
 
+use crate::chat_database::ChatDatabase;
 use crate::file_store::FileStore;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::services::pull_request_actions::Actions;
@@ -23,6 +24,7 @@ pub struct Stores {
     pub git_ops: Option<Arc<GitOps>>,
     /// The pull requests this front read, once it answers `PullRequestService`.
     pub pull_requests: Arc<OnceLock<Actions>>,
+    pub chats: Option<ChatDatabase>,
     /// The settings files need no opening: each call names its file.
     pub settings: bool,
 }
@@ -35,6 +37,7 @@ impl Stores {
             schedules: owned(StoreId::Schedules).then(FileStore::schedules),
             git_ops: owned(StoreId::GitOps).then(Arc::default),
             pull_requests: Arc::default(),
+            chats: owned(StoreId::Sqlite).then(ChatDatabase::default),
             settings: owned(StoreId::Settings),
         }
     }
@@ -65,6 +68,9 @@ impl Stores {
                 }
             }
         });
+        if let Some(chats) = &self.chats {
+            chats.register(&mut registry);
+        }
         if self.settings {
             registry.register(StoreId::Settings.as_str(), "swap", |body| async move {
                 let text = |key: &str| body[key].as_str().map(str::to_owned);

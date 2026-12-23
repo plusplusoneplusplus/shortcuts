@@ -14,7 +14,7 @@
  * default), so an `env` in an agent shell shows nothing secret and a changed
  * choice applies to the next command. Per-repo and per-project choices come
  * from `accounts-git-roots.json`, which maps repo folders to their workspace
- * and project and is written by the server. A host with no connected account
+ * and project and is written by the server when accounts, repos or projects change. A host with no connected account
  * keeps the machine's own helpers. Azure DevOps keeps the machine's helpers
  * (Git Credential Manager) for now. While `accounts.json` is damaged no host's
  * account is known, so the helper is set for every host and Git over HTTPS
@@ -28,6 +28,7 @@ import { credentialRequestRemote, execGitAsync, gitCredentialHelperEnv, parseCre
 import { getAccountsService } from './accounts-service';
 import { accountContextForRoot } from './git-credentials';
 import { onAccountsChanged } from './accounts-store';
+import type { ServerChangeFeed } from '../rpc/change-feed';
 
 export const GIT_ROOTS_FILE = 'accounts-git-roots.json';
 
@@ -38,8 +39,25 @@ function norm(p: string): string {
     return process.platform === 'win32' || process.platform === 'darwin' ? resolved.toLowerCase() : resolved;
 }
 
-/** Write the folder -> workspace/project map the helper reads. */
-export async function writeGitRootsMap(dataDir: string, store: Pick<ProcessStore, 'getWorkspaces'>): Promise<void> {
+/** `norm` of the folder's real path: Git names a folder without the links or Windows short names in it. */
+function realNorm(p: string): string {
+    try {
+        return norm(fs.realpathSync.native(p));
+    } catch {
+        return norm(p);
+    }
+}
+
+let rootsWrite: Promise<unknown> = Promise.resolve();
+
+/** Write the folder -> workspace/project map the helper reads, after any write still running. */
+export function writeGitRootsMap(dataDir: string, store: Pick<ProcessStore, 'getWorkspaces'>): Promise<void> {
+    const write = rootsWrite.then(() => writeGitRoots(dataDir, store));
+    rootsWrite = write.catch(() => undefined);
+    return write;
+}
+
+async function writeGitRoots(dataDir: string, store: Pick<ProcessStore, 'getWorkspaces'>): Promise<void> {
     const entries: GitRootEntry[] = [];
     for (const ws of await store.getWorkspaces()) {
         const context = await accountContextForRoot(dataDir, store, ws.rootPath, async () => '');
@@ -79,7 +97,8 @@ export async function credentialForRequest(
     const remoteUrl = credentialRequestRemote(request);
     if (!remoteUrl) return undefined;
     const topLevel = await (deps.topLevel ?? (async dir => (await execGitAsync(['rev-parse', '--show-toplevel'], dir, { timeout: 5_000 })).trim()))(cwd).catch(() => undefined);
-    const entry = topLevel ? readGitRootsMap(dataDir).find(e => norm(e.root) === norm(topLevel)) : undefined;
+    const roots = topLevel ? readGitRootsMap(dataDir) : [];
+    const entry = topLevel ? roots.find(e => norm(e.root) === norm(topLevel)) ?? roots.find(e => realNorm(e.root) === realNorm(topLevel)) : undefined;
     const { account, githubToken } = await getAccountsService(dataDir).credentialsFor({
         remoteUrl,
         ...(entry ? { repoId: entry.repoId, ...(entry.projectId ? { projectId: entry.projectId } : {}) } : {}),
@@ -143,9 +162,7 @@ export async function applyAgentGitCredentials(dataDir: string, cli = cocCliPath
 export async function startAgentGitCredentials(dataDir: string, store: Pick<ProcessStore, 'getWorkspaces'>, onError: (error: unknown) => void = () => undefined): Promise<() => void> {
     const refresh = async () => {
         try {
-            // Applying the helper below reports a file that can't be read.
-            const hasGitHub = await getAccountsService(dataDir).list().then(({ accounts }) => accounts.some(a => a.provider === 'github'), () => false);
-            if (hasGitHub) await writeGitRootsMap(dataDir, store);
+            if (await hasGitHubAccount(dataDir)) await writeGitRootsMap(dataDir, store);
             await applyAgentGitCredentials(dataDir);
         } catch (error) {
             onError(error);
@@ -153,6 +170,33 @@ export async function startAgentGitCredentials(dataDir: string, store: Pick<Proc
     };
     await refresh();
     return onAccountsChanged(dataDir, () => { void refresh(); });
+}
+
+/**
+ * Rewrite the roots map whenever repos or projects change, so a repo's or
+ * project's own account applies to agents' Git at once. Changes that come while
+ * one write waits share it. Returns a disposer.
+ */
+export function keepGitRootsCurrent(
+    dataDir: string, store: Pick<ProcessStore, 'getWorkspaces'>, changes: Pick<ServerChangeFeed, 'listen'>, onError: (error: unknown) => void = () => undefined,
+): () => void {
+    let waiting = false;
+    let stopped = false;
+    const stopListening = changes.listen(topic => {
+        if (topic !== 'repos' || waiting) return;
+        waiting = true;
+        setImmediate(() => {
+            waiting = false;
+            if (stopped) return;
+            hasGitHubAccount(dataDir).then(connected => connected ? writeGitRootsMap(dataDir, store) : undefined).catch(onError);
+        });
+    });
+    return () => { stopped = true; stopListening(); };
+}
+
+/** False also when the accounts can't be read; the helper reports that itself. */
+function hasGitHubAccount(dataDir: string): Promise<boolean> {
+    return getAccountsService(dataDir).list().then(({ accounts }) => accounts.some(a => a.provider === 'github'), () => false);
 }
 
 /** Test hook: forget what {@link applyAgentGitCredentials} saw. */

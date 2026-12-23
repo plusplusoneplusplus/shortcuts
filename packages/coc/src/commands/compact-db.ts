@@ -12,6 +12,7 @@ import * as path from 'path';
 import { EXIT_CODES } from '../cli';
 import { printError, printInfo, printSuccess, printWarning } from '../logger';
 import { loadConfigFile, createProcessStore } from '../config';
+import { processDatabaseInUse } from '@plusplusoneplusplus/coc-native';
 import type { ToolOutputCompactionResult } from '@plusplusoneplusplus/forge';
 
 export interface CompactDbCommandOptions {
@@ -51,6 +52,12 @@ export async function executeCompactDb(options: CompactDbCommandOptions): Promis
     printWarning('Stop the CoC server before running this command.');
     const sizeBefore = fileSize(dbPath);
     printInfo(`Database: ${dbPath} (${mb(sizeBefore)})`);
+
+    // The copy replaces the file, so a server would go on writing the old one.
+    if (options.vacuum && processDatabaseInUse(dbPath)) {
+        printError('The database is open in another process. Stop the CoC server, then run this again.');
+        return EXIT_CODES.EXECUTION_ERROR;
+    }
 
     const vacuumPath = `${dbPath}.vacuum-tmp`;
     const backupPath = `${dbPath}.pre-vacuum.bak`;
