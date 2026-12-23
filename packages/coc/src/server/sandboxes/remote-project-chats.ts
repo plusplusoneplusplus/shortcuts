@@ -649,8 +649,9 @@ export class RemoteProjectChats {
      * A run of one of `projectId`'s threads ended, told by the server that ran
      * it: `from`, or this one. It is in the thread's ledger once this returns,
      * and the next report pass hands it back; one that is there already, or was
-     * handed back, changes nothing. False when it can't be placed yet: the
-     * thread is still starting, or its server has not identified itself.
+     * handed back, or has no thread here, changes nothing. False when it can't
+     * be placed yet: the thread is still starting, or its server has not
+     * identified itself since this one started.
      */
     runEnded(projectId: string, { sandbox, result }: EndedRun, from?: string): boolean {
         if (!this.options.reportRun) return true;
@@ -659,7 +660,7 @@ export class RemoteProjectChats {
         const link = threads.find(l => l.state === 'started' && l.processId === sandbox.chats?.[0]?.processId);
         if (!link) return !threads.some(l => l.state === 'preparing');
         const identity = from ? this.peerIdentity(link.serverId) : this.options.serverIdentity;
-        if (!identity) return false;
+        if (!identity) return !this.host(link.serverId);
         if (from && identity !== from) return true;
         this.store({ link, put: rule('runEnded', { link, sandbox, result, serverIdentity: identity, label: this.host(link.serverId)?.label }, this.now()) });
         return true;
