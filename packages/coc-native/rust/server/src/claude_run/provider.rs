@@ -22,7 +22,7 @@ use serde_json::{json, Value};
 use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
 
-use super::prepare::{content, in_wsl, ready, Cli, Ready};
+use super::prepare::{content, in_wsl, ready, Cli, Host, Ready};
 use super::turn::Command;
 use super::{Handle, Runs};
 use crate::chat_turns::{Event, Links, Prepared, Provider, Reply, Steer};
@@ -141,7 +141,7 @@ impl ClaudeProvider {
         }
         let reply = turn_writes::Reply::of(&turn.ask.turn.process_id, self.runs.chats.as_ref())?;
         let turn = turn.clone();
-        tokio::task::spawn_blocking(move || ready(&turn, &cli, reply))
+        tokio::task::spawn_blocking(move || ready(&turn, &cli, &Host::this(), Some(reply)))
             .await
             .map_err(|error| error.to_string())?
     }

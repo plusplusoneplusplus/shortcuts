@@ -47,6 +47,48 @@ pub(super) struct Cli {
     pub coc_home: String,
 }
 
+/// This computer, as the CLI will find it.
+pub(super) struct Host {
+    env: Map<String, Value>,
+    home: PathBuf,
+    temp: PathBuf,
+}
+
+impl Host {
+    pub fn this() -> Self {
+        let text = |value: std::ffi::OsString| value.into_string().ok();
+        let env = std::env::vars_os();
+        Self {
+            env: env.filter_map(|(key, value)| Some((text(key)?, text(value)?.into()))).collect(),
+            home: std::env::home_dir().unwrap_or_default(),
+            temp: std::env::temp_dir(),
+        }
+    }
+
+    fn var(&self, name: &str) -> Option<&str> {
+        self.env.get(name).and_then(Value::as_str).filter(|value| !value.is_empty())
+    }
+
+    /// Claude Code's settings folder.
+    fn claude_config(&self) -> PathBuf {
+        self.var("CLAUDE_CONFIG_DIR").map_or_else(|| self.home.join(".claude"), PathBuf::from)
+    }
+
+    fn limit(&self, variable: &str, default: f64, requested: f64) -> Result<Duration, String> {
+        let args = json!({ "raw": self.var(variable), "default": default, "requested": requested });
+        let limit = rule("claude.limitMs", args)?;
+        Ok(Duration::from_millis(limit.as_f64().unwrap_or(default) as u64))
+    }
+
+    /// How many pinned chats may keep their CLI open.
+    fn pinned_max(&self) -> usize {
+        self.var("COC_PINNED_WARM_MAX")
+            .and_then(|raw| raw.trim().parse::<f64>().ok())
+            .filter(|max| max.is_finite() && *max >= 0.0)
+            .map_or(PINNED_WARM_MAX, |max| max as usize)
+    }
+}
+
 /// A turn ready to run.
 pub(super) struct Ready {
     pub request: Request,
@@ -96,21 +138,6 @@ fn rule(op: &str, args: Value) -> Result<Value, String> {
     Ok(serde_json::from_str(&answer.to_json()).unwrap_or(Value::Null))
 }
 
-fn limit_ms(variable: &str, default: f64, requested: f64) -> Result<Duration, String> {
-    let raw = std::env::var(variable).ok();
-    let limit =
-        rule("claude.limitMs", json!({ "raw": raw, "default": default, "requested": requested }))?;
-    Ok(Duration::from_millis(limit.as_f64().unwrap_or(default) as u64))
-}
-
-fn pinned_max() -> usize {
-    std::env::var("COC_PINNED_WARM_MAX")
-        .ok()
-        .and_then(|raw| raw.trim().parse::<f64>().ok())
-        .filter(|max| max.is_finite() && *max >= 0.0)
-        .map_or(PINNED_WARM_MAX, |max| max as usize)
-}
-
 fn is_this_machine(url: &str) -> bool {
     let host = url.split_once("://").map_or(url, |(_, rest)| rest);
     ["localhost", "127.0.0.1", "[::1]"].iter().any(|name| {
@@ -142,26 +169,6 @@ fn process_env(
         env.insert("ANTHROPIC_AUTH_TOKEN".into(), "coc".into());
     }
     env
-}
-
-fn this_env() -> Map<String, Value> {
-    std::env::vars_os()
-        .filter_map(|(key, value)| {
-            Some((key.into_string().ok()?, value.into_string().ok()?.into()))
-        })
-        .collect()
-}
-
-/// Claude Code's settings folder, as the CLI finds it.
-fn config_dir() -> PathBuf {
-    match std::env::var_os("CLAUDE_CONFIG_DIR").filter(|dir| !dir.is_empty()) {
-        Some(dir) => dir.into(),
-        None => home_dir().join(".claude"),
-    }
-}
-
-fn home_dir() -> PathBuf {
-    std::env::home_dir().unwrap_or_default()
 }
 
 /// coc's `claudeNativePluginIds`: every plugin Claude Code would load on its
@@ -220,7 +227,7 @@ fn add_plugins(
     Ok(())
 }
 
-fn plan(turn: &Prepared) -> SessionPlan {
+fn plan(turn: &Prepared, host: &Host) -> SessionPlan {
     let (settings, prompt) = (&turn.settings, &turn.prompt);
     let system = |key: &str| {
         prompt.system_message.as_ref().and_then(|message| message[key].as_str()).map(str::to_owned)
@@ -237,8 +244,8 @@ fn plan(turn: &Prepared) -> SessionPlan {
         system_message: system("content"),
         system_message_mode: system("mode"),
         dangerous_command_guard: settings.guard_commands,
-        home_dir: home_dir().to_string_lossy().into_owned(),
-        temp_dir: std::env::temp_dir().to_string_lossy().into_owned(),
+        home_dir: host.home.to_string_lossy().into_owned(),
+        temp_dir: host.temp.to_string_lossy().into_owned(),
         platform: match std::env::consts::OS {
             "macos" => "darwin",
             "windows" => "win32",
@@ -249,10 +256,15 @@ fn plan(turn: &Prepared) -> SessionPlan {
 }
 
 /// The turn's CLI run. Reads files: not for an async thread.
-pub(super) fn ready(turn: &Prepared, cli: &Cli, reply: Reply) -> Result<Ready, String> {
+pub(super) fn ready(
+    turn: &Prepared,
+    cli: &Cli,
+    host: &Host,
+    reply: Option<Reply>,
+) -> Result<Ready, String> {
     let settings = &turn.settings;
-    let plan = plan(turn);
-    let config = config_dir();
+    let plan = plan(turn, host);
+    let config = host.claude_config();
     let mut options = Map::new();
     let mut set = |key: &str, value: Value| {
         options.insert(key.to_owned(), value);
@@ -319,7 +331,7 @@ pub(super) fn ready(turn: &Prepared, cli: &Cli, reply: Reply) -> Result<Ready, S
     let args = rule("claude.cliArgs", Value::Object(options.clone()))?;
     let mut args: Vec<String> = serde_json::from_value(args).map_err(|error| error.to_string())?;
     args.extend(STREAM_JSON_ARGS.iter().map(|arg| (*arg).to_owned()));
-    let env = process_env(this_env(), settings.environment_variables.as_ref(), &cli.base_url);
+    let env = process_env(host.env.clone(), settings.environment_variables.as_ref(), &cli.base_url);
     let env = rule("claude.cliEnv", json!({ "env": env, "sdkVersion": cli.sdk_version }))?;
     let env = env.as_object().into_iter().flatten();
     let env = env.filter_map(|(key, value)| Some((key.clone(), value.as_str()?.to_owned())));
@@ -343,7 +355,7 @@ pub(super) fn ready(turn: &Prepared, cli: &Cli, reply: Reply) -> Result<Ready, S
         options.remove(key);
     }
     let pinned = settings.keep_warm && settings.pin_warm;
-    let live = Some(pinned_max()).filter(|max| pinned && *max > 0).map(|max| LiveRequest {
+    let live = Some(host.pinned_max()).filter(|max| pinned && *max > 0).map(|max| LiveRequest {
         key: turn.ask.turn.process_id.clone(),
         fingerprint: json!([
             options,
@@ -374,18 +386,18 @@ pub(super) fn ready(turn: &Prepared, cli: &Cli, reply: Reply) -> Result<Ready, S
         usage: true,
         text_only: false,
         idle_timeout_ms: settings.idle_timeout_ms,
-        drain_cap: limit_ms(
+        drain_cap: host.limit(
             "COC_CLAUDE_BACKGROUND_DRAIN_TIMEOUT_MS",
             BACKGROUND_DRAIN_TIMEOUT_MS,
             settings.timeout_ms,
         )?,
-        context_usage_timeout: limit_ms(
+        context_usage_timeout: host.limit(
             "COC_CLAUDE_CONTEXT_USAGE_TIMEOUT_MS",
             CONTEXT_USAGE_TIMEOUT_MS,
             0.0,
         )?,
         live,
-        reply: Some(reply),
+        reply,
     };
     Ok(Ready { request, model: plan.model })
 }
@@ -448,5 +460,136 @@ mod tests {
         assert_eq!(both[0], json!({ "type": "text", "text": "look" }));
         assert_eq!(both[1]["source"]["media_type"], "image/png");
         assert_eq!(content("", &[image]).as_array().unwrap().len(), 1);
+    }
+
+    /// The starts Node made (`coc/test/agents/claude-launch-parity.test.ts`).
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_cli_starts_as_node_starts_it() {
+        use crate::chat_turns::{Ask, CocTools, Prompt, Settings};
+        use crate::turns::Turn;
+
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_str().unwrap().to_owned();
+        let write = |file: &str, value: Value| {
+            let file = dir.path().join(file);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, value.to_string().replace("<root>", &root)).unwrap();
+        };
+        write("config/settings.json", json!({ "enabledPlugins": { "mine@market": true } }));
+        write("repo/.claude/settings.json", json!({ "enabledPlugins": { "repo@market": true } }));
+        write(
+            "skills/.coc-effective-skills.json",
+            json!({ "claudePlugin": "<root>/skills-plugin" }),
+        );
+        let host = Host {
+            env: vars(json!({ "CLAUDE_CONFIG_DIR": format!("{root}/config"), "PATH": "/bin" })),
+            home: dir.path().join("home"),
+            temp: "/the-temp".into(),
+        };
+        let cli = Cli {
+            command: "/cli/claude".into(),
+            sdk_version: "1".into(),
+            coc_home: format!("{root}/home/.coc"),
+            ..Cli::default()
+        };
+        let cases: Vec<Value> =
+            serde_json::from_str(include_str!("../../tests/fixtures/claude-launch/launches.json"))
+                .unwrap();
+        assert_eq!(cases.len(), 4);
+        for case in cases {
+            let options: Value =
+                serde_json::from_str(&case["options"].to_string().replace("<root>", &root))
+                    .unwrap();
+            let text = |key: &str| options[key].as_str().map(str::to_owned);
+            let texts = |key: &str| -> Vec<String> {
+                let items = options[key].as_array().into_iter().flatten();
+                items.map(|item| item.as_str().unwrap().to_owned()).collect()
+            };
+            let turn = Turn {
+                queue: 1,
+                task_id: "t".into(),
+                attempt: 1,
+                process_id: "c".into(),
+                repo_id: "r".into(),
+                root_path: String::new(),
+                task_type: "chat".into(),
+                kind: "chat".into(),
+                provider: "claude".into(),
+                timeout_ms: None,
+                payload: "{}".into(),
+                config: "{}".into(),
+            };
+            let names = texts("cocTools");
+            let prepared = Prepared {
+                ask: Ask::new(turn, json!({})).unwrap(),
+                settings: Settings {
+                    mode: text("mode").unwrap(),
+                    model: text("model"),
+                    reasoning_effort: text("reasoningEffort"),
+                    session_id: text("sessionId"),
+                    working_directory: text("workingDirectory").unwrap(),
+                    additional_directories: texts("additionalDirectories"),
+                    read_only_directories: texts("readOnlyDirectories"),
+                    mcp_servers: options["mcpServers"].as_object().cloned(),
+                    plugin_directories: options
+                        .get("pluginDirectories")
+                        .map(|_| texts("pluginDirectories")),
+                    guard_commands: options["guardCommands"] == true,
+                    ..Settings::default()
+                },
+                prompt: Prompt {
+                    prompt: text("prompt").unwrap(),
+                    system_message: options.get("systemMessage").cloned(),
+                    skill_directories: texts("skillDirectories"),
+                    excluded_tools: texts("excludedTools"),
+                    ..Prompt::default()
+                },
+                tools: (!names.is_empty()).then(|| CocTools {
+                    url: "<url>".into(),
+                    token: "<token>".into(),
+                    names,
+                    overrides: Vec::new(),
+                }),
+            };
+            let request = ready(&prepared, &cli, &host, None).unwrap().request;
+            let mut args = request.launch.args;
+            args.truncate(args.len() - STREAM_JSON_ARGS.len());
+            let session = match prepared.settings.session_id {
+                None => request.session_id.as_str(),
+                Some(_) => "<uuid>",
+            };
+            let made = json!({
+                "command": request.launch.command,
+                "args": args,
+                "cwd": request.launch.cwd,
+                "initialize": serde_json::from_str::<Value>(&request.initialize.unwrap()).unwrap(),
+                "bidirectional": request.bidirectional,
+                "content": request.content,
+            });
+            let made = made
+                .to_string()
+                .replace(&root, "<root>")
+                .replace("/the-temp", "<tmp>")
+                .replace(session, "<uuid>");
+            let made: Value = serde_json::from_str(&made).unwrap();
+            assert_eq!(json_args(&made), json_args(&case["launch"]), "{}", case["name"]);
+        }
+    }
+
+    /// `launch` with the arguments that are JSON read, so key order is no matter.
+    #[cfg(target_os = "linux")]
+    fn json_args(launch: &Value) -> Value {
+        let mut launch = launch.clone();
+        for arg in launch["args"].as_array_mut().unwrap() {
+            if let Some(value) = arg
+                .as_str()
+                .filter(|arg| arg.starts_with('{'))
+                .and_then(|arg| serde_json::from_str(arg).ok())
+            {
+                *arg = value;
+            }
+        }
+        launch
     }
 }
