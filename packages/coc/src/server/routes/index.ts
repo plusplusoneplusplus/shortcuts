@@ -152,7 +152,7 @@ import type { ChatAutomationDeps } from '../rpc/chat-automations';
 import { createPrRepairOwnerValidator } from '../triggers/pr-repair-owner';
 import { createProcessWorkspaceResolver } from '../processes/process-workspace-resolver';
 import type { TriggerStore } from '../triggers/trigger-store';
-import type { TriggerManager, TriggerEventEmit } from '../triggers/trigger-manager';
+import type { TriggerEventEmit, TriggerWatches } from '../triggers/trigger-manager';
 import { createClaudeMcpOAuthStore, createCodexMcpOAuthStore, createMcpOauthOps, type McpOauthOps } from '../mcp-oauth';
 import type { McpOauthManager } from '../mcp-oauth';
 import { fromProjectUsageResponse, type ProjectServiceDeps } from '../rpc/project-service';
@@ -246,7 +246,7 @@ export interface RegisterRoutesOptions {
     /** Called once those resumes are scheduled (or there is nothing to schedule them with). */
     onRestartResumesScheduled?: () => void;
     triggerStore?: TriggerStore;
-    triggerManager?: TriggerManager;
+    triggerManager?: TriggerWatches;
     triggerEmit?: TriggerEventEmit;
     mcpOauthManager?: McpOauthManager;
     resolveAiServiceForProvider?: (provider: ChatProvider) => ISDKService;

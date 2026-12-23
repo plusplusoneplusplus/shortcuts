@@ -48,6 +48,7 @@ use hyper::body::{Frame, Incoming};
 use hyper::header::{self, HeaderValue};
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
+use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
 use tokio::sync::{mpsc, watch};
@@ -125,6 +126,12 @@ impl ChannelError {
     pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
         Self { code, message: message.into() }
     }
+}
+
+/// An operation's request body as `T`.
+pub fn argument<T: DeserializeOwned>(body: Value) -> Result<T, ChannelError> {
+    serde_json::from_value(body)
+        .map_err(|error| ChannelError::new(ErrorCode::InvalidArgument, error.to_string()))
 }
 
 type HandlerFuture = Pin<Box<dyn Future<Output = Result<Value, ChannelError>> + Send>>;

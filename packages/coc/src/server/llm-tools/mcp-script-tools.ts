@@ -214,6 +214,10 @@ export class McpScriptScope {
     private async open(server: string, signal?: AbortSignal): Promise<McpConnection> {
         const client = new Client({ name: 'coc-run-tool-script', version: '1.0.0' });
         const transport = this.createTransport(server);
+        // On Windows a missing command first starts cmd.exe, so this error comes
+        // after the start, and connecting only says that the connection closed.
+        let missing: Error | undefined;
+        client.onerror = error => { if ((error as NodeJS.ErrnoException).code === 'ENOENT') missing = error; };
         try {
             await this.request(server, () => client.connect(transport, {
                 signal,
@@ -221,7 +225,7 @@ export class McpScriptScope {
             }));
         } catch (err) {
             await client.close().catch(() => undefined);
-            throw err;
+            throw missing ?? err;
         }
         if (this.closed) {
             await client.close().catch(() => undefined);

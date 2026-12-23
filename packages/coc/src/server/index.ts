@@ -1153,6 +1153,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         whatsapp: whatsappMessagingManager instanceof FrontWhatsApp ? whatsappMessagingManager : undefined,
         queueLink,
         chatTimers: cronInfra?.frontTimers,
+        prWatches: triggerInfra?.frontWatches,
         remoteServers: frontRemoteServers,
         onRemoteServerChanged,
         turns: {
