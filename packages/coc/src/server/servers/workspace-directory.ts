@@ -121,7 +121,7 @@ export interface RemoteChatPostRequest {
     effortTier?: 'very-low' | 'low' | 'medium' | 'high';
     deliveryMode?: 'immediate' | 'enqueue' | 'steer';
     /** Wire (`dataUrl`) attachments; the destination decodes them like composer uploads. Untracked sends only. */
-    attachments?: import('../core/attachment-utils').AttachmentPayload[];
+    attachments?: import('@plusplusoneplusplus/coc-native').AttachmentPayload[];
     resultOrigin?: import('../delegation/remote-delegation-return').RemoteResultOrigin;
 }
 

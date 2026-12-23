@@ -18,6 +18,11 @@ vi.mock('fs', async (importOriginal) => {
     };
 });
 
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
+    ImageBlobStore: { loadImages: vi.fn().mockResolvedValue([]) },
+}));
+
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
@@ -46,12 +51,6 @@ vi.mock('@plusplusoneplusplus/coc-server', async (importOriginal) => {
     return {
         ...actual,
         cleanupTempDir: vi.fn(),
-        ImageBlobStore: {
-            loadImages: vi.fn().mockResolvedValue([]),
-            saveImages: vi.fn(),
-            deleteImages: vi.fn(),
-            getBlobsDir: vi.fn(),
-        },
     };
 });
 

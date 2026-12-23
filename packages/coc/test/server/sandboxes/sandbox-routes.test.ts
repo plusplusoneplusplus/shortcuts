@@ -20,7 +20,7 @@ import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import type { Route } from '../../../src/server/types';
 import { EnvironmentStore } from '../../../src/server/environments/environment-store';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
-import { DocumentCollection } from '../../../src/server/storage/document-collection';
+import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 import { SANDBOX_CLOSED_MESSAGE, type SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { FollowUpExecutor } from '../../../src/server/executors/follow-up-executor';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';

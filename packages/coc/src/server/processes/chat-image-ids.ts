@@ -10,7 +10,7 @@
 
 import { createHash } from 'crypto';
 import { isQueueProcessId, toTaskId, type ProcessStore } from '@plusplusoneplusplus/forge';
-import { parseGenericDataUrl, type AttachmentPayload } from '../core/attachment-utils';
+import { type AttachmentPayload, parseGenericDataUrl } from '@plusplusoneplusplus/coc-native';
 
 /** Same cap as the images one user message keeps. */
 export const MAX_FORWARDED_IMAGES = 5;

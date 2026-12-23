@@ -14,7 +14,7 @@
  */
 
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
-import { DocumentCollection } from '../storage/document-collection';
+import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 
 /**
  * The group types a folder can hold. Unlike the pin store's open namespace,

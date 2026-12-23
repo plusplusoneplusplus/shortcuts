@@ -69,7 +69,7 @@ import { createScheduleInfrastructure } from './infrastructure/schedule-infrastr
 import { BackgroundScheduler } from './schedule/background-scheduler';
 import { createCronInfrastructure } from './infrastructure/cron-infrastructure';
 import { createTurnPerformanceInfrastructure } from './infrastructure/turn-performance-infrastructure';
-import { ConversationToolInventoryStore } from './storage/conversation-tool-inventory-store';
+import { ConversationToolInventoryStore } from '@plusplusoneplusplus/coc-native';
 import { createEnqueueWakeup } from './cron/enqueue-wakeup';
 import { createTriggerInfrastructure } from './infrastructure/trigger-infrastructure';
 import { wakeOwnerOnPrSettled } from './triggers/pr-settled-wake';
@@ -94,7 +94,7 @@ import { registerPluginUpdateJob } from './plugins';
 import { autoUpdateBundledSkills, autoInstallDefaultSkills, autoInstallMyWorkSkills, DEFAULT_SKILLS_SETTINGS } from '@plusplusoneplusplus/coc-native';
 import { getBundledSkillsPath, getMyWorkSkillsPath } from '@plusplusoneplusplus/forge';
 import { createCLIAIInvoker } from '../ai-invoker';
-import { shortenHostname } from './core/hostname-utils';
+import { shortenHostname } from '@plusplusoneplusplus/coc-native';
 import { createRpcHandler } from './rpc/rpc-handler';
 import { TeamsChannelsRuntime } from './messaging/teams-channels-runtime';
 import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
@@ -1388,7 +1388,6 @@ export type { ITaskExecutor } from './executors/executor-types';
 export { MultiRepoQueueRouter } from './queue/multi-repo-queue-router';
 export { SqliteQueuePersistence } from './queue/sqlite-queue-persistence';
 export type { RestartPolicy } from './queue/sqlite-queue-persistence';
-export { ImageBlobStore } from './queue/image-blob-store';
 
 // Data management
 export { DataWiper } from './storage/data-wiper';

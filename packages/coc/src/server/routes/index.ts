@@ -88,7 +88,7 @@ import { createFilePreviewOps, type FilePreviewOps } from '../tasks/file-preview
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
 import { createScheduleExtras, type ScheduleExtras } from '../schedule/schedule-extras';
 import { createStatsOps, type StatsOps } from '../admin/stats-ops';
-import type { TurnPerformanceStore } from '../storage/turn-performance-store';
+import type { TurnPerformanceStore } from '@plusplusoneplusplus/coc-native';
 import { createPromptSuggestionOps, type PromptSuggestionOps } from '../processes/prompt-suggestion-ops';
 import { TaskGroupService } from '../task-groups/task-group-service';
 import { syncRalphSessionToTaskGroup } from '../task-groups/feature-sync';

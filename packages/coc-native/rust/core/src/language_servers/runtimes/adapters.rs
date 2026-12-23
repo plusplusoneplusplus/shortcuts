@@ -154,6 +154,9 @@ pub fn prepare_runtime(
         let mut result = prepared("toolchain", definition, runtime);
         // Roslyn never publishes diagnostics on its own.
         result.pull_diagnostics = definition.id == "csharp";
+        if definition.id == "java" && definition.initialization_options.is_none() {
+            result.initialization_options = Some(raw_json(java::initialization_options()));
+        }
         return Ok(Some(result));
     }
     Ok(None)

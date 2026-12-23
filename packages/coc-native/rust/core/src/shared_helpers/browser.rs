@@ -36,6 +36,14 @@ pub(super) const BINARY_EXTENSIONS: &[&str] = &[
     "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "exe", "dll", "so", "dylib", "bin", "o",
     "a", "woff", "woff2", "ttf", "eot", "otf",
 ];
+
+/// Whether a file's extension is one previews never show as text.
+pub(crate) fn is_unsupported_preview_file(path: &str) -> bool {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or("");
+    name.rfind('.').is_some_and(|dot| {
+        dot > 0 && BINARY_EXTENSIONS.contains(&name[dot + 1..].to_lowercase().as_str())
+    })
+}
 pub(super) fn parameters() -> Value {
     json!({
         "type":"object","properties":{
@@ -181,7 +189,7 @@ fn local(host: &str) -> bool {
             .is_ok_and(|ip| ip.to_ipv4_mapped().is_some_and(|ip| ip.octets()[0] == 127))
 }
 
-fn site(url: &str) -> Option<String> {
+pub(crate) fn site(url: &str) -> Option<String> {
     let url = Url::parse(url).ok()?;
     if !["http", "https"].contains(&url.scheme()) {
         return None;
@@ -480,10 +488,7 @@ pub(super) fn call(operation: &str, args: &Value) -> Result<Value, String> {
                 .is_match(js_trim(&text(&args[0]))))
         }
         "isUnsupportedWorkspacePreviewFile" => {
-            let path = text(&args[0]).replace('\\', "/");
-            let name = path.rsplit('/').next().unwrap_or("");
-            json!(name.rfind('.').is_some_and(|dot| dot > 0
-                && BINARY_EXTENSIONS.contains(&name[dot + 1..].to_lowercase().as_str())))
+            json!(is_unsupported_preview_file(&text(&args[0])))
         }
         _ => return Err(format!("Unknown browser helper: {operation}")),
     })

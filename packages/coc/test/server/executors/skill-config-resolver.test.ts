@@ -27,7 +27,7 @@ import {
 import { getBundledSkillsPath } from '@plusplusoneplusplus/forge';
 import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-native';
 import { createMockProcessStore } from '../helpers/mock-process-store';
-import { resolveSelectedSkillReferences } from '../../../src/server/executors/prompt-builder';
+import { resolveSelectedSkillReferences } from '@plusplusoneplusplus/coc-native';
 
 describe('resolveSkillConfig', () => {
     let tmpDir: string;

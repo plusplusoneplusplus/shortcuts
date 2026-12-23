@@ -8,36 +8,9 @@ import type { AddressInfo } from 'net';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
-import { parseFileHistory } from '../../src/server/git/file-history';
-import type { FileHistoryPage } from '../../src/server/git/file-history';
+import type { FileHistoryPage } from '@plusplusoneplusplus/coc-native';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
-
-describe('parseFileHistory', () => {
-    const record = (hash: string, subject: string, ...changes: string[]) =>
-        '\x1e' + [hash, hash.slice(0, 7), 'Ann', 'ann@example.invalid', '2026-01-02T03:04:05+00:00', subject, `\n${changes.join('\0')}`].join('\0') + '\0';
-
-    it('tracks the older name below a rename and keeps it for commits without a file diff', () => {
-        const output = [
-            record('a'.repeat(40), 'edit', 'M', 'src/new.ts'),
-            record('b'.repeat(40), 'merge'),
-            record('c'.repeat(40), 'move', 'R087', 'lib/old.ts', 'src/new.ts'),
-            record('d'.repeat(40), 'merge 2'),
-            record('e'.repeat(40), 'root', 'A', 'lib/old.ts'),
-        ].join('');
-        expect(parseFileHistory(output, 'src/new.ts').map(c => [c.subject, c.status, c.path, c.oldPath])).toEqual([
-            ['edit', 'M', 'src/new.ts', undefined],
-            ['merge', '', 'src/new.ts', undefined],
-            ['move', 'R', 'src/new.ts', 'lib/old.ts'],
-            ['merge 2', '', 'lib/old.ts', undefined],
-            ['root', 'A', 'lib/old.ts', undefined],
-        ]);
-    });
-
-    it('returns no commits for empty output', () => {
-        expect(parseFileHistory('', 'a.txt')).toEqual([]);
-    });
-});
 
 describe('GET /api/workspaces/:id/git/file-history', () => {
     const roots: string[] = [];

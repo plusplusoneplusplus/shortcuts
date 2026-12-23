@@ -43,17 +43,16 @@ import { mergeConsecutiveContentItems, USER_STOP_INTERRUPTION_REASON, getProcess
 import { buildOpenQuestionsBlock } from '../llm-tools/ask-user-close';
 import { buildConversationHandoff, conversationHandoffOmittedHistory } from './conversation-handoff';
 import { isOrchestratorMetadata } from '../processes/relay-sender';
-import { resolveContinuationMode } from './continuation-mode';
+import { resolveContinuationMode } from '@plusplusoneplusplus/coc-native';
 import { suppressesPlanSaveGuidance } from './auto-folder-utils';
-import { buildChatTurnSystemMessage } from './chat-turn-system-message';
 import {
     buildChatModeDirective,
+    buildChatTurnSystemMessage,
     buildFollowUpChatModeDisplayBlock,
-    loadChatModeInstructions,
-    persistChatModeContextOnUserTurn,
     prependChatModeDirective,
     shouldInjectChatModeDirective,
-} from './chat-mode-directive';
+} from '@plusplusoneplusplus/coc-native';
+import { loadChatModeInstructions, persistChatModeContextOnUserTurn } from './chat-mode-directive';
 import { resolveChatTurnPolicy } from './chat-turn-policy-resolver';
 import { assertIncomingImageFiles, assertChatImageTransport } from './chat-image-policy';
 import { buildChatTurnSendOptions, buildMcpOAuthHandler } from './chat-turn-runner';
@@ -70,7 +69,7 @@ import { computeAssistantResponseOrdinal } from './turn-performance-tracker';
 import { buildChatTurnContext } from './chat-turn-context-builder';
 import type { ChatTurnContext } from './chat-turn-context-builder';
 import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
-import { resolveReplyText } from './reply-text';
+import { resolveReplyText } from '@plusplusoneplusplus/coc-native';
 import { shouldInjectRepoGroupContext } from '../workspaces/repo-group-chat-context';
 import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal/goal-loop';
 import { ensureOrchestratorAutoCompact, nativeCompactionOptions, readNativeCompactionSettings, readOrchestratorAutoCompactTokens } from '../processes/auto-compact';

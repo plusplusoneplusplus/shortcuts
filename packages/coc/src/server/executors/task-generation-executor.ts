@@ -25,7 +25,7 @@ import { resolveTaskRoot } from '@plusplusoneplusplus/coc-native';
 import { gatherFeatureContext } from '../tasks/task-yaml';
 import type { ChatModeAIOptions, ChatModeExecutionResult, ChatModeExecutorOptions } from './chat-base-executor';
 import { ChatBaseExecutor } from './chat-base-executor';
-import { systemMessageBuilder } from './system-message-builder';
+import { systemMessageBuilder } from '@plusplusoneplusplus/coc-native';
 import { isValidTaskFolder } from './auto-folder-utils';
 import {
     applyDeepModePrefix,

@@ -4,10 +4,9 @@ import type {
     DelegatedJobRemoteDelivery, DelegatedJobResult, DelegatedJobStep, NativeDatabase,
 } from '@plusplusoneplusplus/coc-native';
 import {
-    getOrCreateServerIdentity, moveDelegatedDelivery, readDelegatedJobs, recordDelegatedPullRequest, recordDelegatedResult,
+    DocumentCollection, getOrCreateServerIdentity, moveDelegatedDelivery, readDelegatedJobs, recordDelegatedPullRequest, recordDelegatedResult,
     registerDelegatedJob, requestDelegatedOutcomeWatch, setDelegatedOutcomeWatchError, setDelegatedRemoteDelivery,
 } from '@plusplusoneplusplus/coc-native';
-import { DocumentCollection } from '../storage/document-collection';
 
 export type {
     DelegatedJob, DelegatedJobDelivery, DelegatedJobPullRequest, DelegatedJobRegistration, DelegatedJobResult,

@@ -5,9 +5,7 @@
  */
 
 import * as os from 'os';
-import { runSandboxOpSync } from '@plusplusoneplusplus/coc-native';
-import type { AttachmentPayload } from '../core/attachment-utils';
-import { MAX_ATTACHMENT_SIZE } from '../core/attachment-utils';
+import { runSandboxOpSync, type AttachmentPayload, MAX_ATTACHMENT_SIZE } from '@plusplusoneplusplus/coc-native';
 
 /** This server's temp dir, as written and resolved (macOS `/var` vs `/private/var`). */
 export function attachmentTempRoots(tmpDir: string = os.tmpdir()): string[] {

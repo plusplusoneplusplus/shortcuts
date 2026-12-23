@@ -5,13 +5,16 @@
 //! Pinned to the TypeScript it replaced (`readInstalledSkills`,
 //! `getSkillDetail` and `parseSkillMd` from
 //! `packages/coc/src/server/skills/skill-handler.ts`) by
-//! `tests/fixtures/skills/golden.json`. Which roots to read, their precedence
-//! and dedup, `source`/`folderPath` labels, usage ordering and the per-workspace
-//! cache stay in TypeScript.
+//! `tests/fixtures/skills/golden.json`. `lists` merges the folders a workspace
+//! reads and `mirror` copies bundled skills to a provider's folder, both pinned
+//! by `tests/fixtures/skill_lists/golden.json`. The per-workspace cache stays in
+//! TypeScript.
 
 pub mod effective;
 pub mod folder;
 pub mod json;
+pub mod lists;
+pub mod mirror;
 pub mod parse;
 
 pub use folder::{
