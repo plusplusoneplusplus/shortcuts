@@ -29,7 +29,7 @@ import { startEventLoopWatchdog, trackRequest } from './logging/event-loop-watch
 import { installRequestPhases } from './logging/request-phases';
 import { builtinRoutes, createRequestHandler } from './router';
 import { createRpcWebSocketServer } from './rpc/rpc-websocket';
-import { getOrCreateServerIdentity, internalChannel, storeOwner } from '@plusplusoneplusplus/coc-native';
+import { getOrCreateServerIdentity, internalChannel, serverWritesTurns, storeOwner, turnWrites } from '@plusplusoneplusplus/coc-native';
 import { registerAllRoutes } from './routes/index';
 import { ProcessWebSocketServer, toProcessSummary } from './streaming/websocket';
 import { generateDashboardHtml } from './spa';
@@ -108,6 +108,7 @@ import { AccountChatsRuntime } from './messaging/account-chats-runtime';
 import { slackNetwork, telegramNetwork } from './messaging/chat-networks';
 import { readCocVersion } from './core/build-metadata';
 import { createFrontLanguageServers } from './language-servers/front-language-servers';
+import { FrontPageSockets } from './streaming/front-page-sockets';
 import { createFrontSockets } from './shared/front-sockets';
 import { registerRpcServices, type RpcServerContext } from './rpc/register-services';
 import type { ServerServiceDeps } from './rpc/server-service';
@@ -317,6 +318,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Reject invalid capabilities before opening stores, migrating state or listening.
     createDevTunnelRuntime({ profile: devTunnelProfile, dataDir, getPort: () => port });
     const store = options.store ?? new SqliteProcessStore({ dbPath: ':memory:' });
+    // coc-server runs and writes these providers' turns: their rows and live events are its.
+    if (store instanceof SqliteProcessStore && (['claude', 'codex', 'copilot'] as const).some(provider => serverWritesTurns(provider))) store.writeTurnsWith(turnWrites());
     fs.mkdirSync(dataDir, { recursive: true });
     const serverIdentity = getOrCreateServerIdentity(dataDir);
 
@@ -1133,8 +1136,11 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         getWsServer: () => wsServer,
         bridge,
         comments: { queues: bridge, sendMessage: rpcDeps.chatMessages.sendMessage },
+        agentProviders: rpcDeps.providers,
+        completionAi: resolvedAiService,
         projects: { ...rpcDeps.projects, changes: changeFeed },
         workspaceDirectory: rpcDeps.workspaceDirectory,
+        chatMessages: rpcDeps.chatMessages,
         sandboxes: rpcDeps.sandboxes,
         machineName: getServerName,
         serverInfo: { server: serverDeps, methods: () => rpcMethods() },
@@ -1215,7 +1221,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             const workspaceId = process.metadata?.workspaceId;
             if (typeof workspaceId !== 'string') return;
             browserState?.delete(workspaceId, process.id);
-            browserNavigationApprovals.forgetConversation(workspaceId, process.id);
+            wsServer.browserControl.forgetConversation(workspaceId, process.id);
             void serverBrowser.closeChat(serverBrowserChatKey(workspaceId, process.id)).catch(() => {});
             chatPadStore.deletePad(workspaceId, process.id);
             pageCommentStore.deleteChat(workspaceId, process.id)
@@ -1228,6 +1234,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         },
         rpcWsServer,
         browserStream,
+        storeOwner('page_sockets') === 'server' ? new FrontPageSockets(dataDir) : undefined,
     );
     wsServer.onProcessEvent((message, workspaceId) => {
         signalServerMessage(changeFeed, message);

@@ -4,7 +4,7 @@ import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
-import type { ISDKService } from '../../src/agents';
+import { ClaudeSDKService, setClaudeBaseUrl, type ISDKService } from '../../src/agents';
 import { DEFAULT_CONFIG } from '../../src/config';
 import { turnFrontRegistration, type FrontTurnDeps } from '../../src/server/executors/front-turns';
 
@@ -62,6 +62,27 @@ describe('what coc-server asks for a chat turn', () => {
         await ask('turn-context', { ...chat, left: 'claude' });
         expect(evictWarm).toHaveBeenCalledWith({ warmKey: 'c' });
         expect(await ask('turn-context', { ...chat, left: 'codex' })).toMatchObject({ provider: 'copilot' });
+    });
+
+    it('says where the Claude CLI is, or why it can not run', async () => {
+        const claude = new ClaudeSDKService();
+        const internals = claude as unknown as { availabilityCache: unknown; resolveClaudeExecutablePath: () => string | undefined };
+        internals.availabilityCache = { available: true };
+        internals.resolveClaudeExecutablePath = () => '/cli/claude';
+        const resolveAiService = () => claude;
+        setClaudeBaseUrl('https://proxy.example.com');
+        try {
+            expect(await ask('claude-cli', {}, { resolveAiService })).toEqual({
+                command: '/cli/claude', sdkVersion: expect.any(String), baseUrl: 'https://proxy.example.com', cocHome: expect.any(String),
+            });
+        } finally {
+            setClaudeBaseUrl('');
+        }
+        internals.resolveClaudeExecutablePath = () => undefined;
+        expect(await ask('claude-cli', {}, { resolveAiService })).toEqual({ error: 'Claude Code is not installed.' });
+        internals.availabilityCache = { available: false, error: 'no Claude' };
+        expect(await ask('claude-cli', {}, { resolveAiService })).toEqual({ error: 'no Claude' });
+        expect(await ask('claude-cli', {})).toEqual({ error: 'Claude is not available.' });
     });
 
     it("finds a model in the provider's own list", async () => {

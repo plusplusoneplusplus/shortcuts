@@ -1,0 +1,295 @@
+/**
+ * The agent providers must read the same whoever asks their command line
+ * tools: this process (default), or coc-server with
+ * COC_STORE_OWNER_AGENT_CATALOG=server. Scripted Copilot, Codex and Claude
+ * tools list models and plan usage for both, and ExtensionService's provider
+ * calls must answer alike, saved model settings included. This test process
+ * stands in for the Node server, with the real provider code.
+ * Runs with COC_CONFORMANCE_TARGET=rust-front.
+ */
+import { spawn, type ChildProcess } from 'child_process';
+import * as fs from 'fs';
+import * as http from 'http';
+import type { AddressInfo } from 'net';
+import * as os from 'os';
+import * as path from 'path';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { configureInternalChannel } from '@plusplusoneplusplus/coc-native';
+import { ExtensionKind, ExtensionService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import { modelMetadataStore } from '../../src/agents';
+import { ClaudeSDKService } from '../../src/agents/claude-sdk-service';
+import { CodexSDKService } from '../../src/agents/codex-sdk-service';
+import { CopilotCliClient } from '../../src/agents/copilot-cli/client';
+import { CopilotSDKService } from '../../src/agents/copilot-sdk-service';
+import { agentLaunch, forgetServerAgentModels, serverAgentModels, type AgentLaunch } from '../../src/agents/server-agent-catalog';
+import { getConfigFilePath, loadConfigFile, updateConfigFile } from '../../src/config';
+import { RuntimeConfigService } from '../../src/config/runtime-config-service';
+import { clearProviderModelCache, type AgentProvidersRouteContext } from '../../src/server/agent-providers/agent-providers-routes';
+import { agentProvidersFrontRegistration, readServerQuota } from '../../src/server/agent-providers/front-agent-providers';
+import { AgentProvidersQuotaCache } from '../../src/server/agent-providers/quota-cache';
+import { setFrontSecret } from '../../src/server/front';
+import { createFrontEventHandler } from '../../src/server/front-events';
+import { registerExtensionService } from '../../src/server/rpc/extension-service';
+import type { ProviderExtensionDeps } from '../../src/server/rpc/provider-extensions';
+import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
+import { sameServiceAnswer } from './front-parity';
+import { builtCocServer, rustFrontUnavailable } from './targets';
+
+const why = rustFrontUnavailable();
+const FIXTURES = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures');
+const COPILOT = path.join(FIXTURES, 'copilot/fake-cli.cjs');
+const CODEX = path.join(FIXTURES, 'codex_client/fake-app-server.mjs');
+const CLAUDE = path.resolve(__dirname, '../fixtures/claude-remote/fake-claude.cjs');
+const CHILD = path.resolve(__dirname, '../fixtures/codex-remote/front-child.cjs');
+const PROVIDERS = { kinds: ['EXTENSION_KIND_PROVIDER'] };
+
+type Listed = { extensions: Array<{ id: string; agentProvider: { models?: Array<{ id: string }>; available?: boolean; sdkAvailable?: boolean; quota?: { snapshots?: Array<{ type: string }>; error?: string } } }>; quotaUpdatedAt?: string };
+
+describe.skipIf(why !== undefined)(`Rust front agent providers${why ? ` [skipped: ${why}]` : ''}`, () => {
+    let dir: string;
+    let front: ChildProcess | undefined;
+    let server: http.Server;
+    let baseUrl: string;
+    let ctx: AgentProvidersRouteContext;
+    let quotaCache: AgentProvidersQuotaCache;
+    /** Added to the tools' environment. */
+    const extra: Record<string, string> = {};
+    const saved = { ...process.env };
+    const configPath = () => path.join(dir, 'config.yaml');
+    const toolEnv = () => ({ ...process.env, ...extra }) as Record<string, string>;
+
+    /** The three services on the scripted tools. */
+    function services() {
+        const node = process.execPath;
+        const copilot = new CopilotSDKService();
+        Object.assign(copilot, {
+            availabilityCache: { available: true, sdkPath: COPILOT },
+            createClient: async () => new CopilotCliClient({ command: node, args: [COPILOT], env: toolEnv() }),
+            catalogLaunch: async (): Promise<AgentLaunch> => agentLaunch(node, [COPILOT], toolEnv()),
+        });
+        const codex = new CodexSDKService();
+        const models = path.join(dir, 'codex.mjs');
+        fs.writeFileSync(models, `if (process.argv[2] === 'debug') {
+    process.stdout.write(JSON.stringify({ models: [
+        { slug: 'gpt-x', display_name: 'GPT X', visibility: 'list', context_window: 200000, default_reasoning_level: 'medium', supported_reasoning_levels: [{ effort: 'low' }, { effort: 'medium' }, { effort: 'max' }] },
+        { slug: 'hidden', display_name: 'Hidden', visibility: 'hide' },
+    ] }));
+} else {
+    await import(${JSON.stringify(new URL(`file://${CODEX.replace(/\\/g, '/')}`).href)});
+}\n`);
+        Object.assign(codex, { availabilityCache: { available: true }, resolveCodexSpawn: () => ({ command: node, prefixArgs: [models] }) });
+        const claude = new ClaudeSDKService();
+        Object.assign(claude, {
+            availabilityCache: { available: true },
+            resolveClaudeCliCommand: () => ({ command: node, args: [CLAUDE] }),
+            lastAccountInfo: { subscriptionType: 'pro' },
+        });
+        return { copilot, codex, claude };
+    }
+    let tools: ReturnType<typeof services>;
+
+    const post = <T>(method: string, request: object) => sameServiceAnswer<T>(baseUrl, ExtensionService, method, request);
+    const ext = () => createCocClient(ExtensionService, createCocTransport({ baseUrl }));
+    const config = (text: string) => fs.writeFileSync(configPath(), text);
+
+    beforeAll(async () => {
+        dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-agent-catalog-')));
+        // No sign-in of this machine is read, and nothing goes to the network.
+        process.env.CLAUDE_CREDENTIALS_FILE = path.join(dir, 'no-claude-sign-in.json');
+        process.env.COPILOT_HOME = path.join(dir, 'copilot');
+        for (const name of ['COPILOT_SDK_AUTH_TOKEN', 'COPILOT_GITHUB_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN']) {delete process.env[name];}
+        fs.mkdirSync(process.env.COPILOT_HOME);
+        config('');
+        tools = services();
+        await modelMetadataStore.initialize(tools.copilot as never);
+        ctx = {
+            runtimeConfigService: new RuntimeConfigService({ fileConfig: { codex: { enabled: true }, claude: { enabled: true }, freehand: { enabled: true } } as never }),
+            getCodexAvailability: () => tools.codex.isAvailable(),
+            getClaudeAvailability: async () => ({ available: true }),
+            getFreehandAvailability: async () => ({ available: false, error: 'freehand is not here' }),
+            getCopilotSdkService: () => tools.copilot,
+            getCodexSdkService: () => tools.codex,
+            getClaudeSdkService: () => tools.claude,
+            configPath: configPath(), loadConfigFile, updateConfigFile, getConfigFilePath,
+        };
+        quotaCache = ctx.quotaCache = new AgentProvidersQuotaCache(ctx);
+        const providers: ProviderExtensionDeps = {
+            agentProviders: ctx, getDefaultProvider: () => 'codex', providersFreshMs: 0,
+            checkSdks: async () => ({ copilot: { available: true }, claude: { available: false, error: 'no Claude' } }),
+        };
+        const answer = createFrontEventHandler([agentProvidersFrontRegistration({ agentProviders: providers })]);
+        const rpc = createRpcHandler(router => registerExtensionService(router, { dataDir: dir, isEnabled: () => false, skills: {} as never, providers }));
+        server = http.createServer((req, res) => {
+            if (answer(req, res) || rpc(req, res)) {return;}
+            res.writeHead(req.url === '/api/health' ? 200 : 404, { 'content-type': 'application/json' });
+            res.end('{}');
+        });
+        await new Promise<void>(resolve => { server.listen(0, '127.0.0.1', resolve); });
+
+        const info = path.join(dir, 'front.json');
+        front = spawn(builtCocServer(), ['--port', '0', '--node', process.execPath, '--entry', CHILD], {
+            env: {
+                ...process.env, FRONT_INFO_FILE: info, FRONT_NODE_PORT: String((server.address() as AddressInfo).port),
+                COC_STORE_OWNER_AGENT_CATALOG: 'server', COC_STORE_OWNER_SETTINGS: 'server', COC_SERVICE_OWNER_EXTENSION_SERVICE: 'server',
+            },
+            stdio: ['ignore', 'ignore', 'pipe'],
+        });
+        let stderr = '';
+        front.stderr!.on('data', chunk => { stderr += String(chunk); });
+        const deadline = Date.now() + 60_000;
+        while (!stderr.includes('[coc-server] ready') || !fs.existsSync(info)) {
+            if (Date.now() > deadline || front.exitCode !== null) {throw new Error(`coc-server did not start: ${stderr}`);}
+            await new Promise(resolve => setTimeout(resolve, 50));
+        }
+        baseUrl = /\[coc-server\] listening on (http:\/\/\S+)/.exec(stderr)![1];
+        const channel = JSON.parse(fs.readFileSync(info, 'utf8')) as { port: number; secret: string };
+        configureInternalChannel(channel);
+        setFrontSecret(channel.secret);
+    }, 120_000);
+
+    afterAll(async () => {
+        configureInternalChannel(undefined);
+        setFrontSecret(undefined);
+        if (front && front.exitCode === null) {
+            const exited = new Promise(resolve => front!.once('exit', resolve));
+            front.kill('SIGTERM');
+            await exited;
+        }
+        server?.closeAllConnections();
+        await new Promise(resolve => { server ? server.close(resolve) : resolve(undefined); });
+        for (const service of Object.values(tools ?? {})) {service.dispose();}
+        clearProviderModelCache();
+        process.env = saved;
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    }, 60_000);
+
+    beforeEach(() => { for (const name of Object.keys(extra)) {delete extra[name];} });
+
+    it.each(['copilot', 'codex', 'claude'] as const)('the models of %s', async provider => {
+        const listed = await tools[provider].listModels();
+        expect(listed.length).toBeGreaterThan(0);
+        expect(await serverAgentModels(provider, await tools[provider].catalogLaunch())).toEqual(JSON.parse(JSON.stringify(listed)));
+    }, 60_000);
+
+    it('a tool that is not there', async () => {
+        const gone = agentLaunch(path.join(dir, 'no-such-tool'), []);
+        for (const provider of ['copilot', 'codex']) {
+            await expect(serverAgentModels(provider, gone), provider).rejects.toThrow(/no-such-tool/);
+        }
+        // Node lists what Claude Code had when CoC was built, too.
+        const claude = tools.claude as unknown as { resolveClaudeCliCommand: () => object };
+        const resolve = claude.resolveClaudeCliCommand;
+        claude.resolveClaudeCliCommand = () => ({ command: gone.command, args: [] });
+        try {
+            expect(await serverAgentModels('claude', gone)).toEqual(await tools.claude.listModels());
+        } finally {
+            claude.resolveClaudeCliCommand = resolve;
+            await forgetServerAgentModels();
+        }
+    }, 60_000);
+
+    it('the plan usage, and a provider that does not say', async () => {
+        const read = async (quota: Promise<AgentProvidersQuotaResponse>) => {
+            const { lastUpdated, providers } = await quota;
+            expect(new Date(lastUpdated!).toISOString()).toBe(lastUpdated);
+            // Node leaves out what a provider does not say; the wire has null.
+            return JSON.parse(JSON.stringify(providers, (_key, value: unknown) => value ?? undefined)) as Array<{ id: string; quotaTypes: unknown[]; error?: string }>;
+        };
+        const both = async () => {
+            const [node, rust] = [await read(quotaCache.get({ force: true })), await read(readServerQuota(ctx))];
+            expect(rust).toEqual(node);
+            return rust;
+        };
+        const all = await both();
+        expect(all.map(p => [p.id, p.quotaTypes.length > 0])).toEqual([['copilot', true], ['codex', true], ['claude', true], ['freehand', false]]);
+        extra.FAKE_COPILOT_QUOTA = 'fail';
+        expect((await both())[0]).toMatchObject({ quotaTypes: [], error: 'not signed in' });
+    }, 60_000);
+
+    it('the account that Copilot CLI selected is used when the CLI finds only the GitHub CLI', async () => {
+        const file = path.join(process.env.COPILOT_HOME!, 'config.json');
+        const name = async () => (await serverAgentModels<{ name: string }>('copilot', await tools.copilot.catalogLaunch()))[0].name;
+        fs.writeFileSync(file, JSON.stringify({
+            lastLoggedInUser: { host: 'https://github.com', login: 'someone' }, copilotTokens: { 'https://github.com:someone': 'gho_madeup' },
+        }));
+        try {
+            expect(await name()).toBe('Large of gho_madeup');
+            extra.FAKE_COPILOT_AUTH = 'gh-cli';
+            expect(await name()).toBe('Large of gho_madeup');
+            extra.FAKE_COPILOT_AUTH = 'user';
+            expect(await name()).toBe('Large of its own sign-in');
+            extra.FAKE_COPILOT_AUTH = 'gh-cli';
+            fs.writeFileSync(file, '{ broken');
+            await expect(name()).rejects.toThrow('could not be read or contains invalid credentials');
+        } finally {
+            fs.rmSync(file);
+        }
+    }, 60_000);
+
+    it('lists the providers', async () => {
+        const plain = await post<Listed>('listExtensions', PROVIDERS);
+        expect(plain.extensions.map(x => x.id)).toEqual(['provider:copilot', 'provider:codex', 'provider:claude', 'provider:freehand']);
+        const checked = await post<Listed>('listExtensions', { ...PROVIDERS, checkSdk: true });
+        expect(checked.extensions[0].agentProvider.sdkAvailable).toBe(true);
+        const models = await post<Listed>('listExtensions', { ...PROVIDERS, providerModels: true });
+        expect(models.extensions.map(x => x.agentProvider.models?.map(m => m.id))).toEqual([['fake-large', 'fake-small'], ['gpt-x'], ['sonnet'], undefined]);
+    }, 60_000);
+
+    it('lists their plan usage, and tells Node of what it read', async () => {
+        const ask = { ...PROVIDERS, providerQuota: true };
+        const kinds = [ExtensionKind.PROVIDER];
+        const read = await ext().listExtensions({ kinds, providerQuota: true, refresh: true });
+        // Both now know the same reading.
+        expect((await quotaCache.get()).lastUpdated).toBe(read.quotaUpdatedAt);
+        const listed = await post<Listed>('listExtensions', ask);
+        expect(listed.quotaUpdatedAt).toBe(read.quotaUpdatedAt);
+        expect(listed.extensions[0].agentProvider.quota?.snapshots?.map(s => s.type)).toEqual(['premium_interactions', 'chat']);
+    }, 60_000);
+
+    it('gets a provider with its model settings', async () => {
+        config([
+            'theme: dark', 'models:', '  providers:', '    copilot:', '      enabled: [fake-small]', '      reasoningEfforts:', '        fake-large: high',
+            '      effortTiers:', '        low: { model: fake-small, reasoningEffort: null }', '',
+        ].join('\n'));
+        for (const id of ['copilot', 'codex', 'claude', 'freehand']) {await post('getExtension', { id: `provider:${id}` });}
+        const copilot = (await ext().getExtension({ id: 'provider:copilot' })).extension!.agentProvider!;
+        expect(copilot.enabledModels).toEqual(['fake-small']);
+        expect(copilot.modelEfforts).toEqual({ 'fake-large': 'high' });
+        expect(copilot.effortTiers.low).toMatchObject({ model: 'fake-small', source: 'config' });
+        await post('getExtension', { id: 'provider:none' });
+    }, 60_000);
+
+    it('saves model settings into the same file, and refuses the same ones', async () => {
+        const start = '# mine\ntheme: dark\nmodels:\n  providers:\n    codex:\n      enabled: [gpt-x]\n';
+        const url = (node: boolean) => `${baseUrl}/rpc/coc.v1.ExtensionService/UpdateExtension${node ? '?node' : ''}`;
+        const update = async (node: boolean, id: string, agentProvider: object, paths: string[]) => {
+            config(start);
+            const res = await fetch(url(node), {
+                method: 'POST', headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ extension: { id: `provider:${id}`, agentProvider }, updateMask: paths.map(p => p.replace(/_(.)/g, (_, c: string) => c.toUpperCase())).join(',') }),
+            });
+            return { status: res.status, body: await res.json(), file: fs.readFileSync(configPath(), 'utf8') };
+        };
+        const cases: Array<[string, object, string[], boolean]> = [
+            ['copilot', { enabledModels: ['fake-large', 'gone'] }, ['agent_provider.enabled_models'], true],
+            ['copilot', { modelEfforts: { a: 'high', b: 'low', c: '' } }, ['agent_provider.model_efforts'], true],
+            ['copilot', { effortTiers: { high: { model: 'fake-large', effort: 'high' }, low: { model: 'fake-small' } } }, ['agent_provider.effort_tiers'], true],
+            ['codex', { enabledModels: [], effortTiers: { medium: { model: 'gpt-x', effort: 'medium' } } }, ['agent_provider.enabled_models', 'agent_provider.effort_tiers'], true],
+            ['claude', { effortTiers: {} }, ['agent_provider.effort_tiers'], true],
+            ['copilot', { effortTiers: { low: { model: 'not-listed' } } }, ['agent_provider.effort_tiers'], false],
+            ['copilot', { effortTiers: { odd: { model: 'fake-small' } } }, ['agent_provider.effort_tiers'], false],
+            ['copilot', { effortTiers: { low: { model: '' } } }, ['agent_provider.effort_tiers'], false],
+            ['copilot', {}, [], false],
+            ['copilot', {}, ['name'], false],
+            ['none', { enabledModels: [] }, ['agent_provider.enabled_models'], false],
+        ];
+        for (const [id, provider, paths, saves] of cases) {
+            const [node, rust] = [await update(true, id, provider, paths), await update(false, id, provider, paths)];
+            const what = `${id} ${JSON.stringify(provider)}`;
+            expect(rust, what).toEqual(node);
+            expect(rust.status === 200, what).toBe(saves);
+        }
+        expect(await post('deleteExtension', { id: 'provider:copilot' })).toMatchObject({ code: 'invalid_argument' });
+    }, 60_000);
+});
