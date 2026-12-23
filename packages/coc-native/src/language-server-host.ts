@@ -60,6 +60,12 @@ function resolveBundled(specifier: string): string | null {
     }
 }
 
+/** {@link languageServerHostFacts} with the packages CoC ships, by specifier: all that coc-server's host needs. */
+export function languageServerHostFactsWithBundled(specifiers: readonly string[]): Bindings.LanguageServerHostFacts & { bundled: Record<string, string> } {
+    const bundled = specifiers.map(specifier => [specifier, resolveBundled(specifier)]).filter(([, found]) => found !== null);
+    return { ...languageServerHostFacts(), bundled: Object.fromEntries(bundled) as Record<string, string> };
+}
+
 // --------------------------------------------------------------------- host
 
 /** Concise state shown next to the editor. `disabled` starts on demand. */

@@ -22,8 +22,9 @@
 //!   when the handler drops its sender; a client that goes away closes the
 //!   handler's receiver ([`mpsc::Sender::closed`]), so the handler can stop
 //!   its work. A refusal before the stream starts is the usual error answer.
-//! - `GET /__coc_internal/v1/terminal?workspaceId=<repo>`: a WebSocket the child
-//!   has checked, for the terminals this front owns (`terminals`).
+//! - `GET /__coc_internal/v1/<route>?…`: a WebSocket the child has checked, for
+//!   what this front runs ([`Registry::accept_sockets`]): `terminal`
+//!   (`terminals`) and `language-server` (`language_servers`).
 //!
 //! Errors are `{"error":{"code","message"}}` with a matching HTTP status
 //! ([`ErrorCode`]). Every request must come from a loopback peer (else 403)
@@ -52,7 +53,7 @@ use tokio::net::TcpListener;
 use tokio::sync::{mpsc, watch};
 
 use crate::proxy::FRONT_HEADER;
-use crate::terminals::Terminals;
+use crate::websocket::SocketHandler;
 
 /// The framing version, the first path segment after the prefix.
 pub const PROTOCOL_VERSION: u32 = 1;
@@ -140,7 +141,7 @@ pub type StreamHandler = Arc<dyn Fn(Value) -> StreamFuture + Send + Sync>;
 #[derive(Clone, Default)]
 pub struct Registry {
     handlers: HashMap<(String, String), Handler>,
-    terminals: Option<Terminals>,
+    sockets: HashMap<&'static str, SocketHandler>,
     streams: HashMap<(String, String), StreamHandler>,
 }
 
@@ -170,9 +171,9 @@ impl Registry {
         self.handlers.get(&(store.to_owned(), op.to_owned()))
     }
 
-    /// Hand the `terminal` route's WebSockets to `terminals`.
-    pub fn accept_terminals(&mut self, terminals: Terminals) {
-        self.terminals = Some(terminals);
+    /// Hand the WebSockets of a route to `handler`.
+    pub fn accept_sockets(&mut self, route: &'static str, handler: SocketHandler) {
+        self.sockets.insert(route, handler);
     }
 
     pub fn get_stream(&self, store: &str, op: &str) -> Option<&StreamHandler> {
@@ -296,13 +297,12 @@ impl hyper::body::Body for LineBody {
 }
 
 async fn handle(shared: &Shared, req: Request<Incoming>, peer: SocketAddr) -> Response<Answer> {
-    if req.uri().path().strip_prefix(PATH_PREFIX) == Some("terminal") {
-        if let Some(terminals) = &shared.registry.terminals {
-            return match authenticate(shared, req.headers(), peer) {
-                Ok(()) => terminals.accept(req).map(Either::Left),
-                Err(error) => refusal(&error),
-            };
-        }
+    let route = req.uri().path().strip_prefix(PATH_PREFIX);
+    if let Some(accept) = route.and_then(|route| shared.registry.sockets.get(route)) {
+        return match authenticate(shared, req.headers(), peer) {
+            Ok(()) => accept(req).map(Either::Left),
+            Err(error) => refusal(&error),
+        };
     }
     let (parts, body) = req.into_parts();
     let outcome = match check(shared, &parts, peer) {

@@ -212,7 +212,7 @@ pub fn capacity_message(
 }
 
 /// The value of an enum whose names, from 1 on, are `names`; 0 for any other.
-fn one_of(value: &Js, names: &[&str]) -> i32 {
+pub fn one_of(value: &Js, names: &[&str]) -> i32 {
     let at = names.iter().position(|name| *value == Js::str(*name));
     at.map_or(0, |at| at as i32 + 1)
 }

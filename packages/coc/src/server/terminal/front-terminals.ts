@@ -5,8 +5,6 @@
  * the live connections of this computer's pages itself; the others come here
  * first, for the phone and origin checks, and are then handed on.
  */
-import type * as http from 'http';
-import type { Duplex } from 'stream';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { internalChannel, type InternalChannelClient, type TerminalSessionInfo } from '@plusplusoneplusplus/coc-native';
 
@@ -26,21 +24,6 @@ export function createFrontTerminalOps(channel: Pick<InternalChannelClient, 'cal
         delete: (repoId, id) => call<void>('delete', repoId, id),
         restart: (repoId, id) => call<TerminalRestart>('restart', repoId, id),
         hasAny: repoId => call<boolean>('has-any', repoId),
-    };
-}
-
-/** The live connections whose origin and phone access were checked here. */
-export function createFrontTerminalSocket(channel: Pick<InternalChannelClient, 'upgrade'> = internalChannel()) {
-    const sockets = new Set<Duplex>();
-    return {
-        handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void {
-            sockets.add(socket);
-            socket.on('close', () => { sockets.delete(socket); });
-            channel.upgrade('terminal', req, socket, head);
-        },
-        closeAll(): void {
-            for (const socket of sockets) {socket.destroy();}
-        },
     };
 }
 
