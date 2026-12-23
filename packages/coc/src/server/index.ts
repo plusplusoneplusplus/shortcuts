@@ -60,6 +60,7 @@ import { disposeAdoTokenResolver, ProviderFactory, ProviderType, warmAdoAccessTo
 import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, setClaudeBaseUrl, registerFreehandSDKService } from '../agents';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { cleanupAllStalePasteFiles } from '@plusplusoneplusplus/coc-native';
+import { createFrontChatEvents } from './processes/front-chat-events';
 import { createProcessWorkspaceResolver } from './processes/process-workspace-resolver';
 import { MultiRepoQueueRouter } from './queue/multi-repo-queue-router';
 import { createQueueInfrastructure } from './infrastructure/queue-infrastructure';
@@ -1109,6 +1110,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         'page-comments-changed': ({ workspaceId, processId }) => notifyPageCommentsChanged(dataDir, workspaceId, processId),
         'schedule-changed': ({ workspaceId, scheduleId }) => scheduleManager.refreshSchedule(workspaceId, scheduleId),
         'accounts-changed': () => notifyAccountsChanged(dataDir),
+        ...createFrontChatEvents({ store, bridge, getWsServer: () => wsServer }),
         'repo-preferences-changed': ({ workspaceId }) => notifyRepoPreferencesChanged(dataDir, workspaceId),
     }, {
         'account-context': async ({ root }) => typeof root !== 'string' || !root ? undefined : {

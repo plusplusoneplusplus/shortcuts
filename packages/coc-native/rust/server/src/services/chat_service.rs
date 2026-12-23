@@ -1,8 +1,8 @@
-//! `coc.v1.ChatService` reads answered by this front when it owns the chat
+//! `coc.v1.ChatService` methods answered by this front when it owns the chat
 //! database (`sqlite`): a chat's messages here, chats in `chat_reads` and
-//! `chat_records`. Sending, stopping, live updates and every other method are
-//! Node's, and so is what the database does not have: a chat still waiting in
-//! the queue, side notes.
+//! `chat_records`, changes of a chat's record in `chat_updates`. Sending,
+//! stopping, live updates and every other method are Node's, and so is what
+//! the database does not have: a chat still waiting in the queue, side notes.
 //!
 //! The Node implementation is coc's `server/rpc/chat-service.ts` and
 //! `chat-reads.ts`; the mapping of a turn is in `chat_messages`.
@@ -29,6 +29,8 @@ pub const SERVICE: &str = "ChatService";
 pub const LIST_MESSAGES: &str = "coc.v1.ChatService/ListMessages";
 pub const GET_CHAT: &str = "coc.v1.ChatService/GetChat";
 pub const LIST_CHATS: &str = "coc.v1.ChatService/ListChats";
+pub const UPDATE_CHAT: &str = "coc.v1.ChatService/UpdateChat";
+pub const UPDATE_MESSAGE: &str = "coc.v1.ChatService/UpdateMessage";
 
 /// Turns read when the caller names no number.
 pub const PAGE_SIZE: i64 = 20;
@@ -46,7 +48,12 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let reads = ChatReads::new(chats.clone(), context.node.clone());
     let one = Arc::clone(&reads);
     registry.register_unary(GET_CHAT, move |request| Arc::clone(&one).get(request));
+    let updates = Arc::clone(&reads);
+    let marks = Arc::clone(&reads);
     registry.register_unary(LIST_CHATS, move |request| Arc::clone(&reads).list(request));
+    registry.register_unary(UPDATE_CHAT, move |request| Arc::clone(&updates).update(request));
+    registry
+        .register_unary(UPDATE_MESSAGE, move |request| Arc::clone(&marks).update_message(request));
     registry.register_unary(LIST_MESSAGES, move |request| {
         let database = chats.get();
         async move {
