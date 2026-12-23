@@ -6,12 +6,10 @@ import { CocToolRuntime, runToolScript, type Tool } from '../../../src/agents';
 import {
     applyLlmToolApprovalGate,
     formatLlmToolApprovalArgs,
-    LLM_TOOL_APPROVAL_ARGS_CAP,
-    LLM_TOOL_DENIED_MESSAGE,
-    LLM_TOOL_UNATTENDED_DENIED_MESSAGE,
-    KUSTO_COMMAND_APPROVAL_REQUIRED_MESSAGE,
     type LlmToolApprovalRecord,
 } from '../../../src/server/executors/llm-tool-approval-gate';
+import { llmToolApprovalConstants } from '@plusplusoneplusplus/coc-native';
+
 import { createRunToolScriptTool } from '../../../src/server/llm-tools/run-tool-script-tool';
 import { DangerousCommandSessionApprovals } from '../../../src/server/executors/dangerous-command-session-approvals';
 import { buildChatToolBundle, type ChatToolBundleOptions } from '../../../src/server/executors/chat-tool-builder';
@@ -20,6 +18,13 @@ import {
     createAskUserTool,
     type AskUserSSEPayload,
 } from '../../../src/server/llm-tools/ask-user-tool';
+
+const {
+    LLM_TOOL_APPROVAL_ARGS_CAP,
+    LLM_TOOL_DENIED_MESSAGE,
+    LLM_TOOL_UNATTENDED_DENIED_MESSAGE,
+    KUSTO_COMMAND_APPROVAL_REQUIRED_MESSAGE,
+} = llmToolApprovalConstants();
 
 /** Runs one unattended script in the shared engine and returns its JSON result. */
 async function runUnattendedScript(options: { code: string; state: unknown; runtime: CocToolRuntime; allowNestedScripts: boolean }): Promise<unknown> {

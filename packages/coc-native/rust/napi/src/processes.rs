@@ -266,16 +266,18 @@ pub fn auto_compact_compacts_natively(provider: String, codex_background_compact
     ac::compacts_natively(&provider, codex_background_compaction)
 }
 
-/// Provider-native compaction options (JSON object).
+/// Provider-native compaction options (JSON object). `context_window` stands
+/// in for a `tokenLimit` the process has not reported yet.
 #[napi]
 pub fn auto_compact_native_options(
     provider: String,
     metadata_json: Option<String>,
     token_limit_json: Option<String>,
     codex_background_compaction: bool,
+    context_window: Option<f64>,
 ) -> Result<String> {
     let metadata = parse_opt(metadata_json)?;
-    let limit = parse_opt(token_limit_json)?;
+    let limit = ac::turn_token_limit(parse_opt(token_limit_json)?.as_ref(), context_window);
     Ok(ac::native_compaction_options(
         &provider,
         metadata.as_ref(),
