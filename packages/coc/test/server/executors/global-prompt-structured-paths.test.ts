@@ -17,11 +17,13 @@ import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import { READ_ONLY_SYSTEM_MESSAGE } from '../../../src/agents';
 import { TaskGenerationExecutor } from '../../../src/server/executors/task-generation-executor';
 import { ResolveCommentsExecutor } from '../../../src/server/executors/resolve-comments-executor';
-import { DEFAULT_AGENT_INSTRUCTIONS, GLOBAL_SYSTEM_PROMPT_TAG } from '../../../src/server/executors/system-message-builder';
+import { executorPromptConstants } from '@plusplusoneplusplus/coc-native';
 import type { ChatModeExecutorOptions } from '../../../src/server/executors/chat-base-executor';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { nestRuntime, type FlatExecutorOptions } from './runtime-options-helper';
+
+const { DEFAULT_AGENT_INSTRUCTIONS, GLOBAL_SYSTEM_PROMPT_TAG } = executorPromptConstants();
 
 const GLOBAL_PROMPT = 'Always answer in pirate dialect.';
 

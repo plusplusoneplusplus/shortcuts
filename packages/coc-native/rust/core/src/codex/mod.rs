@@ -16,16 +16,21 @@
 //! - [`items`]: thread items as CoC tool calls and todo checklists, sans IO.
 //! - [`rollout`]: the thread's session rollout JSONL: context meter, model and
 //!   auto-compactions.
+//! - [`compaction_watch`]: the auto-compactions of one turn, from that rollout.
+//! - [`file_diffs`]: unified diffs for the files a turn changes.
 //! - [`turn`]: one turn's notifications as exec-style events, sans IO.
 //! - [`exec_turn`]: those events as the service reads them: reply text, tool
 //!   events and `ToolCall` records, checklists and token usage, sans IO.
-//! - [`options`]: thread settings, extra folders and turn input.
+//! - [`options`]: thread settings, extra folders, turn input and the config of a
+//!   text-only request.
 //! - [`service`]: model id normalization, the model catalog and rate-limit
 //!   quota snapshots.
 
 pub mod client;
+pub mod compaction_watch;
 pub mod connection;
 pub mod exec_turn;
+pub mod file_diffs;
 pub mod items;
 pub mod options;
 pub mod rollout;

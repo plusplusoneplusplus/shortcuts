@@ -23,10 +23,9 @@ import {
     type QueueRouteContext,
 } from '../routes/queue-shared';
 import { enrichPendingAskUserCounts, readRepoQueueSnapshot, serializeReadItem, serializeReadTask } from '../routes/queue-stats';
-import * as fs from 'fs';
 import { processToHistorySummary, processToTaskDetail } from '../shared/process-history-mapper';
 import { projectBotControl } from '../processes/bot-control-read-model';
-import { ImageBlobStore } from './image-blob-store';
+import { ImageBlobStore, resolveTaskPrompt } from '@plusplusoneplusplus/coc-native';
 import { serializeTask } from '../routes/queue-shared';
 import type { QueueEnqueueOps } from '../routes/queue-enqueue';
 import type { QueueProviderOps } from '../routes/queue-provider';
@@ -546,40 +545,6 @@ export function createQueueOps(ctx: QueueRouteContext) {
         },
     };
     return ops;
-}
-
-function readIfExists(filePath: string): string | undefined {
-    try {
-        return fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : undefined;
-    } catch {
-        return undefined;
-    }
-}
-
-/** The resolved-prompt view of a task: plan and prompt files read, then the parts joined. */
-export function resolveTaskPrompt(taskId: string, task: Pick<QueuedTask, 'type' | 'payload'>): Row {
-    const payload = (task.payload ?? {}) as Record<string, any>;
-    const result: Row = { taskId, type: task.type };
-    const planFilePath: string | undefined = payload.planFilePath
-        ?? (Array.isArray(payload.context?.files) && typeof payload.context.files[0] === 'string' ? payload.context.files[0] : undefined);
-    if (planFilePath) {
-        result.planFilePath = planFilePath;
-        const content = readIfExists(planFilePath);
-        if (content !== undefined) {result.planFileContent = content;}
-    }
-    if (payload.promptFilePath) {
-        result.promptFilePath = payload.promptFilePath;
-        const content = readIfExists(payload.promptFilePath);
-        if (content !== undefined) {result.promptFileContent = content;}
-    }
-    const parts: string[] = [];
-    if (result.planFileContent) {parts.push('=== Plan File ===\n' + result.planFileContent);}
-    if (payload.additionalContext) {parts.push('=== Additional Context ===\n' + payload.additionalContext);}
-    if (payload.promptContent) {parts.push('=== Prompt Content ===\n' + payload.promptContent);}
-    else if (payload.prompt) {parts.push('=== Prompt ===\n' + payload.prompt);}
-    else if (payload.promptTemplate) {parts.push('=== Prompt ===\n' + payload.promptTemplate);}
-    if (parts.length > 0) {result.resolvedPrompt = parts.join('\n\n');}
-    return result;
 }
 
 /** Queue reads and controls, the chat-creating enqueue, retry and summarize, and a queued chat's provider. */

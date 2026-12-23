@@ -4,7 +4,9 @@
 //! a missing or unreadable rollout is `null` or an empty scan.
 
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use coc_native_core::codex::compaction_watch::CompactionWatch;
 use coc_native_core::codex::rollout;
 use napi::bindgen_prelude::AsyncTask;
 use napi_derive::napi;
@@ -133,4 +135,62 @@ pub fn codex_rollout_size(rollout_path: String) -> AsyncTask<Blocking<Option<f64
     AsyncTask::new(Blocking::new(move || {
         Ok(rollout::size(Path::new(&rollout_path)).map(|size| size as f64))
     }))
+}
+
+/// One turn's auto-compactions (`coc_native_core::codex::compaction_watch`).
+/// Calls must not overlap.
+#[napi]
+pub struct NativeCodexCompactionWatch {
+    inner: Arc<Mutex<CompactionWatch>>,
+}
+
+fn locked(watch: &Mutex<CompactionWatch>) -> MutexGuard<'_, CompactionWatch> {
+    watch.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[napi]
+impl NativeCodexCompactionWatch {
+    #[napi(constructor)]
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> Self {
+        Self { inner: Arc::default() }
+    }
+
+    /// Note where the rollout ends before the turn starts. A resumed thread
+    /// without one is not watched.
+    #[napi(ts_return_type = "Promise<void>")]
+    pub fn begin(&self, rollout_path: Option<String>, resumed: bool) -> AsyncTask<Blocking<()>> {
+        let inner = self.inner.clone();
+        AsyncTask::new(Blocking::new(move || {
+            locked(&inner).begin(rollout_path.as_deref().map(Path::new), resumed);
+            Ok(())
+        }))
+    }
+
+    /// Whether the next `scan` needs the rollout's path.
+    #[napi(getter)]
+    pub fn needs_rollout(&self) -> bool {
+        locked(&self.inner).needs_rollout()
+    }
+
+    /// Compactions written since the last scan. One without `tokensAfter` may
+    /// come again, with it, from a later scan.
+    #[napi(ts_return_type = "Promise<CodexRolloutCompaction[]>")]
+    pub fn scan(
+        &self,
+        rollout_path: Option<String>,
+    ) -> AsyncTask<Blocking<Vec<CodexRolloutCompaction>>> {
+        let inner = self.inner.clone();
+        AsyncTask::new(Blocking::new(move || {
+            let found = locked(&inner).scan(rollout_path.as_deref().map(Path::new));
+            Ok(found
+                .into_iter()
+                .map(|compaction| CodexRolloutCompaction {
+                    offset: compaction.offset as f64,
+                    tokens_before: compaction.tokens_before,
+                    tokens_after: compaction.tokens_after,
+                })
+                .collect())
+        }))
+    }
 }

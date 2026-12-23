@@ -579,6 +579,26 @@ export declare class NativeCodexClient {
   close(): void
 }
 
+/**
+ * One turn's auto-compactions (`coc_native_core::codex::compaction_watch`).
+ * Calls must not overlap.
+ */
+export declare class NativeCodexCompactionWatch {
+  constructor()
+  /**
+   * Note where the rollout ends before the turn starts. A resumed thread
+   * without one is not watched.
+   */
+  begin(rolloutPath: string | undefined | null, resumed: boolean): Promise<void>
+  /** Whether the next `scan` needs the rollout's path. */
+  get needsRollout(): boolean
+  /**
+   * Compactions written since the last scan. One without `tokensAfter` may
+   * come again, with it, from a later scan.
+   */
+  scan(rolloutPath?: string | undefined | null): Promise<CodexRolloutCompaction[]>
+}
+
 /** One Codex turn as the service reads it. */
 export declare class NativeCodexExecTurn {
   /**
@@ -603,6 +623,18 @@ export declare class NativeCodexExecTurn {
   enriched(parametersJson: string, nowMs: number): Array<CodexExecOutput>
   /** The stream ended. */
   finish(): Array<CodexExecOutput>
+}
+
+/**
+ * Unified diffs for the files one Codex turn changes. Outside a repository
+ * and after a failure there are none; nothing here rejects.
+ */
+export declare class NativeCodexFileDiffs {
+  constructor(workingDirectory?: string | undefined | null)
+  /** Note the files that are dirty before the turn. Call once, first. */
+  start(): Promise<void>
+  /** What changed in `paths` since they were last seen, or `null`. */
+  diff(paths: Array<string>): Promise<string | null>
 }
 
 /** Deadline bookkeeping for one health wait. */
@@ -1297,6 +1329,29 @@ export declare class NativeRemoteServerStore {
    * whether anything was written.
    */
   recoverIdentities(now: number): boolean
+}
+
+/**
+ * The repo-event poller's cursors, receipts, skips and item chats in the
+ * shared `documents` table. Every write takes the caller's `now` (ms).
+ */
+export declare class NativeRepoEventStoreHandle {
+  /** Creates the `documents` table when it is missing. */
+  constructor(database: NativeDatabaseHandle)
+  /** The cursor's JSON text, or `null`. */
+  getCursor(workspaceId: string, key: string): string | null
+  putCursor(workspaceId: string, key: string, cursorJson: string, nowMs: number): void
+  retainCursors(workspaceId: string, keep: Array<string>): void
+  hasReceipt(workspaceId: string, scheduleId: string, dedupeKey: string): boolean
+  putReceipt(workspaceId: string, scheduleId: string, dedupeKey: string, nowMs: number): void
+  /** The record's `processId` as JSON text, or `null`. */
+  getItemChat(workspaceId: string, scheduleId: string, itemKey: string): string | null
+  putItemChat(workspaceId: string, scheduleId: string, itemKey: string, processId: string, nowMs: number): void
+  addSkip(workspaceId: string, scheduleId: string, skipJson: string, nowMs: number): void
+  /** The schedule's skips as a JSON array, newest first. */
+  listSkips(workspaceId: string, scheduleId: string): string
+  removeSchedule(workspaceId: string, scheduleId: string): void
+  prune(nowMs: number): void
 }
 
 /**
@@ -3349,6 +3404,12 @@ export interface CodexRolloutContextUsage {
 /** A file's size in bytes, or `null` when it cannot be read. */
 export declare function codexRolloutSize(rolloutPath: string): Promise<number | null>
 
+/**
+ * The thread config of a text-only request as JSON, with the MCP servers of
+ * `<codexHome>/config.toml` turned off.
+ */
+export declare function codexTextOnlyConfig(codexHome: string): Promise<string>
+
 /** The turn options a Codex thread's settings come from. */
 export interface CodexThreadInput {
   model?: string
@@ -4089,6 +4150,18 @@ export interface ExcalidrawSceneResult {
  * `git <args> failed: <stderr>`.
  */
 export declare function execGit(args: Array<string>, repoRoot: string, options?: GitExecOptions | undefined | null): Promise<string>
+
+/** `buildChatTurnSystemMessage(input)`: the chat-turn steps, built. */
+export declare function executorPromptsBuildChatTurnSystemMessage(inputJson: string): Promise<string | null>
+
+/** Builds a system message from recorded builder steps (`[{ op, … }]`). */
+export declare function executorPromptsBuildSystemMessage(opsJson: string): Promise<string | null>
+
+/** Runs one synchronous prompt operation (see `executors::call`). */
+export declare function executorPromptsCall(op: string, argsJson: string): string | null
+
+/** The text constants, as a JSON object keyed by their old names. */
+export declare function executorPromptsConstants(): string
 
 export declare function expireCronEntry(cron: NativeCronEntry): NativeCronChange
 
@@ -4877,6 +4950,15 @@ export interface GitHubRestResult {
  */
 export declare function gitListBranches(repoRoot: string, options: GitBranchListOptions): Promise<GitBranchPage>
 
+/** `loadFileBlame`: `{"value": FileBlame}` or `{"badRequest"}`. */
+export declare function gitLoadFileBlame(repoRoot: string, requestPath: string): Promise<string>
+
+/** `loadFileHistory`: `{"value": FileHistoryPage}` or `{"badRequest"}`. */
+export declare function gitLoadFileHistory(repoRoot: string, requestPath: string, limit: number, skip: number): Promise<string>
+
+/** `loadRenamedCommitFilePatch`: `{"value": "<diff>"}` or `{"badRequest"}`. */
+export declare function gitLoadRenamedCommitFilePatch(repoRoot: string, hash: string, oldPath: string, filePath: string): Promise<string>
+
 /**
  * Read every local branch's short name, in git's `refname` order.
  *
@@ -5108,6 +5190,9 @@ export interface GitRepositoryStatus {
  */
 export declare function gitResolvedGitDir(path: string): Promise<string | null>
 
+/** `resolveWorkingTreePath`: the absolute path, or `null` outside the root. */
+export declare function gitResolveWorkingTreePath(repoRoot: string, filePath: string, win32?: boolean | undefined | null): string | null
+
 /**
  * Read the full working-tree change list for a repository.
  *
@@ -5132,6 +5217,9 @@ export interface GitStatusEntry {
   status: string
   stage: string
 }
+
+/** `toRepoRelative`: the repository-relative, forward-slash path. */
+export declare function gitToRepoRelative(repoRoot: string, absPath: string, win32?: boolean | undefined | null): string
 
 /**
  * HEAD's raw `branch.<name>.remote` and `branch.<name>.merge` entries.
@@ -5188,6 +5276,32 @@ export declare function imageDownloadErrorMessage(code: string): string | null
  * most 10 MB; `null` for anything else or any error.
  */
 export declare function imageFileDataUrl(filePath: string): string | null
+
+/**
+ * Where a response's result block is: `failure` when there is no JSON
+ * text, else `raw` for the caller to `JSON.parse`.
+ */
+export interface ImplementPlanPrSubmitExtract {
+  raw?: string
+  failure?: ImplementPlanPrSubmitResultEntry
+}
+
+/** `BuildImplementPlanPrSubmitPromptInput`. */
+export interface ImplementPlanPrSubmitPromptInput {
+  baselineSha: string
+  endSha: string
+  commitShas: Array<string>
+  planReference: string
+}
+
+/** `ImplementPlanPrSubmitResult`. */
+export interface ImplementPlanPrSubmitResultEntry {
+  status: string
+  prUrl?: string
+  prNumber?: number
+  commitShas?: Array<string>
+  error?: string
+}
 
 /**
  * Restore a snapshot's runs (JSON text) for a repository, replacing rows
@@ -7404,6 +7518,12 @@ export declare function normalizeRemoteUrl(raw: string): string
 /** Protocol-sensitive normalization used by historical remote hashes. */
 export declare function normalizeRemoteUrlForHash(raw: string): string
 
+/** `normalizeScheduleMode` for a string mode (`ask` or `autopilot`). */
+export declare function normalizeScheduleModeText(mode: string): string | null
+
+/** `normalizeScheduleProvider` for a string provider. */
+export declare function normalizeScheduleProviderText(provider: string): string | null
+
 export declare function normalizeText(text: string): string
 
 /** `normalizeWslExecutionPath`. */
@@ -8228,6 +8348,8 @@ export interface PullRequestSortable {
   id?: number | string
 }
 
+export declare function queueBuildImplementPlanPrSubmitPrompt(input: ImplementPlanPrSubmitPromptInput): string
+
 /**
  * One concurrency option: `present` says whether the options object had
  * the key at all (`value` absent with `present` is `undefined`).
@@ -8258,6 +8380,8 @@ export interface QueueExecutorSlotCounts {
   exclusiveRunning: number
 }
 
+export declare function queueExtractImplementPlanPrSubmitResult(response: string): ImplementPlanPrSubmitExtract
+
 /**
  * What adding a finished task did: its key, and the keys trimmed off the
  * oldest end (the new key among them when the cap keeps nothing).
@@ -8279,6 +8403,11 @@ export interface QueueHistoryStatus {
   id: string
   status: string
 }
+
+export declare function queueImplementPlanReference(context?: any | undefined | null, prompt?: any | undefined | null): string
+
+/** `ImageBlobStore.loadImages` on a worker, as JSON text of the array. */
+export declare function queueLoadImageBlobs(filePath: string): Promise<string>
 
 /** Which same-conversation task a newly admitted one waits for. */
 export interface QueueOrderAdmission {
@@ -8347,6 +8476,9 @@ export interface QueueRegistryTotals {
   cancelled: number
   total: number
 }
+
+/** `resolveTaskPrompt` as JSON text of the row. */
+export declare function queueResolveTaskPrompt(taskId: string, taskType?: string | undefined | null, payload?: any | undefined | null): string
 
 /** One queue item. A pause marker sets only `marker` and `id`. */
 export interface QueueSchedulerEntry {
@@ -8435,6 +8567,9 @@ export interface QueueStateStats {
   /** The first pause reason, as the caller's JSON. */
   pauseReason?: string
 }
+
+/** The result for a block `JSON.parse` read. */
+export declare function queueValidateImplementPlanPrSubmitResult(parsed?: any | undefined | null): ImplementPlanPrSubmitResultEntry
 
 /** `buildFinalCheckPrompt`. */
 export declare function ralphBuildFinalCheckPrompt(inputJson: string): string
@@ -9075,6 +9210,13 @@ export interface RewrittenPastePrompt {
 export declare function routeFollowUp(facts: NativeFollowUpFacts): string
 
 /**
+ * Runs this process as the stdio bridge child: MCP on stdin and stdout, tools
+ * on the CoC server at `endpoint`. Resolves once stdin ended and every
+ * message is answered.
+ */
+export declare function runCocToolStdioBridge(endpoint: string, token: string): Promise<void>
+
+/**
  * Run `devtunnel args…`, killing its tree after `timeoutMs`. Never rejects:
  * a missing binary, a timeout or a non-zero exit is in the result.
  */
@@ -9313,6 +9455,12 @@ export declare function saveTeamsChatSettings(file: string, settings: NativeTeam
 
 /** `compacted` records in whole lines from `fromOffset` on. */
 export declare function scanCodexRolloutCompactions(rolloutPath: string, fromOffset: number): Promise<CodexRolloutCompactionScan>
+
+/**
+ * `validate`, `create` or `update` over a request body's JSON text. Answers
+ * `{ ok, entries }` / `{ ok, error }` (create, update) or `{ valid, error? }`.
+ */
+export declare function scheduleRequestParse(kind: string, bodyJson: string): string
 
 export declare function scoreMatch(content: string, offset: number, length: number, anchor: BaseAnchorData, options?: AnchorMatchConfig | undefined | null): number
 

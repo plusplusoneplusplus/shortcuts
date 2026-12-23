@@ -21,12 +21,7 @@ import { modelMetadataStore, READ_ONLY_SYSTEM_MESSAGE, setHomeDirectoryOverride,
 import { DEFAULT_AI_IDLE_TIMEOUT_MS } from '../../../src/agents';
 import { TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { createFixedQueueRuntimeConfig } from '../../../src/server/queue/queue-runtime-config';
-import {
-    buildChatModeDirective,
-    buildFollowUpChatModeDisplayBlock,
-    MODE_SWITCHED_TO_AUTOPILOT_NOTE,
-    prependChatModeDirective,
-} from '../../../src/server/executors/chat-mode-directive';
+import { buildChatModeDirective, buildFollowUpChatModeDisplayBlock, executorPromptConstants, prependChatModeDirective } from '@plusplusoneplusplus/coc-native';
 import { FollowUpExecutor } from '../../../src/server/executors/follow-up-executor';
 import { PROMPT_NOT_DELIVERED_REASON, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import { buildChatStyleBlock, buildChatStyleContext, setChatStylePromptOverridesProvider } from '../../../src/server/executors/chat-style-prompt';
@@ -43,6 +38,8 @@ import { nestRuntime, type FlatExecutorOptions } from './runtime-options-helper'
 import { backgroundTasksRegistry } from '../../../src/server/streaming/background-tasks-registry';
 import { SENTINEL_JOB_REVIEW_INSTRUCTIONS, SENTINEL_JOB_REVIEW_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
 
+const { MODE_SWITCHED_TO_AUTOPILOT_NOTE, SOURCE_LOCATION_MARKDOWN_LINK_SYSTEM_MESSAGE } = executorPromptConstants();
+
 // ============================================================================
 // Mocks
 // ============================================================================
@@ -58,14 +55,7 @@ vi.mock('fs', async (importOriginal) => {
     };
 });
 
-const mockWithRepoInstructions = vi.fn().mockImplementation(async (sm: any) => sm);
 const mockBuildFollowUpSuggestionsAddon = vi.fn().mockReturnValue({ tools: [], suffix: '' });
-const SOURCE_LOCATION_MARKDOWN_LINK_SYSTEM_MESSAGE = `\
-When citing source code locations, format each location as a Markdown link.
-
-Use:
-- [src/file.ts:42](src/file.ts:42)
-- [src/file.ts:42-58](src/file.ts:42-58)`;
 const mockApplyLlmToolPreferences = vi.fn().mockImplementation((addons: Array<{ tools: any[]; suffix: string }>, disabled?: string[]) => {
     const tools: any[] = [];
     let toolGuidance = '';
@@ -96,7 +86,6 @@ function makeMockToolBundle(overrides?: Partial<ReturnType<typeof makeMockToolBu
 const mockBuildChatToolBundle = vi.fn().mockReturnValue(makeMockToolBundle());
 
 vi.mock('../../../src/server/executors/prompt-builder', () => ({
-    appendAutoFolderBlock: (msg: any, _ctx: any) => msg,
     appendBoundedMemoryContext: (msg: any, _addon: any) => msg,
     buildBoundedMemoryAddon: () => Promise.resolve({ systemMessageSuffix: undefined, tools: [], suffix: '' }),
     buildAskUserAddon: () => ({
@@ -109,19 +98,9 @@ vi.mock('../../../src/server/executors/prompt-builder', () => ({
     }),
     buildSearchConversationsAddon: () => ({ tools: [], suffix: '' }),
     buildTavilyWebSearchAddon: () => ({ tools: [], suffix: '' }),
-    withRepoInstructions: (...args: any[]) => mockWithRepoInstructions(...args),
     buildFollowUpSuggestionsAddon: (...args: any[]) => mockBuildFollowUpSuggestionsAddon(...args),
-    buildSourceLocationMarkdownLinkSystemMessage: (provider: string | undefined) =>
-        provider === 'copilot' || provider === 'claude'
-            ? { mode: 'append', content: SOURCE_LOCATION_MARKDOWN_LINK_SYSTEM_MESSAGE }
-            : undefined,
     applyLlmToolPreferences: (...args: any[]) => mockApplyLlmToolPreferences(...args),
     assertNoAskUserConflict: () => {},
-    resolveSelectedSkillReferences: () => [],
-    prependSelectedSkillsDirective: (prompt: string, selectedSkills?: string[]) =>
-        selectedSkills && selectedSkills.length > 0
-            ? `<selected_skills>\nThe user explicitly selected these skills: ${selectedSkills.join(', ')}.\nUse the native skill system and invoke each selected skill immediately before proceeding with the request.\nDo not inline or restate the skill bodies yourself.\n</selected_skills>\n\n${prompt}`
-            : prompt,
 }));
 
 vi.mock('../../../src/server/executors/chat-tool-builder', () => ({
@@ -221,7 +200,6 @@ describe('FollowUpExecutor', () => {
         mockBuildFollowUpSuggestionsAddon.mockReset().mockReturnValue({ tools: [], suffix: '' });
         mockApplyLlmToolPreferences.mockClear();
         mockBuildChatToolBundle.mockReset().mockReturnValue(makeMockToolBundle());
-        mockWithRepoInstructions.mockReset().mockImplementation(async (sm: any) => sm);
         mockReadNoteContent.mockReset().mockResolvedValue(undefined);
 
     });
@@ -2377,7 +2355,6 @@ describe('FollowUpExecutor plan save-location block', () => {
         store = createMockProcessStore();
         sdkMocks.resetAll();
         mockBuildChatToolBundle.mockReset().mockReturnValue(makeMockToolBundle());
-        mockWithRepoInstructions.mockReset().mockImplementation(async (sm: any) => sm);
     });
 
     async function runFollowUp(id: string, metadata: Record<string, unknown>) {
@@ -2496,7 +2473,6 @@ describe('FollowUpExecutor chat-mode directive injection', () => {
         sdkMocks.resetAll();
         mockBuildFollowUpSuggestionsAddon.mockReset().mockReturnValue({ tools: [], suffix: '' });
         mockBuildChatToolBundle.mockReset().mockReturnValue(makeMockToolBundle());
-        mockWithRepoInstructions.mockReset().mockImplementation(async (sm: any) => sm);
         mockReadNoteContent.mockReset().mockResolvedValue(undefined);
     });
 
@@ -2740,7 +2716,6 @@ describe('FollowUpExecutor chat style lifecycle', () => {
         sdkMocks.resetAll();
         mockBuildFollowUpSuggestionsAddon.mockReset().mockReturnValue({ tools: [], suffix: '' });
         mockBuildChatToolBundle.mockReset().mockReturnValue(makeMockToolBundle());
-        mockWithRepoInstructions.mockReset().mockImplementation(async (sm: any) => sm);
         mockReadNoteContent.mockReset().mockResolvedValue(undefined);
     });
     afterEach(() => setChatStylePromptOverridesProvider(undefined));
@@ -3023,7 +2998,6 @@ describe('FollowUpExecutor plan-destination drift', () => {
         store = createMockProcessStore();
         sdkMocks.resetAll();
         mockBuildChatToolBundle.mockReset().mockReturnValue(makeMockToolBundle());
-        mockWithRepoInstructions.mockReset().mockImplementation(async (sm: any) => sm);
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-plan-drift-'));
     });
 

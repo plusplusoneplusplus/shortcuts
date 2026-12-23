@@ -18,8 +18,7 @@ import type { ChatPayload } from '../tasks/task-types';
 import { createResolveCommentTool } from '../llm-tools/resolve-comment-tool';
 import type { ChatModeAIOptions, ChatModeExecutionResult, ChatModeExecutorOptions } from './chat-base-executor';
 import { ChatBaseExecutor } from './chat-base-executor';
-import { buildChatModeDirective, prependChatModeDirective } from './chat-mode-directive';
-import { systemMessageBuilder } from './system-message-builder';
+import { buildChatModeDirective, prependChatModeDirective, systemMessageBuilder } from '@plusplusoneplusplus/coc-native';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 
 // ============================================================================
