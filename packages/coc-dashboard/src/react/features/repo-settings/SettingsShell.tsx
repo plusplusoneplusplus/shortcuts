@@ -236,7 +236,7 @@ export function SettingsNavSidebar<SectionId extends SettingsSection = SettingsS
         >
             {showFilter && (
                 <div className="px-3 pt-3 pb-2 sticky top-0 z-10 bg-inherit">
-                    <label className="flex items-center gap-1.5 h-7 rounded-md border border-[#d8dee4] dark:border-[#2d2d30] bg-white dark:bg-[#252526] px-2 focus-within:border-[#5b4bdb] dark:focus-within:border-[#8577f5]">
+                    <label className="tap-target flex items-center gap-1.5 h-7 rounded-md border border-[#d8dee4] dark:border-[#2d2d30] bg-white dark:bg-[#252526] px-2 focus-within:border-[#5b4bdb] dark:focus-within:border-[#8577f5]">
                         <SettingsSearchIcon className="h-3 w-3 text-[#6e7781] dark:text-[#8b949e]" />
                         <input
                             type="search"
