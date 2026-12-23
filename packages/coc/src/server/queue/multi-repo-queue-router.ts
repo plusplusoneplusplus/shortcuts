@@ -40,6 +40,7 @@ import {
     type GetEffortTiersForProvider,
     type RalphSessionCompleteEvent,
 } from './queue-executor-bridge';
+import type { QueueLink } from './queue-link';
 import { normalizeChatMode } from '../tasks/task-types';
 import type { ExecutorRuntimeCapabilities } from '../executors/executor-runtime-contracts';
 import { sandboxExecutionPaths } from '../sandboxes/sandbox-execution-path';
@@ -64,6 +65,8 @@ interface RepoBridge {
 export interface MultiRepoQueueRouterOptions extends QueueExecutorBridgeOptions {
     prMergeStatusFetcher?: FetchImplementPlanPrMergeStatus;
     prMergePollIntervalMs?: number;
+    /** Set when coc-server decides what the queues start. */
+    queueLink?: QueueLink;
 }
 
 // ============================================================================
@@ -81,6 +84,7 @@ export class MultiRepoQueueRouter extends EventEmitter {
 
     /** repoId (workspace ID) ↔ normalized rootPath. */
     private readonly repoPaths = new NativeRepoIdPaths();
+    private readonly queueLink?: QueueLink;
     private readonly prMergeWatcher?: ImplementPlanPrMergeWatcher;
     private workspacePreparer?: ExecutorRuntimeCapabilities['prepareChatWorkspace'];
 
@@ -92,6 +96,7 @@ export class MultiRepoQueueRouter extends EventEmitter {
         super();
         this.registry = registry;
         this.store = store;
+        this.queueLink = defaultOptions.queueLink;
         this.workspacePreparer = defaultOptions.runtime?.prepareChatWorkspace;
         this.defaultOptions = {
             ...defaultOptions,
@@ -221,6 +226,7 @@ export class MultiRepoQueueRouter extends EventEmitter {
             {
                 ...this.defaultOptions,
                 workingDirectory: normalized,
+                dispatcher: this.queueLink?.dispatcher(queueManager),
                 onRalphSessionComplete: (event) => {
                     this.defaultOptions.onRalphSessionComplete?.(event);
                     this.emit('ralphSessionComplete', event);
@@ -228,6 +234,7 @@ export class MultiRepoQueueRouter extends EventEmitter {
             },
         );
 
+        this.queueLink?.runWith(queueManager, executor);
         this.bridges.set(normalized, { executor, bridge });
 
         // Forward drain events from the per-repo executor through this emitter

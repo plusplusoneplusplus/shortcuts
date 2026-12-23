@@ -26,6 +26,7 @@ pub mod rpc;
 pub mod services;
 pub mod snippets;
 pub mod stores;
+mod task_queues;
 pub mod teams_chats;
 pub mod terminals;
 pub mod voice;
@@ -33,7 +34,7 @@ pub mod voice;
 use std::sync::{Arc, OnceLock};
 
 use coc_base::service_owner::{env_var, ServiceOwners};
-use coc_base::store_owner::{process_store_owners, StoreOwner, StoreOwners};
+use coc_base::store_owner::{process_store_owners, StoreId, StoreOwner, StoreOwners};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
@@ -67,6 +68,14 @@ fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Resul
                 ));
             }
         }
+    }
+    let owner = |store| owners.owner(store);
+    if owner(StoreId::Queue) == StoreOwner::Server && owner(StoreId::Sqlite) == StoreOwner::Node {
+        return Err(format!(
+            "{}=server needs {}=server: the queue is in the chat database",
+            StoreId::Queue.env_var(),
+            StoreId::Sqlite.env_var()
+        ));
     }
     Ok(())
 }
@@ -195,6 +204,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         }
                         if let Some(terminals) = &stores.terminals {
                             terminals.connect(&node);
+                        }
+                        if let Some(queue) = &stores.queue {
+                            queue.start(node.clone());
                         }
                         services::Registry::for_owners(&owners, &node, &stores)
                     });

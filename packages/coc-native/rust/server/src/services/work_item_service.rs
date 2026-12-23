@@ -1,18 +1,19 @@
-//! `coc.v1.WorkItemService` reads answered by this front: `ListWorkItems` and
-//! `GetWorkItem`, over the My Work notes (`Action Items.md`, `Follow Ups.md`).
+//! `coc.v1.WorkItemService` answered by this front, over the My Work notes
+//! (`Action Items.md`, `Follow Ups.md`).
 //!
-//! The notes are parsed by `coc_native_core::workspaces::my_work`, the code
-//! the Node server runs through the addon; the rest follows coc's
-//! `server/rpc/work-item-service.ts`. The files are read again on every call.
-//! The methods that change a note stay in Node, which also writes these files
-//! for the note editor. The `data-dir` query's answer is the one thing kept
-//! between calls, because the data folder can't change while Node runs.
+//! The notes are read and changed by `coc_native_core::workspaces::my_work`, the
+//! code the Node server runs through the addon; the rest follows coc's
+//! `server/rpc/work-item-service.ts`. The files are read again on every call,
+//! since Node writes them too, for the note editor. The `data-dir` query's
+//! answer is the one thing kept between calls, because the data folder can't
+//! change while Node runs.
 
 use std::sync::{Arc, OnceLock};
 
 use coc_api::v1::{
-    GetWorkItemRequest, GetWorkItemResponse, ListWorkItemsRequest, ListWorkItemsResponse, WorkItem,
-    WorkItemStatus, WorkItemType,
+    CreateWorkItemRequest, CreateWorkItemResponse, GetWorkItemRequest, GetWorkItemResponse,
+    ListWorkItemsRequest, ListWorkItemsResponse, UpdateWorkItemRequest, UpdateWorkItemResponse,
+    WorkItem, WorkItemStatus, WorkItemType,
 };
 use coc_api_core::paging;
 use coc_native_core::ralph::json::Js;
@@ -20,6 +21,7 @@ use coc_native_core::schedules::js_trim;
 use coc_native_core::workspaces::my_work;
 use serde_json::json;
 
+use super::chat_list::checked;
 use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::rpc::{query, Upstream};
 
@@ -29,6 +31,8 @@ pub const GET: &str = "coc.v1.WorkItemService/GetWorkItem";
 
 /// The only repo id that has work items.
 const MY_WORK: &str = "my_work";
+/// Fields UpdateWorkItem may write.
+const UPDATABLE: [&str; 4] = ["title", "status", "due", "archived"];
 /// The default page size, and the largest.
 const PAGE_SIZE: u64 = 200;
 /// Node's query for its data directory (`server/front-events.ts`).
@@ -41,9 +45,17 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         let service = of.clone();
         async move { list(service.items(&request.repo_id).await?, &request) }
     });
+    let of = service.clone();
     registry.register_unary(GET, move |request: GetWorkItemRequest| {
-        let service = service.clone();
+        let service = of.clone();
         async move { get(service.items(&request.repo_id).await?, &request.id) }
+    });
+    let of = service.clone();
+    registry.register_unary("coc.v1.WorkItemService/CreateWorkItem", move |request| {
+        create(of.clone(), request)
+    });
+    registry.register_unary("coc.v1.WorkItemService/UpdateWorkItem", move |request| {
+        update(service.clone(), request)
     });
 }
 
@@ -67,24 +79,36 @@ impl Service {
         Ok(self.data_dir.get_or_init(|| data_dir.to_owned()).clone())
     }
 
+    /// Runs an operation on the notes of `repo_id` (`my_work::run_on_disk`).
+    async fn run(
+        &self,
+        repo_id: &str,
+        op: &'static str,
+        args: Vec<(&'static str, Js)>,
+    ) -> Result<Js, Answer> {
+        check_repo(repo_id)?;
+        let data_dir = self.data_dir().await?;
+        let run = tokio::task::spawn_blocking(move || my_work::run_today(&data_dir, op, args));
+        run.await
+            .map_err(|error| failed("My Work", error))?
+            .map_err(|error| failed("My Work", format!("{error:?}")))
+    }
+
     /// Every item of `repo_id`: action items, then follow-ups.
     async fn items(&self, repo_id: &str) -> Result<Vec<WorkItem>, Answer> {
-        if repo_id != MY_WORK {
-            let named = if repo_id.is_empty() { "an empty repo id" } else { repo_id };
-            return Err(ConnectError::new(
-                Code::NotFound,
-                format!("no work items for {named}: only \"{MY_WORK}\" has them"),
-            )
-            .into());
-        }
-        let data_dir = self.data_dir().await?;
-        let read = tokio::task::spawn_blocking(move || my_work::list(&data_dir)).await;
-        let tasks = read
-            .map_err(|error| failed("reading My Work", error))?
-            .map_err(|error| failed("reading My Work", format!("{error:?}")))?;
+        let tasks = self.run(repo_id, "list", vec![]).await?;
         let lists = [tasks.prop("actionItems"), tasks.prop("followUps")];
         Ok(lists.iter().flat_map(tasks_of).map(work_item).collect())
     }
+}
+
+fn check_repo(repo_id: &str) -> Result<(), Answer> {
+    if repo_id == MY_WORK {
+        return Ok(());
+    }
+    let named = if repo_id.is_empty() { "an empty repo id" } else { repo_id };
+    let message = format!("no work items for {named}: only \"{MY_WORK}\" has them");
+    Err(ConnectError::new(Code::NotFound, message).into())
 }
 
 fn tasks_of(list: &Js) -> &[Js] {
@@ -116,7 +140,7 @@ fn work_item(task: &Js) -> WorkItem {
     }
 }
 
-fn invalid(message: &str) -> Answer {
+fn invalid(message: impl Into<String>) -> Answer {
     ConnectError::new(Code::InvalidArgument, message).into()
 }
 
@@ -151,6 +175,84 @@ fn get(items: Vec<WorkItem>, id: &str) -> Result<GetWorkItemResponse, Answer> {
     }
     match items.into_iter().find(|item| item.id == id) {
         Some(item) => Ok(GetWorkItemResponse { work_item: Some(item) }),
-        None => Err(ConnectError::new(Code::NotFound, format!("Task not found: {id}")).into()),
+        None => Err(not_found(id)),
     }
+}
+
+fn not_found(id: &str) -> Answer {
+    ConnectError::new(Code::NotFound, format!("Task not found: {id}")).into()
+}
+
+async fn create(
+    service: Service,
+    request: CreateWorkItemRequest,
+) -> Result<CreateWorkItemResponse, Answer> {
+    let title = js_trim(&request.title);
+    if title.is_empty() {
+        return Err(invalid("title is required"));
+    }
+    let args = vec![("text", Js::str(title)), ("person", Js::str(js_trim(&request.person)))];
+    let added = service.run(&request.repo_id, "add", args).await?;
+    let items = service.items(&request.repo_id).await?;
+    let work_item = get(items, &added.prop("id").js_string())?.work_item;
+    Ok(CreateWorkItemResponse { work_item })
+}
+
+async fn update(
+    service: Service,
+    request: UpdateWorkItemRequest,
+) -> Result<UpdateWorkItemResponse, Answer> {
+    let repo = &*request.repo_id;
+    check_repo(repo)?;
+    let item = request.work_item.ok_or_else(|| invalid("work_item is required"))?;
+    let paths = checked(request.update_mask, &UPDATABLE)?;
+    let has = |field: &str| paths.iter().any(|path| path == field);
+    if has("archived") {
+        if !item.id.is_empty() || paths.len() > 1 || !item.archived {
+            let message = "archived on My Work takes an empty id and archived=true alone";
+            return Err(invalid(message));
+        }
+        let archived = service.run(repo, "archive", vec![]).await?;
+        let Js::Num(count) = archived else {
+            return Err(failed("My Work", "the archive gave no count"));
+        };
+        return Ok(UpdateWorkItemResponse { archived_count: count as i32, work_item: None });
+    }
+    let mut patch = Vec::new();
+    if has("title") {
+        let title = js_trim(&item.title);
+        if title.is_empty() {
+            return Err(invalid("title is required"));
+        }
+        patch.push(("text", Js::str(title)));
+    }
+    if has("status") {
+        patch.push(("checked", Js::Bool(item.status() == WorkItemStatus::Done)));
+    }
+    if has("due") {
+        if !item.due.is_empty() && !is_iso_date(&item.due) {
+            return Err(invalid("due must be a YYYY-MM-DD date or empty"));
+        }
+        let due = if item.due.is_empty() { Js::Null } else { Js::str(&item.due) };
+        patch.push(("due", due));
+    }
+    if item.id.is_empty() {
+        return Err(invalid("id is required"));
+    }
+    let args = vec![("id", Js::str(&item.id)), ("patch", Js::obj(patch))];
+    match service.run(repo, "patch", args).await? {
+        // The id follows the line's content, so the written line may have a
+        // new one.
+        Js::Bool(true) => Ok(UpdateWorkItemResponse::default()),
+        _ => Err(not_found(&item.id)),
+    }
+}
+
+/// `YYYY-MM-DD` in digits.
+fn is_iso_date(text: &str) -> bool {
+    let digit = |(at, byte): (usize, u8)| match at {
+        4 | 7 => byte == b'-',
+        _ => byte.is_ascii_digit(),
+    };
+    text.len() == 10 && text.bytes().enumerate().all(digit)
 }

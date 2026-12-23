@@ -83,6 +83,9 @@ pub enum StoreId {
     /// The settings files, `config.yaml` and `preferences.json` (`core::settings_files`):
     /// their writes.
     Settings,
+    /// The task queues, `queue_*` tables in `Sqlite`, and which task starts
+    /// next (`rust/server/src/task_queues.rs`). Needs `Sqlite` moved too.
+    Queue,
 }
 
 impl StoreId {
@@ -98,6 +101,7 @@ impl StoreId {
         StoreId::Sqlite,
         StoreId::GitOps,
         StoreId::Settings,
+        StoreId::Queue,
     ];
 
     /// The id used in the environment, the TS API and channel paths.
@@ -114,6 +118,7 @@ impl StoreId {
             StoreId::Sqlite => "sqlite",
             StoreId::GitOps => "git_ops",
             StoreId::Settings => "settings",
+            StoreId::Queue => "queue",
         }
     }
 
@@ -281,7 +286,8 @@ mod tests {
                 "terminals",
                 "sqlite",
                 "git_ops",
-                "settings"
+                "settings",
+                "queue"
             ]
         );
     }
