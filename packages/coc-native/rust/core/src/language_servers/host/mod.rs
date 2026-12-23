@@ -13,12 +13,14 @@
 //! order (sockets, server output, timers, calls), so each step is a plain
 //! function over it: [`session`] is a process's lifecycle, [`manager`] finds
 //! sessions for documents and closes them, [`bridge`] speaks to the browser.
+//! [`watched_files`] follows the disk on a thread of its own.
 
 mod bridge;
 mod definition;
 mod external;
 mod manager;
 mod session;
+mod watched_files;
 
 use std::collections::{BTreeMap, HashMap};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -106,6 +108,7 @@ impl HostFacts {
                 program_files_x86: get("ProgramFiles(x86)"),
                 gobin: get("GOBIN"),
                 gopath: get("GOPATH"),
+                java_home: get("JAVA_HOME"),
             },
             spawn_env: env.map(<[_]>::to_vec),
             node_path: self.node_path.clone(),
@@ -249,6 +252,12 @@ enum Msg {
         epoch: u64,
         events: Vec<LspEvent>,
     },
+    /// Files a server watches changed on disk.
+    Files {
+        serial: u32,
+        epoch: u64,
+        params: Json,
+    },
     Abandon,
 }
 
@@ -328,6 +337,8 @@ struct Host {
     requests: HashMap<u64, bridge::Request>,
     externals: bridge::Externals,
     close_waiters: Vec<manager::CloseWaiter>,
+    /// Started by the first server that watches files.
+    watched_files: Option<watched_files::WatchedFiles>,
     timers: BTreeMap<TimerKey, Timer>,
     next_id: u64,
     disposed: bool,
@@ -345,6 +356,7 @@ impl Host {
             requests: HashMap::new(),
             externals: bridge::Externals::default(),
             close_waiters: Vec::new(),
+            watched_files: None,
             timers: BTreeMap::new(),
             next_id: 0,
             disposed: false,
@@ -383,6 +395,7 @@ impl Host {
             Msg::Closed { client } => self.drop_client(&client),
             Msg::Call { call, op } => self.answer_call(call, op),
             Msg::Lsp { serial, epoch, events } => self.server_events(serial, epoch, events),
+            Msg::Files { serial, epoch, params } => self.files_changed(serial, epoch, &params),
             Msg::Abandon => {}
         }
     }

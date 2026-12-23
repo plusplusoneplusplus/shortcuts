@@ -8,7 +8,9 @@
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
-import { callWithHost, callWithHostSync, type NativeHost } from './native-host';
+import { callWithHost, callWithHostSync, NativeCallError, type NativeHost } from './native-host';
+
+export { NativeCallError, type NativeHost };
 
 /** The slice of the addon this capability needs. */
 export interface NativeSandboxesAddon {

@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-    PR_STALE_SERVE_MS,
     clearPrReadInflightForTests,
     coalescePrRead,
     readThroughPrCache,
@@ -79,7 +78,7 @@ describe('readThroughPrCache', () => {
     it('waits for the provider once an entry is too old to serve', async () => {
         const cache = new Map<string, PrReadCacheEntry>([['scope|42', { data: 'ancient', expiresAt: 0 }]]);
         const load = vi.fn().mockResolvedValue('fresh');
-        expect(await readThroughPrCache({ ...base, cache, load, now: () => PR_STALE_SERVE_MS + 1 })).toBe('fresh');
+        expect(await readThroughPrCache({ ...base, cache, load, now: () => 60 * 60 * 1000 + 1 })).toBe('fresh');
     });
 
     it('force skips a fresh entry and waits for the provider', async () => {

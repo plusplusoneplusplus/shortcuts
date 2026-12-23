@@ -1,16 +1,16 @@
 //! The filesystem core behind the Notes API: path containment, `.order.json`
 //! persistence, the tree scan, content read/write, and entry mutations.
 //!
-//! What stays in Node is deliberate and narrow — root resolution, sibling
-//! sorting (`localeCompare` is ICU, and reimplementing it here would drift),
-//! route parsing, and the SQLite chat-binding cascade. Everything that touches
-//! a file lives here so there is exactly one implementation of it.
+//! What stays in Node is deliberate and narrow: workspace lookup and route
+//! parsing. Everything that touches a file lives here so there is exactly one
+//! implementation of it.
 
 pub mod content;
 pub mod entry;
 pub mod index_sync;
 pub mod order;
 pub mod path_safety;
+pub mod sorted;
 pub mod timestamp;
 pub mod tree;
 
@@ -36,5 +36,6 @@ pub use path_safety::{
     resolve_lexically, resolve_safe_notes_path, CanonicalizeError, PathSafetyError,
     PathSafetyResult, ResolvedSafeNotesPath, SafePathOptions, PATH_SAFETY_STATUS_CODE,
 };
+pub use sorted::{apply_order, sort_tree, SortedEntry};
 pub use timestamp::{format_iso_instant, js_round, unix_millis, unix_millis_f64};
 pub use tree::{scan_notes_tree, NotesTree, TreeEntry, TreeEntryKind, TreeOptions};

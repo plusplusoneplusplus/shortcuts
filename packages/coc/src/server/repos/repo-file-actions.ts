@@ -6,7 +6,7 @@
 
 import * as child_process from 'child_process';
 import * as path from 'path';
-import { resolveFileIdentity, type NativeRepoReplaceFile, type NativeRepoReplaceOptions, type NativeRepoReplaceResult } from '@plusplusoneplusplus/coc-native';
+import { replaceErrorKind, replaceFilesProblem, resolveFileIdentity, type NativeRepoReplaceFile, type NativeRepoReplaceOptions, type NativeRepoReplaceResult } from '@plusplusoneplusplus/coc-native';
 import type { RepoTreeService } from './tree-service';
 
 /** A caller mistake (400 in the old REST answer) or an unknown repo/file (404). */
@@ -20,26 +20,6 @@ async function repoRootOf(tree: RepoTreeService, repoId: string): Promise<string
     return root;
 }
 
-/**
- * Check a replace request's spans. Strict on purpose: this writes to disk, and
- * a malformed target would otherwise reach the engine and be reported as a
- * stale file rather than as the client bug it is.
- */
-export function validateReplaceFiles(query: string, files: NativeRepoReplaceFile[]): string | undefined {
-    if (!query) {return 'Missing required field: query';}
-    for (const entry of files) {
-        if (!entry.path) {return 'Each file needs a non-empty "path"';}
-        if (entry.path.split('/').includes('..') || entry.path.split('\\').includes('..')) {
-            return 'Invalid path: directory traversal not allowed';
-        }
-        if (entry.targets.length === 0) {return `File "${entry.path}" needs at least one target`;}
-        for (const t of entry.targets) {
-            if (t.line < 1) {return 'Each target needs a one-based "line"';}
-        }
-    }
-    return undefined;
-}
-
 /** Rewrite the matched spans a content search returned. */
 export async function replaceRepoText(
     tree: RepoTreeService,
@@ -49,18 +29,14 @@ export async function replaceRepoText(
     files: NativeRepoReplaceFile[],
     options: NativeRepoReplaceOptions,
 ): Promise<NativeRepoReplaceResult> {
-    const invalid = validateReplaceFiles(query, files);
+    const invalid = replaceFilesProblem(query, files);
     if (invalid) {throw new RepoFileActionError(invalid, 'invalid');}
     await repoRootOf(tree, repoId);
     try {
         return await tree.replaceContent(repoId, query, replacement, files, options);
     } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        // A bad query or an escaping path is the caller's mistake.
-        if ((err as { code?: unknown } | null)?.code === 'InvalidArg' || /Path traversal/i.test(message)) {
-            throw new RepoFileActionError(message, 'invalid');
-        }
-        if (/not found/i.test(message)) {throw new RepoFileActionError(message, 'not-found');}
+        const kind = replaceErrorKind(err);
+        if (kind) {throw new RepoFileActionError(err instanceof Error ? err.message : String(err), kind);}
         throw err;
     }
 }

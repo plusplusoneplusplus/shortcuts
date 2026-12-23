@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use tokio::sync::oneshot;
 
+use super::archive_install::install_archive;
 use super::runtimes::{
     install_failure_message, plan_install, InstallPlan, RuntimeContext, RuntimeHost,
 };
@@ -84,6 +85,7 @@ fn run(
         InstallPlan::Unsupported { message } | InstallPlan::MissingTool { message } => {
             return Err(message)
         }
+        InstallPlan::Download { root, url, sha256 } => return install_archive(url, sha256, &root),
         InstallPlan::Run { root, bin_dir, command } => (root, bin_dir, command),
     };
     std::fs::create_dir_all(bin_dir).map_err(|e| e.to_string())?;

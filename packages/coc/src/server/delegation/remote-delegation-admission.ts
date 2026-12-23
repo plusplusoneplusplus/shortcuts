@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { isValidWorkspaceId } from '../tasks/comments/base-comments-manager';
+import { isValidWorkspaceId } from '@plusplusoneplusplus/coc-native';
 import {
     parseRemoteDelegationClaim, RemoteDelegationRefusedError,
     type RemoteDelegationBinding,

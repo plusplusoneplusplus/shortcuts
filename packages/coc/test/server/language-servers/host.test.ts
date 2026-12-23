@@ -360,6 +360,65 @@ describe('a running server', () => {
         await harness.host.retry(WS, sessionId);
         expect((await harness.host.listStates())[0]).toMatchObject({ dynamicRegistrations: [] });
     });
+
+    it('tells a server that asked about files changed on disk', async () => {
+        const { client, attached, root } = await ready();
+        const changes = (): Promise<{ uri: string; type: number }[]> => client.request(attached, 'getFileChanges');
+        const change = async (file: string, type: number): Promise<void> => {
+            const uri = browserDocumentUri(WS, file);
+            await waitFor(async () => (await changes()).some((c) => c.uri === uri && c.type === type), `${file} ${type}`);
+        };
+        await client.request(attached, 'ask', {
+            method: 'client/registerCapability',
+            params: {
+                registrations: [{
+                    id: 'watch',
+                    method: 'workspace/didChangeWatchedFiles',
+                    registerOptions: { watchers: [{ globPattern: '**/*.txt' }] },
+                }],
+            },
+        });
+        // Watching starts in the background: write until the server hears of it.
+        let writes = 0;
+        await waitFor(async () => {
+            fs.writeFileSync(path.join(root, 'notes.txt'), `write ${writes++}`);
+            await new Promise((resolve) => setTimeout(resolve, 500));
+            return (await changes()).length > 0;
+        }, 'the first change');
+        await change('notes.txt', 2);
+
+        fs.mkdirSync(path.join(root, 'sub'));
+        fs.writeFileSync(path.join(root, 'sub', 'new.txt'), '');
+        fs.writeFileSync(path.join(root, 'sub', 'new.log'), '');
+        await change('sub/new.txt', 1);
+        fs.rmSync(path.join(root, 'sub'), { recursive: true });
+        await change('sub/new.txt', 3);
+        expect((await changes()).some((c) => c.uri.endsWith('.log'))).toBe(false);
+    });
+});
+
+describe('a C# server CoC installed', () => {
+    // The fake server is a shell script, which only POSIX runs without a shell.
+    it.skipIf(process.platform === 'win32')('asks it for the diagnostics it never sends', async () => {
+        harness = new HostHarness();
+        const root = harness.tempDir();
+        fs.writeFileSync(path.join(root, 'App.csproj'), '');
+        fs.writeFileSync(path.join(root, 'Program.cs'), '');
+        const server = path.join(harness.dataDir, 'language-servers', 'csharp', 'bin', 'roslyn-language-server');
+        const script = path.resolve(__dirname, '../../../../coc-native/test/fixtures/lsp/pull-diagnostics-server.cjs');
+        fs.mkdirSync(path.dirname(server), { recursive: true });
+        fs.writeFileSync(server, `#!/bin/sh\nexec "${process.execPath}" "${script}"\n`, { mode: 0o755 });
+
+        const client = harness.connect(WS, root);
+        const attached = (await client.tryAttach('Program.cs')).find((m) => m.definitionId === 'csharp')!;
+        await client.status(attached, 'ready');
+        const uri = browserDocumentUri(WS, 'Program.cs');
+        client.notify(attached, 'textDocument/didOpen', {
+            textDocument: { uri, languageId: 'csharp', version: 1, text: 'broken' },
+        });
+        const published = await client.next((m) => m.method === 'textDocument/publishDiagnostics', 'diagnostics');
+        expect(published.params).toMatchObject({ uri, diagnostics: [{ message: 'broken' }] });
+    });
 });
 
 describe('priming a TypeScript project', () => {

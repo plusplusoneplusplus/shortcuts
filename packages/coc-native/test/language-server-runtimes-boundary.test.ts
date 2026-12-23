@@ -165,7 +165,8 @@ function run(entry: any, deps: any): unknown {
             };
         }
         case 'installableDefinitionIds':
-            return r.installableDefinitionIds(deps);
+            // Java came after the golden, and depends on this machine's JDKs.
+            return r.installableDefinitionIds(deps).filter((id) => id !== 'java');
         case 'prepareDefinitionForRoot':
             return r.prepareLanguageServerRuntime(a.definition, a.rootPath, deps) ?? null;
         case 'resolveDefinitionRoot':
@@ -230,7 +231,7 @@ describe('golden replay through the wrapper', () => {
                     const value = run(entry, deps);
                     expect(JSON.stringify(value ?? null), label).toBe(JSON.stringify(entry.expected.value));
                 }
-                if (fn !== 'installFailureMessage' && fn !== 'planInstall') {
+                if (!['installFailureMessage', 'planInstall', 'installableDefinitionIds'].includes(fn)) {
                     expect(calls, `probes of ${label}`).toEqual(entry.calls);
                 }
             }
