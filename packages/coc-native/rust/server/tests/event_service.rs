@@ -70,15 +70,19 @@ impl Node {
     /// The request and the answer of the next stream at `path`.
     async fn stream(&self, path: &str) -> (Bytes, Sender<Bytes, Infallible>) {
         for _ in 0..500 {
-            let mut open = self.open.lock().unwrap();
-            if let Some(at) = open.iter().position(|(opened, ..)| opened == path) {
-                let (_, body, send) = open.remove(at);
-                return (body, send);
+            if let Some(found) = self.take(path) {
+                return found;
             }
-            drop(open);
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         panic!("nothing opened {path}");
+    }
+
+    fn take(&self, path: &str) -> Option<(Bytes, Sender<Bytes, Infallible>)> {
+        let mut open = self.open.lock().unwrap();
+        let at = open.iter().position(|(opened, ..)| opened == path)?;
+        let (_, body, send) = open.remove(at);
+        Some((body, send))
     }
 
     async fn changes(&self) -> Sender<Bytes, Infallible> {

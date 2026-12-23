@@ -26,13 +26,15 @@
 
 import { spawn, type ChildProcess } from 'child_process';
 import * as http from 'http';
-import { findCocServerBinary } from '@plusplusoneplusplus/coc-native';
+// The subpath, not the package index: the index loads the native addon, which
+// the launcher never needs (see serve-launcher.ts).
+import { findCocServerBinary } from '@plusplusoneplusplus/coc-native/coc-server';
 
 /** `1` starts `coc serve` through coc-server; anything else starts Node directly. */
 export const SERVE_RUST_FRONT_ENV = 'COC_SERVE_RUST_FRONT';
 
 /** Set by coc-server on the server it starts, so that server never starts another front. */
-const BEHIND_FRONT_ENV = 'COC_FRONT_SECRET';
+export const BEHIND_FRONT_ENV = 'COC_FRONT_SECRET';
 
 /** The serve loop's pid (see server/admin/serve-loop-pid.ts). */
 export const SERVE_LOOP_PID_ENV = 'COC_SERVE_LOOP_PID';
@@ -139,8 +141,8 @@ export function serveFrontEnv(env: NodeJS.ProcessEnv, ppid: number, platform: No
 
 const FORWARDED_SIGNALS: readonly NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 
-/** Exit code for a front that ended on a signal (128 + its number, as a shell reports it). */
-function signalExitCode(signal: NodeJS.Signals): number {
+/** Exit code for a process that ended on a signal (128 + its number, as a shell reports it). */
+export function signalExitCode(signal: NodeJS.Signals): number {
     const numbers: Partial<Record<NodeJS.Signals, number>> = { SIGHUP: 1, SIGINT: 2, SIGKILL: 9, SIGTERM: 15 };
     return 128 + (numbers[signal] ?? 0);
 }

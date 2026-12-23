@@ -28,6 +28,8 @@ import { sandboxFrontRegistration, type SandboxServiceDeps } from './rpc/sandbox
 import { workItemFrontRegistration } from './rpc/work-item-front';
 import { scheduleFrontRegistration } from './schedule/schedule-context';
 import type { ScheduleManager } from './schedule/schedule-manager';
+import { voiceFrontRegistration } from './voice/front-voice';
+import { projectFrontRegistration, type ProjectFrontDeps } from './workspaces/front-projects';
 import { projectClonesFrontRegistration } from './workspaces/front-registration';
 import type { ProcessWebSocketServer } from './streaming/websocket';
 
@@ -41,6 +43,8 @@ export interface FrontRegistrationDeps {
     getWsServer: () => Pick<ProcessWebSocketServer, 'broadcastGitChanged' | 'broadcastProcessEvent'> | undefined;
     /** The queue's hooks that chat events update. */
     bridge: Pick<QueueExecutorBridge, 'updateTaskDisplayName'>;
+    /** ProjectService's parts that project changes share. */
+    projects: ProjectFrontDeps;
     /** SandboxService's parts that the `sandbox-context` query shares. */
     sandboxes: SandboxServiceDeps;
     /** The live config. */
@@ -70,12 +74,14 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         pageCommentsFrontRegistration(deps),
         pairingFrontRegistration(deps.devices),
         projectClonesFrontRegistration(deps),
+        projectFrontRegistration(deps.projects),
         pullRequestFrontRegistration(deps),
         repoFilesFrontRegistration(deps),
         repoPreferencesFrontRegistration(deps),
         sandboxFrontRegistration(deps.sandboxes),
         scheduleFrontRegistration({ dataDir, store, manager }),
         teamsChatsFrontRegistration(deps),
+        voiceFrontRegistration(deps),
         workItemFrontRegistration(deps),
     ];
 }

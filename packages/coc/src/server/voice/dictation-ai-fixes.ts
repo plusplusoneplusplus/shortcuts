@@ -29,7 +29,7 @@ export interface DictationAIInput {
     ask?: DictationAIAsk;
 }
 
-const askCopilot: DictationAIAsk = async (prompt, timeoutMs) => {
+export const askCopilot: DictationAIAsk = async (prompt, timeoutMs) => {
     const result = await invokeOneShotAI(prompt, { timeoutMs });
     if (result.success) return result.response;
     getServerLogger().debug({ err: result.error }, 'dictation AI fixes unavailable');

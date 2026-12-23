@@ -12,6 +12,7 @@
 import type * as http from 'http';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { isLoopbackOrigin } from '../shared/cors';
+import { respondToRequestError } from '../shared/request-boundary';
 import { clientAddress, isLoopbackAddress } from '../front';
 import { getServerLogger } from '../logging/server-logger';
 import type { RemoteServerSource } from '../servers/workspace-directory';
@@ -48,7 +49,7 @@ export function createMcpRequestHandler(options: McpRouteOptions): (req: http.In
     return (req, res) => {
         const pathname = (req.url ?? '/').split('?', 1)[0];
         if (pathname !== MCP_PATH) {return false;}
-        void handleMcpRequest(req, res, options);
+        void handleMcpRequest(req, res, options).catch(error => respondToRequestError(req, res, error));
         return true;
     };
 }

@@ -5,6 +5,7 @@ import { takeFrontConfig } from './front';
 import { takeOwnerSwitches } from './owner-switches';
 import { createFrontEventHandler } from './front-events';
 import { frontRegistrations } from './front-registrations';
+import { installRequestBoundary } from './shared/request-boundary';
 import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
 /**
  * Creates and manages an HTTP server for the `coc serve` command.
@@ -102,7 +103,8 @@ import { createRpcHandler } from './rpc/rpc-handler';
 import { TeamsChannelsRuntime } from './messaging/teams-channels-runtime';
 import { FrontTeamsChats } from './messaging/front-teams-chats';
 import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
-import { SlackChatsRuntime } from './messaging/slack-chats-runtime';
+import { AccountChatsRuntime } from './messaging/account-chats-runtime';
+import { slackNetwork, telegramNetwork } from './messaging/chat-networks';
 import { readCocVersion } from './core/build-metadata';
 import { registerRpcServices, type RpcServerContext } from './rpc/register-services';
 import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
@@ -182,7 +184,7 @@ interface CloseHandlerDeps {
     teamsReactions?: { dispose(): Promise<void> };
     teamsChats?: { dispose(): void };
     teamsChannels?: { dispose(): void };
-    slackChats?: { dispose(): void };
+    accountChats?: { dispose(): void }[];
     whatsappMessagingManager?: { disconnect(): Promise<void>; disconnectForShutdown?(): Promise<void>; dispose(): void };
     syncEngines?: Map<string, SyncEngine>;
     autoPullManager?: { dispose(): void };
@@ -211,7 +213,7 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         await deps.teamsIc3OwnCommands?.dispose();
         deps.teamsChats?.dispose();
         deps.teamsChannels?.dispose();
-        deps.slackChats?.dispose();
+        deps.accountChats?.forEach(chats => chats.dispose());
         staleDetector.dispose();
         outputPruner.stopListening();
         deps.heapMonitor.dispose();
@@ -1043,7 +1045,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         credential: () => teamsMessagingManager.getMessagingCredential(),
         enabled: teamsMessagesEnabled,
     });
-    const slackChats = new SlackChatsRuntime({ dataDir, baseUrl: options.slackApiUrl });
+    const accountChats = [slackNetwork(options.slackApiUrl), telegramNetwork(options.telegramMockAddress)]
+        .map(network => new AccountChatsRuntime({ dataDir, network }));
     const notesFileOps = createNotesFileOps({ store, dataDir, searchService: notesSearchService });
     let tailnet: TailnetListener | undefined;
     let pairingPort: PairingPort | undefined;
@@ -1092,7 +1095,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         scheduleManager,
         teamsChats,
         teamsChannels,
-        slackChats,
+        accountChats,
         getWsServer: () => wsServer,
         notesGitTimerManager,
         autoPullManager,
@@ -1103,6 +1106,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         dataDir, store, scheduleManager, repoTreeService,
         getWsServer: () => wsServer,
         bridge,
+        projects: { ...rpcDeps.projects, changes: changeFeed },
         sandboxes: rpcDeps.sandboxes,
         teamsChats: frontTeamsChats,
         devices,
@@ -1128,6 +1132,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const phoneGate = createPhoneGateCheck(dataDir);
     installRemoteProxy(server, () => remoteServerRuntime.list());
     installTailnetGate(server, phoneGate);
+    installRequestBoundary(server);
     pairingPort = createPairingPort(server, phoneGate);
     server.on('close', () => { void pairingPort?.close(); });
     // Dev Tunnel phones reach this loopback port through a tunnel port of its own.
@@ -1343,7 +1348,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             backgroundScheduler,
             mcpOauthDispose: mcpOauthInfra?.dispose,
             teamsMessagingManager,
-            teamsIc3OwnCommands, teamsReactions, teamsChats, teamsChannels, slackChats,
+            teamsIc3OwnCommands, teamsReactions, teamsChats, teamsChannels, accountChats,
             whatsappMessagingManager,
             syncEngines,
             activeWorkspaceBackgroundRefresher,

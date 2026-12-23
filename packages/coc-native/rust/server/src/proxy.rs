@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use http_body_util::{combinators::BoxBody, BodyExt, Full, Limited};
-use hyper::body::Incoming;
+use hyper::body::{Body, Incoming};
 use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
 use hyper::{Request, Response, StatusCode};
 use hyper_util::client::legacy::{connect::HttpConnector, Client};
@@ -194,10 +194,12 @@ async fn handle(
 }
 
 /// The body of a call that may be answered here; `None` when it did not
-/// arrive whole.
+/// arrive whole. Its declared length, more than which hyper never reads, was
+/// checked before; a long one (a recording) gets more time.
 async fn read_local(body: Incoming) -> Option<Bytes> {
-    let body = Limited::new(body, services::MAX_BODY as usize).collect();
-    match tokio::time::timeout(LOCAL_BODY_TIMEOUT, body).await {
+    let length = body.size_hint().upper().unwrap_or_default();
+    let timeout = LOCAL_BODY_TIMEOUT + Duration::from_secs(length / services::MAX_BODY);
+    match tokio::time::timeout(timeout, body.collect()).await {
         Ok(Ok(collected)) => Some(collected.to_bytes()),
         _ => None,
     }

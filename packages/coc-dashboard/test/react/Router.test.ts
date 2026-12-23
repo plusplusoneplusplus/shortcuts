@@ -1178,7 +1178,7 @@ describe('settings section hash routing', () => {
 
 describe('admin sub-tab deep-link parsing', () => {
     it('VALID_ADMIN_SUB_TABS contains all admin tabs', () => {
-        expect(VALID_ADMIN_SUB_TABS).toEqual(new Set(['settings', 'providers', 'data', 'server', 'phones', 'prompts', 'agents', 'models', 'slack', 'whatsapp', 'browser', 'sandboxes', 'voice', 'plugins']));
+        expect(VALID_ADMIN_SUB_TABS).toEqual(new Set(['settings', 'providers', 'data', 'server', 'phones', 'prompts', 'agents', 'models', 'slack', 'telegram', 'whatsapp', 'browser', 'sandboxes', 'voice', 'plugins']));
     });
 
     it('returns "settings" for #admin/settings', () => {
@@ -1227,6 +1227,7 @@ describe('admin sub-tab deep-link parsing', () => {
 
     it('returns "whatsapp" for #admin/whatsapp', () => {
         expect(parseAdminSubTab('#admin/slack')).toBe('slack');
+        expect(parseAdminSubTab('#admin/telegram')).toBe('telegram');
         expect(parseAdminSubTab('#admin/whatsapp')).toBe('whatsapp');
         expect(parseAdminSubTab('#admin/browser')).toBe('browser');
     });

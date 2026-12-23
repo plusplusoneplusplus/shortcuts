@@ -1,5 +1,5 @@
 /**
- * Teams and Slack chats for the Messages view, over the server's Connect MessagingService: status, chat list, open-chat history
+ * Teams, Slack and Telegram chats for the Messages view, over the server's Connect MessagingService: status, chat list, open-chat history
  * and one live EventService messages subscription that keeps them current. A module-level store so the sidebar badge
  * and the view share one stream.
  */
@@ -7,8 +7,8 @@
 import { useSyncExternalStore } from 'react';
 import { create } from '@bufbuild/protobuf';
 import {
-    channelConversationId, ChannelPostSchema, ConversationKind, GroupAlerts, isSlackId, MessagingProvider, MessagingService, MessagingState, createCocClient, createCocTransport,
-    parseChannelConversationId, type ChannelPost, type ChannelRef, type ChatMessage, type Conversation, type MessageSearchHit, type Team, type WatchMessagesResponse,
+    ACCOUNT_NETWORKS, channelConversationId, ChannelPostSchema, CHAT_NETWORKS, ConversationKind, GroupAlerts, networkOf, MessagingService, MessagingState, createCocClient, createCocTransport,
+    parseChannelConversationId, type AccountNetwork, type ChannelPost, type ChannelRef, type ChatMessage, type ChatNetwork, type Conversation, type MessageSearchHit, type Team, type WatchMessagesResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { getRawApiBase } from '../../utils/config';
 import { watchPageEvents } from '../../api/pageWatch';
@@ -35,6 +35,16 @@ export function createMessagingClient(baseUrl = rpcBaseUrl(getRawApiBase())) {
             }
         },
     };
+}
+
+/** The account of a network other than Teams. */
+export interface NetworkAccount {
+    /** NOT_CONFIGURED until an account is connected. */
+    state: MessagingState;
+    error: string;
+    workspace: string;
+    /** The Slack workspace with its channels; empty for a network without channels. */
+    teams: Team[];
 }
 
 export interface MessagingSnapshot {
@@ -64,12 +74,7 @@ export interface MessagingSnapshot {
     teams: Team[];
     teamsLoaded: boolean;
     teamsError: string;
-    /** The Slack account; NOT_CONFIGURED until one is connected. */
-    slackState: MessagingState;
-    slackError: string;
-    slackWorkspace: string;
-    /** The Slack workspace with its channels. */
-    slackTeams: Team[];
+    accounts: Record<AccountNetwork, NetworkAccount>;
     /** Posts of the open channel, oldest first. */
     posts: ChannelPost[];
     postsLoading: boolean;
@@ -78,6 +83,8 @@ export interface MessagingSnapshot {
     /** Full reply lists read with showReplies, by post id. */
     replies: Record<string, ChatMessage[]>;
 }
+
+const NO_ACCOUNT: NetworkAccount = { state: MessagingState.UNSPECIFIED, error: '', workspace: '', teams: [] };
 
 const TYPING_MS = 6000;
 /** Replies that arrive together are read once, this long after the last. */
@@ -151,7 +158,7 @@ export class MessagingStore {
         groups: GroupAlerts.MENTIONS_AND_REPLIES, doNotDisturb: false,
         searchQuery: '', searchHits: [], searchLoading: false, searchError: '',
         channelsState: MessagingState.UNSPECIFIED, teams: [], teamsLoaded: false, teamsError: '',
-        slackState: MessagingState.UNSPECIFIED, slackError: '', slackWorkspace: '', slackTeams: [],
+        accounts: { slack: NO_ACCOUNT, telegram: NO_ACCOUNT },
         posts: [], postsLoading: false, postsNextPage: '', replies: {},
     };
     private searchGeneration = 0;
@@ -182,7 +189,9 @@ export class MessagingStore {
 
     /** Reads the chats of every connected network; one that fails keeps the chats already shown. */
     async loadConversations(): Promise<void> {
-        const read = async (provider: MessagingProvider): Promise<Conversation[]> => {
+        let error = '';
+        const read = async (network: ChatNetwork): Promise<Conversation[]> => {
+            const { provider } = CHAT_NETWORKS[network];
             const all: Conversation[] = [];
             let pageToken = '';
             do {
@@ -192,20 +201,21 @@ export class MessagingStore {
             } while (pageToken && all.length < 200);
             return all;
         };
-        const slack = this.snapshot.slackState === MessagingState.READY;
-        const teams = this.snapshot.state !== MessagingState.NOT_CONFIGURED;
-        let error = '';
-        const kept = async (list: Promise<Conversation[]>, isNetwork: (id: string) => boolean) => list.catch(e => {
+        const all = (await Promise.all(this.readableNetworks().map(network => read(network).catch(e => {
             error = errorText(e);
-            return this.snapshot.conversations.filter(c => isNetwork(c.id));
-        });
-        const all = (await Promise.all([
-            teams ? kept(read(MessagingProvider.TEAMS), id => !isSlackId(id)) : [],
-            slack ? kept(read(MessagingProvider.SLACK), isSlackId) : [],
-        ])).flat().sort((a, b) => conversationTime(b) - conversationTime(a));
+            return this.snapshot.conversations.filter(c => networkOf(c.id) === network);
+        })))).flat().sort((a, b) => conversationTime(b) - conversationTime(a));
         this.set({ conversations: all, conversationsLoaded: true, ...(error ? { error } : {}) });
         const open = all.find(c => c.id === this.snapshot.openChatId);
         if (open?.unread && this.snapshot.messages.length) {this.markOpenChatRead();}
+    }
+
+    private readableNetworks(): ChatNetwork[] {
+        const { state, accounts } = this.snapshot;
+        return [
+            ...(state === MessagingState.NOT_CONFIGURED ? [] : ['teams' as const]),
+            ...ACCOUNT_NETWORKS.filter(network => accounts[network].state === MessagingState.READY),
+        ];
     }
 
     /** Searches saved messages; the latest call wins. An empty query clears the search. */
@@ -218,11 +228,8 @@ export class MessagingStore {
         }
         this.set({ searchQuery: trimmed, searchLoading: true, searchError: '' });
         try {
-            const networks = [
-                ...(this.snapshot.state === MessagingState.NOT_CONFIGURED ? [] : [MessagingProvider.TEAMS]),
-                ...(this.snapshot.slackState === MessagingState.READY ? [MessagingProvider.SLACK] : []),
-            ];
-            const answers = await Promise.all(networks.map(provider => this.client.searchMessages({ query: trimmed, limit: 50, provider })));
+            const answers = await Promise.all(this.readableNetworks().map(network =>
+                this.client.searchMessages({ query: trimmed, limit: 50, provider: CHAT_NETWORKS[network].provider })));
             const at = (hit: MessageSearchHit) => hit.sentAt ? timestampMs(hit.sentAt) : 0;
             const hits = answers.flatMap(answer => answer.hits).sort((a, b) => at(b) - at(a));
             if (generation === this.searchGeneration) {this.set({ searchHits: hits, searchLoading: false });}
@@ -262,16 +269,16 @@ export class MessagingStore {
         }
     }
 
-    /** Follows a Slack account that was just connected or disconnected; a new one gets the notification choices shown here. */
-    async slackChanged(connected: boolean): Promise<void> {
+    /** Follows an account that was just connected or disconnected; a new one gets the notification choices shown here. */
+    async accountChanged(connected: boolean): Promise<void> {
         if (connected) {await this.setNotifyPolicy(this.snapshot.groups, this.snapshot.doNotDisturb);}
         await this.refreshStatus();
     }
 
-    /** Reads the state of both networks, then follows live messages when one is set up. */
+    /** Reads the state of every network, then follows live messages when one is set up. */
     async refreshStatus(): Promise<void> {
-        const [teams, slack] = await Promise.all([this.readTeamsStatus(), this.readSlackStatus()]);
-        if ([teams, slack].some(state => state !== MessagingState.UNSPECIFIED && state !== MessagingState.NOT_CONFIGURED)) {this.watch();}
+        const states = await Promise.all([this.readTeamsStatus(), ...ACCOUNT_NETWORKS.map(network => this.readAccount(network))]);
+        if (states.some(state => state !== MessagingState.UNSPECIFIED && state !== MessagingState.NOT_CONFIGURED)) {this.watch();}
     }
 
     private async readTeamsStatus(): Promise<MessagingState> {
@@ -288,22 +295,28 @@ export class MessagingStore {
         }
     }
 
-    private async readSlackStatus(): Promise<MessagingState> {
+    private async readAccount(network: AccountNetwork): Promise<MessagingState> {
+        const { provider } = CHAT_NETWORKS[network];
         try {
-            const status = await this.client.getMessagingStatus({ provider: MessagingProvider.SLACK });
-            // A server without Slack answers with its Teams account.
-            const state = status.account?.provider === MessagingProvider.SLACK ? status.state : MessagingState.NOT_CONFIGURED;
-            const connected = state === MessagingState.READY && this.snapshot.slackState !== MessagingState.READY;
-            this.set({
-                slackState: state, slackError: status.error, slackWorkspace: status.account?.workspaceName ?? '',
-                ...(state === MessagingState.NOT_CONFIGURED
-                    ? { slackTeams: [], conversations: this.snapshot.conversations.filter(c => !isSlackId(c.id)) } : {}),
-            });
+            const status = await this.client.getMessagingStatus({ provider });
+            // A server that does not know the network answers with its Teams account.
+            const state = status.account?.provider === provider ? status.state : MessagingState.NOT_CONFIGURED;
+            const connected = state === MessagingState.READY && this.snapshot.accounts[network].state !== MessagingState.READY;
+            this.setAccount(network, { state, error: status.error, workspace: status.account?.workspaceName ?? '' });
+            if (state === MessagingState.NOT_CONFIGURED) {
+                this.setAccount(network, { teams: [] });
+                this.set({ conversations: this.snapshot.conversations.filter(c => networkOf(c.id) !== network) });
+            }
             if (connected) {void this.refreshAll();}
             return state;
         } catch {
-            return this.snapshot.slackState;
+            return this.snapshot.accounts[network].state;
         }
+    }
+
+    private setAccount(network: AccountNetwork, patch: Partial<NetworkAccount>): void {
+        const { accounts } = this.snapshot;
+        this.set({ accounts: { ...accounts, [network]: { ...accounts[network], ...patch } } });
     }
 
     /** Re-reads the newest posts of the open channel (keeps older pages already shown). */
@@ -348,7 +361,7 @@ export class MessagingStore {
         const channel = parseChannelConversationId(conversationId);
         if (!channel || (!text.trim() && !extras.images?.length)) {return false;}
         try {
-            if (isSlackId(conversationId)) {
+            if (networkOf(conversationId) !== 'teams') {
                 await this.client.sendChatMessage({ conversationId, text, threadRootId: replyToId, ...await contentOf(text, extras) });
             } else {
                 await this.client.sendChannelMessage({ ...channel, text, replyToId });
@@ -370,7 +383,7 @@ export class MessagingStore {
         try {
             const quoted = extras.replyTo;
             // Slack replies in a thread, which belongs to its first message.
-            const slack = isSlackId(chatId);
+            const slack = networkOf(chatId) === 'slack';
             await this.client.sendChatMessage({
                 conversationId: chatId, text, ...await contentOf(text, extras),
                 threadRootId: slack && quoted ? quoted.threadRootId || quoted.id : '',
@@ -462,9 +475,12 @@ export class MessagingStore {
             return;
         }
         switch (event.case) {
-            case 'networkStatusChanged':
-                void this.readSlackStatus();
+            case 'networkStatusChanged': {
+                const { provider } = event.value;
+                const network = ACCOUNT_NETWORKS.find(n => CHAT_NETWORKS[n].provider === provider);
+                if (network) {void this.readAccount(network);}
                 break;
+            }
             case 'statusChanged':
                 patch.state = event.value.state;
                 if (event.value.state === MessagingState.READY && s.state !== MessagingState.READY) {void this.refreshAll();}
@@ -520,7 +536,7 @@ export class MessagingStore {
         this.set(patch);
     }
 
-    /** A live event in a channel; only Slack's channels have them. */
+    /** A live event in a channel; Teams channels have none. */
     private applyToChannel(channel: ChannelRef, event: WatchMessagesResponse['event']): void {
         const s = this.snapshot;
         const isOpen = channelConversationId(channel.teamId, channel.channelId) === s.openChatId;
@@ -555,7 +571,9 @@ export class MessagingStore {
     }
 
     private setChannelUnread({ teamId, channelId }: ChannelRef, unread: boolean): void {
-        this.set({ slackTeams: this.snapshot.slackTeams.map(team => team.id !== teamId ? team
+        const network = networkOf(teamId);
+        if (network === 'teams') {return;}
+        this.setAccount(network, { teams: this.snapshot.accounts[network].teams.map(team => team.id !== teamId ? team
             : { ...team, channels: team.channels.map(c => c.id === channelId ? { ...c, unread } : c) }) });
     }
 
@@ -589,16 +607,16 @@ export class MessagingStore {
     }
 
     private async refreshAll(): Promise<void> {
-        await Promise.all([this.loadConversations(), this.loadSlackChannels()]);
+        await Promise.all([this.loadConversations(), ...ACCOUNT_NETWORKS.map(network => this.loadChannels(network))]);
         const chatId = this.snapshot.openChatId;
         if (parseChannelConversationId(chatId)) {await this.refreshChannel();}
         else if (chatId) {await this.reloadMessages(chatId, this.openGeneration);}
     }
 
-    private async loadSlackChannels(): Promise<void> {
-        if (this.snapshot.slackState !== MessagingState.READY) {return;}
+    private async loadChannels(network: AccountNetwork): Promise<void> {
+        if (this.snapshot.accounts[network].state !== MessagingState.READY) {return;}
         try {
-            this.set({ slackTeams: (await this.client.listTeams({ provider: MessagingProvider.SLACK })).teams });
+            this.setAccount(network, { teams: (await this.client.listTeams({ provider: CHAT_NETWORKS[network].provider })).teams });
         } catch { /* the channels already listed stay */ }
     }
 
@@ -636,7 +654,7 @@ export class MessagingStore {
         const s = this.snapshot;
         const chatId = s.openChatId;
         const channel = parseChannelConversationId(chatId);
-        if (!chatId || (channel && !isSlackId(chatId))) {return;}
+        if (!chatId || (channel && networkOf(chatId) === 'teams')) {return;}
         const last = [...(channel ? s.posts.flatMap(p => p.message ?? []) : s.messages)].reverse().find(m => !m.deleted);
         const visible = typeof document === 'undefined' || document.visibilityState !== 'hidden';
         const updateMask: string[] = [];
