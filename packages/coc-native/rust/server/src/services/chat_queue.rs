@@ -9,7 +9,8 @@
 //! Node knows (coc's `server/queue/front-queue.ts`), and waits for the same.
 //!
 //! Left to Node: failing the running tasks, which ends their turns, and a
-//! queued chat's provider. `chat_delete` has the calls that take a chat out.
+//! queued chat's provider. `chat_delete` has the calls that take a chat out,
+//! `chat_create` the one that puts a new one in.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -790,7 +791,11 @@ impl ChatQueue {
         }
         let request = GetChatRequest { id: chat.id.clone(), ..Default::default() };
         let chat = match Arc::clone(&self.reads).get(request).await {
-            Err(Answer::Decline) => self.waiting_chat(&chat.id, task).await?,
+            Err(Answer::Decline) => {
+                let waiting = self.waiting_chat(&chat.id, task).await?;
+                let left = || failed("reading the changed chat", "it left the queue");
+                Some(waiting.ok_or_else(left)?)
+            }
             answer => answer?.chat,
         };
         Ok(UpdateChatResponse { chat })
@@ -815,19 +820,15 @@ impl ChatQueue {
         }
     }
 
-    /// The chat of a task that has no record yet.
-    async fn waiting_chat(&self, id: &str, task: &str) -> Read<Option<Chat>> {
+    /// The chat of a task that has no record yet; `None` when no queue has the task.
+    pub(super) async fn waiting_chat(&self, id: &str, task: &str) -> Read<Option<Chat>> {
         let shows_bot = self.context("", false).await?.bot_control;
         let found = self.queues.read(None, |queue| {
             let row = Row::of(queue.tasks.task(task)?);
             let place = queue.tasks.items().position(|item| text(item, "id") == task);
             Some((row, place.map_or(-1, count)))
         });
-        let (mut row, place) = found
-            .into_iter()
-            .flatten()
-            .next()
-            .ok_or_else(|| failed("reading the changed chat", "it left the queue"))?;
+        let Some((mut row, place)) = found.into_iter().flatten().next() else { return Ok(None) };
         let database = self.reads.store()?.database;
         let id = id.to_owned();
         blocking(move || {

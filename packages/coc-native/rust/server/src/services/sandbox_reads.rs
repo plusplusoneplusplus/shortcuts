@@ -212,15 +212,20 @@ pub fn rule(op: &str, args: Js) -> Result<Js, String> {
     done.ok_or_else(|| format!("{op} had to wait"))?.map_err(|error| error.message)
 }
 
+/// The sandbox's record; `Undef` when there is none.
+pub fn sandbox_record(database: &Database, id: &str) -> Result<Js, String> {
+    let documents = Documents::new(database.clone(), COLLECTION);
+    let record = documents.and_then(|documents| documents.get(RECORDS_KEY, id));
+    let Some(record) = record.map_err(|error| error.to_string())? else {
+        return Ok(Js::Undef);
+    };
+    Js::parse(&record).ok_or_else(|| format!("the record of {id} is not JSON"))
+}
+
 impl Store {
     /// The sandbox's record; `Undef` when there is none.
     pub fn record(&self, id: &str) -> Result<Js, String> {
-        let documents = Documents::new(self.database.clone(), COLLECTION);
-        let record = documents.and_then(|documents| documents.get(RECORDS_KEY, id));
-        let Some(record) = record.map_err(|error| error.to_string())? else {
-            return Ok(Js::Undef);
-        };
-        Js::parse(&record).ok_or_else(|| format!("the record of {id} is not JSON"))
+        sandbox_record(&self.database, id)
     }
 
     /// The records made for `origin` (`server` or `server:project`), newest first.
