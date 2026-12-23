@@ -146,10 +146,16 @@ pub fn accept(uploads: Vec<Upload>) -> Vec<Payload> {
         .collect()
 }
 
-/// A file name that stays inside its folder.
-fn safe_name(name: &str) -> String {
+/// A file name that stays inside its folder. Windows drops trailing dots and
+/// spaces when it creates a file, so there they are left out: the recorded
+/// name must be the one on disk.
+fn safe_name(name: &str, windows: bool) -> String {
     let flat = name.replace(['/', '\\'], "_").replace("..", "_");
-    utf16_prefix(&flat.replace(['<', '>', ':', '"', '|', '?', '*'], "_"), 200)
+    let mut name = utf16_prefix(&flat.replace(['<', '>', ':', '"', '|', '?', '*'], "_"), 200);
+    if windows {
+        name.truncate(name.trim_end_matches(['.', ' ']).len());
+    }
+    name
 }
 
 /// `name` with the extension of the image it holds. Claude and Codex find
@@ -190,7 +196,7 @@ pub fn save(payloads: &[Payload], dir: &str) -> Result<Saved, Failure> {
         if bytes.len() > MAX_ATTACHMENT_BYTES {
             continue;
         }
-        let mut name = safe_name(&payload.name);
+        let mut name = safe_name(&payload.name, cfg!(windows));
         if js_trim(&name).is_empty() {
             name = format!("{}-{index}", if extension.is_some() { "image" } else { "file" });
         }
@@ -350,5 +356,23 @@ pub fn remove_temp(path: &str) {
         let _ = fs::remove_dir_all(path);
     } else {
         let _ = fs::remove_file(path);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::safe_name;
+
+    #[test]
+    fn windows_names_match_the_file_on_disk() {
+        for (name, unix, windows) in [
+            ("...", "_.", "_"),
+            ("notes. .", "notes. .", "notes"),
+            (". .", ". .", ""),
+            ("a.txt", "a.txt", "a.txt"),
+        ] {
+            assert_eq!(safe_name(name, false), unix);
+            assert_eq!(safe_name(name, true), windows);
+        }
     }
 }
