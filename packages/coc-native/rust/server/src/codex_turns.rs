@@ -43,6 +43,12 @@
 //!   still runs its own watchdog (it starts first, so it normally fires
 //!   first, with the same text); these let a caller without one (the queue)
 //!   rely on `run` alone.
+//!   With `writesTurn: true` and the chat's `processId` (both switches on:
+//!   this one and `COC_STORE_OWNER_SQLITE=server`), the turn's reply is also
+//!   written here (`turn_writes`): each `chunk` and `tool` output goes into the
+//!   chat's live turn, which stores its row and publishes its events, and the
+//!   turn ends with the reply's last, empty chunk (a stopped turn fails its
+//!   open tool calls instead). A reply that cannot be stored fails the turn.
 //! - `cancel` `{run}`: interrupt the turn (`turn/interrupt`, then
 //!   [`coc_native_core::codex::client::INTERRUPT_GRACE`]); it ends `Request
 //!   aborted`. A client that goes away (its answer stream closes, which the
@@ -78,6 +84,7 @@
 //! No session is cached here and nothing is resent.
 
 use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -90,7 +97,9 @@ use coc_native_core::transcripts::json::Json;
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
+use crate::chat_database::ChatDatabase;
 use crate::internal::{ChannelError, ErrorCode, Registry};
+use crate::turn_writes::Reply;
 
 /// The channel area of these operations.
 pub const AREA: &str = "codex_turns";
@@ -103,12 +112,14 @@ const LINE_QUEUE: usize = 1024;
 /// How long `models` may run, as Node's `execFile` timeout.
 pub const MODELS_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// A running turn: its client, its handle there, and where `approve` says an
-/// approval was answered (activity for the turn's idle window).
+/// A running turn: its client, its handle there, where `approve` says an
+/// approval was answered (activity for the turn's idle window), and whether
+/// Node stopped it.
 struct Running {
     client: Arc<CodexClient>,
     turn: TurnId,
     answered: mpsc::UnboundedSender<()>,
+    stopped: Arc<AtomicBool>,
 }
 
 /// The running turns, by Node's run id.
@@ -119,6 +130,9 @@ type Runs = Arc<Mutex<HashMap<String, Running>>>;
 pub struct CodexTurns {
     clients: Arc<Mutex<HashMap<String, Arc<CodexClient>>>>,
     runs: Runs,
+    /// The chat database, when this process owns it: turns run with
+    /// `writesTurn` are written there.
+    chats: Option<ChatDatabase>,
 }
 
 fn invalid(message: impl Into<String>) -> ChannelError {
@@ -178,6 +192,11 @@ fn now_ms() -> f64 {
 }
 
 impl CodexTurns {
+    /// Turns that can be written to `chats` (`writesTurn`).
+    pub fn writing_to(chats: Option<ChatDatabase>) -> Self {
+        Self { chats, ..Self::default() }
+    }
+
     /// Serve the operations on `registry`.
     pub fn register(&self, registry: &mut Registry) {
         let turns = self.clone();
@@ -189,7 +208,8 @@ impl CodexTurns {
         registry.register(AREA, "cancel", move |body| {
             let turns = turns.clone();
             async move {
-                if let Some((client, turn)) = turns.running(text_field(&body, "run")?) {
+                if let Some((client, turn, stopped)) = turns.running(text_field(&body, "run")?) {
+                    stopped.store(true, Ordering::SeqCst);
                     client.cancel(turn);
                 }
                 Ok(Value::Null)
@@ -204,7 +224,7 @@ impl CodexTurns {
                     .ok_or_else(|| invalid("`approvalId` must be a number"))?;
                 let allow = body["allow"].as_bool().unwrap_or(false);
                 let run = text_field(&body, "run")?;
-                if let Some((client, turn)) = turns.running(run) {
+                if let Some((client, turn, _)) = turns.running(run) {
                     client.answer_approval(turn, approval, allow);
                     turns.answered(run);
                 }
@@ -301,9 +321,11 @@ impl CodexTurns {
         ))
     }
 
-    fn running(&self, run: &str) -> Option<(Arc<CodexClient>, TurnId)> {
+    fn running(&self, run: &str) -> Option<(Arc<CodexClient>, TurnId, Arc<AtomicBool>)> {
         let runs = self.runs.lock().unwrap_or_else(|e| e.into_inner());
-        runs.get(run).map(|running| (Arc::clone(&running.client), running.turn))
+        runs.get(run).map(|running| {
+            (Arc::clone(&running.client), running.turn, Arc::clone(&running.stopped))
+        })
     }
 
     fn answered(&self, run: &str) {
@@ -346,6 +368,7 @@ impl CodexTurns {
         if self.running(&run_id).is_some() {
             return Err(invalid(format!("turn `{run_id}` is already running")));
         }
+        let reply = Reply::asked(&body, self.chats.as_ref())?;
         let client = self.client(&body)?;
 
         // The files dirty before the turn, as Node's `fileDiffs.start()`.
@@ -370,10 +393,16 @@ impl CodexTurns {
             let _ = batches_tx.send(batch);
         });
         let turn = client.run_turn(spawn, thread_id, options, input, sink);
+        let stopped = Arc::new(AtomicBool::new(false));
         let (answered_tx, answered) = mpsc::unbounded_channel();
         self.runs.lock().unwrap_or_else(|e| e.into_inner()).insert(
             run_id.clone(),
-            Running { client: Arc::clone(&client), turn, answered: answered_tx },
+            Running {
+                client: Arc::clone(&client),
+                turn,
+                answered: answered_tx,
+                stopped: Arc::clone(&stopped),
+            },
         );
 
         let (out, lines) = mpsc::channel(LINE_QUEUE);
@@ -388,8 +417,15 @@ impl CodexTurns {
                 timers: Timers::start(timers),
                 pending_approvals: 0,
                 answered,
+                reply,
             };
             run.drive(batches).await;
+            if let Some(reply) = &run.reply {
+                // coc's `settleStoppedTools`: a stopped turn leaves no call running.
+                if stopped.load(Ordering::SeqCst) {
+                    reply.settle_stopped();
+                }
+            }
             runs.lock().unwrap_or_else(|e| e.into_inner()).remove(&run_id);
         });
         Ok(lines)
@@ -410,6 +446,7 @@ struct Run {
     out: mpsc::Sender<Value>,
     exec: ExecTurn,
     diffs: FileDiffTracker,
+    reply: Option<Reply>,
     timers: Timers,
     /// `approval` lines sent and not answered yet.
     pending_approvals: usize,
@@ -606,6 +643,14 @@ impl Run {
         }
     }
 
+    /// Reply text into the chat's live turn, its row stored when due.
+    async fn write_chunk(&self, text: &str) -> Result<(), Stop> {
+        match &self.reply {
+            Some(reply) => reply.chunk(text).await.map_err(Stop::Failed),
+            None => Ok(()),
+        }
+    }
+
     async fn send(&self, line: Value) -> Result<(), Stop> {
         self.out.send(line).await.map_err(|_| Stop::Gone)
     }
@@ -631,6 +676,8 @@ impl Run {
             TurnOutput::Done => {
                 let actions = self.exec.finish();
                 self.apply(actions).await?;
+                // Node's Codex service ends a reply with an empty chunk.
+                self.write_chunk("").await?;
                 self.send(json!({
                     "kind": "done",
                     "response": self.exec.response(),
@@ -654,8 +701,16 @@ impl Run {
             let line = match action {
                 ExecAction::SessionId(id) => json!({ "kind": "sessionId", "text": id }),
                 ExecAction::Inventory => json!({ "kind": "inventory" }),
-                ExecAction::Chunk(text) => json!({ "kind": "chunk", "text": text }),
-                ExecAction::Tool(text) => json!({ "kind": "tool", "text": text }),
+                ExecAction::Chunk(text) => {
+                    self.write_chunk(&text).await?;
+                    json!({ "kind": "chunk", "text": text })
+                }
+                ExecAction::Tool(text) => {
+                    if let Some(reply) = &self.reply {
+                        reply.tool(&text).await.map_err(Stop::Failed)?;
+                    }
+                    json!({ "kind": "tool", "text": text })
+                }
                 ExecAction::Fail(message) => return Err(Stop::Failed(message)),
                 ExecAction::Enrich(changes) => {
                     let parameters = self.enrich(&changes).await;
