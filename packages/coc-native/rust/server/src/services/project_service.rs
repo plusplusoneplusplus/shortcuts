@@ -1,11 +1,12 @@
-//! `coc.v1.ProjectService` reads answered by this front while it owns the chat
-//! database, which holds the registered repos: `GetProject`, `ListRepos` and
-//! `ListContextItems`, and `ListRemoteRepos` (`remote_repos.rs`). Projects are read from their `group.json` files on
-//! every call (`coc_native_core::repo_groups`, the code the Node server runs
+//! `coc.v1.ProjectService` answered by this front while it owns the chat
+//! database, which holds the registered repos: the reads `GetProject`,
+//! `ListRepos`, `ListContextItems` and `ListRemoteRepos` (`remote_repos.rs`),
+//! and the changes to projects (`project_changes.rs`). Projects are read from
+//! their `group.json` files on every call (`coc_native_core::repo_groups`, the code the Node server runs
 //! through the addon); the rest follows coc's `server/rpc/project-service.ts`,
 //! `project-context-service.ts` and `workspaces/workspace-ops.ts`.
 //!
-//! Left to Node: every change, and a `ListRepos` that asks for git status,
+//! Left to Node: every other change, and a `ListRepos` that asks for git status,
 //! badges or access, which come from Node's caches and settings. Which repos
 //! are being cloned is asked for with the `project-clones` query.
 
@@ -33,7 +34,7 @@ use coc_native_core::task_files::TaskRepo;
 use coc_native_core::workspaces::server_fs::{discover_repos, has_git_directory};
 use serde_json::json;
 
-use super::{failed, node_query_failed, remote_repos, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{failed, node_query_failed, project_changes, remote_repos, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::date_if_set;
 use crate::chat_messages::{timestamp, Read};
@@ -63,6 +64,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         blocking(of.clone(), move |known| list_repos(known, &request))
     });
     remote_repos::register(registry, &context.node, &chats);
+    project_changes::register(registry, &context.node, &chats);
     let node = context.node.clone();
     registry.register_unary(LIST_CONTEXT_ITEMS, move |request| {
         list_context_items(chats.clone(), node.clone(), request)
@@ -81,12 +83,12 @@ async fn blocking<T: Send + 'static>(
     done.unwrap_or_else(|error| Err(failed("the project read", error)))
 }
 
-fn not_found(project: &str) -> Answer {
+pub(super) fn not_found(project: &str) -> Answer {
     ConnectError::new(Code::NotFound, format!("project {project} not found")).into()
 }
 
 /// A string field; empty when it is missing.
-fn text(value: &Js, key: &str) -> String {
+pub(super) fn text(value: &Js, key: &str) -> String {
     match value.get(key) {
         Some(Js::Str(text)) => text.clone(),
         _ => String::new(),
@@ -100,7 +102,7 @@ fn flag(value: &Js, key: &str) -> Option<bool> {
     }
 }
 
-fn items(value: &Js) -> &[Js] {
+pub(super) fn items(value: &Js) -> &[Js] {
     match value {
         Js::Arr(items) => items,
         _ => &[],
@@ -122,17 +124,17 @@ fn map<T>(file: &Js, key: &str, entry: impl Fn(&Js) -> Read<T>) -> Read<HashMap<
 }
 
 /// The registered workspaces, projects included, and the data directory.
-struct Known {
+pub(super) struct Known {
     data_dir: PathBuf,
     /// As `ProcessStore.getWorkspaces()` answers them.
-    workspaces: Js,
+    pub(super) workspaces: Js,
 }
 
 /// A project's id and file.
-type Group = (String, Js);
+pub(super) type Group = (String, Js);
 
 impl Known {
-    fn read(database: &Database, data_dir: PathBuf) -> Read<Self> {
+    pub(super) fn read(database: &Database, data_dir: PathBuf) -> Read<Self> {
         let workspaces = get_workspaces_json(database)
             .map_err(|error| failed("reading the workspaces", error))?;
         let workspaces =
@@ -140,7 +142,7 @@ impl Known {
         Ok(Self { data_dir, workspaces })
     }
 
-    fn data_dir(&self) -> String {
+    pub(super) fn data_dir(&self) -> String {
         self.data_dir.to_string_lossy().into_owned()
     }
 
@@ -152,12 +154,12 @@ impl Known {
         self.all().iter().find(|workspace| text(workspace, "id") == id)
     }
 
-    fn group(&self, id: &str) -> Option<Js> {
+    pub(super) fn group(&self, id: &str) -> Option<Js> {
         read_group(&self.data_dir(), id, false)
     }
 
     /// Every project, archived ones too, in the user's order.
-    fn groups(&self) -> Vec<Group> {
+    pub(super) fn groups(&self) -> Vec<Group> {
         let ids = self.all().iter().map(|workspace| text(workspace, "id"));
         let groups = ids.filter(|id| is_group_id(id));
         let mut groups: Vec<Group> =
@@ -227,7 +229,7 @@ fn place_of(groups: &[Group], id: &str) -> i32 {
 
 // ---------------------------------------------------------------- GetProject
 
-fn get_project(known: &Known, id: &str) -> Read<GetProjectResponse> {
+pub(super) fn get_project(known: &Known, id: &str) -> Read<GetProjectResponse> {
     let file = known.group(id).filter(|_| known.get(id).is_some()).ok_or_else(|| not_found(id))?;
     let members = known.run("resolveMembers", id, vec![])?;
     let repos = items(&members).iter().map(|member| member_repo(known, member)).collect();

@@ -1105,6 +1105,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         dataDir, store, scheduleManager, repoTreeService,
         getWsServer: () => wsServer,
         bridge,
+        projects: rpcDeps.projects,
         sandboxes: rpcDeps.sandboxes,
         teamsChats: frontTeamsChats,
         devices,
