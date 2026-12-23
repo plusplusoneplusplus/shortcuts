@@ -29,11 +29,12 @@ use tokio::time::Instant;
 
 use super::git_run::branch_service;
 use super::git_service::{count, flag, string};
+use super::open_repos::OpenRepos;
 use super::project_service::{text, with_database, Known};
 use crate::chat_database::ChatDatabase;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::json;
-use crate::rpc::{query, send_event, Upstream};
+use crate::rpc::{send_event, Upstream};
 
 const REFRESH_EVERY: Duration = Duration::from_secs(5 * 60);
 /// Longer than [`REFRESH_EVERY`], so a repo that is open is always read behind
@@ -43,9 +44,6 @@ const FIRST_RETRY: Duration = Duration::from_secs(30);
 const LAST_RETRY: Duration = Duration::from_secs(5 * 60);
 /// Most reads at once, whoever asked.
 const READS_AT_ONCE: usize = 4;
-
-/// Node's query for the repos the open pages show (`workspaces/front-projects.ts`).
-const ACTIVE_REPOS: &str = "active-repos";
 
 /// What a read found. A failed one has the last status, or an empty one.
 #[derive(Clone, Debug, PartialEq)]
@@ -62,6 +60,7 @@ pub struct RepoStatus(Arc<Shared>);
 struct Shared {
     read: Read,
     state: Mutex<State>,
+    open: OpenRepos,
     /// Set once Node is healthy.
     node: OnceLock<Upstream>,
 }
@@ -105,7 +104,12 @@ impl RepoStatus {
     }
 
     fn reading(read: Read) -> Self {
-        Self(Arc::new(Shared { read, state: Mutex::default(), node: OnceLock::new() }))
+        Self(Arc::new(Shared {
+            read,
+            state: Mutex::default(),
+            open: OpenRepos::default(),
+            node: OnceLock::new(),
+        }))
     }
 
     /// Read what the open pages show again and again, and tell them of changes.
@@ -117,15 +121,11 @@ impl RepoStatus {
         tokio::spawn(async move {
             loop {
                 tokio::time::sleep(REFRESH_EVERY).await;
-                match query(&node, ACTIVE_REPOS, &json!({})).await {
-                    Ok(ids) => {
-                        let ids = ids.as_array().into_iter().flatten().filter_map(Value::as_str);
-                        ids.for_each(|id| drop(status.start(&mut status.lock(), id, false, false)));
-                    }
-                    Err(error) => {
-                        eprintln!("[coc-server] cannot ask which repos are open: {error}")
-                    }
+                for id in status.0.open.ids() {
+                    drop(status.start(&mut status.lock(), &id, false, false));
                 }
+                // Also when a page fell silent.
+                status.0.open.tell(&node).await;
             }
         });
     }
@@ -138,6 +138,16 @@ impl RepoStatus {
             let repo = body["repoId"].as_str().ok_or_else(|| invalid("repoId is missing"));
             let done = repo.map(|id| status.invalidate(id));
             async move { done.map(|()| Value::Null) }
+        });
+        let status = self.clone();
+        registry.register(StoreId::GitStatus.as_str(), "open", move |body| {
+            let status = status.clone();
+            async move {
+                let page =
+                    body["clientId"].as_str().ok_or_else(|| invalid("clientId is missing"))?;
+                let repo = body["repoId"].as_str().ok_or_else(|| invalid("repoId is missing"))?;
+                Ok(json!(status.open(page, repo).await))
+            }
         });
         let status = self.clone();
         registry.register(StoreId::GitStatus.as_str(), "read", move |body| {
@@ -155,6 +165,16 @@ impl RepoStatus {
                     .map_err(|error| ChannelError::new(ErrorCode::Internal, error.to_string()))
             }
         });
+    }
+
+    /// `page` shows `repo` now, or none; answers what all pages show.
+    pub async fn open(&self, page: &str, repo: &str) -> Vec<String> {
+        self.0.open.report(page, repo);
+        let ids = self.0.open.ids();
+        if let Some(node) = self.0.node.get() {
+            self.0.open.tell(node).await;
+        }
+        ids
     }
 
     /// The status of each repo of `ids`, in that order. `refresh` reads them
