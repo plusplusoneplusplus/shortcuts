@@ -127,6 +127,11 @@ export class RemoteServerRecords<T extends { id: string }> {
         return withSqliteError(() => this.native.rememberIdentity(encode(server), identity, now));
     }
 
+    /** Keeps the identity a server last answered with (unless its address changed); answers whether anything was written. */
+    rememberKnownIdentity(server: T, identity: string, now: number): boolean {
+        return withSqliteError(() => this.native.rememberKnownIdentity(encode(server), identity, now));
+    }
+
     remove(id: string): T | undefined {
         const removed = withSqliteError(() => this.native.remove(id));
         return removed ? JSON.parse(removed) as T : undefined;

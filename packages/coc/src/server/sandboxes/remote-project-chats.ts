@@ -105,7 +105,11 @@ interface PendingStart {
 /** Stored link: the public shape plus the first message while it waits. */
 interface StoredLink extends RemoteProjectChat {
     /** The request for the thread's sandbox, until its server answers; `copy` has one entry per repo. */
-    ask?: { body: CreateSandboxRequest; copy: Array<SandboxCopySource | null> };
+    ask?: {
+        body: CreateSandboxRequest; copy: Array<SandboxCopySource | null>;
+        /** The remote's identity when the thread was started: every ask goes to that server, never another. */
+        identity?: string;
+    };
     pending?: PendingStart;
     /** How the thread was started (no uploads), so a lost thread can start again the same way. */
     startRequest?: StartRemoteProjectChatRequest;
@@ -317,7 +321,9 @@ interface SandboxHost {
      * refusal; any other error means it may or may not have made it.
      * `copy` (one entry per repo) is honoured only by this server's own sandboxes.
      */
-    create(body: CreateSandboxRequest, copy: Array<SandboxCopySource | undefined>): Promise<SandboxInfo | undefined>;
+    create(body: CreateSandboxRequest, copy: Array<SandboxCopySource | undefined>, identity?: string): Promise<SandboxInfo | undefined>;
+    /** The identity a remote host is known by (kept while it is offline). */
+    identity?: string;
     /**
      * `create` also takes the thread's first chat, which the host queues once the
      * sandbox is ready. Every remote does; this server's own get it by `startChat`.
@@ -487,7 +493,7 @@ export class RemoteProjectChats {
             reports: !!this.options.reportRun,
             firstChatOnHost: host.firstChatOnHost,
             attachmentPaths: forwardPaths,
-            ask: { body, copy: checkoutCopy },
+            ask: { body, copy: checkoutCopy, ...(host.identity ? { identity: host.identity } : {}) },
         }, this.now());
         // On disk before the server hears of it: a stop at any point after this leaves a thread to ask about again.
         this.links.put(projectId, linkId, link);
@@ -511,7 +517,7 @@ export class RemoteProjectChats {
         try {
             let answer: { answer: 'created'; sandbox: SandboxInfo } | { answer: 'silent'; error: string };
             try {
-                const sandbox = await host.create(link.ask!.body, link.ask!.copy.map(source => source ?? undefined));
+                const sandbox = await host.create(link.ask!.body, link.ask!.copy.map(source => source ?? undefined), link.ask!.identity);
                 if (!sandbox?.id || !sandbox.workspaceId) throw new Error('it returned no sandbox');
                 answer = { answer: 'created', sandbox };
             } catch (error) {
@@ -1162,7 +1168,8 @@ export class RemoteProjectChats {
             baseUrl,
             // The host takes the whole thread, first chat included, in one `thread.start`.
             firstChatOnHost: true,
-            create: (body: CreateSandboxRequest) => this.startRemoteThread(server.label, server.serverIdentity, body),
+            identity: server.serverIdentity,
+            create: (body: CreateSandboxRequest, _copy, startedFor) => this.startRemoteThread(server.label, server.serverIdentity, body, startedFor),
             get: async id => {
                 try {
                     const { sandbox } = await sandboxes().getSandbox({ id }, { timeoutMs: REQUEST_TIMEOUT_MS });
@@ -1221,10 +1228,14 @@ export class RemoteProjectChats {
      * some other way. A retry is safe: it carries the same requestId, which
      * the sandbox manager dedupes.
      */
-    private async startRemoteThread(label: string, serverIdentity: string | undefined, body: CreateSandboxRequest): Promise<SandboxInfo> {
+    private async startRemoteThread(label: string, serverIdentity: string | undefined, body: CreateSandboxRequest, startedFor?: string): Promise<SandboxInfo> {
         const peers = this.options.peerThreads;
         if (!peers) throw new SandboxError(503, 'This server cannot reach other CoC servers (its event channel is off).');
         if (!serverIdentity) throw new SandboxError(409, `${label} has not identified itself to this server yet. Wait until it shows online, then start the thread again.`);
+        // A thread asked of one server never starts on another that took its place.
+        if (startedFor && startedFor !== serverIdentity) {
+            throw new SandboxError(409, `${label} is now a different CoC server than the one this thread was started for, so it was not started there. Start the thread again to run it on the new server.`);
+        }
         let sandbox: SandboxInfo | undefined;
         try {
             sandbox = await peers.start(serverIdentity, body);
