@@ -498,7 +498,10 @@ mod tests {
         let answer = super::failed("reading the comments", "bad JSON");
         assert_eq!(
             answer,
-            Answer::Error(ConnectError::new(Code::Internal, "reading the comments failed: bad JSON"))
+            Answer::Error(ConnectError::new(
+                Code::Internal,
+                "reading the comments failed: bad JSON"
+            ))
         );
         let refused = crate::rpc::RpcError::Status(StatusCode::BAD_REQUEST, "no".into());
         assert!(matches!(
