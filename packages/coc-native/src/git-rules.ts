@@ -34,6 +34,11 @@ function run<T>(op: { op: string } & Record<string, unknown>): T {
     return ruleAnswer<T>(addon().gitRuleRun(text));
 }
 
+/** The status a one-letter code stands for, for the rows a client sends back. */
+export function gitStatusFromChar(char: string): string {
+    return run({ op: 'statusFromChar', char });
+}
+
 // ── Hashes, clone names and remotes ─────────────────────────────────────────
 
 /** The trimmed git hashes of a non-empty list; throws a `RuleError` for anything else. */
