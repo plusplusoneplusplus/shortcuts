@@ -10,8 +10,8 @@ use std::collections::{HashMap, HashSet};
 use coc_api::json::Struct;
 use coc_api::v1::{
     Attachment, AutoCompact, Chat, ChatCompaction, ChatKind, ChatMode, ChatNote, ChatState,
-    Checklist, ChecklistItem, ChecklistItemStatus, ModelChoice, QueuedMessage, RestartResume,
-    UsageLimit,
+    Checklist, ChecklistItem, ChecklistItemStatus, ModelChoice, Question, QueuedMessage,
+    RestartResume, UsageLimit,
 };
 use coc_native_core::processes::auto_compact::read_auto_compact;
 use coc_native_core::ralph::json::Js;
@@ -264,8 +264,14 @@ impl<'a> Entry<'a> {
             auto_compact: auto_compact(meta)?,
             restart_resume: restart_resume(meta)?,
             checklist: checklist(turns)?,
+            answered_questions: self.answered_questions()?,
             ..self.record(workspace, runs_commands, turns)?
         })
+    }
+
+    /// The questions answered on the chat's cards.
+    pub fn answered_questions(&self) -> Read<Vec<Question>> {
+        crate::chat_messages::Chat::of(self.id, self.record)?.answered_cards()
     }
 
     /// `Chat.metadata`: all but the bot control, which has its own field.
