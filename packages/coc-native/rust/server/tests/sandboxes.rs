@@ -250,13 +250,12 @@ async fn while_hosting_is_off_only_this_servers_own_sandboxes_are_shown() {
 async fn leaves_what_it_does_not_build_to_node() {
     let (front, _data, _db) = open().await;
     for (method, body) in [
-        ("SandboxService/ListSandboxThreads", json!({ "projectId": "group-x" })),
         (CREATE, json!({ "firstChat": { "content": "Hi" } })),
         (CREATE, json!({ "environmentId": "env" })),
         (CREATE, json!({ "projectExtensions": {} })),
         (CREATE, json!({ "pluginSnapshotJson": "{}" })),
         ("SandboxService/CreateSandboxThread", json!({ "projectId": "p" })),
-        ("SandboxService/DeleteSandboxThread", json!({ "projectId": "p", "id": "rc1" })),
+        ("SandboxService/RestartSandboxThread", json!({ "projectId": "p", "id": "rc1" })),
     ] {
         assert_eq!(front.rpc(method, body).await, "node", "{method}");
     }
@@ -370,6 +369,8 @@ async fn what_needs_the_engine_is_nodes_while_node_owns_the_sandboxes() {
         (DELETE, r#"{"id":"sb1"}"#),
         (OPEN, r#"{"id":"sb1"}"#),
         ("SandboxService/ApplySandboxThread", r#"{"projectId":"p","id":"rc1"}"#),
+        (THREADS, r#"{"projectId":"p"}"#),
+        (FORGET, r#"{"projectId":"p","id":"rc1"}"#),
     ] {
         let answer = answer_without_node(method, body).await;
         assert!(matches!(answer, Answer::Decline), "{method}: {answer:?}");
@@ -623,4 +624,173 @@ async fn opens_a_pull_request_with_the_text_and_account_of_node() {
     }]);
     assert_eq!(answer["results"], refused, "{answer}");
     assert_eq!(answer["sandbox"].get("pullRequests"), None);
+}
+
+const THREADS: &str = "SandboxService/ListSandboxThreads";
+const FORGET: &str = "SandboxService/DeleteSandboxThread";
+
+fn link(id: &str, server: &str, sandbox: &str, over: Value) -> Value {
+    let mut link = json!({
+        "id": id, "projectId": "group-p1", "serverId": server, "sandboxId": sandbox, "title": id,
+        "workspaceId": format!("sandbox-{sandbox}"), "state": "started", "processId": format!("chat-{id}"),
+        "createdAt": at(1), "updatedAt": at(1),
+    });
+    for (key, value) in over.as_object().unwrap() {
+        link[key] = value.clone();
+    }
+    link
+}
+
+fn threads(db: &Database) -> Documents {
+    Documents::new(db.clone(), "remote-project-chats").unwrap()
+}
+
+/// A front where Node answers `sandbox-threads` with `listing`; the links are stored as it says.
+async fn threads_front(listing: Value) -> (Front, tempfile::TempDir, Database) {
+    let known = json!({ "threads": true, "listing": listing.to_string() });
+    let answers = [
+        ("sandbox-context", NodeAnswer::from(json!({ "host": true, "enabled": false }))),
+        ("sandbox-host", NodeAnswer::reply(full_host)),
+        ("sandbox-purge-chats", NodeAnswer::from(json!({}))),
+        ("sandbox-threads", NodeAnswer::from(known)),
+        ("sandbox-threads-listed", NodeAnswer::from(json!({}))),
+        ("sandbox-thread-removed", NodeAnswer::from(json!({}))),
+    ];
+    let (front, data, db) = open_on(Front::start_answering("SANDBOX_SERVICE", answers).await).await;
+    engine(&front, data.path(), "ensureReady", json!({ "id": "none" })).await;
+    front.node_got();
+    for link in listing["links"].as_array().unwrap() {
+        threads(&db).put("group-p1", link["id"].as_str().unwrap(), &link.to_string(), 0).unwrap();
+    }
+    (front, data, db)
+}
+
+#[tokio::test]
+async fn lists_threads_here_and_on_the_servers_node_reaches() {
+    let away = json!({
+        "id": "sb7", "status": "ready", "branch": "coc/away", "workspaceId": "sandbox-sb7", "repos": [],
+        "chats": [{ "processId": "chat-rc2", "status": "running", "title": "Away", "liveStatus": "Reading" }],
+    });
+    let listing = json!({
+        "machine": "Desk", "origin": "me:group-p1", "lost": [],
+        "links": [
+            link("rc1", "local", "sb1", json!({})),
+            link("rc2", "far", "sb7", json!({ "createdAt": at(2) })),
+            // Its listing began before the thread last changed.
+            link("rc3", "far", "sb8", json!({ "createdAt": at(3), "branch": "coc/kept" })),
+            link("rc4", "slow", "sb9", json!({ "createdAt": at(4) })),
+            link("rc5", "unknown", "sb9", json!({ "createdAt": at(5) })),
+        ],
+        "floors": { "rc1": 3, "rc2": 4, "rc3": 6, "rc4": 0, "rc5": 0 },
+        "servers": {
+            "local": { "label": "This computer", "pending": false, "read": 9 },
+            "far": { "label": "Laptop", "baseUrl": "http://far", "pending": false, "read": 5, "sandboxes": [away] },
+            "slow": { "label": "Slow", "baseUrl": "http://slow", "pending": true },
+        },
+    });
+    let (front, data, db) = threads_front(listing).await;
+    let folder = data.path().join("repos").join("group-p1");
+    std::fs::create_dir_all(&folder).unwrap();
+    let pins = json!({ "sandbox:rc1": at(9), "sandbox:rc1:other": at(8) });
+    let group = json!({ "name": "P", "members": [], "pinnedThreads": pins });
+    std::fs::write(folder.join("group.json"), group.to_string()).unwrap();
+    let mine = json!({ "local": true, "origin": { "server": "me", "project": "group-p1" } });
+    put(&db, "sb1", &record("sb1", mine));
+    chat(&db, "chat-rc1", "sandbox-sb1", json!({ "title": "Here" }));
+    chat(&db, "other", "sandbox-sb1", json!({}));
+
+    let answer = front.rpc(THREADS, json!({ "projectId": "group-p1" })).await;
+    let rows = answer["threads"].as_array().unwrap();
+    let ids: Vec<_> = rows.iter().map(|row| row["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["rc5", "rc4", "rc3", "rc2", "rc1"], "{answer}");
+    let [unknown, slow, old, away, here] = &rows[..] else { panic!("{answer}") };
+    assert_eq!(unknown.get("online"), None);
+    assert_eq!(unknown["runLocation"]["unreachable"], true);
+    assert_eq!(slow["online"], true);
+    assert_eq!((&old["branch"], old.get("sandboxState")), (&json!("coc/kept"), None));
+    assert_eq!((&away["title"], &away["liveStatus"]), (&json!("Away"), &json!("Reading")));
+    assert_eq!(away["baseUrl"], "http://far");
+    assert_eq!(away["runLocation"]["machine"], "Laptop");
+    assert_eq!((&here["title"], &here["chatStatus"]), (&json!("Here"), &json!("completed")));
+    assert_eq!(here["runLocation"]["machine"], "Desk");
+    assert_eq!(here["pinnedAt"], "2026-01-01T00:00:09Z");
+    assert_eq!(here["sandboxChats"][0]["pinnedAt"], "2026-01-01T00:00:08Z");
+
+    // What the listings showed is kept on the links, and Node hears which it used.
+    let kept = threads(&db).get("group-p1", "rc2").unwrap().unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&kept).unwrap()["chatStatus"], "running");
+    let asked = asked(&front);
+    let (name, told) = asked.last().unwrap();
+    assert_eq!(name, "sandbox-threads-listed");
+    let told: Value = serde_json::from_str(told).unwrap();
+    let mut told: Vec<Value> = serde_json::from_str(told["rows"].as_str().unwrap()).unwrap();
+    told.sort_by_key(|row| row["id"].to_string());
+    assert_eq!(told.len(), 2, "{told:?}");
+    assert_eq!(
+        (&told[0]["id"], &told[0]["read"], told[0].get("chat")),
+        (&json!("rc1"), &json!(9), None)
+    );
+    assert_eq!((&told[1]["id"], &told[1]["chat"]["status"]), (&json!("rc2"), &json!("running")));
+}
+
+#[tokio::test]
+async fn a_thread_changed_or_removed_meanwhile_is_not_overwritten() {
+    let away = |id: &str| json!({ "id": id, "status": "ready", "repos": [], "chats": [{ "processId": "chat-rc1", "status": "running" }] });
+    let listing = json!({
+        "machine": "Desk", "origin": "me:group-p1", "lost": [], "floors": { "rc1": 0, "rc2": 0 },
+        "links": [link("rc1", "far", "sb7", json!({})), link("rc2", "far", "sb8", json!({}))],
+        "servers": { "far": { "label": "Laptop", "pending": false, "read": 5, "sandboxes": [away("sb7"), away("sb8")] } },
+    });
+    let (front, _data, db) = threads_front(listing).await;
+    let newer =
+        link("rc1", "far", "sb7", json!({ "updatedAt": at(9), "error": "newer" })).to_string();
+    threads(&db).put("group-p1", "rc1", &newer, 0).unwrap();
+    threads(&db).delete("group-p1", "rc2").unwrap();
+    let answer = front.rpc(THREADS, json!({ "projectId": "group-p1" })).await;
+    let rows = answer["threads"].as_array().unwrap();
+    let changed = rows.iter().find(|row| row["id"] == "rc1").unwrap();
+    assert_eq!((&changed["error"], changed.get("chatStatus")), (&json!("newer"), None));
+    assert_eq!(threads(&db).get("group-p1", "rc1").unwrap().unwrap(), newer);
+    assert_eq!(threads(&db).get("group-p1", "rc2").unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_server_without_threads_refuses_the_list() {
+    let answers = [
+        ("sandbox-host", NodeAnswer::reply(full_host)),
+        ("sandbox-threads", NodeAnswer::from(json!({ "threads": false }))),
+    ];
+    let (front, data, _db) =
+        open_on(Front::start_answering("SANDBOX_SERVICE", answers).await).await;
+    engine(&front, data.path(), "ensureReady", json!({ "id": "none" })).await;
+    let refused = front.rpc(THREADS, json!({ "projectId": "group-p1" })).await;
+    assert_eq!(refused["message"], "Sandbox threads are unavailable on this server", "{refused}");
+}
+
+#[tokio::test]
+async fn removing_the_last_thread_of_a_sandbox_purges_its_chats_where_they_are() {
+    let links = json!([
+        link("rc1", "far", "sb7", json!({})),
+        link("rc2", "far", "sb7", json!({})),
+        link("rc3", "local", "sb1", json!({})),
+    ]);
+    let (front, _data, db) = threads_front(json!({ "links": links })).await;
+    put(&db, "sb1", &record("sb1", json!({ "local": true, "status": "removed" })));
+    for (id, purge) in [("rc1", false), ("rc2", true)] {
+        assert_eq!(
+            front.rpc(FORGET, json!({ "projectId": "group-p1", "id": id })).await,
+            json!({})
+        );
+        let told = asked(&front);
+        assert_eq!(told.len(), 1, "{told:?}");
+        let body: Value = serde_json::from_str(&told[0].1).unwrap();
+        let expected = json!({ "projectId": "group-p1", "id": id, "serverId": "far", "sandboxId": "sb7", "purge": purge });
+        assert_eq!((told[0].0.as_str(), body), ("sandbox-thread-removed", expected));
+    }
+    front.rpc(FORGET, json!({ "projectId": "group-p1", "id": "rc3" })).await;
+    let told: Vec<_> = asked(&front).into_iter().map(|(name, _)| name).collect();
+    assert_eq!(told, ["sandbox-thread-removed", "sandbox-purge-chats"]);
+    assert!(threads(&db).list("group-p1").unwrap().is_empty());
+    let missing = front.rpc(FORGET, json!({ "projectId": "group-p1", "id": "rc3" })).await;
+    assert_eq!(missing["code"], "not_found");
 }

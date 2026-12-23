@@ -57,6 +57,8 @@ export interface FrontRegistrationDeps {
     projects: ProjectFrontDeps;
     /** SandboxService's parts that the `sandbox-context` query shares. */
     sandboxes: SandboxServiceDeps;
+    /** This server's name, as a thread's run location shows it. */
+    machineName: () => string;
     /** The live config. */
     config: () => ResolvedCLIConfig;
     /** Whether crons were on when the server started. */
@@ -102,7 +104,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         remoteServersFrontRegistration(deps),
         repoFilesFrontRegistration(deps),
         repoPreferencesFrontRegistration(deps),
-        sandboxFrontRegistration(deps.sandboxes),
+        sandboxFrontRegistration(deps.sandboxes, deps.machineName),
         scheduleFrontRegistration({ dataDir, store, manager }),
         teamsChatsFrontRegistration(deps),
         terminalFrontRegistration(deps),

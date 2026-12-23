@@ -1121,6 +1121,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         bridge,
         projects: { ...rpcDeps.projects, changes: changeFeed },
         sandboxes: rpcDeps.sandboxes,
+        machineName: getServerName,
         teamsChats: frontTeamsChats,
         queueLink,
         remoteServers: frontRemoteServers,
