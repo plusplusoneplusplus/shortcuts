@@ -78,6 +78,8 @@ pub enum StoreId {
     Sandboxes,
     /// The web terminal: its shells and `repos/<repo>/terminals`.
     Terminals,
+    /// The running language servers and the editors attached to them.
+    LanguageServers,
     /// The remote servers: their records (in `Sqlite`, which this one needs), and
     /// the `ssh` and `devtunnel` connections to them.
     RemoteServers,
@@ -94,7 +96,7 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 14] = [
+    pub const ALL: [StoreId; 15] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -104,6 +106,7 @@ impl StoreId {
         StoreId::Voice,
         StoreId::Sandboxes,
         StoreId::Terminals,
+        StoreId::LanguageServers,
         StoreId::RemoteServers,
         StoreId::Sqlite,
         StoreId::GitOps,
@@ -123,6 +126,7 @@ impl StoreId {
             StoreId::Voice => "voice",
             StoreId::Sandboxes => "sandboxes",
             StoreId::Terminals => "terminals",
+            StoreId::LanguageServers => "language_servers",
             StoreId::RemoteServers => "remote_servers",
             StoreId::Sqlite => "sqlite",
             StoreId::GitOps => "git_ops",
@@ -139,6 +143,19 @@ impl StoreId {
     pub fn parse(id: &str) -> Option<StoreId> {
         StoreId::ALL.into_iter().find(|store| store.as_str() == id)
     }
+}
+
+/// Whether an environment variable is one of the Rust switches
+/// (`COC_STORE_OWNER_*`, `COC_SERVICE_OWNER_*`, `COC_TURN_OWNER_*` and the two
+/// front ones). They belong to the CoC server alone: what it starts must not
+/// inherit them, or a CoC started there would run with them too (coc's
+/// `server/owner-switches.ts`).
+pub fn is_rust_switch(name: &str) -> bool {
+    let name = name.to_ascii_uppercase();
+    ["COC_STORE_OWNER_", "COC_SERVICE_OWNER_", "COC_TURN_OWNER_"]
+        .iter()
+        .any(|prefix| name.starts_with(prefix))
+        || ["COC_SERVE_RUST_FRONT", "COC_DESKTOP_RUST_FRONT"].contains(&name.as_str())
 }
 
 impl fmt::Display for StoreId {
@@ -294,6 +311,7 @@ mod tests {
                 "voice",
                 "sandboxes",
                 "terminals",
+                "language_servers",
                 "remote_servers",
                 "sqlite",
                 "git_ops",
@@ -301,5 +319,20 @@ mod tests {
                 "queue"
             ]
         );
+    }
+
+    #[test]
+    fn knows_every_rust_switch() {
+        for name in [
+            "COC_STORE_OWNER_QUEUE",
+            "COC_TURN_OWNER_X",
+            "coc_service_owner_y",
+            "COC_SERVE_RUST_FRONT",
+        ] {
+            assert!(is_rust_switch(name), "{name}");
+        }
+        for name in ["COC_DATA_DIR", "PATH", "COC_SERVE_RUST_FRONT_X"] {
+            assert!(!is_rust_switch(name), "{name}");
+        }
     }
 }

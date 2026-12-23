@@ -23,6 +23,7 @@ pub mod credentials;
 pub mod file_store;
 pub mod internal;
 pub mod json;
+pub mod language_servers;
 pub mod live;
 pub mod pairings;
 pub mod proxy;
@@ -254,6 +255,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         if let Some(terminals) = &stores.terminals {
                             terminals.connect(&node);
                         }
+                        if let Some(servers) = &stores.language_servers {
+                            servers.connect(&node);
+                        }
                         if let Some(queue) = &stores.queue {
                             queue.start(node.clone());
                         }
@@ -316,6 +320,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
     }
     if let Some(servers) = &stores.remote_servers {
         servers.stop();
+    }
+    if let Some(servers) = &stores.language_servers {
+        servers.stop().await;
     }
     code
 }
