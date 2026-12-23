@@ -50,6 +50,8 @@ mod task_queues;
 pub mod teams_chats;
 pub mod terminals;
 pub mod tool_scripts;
+pub mod turn_end;
+pub mod turn_goal;
 pub mod turn_guard;
 pub mod turn_settings;
 pub mod turn_writes;
