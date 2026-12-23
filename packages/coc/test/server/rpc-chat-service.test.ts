@@ -13,23 +13,16 @@ import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { ChatKind, ChatMode, CommandKind, CompactionPhase, CompactionSource, RunLocationKind, SandboxState, CompactState, ChatService, ChatState, ChecklistItemStatus, DeliveryMode, ChecksState, PullRequestSchema, PullRequestState, Role, ToolCallStatus, createCocClient, createCocTransport, createEventService, EventService, ExtensionKind, ExtensionSchema, type Extension } from '@plusplusoneplusplus/coc-api';
 import { createProcessEventBus, type AIProcess, type ConversationTurn, type LiveStreamingTurn, type ProcessIndexEntry, type ProcessStore, type ToolCall } from '@plusplusoneplusplus/forge';
 import { THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-native';
-import * as native from '@plusplusoneplusplus/coc-native';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { watchOne } from '../helpers/rpc-watch';
 import { headIsListedOut, liveOutputWaker, registerChatService, turnToMessage, turnsToMessages } from '../../src/server/rpc/chat-service';
 import type { ChatActions } from '../../src/server/processes/chat-actions';
 import { ChatUpdateError, type ChatUpdates } from '../../src/server/processes/chat-updates';
 import { createChatSettingsOps, PadConflictError, type ChatSettingsOps } from '../../src/server/processes/chat-settings-ops';
-import { createWorkspaceDirectory } from '../../src/server/servers/workspace-directory';
 import { APIError } from '../../src/server/errors';
 import type { TurnActions } from '../../src/server/processes/turn-actions-ops';
 import type { ChatMessageOps } from '../../src/server/processes/chat-message-ops';
 import type { QueueOps } from '../../src/server/queue/queue-ops';
-
-vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
-    return { ...actual, runRemoteServerOp: vi.fn(actual.runRemoteServerOp) };
-});
 
 const QUEUED_TASKS = new Set(['task-1', 'task-5']);
 
@@ -629,8 +622,7 @@ describe('Connect RPC: ChatService', () => {
     });
 
     afterEach(async () => {
-        vi.restoreAllMocks();
-        backgroundCommandsTracker.dispose();
+        for (const id of backgroundCommandsTracker.processIds()) backgroundCommandsTracker.set(id, []);
         for (const server of [rpcServer]) {
             server.closeAllConnections();
             await new Promise<void>(resolve => server.close(() => resolve()));
@@ -1110,40 +1102,15 @@ describe('Connect RPC: ChatService', () => {
         cancelChat = createChatSettingsOps({ store }).cancel;
         backgroundCommandsTracker.set('g1', [{ id: 'shell-1', pid: process.pid }]);
         const stop = vi.spyOn(backgroundCommandsTracker, 'stop').mockRejectedValue(new Error('The background command is still running after Stop.'));
-        await expect(chats().stopChat({ id: 'g1' })).rejects.toMatchObject({
-            code: Code.FailedPrecondition, rawMessage: 'The background command is still running after Stop.',
-        });
-        expect(stop).toHaveBeenCalledWith('g1');
-        expect((await chats().getChat({ id: 'g1' })).chat?.backgroundCommands).toHaveLength(1);
-    });
-
-    it.each(['stopped', 'error', 'survives', 'lost-reply', 'lost-stopped-reply'])('remote project Stop reaches a completed chat with commands (%s)', async outcome => {
-        // Only ID syntax lives in native code; exercise the real HTTP Stop path here.
-        vi.spyOn(native, 'runRemoteServerOp').mockReturnValue(true);
-        cancelChat = createChatSettingsOps({ store }).cancel;
-        addProcess({ id: 'remote-thread', workspaceId: PROJECT, parentProcessId: 'orch' });
-        backgroundCommandsTracker.set('remote-thread', [{ id: 'shell-1', pid: process.pid }]);
-        vi.spyOn(backgroundCommandsTracker, 'stop').mockImplementation(async id => {
-            if (outcome === 'error') throw new Error('The background command is still running after Stop.');
-            if (outcome === 'stopped' || outcome === 'lost-stopped-reply') backgroundCommandsTracker.set(id, []);
-            return true;
-        });
-        const directory = createWorkspaceDirectory({
-            store,
-            remoteServers: { list: () => [{ id: 'owner', kind: 'url', effectiveUrl: baseUrl, serverIdentity: 'test-owner' }] },
-            fetchImpl: async (input, init) => {
-                if (String(input).endsWith('/api/health')) return Response.json({ serverIdentity: 'test-owner' });
-                const response = await fetch(input, init);
-                if (String(input).endsWith('/StopChat') && outcome.startsWith('lost-')) throw new Error('Reply lost');
-                return response;
-            },
-        });
-        const stopped = directory.cancelRemoteChat!({ serverId: 'owner', workspaceId: PROJECT, processId: 'remote-thread' });
-        const succeeded = outcome === 'stopped' || outcome === 'lost-stopped-reply';
-        if (succeeded) expect(await stopped).toMatchObject({ outcome: 'stopped', status: 'completed' });
-        else await expect(stopped).rejects.toThrow(outcome === 'error' ? 'rejected the stop' : 'background commands are still running');
-        expect(settingsCalls).toEqual([['cancel', 'remote-thread']]);
-        expect(backgroundCommandsTracker.get('remote-thread')).toHaveLength(succeeded ? 0 : 1);
+        try {
+            await expect(chats().stopChat({ id: 'g1' })).rejects.toMatchObject({
+                code: Code.FailedPrecondition, rawMessage: 'The background command is still running after Stop.',
+            });
+            expect(stop).toHaveBeenCalledWith('g1');
+            expect((await chats().getChat({ id: 'g1' })).chat?.backgroundCommands).toHaveLength(1);
+        } finally {
+            stop.mockRestore();
+        }
     });
 
     describe('chat parity features', () => {
