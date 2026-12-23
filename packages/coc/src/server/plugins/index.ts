@@ -1,18 +1,21 @@
-import { pluginSkillDirectories as nativePluginSkillDirectories } from '@plusplusoneplusplus/coc-native';
-import { getAccountsService } from '../accounts/accounts-service';
-import type { RepoTokenResolver } from './github-source';
-import { GLOBAL_SKILLS_PLUGIN_ID, PluginService } from './plugin-service';
+/** Plugins: coc-native's store with this server's connected accounts, and what chats load from it. */
 
-export * from './plugin-service';
-export { PluginSourceAccessError } from './github-source';
-export type { PluginManifestSummary, PluginProvider, MarketplaceEntry } from './plugin-manifest';
+import {
+    GLOBAL_SKILLS_PLUGIN_ID, PluginService, pluginSkillDirectories as nativePluginSkillDirectories, type RepoTokenResolver,
+} from '@plusplusoneplusplus/coc-native';
+import { getAccountsService } from '../accounts/accounts-service';
+
+export {
+    GLOBAL_SKILLS_PLUGIN_ID, PluginInputError, PluginNotFoundError, PluginService, PluginSourceAccessError, pluginSourceUrl,
+} from '@plusplusoneplusplus/coc-native';
+export type { EnablementScope, InstalledPlugin, MarketplaceEntry, MarketplaceRecord, PluginManifestSummary } from '@plusplusoneplusplus/coc-native';
 
 /**
  * GitHub token for a repo from connected accounts: the resolver's choice
  * (repo/project/rule/host default). Nothing configured = anonymous, so public
  * repos still work; a chosen account that is not signed in is an error.
  */
-export function accountsTokenResolver(dataDir: string): RepoTokenResolver {
+function accountsTokenResolver(dataDir: string): RepoTokenResolver {
     return async remoteUrl => {
         const { githubToken, account } = await getAccountsService(dataDir).credentialsFor({ remoteUrl });
         return { ...(githubToken ? { token: githubToken } : {}), ...(account ? { login: account.login } : {}) };

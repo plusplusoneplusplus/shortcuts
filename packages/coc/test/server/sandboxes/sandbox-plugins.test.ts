@@ -4,10 +4,9 @@ import * as os from 'os';
 import * as path from 'path';
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
 import { CreateSandboxRequestSchema } from '@plusplusoneplusplus/coc-api';
+import { extractGitHubTarball, type PluginDownloadSource } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { getPluginService, GLOBAL_SKILLS_PLUGIN_ID, resetPluginServicesForTests, skillDirectoriesForPlugins } from '../../../src/server/plugins';
-import { PluginService } from '../../../src/server/plugins/plugin-service';
-import { GitHubSource } from '../../../src/server/plugins/github-source';
+import { getPluginService, GLOBAL_SKILLS_PLUGIN_ID, PluginService, resetPluginServicesForTests, skillDirectoriesForPlugins } from '../../../src/server/plugins';
 import { resolveSkillConfig } from '../../../src/server/executors/skill-config-resolver';
 import { pluginSnapshotForSandbox } from '../../../src/server/sandboxes/sandbox-plugin-snapshot';
 import { parseSandboxPluginSnapshot, sandboxPlugins, saveSandboxPluginSnapshot, SANDBOX_PLUGIN_SNAPSHOT_MAX_BYTES } from '../../../src/server/sandboxes/sandbox-plugins';
@@ -19,6 +18,11 @@ vi.mock('os', async importOriginal => {
     const actual = await importOriginal<typeof import('os')>();
     return { ...actual, homedir: vi.fn(actual.homedir) };
 });
+
+/** A download answered with this tarball. */
+const extracts = (tarball: Buffer) => async (source: PluginDownloadSource, dir: string) => {
+    await extractGitHubTarball(tarball, dir, { subdir: source.path });
+};
 
 const unavailable = vi.hoisted(() => ({ path: '', reads: 0, probeError: '', statError: false, fileError: '' }));
 vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => {
@@ -309,7 +313,7 @@ describe('remote sandbox plugins', () => {
 
     it('installs a marketplace plugin at its pinned commit, only once, in the sandbox', async () => {
         const tarball = makeTarball({ 'plugin/.claude-plugin/plugin.json': '{"name":"example"}', 'plugin/skills/x/SKILL.md': 'x' });
-        const download = vi.spyOn(GitHubSource.prototype, 'tarball').mockResolvedValue(tarball);
+        const download = vi.spyOn(PluginService.prototype, 'download').mockImplementation(extracts(tarball));
         const snapshot = {
             globalEnabled: true, globalDisabledSkills: [], globalSkills: [],
             plugins: [{ id: 'example@market', source: { kind: 'github' as const, host: 'github.com', owner: 'team', repo: 'market', sha: sha(1), path: 'plugin' } }],
@@ -318,7 +322,7 @@ describe('remote sandbox plugins', () => {
         const [first, concurrent] = await Promise.all([sandboxPlugins(host, 'sandbox-test'), sandboxPlugins(host, 'sandbox-test')]);
         expect(concurrent).toEqual(first);
         expect(download).toHaveBeenCalledOnce();
-        expect(download).toHaveBeenCalledWith({ host: 'github.com', owner: 'team', repo: 'market' }, sha(1));
+        expect(download).toHaveBeenCalledWith({ kind: 'github', host: 'github.com', owner: 'team', repo: 'market', sha: sha(1), path: 'plugin' }, expect.any(String));
         expect(fs.readFileSync(path.join(first!.plugins[0].dir, 'skills', 'x', 'SKILL.md'), 'utf8')).toBe('x');
         await sandboxPlugins(host, 'sandbox-test');
         expect(download).toHaveBeenCalledOnce();
@@ -349,9 +353,9 @@ describe('remote sandbox plugins', () => {
 
     it('surfaces installation errors and retries without loading host plugins', async () => {
         const tarball = makeTarball({ '.claude-plugin/plugin.json': '{"name":"example"}' });
-        const download = vi.spyOn(GitHubSource.prototype, 'tarball')
+        const download = vi.spyOn(PluginService.prototype, 'download')
             .mockRejectedValueOnce(new Error('Cannot read marketplace'))
-            .mockResolvedValueOnce(tarball);
+            .mockImplementationOnce(extracts(tarball));
         await saveSandboxPluginSnapshot(host, 'sandbox-test', {
             globalEnabled: true, globalDisabledSkills: [], globalSkills: [],
             plugins: [{ id: 'example@market', source: { kind: 'github', host: 'github.com', owner: 'team', repo: 'market', sha: sha(1) } }],

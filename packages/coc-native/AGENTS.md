@@ -135,8 +135,11 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 
 ### Plugins
 
-- `plugins` holds coc's plugin store logic (`packages/coc/src/server/plugins`): plugin folder and marketplace catalog reads (Claude Code, Copilot CLI, Codex, Agent Plugins 1.0), GitHub tarball extraction (gzip through `zlib-rs`), marketplace and install specs, source links and install paths, and `plugins/state.json` (read tolerantly, written as `JSON.stringify(state, null, 2)` through a temp file) with its installed-plugin records, enablement and update plans. Records and listings keep the TypeScript's key order; failures come back as envelopes `src/plugins.ts` throws as `PluginInputError` or `PluginNotFoundError`.
-- coc's `PluginService` keeps the GitHub REST downloads, the per-process write queue and the folder moves. `rust/core/tests/fixtures/plugins/golden.json` pins the TypeScript it replaced (`tests/plugins.rs`, `test/plugins-boundary.test.ts`).
+- `plugins` (`src/plugins.ts`) is coc's plugin store. It reads plugin folders and marketplace catalogs (Claude Code, Copilot CLI, Codex, Agent Plugins 1.0), extracts GitHub tarballs (gzip through `zlib-rs`), and parses marketplace and install specs. `github` downloads repos over REST, `state` holds `plugins/state.json` (read tolerantly, written through a temp file) with its records, enablement and update plans, and `store` runs the operations of `PluginService`: marketplaces, previews, installs, updates and removal.
+- An operation that changes the state waits for the one before it, reads the state, and writes it only when it succeeds. Files are downloaded into `<root>/tmp` and moved into place when complete. Commits named by a catalog must be hex, because they become folder names.
+- The caller gives the token for each repo (`tokenFor`). An error it throws reaches the caller as is; there is no fallback to another account. Tests answer GitHub with the `fetch` option.
+- Records and listings keep the TypeScript's key order. Failures come back as envelopes that the wrapper throws as `PluginInputError`, `PluginNotFoundError` or `PluginSourceAccessError`.
+- `rust/core/tests/fixtures/{plugins,plugin_store}/golden.json` pin the TypeScript they replaced (`tests/plugins.rs`, `tests/plugin_store.rs`, `test/plugins-boundary.test.ts`).
 
 ### Notes files
 

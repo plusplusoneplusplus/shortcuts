@@ -1079,6 +1079,17 @@ export declare class NativePendingImages {
   dispose(): void
 }
 
+export declare class NativePluginStore {
+  /** `root` is `<dataDir>/plugins`. */
+  constructor(root: string)
+  /**
+   * Run one operation with its arguments as JSON text; answers
+   * `{ ok } | { error }` JSON text. Changes run one at a time, in the order
+   * they were asked for.
+   */
+  run(op: string, argsJson: string, cwd: string, home: string, nowMs: number, tokenFor: (remoteUrl: string) => Promise<string>, fetch?: ((request: string) => Promise<NativePluginHttpAnswer>) | undefined | null): Promise<string>
+}
+
 /**
  * The PR auto-repair ledger (`pr_auto_repair_armed`) over one shared
  * `NativeDatabaseHandle`: which (origin, PR, task) a project thread's PR
@@ -6854,6 +6865,14 @@ export interface NativePinOrderEntry {
   pinnedAt: string
 }
 
+export interface NativePluginHttpAnswer {
+  status: number
+  body: Buffer
+  /** The number of the error the host function threw, with its message. */
+  error?: number
+  message?: string
+}
+
 /** The preparation semaphore's counts. */
 export interface NativePrepareSlots {
   running: number
@@ -8540,28 +8559,14 @@ export declare function planSyncUnionMerge(local: Array<SyncTreeFile>, remote: A
 /** The chat's live CI monitor for the candidate's PR, and what reusing it changes. */
 export declare function planTriggerMonitorReuse(candidateJson: string, existingJson: Array<string>, now: number, watch: boolean): NativeTriggerMonitorReuse | null
 
-export declare function pluginsAddsRisk(beforeJson: string, afterJson: string): boolean
-
-export declare function pluginsBrowse(stateJson: string, marketplace?: string | undefined | null): string
-
-export declare function pluginsCacheDir(root: string, marketplace: string, name: string, version?: string | undefined | null): string
-
-export declare function pluginsClassifySpec(spec: string, cwd: string, home: string): string
-
 export declare function pluginsDataDir(root: string, id: string): string
 
 export declare function pluginsDataKey(id: string): string
-
-export declare function pluginsDropEnablement(enablementJson: string, id: string): string
-
-export declare function pluginsEntryDir(root: string, marketplaceJson: string, name: string, rel: string, cwd: string): string
 
 /** `{ ok: { files, skipped } } | { error }` as JSON text. */
 export declare function pluginsExtractTarball(gz: Buffer, destDir: string, subdir: string | undefined | null, cwd: string): Promise<string>
 
 export declare function pluginsIsEnabled(enablementJson: string, id: string, projectId?: string | undefined | null, chatId?: string | undefined | null): boolean
-
-export declare function pluginsIsLocalSpec(spec: string): boolean
 
 export declare function pluginsIsValidName(name: string): boolean
 
@@ -8572,8 +8577,6 @@ export declare function pluginsParseGithubRepo(value: string): string | null
 
 /** `{ host, owner, repo, ref?, path? }` as JSON text, or null. */
 export declare function pluginsParseGithubSpec(spec: string): string | null
-
-export declare function pluginsParseMarketplaceSpec(spec: string, cwd: string, home: string): string
 
 /**
  * A catalog entry's normalized source as JSON text. `source_json` is the
@@ -8588,23 +8591,10 @@ export declare function pluginsReadMarketplace(root: string): Promise<string>
 /** The normalized state as JSON text. */
 export declare function pluginsReadState(root: string): Promise<string>
 
-export declare function pluginsRecord(name: string, marketplace: string, sourceJson: string, dir: string, manifestJson: string, entryVersion: string | undefined | null, now: string): string
-
-/** The changed enablement as `{ ok } | { error }` JSON text. */
-export declare function pluginsSetEnabled(enablementJson: string, id: string, scope: string, enabled: boolean | undefined | null, key: string | undefined | null, installed: boolean, allowUninstalled: boolean): string
-
 /** Skill folders of `[{ dir, hasSkills }]` (JSON text). */
 export declare function pluginsSkillDirectories(pluginsJson: string): Promise<string[]>
 
 export declare function pluginsSourceUrl(sourceJson: string, marketplaceJson?: string | undefined | null): string | null
-
-/** `{ ok: null | [repoPath, localPath][] } | { error }` as JSON text. */
-export declare function pluginsStageOutline(treeJson: string, subdir: string | undefined | null, dest: string): Promise<string>
-
-export declare function pluginsUpdatePlan(pluginJson: string, freshJson: string, autoUpdate: boolean, manual: boolean): string
-
-/** `{ ok: null } | { error }` as JSON text. */
-export declare function pluginsWriteState(root: string, stateJson: string): Promise<string>
 
 /** A merge result: the merged preferences and the validated patch, as JSON. */
 export interface PreferencesPatchJson {

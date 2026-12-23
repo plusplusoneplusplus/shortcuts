@@ -1,6 +1,6 @@
 /**
- * Replays `rust/core/tests/fixtures/plugins/golden.json` (what coc's pre-port
- * plugin store TypeScript did) through the coc-native wrappers. Path-shaped
+ * Replays `rust/core/tests/fixtures/{plugins,plugin_store}/golden.json` (what
+ * coc's pre-port plugin store TypeScript did) through the coc-native wrappers. Path-shaped
  * and folder cases run on POSIX only: the golden's paths use `/` and the
  * trees hold symlinks.
  */
@@ -10,10 +10,9 @@ import * as os from 'os';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 import {
-    browsePluginCatalog, dropPluginEnablement, extractGitHubTarball, isPluginEnabled, isValidPluginName, normalizeRepoPath,
-    parseGitHubRepo, parseGitHubSpec, parsePluginSource, pluginAddsRisk, pluginDataKey, pluginRecord, pluginSkillDirectories,
-    pluginSourceUrl, readMarketplace, readPluginManifest, readPluginsState, setPluginEnabled, stagePluginOutline,
-    writePluginsState, PluginInputError, PluginNotFoundError, type PluginEnablement,
+    extractGitHubTarball, isPluginEnabled, isValidPluginName, normalizeRepoPath, parseGitHubRepo, parseGitHubSpec, parsePluginSource,
+    pluginDataKey, PluginInputError, PluginService, pluginSkillDirectories, pluginSourceUrl, readMarketplace, readPluginManifest,
+    readPluginsState,
 } from '../src/plugins';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -80,66 +79,26 @@ describe('plugins boundary: parsing', () => {
         expect(parsePluginSource(undefined)).toEqual({ kind: 'unsupported', type: 'missing' });
     });
 
-    it('specs, source links, data keys and update risk', () => {
+    it('specs, source links and data keys', () => {
         for (const c of cases('parseGitHubSpec')) expect(text(parseGitHubSpec(c.args[0])), c.args[0]).toBe(text(c.result));
         for (const c of cases('pluginSourceUrl')) expect(pluginSourceUrl(c.args[0], c.args[1] ?? undefined) ?? null, text(c.args)).toBe(c.result);
         for (const c of cases('pluginDataKey')) expect(pluginDataKey(c.args[0])).toBe(c.result);
-        for (const c of cases('addsRisk')) expect(pluginAddsRisk(c.args[0], c.args[1])).toBe(c.result);
-    });
-
-    it('records and catalog listings keep their key order and errors', async () => {
-        for (const c of cases('record')) {
-            const [name, mk, source, dir, manifest, entryVersion, now] = c.args;
-            const actual = await outcome(() => pluginRecord(name, mk, source, dir, manifest, entryVersion ?? undefined, now));
-            expect(text(actual)).toBe(text(c.result));
-        }
-        for (const c of cases('browse')) {
-            const actual = await outcome(() => browsePluginCatalog(c.state, c.args[0] ?? undefined));
-            expect(text(actual), text(c.args)).toBe(text(c.result));
-        }
-        const error = await outcome(() => browsePluginCatalog(cases('browse')[0].state, 'none'));
-        expect(error).toMatchObject({ name: 'PluginNotFoundError' });
-        expect(() => browsePluginCatalog(cases('browse')[0].state, 'none')).toThrow(PluginNotFoundError);
-        expect(() => pluginRecord('bad name', 'm', { kind: 'local', path: '/x' }, '/x', cases('record')[0].args[4], undefined, 'now')).toThrow(PluginInputError);
     });
 });
 
 describe('plugins boundary: state', () => {
-    it('reads, normalizes and writes state.json like the TypeScript did', async () => {
+    it('reads and normalizes state.json, and looks up enablement', async () => {
         for (const c of cases('state')) {
             await withRoot(async root => {
-                const dir = path.join(root, 'plugins');
-                if (c.raw !== null) { fs.mkdirSync(dir); fs.writeFileSync(path.join(dir, 'state.json'), c.raw); }
-                const state = await readPluginsState(dir);
-                expect(text(state), String(c.raw)).toBe(text(c.result));
-                await writePluginsState(dir, state);
-                expect(fs.readFileSync(path.join(dir, 'state.json'), 'utf8')).toBe(c.written);
-                expect(fs.readdirSync(dir)).toEqual(['state.json']);
+                if (c.raw !== null) fs.writeFileSync(path.join(root, 'state.json'), c.raw);
+                expect(text(await readPluginsState(root)), String(c.raw)).toBe(text(c.result));
             });
         }
-        for (const c of cases('stateText')) {
-            await withRoot(async root => {
-                await writePluginsState(root, c.state);
-                expect(fs.readFileSync(path.join(root, 'state.json'), 'utf8')).toBe(c.written);
-            });
-        }
-    });
-
-    it('replays enablement changes, lookups and removal', async () => {
-        let enablement: PluginEnablement = { global: {}, projects: {}, chats: {} };
         for (const c of cases('setEnabled')) {
-            const [id, scope, enabled, key, allow] = c.args;
-            const actual = await outcome(() => {
-                enablement = setPluginEnabled(enablement, id, scope, enabled, key ?? undefined, c.installed, allow);
-                return null;
-            });
-            expect(actual, text(c.args)).toEqual(c.result);
-            expect(text(enablement), text(c.args)).toBe(text(c.enablement));
-            for (const [pid, projectId, chatId, expected] of c.checks) {
-                expect(isPluginEnabled(enablement, pid, { projectId: projectId ?? undefined, chatId: chatId ?? undefined })).toBe(expected);
+            for (const [id, projectId, chatId, expected] of c.checks) {
+                expect(isPluginEnabled(c.enablement, id, { projectId: projectId ?? undefined, chatId: chatId ?? undefined })).toBe(expected);
             }
         }
-        for (const c of cases('dropEnablement')) expect(text(dropPluginEnablement(c.before, c.args[0]))).toBe(text(c.enablement));
     });
 });
 
@@ -180,15 +139,59 @@ describe.skipIf(!posix)('plugins boundary: folders', () => {
             });
         }
     });
+});
 
-    it('stages preview outlines', async () => {
-        for (const c of cases('stageOutline')) {
-            await withRoot(async root => {
-                const files = await stagePluginOutline(c.tree, c.subdir ?? undefined, path.join(root, 'outline'));
-                expect(files !== null).toBe(c.result);
-                for (const [repoPath, local] of files ?? []) fs.writeFileSync(local, `content:${repoPath}`);
-                expect(snapshot(root)).toEqual(c.snapshot);
+/** How each recorded operation is called. */
+const calls: Record<string, (s: PluginService, a: any) => Promise<unknown>> = {
+    addMarketplace: (s, a) => s.addMarketplace(a.spec), refreshMarketplace: (s, a) => s.refreshMarketplace(a.name),
+    removeMarketplace: (s, a) => s.removeMarketplace(a.name, a), setMarketplaceAutoUpdate: (s, a) => s.setMarketplaceAutoUpdate(a.name, a.autoUpdate),
+    browse: (s, a) => s.browse(a.marketplace), preview: (s, a) => s.preview(a.id), install: (s, a) => s.install(a.spec),
+    checkUpdates: (s, a) => s.checkUpdates(a), update: (s, a) => s.update(a.id), remove: (s, a) => s.remove(a.id, a),
+    setAutoUpdate: (s, a) => s.setAutoUpdate(a.autoUpdate), setEnabled: (s, a) => s.setEnabled(a.id, a.scope, a.enabled, a.key, a.allowUninstalled),
+};
+
+const scenarios: Case[] = JSON.parse(fs.readFileSync(path.join(__dirname, '../rust/core/tests/fixtures/plugin_store/golden.json'), 'utf-8'));
+
+describe.skipIf(!posix)('plugins boundary: the store', () => {
+    it.each(scenarios.map(s => [s.name, s]))('replays %s', async (_name, scenario) => {
+        await withRoot(async root => {
+            build(root, scenario.files);
+            let requests: Case[] = [];
+            const service = new PluginService(root, {
+                tokenFor: async url => scenario.tokens[url] ?? {},
+                now: () => new Date('2026-12-12T00:00:00Z'),
+                fetch: async (url, { headers }) => {
+                    const found = requests.find(r => r.url === url);
+                    expect(headers, url).toEqual(found?.headers);
+                    return { status: found!.status, body: Buffer.from(found!.body, 'base64') };
+                },
             });
-        }
+            for (const step of scenario.steps) {
+                requests = step.requests;
+                const args = JSON.parse(text(step.args).split('<ROOT>').join(root));
+                const what = `${step.op} ${text(step.args)}`;
+                expect(text(unsub(await outcome(() => calls[step.op](service, args)), root)), what).toBe(text(step.result));
+                const state = path.join(root, 'plugins', 'state.json');
+                expect(fs.existsSync(state) ? fs.readFileSync(state, 'utf8').split(root).join('<ROOT>') : null, what).toBe(step.state);
+            }
+        });
+    });
+});
+
+describe('plugins boundary: the store\'s host functions', () => {
+    it('throws what they threw, and runs the next change', async () => {
+        await withRoot(async root => {
+            const signedOut = new TypeError('sign in first');
+            const offline = new Error('offline');
+            let token = async (): Promise<object> => { throw signedOut; };
+            const service = new PluginService(root, { tokenFor: () => token(), fetch: async () => { throw offline; } });
+            const refused = service.install('acme/x').catch(e => e);
+            const next = service.setAutoUpdate(true);
+            expect(await refused).toBe(signedOut);
+            await next;
+            token = async () => ({});
+            expect(await service.install('acme/x').catch(e => e)).toBe(offline);
+            expect(await service.settings()).toEqual({ autoUpdate: true });
+        });
     });
 });
