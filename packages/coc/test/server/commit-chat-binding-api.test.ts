@@ -19,7 +19,7 @@ import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
-import { CommitChatBindingStore } from '../../src/server/processes/commit-chat-binding-store';
+import { CommitChatBindingStore } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // Mocks — child_process and forge services (required by api-handler)

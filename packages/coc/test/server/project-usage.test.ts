@@ -10,7 +10,7 @@ import * as os from 'os';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
 import { createRepoGroup, projectFilesRoot } from '../../src/server/workspaces/repo-group-workspace';
 import { createProjectUsageOps, type ProjectUsage } from '../../src/server/workspaces/project-usage';
-import { PullRequestChatBindingStore } from '../../src/server/processes/pull-request-chat-binding-store';
+import { PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import { fromProjectUsageResponse, toProjectUsageResponse } from '../../src/server/rpc/project-service';
 import { create } from '@bufbuild/protobuf';
 import { GetProjectUsageResponseSchema, PullRequestState } from '@plusplusoneplusplus/coc-api';

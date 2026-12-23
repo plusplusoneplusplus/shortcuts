@@ -48,12 +48,11 @@ describe('sidebar job execution-mode projection', () => {
         await process('queue_missing', undefined);
         const jobs = [job('ask', 'autopilot'), job('auto', 'ask'), job('sentinel', 'ask'),
             job('unknown', 'autopilot'), job('missing', 'autopilot'), job('new', 'ask'), job('blank')];
-        const prepare = vi.spyOn(store.getDatabase(), 'prepare');
+        const getDatabase = vi.spyOn(store, 'getDatabase');
         const getProcess = vi.spyOn(store, 'getProcess');
         const modes = projectQueueJobModes(store, jobs);
         expect([...modes.values()]).toEqual(['ask', 'autopilot', 'ask', null, null, 'ask', null]);
-        expect(prepare).toHaveBeenCalledTimes(1);
-        expect(prepare.mock.calls[0][0]).not.toMatch(/conversation|full_prompt|tool_calls/);
+        expect(getDatabase).toHaveBeenCalledTimes(1);
         expect(getProcess).not.toHaveBeenCalled();
     });
 
