@@ -540,6 +540,8 @@
     "running2": "运行中",
     "waitingOnYourAnswerCountChats_other": "等待你的回答：{{count}} 个对话。其问题将被丢弃。",
     "workNotInAPullRequest": "未包含在拉取请求中的工作：",
+    "gitCantReadCheckout": "Git 无法读取这些检出",
+    "unreadableWorkIsUnknown": "CoC 无法判断其中有哪些工作，因此会保留文件夹，直到你修复它或删除沙盒。",
     "nameUncommittedChangesSavedAsA": "{{name}}：未提交的更改（已保存为快照提交）",
     "nameCountCommitsNotPushed_other": "{{name}}：{{count}} 个提交未推送",
     "thisStaysOnlyOnTheSandboxs": "这些内容只保留在其服务器上的沙盒分支中。向该对话发送消息即可恢复沙盒。",

@@ -37,12 +37,12 @@ import {
     FireRateLimiter,
     MAX_PENDING_FIRES,
     createApiToken,
-    type ScheduleFire,
-} from './schedule-fire';
+} from '@plusplusoneplusplus/coc-native';
 import { normalizeChatMode } from '../tasks/task-types';
 import type { NativeWatchServiceLike } from '../shared/native-watch-service';
 import type {
     ScheduleEntry,
+    ScheduleFire,
     ScheduleRunRecord,
     ScheduleChangeEvent,
 } from './schedule-manager-types';
