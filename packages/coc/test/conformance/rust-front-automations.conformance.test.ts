@@ -19,8 +19,7 @@ import { fromBinary, fromJsonString, toBinary, toJsonString, type DescMessage } 
 import { AutomationRunStatus, AutomationService, AutomationState, encodeAutomationId, ProjectService } from '@plusplusoneplusplus/coc-api';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
-const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
-const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : rustFrontUnavailable();
+const why = rustFrontUnavailable();
 
 type Method = keyof typeof AutomationService.method;
 interface Answer { status: number; type?: string; body: Buffer }

@@ -62,6 +62,9 @@ pub enum StoreId {
     /// Schedule files: user schedules and repo schedule overrides under the
     /// data dir, and `.github/schedules/` in the repos.
     Schedules,
+    /// `accounts.json`: the connected accounts, their rules and bindings.
+    /// Only its changes have an owner; any process reads the file.
+    Accounts,
     /// The main SQLite database.
     Sqlite,
     /// Git operation jobs, `git-ops.json` per repo (`GitOpsStore`).
@@ -72,10 +75,11 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 6] = [
+    pub const ALL: [StoreId; 7] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
+        StoreId::Accounts,
         StoreId::Sqlite,
         StoreId::GitOps,
         StoreId::Settings,
@@ -87,6 +91,7 @@ impl StoreId {
             StoreId::NotesIndex => "notes_index",
             StoreId::Comments => "comments",
             StoreId::Schedules => "schedules",
+            StoreId::Accounts => "accounts",
             StoreId::Sqlite => "sqlite",
             StoreId::GitOps => "git_ops",
             StoreId::Settings => "settings",
@@ -246,7 +251,7 @@ mod tests {
         let listed: Vec<_> = StoreOwners::default().iter().map(|(id, _)| id.as_str()).collect();
         assert_eq!(
             listed,
-            ["notes_index", "comments", "schedules", "sqlite", "git_ops", "settings"]
+            ["notes_index", "comments", "schedules", "accounts", "sqlite", "git_ops", "settings"]
         );
     }
 }

@@ -1,5 +1,6 @@
 //! The stores this front can own (`stores`) that are files under the data directory:
-//! `comments` (web page comments) and `schedules`. Their operations are on
+//! `comments` (web page comments), `schedules` and `accounts` (only its
+//! changes; any process reads `accounts.json`). Their operations are on
 //! the internal channel for the Node server, and the RPC handlers here learn
 //! from them where the files are.
 //!
@@ -9,11 +10,14 @@
 //! would sort it. Node also calls `open` once at start, with the data
 //! directory it resolved.
 
+use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use coc_base::store_owner::StoreId;
+use coc_native_core::accounts;
 use coc_native_core::comments::page_service;
 use coc_native_core::comments::JsJson;
+use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::store_service;
 use serde_json::Value;
 
@@ -46,6 +50,16 @@ impl FileStore {
     pub fn schedules() -> Self {
         Self::new(StoreId::Schedules, &store_service::OPS, |data_dir, op, args| {
             Ok(store_service::call_json(data_dir, op, args))
+        })
+    }
+
+    /// Changes of the connected accounts; no token passes here.
+    pub fn accounts() -> Self {
+        Self::new(StoreId::Accounts, &["change"], |data_dir, _, args| {
+            let change = Js::parse(args).ok_or_else(|| invalid("args must be JSON text"))?;
+            accounts::change(Path::new(data_dir), &change)
+                .map(|result| result.stringify().unwrap_or_else(|| "null".into()))
+                .map_err(|message| ChannelError::new(ErrorCode::Internal, message))
         })
     }
 

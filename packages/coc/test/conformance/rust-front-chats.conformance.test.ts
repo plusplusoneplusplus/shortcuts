@@ -1,45 +1,18 @@
 /**
  * A chat's messages (`ChatService/ListMessages`) must be the same whoever
- * reads them. The front owns the chat database and the service; the same
- * request with `?node` is left to Node, and both answers must match byte for
- * byte. The chats are written to the database the servers share: one of each
- * kind of turn, then many put together at random from the same pieces.
+ * reads them: coc-server's and Node's answers must match byte for byte. The
+ * chats are written to the database the servers share: one of each kind of
+ * turn, then many put together at random from the same pieces.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
-import * as http from 'http';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { fromBinary, fromJsonString, toBinary, toJsonString } from '@bufbuild/protobuf';
-import { ChatService, ListMessagesRequestSchema, ListMessagesResponseSchema } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore, type AIProcess, type ConversationTurn } from '@plusplusoneplusplus/forge';
+import { sameAnswer } from './front-parity';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
 const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : rustFrontUnavailable();
-
-interface Answer { status: number; type?: string; body: Buffer; byFront: boolean }
-
-/** One raw request; `?node` makes coc-server leave it to Node. */
-function post(baseUrl: string, request: object, { proto = false, node = false } = {}): Promise<Answer> {
-    const text = JSON.stringify(request);
-    const body = proto ? Buffer.from(toBinary(ListMessagesRequestSchema, fromJsonString(ListMessagesRequestSchema, text))) : Buffer.from(text);
-    const url = new URL(`/rpc/${ChatService.typeName}/ListMessages${node ? '?node' : ''}`, baseUrl);
-    return new Promise((resolve, reject) => {
-        const req = http.request(url, {
-            method: 'POST', headers: { 'content-type': `application/${proto ? 'proto' : 'json'}`, 'content-length': body.length },
-        }, res => {
-            const chunks: Buffer[] = [];
-            res.on('data', (chunk: Buffer) => chunks.push(chunk));
-            res.on('end', () => {
-                // coc-server writes the type before the length, Node after it.
-                const names = res.rawHeaders.map(name => name.toLowerCase());
-                resolve({ status: res.statusCode ?? 0, type: res.headers['content-type'], body: Buffer.concat(chunks), byFront: names.indexOf('content-type') < names.indexOf('content-length') });
-            });
-        });
-        req.on('error', reject);
-        req.end(body);
-    });
-}
 
 const T0 = Date.UTC(2026, 0, 2, 3, 4, 5, 67);
 const at = (seconds: number) => new Date(T0 + seconds * 1000);
@@ -161,18 +134,7 @@ describe.skipIf(why !== undefined)(`Rust front chats${why ? ` [skipped: ${why}]`
         return id;
     }
 
-    /** Both servers' answers to a request, in both encodings, must match. */
-    async function same(request: object, byFront = true): Promise<{ nextPageToken?: string; messages?: Loose[] }> {
-        for (const proto of [true, false]) {
-            const [ours, node] = await Promise.all([post(front.url, request, { proto }), post(front.url, request, { proto, node: true })]);
-            const shown = ({ status, type, body }: Answer) => ({ status, type, text: proto && status === 200 ? toJsonString(ListMessagesResponseSchema, fromBinary(ListMessagesResponseSchema, body), { prettySpaces: 1 }) : body.toString() });
-            expect(shown(ours), JSON.stringify(request)).toEqual(shown(node));
-            // An empty answer has no such order.
-            if (node.body.length > 0) {expect([ours.byFront, node.byFront], `answered by coc-server: ${JSON.stringify(request)}`).toEqual([byFront, false]);}
-            if (!proto) {return JSON.parse(ours.body.toString());}
-        }
-        throw new Error('unreachable');
-    }
+    const same = (request: object, byFront = true) => sameAnswer<{ nextPageToken?: string; messages?: Loose[] }>(front.url, 'listMessages', request, byFront);
 
     /** Every way a client reads a transcript. */
     async function sameEveryWay(chatId: string): Promise<void> {

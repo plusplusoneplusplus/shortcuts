@@ -62,6 +62,7 @@ vi.mock('../../../src/react/repos/cloneRegistry', () => ({
     lookupCloneBaseUrl: () => null,
     resolveCloneRoute: (ref: string) => (ref.startsWith('remote:')
         ? { kind: 'remote', baseUrl: 'http://127.0.0.1:7201' } : { kind: 'local' }),
+    subscribeCloneBaseUrl: () => () => {},
 }));
 vi.mock('../../../src/react/features/language-servers/languageServerClient',
     async () => await import('../language-servers/inertTransportMock'));

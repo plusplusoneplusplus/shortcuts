@@ -16,17 +16,12 @@ import {
     fetchGitHubUser,
     findAzureCliAccount,
     findGitHubAccount,
+    gitHubClientId,
     listAzureCliAccounts,
     listConnectedAccounts,
-    normalizeAccountRules,
     parseAccountRemote,
     parseAzDeviceCodeMessage,
-    removeConnectedAccount,
     resolveAccount,
-    saveConnectedAccount,
-    setAccountBinding,
-    setAccountNeedsSignIn,
-    setDefaultAccount,
     signedInAzureCliAccount,
     ADO_HOST,
     AuthError,
@@ -50,14 +45,9 @@ import { inspectGitHubToken } from './github-token-access';
 import { listGhCliAccounts, type GhCliAccount } from './gh-cli-import';
 import { readProvidersConfig } from '../providers/providers-config';
 
-/**
- * Client id of CoC's GitHub OAuth App (device flow enabled). Not a secret.
- * `COC_GITHUB_CLIENT_ID` overrides it, e.g. for a GitHub Enterprise app.
- */
-export const COC_GITHUB_CLIENT_ID = '';
-
+/** Client id of the GitHub OAuth App to sign in with, if there is one. */
 export function githubClientId(env: NodeJS.ProcessEnv = process.env): string | undefined {
-    return env.COC_GITHUB_CLIENT_ID?.trim() || COC_GITHUB_CLIENT_ID || undefined;
+    return gitHubClientId(env.COC_GITHUB_CLIENT_ID);
 }
 
 export class AccountNotSignedInError extends Error {
@@ -181,30 +171,27 @@ export class AccountsService {
 
     /** Add or refresh an account; the first account on a host becomes its default. */
     private save(account: ConnectedAccount): Promise<ConnectedAccount> {
-        return this.store.update(file => saveConnectedAccount(file, account));
+        return this.store.change('save', { account });
     }
 
     async remove(id: string): Promise<boolean> {
         // The token first: if it can't be deleted, the account stays listed.
         if ((await this.store.read()).accounts.some(a => a.id === id && a.provider === 'github')) await this.store.tokens.delete(id);
-        return this.store.update(file => removeConnectedAccount(file, id));
+        return this.store.change('remove', { id });
     }
 
     async setDefault(id: string): Promise<boolean> {
-        return this.store.update(file => setDefaultAccount(file, id));
+        return this.store.change('setDefault', { id });
     }
 
     /** Replace the rule list. Returns the bad patterns instead when any is invalid. */
     async setRules(rules: Array<{ pattern: string; login: string }>): Promise<{ invalid: string[] }> {
-        const normalized = normalizeAccountRules(rules);
-        if (normalized.invalid) return normalized;
-        await this.store.update(file => ({ file: { ...file, rules: normalized.rules }, result: null }));
-        return { invalid: [] };
+        return { invalid: await this.store.change('setRules', { rules }) };
     }
 
     /** Set (login) or clear (null) the account a repo or project uses on a host. */
     async setBinding(scope: 'repo' | 'project', key: string, host: string, login: string | null): Promise<void> {
-        await this.store.update(file => setAccountBinding(file, { scope, key, host, login }));
+        await this.store.change('setBinding', { scope, key, host, login });
     }
 
     /**
@@ -449,7 +436,7 @@ export class AccountsService {
                     needsSignIn = error instanceof GitHubAuthError && error.status === 401;
                 }
             }
-            await this.store.update(file => setAccountNeedsSignIn(file, account.id, needsSignIn));
+            await this.store.change('setNeedsSignIn', { id: account.id, value: needsSignIn });
         }
     }
 }

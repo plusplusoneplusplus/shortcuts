@@ -17,8 +17,7 @@ import {
 } from '@plusplusoneplusplus/coc-api';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
-const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
-const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : rustFrontUnavailable();
+const why = rustFrontUnavailable();
 
 type Method = keyof typeof CommentService.method;
 interface Answer { status: number; type?: string; encoding?: string; body: Buffer }

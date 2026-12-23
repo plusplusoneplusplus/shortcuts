@@ -1,23 +1,26 @@
 /**
- * The rules of connected accounts, natively (`rust/core/src/accounts`): changes
- * to the account list, which repository and host a credential is for, what a
+ * The rules of connected accounts, natively (`rust/core/src/accounts`): the
+ * account list and its changes, which repository and host a credential is for, what a
  * GitHub token can do, and where an Azure token may be sent. No token crosses
  * into the addon here; coc keeps the token store and the sign-ins.
  */
 
+import { internalChannel } from './internal-channel';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
+import { storeOwner } from './store-owner';
 import type { AccountBinding, AccountRule, AccountsFile, AzureCliAccount, ConnectedAccount } from './providers';
 
 /** The slice of the addon this capability needs. */
 export interface NativeAccountRulesAddon {
     accountsRun: typeof Bindings.accountsRun;
+    accountsChange: typeof Bindings.accountsChange;
 }
 
 /** Required capability; a missing or stale addon is a hard error. */
 export function loadNativeAccountRules(): NativeAccountRulesAddon {
     const addon = loadNativeAddon() as unknown as NativeAccountRulesAddon | null;
-    if (typeof addon?.accountsRun === 'function') return addon;
+    if (typeof addon?.accountsRun === 'function' && typeof addon.accountsChange === 'function') return addon;
     throw new NativeAddonLoadError(
         `@plusplusoneplusplus/coc-native: ${nativeAddonStatus().binaryPath} loaded but does not export the account rules capability.\n` +
             'Rebuild it with `npm run build:native -w packages/coc-native`.',
@@ -29,9 +32,6 @@ function run<T>(op: { op: string } & Record<string, unknown>): T {
 }
 
 // -- The account list ----------------------------------------------------------
-
-/** What a change answers: the whole file to write, and the caller's result. */
-export interface AccountsChange<T> { file: AccountsFile; result: T }
 
 /** `accounts.json` is there but damaged or unreadable; only account and credential operations fail. */
 export class AccountsFileError extends Error {
@@ -57,40 +57,47 @@ export function listConnectedAccounts(file: AccountsFile): Array<ConnectedAccoun
     return run({ op: 'list', file });
 }
 
-/** Add or refresh an account; the first account on a host becomes its default. */
-export function saveConnectedAccount(file: AccountsFile, account: ConnectedAccount): AccountsChange<ConnectedAccount> {
+/** Every change to the account list: what it takes and what it answers. */
+export interface AccountsChanges {
+    /** Add or refresh an account; the first account on a host becomes its default. */
+    save: { input: { account: ConnectedAccount }; result: ConnectedAccount };
+    /** Forget an account; its host's default moves to the next account there. False when there is none. */
+    remove: { input: { id: string }; result: boolean };
+    /** Make an account its host's default. False when there is none. */
+    setDefault: { input: { id: string }; result: boolean };
+    /** Replace the rules. Answers the invalid patterns; with any, nothing changes. */
+    setRules: { input: { rules: AccountRule[] }; result: string[] };
+    /** Set (login) or clear (null) the account a repo or project uses on a host. */
+    setBinding: { input: Omit<AccountBinding, 'login'> & { login: string | null }; result: null };
+    setNeedsSignIn: { input: { id: string; value: boolean }; result: null };
+}
+
+/** Tell coc-server where the account list is, when it owns the `accounts` store. */
+export async function openAccounts(dataDir: string): Promise<void> {
+    if (storeOwner('accounts') === 'server') await internalChannel().call('accounts', 'open', { dataDir });
+}
+
+/** Run one change on `dataDir`'s account list and write it, in the `accounts` store's owner. */
+export async function changeAccounts<K extends keyof AccountsChanges>(
+    dataDir: string, op: K, input: AccountsChanges[K]['input'],
+): Promise<AccountsChanges[K]['result']> {
     // JSON drops these, but a refresh must clear what the account no longer has.
-    const cleared = Object.entries(account).filter(([, value]) => value === undefined).map(([key]) => key);
-    return run({ op: 'save', file, account, cleared });
-}
-
-/** Forget an account; its host's default moves to the next account there. False when there is none. */
-export function removeConnectedAccount(file: AccountsFile, id: string): AccountsChange<boolean> {
-    return run({ op: 'remove', file, id });
-}
-
-/** Make an account its host's default. False when there is none. */
-export function setDefaultAccount(file: AccountsFile, id: string): AccountsChange<boolean> {
-    return run({ op: 'setDefault', file, id });
-}
-
-/** The rules in the form the resolver matches, or the patterns that are invalid. */
-export function normalizeAccountRules(rules: AccountRule[]): { rules: AccountRule[]; invalid?: undefined } | { invalid: string[] } {
-    return run({ op: 'setRules', rules });
-}
-
-/** Set (login) or clear (null) the account a repo or project uses on a host. */
-export function setAccountBinding(file: AccountsFile, binding: Omit<AccountBinding, 'login'> & { login: string | null }): AccountsChange<null> {
-    return run({ op: 'setBinding', file, ...binding });
-}
-
-export function setAccountNeedsSignIn(file: AccountsFile, id: string, value: boolean): AccountsChange<null> {
-    return run({ op: 'setNeedsSignIn', file, id, value });
+    const cleared = 'account' in input ? Object.entries(input.account).filter(([, value]) => value === undefined).map(([key]) => key) : undefined;
+    const change = JSON.stringify({ ...input, op, cleared });
+    const answer = storeOwner('accounts') === 'server'
+        ? await internalChannel().call<string>('accounts', 'change', { dataDir, args: change })
+        : loadNativeAccountRules().accountsChange(dataDir, change);
+    return JSON.parse(answer) as AccountsChanges[K]['result'];
 }
 
 /** The connected GitHub account with exactly this login on this host. */
 export function findGitHubAccount(file: AccountsFile, host: string, login: string): ConnectedAccount | undefined {
     return run<ConnectedAccount | null>({ op: 'githubAccount', file, host, login }) ?? undefined;
+}
+
+/** The GitHub OAuth App to sign in with; `configured` (`COC_GITHUB_CLIENT_ID`) overrides CoC's own. */
+export function gitHubClientId(configured: string | undefined): string | undefined {
+    return run<string | null>({ op: 'githubClientId', configured }) ?? undefined;
 }
 
 /** The Azure CLI account with this user name and tenant. */

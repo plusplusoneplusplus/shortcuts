@@ -5,21 +5,17 @@
  *
  * Only a missing file means "no accounts". While it is damaged every read and
  * change throws `AccountsFileError`, and the file is left as it is.
+ *
+ * Changes run in the `accounts` store's owner (this process or coc-server); every
+ * process reads the file itself.
  */
 
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { emptyAccountsFile, GitHubTokenError, parseAccountsFile, type AccountsChange, type AccountsFile, type GitHubTokenStore } from '@plusplusoneplusplus/coc-native';
+import { changeAccounts, emptyAccountsFile, GitHubTokenError, openAccounts, parseAccountsFile, type AccountsChanges, type AccountsFile, type GitHubTokenStore } from '@plusplusoneplusplus/coc-native';
 import { openGitHubTokenStore } from './github-tokens';
 
 const ACCOUNTS_FILE = 'accounts.json';
-
-async function writeJsonAtomic(filePath: string, value: unknown): Promise<void> {
-    await fs.mkdir(path.dirname(filePath), { recursive: true });
-    const tmp = `${filePath}.${process.pid}.tmp`;
-    await fs.writeFile(tmp, JSON.stringify(value, null, 2), 'utf8');
-    await fs.rename(tmp, filePath);
-}
 
 async function readAccountsFile(filePath: string): Promise<AccountsFile> {
     let text: string;
@@ -35,7 +31,7 @@ async function readAccountsFile(filePath: string): Promise<AccountsFile> {
 const listeners = new Map<string, Set<() => void>>();
 
 /**
- * Call `listener` after every write to `dataDir`'s accounts (in this process),
+ * Call `listener` after every change to `dataDir`'s accounts,
  * and when the file is first found damaged or repaired. Returns an unsubscribe.
  */
 export function onAccountsChanged(dataDir: string, listener: () => void): () => void {
@@ -45,8 +41,15 @@ export function onAccountsChanged(dataDir: string, listener: () => void): () => 
     return () => { listeners.get(key)?.delete(listener); };
 }
 
+/** Run `dataDir`'s listeners: also for a change coc-server made. */
+export function notifyAccountsChanged(dataDir: string): void {
+    for (const listener of listeners.get(path.resolve(dataDir)) ?? []) {
+        try { listener(); } catch { /* a listener never fails a read or write */ }
+    }
+}
+
 export class AccountsStore {
-    /** Serializes read-modify-write cycles within this process. */
+    /** Runs this process's changes in the order they were made. */
     private queue: Promise<unknown> = Promise.resolve();
 
     private tokenStore?: GitHubTokenStore;
@@ -78,16 +81,19 @@ export class AccountsStore {
     }
 
     private notify(): void {
-        for (const listener of listeners.get(path.resolve(this.dataDir)) ?? []) {
-            try { listener(); } catch { /* a listener never fails a read or write */ }
-        }
+        notifyAccountsChanged(this.dataDir);
     }
 
-    /** Writes the file `change` answers with and gives back its result. */
-    update<T>(change: (file: AccountsFile) => AccountsChange<T>): Promise<T> {
+    /** Tell coc-server the data dir, when it owns the account list. Called once at start. */
+    open(): Promise<void> {
+        return openAccounts(path.resolve(this.dataDir));
+    }
+
+    /** Runs one change on the account list and gives back its result. */
+    change<K extends keyof AccountsChanges>(op: K, input: AccountsChanges[K]['input']): Promise<AccountsChanges[K]['result']> {
         const run = this.queue.then(async () => {
-            const { file, result } = change(await this.read());
-            await writeJsonAtomic(path.join(this.dataDir, ACCOUNTS_FILE), file);
+            await this.read(); // a damaged file fails here, with its own error
+            const result = await changeAccounts(path.resolve(this.dataDir), op, input);
             this.notify();
             return result;
         });

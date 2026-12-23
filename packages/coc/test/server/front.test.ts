@@ -138,6 +138,7 @@ describe('events and queries from the front', () => {
         const handle = createFrontEventHandler({
             'page-comments-changed': event => { events.push(event); },
             'schedule-changed': async event => { await Promise.resolve(); events.push(event); },
+            'accounts-changed': event => { events.push(event); },
         }, {
             'account-context': async ({ root }) => typeof root === 'string' ? { of: root } : undefined,
             'schedule-context': async body => body.repoId === 'broken' ? Promise.reject(new Error('no')) : body.repoId ? { asked: body.repoId } : undefined,
@@ -169,6 +170,8 @@ describe('events and queries from the front', () => {
             // An event is answered once its handler is done.
             expect(await send('schedule-changed', own, { method: 'POST', body: '{"workspaceId":"w","scheduleId":"s"}' })).toEqual([200, '1', { result: null }]);
             expect(events.at(-1)).toEqual({ workspaceId: 'w', scheduleId: 's' });
+            expect(await send('accounts-changed', own, { method: 'POST', body: '{}' })).toEqual([200, '1', { result: null }]);
+            expect(events.at(-1)).toEqual({});
 
             const ask = (headers: Record<string, string>, body: string, name = 'schedule-context') => send(`query/${name}`, headers, { method: 'POST', body });
             expect(await ask({}, '{"repoId":"r"}')).toEqual(refused(401, 'unauthenticated'));

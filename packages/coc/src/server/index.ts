@@ -3,6 +3,7 @@ import { createPairingPort, createPhoneGateCheck, createTunnelPhonePort, hasTunn
 import { createTailnetListener, type TailnetListener } from './tailnet-listener';
 import { takeFrontConfig } from './front';
 import { createFrontEventHandler } from './front-events';
+import { createChatContext } from './rpc/chat-context';
 import { createScheduleContextQuery } from './schedule/schedule-context';
 import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
 /**
@@ -47,6 +48,7 @@ import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { deleteGeneratedCanvasRecords, listSessionWorkspaceOwners, loadCanvasExtensionInstances } from '@plusplusoneplusplus/coc-native';
 import { warmWslDistroCache } from '@plusplusoneplusplus/coc-native';
 import { getAccountsService } from './accounts/accounts-service';
+import { notifyAccountsChanged } from './accounts/accounts-store';
 import { accountContextForRoot, registerGitNetworkCredentials } from './accounts/git-credentials';
 import { githubTokenStoreOptions } from './accounts/github-tokens';
 import { keepGitRootsCurrent, startAgentGitCredentials } from './accounts/git-credential-helper';
@@ -1042,6 +1044,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     runtimeConfigService.onChange(() => changeFeed.notify('config'));
     // Open file explorers watch their repo through the EventService `files` target.
     const explorerWatcher = new ExplorerWatcher(workspaceId => repoTreeService.resolveRepoRoot(workspaceId), undefined, watchService);
+    const getServerName = () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname);
     const handleRpc = createRpcHandler(router => registerRpcServices(router, {
         dataDir,
         changes: changeFeed,
@@ -1049,7 +1052,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         peers: peerChannel,
         store,
         server: {
-            getName: () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname),
+            getName: getServerName,
             version: readCocVersion(),
             identity: serverIdentity,
             startedAt: new Date(),
@@ -1093,6 +1096,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         },
         'page-comments-changed': ({ workspaceId, processId }) => notifyPageCommentsChanged(dataDir, workspaceId, processId),
         'schedule-changed': ({ workspaceId, scheduleId }) => scheduleManager.refreshSchedule(workspaceId, scheduleId),
+        'accounts-changed': () => notifyAccountsChanged(dataDir),
     }, {
         'account-context': async ({ root }) => typeof root !== 'string' || !root ? undefined : {
             dataDir: path.resolve(dataDir),
@@ -1100,6 +1104,10 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             context: await accountContextForRoot(dataDir, store, root) ?? null,
         },
         'schedule-context': createScheduleContextQuery({ dataDir, store, manager: scheduleManager }),
+        'chat-context': createChatContext({
+            store, machineName: getServerName, pullRequests: rpcDeps.chatPullRequests,
+            chatUpdates: rpcDeps.chatUpdates, chatSettings: rpcDeps.chatSettings, queue: rpcDeps.queue,
+        }).query,
         'data-dir': async () => ({ dataDir }),
     });
     installRequestPhases();
@@ -1142,6 +1150,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const chatPadStore = new ChatPadStore(store.getDatabase(), dataDir);
     const pageCommentStore = new PageCommentStore(dataDir);
     await pageCommentStore.open().catch(error => getServerLogger().warn({ err: error }, 'coc-server did not open the comments store'));
+    await getAccountsService(dataDir).store.open().catch(error => getServerLogger().warn({ err: error }, 'coc-server did not open the accounts store'));
     wsServer = createWebSocketInfrastructure(
         server, store, bridge, registry, scheduleManager,
         terminalInfra?.terminalWsServer,

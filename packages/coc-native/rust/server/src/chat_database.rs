@@ -32,6 +32,11 @@ impl ChatDatabase {
         self.lock().as_ref().map(|(_, database)| database.clone())
     }
 
+    /// The data directory the open database is in.
+    pub fn data_dir(&self) -> Option<PathBuf> {
+        self.lock().as_ref().and_then(|(path, _)| path.parent().map(Path::to_owned))
+    }
+
     /// Open and upgrade `<data_dir>/processes.db`. Again for the same
     /// directory does nothing.
     pub fn open(&self, data_dir: &str) -> Result<(), ChannelError> {

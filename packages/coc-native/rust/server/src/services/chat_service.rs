@@ -1,10 +1,12 @@
 //! `coc.v1.ChatService` reads answered by this front when it owns the chat
-//! database (`sqlite`): a chat's messages. Sending, stopping, live updates and
+//! database (`sqlite`): a chat's messages here, chats in `chat_reads`. Sending, stopping, live updates and
 //! every other method are Node's, and so is what the database does not have: a
 //! chat still waiting in the queue, side notes.
 //!
 //! The Node implementation is coc's `server/rpc/chat-service.ts` and
 //! `chat-reads.ts`; the mapping of a turn is in `chat_messages`.
+
+use std::sync::Arc;
 
 use coc_api::v1::{ListMessagesRequest, ListMessagesResponse, Message, MessageView};
 use coc_api_core::paging::parse_offset_token;
@@ -14,6 +16,7 @@ use coc_native_core::store::process_ops::{
     get_pinned_turns_json, get_process_head_json, get_process_history_json,
 };
 
+use super::chat_reads::ChatReads;
 use super::{Answer, Registry};
 use crate::chat_messages::{
     add_file_edits, has_strayed_steer, limit_outputs, number_attachments, pinned_at, turn_index,
@@ -23,8 +26,11 @@ use crate::services::ServiceContext;
 
 pub const SERVICE: &str = "ChatService";
 pub const LIST_MESSAGES: &str = "coc.v1.ChatService/ListMessages";
+pub const GET_CHAT: &str = "coc.v1.ChatService/GetChat";
+pub const LIST_CHATS: &str = "coc.v1.ChatService/ListChats";
 
-const PAGE_SIZE: i64 = 20;
+/// Turns read when the caller names no number.
+pub const PAGE_SIZE: i64 = 20;
 /// Most turns the store pages at once.
 const MAX_PAGE_SIZE: i64 = 200;
 /// How many turns past a page a read goes back to find the reply a steered
@@ -36,6 +42,10 @@ const QUEUE_PREFIX: &str = "queue_";
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     // lib.rs's `WRITERS` refuses to start this service without its store.
     let Some(chats) = context.stores.chats.clone() else { return };
+    let reads = ChatReads::new(chats.clone(), context.node.clone());
+    let one = Arc::clone(&reads);
+    registry.register_unary(GET_CHAT, move |request| Arc::clone(&one).get(request));
+    registry.register_unary(LIST_CHATS, move |request| Arc::clone(&reads).list(request));
     registry.register_unary(LIST_MESSAGES, move |request| {
         let database = chats.get();
         async move {
@@ -47,16 +57,16 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
 }
 
 /// A chat's row and a page of its turns.
-struct History {
-    process: Js,
-    turns: Vec<Js>,
+pub struct History {
+    pub process: Js,
+    pub turns: Vec<Js>,
     has_more: bool,
     total: i32,
     revision: i64,
 }
 
 impl History {
-    fn read(
+    pub fn read(
         database: &Database,
         chat: &str,
         workspace: &str,
