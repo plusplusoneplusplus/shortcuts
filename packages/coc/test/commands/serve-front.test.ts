@@ -220,7 +220,8 @@ describe('serveThroughFront with an unusable coc-server file', () => {
         const whole = fs.readFileSync(process.execPath);
         const { answer, logged } = await launch(binaryFile(whole.subarray(0, 4096)));
         expect(answer).toBeUndefined();
-        expect(logged).toContain('before the server was ready; starting the server directly');
+        // Windows refuses to start the file at all; Unix starts it and it dies.
+        expect(logged).toMatch(/(could not start|exited).*starting the server directly/);
         expect(logged).not.toContain('started through coc-server');
     });
 
@@ -234,7 +235,7 @@ describe('serveThroughFront with an unusable coc-server file', () => {
         header.writeUInt32LE(1, 20);
         const { answer, logged } = await launch(binaryFile(header));
         expect(answer).toBeUndefined();
-        expect(logged).toContain('before the server was ready; starting the server directly');
+        expect(logged).toMatch(/(could not start|exited).*starting the server directly/);
     });
 });
 
