@@ -59,6 +59,28 @@ export function serveFrontBinary(
 }
 
 /**
+ * Before `coc serve` starts the Node server without coc-server: turn every
+ * `COC_STORE_OWNER_*` and `COC_SERVICE_OWNER_*` set to `server` back to Node,
+ * and say so. With no coc-server to own them, those stores would refuse every
+ * call. Both servers keep their data in the same files, so Node reads what
+ * coc-server wrote. Answers the variables it changed.
+ */
+export function dropServerOwners(
+    env: NodeJS.ProcessEnv = process.env,
+    log: (line: string) => void = line => process.stderr.write(`${line}\n`),
+): string[] {
+    if (env[BEHIND_FRONT_ENV]) {return [];}
+    const dropped = Object.keys(env)
+        .filter(name => /^COC_(STORE|SERVICE)_OWNER_/.test(name) && env[name]?.trim() === 'server')
+        .sort();
+    for (const name of dropped) {delete env[name];}
+    if (dropped.length > 0) {
+        log(`coc serve: not running through coc-server, so the Node server keeps ${dropped.join(', ')}`);
+    }
+    return dropped;
+}
+
+/**
  * Called by `coc serve` behind the front: record this process's pid where the
  * launcher asked (see {@link SERVE_CHILD_PID_FILE_ENV}). Best-effort.
  */

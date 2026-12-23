@@ -242,6 +242,34 @@ describe('attachOrStart through the front', () => {
         expect(handle.child).toBe(forked);
     });
 
+    it('keeps server-owned stores and services in the directly forked server', async () => {
+        const forked = new EventEmitter();
+        const fork = vi.fn((_entry: string, _env: NodeJS.ProcessEnv) => {
+            setImmediate(() => forked.emit('message', { type: 'listening', port: 4000 }));
+            return asChild(forked);
+        });
+        vi.stubEnv('COC_STORE_OWNER_COMMENTS', 'server');
+        vi.stubEnv('COC_SERVICE_OWNER_COMMENT_SERVICE', 'server');
+        vi.stubEnv('COC_STORE_OWNER_SQLITE', 'node');
+        try {
+            await attachOrStart({
+                frontBinary: '/app/coc-server',
+                deps: {
+                    probeHealth: async () => false,
+                    findFreePort: async () => 4000,
+                    spawnFront: () => { throw new Error('EINVAL'); },
+                    fork,
+                },
+            });
+        } finally {
+            vi.unstubAllEnvs();
+        }
+        const env = fork.mock.calls[0][1];
+        expect(env.COC_STORE_OWNER_COMMENTS).toBe('node');
+        expect(env.COC_SERVICE_OWNER_COMMENT_SERVICE).toBe('node');
+        expect(env.COC_STORE_OWNER_SQLITE).toBeUndefined();
+    });
+
     it('rejects on a readiness timeout and stops coc-server, without a second start', async () => {
         const front = new FakeFront();
         const fork = vi.fn();

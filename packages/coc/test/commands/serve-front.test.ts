@@ -10,7 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
-    childServeArgs, probeHost, recordServeChildPid, serveFrontArgs, serveFrontBinary, serveFrontEnv, serveThroughFront,
+    childServeArgs, dropServerOwners, probeHost, recordServeChildPid, serveFrontArgs, serveFrontBinary, serveFrontEnv, serveThroughFront,
 } from '../../src/commands/serve-front';
 
 const find = () => '/bin/coc-server';
@@ -259,5 +259,28 @@ describe('probeHost', () => {
         expect(probeHost('0.0.0.0')).toBe('127.0.0.1');
         expect(probeHost('::')).toBe('::1');
         expect(probeHost('192.168.1.5')).toBe('192.168.1.5');
+    });
+});
+
+describe('dropServerOwners', () => {
+    it('gives every server-owned store and service back to Node when there is no coc-server', () => {
+        const log = vi.fn();
+        const env: NodeJS.ProcessEnv = {
+            COC_STORE_OWNER_COMMENTS: 'server', COC_SERVICE_OWNER_COMMENT_SERVICE: 'server',
+            COC_STORE_OWNER_SQLITE: 'node', COC_SERVE_RUST_FRONT: '1', PATH: '/bin',
+        };
+        expect(dropServerOwners(env, log)).toEqual(['COC_SERVICE_OWNER_COMMENT_SERVICE', 'COC_STORE_OWNER_COMMENTS']);
+        expect(env).toEqual({ COC_STORE_OWNER_SQLITE: 'node', COC_SERVE_RUST_FRONT: '1', PATH: '/bin' });
+        expect(log).toHaveBeenCalledOnce();
+        expect(log.mock.calls[0][0]).toContain('keeps COC_SERVICE_OWNER_COMMENT_SERVICE, COC_STORE_OWNER_COMMENTS');
+    });
+
+    it('changes nothing behind coc-server, or when nothing is server-owned', () => {
+        const log = vi.fn();
+        const behind: NodeJS.ProcessEnv = { COC_FRONT_SECRET: 's', COC_STORE_OWNER_COMMENTS: 'server' };
+        expect(dropServerOwners(behind, log)).toEqual([]);
+        expect(behind.COC_STORE_OWNER_COMMENTS).toBe('server');
+        expect(dropServerOwners({ COC_STORE_OWNER_COMMENTS: 'node' }, log)).toEqual([]);
+        expect(log).not.toHaveBeenCalled();
     });
 });

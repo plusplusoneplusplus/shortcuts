@@ -100,3 +100,17 @@ export function readControlLines(
     input.on('error', end);
 }
 
+/**
+ * For a server started without coc-server: every `COC_STORE_OWNER_*` and
+ * `COC_SERVICE_OWNER_*` that `env` sets to `server`, set to `node`. With no
+ * coc-server to own them, those stores would refuse every call; both servers
+ * keep their data in the same files, so Node reads what coc-server wrote.
+ */
+export function nodeOwnersFor(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+    const owners: NodeJS.ProcessEnv = {};
+    for (const name of Object.keys(env)) {
+        if (/^COC_(STORE|SERVICE)_OWNER_/.test(name) && env[name]?.trim() === 'server') {owners[name] = 'node';}
+    }
+    return owners;
+}
+

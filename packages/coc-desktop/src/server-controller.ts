@@ -30,7 +30,7 @@ import * as path from 'path';
 import { fork, spawn, ChildProcess, StdioOptions } from 'child_process';
 import { augmentPathWithBundledAgents } from './agent-bin-path';
 import { appendExecutableSearchPaths, pathEnvKey } from './executable-search-paths';
-import { frontArgs, shutdownLine } from './server-front';
+import { frontArgs, nodeOwnersFor, shutdownLine } from './server-front';
 
 /** Default loopback bind address — the server is never exposed off-box. */
 export const DEFAULT_HOST = '127.0.0.1';
@@ -401,7 +401,8 @@ export async function attachOrStart(options: AttachOrStartOptions = {}): Promise
     }
 
     const requestedPort = await findPort(host, attachPort);
-    const child = forkFn(serverEntryPath, { ...serverEnv, COC_DESKTOP_PORT: String(requestedPort) });
+    // Without coc-server, the stores it would own stay with this server.
+    const child = forkFn(serverEntryPath, { ...serverEnv, ...nodeOwnersFor(process.env), COC_DESKTOP_PORT: String(requestedPort) });
 
     // Fix 2: tee the forked server's piped stdout/stderr into the caller's sink
     // (the on-disk log). No-op when the child inherited stdio (has no streams).
