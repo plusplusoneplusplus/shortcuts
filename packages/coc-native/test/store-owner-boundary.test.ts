@@ -30,7 +30,7 @@ const step = async (name, fn) => {
 };
 (async () => {
     await step('owners', () => { out.ownersList = JSON.stringify(addon.storeOwners()); });
-    for (const id of ['notes_index', 'comments', 'schedules', 'accounts', 'teams_chats', 'pairings', 'voice', 'sandboxes', 'terminals', 'language_servers', 'canvas_extensions', 'remote_servers', 'agent_tools', 'logs', 'sqlite', 'git_ops', 'settings', 'queue']) {
+    for (const id of ['notes_index', 'comments', 'schedules', 'accounts', 'teams_chats', 'pairings', 'voice', 'sandboxes', 'terminals', 'language_servers', 'canvas_extensions', 'chat_skills', 'remote_servers', 'agent_tools', 'logs', 'sqlite', 'git_ops', 'settings', 'queue']) {
         await step('assert:' + id, () => addon.assertNodeMayOpenStore(id));
     }
     await step('notesIndex', () => addon.buildNotesIndex(process.argv[2]));
@@ -71,7 +71,7 @@ function notesRoot(): string {
 
 describe('store owners', () => {
     it('are all node by default, and Node may open every store', () => {
-        expect(storeOwners()).toEqual({ notes_index: 'node', comments: 'node', schedules: 'node', accounts: 'node', teams_chats: 'node', pairings: 'node', voice: 'node', sandboxes: 'node', terminals: 'node', language_servers: 'node', canvas_extensions: 'node', remote_servers: 'node', agent_tools: 'node', logs: 'node', sqlite: 'node', git_ops: 'node', settings: 'node', queue: 'node' });
+        expect(storeOwners()).toEqual({ notes_index: 'node', comments: 'node', schedules: 'node', accounts: 'node', teams_chats: 'node', pairings: 'node', voice: 'node', sandboxes: 'node', terminals: 'node', language_servers: 'node', canvas_extensions: 'node', chat_skills: 'node', remote_servers: 'node', agent_tools: 'node', logs: 'node', sqlite: 'node', git_ops: 'node', settings: 'node', queue: 'node' });
         for (const id of STORE_IDS) {
             expect(storeOwner(id)).toBe('node');
             expect(() => assertNodeMayOpenStore(id)).not.toThrow();
@@ -85,11 +85,11 @@ describe('store owners', () => {
     it('opens every store in Node when the owners are unset', () => {
         const out = inChild({}, notesRoot());
         expect(JSON.parse(out.ownersList)).toEqual([
-            { id: 'notes_index', owner: 'node' }, { id: 'comments', owner: 'node' }, { id: 'schedules', owner: 'node' }, { id: 'accounts', owner: 'node' }, { id: 'teams_chats', owner: 'node' }, { id: 'pairings', owner: 'node' }, { id: 'voice', owner: 'node' }, { id: 'sandboxes', owner: 'node' }, { id: 'terminals', owner: 'node' }, { id: 'language_servers', owner: 'node' }, { id: 'canvas_extensions', owner: 'node' }, { id: 'remote_servers', owner: 'node' }, { id: 'agent_tools', owner: 'node' }, { id: 'logs', owner: 'node' }, { id: 'sqlite', owner: 'node' },
+            { id: 'notes_index', owner: 'node' }, { id: 'comments', owner: 'node' }, { id: 'schedules', owner: 'node' }, { id: 'accounts', owner: 'node' }, { id: 'teams_chats', owner: 'node' }, { id: 'pairings', owner: 'node' }, { id: 'voice', owner: 'node' }, { id: 'sandboxes', owner: 'node' }, { id: 'terminals', owner: 'node' }, { id: 'language_servers', owner: 'node' }, { id: 'canvas_extensions', owner: 'node' }, { id: 'chat_skills', owner: 'node' }, { id: 'remote_servers', owner: 'node' }, { id: 'agent_tools', owner: 'node' }, { id: 'logs', owner: 'node' }, { id: 'sqlite', owner: 'node' },
             { id: 'git_ops', owner: 'node' }, { id: 'settings', owner: 'node' }, { id: 'queue', owner: 'node' },
         ]);
         expect(out).toMatchObject({
-            'assert:notes_index': 'ok', 'assert:comments': 'ok', 'assert:schedules': 'ok', 'assert:accounts': 'ok', 'assert:teams_chats': 'ok', 'assert:pairings': 'ok', 'assert:voice': 'ok', 'assert:sandboxes': 'ok', 'assert:terminals': 'ok', 'assert:language_servers': 'ok', 'assert:canvas_extensions': 'ok', 'assert:remote_servers': 'ok', 'assert:agent_tools': 'ok', 'assert:logs': 'ok', 'assert:sqlite': 'ok', notesIndex: 'ok', pageComments: 'ok', scheduleWrite: 'ok', storedComments: 'ok', gitOps: 'ok', settings: 'ok',
+            'assert:notes_index': 'ok', 'assert:comments': 'ok', 'assert:schedules': 'ok', 'assert:accounts': 'ok', 'assert:teams_chats': 'ok', 'assert:pairings': 'ok', 'assert:voice': 'ok', 'assert:sandboxes': 'ok', 'assert:terminals': 'ok', 'assert:language_servers': 'ok', 'assert:canvas_extensions': 'ok', 'assert:chat_skills': 'ok', 'assert:remote_servers': 'ok', 'assert:agent_tools': 'ok', 'assert:logs': 'ok', 'assert:sqlite': 'ok', notesIndex: 'ok', pageComments: 'ok', scheduleWrite: 'ok', storedComments: 'ok', gitOps: 'ok', settings: 'ok',
         });
     });
 

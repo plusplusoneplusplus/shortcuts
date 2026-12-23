@@ -49,6 +49,7 @@ import {
     type ClaudeFailureContext,
     type ClaudeTurnOutput,
     type NativeClaudeTurn,
+    type RemoteClaudeTurn,
 } from '@plusplusoneplusplus/coc-native';
 import { PROMPT_NOT_DELIVERED_REASON } from '@plusplusoneplusplus/coc-native';
 import type {
@@ -402,6 +403,23 @@ interface ClaudeQueryHandle extends AsyncIterable<ClaudeSDKMessage> {
     supportedCommands?(): Promise<Array<{ name?: string; aliases?: string[] }>>;
     getContextUsage?(): Promise<ClaudeContextUsage>;
     return?(value?: unknown): Promise<{ done: true; value: unknown }>;
+    /**
+     * Present on a query whose turns are translated in coc-server
+     * (`COC_TURN_OWNER_CLAUDE=server`): the turn whose frames are read next.
+     */
+    beginTurn?(promptUuid: string, sessionId: string, live: boolean): RemoteClaudeTurn;
+}
+
+/**
+ * A turn's translation: the addon's, in this process, or coc-server's
+ * ({@link RemoteClaudeTurn}), whose operations outside a frame answer later.
+ */
+type ClaudeTurnHandle = NativeClaudeTurn | RemoteClaudeTurn;
+
+/** Run `then` with `value` now when it is ready, else once it is. */
+function whenReady<T>(value: T | Promise<T>, then: (value: T) => void): void {
+    if (value instanceof Promise) void value.then(then, () => {});
+    else then(value);
 }
 
 // ============================================================================
@@ -862,7 +880,7 @@ export class ClaudeSDKService implements ISDKService {
         // What each frame means (reply text, tool events, background tasks,
         // usage, when the turn settles) is decided natively
         // (`coc-native` `claude/turn.rs`); created once the session is known.
-        let turn: NativeClaudeTurn | undefined;
+        let turn: ClaudeTurnHandle | undefined;
         const toolCalls = new Map<string, ToolCall>();
         let latestRateLimitInfo: ClaudeRateLimitInfo | null = null;
 
@@ -1186,7 +1204,9 @@ export class ClaudeSDKService implements ISDKService {
             const liveSession = live;
             // True while this turn runs on a live session that stays open after it.
             const liveTurn = () => !!liveSession && !liveSession.retire;
-            const claudeTurn = createClaudeTurn(promptUuid, currentSessionId, liveTurn());
+            const claudeTurn: ClaudeTurnHandle = handle.beginTurn
+                ? handle.beginTurn(promptUuid, currentSessionId, liveTurn())
+                : createClaudeTurn(promptUuid, currentSessionId, liveTurn());
             turn = claudeTurn;
 
             // Capture the context-window snapshot at turn end while the SDK
@@ -1205,7 +1225,10 @@ export class ClaudeSDKService implements ISDKService {
                 if (!contextUsageCaptured && !options.textOnly) {
                     contextUsageCaptured = true;
                     const context = await this.safeGetClaudeContextUsage(handle);
-                    if (context) claudeTurn.addContextUsage(JSON.stringify(context));
+                    if (context) {
+                        const added = claudeTurn.addContextUsage(JSON.stringify(context));
+                        if (added instanceof Promise) await added;
+                    }
                 }
                 // A live session stays open: the turn just stops reading frames.
                 if (liveTurn()) liveTurnSettled = true;
@@ -1250,11 +1273,12 @@ export class ClaudeSDKService implements ISDKService {
                     priority: 'next',
                 });
                 if (pushed) {
-                    const reopened = claudeTurn.steerPushed();
-                    if (reopened.length > 0) {
-                        clearPostDrainSettle();
-                        void runTurnOutputs(reopened);
-                    }
+                    whenReady(claudeTurn.steerPushed(), reopened => {
+                        if (reopened.length > 0) {
+                            clearPostDrainSettle();
+                            void runTurnOutputs(reopened);
+                        }
+                    });
                 }
                 return pushed;
             };
@@ -1268,7 +1292,8 @@ export class ClaudeSDKService implements ISDKService {
             // tree is captured before the input closes, while the CLI runs.
             activeSession.stopBackgroundTasks = async () => {
                 if (abortController.signal.aborted) return false;
-                const stopped = claudeTurn.stopBackgroundTasks();
+                const stopping = claudeTurn.stopBackgroundTasks();
+                const stopped = stopping instanceof Promise ? await stopping : stopping;
                 if (!stopped) return false;
                 backgroundTasksStopped = true;
                 if (cliPid !== undefined && !treeCleanup) treeCleanup = this.endCliProcessTree(cliPid);
@@ -1281,17 +1306,18 @@ export class ClaudeSDKService implements ISDKService {
                 if (postDrainSettleTimer || CLAUDE_POST_DRAIN_SETTLE_GRACE_MS <= 0) return;
                 postDrainSettleTimer = setTimeout(() => {
                     postDrainSettleTimer = undefined;
-                    const outputs = claudeTurn.postDrainFired();
-                    if (outputs.length === 0) return;
-                    getSDKLogger().debug(
-                        {
-                            provider: CLAUDE_PROVIDER,
-                            event: 'claude_post_drain_settle',
-                            graceMs: CLAUDE_POST_DRAIN_SETTLE_GRACE_MS,
-                        },
-                        'Claude background tasks drained and the stream went quiet; closing input',
-                    );
-                    void runTurnOutputs(outputs);
+                    whenReady(claudeTurn.postDrainFired(), outputs => {
+                        if (outputs.length === 0) return;
+                        getSDKLogger().debug(
+                            {
+                                provider: CLAUDE_PROVIDER,
+                                event: 'claude_post_drain_settle',
+                                graceMs: CLAUDE_POST_DRAIN_SETTLE_GRACE_MS,
+                            },
+                            'Claude background tasks drained and the stream went quiet; closing input',
+                        );
+                        void runTurnOutputs(outputs);
+                    });
                 }, CLAUDE_POST_DRAIN_SETTLE_GRACE_MS);
                 postDrainSettleTimer.unref?.();
             };
@@ -1508,7 +1534,8 @@ export class ClaudeSDKService implements ISDKService {
             clearDrainCap();
             clearPostDrainSettle();
             // The turn is over (stopped, aborted or failed), so no task is still its own.
-            for (const output of turn?.teardown() ?? []) {
+            const tornDown = turn?.teardown() ?? [];
+            for (const output of tornDown instanceof Promise ? await tornDown.catch(() => []) : tornDown) {
                 if (output.kind === 'backgroundTasks') emitBackgroundTasksChanged(output.json!);
             }
             abortController.signal.removeEventListener('abort', onTurnAbort);

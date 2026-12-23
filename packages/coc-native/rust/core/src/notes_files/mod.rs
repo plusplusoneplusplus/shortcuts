@@ -70,7 +70,7 @@ pub struct RootRequest {
 }
 
 impl RootRequest {
-    fn resolve(&self) -> Result<ResolvedNotesRoot, Refusal> {
+    pub fn resolve(&self) -> Result<ResolvedNotesRoot, Refusal> {
         with_host_path(|np| {
             resolve_notes_root(
                 np,

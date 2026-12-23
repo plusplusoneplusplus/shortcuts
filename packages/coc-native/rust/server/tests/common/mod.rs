@@ -14,6 +14,7 @@ use coc_base::service_owner::ServiceOwners;
 use coc_server::accounts::{self, Providers};
 use coc_server::agent_tools::AgentTools;
 use coc_server::chat_database::ChatDatabase;
+use coc_server::chat_skills::ChatSkills;
 use coc_server::file_store::FileStore;
 use coc_server::internal::{self, Secret};
 use coc_server::language_servers::LanguageServers;
@@ -192,6 +193,15 @@ impl Front {
         Self::start_with("EXTENSION_SERVICE", stores, answers, None).await
     }
 
+    /// What picks a chat's skills, with Node's answer to `skill-context`.
+    pub async fn with_chat_skills(
+        context: impl Fn(&str) -> String + Send + Sync + 'static,
+    ) -> Front {
+        let stores = Stores { chat_skills: Some(ChatSkills::default()), ..Stores::default() };
+        let answers = Answers::from([("skill-context", NodeAnswer::reply(context))]);
+        Self::start_with("EXTENSION_SERVICE", stores, answers, None).await
+    }
+
     /// The remote servers, with every change going to Node.
     pub async fn with_remote_servers(servers: RemoteServers) -> Front {
         let stores = Stores { remote_servers: Some(servers), ..Stores::default() };
@@ -242,6 +252,9 @@ impl Front {
         }
         if let Some(servers) = &stores.remote_servers {
             servers.connect(&node);
+        }
+        if let Some(skills) = &stores.chat_skills {
+            skills.connect(&node);
         }
         let internal = internal::bind_loopback().await.unwrap();
         let channel = internal.local_addr().unwrap();

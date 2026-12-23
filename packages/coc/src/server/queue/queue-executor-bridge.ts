@@ -1,5 +1,3 @@
-import * as os from 'os';
-import * as path from 'path';
 import { nextPendingToDrain } from '@plusplusoneplusplus/coc-native';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChatPayload, ChatMode } from '../tasks/task-types';
@@ -32,12 +30,10 @@ import { dropStalePrRepairs, triggerWakeOf } from '../processes/stale-pr-repair'
 import type { PendingAskUserAnswerEntry, PendingAskUserQuestion, PendingMessage } from '@plusplusoneplusplus/forge';
 import { BaseExecutor } from '../executors/base-executor';
 import type { FollowUpTurnOptions } from '../executors/follow-up-executor';
-import { resolveSkillConfig } from '../executors/skill-config-resolver';
+import { createChatSkills } from '../executors/chat-skills';
 import { TitleGenerationService } from '../executors/title-generator';
 import { resolveChatEnvironmentVariables } from '../environments/chat-environment';
 import { ExecutorRegistry } from '../executors/executor-registry';
-import { chatPluginSkillDirectories, isGlobalSkillsPluginEnabled, skillDirectoriesForPlugins } from '../plugins';
-import { enabledSandboxPlugins } from '../sandboxes/sandbox-plugins';
 import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { orchestrateFinalCheck, orchestrateRalphIteration, orchestrateSubmitCompletion } from '../ralph/orchestrate';
 import { getRalphTaskKind } from '../ralph/task-kind';
@@ -301,40 +297,12 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                 : undefined,
             defaultWorkingDirectory: this.defaultWorkingDirectory,
         });
-        const skillCfg = async (
-            wsId: string | undefined,
-            workDir?: string,
-            context?: { chatId?: string },
-        ) => {
-            // Live-read the configured global skill-folder settings so the
-            // resolver honors `skills.globalExtraFolders` and
-            // `skills.autoDetectDefaultFolders` at execution time.
-            //
-            // This reads the already-resolved snapshot rather than reparsing
-            // YAML per task, so a malformed config surfaces once at load time
-            // instead of silently degrading every execution to default folders.
-            const skillFolders = this.queueConfig.getSkillFolders();
-            const unifiedSkills = this.queueConfig.getPlugins().enabled;
-            const pluginContext = { projectId: wsId, chatId: context?.chatId };
-            const forwarded = await enabledSandboxPlugins(this.dataDir ?? path.join(os.homedir(), '.coc'), wsId, context?.chatId);
-            if (forwarded && !unifiedSkills) throw new Error('Remote sandbox plugins require plugins.enabled on this server');
-            const [pluginSkillDirectories, globalEnabled] = forwarded
-                ? [await skillDirectoriesForPlugins(forwarded.plugins), forwarded.globalEnabled]
-                : unifiedSkills
-                ? await Promise.all([
-                    chatPluginSkillDirectories(this.dataDir ?? path.join(os.homedir(), '.coc'), pluginContext),
-                    isGlobalSkillsPluginEnabled(this.dataDir ?? path.join(os.homedir(), '.coc'), pluginContext),
-                ])
-                : [[], true];
-            return resolveSkillConfig(store, this.dataDir, wsId, workDir, {
-                globalExtraFolders: skillFolders.globalExtraFolders,
-                autoDetectDefaultFolders: skillFolders.autoDetectDefaultFolders,
-                unifiedSkills,
-                pluginSkillDirectories,
-                globalEnabled,
-                ...(forwarded ? { forwardedGlobal: { skillDirectory: forwarded.globalSkillsDir, disabledSkills: forwarded.globalDisabledSkills } } : {}),
-            });
-        };
+        const pickSkills = createChatSkills({
+            store,
+            dataDir: this.dataDir,
+            folders: () => this.queueConfig.getSkillFolders(),
+            pluginsEnabled: () => this.queueConfig.getPlugins().enabled,
+        });
         this.executors = new ExecutorRegistry(store, {
             // Static executor configuration…
             approvePermissions: this.approvePermissions,
@@ -343,7 +311,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             dataDir: this.dataDir,
             queueConfig: this.queueConfig,
             provider: options.provider,
-            resolveSkillConfig: skillCfg,
+            resolveSkillConfig: pickSkills,
             // …bridge-scoped dependencies…
             resolveWorkspaceIdForPath: (p: string) => this.resolveWorkspaceIdForPath(p),
             onTitleNeeded: (pid: string, turns: ConversationTurn[]) => this.generateTitleIfNeeded(pid, turns),
