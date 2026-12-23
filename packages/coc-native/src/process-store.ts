@@ -147,6 +147,22 @@ function turnsFromJson(json: string): NativeDomainObject[] {
     return turns;
 }
 
+/** A turn as `insertDomainTurn` sends it: `JSON.stringify` of its stored fields. */
+export function domainTurnJson(turn: object): string {
+    return JSON.stringify(pick(turn, TURN_FIELDS));
+}
+
+/** A process update as `updateDomainProcess` sends it: the JSON text and its keys. */
+export function domainProcessUpdate(updates: object): { json: string; keys: string[] } {
+    const fields = pick(updates, PROCESS_FIELDS);
+    return { json: JSON.stringify(fields), keys: Object.keys(fields) };
+}
+
+/** Turns read as JSON, their dates as `Date` objects. */
+export function reviveDomainTurns(json: string): NativeDomainObject[] {
+    return turnsFromJson(json);
+}
+
 async function nativeAsync<T>(operation: () => Promise<T>): Promise<T> {
     try {
         return await operation();

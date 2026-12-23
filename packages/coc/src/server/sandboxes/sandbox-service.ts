@@ -775,8 +775,10 @@ export class SandboxService {
 
     /** After a restart: fail sandboxes the last run left preparing, prune stale worktrees. */
     async recover(): Promise<void> {
+        // Read first: from here on coc-server may keep new ones, which it starts itself.
+        const pending = this.firstChats.list(RECORDS_KEY).filter(item => item.state === 'pending');
         await this.manager.recover();
-        for (const chat of this.firstChats.list(RECORDS_KEY).filter(item => item.state === 'pending')) {
+        for (const chat of pending) {
             await this.startFirstChat(chat.sandboxId);
         }
     }

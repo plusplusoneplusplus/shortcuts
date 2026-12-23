@@ -80,12 +80,17 @@ pub enum StoreId {
     Terminals,
     /// The running language servers and the editors attached to them.
     LanguageServers,
+    /// The dashboard's live connections (`/ws`) and the requests sent to one open
+    /// window over them (`core::live_relays`).
+    PageSockets,
     /// The running canvas extensions.
     CanvasExtensions,
     /// `run_tool_script`'s connections to a turn's MCP servers.
     McpClient,
     /// The running scripts of `run_tool_script`.
     ToolScripts,
+    /// The models and plan usage the agents' command line tools report.
+    AgentCatalog,
     /// The skills a chat's agent gets, and `skills-effective/`, where they are
     /// put together for it.
     ChatSkills,
@@ -110,7 +115,7 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 21] = [
+    pub const ALL: [StoreId; 23] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -121,9 +126,11 @@ impl StoreId {
         StoreId::Sandboxes,
         StoreId::Terminals,
         StoreId::LanguageServers,
+        StoreId::PageSockets,
         StoreId::CanvasExtensions,
         StoreId::McpClient,
         StoreId::ToolScripts,
+        StoreId::AgentCatalog,
         StoreId::ChatSkills,
         StoreId::RemoteServers,
         StoreId::AgentTools,
@@ -147,9 +154,11 @@ impl StoreId {
             StoreId::Sandboxes => "sandboxes",
             StoreId::Terminals => "terminals",
             StoreId::LanguageServers => "language_servers",
+            StoreId::PageSockets => "page_sockets",
             StoreId::CanvasExtensions => "canvas_extensions",
             StoreId::McpClient => "mcp_client",
             StoreId::ToolScripts => "tool_scripts",
+            StoreId::AgentCatalog => "agent_catalog",
             StoreId::ChatSkills => "chat_skills",
             StoreId::RemoteServers => "remote_servers",
             StoreId::AgentTools => "agent_tools",
@@ -338,9 +347,11 @@ mod tests {
                 "sandboxes",
                 "terminals",
                 "language_servers",
+                "page_sockets",
                 "canvas_extensions",
                 "mcp_client",
                 "tool_scripts",
+                "agent_catalog",
                 "chat_skills",
                 "remote_servers",
                 "agent_tools",

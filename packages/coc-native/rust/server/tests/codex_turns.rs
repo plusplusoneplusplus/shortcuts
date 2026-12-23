@@ -680,7 +680,8 @@ async fn an_unanswered_approval_is_not_idle() {
     let channel = channel().await;
     let mut body = run_body(&fake, "c1", "r1", None, "approve this");
     body["options"] = json!({ "approvalPolicy": "untrusted" });
-    body["idleTimeoutMs"] = json!(200);
+    // Long enough for a slow machine to ask the question.
+    body["idleTimeoutMs"] = json!(1_000);
     let mut run = stream(&channel, body).await;
     let approval = loop {
         let line = run.next_output().await.unwrap();
@@ -688,8 +689,8 @@ async fn an_unanswered_approval_is_not_idle() {
             break line;
         }
     };
-    // Three idle windows while the question waits.
-    tokio::time::sleep(Duration::from_millis(600)).await;
+    // Longer than the idle limit, while the question waits.
+    tokio::time::sleep(Duration::from_millis(1_500)).await;
     let request: Value = serde_json::from_str(approval["request"].as_str().unwrap()).unwrap();
     let answer = json!({ "run": "r1", "approvalId": request["approvalId"], "allow": false });
     assert_eq!(channel.call("approve", answer).await, json!({ "result": null }));

@@ -12688,11 +12688,13 @@ export interface EmphasisSpan {
 
 /** What a feature folder holds for a from-feature prompt. */
 export interface FeatureFolderFiles {
-  /** `related.yaml` text, when the file exists and reads. */
-  relatedYaml?: string
+  /** `description` of `related.yaml`. */
+  description?: string
+  /** The paths of the files `related.yaml` lists. */
+  relatedFiles?: Array<string>
   /**
-   * Why an existing `related.yaml` did not read (the old code logged it
-   * and went on without related items).
+   * Why an existing `related.yaml` was left out: it did not read, or it is
+   * not YAML.
    */
   relatedError?: string
   planContent?: string

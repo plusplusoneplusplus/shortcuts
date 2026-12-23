@@ -161,6 +161,8 @@ import type { ProviderExtensionDeps } from '../rpc/provider-extensions';
 import type { ExtensionServiceDeps } from '../rpc/extension-service';
 import type { SettingServiceDeps } from '../rpc/setting-service';
 import { checkSdkAvailability } from '../agent-providers/sdk-availability';
+import { agentCatalogInServer } from '../../agents/server-agent-catalog';
+import { readServerQuota } from '../agent-providers/front-agent-providers';
 import { AgentProvidersQuotaCache } from '../agent-providers/quota-cache';
 import type { AgentProvidersRouteContext } from '../agent-providers/agent-providers-routes';
 import { QuotaPauseWatcher } from '../agent-providers/quota-pause-watcher';
@@ -915,7 +917,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             updateConfigFile,
             getConfigFilePath,
         };
-        agentProvidersQuotaCache = new AgentProvidersQuotaCache(agentProvidersCtx);
+        agentProvidersQuotaCache = new AgentProvidersQuotaCache(agentProvidersCtx, agentCatalogInServer() ? { read: () => readServerQuota(agentProvidersCtx) } : {});
         agentProvidersQuotaCache.start();
         quotaPauseWatcher = new QuotaPauseWatcher({
             quotaCache: agentProvidersQuotaCache,

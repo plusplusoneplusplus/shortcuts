@@ -9,7 +9,6 @@
  * Must NOT create new processes — it appends to an existing one.
  */
 
-import { isMessagingJobOrigin } from '@plusplusoneplusplus/coc-native';
 import * as os from 'os';
 import * as path from 'path';
 import type {
@@ -67,7 +66,6 @@ import { recordProviderSwitchServerTelemetry } from '../provider-switch-telemetr
 import { ChatBaseExecutor } from './chat-base-executor';
 import { assertSandboxFolderExists, executionSandbox, sandboxExecutionPath, sandboxPrepareFailure } from '../sandboxes/sandbox-execution-path';
 import { computeAssistantResponseOrdinal } from './turn-performance-tracker';
-import { buildChatTurnContext } from './chat-turn-context-builder';
 import type { ChatTurnContext } from './chat-turn-context-builder';
 import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
 import { resolveReplyText } from '@plusplusoneplusplus/coc-native';
@@ -567,58 +565,14 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 if (userTurn) runningAssistantTurnIndex = userTurn.turn.turnIndex + 1;
             }
 
-            const cronDeps = this.buildCronToolDeps(processId);
-            chatCtx = await buildChatTurnContext({
-                sessionCarriesHistory: canResumeSession,
-                dataDir: this.dataDir,
-                store: this.store,
-                workspaceId: wsId,
-                processId,
-                query: message,
-                followUpSuggestions: this.followUpSuggestions,
-                enqueueChat: this.runtime.getEnqueueChat?.(),
-                launchRalph: this.runtime.getLaunchRalph?.(),
-                sendMessage: this.runtime.getSendMessage?.(),
-                sendToConversationRuntime: this.sendToConversationRuntimeFor(processId, options?.relayRequestId, wsId),
-                scheduleWakeup: cronDeps.scheduleWakeup,
-                cronTools: cronDeps.cronTools,
-                systemOne: this.buildSystemOneDeps(processId, wsId, workingDirectory),
-                kustoRuntime: this.runtime.getKustoRuntime?.(),
-                canvasExtensionRuntime: this.runtime.getCanvasExtensionRuntime?.(),
-                ownerScriptRunner: this.runtime.getOwnerScriptRunner?.(),
-                browserRuntime: this.runtime.getBrowserControlRuntime?.(),
-                browserInputAllowed: options?.browserDemo ? false : undefined,
-                browserState: this.runtime.getBrowserToolState?.(),
-                browserSignal: turnAbort.signal,
-                // Write-capable modes only: an ask-mode follow-up never opens PRs.
-                createPullRequest: currentMode === 'autopilot' || currentMode === 'ralph'
-                    ? this.buildCreatePullRequestDeps(processId, wsId, workingDirectory)
-                    : undefined,
-                // Registered regardless of `currentMode` so toggling the mode
-                // pill mid-chat leaves the tool block byte-identical and the
-                // resumed session keeps its prefix cache. A machine-triggered
-                // turn (cron / wakeup / trigger) can ask its phone origin when
-                // handed off; other unattended turns short-circuit at call time.
-                onLlmToolApprovalDecision: (record) => this.recordLlmToolApproval(processId, record),
-                includeToolScripting: sessionProvider !== 'codex',
-                onNestedToolEvent: this.buildNestedToolEventHandler(processId),
-                workingDirectory,
-                askUser: this.buildAskUserWiring(processId, {
-                    computeTurnIndex: () => runningAssistantTurnIndex,
-                    isInteractive: () => turnSource === undefined || isMessagingJobOrigin(process.metadata?.messagingOrigin),
-                    questionRelayRequestId: () => interactiveTurn ? options?.relayRequestId : undefined,
+            chatCtx = await this.buildTurnTools(processId, {
+                ...this.laterTurnTools(process, currentMode, () => runningAssistantTurnIndex, {
+                    turnSource, relayRequestId: options?.relayRequestId, browserDemo: options?.browserDemo,
                 }),
+                workspaceId: wsId, workingDirectory, query: message, provider: sessionProvider,
+                sessionCarriesHistory: canResumeSession, signal: turnAbort.signal,
             });
             const filteredTools = chatCtx.tools;
-            this.setAskUserHandles(processId, {
-                askApproval: chatCtx.askUser!.askApproval,
-                answerQuestion: chatCtx.askUser!.answerQuestion,
-                skipQuestion: chatCtx.askUser!.skipQuestion,
-                answerQuestions: chatCtx.askUser!.answerQuestions,
-                cancelAll: chatCtx.askUser!.cancelAll,
-                hasPending: chatCtx.askUser!.hasPending,
-                offersAskUser: this.askUserSurvivedFiltering(filteredTools),
-            });
 
             // Build the system message AFTER the tool bundle so the
             // tool-guidance prose and required runtime rules are supplied on
@@ -826,6 +780,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                     idleTimeoutMs: this.defaultIdleTimeoutMs,
                     keepWarm: this.keepClientWarm(),
                     warmKey: processId,
+                    processId,
                     pinWarm: chatCtx.orchestrator,
                     systemMessage: historySystemMessage,
                     tools: filteredTools,

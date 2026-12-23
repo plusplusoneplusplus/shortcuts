@@ -56,8 +56,10 @@ use coc_native_core::jsonrpc_stdio::Event;
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, oneshot, watch};
 
-use crate::claude_run::Runs;
+use crate::chat_database::ChatDatabase;
+use crate::claude_run::{ClaudeProvider, Runs};
 use crate::internal::{ChannelError, ErrorCode, Registry};
+use crate::rpc::Upstream;
 
 /// The channel area of these operations.
 pub const AREA: &str = "claude_turns";
@@ -442,6 +444,11 @@ pub struct ClaudeTurns {
 }
 
 impl ClaudeTurns {
+    /// Turns that can be written to `chats` (`writesTurn`).
+    pub fn writing_to(chats: Option<ChatDatabase>) -> Self {
+        Self { runs: Runs::writing_to(chats), ..Self::default() }
+    }
+
     /// Serve the operations on `registry`.
     pub fn register(&self, registry: &mut Registry) {
         self.runs.register(registry);
@@ -504,6 +511,11 @@ impl ClaudeTurns {
     /// How many plain queries are open (tests).
     pub fn query_count(&self) -> usize {
         lock(&self.queries).len()
+    }
+
+    /// The queue's way to run whole turns here, on the same live sessions.
+    pub fn provider(&self, node: Upstream) -> ClaudeProvider {
+        ClaudeProvider::new(self.runs.clone(), node)
     }
 
     /// The whole turns, and the sessions kept open between them.

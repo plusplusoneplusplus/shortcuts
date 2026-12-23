@@ -31,6 +31,7 @@ import type {
     ProcessStore,
     QueuedTask,
     TimelineItem,
+    TurnSource,
 } from '@plusplusoneplusplus/forge';
 import type { DangerousCommandGuardOptions, Tool } from '../../agents';
 import { buildDangerousCommandGuardWiring } from './dangerous-command-guard-wiring';
@@ -63,7 +64,9 @@ import type { ChatExecutorRuntime } from './executor-runtime-contracts';
 import { createFixedQueueRuntimeConfig } from '../queue/queue-runtime-config';
 import type { QueueRuntimeConfig } from '../queue/queue-runtime-config';
 import { resolveAutoFolderContext, suppressesAutoFolder, suppressesPlanSaveGuidance } from './auto-folder-utils';
-import { buildChatTurnContext } from './chat-turn-context-builder';
+import { buildChatTurnContext, type ChatTurnContext } from './chat-turn-context-builder';
+import type { InteractiveAskUserHandles } from './process-session-registry';
+import { readAutomationTurnSource } from '../processes/automation-turn-source';
 import { isMessagingJobOrigin } from '@plusplusoneplusplus/coc-native';
 import { sandboxExecutionPaths, executionSandbox } from '../sandboxes/sandbox-execution-path';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
@@ -194,6 +197,59 @@ export interface ChatModeAIOptions {
      * was before the guard existed.
      */
     dangerousCommandGuard?: DangerousCommandGuardOptions;
+}
+
+/** What a turn's tools are built from (`buildTurnTools`). */
+export interface TurnToolsInput {
+    workspaceId: string | undefined;
+    workingDirectory: string | undefined;
+    /** The message; a `/browser` command in it turns browser mode on. */
+    query: string;
+    provider: ChatProvider;
+    signal?: AbortSignal;
+    /** The turn may change files, so it may open pull requests too. */
+    writes: boolean;
+    /** The messaging app's request this turn answers. */
+    relayRequestId?: string;
+    sessionCarriesHistory?: boolean;
+    browserInputAllowed?: boolean;
+    browserActivation?: boolean;
+    askUser: Parameters<ChatBaseExecutor['buildAskUserWiring']>[1];
+    /** `coc-server` writes the turn's timeline, so nothing is noted in this process's. */
+    timelineElsewhere?: boolean;
+}
+
+/** A turn `coc-server` asks the tools of. */
+export interface TurnToolsRequest {
+    chatId: string;
+    taskId: string;
+    /** The chat's first message. */
+    first: boolean;
+    payload: ChatPayload;
+    provider: ChatProvider;
+    mode: ChatMode;
+    workingDirectory: string | undefined;
+    sessionCarriesHistory: boolean;
+}
+
+export interface OpenTurnTools {
+    context: Pick<ChatTurnContext, 'tools' | 'parts' | 'dispose'>;
+    /** Asks the user on a card of the chat; a card the turn's end takes away is a `deny`. */
+    askApproval: NonNullable<InteractiveAskUserHandles['askApproval']>;
+    /** `answered` when the model has replied, not when the turn failed or was stopped. */
+    close: (answered: boolean) => Promise<void>;
+}
+
+export type OwnToolsTurn = Pick<TurnToolsInput, 'query' | 'provider' | 'signal' | 'timelineElsewhere'>;
+
+/** The tools of a first message whose kind of chat does not get the standard ones. */
+export interface OwnTools {
+    tools: Tool<unknown>[];
+    toolGuidance: string;
+    parts?: ChatTurnContext['parts'];
+    dispose?: () => void;
+    /** What the tools noted is saved once the model has replied. */
+    settle?: () => Promise<void>;
 }
 
 // ============================================================================
@@ -940,6 +996,197 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
     }
 
     /**
+     * Build the tools of a chat turn, and register its question handles so
+     * answers and approvals find it. The one place both chat turn paths, and
+     * the turns `coc-server` runs ({@link openTurnTools}), wire them.
+     */
+    protected async buildTurnTools(processId: string, input: TurnToolsInput): Promise<ChatTurnContext> {
+        const { workspaceId, workingDirectory, signal } = input;
+        const cronDeps = this.buildCronToolDeps(processId);
+        const ctx = await buildChatTurnContext({
+            sessionCarriesHistory: input.sessionCarriesHistory,
+            dataDir: this.dataDir,
+            store: this.store,
+            workspaceId,
+            processId,
+            query: input.query,
+            followUpSuggestions: this.followUpSuggestions,
+            enqueueChat: this.runtime.getEnqueueChat?.(),
+            launchRalph: this.runtime.getLaunchRalph?.(),
+            sendMessage: this.runtime.getSendMessage?.(),
+            sendToConversationRuntime: this.sendToConversationRuntimeFor(processId, input.relayRequestId, workspaceId),
+            scheduleWakeup: cronDeps.scheduleWakeup,
+            cronTools: cronDeps.cronTools,
+            systemOne: this.buildSystemOneDeps(processId, workspaceId, workingDirectory),
+            kustoRuntime: this.runtime.getKustoRuntime?.(),
+            canvasExtensionRuntime: this.runtime.getCanvasExtensionRuntime?.(),
+            ownerScriptRunner: this.runtime.getOwnerScriptRunner?.(),
+            browserRuntime: this.runtime.getBrowserControlRuntime?.(),
+            browserInputAllowed: input.browserInputAllowed,
+            browserState: this.runtime.getBrowserToolState?.(),
+            browserSignal: signal,
+            browserActivation: input.browserActivation,
+            // Write-capable modes only: ask mode is read-only and never opens PRs.
+            createPullRequest: input.writes ? this.buildCreatePullRequestDeps(processId, workspaceId, workingDirectory) : undefined,
+            includeToolScripting: input.provider !== 'codex',
+            ...(input.timelineElsewhere ? {} : {
+                onLlmToolApprovalDecision: record => this.recordLlmToolApproval(processId, record),
+                onNestedToolEvent: this.buildNestedToolEventHandler(processId),
+            }),
+            workingDirectory,
+            // Registered in every mode, so the tool block stays the same and a
+            // mid-chat mode switch keeps the conversation's prefix cache.
+            askUser: this.buildAskUserWiring(processId, input.askUser),
+        });
+        this.setAskUserHandles(processId, {
+            askApproval: ctx.askUser!.askApproval,
+            answerQuestion: ctx.askUser!.answerQuestion,
+            skipQuestion: ctx.askUser!.skipQuestion,
+            answerQuestions: ctx.askUser!.answerQuestions,
+            cancelAll: ctx.askUser!.cancelAll,
+            hasPending: ctx.askUser!.hasPending,
+            offersAskUser: this.askUserSurvivedFiltering(ctx.tools),
+        });
+        return ctx;
+    }
+
+    /** What a first message's payload says about its tools. */
+    private firstTurnTools(taskId: string, payload: ChatPayload, isAsk: boolean) {
+        const relayRequestId = payload.relayRequestId ?? taskId;
+        return {
+            workspaceId: payload.workspaceId,
+            relayRequestId,
+            browserActivation: 'resumedFrom' in payload ? false : undefined,
+            writes: !isAsk,
+            // An autopilot chat open in the dashboard is attended, so its questions are answerable.
+            askUser: {
+                computeTurnIndex: () => 1,
+                ...(isAsk ? { questionRelayRequestId: () => relayRequestId } : { isInteractive: () => true }),
+            },
+        };
+    }
+
+    /** What a later message's payload says about its tools; `turnSource` when no one wrote it. */
+    protected laterTurnTools(
+        process: AIProcess, mode: ChatMode, computeTurnIndex: () => number,
+        { turnSource, relayRequestId, browserDemo }: { turnSource?: TurnSource; relayRequestId?: string; browserDemo?: { inputAllowed: false } },
+    ) {
+        const writes = mode === 'autopilot' || mode === 'ralph';
+        return {
+            relayRequestId,
+            browserInputAllowed: browserDemo ? false : undefined,
+            writes,
+            askUser: {
+                computeTurnIndex,
+                // A machine-triggered turn (cron / wakeup / trigger) can ask its phone origin
+                // when handed off; other unattended turns short-circuit at call time.
+                isInteractive: () => turnSource === undefined || isMessagingJobOrigin(process.metadata?.messagingOrigin),
+                questionRelayRequestId: () => writes ? undefined : relayRequestId,
+            },
+        };
+    }
+
+    /** The own tools of this executor's first messages; none for the standard ones. */
+    protected buildOwnTools(
+        _processId: string, _payload: ChatPayload, _workingDirectory: string | undefined, _turn: OwnToolsTurn,
+    ): Promise<OwnTools> | undefined {
+        return undefined;
+    }
+
+    /**
+     * What a bundle of own tools gets beside them, once the browser is on: the
+     * browser tool and the chat's project tools (decision cards, thread tools,
+     * PR queries). Only the ones the bundle lacks, or a duplicate list would
+     * differ from the follow-up's and restart a live Claude session.
+     */
+    private async addBrowserTools(
+        processId: string, payload: ChatPayload, prompt: string, tools: Tool<unknown>[], signal: AbortSignal, timelineElsewhere?: boolean,
+    ): Promise<ChatTurnContext | undefined> {
+        if (tools.some(tool => tool.name === 'browser') || !this.runtime.getBrowserControlRuntime?.()?.getEnabled()) return undefined;
+        const context = await buildChatTurnContext({
+            browserOnly: true, dataDir: this.dataDir, store: this.store,
+            workspaceId: payload.workspaceId, processId, query: prompt,
+            browserRuntime: this.runtime.getBrowserControlRuntime?.(),
+            browserState: this.runtime.getBrowserToolState?.(),
+            browserSignal: signal,
+            browserActivation: 'resumedFrom' in payload ? false : undefined,
+            ...(timelineElsewhere ? {} : { onLlmToolApprovalDecision: record => this.recordLlmToolApproval(processId, record) }),
+        });
+        const present = new Set(tools.map(tool => tool.name));
+        tools.push(...context.tools.filter(tool => !present.has(tool.name)));
+        return context;
+    }
+
+    /**
+     * The tools of a turn that `coc-server` runs (`front-turn-tools.ts`). They
+     * and its approval cards work as for a turn that runs here, until `close`.
+     */
+    async openTurnTools(request: TurnToolsRequest): Promise<OpenTurnTools> {
+        const { chatId, payload, mode, workingDirectory } = request;
+        const process = await getProcessInfo(this.store, chatId);
+        if (!process) {throw new Error(`Process not found: ${chatId}`);}
+        const abort = new AbortController();
+        const own = request.first ? await this.buildOwnTools(chatId, payload, workingDirectory, {
+            query: payload.prompt, provider: request.provider, signal: abort.signal, timelineElsewhere: true,
+        }) : undefined;
+        if (own) {
+            const browser = await this.addBrowserTools(chatId, payload, payload.prompt, own.tools, abort.signal, true);
+            const dispose = () => {
+                own.dispose?.();
+                browser?.dispose();
+            };
+            return {
+                context: {
+                    tools: own.tools,
+                    parts: own.parts ?? { projectThreadsDigest: '', ...browser?.parts, toolGuidance: own.toolGuidance },
+                    dispose,
+                },
+                // As for these chats here: nothing asks the user, so a dangerous command is refused.
+                askApproval: async () => 'deny',
+                close: async answered => {
+                    abort.abort();
+                    dispose();
+                    if (answered) await own.settle?.();
+                },
+            };
+        }
+        let input: Pick<TurnToolsInput, 'relayRequestId' | 'browserInputAllowed' | 'browserActivation' | 'writes' | 'askUser'>;
+        if (request.first) {
+            input = this.firstTurnTools(request.taskId, payload, mode === 'ask');
+        } else {
+            const context = payload.context as Record<string, unknown> | undefined;
+            const turnIndex = await this.store.getNextTurnIndex!(chatId);
+            const demo = context?.browserDemo as { inputAllowed?: unknown } | undefined;
+            input = this.laterTurnTools(process, mode, () => turnIndex, {
+                turnSource: readAutomationTurnSource(context),
+                relayRequestId: payload.relayRequestId,
+                ...(demo?.inputAllowed === false ? { browserDemo: { inputAllowed: false } } : {}),
+            });
+        }
+        const workspaceId = request.first ? payload.workspaceId
+            : process.metadata?.workspaceId as string | undefined
+                ?? (workingDirectory ? await this.resolveWorkspaceIdForPathFn(workingDirectory) : undefined);
+        const context = await this.buildTurnTools(chatId, {
+            ...input, workspaceId, workingDirectory, query: payload.prompt, provider: request.provider,
+            sessionCarriesHistory: request.sessionCarriesHistory, signal: abort.signal, timelineElsewhere: true,
+        });
+        const handles = this.getAskUserHandles(chatId)!;
+        return {
+            context,
+            askApproval: handles.askApproval!,
+            close: async () => {
+                abort.abort();
+                context.dispose();
+                handles.cancelAll();
+                // The chat's next turn may have registered its own by now.
+                if (this.getAskUserHandles(chatId) !== handles) {return;}
+                this.clearAskUserHandles(chatId);
+                await this.settlePendingAskUserAtTurnEnd(chatId, false);
+            },
+        };
+    }
+
+    /**
      * Build the first-turn options for a standard chat turn.
      *
      * Shared by ask and autopilot so the two modes cannot drift: the tool
@@ -979,54 +1226,10 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
 
         const processId = toQueueProcessId(task.id);
 
-        const cronDeps = this.buildCronToolDeps(processId);
-
-        const ctx = await buildChatTurnContext({
-            dataDir: this.dataDir,
-            store: this.store,
-            workspaceId: payload.workspaceId,
-            processId,
-            query: prompt,
-            followUpSuggestions: this.followUpSuggestions,
-            enqueueChat: this.runtime.getEnqueueChat?.(),
-            launchRalph: this.runtime.getLaunchRalph?.(),
-            sendMessage: this.runtime.getSendMessage?.(),
-            sendToConversationRuntime: this.sendToConversationRuntimeFor(processId, payload.relayRequestId ?? task.id, payload.workspaceId),
-            scheduleWakeup: cronDeps.scheduleWakeup,
-            cronTools: cronDeps.cronTools,
-            systemOne: this.buildSystemOneDeps(processId, payload.workspaceId, workingDirectory),
-            kustoRuntime: this.runtime.getKustoRuntime?.(),
-            canvasExtensionRuntime: this.runtime.getCanvasExtensionRuntime?.(),
-            ownerScriptRunner: this.runtime.getOwnerScriptRunner?.(),
-            browserRuntime: this.runtime.getBrowserControlRuntime?.(),
-            browserState: this.runtime.getBrowserToolState?.(),
-            browserSignal: signal,
-            browserActivation: 'resumedFrom' in payload ? false : undefined,
-            // Autopilot-only: ask mode is read-only and never opens PRs.
-            createPullRequest: isAsk ? undefined : this.buildCreatePullRequestDeps(processId, payload.workspaceId, workingDirectory),
-            // Registered in autopilot too, so the tool block is identical to
-            // ask mode and a mid-chat mode switch does not invalidate the
-            // conversation's prefix cache. An autopilot chat open in the
-            // dashboard is attended, so the question is answerable.
-            onLlmToolApprovalDecision: (record) => this.recordLlmToolApproval(processId, record),
-            includeToolScripting: (payload.provider ?? this.provider) !== 'codex',
-            onNestedToolEvent: this.buildNestedToolEventHandler(processId),
-            workingDirectory,
-            askUser: this.buildAskUserWiring(processId, {
-                computeTurnIndex: () => 1,
-                ...(isAsk
-                    ? { questionRelayRequestId: () => payload.relayRequestId ?? task.id }
-                    : { isInteractive: () => true }),
-            }),
-        });
-        this.setAskUserHandles(processId, {
-            askApproval: ctx.askUser!.askApproval,
-            answerQuestion: ctx.askUser!.answerQuestion,
-            skipQuestion: ctx.askUser!.skipQuestion,
-            answerQuestions: ctx.askUser!.answerQuestions,
-            cancelAll: ctx.askUser!.cancelAll,
-            hasPending: ctx.askUser!.hasPending,
-            offersAskUser: this.askUserSurvivedFiltering(ctx.tools),
+        const ctx = await this.buildTurnTools(processId, {
+            ...this.firstTurnTools(task.id, payload, isAsk),
+            query: prompt, workingDirectory, signal,
+            provider: payload.provider ?? this.provider,
         });
 
         // Grilling is an ask-mode contract (it produces a `.goal.md` spec for a
@@ -1203,25 +1406,8 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
 
         let { agentMode, systemMessage, tools, effectivePrompt, excludedTools, pinWarm, dispose: modeDispose, dangerousCommandGuard } = await this.buildModeOptions(task, prompt, workingDirectory, turnAbort.signal);
         // Specialized chat executors keep their own bundles but share the browser turn context.
-        if (!tools.some(tool => tool.name === 'browser')
-            && this.runtime.getBrowserControlRuntime?.()?.getEnabled()) {
-            const browser = await buildChatTurnContext({
-                browserOnly: true, dataDir: this.dataDir, store: this.store,
-                workspaceId: payload.workspaceId, processId, query: prompt,
-                browserRuntime: this.runtime.getBrowserControlRuntime?.(),
-                browserState: this.runtime.getBrowserToolState?.(),
-                browserSignal: turnAbort.signal,
-                browserActivation: 'resumedFrom' in payload ? false : undefined,
-                onLlmToolApprovalDecision: record => this.recordLlmToolApproval(processId, record),
-            });
-            // The browser-only context also builds the chat's own project tools
-            // (decision cards, thread tools, PR queries); add only the ones the
-            // bundle lacks, or a duplicate list would differ from the
-            // follow-up's and restart a live Claude session.
-            const present = new Set(tools.map(tool => tool.name));
-            tools.push(...browser.tools.filter(tool => !present.has(tool.name)));
-            if (browser.browserPrompt) effectivePrompt = `${browser.browserPrompt}\n\n${effectivePrompt}`;
-        }
+        const browser = await this.addBrowserTools(processId, payload, prompt, tools, turnAbort.signal);
+        if (browser?.browserPrompt) effectivePrompt = `${browser.browserPrompt}\n\n${effectivePrompt}`;
 
         this.persistSystemPromptAsync(processId, task.type, systemMessage?.content);
 
@@ -1422,6 +1608,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     idleTimeoutMs,
                     keepWarm: this.keepClientWarm(),
                     warmKey: processId,
+                    processId,
                     pinWarm,
                     systemMessage,
                     tools,

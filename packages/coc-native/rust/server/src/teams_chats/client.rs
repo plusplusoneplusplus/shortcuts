@@ -28,6 +28,7 @@ use teams::{
     MessageDetail, MessageId, OperationContext, Page, Session, TeamsClient, TenantId, UserId,
 };
 
+use super::channels::{GraphTokens, StoredGraphTokens};
 use crate::services::Code;
 
 const IC3_RESOURCE: &str = "https://ic3.teams.office.com";
@@ -118,6 +119,8 @@ pub struct Network {
     pub tokens: Arc<dyn TokenSource>,
     pub http: Arc<dyn HttpTransport>,
     pub live: Arc<dyn NotificationConnector>,
+    /// For the channels.
+    pub graph: Arc<dyn GraphTokens>,
 }
 
 impl Network {
@@ -134,6 +137,7 @@ impl Network {
             tokens: Arc::new(AzureCli(tokens)),
             http: Arc::new(ReqwestTransport::new().ok()?),
             live: Arc::new(WebSocketConnector),
+            graph: Arc::new(StoredGraphTokens),
         })
     }
 }

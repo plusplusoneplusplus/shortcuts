@@ -359,15 +359,15 @@ function teamsChatMethods(deps: MessagingServiceDeps): TeamsChatMethods {
 /**
  * `connections` are the Teams/WhatsApp connection ops
  * (rpc/messaging-connections.ts). `options.channels`
- * serves the Teams channel RPCs; without it they are unimplemented.
+ * serves the Teams channel RPCs; without it they are unimplemented, unless
+ * `coc-server` answers them (`FrontTeamsChats`).
  * `options.accounts` serve every request about their networks.
  */
 export function registerMessagingService(router: ConnectRouter, deps: MessagingServiceDeps | FrontTeamsChats, connections?: MessagingConnectionOps,
     options: { channels?: MessagingChannelsDeps; accounts?: AccountChatsRuntime[] } = {}): ServiceImpl<typeof MessagingService> {
     const teams: ServiceImpl<typeof MessagingService> = {
         ...createMessagingConnectionRpcs(connections),
-        ...channelHandlers(options.channels),
-        ...(deps instanceof FrontTeamsChats ? deps.methods : teamsChatMethods(deps)),
+        ...(deps instanceof FrontTeamsChats ? deps.methods : { ...channelHandlers(options.channels), ...teamsChatMethods(deps) }),
     };
     const impl = (options.accounts ?? []).reduce(withAccount, teams);
     router.service(MessagingService, impl);

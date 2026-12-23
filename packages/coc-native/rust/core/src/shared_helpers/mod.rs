@@ -44,6 +44,15 @@ pub fn data() -> Value {
     data
 }
 
+/// The dashboard's feature flags for a config, by name.
+pub fn runtime_flags(config: &Value) -> Value {
+    let mut flags = config::call("runtimeFlags", &json!([config])).unwrap_or_default();
+    if let Some(flags) = flags.as_object_mut() {
+        flags.retain(|_, value| !undefined(value));
+    }
+    flags
+}
+
 pub fn call(operation: &str, args: &Value) -> Result<Value, String> {
     let marker = args["marker"].as_str().unwrap_or("\0coc-wire");
     let _scope = WireScope(WIRE_KEY.with(|key| key.replace(marker.into())));

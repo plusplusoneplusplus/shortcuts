@@ -44,7 +44,7 @@ use crate::rpc::{query_and_wait, send_event, slow_query};
 
 /// The limits on files sent with one message.
 const MAX_ATTACHMENTS: usize = 10;
-const MAX_ATTACHMENT_BYTES: usize = 10 * 1024 * 1024;
+pub(super) const MAX_ATTACHMENT_BYTES: usize = 10 * 1024 * 1024;
 const TITLE_LENGTH: usize = 80;
 const PREVIEW_LENGTH: usize = 200;
 
@@ -76,7 +76,7 @@ fn from_node(value: &Value) -> Js {
 }
 
 /// The files as the task keeps them, `{name, mimeType, size, dataUrl}`.
-fn attachments(sent: &[Attachment]) -> Read<Js> {
+pub(super) fn attachments(sent: &[Attachment]) -> Read<Js> {
     if sent.len() > MAX_ATTACHMENTS {
         return Err(invalid(format!("at most {MAX_ATTACHMENTS} attachments per message")));
     }
@@ -194,9 +194,14 @@ fn starting_chat(id: String, req: &CreateChatRequest, project: Option<&Project>)
     }
 }
 
+/// The parts of a message that is only text.
+pub(super) fn text_parts(text: String) -> Vec<Part> {
+    let part = |text| Part { id: "text-1".into(), kind: Some(Kind::Text(text)), ..Default::default() };
+    Some(text).filter(|text| !text.is_empty()).map(part).into_iter().collect()
+}
+
 /// The message as it will be stored; only images come back with their bytes.
 fn first_message(chat: &str, req: CreateChatRequest) -> Message {
-    let part = |text| Part { id: "text-1".into(), kind: Some(Kind::Text(text)), ..Default::default() };
     let shown = |file: Attachment| Attachment {
         size_bytes: file.data.len() as i64,
         data: if file.mime_type.starts_with("image/") { file.data } else { Default::default() },
@@ -209,7 +214,7 @@ fn first_message(chat: &str, req: CreateChatRequest) -> Message {
         chat_id: chat.to_owned(),
         role: Role::User as i32,
         created_at: Some(timestamp(now_millis() as f64)),
-        parts: Some(req.text).filter(|text| !text.is_empty()).map(part).into_iter().collect(),
+        parts: text_parts(req.text),
         attachments: req.attachments.into_iter().map(shown).collect(),
         ..Default::default()
     }
@@ -230,7 +235,7 @@ impl ChatQueue {
         mut req: CreateChatRequest,
     ) -> Result<CreateChatResponse, Answer> {
         if let Some(task) = req.task.take() {
-            let id = self.add_task(struct_json(&task)).await?;
+            let id = self.add_task(struct_json(&task), None).await?;
             let chat = Some(self.new_chat(&id, true).await?);
             return Ok(CreateChatResponse { chat, message: None });
         }
@@ -247,7 +252,7 @@ impl ChatQueue {
             "" => None,
             id => Some(self.project(id.to_owned()).await?),
         };
-        let task = self.add_task(chat_task(&req, project.as_ref())?).await?;
+        let task = self.add_task(chat_task(&req, project.as_ref())?, None).await?;
         let id = format!("{QUEUE_PREFIX}{task}");
         let chat = match self.reads.light(id.clone()).await? {
             Some(light) => light.chat,
@@ -279,7 +284,7 @@ impl ChatQueue {
         let own = payload.prop("provider");
         let own = provider(&own).map(str::to_owned);
         let is_chat = text(&payload, "kind") == "chat";
-        let task = self.add_task(again.spec).await?;
+        let task = self.add_task(again.spec, None).await?;
         if let Some(chat) = source.chat.filter(|_| is_chat) {
             self.link_restart(&chat, &task, own).await;
         }
@@ -368,7 +373,7 @@ impl ChatQueue {
             summary(&chats, asked, &req.project_id, &req.text, req.lens_chat).map_err(refused)
         })
         .await?;
-        let task = self.add_task(spec).await?;
+        let task = self.add_task(spec, None).await?;
         let chat = self.new_chat(&task, false).await?;
         Ok(CreateChatResponse { chat: Some(chat), message: None })
     }
@@ -395,13 +400,45 @@ impl ChatQueue {
     /// Check a task, settle its settings and files, and queue it; answers its
     /// id. `spec` is the request coc's `validateAndParseTask` takes; its
     /// `repoId` or `payload.workspaceId` says whose queue it goes to.
-    pub(super) async fn add_task(&self, spec: Js) -> Read<String> {
+    ///
+    /// `once`: the id the task gets. Nothing is queued when there is a task or
+    /// a chat of that id already, so a caller that can't tell whether it got
+    /// this far asks again with the same one.
+    pub(super) async fn add_task(&self, spec: Js, once: Option<&str>) -> Read<String> {
+        if let Some(id) = once {
+            if self.is_known(id).await? {
+                return Ok(id.to_owned());
+            }
+        }
+        match (self.add_new_task(spec, once).await, once) {
+            // Something after the queue took it can still fail: it is queued.
+            (Err(_), Some(id)) if self.is_known(id).await? => Ok(id.to_owned()),
+            (added, _) => added,
+        }
+    }
+
+    /// Whether a queue has the task, or its chat is stored.
+    async fn is_known(&self, task: &str) -> Read<bool> {
+        // Waits for the changes made so far.
+        self.context("", false).await?;
+        if self.queues.read(None, |queue| queue.tasks.task(task).is_some()).contains(&true) {
+            return Ok(true);
+        }
+        let database = self.reads.store()?.database;
+        let id = format!("{QUEUE_PREFIX}{task}");
+        blocking(move || Ok(head(&database, &id)?.is_some())).await
+    }
+
+    async fn add_new_task(&self, spec: Js, id: Option<&str>) -> Read<String> {
         let clock = Local::now().format("%H:%M").to_string();
         let chain = uuid::Uuid::new_v4().to_string();
         let mut task = parse_task(&spec, &clock, &chain).map_err(invalid)?;
         drop(spec);
         if text(&task.prop("payload"), "kind") == "dream-run" {
             return Err(Answer::Decline);
+        }
+        if let Some(id) = id {
+            task.set("id", Js::str(id));
         }
         let settings = self.settings(&task).await?;
         let task = blocking(move || {
