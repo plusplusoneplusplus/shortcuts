@@ -437,7 +437,8 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
 
     it('answers its share of a batch of reads like the Node server', async () => {
         const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-batch-')));
-        fs.writeFileSync(path.join(dir, 'a "b" é.txt'), 'x');
+        // Windows allows no quotes in a name.
+        fs.writeFileSync(path.join(dir, process.platform === 'win32' ? "a 'b' é.txt" : 'a "b" é.txt'), 'x');
         for (let i = 0; i < 40; i++) {fs.mkdirSync(path.join(dir, `folder-${i}`));}
         const envelope = (body: string, flags = 0) => {
             const bytes = Buffer.from(body);
