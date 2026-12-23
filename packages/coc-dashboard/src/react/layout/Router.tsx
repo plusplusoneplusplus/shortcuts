@@ -26,7 +26,7 @@ import { splitWorkspaceLeftCollapsedStorageKey, toggleLeftCollapsed } from '../f
 import { toggleWorkspaceDockOpen } from '../features/repo-detail/WorkspaceDockToggle';
 import type { DashboardTab, RepoSubTab } from '../types/dashboard';
 import { getWorkspaceIdFromSelectionId, parseRemoteCloneKey } from '../repos/cloneIdentity';
-import { isVirtualWorkspaceId } from '../repos/virtualWorkspaceIds';
+import { isRepoGroupWorkspaceId, isVirtualWorkspaceId } from '../repos/virtualWorkspaceIds';
 import {
     resolveDashboardRoute,
     applyRouteEffects,
@@ -35,6 +35,7 @@ import {
     type RouteContext,
 } from './dashboardRoutes';
 import { tr } from '../../i18n';
+import { hasInvalidHashPath, invalidExplorerOwner } from './routePath';
 
 // Re-export the route registry (parsers, builders, canonicalizers) so existing
 // importers that reach for them via `layout/Router` keep working unchanged.
@@ -63,6 +64,7 @@ export const VIRTUAL_WORKSPACE_TAB_SHORTCUTS: Record<string, RepoSubTab> = {
 };
 
 export function Router() {
+    const [invalidHash, setInvalidHash] = useState(false);
     const [referenceHash, setReferenceHash] = useState<string | null>(() =>
         location.hash === '#chat-references' || location.hash.startsWith('#chat-references/') ? location.hash : null);
     const [processLinkHash, setProcessLinkHash] = useState<string | null>(() => null);
@@ -117,6 +119,9 @@ export function Router() {
     // preventing a blank-page flash when navigating directly to a deep-link (e.g. on refresh).
     useLayoutEffect(() => {
         const handleHash = () => {
+            const explorerOwner = invalidExplorerOwner(location.hash);
+            setInvalidHash(!location.hash.startsWith('#chat-references/')
+                && hasInvalidHashPath(location.hash) && (explorerOwner === null || isRepoGroupWorkspaceId(explorerOwner)));
             const deepLinkContext = processDeepLinkContextRef.current;
             const ctx: RouteContext = {
                 queueState: deepLinkContext.queueState,
@@ -247,12 +252,13 @@ export function Router() {
 
     // `renderedTab` (above) is the last non-admin view, so it stays mounted — and keeps its scroll position — behind
     // the admin dialog, and is simply revealed again on close.
-    switch (renderedTab) {
-        case 'repos':
-            return <ReposView />;
-        case 'reports':
-            return <StubView id="view-reports" label={tr('layout.reports')} />;
-        default:
-            return <ReposView />;
+    if (renderedTab === 'reports') {
+        return invalidHash
+            ? <div role="alert" className="p-4 text-sm text-[#d32f2f]">{tr('layout.invalidLink')}</div>
+            : <StubView id="view-reports" label={tr('layout.reports')} />;
     }
+    return <div className="flex h-full min-h-0 flex-col">
+        {invalidHash && <div role="alert" className="p-4 text-sm text-[#d32f2f]">{tr('layout.invalidLink')}</div>}
+        <div className="min-h-0 flex-1"><ReposView /></div>
+    </div>;
 }

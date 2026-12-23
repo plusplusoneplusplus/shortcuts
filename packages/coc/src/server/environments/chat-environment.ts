@@ -13,7 +13,7 @@ import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { readSandboxRecordByWorkspace } from '../sandboxes/sandbox-service';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
-import { EnvironmentStore } from './environment-store';
+import { EnvironmentStore } from '@plusplusoneplusplus/coc-native';
 
 export function resolveChatEnvironmentId(
     store: ProcessStore,

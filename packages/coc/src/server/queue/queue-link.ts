@@ -15,7 +15,6 @@
 import type { EventEmitter } from 'events';
 import { internalChannel } from '@plusplusoneplusplus/coc-native';
 import type { QueueDispatcher, QueueExecutor, QueuedTask, QueueChangeEvent, RepoQueueRegistry, TaskAmendment, TaskQueueManager } from '@plusplusoneplusplus/forge';
-import type { FrontRegistration } from '../front-events';
 import { getServerLogger } from '../logging/server-logger';
 
 /** Every method that changes a queue ({@link Unlisted} fails the build for a new one). */
@@ -202,6 +201,15 @@ export class QueueLink {
         };
     }
 
+    /** The id coc-server knows the queue of `manager` by. */
+    idOf(manager: TaskQueueManager): number | undefined {
+        return this.byManager.get(manager)?.id;
+    }
+
+    managerOf(id: number): TaskQueueManager | undefined {
+        return this.queues.get(id)?.manager;
+    }
+
     /** Start tasks of `manager` with `executor`. */
     runWith(manager: TaskQueueManager, executor: QueueExecutor): void {
         const queue = this.byManager.get(manager);
@@ -295,8 +303,3 @@ export class QueueLink {
         this.sending = undefined;
     }
 }
-
-/** `queue-start`: start the task coc-server picked; `started` is false when the queue has changed since. */
-export const queueFrontRegistration = ({ queueLink }: { queueLink: QueueLink | undefined }): FrontRegistration => ({
-    queries: { 'queue-start': async body => queueLink?.startNext(body) },
-});

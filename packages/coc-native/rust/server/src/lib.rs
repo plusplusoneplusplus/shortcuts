@@ -28,6 +28,7 @@ pub mod json;
 pub mod live;
 pub mod pairings;
 pub mod proxy;
+pub mod remote_servers;
 pub mod rpc;
 pub mod services;
 pub mod snippets;
@@ -35,6 +36,7 @@ pub mod stores;
 pub mod streams;
 mod task_queues;
 pub mod teams_chats;
+pub mod terminals;
 pub mod voice;
 pub mod websocket;
 
@@ -57,8 +59,19 @@ const TALLY_EVERY: std::time::Duration = std::time::Duration::from_secs(600);
 /// The stores this front owns.
 fn stores_for(services: &ServiceOwners) -> Result<Stores, String> {
     let owners = process_store_owners().map_err(|error| error.to_string())?;
+    check_stores(owners)?;
     check_service_stores(owners, services)?;
     Ok(Stores::for_owners(owners))
+}
+
+/// Refuses the remote servers without the database their records are in.
+fn check_stores(owners: &StoreOwners) -> Result<(), String> {
+    let (store, needs) = (StoreId::RemoteServers, StoreId::Sqlite);
+    if owners.owner(store) == StoreOwner::Server && owners.owner(needs) == StoreOwner::Node {
+        let (store, needs) = (store.env_var(), needs.env_var());
+        return Err(format!("{store}=server needs {needs}=server: its records are there"));
+    }
+    Ok(())
 }
 
 /// Refuses a `server` service whose stores are still Node's. Each service
@@ -239,8 +252,14 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         if let Some(chats) = &stores.teams_chats {
                             tokio::spawn(chats.clone().relay(node.clone()));
                         }
+                        if let Some(terminals) = &stores.terminals {
+                            terminals.connect(&node);
+                        }
                         if let Some(queue) = &stores.queue {
                             queue.start(node.clone());
+                        }
+                        if let Some(servers) = &stores.remote_servers {
+                            servers.connect(&node);
                         }
                         services::Registry::for_owners(&owners, &node, &stores)
                     });
@@ -292,6 +311,12 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
     }
     if let Some(voice) = &stores.voice {
         voice.stop();
+    }
+    if let Some(terminals) = &stores.terminals {
+        terminals.stop();
+    }
+    if let Some(servers) = &stores.remote_servers {
+        servers.stop();
     }
     code
 }
@@ -358,7 +383,6 @@ async fn futures_select_all<F: std::future::Future<Output = i32> + Unpin>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use coc_base::store_owner::StoreId;
 
     fn store_owners(vars: &[(&str, &str)]) -> StoreOwners {
         let vars: Vec<(String, String)> =
@@ -370,6 +394,15 @@ mod tests {
     fn service_owners(service: &str) -> ServiceOwners {
         let vars = [(env_var(service), "server".to_owned())];
         ServiceOwners::from_vars(services::SERVED, vars).unwrap()
+    }
+
+    #[test]
+    fn the_remote_servers_need_the_database() {
+        let alone = [("COC_STORE_OWNER_REMOTE_SERVERS", "server")];
+        let error = check_stores(&store_owners(&alone)).unwrap_err();
+        assert!(error.contains("needs COC_STORE_OWNER_SQLITE=server"), "{error}");
+        let both = [alone[0], ("COC_STORE_OWNER_SQLITE", "server")];
+        assert_eq!(check_stores(&store_owners(&both)), Ok(()));
     }
 
     #[test]

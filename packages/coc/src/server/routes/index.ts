@@ -5,7 +5,7 @@
 
 import { createChatReadOps, type ChatReadOps } from '../processes/chat-read-ops';
 import { createChatActivityWatch, type ChatActivityWatch } from '../rpc/chat-activity';
-import { EnvironmentStore } from '../environments/environment-store';
+import { EnvironmentStore } from '@plusplusoneplusplus/coc-native';
 import { getOrCreateServerIdentity } from '@plusplusoneplusplus/coc-native';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -104,6 +104,7 @@ import { createAutoPulls, type AutoPulls } from '../git/auto-pull-service';
 import { createSafePullDepsFactory } from '../git/safe-pull';
 import type { NotesGitTimerManager } from '../notes/git/notes-git-timer-manager';
 import { createRepoChatHistoryOps, tryDeleteHistoryEntry, type RepoChatHistoryOps } from '../processes/repo-chat-history-ops';
+import { createFrontTerminalOps } from '../terminal/front-terminals';
 import { createTerminalOps, type TerminalOps } from '../terminal/terminal-ops';
 import { resolveWorkspaceMcp } from '../workspaces/workspace-mcp-resolver';
 import { registerRepoGroupRoutes } from '../workspaces/repo-group-handler';
@@ -114,10 +115,11 @@ import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import { type ChatMode, type ChatProvider } from '../tasks/task-types';
 import type { TerminalSessionManager } from '@plusplusoneplusplus/coc-native';
-import { createRemoteServers, type RemoteServers } from '../servers/remote-servers';
+import { createRemoteServers, frontOwnedRemoteServers, type RemoteServers } from '../servers/remote-servers';
 import { createWorkspaceDirectory, type RemoteServerSource } from '../servers/workspace-directory';
 import { RemoteServerStore } from '../servers/remote-server-store';
 import { DevTunnelConnector } from '../servers/devtunnel-connector';
+import type { FrontRemoteServers } from '../servers/front-remote-servers';
 import type { SshConnector } from '../servers/ssh-connector';
 import { createRalphSessionOps, type RalphSessionOps } from '../ralph/ralph-session-ops';
 import { prepareRalphGrilling } from '../ralph/grilling-ops';
@@ -230,6 +232,8 @@ export interface RegisterRoutesOptions {
     runtimeConfigService?: RuntimeConfigService;
     canvasExtensionRuntime?: CanvasExtensionRuntime;
     remoteServerStore?: RemoteServerStore;
+    /** Instead of the store and the connectors, when `coc-server` owns the remote servers. */
+    frontRemoteServers?: FrontRemoteServers;
     remoteServerConnector?: DevTunnelConnector;
     remoteServerSshConnector?: SshConnector;
     getLocalBaseUrl?: () => string | undefined;
@@ -626,7 +630,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const repoTreeService = new RepoTreeService(dataDir, undefined, store);
     repoTreeService.trackWorkspaces(store);
     const pullRequestActions = createPullRequestActions(dataDir, repoTreeService, store);
-    const remoteServers = createRemoteServers({
+    const remoteServers = opts.frontRemoteServers ? frontOwnedRemoteServers(opts.frontRemoteServers, { getLocalBaseUrl: opts.getLocalBaseUrl }) : createRemoteServers({
         store: opts.remoteServerStore ?? new RemoteServerStore(store.getDatabase()),
         connector: opts.remoteServerConnector ?? new DevTunnelConnector(),
         sshConnector: opts.remoteServerSshConnector,
@@ -725,7 +729,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const chatTerminal = createChatTerminalLauncher(undefined, {
         getProvider: resolveConcreteDefaultProvider,
     });
-    const terminalOps = createTerminalOps(store, opts.getTerminalSessionManager ?? (() => undefined));
+    const terminalOps = storeOwner('terminals') === 'server'
+        ? createFrontTerminalOps()
+        : createTerminalOps(store, opts.getTerminalSessionManager ?? (() => undefined));
 
     // Queue routes receive the bridge directly for per-repo routing
     const queueOps = registerQueueRoutes(routes, bridge, store, globalWorkspaceRootPath, {
@@ -1369,7 +1375,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             hasScheduledWork: processIds => processIds.some(id =>
                 (opts.wakeupStore?.getByProcess(id) ?? []).some(wakeup => wakeup.status === 'pending')
                 || (opts.cronStore?.getByProcess(id) ?? []).some(cron => cron.status === 'active')),
-            hasOpenTerminal: workspaceId => (opts.getTerminalSessionManager?.()?.getSessionsByWorkspace(workspaceId).length ?? 0) > 0,
+            hasOpenTerminal: workspaceId => terminalOps.hasAny(workspaceId),
             copySource: (sandbox, url) => projectCopySource(store, dataDir, sandbox.origin?.project, url),
             projectName: projectId => readRepoGroup(dataDir, projectId)?.name,
             serverLabel: identity => remoteServerRuntime.list().find(server => server.serverIdentity === identity)?.label,

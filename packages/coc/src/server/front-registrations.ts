@@ -15,7 +15,8 @@ import { gitFrontRegistration } from './git/front-registration';
 import { teamsChatsFrontRegistration, type FrontTeamsChats } from './messaging/front-teams-chats';
 import { repoPreferencesFrontRegistration } from './preferences/front-registration';
 import { chatEventsFrontRegistration } from './processes/front-chat-events';
-import { queueFrontRegistration, type QueueLink } from './queue/queue-link';
+import { queueFrontRegistration } from './queue/front-queue';
+import type { QueueLink } from './queue/queue-link';
 import { repoFilesFrontRegistration } from './repos/files-front-registration';
 import { pullRequestFrontRegistration } from './repos/front-registration';
 import type { RepoTreeService } from './repos/tree-service';
@@ -29,9 +30,13 @@ import { sandboxFrontRegistration, type SandboxServiceDeps } from './rpc/sandbox
 import { workItemFrontRegistration } from './rpc/work-item-front';
 import { scheduleFrontRegistration } from './schedule/schedule-context';
 import type { ScheduleManager } from './schedule/schedule-manager';
+import { remoteServersFrontRegistration, type FrontRemoteServers } from './servers/front-remote-servers';
+import type { RemoteServerTopologyAction } from './servers/remote-servers';
+import { terminalFrontRegistration } from './terminal/front-terminals';
 import { voiceFrontRegistration } from './voice/front-voice';
 import { projectFrontRegistration, type ProjectFrontDeps } from './workspaces/front-projects';
 import { projectClonesFrontRegistration } from './workspaces/front-registration';
+import { chatActivityFrontRegistration } from './streaming/front-chat-activity';
 import type { ProcessWebSocketServer } from './streaming/websocket';
 
 /** What the registrations are made from; `index.ts` builds it once. */
@@ -52,6 +57,8 @@ export interface FrontRegistrationDeps {
     config: () => ResolvedCLIConfig;
     /** Whether crons were on when the server started. */
     cronEnabled: boolean;
+    /** Whether terminals were on when the server started. */
+    terminalsEnabled: boolean;
     /** The change signals of every store and watcher. */
     changes: ChangeFeed;
     /** ChatService's parts that the `chat-context` query shares. */
@@ -60,6 +67,9 @@ export interface FrontRegistrationDeps {
     teamsChats: FrontTeamsChats | undefined;
     /** The queues when `coc-server` owns them. */
     queueLink: QueueLink | undefined;
+    /** The remote servers when `coc-server` owns them, and how the pages hear of a change. */
+    remoteServers: FrontRemoteServers | undefined;
+    onRemoteServerChanged: (serverId: string, action: RemoteServerTopologyAction) => void;
     /** The ways in for a phone that pairs. */
     devices: Omit<DeviceServiceDeps, 'dataDir'>;
 }
@@ -70,6 +80,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
     return [
         accountsFrontRegistration(deps),
         changesFrontRegistration(deps.changes),
+        chatActivityFrontRegistration({ store }),
         chatContextFrontRegistration(deps.chats),
         chatEventsFrontRegistration(deps),
         extensionContextFrontRegistration({ dataDir, store, config, cronEnabled }),
@@ -79,12 +90,14 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         projectClonesFrontRegistration(deps),
         projectFrontRegistration(deps.projects),
         pullRequestFrontRegistration(deps),
-        queueFrontRegistration(deps),
+        queueFrontRegistration({ queueLink: deps.queueLink, queue: deps.chats.queue?.front }),
+        remoteServersFrontRegistration(deps),
         repoFilesFrontRegistration(deps),
         repoPreferencesFrontRegistration(deps),
         sandboxFrontRegistration(deps.sandboxes),
         scheduleFrontRegistration({ dataDir, store, manager }),
         teamsChatsFrontRegistration(deps),
+        terminalFrontRegistration(deps),
         voiceFrontRegistration(deps),
         workItemFrontRegistration(deps),
     ];

@@ -9,7 +9,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
-import { SandboxManager, type SandboxGitRunner } from '../../../../src/server/sandboxes/sandbox-manager';
+import { ENGINES } from './engines';
+import { type SandboxEngine, type SandboxGitRunner } from '../../../../src/server/sandboxes/sandbox-manager';
 
 const URL_APP = 'https://git.example.test/acme/app.git';
 
@@ -17,7 +18,7 @@ function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf-8' });
 }
 
-describe('SandboxManager prewarming', () => {
+describe.each(ENGINES)('SandboxManager prewarming (%s)', (_engine, openManager) => {
     let tmp: string;
     let work: string;
     let records: Map<string, SandboxInfo>;
@@ -26,7 +27,7 @@ describe('SandboxManager prewarming', () => {
     let prepareLocation: () => Promise<void>;
     let setups: Array<{ command: string; cwd: string }>;
     let now: string;
-    let manager: SandboxManager;
+    let manager: SandboxEngine;
 
     function commit(file: string, text: string): string {
         fs.writeFileSync(path.join(work, file), text);
@@ -56,7 +57,7 @@ describe('SandboxManager prewarming', () => {
         now = '2026-12-01T00:00:00.000Z';
         const runner: SandboxGitRunner = async (args, cwd) =>
             execFileSync('git', ['-C', cwd, ...args.map(a => (a === URL_APP ? remote : a))], { encoding: 'utf-8' });
-        manager = new SandboxManager({
+        manager = openManager({
             dataDir: path.join(tmp, 'data'),
             records: {
                 get: id => records.get(id),
@@ -68,6 +69,7 @@ describe('SandboxManager prewarming', () => {
             git: runner,
             now: () => now,
             prewarm: () => prewarm,
+            onPrepared: async () => undefined,
             location: () => location,
             prepareLocation: () => prepareLocation(),
             runSetup: async (command, cwd) => {
@@ -131,7 +133,7 @@ describe('SandboxManager prewarming', () => {
         expect(second.id).toBe(spareId);
         expect(second.id).not.toBe(first.id);
         expect(second.status).toBe('ready');
-        expect(second.startup?.steps.map(step => step.step)).toEqual(['slot', 'fetch', 'base', 'warm']);
+        expect(second.startup?.steps.map(step => step.step)).toEqual(['slot', 'fetch', 'base', 'warm', 'finish']);
         const repo = second.repos[0];
         expect(git(repo.path, 'branch', '--show-current').trim()).toBe(second.branch);
         expect(fs.readFileSync(path.join(repo.path, 'README.md'), 'utf-8')).toBe('hello');

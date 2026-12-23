@@ -84,6 +84,20 @@ describe('Router direct chat references', () => {
         await waitFor(() => expect(location.hash).toContain('/chats/chat'));
     });
 
+    describe('malformed dashboard routes', () => {
+        it.each(['#repos/%ZZ', '#repos/same/chats/%ZZ', '#repos/same/activity/100%', '#repos/same/schedules/%ZZ'])(
+            'shows an error and recovers on the next address: %s', bad => {
+                window.history.replaceState(null, '', bad);
+                render(<Router />);
+                expect(screen.getByRole('alert').textContent).toBe("This link isn't valid");
+                expect(mocks.queue).not.toHaveBeenCalled();
+                act(() => navigate('#repos/same/chats/next%25id'));
+                expect(screen.queryByRole('alert')).toBeNull();
+                expect(screen.getByTestId('repos')).toBeTruthy();
+                expect(mocks.queue).toHaveBeenCalledWith({ type: 'SELECT_QUEUE_TASK', id: 'next%id', repoId: 'same' });
+            });
+    });
+
     it('waits for initial topology and page-origin identity without mounting the selected local chat', async () => {
         const fetcher = serve(); render(<Router />);
         expect(fetcher).not.toHaveBeenCalled(); expect(mocks.repos).not.toHaveBeenCalled();

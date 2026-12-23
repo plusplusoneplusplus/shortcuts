@@ -10,7 +10,7 @@ import { ProjectService, createCocClient, createCocTransport } from '@pluspluson
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerProjectService } from '../../src/server/rpc/project-service';
-import { EnvironmentStore } from '../../src/server/environments/environment-store';
+import { EnvironmentStore } from '@plusplusoneplusplus/coc-native';
 import { readRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
 
 function memoryStore(): ProcessStore {
