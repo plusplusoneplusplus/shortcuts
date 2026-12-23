@@ -170,6 +170,8 @@ export interface RustFront {
     /** The URL coc-server printed (its bound address). */
     readonly url: string;
     readonly dataDir: string;
+    /** Everything coc-server and its Node child have printed. */
+    log(): string;
     /** Kill coc-server without a word, and wait until its Node child has stopped too. The data stays. */
     kill(): Promise<void>;
     close(): Promise<void>;
@@ -245,6 +247,7 @@ async function startRustFrontOnce(host: string, env: Record<string, string>, ter
     return {
         url: baseUrl,
         dataDir,
+        log: () => output,
         async kill() {
             closing = true;
             // The Node child writes to the same pipes: they close once it has stopped too.
