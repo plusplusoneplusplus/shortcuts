@@ -11,7 +11,7 @@ import {
     PullRequestFileContentError,
     type PullRequestFileReader,
 } from '../../src/server/git/pull-request-file-content';
-import { MAX_WORKING_TREE_CONTENT_BYTES } from '../../src/server/git/working-tree-file-content';
+import { MAX_WORKING_TREE_CONTENT_BYTES } from '@plusplusoneplusplus/coc-native';
 
 const BASE_SHA = '1111111111111111111111111111111111111111';
 const HEAD_SHA = '2222222222222222222222222222222222222222';
