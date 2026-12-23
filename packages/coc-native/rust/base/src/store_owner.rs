@@ -89,6 +89,8 @@ pub enum StoreId {
     /// The dashboard's live connections (`/ws`) and the requests sent to one open
     /// window over them (`core::live_relays`).
     PageSockets,
+    /// The server's own Chromium, its pages and who watches them (`/ws/browser`).
+    ServerBrowser,
     /// The running canvas extensions.
     CanvasExtensions,
     /// `run_tool_script`'s connections to a turn's MCP servers.
@@ -140,7 +142,7 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 31] = [
+    pub const ALL: [StoreId; 32] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -154,6 +156,7 @@ impl StoreId {
         StoreId::Terminals,
         StoreId::LanguageServers,
         StoreId::PageSockets,
+        StoreId::ServerBrowser,
         StoreId::CanvasExtensions,
         StoreId::McpClient,
         StoreId::ToolScripts,
@@ -190,6 +193,7 @@ impl StoreId {
             StoreId::Terminals => "terminals",
             StoreId::LanguageServers => "language_servers",
             StoreId::PageSockets => "page_sockets",
+            StoreId::ServerBrowser => "server_browser",
             StoreId::CanvasExtensions => "canvas_extensions",
             StoreId::McpClient => "mcp_client",
             StoreId::ToolScripts => "tool_scripts",
@@ -391,6 +395,7 @@ mod tests {
                 "terminals",
                 "language_servers",
                 "page_sockets",
+                "server_browser",
                 "canvas_extensions",
                 "mcp_client",
                 "tool_scripts",

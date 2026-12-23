@@ -66,6 +66,7 @@ import { projectClonesFrontRegistration, type ProjectClonesFrontDeps } from './w
 import { chatActivityFrontRegistration } from './streaming/front-chat-activity';
 import { pageSocketsFrontRegistration } from './streaming/front-page-sockets';
 import type { ProcessWebSocketServer } from './streaming/websocket';
+import { serverBrowserFrontRegistration, type FrontServerBrowser } from './server-browser/front-server-browser';
 
 /** What the registrations are made from; `index.ts` builds it once. */
 export interface FrontRegistrationDeps {
@@ -127,6 +128,8 @@ export interface FrontRegistrationDeps {
     chatTimers: FrontChatTimers | undefined;
     /** The pull request watches when `coc-server` owns them. */
     prWatches: FrontPrWatches | undefined;
+    /** The server's own browser when `coc-server` runs it. */
+    serverBrowser: FrontServerBrowser | undefined;
     /** The artifact and canvas records. */
     canvases: Pick<CanvasMutationService, 'announceSaved'>;
     /** The remote servers when `coc-server` owns them, and how the pages hear of a change. */
@@ -182,6 +185,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         sandboxFrontRegistration(deps.sandboxes, deps.machineName, deps.changes),
         scheduleFrontRegistration({ dataDir, store, manager }),
         scheduleRunsFrontRegistration(deps),
+        serverBrowserFrontRegistration(deps),
         serverInfoFrontRegistration(deps.serverInfo),
         skillsFrontRegistration(deps),
         teamsChatsFrontRegistration(deps),

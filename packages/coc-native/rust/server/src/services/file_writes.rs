@@ -37,8 +37,8 @@ use coc_native_core::repos::rules;
 
 use super::file_artifacts::unsupported;
 use super::file_service::{
-    blocking, clean, file, invalid, note_path, of_artifacts, of_tasks, repo_error, repo_root,
-    required, root_of, traverses, unknown_repo, Files, TRAVERSAL,
+    blocking, clean, file, invalid, note_path, of_artifacts, of_tasks, repo_error, repo_revision,
+    repo_root, required, root_of, traverses, unknown_repo, Files, TRAVERSAL,
 };
 use super::{failed, failed_unknown, node_query_failed, Answer, Code, ConnectError, Registry};
 use crate::rpc;
@@ -51,6 +51,14 @@ pub const REVEAL_FILE: &str = "coc.v1.FileService/RevealFile";
 
 /// The fields `UpdateFile` knows of any root.
 const UPDATABLE: [&str; 5] = ["content", "path", "pinned", "order", "note_chat"];
+// Keep two saves from checking the same revision before either writes.
+static REPO_WRITES: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn repo_write_lock() -> Result<std::sync::MutexGuard<'static, ()>, Answer> {
+    REPO_WRITES.lock().map_err(|error| {
+        Answer::from(ConnectError::new(Code::Internal, format!("Repo write lock failed: {error}")))
+    })
+}
 
 pub fn register(registry: &mut Registry, files: &Files) {
     let of = files.clone();
@@ -97,7 +105,7 @@ async fn create(files: Files, req: CreateFileRequest) -> Result<CreateFileRespon
             let message = format!("{path} already exists");
             return Err(ConnectError::new(Code::AlreadyExists, message).into());
         }
-        _ => write(files, id, path, content, binary).await?,
+        _ => write(files, id, path, content, binary, String::new()).await?,
     };
     Ok(CreateFileResponse { file: Some(made) })
 }
@@ -126,6 +134,7 @@ async fn write(
     path: String,
     content: String,
     binary: bool,
+    base_revision: String,
 ) -> Result<coc_api::v1::File, Answer> {
     if binary {
         return Err(invalid("repo files are written as text"));
@@ -135,18 +144,36 @@ async fn write(
     }
     let folder = repo_root(files.node.addr, &id).await?.ok_or_else(|| unknown_repo(&id))?;
     let size = content.len() as i64;
+    let revision = repo_revision(&content, false)?;
     let relative = path.clone();
     detached(async move {
-        let written =
-            blocking(move || write_blob(folder.as_ref(), &relative, &content).map_err(repo_error))
-                .await;
+        let written = blocking(move || {
+            let _guard = repo_write_lock()?;
+            if !base_revision.is_empty() {
+                let current = read_blob(folder.as_ref(), &relative).map_err(|_| {
+                    Answer::from(ConnectError::new(
+                        Code::Aborted,
+                        format!("Cannot check revision of {relative}"),
+                    ))
+                })?;
+                if repo_revision(&current.content, current.encoding == "base64")? != base_revision {
+                    return Err(ConnectError::new(
+                        Code::Aborted,
+                        format!("{relative} changed on disk"),
+                    )
+                    .into());
+                }
+            }
+            write_blob(folder.as_ref(), &relative, &content).map_err(repo_error)
+        })
+        .await;
         if written.is_ok() {
             files.changed(&id).await;
         }
         written
     })
     .await?;
-    Ok(file(path, size))
+    Ok(coc_api::v1::File { revision, ..file(path, size) })
 }
 
 async fn update(files: Files, req: UpdateFileRequest) -> Result<UpdateFileResponse, Answer> {
@@ -204,7 +231,7 @@ async fn update(files: Files, req: UpdateFileRequest) -> Result<UpdateFileRespon
         result = Some(match kind {
             RootKind::Notes => notes.write(id, name.clone(), path, content, binary, &base).await?,
             RootKind::ProjectFiles => project_files.write(id, path, content, binary, base).await?,
-            _ => write(files, id, path, content, binary).await?,
+            _ => write(files, id, path, content, binary, base).await?,
         });
     }
     if has("path") {
@@ -374,6 +401,7 @@ async fn replace(files: Files, req: ReplaceTextRequest) -> Result<ReplaceTextRes
     let (query, replacement) = (req.query, req.replacement);
     detached(async move {
         let replaced = blocking(move || {
+            let _guard = repo_write_lock()?;
             Ok(replace_content(folder.as_ref(), &query, &replacement, &targets, options))
         })
         .await?;

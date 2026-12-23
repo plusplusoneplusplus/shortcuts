@@ -379,6 +379,9 @@ impl Registry {
         if let Some(links) = &stores.peer_channel {
             crate::peer_links::register(&mut registry, links);
         }
+        if let Some(browser) = &stores.server_browser {
+            browser.accept(&mut registry);
+        }
         registry
     }
 
