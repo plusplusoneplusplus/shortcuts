@@ -9,8 +9,10 @@
 
 mod attachments;
 mod chats;
+pub mod engine;
 mod execution_path;
 mod hosting;
+pub mod local_files;
 mod plugins;
 mod pr_record;
 mod pr_text;

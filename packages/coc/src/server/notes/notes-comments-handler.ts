@@ -9,8 +9,8 @@
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import {
-    buildCommentAskAIPrompt, buildDocumentResolvePrompt, enqueueCommentResolution, newNoteComment, noteCommentResolveItem, NoteRequestError,
-    readNoteComments, type TextAnchor, writeNoteComments,
+    addNoteComment, buildCommentAskAIPrompt, buildDocumentResolvePrompt, enqueueCommentResolution, mutateNoteComment, newNoteComment,
+    noteCommentResolveItem, NoteRequestError, readNoteComments, type TextAnchor,
 } from '@plusplusoneplusplus/coc-native';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import { CommentRequestError, type BaseComment, type BaseReply, type CommentKindHandler, type CommentTarget } from '../comments/comment-ops';
@@ -50,28 +50,25 @@ export function createNoteCommentKind(dataDir: string, store: ProcessStore, brid
         return ws;
     }
 
-    async function read({ wsId, key, query }: CommentTarget): Promise<NoteComment[]> {
-        const root = noteRootRequest(dataDir, await findWorkspace(wsId), query.get('root'));
-        return refusalsAsRequestErrors(readNoteComments<NoteComment>(root, key));
+    async function rootOf({ wsId, query }: Pick<CommentTarget, 'wsId' | 'query'>) {
+        return noteRootRequest(dataDir, await findWorkspace(wsId), query.get('root'));
     }
 
-    async function write({ wsId, key, query }: CommentTarget, comments: NoteComment[]): Promise<void> {
-        const root = noteRootRequest(dataDir, await findWorkspace(wsId), query.get('root'));
-        await refusalsAsRequestErrors(writeNoteComments(root, key, comments));
+    async function read(target: CommentTarget): Promise<NoteComment[]> {
+        return refusalsAsRequestErrors(readNoteComments<NoteComment>(await rootOf(target), target.key));
     }
 
     return {
         kind: 'note',
         isValidKey: key => key.length > 0,
         read,
-        write,
+        mutate: async (target, id, mutation) => refusalsAsRequestErrors(mutateNoteComment<NoteComment>(await rootOf(target), target.key, id, mutation)),
 
         async create(wsId, notePath, query, body) {
             if (!notePath) return { error: 'Missing required query parameter: key' };
             const comment = newNoteComment<NoteComment>(body);
             if ('error' in comment) return comment;
-            const target = { wsId, key: notePath, query };
-            await write(target, [...await read(target), comment]);
+            await refusalsAsRequestErrors(addNoteComment(await rootOf({ wsId, query }), notePath, comment));
             return { comment, key: notePath };
         },
 

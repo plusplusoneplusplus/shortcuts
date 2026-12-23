@@ -246,7 +246,6 @@ export {
     getMcpConfigPath,
     getWorkspaceMcpConfigPath,
     loadDefaultMcpConfig,
-    loadDefaultMcpConfigAsync,
     loadWorkspaceMcpConfig,
     loadEffectiveMcpConfig,
     mergeMcpConfigs,

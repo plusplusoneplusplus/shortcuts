@@ -106,6 +106,13 @@ async function renderPane(route: ScheduleMainPaneRoute, schedules: any[] = [MY_P
 }
 
 describe('parseScheduleMainPaneRoute', () => {
+    it.each(['#repos/%ZZ/schedules/id', '#repos/ws-1/schedules/100%'])(
+        'rejects malformed route %s and parses the next valid one', hash => {
+            expect(parseScheduleMainPaneRoute(hash, 'ws-1')).toBeNull();
+            expect(isSchedulesRoute(hash, 'ws-1')).toBe(false);
+            expect(parseScheduleMainPaneRoute('#repos/ws-1/schedules/100%25', 'ws-1'))
+                .toEqual({ kind: 'detail', scheduleId: '100%' });
+        });
     it('parses the create route', () => {
         expect(parseScheduleMainPaneRoute('#repos/ws-1/schedules/new', 'ws-1')).toEqual({ kind: 'new' });
     });

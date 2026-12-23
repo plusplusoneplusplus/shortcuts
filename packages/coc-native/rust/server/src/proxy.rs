@@ -132,6 +132,11 @@ async fn handle(
         }
     };
     if is_upgrade(req.headers()) {
+        let local = shared.local.get();
+        let here = local.and_then(|l| l.socket(req.uri(), req.headers(), peer).cloned());
+        if let Some(accept) = here {
+            return accept(req).map(|body| body.map_err(|never| match never {}).boxed());
+        }
         if let Some(local) =
             shared.local.get().filter(|local| websocket::is_ours(local, &req, peer))
         {

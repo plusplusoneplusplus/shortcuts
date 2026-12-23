@@ -6,6 +6,10 @@ import { describe, it, expect } from 'vitest';
 import { parsePopOutActivityRoute } from '../../../src/react/layout/PopOutChatShell';
 
 describe('parsePopOutActivityRoute', () => {
+    it('rejects malformed task ids and then reads a valid encoded id', () => {
+        expect(parsePopOutActivityRoute('#popout/activity/%ZZ')).toBeNull();
+        expect(parsePopOutActivityRoute('#popout/activity/100%25')?.taskId).toBe('100%');
+    });
     it('parses workspace and cloneBaseUrl from the query string', () => {
         expect(parsePopOutActivityRoute(
             '#popout/activity/task%2F1',

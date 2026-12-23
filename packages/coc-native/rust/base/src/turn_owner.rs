@@ -2,8 +2,9 @@
 //! (`node`, the default) or the Rust front `coc-server` (`server`).
 //!
 //! The switch is per provider, read once per process from
-//! `COC_TURN_OWNER_<PROVIDER>=node|server` (`COC_TURN_OWNER_CODEX`,
-//! `COC_TURN_OWNER_CLAUDE`), like the
+//! `COC_TURN_OWNER_<PROVIDER>=node|server` (`COC_TURN_OWNER_ACP`,
+//! `COC_TURN_OWNER_CLAUDE`,
+//! `COC_TURN_OWNER_CODEX`), like the
 //! store owners (`store_owner`, whose [`StoreOwner::parse`] reads the
 //! values): unset or empty means `node`, any other value than `node` or
 //! `server` is an error, and a `COC_TURN_OWNER_*` variable for a provider
@@ -15,7 +16,7 @@
 //! about a turn (prompt, tools, warm clients, writing the turn), but the
 //! turn itself (the provider's process and protocol, and the translation of
 //! its events) runs in `coc-server`, which Node asks over the internal
-//! channel (`rust/server/src/codex_turns.rs`, `claude_turns.rs`). Node never runs such a turn
+//! channel (`rust/server/src/codex_turns.rs`, `acp_turns.rs`). Node never runs such a turn
 //! in-process: when `coc-server` cannot run it, the turn fails.
 
 use std::fmt;
@@ -29,6 +30,8 @@ pub const ENV_PREFIX: &str = "COC_TURN_OWNER_";
 /// The providers whose turns have an owner switch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TurnProvider {
+    /// Agents speaking the Agent Client Protocol (Freehand).
+    Acp,
     /// Claude (the Claude Code CLI in stream-json mode).
     Claude,
     /// Codex (`codex app-server`).
@@ -36,13 +39,15 @@ pub enum TurnProvider {
 }
 
 impl TurnProvider {
-    pub const ALL: [TurnProvider; 2] = [TurnProvider::Claude, TurnProvider::Codex];
+    pub const ALL: [TurnProvider; 3] =
+        [TurnProvider::Acp, TurnProvider::Claude, TurnProvider::Codex];
 
     /// The id used in the environment and the TS API.
     pub fn as_str(self) -> &'static str {
         match self {
-            TurnProvider::Claude => "claude",
+            TurnProvider::Acp => "acp",
             TurnProvider::Codex => "codex",
+            TurnProvider::Claude => "claude",
         }
     }
 
@@ -163,21 +168,23 @@ mod tests {
         let o = owners(&[("PATH", "/bin"), ("COC_STORE_OWNER_SQLITE", "server")]).unwrap();
         assert_eq!(o, TurnOwners::default());
         assert_eq!(o.owner(TurnProvider::Codex), StoreOwner::Node);
-        assert_eq!(o.owner(TurnProvider::Claude), StoreOwner::Node);
     }
 
     #[test]
     fn server_moves_a_provider() {
         let o = owners(&[("COC_TURN_OWNER_CODEX", " Server ")]).unwrap();
         assert_eq!(o.owner(TurnProvider::Codex), StoreOwner::Server);
-        assert_eq!(o.owner(TurnProvider::Claude), StoreOwner::Node);
-        let o = owners(&[("COC_TURN_OWNER_CLAUDE", "server")]).unwrap();
-        assert_eq!(o.owner(TurnProvider::Claude), StoreOwner::Server);
+        assert_eq!(o.owner(TurnProvider::Acp), StoreOwner::Node);
+        let o = owners(&[("COC_TURN_OWNER_ACP", "server")]).unwrap();
+        assert_eq!(o.owner(TurnProvider::Acp), StoreOwner::Server);
         assert_eq!(o.owner(TurnProvider::Codex), StoreOwner::Node);
         let o = owners(&[("COC_TURN_OWNER_CODEX", "")]).unwrap();
         assert_eq!(o.owner(TurnProvider::Codex), StoreOwner::Node);
         let listed: Vec<_> = o.iter().map(|(p, _)| p.as_str()).collect();
-        assert_eq!(listed, ["claude", "codex"]);
+        assert_eq!(o.owner(TurnProvider::Claude), StoreOwner::Node);
+        assert_eq!(listed, ["acp", "claude", "codex"]);
+        let o = owners(&[("COC_TURN_OWNER_CLAUDE", "server")]).unwrap();
+        assert_eq!(o.owner(TurnProvider::Claude), StoreOwner::Server);
     }
 
     #[test]
@@ -194,7 +201,7 @@ mod tests {
         let error = owners(&[("COC_TURN_OWNER_GEMINI", "server")]).unwrap_err();
         assert_eq!(
             error.to_string(),
-            "COC_TURN_OWNER_GEMINI is not a turn owner switch (known: COC_TURN_OWNER_CLAUDE, COC_TURN_OWNER_CODEX)"
+            "COC_TURN_OWNER_GEMINI is not a turn owner switch (known: COC_TURN_OWNER_ACP, COC_TURN_OWNER_CLAUDE, COC_TURN_OWNER_CODEX)"
         );
         // Node strips the switches case-insensitively, so a lower-case one is ours too.
         assert!(owners(&[("coc_turn_owner_codex", "server")]).is_err());
@@ -205,6 +212,7 @@ mod tests {
         for provider in TurnProvider::ALL {
             assert_eq!(TurnProvider::parse(provider.as_str()), Some(provider));
         }
+        assert_eq!(TurnProvider::Acp.env_var(), "COC_TURN_OWNER_ACP");
         assert_eq!(TurnProvider::Codex.env_var(), "COC_TURN_OWNER_CODEX");
         assert_eq!(TurnProvider::Claude.env_var(), "COC_TURN_OWNER_CLAUDE");
     }

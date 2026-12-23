@@ -20,6 +20,7 @@
 export * from './account-rules';
 export * from './acp';
 export * from './acp-freehand';
+export * from './acp-remote-turn';
 export * from './ado';
 export * from './agent-rules';
 export * from './agent-turn';
@@ -160,6 +161,7 @@ export * from './sandbox-plan';
 export * from './sandbox-quota';
 export * from './sandbox-repo-url';
 export * from './sandboxes';
+export * from './saved-environments';
 export * from './schedule-requests';
 export * from './schedule-rules';
 export * from './schedule-store';
@@ -242,3 +244,4 @@ export type {
 export * from './wkwebview';
 export * from './workspace-id';
 export * from './workspace-mcp';
+export * from './worktrees';

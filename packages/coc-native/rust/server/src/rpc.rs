@@ -13,10 +13,11 @@ use std::time::Duration;
 
 use bytes::{Bytes, BytesMut};
 use coc_api::v1::{
-    GetServerRequest, GetServerResponse, GetStatusRequest, GetStatusResponse, ListReposRequest,
-    ListReposResponse, Repo, Server,
+    Chat, GetChatRequest, GetChatResponse, GetServerRequest, GetServerResponse, GetStatusRequest,
+    GetStatusResponse, ListReposRequest, ListReposResponse, Repo, Server,
 };
 use coc_api::Message;
+use coc_native_core::ralph::json::Js;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
 use hyper::client::conn::http1::SendRequest;
@@ -35,6 +36,8 @@ use crate::streams::{self, Envelopes, Item, Items, END_STREAM};
 /// Path prefix the Node server mounts its Connect services under.
 const RPC_PATH_PREFIX: &str = "/rpc";
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
+/// For a query whose answer Node may first have to run Git or start a program for.
+const SLOW_QUERY_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Debug)]
 pub enum RpcError {
@@ -69,8 +72,8 @@ fn transport(error: impl std::fmt::Display) -> RpcError {
     RpcError::Transport(error.to_string())
 }
 
-fn no_answer() -> RpcError {
-    RpcError::Transport(format!("no answer within {}s", CALL_TIMEOUT.as_secs()))
+fn no_answer(limit: Duration) -> RpcError {
+    RpcError::Transport(format!("no answer within {}s", limit.as_secs()))
 }
 
 /// The connection of an answer whose body is still being read.
@@ -117,12 +120,13 @@ async fn post(
     content_type: &str,
     header: (&str, HeaderValue),
     body: Vec<u8>,
+    limit: Duration,
 ) -> Result<Bytes, RpcError> {
     let call = async {
         let (_connection, res) = open(addr, path, content_type, header, body.into()).await?;
         read(res).await
     };
-    tokio::time::timeout(CALL_TIMEOUT, call).await.map_err(|_| no_answer())?
+    tokio::time::timeout(limit, call).await.map_err(|_| no_answer(limit))?
 }
 
 /// Run the server stream `method` (`coc.v1.Service/Method`) on the Node server
@@ -158,7 +162,8 @@ async fn run_stream(
     let (_connection, res) = match tokio::time::timeout(CALL_TIMEOUT, opened).await {
         Ok(Ok(opened)) => opened,
         failed => {
-            let error = failed.map_or_else(|_| no_answer(), |opened| opened.err().unwrap());
+            let error =
+                failed.map_or_else(|_| no_answer(CALL_TIMEOUT), |opened| opened.err().unwrap());
             eprintln!("[coc-server] the Node server did not open {method}: {error}");
             return streams::unreachable();
         }
@@ -200,17 +205,24 @@ async fn unary<Req: Message, Res: Message + Default>(
 ) -> Result<Res, RpcError> {
     let path = format!("{RPC_PATH_PREFIX}/coc.v1.{service}/{method}");
     let version = ("connect-protocol-version", HeaderValue::from_static("1"));
-    let body = post(addr, &path, "application/proto", version, request.encode_to_vec()).await?;
+    let body =
+        post(addr, &path, "application/proto", version, request.encode_to_vec(), CALL_TIMEOUT)
+            .await?;
     Res::decode(body).map_err(|e| RpcError::Decode(e.to_string()))
 }
 
 /// One call to the Node server's side of the internal channel (coc's
 /// `server/front-registrations.ts` lists the names); answers its result.
-async fn internal_call(node: &Upstream, route: &str, body: &Value) -> Result<Value, RpcError> {
+async fn internal_call(
+    node: &Upstream,
+    route: &str,
+    body: &Value,
+    limit: Duration,
+) -> Result<Value, RpcError> {
     let path = format!("{}{route}", crate::internal::PATH_PREFIX);
     let secret = (FRONT_HEADER, node.secret.clone());
     let body = body.to_string().into_bytes();
-    let answer = post(node.addr, &path, "application/json", secret, body).await?;
+    let answer = post(node.addr, &path, "application/json", secret, body, limit).await?;
     let mut answer: Value =
         serde_json::from_slice(&answer).map_err(|e| RpcError::Decode(e.to_string()))?;
     match answer.get_mut("result") {
@@ -223,7 +235,7 @@ async fn internal_call(node: &Upstream, route: &str, body: &Value) -> Result<Val
 /// once Node has acted on it, and whether it did. A failure is logged here: the
 /// work it reports is already done.
 pub async fn send_event(node: &Upstream, name: &str, body: &Value) -> bool {
-    let sent = internal_call(node, &format!("event/{name}"), body).await;
+    let sent = internal_call(node, &format!("event/{name}"), body, CALL_TIMEOUT).await;
     if let Err(error) = &sent {
         eprintln!("[coc-server] the Node server did not take the event {name}: {error}");
     }
@@ -233,7 +245,28 @@ pub async fn send_event(node: &Upstream, name: &str, body: &Value) -> bool {
 /// Ask the Node server for something only it knows. Ask on every request and
 /// never keep the answer.
 pub async fn query(node: &Upstream, name: &str, body: &Value) -> Result<Value, RpcError> {
-    internal_call(node, &format!("query/{name}"), body).await
+    internal_call(node, &format!("query/{name}"), body, CALL_TIMEOUT).await
+}
+
+/// [`query`] for work that may take up to `limit`.
+pub async fn query_within(
+    node: &Upstream,
+    name: &str,
+    body: &Value,
+    limit: Duration,
+) -> Result<Value, RpcError> {
+    internal_call(node, &format!("query/{name}"), body, limit).await
+}
+
+/// [`query`] for an answer that can take Node minutes.
+pub async fn slow_query(node: &Upstream, name: &str, body: &Value) -> Result<Value, RpcError> {
+    internal_call(node, &format!("query/{name}"), body, SLOW_QUERY_TIMEOUT).await
+}
+
+/// [`query`] for a call that changes something and must not be left in doubt: it
+/// waits however long Node is busy, and fails only when Node refuses or is gone.
+pub async fn query_and_wait(node: &Upstream, name: &str, body: &Value) -> Result<Value, RpcError> {
+    internal_call(node, &format!("query/{name}"), body, Duration::MAX).await
 }
 
 /// A stream of JSON lines from the Node server (coc's `front-events.ts`).
@@ -246,29 +279,54 @@ pub struct Lines {
 /// Open the stream `name` of the internal channel. Once this answers, Node is
 /// listening for what the stream reports; dropping it ends that.
 pub async fn stream(node: &Upstream, name: &str, body: &Value) -> Result<Lines, RpcError> {
+    open_lines(node, name, body, CALL_TIMEOUT).await
+}
+
+/// [`stream`] for one that starts something, as [`query_and_wait`].
+pub async fn stream_and_wait(node: &Upstream, name: &str, body: &Value) -> Result<Lines, RpcError> {
+    open_lines(node, name, body, Duration::MAX).await
+}
+
+async fn open_lines(
+    node: &Upstream,
+    name: &str,
+    body: &Value,
+    limit: Duration,
+) -> Result<Lines, RpcError> {
     let path = format!("{}stream/{name}", crate::internal::PATH_PREFIX);
     let secret = (FRONT_HEADER, node.secret.clone());
     let call = async {
         let body = body.to_string().into();
         let (connection, res) = open(node.addr, &path, "application/json", secret, body).await?;
         if !res.status().is_success() {
-            return Err(read(res).await.err().unwrap_or_else(no_answer));
+            return Err(read(res).await.err().unwrap_or_else(|| no_answer(limit)));
         }
         Ok(Lines { _connection: connection, body: res.into_body(), buffer: BytesMut::new() })
     };
-    tokio::time::timeout(CALL_TIMEOUT, call).await.map_err(|_| no_answer())?
+    tokio::time::timeout(limit, call).await.map_err(|_| no_answer(limit))?
 }
 
 impl Lines {
     /// The next line. A stream has no end of its own, so its close is an
     /// error.
     pub async fn next<T: DeserializeOwned>(&mut self) -> Result<T, RpcError> {
+        let line = self.line().await?;
+        serde_json::from_slice(&line).map_err(|e| RpcError::Decode(e.to_string()))
+    }
+
+    /// The next line, its fields in the order Node wrote them.
+    pub async fn next_js(&mut self) -> Result<Js, RpcError> {
+        let line = self.line().await?;
+        let line = std::str::from_utf8(&line).ok().and_then(Js::parse);
+        line.ok_or_else(|| RpcError::Decode("not a line of JSON".to_owned()))
+    }
+
+    async fn line(&mut self) -> Result<BytesMut, RpcError> {
         // How much of the buffer is known to hold no line end.
         let mut searched = 0;
         loop {
             if let Some(end) = self.buffer[searched..].iter().position(|byte| *byte == b'\n') {
-                let line = self.buffer.split_to(searched + end + 1);
-                return serde_json::from_slice(&line).map_err(|e| RpcError::Decode(e.to_string()));
+                return Ok(self.buffer.split_to(searched + end + 1));
             }
             searched = self.buffer.len();
             let frame = self.body.frame().await.ok_or_else(|| transport("the stream closed"))?;
@@ -295,6 +353,17 @@ pub async fn get_server(addr: SocketAddr) -> Result<Server, RpcError> {
     let response: GetServerResponse =
         unary(addr, "ServerService", "GetServer", &GetServerRequest::default()).await?;
     response.server.ok_or_else(|| RpcError::Decode("GetServerResponse has no server".into()))
+}
+
+/// `ChatService.GetChat` of a chat still in Node's queue; `None` when Node
+/// does not have it either.
+pub async fn get_chat(addr: SocketAddr, id: &str) -> Result<Option<Chat>, RpcError> {
+    let request = GetChatRequest { id: id.to_owned(), ..Default::default() };
+    match unary::<_, GetChatResponse>(addr, "ChatService", "GetChat", &request).await {
+        Ok(response) => Ok(response.chat),
+        Err(RpcError::Status(StatusCode::NOT_FOUND, _)) => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 /// The folder of a repo or sandbox checkout, as the Node server resolves

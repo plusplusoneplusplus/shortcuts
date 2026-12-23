@@ -7,15 +7,16 @@
  * the new id it used. coc-server repeats it, stores it and decides what runs
  * next (`rust/server/src/task_queues.rs`). It asks with the `queue-start`
  * query, naming the last change it had: a decision made before a newer change
- * is refused, and it decides again.
+ * is refused, and it decides again. The task then runs on the `run-task` stream
+ * if no runner in coc-server takes it, and coc-server ends it with `queue-change`.
  *
  * {@link QueueLink.stored} resolves once everything up to now is stored. A
  * task does its work, and an RPC answers, only after that.
  */
 import type { EventEmitter } from 'events';
 import { internalChannel } from '@plusplusoneplusplus/coc-native';
+import { CancellationError } from '@plusplusoneplusplus/coc-core/runtime/cancellation';
 import type { QueueDispatcher, QueueExecutor, QueuedTask, QueueChangeEvent, RepoQueueRegistry, TaskAmendment, TaskQueueManager } from '@plusplusoneplusplus/forge';
-import type { FrontRegistration } from '../front-events';
 import { getServerLogger } from '../logging/server-logger';
 
 /** Every method that changes a queue ({@link Unlisted} fails the build for a new one). */
@@ -119,6 +120,8 @@ export class QueueLink {
     private sent = 0;
     private waiting: Array<{ upTo: number; resolve: () => void; reject: (error: Error) => void }> = [];
     private closed = false;
+    /** The tasks coc-server started and has not had run yet. */
+    private readonly begun = new WeakSet<QueuedTask>();
 
     constructor(private readonly registry: RepoQueueRegistry, private readonly options: QueueLinkOptions) {
         registry.on('repoAdded', (path: string) => this.attach(path, registry.getQueueForRepo(path)));
@@ -196,10 +199,16 @@ export class QueueLink {
         return {
             started: (...args) => tell('startProcessing', ...args),
             stopped: () => tell('stopProcessing'),
-            slotTaken: (...args) => tell('takeSlot', ...args),
-            slotFreed: run => tell('freeSlot', run),
-            stored: () => this.stored(),
         };
+    }
+
+    /** The id coc-server knows the queue of `manager` by. */
+    idOf(manager: TaskQueueManager): number | undefined {
+        return this.byManager.get(manager)?.id;
+    }
+
+    managerOf(id: number): TaskQueueManager | undefined {
+        return this.queues.get(id)?.manager;
     }
 
     /** Start tasks of `manager` with `executor`. */
@@ -209,7 +218,7 @@ export class QueueLink {
     }
 
     /** The `queue-start` query: start `item`, or only look at the clock when there is none. */
-    async startNext(body: Record<string, unknown>): Promise<{ started: boolean } | undefined> {
+    async startNext(body: Record<string, unknown>): Promise<{ started: boolean; error?: string } | undefined> {
         const queue = this.queues.get(Number(body.queue));
         if (!queue) {return undefined;}
         // Decided before a change that is on its way.
@@ -219,10 +228,30 @@ export class QueueLink {
             queue.manager.getStats();
             return { started: false };
         }
-        const started = queue.executor?.startItem(body.item) ?? false;
-        // coc-server knows the task runs before it decides again. One that was not stored fails by itself.
-        await this.stored().catch(() => undefined);
-        return { started };
+        const { executor } = queue;
+        const item = executor?.startItem(body.item);
+        if (!executor || !item) {return { started: false };}
+        // The database must say the task runs before it does anything.
+        const error = await this.stored().then(() => undefined, message);
+        if (error !== undefined) {return { started: true, error };}
+        if (!('kind' in item)) {this.begun.add(item);}
+        return { started: true };
+    }
+
+    /** The `run-task` stream: run a task that `startNext` started, once, and send how it ended. */
+    runTask(body: Record<string, unknown>, send: (line: unknown) => void): (() => void) | undefined {
+        const { manager, executor } = this.queues.get(Number(body.queue)) ?? {};
+        const task = manager?.getTask(String(body.task));
+        // Stopped meanwhile, or run already.
+        if (!executor || task?.status !== 'running' || !this.begun.delete(task)) {return undefined;}
+        const failed = (error: unknown) => send(error instanceof CancellationError
+            ? { outcome: 'cancelled' } : { outcome: 'failed', message: message(error ?? new Error('Unknown error')) });
+        executor.runTask(task).then(
+            ({ success, result, error }) => success ? send({ outcome: 'done', result: JSON.stringify(result) }) : failed(error),
+            failed,
+        ).catch(failed);
+        // The task goes on without the stream; only a stop ends it.
+        return () => undefined;
     }
 
     /** Resolves once every change up to now is stored; rejects when it could not be. It is sent again then. */
@@ -295,8 +324,3 @@ export class QueueLink {
         this.sending = undefined;
     }
 }
-
-/** `queue-start`: start the task coc-server picked; `started` is false when the queue has changed since. */
-export const queueFrontRegistration = ({ queueLink }: { queueLink: QueueLink | undefined }): FrontRegistration => ({
-    queries: { 'queue-start': async body => queueLink?.startNext(body) },
-});

@@ -12,38 +12,49 @@ export interface CanvasExtensionDiscoveryOptions {
     workspaceId: string;
 }
 
+/** A folder whose child folders are extensions. */
+export interface CanvasExtensionFolder {
+    directory: string;
+    ownerWorkspaceId: string;
+    /** The repo it is in; none for the user's own. */
+    repoRoot?: string;
+}
+
 /**
- * The extension roots of a workspace (its own, or each live member of a repo
- * group) and the user's; the folder scan runs in Rust. Reads discovery
- * metadata only; importing an extension belongs to the runtime host.
+ * Where a workspace's extensions are: its own folder, or that of each live
+ * member of a repo group, then the user's. None while extensions are off.
+ */
+export async function canvasExtensionFolders(options: CanvasExtensionDiscoveryOptions): Promise<CanvasExtensionFolder[]> {
+    if (!options.config.canvasExtensions?.enabled) return [];
+
+    const { store, dataDir, workspaceId } = options;
+    const folders: CanvasExtensionFolder[] = [];
+    const addRepo = (ownerWorkspaceId: string, repoRoot: string) =>
+        folders.push({ directory: path.join(repoRoot, '.github', 'extensions'), ownerWorkspaceId, repoRoot });
+    if (isRepoGroupWorkspaceId(workspaceId)) {
+        for (const member of await resolveRepoGroupMembers(dataDir, store, workspaceId)) {
+            if (!member.stale && member.rootPath) addRepo(member.workspaceId, member.rootPath);
+        }
+    } else {
+        const workspace = (await store.getWorkspaces()).find(w => w.id === workspaceId);
+        if (workspace && !workspace.virtual) addRepo(workspace.id, workspace.rootPath);
+    }
+    // COPILOT_HOME is runtime storage isolation, never the user discovery root.
+    folders.push({ directory: path.join(os.homedir(), '.copilot', 'extensions'), ownerWorkspaceId: 'global' });
+    return folders;
+}
+
+/**
+ * The extensions in {@link canvasExtensionFolders}; the folder scan runs in
+ * Rust. Reads discovery metadata only; importing an extension belongs to the
+ * runtime host.
  */
 export async function discoverCanvasExtensions(
     options: CanvasExtensionDiscoveryOptions,
 ): Promise<DiscoveredCanvasExtension[]> {
-    if (!options.config.canvasExtensions?.enabled) return [];
-
-    const { store, dataDir, workspaceId } = options;
-    const roots: { ownerWorkspaceId: string; rootPath: string }[] = [];
-    if (isRepoGroupWorkspaceId(workspaceId)) {
-        for (const member of await resolveRepoGroupMembers(dataDir, store, workspaceId)) {
-            if (!member.stale && member.rootPath) {
-                roots.push({ ownerWorkspaceId: member.workspaceId, rootPath: member.rootPath });
-            }
-        }
-    } else {
-        const workspace = (await store.getWorkspaces()).find(w => w.id === workspaceId);
-        if (workspace && !workspace.virtual) {
-            roots.push({ ownerWorkspaceId: workspace.id, rootPath: workspace.rootPath });
-        }
-    }
-
     const extensions: DiscoveredCanvasExtension[] = [];
-    for (const root of roots) {
-        extensions.push(...await discoverCanvasExtensionDirectory(
-            path.join(root.rootPath, '.github', 'extensions'), root.ownerWorkspaceId, root.rootPath,
-        ));
+    for (const { directory, ownerWorkspaceId, repoRoot } of await canvasExtensionFolders(options)) {
+        extensions.push(...await discoverCanvasExtensionDirectory(directory, ownerWorkspaceId, repoRoot));
     }
-    // COPILOT_HOME is runtime storage isolation, never the user discovery root.
-    extensions.push(...await discoverCanvasExtensionDirectory(path.join(os.homedir(), '.copilot', 'extensions'), 'global'));
     return extensions;
 }

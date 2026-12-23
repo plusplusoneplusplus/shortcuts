@@ -22,6 +22,9 @@
 //!   when the handler drops its sender; a client that goes away closes the
 //!   handler's receiver ([`mpsc::Sender::closed`]), so the handler can stop
 //!   its work. A refusal before the stream starts is the usual error answer.
+//! - `GET /__coc_internal/v1/<route>?…`: a WebSocket the child has checked, for
+//!   what this front runs ([`Registry::accept_sockets`]): `terminal`
+//!   (`terminals`) and `language-server` (`language_servers`).
 //!
 //! Errors are `{"error":{"code","message"}}` with a matching HTTP status
 //! ([`ErrorCode`]). Every request must come from a loopback peer (else 403)
@@ -50,6 +53,7 @@ use tokio::net::TcpListener;
 use tokio::sync::{mpsc, watch};
 
 use crate::proxy::FRONT_HEADER;
+use crate::websocket::SocketHandler;
 
 /// The framing version, the first path segment after the prefix.
 pub const PROTOCOL_VERSION: u32 = 1;
@@ -137,6 +141,7 @@ pub type StreamHandler = Arc<dyn Fn(Value) -> StreamFuture + Send + Sync>;
 #[derive(Clone, Default)]
 pub struct Registry {
     handlers: HashMap<(String, String), Handler>,
+    sockets: HashMap<&'static str, SocketHandler>,
     streams: HashMap<(String, String), StreamHandler>,
 }
 
@@ -164,6 +169,11 @@ impl Registry {
 
     pub fn get(&self, store: &str, op: &str) -> Option<&Handler> {
         self.handlers.get(&(store.to_owned(), op.to_owned()))
+    }
+
+    /// Hand the WebSockets of a route to `handler`.
+    pub fn accept_sockets(&mut self, route: &'static str, handler: SocketHandler) {
+        self.sockets.insert(route, handler);
     }
 
     pub fn get_stream(&self, store: &str, op: &str) -> Option<&StreamHandler> {
@@ -254,6 +264,7 @@ pub async fn serve(
             });
             let _ = hyper::server::conn::http1::Builder::new()
                 .serve_connection(TokioIo::new(stream), service)
+                .with_upgrades()
                 .await;
         });
     }
@@ -286,6 +297,13 @@ impl hyper::body::Body for LineBody {
 }
 
 async fn handle(shared: &Shared, req: Request<Incoming>, peer: SocketAddr) -> Response<Answer> {
+    let route = req.uri().path().strip_prefix(PATH_PREFIX);
+    if let Some(accept) = route.and_then(|route| shared.registry.sockets.get(route)) {
+        return match authenticate(shared, req.headers(), peer) {
+            Ok(()) => accept(req).map(Either::Left),
+            Err(error) => refusal(&error),
+        };
+    }
     let (parts, body) = req.into_parts();
     let outcome = match check(shared, &parts, peer) {
         Ok(target) => match read_json(body).await {
@@ -308,11 +326,13 @@ async fn handle(shared: &Shared, req: Request<Incoming>, peer: SocketAddr) -> Re
     };
     match outcome {
         Ok(result) => reply(StatusCode::OK, &json!({ "result": result })),
-        Err(error) => reply(
-            error.code.status(),
-            &json!({ "error": { "code": error.code.as_str(), "message": error.message } }),
-        ),
+        Err(error) => refusal(&error),
     }
+}
+
+fn refusal(error: &ChannelError) -> Response<Answer> {
+    let body = json!({ "error": { "code": error.code.as_str(), "message": error.message } });
+    reply(error.code.status(), &body)
 }
 
 /// What an accepted request calls.
@@ -324,24 +344,34 @@ enum Target {
     Stream(StreamHandler),
 }
 
-/// Every check that needs only the request head: the peer, the secret, the
-/// route, the method and the declared length.
+/// The request is the child's own: the peer and the secret.
+fn authenticate(
+    shared: &Shared,
+    headers: &hyper::HeaderMap,
+    peer: SocketAddr,
+) -> Result<(), ChannelError> {
+    if !is_loopback_peer(&peer) {
+        return Err(ChannelError::new(ErrorCode::PermissionDenied, "loopback peers only"));
+    }
+    let mut presented = headers.get_all(FRONT_HEADER).iter();
+    let authenticated = match (presented.next(), presented.next()) {
+        (Some(value), None) => shared.secret.matches(value.as_bytes()),
+        _ => false,
+    };
+    if !authenticated || headers.contains_key("x-forwarded-for") {
+        return Err(ChannelError::new(ErrorCode::Unauthenticated, "not sent by the Node server"));
+    }
+    Ok(())
+}
+
+/// Every check that needs only the request head: who sent it, the route, the
+/// method and the declared length.
 fn check(
     shared: &Shared,
     parts: &hyper::http::request::Parts,
     peer: SocketAddr,
 ) -> Result<Target, ChannelError> {
-    if !is_loopback_peer(&peer) {
-        return Err(ChannelError::new(ErrorCode::PermissionDenied, "loopback peers only"));
-    }
-    let mut presented = parts.headers.get_all(FRONT_HEADER).iter();
-    let authenticated = match (presented.next(), presented.next()) {
-        (Some(value), None) => shared.secret.matches(value.as_bytes()),
-        _ => false,
-    };
-    if !authenticated || parts.headers.contains_key("x-forwarded-for") {
-        return Err(ChannelError::new(ErrorCode::Unauthenticated, "not sent by the Node server"));
-    }
+    authenticate(shared, &parts.headers, peer)?;
     let route = Route::parse(parts.uri.path())
         .ok_or_else(|| ChannelError::new(ErrorCode::NotFound, "unknown internal path"))?;
     if parts.method != Method::POST {

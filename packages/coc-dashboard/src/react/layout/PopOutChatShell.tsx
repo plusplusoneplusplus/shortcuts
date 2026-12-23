@@ -23,6 +23,8 @@ import { registerCloneBaseUrls } from '../repos/cloneRegistry';
 import { WorkspaceOwnerContext } from '../repos/workspaceOwnerContext';
 import { parseRemoteCloneKey } from '../repos/cloneIdentity';
 import { tr } from '../../i18n';
+import { decodeSegment, hasInvalidHashPath } from './routePath';
+import { useLocationHash } from './useLocationHash';
 
 // ── URL parsing ────────────────────────────────────────────────────────────────
 
@@ -38,9 +40,11 @@ export function parsePopOutActivityRoute(hash: string, search = ''): PopOutRoute
     const cleaned = hash.replace(/^#/, '');
     const parts = cleaned.split('/');
     if (parts[0] !== 'popout' || parts[1] !== 'activity' || !parts[2]) return null;
+    const taskId = decodeSegment(parts[2]);
+    if (taskId === null) return null;
     const searchParams = new URLSearchParams(search);
     return {
-        taskId: decodeURIComponent(parts[2]),
+        taskId,
         workspaceId: searchParams.get('workspace') || undefined,
         cloneBaseUrl: searchParams.get('cloneBaseUrl') || undefined,
         sourceSelectionId: searchParams.get('sourceSelectionId') || undefined,
@@ -127,7 +131,8 @@ function PopOutContent({
 // ── Shell entry point ──────────────────────────────────────────────────────────
 
 export function PopOutChatShell() {
-    const parsed = parsePopOutActivityRoute(window.location.hash, window.location.search);
+    const hash = useLocationHash();
+    const parsed = parsePopOutActivityRoute(hash, window.location.search);
 
     // Seed the clone registry before children render so remote chat detail actions
     // use the selected clone's CoC server inside the standalone pop-out window.
@@ -142,7 +147,7 @@ export function PopOutChatShell() {
     if (!parsed) {
         return (
             <div className="flex items-center justify-center h-screen text-sm text-[#848484]">
-                {tr('layout.invalidPopOutUrl')}
+                {tr(hasInvalidHashPath(hash) ? 'layout.invalidLink' : 'layout.invalidPopOutUrl')}
             </div>
         );
     }

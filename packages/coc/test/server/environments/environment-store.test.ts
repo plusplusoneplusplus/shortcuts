@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { EnvironmentError, EnvironmentStore, environmentRepoKey } from '../../../src/server/environments/environment-store';
+import { EnvironmentError, EnvironmentStore, environmentRepoKey } from '@plusplusoneplusplus/coc-native';
 import { createRepoGroup, readRepoGroup, updateRepoGroup, RepoGroupValidationError } from '../../../src/server/workspaces/repo-group-workspace';
 import { resolveChatEnvironmentVariables } from '../../../src/server/environments/chat-environment';
 
@@ -12,7 +12,7 @@ describe('EnvironmentStore', () => {
 
     beforeEach(() => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-env-'));
-        store = new EnvironmentStore(dataDir, { now: () => '2026-12-13T00:00:00.000Z' });
+        store = new EnvironmentStore(dataDir);
     });
     afterEach(() => fs.rmSync(dataDir, { recursive: true, force: true }));
 
@@ -25,7 +25,7 @@ describe('EnvironmentStore', () => {
         expect(created.id).toMatch(/^env_[0-9a-f]+$/);
         expect(await store.list()).toEqual([created]);
         expect(created.repos[environmentRepoKey('git@github.com:acme/app.git')]).toEqual({ command: 'npm ci', copy: ['.env.local'] });
-        expect(await store.repoSetup(created.id, 'https://github.com/acme/app')).toEqual({ command: 'npm ci', copy: ['.env.local'] });
+        expect((await store.get(created.id))?.repos[environmentRepoKey('https://github.com/acme/app')]).toEqual({ command: 'npm ci', copy: ['.env.local'] });
     });
 
     it('keeps secret values out of environments.json, in a 0600 file, and lets secrets win', async () => {
@@ -52,6 +52,20 @@ describe('EnvironmentStore', () => {
         await expect(store.create({ name: '' })).rejects.toMatchObject({ status: 400 });
         await expect(store.create({ name: 'x', variables: { '1BAD': 'v' } })).rejects.toBeInstanceOf(EnvironmentError);
         await expect(store.update('env_missing', { name: 'y' })).rejects.toMatchObject({ status: 404 });
+    });
+
+    it('fails on a damaged file instead of replacing it', async () => {
+        const created = await store.create({ name: 'Kept', secrets: { S: 'x' } });
+        const file = path.join(dataDir, 'environments-secrets.json');
+        fs.writeFileSync(file, '{ damaged');
+        await expect(store.update(created.id, { secrets: { T: 'y' } })).rejects.toThrow('is not valid JSON');
+        await expect(store.processEnv(created.id)).rejects.toThrow('is not valid JSON');
+        expect(fs.readFileSync(file, 'utf-8')).toBe('{ damaged');
+    });
+
+    it('keeps every change made at the same time', async () => {
+        await Promise.all(Array.from({ length: 10 }, (_, n) => new EnvironmentStore(dataDir).create({ name: `E${n}` })));
+        expect((await store.list()).map(record => record.name)).toEqual(Array.from({ length: 10 }, (_, n) => `E${n}`));
     });
 
     it('removes an environment and its secrets', async () => {
