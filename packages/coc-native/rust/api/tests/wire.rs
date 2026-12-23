@@ -2,9 +2,9 @@
 //! encode it back to the same bytes. `fixtures/golden.json` comes from
 //! `fixtures/generate-golden.cjs`.
 
+use coc_api::json::Kind;
 use coc_api::v1::*;
 use coc_api::Message;
-use prost_types::value::Kind;
 
 fn golden(name: &str) -> Vec<u8> {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/golden.json");
@@ -57,6 +57,8 @@ fn well_known_types() {
     assert_eq!((created.seconds, created.nanos), (1_700_000_000, 123_000_000));
     assert!(t.frozen_until.is_none());
     let details = t.details.unwrap();
-    assert!(matches!(&details.fields["priority"].kind, Some(Kind::StringValue(s)) if s == "high"));
+    let priority = details.fields.iter().find(|entry| entry.key == "priority").unwrap();
+    let kind = &priority.value.as_ref().unwrap().kind;
+    assert!(matches!(kind, Some(Kind::Text(s)) if s == "high"));
     assert_eq!(t.images, ["x", "y"]);
 }

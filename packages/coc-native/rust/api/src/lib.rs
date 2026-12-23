@@ -7,6 +7,8 @@
 
 #![allow(clippy::all)]
 
+pub mod json;
+
 pub mod v1 {
     include!(concat!(env!("OUT_DIR"), "/coc.v1.rs"));
 }

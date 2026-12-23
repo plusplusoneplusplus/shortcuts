@@ -18,6 +18,10 @@ fn main() {
         .expect("write the coc-api descriptors");
     prost_build::Config::new()
         .enable_type_names()
+        // Their fields keep the order they are given in.
+        .extern_path(".google.protobuf.Struct", "crate::json::Struct")
+        .extern_path(".google.protobuf.Value", "crate::json::Value")
+        .extern_path(".google.protobuf.ListValue", "crate::json::ListValue")
         .compile_fds(descriptors)
         .expect("generate Rust types for coc-api protos");
 }
