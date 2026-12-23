@@ -23,6 +23,7 @@ pub mod npath;
 mod python;
 mod rust_analyzer;
 mod symbols;
+mod terraform;
 mod toolchain;
 mod typescript;
 

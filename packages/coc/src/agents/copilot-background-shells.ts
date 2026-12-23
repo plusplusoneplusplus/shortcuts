@@ -13,7 +13,7 @@
  * an empty list, never a failed turn.
  */
 
-import { captureProcessTree, terminateProcessTree, type ProcessTreeSnapshot } from '@plusplusoneplusplus/coc-native';
+import { captureProcessTree, copilotRunningShells, terminateProcessTree, type ProcessTreeSnapshot } from '@plusplusoneplusplus/coc-native';
 import type { BackgroundTasksInfo } from './streaming-session';
 import { getAIServiceLogger } from './logger';
 
@@ -36,16 +36,7 @@ export async function listRunningCopilotShells(session: CopilotTasksSession, tim
             list.call(session.rpc!.tasks),
             new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), timeoutMs); }),
         ]);
-        const shells: ShellEntry[] = [];
-        for (const task of result?.tasks ?? []) {
-            const t = task as { type?: unknown; status?: unknown; id?: unknown; pid?: unknown; description?: unknown; command?: unknown };
-            if (t.type !== 'shell' || t.status !== 'running' || typeof t.id !== 'string') continue;
-            if (typeof t.pid !== 'number' || !Number.isInteger(t.pid) || t.pid <= 0) continue;
-            const description = (typeof t.description === 'string' && t.description.trim())
-                || (typeof t.command === 'string' && t.command.trim()) || undefined;
-            shells.push({ id: t.id, type: 'shell', pid: t.pid, ...(description ? { description } : {}) });
-        }
-        return shells;
+        return copilotRunningShells(result?.tasks);
     } catch {
         return [];
     } finally {

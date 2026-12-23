@@ -6,6 +6,7 @@
 use serde::Serialize;
 
 use super::java;
+use super::terraform;
 use super::toolchain::on_path;
 use super::{Probe, RuntimeContext, RuntimeHost};
 
@@ -18,18 +19,22 @@ enum Kind {
     Go,
     Dotnet,
     Gem,
-    /// A release archive CoC downloads itself.
+    /// A release archive CoC downloads itself, run on the host's Java.
     Download,
+    /// A release archive CoC downloads itself, holding a server for this
+    /// platform that needs nothing else.
+    Binary,
 }
 
 impl Kind {
-    fn tool(self) -> &'static str {
+    /// The package manager that installs it; `None` for a download.
+    fn tool(self) -> Option<&'static str> {
         match self {
-            Kind::Npm => "npm",
-            Kind::Go => "go",
-            Kind::Dotnet => "dotnet",
-            Kind::Gem => "gem",
-            Kind::Download => "java",
+            Kind::Npm => Some("npm"),
+            Kind::Go => Some("go"),
+            Kind::Dotnet => Some("dotnet"),
+            Kind::Gem => Some("gem"),
+            Kind::Download | Kind::Binary => None,
         }
     }
 }
@@ -39,7 +44,7 @@ impl Kind {
 const ROSLYN_VERSION: &str = "5.13.0-1.26514.10";
 
 /// Definitions CoC can install, in preset order.
-const INSTALLERS: [(&str, Kind, &str); 7] = [
+const INSTALLERS: [(&str, Kind, &str); 8] = [
     ("go", Kind::Go, "golang.org/x/tools/gopls@latest"),
     ("csharp", Kind::Dotnet, "roslyn-language-server"),
     ("java", Kind::Download, java::ARCHIVE_URL),
@@ -47,6 +52,7 @@ const INSTALLERS: [(&str, Kind, &str); 7] = [
     ("php", Kind::Npm, "intelephense"),
     ("shell", Kind::Npm, "bash-language-server"),
     ("yaml", Kind::Npm, "yaml-language-server"),
+    ("terraform", Kind::Binary, "terraform-ls"),
 ];
 
 fn spec(definition_id: &str) -> Option<(Kind, &'static str)> {
@@ -112,6 +118,7 @@ pub fn managed_server_dirs(
         Kind::Npm => vec![path_api.join(&[&root, "node_modules", ".bin"]), root],
         // Not on a search path: `java` starts the archive's jar itself.
         Kind::Download => Vec::new(),
+        Kind::Binary => vec![root],
         _ => vec![path_api.join(&[&root, "bin"])],
     }
 }
@@ -130,6 +137,7 @@ pub fn installable_definition_ids(
     for (id, kind, _) in INSTALLERS {
         let installable = match kind {
             Kind::Download => java::find_java(ctx, host)?.is_some(),
+            Kind::Binary => binary_release(ctx).is_some(),
             _ => build_install_command(id, "/", ctx, host)?.is_some(),
         };
         if installable {
@@ -150,10 +158,10 @@ pub fn build_install_command(
     let Some((kind, target)) = spec(definition_id) else {
         return Ok(None);
     };
-    if kind == Kind::Download {
+    let Some(tool) = kind.tool() else {
         return Ok(None);
-    }
-    let Some(tool) = on_path(kind.tool(), ctx, host)? else {
+    };
+    let Some(tool) = on_path(tool, ctx, host)? else {
         return Ok(None);
     };
     let path_api = ctx.platform_path();
@@ -211,7 +219,7 @@ pub fn build_install_command(
             env_add: vec![("DOTNET_CLI_TELEMETRY_OPTOUT".to_owned(), "1".to_owned())],
         }),
         Kind::Gem if shim => None,
-        Kind::Download => None,
+        Kind::Download | Kind::Binary => None,
         Kind::Gem => Some(InstallCommand {
             command: tool,
             args: owned(&[
@@ -226,6 +234,11 @@ pub fn build_install_command(
             env_add: vec![("GEM_HOME".to_owned(), root.to_owned())],
         }),
     })
+}
+
+/// The URL and SHA-256 of the archive for this machine.
+fn binary_release(ctx: &RuntimeContext) -> Option<(&'static str, &'static str)> {
+    terraform::release(&ctx.platform, std::env::consts::ARCH)
 }
 
 /// What `installLanguageServer` does before it runs anything.
@@ -248,11 +261,19 @@ pub fn plan_install(
             InstallPlan::MissingTool { message: java::MISSING_JAVA.to_owned() }
         });
     }
+    if kind == Kind::Binary {
+        return Ok(match binary_release(ctx) {
+            Some((url, sha256)) => InstallPlan::Download { root, url, sha256 },
+            None => InstallPlan::Unsupported {
+                message: "This language server is not published for this machine.".to_owned(),
+            },
+        });
+    }
     let Some(command) = build_install_command(definition_id, &root, ctx, host)? else {
         return Ok(InstallPlan::MissingTool {
             message: format!(
                 "Installing needs {}, which was not found on this machine.",
-                kind.tool()
+                kind.tool().unwrap_or_default()
             ),
         });
     };

@@ -1,12 +1,14 @@
-//! Installs a server published as a `.tar.gz`: download, check against its
+//! Installs a server published as a `.tar.gz` or `.zip`: download, check against its
 //! pinned SHA-256, unpack beside the target, then swap it into place, so a
 //! failed or interrupted install never leaves half a server behind.
 
 use std::fs;
+use std::path::Path;
 use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
+use super::zip;
 use crate::plugins::tar::extract_tarball;
 use crate::voice::proc::{http_client, runtime};
 
@@ -38,7 +40,12 @@ pub fn install_archive(url: &str, sha256: &str, root: &str) -> Result<(), String
     }
     let staging = format!("{root}.{}.staging", std::process::id());
     let _ = fs::remove_dir_all(&staging);
-    let result = extract_tarball(&archive, &staging, None, "/", 0).and_then(|_| {
+    let unpacked = if zip::is_zip(&archive) {
+        zip::extract_zip(&archive, Path::new(&staging))
+    } else {
+        extract_tarball(&archive, &staging, None, "/", 0).map(|_| ())
+    };
+    let result = unpacked.and_then(|()| {
         if fs::metadata(root).is_ok() {
             fs::remove_dir_all(root).map_err(|error| error.to_string())?;
         }

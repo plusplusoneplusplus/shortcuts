@@ -17,7 +17,7 @@ import { SqliteProcessStore, TaskQueueManager } from '@plusplusoneplusplus/forge
 import { createTriggerInfrastructure } from '../../../src/server/infrastructure/trigger-infrastructure';
 import { TriggerStore } from '../../../src/server/triggers/trigger-store';
 import { TriggerManager } from '../../../src/server/triggers/trigger-manager';
-import { PullRequestChatBindingStore } from '../../../src/server/processes/pull-request-chat-binding-store';
+import { PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import type { CiPrChecksSnapshot } from '@plusplusoneplusplus/coc-native';
 import type { CiChecksFetcher } from '../../../src/server/triggers/ci-failure-evaluator';
 import type { Trigger } from '../../../src/server/triggers/trigger-types';

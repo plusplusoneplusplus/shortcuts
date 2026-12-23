@@ -9,6 +9,7 @@
 //   relative-cross-package a relative path that leaves its own package
 //   spa-imports-server    dashboard source (coc-dashboard/src) reaching outside src/
 //   spa-node-package      dashboard client code importing a Node-side package
+//   native-imports-package coc-native source importing a package built after it
 //   cross-package-reexport a library package re-exporting another package's API
 //
 // Violations that already exist are recorded in
@@ -28,6 +29,10 @@ const BUILD_OUTPUT = /^(?:dist|src|out|lib|build)(?:\/|$)/;
 
 // Applications may re-export what they consume; libraries must not.
 const APP_PACKAGES = new Set(['coc', 'coc-dashboard', 'coc-desktop']);
+
+// Built before every other workspace package, so an import of one, types
+// included, compiles only where an old build of it is still around.
+const NATIVE_SOURCE_DIR = 'packages/coc-native/src/';
 
 // Dashboard client code may depend only on these packages.
 const SPA_CLIENT_DIR = 'packages/coc-dashboard/src/';
@@ -179,6 +184,7 @@ export function classify({ pkgs, repoRoot, file, filePkg, specifier }) {
         const shortName = slash === -1 ? rest : rest.slice(0, slash);
         const target = pkgs.get(SCOPE + shortName);
         if (!target) { return null; }
+        if (relFile.startsWith(NATIVE_SOURCE_DIR) && target !== filePkg) { return 'native-imports-package'; }
         const sub = slash === -1 ? '' : rest.slice(slash + 1);
         if (inSpaClient && !SPA_ALLOWED_PACKAGES.has(shortName) && !SPA_ALLOWED_SPECIFIERS.has(specifier)) { return 'spa-node-package'; }
         if (BUILD_OUTPUT.test(sub)) { return 'dist-or-src'; }
