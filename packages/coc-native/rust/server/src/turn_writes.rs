@@ -722,15 +722,17 @@ impl Reply {
             return Ok(None);
         }
         let process = process_field(body)?;
-        let refused = |why: &str| {
-            ChannelError::new(
-                ErrorCode::Unavailable,
-                format!("coc-server cannot write this turn ({SWITCH}): {why}"),
-            )
-        };
+        Self::of(&process, chats)
+            .map(Some)
+            .map_err(|error| ChannelError::new(ErrorCode::Unavailable, error))
+    }
+
+    /// The reply of chat `process`, whose live turn is begun unless it runs.
+    pub fn of(process: &str, chats: Option<&ChatDatabase>) -> Result<Self, String> {
+        let refused = |why: &str| format!("coc-server cannot write this turn ({SWITCH}): {why}");
         let chats = chats.ok_or_else(|| refused("it does not own the chat database"))?;
         let database = chats.get().ok_or_else(|| refused("the chat database is not open"))?;
-        Ok(Some(Self { live: chats.live_turns().begin(&process), database }))
+        Ok(Self { live: chats.live_turns().begin(process), database })
     }
 
     /// Reply text into the live turn, its row stored when due.

@@ -5,6 +5,8 @@
 //! chat's record in `chat_updates`. With the task queues here too (`queue`),
 //! `chat_queue` answers the queue's calls, deletes a chat and stops one that
 //! waits, `chat_create` makes new ones and `chat_send` sends a message to one.
+//! While this front starts the agents' tools too (`agent_catalog`),
+//! `prompt_completion` suggests how a prompt goes on.
 //! The Copilot CLI's sessions are in `cli_sessions`.
 //! Stopping a turn, live updates and every other method are Node's, and so is
 //! what the database does not have: a chat still waiting in the queue, side notes.
@@ -50,6 +52,7 @@ pub const SEARCH_CHATS: &str = "coc.v1.ChatService/SearchChats";
 pub const GET_ATTACHMENT: &str = "coc.v1.ChatService/GetAttachment";
 pub const LIST_RECENT_PROMPTS: &str = "coc.v1.ChatService/ListRecentPrompts";
 pub const LIST_CHAT_GROUPS: &str = "coc.v1.ChatService/ListChatGroups";
+pub const COMPLETE_PROMPT: &str = "coc.v1.ChatService/CompletePrompt";
 pub const LIST_COMMANDS: &str = "coc.v1.ChatService/ListCommands";
 pub const CREATE_CHAT: &str = "coc.v1.ChatService/CreateChat";
 pub const SEND_MESSAGE: &str = "coc.v1.ChatService/SendMessage";
@@ -81,6 +84,13 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     registry.register_unary(LIST_CHATS, move |request| Arc::clone(&reads).list(request));
     registry.register_unary(SEARCH_CHATS, move |request| Arc::clone(&searches).search(request));
     registry.register_unary(LIST_COMMANDS, move |request| Arc::clone(&commands).commands(request));
+    if let Some(completion) = context.stores.prompt_completion.clone() {
+        let node = context.node.clone();
+        registry.register_unary(COMPLETE_PROMPT, move |request| {
+            let (completion, node) = (completion.clone(), node.clone());
+            async move { completion.complete(&node, request).await }
+        });
+    }
     let queue = context.stores.queue.clone();
     let queue = queue.map(|queues| Arc::new(ChatQueue { reads: Arc::clone(&updates), queues, sends: Sends::default() }));
     if let Some(queue) = queue.clone() {

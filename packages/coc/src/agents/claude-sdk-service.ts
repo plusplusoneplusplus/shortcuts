@@ -812,6 +812,18 @@ export class ClaudeSDKService implements ISDKService {
         return binary ? preferUnpackedPath(binary) : undefined;
     }
 
+    /**
+     * What a turn that coc-server prepares itself needs of this process
+     * (`rust/server/src/claude_run/prepare.rs`): the installed CLI, and the
+     * settings that go with it. Throws when Claude can't run.
+     */
+    public async cliForServer(): Promise<{ command: string; sdkVersion: string; baseUrl: string; cocHome: string }> {
+        const available = await this.isAvailable();
+        const command = available.available ? this.resolveClaudeExecutablePath() : undefined;
+        if (!command) throw new Error(available.error ?? 'Claude Code is not installed.');
+        return { command, sdkVersion: CLAUDE_AGENT_SDK_VERSION, baseUrl: getClaudeBaseUrl(), cocHome: this.forks.cocHome };
+    }
+
     private resolveClaudeCliCommand(): { command: string; args: string[] } {
         const executable = this.resolveClaudeExecutablePath();
         if (executable) {

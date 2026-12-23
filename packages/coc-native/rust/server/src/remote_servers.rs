@@ -10,14 +10,16 @@
 //! the change. The pages are told about a `remote-servers-changed`; a
 //! `remote-servers-listed` only keeps Node's copy current.
 //!
-//! `register` answers the remote server methods of `ServerService`, except
-//! `TransferCommits`, which reads and writes repos and stays in Node.
+//! `register` answers the remote server methods of `ServerService`, with
+//! `TransferCommits` (`transfer`), whose Git calls go to the servers' own
+//! `GitService`.
 //!
 //! Node's side is coc's `server/servers/front-remote-servers.ts`.
 
 mod devtunnel;
 mod probe;
 mod ssh;
+mod transfer;
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -185,6 +187,8 @@ struct Inner {
     http: reqwest::Client,
     chats: ChatDatabase,
     node: OnceLock<Upstream>,
+    /// This front's own address, for `TransferCommits` on this server.
+    local: OnceLock<String>,
     store: OnceLock<Arc<RemoteServerStore>>,
     /// The records, oldest first; this process is their only writer.
     records: Mutex<Vec<Js>>,
@@ -214,6 +218,7 @@ impl RemoteServers {
                 http,
                 chats,
                 node: OnceLock::new(),
+                local: OnceLock::new(),
                 store: OnceLock::new(),
                 records: Mutex::default(),
                 runtime: Mutex::default(),
@@ -230,6 +235,12 @@ impl RemoteServers {
         if self.inner.node.set(node.clone()).is_ok() {
             self.inner.moved.notify_one();
         }
+    }
+
+    /// The address this front answers at, where `TransferCommits` makes the
+    /// Git calls of "this server".
+    pub fn serve_locally_at(&self, public: std::net::SocketAddr) {
+        let _ = self.inner.local.set(transfer::local_url(public));
     }
 
     /// Ends every `ssh` and `devtunnel` child, so that none outlives this
@@ -454,6 +465,24 @@ impl RemoteServers {
             }
         }
         self.runtime().end_probe(&id, Some(health.clone()));
+        // Saved, so the server is still known as itself while it is down,
+        // also after a restart here (`knownIdentity`).
+        if health.prop("status") == Js::str("online") {
+            if let Some(identity) = filled(&health, "serverIdentity") {
+                if server.prop("knownIdentity") != Js::str(&identity) {
+                    let server = server.clone();
+                    let saved = self
+                        .with_store(move |store| {
+                            store.remember_known_identity(&server, &identity, now())
+                        })
+                        .await;
+                    if let Err(error) = saved {
+                        let (_, _, message) = error.describe();
+                        eprintln!("[coc-server] could not save the identity of {id}: {message}");
+                    }
+                }
+            }
+        }
         let after = self.runtime_of(server);
         let same = |key: &str| before.prop(key) == after.prop(key);
         if announce && !(same("serverIdentity") && same("status")) {
@@ -639,6 +668,7 @@ pub fn register(registry: &mut Registry, servers: &RemoteServers) {
     serve!("UpdateRemoteServer", update_rpc);
     serve!("DeleteRemoteServer", delete_rpc);
     serve!("RunRemoteServer", run_rpc);
+    serve!("TransferCommits", transfer_rpc);
 }
 
 impl RemoteServers {

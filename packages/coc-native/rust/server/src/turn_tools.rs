@@ -13,10 +13,10 @@
 //! open card goes away. A question with no answer, whether the turn was
 //! stopped or a server went away, is an error or a refusal, never a yes.
 //!
-//! Not here yet: the first message of a commit, note, comment, task or Ralph
-//! chat is refused; and the calls a tool script makes, and how an approval of a
-//! CoC tool was settled, are not shown in the turn's timeline.
+//! Not here yet: the calls a tool script makes, and how an approval of a CoC
+//! tool was settled, are not shown in the turn's timeline.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -38,7 +38,7 @@ pub struct TurnTools {
     pub tools: Option<CocTools>,
     /// Asks before a dangerous command. `None` when nobody can answer.
     pub approver: Option<Arc<dyn Approver>>,
-    _open: Open,
+    open: Open,
 }
 
 /// What ends with the turn.
@@ -50,6 +50,15 @@ struct Open {
     /// The provider's process may stay for the next turn, and keeps the
     /// address and token.
     keep: bool,
+    answered: AtomicBool,
+}
+
+impl TurnTools {
+    /// The model has replied. Without this, as when the turn fails or is
+    /// stopped, the comments a "Resolve with AI" chat was given stay open.
+    pub fn answered(&self) {
+        self.open.answered.store(true, Ordering::Relaxed);
+    }
 }
 
 impl Drop for Open {
@@ -59,10 +68,12 @@ impl Drop for Open {
         } else {
             self.agent.close(&self.chat, &self.turn);
         }
-        let (node, turn) = (self.node.clone(), std::mem::take(&mut self.turn));
+        let outcome = if *self.answered.get_mut() { "answered" } else { "stopped" };
+        let ended = json!({ "turn": self.turn, "outcome": outcome });
+        let node = self.node.clone();
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             runtime.spawn(async move {
-                rpc::send_event(&node, "turn-tools-ended", &json!({ "turn": turn })).await;
+                rpc::send_event(&node, "turn-tools-ended", &ended).await;
             });
         }
     }
@@ -95,6 +106,7 @@ pub async fn open(
         chat: ask.turn.process_id.clone(),
         turn: turn.clone(),
         keep: settings.keep_warm,
+        answered: AtomicBool::new(false),
     };
     let body = json!({
         "turn": turn,
@@ -133,7 +145,7 @@ pub async fn open(
         })
     };
     let approver = settings.attended.then(|| approver(node, &turn));
-    Ok(TurnTools { told, tools, approver, _open: open })
+    Ok(TurnTools { told, tools, approver, open })
 }
 
 /// Asks on a card in the chat of the turn that Node knows as `turn`.

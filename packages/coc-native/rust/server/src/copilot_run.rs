@@ -104,6 +104,9 @@ pub(crate) struct Run {
     cancelled: Notify,
     /// Session todos are read one after another.
     todos: tokio::sync::Mutex<()>,
+    /// Held while the session is detached: a turn that timed out may be
+    /// detached by its timer and by its end.
+    detaching: tokio::sync::Mutex<()>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -165,6 +168,7 @@ impl Run {
             timers_changed: Notify::new(),
             cancelled: Notify::new(),
             todos: tokio::sync::Mutex::default(),
+            detaching: tokio::sync::Mutex::default(),
         })
     }
 
@@ -264,6 +268,7 @@ impl Run {
 
     /// Detach from the CLI session (two tries); later events are dropped.
     async fn detach(&self) -> Result<(), String> {
+        let _one = self.detaching.lock().await;
         if lock(&self.state).detached {
             return Ok(());
         }

@@ -7,6 +7,7 @@
  */
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import type { ISDKService } from '../agents';
 import { accountsFrontRegistration } from './accounts/front-registration';
 import { agentProvidersFrontRegistration } from './agent-providers/front-agent-providers';
 import type { CanvasMutationService } from './canvas/canvas-mutation-service';
@@ -26,6 +27,7 @@ import { teamsChatsFrontRegistration, type FrontTeamsChats } from './messaging/f
 import { repoPreferencesFrontRegistration, type SettingsFrontDeps } from './preferences/front-registration';
 import { chatEventsFrontRegistration } from './processes/front-chat-events';
 import { chatMessagesFrontRegistration, type FrontChatMessageDeps } from './processes/front-chat-messages';
+import { promptCompletionFrontRegistration } from './processes/prompt-completion-front';
 import { queueFrontRegistration } from './queue/front-queue';
 import type { QueueLink } from './queue/queue-link';
 import { repoFilesFrontRegistration } from './repos/files-front-registration';
@@ -54,6 +56,7 @@ import { voiceFrontRegistration } from './voice/front-voice';
 import { projectFrontRegistration, type ProjectFrontDeps } from './workspaces/front-projects';
 import { projectClonesFrontRegistration, type ProjectClonesFrontDeps } from './workspaces/front-registration';
 import { chatActivityFrontRegistration } from './streaming/front-chat-activity';
+import { pageSocketsFrontRegistration } from './streaming/front-page-sockets';
 import type { ProcessWebSocketServer } from './streaming/websocket';
 
 /** What the registrations are made from; `index.ts` builds it once. */
@@ -63,11 +66,13 @@ export interface FrontRegistrationDeps {
     scheduleManager: ScheduleManager;
     repoTreeService: Pick<RepoTreeService, 'resolveRepoRecord' | 'refreshFileIndexes'>;
     /** The page sockets; undefined until they are up. */
-    getWsServer: () => Pick<ProcessWebSocketServer, 'broadcastGitChanged' | 'broadcastProcessEvent'> | undefined;
+    getWsServer: () => Pick<ProcessWebSocketServer, 'broadcastGitChanged' | 'broadcastProcessEvent' | 'frontPages'> | undefined;
     /** The queue's hooks that chat events update. */
     bridge: Pick<QueueExecutorBridge, 'updateTaskDisplayName'>;
     /** ExtensionService's agent providers; undefined without a live config. */
     agentProviders: ProviderExtensionDeps | undefined;
+    /** The agent the server runs on, which completes prompts. */
+    completionAi: ISDKService | undefined;
     /** Where comments go to the AI. */
     comments: Omit<CommentFrontDeps, 'dataDir'>;
     /** ProjectService's parts that project changes share. */
@@ -133,9 +138,11 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         languageServerContextFrontRegistration(deps),
         languageServersFrontRegistration(deps),
         mcpFrontRegistration(deps),
+        pageSocketsFrontRegistration(deps),
         pairingFrontRegistration(deps.devices),
         projectClonesFrontRegistration(deps),
         projectFrontRegistration(deps.projects),
+        promptCompletionFrontRegistration(deps),
         pullRequestFrontRegistration(deps),
         queueFrontRegistration({ queueLink: deps.queueLink, queue: deps.chats.queue?.front }),
         remoteServersFrontRegistration(deps),

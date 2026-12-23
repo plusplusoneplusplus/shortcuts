@@ -313,6 +313,9 @@ impl ChatRunner {
         )
         .await;
         let reply = self.provide(&end, &turn, &tools, stop).await;
+        if reply.error.is_none() && !stop.is_cancelled() {
+            tools.answered();
+        }
         drop(tools);
         self.finish(end, Some(&turn.settings), Some(&turn.prompt), reply, stop).await
     }

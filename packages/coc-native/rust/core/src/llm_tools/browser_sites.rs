@@ -94,7 +94,7 @@ pub fn replace(args: &Js) -> ToolResult {
 }
 
 /// `browserSites.add`: `args.site`.
-pub(super) fn add(args: &Js) -> ToolResult {
+pub fn add(args: &Js) -> ToolResult {
     let (file, site) = (file(args), args.prop("site").js_string());
     let site = js_trim(&site).to_lowercase();
     let mut sites = read(&file);

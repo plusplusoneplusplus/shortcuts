@@ -1,8 +1,8 @@
 //! Step 2 of a chat turn that runs here (see `chat_turns`): what the model is
 //! told, meaning the prompt, the system message, the skills and the provider's
 //! own tools that are off. Was `buildModeOptions` and `decorateChatTurnPrompt`
-//! of coc's `server/executors/chat-base-executor.ts` and of its commit, note
-//! and comment executors, the same part of `follow-up-executor.ts`, and the
+//! of coc's `server/executors/chat-base-executor.ts` and of its commit, note,
+//! comment, task and Ralph executors, the same part of `follow-up-executor.ts`, and the
 //! text half of `chat-turn-context-builder.ts`, which Node's turns still use.
 //!
 //! The chat must have its new user message: the blocks the model gets with it
@@ -16,6 +16,8 @@
 //!
 //! No turn takes this path yet. Tests compare it with Node's over the internal
 //! channel (`turn_prompt/prompt`).
+
+mod written;
 
 use std::sync::{Arc, OnceLock};
 
@@ -64,6 +66,7 @@ use crate::services::settings::Context;
 use crate::services::turn_place;
 use crate::services::Answer;
 use crate::turn_settings::sent_images;
+use written::{is_final_check, ralph_iteration, TaskMessage};
 
 const SANDBOX_PREFIX: &str = "sandbox-";
 
@@ -107,36 +110,41 @@ enum Kind {
     Autopilot,
     Commit,
     Note,
-    Comments { many_files: bool },
+    Comments {
+        many_files: bool,
+    },
+    /// Writes a task file.
+    Task,
+    Ralph,
 }
 
 impl Kind {
-    fn of(payload: Option<&Value>) -> Result<Self, String> {
+    fn of(payload: Option<&Value>) -> Self {
         let has = |key| chat_mode::has_context(payload, key);
         if has("taskGeneration") {
-            return Err("coc-server cannot write tasks yet.".to_owned());
+            return Kind::Task;
         }
         let many_files = has("resolveDiffCommentsMulti");
         let tools = get(payload, "tools").and_then(Value::as_array);
         let resolves = tools.is_some_and(|tools| tools.iter().any(|t| t == "resolve-comments"));
         if has("resolveComments") || many_files || resolves {
-            return Ok(Kind::Comments { many_files });
+            return Kind::Comments { many_files };
         }
         if has("commitChat") {
-            return Ok(Kind::Commit);
+            return Kind::Commit;
         }
         if has("noteChat") {
-            return Ok(Kind::Note);
+            return Kind::Note;
         }
         match normalize_chat_mode_or_ask(get(payload, "mode")) {
-            "autopilot" => Ok(Kind::Autopilot),
-            "ralph" => Err("coc-server cannot start Ralph runs yet.".to_owned()),
-            _ => Ok(Kind::Ask),
+            "autopilot" => Kind::Autopilot,
+            "ralph" => Kind::Ralph,
+            _ => Kind::Ask,
         }
     }
 
     fn has_style(self) -> bool {
-        !matches!(self, Kind::Comments { .. })
+        !matches!(self, Kind::Comments { .. } | Kind::Task | Kind::Ralph)
     }
 }
 
@@ -165,10 +173,10 @@ impl TurnPrompt {
         settings: &Settings,
         tools: &Tools,
     ) -> Result<Prompt, String> {
-        let message = Message::of(ask)?;
+        let mut message = Message::of(ask)?;
         let folder = Some(settings.working_directory.clone()).filter(|folder| !folder.is_empty());
         let repo = match (&message, folder.clone()) {
-            (Message::First { .. }, _) => text_of(ask.payload.get("workspaceId")),
+            (Message::First(_), _) => text_of(ask.payload.get("workspaceId")),
             (Message::Later { .. }, folder) => {
                 match (text_of(ask.chat["metadata"].get("workspaceId")), folder) {
                     (None, Some(folder)) => {
@@ -183,6 +191,9 @@ impl TurnPrompt {
             folder: folder.clone().unwrap_or_default(),
             chat_id: ask.turn.process_id.clone(),
         };
+        if let Message::First(first) = message {
+            message = Message::First(self.write(ask, first, folder.clone(), repo.clone()).await?);
+        }
         let node = self.node()?;
         let (context, skills, remote_repos) = tokio::try_join!(
             async { Context::ask(node, "").await.map_err(reason) },
@@ -206,9 +217,39 @@ impl TurnPrompt {
                 remote_repos,
             };
             match message {
-                Message::First { kind, text } => writer.first(kind, text),
+                Message::First(first) => writer.first(first),
                 Message::Later { text } => writer.later(text),
             }
+        })
+        .await
+    }
+
+    /// Adds what CoC writes itself for a chat that writes a task file, or for a
+    /// Ralph iteration.
+    async fn write(
+        &self,
+        ask: &Ask,
+        first: First,
+        folder: Option<String>,
+        repo: Option<String>,
+    ) -> Result<First, String> {
+        if !matches!(first.kind, Kind::Task | Kind::Ralph) {
+            return Ok(first);
+        }
+        let (payload, chat_id) = (ask.payload.clone(), ask.turn.process_id.clone());
+        self.work(move |database, data_dir| {
+            if first.kind == Kind::Ralph {
+                let ralph = get(payload.get("context"), "ralph");
+                let iteration = ralph_iteration(data_dir, repo.as_deref(), ralph)?;
+                return Ok(First { iteration, ..first });
+            }
+            let repo = match repo {
+                Some(repo) => repo,
+                None => repo_of(database, folder.as_deref().unwrap_or_default())?,
+            };
+            let task = TaskMessage::write(data_dir, &repo, &payload)?;
+            task.show(database, &chat_id);
+            Ok(First { text: task.prompt, task_rules: Some(task.system), ..first })
         })
         .await
     }
@@ -316,8 +357,17 @@ fn reason(answer: Answer) -> String {
 
 /// The message, as the turn's executor in Node gets it.
 enum Message {
-    First { kind: Kind, text: String },
+    First(First),
     Later { text: String },
+}
+
+struct First {
+    kind: Kind,
+    text: String,
+    /// The message of a Ralph iteration, sent in place of `text`.
+    iteration: Option<String>,
+    /// For a chat that writes a task file: where and how.
+    task_rules: Option<String>,
 }
 
 impl Message {
@@ -325,7 +375,7 @@ impl Message {
         let payload = Some(&ask.payload);
         Ok(match ask.start {
             Start::First => {
-                let kind = Kind::of(payload)?;
+                let kind = Kind::of(payload);
                 let text = match kind {
                     Kind::Comments { .. } => ask.text().to_owned(),
                     _ => {
@@ -333,7 +383,7 @@ impl Message {
                         extract_prompt(Some(&task))
                     }
                 };
-                Message::First { kind, text }
+                Message::First(First { kind, text, iteration: None, task_rules: None })
             }
             Start::FollowUp => Message::Later { text: ask.text().to_owned() },
             Start::Answers => {
@@ -350,7 +400,8 @@ impl Message {
 
     fn text(&self) -> &str {
         match self {
-            Message::First { text, .. } | Message::Later { text } => text,
+            Message::First(first) => first.iteration.as_ref().unwrap_or(&first.text),
+            Message::Later { text } => text,
         }
     }
 }
@@ -430,7 +481,8 @@ struct Writer<'a> {
 }
 
 impl Writer<'_> {
-    fn first(&self, kind: Kind, text: String) -> Result<Prompt, String> {
+    fn first(&self, first: First) -> Result<Prompt, String> {
+        let First { kind, text, iteration, task_rules } = first;
         let payload = Some(&self.ask.payload);
         let style = (self.ask.turn.task_type == "chat" && kind.has_style()).then(|| {
             let asked = as_str(get(payload, "chatStyle")).filter(|style| is_style(style));
@@ -475,6 +527,8 @@ impl Writer<'_> {
                 let system = match kind {
                     Kind::Commit => self.commit_system_message(),
                     Kind::Note => self.plain_system_message(&self.tools.guidance),
+                    Kind::Task => self.task_system_message(task_rules),
+                    Kind::Ralph => self.ralph_system_message()?,
                     _ => self.plain_system_message(""),
                 };
                 let directive = match kind {
@@ -485,6 +539,7 @@ impl Writer<'_> {
                     _ => None,
                 };
                 let browser = self.browser_prompt(browser)?;
+                let text = iteration.unwrap_or(text);
                 (system, before(Some(&browser), before(directive.as_deref(), text)))
             }
         };
@@ -632,12 +687,36 @@ impl Writer<'_> {
         built(&[
             json!({ "op": "globalPrompt", "prompt": self.texts.global_prompt }),
             json!({ "op": "baseRepoInstructions", "workingDir": self.folder }),
-            json!({
-                "op": "append",
-                "block": system_message::source_location_for_provider(Some(&self.settings.provider)),
-            }),
+            self.source_location(),
             json!({ "op": "toolGuidance", "block": self.tools.guidance }),
         ])
+    }
+
+    fn task_system_message(&self, rules: Option<String>) -> String {
+        built(&[
+            json!({ "op": "append", "block": rules }),
+            json!({ "op": "globalPrompt", "prompt": self.texts.global_prompt }),
+        ])
+    }
+
+    /// All of Ralph's own rules are in the message.
+    fn ralph_system_message(&self) -> Result<String, String> {
+        let ralph = get(self.ask.payload.get("context"), "ralph");
+        // The check reads only; the pull request needs writing, as the rest does.
+        let mode = if is_final_check(ralph) { "ask" } else { "ralph" };
+        let (guidance, _) = self.context_text(self.is_orchestrator(), false)?;
+        Ok(built(&[
+            json!({ "op": "globalPrompt", "prompt": self.texts.global_prompt }),
+            json!({ "op": "repoInstructions", "workingDir": self.folder, "mode": mode }),
+            self.source_location(),
+            json!({ "op": "toolGuidance", "block": guidance }),
+        ]))
+    }
+
+    /// How to link to a line of a file.
+    fn source_location(&self) -> Value {
+        let provider = Some(self.settings.provider.as_str());
+        json!({ "op": "append", "block": system_message::source_location_for_provider(provider) })
     }
 
     fn plain_system_message(&self, guidance: &str) -> String {

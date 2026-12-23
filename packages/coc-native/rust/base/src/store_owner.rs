@@ -80,6 +80,9 @@ pub enum StoreId {
     Terminals,
     /// The running language servers and the editors attached to them.
     LanguageServers,
+    /// The dashboard's live connections (`/ws`) and the requests sent to one open
+    /// window over them (`core::live_relays`).
+    PageSockets,
     /// The running canvas extensions.
     CanvasExtensions,
     /// `run_tool_script`'s connections to a turn's MCP servers.
@@ -112,7 +115,7 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 22] = [
+    pub const ALL: [StoreId; 23] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -123,6 +126,7 @@ impl StoreId {
         StoreId::Sandboxes,
         StoreId::Terminals,
         StoreId::LanguageServers,
+        StoreId::PageSockets,
         StoreId::CanvasExtensions,
         StoreId::McpClient,
         StoreId::ToolScripts,
@@ -150,6 +154,7 @@ impl StoreId {
             StoreId::Sandboxes => "sandboxes",
             StoreId::Terminals => "terminals",
             StoreId::LanguageServers => "language_servers",
+            StoreId::PageSockets => "page_sockets",
             StoreId::CanvasExtensions => "canvas_extensions",
             StoreId::McpClient => "mcp_client",
             StoreId::ToolScripts => "tool_scripts",
@@ -342,6 +347,7 @@ mod tests {
                 "sandboxes",
                 "terminals",
                 "language_servers",
+                "page_sockets",
                 "canvas_extensions",
                 "mcp_client",
                 "tool_scripts",
