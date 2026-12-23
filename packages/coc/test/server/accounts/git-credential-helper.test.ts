@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -107,6 +108,41 @@ describe('git credential helper for agents', () => {
         await applyAgentGitCredentials(dataDir, path.join(dataDir, 'missing.js'), env);
         expect(env.GIT_CONFIG_COUNT).toBe('1');
     });
+
+    it('keeps Git off the machine\'s credentials while the accounts file is damaged', async () => {
+        const cli = path.join(dataDir, 'index.js');
+        fs.writeFileSync(cli, '');
+        fs.writeFileSync(path.join(dataDir, 'accounts.json'), '{');
+        const env: NodeJS.ProcessEnv = {};
+        await expect(applyAgentGitCredentials(dataDir, cli, env)).rejects.toThrow(/damaged/);
+        expect(env).toMatchObject({ GIT_CONFIG_COUNT: '3', GIT_CONFIG_KEY_0: 'credential.helper', GIT_CONFIG_VALUE_0: '', GIT_CONFIG_KEY_1: 'credential.helper' });
+        // Git asks only coc, also where the machine has a helper for one host.
+        const machine = path.join(dataDir, 'machine.gitconfig');
+        fs.writeFileSync(machine, '[credential]\n\thelper = "!echo password=machine;:"\n[credential "https://git.example.test"]\n\thelper = "!echo password=machine;:"\n');
+        const fill = (extra: NodeJS.ProcessEnv) => spawnSync('git', ['credential', 'fill'], {
+            cwd: dataDir, encoding: 'utf8', input: 'protocol=https\nhost=git.example.test\nusername=me\n\n',
+            env: { ...process.env, GIT_CONFIG_GLOBAL: machine, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', SSH_ASKPASS: '', ...extra },
+        });
+        expect(fill({}).stdout).toContain('password=machine');
+        const refused = fill(env);
+        expect(refused.status).not.toBe(0);
+        expect(refused.stdout).toBe('');
+
+        await expect(credentialForRequest(dataDir, { protocol: 'https', host: 'github.com', path: 'a/b' }, '/x', { topLevel: async () => undefined })).rejects.toThrow(/damaged/);
+        writeAccounts({}, {});
+        await applyAgentGitCredentials(dataDir, cli, env);
+        expect(env).toEqual({});
+    });
+
+    it('starts with a damaged accounts file and reports it', async () => {
+        fs.writeFileSync(path.join(dataDir, 'accounts.json'), '{');
+        const errors: unknown[] = [];
+        const dispose = await startAgentGitCredentials(dataDir, store, error => { errors.push(error); });
+        dispose();
+        expect(errors.map(String).join()).toContain('damaged');
+        expect(fs.readFileSync(path.join(dataDir, 'accounts.json'), 'utf8')).toBe('{');
+    });
+
     it('writes nothing into the data dir at startup without a connected GitHub account', async () => {
         const dispose = await startAgentGitCredentials(dataDir, store);
         dispose();

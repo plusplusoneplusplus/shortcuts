@@ -11,6 +11,7 @@
 pub mod child;
 pub mod cli;
 pub mod comments_store;
+pub mod credentials;
 pub mod internal;
 pub mod json;
 pub mod proxy;

@@ -17,6 +17,7 @@ use hyper::{Request, StatusCode};
 use hyper_util::rt::TokioIo;
 use tokio::net::TcpStream;
 
+use crate::credentials::AccountScope;
 use crate::proxy::FRONT_HEADER;
 use crate::services::{Answer, Code, ConnectError};
 
@@ -111,6 +112,32 @@ pub async fn send_event(node: &Upstream, name: &str, body: &serde_json::Value) {
     if let Err(error) = post(node.addr, &path, "application/json", secret, body).await {
         eprintln!("[coc-server] the Node server did not take the event {name}: {error}");
     }
+}
+
+/// Ask the Node server something only it knows (coc's `server/front-events.ts`
+/// lists the names); the answer's `result`.
+async fn query<Res: serde::de::DeserializeOwned>(
+    node: &Upstream,
+    name: &str,
+    body: &serde_json::Value,
+) -> Result<Res, RpcError> {
+    #[derive(serde::Deserialize)]
+    struct Answer<T> {
+        result: T,
+    }
+    let path = format!("{}query/{name}", crate::internal::PATH_PREFIX);
+    let secret = (FRONT_HEADER, node.secret.clone());
+    let body = body.to_string().into_bytes();
+    let answer = post(node.addr, &path, "application/json", secret, body).await?;
+    let answer: Answer<Res> =
+        serde_json::from_slice(&answer).map_err(|e| RpcError::Decode(e.to_string()))?;
+    Ok(answer.result)
+}
+
+/// Which connected account the repo in folder `root` uses, and where the GitHub
+/// tokens are. Never a token. Ask on every use: repos and projects are Node's.
+pub async fn account_scope(node: &Upstream, root: &str) -> Result<AccountScope, RpcError> {
+    query(node, "account-context", &serde_json::json!({ "root": root })).await
 }
 
 /// `ServerService.GetServer`: the Node server's name, version, identity and

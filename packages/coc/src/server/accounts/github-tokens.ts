@@ -16,14 +16,19 @@ export function usesSystemSecretStore(env: NodeJS.ProcessEnv = process.env, plat
     return platform === 'darwin' || platform === 'win32' || Boolean(env.DISPLAY || env.WAYLAND_DISPLAY);
 }
 
-export function openGitHubTokenStore(dataDir: string): GitHubTokenStore {
+/** Where `dataDir`'s tokens are. coc-server opens the same store with these. */
+export function githubTokenStoreOptions(dataDir: string): ConstructorParameters<typeof GitHubTokenStore>[0] {
     const root = path.resolve(dataDir);
     const coordinationDirectory = path.join(root, 'auth', 'github', 'locks');
     fs.mkdirSync(coordinationDirectory, { recursive: true, mode: 0o700 });
-    return new GitHubTokenStore({
+    return {
         namespace: root,
         file: path.join(root, 'accounts-secrets.json'),
         coordinationDirectory,
         osStore: usesSystemSecretStore(),
-    });
+    };
+}
+
+export function openGitHubTokenStore(dataDir: string): GitHubTokenStore {
+    return new GitHubTokenStore(githubTokenStoreOptions(dataDir));
 }

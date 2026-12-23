@@ -135,13 +135,16 @@ describe('events from the front', () => {
     it('reach the handler only from the front itself, and only by a known name', async () => {
         setFrontSecret(SECRET);
         const events: unknown[] = [];
-        const handle = createFrontEventHandler({ 'page-comments-changed': event => { events.push(event); } });
+        const handle = createFrontEventHandler(
+            { 'page-comments-changed': event => { events.push(event); } },
+            { 'account-context': async ({ root }) => ({ of: root }) },
+        );
         const server = http.createServer((req, res) => { if (!handle(req, res)) { res.writeHead(418).end(); } });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-        const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/__coc_internal/v1/event/`;
+        const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/__coc_internal/v1/`;
         const event = JSON.stringify({ workspaceId: 'w', processId: 'p' });
         const send = async (name: string, headers: Record<string, string>, init: RequestInit = { method: 'POST', body: event }) => {
-            const res = await fetch(base + name, { ...init, headers });
+            const res = await fetch(`${base}${name.includes('/') ? '' : 'event/'}${name}`, { ...init, headers });
             return [res.status, res.headers.get('x-coc-internal-version'), await res.json()];
         };
         const own = { [FRONT_HEADER]: SECRET };
@@ -159,6 +162,15 @@ describe('events from the front', () => {
             expect(events).toEqual([]);
             expect(await send('page-comments-changed', own)).toEqual([200, '1', { result: null }]);
             expect(events).toEqual([{ workspaceId: 'w', processId: 'p' }]);
+
+            // A question answers a value, under the same rules.
+            const ask = { method: 'POST', body: '{"root":"/r"}' };
+            expect(await send('query/account-context', own, ask)).toEqual([200, '1', { result: { of: '/r' } }]);
+            expect(await send('query/account-context', { ...own, 'x-forwarded-for': '127.0.0.1' }, ask)).toEqual(refused(401, 'unauthenticated'));
+            expect(await send('query/account-context', own)).toEqual(refused(400, 'invalid_argument'));
+            for (const name of ['query/page-comments-changed', 'event/account-context', 'other/account-context']) {
+                expect(await send(name, own, ask)).toEqual(refused(404, 'not_found'));
+            }
             expect((await fetch(new URL('/other', base))).status).toBe(418);
         } finally {
             server.closeAllConnections();

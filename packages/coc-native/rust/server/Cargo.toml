@@ -17,6 +17,9 @@ path = "src/main.rs"
 # handlers need its path containment and file reads, and a second copy of those
 # rules would be worse than the extra link time.
 [dependencies]
+# The GitHub token store Node also reads, and Azure CLI tokens
+# (`credentials.rs`). Without the SDK's own command line tool.
+auth = { path = "../../sdks/auth-sdk", default-features = false }
 bytes = "1"
 # The `coc.v1` messages the front sends and reads when it calls the Node
 # server's RPCs; hand-written request or response types do not belong here.
@@ -43,8 +46,11 @@ hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
 # it adds no new crates to the lockfile.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 # The internal channel's JSON bodies; already in the workspace lockfile.
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["io-std", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
+# auth-sdk's calls take its cancellation token.
+tokio-util = "0.7"
 
 # Gzip for answers connect-node would compress; coc-native-core's zlib.
 zlib-rs = "0.6"

@@ -6,6 +6,7 @@
 //! provider calls and the sign-in flows; `providers::accounts` picks the
 //! account for a remote.
 
+mod file;
 mod git;
 mod kusto;
 mod registry;
@@ -13,9 +14,14 @@ mod token_access;
 
 use crate::ralph::json::Js;
 
+pub use file::{read, ACCOUNTS_FILE};
+pub use git::header_key;
+
 /// Runs one operation; `op` names it. An error is the message to throw.
 pub fn run(op: &Js) -> Result<Js, String> {
     Ok(match text(&op.prop("op")) {
+        "parse" => file::parse(text(&op.prop("text")))?,
+        "unreadable" => return Err(file::unreadable(text(&op.prop("reason")))),
         "list" => registry::list(&op.prop("file"))?,
         "save" => registry::save(op)?,
         "remove" => registry::remove(op)?,

@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { AuthError, GitHubTokenError, type AccountsFetch, type AuthErrorCode } from '@plusplusoneplusplus/coc-native';
-import { AccountNotSignedInError, AccountsService, githubClientId, type AzLoginRunner, type GitHubSignInFlow } from '../../../src/server/accounts/accounts-service';
+import { AccountsFileError, AuthError, GitHubTokenError, type AccountsFetch, type AuthErrorCode } from '@plusplusoneplusplus/coc-native';
+import { AccountNotSignedInError, AccountsService, githubClientId, githubTokenFor, type AzLoginRunner, type GitHubSignInFlow } from '../../../src/server/accounts/accounts-service';
+import { onAccountsChanged } from '../../../src/server/accounts/accounts-store';
 import { usesSystemSecretStore } from '../../../src/server/accounts/github-tokens';
 
 function reply(status: number, body: unknown, headers: Record<string, string> = {}) {
@@ -203,6 +204,44 @@ describe('AccountsService', () => {
 
     it('returns no credentials when nothing is configured for the host', async () => {
         expect(await service().credentialsFor({ remoteUrl: 'https://github.com/a/b' })).toEqual({});
+    });
+
+    it('refuses to work with a damaged accounts file, and leaves it as it is', async () => {
+        const file = path.join(dataDir, 'accounts.json');
+        const context = { remoteUrl: 'https://github.com/a/b' };
+        const changes: string[] = [];
+        const svc = service();
+        const stop = onAccountsChanged(dataDir, () => { changes.push('changed'); });
+        for (const damaged of ['', '{"accounts":[{"id":', 'null', '[]', '{"accounts":{}}', '{"defaults":[]}']) {
+            fs.writeFileSync(file, damaged);
+            await expect(svc.credentialsFor(context), damaged).rejects.toThrow(AccountsFileError);
+            await expect(svc.githubCredential('github.com', context)).rejects.toThrow(/accounts\.json in CoC's data folder is damaged/);
+            await expect(svc.list()).rejects.toThrow(AccountsFileError);
+            await expect(svc.addGitHubToken('ghp_pat')).rejects.toThrow(AccountsFileError);
+            await expect(svc.setRules([])).rejects.toThrow(AccountsFileError);
+            await expect(githubTokenFor(dataDir, context)).rejects.toThrow(AccountsFileError);
+            expect(fs.readFileSync(file, 'utf8')).toBe(damaged);
+        }
+        fs.rmSync(file);
+        fs.mkdirSync(file);
+        await expect(svc.list()).rejects.toThrow(/can't be read \(EISDIR\)/);
+        fs.rmdirSync(file);
+        expect(changes.length).toBeGreaterThan(0);
+
+        // Repaired: works again without a restart, and listeners hear of it.
+        changes.length = 0;
+        fs.writeFileSync(file, JSON.stringify({ accounts: [], defaults: { 'github.com': 'me' } }));
+        await expect(svc.credentialsFor(context)).rejects.toThrow(AccountNotSignedInError);
+        expect(changes).toEqual(['changed']);
+        stop();
+    });
+
+    it('never asks az for the active account in place of the chosen one', async () => {
+        fs.writeFileSync(path.join(dataDir, 'accounts.json'), JSON.stringify({
+            accounts: [{ id: 'a', provider: 'ado', host: 'dev.azure.com', login: 'alice@contoso.test', source: 'azure-cli', addedAt: '' }],
+            defaults: { 'dev.azure.com': 'alice@contoso.test' },
+        }));
+        await expect(service().credentialsFor({ remoteUrl: 'https://dev.azure.com/contoso/p/_git/r' })).rejects.toThrow(AccountNotSignedInError);
     });
 
     it('connects Azure CLI accounts and resolves an explicit az account per org', async () => {
