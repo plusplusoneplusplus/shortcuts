@@ -4,13 +4,15 @@
 //! - web page comments (`kind=page`), in the `comments` store;
 //! - task file and diff comments (`kind=file`, `kind=diff`), in the chat
 //!   database, so only while this process owns it too
-//!   (`COC_STORE_OWNER_SQLITE=server`).
-//!
-//! Comments on notes and artifacts go to Node.
+//!   (`COC_STORE_OWNER_SQLITE=server`);
+//! - note comments (`kind=note`), in the note's `.comments.json`, and artifact
+//!   comments (`kind=artifact`), in the record's folder: files that Node
+//!   changes too, each change under a lock both processes take.
 //!
 //! The Node implementation is coc's `server/rpc/comment-service.ts` over
-//! `server/comments/{comment-ops,page-comments}.ts` and
-//! `server/tasks/comments/`; checks run in its order and with its texts. After
+//! `server/comments/{comment-ops,page-comments}.ts`, `server/tasks/comments/`,
+//! `server/notes/notes-comments-handler.ts` and
+//! `server/canvas/canvas-comments-handler.ts`; checks run in its order and with its texts. After
 //! a change to a page or diff comment Node is told (`page-comments-changed`,
 //! `diff-comment-changed`), which updates the open pages.
 
@@ -20,7 +22,10 @@ use coc_api::v1::{
     GetCommentRequest, ListCommentsRequest, UpdateCommentRequest,
 };
 use coc_base::store_owner::StoreId;
-use coc_native_core::comments::ops::{Mutated, Mutation};
+use coc_native_core::canvas::edits::{add_comment, CommentError};
+use coc_native_core::canvas::fsx;
+use coc_native_core::canvas::{js, CanvasStore};
+use coc_native_core::comments::ops::{self, Mutated, Mutation, MutationError};
 use coc_native_core::comments::page::parse_update;
 use coc_native_core::comments::page_store::PageCommentStore;
 use coc_native_core::comments::stored::{
@@ -28,18 +33,26 @@ use coc_native_core::comments::stored::{
 };
 use coc_native_core::comments::JsJson;
 use coc_native_core::dreams::{iso_from_millis, now_millis};
+use coc_native_core::notes_files::comments::{
+    change_note_comments, new_comment, read_note_comments, CommentsText,
+};
+use coc_native_core::notes_files::{Failure, RootRequest};
+use coc_native_core::preferences::{read_repo_preferences, ToolPolicy};
 use coc_native_core::sqlite::{Database, Value as SqlValue};
 use coc_native_core::storage_snapshot::json::utf16;
+use coc_native_core::transcripts::json::Json;
+use coc_native_core::storage_snapshot::layout::repo_data_path;
 use coc_native_core::store::workspace::get_workspace_row;
 use serde_json::json;
 
 use super::comment_records::{
     invalid, struct_json, Fields, Kind, Named, Place, Target, WireComment, OWN_FIELDS,
 };
-use super::{failed, Answer, Code, Codec, ConnectError, Registry};
+use super::file_roots::{strings, PREFERENCE};
+use super::{failed, node_query_failed, Answer, Code, Codec, ConnectError, Registry};
 use crate::chat_database::ChatDatabase;
 use crate::file_store::FileStore;
-use crate::rpc::{send_event, Upstream};
+use crate::rpc::{registered_repo, send_event, Upstream};
 use crate::services::ServiceContext;
 
 pub const SERVICE: &str = "CommentService";
@@ -83,6 +96,7 @@ fn internal() -> Answer {
 /// An operation's HTTP-style client error as `comment-service.ts` maps it.
 fn refused(status: u16, message: &str) -> Answer {
     let code = match status {
+        403 => Code::PermissionDenied,
         404 => Code::NotFound,
         409 => Code::FailedPrecondition,
         _ => Code::InvalidArgument,
@@ -95,6 +109,9 @@ enum Store {
     Page(PageCommentStore),
     /// Task file or diff comments.
     Stored(StoredComments, Database, String),
+    /// Notes under one root, and the home folder.
+    Notes(RootRequest, String),
+    Artifacts(CanvasStore),
 }
 
 type Read<T> = Result<T, Answer>;
@@ -107,11 +124,56 @@ fn unsaved(error: impl std::fmt::Display) -> Answer {
     failed("saving the comment", error)
 }
 
+const NOT_JSON: &str = "the comments file is not JSON";
+
+/// A note request's refusal, or `failure` of its files.
+fn note_failure(error: Failure, failure: fn(String) -> Answer) -> Answer {
+    match error {
+        Failure::Refused(refusal) => refused(refusal.status_code, &refusal.error),
+        Failure::Io(message) => failure(message),
+    }
+}
+
+fn artifact_not_found() -> Answer {
+    refused(404, "Artifact not found")
+}
+
+/// An artifact's comment as the other kinds' JSON.
+fn from_artifact(comment: &Json) -> Read<JsJson> {
+    JsJson::parse(&comment.stringify()).map_err(|_| internal())
+}
+
+/// Say which damaged files the store read past, as Node does.
+fn log_skipped(store: &CanvasStore) {
+    for report in store.take_reports() {
+        eprintln!("[coc-server] skipped a damaged artifact file: {report:?}");
+    }
+}
+
+/// Why an artifact's comments were not changed.
+struct Unchanged(Answer);
+
+impl From<fsx::Failure> for Unchanged {
+    fn from(failure: fsx::Failure) -> Self {
+        Unchanged(unsaved(failure.message))
+    }
+}
+
 impl Store {
     fn read(&self, place: &Place) -> Read<Vec<JsJson>> {
         match self {
             Store::Page(store) => store.read(&place.ws, &place.key).map_err(unread),
             Store::Stored(store, ..) => store.read(&place.ws, &place.key).map_err(unread),
+            Store::Notes(root, home) => match read_note_comments(root, home, &place.key) {
+                Ok(CommentsText::Comments(comments)) => Ok(comments),
+                Ok(CommentsText::Invalid(_)) => Err(unread(NOT_JSON)),
+                Err(error) => Err(note_failure(error, unread)),
+            },
+            Store::Artifacts(store) => {
+                let comments = store.read_comments(&place.ws, &place.key);
+                log_skipped(store);
+                comments.ok_or_else(artifact_not_found)?.iter().map(from_artifact).collect()
+            }
         }
     }
 
@@ -141,9 +203,8 @@ impl Store {
 
     /// Create a comment from a request body.
     fn create(&self, target: &Target, body: &JsJson, id: &str) -> Read<WireComment> {
-        let Target { ws, kind, key, .. } = target;
-        let place = |key: &str| Place { ws: ws.clone(), kind: *kind, key: key.to_owned() };
-        let (key, now) = (key.as_deref(), now());
+        let (ws, key, now) = (&target.ws, target.key.as_deref(), now());
+        let place = |key: &str| target.at(key.to_owned());
         let (comment, place) = match self {
             Store::Page(store) => {
                 let created = store.create(ws, key, body, id, &now).map_err(unsaved)?;
@@ -163,6 +224,28 @@ impl Store {
                     created.map_err(|r| refused(r.status.unwrap_or(400), &r.message))?;
                 (comment, place(&key))
             }
+            Store::Notes(root, home) => {
+                let place = target.place()?;
+                let comment = new_comment(body, id, &now).map_err(invalid)?;
+                let added = change_note_comments(root, home, &place.key, |mut comments| {
+                    comments.push(comment.clone());
+                    (Some(comments), ())
+                });
+                added.map_err(|e| note_failure(e, unsaved))?.map_err(|_| unsaved(NOT_JSON))?;
+                (comment, place)
+            }
+            Store::Artifacts(store) => {
+                let place = target.place()?;
+                let body = js::parse(&body.stringify()).ok_or_else(internal)?;
+                let added = add_comment(store, ws, &place.key, &body, &now);
+                log_skipped(store);
+                let comment = added.map_err(|error| match error {
+                    CommentError::Invalid(message) => invalid(message),
+                    CommentError::NotFound => artifact_not_found(),
+                    CommentError::Store(failure) => unsaved(failure.message),
+                })?;
+                (from_artifact(&comment)?, place)
+            }
         };
         WireComment::of(&place, &comment).map_err(|_| internal())
     }
@@ -177,6 +260,26 @@ impl Store {
                 let at = now_millis();
                 store.mutate(ws, key, comment_id, mutation, &now(), at).map_err(unsaved)?
             }
+            Store::Notes(root, home) => change_note_comments(root, home, key, |comments| {
+                let done = ops::mutate(&comments, comment_id, mutation, &now());
+                (done.as_ref().ok().map(|done| done.comments.clone()), done)
+            })
+            .map_err(|error| note_failure(error, unsaved))?
+            .map_err(|_| unsaved(NOT_JSON))?,
+            Store::Artifacts(store) => {
+                let mut done = Err(MutationError { status: 404, message: "Artifact not found" });
+                let changed = store.update_comments(ws, key, |comments| {
+                    let comments = comments.iter().map(from_artifact).collect::<Read<Vec<_>>>();
+                    let comments = comments.map_err(Unchanged)?;
+                    done = ops::mutate(&comments, comment_id, mutation, &now());
+                    let Ok(done) = &done else { return Ok(None) };
+                    let next = JsJson::Arr(done.comments.clone()).stringify();
+                    js::parse(&next).map(Some).ok_or_else(|| Unchanged(internal()))
+                });
+                log_skipped(store);
+                changed.map_err(|Unchanged(answer)| answer)?;
+                done
+            }
         };
         done.map_err(|e| refused(e.status, e.message))
     }
@@ -190,24 +293,58 @@ struct Service {
 }
 
 impl Service {
-    /// Run `work` on the comments of `kind`, off the async threads. Declines
-    /// while Node owns them, and until it has opened them here.
+    /// Run `work` on the comments of the kind, workspace and root of `place`,
+    /// off the async threads. Declines while Node owns them, and until it has
+    /// opened them here.
     async fn with_store<T: Send + 'static>(
         &self,
-        kind: Kind,
+        place: &Place,
         work: impl FnOnce(&Store) -> Read<T> + Send + 'static,
     ) -> Read<T> {
-        let service = self.clone();
-        let done = tokio::task::spawn_blocking(move || work(&service.open(kind)?));
+        let notes = match place.kind {
+            Kind::Note => Some(self.notes(place).await?),
+            _ => None,
+        };
+        let (service, kind) = (self.clone(), place.kind);
+        let done = tokio::task::spawn_blocking(move || match notes {
+            Some((mut root, home)) => {
+                let file = repo_data_path(&root.data_dir, &root.workspace_id, "preferences.json");
+                let preferences = read_repo_preferences(&file, &ToolPolicy::current());
+                root.additional_roots = Some(strings(preferences.get(PREFERENCE)));
+                work(&Store::Notes(root, home))
+            }
+            None => work(&service.open(kind)?),
+        });
         done.await.unwrap_or_else(|error| Err(failed("reading the comments", error)))
     }
 
+    /// The notes root `place` names, but for the workspace's added roots, and
+    /// the home folder.
+    async fn notes(&self, place: &Place) -> Read<(RootRequest, String)> {
+        let data_dir = self.pages.data_dir().ok_or(Answer::Decline)?.to_owned();
+        let workspace = registered_repo(self.node.addr, &place.ws, false)
+            .await
+            .map_err(|error| node_query_failed("asking Node for the workspace", error))?
+            .ok_or_else(|| refused(404, "Workspace not found"))?;
+        let home =
+            coc_base::paths::home_dir().and_then(|home| home.into_os_string().into_string().ok());
+        let root = RootRequest {
+            data_dir,
+            workspace_id: workspace.id,
+            workspace_root: Some(workspace.root_path),
+            root: place.root.clone(),
+            additional_roots: None,
+        };
+        Ok((root, home.ok_or_else(|| unread("there is no home folder"))?))
+    }
+
     fn open(&self, kind: Kind) -> Read<Store> {
+        let data_dir = || self.pages.data_dir().ok_or(Answer::Decline);
         let stored = match kind {
-            Kind::Page => {
-                let data_dir = self.pages.data_dir().ok_or(Answer::Decline)?;
-                return Ok(Store::Page(PageCommentStore::new(data_dir)));
-            }
+            Kind::Page => return Ok(Store::Page(PageCommentStore::new(data_dir()?))),
+            // One for each call: a store does not lock out its own threads.
+            Kind::Artifact => return Ok(Store::Artifacts(CanvasStore::new(data_dir()?))),
+            Kind::Note => return Err(internal()),
             Kind::File => StoredKind::Task,
             Kind::Diff => StoredKind::Diff,
         };
@@ -221,7 +358,7 @@ impl Service {
 
     /// Tell Node about a stored change: `added`, `updated` or `deleted`.
     async fn changed(&self, place: &Place, action: &str, comment_id: &str) {
-        let Place { ws, kind, key } = place;
+        let Place { ws, kind, key, .. } = place;
         let (event, body) = match kind {
             Kind::Page => {
                 ("page-comments-changed", json!({ "workspaceId": ws, "processId": key }))
@@ -231,7 +368,7 @@ impl Service {
                 json!({ "workspaceId": ws, "storageKey": key, "action": action, "commentId": comment_id }),
             ),
             // No page follows these.
-            Kind::File => return,
+            Kind::File | Kind::Note | Kind::Artifact => return,
         };
         send_event(&self.node, event, &body).await;
     }
@@ -245,7 +382,7 @@ impl Service {
             target.key = None;
             target.check()?;
             let has = match target.kind {
-                Kind::Page => false,
+                Kind::Page | Kind::Note | Kind::Artifact => false,
                 Kind::File => view == CommentView::Counts,
                 Kind::Diff => true,
             };
@@ -253,7 +390,7 @@ impl Service {
                 let kind = target.kind.as_str();
                 return Err(invalid(format!("{name} are not available for {kind} comments")));
             }
-            let kind = target.kind;
+            let place = target.at(String::new());
             let count = move |store: &Store| {
                 let Store::Stored(store, ..) = store else { return Err(internal()) };
                 let statuses = target.list_param("status");
@@ -266,22 +403,21 @@ impl Service {
                 let filter = DiffFilter { old_ref, new_ref, statuses };
                 store.counts(&target.ws, &filter).map_err(unread)
             };
-            let counts = self.with_store(kind, count).await?;
+            let counts = self.with_store(&place, count).await?;
             return Ok(Fields::new(codec).counts(2, "counts", &counts).end());
         }
         target.check()?;
-        self.with_store(target.kind, move |store| {
+        if target.kind != Kind::Diff {
+            target.place()?;
+        }
+        self.with_store(&target.at(String::new()), move |store| {
             let comments = match (store, target.key.is_some(), target.kind) {
                 (Store::Stored(store, ..), false, Kind::Diff) => {
                     let (old, new) = (target.param("oldRef"), target.param("newRef"));
                     let records = store
                         .list_all(&target.ws, old.as_deref(), new.as_deref())
                         .map_err(unread)?;
-                    let place = |record| Place {
-                        ws: target.ws.clone(),
-                        kind: Kind::Diff,
-                        key: diff_comment_key(record),
-                    };
+                    let place = |record| target.at(diff_comment_key(record));
                     records.iter().map(|r| WireComment::of(&place(r), r)).collect::<Read<Vec<_>>>()?
                 }
                 _ => {
@@ -298,7 +434,8 @@ impl Service {
     async fn get(&self, codec: Codec, req: GetCommentRequest) -> Read<Bytes> {
         let at = Named::of(&req.id)?;
         at.check()?;
-        self.with_store(at.place.kind, move |store| {
+        let place = at.place.clone();
+        self.with_store(&place, move |store| {
             let records = store.read(&at.place)?;
             let mut record = find(&records, &at.comment_id)
                 .cloned()
@@ -342,9 +479,14 @@ impl Service {
         }
         let target = Target::of(req.target)?;
         target.check()?;
+        if target.kind == Kind::Note {
+            // Node checks these before it looks for the note.
+            target.place()?;
+            new_comment(&data, &id, "").map_err(invalid)?;
+        }
         let comment_id = id.clone();
         let created = self
-            .with_store(target.kind, move |store| store.create(&target, &data, &id))
+            .with_store(&target.at(String::new()), move |store| store.create(&target, &data, &id))
             .await?;
         self.changed(created.place(), "added", &comment_id).await;
         Ok(Fields::new(codec).message(1, "comment", &created).end())
@@ -391,7 +533,7 @@ impl Service {
         at.check()?;
         let updates = match at.place.kind {
             Kind::Page => parse_update(&body).map_err(invalid)?,
-            Kind::File | Kind::Diff => body,
+            _ => body,
         };
         let updated = self.mutate(&at, Mutation::Update { updates }).await?;
         Ok(Fields::new(codec).message(1, "comment", &updated).end())
@@ -429,7 +571,7 @@ impl Service {
         at.check()?;
         let target = at.clone();
         let answer = self
-            .with_store(at.place.kind, move |store| {
+            .with_store(&at.place, move |store| {
                 // A record this front cannot answer goes to Node before it
                 // changes: declining later would apply the edit twice.
                 if let Some(record) = find(&store.read(&target.place)?, &target.comment_id) {

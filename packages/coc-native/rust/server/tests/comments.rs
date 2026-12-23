@@ -165,6 +165,25 @@ async fn task_and_diff_comments_are_answered_here_once_the_database_is_open() {
 }
 
 #[tokio::test]
+async fn note_comments_need_the_workspace_node_knows() {
+    let dir = tempfile::tempdir().unwrap();
+    let front = Front::start("COMMENT_SERVICE").await;
+    let list = json!({ "target": { "repoId": "ws", "kind": "note", "key": "a.md" } });
+    assert_eq!(front.rpc("CommentService/ListComments", list.clone()).await, "node");
+    front.store("comments/open", json!({ "dataDir": dir.path().to_str().unwrap() })).await;
+    front.set_node_down(true);
+    let answer = front.rpc("CommentService/ListComments", list).await;
+    assert_eq!(
+        answer,
+        json!({ "code": "unavailable", "message": "the CoC server is not reachable" })
+    );
+    // Artifacts are read here alone.
+    let list = json!({ "target": { "repoId": "ws", "kind": "artifact", "key": "a" } });
+    let answer = front.rpc("CommentService/ListComments", list).await;
+    assert_eq!(answer, json!({ "code": "not_found", "message": "Artifact not found" }));
+}
+
+#[tokio::test]
 async fn what_node_owns_still_reaches_node() {
     let dir = tempfile::tempdir().unwrap();
     let front = Front::start("COMMENT_SERVICE").await;
@@ -172,20 +191,20 @@ async fn what_node_owns_still_reaches_node() {
     let id =
         |parts: Value| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(parts.to_string());
     let page = id(json!(["ws", "page", "chat", {}, "a"]));
-    let note = id(json!(["ws", "note", "a.md", {}, "a"]));
+    let other = id(json!(["ws", "other", "a.md", {}, "a"]));
     let odd = id(json!(["ws", "page", "chat", { "root": "x" }, "a"]));
     let cases = [
-        ("ListComments", json!({ "target": { "repoId": "ws", "kind": "note", "key": "a.md" } })),
+        ("ListComments", json!({ "target": { "repoId": "ws", "kind": "other", "key": "a.md" } })),
         (
             "ListComments",
             json!({ "target": { "repoId": "ws", "kind": "page", "key": "c", "params": { "a": "b" } } }),
         ),
-        ("GetComment", json!({ "id": note })),
+        ("GetComment", json!({ "id": other })),
         ("GetComment", json!({ "id": odd })),
         ("GetComment", json!({ "id": "not an id" })),
-        ("DeleteComment", json!({ "id": note })),
-        ("UpdateComment", json!({ "comment": { "id": note }, "updateMask": "data" })),
-        ("CreateComment", json!({ "parentId": note, "data": { "text": "x" } })),
+        ("DeleteComment", json!({ "id": other })),
+        ("UpdateComment", json!({ "comment": { "id": other }, "updateMask": "data" })),
+        ("CreateComment", json!({ "parentId": other, "data": { "text": "x" } })),
         ("CreateComment", json!({ "parentId": page, "askAi": true })),
         ("ResolveComments", json!({ "target": target() })),
     ];
