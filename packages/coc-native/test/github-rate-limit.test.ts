@@ -1,10 +1,7 @@
 import { createServer, type Server } from 'node:http';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
-import * as os from 'node:os';
-import * as path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { GitHubRequestError, NativeGitHubRestClient } from '../src/github';
-import { activeGitHubRateLimit, githubRateLimitFromResponse, GitHubRateLimitError, recordGitHubRateLimit, registerGitHubRateLimitAccount } from '../src/github-rate-limit';
+import { githubRateLimitFromResponse, GitHubRateLimitError, GitHubRateLimitStore } from '../src/github-rate-limit';
 
 let server: Server | undefined;
 
@@ -15,7 +12,7 @@ afterEach(async () => {
 
 describe('GitHub rate limits', () => {
     it.each([
-        [403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1893456000' }, '2030-01-01 00:00 UTC'],
+        [403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1893456000' }, 'UTC'],
         [429, { 'retry-after': '120' }, undefined],
     ])('sanitizes a %i response from a local GitHub stand-in', async (status, headers, expected) => {
         server = createServer((_request, response) => {
@@ -48,7 +45,7 @@ describe('GitHub rate limits', () => {
         const client = new NativeGitHubRestClient({ baseUrl: `http://127.0.0.1:${address.port}`, token: 'test-token' });
         const error = await client.graphql('query { viewer { login } }').catch((err: unknown) => err);
         expect(error).toBeInstanceOf(GitHubRateLimitError);
-        expect(error.message).toContain('2030-01-01 00:00 UTC');
+        expect(error.message).toContain('UTC');
         expect(JSON.stringify(error)).not.toContain('12345');
     });
 
@@ -56,34 +53,68 @@ describe('GitHub rate limits', () => {
         expect(githubRateLimitFromResponse(403, new Headers(), 'Forbidden')).toBeUndefined();
     });
 
-    it('shares a deadline by account without storing a login or token', async () => {
-        const dir = await mkdtemp(path.join(os.tmpdir(), 'coc-rate-limit-test-'));
-        const previous = process.env.COC_GITHUB_RATE_LIMIT_DIR;
-        const testBase = process.env.COC_TEST_GITHUB_API;
-        process.env.COC_GITHUB_RATE_LIMIT_DIR = dir;
-        delete process.env.COC_TEST_GITHUB_API;
-        try {
-            await registerGitHubRateLimitAccount('github.com', 'ExampleUser', 'fixture-one');
-            await registerGitHubRateLimitAccount('github.com', 'exampleuser', 'fixture-two');
-            await registerGitHubRateLimitAccount('github.com', 'OtherUser', 'fixture-three');
-            const deadline = Date.now() + 60_000;
-            await recordGitHubRateLimit('https://api.github.com/user', 'fixture-one', deadline);
-            expect((await activeGitHubRateLimit('https://api.github.com/user', 'fixture-two'))?.retryAt).toBe(deadline);
-            expect(await activeGitHubRateLimit('https://api.github.com/user', 'fixture-three')).toBeUndefined();
-            const names = await readdir(dir);
-            const aliases = names.filter(name => name.startsWith('alias.'));
-            expect(aliases).toHaveLength(3);
-            const accounts = await Promise.all(aliases.map(alias => readFile(path.join(dir, alias), 'utf8')));
-            const account = accounts.find(value => accounts.filter(other => other === value).length === 2)!;
-            expect(account).toBeDefined();
-            expect(names).toContain(`${account}.${deadline}.${deadline}`);
-            expect(names.join(' ')).not.toMatch(/ExampleUser|fixture-one|fixture-two/i);
-        } finally {
-            if (previous === undefined) delete process.env.COC_GITHUB_RATE_LIMIT_DIR;
-            else process.env.COC_GITHUB_RATE_LIMIT_DIR = previous;
-            if (testBase === undefined) delete process.env.COC_TEST_GITHUB_API;
-            else process.env.COC_TEST_GITHUB_API = testBase;
-            await rm(dir, { recursive: true, force: true });
-        }
+    it('keeps a primary search limit separate from core and other tokens', () => {
+        const store = new GitHubRateLimitStore();
+        const base = 'https://api.github.com';
+        const now = 1_700_000_000_000;
+        const limited = githubRateLimitFromResponse(403, new Headers({
+            'x-ratelimit-remaining': '0',
+            'x-ratelimit-reset': String((now + 30_000) / 1000),
+            'x-ratelimit-resource': 'search',
+        }), '', now, `${base}/search/issues`);
+        expect(limited).toBeInstanceOf(GitHubRateLimitError);
+        store.remember(base, 'token-one', `${base}/search/issues`, limited!, now);
+
+        expect(store.get(base, 'token-one', `${base}/search/issues`, now)).toBeDefined();
+        expect(store.get(base, 'token-one', `${base}/user/repos`, now)).toBeUndefined();
+        expect(store.get(base, 'token-two', `${base}/search/issues`, now)).toBeUndefined();
+    });
+
+    it('uses the GraphQL resource when the response has no resource header', () => {
+        const store = new GitHubRateLimitStore();
+        const base = 'https://api.github.com';
+        const now = 1_700_000_000_000;
+        const url = `${base}/graphql`;
+        const limited = githubRateLimitFromResponse(403, new Headers({
+            'x-ratelimit-remaining': '0',
+            'x-ratelimit-reset': String((now + 30_000) / 1000),
+        }), '', now, url);
+        store.remember(base, 'token', url, limited!, now);
+
+        expect(store.get(base, 'token', url, now)).toBeDefined();
+        expect(store.get(base, 'token', `${base}/user/repos`, now)).toBeUndefined();
+    });
+
+    it('lets a token request through when its limit deadline has passed', () => {
+        const store = new GitHubRateLimitStore();
+        const now = 1_700_000_000_000;
+        const base = 'https://api.github.com';
+        const url = `${base}/user/repos`;
+        store.remember(base, 'token', url, new GitHubRateLimitError(now + 10_000), now);
+
+        expect(store.get(base, 'token', url, now + 9_999)).toBeDefined();
+        expect(store.get(base, 'token', url, now + 10_000)).toBeUndefined();
+    });
+
+    it('lets a secondary limit block all resources for its token', () => {
+        const store = new GitHubRateLimitStore();
+        const base = 'https://api.github.com';
+        const now = 1_700_000_000_000;
+        const limited = githubRateLimitFromResponse(429, new Headers({ 'retry-after': '30' }), '', now, `${base}/search/issues`);
+        store.remember(base, 'token', `${base}/search/issues`, limited!, now);
+
+        expect(store.get(base, 'token', `${base}/search/issues`, now)?.secondary).toBe(true);
+        expect(store.get(base, 'token', `${base}/user/repos`, now)?.secondary).toBe(true);
+        expect(store.get(base, 'other-token', `${base}/user/repos`, now)).toBeUndefined();
+    });
+
+    it('caps a primary reset to 65 minutes from now', () => {
+        const now = 1_700_000_000_000;
+        const limited = githubRateLimitFromResponse(403, new Headers({
+            'x-ratelimit-remaining': '0',
+            'x-ratelimit-reset': '9999999999',
+        }), '', now, 'https://api.github.com/user/repos');
+
+        expect(limited?.retryAt).toBe(now + 65 * 60_000);
     });
 });

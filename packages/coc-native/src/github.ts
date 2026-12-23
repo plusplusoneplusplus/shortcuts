@@ -148,7 +148,7 @@ function requestError(result: Bindings.GitHubRestResult): GitHubRequestError {
     const limited = error?.kind === 'rate-limited'
         ? githubRateLimitFromResponse(result.status, {
             get: name => result.headers[name] ?? null,
-        }, error.message) ?? new GitHubRateLimitError()
+        }, error.message, Date.now(), result.url) ?? new GitHubRateLimitError()
         : undefined;
     if (limited && response) response.data = undefined;
     return new GitHubRequestError(limited?.message ?? error?.message ?? 'Unknown error', {
@@ -227,7 +227,8 @@ export class NativeGitHubRestClient {
             const { message, request, headers, response } = result.graphqlError;
             const body = JSON.parse(response) as { errors?: Array<{ type?: string } | null> } | null;
             if (Array.isArray(body?.errors) && body.errors.some(error => error?.type === 'RATE_LIMITED')) {
-                throw githubRateLimitFromResponse(429, { get: name => headers[name] ?? null }) ?? new GitHubRateLimitError();
+                throw githubRateLimitFromResponse(403, { get: name => headers[name] ?? null }, 'rate limit', Date.now(), '/graphql')
+                    ?? new GitHubRateLimitError();
             }
             throw new GitHubGraphqlResponseError<T>(message, JSON.parse(request), headers, body ?? {});
         }

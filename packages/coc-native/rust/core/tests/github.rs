@@ -233,7 +233,8 @@ fn github_git_rate_limit_errors_are_sanitized() {
     assert!(coc_native_core::github::response::git_rate_limit_message(
         "https://example.com/o/r",
         "The requested URL returned error: 429",
-    ).is_none());
+    )
+    .is_none());
 }
 
 // ── transport against a fixture server ───────────────────────
@@ -461,125 +462,91 @@ async fn errors_map_status_message_kind_and_rate_limit() {
 }
 
 #[tokio::test]
-async fn limited_account_does_not_send_requests_until_reset() {
-    for secondary in [false, true] {
-        let reset =
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs()
-                + 8;
-        let headers = if secondary {
-            vec![("retry-after", "8".to_string())]
-        } else {
-            vec![
+async fn limits_are_scoped_to_resource_and_token_and_expire() {
+    let reset =
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() + 2;
+    let (base, recorded) = serve(vec![
+        Scripted {
+            status: 403,
+            headers: vec![
                 ("x-ratelimit-remaining", "0".to_string()),
                 ("x-ratelimit-reset", reset.to_string()),
-            ]
-        };
-        let (base, recorded) = serve(vec![
-            Scripted {
-                status: if secondary { 429 } else { 403 },
-                headers,
-                body: "user ID 12345".to_string(),
-            },
-            reply(200, "application/json", "{}".to_string()),
-            reply(200, "application/json", "{}".to_string()),
-        ]);
-        coc_native_core::github::client::register_rate_limit_account(&base, "ghp_fixture", "alice")
-            .unwrap();
-        coc_native_core::github::client::register_rate_limit_account(&base, "ghp_rotated", "Alice")
-            .unwrap();
-        coc_native_core::github::client::register_rate_limit_account(&base, "ghp_other", "bob")
-            .unwrap();
-        let first = client(&base);
-        let other = GitHubClient::new(GitHubClientOptions {
-            token: Some("ghp_other".to_string()),
-            base_url: Some(base.clone()),
-            ..GitHubClientOptions::default()
-        })
-        .unwrap();
-        let params = json(r#"{"owner":"o","repo":"r","pull_number":42}"#);
-        assert_eq!(
-            first.request("pulls.get", &params).await.unwrap().unwrap_err().kind,
-            ErrorKind::RateLimited
-        );
-        let child = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "shared_limit_child", "--nocapture"])
-            .env("COC_TEST_GITHUB_LIMIT_CHILD", &base)
-            .status()
-            .unwrap();
-        assert!(child.success(), "a second process did not observe the limit");
-        let module = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../dist/src/github-rate-limit.js");
-        let node = r#"
-            const limits = require(process.env.COC_TEST_LIMIT_MODULE);
-            (async () => {
-                await limits.registerGitHubRateLimitAccount('github.com', 'alice', 'ghp_node');
-                if (!await limits.activeGitHubRateLimit(process.env.COC_TEST_GITHUB_API, 'ghp_node')) {
-                    throw new Error('Node did not see the Rust account limit');
-                }
-            })().catch(error => { console.error(error); process.exitCode = 1; });
-        "#;
-        let node = std::process::Command::new("node")
-            .args(["-e", node])
-            .env("COC_TEST_LIMIT_MODULE", module)
-            .env("COC_TEST_GITHUB_API", &base)
-            .status()
-            .unwrap();
-        assert!(node.success(), "Node did not observe the Rust limit");
-        let blocked = first.request("pulls.get", &params).await.unwrap().unwrap_err();
-        assert_eq!(blocked.kind, ErrorKind::RateLimited);
-        assert!(!blocked.message.contains("12345"));
-        assert_eq!(recorded.lock().unwrap().len(), 1);
-        assert!(other.request("pulls.get", &params).await.unwrap().is_ok());
-        tokio::time::sleep(std::time::Duration::from_secs(9)).await;
-        assert!(first.request("pulls.get", &params).await.unwrap().is_ok());
-        assert_eq!(recorded.lock().unwrap().len(), 3);
-    }
+                ("x-ratelimit-resource", "search".to_string()),
+            ],
+            body: "user ID 12345".to_string(),
+        },
+        reply(200, "application/json", "{}".to_string()),
+        reply(200, "application/json", "{}".to_string()),
+        reply(200, "application/json", "{}".to_string()),
+    ]);
+    let first = client(&base);
+    let other = GitHubClient::new(GitHubClientOptions {
+        token: Some("ghp_other".to_string()),
+        base_url: Some(base.clone()),
+        ..GitHubClientOptions::default()
+    })
+    .unwrap();
+    let search = json(r#"{"q":"is:pr"}"#);
+    let core = json(r#"{"owner":"o","repo":"r","pull_number":42}"#);
+
+    assert_eq!(
+        first.request("search.issuesAndPullRequests", &search).await.unwrap().unwrap_err().kind,
+        ErrorKind::RateLimited
+    );
+    assert!(first.request("pulls.get", &core).await.unwrap().is_ok());
+    assert!(other.request("search.issuesAndPullRequests", &search).await.unwrap().is_ok());
+    assert_eq!(
+        first.request("search.issuesAndPullRequests", &search).await.unwrap().unwrap_err().kind,
+        ErrorKind::RateLimited
+    );
+    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    assert!(first.request("search.issuesAndPullRequests", &search).await.unwrap().is_ok());
+    assert_eq!(recorded.lock().unwrap().len(), 4);
 }
 
 #[tokio::test]
-async fn shared_limit_child() {
-    let Ok(base) = std::env::var("COC_TEST_GITHUB_LIMIT_CHILD") else { return };
-    let params = json(r#"{"owner":"o","repo":"r","pull_number":42}"#);
-    let rotated = GitHubClient::new(GitHubClientOptions {
-        token: Some("ghp_rotated".to_string()),
+async fn secondary_limit_blocks_other_resources_for_its_token() {
+    let (base, recorded) = serve(vec![
+        Scripted {
+            status: 429,
+            headers: vec![("retry-after", "2".to_string())],
+            body: "slow down".to_string(),
+        },
+        reply(200, "application/json", "{}".to_string()),
+        reply(200, "application/json", "{}".to_string()),
+    ]);
+    let first = client(&base);
+    let other = GitHubClient::new(GitHubClientOptions {
+        token: Some("ghp_other".to_string()),
         base_url: Some(base),
         ..GitHubClientOptions::default()
     })
     .unwrap();
-    let error = rotated.request("pulls.get", &params).await.unwrap().unwrap_err();
-    assert_eq!(error.kind, ErrorKind::RateLimited);
-}
+    let search = json(r#"{"q":"is:pr"}"#);
+    let core = json(r#"{"owner":"o","repo":"r","pull_number":42}"#);
 
-#[tokio::test]
-async fn node_limit_pauses_rust_for_the_same_account() {
-    let (base, recorded) = serve(vec![reply(200, "application/json", "{}".to_string())]);
-    let module = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../dist/src/github-rate-limit.js");
-    let script = r#"
-        const limits = require(process.env.COC_TEST_LIMIT_MODULE);
-        (async () => {
-            await limits.registerGitHubRateLimitAccount('github.com', 'Alice', 'ghp_node');
-            await limits.recordGitHubRateLimit(process.env.COC_TEST_GITHUB_API, 'ghp_node', Date.now() + 4000);
-        })().catch(error => { console.error(error); process.exitCode = 1; });
-    "#;
-    let status = std::process::Command::new("node")
-        .args(["-e", script])
-        .env("COC_TEST_LIMIT_MODULE", module)
-        .env("COC_TEST_GITHUB_API", &base)
-        .status()
-        .unwrap();
-    assert!(status.success());
-    coc_native_core::github::client::register_rate_limit_account(&base, "ghp_fixture", "alice")
-        .unwrap();
-    let params = json(r#"{"owner":"o","repo":"r","pull_number":42}"#);
-    let github = client(&base);
     assert_eq!(
-        github.request("pulls.get", &params).await.unwrap().unwrap_err().kind,
+        first.request("search.issuesAndPullRequests", &search).await.unwrap().unwrap_err().kind,
         ErrorKind::RateLimited
     );
-    assert!(recorded.lock().unwrap().is_empty());
-    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-    assert!(github.request("pulls.get", &params).await.unwrap().is_ok());
+    assert_eq!(
+        first.request("pulls.get", &core).await.unwrap().unwrap_err().kind,
+        ErrorKind::RateLimited
+    );
+    assert!(other.request("pulls.get", &core).await.unwrap().is_ok());
+    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    assert!(first.request("pulls.get", &core).await.unwrap().is_ok());
+    assert_eq!(recorded.lock().unwrap().len(), 3);
+}
+
+#[test]
+fn rate_limit_reset_is_capped_at_65_minutes() {
+    let now = 1_700_000_000_000;
+    let limit = coc_native_core::github::response::RateLimit {
+        reset: Some(9_999_999_999),
+        ..Default::default()
+    };
+    assert_eq!(limit.retry_at_ms(now), Some(now + 65 * 60_000));
 }
 
 #[tokio::test]

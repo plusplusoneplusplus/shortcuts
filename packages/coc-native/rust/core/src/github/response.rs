@@ -99,9 +99,11 @@ impl RateLimit {
     /// Deadline in milliseconds since the epoch. A secondary limit's
     /// `retry-after` takes precedence over the primary window's reset.
     pub fn retry_at_ms(&self, now_ms: u64) -> Option<u64> {
-        self.retry_after_seconds
+        let deadline = self
+            .retry_after_seconds
             .and_then(|seconds| seconds.checked_mul(1000)?.checked_add(now_ms))
-            .or_else(|| self.reset.and_then(|seconds| seconds.checked_mul(1000)))
+            .or_else(|| self.reset.and_then(|seconds| seconds.checked_mul(1000)))?;
+        Some(deadline.min(now_ms.saturating_add(65 * 60_000)))
     }
 }
 

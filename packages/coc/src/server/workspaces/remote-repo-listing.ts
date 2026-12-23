@@ -5,7 +5,7 @@
  */
 
 import {
-    activeGitHubRateLimit, adoListedNames, adoRepoSummaries, githubApiBase, githubRateLimitFromResponse, githubRepoSummaries, pageOffset, pageWindow, rankRemoteRepos, recordGitHubRateLimit, resolveAdoAccessTokenValue,
+    adoListedNames, adoRepoSummaries, githubApiBase, githubRateLimitFromResponse, GitHubRateLimitStore, githubRepoSummaries, pageOffset, pageWindow, rankRemoteRepos, resolveAdoAccessTokenValue,
     type AccountsFetch, type AccountsFetchResponse, type AdoCliAccount, type RemoteRepoSummary,
 } from '@plusplusoneplusplus/coc-native';
 import { AccountNotSignedInError, getAccountsService } from '../accounts/accounts-service';
@@ -23,15 +23,12 @@ const MAX_GITHUB_REPOS = 100;
 const DEFAULT_TIMEOUT_MS = 15_000;
 /** Listing every repo of a very large Azure DevOps project can take a while. */
 const ADO_REPOS_TIMEOUT_MS = 90_000;
+const githubRateLimits = new GitHubRateLimitStore();
 
 async function getJson(fetchImpl: AccountsFetch, url: string, authorization: string, timeoutMs = DEFAULT_TIMEOUT_MS, github = false): Promise<unknown> {
+    const token = authorization.replace(/^Bearer /i, '');
     if (github) {
-        let limited;
-        try {
-            limited = await activeGitHubRateLimit(url, authorization.replace(/^Bearer /i, ''));
-        } catch (error) {
-            console.warn('Cannot read shared GitHub request limits:', error instanceof Error ? error.message : String(error));
-        }
+        const limited = githubRateLimits.get(url, token, url);
         if (limited) throw limited;
     }
     let res: AccountsFetchResponse;
@@ -50,13 +47,9 @@ async function getJson(fetchImpl: AccountsFetch, url: string, authorization: str
     if (!res.ok) {
         const detail = (await res.text().catch(() => '')).slice(0, 200);
         if (github) {
-            const limited = githubRateLimitFromResponse(res.status, res.headers, detail);
+            const limited = githubRateLimitFromResponse(res.status, res.headers, detail, Date.now(), url);
             if (limited) {
-                try {
-                    await recordGitHubRateLimit(url, authorization.replace(/^Bearer /i, ''), limited.retryAt);
-                } catch (error) {
-                    console.warn('Cannot share GitHub request limit between processes:', error instanceof Error ? error.message : String(error));
-                }
+                githubRateLimits.remember(url, token, url, limited);
                 throw limited;
             }
         }
@@ -161,6 +154,11 @@ const ADO_REPO_CACHE_MAX = 50;
 /** Test hook. */
 export function clearAdoRepoCache(): void {
     adoRepoCache.clear();
+}
+
+/** Test hook. */
+export function clearGitHubRateLimitsForTests(): void {
+    githubRateLimits.clear();
 }
 
 async function fetchAdoRepos(fetchImpl: AccountsFetch, org: string, project: string, auth: string): Promise<RemoteRepoSummary[]> {

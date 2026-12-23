@@ -130,25 +130,6 @@ describe('AccountsService', () => {
         expect(await svc.credentialsFor({ remoteUrl: 'https://github.com/a/b' })).toMatchObject({ githubToken: 'ghp_pat' });
     });
 
-    it('registers the selected GitHub account for shared request limits', async () => {
-        const previous = process.env.COC_GITHUB_RATE_LIMIT_DIR;
-        const dir = path.join(dataDir, 'limits');
-        process.env.COC_GITHUB_RATE_LIMIT_DIR = dir;
-        try {
-            const svc = service();
-            await svc.addGitHubToken('ghp_pat');
-            await svc.credentialsFor({ remoteUrl: 'https://github.com/a/b' });
-            await svc.githubCredential('github.com', { remoteUrl: 'https://github.com/a/b' }, 'me');
-            const aliases = fs.readdirSync(dir).filter(name => name.startsWith('alias.'));
-            expect(aliases).toHaveLength(1);
-            expect(aliases[0]).not.toContain('ghp_pat');
-            expect(fs.readFileSync(path.join(dir, aliases[0]), 'utf8')).toMatch(/^[a-f0-9]{64}$/);
-        } finally {
-            if (previous === undefined) delete process.env.COC_GITHUB_RATE_LIMIT_DIR;
-            else process.env.COC_GITHUB_RATE_LIMIT_DIR = previous;
-        }
-    });
-
     it('tells an ended sign-in from a secret store that is locked', async () => {
         const svc = service();
         await svc.addGitHubToken('ghp_pat');

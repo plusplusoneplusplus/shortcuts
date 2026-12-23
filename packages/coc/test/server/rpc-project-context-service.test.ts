@@ -15,7 +15,7 @@ import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerProjectService } from '../../src/server/rpc/project-service';
 import { createRepoGroup, readRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
 import { getProjectRepoClones, resetProjectRepoClonesForTests } from '../../src/server/workspaces/project-repo-clones';
-import { clearAdoRepoCache } from '../../src/server/workspaces/remote-repo-listing';
+import { clearAdoRepoCache, clearGitHubRateLimitsForTests } from '../../src/server/workspaces/remote-repo-listing';
 import { getAccountsService, resetAccountsServicesForTests } from '../../src/server/accounts/accounts-service';
 import { createMockProcessStore, type MockProcessStore } from './helpers/mock-process-store';
 
@@ -36,15 +36,13 @@ describe('Connect RPC: project context', () => {
     let changed: string[];
     let fetchMock: ReturnType<typeof vi.fn>;
     let api: ReturnType<typeof createCocClient<typeof ProjectService>>;
-    let limitDir: string | undefined;
 
     beforeEach(async () => {
         clearAdoRepoCache();
+        clearGitHubRateLimitsForTests();
         resetProjectRepoClonesForTests();
         resetAccountsServicesForTests();
         tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rpc-project-context-')));
-        limitDir = process.env.COC_GITHUB_RATE_LIMIT_DIR;
-        process.env.COC_GITHUB_RATE_LIMIT_DIR = path.join(tmp, 'github-limits');
         dataDir = path.join(tmp, 'data');
         store = createMockProcessStore();
         projectId = (await createRepoGroup(dataDir, store, { name: 'Shop', members: [] })).id;
@@ -74,8 +72,7 @@ describe('Connect RPC: project context', () => {
         await new Promise<void>(resolve => server.close(() => resolve()));
         resetProjectRepoClonesForTests();
         resetAccountsServicesForTests();
-        if (limitDir === undefined) delete process.env.COC_GITHUB_RATE_LIMIT_DIR;
-        else process.env.COC_GITHUB_RATE_LIMIT_DIR = limitDir;
+        clearGitHubRateLimitsForTests();
         fs.rmSync(tmp, { recursive: true, force: true });
     });
 
@@ -150,7 +147,7 @@ describe('Connect RPC: project context', () => {
     });
 
     it.each([
-        [403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1893456000' }, '2030-01-01 00:00 UTC'],
+        [403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '9999999999' }, 'UTC'],
         [429, { 'retry-after': '120' }, 'UTC'],
     ])('reports and pauses after a GitHub %i limit response', async (status, headers, expectedTime) => {
         const { store } = getAccountsService(dataDir);

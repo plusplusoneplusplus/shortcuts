@@ -170,6 +170,17 @@ fn target(url: &str) -> String {
     fake.unwrap_or_else(|| url.to_owned())
 }
 
+fn github_resource(url: &str) -> &'static str {
+    let path = url.split('?').next().unwrap_or_default();
+    if path.ends_with("/graphql") {
+        "graphql"
+    } else if path.contains("/search/") {
+        "search"
+    } else {
+        "core"
+    }
+}
+
 /// An Azure DevOps account's token, and which account it is.
 struct AdoAccess {
     account: String,
@@ -219,10 +230,12 @@ impl Listing {
     ) -> Result<Js, Failure> {
         let host = url.split('/').nth(2).unwrap_or_default();
         if github {
-            match coc_native_core::github::client::active_rate_limit(&target(url), token.expose()) {
-                Ok(Some(message)) => return Err(Failure::RateLimited(message)),
-                Ok(None) => {}
-                Err(error) => eprintln!("Cannot read shared GitHub request limits: {error}"),
+            if let Some(message) = coc_native_core::github::client::current_request_limit(
+                &target(url),
+                token.expose(),
+                github_resource(url),
+            ) {
+                return Err(Failure::RateLimited(message));
             }
         }
         let request = FetchRequest {
@@ -253,13 +266,13 @@ impl Listing {
                     .as_millis() as u64;
                 let limit = RateLimit::from_headers(&headers);
                 let retry_at = limit.as_ref().and_then(|limit| limit.retry_at_ms(now));
-                if let Err(error) = coc_native_core::github::client::record_rate_limit(
+                coc_native_core::github::client::remember_request_limit(
                     &target(url),
                     token.expose(),
+                    github_resource(url),
                     limit.as_ref(),
-                ) {
-                    eprintln!("Cannot share GitHub request limit between processes: {error}");
-                }
+                    limit.as_ref().is_some_and(|limit| limit.retry_after_seconds.is_some()),
+                );
                 return Err(Failure::RateLimited(rate_limit_message(retry_at)));
             }
             let detail = String::from_utf16_lossy(
@@ -301,13 +314,6 @@ impl Listing {
         let token = github_token(&store, &account).await.map_err(no_credential)?;
 
         let base = github_api_base(&host);
-        if let Err(error) = coc_native_core::github::client::register_rate_limit_account(
-            &target(&format!("{base}/")),
-            token.expose(),
-            &account.login,
-        ) {
-            eprintln!("Cannot share GitHub account request limits: {error}");
-        }
         let query = js_trim(&request.query).to_lowercase();
         let url = format!("{base}/user/repos?per_page={MAX_GITHUB_REPOS}&sort=pushed");
         let list = self.get(&url, &token, TIMEOUT, true).await?;

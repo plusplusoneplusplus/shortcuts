@@ -353,7 +353,7 @@ function toGitHubSearchError(err: unknown): PrQueryError {
         return new PrQueryError('resource_exhausted', err.message);
     }
     if (err instanceof GitHubGraphqlResponseError && err.errors.some(error => error.type === 'RATE_LIMITED')) {
-        const limited = githubRateLimitFromResponse(429, { get: name => err.headers[name] ?? null });
+        const limited = githubRateLimitFromResponse(429, { get: name => err.headers[name] ?? null }, '', Date.now(), '/graphql');
         return new PrQueryError('resource_exhausted', (limited ?? new GitHubRateLimitError()).message);
     }
     return nativeError(prQueryErrorFor(err, 'github', 'search'));
