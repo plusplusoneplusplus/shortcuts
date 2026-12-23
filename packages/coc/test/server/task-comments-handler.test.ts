@@ -192,7 +192,7 @@ describe('TaskCommentsManager', () => {
 
         it('prefers new hash over legacy hash when both exist', async () => {
             await manager.addComment('ws1', '.vscode/tasks/feature/plan.md', makeCommentData({ comment: 'Legacy comment' }));
-            await manager.writeComments('ws1', 'feature/plan.md', [
+            manager.store.write('ws1', 'feature/plan.md', [
                 { ...makeCommentData({ comment: 'New comment' }), id: 'new-id', createdAt: 't', updatedAt: 't' },
             ]);
 

@@ -199,8 +199,8 @@ export function withThreadPins(list: SandboxThread[], pins: Readonly<Record<stri
 
 /**
  * coc-server's `sandbox-context` query (`front-events.ts`): whether this
- * server has a sandbox host, and what only this process knows of the Admin
- * overview's rows (`SandboxService.overviewContext`) for the servers named.
+ * server has a sandbox host, and what only this process knows of the
+ * sandboxes (`SandboxService.overviewContext`), with the labels of the servers named.
  * coc-server's `services/sandbox_service.rs` reads the rest from the chat database.
  */
 export function createSandboxContextQuery(deps: SandboxServiceDeps) {
@@ -215,6 +215,9 @@ export function sandboxFrontRegistration(deps: SandboxServiceDeps): FrontRegistr
     return {
         queries: {
             'sandbox-context': createSandboxContextQuery(deps),
+            /** The disk warnings of GetSandboxCapacity, given the free space coc-server measured. */
+            'sandbox-disk-warnings': async ({ freeBytes }) =>
+                deps.host?.diskWarnings(typeof freeBytes === 'number' ? freeBytes : undefined),
             /** One operation the sandbox engine in coc-server needs of this server (`openSandboxManager`). */
             'sandbox-host': async ({ request }) => {
                 const engineHost = deps.host?.engineHost;
