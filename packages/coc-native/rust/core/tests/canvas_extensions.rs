@@ -149,12 +149,9 @@ impl Root {
         .unwrap();
         match value {
             Json::Str(text) => {
-                let replaced = text.replace(&self.path, "<root>");
-                let replaced = if cfg!(windows) && replaced.contains("<root>") {
-                    replaced.replace('\\', "/")
-                } else {
-                    replaced
-                };
+                let replaced =
+                    text.replace(&json_escape(&self.path), "<root>").replace(&self.path, "<root>");
+                let replaced = if cfg!(windows) { slash_root_paths(&replaced) } else { replaced };
                 Json::Str(rev.replace_all(&replaced, "${1}<rev>").into_owned())
             }
             Json::Arr(items) => Json::Arr(items.iter().map(|i| self.norm(i)).collect()),
@@ -431,6 +428,61 @@ fn run_step(root: &Root, step: &Json, staged: &mut Vec<Json>) -> Json {
     }
 }
 
+/// macOS and Windows volumes usually ignore case.
+fn case_insensitive(dir: &str) -> bool {
+    let probe = Path::new(dir).join("case-probe");
+    fs::write(&probe, "").unwrap();
+    let folded = Path::new(dir).join("CASE-PROBE").exists();
+    fs::remove_file(probe).unwrap();
+    folded
+}
+
+/// The goldens were recorded on a case-sensitive volume. Where case is ignored,
+/// paths differing only by case are one entry: the first spelling wins and later
+/// spellings (with their children) fold into it.
+fn fold_case(expected: &Json) -> Json {
+    let Some(Json::Arr(items)) = expected.get("ok") else {
+        return expected.clone();
+    };
+    let mut seen: Vec<String> = Vec::new();
+    let mut out = Vec::new();
+    for item in items {
+        let Some(Json::Str(path)) = item.get("path") else {
+            out.push(item.clone());
+            continue;
+        };
+        let mut fixed = String::new();
+        for segment in path.split('/') {
+            let candidate =
+                if fixed.is_empty() { segment.to_owned() } else { format!("{fixed}/{segment}") };
+            let lower = candidate.to_lowercase();
+            fixed = seen.iter().find(|p| p.to_lowercase() == lower).cloned().unwrap_or(candidate);
+        }
+        if seen.contains(&fixed) {
+            continue;
+        }
+        seen.push(fixed.clone());
+        let Json::Obj(fields) = item else { unreachable!() };
+        out.push(Json::Obj(
+            fields
+                .iter()
+                .map(|(k, v)| {
+                    (k.clone(), if k == "path" { Json::Str(fixed.clone()) } else { v.clone() })
+                })
+                .collect(),
+        ));
+    }
+    Json::Obj(vec![("ok".to_owned(), Json::Arr(out))])
+}
+
+/// Windows spells `<root>/...` paths with (possibly JSON-escaped) backslashes;
+/// only those runs are normalised, so `\\n` escapes elsewhere survive.
+fn slash_root_paths(text: &str) -> String {
+    let run = regex::Regex::new(r#"<root>[^"\s',)}\]]*"#).unwrap();
+    run.replace_all(text, |m: &regex::Captures| m[0].replace("\\\\", "/").replace('\\', "/"))
+        .into_owned()
+}
+
 fn json_escape(text: &str) -> String {
     let quoted = s(text).stringify();
     quoted[1..quoted.len() - 1].to_owned()
@@ -475,7 +527,19 @@ fn generated_scenarios_match() {
                 );
                 continue;
             }
-            assert_eq!(actual, *expected, "{name} step {index} {}", step.stringify());
+            let expected = if st(step, "op") == "tree" && case_insensitive(&root.path) {
+                fold_case(expected)
+            } else if cfg!(windows)
+                && get(get(expected, "error"), "code") == &s("ENOTDIR")
+                && st(step, "op") == "assert"
+            {
+                // Windows reports a path below a file as not found (Node: ENOENT),
+                // and the guard stops at a missing segment, so the old TS passed too.
+                Json::Obj(vec![("ok".to_owned(), Json::Null)])
+            } else {
+                expected.clone()
+            };
+            assert_eq!(actual, expected, "{name} step {index} {}", step.stringify());
         }
     }
 }
