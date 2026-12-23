@@ -156,6 +156,21 @@ async fn reads_and_writes_go_to_the_provider_and_only_the_repo_is_nodes() {
     assert_eq!(taken(&calls), ["/repos/acme/app/pulls"]);
     front.node_got();
 
+    // What waits for the checks gets them past the caches, with the pull request
+    // read before and after them. Node names the repo, asked for nothing more.
+    let ask = |id: &str| {
+        let scope = pull_request_scope(&json!({ "repoId": id }).to_string(), data_dir.path().to_str().unwrap());
+        json!({ "repoId": id, "scope": scope["result"], "number": "7" })
+    };
+    let checks = front.store("pull_requests/checks", ask("github")).await["result"].take();
+    assert_eq!((&checks["prNumber"], &checks["checks"]), (&json!(7), &json!([])));
+    assert_eq!((&checks["headRef"], &checks["checksHeadSha"]), (&json!("topic"), &json!("bbb")));
+    let read = taken(&calls);
+    assert_eq!(read.iter().filter(|path| *path == "/repos/acme/app/pulls/7").count(), 2);
+    assert!(read.iter().any(|path| path.ends_with("/bbb/check-runs")), "{read:?}");
+    assert_eq!(front.store("pull_requests/checks", ask("ado")).await["result"], json!(null));
+    assert_eq!(asked(&front), Vec::<String>::new());
+
     // Node answers for an Azure DevOps repo without a connected account, and
     // for what the chat database keeps while this front does not have it open.
     let ado = json!({ "repoId": "ado", "number": 7, "enabled": true });

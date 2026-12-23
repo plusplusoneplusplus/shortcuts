@@ -211,6 +211,16 @@ impl Stores {
                 }
             }
         });
+        let pull_requests = Arc::clone(&self.pull_requests);
+        registry.register("pull_requests", "checks", move |body| {
+            let actions = pull_requests.get().cloned();
+            async move {
+                match actions {
+                    Some(actions) => actions.current_checks(body).await,
+                    None => Ok(Value::Null),
+                }
+            }
+        });
         if let Some(chats) = &self.chats {
             chats.register(&mut registry);
         }
