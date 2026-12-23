@@ -913,6 +913,20 @@ describe('FollowUpExecutor', () => {
         expect(sdkMocks.mockSendMessage).toHaveBeenCalledTimes(1);
     });
 
+    it('ends a stopping chat as cancelled, without an error line, when it fails before the turn starts', async () => {
+        await store.addProcess(makeProcess({ status: 'cancelling', metadata: { type: 'chat', provider: 'claude' } }));
+        const executor = makeExecutor(store, {
+            resolveAiServiceForProvider: () => { throw new Error('Claude provider is currently disabled.'); },
+        });
+
+        await expect(executor.executeFollowUp('proc-1', 'msg')).rejects.toThrow('currently disabled');
+
+        const updated = store.processes.get('proc-1');
+        expect(updated?.status).toBe('cancelled');
+        expect(updated?.conversationTurns).toHaveLength(2);
+        expect(store.emitProcessComplete).toHaveBeenCalledWith('proc-1', 'cancelled', expect.any(String));
+    });
+
     it('relays mid-turn usage as a token-usage event (AC-05, follow-up)', async () => {
         sdkMocks.mockSendMessage.mockImplementation(async (opts: any) => {
             opts.onTokenUsage({ tokenLimit: 200_000, currentTokens: 55_000, conversationTokens: 40_000 });

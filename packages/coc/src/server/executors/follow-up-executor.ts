@@ -287,8 +287,13 @@ export class FollowUpExecutor extends ChatBaseExecutor {
         try {
             const current = await this.store.getProcess(processId);
             if (!current || current.status === 'failed' || current.status === 'cancelled') { return; }
-            const errorMsg = error instanceof Error ? error.message : String(error);
             const failedAt = new Date();
+            if (current.status === 'cancelling') {
+                await this.store.updateProcess(processId, { status: 'cancelled', endTime: failedAt });
+                this.store.emitProcessComplete(processId, 'cancelled', '0ms');
+                return;
+            }
+            const errorMsg = error instanceof Error ? error.message : String(error);
             await this.store.appendConversationTurn(
                 processId,
                 (turnIndex) => ({
