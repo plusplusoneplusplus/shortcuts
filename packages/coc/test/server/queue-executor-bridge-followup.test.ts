@@ -23,7 +23,7 @@ vi.mock('fs', async (importOriginal) => {
     };
 });
 
-import { TaskQueueManager, type QueuedTask } from '@plusplusoneplusplus/forge';
+import { applyTaskAmendment, TaskQueueManager, type QueuedTask } from '@plusplusoneplusplus/forge';
 import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { createMockProcessStore, createCompletedProcessWithSession } from '../helpers/mock-process-store';
@@ -430,7 +430,7 @@ describe('execute() short-circuit for chat-followup tasks', () => {
             requeueFromHistory: vi.fn(),
             returnToHistory: vi.fn(),
             markCompleted: vi.fn(),
-            updateTask: vi.fn(),
+            updateTask: vi.fn(), amendTask: applyTaskAmendment,
         };
         executor.setQueueManager(mockQueueManager as any);
 

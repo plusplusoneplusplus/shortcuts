@@ -37,7 +37,7 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
     cleanupTempDir: vi.fn(),
 }));
 
-import type { QueuedTask, TaskQueueManager } from '@plusplusoneplusplus/forge';
+import { applyTaskAmendment, type QueuedTask, type TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { cancelConversation } from '../../src/server/processes/cancel-conversation';
@@ -98,6 +98,7 @@ interface MockQueueManager extends Record<string, any> {
     tasks: Map<string, QueuedTask>;
     enqueue: ReturnType<typeof vi.fn>;
     getTask: ReturnType<typeof vi.fn>;
+    amendTask: typeof applyTaskAmendment;
     updateTask: ReturnType<typeof vi.fn>;
     requeueFromHistory: ReturnType<typeof vi.fn>;
 }
@@ -108,6 +109,7 @@ function createMockQueueManager(): MockQueueManager {
         tasks,
         enqueue: vi.fn((task: QueuedTask) => { tasks.set(task.id, task); return task.id; }),
         getTask: vi.fn((id: string) => tasks.get(id)),
+        amendTask: applyTaskAmendment,
         updateTask: vi.fn((id: string, updates: Partial<QueuedTask>) => {
             const existing = tasks.get(id);
             if (existing) { tasks.set(id, { ...existing, ...updates }); }
