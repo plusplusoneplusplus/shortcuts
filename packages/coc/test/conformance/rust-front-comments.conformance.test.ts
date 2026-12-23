@@ -124,6 +124,18 @@ describe.skipIf(why !== undefined)(`Rust front page comments${why ? ` [skipped: 
             const [first, ...others] = await everywhere(method, request);
             const name = `${method} ${JSON.stringify(request)}`;
             expect(first.map(a => a.status), name).toEqual([status, status]);
+            if (status >= 500) {
+                // A failure: the same status and code everywhere, but the
+                // Rust service words its own error, naming what failed
+                // (a failure is never handed to Node, see coc-server's services.rs).
+                const code = (a: Answer) => (JSON.parse(a.body.toString()) as { code?: string }).code;
+                for (const other of others) {
+                    expect(other.map(a => [a.status, a.type, code(a)]), name).toEqual(first.map(a => [a.status, a.type, code(a)]));
+                }
+                const rust = JSON.parse(others[others.length - 1][0].body.toString()) as { message?: string };
+                expect(rust.message, name).toMatch(/^reading the comments failed: /);
+                continue;
+            }
             for (const other of others) {expect(other, name).toEqual(first);}
         }
     }, 120_000);
