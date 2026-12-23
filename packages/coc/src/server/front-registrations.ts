@@ -53,6 +53,7 @@ import { voiceFrontRegistration } from './voice/front-voice';
 import { projectFrontRegistration, type ProjectFrontDeps } from './workspaces/front-projects';
 import { projectClonesFrontRegistration, type ProjectClonesFrontDeps } from './workspaces/front-registration';
 import { chatActivityFrontRegistration } from './streaming/front-chat-activity';
+import { pageSocketsFrontRegistration } from './streaming/front-page-sockets';
 import type { ProcessWebSocketServer } from './streaming/websocket';
 
 /** What the registrations are made from; `index.ts` builds it once. */
@@ -62,7 +63,7 @@ export interface FrontRegistrationDeps {
     scheduleManager: ScheduleManager;
     repoTreeService: Pick<RepoTreeService, 'resolveRepoRecord' | 'refreshFileIndexes'>;
     /** The page sockets; undefined until they are up. */
-    getWsServer: () => Pick<ProcessWebSocketServer, 'broadcastGitChanged' | 'broadcastProcessEvent'> | undefined;
+    getWsServer: () => Pick<ProcessWebSocketServer, 'broadcastGitChanged' | 'broadcastProcessEvent' | 'frontPages'> | undefined;
     /** The queue's hooks that chat events update. */
     bridge: Pick<QueueExecutorBridge, 'updateTaskDisplayName'>;
     /** ExtensionService's agent providers; undefined without a live config. */
@@ -129,6 +130,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         languageServerContextFrontRegistration(deps),
         languageServersFrontRegistration(deps),
         mcpFrontRegistration(deps),
+        pageSocketsFrontRegistration(deps),
         pairingFrontRegistration(deps.devices),
         projectClonesFrontRegistration(deps),
         projectFrontRegistration(deps.projects),

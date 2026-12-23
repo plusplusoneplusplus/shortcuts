@@ -29,7 +29,7 @@ export class DashboardDiscoveryRelay extends LiveRelay {
         return this.question(workspaceId, query ?? null, signal);
     }
 
-    private question<T>(workspaceId: string, query: DashboardChatQuery | null | undefined, signal?: AbortSignal): Promise<T> {
+    protected question<T>(workspaceId: string, query: DashboardChatQuery | null | undefined, signal?: AbortSignal): Promise<T> {
         if (signal?.aborted) return Promise.reject(signal.reason);
         const id = randomUUID();
         return this.call({ op: 'ask', id, workspaceId, query }, 10_000, signal, () => ({ op: 'abort', id }));
