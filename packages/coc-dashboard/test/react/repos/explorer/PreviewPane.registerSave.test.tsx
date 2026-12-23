@@ -62,7 +62,7 @@ describe('PreviewPane — onRegisterSave (AC-04)', () => {
         let result: boolean | undefined;
         await act(async () => { result = await registry.save!(); });
         expect(result).toBe(true);
-        expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith('ws-1', 'a.ts', 'edited text');
+        expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith('ws-1', 'a.ts', 'edited text', undefined, undefined);
         expect(screen.queryByTestId('dirty-indicator')).not.toBeInTheDocument();
     });
 
@@ -79,7 +79,8 @@ describe('PreviewPane — onRegisterSave (AC-04)', () => {
         let result: boolean | undefined;
         await act(async () => { result = await registry.save!(); });
         expect(result).toBe(false);
-        expect(await screen.findByTestId('preview-error')).toHaveTextContent('EACCES: permission denied');
+        expect(await screen.findByRole('alert')).toHaveTextContent('EACCES: permission denied');
+        expect(screen.getByTestId('mock-monaco-textarea')).toHaveValue('edited');
     });
 
     it('registers null for a trusted absolute-path buffer', async () => {

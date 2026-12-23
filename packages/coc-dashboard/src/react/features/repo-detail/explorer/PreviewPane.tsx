@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Spinner, Button } from '../../../ui';
 import { FileViewer } from '../../../shared/file-viewer/FileViewer';
+import { FileSaveConflict } from '../../../shared/file-viewer/FileSaveConflict';
 import type {
     EditorModelMountContext,
     EditorNavigationController,
@@ -252,6 +253,16 @@ export function PreviewPane({ editingScope, repoId, routingRef, definitionPrevie
 
     return (
         <div className="relative w-full h-full overflow-hidden" data-testid="preview-pane">
+            {session.content.saveConflict && <FileSaveConflict
+                key={identity.contentKey}
+                readDisk={session.readDisk}
+                busy={isSaving || reload.busy}
+                onReload={reload.confirm}
+                onOverwrite={() => void session.handleOverwrite()}
+            />}
+            {session.content.saveError && !session.content.saveConflict && (
+                <div role="alert" className="relative z-20 p-3 text-xs text-red-600">{session.content.saveError}</div>
+            )}
             {identityFailure && <div role="alert">{identityFailure.message} <button type="button" onClick={identityFailure.retry}>{tr('repoDetail.retryGoToDefinition')}</button></div>}
             {/* Floating toolbar: close + save controls */}
             {!loading && (

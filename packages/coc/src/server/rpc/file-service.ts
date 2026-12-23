@@ -6,6 +6,7 @@
  */
 
 import * as fs from 'fs';
+import { createHash } from 'crypto';
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
@@ -234,6 +235,8 @@ const timestamp = (iso?: string | number) => {
     return Number.isNaN(date.getTime()) ? undefined : timestampFromDate(date);
 };
 const TEXT_TYPES = /^(text\/|application\/(json|xml|javascript)|image\/svg\+xml)/;
+const repoRevision = (content: string, binary = false) =>
+    createHash('sha256').update(binary ? 'base64\0' : 'utf-8\0').update(content).digest('hex');
 
 /** Case-insensitive ranges of `needle` in `text`, in code points. */
 function rangesOf(text: string, needle: string): { start: number; length: number }[] {
@@ -257,6 +260,8 @@ interface RootOps {
 }
 
 export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof FileService> {
+    const repoWrites = new Map<string, Promise<void>>();
+
     function repoRoot(id: string, showIgnored: boolean): RootOps {
         const repos = deps.repos;
         type Entry = { name: string; type: 'dir' | 'file'; size?: number; path: string; children?: Entry[] };
@@ -275,11 +280,32 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
             if (err instanceof ConnectError && err.code === Code.InvalidArgument) {return true;} // a folder
             throw err;
         });
-        const write = async (path: string, content: string, binary: boolean) => {
+        const write = async (path: string, content: string, binary: boolean, baseRevision = '') => {
             if (binary) {throw new ConnectError('repo files are written as text', Code.InvalidArgument);}
             await known(path);
-            await repoCall(() => repos.tree.writeBlob(id, path, content));
-            return file({ path, name: nameOf(path), size: BigInt(Buffer.byteLength(content)) });
+            const previous = repoWrites.get(id);
+            let release!: () => void;
+            const pending = new Promise<void>(resolve => { release = resolve; });
+            repoWrites.set(id, pending);
+            await previous;
+            try {
+                if (baseRevision) {
+                    let current;
+                    try {
+                        current = await read(path);
+                    } catch (error) {
+                        throw new ConnectError(`Cannot check revision of ${path}`, Code.Aborted, undefined, undefined, error);
+                    }
+                    if (repoRevision(current.content, current.encoding === 'base64') !== baseRevision) {
+                        throw new ConnectError(`${path} changed on disk`, Code.Aborted);
+                    }
+                }
+                await repoCall(() => repos.tree.writeBlob(id, path, content));
+                return file({ path, name: nameOf(path), size: BigInt(Buffer.byteLength(content)), revision: repoRevision(content) });
+            } finally {
+                release();
+                if (repoWrites.get(id) === pending) {repoWrites.delete(id);}
+            }
         };
         return {
             async list(path, recursive, depth) {
@@ -296,15 +322,15 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
                 const blob = await read(path);
                 const binary = blob.encoding === 'base64';
                 const size = binary ? Buffer.from(blob.content, 'base64').length : Buffer.byteLength(blob.content);
-                return { file: file({ path, name: nameOf(path), size: BigInt(size) }), content: blob.content, binary, mimeType: blob.mimeType };
+                return { file: file({ path, name: nameOf(path), size: BigInt(size), revision: repoRevision(blob.content, binary) }), content: blob.content, binary, mimeType: blob.mimeType };
             },
             async create(path, isDir, content, binary) {
                 if (isDir) {throw new ConnectError('folders can\'t be created in a repo root', Code.InvalidArgument);}
                 if (await exists(path)) {throw new ConnectError(`${path} already exists`, Code.AlreadyExists);}
                 return write(path, content, binary);
             },
-            async write(path, content, binary) {
-                return write(path, content, binary);
+            async write(path, content, binary, baseRevision) {
+                return write(path, content, binary, baseRevision);
             },
             async move() {
                 throw new ConnectError('repo files can\'t be moved here; use GitService', Code.InvalidArgument);

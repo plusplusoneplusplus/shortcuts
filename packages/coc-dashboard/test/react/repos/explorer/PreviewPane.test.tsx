@@ -100,7 +100,7 @@ describe('PreviewPane', () => {
         expect(screen.getByTestId('mock-monaco-editor')).toHaveAttribute('data-value', 'initial');
         await act(async () => { save(); });
         expect(mockExplorerApi.writeBlob).not.toHaveBeenCalled();
-        expect(screen.getByTestId('preview-error')).toHaveTextContent('being deleted');
+        expect(screen.getByRole('alert')).toHaveTextContent('being deleted');
         act(release);
         view.unmount();
     });
@@ -212,7 +212,7 @@ describe('PreviewPane', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Raw' }));
         expect(screen.getByTestId('mock-monaco-textarea')).toHaveValue('# Updated');
         await act(async () => { expect(await save?.()).toBe(true); });
-        expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith('r1', 'doc.markdown', '# Updated', 'remote:clone-a');
+        expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith('r1', 'doc.markdown', '# Updated', 'remote:clone-a', undefined);
         expect(screen.queryByTestId('dirty-indicator')).not.toBeInTheDocument();
     });
 
@@ -403,7 +403,7 @@ describe('PreviewPane', () => {
         expect(screen.queryByTestId('preview-oversized')).toBeNull();
         fireEvent.change(screen.getByTestId('mock-monaco-textarea'), { target: { value: content + 'x' } });
         fireEvent.click(screen.getByTestId('save-btn'));
-        await waitFor(() => expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith('r1', 'large.ts', content + 'x'));
+        await waitFor(() => expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith('r1', 'large.ts', content + 'x', undefined, undefined));
     });
 
     it('truncates content exceeding 10 MB and still renders Monaco', async () => {
@@ -588,7 +588,7 @@ describe('PreviewPane', () => {
             screen.getByTestId('save-btn').click();
         });
 
-        expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith('r1', 'a.ts', 'modified');
+        expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith('r1', 'a.ts', 'modified', undefined, undefined);
     });
 
     it('saves the latest editor text through the mounted save action', async () => {
@@ -614,7 +614,7 @@ describe('PreviewPane', () => {
 
         await act(async () => { mockMonaco.saveAction?.(); });
 
-        expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith('r1', 'a.ts', 'edited through shortcut');
+        expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith('r1', 'a.ts', 'edited through shortcut', undefined, undefined);
         expect(mockLanguageDocument.markSaved).toHaveBeenCalledWith('edited through shortcut');
     });
 

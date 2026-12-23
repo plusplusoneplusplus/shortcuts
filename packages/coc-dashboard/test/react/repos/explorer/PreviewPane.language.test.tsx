@@ -211,6 +211,8 @@ describe('PreviewPane — language document (AC-02)', () => {
                 'ws-1',
                 'src/app.pyw',
                 'print("still editable")',
+                undefined,
+                undefined,
             ));
         },
     );
