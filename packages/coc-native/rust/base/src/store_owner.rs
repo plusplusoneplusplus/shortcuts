@@ -76,6 +76,9 @@ pub enum StoreId {
     Voice,
     /// The web terminal: its shells and `repos/<repo>/terminals`.
     Terminals,
+    /// The remote servers: their records (in `Sqlite`, which this one needs), and
+    /// the `ssh` and `devtunnel` connections to them.
+    RemoteServers,
     /// The main SQLite database.
     Sqlite,
     /// Git operation jobs, `git-ops.json` per repo (`GitOpsStore`).
@@ -89,7 +92,7 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 12] = [
+    pub const ALL: [StoreId; 13] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -98,6 +101,7 @@ impl StoreId {
         StoreId::Pairings,
         StoreId::Voice,
         StoreId::Terminals,
+        StoreId::RemoteServers,
         StoreId::Sqlite,
         StoreId::GitOps,
         StoreId::Settings,
@@ -115,6 +119,7 @@ impl StoreId {
             StoreId::Pairings => "pairings",
             StoreId::Voice => "voice",
             StoreId::Terminals => "terminals",
+            StoreId::RemoteServers => "remote_servers",
             StoreId::Sqlite => "sqlite",
             StoreId::GitOps => "git_ops",
             StoreId::Settings => "settings",
@@ -284,6 +289,7 @@ mod tests {
                 "pairings",
                 "voice",
                 "terminals",
+                "remote_servers",
                 "sqlite",
                 "git_ops",
                 "settings",

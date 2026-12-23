@@ -7,7 +7,7 @@
  */
 import { Code, ConnectError, type Client } from '@connectrpc/connect';
 import { createCocClient, createCocTransport, GitService, type PatchSource, type RunResponse } from '@plusplusoneplusplus/coc-api';
-import type { RemoteServerRuntimeService } from './remote-server-runtime-service';
+import type { RemoteServerRuntimeApi } from './remote-server-runtime-service';
 
 const LOCAL_LABEL = 'Current CoC';
 const SHA = /^[a-fA-F0-9]{4,40}$/;
@@ -33,7 +33,7 @@ export interface CommitTransferResult {
 }
 
 export interface CommitTransferDeps {
-    runtime: Pick<RemoteServerRuntimeService, 'getServer' | 'healthForServer'>;
+    runtime: Pick<RemoteServerRuntimeApi, 'getServer' | 'healthById'>;
     getLocalBaseUrl?: () => string | undefined;
     requestTimeoutMs?: number;
     /** Tests swap in an in-process client. */
@@ -60,9 +60,9 @@ export function createCommitTransfer(deps: CommitTransferDeps): CommitTransfer {
         }
         const server = deps.runtime.getServer(serverId);
         if (!server) {throw new ConnectError(`Remote server not found: ${serverId}`, Code.NotFound);}
-        const health = await deps.runtime.healthForServer(server);
-        if (health.status !== 'online' || !health.effectiveUrl) {
-            throw new ConnectError(`Remote server "${server.label}" is not online${health.error ? `: ${health.error}` : ''}`, Code.Unavailable);
+        const health = await deps.runtime.healthById(serverId);
+        if (health?.status !== 'online' || !health.effectiveUrl) {
+            throw new ConnectError(`Remote server "${server.label}" is not online${health?.error ? `: ${health.error}` : ''}`, Code.Unavailable);
         }
         return { id: server.id, label: server.label, git: gitClientFor(health.effectiveUrl) };
     };

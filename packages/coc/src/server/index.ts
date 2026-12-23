@@ -117,6 +117,8 @@ import { createNotesFileOps } from './notes/notes-file-ops';
 import { gitInfoCache } from './git/git-info-cache';
 import { NotesGitTimerManager } from './notes/git/notes-git-timer-manager';
 import { DevTunnelConnector } from './servers/devtunnel-connector';
+import { FrontRemoteServers } from './servers/front-remote-servers';
+import type { RemoteServerTopologyAction } from './servers/remote-servers';
 import { SshConnector } from './servers/ssh-connector';
 import { RemoteServerStore } from './servers/remote-server-store';
 import { installRemoteProxy } from './servers/remote-proxy';
@@ -918,13 +920,17 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     cleanupInfra = createCleanupInfrastructure(store, dataDir, queueFacade, backgroundScheduler);
     const { outputPruner, staleDetector } = cleanupInfra;
     const notesGitTimerManager = new NotesGitTimerManager();
-    const remoteServerStore = new RemoteServerStore(store.getDatabase());
+    const onRemoteServerChanged = (serverId: string, action: RemoteServerTopologyAction) => wsServer?.broadcastProcessEvent({
+        type: 'server-topology-changed', serverId, action, timestamp: Date.now(),
+    });
+    const frontRemoteServers = storeOwner('remote_servers') === 'server' ? new FrontRemoteServers() : undefined;
+    await frontRemoteServers?.open();
+    // While `coc-server` owns the remote servers, the connectors here connect nothing.
+    const remoteServerStore = frontRemoteServers ? undefined : new RemoteServerStore(store.getDatabase());
     const remoteServerConnector = new DevTunnelConnector();
     const remoteServerSshConnector = new SshConnector({
-        onIdentityObserved: (server, identity) => remoteServerStore.rememberSshIdentity(server, identity),
-        onStateChanged: serverId => wsServer?.broadcastProcessEvent({
-            type: 'server-topology-changed', serverId, action: 'connection', timestamp: Date.now(),
-        }),
+        onIdentityObserved: (server, identity) => remoteServerStore?.rememberSshIdentity(server, identity),
+        onStateChanged: serverId => onRemoteServerChanged(serverId, 'connection'),
     });
 
     // Sync engines — one per virtual workspace, only active when gitRemote is configured.
@@ -960,6 +966,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         runtimeConfigService,
         canvasExtensionRuntime,
         remoteServerStore,
+        frontRemoteServers,
         remoteServerConnector,
         remoteServerSshConnector,
         getLocalBaseUrl: () => localBaseUrl,
@@ -1113,6 +1120,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         sandboxes: rpcDeps.sandboxes,
         teamsChats: frontTeamsChats,
         queueLink,
+        remoteServers: frontRemoteServers,
+        onRemoteServerChanged,
         devices,
         config: () => runtimeConfigService.config,
         cronEnabled: resolvedConfig?.cron?.enabled ?? false,
@@ -1285,8 +1294,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         // identity-qualified chat links cannot resolve against a server whose
         // identity the dashboard never observed.
         void Promise.allSettled([
-            remoteServerConnector.connectConfigured(remoteServerStore.list()),
-            remoteServerSshConnector.connectConfigured(remoteServerStore.list()),
+            remoteServerConnector.connectConfigured(remoteServerStore?.list() ?? []),
+            remoteServerSshConnector.connectConfigured(remoteServerStore?.list() ?? []),
         ]).then(() => remoteServerRuntime.list()).catch(() => { /* best-effort probe */ });
     } catch (error) {
         process.stderr.write(`[servers] Failed to start remote server connectors: ${error instanceof Error ? error.message : String(error)}\n`);
