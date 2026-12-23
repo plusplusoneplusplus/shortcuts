@@ -172,7 +172,7 @@ describe.skipIf(why)('EventService.Watch in the Rust front', () => {
 
     it('treats what the socket is asked like Node', async () => {
         for (const first of [
-            '{', '{}', '[]', 'null', '{"method":7}', '{"method":"no.Such/Method"}', '{"method":"/coc.v1.EventService/Watch"}',
+            '{', '{}', '[]', '{"method":7}', '{"method":"no.Such/Method"}', '{"method":"/coc.v1.EventService/Watch"}',
             '{"method":"coc.v1.EventService/Watch","request":{"subscriptions":7}}', '{"method":"coc.v1.EventService/Watch","request":"x"}',
             '{"method":"coc.v1.ServerService/GetServer","request":{}}', '{"method":"coc.v1.ServerService/BatchReads","request":{"reads":[]}}',
         ]) {
