@@ -5,7 +5,7 @@
 use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
@@ -15,7 +15,8 @@ use coc_native_core::language_servers::archive_install::install_archive;
 use coc_native_core::language_servers::built_in_definitions_json;
 use coc_native_core::language_servers::client_requests::DEFAULT_CLIENT_CAPABILITIES;
 use coc_native_core::language_servers::connection::{LspClient, LspEvent, LspSpawnOptions};
-use coc_native_core::language_servers::runtimes::{dispatch, NativeHost};
+use coc_native_core::language_servers::runtimes::{dispatch, NativeHost, Probe, RuntimeHost};
+use coc_native_core::transcripts::json::Json;
 use serde_json::{json, Value};
 
 fn preset(id: &str) -> Value {
@@ -39,9 +40,84 @@ fn context(home: &Path, env: Value) -> Value {
     })
 }
 
-fn ask(op: &str, request: Value) -> Value {
-    let reply = dispatch(op, &request.to_string(), &NativeHost).unwrap();
+/// The file system with nothing outside `home`: toolchains installed on this
+/// machine, such as a newer JDK, must not change what a test finds.
+struct OnlyHome(PathBuf);
+
+impl OnlyHome {
+    fn holds(&self, path: &str) -> bool {
+        // macOS temp folders are links, so real paths are spelled differently.
+        let real = fs::canonicalize(&self.0).unwrap();
+        Path::new(path).starts_with(&self.0) || Path::new(path).starts_with(real)
+    }
+}
+
+impl RuntimeHost for OnlyHome {
+    fn exists(&self, candidate: &str) -> Probe<bool> {
+        Ok(self.holds(candidate) && NativeHost.exists(candidate)?)
+    }
+    fn read_json(&self, file: &str) -> Probe<Option<Json>> {
+        if self.holds(file) {
+            NativeHost.read_json(file)
+        } else {
+            Ok(None)
+        }
+    }
+    fn read_file(&self, file: &str) -> Probe<Option<String>> {
+        if self.holds(file) {
+            NativeHost.read_file(file)
+        } else {
+            Ok(None)
+        }
+    }
+    fn is_executable(&self, candidate: &str) -> Probe<bool> {
+        Ok(self.holds(candidate) && NativeHost.is_executable(candidate)?)
+    }
+    fn realpath(&self, candidate: &str) -> Probe<Option<String>> {
+        if self.holds(candidate) {
+            NativeHost.realpath(candidate)
+        } else {
+            Ok(None)
+        }
+    }
+    fn read_dir(&self, directory: &str) -> Probe<Vec<String>> {
+        if self.holds(directory) {
+            NativeHost.read_dir(directory)
+        } else {
+            Ok(Vec::new())
+        }
+    }
+    fn resolve_bundled(&self, specifier: &str) -> Probe<Option<String>> {
+        NativeHost.resolve_bundled(specifier)
+    }
+    fn resolve_symbols_binary(&self) -> Probe<Option<String>> {
+        NativeHost.resolve_symbols_binary()
+    }
+    fn resolve_on_path(&self, command: &str) -> Option<Probe<Option<String>>> {
+        NativeHost.resolve_on_path(command)
+    }
+    fn run_rustup_which(&self, root_path: &str, timeout_ms: u64) -> Option<Probe<Option<String>>> {
+        NativeHost.run_rustup_which(root_path, timeout_ms)
+    }
+    fn is_rustup_proxy(&self, candidate: &str) -> Option<Probe<bool>> {
+        NativeHost.is_rustup_proxy(candidate)
+    }
+}
+
+fn ask_host(op: &str, request: &Value, host: &dyn RuntimeHost) -> Value {
+    let reply = dispatch(op, &request.to_string(), host).unwrap();
     serde_json::from_str::<Value>(&reply).unwrap()["value"].clone()
+}
+
+/// Asks about a machine that holds only the request's `context` home.
+fn ask(op: &str, request: Value) -> Value {
+    let home = request["ctx"]["homeDir"].as_str().unwrap().into();
+    ask_host(op, &request, &OnlyHome(home))
+}
+
+/// Asks about this machine.
+fn ask_here(op: &str, request: Value) -> Value {
+    ask_host(op, &request, &NativeHost)
 }
 
 fn executable(file: &Path) {
@@ -313,8 +389,10 @@ fn check_real_server(
     });
     let mut ctx = context(data.path(), env);
     ctx["dataDir"] = json!(data.path());
-    let plan =
-        ask("installer.plan", json!({ "dataDir": data.path(), "definitionId": id, "ctx": ctx }));
+    let plan = ask_here(
+        "installer.plan",
+        json!({ "dataDir": data.path(), "definitionId": id, "ctx": ctx }),
+    );
     let started = Instant::now();
     if plan["kind"] == "download" {
         let text = |key: &str| plan[key].as_str().unwrap();
@@ -334,7 +412,7 @@ fn check_real_server(
     println!("{id}: installed in {:?}", started.elapsed());
 
     let runtime =
-        ask("prepare", json!({ "definition": preset(id), "rootPath": project, "ctx": ctx }));
+        ask_here("prepare", json!({ "definition": preset(id), "rootPath": project, "ctx": ctx }));
     let (tx, rx) = mpsc::channel();
     let options = LspSpawnOptions {
         command: runtime["command"].as_str().unwrap().to_owned(),
