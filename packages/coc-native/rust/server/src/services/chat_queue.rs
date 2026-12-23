@@ -576,9 +576,6 @@ impl ChatQueue {
         self: Arc<Self>,
         req: UpdateQueueRequest,
     ) -> Result<UpdateQueueResponse, Answer> {
-        if req.fail_running {
-            return Err(Answer::Decline);
-        }
         let paths = req.update_mask.unwrap_or_default().paths;
         let known = |path: &String| CONTROLS.contains(&path.as_str());
         let unknown: Vec<String> = paths.iter().filter(|path| !known(path)).cloned().collect();
@@ -627,6 +624,12 @@ impl ChatQueue {
             let cleared = clear_chats(self.reads.store()?.database, repo).await?;
             send_event(&self.reads.node, "chats-cleared", &json!({})).await;
             answer.cleared += count(cleared as usize);
+        }
+        if req.fail_running {
+            // Of every queue: the turns to end are Node's.
+            let reason = Some(&req.fail_reason).filter(|reason| !reason.is_empty());
+            let failed = self.act("", "force-fail-running", json!({ "reason": reason })).await?;
+            answer.failed = count(failed.as_u64().unwrap_or(0) as usize);
         }
         // What was asked is done, so a repo without a queue is an empty one here, not an error.
         let stats =

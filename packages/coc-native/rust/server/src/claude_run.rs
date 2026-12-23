@@ -64,6 +64,7 @@
 
 mod prepare;
 mod provider;
+mod question;
 mod turn;
 
 pub use provider::{chat_run, ClaudeProvider};

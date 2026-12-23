@@ -27,6 +27,7 @@ import { languageServersFrontRegistration } from './language-servers/front-regis
 import { agentToolsFrontRegistration } from './llm-tools/front-registration';
 import { accountChatsFrontRegistration, type FrontAccountChats } from './messaging/front-account-chats';
 import { teamsChatsFrontRegistration, type FrontTeamsChats } from './messaging/front-teams-chats';
+import { whatsappFrontRegistration, type FrontWhatsApp } from './messaging/front-whatsapp';
 import { repoPreferencesFrontRegistration, type SettingsFrontDeps } from './preferences/front-registration';
 import { chatActsFrontRegistration, type FrontChatActDeps } from './processes/front-chat-acts';
 import { chatEventsFrontRegistration } from './processes/front-chat-events';
@@ -74,7 +75,7 @@ export interface FrontRegistrationDeps {
     scheduleManager: ScheduleManager;
     repoTreeService: Pick<RepoTreeService, 'resolveRepoRecord' | 'refreshFileIndexes'>;
     /** The page sockets; undefined until they are up. */
-    getWsServer: () => Pick<ProcessWebSocketServer, 'broadcastGitChanged' | 'broadcastProcessEvent' | 'frontPages'> | undefined;
+    getWsServer: () => Pick<ProcessWebSocketServer, 'broadcastGitChanged' | 'broadcastGitInfoRefreshed' | 'broadcastProcessEvent' | 'frontPages'> | undefined;
     /** The queue's hooks that chat events update. */
     bridge: Pick<QueueExecutorBridge, 'updateTaskDisplayName'>;
     /** ExtensionService's agent providers; undefined without a live config. */
@@ -117,6 +118,8 @@ export interface FrontRegistrationDeps {
     accountChats: FrontAccountChats | undefined;
     /** The Teams chats when `coc-server` owns them. */
     teamsChats: FrontTeamsChats | undefined;
+    /** The WhatsApp connection when `coc-server` owns it. */
+    whatsapp: FrontWhatsApp | undefined;
     /** The queues when `coc-server` owns them. */
     queueLink: QueueLink | undefined;
     /** The crons and wake-ups when `coc-server` owns their timers. */
@@ -182,6 +185,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         turnFrontRegistration({ ...deps.turns, dataDir, store, config }),
         turnToolsFrontRegistration(deps.turns),
         voiceFrontRegistration(deps),
+        whatsappFrontRegistration(deps),
         workItemFrontRegistration(deps),
     ];
 }

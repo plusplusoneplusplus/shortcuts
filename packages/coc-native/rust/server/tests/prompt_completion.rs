@@ -74,7 +74,7 @@ fn pair(completion: &str, source: &str) -> (String, String) {
 
 #[tokio::test]
 async fn nobody_is_asked_unless_the_user_turned_it_on() {
-    let server = Server::start(json!({ "copilot": true })).await;
+    let server = Server::start(json!({ "provider": "copilot" })).await;
     assert_eq!(server.found("hybrid").await, pair("", ""));
     server.prefer(json!({ "enabled": true }));
     assert_eq!(server.found("history").await, pair(" login", "history"));
@@ -86,16 +86,26 @@ async fn nobody_is_asked_unless_the_user_turned_it_on() {
 #[tokio::test]
 async fn a_tool_that_does_not_start_leaves_history() {
     let server =
-        Server::start(json!({ "copilot": true, "launch": { "error": "no Copilot" } })).await;
+        Server::start(json!({ "provider": "copilot", "launch": { "error": "no Copilot" } })).await;
     server.prefer(json!({ "enabled": true }));
     assert_eq!(server.found("hybrid").await, pair(" login", "history"));
     assert_eq!(server.found("ai").await, pair("", ""));
 }
 
 #[tokio::test]
-async fn node_asks_another_agents_model() {
-    let server = Server::start(json!({ "copilot": false })).await;
+async fn node_asks_the_model_of_an_agent_that_only_it_runs() {
+    let server = Server::start(json!({})).await;
     server.prefer(json!({ "enabled": true }));
     assert_eq!(server.complete("hybrid").await, Answer::Decline);
     assert_eq!(server.found("history").await, pair(" login", "history"));
+}
+
+#[tokio::test]
+async fn another_agents_tool_that_does_not_start_leaves_history_too() {
+    for provider in ["codex", "claude"] {
+        let gone = json!({ "command": "no-such-tool", "args": [] });
+        let server = Server::start(json!({ "provider": provider, "launch": gone })).await;
+        server.prefer(json!({ "enabled": true }));
+        assert_eq!(server.found("hybrid").await, pair(" login", "history"), "{provider}");
+    }
 }

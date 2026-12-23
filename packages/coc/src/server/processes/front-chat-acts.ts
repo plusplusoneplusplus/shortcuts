@@ -25,7 +25,7 @@ export interface FrontChatActDeps {
         chatMessages: Pick<ChatMessageOps, 'retargetNote'>;
         chatSettings: ChatSettingsOps;
         chatUpdates: Pick<ChatUpdates, 'move'>;
-        queue: Pick<QueueOps, 'forceFail' | 'setProvider'>;
+        queue: Pick<QueueOps, 'forceFail' | 'forceFailRunning' | 'setProvider'>;
         sideNotes: Pick<SideNoteOps, 'list' | 'delete'>;
         turnActions: Pick<TurnActions, 'answerQuestions' | 'rewind'>;
     };
@@ -48,6 +48,8 @@ export function chatActsFrontRegistration({ store, chatActs, queueLink }: FrontC
     const acts: Record<string, (chatId: string, args: Record<string, unknown>) => Promise<unknown>> = {
         'stop': chatId => chatActs.chatSettings.cancel(chatId),
         'force-fail': (_, { task, reason }) => chatActs.queue.forceFail(task as string, reason as string | undefined),
+        /** Of every queue; how many. */
+        'force-fail-running': async (_, { reason }) => (await chatActs.queue.forceFailRunning(reason as string | undefined)).forceFailed,
         'compact': (chatId, { instructions }) => chatActs.chatSettings.compact(chatId, instructions as string),
         'cancel-compaction': chatId => chatActs.chatSettings.cancelCompaction(chatId),
         'resume-restart': chatId => chatActs.chatSettings.resumeRestartNow(chatId),
