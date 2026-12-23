@@ -25,7 +25,7 @@ use base64::Engine;
 use coc_native_core::accounts;
 use coc_native_core::providers::accounts::{
     parse_account_remote, resolve_account, AccountContext, AccountProvider, AccountResolution,
-    ConnectedAccount,
+    AccountsFile, ConnectedAccount,
 };
 use coc_native_core::providers::token::{
     AccessToken, AdoCliAccount, AdoTokenResolver, ResolveAdoAccessTokenOptions, TokenFetcher,
@@ -183,19 +183,8 @@ impl Credentials {
         scope: &AccountScope,
         context: &AccountContext,
     ) -> Result<Option<Credential>, CredentialError> {
-        let data_dir = scope.data_dir.clone();
-        let file = tokio::task::spawn_blocking(move || accounts::read(&data_dir))
-            .await
-            .map_err(|_| CredentialError::Failed("reading the accounts failed".into()))?
-            .map_err(CredentialError::Failed)?;
-        let account = match resolve_account(&file, context) {
-            AccountResolution::None { .. } => return Ok(None),
-            AccountResolution::Missing { host, login, reason } => {
-                let reason = format!("{reason:?}").to_lowercase();
-                return Err(CredentialError::NotSignedIn { host, login, reason });
-            }
-            AccountResolution::Account { account, .. } => account,
-        };
+        let file = read_accounts(&scope.data_dir).await?;
+        let Some(account) = picked_account(&file, context)? else { return Ok(None) };
         let token = match account.provider {
             AccountProvider::Github => github_token(&scope.token_store, &account).await?,
             AccountProvider::Ado => self.ado_token(&scope.data_dir, &account).await?,
@@ -230,7 +219,7 @@ impl Credentials {
         Ok(token.map(|token| GitHubCredential { host, login: None, token: Secret::new(token) }))
     }
 
-    async fn ado_token(
+    pub async fn ado_token(
         &self,
         data_dir: &Path,
         account: &ConnectedAccount,
@@ -254,7 +243,46 @@ impl Credentials {
     }
 }
 
-async fn github_token(
+/// The connected accounts, read now.
+pub async fn read_accounts(data_dir: &Path) -> Result<AccountsFile, CredentialError> {
+    let data_dir = data_dir.to_owned();
+    tokio::task::spawn_blocking(move || accounts::read(&data_dir))
+        .await
+        .map_err(|_| CredentialError::Failed("reading the accounts failed".into()))?
+        .map_err(CredentialError::Failed)
+}
+
+/// The account the resolver picks for `context`; `None` when it picks none.
+pub fn picked_account(
+    file: &AccountsFile,
+    context: &AccountContext,
+) -> Result<Option<ConnectedAccount>, CredentialError> {
+    match resolve_account(file, context) {
+        AccountResolution::None { .. } => Ok(None),
+        AccountResolution::Missing { host, login, reason } => {
+            let reason = format!("{reason:?}").to_lowercase();
+            Err(CredentialError::NotSignedIn { host, login, reason })
+        }
+        AccountResolution::Account { account, .. } => Ok(Some(account)),
+    }
+}
+
+/// Exactly the account `login` on `host`.
+pub fn named_account(
+    file: &AccountsFile,
+    host: &str,
+    login: &str,
+) -> Result<ConnectedAccount, CredentialError> {
+    let lower = login.to_lowercase();
+    let named = |own: &&ConnectedAccount| own.host == host && own.login.to_lowercase() == lower;
+    file.accounts.iter().find(named).cloned().ok_or_else(|| CredentialError::NotSignedIn {
+        host: host.to_owned(),
+        login: login.to_owned(),
+        reason: "not connected".to_owned(),
+    })
+}
+
+pub async fn github_token(
     scope: &TokenStoreScope,
     account: &ConnectedAccount,
 ) -> Result<Secret, CredentialError> {

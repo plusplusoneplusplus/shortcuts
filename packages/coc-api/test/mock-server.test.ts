@@ -614,6 +614,9 @@ describe('mock CoC server', () => {
         expect((await prs.listReviewThreads({ repoId: 'repo-shortcuts', number: 1316 })).threads[0]?.path).toBe('packages/coc-api/src/index.ts');
         expect((await prs.listReviewers({ repoId: 'repo-shortcuts', number: 1316, refresh: true })).reviewers.map(r => [r.person?.login, r.required])).toEqual([['other-dev', true]]);
         expect((await prs.listPullRequestCommits({ repoId: 'repo-shortcuts', number: 1316 })).commits).toHaveLength(1);
+        const commitSha = (await prs.listPullRequestCommits({ repoId: 'repo-shortcuts', number: 1316 })).commits[0]!.sha;
+        expect((await prs.listCommitPullRequests({ repoId: 'repo-shortcuts', sha: commitSha })).pullRequests.map(p => p.number)).toContain(1316);
+        expect((await prs.listCommitPullRequests({ repoId: 'repo-shortcuts', sha: 'f'.repeat(40) })).pullRequests).toEqual([]);
         expect((await prs.getPullRequestDiff({ repoId: 'repo-shortcuts', number: 1316 })).diff).toContain('API_VERSION = 6');
         await prs.setAutoMerge({ repoId: 'repo-shortcuts', number: 1316, enabled: true, mergeMethod: 'squash' });
         expect((await prs.getPullRequest({ repoId: 'repo-shortcuts', number: 1316 })).pullRequest?.autoMerge?.state).toBe(AutoMergeState.ARMED);

@@ -1097,6 +1097,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const handleFrontEvent = createFrontEventHandler(frontRegistrations({
         dataDir, store, scheduleManager, repoTreeService,
         getWsServer: () => wsServer,
+        bridge,
+        sandboxes: rpcDeps.sandboxes,
         config: () => runtimeConfigService.config,
         cronEnabled: resolvedConfig?.cron?.enabled ?? false,
         chats: {

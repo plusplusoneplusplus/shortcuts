@@ -16,6 +16,12 @@ service PullRequestService {
   rpc ListPullRequests(ListPullRequestsRequest) returns (ListPullRequestsResponse);
   // GetPullRequest fills the detail fields of PullRequest.
   rpc GetPullRequest(GetPullRequestRequest) returns (GetPullRequestResponse);
+  // ListCommitPullRequests is the pull requests that contain a commit, open or
+  // merged, as the provider finds them (GitHub: commits/{sha}/pulls; Azure
+  // DevOps: pull request query by commit and by merge commit). A provider that
+  // can't look them up answers UNIMPLEMENTED, a failed lookup an error: never
+  // an empty list in their place.
+  rpc ListCommitPullRequests(ListCommitPullRequestsRequest) returns (ListCommitPullRequestsResponse);
   rpc ListPullRequestCommits(ListPullRequestCommitsRequest) returns (ListPullRequestCommitsResponse);
   rpc ListPullRequestChecks(ListPullRequestChecksRequest) returns (ListPullRequestChecksResponse);
   // ListReviewers is the people asked to review and their votes; refresh skips the server's cache.
@@ -221,6 +227,17 @@ message ListPullRequestsResponse {
   string next_page_token = 2;
   // When the server read this list from the provider (it caches it for a while).
   google.protobuf.Timestamp fetched_at = 3;
+}
+
+message ListCommitPullRequestsRequest {
+  string repo_id = 1;
+  // The full commit hash.
+  string sha = 2;
+}
+
+message ListCommitPullRequestsResponse {
+  // Newest first; each once.
+  repeated PullRequest pull_requests = 1;
 }
 
 message GetPullRequestRequest {

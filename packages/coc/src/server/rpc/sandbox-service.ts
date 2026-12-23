@@ -6,6 +6,7 @@ import {
     applyModeJson, applyResultMessage, capacityMessage, closeCheckMessage, createSandboxRequestJson, pullRequestResultMessage,
     sandboxMessage, sandboxOverviewMessage, sandboxThreadMessage,
 } from '../sandboxes/sandbox-messages';
+import type { FrontRegistration } from '../front-events';
 import { SandboxError, type SandboxService as SandboxHost } from '../sandboxes/sandbox-service';
 import type { RemoteProjectChats } from '../sandboxes/remote-project-chats';
 import { serverMachineName } from '../sandboxes/machine-name';
@@ -193,6 +194,24 @@ export function withThreadPins(list: SandboxThread[], pins: Readonly<Record<stri
         for (const chat of thread.sandboxChats) {chat.pinnedAt = at(`sandbox:${thread.id}:${chat.chatId}`);}
     }
     return list;
+}
+
+/**
+ * coc-server's `sandbox-context` query (`front-events.ts`): whether this
+ * server has a sandbox host, and what only this process knows of the Admin
+ * overview's rows (`SandboxService.overviewContext`) for the servers named.
+ * coc-server's `services/sandbox_service.rs` reads the rest from the chat database.
+ */
+export function createSandboxContextQuery(deps: SandboxServiceDeps) {
+    return async ({ servers }: Record<string, unknown>): Promise<object | undefined> => {
+        if (!Array.isArray(servers) || !servers.every(server => typeof server === 'string')) {return undefined;}
+        return deps.host ? { host: true, ...deps.host.overviewContext(servers) } : { host: false };
+    };
+}
+
+/** The `sandbox-context` query coc-server's SandboxService asks (see `front-events.ts`). */
+export function sandboxFrontRegistration(deps: SandboxServiceDeps): FrontRegistration {
+    return { queries: { 'sandbox-context': createSandboxContextQuery(deps) } };
 }
 
 export function registerSandboxService(router: ConnectRouter, deps: SandboxServiceDeps, machineName?: () => string): void {

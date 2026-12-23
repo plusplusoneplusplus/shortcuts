@@ -9,18 +9,22 @@ import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { accountsFrontRegistration } from './accounts/front-registration';
 import { pageCommentsFrontRegistration } from './comments/front-registration';
+import type { QueueExecutorBridge } from './core/api-handler';
 import type { FrontRegistration } from './front-events';
 import { gitFrontRegistration } from './git/front-registration';
 import { repoPreferencesFrontRegistration } from './preferences/front-registration';
+import { chatEventsFrontRegistration } from './processes/front-chat-events';
 import { pullRequestFrontRegistration } from './repos/front-registration';
 import type { RepoTreeService } from './repos/tree-service';
 import type { ChatContextDeps } from './rpc/chat-context';
 import { chatContextFrontRegistration } from './rpc/chat-context-front';
 import { extensionContextFrontRegistration } from './rpc/extension-context';
+import { sandboxFrontRegistration, type SandboxServiceDeps } from './rpc/sandbox-service';
 import { workItemFrontRegistration } from './rpc/work-item-front';
 import { scheduleFrontRegistration } from './schedule/schedule-context';
 import type { ScheduleManager } from './schedule/schedule-manager';
 import { projectClonesFrontRegistration } from './workspaces/front-registration';
+import type { ProcessWebSocketServer } from './streaming/websocket';
 
 /** What the registrations are made from; `index.ts` builds it once. */
 export interface FrontRegistrationDeps {
@@ -29,7 +33,11 @@ export interface FrontRegistrationDeps {
     scheduleManager: ScheduleManager;
     repoTreeService: Pick<RepoTreeService, 'resolveRepoRecord'>;
     /** The page sockets; undefined until they are up. */
-    getWsServer: () => { broadcastGitChanged(workspaceId: string, trigger: string): void } | undefined;
+    getWsServer: () => Pick<ProcessWebSocketServer, 'broadcastGitChanged' | 'broadcastProcessEvent'> | undefined;
+    /** The queue's hooks that chat events update. */
+    bridge: Pick<QueueExecutorBridge, 'updateTaskDisplayName'>;
+    /** SandboxService's parts that the `sandbox-context` query shares. */
+    sandboxes: SandboxServiceDeps;
     /** The live config. */
     config: () => ResolvedCLIConfig;
     /** Whether crons were on when the server started. */
@@ -44,12 +52,14 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
     return [
         accountsFrontRegistration(deps),
         chatContextFrontRegistration(deps.chats),
+        chatEventsFrontRegistration(deps),
         extensionContextFrontRegistration({ dataDir, store, config, cronEnabled }),
         gitFrontRegistration(deps),
         pageCommentsFrontRegistration(deps),
         projectClonesFrontRegistration(deps),
         pullRequestFrontRegistration(deps),
         repoPreferencesFrontRegistration(deps),
+        sandboxFrontRegistration(deps.sandboxes),
         scheduleFrontRegistration({ dataDir, store, manager }),
         workItemFrontRegistration(deps),
     ];
