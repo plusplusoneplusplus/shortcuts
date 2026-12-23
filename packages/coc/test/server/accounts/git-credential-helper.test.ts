@@ -1,13 +1,15 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { gitCredentialHelperEnv, parseCredentialRequest } from '@plusplusoneplusplus/coc-native';
+import { ServerChangeFeed } from '../../../src/server/rpc/change-feed';
 import { resetAccountsServicesForTests } from '../../../src/server/accounts/accounts-service';
 import {
     applyAgentGitCredentials,
     credentialForRequest,
+    keepGitRootsCurrent,
     resetAgentGitCredentialsForTests,
     startAgentGitCredentials,
     runGitCredentialHelper,
@@ -147,6 +149,32 @@ describe('git credential helper for agents', () => {
         const dispose = await startAgentGitCredentials(dataDir, store);
         dispose();
         expect(fs.readdirSync(dataDir)).toEqual([]);
+    });
+
+    it('knows a repo added after the start, once a GitHub account is connected', async () => {
+        const known: object[] = [workspaces[0]];
+        const feed = new ServerChangeFeed();
+        const roots = path.join(dataDir, 'accounts-git-roots.json');
+        const read = () => (JSON.parse(fs.readFileSync(roots, 'utf8')) as Array<{ repoId: string }>).map(entry => entry.repoId);
+        const getWorkspaces = vi.fn(async () => known as never);
+        const stop = keepGitRootsCurrent(dataDir, { getWorkspaces }, feed);
+        feed.notify('repos');
+        await new Promise(resolve => setTimeout(resolve, 50));
+        expect(fs.readdirSync(dataDir)).toEqual([]);
+
+        writeAccounts({ accounts: [gh('me')], defaults: { 'github.com': 'me' } }, {});
+        feed.notify('chats');
+        expect(getWorkspaces).not.toHaveBeenCalled();
+        known.push({ id: 'ws-new', name: 'new', rootPath: `${root}-new`, remoteUrl: 'https://github.com/acme/new.git' });
+        // Many signals at once.
+        for (let i = 0; i < 20; i++) feed.notify('repos');
+        await vi.waitFor(() => expect(read()).toEqual(['ws-app', 'ws-new']));
+
+        stop();
+        known.pop();
+        feed.notify('repos');
+        await new Promise(resolve => setTimeout(resolve, 50));
+        expect(read()).toEqual(['ws-app', 'ws-new']);
     });
 
     it('writes the roots map at startup when a GitHub account is connected', async () => {
