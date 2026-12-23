@@ -68,3 +68,15 @@ fn publish(temporary: &str, path: &str, identity: &str) -> Result<String, String
     }
     read(path)?.ok_or_else(|| format!("Invalid server identity in {path}"))
 }
+
+/// Suffixes the OS or router adds to a host name, longest first.
+const LAN_SUFFIXES: [&str; 5] = [".localdomain", ".local", ".lan", ".home", ".internal"];
+
+/// A host name as shown to people, without its LAN suffix.
+pub fn short_host_name(host: &str) -> &str {
+    let without = |suffix: &&str| {
+        let (name, end) = host.split_at_checked(host.len().checked_sub(suffix.len())?)?;
+        end.eq_ignore_ascii_case(suffix).then_some(name)
+    };
+    LAN_SUFFIXES.iter().find_map(without).unwrap_or(host)
+}

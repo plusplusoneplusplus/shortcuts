@@ -15,10 +15,19 @@ import type * as http from 'http';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { handleAPIError, notFound } from '../errors';
 import { sendError } from '../core/api-handler';
-import { isWithinDirectory } from '@plusplusoneplusplus/coc-native';
+import { FilePreviewError, isWithinDirectory } from '@plusplusoneplusplus/coc-native';
 import { registerRawRoot } from '../raw/raw-route';
 import type { Route } from '../types';
-import { createFilePreviewOps, FilePreviewError, HTML_EMBED_MAX_BYTES, htmlEmbedContentSecurityPolicy, resolveAllowedHtmlPath } from './file-preview-ops';
+import { createFilePreviewOps } from './file-preview-ops';
+
+const HTML_EMBED_MAX_BYTES = 4 * 1024 * 1024;
+const HTML_EMBED_CONTENT_SECURITY_POLICY = [
+    'sandbox allow-scripts',
+    "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: https:",
+    'img-src * data: blob:',
+    "style-src * 'unsafe-inline'",
+    "script-src * 'unsafe-inline' 'unsafe-eval'",
+].join('; ');
 
 const IMAGE_TYPES: Record<string, string> = {
     '.png': 'image/png',
@@ -79,7 +88,7 @@ export function registerTaskRoutes(routes: Route[], store: ProcessStore, dataDir
     /** An opted-in local HTML preview, for a sandboxed iframe. */
     async function html(res: http.ServerResponse, ws: WorkspaceInfo, filePath: string): Promise<void> {
         try {
-            const resolved = await resolveAllowedHtmlPath(filePath, ws, dataDir);
+            const resolved = await previews.resolveHtml(ws.id, filePath);
             const stat = await fs.promises.stat(resolved);
             if (!stat.isFile()) return sendError(res, 404, 'Not a file');
             if (stat.size > HTML_EMBED_MAX_BYTES) {
@@ -90,7 +99,7 @@ export function registerTaskRoutes(routes: Route[], store: ProcessStore, dataDir
             res.writeHead(200, {
                 'Content-Type': 'text/html; charset=utf-8',
                 'Content-Length': data.length,
-                'Content-Security-Policy': htmlEmbedContentSecurityPolicy(),
+                'Content-Security-Policy': HTML_EMBED_CONTENT_SECURITY_POLICY,
                 'Cache-Control': 'private, max-age=60',
                 'X-Content-Type-Options': 'nosniff',
                 'Referrer-Policy': 'no-referrer',

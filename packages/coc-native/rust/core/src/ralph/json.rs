@@ -23,6 +23,12 @@ pub enum Js {
     Obj(Vec<(String, Js)>),
 }
 
+impl From<bool> for Js {
+    fn from(value: bool) -> Js {
+        Js::Bool(value)
+    }
+}
+
 impl Js {
     pub fn str(text: impl Into<String>) -> Js {
         Js::Str(text.into())

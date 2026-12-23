@@ -9,7 +9,7 @@ import type { ChatStyle } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { GitOpsStore } from '@plusplusoneplusplus/coc-native';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
-import type { ConversationToolInventoryStore } from '../storage/conversation-tool-inventory-store';
+import type { ConversationToolInventoryStore } from '@plusplusoneplusplus/coc-native';
 import type { Route } from '../types';
 import type { CreateMcpProbeClient } from './mcp-tools-discovery';
 import type { QueueExecutorBridge } from '../core/api-handler';

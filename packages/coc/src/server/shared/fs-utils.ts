@@ -58,19 +58,3 @@ export function getErrorMessage(err: unknown, fallback = 'Unknown error'): strin
     const str = String(err);
     return str !== '[object Object]' ? str : fallback;
 }
-
-/**
- * If `destPath` already exists on disk, returns a non-colliding variant by
- * appending `-<timestamp>` before the extension. Otherwise returns `destPath`
- * unchanged.
- */
-export async function resolveCollision(destPath: string): Promise<string> {
-    try {
-        await fs.promises.access(destPath);
-        const ext = path.extname(destPath);
-        const base = destPath.slice(0, destPath.length - ext.length);
-        return `${base}-${Date.now()}${ext}`;
-    } catch {
-        return destPath;
-    }
-}

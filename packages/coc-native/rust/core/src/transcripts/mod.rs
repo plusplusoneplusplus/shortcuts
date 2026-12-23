@@ -14,6 +14,8 @@ pub mod json;
 mod store;
 pub(crate) mod turns;
 
+pub use copilot::is_safe_session_id;
+
 use std::fs::File;
 use std::io::{self, BufRead, BufReader};
 use std::path::Path;

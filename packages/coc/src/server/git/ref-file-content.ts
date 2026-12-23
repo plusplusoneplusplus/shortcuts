@@ -1,12 +1,10 @@
-import { execGitAsync } from '@plusplusoneplusplus/coc-native';
+import { execGitAsync, resolveWorkingTreePath, toRepoRelative } from '@plusplusoneplusplus/coc-native';
 import { NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
 import { badRequest, notFound } from '../errors';
 import type { GitCacheService } from './git-cache';
 import {
     createWorkingTreeContentIO,
     loadGitBlobFileContent,
-    resolveWorkingTreePath,
-    toRepoRelative,
     MAX_WORKING_TREE_CONTENT_BYTES,
 } from './working-tree-file-content';
 import type { GitBlobEntry, WorkingTreeFileContent, WorkingTreeContentIO } from './working-tree-file-content';

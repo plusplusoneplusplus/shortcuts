@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { DocumentCollection, DOCUMENTS_TABLE, noteDocumentsWritten } from '../../../src/server/storage/document-collection';
+import { DocumentCollection, DOCUMENTS_TABLE, noteDocumentsWritten } from '@plusplusoneplusplus/coc-native';
 
 interface Doc { name: string; n: number }
 
@@ -34,37 +34,33 @@ describe('DocumentCollection', () => {
         expect(docs.get('ws2', 'a')).toEqual({ name: 'other', n: 9 });
     });
 
-    it('listCached reads SQLite once until something writes', () => {
+    it('listCached answers from memory until something writes', () => {
         docs.put('ws1', 'a', { name: 'a', n: 1 });
         const db = store.getDatabase();
-        const prepare = db.prepare.bind(db);
-        let reads = 0;
-        db.prepare = ((sql: string) => { if (sql.includes('SELECT id, json')) {reads++;} return prepare(sql); }) as typeof db.prepare;
-        try {
-            expect(docs.listCached('ws1')).toEqual([{ name: 'a', n: 1 }]);
-            expect(docs.getCached('ws1', 'a')).toEqual({ name: 'a', n: 1 });
-            expect(docs.getCached('ws1', 'zz')).toBeUndefined();
-            expect(reads).toBe(1);
+        // Raw SQL the collection is not told about: a cached read does not see it.
+        const rawUpdate = (n: number) => db.prepare(`UPDATE ${DOCUMENTS_TABLE} SET json = ? WHERE id = 'a'`)
+            .run(JSON.stringify({ name: 'a', n }));
+        expect(docs.listCached('ws1')).toEqual([{ name: 'a', n: 1 }]);
+        rawUpdate(5);
+        expect(docs.listCached('ws1')).toEqual([{ name: 'a', n: 1 }]);
+        expect(docs.getCached('ws1', 'a')).toEqual({ name: 'a', n: 1 });
+        expect(docs.getCached('ws1', 'zz')).toBeUndefined();
+        expect(docs.get('ws1', 'a')).toEqual({ name: 'a', n: 5 });
 
-            // Fresh objects each call: a caller's change does not leak into the cache.
-            docs.listCached('ws1')[0].n = 99;
-            expect(docs.getCached('ws1', 'a')?.n).toBe(1);
-            expect(reads).toBe(1);
+        // Fresh objects each call: a caller's change does not leak into the cache.
+        docs.listCached('ws1')[0].n = 99;
+        expect(docs.getCached('ws1', 'a')?.n).toBe(1);
 
-            // A write through any collection makes the copy stale.
-            new DocumentCollection<Doc>(db, 'things').put('ws1', 'b', { name: 'b', n: 2 });
-            expect(docs.listCached('ws1').map(d => d.name)).toEqual(['a', 'b']);
-            expect(reads).toBe(2);
-            docs.delete('ws1', 'a');
-            expect(docs.listCached('ws1').map(d => d.name)).toEqual(['b']);
+        // A write through any collection makes the copy stale.
+        new DocumentCollection<Doc>(db, 'things').put('ws1', 'b', { name: 'b', n: 2 });
+        expect(docs.listCached('ws1')).toEqual([{ name: 'a', n: 5 }, { name: 'b', n: 2 }]);
+        docs.delete('ws1', 'a');
+        expect(docs.listCached('ws1').map(d => d.name)).toEqual(['b']);
 
-            // Raw SQL writers say so.
-            prepare(`DELETE FROM ${DOCUMENTS_TABLE}`).run();
-            noteDocumentsWritten();
-            expect(docs.listCached('ws1')).toEqual([]);
-        } finally {
-            db.prepare = prepare;
-        }
+        // Raw SQL writers say so.
+        db.prepare(`DELETE FROM ${DOCUMENTS_TABLE}`).run();
+        noteDocumentsWritten();
+        expect(docs.listCached('ws1')).toEqual([]);
     });
 
     it('keeps collections apart and replaces on put', () => {
