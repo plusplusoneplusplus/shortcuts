@@ -9,8 +9,8 @@
 //!
 //! Only plain unary Connect calls are answered here: `POST /rpc/<method>`,
 //! `application/json` or `application/proto`, uncompressed, with a
-//! `Content-Length` of at most [`MAX_BODY`]. Anything else (streams,
-//! `BatchReads`, which fans out inside Node, compressed bodies, odd content
+//! `Content-Length` of at most [`MAX_BODY`], and their share of a `BatchReads`
+//! call (`batch`). Anything else (streams, compressed bodies, odd content
 //! types) goes to Node, which answers exactly as before. So do requests from
 //! a peer that is not loopback or with an `Origin` that is not plainly a
 //! loopback one: Node's phone gate and CORS rules decide those. A handler may
@@ -41,6 +41,7 @@ use hyper::header::{self, HeaderMap, HeaderValue};
 use hyper::{Method, Response, StatusCode};
 use zlib_rs::{Deflate, DeflateFlush, Status};
 
+use crate::batch;
 use crate::json;
 use crate::proxy::ProxyBody;
 use crate::rpc::Upstream;
@@ -244,13 +245,51 @@ impl Registry {
         headers: &HeaderMap,
         peer: SocketAddr,
     ) -> Option<(Handler, Codec)> {
-        if self.methods.is_empty() || method != Method::POST || uri.query().is_some() {
-            return None;
-        }
         let handler = self.methods.get(uri.path().strip_prefix(RPC_PREFIX)?)?;
-        if !is_loopback(peer.ip()) {
+        let codec = Codec::of(headers.get(header::CONTENT_TYPE)?.to_str().ok()?)?;
+        if !Self::is_plain_call(method, uri, headers, peer)
+            || Compression::accepted(headers, &header::ACCEPT_ENCODING)? == Compression::Brotli
+        {
             return None;
         }
+        Some((Arc::clone(handler), codec))
+    }
+
+    /// The handler of `method` (`coc.v1.Service/Method`).
+    pub fn handler(&self, method: &str) -> Option<Handler> {
+        self.methods.get(method).cloned()
+    }
+
+    /// Whether a request is a `BatchReads` call this front may split
+    /// (`batch`); its body decides whether it does.
+    pub fn may_split(
+        &self,
+        method: &Method,
+        uri: &hyper::Uri,
+        headers: &HeaderMap,
+        peer: SocketAddr,
+    ) -> bool {
+        !self.methods.is_empty()
+            && uri.path().strip_prefix(RPC_PREFIX) == Some(batch::METHOD)
+            && Self::is_plain_call(method, uri, headers, peer)
+            && batch::is_plain(headers)
+    }
+
+    /// What every call answered here must be: a POST from a loopback peer and
+    /// page, with a small uncompressed body of a known length.
+    fn is_plain_call(
+        method: &Method,
+        uri: &hyper::Uri,
+        headers: &HeaderMap,
+        peer: SocketAddr,
+    ) -> bool {
+        if method != Method::POST || uri.query().is_some() || !is_loopback(peer.ip()) {
+            return false;
+        }
+        Self::has_plain_headers(headers).is_some()
+    }
+
+    fn has_plain_headers(headers: &HeaderMap) -> Option<()> {
         let text = |name: header::HeaderName| -> Option<Option<&str>> {
             let mut values = headers.get_all(name).iter();
             match (values.next(), values.next()) {
@@ -259,7 +298,7 @@ impl Registry {
                 _ => None,
             }
         };
-        let codec = Codec::of(text(header::CONTENT_TYPE)??)?;
+        text(header::CONTENT_TYPE)??;
         let length: u64 = text(header::CONTENT_LENGTH)??.trim().parse().ok()?;
         if length > MAX_BODY || headers.contains_key(header::TRANSFER_ENCODING) {
             return None;
@@ -271,15 +310,12 @@ impl Registry {
         {
             return None;
         }
-        if Compression::accepted(headers)? == Compression::Brotli {
-            return None;
-        }
         if let Some(origin) = text(header::ORIGIN)? {
             if !is_plain_loopback_origin(origin) {
                 return None;
             }
         }
-        Some((Arc::clone(handler), codec))
+        Some(())
     }
 }
 
@@ -300,11 +336,12 @@ pub enum Compression {
 }
 
 impl Compression {
-    /// The first name in `Accept-Encoding` that connect-node has, matched as it
+    /// The first encoding `name` (`Accept-Encoding`, or `Connect-Accept-Encoding`
+    /// for a stream) lists that connect-node has, matched as it
     /// does: whole names, so `gzip;q=1` is not `gzip`. `None` for a header that
     /// is not text.
-    pub fn accepted(headers: &HeaderMap) -> Option<Compression> {
-        for value in headers.get_all(header::ACCEPT_ENCODING) {
+    pub fn accepted(headers: &HeaderMap, name: &header::HeaderName) -> Option<Compression> {
+        for value in headers.get_all(name) {
             for name in value.to_str().ok()?.split(',') {
                 match name.trim() {
                     "gzip" => return Some(Compression::Gzip),
@@ -333,6 +370,12 @@ fn gzip(data: &[u8]) -> io::Result<Vec<u8>> {
             return Ok(out);
         }
     }
+}
+
+/// [`gzip`] off the async threads; `None` when it failed.
+pub async fn gzipped(data: Bytes) -> Option<Bytes> {
+    let gzipped = tokio::task::spawn_blocking(move || gzip(&data)).await.ok()?.ok()?;
+    Some(gzipped.into())
 }
 
 /// 127.0.0.0/8, ::1, or either mapped into IPv6.
@@ -383,17 +426,27 @@ pub async fn respond(answer: Answer, codec: Codec, request: &HeaderMap) -> Respo
         Answer::Decline => unreachable!("a declined call is proxied"),
     };
     let mut gzipped = None;
-    if body.len() >= COMPRESS_MIN_BYTES && Compression::accepted(request) == Some(Compression::Gzip)
+    if body.len() >= COMPRESS_MIN_BYTES
+        && Compression::accepted(request, &header::ACCEPT_ENCODING) == Some(Compression::Gzip)
     {
-        let plain = body.clone();
         // On failure the answer goes out as it is, which every client reads.
-        gzipped = tokio::task::spawn_blocking(move || gzip(&plain)).await.ok().and_then(Result::ok);
+        gzipped = self::gzipped(body.clone()).await;
     }
     let compressed = gzipped.is_some();
-    let body = gzipped.map_or(body, Bytes::from);
+    let body = gzipped.unwrap_or(body);
     let mut res = Response::new(Full::new(body).map_err(|never| match never {}).boxed());
     *res.status_mut() = status;
     let headers = res.headers_mut();
+    add_cors(headers, request);
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+    if compressed {
+        headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+    }
+    res
+}
+
+/// The headers of coc's CORS policy, for the answer to `request`.
+pub fn add_cors(headers: &mut HeaderMap, request: &HeaderMap) {
     if let Some(origin) = request.get(header::ORIGIN) {
         headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin.clone());
         headers.insert(header::VARY, HeaderValue::from_static("Origin"));
@@ -410,11 +463,6 @@ pub async fn respond(answer: Answer, codec: Codec, request: &HeaderMap) -> Respo
              Connect-Accept-Encoding, Connect-Content-Encoding",
         ),
     );
-    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
-    if compressed {
-        headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
-    }
-    res
 }
 
 #[cfg(test)]

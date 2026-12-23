@@ -115,6 +115,12 @@ impl Front {
         serde_json::from_str(&post(self.public, &path, body.to_string()).await).unwrap()
     }
 
+    /// A `BatchReads` call with this body; the answer's envelopes as text.
+    pub async fn batch(&self, body: Vec<u8>) -> String {
+        let path = "/rpc/coc.v1.ServerService/BatchReads";
+        send(self.public, path, "application/connect+json", body).await
+    }
+
     /// What Node got since the last call.
     pub fn node_got(&self) -> Vec<(String, String)> {
         std::mem::take(&mut self.seen.lock().unwrap())
@@ -122,16 +128,20 @@ impl Front {
 }
 
 async fn post(addr: SocketAddr, path: &str, body: String) -> String {
+    send(addr, path, "application/json", body.into()).await
+}
+
+async fn send(addr: SocketAddr, path: &str, content_type: &str, body: Vec<u8>) -> String {
     let stream = TcpStream::connect(addr).await.unwrap();
     let (mut sender, conn) =
         hyper::client::conn::http1::handshake(TokioIo::new(stream)).await.unwrap();
     tokio::spawn(conn);
     let req = Request::post(path)
         .header("host", addr.to_string())
-        .header("content-type", "application/json")
+        .header("content-type", content_type)
         .header("x-coc-front", "s")
         .body(Full::new(Bytes::from(body)))
         .unwrap();
     let body = sender.send_request(req).await.unwrap().into_body().collect().await.unwrap();
-    String::from_utf8(body.to_bytes().to_vec()).unwrap()
+    String::from_utf8_lossy(&body.to_bytes()).into_owned()
 }
