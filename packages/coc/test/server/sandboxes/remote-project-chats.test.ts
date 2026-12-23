@@ -1092,6 +1092,13 @@ describe('remote project chats', () => {
         });
     });
 
+    /** The thread's chat on the host, so the host lists it. */
+    async function hostChat(sandboxId: string): Promise<void> {
+        const sandbox = (await host.get(sandboxId))!;
+        await hostStore.addProcess({ id: 'queue_task-1', type: 'chat', status: 'running', startTime: new Date(), promptPreview: 'Go',
+            workingDirectory: sandbox.rootPath, metadata: { workspaceId: sandbox.workspaceId, type: 'chat' } } as any);
+    }
+
     it('reads a pushing host only when marked: at start, on reconnect and on its signal, until a read of it succeeds', async () => {
         let now = Date.now();
         let pushing = true;
@@ -1107,6 +1114,7 @@ describe('remote project chats', () => {
         });
         const created = await reporting.start(groupId, { content: 'Go', parentProcessId: 'queue_orchestrator' });
         await host.waitForPrepared(created.sandboxId);
+        await hostChat(created.sandboxId);
         await reporting.advance();
         await reporting.advance();
         // Marked at start: signals sent before may have expired.
@@ -1136,6 +1144,33 @@ describe('remote project chats', () => {
         expect(reporting.reportDue()).toBe(false);
         // A signal from a server this one doesn't know marks nothing.
         await reporting.hostChanged('stranger');
+        expect(reporting.reportDue()).toBe(false);
+    });
+
+    it('keeps a pushing host marked when a signal comes while a thread is still preparing, or the host is unreachable', async () => {
+        const reporting = new RemoteProjectChats({ peerThreads: viaHost(), awaitRunEvents: false,
+            dataDir: localData, store: localStore, serverIdentity: 'local-identity',
+            reportRun: vi.fn(async () => ({ state: 'reported' as const })), pushesChanges: () => true, peers: httpPeers(),
+            remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, serverIdentity: 'remote-identity', addedAt: 0, updatedAt: 0, ...(remoteOnline ? { effectiveUrl: remote.url } : {}) } as any] },
+        });
+        const created = await reporting.start(groupId, { content: 'Go', parentProcessId: 'queue_orchestrator' });
+        // Not started here yet: the signal's read can't use the listing.
+        await reporting.hostChanged('remote-identity');
+        await host.waitForPrepared(created.sandboxId);
+        await hostChat(created.sandboxId);
+        await reporting.advance();
+        await reporting.advance();
+        // Started since: marked, as the signal before could not be read.
+        expect(reporting.reportDue()).toBe(true);
+        await reporting.report();
+        expect(reporting.reportDue()).toBe(false);
+
+        // Pushing, but no reachable endpoint right now: still marked after the signal.
+        remoteOnline = false;
+        await reporting.hostChanged('remote-identity');
+        expect(reporting.reportDue()).toBe(true);
+        remoteOnline = true;
+        await reporting.report();
         expect(reporting.reportDue()).toBe(false);
     });
 

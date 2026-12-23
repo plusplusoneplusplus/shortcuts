@@ -59,6 +59,22 @@ export function startSandboxChangeSignals(options: SandboxChangeSignalOptions): 
     };
 }
 
+/**
+ * Host side, at start (after restart recovery): signal each origin server
+ * once, since chats failed by the recovery sweep and saves made before the
+ * channel was up sent no signal of their own.
+ */
+export function signalSandboxOrigins(channel: Pick<PeerChannel, 'send'>, origins: Iterable<string | undefined>): void {
+    for (const peer of new Set(origins)) {
+        if (!peer) continue;
+        try {
+            channel.send(peer, SANDBOXES_CHANGED, {}, { coalesceKey: SANDBOXES_CHANGED });
+        } catch {
+            // The channel is closed (shutdown): the origin reads this host when it reconnects.
+        }
+    }
+}
+
 export interface SandboxChangeHandlerOptions {
     channel: Pick<PeerChannel, 'on'>;
     feed: Pick<ChangeFeed, 'notify'>;

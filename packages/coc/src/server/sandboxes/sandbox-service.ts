@@ -182,6 +182,8 @@ export class SandboxService {
     constructor(private readonly options: SandboxServiceOptions) {
         this.now = options.now ?? (() => new Date().toISOString());
         const records = sandboxRecords(options.store.getDatabase());
+        // Saves outside the service (updateSandboxRecordByWorkspace) are told too.
+        if (options.onRecordSaved) {recordListeners.set(options.store.getDatabase(), options.onRecordSaved);}
         this.firstChats = new DocumentCollection<FirstChatRecord>(options.store.getDatabase(), FIRST_CHATS);
         const store = options.store;
         this.activity = {
@@ -1066,6 +1068,9 @@ type SandboxDatabase = NonNullable<ReturnType<ProcessStore['getDatabase']>>;
 const recordCollections = new WeakMap<SandboxDatabase, DocumentCollection<SandboxInfo>>();
 
 /** One sandbox record collection per database, so lookups share its statements and cache. */
+/** Per database: the service's {@link SandboxServiceOptions.onRecordSaved}. */
+const recordListeners = new WeakMap<SandboxDatabase, (record: SandboxInfo) => void>();
+
 function sandboxRecords(db: SandboxDatabase): DocumentCollection<SandboxInfo> {
     let records = recordCollections.get(db);
     if (!records) {
@@ -1119,5 +1124,6 @@ export function updateSandboxRecordByWorkspace(
     const next = update(record);
     if (!next) {return false;}
     records.put(RECORDS_KEY, id, next);
+    recordListeners.get(db)?.(next);
     return true;
 }

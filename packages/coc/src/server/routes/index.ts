@@ -42,7 +42,7 @@ import { BrowserToolStateStore } from '../llm-tools/browser-tools';
 import { createSendMessageCapability } from '../processes/send-message-capability';
 import type { PeerChannel } from '../peers/peer-channel';
 import { registerThreadMessages } from '../peers/thread-messages';
-import { registerSandboxChanges } from '../peers/sandbox-changes';
+import { registerSandboxChanges, signalSandboxOrigins } from '../peers/sandbox-changes';
 import { registerThreadRuns, startThreadRuns } from '../peers/thread-runs';
 import { registerThreadStart, startedSandbox, THREAD_START, THREAD_START_TIMEOUT_MS, type ThreadStartResult } from '../peers/thread-start';
 import { DelegatedJobStore } from '../delegation/delegated-job-store';
@@ -1413,6 +1413,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         void sandboxService.recover().catch(() => undefined)
             .then(() => { void sandboxService.scanDiskUsage().catch(error => getServerLogger().warn({ error }, 'Initial sandbox disk scan failed')); })
             .then(() => backfillSandboxPullRequests(sandboxService, store))
+            .catch(() => undefined)
+            // Tell each server sandboxes here were made for to read them again.
+            .then(async () => {
+                if (opts.peerChannel) signalSandboxOrigins(opts.peerChannel, (await sandboxService.list()).filter(sb => !sb.local).map(sb => sb.origin?.server));
+            })
             .catch(() => undefined)
             // Spare checkouts for repos sandboxes used, so the next sandbox starts warm.
             .then(() => sandboxService.prewarm())

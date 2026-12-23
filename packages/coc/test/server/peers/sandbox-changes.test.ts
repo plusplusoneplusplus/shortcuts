@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
 import { registerPeerService } from '../../../src/server/rpc/peer-service';
 import { PeerChannel } from '../../../src/server/peers/peer-channel';
-import { registerSandboxChanges, SANDBOXES_CHANGED, startSandboxChangeSignals } from '../../../src/server/peers/sandbox-changes';
+import { registerSandboxChanges, SANDBOXES_CHANGED, signalSandboxOrigins, startSandboxChangeSignals } from '../../../src/server/peers/sandbox-changes';
 import type { PeerHandler } from '../../../src/server/peers/peer-channel';
 
 const cleanups: Array<() => Promise<void> | void> = [];
@@ -52,6 +52,17 @@ describe('sandboxes.changed', () => {
         feed.notifyItems('chats', 'sandbox-a', ['c1']);
         vi.advanceTimersByTime(1_000);
         expect(send).toHaveBeenCalledTimes(2);
+    });
+
+    it('signals each origin server once at host start', () => {
+        const send = vi.fn(() => 'id');
+        signalSandboxOrigins({ send }, ['home-id', undefined, 'other-id', 'home-id']);
+        expect(send.mock.calls).toEqual([
+            ['home-id', SANDBOXES_CHANGED, {}, { coalesceKey: SANDBOXES_CHANGED }],
+            ['other-id', SANDBOXES_CHANGED, {}, { coalesceKey: SANDBOXES_CHANGED }],
+        ]);
+        // A closed channel is not an error at start.
+        expect(() => signalSandboxOrigins({ send: () => { throw new Error('closed'); } }, ['home-id'])).not.toThrow();
     });
 
     it('re-reads the threads and refreshes thread lists on a signal', async () => {

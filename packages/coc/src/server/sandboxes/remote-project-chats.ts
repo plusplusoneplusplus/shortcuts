@@ -376,6 +376,8 @@ export class RemoteProjectChats {
     private markGeneration = 0;
     /** Whether each host pushed its changes when last asked: a host that starts pushing again is marked. */
     private readonly pushedBefore = new Map<string, boolean>();
+    /** Threads seen started: one that starts marks its host, since signals before that couldn't be read. */
+    private readonly seenStarted = new Set<string>();
     /** Hosts whose current pass left something to ask again (a failed read, a PR event or run that waits). */
     private readonly askAgain = new Set<string>();
     /** Links whose chat the host confirmed missing; in memory, so a restart asks again. */
@@ -814,8 +816,9 @@ export class RemoteProjectChats {
      * identity): mark it to be read and read now.
      */
     hostChanged(from: string): Promise<void> {
-        const serverId = this.options.remoteServers.list().find(server => server.serverIdentity === from)?.id;
-        if (serverId) this.markToRead(serverId);
+        for (const server of this.options.remoteServers.list()) {
+            if (server.serverIdentity === from) this.markToRead(server.id);
+        }
         return this.report();
     }
 
@@ -834,6 +837,12 @@ export class RemoteProjectChats {
         if (!pushes) return true;
         try {
             const links = this.allLinks();
+            for (const link of links) {
+                if (link.state === 'started' && !this.seenStarted.has(link.id)) {
+                    this.seenStarted.add(link.id);
+                    this.markToRead(link.serverId);
+                }
+            }
             const pushing = [...new Set(links.map(link => link.serverId))].filter(serverId => {
                 const now = pushes(serverId);
                 // At start and on each reconnect: signals sent while away may have expired.
@@ -878,6 +887,7 @@ export class RemoteProjectChats {
                     }
                     await this.offerRuns(projectId, link.id);
                 } catch (error) {
+                    this.askAgain.add(link.serverId);
                     console.error(`[remote-project-chats] Could not report thread ${link.id}:`, error);
                 }
             }
@@ -899,7 +909,10 @@ export class RemoteProjectChats {
         // As stored now: a run its host tells meanwhile goes into the ledger.
         const stored = () => this.links.get(projectId, id) ?? link;
         let live: Listing | undefined;
-        if (link.state === 'started' && link.processId && host?.reachable) {
+        const readable = link.state === 'started' && !!link.processId && !!host?.reachable;
+        // Not read this pass (still preparing here, or the host unreachable): read its host again.
+        if (!readable) this.askAgain.add(link.serverId);
+        if (readable) {
             const listingKey = `${link.serverId}\u0000${projectId}`;
             let listing = listings.get(listingKey);
             if (!listing) {
@@ -909,8 +922,9 @@ export class RemoteProjectChats {
                 listings.set(listingKey, listing);
             }
             live = await listing;
-            if (!live) this.askAgain.add(link.serverId);
             if (live && !rule<boolean>('listingCurrent', { read: live.read, floor: this.floors.get(id) ?? 0 })) live = undefined;
+            // Failed, or older than one already used: this host is read again.
+            if (!live) this.askAgain.add(link.serverId);
             if (live) this.floors.set(id, live.read);
         }
         let sandbox = live?.sandboxes.get(link.sandboxId);
@@ -923,7 +937,12 @@ export class RemoteProjectChats {
             return answer;
         };
         let { link: at, heard, next } = step();
-        if (next.do === 'askLost') ({ link: at, heard, next } = step({ lost: await this.isChatLost(at, sandbox!, host!) }));
+        if (next.do === 'askLost') {
+            const lost = await this.isChatLost(at, sandbox!, host!);
+            // Not missing long enough yet, or the host couldn't say: ask again.
+            if (!lost) this.askAgain.add(link.serverId);
+            ({ link: at, heard, next } = step({ lost }));
+        }
         if (next.do === 'askGone') {
             let last: SandboxChat | null;
             try {

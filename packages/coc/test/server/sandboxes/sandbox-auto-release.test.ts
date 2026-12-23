@@ -153,7 +153,10 @@ describe('sandbox auto-release', () => {
         commitIn(sandbox.repos[0].path, 'a.txt');
         git(sandbox.repos[0].path, 'push', '-q', 'origin', sandbox.branch);
         await chat('c1', sandbox.workspaceId);
+        saved.length = 0;
+        // A chat's PR tool records the PR outside the service: told too.
         expect(recordSandboxRepoPullRequest(store, sandbox.workspaceId, 'app', { url: PR_APP, id: 12 })).toBe(true);
+        expect(saved.filter(r => r.id === sandbox.id).at(-1)?.repos[0].pullRequest).toMatchObject({ url: PR_APP });
         saved.length = 0;
         states[PR_APP] = 'merged';
         await service.refreshPullRequestStates();
