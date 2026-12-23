@@ -366,6 +366,15 @@ describe('sessions', () => {
         expect(tries).toBe(2);
     });
 
+    it('detaches once when it is asked to twice at a time', async () => {
+        const { client } = await started();
+        const session = await client.createSession({});
+        let tries = 0;
+        FakeConnection.responder = (method, params) => method === 'session.detach' ? { success: ++tries > 0 } : defaultResponder(method, params);
+        await Promise.all([session.disconnect(), session.disconnect()]);
+        expect(tries).toBe(1);
+    });
+
     it('reports a detach that fails twice', async () => {
         const { client } = await started();
         const session = await client.createSession({});

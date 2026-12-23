@@ -162,7 +162,7 @@ impl Reads {
         .await
     }
 
-    fn data_dir(&self) -> String {
+    pub fn data_dir(&self) -> String {
         self.chats.data_dir().unwrap_or_default().to_string_lossy().into_owned()
     }
 

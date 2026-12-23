@@ -44,7 +44,7 @@ use crate::rpc::{query_and_wait, send_event, slow_query};
 
 /// The limits on files sent with one message.
 const MAX_ATTACHMENTS: usize = 10;
-const MAX_ATTACHMENT_BYTES: usize = 10 * 1024 * 1024;
+pub(super) const MAX_ATTACHMENT_BYTES: usize = 10 * 1024 * 1024;
 const TITLE_LENGTH: usize = 80;
 const PREVIEW_LENGTH: usize = 200;
 
