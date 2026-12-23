@@ -209,14 +209,12 @@ describe('ReposView — responsive layout', () => {
             expect(screen.queryByTestId('responsive-sidebar')).toBeNull();
         });
 
-        it('uses height class with bottom nav offset', async () => {
+        it('fills the space left by the mobile bars', async () => {
             setBreakpoint('mobile');
             render(<ReposView />);
 
-            // Height class is applied even during loading
             const container = document.getElementById('view-repos')!;
-            // 40px TopBar + 40px MobileScopeBar.
-            expect(container.className).toContain('h-[calc(100dvh-40px-40px)]');
+            expect(container.className).toContain('h-full');
         });
 
         it('mobile detail view renders RepoDetail directly without MobileRepoHeader', async () => {
