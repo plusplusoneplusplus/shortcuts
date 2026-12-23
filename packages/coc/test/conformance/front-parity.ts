@@ -9,7 +9,8 @@ import { expect } from 'vitest';
 import { fromBinary, fromJsonString, toBinary, toJson, toJsonString, type DescMessage, type DescService } from '@bufbuild/protobuf';
 import { ChatService } from '@plusplusoneplusplus/coc-api';
 
-export type ChatMethod = 'listMessages' | 'getChat' | 'listChats' | 'updateChat' | 'updateMessage';
+export type ChatMethod = 'listMessages' | 'getChat' | 'listChats' | 'updateChat' | 'updateMessage'
+    | 'searchChats' | 'getAttachment' | 'listRecentPrompts' | 'listChatGroups';
 
 interface Answer { status: number; type?: string; body: Buffer; byFront: boolean }
 

@@ -23,6 +23,7 @@ pub mod json;
 pub mod proxy;
 pub mod rpc;
 pub mod services;
+pub mod snippets;
 pub mod stores;
 
 use std::sync::{Arc, OnceLock};
