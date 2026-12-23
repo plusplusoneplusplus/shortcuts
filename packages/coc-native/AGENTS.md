@@ -149,6 +149,12 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - Every path rule takes an explicit Node `path` flavour (`NodePath`), and the file system sits behind `RootFs`, so Windows behaviour (drive letters, UNC, backslashes, case-insensitive keys) is replayed on any host. Wrapper functions take an optional `platform` for tests; production uses the host.
 - `rust/core/tests/fixtures/notes_roots/golden.json` pins the TypeScript it replaced: path-only cases in both flavours, in-memory file system scenarios in both flavours (Rust only), and real temp-directory scenarios (`tests/notes_roots.rs` and `test/notes-roots-boundary.test.ts`). Regenerate with `generate-golden.cjs`, which runs the pre-port sources from git.
 
+### Skills
+
+- `skills` (`src/skills.ts`) reads skill folders. `lists` merges the ones a workspace's chats can use (member repos, repo, global, global extra, extra, OneDrive; the first folder with a name wins, then most recently used first). Folders are read at once and shared by lists built together; OneDrive is waited for at most 300 ms, then counts with the skills it last had. `mirror` copies bundled skills into Claude's commands or Codex's skills folder and touches only copies that carry CoC's marker.
+- coc looks up the folders to read, caches each workspace's list and turns skills into API messages.
+- `rust/core/tests/fixtures/{skills,skill_lists}/golden.json` pin the TypeScript they replaced (`tests/skills.rs`, `tests/skill_lists.rs`, `test/skills-boundary.test.ts`).
+
 ### Task files and file previews
 
 - `task_files` (`src/task-files.ts`) serves a repo's task files. `TaskFiles` holds the tree over every task root (`forge_tasks::scan`), reads, writes with a last-known time, creates, renames, statuses, moves (across repos too), archiving, deletes and the task folder settings. `WorkspacePreviews` finds the file a chat link means (the repo, a project's member repos, sandbox checkouts) and reads its preview.
