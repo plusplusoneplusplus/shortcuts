@@ -148,14 +148,17 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
     const hosts = [new Host('node'), new Host('server')];
 
     beforeAll(async () => { await Promise.all(hosts.map(host => host.start())); }, 180_000);
-    afterAll(async () => { if (process.env.DBG) {for (const h of hosts) {fs.writeFileSync('/tmp/'+h.owner+'.log', h.front.log()+JSON.stringify([h.query('select id,status,error from processes'),h.query('select * from conversation_turns')],null,1));}} await Promise.all(hosts.map(host => host.close())); });
+    afterAll(async () => { await Promise.all(hosts.map(host => host.close())); });
 
-    /** Do the same on both servers; what `play` answers and what the CLI was sent must match. */
-    async function same<T>(play: (host: Host) => Promise<T>): Promise<T> {
+    /**
+     * Do the same on both servers; what `play` answers and what the CLI was
+     * sent (of the methods in `about`) must match.
+     */
+    async function same<T>(play: (host: Host) => Promise<T>, about = /./): Promise<T> {
         const [node, server] = await Promise.all(hosts.map(async host => {
             const before = host.sent().length;
             const seen = await play(host);
-            return host.plain({ seen, sent: host.sent().slice(before) });
+            return host.plain({ seen, sent: host.sent().slice(before).filter(({ method }) => about.test(method ?? '')) });
         }));
         expect(server.sent).toEqual(node.sent);
         expect(server.seen).toEqual(node.seen);
@@ -215,12 +218,11 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         expect(JSON.stringify(seen)).toContain('Blue');
     }, 60_000);
 
-    it.each([['Allow once', 'approve-once'], ['Deny', 'reject']])('asks before a dangerous command: %s', async (answer, told) => {
+    it.each([['approve-once', 'approve-once'], ['deny', 'reject']])('asks before a dangerous command: %s', async (answer, told) => {
         const seen = await same(async host => {
             const id = await host.create('ask permission: rm -rf /', ChatMode.ASK);
             const question = await host.question(id);
-            if (process.env.DBG) console.log(JSON.stringify(question.options.map(o=>Object.assign({},o))));
-  await host.client(ChatService).answerQuestion({ chatId: id, questionId: question.id, answer });
+            await host.client(ChatService).answerQuestion({ chatId: id, questionId: question.id, answer });
             await host.settled(id, 'completed', 2);
             return [question, words(host, id), host.turns(id)[1].timeline];
         });
@@ -240,21 +242,19 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         });
     }, 60_000);
 
-    it('goes on after a restart: a cut-off turn runs again, and a finished chat resumes its session', async () => {
-        await same(async host => {
+    it('goes on after a restart: a cut-off chat is told to continue, and a finished one resumes its session', async () => {
+        const seen = await same(async host => {
             const done = await host.create('hello');
             await host.settled(done, 'completed', 2);
             const cut = await host.create('please wait');
             await until(() => expect(host.sent().at(-1)?.method).toBe('session.send'));
-            const waits = () => host.sent().filter(({ params }) => String(params?.prompt).endsWith('please wait')).length;
-            const before = waits();
             await host.restart();
-            await until(() => expect(waits()).toBe(before + 1));
-            await host.client(ChatService).stopChat({ id: cut });
-            await until(() => expect(host.chat(cut).status).toBe('cancelled'));
+            await host.settled(cut, 'completed', 3);
             await host.send(done, 'still there?');
             await host.settled(done, 'completed', 4);
             return [words(host, done), words(host, cut)];
-        });
+            // Two CLIs are asked for their models when the server starts.
+        }, /^session\./);
+        expect(seen[1][2][1]).toMatch(/^echo: Continue where you left off/);
     }, 90_000);
 });
