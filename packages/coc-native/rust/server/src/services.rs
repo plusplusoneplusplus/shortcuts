@@ -858,7 +858,7 @@ mod tests {
             assert_eq!(route(&Method::POST, &uri, &headers, local), None);
         }
         assert_eq!(route(&Method::GET, &uri, &headers, local), None);
-        let other: hyper::Uri = "/rpc/coc.v1.SettingService/GetSettings".parse().unwrap();
+        let other: hyper::Uri = "/rpc/coc.v1.SettingService/UpdateSettings".parse().unwrap();
         assert_eq!(route(&Method::POST, &other, &headers, local), None);
         let remote: hyper::Uri =
             "/remote/x/rpc/coc.v1.SettingService/CheckClaudeProxy".parse().unwrap();
