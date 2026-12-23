@@ -74,6 +74,8 @@ pub enum StoreId {
     /// Voice dictation: whisper.cpp's downloads and warm server, and the
     /// learned fixes, `voice/dictation-fixes.json`.
     Voice,
+    /// The sandboxes: their folders, shared clones and locks (`core::sandboxes::engine`).
+    Sandboxes,
     /// The web terminal: its shells and `repos/<repo>/terminals`.
     Terminals,
     /// The remote servers: their records (in `Sqlite`, which this one needs), and
@@ -94,7 +96,7 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 14] = [
+    pub const ALL: [StoreId; 15] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -102,6 +104,7 @@ impl StoreId {
         StoreId::TeamsChats,
         StoreId::Pairings,
         StoreId::Voice,
+        StoreId::Sandboxes,
         StoreId::Terminals,
         StoreId::RemoteServers,
         StoreId::Logs,
@@ -121,6 +124,7 @@ impl StoreId {
             StoreId::TeamsChats => "teams_chats",
             StoreId::Pairings => "pairings",
             StoreId::Voice => "voice",
+            StoreId::Sandboxes => "sandboxes",
             StoreId::Terminals => "terminals",
             StoreId::RemoteServers => "remote_servers",
             StoreId::Logs => "logs",
@@ -292,6 +296,7 @@ mod tests {
                 "teams_chats",
                 "pairings",
                 "voice",
+                "sandboxes",
                 "terminals",
                 "remote_servers",
                 "logs",
