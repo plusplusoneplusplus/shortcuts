@@ -185,7 +185,8 @@ export class AgentProvidersQuotaCache {
             return this.refreshPromise;
         }
         const refreshPromise = (async () => {
-            const response = await this.options.read?.() ?? {
+            const { read } = this.options;
+            const response: AgentProvidersQuotaResponse = read ? await read() : {
                 ...await fetchAgentProvidersQuota(this.ctx),
                 lastUpdated: this.now().toISOString(),
             };

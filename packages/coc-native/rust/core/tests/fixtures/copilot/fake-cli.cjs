@@ -13,6 +13,9 @@
 //                         (no Content-Length) before it
 //   exit               -> writes `bye` to stderr and exits with code 3
 //   env                -> { value: process.env[params.name] ?? null }
+//   models.list        -> two models; the first one's name says whose sign-in it is
+//   account.getQuota   -> a plan's usage; with FAKE_COPILOT_QUOTA=fail an error
+//   account.getCurrentAuth -> { authInfo } of the type FAKE_COPILOT_AUTH, or null
 //
 // Sessions, for scripted chat turns (coc's Copilot turn parity test):
 //   session.create / session.resume -> { sessionId, workspacePath }; resuming
@@ -263,6 +266,33 @@ function onMessage(message) {
             break;
         case 'echo':
             write({ jsonrpc: '2.0', id, result: params });
+            break;
+        case 'models.list':
+            write({ jsonrpc: '2.0', id, result: { models: [
+                {
+                    id: 'fake-large', name: `Large of ${process.env.COPILOT_SDK_AUTH_TOKEN ?? 'its own sign-in'}`,
+                    capabilities: { supports: { vision: true, reasoningEffort: true }, limits: { max_context_window_tokens: 400000, max_prompt_tokens: 272000 } },
+                    supportedReasoningEfforts: ['low', 'medium', 'high', 'xhigh'], defaultReasoningEffort: 'medium',
+                    billing: { multiplier: 1.5, tokenPrices: { longContext: { contextMax: 1000000 } } },
+                },
+                { id: 'fake-small', name: 'Small' },
+            ] } });
+            break;
+        case 'account.getQuota':
+            if (process.env.FAKE_COPILOT_QUOTA === 'fail') {
+                write({ jsonrpc: '2.0', id, error: { code: -32603, message: 'not signed in' } });
+                break;
+            }
+            write({ jsonrpc: '2.0', id, result: { quotaSnapshots: {
+                premium_interactions: {
+                    isUnlimitedEntitlement: false, entitlementRequests: 300, usedRequests: 30, remainingPercentage: 90,
+                    usageAllowedWithExhaustedQuota: true, overage: 0, resetDate: '2027-01-01T00:00:00Z',
+                },
+                chat: { isUnlimitedEntitlement: true, entitlementRequests: 0, usedRequests: 0, remainingPercentage: 100 },
+            } } });
+            break;
+        case 'account.getCurrentAuth':
+            write({ jsonrpc: '2.0', id, result: { authInfo: process.env.FAKE_COPILOT_AUTH ? { type: process.env.FAKE_COPILOT_AUTH } : null } });
             break;
         case 'fail':
             write({ jsonrpc: '2.0', id, error: { code: -32001, message: 'nope', data: { why: 1 } } });
