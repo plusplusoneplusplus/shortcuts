@@ -74,7 +74,6 @@ import {
     parsePrQueryRequest,
     QUERY_PAGE_SIZE,
     runPrQuery,
-    summarizeChecks,
     type PrCandidate,
     type PrCandidatePage,
     type PrDetailSource,
@@ -167,26 +166,6 @@ describe('cursor positions before provider client creation', () => {
             },
         );
     }
-});
-
-describe('summarizeChecks', () => {
-    it.each([
-        [[], 'none'],
-        [['skipped', 'skipped'], 'none'],
-        [['unknown'], 'none'],
-        [['success', 'warning', 'skipped'], 'passing'],
-        [['success', 'pending'], 'pending'],
-        [['success', 'running'], 'pending'],
-        [['pending', 'failure'], 'failing'],
-        [['success', 'cancelled'], 'failing'],
-    ] as const)('%j → %s', (statuses, state) => {
-        expect(summarizeChecks(statuses).state).toBe(state);
-    });
-
-    it('buckets counts', () => {
-        expect(summarizeChecks(['success', 'warning', 'skipped', 'failure', 'cancelled', 'pending', 'running', 'unknown']).counts)
-            .toEqual({ success: 3, failure: 2, pending: 2, other: 1 });
-    });
 });
 
 describe('runPrQuery query mode (stub client)', () => {

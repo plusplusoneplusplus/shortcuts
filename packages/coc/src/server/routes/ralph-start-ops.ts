@@ -12,7 +12,7 @@ import { toQueueProcessId, isQueueProcessId, toTaskId } from '@plusplusonepluspl
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { getRalphContext } from '@plusplusoneplusplus/coc-native';
 import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
-import { buildRalphIterationTask } from '../ralph/enqueue-iteration';
+import { buildRalphIterationTask } from '@plusplusoneplusplus/coc-native';
 import { RALPH_DEFAULT_MAX_ITERATIONS, readRepoPreferences } from '../preferences-handler';
 import { parseRalphAiSelection } from './ralph-route-utils';
 import { parseWorktreeExecutionRequest } from '../worktree/worktree-request';

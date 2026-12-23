@@ -48,7 +48,6 @@ import { createMockProcessStore, createCompletedProcessWithSession } from '../he
 import { RalphSessionStore, toNativePath } from '@plusplusoneplusplus/coc-native';
 import { DelegatedJobStore } from '../../src/server/delegation/delegated-job-store';
 import { DelegatedJobResults } from '../../src/server/delegation/delegated-job-results';
-import { _clearFinalCheckEnqueuedSet } from '../../src/server/ralph/enqueue-final-check';
 import { ScheduleManager } from '../../src/server/schedule/schedule-manager';
 import { ScheduleYamlPersistence } from '../../src/server/schedule/schedule-yaml-persistence';
 
@@ -5787,7 +5786,6 @@ describe('createQueueExecutorBridge scheduled Ralph session completion', () => {
     beforeEach(async () => {
         store = createMockProcessStore();
         dataDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'scheduled-ralph-bridge-'));
-        _clearFinalCheckEnqueuedSet();
         mockSendMessage.mockReset();
         mockSendMessage
             .mockResolvedValueOnce({
@@ -5813,7 +5811,6 @@ describe('createQueueExecutorBridge scheduled Ralph session completion', () => {
     });
 
     afterEach(async () => {
-        _clearFinalCheckEnqueuedSet();
         await fs.promises.rm(dataDir, { recursive: true, force: true });
     });
 
@@ -6001,7 +5998,6 @@ describe('Ralph session queue continuity', () => {
     beforeEach(async () => {
         store = createMockProcessStore();
         dataDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'ralph-continuity-'));
-        _clearFinalCheckEnqueuedSet();
         mockSendMessage.mockReset();
         mockIsAvailable.mockReset();
         mockIsAvailable.mockResolvedValue({ available: true });
@@ -6012,7 +6008,6 @@ describe('Ralph session queue continuity', () => {
     });
 
     afterEach(async () => {
-        _clearFinalCheckEnqueuedSet();
         await fs.promises.rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     });
 

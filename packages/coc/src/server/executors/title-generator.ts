@@ -14,9 +14,8 @@ import type { ChatProvider } from '../tasks/task-types';
 import { resolveRecordedProvider, type ProcessBindingSource } from '../processes/active-provider-session';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { isQueueProcessId, toTaskId, getProcessInfo } from '@plusplusoneplusplus/forge';
-import { visiblePromptText } from '@plusplusoneplusplus/coc-native';
+import { buildTitlePrompt, cleanGeneratedTitle, visiblePromptText } from '@plusplusoneplusplus/coc-native';
 
-const SCRIPT_TITLE_MAX_LEN = 60;
 export const TITLE_GENERATION_TIMEOUT_MS = 30_000;
 
 /**
@@ -46,25 +45,6 @@ export interface TitleGenerationServiceOptions {
     defaultWorkingDirectory?: string;
     queueManager?: TaskQueueManager;
     timeoutMs?: number;
-}
-
-/**
- * Derive a short, human-readable title from a shell script without any AI call.
- *
- * Takes the first non-empty, non-comment line and truncates it to
- * SCRIPT_TITLE_MAX_LEN characters. Falls back to "Script" for empty/comment-only input.
- */
-export function deriveScriptTitle(script: string): string {
-    const lines = script.split('\n');
-    for (const line of lines) {
-        const trimmed = line.trim();
-        if (trimmed && !trimmed.startsWith('#')) {
-            return trimmed.length > SCRIPT_TITLE_MAX_LEN
-                ? trimmed.substring(0, SCRIPT_TITLE_MAX_LEN)
-                : trimmed;
-        }
-    }
-    return 'Script';
 }
 
 /**
@@ -130,23 +110,7 @@ export class TitleGenerationService {
             return;
         }
 
-        const truncatedUser = stripInjectedUserBlocks(firstUserContent).substring(0, 400);
-        const truncatedAssistant = firstAssistantContent.trim().substring(0, 400);
-
-        const prompt = truncatedAssistant
-            ? [
-                'Summarise the following conversation as a short title (max 8 words, no punctuation).',
-                'Focus on what was actually done or discussed, not on the instruction itself.',
-                '',
-                `User: "${truncatedUser}"`,
-                `Assistant: "${truncatedAssistant}"`,
-            ].join('\n')
-            : [
-                'Summarise the following request as a short title (max 8 words, no punctuation).',
-                'Focus on what the user is asking about, not on the instruction itself.',
-                '',
-                `User: "${truncatedUser}"`,
-            ].join('\n');
+        const prompt = buildTitlePrompt(firstUserContent, firstAssistantContent);
 
         const title = await this.generateTitle(prompt, existing);
         if (!title) return;
@@ -183,7 +147,7 @@ export class TitleGenerationService {
                 `AI title generation used unexpected model '${result.effectiveModel}' (expected '${policy.model}')`,
             );
         }
-        return (result.text ?? '').trim().replace(/[".]/g, '');
+        return cleanGeneratedTitle(result.text ?? '');
     }
 
     private syncQueueDisplayName(processId: string, title: string): void {

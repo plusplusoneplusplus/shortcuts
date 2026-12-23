@@ -16,7 +16,7 @@ import {
     RESTART_INTENT_FILE,
     RESTART_INTERRUPTED_ERROR,
     writeRestartIntent,
-} from '../../src/server/processes/restart-intent';
+} from '@plusplusoneplusplus/coc-native';
 
 type Server = Awaited<ReturnType<typeof createExecutionServer>>;
 
