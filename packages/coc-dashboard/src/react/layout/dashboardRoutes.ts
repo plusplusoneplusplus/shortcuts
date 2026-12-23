@@ -237,7 +237,7 @@ export function parseCopilotSection(hash: string): SettingsSection {
     return parseSettingsSection(hash);
 }
 
-export const VALID_ADMIN_SUB_TABS: Set<string> = new Set(['settings', 'providers', 'data', 'server', 'phones', 'prompts', 'agents', 'models', 'whatsapp', 'browser', 'sandboxes', 'voice', 'plugins']);
+export const VALID_ADMIN_SUB_TABS: Set<string> = new Set(['settings', 'providers', 'data', 'server', 'phones', 'prompts', 'agents', 'models', 'slack', 'whatsapp', 'browser', 'sandboxes', 'voice', 'plugins']);
 
 /** Container-only admin sub-tabs (not included in the base set). */
 const CONTAINER_ADMIN_SUB_TABS: Set<string> = new Set(['messaging']);

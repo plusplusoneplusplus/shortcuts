@@ -11,12 +11,13 @@ export type MockMessagingConnectionRpcs = Pick<ServiceImpl<typeof MessagingServi
  * The Teams and WhatsApp connections in memory: both start off; saving
  * config merges fields into the status, reconnecting an enabled one marks it
  * connected. No connection history is kept (NotFound, like a server with
- * Teams observability off).
+ * Teams observability off). Slack connects with any two tokens.
  */
-export function createMockMessagingConnections(): MockMessagingConnectionRpcs {
+export function createMockMessagingConnections(messages: { setSlackConnected(connected: boolean): void }): MockMessagingConnectionRpcs {
     const status: Record<number, JsonObject> = {
         [MessagingProvider.TEAMS]: { enabled: false, status: 'disconnected', error: null, oauthAvailable: false, teamsOAuthAvailable: false },
         [MessagingProvider.WHATSAPP]: { enabled: false, status: 'disconnected', qr: null, error: null },
+        [MessagingProvider.SLACK]: { status: 'not-configured', workspaceName: null, displayName: null, error: null },
     };
     const groups: MessagingGroup[] = [create(MessagingGroupSchema, { id: 'mock-group@g.us', name: 'CoC' })];
     let binding: ChannelBinding | undefined;
@@ -38,6 +39,15 @@ export function createMockMessagingConnections(): MockMessagingConnectionRpcs {
             const s = of(req.provider);
             const config = req.config ?? {};
             if (Object.keys(config).length === 0 && !req.reconnect) {throw new ConnectError('Provide config fields or reconnect', Code.InvalidArgument);}
+            if (req.provider === MessagingProvider.SLACK) {
+                const connected = Boolean(config.token && config.appToken);
+                if (!connected && config.enabled !== false) {throw new ConnectError('Provide a user token and an app-level token', Code.InvalidArgument);}
+                Object.assign(s, connected
+                    ? { status: 'ready', workspaceName: 'Acme', displayName: 'Mock User' }
+                    : { status: 'not-configured', workspaceName: null, displayName: null });
+                messages.setSlackConnected(connected);
+                return { status: { ...s } };
+            }
             Object.assign(s, config);
             if (req.reconnect) {
                 if (s.enabled !== true) {throw new ConnectError('not enabled', Code.FailedPrecondition);}

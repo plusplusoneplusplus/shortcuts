@@ -28,6 +28,8 @@ import { registerFileService, type FileServiceDeps } from './file-service';
 import { registerGitService, type GitServiceDeps } from './git-service';
 import { createMessagingWatchHandler, registerMessagingService, type MessagingServiceDeps } from './messaging-service';
 import type { MessagingChannelsDeps } from './messaging-channels';
+import { withSlackEvents } from './messaging-slack';
+import type { SlackChatsRuntime } from '../messaging/slack-chats-runtime';
 import { registerPeerService } from './peer-service';
 import type { PeerChannel } from '../peers/peer-channel';
 import { registerProjectService, watchProjectNotifications } from './project-service';
@@ -57,6 +59,7 @@ export interface RpcServerContext {
     notes: FileServiceDeps['notes'];
     scheduleManager: AutomationServiceDeps['manager'];
     teamsChats: MessagingServiceDeps;
+    slackChats: SlackChatsRuntime;
     /** Teams channels for the Messages view; absent leaves the channel RPCs unimplemented. */
     teamsChannels?: MessagingChannelsDeps;
     getWsServer: GitServiceDeps['getWsServer'];
@@ -147,7 +150,8 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         ...deps.gitWrites,
     });
 
-    registerMessagingService(router, ctx.teamsChats, deps.messagingConnections, { channels: ctx.teamsChannels });
+    registerMessagingService(router, ctx.teamsChats, { ...deps.messagingConnections, slack: ctx.slackChats },
+        { channels: ctx.teamsChannels, slack: ctx.slackChats });
 
     if (ctx.peers) registerPeerService(router, ctx.peers);
 
@@ -185,7 +189,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
     router.service(EventService, createEventService({
         watchChat: chatRpc.watchChat,
         watchChats: chatRpc.watchChats,
-        watchMessages: createMessagingWatchHandler(ctx.teamsChats),
+        watchMessages: withSlackEvents(createMessagingWatchHandler(ctx.teamsChats), ctx.slackChats),
         watchProjects: projectRpc.watchProjects,
         ...(deps.projects.notifier ? { watchNotifications: (_req, context) => watchProjectNotifications(deps.projects.notifier!, context.signal) } : {}),
         ...(ctx.changes ? { watchChanges: (req, context) => watchChanges(ctx.changes!, req, context.signal, undefined, nativeChangeCursor) } : {}),
