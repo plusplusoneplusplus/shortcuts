@@ -8,6 +8,8 @@
 // FAKE_RESUME_FRAMES / FAKE_COMPACT_FRAMES (JSON arrays of {method, params})
 // replace the notifications sent after a resume / compaction ack.
 // FAKE_LOG_PARAMS adds each request's params to its log line.
+// A prompt containing "approve" asks the client to approve a command ("patch":
+// a file change, "mcp": an MCP tool call) and finishes with its answer.
 import readline from 'node:readline';
 import fs from 'node:fs';
 
@@ -18,6 +20,7 @@ const notify = (method, params) => send({ method, params });
 let threadSeq = 0;
 let turnSeq = 0;
 let itemSeq = 0;
+const asked = new Map(); // server request id -> { threadId, turnId }
 const active = new Map(); // threadId -> turnId (held turns)
 const loaded = new Set();
 const textOf = (input) => input.filter(p => p.type === 'text').map(p => p.text).join(' ');
@@ -50,8 +53,26 @@ function usage(threadId, total) {
     notify('thread/tokenUsage/updated', { threadId, turnId: 'c', tokenUsage: { last: { totalTokens: total }, total: { totalTokens: total * 10 } } });
 }
 
+/** Ask the client; the turn finishes when it answers. */
+function ask(threadId, turnId, text) {
+    const id = `srv-${asked.size + 1}`;
+    asked.set(id, { threadId, turnId });
+    const base = { threadId, turnId, itemId: `exec-${id}` };
+    if (text.includes('patch')) return send({ id, method: 'item/fileChange/requestApproval', params: { ...base, reason: null } });
+    if (text.includes('mcp')) return send({ id, method: 'mcpServer/elicitation/request', params: { ...base, serverName: 'echo', mode: 'form', _meta: { codex_approval_kind: 'mcp_tool_call' } } });
+    if (text.includes('stdin')) return send({ id, method: 'item/commandExecution/requestApproval', params: { ...base, kind: 'writeStdin', command: 'cat' } });
+    if (text.includes('nocmd')) return send({ id, method: 'item/commandExecution/requestApproval', params: { ...base, command: null } });
+    send({ id, method: 'item/commandExecution/requestApproval', params: { ...base, command: "/bin/bash -lc 'dd if=/dev/zero of=/dev/null count=1'", cwd: '/tmp' } });
+}
+
 readline.createInterface({ input: process.stdin }).on('line', (line) => {
     const msg = JSON.parse(line);
+    if (!msg.method && asked.has(msg.id)) {
+        const { threadId, turnId } = asked.get(msg.id);
+        const answer = msg.error ? `decision:${msg.error.message}` : msg.result.decision ? `decision:${msg.result.decision}` : `action:${msg.result.action}`;
+        log(`answer ${answer}`);
+        return finish(threadId, turnId, answer);
+    }
     if (msg.method) log(`${msg.method}${msg.params?.config ? ' config' : ''}${process.env.FAKE_LOG_PARAMS ? ` ${JSON.stringify(msg.params ?? null)}` : ''}`);
     switch (msg.method) {
         case 'initialize':
@@ -117,6 +138,7 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
                 streamMessage(threadId, turnId, ['World'], 'World!');
                 return finish(threadId, turnId, 'done');
             }
+            if (text.includes('approve')) return ask(threadId, turnId, text);
             if (text.includes('wait')) { active.set(threadId, turnId); return; }
             return finish(threadId, turnId, `echo: ${text}`);
         }

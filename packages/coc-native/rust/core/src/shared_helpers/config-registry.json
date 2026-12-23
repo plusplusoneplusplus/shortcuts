@@ -920,7 +920,7 @@
       "ui": {
         "badge": "experimental",
         "group": "aiModes",
-        "hint": "In ask mode, screen shell commands against a built-in disallow list (rm -rf /, dd, curl | sh, shutdown) and ask you to approve before they run.",
+        "hint": "In ask mode, screen shell commands against a built-in disallow list (rm -rf /, dd, curl | sh, shutdown) and ask you to approve before they run. For Codex, commands you allowed in ~/.codex/rules run without asking.",
         "label": "Dangerous command guard",
         "order": 35,
         "tab": "ai",

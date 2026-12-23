@@ -49,11 +49,26 @@ export interface CodexAppServerThreadOptions {
 
 export type CodexAppServerInput = string | Array<{ type: 'text'; text: string } | { type: 'local_image'; path: string }>;
 
+/** A command Codex wants to run, held until the client answers. */
+export interface CodexCommandApproval {
+    command: string;
+    cwd: string | null;
+}
+
+export interface CodexAppServerTurnOptions {
+    signal?: AbortSignal;
+    /**
+     * Answers each command approval of an `untrusted` thread: `true` runs the
+     * command, `false` (or a throw) declines it. Without it, all are declined.
+     */
+    onCommandApproval?: (request: CodexCommandApproval) => Promise<boolean> | boolean;
+}
+
 /** A thread handle, as the SDK's `Thread`. `id` is set once the thread starts. */
 export interface CodexAppServerThread {
     id: string | null;
     run(): Promise<never>;
-    runStreamed(input: CodexAppServerInput, options?: { signal?: AbortSignal }): Promise<{ events: AsyncGenerator<CodexAppServerEvent> }>;
+    runStreamed(input: CodexAppServerInput, options?: CodexAppServerTurnOptions): Promise<{ events: AsyncGenerator<CodexAppServerEvent> }>;
 }
 
 /** The slice of the addon this capability needs. */
@@ -185,18 +200,37 @@ export class CodexAppServerClient {
                 throw new Error('CodexAppServerClient supports runStreamed only');
             },
             async runStreamed(input, turnOptions = {}) {
-                return { events: client.streamTurn(thread, options, input, turnOptions.signal) };
+                return { events: client.streamTurn(thread, options, input, turnOptions) };
             },
         };
         return thread;
+    }
+
+    /** Ask the handler without blocking the event stream; any failure declines. */
+    private answerApproval(
+        turn: number,
+        requestJson: string,
+        handler: CodexAppServerTurnOptions['onCommandApproval'],
+    ): void {
+        const request = JSON.parse(requestJson) as { approvalId: number; command: string; cwd: string | null };
+        const answer = async (): Promise<boolean> => {
+            if (!handler) return false;
+            try {
+                return (await handler({ command: request.command, cwd: request.cwd ?? null })) === true;
+            } catch {
+                return false;
+            }
+        };
+        void answer().then(allow => this.native.answerApproval(turn, request.approvalId, allow));
     }
 
     private async *streamTurn(
         thread: CodexAppServerThread,
         options: CodexAppServerThreadOptions,
         input: CodexAppServerInput,
-        signal: AbortSignal | undefined,
+        turnOptions: CodexAppServerTurnOptions,
     ): AsyncGenerator<CodexAppServerEvent> {
+        const { signal, onCommandApproval } = turnOptions;
         if (signal?.aborted) throw new Error(ABORTED);
         const queue: Bindings.CodexClientTurnOutput[] = [];
         let wake: (() => void) | null = null;
@@ -237,6 +271,10 @@ export class CodexAppServerClient {
                 if (next.kind === 'error') {
                     ended = true;
                     throw turnError(next.message ?? 'Codex turn failed');
+                }
+                if (next.kind === 'approval') {
+                    this.answerApproval(turn, next.event!, onCommandApproval);
+                    continue;
                 }
                 const event = JSON.parse(next.event!) as CodexAppServerEvent;
                 if (event.type === 'thread.started') thread.id = (event as { thread_id: string }).thread_id;

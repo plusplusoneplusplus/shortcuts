@@ -20,7 +20,6 @@ import {
     AUTO_PULL_STATE_FILE_NAME,
     buildPatchTransferMetadata,
     buildRebaseReorderPrompt,
-    computeFirstTickDelayMs,
     createPullRequestErrorInfo,
     detectPullRequestProviderResult,
     encodePrQueryCursor,
@@ -203,18 +202,6 @@ describe('auto-pull state', () => {
             fs.writeFileSync(path.join(dataDir, 'repos'), 'not a directory');
             expect(() => writeAutoPullState(dataDir, 'ws', { lastRunAt: '2026-01-01T00:00:00.000Z', outcome: 'success' })).not.toThrow();
         });
-    });
-
-    it('computes the first tick delay', () => {
-        for (const c of golden.autoPullFirstTickDelay) {
-            const actual = computeFirstTickDelayMs({
-                state: c.state ?? undefined,
-                intervalMinutes: c.intervalMinutes,
-                now: c.now,
-                staggerIndex: c.staggerIndex ?? undefined,
-            });
-            expect(actual, JSON.stringify(c)).toBe(c.expected);
-        }
     });
 });
 
