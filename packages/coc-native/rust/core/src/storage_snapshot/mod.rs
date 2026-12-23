@@ -14,12 +14,15 @@
 //! Where the TypeScript reported `JSON.parse`'s own `SyntaxError` message, the
 //! result carries the bad text and the wrapper asks `JSON.parse` for it.
 
+pub mod export;
 pub mod fs;
+pub mod import;
 pub mod json;
 pub mod layout;
 pub mod restore;
 pub mod validate;
 pub mod wipe;
+pub mod wipe_plan;
 
 /// One message of a result: plain text, or `prefix` followed by the message
 /// `JSON.parse(text)` throws.
@@ -27,6 +30,19 @@ pub mod wipe;
 pub enum Message {
     Text(String),
     BadJson { prefix: String, text: String },
+}
+
+/// Why a text was left out, in this crate's words.
+const NOT_JSON: &str = "it is not valid JSON";
+
+impl Message {
+    /// The message where there is no `JSON.parse` to ask.
+    pub fn into_text(self) -> String {
+        match self {
+            Message::Text(text) => text,
+            Message::BadJson { prefix, .. } => format!("{prefix}{NOT_JSON}"),
+        }
+    }
 }
 
 /// An exception the TypeScript let escape, with its constructor and message.

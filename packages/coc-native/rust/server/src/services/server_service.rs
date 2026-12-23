@@ -10,6 +10,8 @@
 //! `server/admin/stats-ops.ts`. `ListTurnPerformance` checks `group_by` first,
 //! with Node's `InvalidArgument` text. Every request shape is answered.
 //!
+//! The export and import of all data go with this service (`data_transfer`).
+//!
 //! Left to Node, and why:
 //! - `GetServer`, unless this process holds the live config (`server_info`,
 //!   `COC_STORE_OWNER_SETTINGS=server`).
@@ -32,7 +34,7 @@ use coc_api::v1::{ListTokenUsageRequest, ListTurnPerformanceRequest};
 
 use super::server_stats::{self, Answered, TurnQuery};
 use super::{failed, server_info, Answer, Registry, ServiceContext};
-use crate::{pairings, remote_servers, server_logs, terminals, voice};
+use crate::{data_transfer, pairings, remote_servers, server_logs, terminals, voice};
 
 pub const SERVICE: &str = "ServerService";
 pub const LIST_TOKEN_USAGE: &str = "coc.v1.ServerService/ListTokenUsage";
@@ -40,6 +42,7 @@ pub const LIST_TURN_PERFORMANCE: &str = "coc.v1.ServerService/ListTurnPerformanc
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     server_info::register(registry, context);
+    data_transfer::register(registry, context);
     if let Some(pairings) = &context.stores.pairings {
         pairings::register(registry, &context.node, pairings);
     }

@@ -20,6 +20,8 @@ export interface FakePull {
     base: string;
     diff: string;
     createdAt: string;
+    /** Its source branch; `topic-<number>` by default. */
+    branch?: string;
 }
 
 export interface FakeGitHub {
@@ -59,7 +61,7 @@ export async function startFakeGitHub(pulls: FakePull[], files: Record<string, s
         id: p.number + 9000, node_id: `PR_${p.number}`, number: p.number, title: p.title, body: `About ${p.title} é 😀`, user: user(p.login ?? 'ann'),
         state: p.state ?? 'open', draft: p.draft ?? false, merged_at: p.merged ? AT : null, closed_at: p.state === 'closed' ? AT : null,
         created_at: p.createdAt, updated_at: AT, html_url: `https://github.com/acme/app/pull/${p.number}`,
-        head: { ref: `topic-${p.number}`, sha: p.head, repo: { full_name: 'acme/app' } }, base: { ref: 'main', sha: p.base },
+        head: { ref: p.branch ?? `topic-${p.number}`, sha: p.head, repo: { full_name: 'acme/app' } }, base: { ref: 'main', sha: p.base },
         labels: [{ name: 'bug' }], mergeable: p.mergeable ?? true, mergeable_state: p.mergeable === false ? 'dirty' : 'clean',
         requested_reviewers: [user('bob')], requested_teams: [], auto_merge: null,
     });
@@ -74,6 +76,17 @@ export async function startFakeGitHub(pulls: FakePull[], files: Record<string, s
                 const nodes = threads.map(t => ({ id: `T_${t.id}`, isResolved: t.resolved, comments: { nodes: [{ databaseId: t.id }] } }));
                 return [200, { data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } } }];
             }
+            if (query.includes('search(type: ISSUE')) {
+                const { q } = body.variables as { q: string };
+                const state = (p: FakePull) => p.merged ? 'merged' : p.state ?? 'open';
+                const found = pulls.filter(p => !/is:(open|merged|closed)/.test(q) || q.includes(`is:${state(p)}`));
+                return [200, { data: { search: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: found.map(p => ({
+                    number: p.number, title: p.title, url: pullJson(p).html_url, isDraft: p.draft ?? false, state: state(p).toUpperCase(), merged: p.merged ?? false,
+                    headRefName: pullJson(p).head.ref, baseRefName: 'main', author: { login: p.login ?? 'ann', id: 'U_1' },
+                    // The rollup is cut, so the checks of the head are read.
+                    commits: { nodes: [{ commit: { oid: p.head, statusCheckRollup: { state: 'SUCCESS', contexts: { pageInfo: { hasNextPage: true }, nodes: [] } } } }] },
+                })) } } }];
+            }
             if (/ReviewThread/.test(query)) {
                 const id = /T_(\d+)/.exec(JSON.stringify(body.variables))?.[1];
                 for (const t of threads) {if (String(t.id) === id) {t.resolved = !/unresolveReviewThread/.test(query);}}
@@ -81,9 +94,16 @@ export async function startFakeGitHub(pulls: FakePull[], files: Record<string, s
             }
             return [200, /enablePullRequestAutoMerge/.test(query) ? { errors: [{ message: 'Pull request is in clean status' }] } : { data: {} }];
         }
+        if (path === '/repos/acme/app') {return [200, { full_name: 'acme/app' }];}
         if (repo === '/pulls') {
+            if (method === 'POST') {
+                const made: FakePull = { number: pulls.length + 1, title: String(body.title), branch: String(body.head), draft: body.draft === true, head: 'e'.repeat(40), base: 'f'.repeat(40), diff: '', createdAt: AT };
+                pulls.push(made);
+                return [201, pullJson(made)];
+            }
             const state = url.searchParams.get('state') ?? 'open';
-            return [200, pulls.filter(p => (p.state ?? 'open') === state).map(pullJson)];
+            const branch = url.searchParams.get('head')?.split(':')[1];
+            return [200, pulls.filter(p => (p.state ?? 'open') === state).map(pullJson).filter(p => !branch || p.head.ref === branch)];
         }
         const one = /^\/pulls\/(\d+)(\/.*)?$/.exec(repo);
         const pull = one && pulls.find(p => p.number === Number(one[1]));
