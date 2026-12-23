@@ -4,7 +4,8 @@ import { Code, createClient, createRouterTransport, type HandlerContext } from '
 import { MessagingProvider, MessagingService, MessagingState, WatchMessagesRequestSchema, type WatchMessagesResponse } from '@plusplusoneplusplus/coc-api';
 import { InternalChannelError } from '@plusplusoneplusplus/coc-native';
 import { FrontTeamsChats } from '../../src/server/messaging/front-teams-chats';
-import type { SlackChatsRuntime } from '../../src/server/messaging/slack-chats-runtime';
+import type { AccountChatsRuntime } from '../../src/server/messaging/account-chats-runtime';
+import { slackNetwork } from '../../src/server/messaging/chat-networks';
 import { createMessagingWatchHandler, registerMessagingService } from '../../src/server/rpc/messaging-service';
 
 const READY = { statusChanged: { state: 'MESSAGING_STATE_READY' }, totalUnread: 3 };
@@ -67,9 +68,9 @@ describe('Teams chats that coc-server owns', () => {
 
     it('keeps Slack requests here, and gives both networks the notification policy', async () => {
         const { chats, calls } = setup(op => op === 'call' ? '{"notifyPolicy":{"doNotDisturb":true}}' : null);
-        const slack = { status: { state: 'signed-out', settings: { groups: 'all', doNotDisturb: false } }, setNotify: vi.fn() };
+        const slack = { network: slackNetwork(), status: { state: 'signed-out', settings: { groups: 'all', doNotDisturb: false } }, setNotify: vi.fn() };
         const client = createClient(MessagingService, createRouterTransport(router => {
-            registerMessagingService(router, chats, undefined, { slack: slack as unknown as SlackChatsRuntime });
+            registerMessagingService(router, chats, undefined, { accounts: [slack as unknown as AccountChatsRuntime] });
         }));
         expect(await client.getMessagingStatus({ provider: MessagingProvider.SLACK })).toMatchObject({ state: MessagingState.SIGNED_OUT });
         expect(calls.filter(([op]) => op === 'call')).toEqual([]);
