@@ -133,11 +133,11 @@ impl ChatQueue {
             return Err(invalid("chat_id and message_id are required"));
         }
         let turn = message_turn(&message);
-        if !req.workspace_id.is_empty() && turn.is_none() {
-            let args = json!({ "workspace": req.workspace_id, "message": message });
-            if self.act(&id, "delete-side-note", args).await? == Value::Bool(true) {
-                return Ok(DeleteMessageResponse::default());
-            }
+        if !req.workspace_id.is_empty()
+            && turn.is_none()
+            && self.reads.delete_side_note(&req.workspace_id, &id, &message).await?
+        {
+            return Ok(DeleteMessageResponse::default());
         }
         let chat = self.stored(&id).await?.ok_or_else(|| no_chat(&id))?;
         let waiting = match chat.prop("pendingMessages").is_nullish() {
