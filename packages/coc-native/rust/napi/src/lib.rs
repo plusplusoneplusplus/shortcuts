@@ -67,6 +67,7 @@ mod forge_utils;
 mod git;
 mod git_file_content;
 mod git_file_history;
+mod git_reads;
 mod github;
 mod image_file;
 mod js_yaml;

@@ -1,5 +1,5 @@
 import {
-    forgeQueueEnsureProcessId, forgeQueueIsProcessId, forgeQueueIsValidPauseHours,
+    forgeQueueEnsureProcessId, forgeQueueIsProcessId,
     forgeQueueIsValidTaskDelay, forgeQueueToProcessId, forgeQueueToTaskId,
 } from '@plusplusoneplusplus/coc-native';
 import type { BotControlMetadata } from '../ai/process-interfaces';
@@ -14,22 +14,11 @@ import type { BotControlMetadata } from '../ai/process-interfaces';
  */
 export type PauseDurationHours = number;
 
-/** Largest freeze/pause duration we accept, in hours. */
-export const MAX_PAUSE_DURATION_HOURS = 24;
-
-/** True when `value` is a finite number in (0, 24]. */
-export function isValidPauseDurationHours(value: unknown): value is PauseDurationHours {
-    return forgeQueueIsValidPauseHours(value);
-}
-
 /**
  * Cooldown between task starts ("delay between tasks"), in whole minutes.
  * Any integer in [1, 1440]; validated at the API boundary.
  */
 export type TaskDelayMinutes = number;
-
-/** Largest cooldown between tasks we accept, in minutes (24 hours). */
-export const MAX_TASK_DELAY_MINUTES = 1440;
 
 /** True when `value` is an integer number of minutes in [1, 1440]. */
 export function isValidTaskDelayMinutes(value: unknown): value is TaskDelayMinutes {

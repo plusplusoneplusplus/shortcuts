@@ -4,7 +4,10 @@ import { describe, expect, it } from 'vitest';
  * full state/event parity with the TypeScript they replaced is the trace
  * golden replayed by packages/coc/test/server/remote-connectors-golden.test.ts.
  */
-import { createConnectorHealthWait, createDevTunnelConnectorCore, createSshConnectorCore } from '../src/remote-connectors';
+import {
+    createConnectorHealthWait, createDevTunnelConnectorCore, createSshConnectorCore, createSshOutput,
+    isSshForwardBindError, sshCocNotAnswering, sshPortConflict,
+} from '../src/remote-connectors';
 
 const server = { id: 'srv', host: 'box', localPort: 4000 };
 
@@ -94,5 +97,29 @@ describe('connector health wait', () => {
         expect(wait.timeoutMessage()).toBe('SSH tunnel did not become healthy within 1000ms');
         wait.recordError('connect ECONNREFUSED');
         expect(wait.timeoutMessage()).toBe('SSH tunnel did not become healthy within 1000ms: connect ECONNREFUSED');
+    });
+});
+
+describe('ssh output', () => {
+    it('confirms the forward, keeps error lines and explains a timeout', () => {
+        const output = createSshOutput(4000);
+        expect(output.timeoutMessage('Box')).toBeNull();
+        expect(output.push('debug1: Connection established.\nWarning: ad')).toBe('');
+        expect(output.timeoutMessage('Box')).toBe("Connected to Box, but SSH sign-in didn't finish.");
+        expect(output.push('ded key\ndebug1: Local forwarding listening on ::1 port 4000.\n')).toBe('Warning: added key\n');
+        expect(output.push('debug1: Local forwarding listening on 127.0.0.1 port 4000.\ndebug1: Entering interactive session.\n')).toBe('');
+        expect([output.confirmed(), output.failed()]).toEqual([true, false]);
+        expect(output.timeoutMessage('Box')).toBe(sshCocNotAnswering('Box'));
+        output.push('bind: Address already in use');
+        expect(output.failed()).toBe(false);
+        expect(output.end()).toBe('bind: Address already in use\n');
+        expect(output.failed()).toBe(true);
+    });
+
+    it('tells a taken port from other errors', () => {
+        expect(isSshForwardBindError('Could not request local forwarding.')).toBe(true);
+        expect(isSshForwardBindError('Permission denied (publickey).')).toBe(false);
+        expect(sshPortConflict(4000, true, true)).toBe(
+            'Local port 4000 is in use and the server identity does not match. Free the port or choose another local port.');
     });
 });

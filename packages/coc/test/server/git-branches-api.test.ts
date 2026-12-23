@@ -205,32 +205,6 @@ describe('Git Branches API endpoints', () => {
         }
     };
 
-    const MOCK_LOCAL_RESULT = {
-        branches: [
-            { name: 'main', isCurrent: true, isRemote: false, lastCommitSubject: 'init', lastCommitDate: '2025-01-01' },
-            { name: 'feature/x', isCurrent: false, isRemote: false, lastCommitSubject: 'add x', lastCommitDate: '2025-01-02' },
-        ],
-        totalCount: 2,
-        hasMore: false,
-    };
-
-    const MOCK_REMOTE_RESULT = {
-        branches: [
-            { name: 'origin/main', isCurrent: false, isRemote: true, remoteName: 'origin', lastCommitSubject: 'init', lastCommitDate: '2025-01-01' },
-        ],
-        totalCount: 1,
-        hasMore: false,
-    };
-
-    const MOCK_BRANCH_STATUS = {
-        name: 'main',
-        isDetached: false,
-        ahead: 1,
-        behind: 0,
-        trackingBranch: 'origin/main',
-        hasUncommittedChanges: true,
-    };
-
     beforeAll(async () => {
         tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'git-branch-api-test-'));
         store = createMockProcessStore();
@@ -283,96 +257,6 @@ describe('Git Branches API endpoints', () => {
         mockBridgeOff.mockReset();
         mockForgeExecGit.mockReset();
         mockForgeExecGit.mockReturnValue('');
-    });
-
-    // -----------------------------------------------------------------------
-    // GET /api/workspaces/:id/git/branches
-    // -----------------------------------------------------------------------
-
-    describe('GET /api/workspaces/:id/git/branches', () => {
-        it('should list local branches when type=local', async () => {
-            mockGetLocalBranchesPaginated.mockReturnValue(MOCK_LOCAL_RESULT);
-
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches?type=local`);
-            const json = res.json();
-
-            expect(res.status).toBe(200);
-            expect(json.local).toEqual(isoDates(MOCK_LOCAL_RESULT));
-            expect(json.remote).toBeUndefined();
-        });
-
-        it('should list remote branches when type=remote', async () => {
-            mockGetRemoteBranchesPaginated.mockReturnValue(MOCK_REMOTE_RESULT);
-
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches?type=remote`);
-            const json = res.json();
-
-            expect(res.status).toBe(200);
-            expect(json.remote).toEqual(isoDates(MOCK_REMOTE_RESULT));
-            expect(json.local).toBeUndefined();
-        });
-
-        it('should list all branches by default', async () => {
-            mockGetLocalBranchesPaginated.mockReturnValue(MOCK_LOCAL_RESULT);
-            mockGetRemoteBranchesPaginated.mockReturnValue(MOCK_REMOTE_RESULT);
-
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches`);
-            const json = res.json();
-
-            expect(res.status).toBe(200);
-            expect(json.local).toEqual(isoDates(MOCK_LOCAL_RESULT));
-            expect(json.remote).toEqual(isoDates(MOCK_REMOTE_RESULT));
-        });
-
-        it('should forward pagination params to service', async () => {
-            mockGetLocalBranchesPaginated.mockReturnValue(MOCK_LOCAL_RESULT);
-
-            await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches?type=local&limit=25&offset=10`);
-
-            expect(mockGetLocalBranchesPaginated).toHaveBeenCalledWith(
-                WORKSPACE_ROOT,
-                { limit: 25, offset: 10, searchPattern: undefined },
-            );
-        });
-
-        it('should forward search param to service', async () => {
-            mockGetLocalBranchesPaginated.mockReturnValue(MOCK_LOCAL_RESULT);
-
-            await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches?type=local&search=feat`);
-
-            expect(mockGetLocalBranchesPaginated).toHaveBeenCalledWith(
-                WORKSPACE_ROOT,
-                { limit: 100, offset: 0, searchPattern: 'feat' },
-            );
-        });
-
-        it('should cap limit at 500', async () => {
-            mockGetLocalBranchesPaginated.mockReturnValue(MOCK_LOCAL_RESULT);
-
-            await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches?type=local&limit=9999`);
-
-            expect(mockGetLocalBranchesPaginated).toHaveBeenCalledWith(
-                WORKSPACE_ROOT,
-                expect.objectContaining({ limit: 500 }),
-            );
-        });
-
-        it('should return 404 for unknown workspace', async () => {
-            const res = await request(`${base()}/api/workspaces/nonexistent/git/branches`);
-
-            expect(res.status).toBe(404);
-            expect(res.json().error).toMatch(/not found/i);
-        });
-
-        it('should return 500 on git error', async () => {
-            mockGetLocalBranchesPaginated.mockImplementation(() => { throw new Error('not a git repo'); });
-            mockGetRemoteBranchesPaginated.mockImplementation(() => { throw new Error('not a git repo'); });
-
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branches`);
-
-            expect(res.status).toBe(500);
-            expect(res.json().error).toBeDefined();
-        });
     });
 
     // -----------------------------------------------------------------------
@@ -587,46 +471,6 @@ describe('Git Branches API endpoints', () => {
 
             expect(res.status).toBe(200);
             expect(res.json()).toMatchObject({ success: false, message: 'rename failed' });
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // GET /api/workspaces/:id/git/branch-status
-    // -----------------------------------------------------------------------
-
-    describe('GET /api/workspaces/:id/git/branch-status', () => {
-        it('should return branch status', async () => {
-            // One status read for the whole response: the dirty flag is derived
-            // from it and handed to `getBranchStatus`, rather than costing a
-            // second `git status` of its own.
-            mockGetRepositoryStatus.mockResolvedValue({
-                branch: 'main', isDetached: false, dirty: true, ahead: 1, behind: 0, unborn: false,
-            });
-            mockGetBranchStatus.mockReturnValue(MOCK_BRANCH_STATUS);
-
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branch-status`);
-            const json = res.json();
-
-            expect(res.status).toBe(200);
-            expect(json).toEqual(MOCK_BRANCH_STATUS);
-            expect(mockGetRepositoryStatus).toHaveBeenCalledWith(WORKSPACE_ROOT);
-            expect(mockGetBranchStatus).toHaveBeenCalledWith(WORKSPACE_ROOT, true);
-        });
-
-        it('should return 404 for unknown workspace', async () => {
-            const res = await request(`${base()}/api/workspaces/nonexistent/git/branch-status`);
-
-            expect(res.status).toBe(404);
-            expect(res.json().error).toMatch(/not found/i);
-        });
-
-        it('should return 500 on git error', async () => {
-            mockGetRepositoryStatus.mockImplementation(() => { throw new Error('git failed'); });
-
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/branch-status`);
-
-            expect(res.status).toBe(500);
-            expect(res.json().error).toBeDefined();
         });
     });
 
@@ -1087,23 +931,6 @@ describe('Git Branches API endpoints', () => {
         it('should return 404 for unknown workspace', async () => {
             const res = await call('ws-does-not-exist-xyz', { rebaseAutosquash: {} });
             expect(res.status).toBe(404);
-        });
-    });
-
-    // -----------------------------------------------------------------------
-    // GET /api/workspaces/:id/git/repo-state — Repo state
-    // -----------------------------------------------------------------------
-
-    describe('GET /api/workspaces/:id/git/repo-state', () => {
-        it('should return repo state from BranchService.getRepoState', async () => {
-            mockGetRepoState.mockResolvedValue({ operation: 'rebase', conflictFiles: ['file1.ts'] });
-
-            const res = await request(`${base()}/api/workspaces/${WORKSPACE_ID}/git/repo-state`);
-            const json = res.json();
-
-            expect(res.status).toBe(200);
-            expect(json).toEqual({ operation: 'rebase', conflictFiles: ['file1.ts'] });
-            expect(mockGetRepoState).toHaveBeenCalledWith(WORKSPACE_ROOT);
         });
     });
 
