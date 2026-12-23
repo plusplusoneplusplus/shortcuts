@@ -5,6 +5,11 @@ use super::json::{number_to_string, JsJson};
 /// Current export schema version. Bump when the payload shape changes.
 pub const EXPORT_SCHEMA_VERSION: f64 = 1.0;
 
+/// The lists whose entries are read. An import must refuse an empty one before
+/// it deletes anything.
+const LISTS: [&str; 6] =
+    ["processes", "workspaces", "queueHistory", "imageBlobs", "repoPreferences", "scheduleHistory"];
+
 fn is_object(value: Option<&JsJson>) -> bool {
     value.is_some_and(JsJson::is_js_object)
 }
@@ -47,6 +52,12 @@ pub fn validate_export_payload(raw: &JsJson) -> Option<String> {
     for key in ["processes", "workspaces", "queueHistory"] {
         if !is_array(raw.get(key)) {
             return Some(format!("Field \"{key}\" must be an array"));
+        }
+    }
+    for key in LISTS {
+        let items = raw.get(key).and_then(JsJson::as_array).unwrap_or_default();
+        if items.iter().any(|item| matches!(item, JsJson::Null)) {
+            return Some(format!("Field \"{key}\" holds an empty entry"));
         }
     }
     if !is_object(raw.get("preferences")) {

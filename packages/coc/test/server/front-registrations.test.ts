@@ -9,6 +9,7 @@ import type { ScheduleManager } from '../../src/server/schedule/schedule-manager
 describe('front registrations', () => {
     const store = { getWorkspaces: async () => [] } as unknown as ProcessStore;
     const deps: FrontRegistrationDeps = {
+        admin: { broadcast: () => undefined, importSteps: {} as FrontRegistrationDeps['admin']['importSteps'] },
         dataDir: '/data', store,
         scheduleManager: {} as ScheduleManager,
         repoTreeService: { resolveRepoRecord: async () => undefined },

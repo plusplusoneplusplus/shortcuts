@@ -13,6 +13,8 @@
 //! says for the method), and their share of a `BatchReads` call (`batch`). A
 //! stream with a Rust handler is answered under the same rules (`streams`),
 //! also over the dashboard's WebSocket (`websocket`).
+//! A plain HTTP route is answered here too when a service registers it
+//! ([`Registry::register_http`]).
 //! Anything else (compressed bodies, odd content types) goes to Node, which
 //! answers exactly as before. So do requests from
 //! a peer that is not loopback or with an `Origin` that is not plainly a
@@ -271,6 +273,17 @@ pub type Handler = Arc<dyn Fn(Codec, Bytes) -> AnswerFuture + Send + Sync>;
 /// out; `None` leaves the request to Node.
 pub type StreamHandler = Arc<dyn Fn(Codec, Bytes) -> Option<Items> + Send + Sync>;
 
+/// A plain HTTP request that this front answers itself.
+pub struct HttpCall {
+    pub query: Option<String>,
+    pub headers: HeaderMap,
+    pub body: Bytes,
+}
+
+type HttpFuture = Pin<Box<dyn Future<Output = Response<ProxyBody>> + Send>>;
+/// A plain HTTP route: the request in, the answer without CORS headers out.
+pub type HttpHandler = Arc<dyn Fn(HttpCall) -> HttpFuture + Send + Sync>;
+
 /// What a service's `register` gets: the Node server and the stores this
 /// process owns (`None` fields stay in Node; a service that needs one checks
 /// it, and the start refuses a service without the stores its `STORES` names).
@@ -287,6 +300,8 @@ pub struct Registry {
     streams: HashMap<String, StreamHandler>,
     /// The body limit of the methods that take more than [`MAX_BODY`].
     body_limits: HashMap<String, u64>,
+    /// The plain HTTP routes answered here, by method and path (`GET /api/x`).
+    http: HashMap<String, HttpHandler>,
     /// The live connections answered here, by path.
     sockets: HashMap<&'static str, SocketHandler>,
     tally: Arc<Tally>,
@@ -448,6 +463,39 @@ impl Registry {
         self.body_limits.insert(method.to_owned(), limit);
     }
 
+    /// Answer the plain HTTP requests for `path` here.
+    pub fn register_http<F, Fut>(&mut self, method: Method, path: &str, handler: F)
+    where
+        F: Fn(HttpCall) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Response<ProxyBody>> + Send + 'static,
+    {
+        let route = format!("{method} {path}");
+        let tally = Arc::clone(&self.tally);
+        let name = route.clone();
+        let handler: HttpHandler = Arc::new(move |call| {
+            if tally.record(&name, true) {
+                eprintln!("[coc-server] first answer here: {name}");
+            }
+            Box::pin(handler(call))
+        });
+        self.http.insert(route, handler);
+    }
+
+    /// Who answers a plain HTTP request that this front takes itself: one from
+    /// a loopback peer and page, not a phone's. Node checks the others.
+    pub fn http(
+        &self,
+        method: &Method,
+        uri: &hyper::Uri,
+        headers: &HeaderMap,
+        peer: SocketAddr,
+    ) -> Option<HttpHandler> {
+        if self.http.is_empty() || !is_local(headers, peer) {
+            return None;
+        }
+        self.http.get(&format!("{method} {}", uri.path())).cloned()
+    }
+
     /// Answer the WebSockets of `path` here.
     pub fn accept_sockets(&mut self, path: &'static str, handler: SocketHandler) {
         self.sockets.insert(path, handler);
@@ -465,7 +513,7 @@ impl Registry {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.methods.is_empty() && self.streams.is_empty()
+        self.methods.is_empty() && self.streams.is_empty() && self.http.is_empty()
     }
 
     /// The calls counted so far (see [`Tally`]).
@@ -475,7 +523,7 @@ impl Registry {
 
     /// The registered paths, sorted.
     pub fn methods(&self) -> Vec<&str> {
-        let paths = self.methods.keys().chain(self.streams.keys());
+        let paths = self.methods.keys().chain(self.streams.keys()).chain(self.http.keys());
         let mut methods: Vec<&str> = paths.map(String::as_str).collect();
         methods.sort_unstable();
         methods
@@ -737,8 +785,20 @@ pub async fn respond(answer: Answer, codec: Codec, request: &HeaderMap) -> Respo
     res
 }
 
-/// The headers of coc's CORS policy, for the answer to `request`.
+/// The headers of coc's CORS policy, for the answer to the Connect call `request`.
 pub fn add_cors(headers: &mut HeaderMap, request: &HeaderMap) {
+    add_http_cors(headers, request);
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_HEADERS,
+        HeaderValue::from_static(
+            "Authorization, Content-Type, Connect-Protocol-Version, Connect-Timeout-Ms, \
+             Connect-Accept-Encoding, Connect-Content-Encoding",
+        ),
+    );
+}
+
+/// [`add_cors`] for a plain HTTP request.
+pub fn add_http_cors(headers: &mut HeaderMap, request: &HeaderMap) {
     if let Some(origin) = request.get(header::ORIGIN) {
         headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin.clone());
         headers.insert(header::VARY, HeaderValue::from_static("Origin"));
@@ -750,10 +810,7 @@ pub fn add_cors(headers: &mut HeaderMap, request: &HeaderMap) {
     );
     headers.insert(
         header::ACCESS_CONTROL_ALLOW_HEADERS,
-        HeaderValue::from_static(
-            "Authorization, Content-Type, Connect-Protocol-Version, Connect-Timeout-Ms, \
-             Connect-Accept-Encoding, Connect-Content-Encoding",
-        ),
+        HeaderValue::from_static("Authorization, Content-Type"),
     );
 }
 
