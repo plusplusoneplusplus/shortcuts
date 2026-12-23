@@ -1117,6 +1117,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         config: () => runtimeConfigService.config,
         cronEnabled: resolvedConfig?.cron?.enabled ?? false,
         terminalsEnabled: resolvedConfig.terminal.enabled,
+        changes: changeFeed,
         chats: {
             store, machineName: getServerName, pullRequests: rpcDeps.chatPullRequests,
             chatUpdates: rpcDeps.chatUpdates, chatSettings: rpcDeps.chatSettings, queue: rpcDeps.queue,

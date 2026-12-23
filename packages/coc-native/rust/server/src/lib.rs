@@ -20,16 +20,19 @@ pub mod credentials;
 pub mod file_store;
 pub mod internal;
 pub mod json;
+pub mod live;
 pub mod pairings;
 pub mod proxy;
 pub mod rpc;
 pub mod services;
 pub mod snippets;
 pub mod stores;
+pub mod streams;
 mod task_queues;
 pub mod teams_chats;
 pub mod terminals;
 pub mod voice;
+pub mod websocket;
 
 use std::sync::{Arc, OnceLock};
 
@@ -223,6 +226,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                                 }
                             }
                         });
+                    }
+                    if let Some(auto_pull) = stores.auto_pull.clone() {
+                        tokio::spawn(async move { auto_pull.start(node).await });
                     }
                     let _ = ready_tx.send(Readiness::Ready(upstream));
                     eprintln!("[coc-server] ready: proxying to the Node server on {upstream}");

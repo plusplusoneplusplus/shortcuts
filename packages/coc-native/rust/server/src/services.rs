@@ -10,9 +10,11 @@
 //! Only plain unary Connect calls are answered here: `POST /rpc/<method>`,
 //! `application/json` or `application/proto`, uncompressed, with a
 //! `Content-Length` of at most [`MAX_BODY`] (or what [`Registry::allow_body`]
-//! says for the method), and their share of a `BatchReads`
-//! call (`batch`). Anything else (streams, compressed bodies, odd content
-//! types) goes to Node, which answers exactly as before. So do requests from
+//! says for the method), and their share of a `BatchReads` call (`batch`). A
+//! stream with a Rust handler is answered under the same rules (`streams`),
+//! also over the dashboard's WebSocket (`websocket`).
+//! Anything else (compressed bodies, odd content types) goes to Node, which
+//! answers exactly as before. So do requests from
 //! a peer that is not loopback or with an `Origin` that is not plainly a
 //! loopback one, and a phone's calls that another CoC server relays: Node's
 //! phone gate and CORS rules decide those. A handler may
@@ -49,6 +51,7 @@ use coc_native_core::transcripts::json::write_js_string;
 use http_body_util::{BodyExt, Full};
 use hyper::header::{self, HeaderMap, HeaderValue};
 use hyper::{Method, Response, StatusCode};
+use tokio::sync::mpsc;
 use zlib_rs::{Deflate, DeflateFlush, Status};
 
 use crate::batch;
@@ -56,6 +59,7 @@ use crate::json;
 use crate::proxy::ProxyBody;
 use crate::rpc::Upstream;
 use crate::stores::Stores;
+use crate::streams::{self, Item, Items};
 use crate::terminals::{self, Terminals};
 
 // The `mod` lines of `src/services/`, `SERVED` and `register_owned`,
@@ -182,6 +186,21 @@ impl ConnectError {
         ));
         self
     }
+
+    /// The error as Connect's JSON object.
+    pub fn json(&self) -> String {
+        let mut json = format!("{{\"code\":\"{}\"", self.code.as_str());
+        // connect-es leaves out an empty message.
+        if !self.message.is_empty() {
+            json.push_str(",\"message\":");
+            write_js_string(&mut json, &self.message);
+        }
+        if !self.details.is_empty() {
+            json.push_str(&format!(",\"details\":[{}]", self.details.join(",")));
+        }
+        json.push('}');
+        json
+    }
 }
 
 /// What a handler made of a request.
@@ -232,6 +251,9 @@ impl From<ConnectError> for Answer {
 type AnswerFuture = Pin<Box<dyn Future<Output = Answer> + Send>>;
 /// A method: the request body in its codec in, the answer out.
 pub type Handler = Arc<dyn Fn(Codec, Bytes) -> AnswerFuture + Send + Sync>;
+/// A server stream: the request message in its codec in, the running stream
+/// out; `None` leaves the request to Node.
+pub type StreamHandler = Arc<dyn Fn(Codec, Bytes) -> Option<Items> + Send + Sync>;
 
 /// What a service's `register` gets: the Node server and the stores this
 /// process owns (`None` fields stay in Node; a service that needs one checks
@@ -246,6 +268,7 @@ pub struct ServiceContext {
 #[derive(Clone, Default)]
 pub struct Registry {
     methods: HashMap<String, Handler>,
+    streams: HashMap<String, StreamHandler>,
     /// The body limit of the methods that take more than [`MAX_BODY`].
     body_limits: HashMap<String, u64>,
     terminals: Option<Terminals>,
@@ -352,11 +375,7 @@ impl Registry {
             let tally = Arc::clone(&tally);
             let name = Arc::clone(&name);
             Box::pin(async move {
-                let request = match codec {
-                    Codec::Proto => Req::decode(body).ok(),
-                    Codec::Json => json::decode(&body),
-                };
-                let answer = match request {
+                let answer = match decode(codec, body) {
                     Some(request) => {
                         handler(codec, request).await.map_or_else(|answer| answer, Answer::Message)
                     }
@@ -370,6 +389,38 @@ impl Registry {
             })
         });
         self.methods.insert(path.to_owned(), method);
+    }
+
+    /// Serve the server stream at `path`. The handler sends its messages in
+    /// the call's codec and answers how the stream ends: `Err` holds Connect's
+    /// end-of-stream JSON (`streams::end`). It is dropped once the client is
+    /// gone.
+    pub fn register_stream<Req, F, Fut>(&mut self, path: &str, handler: F)
+    where
+        Req: Message + Name + Default,
+        F: Fn(Codec, Req, mpsc::Sender<Item>) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<(), Bytes>> + Send + 'static,
+    {
+        let tally = Arc::clone(&self.tally);
+        let name = path.to_owned();
+        let stream: StreamHandler = Arc::new(move |codec, body| {
+            let request = decode(codec, body);
+            if tally.record(&name, request.is_some()) {
+                eprintln!("[coc-server] first answer here: {name}");
+            }
+            let (out, items) = mpsc::channel(16);
+            let running = handler(codec, request?, out.clone());
+            tokio::spawn(async move {
+                let ended = tokio::select! {
+                    ended = running => ended,
+                    () = out.closed() => return,
+                };
+                let end = ended.err().unwrap_or(Bytes::from_static(b"{}"));
+                let _ = out.send(Item::End(end)).await;
+            });
+            Some(items)
+        });
+        self.streams.insert(path.to_owned(), stream);
     }
 
     /// Read request bodies of `method` up to `limit` bytes here.
@@ -390,19 +441,12 @@ impl Registry {
         headers: &HeaderMap,
         peer: SocketAddr,
     ) -> Option<&Terminals> {
-        let mut origins = headers.get_all(header::ORIGIN).iter();
-        let plain_origin = match (origins.next(), origins.next()) {
-            (None, _) => true,
-            (Some(origin), None) => origin.to_str().is_ok_and(is_plain_loopback_origin),
-            _ => false,
-        };
-        let phone = PHONE_HEADERS.iter().any(|name| headers.contains_key(*name));
-        let plain = is_loopback(peer.ip()) && plain_origin && !phone;
-        self.terminals.as_ref().filter(|_| plain && uri.path() == terminals::SOCKET_PATH)
+        let ours = uri.path() == terminals::SOCKET_PATH && is_local(headers, peer);
+        self.terminals.as_ref().filter(|_| ours)
     }
 
     pub fn is_empty(&self) -> bool {
-        self.methods.is_empty()
+        self.methods.is_empty() && self.streams.is_empty()
     }
 
     /// The calls counted so far (see [`Tally`]).
@@ -412,7 +456,8 @@ impl Registry {
 
     /// The registered paths, sorted.
     pub fn methods(&self) -> Vec<&str> {
-        let mut methods: Vec<&str> = self.methods.keys().map(String::as_str).collect();
+        let paths = self.methods.keys().chain(self.streams.keys());
+        let mut methods: Vec<&str> = paths.map(String::as_str).collect();
         methods.sort_unstable();
         methods
     }
@@ -441,6 +486,30 @@ impl Registry {
     /// The handler of `method` (`coc.v1.Service/Method`).
     pub fn handler(&self, method: &str) -> Option<Handler> {
         self.methods.get(method).cloned()
+    }
+
+    /// The handler and codec for a server stream this front answers itself, or
+    /// `None` to proxy it.
+    pub fn route_stream(
+        &self,
+        method: &Method,
+        uri: &hyper::Uri,
+        headers: &HeaderMap,
+        peer: SocketAddr,
+    ) -> Option<(StreamHandler, Codec)> {
+        let handler = self.stream(uri.path().strip_prefix(RPC_PREFIX)?)?;
+        let codec = streams::codec_of(headers)?;
+        Self::is_plain_call(method, uri, headers, peer, MAX_BODY).then_some((handler, codec))
+    }
+
+    /// The server stream of `method` (`coc.v1.Service/Method`).
+    pub fn stream(&self, method: &str) -> Option<StreamHandler> {
+        self.streams.get(method).cloned()
+    }
+
+    /// Whether this front answers any server stream.
+    pub fn has_streams(&self) -> bool {
+        !self.streams.is_empty()
     }
 
     /// Whether a request is a `BatchReads` call this front may split
@@ -487,9 +556,6 @@ impl Registry {
         if length > limit || headers.contains_key(header::TRANSFER_ENCODING) {
             return None;
         }
-        if PHONE_HEADERS.iter().any(|name| headers.contains_key(*name)) {
-            return None;
-        }
         let identity =
             |v: Option<&str>| v.is_none_or(|v| v.trim().eq_ignore_ascii_case("identity"));
         if !identity(text(header::CONTENT_ENCODING)?)
@@ -497,12 +563,31 @@ impl Registry {
         {
             return None;
         }
-        if let Some(origin) = text(header::ORIGIN)? {
-            if !is_plain_loopback_origin(origin) {
-                return None;
-            }
-        }
-        Some(())
+        is_local_page(headers).then_some(())
+    }
+}
+
+/// Whether the peer and the headers are those of a program or page on this
+/// machine, not of a phone or an `Origin` that Node must judge.
+pub fn is_local(headers: &HeaderMap, peer: SocketAddr) -> bool {
+    is_loopback(peer.ip()) && is_local_page(headers)
+}
+
+fn is_local_page(headers: &HeaderMap) -> bool {
+    let mut origins = headers.get_all(header::ORIGIN).iter();
+    let plain_origin = match (origins.next(), origins.next()) {
+        (None, _) => true,
+        (Some(origin), None) => origin.to_str().is_ok_and(is_plain_loopback_origin),
+        _ => false,
+    };
+    plain_origin && !PHONE_HEADERS.iter().any(|name| headers.contains_key(*name))
+}
+
+/// A request message in its codec; `None` for one that Node must refuse.
+fn decode<Req: Message + Name + Default>(codec: Codec, body: Bytes) -> Option<Req> {
+    match codec {
+        Codec::Proto => Req::decode(body).ok(),
+        Codec::Json => json::decode(&body),
     }
 }
 
@@ -601,17 +686,7 @@ pub async fn respond(answer: Answer, codec: Codec, request: &HeaderMap) -> Respo
     let (status, content_type, body) = match answer {
         Answer::Message(bytes) => (StatusCode::OK, codec.content_type(), bytes),
         Answer::Error(error) => {
-            let mut body = format!("{{\"code\":\"{}\"", error.code.as_str());
-            // connect-es leaves out an empty message.
-            if !error.message.is_empty() {
-                body.push_str(",\"message\":");
-                write_js_string(&mut body, &error.message);
-            }
-            if !error.details.is_empty() {
-                body.push_str(&format!(",\"details\":[{}]", error.details.join(",")));
-            }
-            body.push('}');
-            (error.code.status(), "application/json", Bytes::from(body))
+            (error.code.status(), "application/json", Bytes::from(error.json()))
         }
         Answer::Decline => unreachable!("a declined call is proxied"),
     };
