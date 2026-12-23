@@ -90,9 +90,12 @@ describe.skipIf(why !== undefined)(`Rust front settings${why ? ` [skipped: ${why
     it('keeps a config edited by hand, and says so when it is broken', async () => {
         const write = (text: string) => sides.forEach(side => fs.writeFileSync(path.join(side.front.dataDir, 'config.yaml'), text));
         write('# mine\ntimeout: 45\nserve:\n  theme: dark\n');
+        // Taken up with the next save, not before.
+        expect((await get(SERVER, ['timeout'])).values).not.toEqual({ timeout: 45 });
         await save(SERVER, { model: 'm-1' });
         write('timeout: [\n');
         await save(SERVER, { model: 'm-2' }, [], 'invalid_argument');
+        expect((await get(SERVER, ['model'])).values).toEqual({ model: 'm-1' });
         write('timeout: 45\n');
         await save(SERVER, { model: 'm-3' });
     });
@@ -187,6 +190,20 @@ describe.skipIf(why !== undefined)(`Rust front settings${why ? ` [skipped: ${why
                 const answer = await (await post(side, 'ExtensionService', 'ListExtensions', { kinds: ['EXTENSION_KIND_PLUGIN'] })).json() as Body;
                 expect(answer.code).toBe(code);
             }
+        }
+    });
+
+    // Last: it changes only the second server.
+    it('has one live config, whichever process saves', async () => {
+        const [, { front }] = sides;
+        const ask = async (method: string, node: boolean, body: Body) => (await fetch(`${front.url}/rpc/coc.v1.SettingService/${method}${node ? '?node' : ''}`, {
+            method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ scope: SERVER, ...body }),
+        })).json() as Promise<{ values: Body; revision: string }>;
+        for (const [node, timeout] of [[true, 71], [false, 72], [true, 73]] as const) {
+            const saved = await ask('UpdateSettings', node, { values: { timeout } });
+            const read = await Promise.all([true, false].map(from => ask('GetSettings', from, { keys: ['timeout'] })));
+            expect(read[0]).toEqual(read[1]);
+            expect([read[0].values, read[0].revision]).toEqual([{ timeout }, saved.revision]);
         }
     });
 });

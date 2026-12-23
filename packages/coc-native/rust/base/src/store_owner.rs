@@ -84,6 +84,8 @@ pub enum StoreId {
     CanvasExtensions,
     /// `run_tool_script`'s connections to a turn's MCP servers.
     McpClient,
+    /// The running scripts of `run_tool_script`.
+    ToolScripts,
     /// The skills a chat's agent gets, and `skills-effective/`, where they are
     /// put together for it.
     ChatSkills,
@@ -105,7 +107,7 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 19] = [
+    pub const ALL: [StoreId; 20] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -118,6 +120,7 @@ impl StoreId {
         StoreId::LanguageServers,
         StoreId::CanvasExtensions,
         StoreId::McpClient,
+        StoreId::ToolScripts,
         StoreId::ChatSkills,
         StoreId::RemoteServers,
         StoreId::Logs,
@@ -142,6 +145,7 @@ impl StoreId {
             StoreId::LanguageServers => "language_servers",
             StoreId::CanvasExtensions => "canvas_extensions",
             StoreId::McpClient => "mcp_client",
+            StoreId::ToolScripts => "tool_scripts",
             StoreId::ChatSkills => "chat_skills",
             StoreId::RemoteServers => "remote_servers",
             StoreId::Logs => "logs",
@@ -331,6 +335,7 @@ mod tests {
                 "language_servers",
                 "canvas_extensions",
                 "mcp_client",
+                "tool_scripts",
                 "chat_skills",
                 "remote_servers",
                 "logs",

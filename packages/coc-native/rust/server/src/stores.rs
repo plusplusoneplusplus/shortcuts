@@ -22,6 +22,7 @@ use crate::chat_skills::ChatSkills;
 use crate::file_store::FileStore;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::language_servers::LanguageServers;
+use crate::live_config::LiveConfig;
 use crate::mcp_client::McpClients;
 use crate::pairings::PhonePairings;
 use crate::remote_servers::RemoteServers;
@@ -32,6 +33,7 @@ use crate::services::pull_request_actions::Actions;
 use crate::task_queues::TaskQueues;
 use crate::teams_chats::TeamsChats;
 use crate::terminals::Terminals;
+use crate::tool_scripts::ToolScripts;
 use crate::voice::Voice;
 
 /// The stores this process opens; `None` for one that stays in Node.
@@ -47,6 +49,7 @@ pub struct Stores {
     pub language_servers: Option<LanguageServers>,
     pub canvas_extensions: Option<CanvasExtensions>,
     pub mcp_client: Option<McpClients>,
+    pub tool_scripts: Option<ToolScripts>,
     pub chat_skills: Option<ChatSkills>,
     pub remote_servers: Option<RemoteServers>,
     pub logs: Option<ServerLogs>,
@@ -62,8 +65,9 @@ pub struct Stores {
     /// Any process reads them directly, since a write replaces a file in one
     /// step and nothing is cached. Node changes one with `changeSettingsFile`
     /// (coc-native `src/settings-files.ts`): the file is swapped only if it
-    /// still holds the text the change was computed from.
-    pub settings: bool,
+    /// still holds the text the change was computed from. The settings
+    /// themselves are changed through the [`LiveConfig`].
+    pub settings: Option<LiveConfig>,
     pub queue: Option<TaskQueues>,
 }
 
@@ -88,6 +92,7 @@ impl Stores {
             language_servers: owned(StoreId::LanguageServers).then(LanguageServers::default),
             canvas_extensions: owned(StoreId::CanvasExtensions).then(CanvasExtensions::default),
             mcp_client: owned(StoreId::McpClient).then(McpClients::default),
+            tool_scripts: owned(StoreId::ToolScripts).then(ToolScripts::default),
             chat_skills: owned(StoreId::ChatSkills).then(ChatSkills::default),
             // `check_stores` refuses this one without the database.
             remote_servers: (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
@@ -96,7 +101,7 @@ impl Stores {
             pull_requests: Arc::default(),
             chats,
             sandboxes,
-            settings: owned(StoreId::Settings),
+            settings: owned(StoreId::Settings).then(LiveConfig::default),
             queue: queued.map(TaskQueues::new),
         }
     }
@@ -127,6 +132,9 @@ impl Stores {
         }
         if let Some(clients) = &self.mcp_client {
             clients.register(&mut registry);
+        }
+        if let Some(scripts) = &self.tool_scripts {
+            scripts.register(&mut registry);
         }
         if let Some(skills) = &self.chat_skills {
             skills.register(&mut registry);
@@ -169,7 +177,8 @@ impl Stores {
         if let Some(queue) = &self.queue {
             queue.register(&mut registry);
         }
-        if self.settings {
+        if let Some(live) = &self.settings {
+            live.register(&mut registry, StoreId::Settings.as_str());
             registry.register(StoreId::Settings.as_str(), "swap", |body| async move {
                 let text = |key: &str| body[key].as_str().map(str::to_owned);
                 let (Some(file), Some(content)) = (text("filePath"), text("content")) else {
@@ -185,7 +194,7 @@ impl Stores {
 }
 
 /// A store operation on a blocking thread.
-async fn blocking<T: Into<Value> + Send + 'static>(
+pub(crate) async fn blocking<T: Into<Value> + Send + 'static>(
     work: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<Value, ChannelError> {
     let failed = |message| ChannelError::new(ErrorCode::Internal, message);
