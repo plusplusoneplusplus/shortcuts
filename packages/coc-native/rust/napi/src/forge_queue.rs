@@ -20,6 +20,30 @@ pub fn forge_queue_is_valid_task_delay(value: f64) -> bool {
     forge_queue::is_valid_task_delay_minutes(value)
 }
 
+/// A timed freeze's deadline, or the `RangeError` message for its hours.
+#[napi(object)]
+pub struct QueueFreezeUntil {
+    pub until: Option<f64>,
+    pub error: Option<String>,
+}
+
+/// `hours` is `undefined` for an indefinite freeze; the wrapper passes any
+/// other value that is not a number as `NaN`.
+#[napi]
+pub fn forge_queue_freeze_until(hours: Option<f64>, now: f64) -> QueueFreezeUntil {
+    match forge_queue::freeze_until(hours, now) {
+        Ok(until) => QueueFreezeUntil { until, error: None },
+        Err(error) => QueueFreezeUntil { until: None, error: Some(error) },
+    }
+}
+
+/// The `RangeError` message for a cooldown setting, if it is invalid;
+/// `minutes` is `null` for off, `NaN` for any value that is not a number.
+#[napi]
+pub fn forge_queue_task_delay_error(minutes: Option<f64>) -> Option<String> {
+    forge_queue::check_task_delay_minutes(minutes).err()
+}
+
 #[napi]
 pub fn forge_queue_to_process_id(task_id: String) -> String {
     forge_queue::to_queue_process_id(&task_id)
