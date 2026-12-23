@@ -97,6 +97,7 @@ mod provider_rules;
 mod providers;
 mod pty;
 mod pull_requests;
+mod queue_ops;
 mod queue_persistence;
 mod queue_scheduler;
 mod queue_state;

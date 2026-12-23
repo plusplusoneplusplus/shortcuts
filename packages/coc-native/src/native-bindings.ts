@@ -1471,6 +1471,20 @@ export declare class NativeRepoEventWatch {
 }
 
 /**
+ * One router's repo id <-> path registry. `win32` picks Node's path
+ * flavour and `cwd` is `process.cwd()` at the call.
+ */
+export declare class NativeRepoIdPathsHandle {
+  constructor()
+  pathFor(repoId: string): string | null
+  idAt(win32: boolean, cwd: string, rootPath: string): string | null
+  idFor(win32: boolean, cwd: string, rootPath: string): string
+  plannedMove(win32: boolean, cwd: string, repoId: string, rootPath: string): QueueRepoMove | null
+  register(win32: boolean, cwd: string, repoId: string, rootPath: string): QueueRepoMove | null
+  clear(): void
+}
+
+/**
  * One forge `RepoQueueRegistry`'s repository keys. `cwd` is Node's
  * `process.cwd()` at the call.
  */
@@ -9352,6 +9366,23 @@ export interface QueueHistoryItem {
   status?: string
 }
 
+export interface QueueHistoryQuery {
+  type?: string
+  status?: Array<string>
+  limit?: number
+}
+
+/** What the history merge reads of a row. */
+export interface QueueHistoryRowKey {
+  id?: string
+  type?: string
+  /** `String(row.status)`. */
+  status: string
+  /** `Number(row.completedAt)`; absent for null or undefined. */
+  completedAt?: number
+  createdAt?: number
+}
+
 /** A history task's status that can hold a successor back. */
 export interface QueueHistoryStatus {
   id: string
@@ -9362,6 +9393,68 @@ export declare function queueImplementPlanReference(context?: any | undefined | 
 
 /** `ImageBlobStore.loadImages` on a worker, as JSON text of the array. */
 export declare function queueLoadImageBlobs(filePath: string): Promise<string>
+
+/** The rows to answer, as indices into `memory` followed by `persisted`. */
+export declare function queueMergeHistory(memory: Array<QueueHistoryRowKey>, persisted: Array<QueueHistoryRowKey>, query: QueueHistoryQuery): Array<number>
+
+export declare function queueOpDurationHours(value: QueueOpInput): QueueOpNumberAnswer
+
+export declare function queueOpFailReason(value: QueueOpInput): string
+
+/** An unknown JavaScript value. */
+export interface QueueOpInput {
+  /** `typeof` (`null` for null). */
+  kind: string
+  number?: number
+  /** `String(value)`. */
+  text: string
+}
+
+/** A check's answer: `error`, or the number (absent for `undefined`). */
+export interface QueueOpNumberAnswer {
+  error?: QueueOpRejection
+  value?: number
+}
+
+export declare function queueOpPauseMarker(afterIndex: QueueOpInput, durationHours: QueueOpInput, scope: QueueOpInput): QueueOpPauseMarkerAnswer
+
+export interface QueueOpPauseMarkerAnswer {
+  error?: QueueOpRejection
+  afterIndex?: number
+  durationHours?: number
+  scope?: string
+}
+
+export declare function queueOpPauseScope(value: QueueOpInput): QueueOpTextAnswer
+
+/** `until_parsed` is `Date.parse(String(until))` for a non-number `until`. */
+export declare function queueOpPauseUntil(durationHours: QueueOpInput, until: QueueOpInput, untilParsed: number, now: number): QueueOpNumberAnswer
+
+export declare function queueOpPosition(value: QueueOpInput): QueueOpNumberAnswer
+
+export interface QueueOpRejection {
+  status: number
+  message: string
+}
+
+export declare function queueOpRequiredScope(value: QueueOpInput): QueueOpTextAnswer
+
+export declare function queueOpTaskDelay(scope: QueueOpInput, delayMinutes: QueueOpInput): QueueOpTaskDelayAnswer
+
+export interface QueueOpTaskDelayAnswer {
+  error?: QueueOpRejection
+  scope?: string
+  /** Absent for `null`. */
+  delayMinutes?: number
+}
+
+/** A check's answer: `error`, or the text value (absent for `undefined`). */
+export interface QueueOpTextAnswer {
+  error?: QueueOpRejection
+  value?: string
+}
+
+export declare function queueOpTypeFilter(value: QueueOpInput): QueueOpTextAnswer
 
 /** Which same-conversation task a newly admitted one waits for. */
 export interface QueueOrderAdmission {
@@ -9429,6 +9522,11 @@ export interface QueueRegistryTotals {
   failed: number
   cancelled: number
   total: number
+}
+
+export interface QueueRepoMove {
+  previous: string
+  next: string
 }
 
 /** `resolveTaskPrompt` as JSON text of the row. */

@@ -293,6 +293,12 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - coc keeps the PR gate orchestration over the queue manager, the merge watcher timers, the queue persistence glue (below), the queue/executor bridge and the router.
 - `rust/core/tests/fixtures/queue_support/golden.json` pins the TypeScript it replaced (`tests/queue_support.rs`, `test/queue-support-boundary.test.ts`).
 
+### Queue ops
+
+- `queue_ops` (`src/queue-ops.ts`) holds the rest of the logic in coc's `server/queue` request path: `queue-ops.ts`' request checks with their texts (a refusal throws `QueueOpInputError`, which coc turns into its `QueueOpError`), its history merge (in-memory rows first, persisted summaries whose id is unseen, type and status filters, newest first, at most 200), and `MultiRepoQueueRouter`'s repo id ↔ path registry (`NativeRepoIdPaths`: Node `path.resolve` keys for the host flavour, exact then longest-prefix lookups, a move's callback runs before anything changes).
+- Unknown values cross as `typeof`, number and `String()`; `Date.parse` of a pause deadline stays in the wrapper. History rows never cross: the merge reads their keys and answers indices, so callers get their own objects. coc keeps the router's bridges, executors and events, the queue managers, store reads and row serializers.
+- `rust/core/tests/fixtures/queue_ops/golden.json` pins the TypeScript it replaced, the registry in both path flavours (`tests/queue_ops.rs`, `test/queue-ops-boundary.test.ts`). Known difference: history rows whose times are NaN may sort differently from V8 (the comparator is then not a total order); the serializers never produce them.
+
 ### Queue persistence
 
 - `store::queue_persistence` (`NativeQueuePersistence` in `src/queue-persistence.ts`) holds the decisions of coc's `SqliteQueuePersistence`: the `queue_repo_paths` table and the repo id → root map, what each queue change event writes to `queue_tasks`/`queue_repo_state` (`queueChangeKind` names the manager state an event needs: items, control, gate or repo), and the restart plans: pause states with expired pauses dropped, queued items grouped by repo with queued compactions marked on their process, each interrupted running task under the restart policy (compactions fail, never replay; never-started chats always requeue; admitted chats resume from their first user turn; identity mismatches refuse the restore), and terminal-row cleanup that keeps rows a remote request retains.

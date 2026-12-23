@@ -74,6 +74,7 @@ pub mod project_activity;
 pub mod provider_rules;
 pub mod providers;
 pub mod pty;
+pub mod queue_ops;
 pub mod queue_scheduler;
 pub mod queue_state;
 pub mod queue_support;
