@@ -40,6 +40,25 @@ fn inputs_become_the_same_calls() {
 }
 
 #[test]
+fn the_same_pages_are_allowed() {
+    for case in golden("pages") {
+        let ask = |op: &str| run(&case.spread(vec![("op", Js::str(op))])).unwrap();
+        assert_eq!(ask("pageAllowed"), case.prop("allowed"), "{}", text(&case));
+        assert_eq!(ask("pageRefusal"), case.prop("refusal"));
+    }
+}
+
+#[test]
+fn a_shared_sign_in_brings_only_its_own_cookies() {
+    for case in golden("signIns") {
+        match run(&case.spread(vec![("op", Js::str("signIn"))])) {
+            Ok(answer) => assert_eq!(text(&answer), text(&case.prop("signIn")), "{}", text(&case)),
+            Err(error) => assert_eq!(Js::Str(error), case.prop("error"), "{}", text(&case)),
+        }
+    }
+}
+
+#[test]
 fn the_same_peers_are_dialed() {
     for case in golden("peers") {
         let op = case.spread(vec![("op", Js::str("dialable"))]);

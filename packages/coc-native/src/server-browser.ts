@@ -1,7 +1,8 @@
 /**
  * The server's own headless Chromium, natively (`rust/core/src/server_browser`):
- * which browser to start, what to say when it stops, and what one viewer input
- * is to a page. coc keeps the process, its pipes and the tabs.
+ * which browser to start, what to say when it stops, which pages a window may
+ * show, which cookies a shared sign-in brings, and what one viewer input is to
+ * a page. coc keeps the process, its pipes and the tabs.
  */
 
 import * as os from 'node:os';
@@ -55,4 +56,22 @@ export function chromiumExitMessage(exit: ChromiumExit): string {
 /** The CDP call that plays one viewer input into a page of this size. */
 export function browserInputCall(input: object, size: { width: number; height: number }, platform: NodeJS.Platform = process.platform): [method: string, params: Record<string, unknown>] {
     return run({ op: 'inputCall', input, size, platform });
+}
+
+/** Whether a window may show `url`: this machine's pages, plus over https the sites whose sign-in was shared with it. */
+export function isServerBrowserPageAllowed(url: string, sites: readonly string[] = []): boolean {
+    return run({ op: 'pageAllowed', url, sites });
+}
+
+/** Why a window does not open `url`. */
+export function serverBrowserPageRefusal(url: string, sites: readonly string[] = []): string {
+    return run({ op: 'pageRefusal', url, sites });
+}
+
+/**
+ * The site of a shared sign-in with its own cookies, as `Storage.setCookies` takes them; cookies of other
+ * sites are left out. Throws when the page is not https or has no cookies here. No error quotes a cookie.
+ */
+export function sharedSignIn(url: string, cookies: readonly object[]): { site: string; cookies: Array<Record<string, unknown>> } {
+    return run({ op: 'signIn', url, cookies });
 }

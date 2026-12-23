@@ -1,25 +1,15 @@
-import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { MessagingJobOrigin } from '@plusplusoneplusplus/coc-native';
-import { buildDashboardChatReference, parseDashboardChatReference } from '@plusplusoneplusplus/coc-native';
+import type { MessagingJobOrigin, RemoteDelegationClaim } from '@plusplusoneplusplus/coc-native';
+import { buildDashboardChatReference, parseDashboardChatReference, parseRemoteReceipt } from '@plusplusoneplusplus/coc-native';
 import type { RemoteServerSource } from '../servers/workspace-directory';
 import { RemoteChatAdmissionError } from '../servers/workspace-directory';
 import { captureRemoteDelegationIntent, type RemoteDelegationIntent } from './remote-delegation-admission';
-import { remoteDelegationBindingSchema, sameRemoteDelegationBinding, type RemoteDelegationClaim } from './remote-delegation-auth';
-import { delegatedJobResultSchema, type DelegatedJob, type DelegatedJobStore } from './delegated-job-store';
+import type { DelegatedJob, DelegatedJobStore } from './delegated-job-store';
 import { RemoteDelegationNotStartedError, RemoteDelegationRequestStore, type RemoteDelegationRequest } from './remote-delegation-request-store';
 import { getServerLogger } from '../logging/server-logger';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { createCocClient, createCocTransport, ServerService } from '@plusplusoneplusplus/coc-api';
-
-const receiptSchema = remoteDelegationBindingSchema.extend({
-    admission: z.discriminatedUnion('state', [
-        z.object({ state: z.literal('accepted'), child: z.object({ processId: z.string().min(1).max(512), sessionId: z.string().min(1).max(512).optional() }).strict() }).strict(),
-        z.object({ state: z.enum(['dispatching', 'uncertain', 'rejected']) }).strict(),
-    ]),
-    terminal: z.object({ result: delegatedJobResultSchema, recordedAt: z.iso.datetime() }).strict().optional(),
-}).strict();
 
 export interface RemoteResultOrigin {
     parent: { workspaceId: string; processId: string };
@@ -301,8 +291,7 @@ export class RemoteDelegationReturn {
     }
 
     private async receive(request: RemoteDelegationRequest, input: unknown): Promise<DelegatedJob | undefined> {
-        const receipt = receiptSchema.parse(input);
-        if (!sameRemoteDelegationBinding(this.claim(request), receipt)) throw new Error('Remote receipt owner mismatch');
+        const receipt = parseRemoteReceipt(input, this.claim(request));
         if (receipt.admission.state === 'rejected') {
             this.deps.requests.settleDispatch(request.parent.workspaceId, request.requestId, 'rejected', 'Remote work was rejected before execution.');
             throw new RemoteChatAdmissionError('Remote work was rejected before execution.', 'rejected');
@@ -403,7 +392,7 @@ export class RemoteDelegationReturn {
         };
         const health = async () => {
             const { server } = await call(() => rpc.getServer({}, { signal }));
-            z.literal(identity).parse(server?.identity);
+            if (server?.identity !== identity) throw new Error('Remote server identity changed');
         };
         const receipt = (json: string) => JSON.parse(json) as unknown;
         let cancel!: () => void;

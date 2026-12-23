@@ -1,7 +1,7 @@
 import * as os from 'os';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
-import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
+import { Code, ConnectError, type HandlerContext, type ServiceImpl } from '@connectrpc/connect';
 import {
     DeviceSchema, PairingMode, PairingPayloadSchema, SshPairingSchema, TailscalePairingSchema, TunnelPairingSchema, encodePairingQr, type Device, type PairingPayload, type ServerService,
 } from '@plusplusoneplusplus/coc-api';
@@ -9,6 +9,7 @@ import {
     PairingError, type Pairings, type PairedDevice, type PairingErrorKind, type PairingMode as NativeMode,
 } from '@plusplusoneplusplus/coc-native';
 import { createDevTunnelRuntime, type DevTunnelProfile, type DevTunnelPairingAdapters } from '@plusplusoneplusplus/coc-native/devtunnel';
+import { fromPhone } from '../phone-gate';
 
 /** A Dev Tunnel connect token for this server's tunnel. */
 export interface TunnelAccess {
@@ -81,6 +82,11 @@ export function cliTunnelAccess(dataDir: string, getPort: () => number, phonePor
     return () => rpc(() => runtime.mintTunnelAccess(phonePort));
 }
 
+/** Managing phones is for the desktop: a leaked phone must not pair more phones or hide itself. */
+function refusePhones(ctx: HandlerContext): void {
+    if (fromPhone(ctx.requestHeader)) {throw new ConnectError('phones cannot call this', Code.PermissionDenied);}
+}
+
 type DeviceMethods = Pick<ServiceImpl<typeof ServerService>,
     'createPairing' | 'deletePairing' | 'createDevice' | 'renewTunnelAccess' | 'listDevices' | 'deleteDevice'>;
 
@@ -117,7 +123,8 @@ export function createDeviceMethods(deps: DeviceServiceDeps): { methods: DeviceM
     });
 
     const methods: DeviceMethods = {
-        createPairing: req => rpc(async () => {
+        createPairing: (req, ctx) => rpc(async () => {
+            refusePhones(ctx);
             const mode = FROM_PROTO[req.mode];
             if (!mode) {throw new ConnectError('mode is required', Code.InvalidArgument);}
             if (mode === 'ssh' && !req.sshHost.trim()) {throw new ConnectError('ssh_host is required', Code.InvalidArgument);}
@@ -153,7 +160,8 @@ export function createDeviceMethods(deps: DeviceServiceDeps): { methods: DeviceM
             return { pairingId: window.id, qrText: encodePairingQr(payload), expiresAt: timestampFromDate(expiresAt) };
         }),
 
-        deletePairing(req) {
+        deletePairing(req, ctx) {
+            refusePhones(ctx);
             loaded?.close(req.pairingId);
             closeIdlePairingPort();
             return {};
@@ -181,9 +189,13 @@ export function createDeviceMethods(deps: DeviceServiceDeps): { methods: DeviceM
             return { token: access.token, expiresAt: timestampFromDate(access.expiresAt), url: access.url };
         }),
 
-        listDevices: () => rpc(() => ({ devices: pairings().list().map(toDevice) })),
+        listDevices: (_req, ctx) => rpc(() => {
+            refusePhones(ctx);
+            return { devices: pairings().list().map(toDevice) };
+        }),
 
-        deleteDevice: req => rpc(() => {
+        deleteDevice: (req, ctx) => rpc(() => {
+            refusePhones(ctx);
             pairings().remove(req.id);
             return {};
         }),
