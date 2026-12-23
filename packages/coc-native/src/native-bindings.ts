@@ -10797,6 +10797,21 @@ export interface SavedAttachments {
   binaries: Array<AttachedBinaryFile>
 }
 
+/**
+ * Runs one change (`op`: `create`, `update` or `remove`) under the lock
+ * `coc-server` takes too. `update_json` holds the fields to set.
+ */
+export declare function savedEnvironmentsChange(dataDir: string, op: string, id: string, updateJson: string): Promise<string>
+
+/** Every saved environment, by name; secrets by name only. */
+export declare function savedEnvironmentsList(dataDir: string): Promise<string>
+
+/**
+ * The variables and secret values of an environment's processes; undefined
+ * when there is no environment.
+ */
+export declare function savedEnvironmentsProcessEnv(dataDir: string, id: string): Promise<string>
+
 /** Images saved to a new temp folder. */
 export interface SavedImages {
   tempDir: string

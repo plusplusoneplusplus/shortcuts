@@ -264,6 +264,7 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 ### Workspace folders
 
 - `workspaces` holds the rest of coc's workspaces folder that is files and text: a project's shared `files/` folder (`project_files`, `src/project-files.ts`, with `createProjectFileOps`), the My Work notes and the virtual workspaces' folders (`my_work`, `src/my-work.ts`), and the repo folder picker, server file reads and repo discovery (`server_fs`, `src/server-folders.ts`). Which server paths may be read is still coc's to decide (`server/workspaces/server-fs.ts`).
+- `saved_environments` (`src/saved-environments.ts`) keeps the named setups projects and sandboxes pick. Secret values have their own file, mode 0600, and only the variables of a started process read them; both servers change the files under the project lock.
 - Operations cross as JSON and answer a value or `{kind, message, code?, status?}`, which `src/workspace-answer.ts` turns back into the error callers check. Project files are synchronous; My Work, the picker, reads and discovery run on the blocking pool.
 - A My Work task id hashes the raw line text, so any edit changes it. `## Synced Aug 12` headings carry no year: the wrapper passes the local day.
 - `rust/core/tests/fixtures/workspaces/golden.json` pins the TypeScript it replaced (`tests/workspaces.rs`, `test/workspaces-boundary.test.ts`).

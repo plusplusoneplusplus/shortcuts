@@ -3,7 +3,7 @@ import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import { RepoSetupSchema, SavedEnvironmentSchema, type ProjectService, type RepoSetup, type SavedEnvironment } from '@plusplusoneplusplus/coc-api';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { EnvironmentError, EnvironmentStore, type EnvironmentRecord, type EnvironmentRepoSetup } from '../environments/environment-store';
+import { EnvironmentError, EnvironmentStore, type EnvironmentRecord, type EnvironmentRepoSetup } from '@plusplusoneplusplus/coc-native';
 import { isRepoGroupWorkspaceId, readRepoGroup, updateRepoGroup } from '../workspaces/repo-group-workspace';
 
 export interface SavedEnvironmentDeps {
@@ -33,7 +33,7 @@ export function toSavedEnvironment(record: EnvironmentRecord, projectIds: string
 
 function rethrow(err: unknown): never {
     if (err instanceof EnvironmentError) {
-        throw new ConnectError(err.message, err.status === 404 ? Code.NotFound : err.status === 409 ? Code.AlreadyExists : Code.InvalidArgument);
+        throw new ConnectError(err.message, err.status === 404 ? Code.NotFound : Code.InvalidArgument);
     }
     throw err;
 }

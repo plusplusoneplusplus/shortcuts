@@ -401,7 +401,7 @@ export function isProjectAppearanceKey(value: unknown): value is string {
     return typeof value === 'string' && loadNativeRepoGroups().repoGroupIsAppearanceKey(value);
 }
 
-/** Environment ids are `env_` + hex (see coc `environments/environment-store.ts`). */
+/** Environment ids are `env_` + hex (see `saved-environments.ts`). */
 export function isEnvironmentId(value: unknown): value is string {
     return typeof value === 'string' && loadNativeRepoGroups().repoGroupIsEnvironmentId(value);
 }

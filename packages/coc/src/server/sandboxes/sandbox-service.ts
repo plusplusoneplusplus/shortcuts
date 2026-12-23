@@ -42,7 +42,7 @@ import { parseAutoCompactSettings } from '../processes/auto-compact';
 import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 import { PROJECT_INSTRUCTIONS_MAX_LENGTH } from '../workspaces/repo-group-workspace';
 import { createPullRequest, type CreatePullRequestInput, type CreatePullRequestResult } from '../git/create-pull-request-service';
-import { environmentRepoKey, type EnvironmentStore } from '../environments/environment-store';
+import { environmentRepoKey, type EnvironmentStore } from '@plusplusoneplusplus/coc-native';
 import { writeSandboxPrText, type SandboxPrText } from './sandbox-pr-text';
 import { threadRunSummary } from './thread-final-reply';
 import { CanvasStore } from '../canvas/canvas-store';

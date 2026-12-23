@@ -59,7 +59,7 @@ pub(crate) fn write_file(path: &str, data: &[u8]) -> Result<(), OpError> {
     std::fs::write(path, data).map_err(|e| OpError::fs(&e, "open", path, None))
 }
 
-fn join(base: &str, parts: &[&str]) -> String {
+pub(crate) fn join(base: &str, parts: &[&str]) -> String {
     let all: Vec<&str> = std::iter::once(base).chain(parts.iter().copied()).collect();
     coc_base::workspace::node_path_join(cfg!(windows), &all)
 }
