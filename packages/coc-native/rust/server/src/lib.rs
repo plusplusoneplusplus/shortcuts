@@ -48,6 +48,7 @@ pub mod language_servers;
 pub mod live;
 pub mod live_config;
 pub mod mcp_client;
+mod one_shot;
 pub mod page_sockets;
 pub mod pairings;
 pub mod pr_watches;

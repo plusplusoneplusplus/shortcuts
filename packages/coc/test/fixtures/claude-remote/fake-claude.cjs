@@ -17,7 +17,8 @@
 //   other    `echo: <text>`
 // With FAKE_CLAUDE_LAST_LINE set, only the last line of the text counts, and
 // sessions have the id they were started with. FAKE_CLAUDE_LOG names a file
-// that gets the arguments and every message received, as JSON lines.
+// that gets the arguments, CoC's environment markers and every message
+// received, as JSON lines.
 // Every message is stamped with the prompt's uuid; frames carry the session
 // id. get_context_usage and interrupt are answered; EOF exits 0.
 'use strict';
@@ -27,7 +28,7 @@ const argument = name => process.argv[process.argv.indexOf(name) + 1];
 const log = value => {
     if (process.env.FAKE_CLAUDE_LOG) {require('fs').appendFileSync(process.env.FAKE_CLAUDE_LOG, `${JSON.stringify({ pid: process.pid, ...value })}\n`);}
 };
-log({ method: 'start', params: process.argv.slice(2) });
+log({ method: 'start', params: process.argv.slice(2), entrypoint: process.env.CLAUDE_CODE_ENTRYPOINT, sdk: process.env.CLAUDE_AGENT_SDK_VERSION });
 const given = ['--resume', '--session-id'].find(name => process.argv.includes(name));
 const SESSION = lastLine && given ? argument(given) : 'sess-fake-1';
 const write = message => process.stdout.write(`${JSON.stringify({ ...message, session_id: SESSION })}\n`);

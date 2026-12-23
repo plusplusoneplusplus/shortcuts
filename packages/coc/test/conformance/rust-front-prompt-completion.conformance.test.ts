@@ -3,8 +3,8 @@
  * whoever suggests it: this process (default), or coc-server when it has the
  * chat database and starts the agents' tools
  * (COC_STORE_OWNER_SQLITE and COC_STORE_OWNER_AGENT_CATALOG=server). Both read
- * the same history and ask the scripted Copilot tool, and what the tool was
- * told must match too. This test process stands in for the Node server.
+ * the same history and ask the scripted Copilot, Codex or Claude tool, and what
+ * the tool was told must match too. This test process stands in for the Node server.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import { spawn, type ChildProcess } from 'child_process';
@@ -17,6 +17,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { InternalChannelClient } from '@plusplusoneplusplus/coc-native';
 import { ChatService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { query } from '../../src/agents/claude-cli/query';
+import { ClaudeSDKService } from '../../src/agents/claude-sdk-service';
 import { CodexSDKService } from '../../src/agents/codex-sdk-service';
 import { CopilotCliClient } from '../../src/agents/copilot-cli/client';
 import { CopilotSDKService } from '../../src/agents/copilot-sdk-service';
@@ -30,6 +32,8 @@ import { builtCocServer, rustFrontUnavailable } from './targets';
 
 const why = rustFrontUnavailable();
 const COPILOT = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/copilot/fake-cli.cjs');
+const CODEX = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/codex_client/fake-app-server.mjs');
+const CLAUDE = path.resolve(__dirname, '../fixtures/claude-remote/fake-claude.cjs');
 const CHILD = path.resolve(__dirname, '../fixtures/codex-remote/front-child.cjs');
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 
@@ -43,6 +47,8 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
     let store: SqliteProcessStore;
     let node: PromptSuggestionOps;
     let copilot: CopilotSDKService;
+    let agents: { codex: CodexSDKService; claude: ClaudeSDKService };
+    const toolLog = () => path.join(dir, 'tools.log');
     const completionAi: { current?: ISDKService } = {};
     /** The questions coc-server left to this process. */
     let declined = 0;
@@ -94,6 +100,14 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
             catalogLaunch: async () => agentLaunch(process.execPath, [COPILOT], env('server')),
         });
         completionAi.current = copilot;
+        Object.assign(process.env, { FAKE_CODEX_LOG: toolLog(), FAKE_CLAUDE_LOG: toolLog(), FAKE_LOG_PARAMS: '1' });
+        agents = { codex: new CodexSDKService(), claude: new ClaudeSDKService() };
+        Object.assign(agents.codex, { availabilityCache: { available: true }, codexCtor: class {}, resolveCodexSpawn: () => ({ command: process.execPath, prefixArgs: [CODEX] }) });
+        Object.assign(agents.codex, { sdk: (agents.codex as unknown as { createAppServerClient(options: object): object }).createAppServerClient({ idleClose: true }) });
+        Object.assign(agents.claude, {
+            availabilityCache: { available: true }, queryFn: query,
+            resolveClaudeCliCommand: () => ({ command: process.execPath, args: [CLAUDE] }), resolveClaudeExecutablePath: () => CLAUDE,
+        });
 
         const answer = createFrontEventHandler([{ queries: {
             'prompt-completion': body => promptCompletionFrontRegistration({ completionAi: completionAi.current }).queries!['prompt-completion'](body),
@@ -155,6 +169,7 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
         await new Promise(resolve => { server ? server.close(resolve) : resolve(undefined); });
         store?.close();
         await copilot?.cleanup();
+        for (const agent of Object.values(agents ?? {})) {agent.dispose();}
         process.env = saved;
         fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }, 60_000);
@@ -243,8 +258,51 @@ describe.skipIf(why !== undefined)(`Rust front prompt completion${why ? ` [skipp
         expect((await both({ prefix: 'Once more complete: with feeling' })).completion).toBe('with feeling');
     }, 60_000);
 
-    it('leaves the model of a server that runs on another agent to Node', async () => {
-        completionAi.current = new CodexSDKService();
+    describe.each(['codex', 'claude'] as const)('a server that runs on %s', agent => {
+        /** What the tool was told since the last look. */
+        const heard = () => {
+            const lines = fs.existsSync(toolLog()) ? fs.readFileSync(toolLog(), 'utf8').replace(UUID, '<id>').replace(/"pid":\d+,/g, '') : '';
+            fs.rmSync(toolLog(), { force: true });
+            return lines;
+        };
+        /** Its lines; the JSON of each read, since only the order of its keys differs. */
+        const lines = (text: string) => text.split('\n').map(line => { const at = line.indexOf('{'); return at < 0 ? line : [line.slice(0, at), JSON.parse(line.slice(at)) as unknown]; });
+        let service: ISDKService;
+        beforeEach(() => {
+            service = agents[agent];
+            completionAi.current = service;
+            heard();
+        });
+
+        it('asks its model the same', async () => {
+            const model = agent === 'claude' ? 'claude-mine-1' : 'my-model';
+            // Off while it is made: it would ask something small at the start.
+            prefer({ enabled: false });
+            const ours = createPromptSuggestionOps(store, path.join(dir, 'data'), service);
+            prefer({ enabled: true, ai: { model } });
+            for (const mode of ['ai', 'hybrid']) {
+                const text = { prefix: 'Fix the login please', workspaceId: 'ws-a', mode };
+                const before = declined;
+                const rust = await ask(text);
+                const there = heard();
+                expect(declined, 'answered by coc-server').toBe(before);
+                const node = await ours.complete(text);
+                expect(rust).toEqual({ completion: node.completion ?? '', source: node.source ?? '', historySource: node.historySource ?? '' });
+                expect(there).toContain(model);
+                expect(lines(there)).toEqual(lines(heard()));
+            }
+        }, 60_000);
+
+        it('gives up in time', async () => {
+            prefer({ enabled: true, ai: { timeoutMs: 1000 } });
+            const started = Date.now();
+            expect(await ask({ prefix: 'Fix the login and wait' })).toMatchObject({ completion: '' });
+            expect(Date.now() - started).toBeLessThan(8000);
+        }, 60_000);
+    });
+
+    it('leaves the model of an agent that only Node runs to Node', async () => {
+        completionAi.current = undefined;
         const before = declined;
         await ask({ prefix: 'Fix the login', mode: 'history' });
         expect(declined).toBe(before);
