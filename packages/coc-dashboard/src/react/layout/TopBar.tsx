@@ -129,7 +129,7 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
     return (
         <>
         <header
-            className="h-10 md:h-10 px-3 flex items-center justify-between border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526] text-[#1e1e1e] dark:text-[#cccccc] drag-region"
+            className="h-10 md:h-10 shrink-0 md:shrink px-3 flex items-center justify-between border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f3f3f3] dark:bg-[#252526] text-[#1e1e1e] dark:text-[#cccccc] drag-region"
             style={isMacDesktop ? { paddingLeft: '88px' } : undefined}
             data-react
             data-mac-desktop={isMacDesktop ? 'true' : undefined}
