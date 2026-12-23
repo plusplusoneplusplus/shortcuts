@@ -13,7 +13,7 @@ use std::time::Duration;
 use coc_api::v1::{CheckClaudeProxyRequest, CheckClaudeProxyResponse};
 use coc_base::claude_proxy::{is_valid_base_url, INVALID_BASE_URL};
 
-use super::{Code, ConnectError, Registry};
+use super::{Code, ConnectError, ServiceContext, Registry};
 
 pub const SERVICE: &str = "SettingService";
 pub const CHECK_CLAUDE_PROXY: &str = "coc.v1.SettingService/CheckClaudeProxy";
@@ -21,7 +21,7 @@ pub const CHECK_CLAUDE_PROXY: &str = "coc.v1.SettingService/CheckClaudeProxy";
 /// Node's `AbortSignal.timeout(5_000)` on the `/health` fetch.
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(5);
 
-pub fn register(registry: &mut Registry) {
+pub fn register(registry: &mut Registry, _context: &ServiceContext) {
     registry.register_unary(CHECK_CLAUDE_PROXY, |req: CheckClaudeProxyRequest| async move {
         Ok(check_claude_proxy(&req.base_url).await?)
     });

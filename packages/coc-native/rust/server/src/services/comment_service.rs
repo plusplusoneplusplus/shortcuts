@@ -19,6 +19,7 @@ use coc_api::v1::{
     DeleteCommentResponse, GetCommentRequest, ListCommentsRequest, UpdateCommentRequest,
 };
 use coc_api::Message;
+use coc_base::store_owner::StoreId;
 use coc_native_core::comments::ops::{Mutated, Mutation};
 use coc_native_core::comments::page::{is_valid_process_id, parse_update};
 use coc_native_core::comments::page_store::PageCommentStore;
@@ -29,7 +30,7 @@ use coc_native_core::storage_snapshot::json::{utf16, ObjectBuilder};
 use prost_types::value::Kind;
 use prost_types::{Struct, Timestamp};
 
-use super::{Answer, Code, Codec, ConnectError, Registry};
+use super::{Answer, Code, Codec, ConnectError, ServiceContext, Registry};
 use crate::file_store::FileStore;
 use crate::json;
 use crate::rpc::Upstream;
@@ -46,8 +47,9 @@ const CHANGED_EVENT: &str = "page-comments-changed";
 /// Fields of a comment's record that are not part of `Comment.data`.
 const OWN_FIELDS: [&str; 4] = ["id", "createdAt", "updatedAt", "replies"];
 
-pub fn register(registry: &mut Registry, node: &Upstream, store: &FileStore) {
-    let service = Service { node: node.clone(), store: store.clone() };
+pub fn register(registry: &mut Registry, context: &ServiceContext) {
+    let service =
+        Service { node: context.node.clone(), store: context.store(StoreId::Comments).clone() };
     macro_rules! method {
         ($path:expr, $handler:ident) => {
             let service = service.clone();

@@ -76,7 +76,7 @@ impl Front {
         let node = Upstream { addr: node, secret: HeaderValue::from_static("s") };
         let files = FileStores::default();
         let mut stores = internal::Registry::default();
-        files.all().into_iter().for_each(|store| store.register(&mut stores));
+        files.all().for_each(|store| store.register(&mut stores));
         let internal = internal::bind_loopback().await.unwrap();
         let channel = internal.local_addr().unwrap();
         let (listening, _) = watch::channel(None);
