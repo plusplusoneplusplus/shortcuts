@@ -1,9 +1,10 @@
 //! `coc.v1.ChatService` methods answered by this front when it owns the chat
 //! database (`sqlite`): a chat's messages here, chats in `chat_reads` and
 //! `chat_records`, search in `chat_search`, attachments, recent prompts and
-//! groups in `chat_lookups`, changes of a chat's record in `chat_updates`. With
-//! the task queues here too (`queue`), `chat_queue` answers the queue's calls,
-//! deletes a chat and stops one that waits.
+//! groups in `chat_lookups`, slash commands in `chat_commands`, changes of a
+//! chat's record in `chat_updates`. With the task queues here too (`queue`),
+//! `chat_queue` answers the queue's calls, deletes a chat and stops one that
+//! waits.
 //! Sending, stopping a turn, live updates and every other method are Node's, and so is
 //! what the database does not have: a chat still waiting in the queue, side notes.
 //!
@@ -45,6 +46,7 @@ pub const SEARCH_CHATS: &str = "coc.v1.ChatService/SearchChats";
 pub const GET_ATTACHMENT: &str = "coc.v1.ChatService/GetAttachment";
 pub const LIST_RECENT_PROMPTS: &str = "coc.v1.ChatService/ListRecentPrompts";
 pub const LIST_CHAT_GROUPS: &str = "coc.v1.ChatService/ListChatGroups";
+pub const LIST_COMMANDS: &str = "coc.v1.ChatService/ListCommands";
 pub const UPDATE_CHAT: &str = "coc.v1.ChatService/UpdateChat";
 pub const STOP_CHAT: &str = "coc.v1.ChatService/StopChat";
 pub const DELETE_CHAT: &str = "coc.v1.ChatService/DeleteChat";
@@ -69,8 +71,10 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let updates = Arc::clone(&reads);
     let marks = Arc::clone(&reads);
     let searches = Arc::clone(&reads);
+    let commands = Arc::clone(&reads);
     registry.register_unary(LIST_CHATS, move |request| Arc::clone(&reads).list(request));
     registry.register_unary(SEARCH_CHATS, move |request| Arc::clone(&searches).search(request));
+    registry.register_unary(LIST_COMMANDS, move |request| Arc::clone(&commands).commands(request));
     let queue = context.stores.queue.clone();
     let queue = queue.map(|queues| Arc::new(ChatQueue { reads: Arc::clone(&updates), queues }));
     if let Some(queue) = queue.clone() {

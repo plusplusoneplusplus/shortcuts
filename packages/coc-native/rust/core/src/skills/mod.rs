@@ -12,6 +12,7 @@
 
 pub mod effective;
 pub mod folder;
+pub mod inspect;
 pub mod json;
 pub mod lists;
 pub mod mirror;

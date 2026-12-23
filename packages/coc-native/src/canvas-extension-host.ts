@@ -5,6 +5,8 @@
  * conversation as session events, the read-only `session.*` answers and the
  * loopback server for its `file://` pages. This wrapper answers what only
  * CoC's services know: the conversation, sending a message, running a tool.
+ * The host itself runs in this process, or in `coc-server` when that owns it
+ * ({@link StartCanvasExtensionChild}).
  */
 
 import * as path from 'node:path';
@@ -167,6 +169,20 @@ export interface CanvasExtensionRuntime {
     protocolVersion: number;
 }
 
+/** The host as the wrapper uses it; the addon's, or one that `coc-server` runs. */
+export type CanvasExtensionChild = Pick<Bindings.NativeCanvasExtensionHost,
+    'running' | 'request' | 'cancel' | 'answer' | 'output' | 'cancelScripts'>;
+
+/** Starts the host. `env` is what the extension gets on top of this process's environment. */
+export type StartCanvasExtensionChild =
+    (start: Bindings.CanvasExtensionHostStart, onEvent: (event: Bindings.CanvasExtensionHostEvent) => void) => CanvasExtensionChild;
+
+const startInProcess: StartCanvasExtensionChild = ({ env, ...start }, onEvent) =>
+    new (loadNativeCanvasExtensionHost().NativeCanvasExtensionHost)({
+        ...start,
+        env: Object.entries({ ...process.env, ...Object.fromEntries(env) }).filter((entry): entry is [string, string] => entry[1] !== undefined),
+    }, onEvent);
+
 export interface CanvasExtensionHostStartOptions<ToolResult = unknown, ScriptOutcome = unknown> {
     extension: DiscoveredCanvasExtension;
     workspaceId: string;
@@ -221,7 +237,7 @@ function iso(value: Date | string | undefined): string | undefined {
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 export class CanvasExtensionHost {
-    private readonly native: Bindings.NativeCanvasExtensionHost;
+    private readonly native: CanvasExtensionChild;
     private readonly requests = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
     private readonly aborts = new Map<number, AbortController>();
     private nextRequest = 1;
@@ -237,13 +253,14 @@ export class CanvasExtensionHost {
     readonly commands: ExtensionCommandDeclaration[] = [];
 
     /** Runs the extension and waits until it joined; a failed start leaves no process behind. */
-    static async start(options: CanvasExtensionHostStartOptions, runtime: CanvasExtensionRuntime): Promise<CanvasExtensionHost> {
+    static async start(options: CanvasExtensionHostStartOptions, runtime: CanvasExtensionRuntime,
+        startChild: StartCanvasExtensionChild = startInProcess): Promise<CanvasExtensionHost> {
         options.signal?.throwIfAborted();
         let host!: CanvasExtensionHost;
         const abort = () => { void host.dispose(); };
         try {
             await new Promise<void>((resolve, reject) => {
-                host = new CanvasExtensionHost(options, runtime, error => (error ? reject(error) : resolve()));
+                host = new CanvasExtensionHost(options, runtime, startChild, error => (error ? reject(error) : resolve()));
                 options.signal?.addEventListener('abort', abort, { once: true });
             });
             return host;
@@ -255,6 +272,7 @@ export class CanvasExtensionHost {
     private constructor(
         private readonly options: CanvasExtensionHostStartOptions,
         runtime: CanvasExtensionRuntime,
+        startChild: StartCanvasExtensionChild,
         started: (error?: Error) => void,
     ) {
         this.settleStart = started;
@@ -263,15 +281,14 @@ export class CanvasExtensionHost {
             ...(['listCanvases', 'listExtensions', 'listMcpServers', 'getToolMetadata', 'executeTool', 'runScript'] as const)
                 .filter(name => options[name])];
         this.hold();
-        this.native = new (loadNativeCanvasExtensionHost().NativeCanvasExtensionHost)({
+        this.native = startChild({
             command: process.execPath,
             args: ['--import', runtime.sdkResolverUrl, extension.extensionPath],
-            env: Object.entries({
-                ...process.env,
-                SESSION_ID: processId,
-                COPILOT_HOME: path.join(dataDir, 'canvas-ext', 'home'),
-                ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
-            }).filter((entry): entry is [string, string] => entry[1] !== undefined),
+            env: [
+                ['SESSION_ID', processId],
+                ['COPILOT_HOME', path.join(dataDir, 'canvas-ext', 'home')],
+                ...(process.versions.electron ? [['ELECTRON_RUN_AS_NODE', '1']] : []),
+            ],
             cwd: extension.cwd, workspaceId, processId, dataDir,
             extensionKey: extension.extensionKey, extensionPath: extension.extensionPath,
             generatedId: extension.generatedId, protocolVersion: runtime.protocolVersion, timeoutMs, callbacks,
