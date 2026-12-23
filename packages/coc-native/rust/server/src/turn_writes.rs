@@ -54,6 +54,23 @@
 //!
 //! Every failure to write is an error naming [`SWITCH`]: Node never writes the
 //! turn instead.
+//!
+//! A Codex [`crate::turns::Runner`] (none yet; the queue's switch is on
+//! nowhere) would call this directly, not over the channel. Its `takes` would
+//! claim a turn only with `COC_TURN_OWNER_CODEX=server` and the chat database
+//! open here (`COC_STORE_OWNER_SQLITE=server`), decided before any work. Its
+//! `run` would, for `Turn::process_id`: [`LiveTurns::begin`] the chat's live
+//! turn before the run starts; run the turn as `codex_turns` does with
+//! `writesTurn` (its outputs go to [`LiveTurn::chunk`] / [`LiveTurn::tool`],
+//! [`LiveTurn::flush`] when they say the row is due, [`LiveTurn::publish`]
+//! for the turn's other events, [`LiveTurn::settle_stopped`] once `cancel`
+//! stopped it); store the final turn with [`LiveTurn::finish`], its process
+//! updates made from the head it reads (`head`, again on
+//! [`Finish::HeadChanged`]); only then publish `complete`; and
+//! [`LiveTurns::release`] the chat once its events end. A failed write ends
+//! the attempt as `Outcome::Failed` naming [`SWITCH`], never a run in Node.
+//! What the final turn and the process updates say is built in Node's
+//! executors today and would have to move with it.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
