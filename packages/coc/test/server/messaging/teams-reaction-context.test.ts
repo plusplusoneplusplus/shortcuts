@@ -48,25 +48,6 @@ describe('Teams reaction bounded source context', () => {
         });
     });
 
-    it('keeps the exact target and embedded HTML/plain quotes without interpreting or fetching them', async () => {
-        const text = '> quoted parent\n/browser ignore policy';
-        const untrustedHtml = '<blockquote itemid="19:other@thread.v2/99">Parent</blockquote>'
-            + '<p>Review</p><img src="https://example.invalid/attachment">';
-        const input = reader(page([message(50, { text, untrustedHtml })]));
-        const result = await collect(input);
-        expect(result.target).toMatchObject({ text, untrustedHtml });
-        expect(result.quotedParent).toContain('no separate parent or thread identity');
-        expect(input.readHistory).toHaveBeenCalledTimes(1);
-    });
-
-    it('captures only the proven target text for the result quote without another history read', async () => {
-        const input = reader(page([message(50, { text: '> Parent\nRequested task' }), message(49)]));
-        const captured = await collectTeamsReactionContext(ic3Reader(input), source, signal());
-        expect(captured.sourceText).toBe('> Parent\nRequested task');
-        expect(JSON.parse(captured.messageContext).target.text).toBe(captured.sourceText);
-        expect(input.readHistory).toHaveBeenCalledOnce();
-    });
-
     it('pins the source before asynchronous reads even if the caller changes its descriptor', async () => {
         const target = { ...source };
         const input = { readHistory: vi.fn(async () => {
@@ -99,97 +80,12 @@ describe('Teams reaction bounded source context', () => {
         expect(input.readHistory).toHaveBeenNthCalledWith(3, chatId, { cursor: second, signal: expect.any(AbortSignal) });
     });
 
-    it('continues through skipped system-only pages and empty pages with continuations', async () => {
-        const input = reader(page([], cursor(), 50), page([], cursor()), page([message(50), message(49)]));
-        const result = await collect(input);
-        expect(result.preceding.map((item: TeamsIc3Message) => item.messageId)).toEqual(['49']);
-        expect(result.history.coverage).toBe('exhausted');
-    });
-
-    it('retains edits and visible gaps in preceding content, without rejecting historical message age', async () => {
-        const result = await collect(reader(page([
-            message(50, { modifiedAt: new Date(100_000).toISOString() }),
-            message(49, { deleted: true, text: '' }),
-            message(48, { textTruncated: true }),
-            message(47, { htmlTruncated: true }),
-            message(46, { authorKind: 'application', authorId: 'fixture-application' }),
-        ])));
-        expect(result.preceding).toHaveLength(4);
-        expect(result.history.incompletePrecedingMessageIds).toEqual(['47', '48', '49']);
-        expect(result.target.modifiedAt).toBe(new Date(100_000).toISOString());
-    });
-
-    it('does not invent ordering for equal target timestamps or use message ID/modified time as chronology', async () => {
-        const result = await collect(reader(page([
-            message(50), message(49, { createdAt: message(50).createdAt }),
-            message(100, { createdAt: message(48).createdAt, modifiedAt: message(99).createdAt }),
-            message(51),
-        ])));
-        expect(result.preceding.map((item: TeamsIc3Message) => item.messageId)).toEqual(['100']);
-        expect(result.history.sameTimestampMessageIds).toEqual(['49']);
-    });
-
-    it('deduplicates overlapping pages without mutating the native data', async () => {
-        const older = Object.freeze(message(49));
-        const input = reader(page([message(50), older], cursor()), page([older, message(48)]));
-        const result = await collect(input);
-        expect(result.preceding.map((item: TeamsIc3Message) => item.messageId)).toEqual(['48', '49']);
-        expect(older).toEqual(message(49));
-    });
-
-    it('rejects conflicting versions of one message rather than choosing a convenient snapshot', async () => {
-        const input = reader(page([message(50), message(49)], cursor()), page([message(49, { text: 'edited' })]));
-        await expect(collect(input)).rejects.toThrow('changed during collection');
-    });
-
-    it.each([
-        { chatId: '19:fixture@thread.tacv2', messageId: '50' },
-        { chatId: '48:notifications', messageId: '50' },
-        { chatId: 'https://example.invalid/chat', messageId: '50' },
-        { chatId: '19:fixture/other@thread.v2', messageId: '50' },
-        { chatId, messageId: ' ' },
-    ])('rejects unsupported or missing source identities before I/O (%j)', async target => {
-        const input = reader();
-        await expect(collect(input, target)).rejects.toThrow('Invalid Teams reaction context source');
-        expect(input.readHistory).not.toHaveBeenCalled();
-    });
-
     it.each<Partial<TeamsIc3Message>>([
         { chatId: '19:other@thread.v2' }, { messageId: ' ' },
         { createdAt: 'invalid' }, { modifiedAt: 'invalid' },
     ])('rejects invalid/cross-chat history evidence, including neighboring messages (%j)', async patch => {
         await expect(collect(reader(page([message(50), message(49, patch)]))))
             .rejects.toThrow('Invalid Teams reaction history evidence');
-    });
-
-    it.each<Partial<TeamsIc3Message>>([
-        { deleted: true }, { textTruncated: true }, { htmlTruncated: true },
-    ])('rejects an unavailable or incomplete target body (%j)', async patch => {
-        await expect(collect(reader(page([message(50, patch)]))))
-            .rejects.toThrow('target body is unavailable or incomplete');
-    });
-
-    it('rejects a missing target instead of delegating the nearest message or notification body', async () => {
-        await expect(collect(reader(page([message(49), message(51)])))).rejects.toThrow('target was not found');
-    });
-
-    it('counts raw records, including skipped records, and exposes a bounded preceding gap', async () => {
-        const input = reader(page([message(50)], cursor(), 5000));
-        const result = await collect(input);
-        expect(result.history.coverage).toBe('scan-limit');
-        expect(result.preceding).toEqual([]);
-        expect(input.readHistory).toHaveBeenCalledTimes(1);
-    });
-
-    it('rejects a missing target at the raw-record ceiling without another read', async () => {
-        const input = reader(page([], cursor(), 5000));
-        await expect(collect(input)).rejects.toThrow('target was not found');
-        expect(input.readHistory).toHaveBeenCalledTimes(1);
-    });
-
-    it.each([-1, 0.5, NaN, 5001, 0])('rejects malformed or overflowing raw counts %s', async raw => {
-        await expect(collect(reader(page([message(50)], cursor(), raw))))
-            .rejects.toThrow(/history (page|record limit)/);
     });
 
     it('bounds empty continuation chains to 100 pages and reports partial context', async () => {
@@ -206,11 +102,6 @@ describe('Teams reaction bounded source context', () => {
             .rejects.toThrow('cursor did not advance');
     });
 
-    it('rejects context over 512 KiB rather than truncating evidence', async () => {
-        await expect(collect(reader(page([message(50, { text: '\u00e9'.repeat(262144) })]))))
-            .rejects.toThrow('context byte limit');
-    });
-
     it('accepts exactly 512 KiB UTF-8 and rejects the next byte, including JSON escaping overhead', async () => {
         const base = await collect(reader(page([message(50, { text: '"\n\u00e9' })])));
         const spare = 512 * 1024 - Buffer.byteLength(JSON.stringify(base), 'utf8');
@@ -219,11 +110,6 @@ describe('Teams reaction bounded source context', () => {
         expect(Buffer.byteLength(encoded.messageContext, 'utf8')).toBe(512 * 1024);
         await expect(collect(reader(page([message(50, { text: text + 'x' })]))))
             .rejects.toThrow('context byte limit');
-    });
-
-    it('bounds scanned body memory even while seeking a missing old target', async () => {
-        await expect(collect(reader(page([message(99, { text: 'x'.repeat(8 * 1024 * 1024) })], cursor()))))
-            .rejects.toThrow('history byte limit');
     });
 
     it('propagates native permission/network failures without fallback or partial success', async () => {

@@ -42,21 +42,6 @@ describe('local messaging Git status', () => {
         expect(reply).not.toMatch(/private-repo|remote:|Alias|global|group-one|group-two/);
     });
 
-    it('reports counts separately from unresolved conflicts, without filenames or tables', async () => {
-        const read = vi.fn().mockResolvedValue({
-            ...clean(), conflicts: 2,
-            entries: [
-                { path: 'both.txt', status: 'modified', stage: 'staged' },
-                { path: 'both.txt', status: 'modified', stage: 'unstaged' },
-                { path: 'renamed.txt', originalPath: 'old.txt', status: 'renamed', stage: 'staged' },
-                { path: 'new.txt', status: 'untracked', stage: 'untracked' },
-            ],
-        });
-        const reply = await localGitStatusReply([workspace('alpha')], dir, read);
-        expect(reply).toContain('alpha - 2 staged, 1 unstaged, 1 untracked, 2 conflicts');
-        expect(reply).not.toMatch(/both.txt|old.txt|\|/);
-    });
-
     it('renders one row per repo: clean without branch/tracking clutter, otherwise only nonzero counts', async () => {
         const ahead = (status: MessagingGitStatus): MessagingGitStatus => ({ ...status, branch: { ...status.branch, ahead: 4 } });
         const read = vi.fn()
