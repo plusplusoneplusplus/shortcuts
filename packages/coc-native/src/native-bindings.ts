@@ -1342,6 +1342,22 @@ export declare class NativeQueueExecutorStateHandle {
   clearCancelled(): void
 }
 
+/** The queue persistence state of one shared `NativeDatabaseHandle`. */
+export declare class NativeQueuePersistenceHandle {
+  /** Creates `queue_repo_paths` when missing. */
+  constructor(database: NativeDatabaseHandle)
+  repoPathChanged(repoId: string, rootPath: string): void
+  handleChange(repoId: string, rootPath: string, eventJson: string, snapshot: NativeQueueChangeSnapshot): void
+  loadRepoPaths(): Array<NativeQueueRepoPath>
+  repoControlPlans(now: number): Array<NativeQueueRepoControlRestore>
+  queuedGroups(): Array<NativeQueueRestoreGroup>
+  runningGroups(): Array<NativeQueueRestoreGroup>
+  planRunningRestore(taskJson: string, repoId: string, policy: string, retained: boolean | undefined | null, now: number): NativeQueueRunningRestore
+  terminalWorkspaces(): Array<string>
+  /** Workspaces left out of `retained` keep all their terminal rows. */
+  cleanTerminalTasks(retained: Array<NativeQueueRetainedTasks>): number
+}
+
 /** The queue store's queries over one shared `NativeDatabaseHandle`. */
 export declare class NativeQueueStoreHandle {
   constructor(database: NativeDatabaseHandle)
@@ -7012,6 +7028,25 @@ export interface NativePtySpawnOptions {
   rows: number
 }
 
+/**
+ * One event type and the manager state it persists:
+ * `items | control | gate | repo | none`.
+ */
+export interface NativeQueueChangeKind {
+  eventType: string
+  kind: string
+}
+
+/** The queue manager's state a change event needs (see `queueChangeKinds`). */
+export interface NativeQueueChangeSnapshot {
+  hasManager: boolean
+  itemsJson?: string
+  control?: NativeQueueControlState
+  gateJson?: string
+  repoPaused?: boolean
+  pauseReasonJson?: string
+}
+
 export interface NativeQueueControlState {
   queuePaused: boolean
   queuePausedUntil?: number
@@ -7019,6 +7054,54 @@ export interface NativeQueueControlState {
   autopilotPausedUntil?: number
   taskDelayMinutes?: number
   autopilotTaskDelayMinutes?: number
+}
+
+/** One repo's stored pause state to put back on its queue manager. */
+export interface NativeQueueRepoControlRestore {
+  repoId: string
+  rootPath: string
+  apply: boolean
+  pauseRepo: boolean
+  pauseReasonJson?: string
+  queuePauseActive: boolean
+  queuePausedUntil?: number
+  autopilotPauseActive: boolean
+  autopilotPausedUntil?: number
+  taskDelayMinutes?: number
+  autopilotTaskDelayMinutes?: number
+  prGateJson?: string
+  /** The control state to store once an expired pause was dropped. */
+  expiredFix?: NativeQueueControlState
+}
+
+export interface NativeQueueRepoPath {
+  repoId: string
+  rootPath: string
+}
+
+/** Restored rows of one repo; `rootPath` absent means skipped. */
+export interface NativeQueueRestoreGroup {
+  repoId: string
+  rootPath?: string
+  count: number
+  itemsJson: string
+}
+
+/** The task ids a remote request still needs, per workspace. */
+export interface NativeQueueRetainedTasks {
+  workspaceId: string
+  taskIds: Array<string>
+}
+
+/**
+ * What restart does with one interrupted running task: `action` is
+ * `compaction-failed | need-retention | settled | requeue`.
+ */
+export interface NativeQueueRunningRestore {
+  action: string
+  chat?: boolean
+  processId?: string
+  historyCutoffTurnIndex?: number
 }
 
 /** A "Recently opened" entry to record. */
@@ -8868,6 +8951,9 @@ export interface PullRequestSortable {
 }
 
 export declare function queueBuildImplementPlanPrSubmitPrompt(input: ImplementPlanPrSubmitPromptInput): string
+
+/** Every queue change event type with the manager state it persists. */
+export declare function queueChangeKinds(): Array<NativeQueueChangeKind>
 
 /** One chat job of a queue snapshot. */
 export interface QueueChatJob {

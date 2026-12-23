@@ -208,6 +208,8 @@ export interface PreparedLanguageServerRuntime {
     settings?: JsonValue;
     /** The server reports diagnostics only when asked for them. */
     pullDiagnostics?: true;
+    /** Variables set on top of the server's environment. */
+    envAdd?: [string, string][];
     runtimeLabel: string;
     commandLabel: string;
     notes?: string[];
