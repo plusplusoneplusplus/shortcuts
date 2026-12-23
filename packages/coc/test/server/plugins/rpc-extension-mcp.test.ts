@@ -81,6 +81,27 @@ describe('Connect RPC: ExtensionService (MCP servers)', () => {
         await expect(rpc.getExtension({ id: 'mcp:lint', repoId: 'r' })).rejects.toMatchObject({ code: Code.NotFound });
     });
 
+    it('never saves over a config file it cannot read, nor loses a server that moves', async () => {
+        const [own, global] = [path.join(repo, '.vscode', 'mcp.json'), path.join(tmp, 'home', '.copilot', 'mcp-config.json')];
+        const damaged = '{ // mine\n "servers": { "kept": { "command": "x" } } }';
+        const add = (source: string) => rpc.installExtension({ kind: ExtensionKind.MCP_SERVER, repoId: 'r', extension: { name: 'lint', mcp: { transport: 'stdio', command: 'lint-mcp', source } } });
+        const move = () => rpc.updateExtension({ repoId: 'r', updateMask: { paths: ['mcp.source'] }, extension: { id: 'mcp:docs', mcp: { source: 'global' } } });
+        const defined = fs.readFileSync(own, 'utf-8');
+        for (const text of [damaged, '[]', '{"mcpServers":[],"servers":[]}']) {
+            fs.writeFileSync(own, text);
+            await expect(add('workspace')).rejects.toMatchObject({ code: Code.FailedPrecondition });
+            expect(fs.readFileSync(own, 'utf-8')).toBe(text);
+            fs.writeFileSync(own, defined);
+            fs.writeFileSync(global, text);
+            await expect(move()).rejects.toMatchObject({ code: Code.FailedPrecondition });
+            expect([fs.readFileSync(global, 'utf-8'), fs.readFileSync(own, 'utf-8')]).toEqual([text, defined]);
+        }
+        fs.rmSync(global);
+        await move();
+        expect(JSON.parse(fs.readFileSync(global, 'utf-8')).mcpServers.docs.command).toBe('docs-mcp');
+        expect(JSON.parse(fs.readFileSync(own, 'utf-8')).servers).toEqual({});
+    });
+
     it('switches one server off and on in its own config', async () => {
         const off = async (on: boolean) => rpc.updateExtension({ repoId: 'r', updateMask: { paths: ['enabled'] }, extension: { id: 'mcp:docs', enabled: on } });
         await off(false);
