@@ -186,7 +186,7 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
             { query: 'foo' }, { query: 'FOO', caseSensitive: true }, { query: 'foo', wholeWord: true }, { query: 'fo+d?', regex: true },
             { query: 'foo\\s+bar', regex: true }, { query: 'foo\\nconst', regex: true }, { query: '😀' }, { query: 'é' },
             { query: 'foo', path: 'src' }, { query: 'foo', path: '/src/' }, { query: 'foo', path: './src' }, { query: 'foo', path: 'missing' },
-            { query: 'foo', path: '../x' }, { query: 'foo', path: 'README.md' }, { query: 'foo', limit: 3 }, { query: 'foo', limit: 9999 },
+            { query: 'foo', path: '../x' }, { query: 'foo', path: 'README.md' }, { query: 'foo', limit: 9999 },
             { query: 'foo', limit: -1 }, { query: 'foo', showIgnored: true }, { query: 'foo', include: ['*.ts'] }, { query: 'foo', exclude: ['src/**'] },
             { query: 'foo', include: ['['] }, { query: 'foo', trackedOnly: true }, { query: 'foo', trackedOnly: true, includeUntracked: true },
             { query: '(', regex: true }, { query: '' }, {}, { query: 'nothing matches this' },
@@ -194,6 +194,16 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         await compare('SearchFiles', { root: { kind: 'ROOT_KIND_REPO', id: 'no-such-repo' }, query: 'foo', content: true });
         await compare('SearchFiles', { root: { kind: 'ROOT_KIND_SERVER' }, query: 'foo', content: true });
         await compare('SearchFiles', { root: { kind: 'ROOT_KIND_REPO' }, query: 'foo', content: true });
+        // A search cut short walks the tree in parallel and stops, so which files make the cut
+        // differs from run to run in either server: compare its size, and that each row is a real hit.
+        type Found = { results: Array<{ path: string; line: number }>; truncated?: boolean };
+        const all = answer(await search({ query: 'foo' })) as Found;
+        for (const url of [node.url, rust.url]) {
+            const cut = await post(url, 'SearchFiles', json, JSON.stringify({ root, content: true, query: 'foo', limit: 3 }));
+            const body = answer(cut) as Found;
+            expect([cut.status, body.results.length, body.truncated]).toEqual([200, 3, true]);
+            for (const row of body.results) {expect(all.results).toContainEqual(expect.objectContaining({ path: row.path, line: row.line }));}
+        }
         const found = answer(await search({ query: 'foo', path: 'src' })) as { results: unknown[] };
         expect(found.results.length).toBeGreaterThan(0);
         await compare('SearchFiles', Buffer.from(toBinary(SearchFilesRequestSchema, create(SearchFilesRequestSchema, { root: { kind: RootKind.REPO, id: REPO }, query: 'foo', content: true }))), proto);
