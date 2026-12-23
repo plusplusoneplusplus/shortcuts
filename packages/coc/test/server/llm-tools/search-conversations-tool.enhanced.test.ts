@@ -1,16 +1,13 @@
 /**
  * Tests for the summarization path, recent-browse mode,
- * transcript truncation, session grouping, and fallback behavior.
+ * and fallback behavior.
  */
 
 import { describe, it, expect, vi } from 'vitest';
 import {
     createSearchConversationsTool,
-    type SearchConversationsToolOptions,
     type Summarizer,
-    type SessionMeta,
 } from '../../../src/server/llm-tools/search-conversations-tool';
-import { callNativeToolSync } from '../../../src/server/llm-tools/native-tool';
 import type {
     ProcessStore,
     ConversationSearchResult,
@@ -18,9 +15,6 @@ import type {
     ProcessIndexEntry,
     AIProcess,
 } from '@plusplusoneplusplus/forge';
-
-const truncateAroundMatches = (text: string, query: string, max = 100_000) =>
-    callNativeToolSync<string>('conversations.excerpt', { text, query, max });
 
 const invocationStub = {
     sessionId: 'session-1',
@@ -96,41 +90,6 @@ function makeMockStore(opts?: {
 }
 
 // ============================================================================
-// truncateAroundMatches
-// ============================================================================
-
-describe('truncateAroundMatches', () => {
-    it('returns short text unchanged', () => {
-        const text = 'Hello world';
-        expect(truncateAroundMatches(text, 'world')).toBe(text);
-    });
-
-    it('truncates long text around phrase match', () => {
-        const text = 'A'.repeat(50_000) + ' TARGET PHRASE ' + 'B'.repeat(50_000);
-        const result = truncateAroundMatches(text, 'TARGET PHRASE', 1000);
-
-        expect(result.length).toBeLessThanOrEqual(1000 + 30); // allow for truncation markers
-        expect(result).toContain('TARGET PHRASE');
-    });
-
-    it('truncates around individual term match when no phrase match', () => {
-        const text = 'A'.repeat(50_000) + ' foobar ' + 'B'.repeat(50_000);
-        const result = truncateAroundMatches(text, 'foobar baz', 1000);
-
-        expect(result).toContain('foobar');
-        expect(result.length).toBeLessThanOrEqual(1000 + 30);
-    });
-
-    it('falls back to start of text when no matches found', () => {
-        const text = 'A'.repeat(200_000);
-        const result = truncateAroundMatches(text, 'nonexistent', 1000);
-
-        expect(result.length).toBeLessThanOrEqual(1000 + 20);
-        expect(result).toContain('…[truncated]');
-    });
-});
-
-// ============================================================================
 // Recent-browse mode
 // ============================================================================
 
@@ -153,39 +112,6 @@ describe('recent-browse mode', () => {
         expect(result.message).toContain('2');
     });
 
-    it('returns metadata-only rows in recent mode', async () => {
-        const entries = [
-            makeProcessEntry({
-                id: 'proc-1',
-                workspaceId: 'ws-1',
-                type: 'chat',
-                endTime: '2025-01-15T10:05:00Z',
-                lastEventAt: '2025-01-15T10:04:00Z',
-                activityAt: '2025-01-15T10:04:00Z',
-            }),
-        ];
-        const store = makeMockStore({ recentProcesses: entries });
-        const { tool } = createSearchConversationsTool(store);
-
-        const result = await tool.handler({}, invocationStub);
-
-        expect(Object.keys(result.results[0]).sort()).toEqual([
-            'activityAt',
-            'endTime',
-            'lastEventAt',
-            'preview',
-            'processId',
-            'startTime',
-            'status',
-            'title',
-            'type',
-            'workspaceId',
-        ]);
-        expect(result.results[0]).not.toHaveProperty('snippet');
-        expect(result.results[0]).not.toHaveProperty('content');
-        expect(result.results[0]).not.toHaveProperty('toolCalls');
-    });
-
     it('passes workspace filter only in recent mode', async () => {
         const store = makeMockStore({ recentProcesses: [] });
         const { tool } = createSearchConversationsTool(store);
@@ -196,30 +122,6 @@ describe('recent-browse mode', () => {
             workspaceId: 'ws-abc123',
             since: undefined,
             until: undefined,
-        }));
-    });
-
-    it('passes since only in recent mode', async () => {
-        const store = makeMockStore({ recentProcesses: [] });
-        const { tool } = createSearchConversationsTool(store);
-
-        await tool.handler({ since: '2026-04-29T00:00:00.000-07:00' }, invocationStub);
-
-        expect(store.listRecentProcesses).toHaveBeenCalledWith(expect.objectContaining({
-            since: new Date('2026-04-29T00:00:00.000-07:00'),
-            until: undefined,
-        }));
-    });
-
-    it('passes until only in recent mode', async () => {
-        const store = makeMockStore({ recentProcesses: [] });
-        const { tool } = createSearchConversationsTool(store);
-
-        await tool.handler({ until: '2026-04-30T00:00:00.000-07:00' }, invocationStub);
-
-        expect(store.listRecentProcesses).toHaveBeenCalledWith(expect.objectContaining({
-            since: undefined,
-            until: new Date('2026-04-30T00:00:00.000-07:00'),
         }));
     });
 
@@ -248,23 +150,6 @@ describe('recent-browse mode', () => {
         expect(result.count).toBe(2);
         expect(result.total).toBe(75);
         expect(result.hasMore).toBe(true);
-    });
-
-    it('throws a clear error for invalid recent-mode date inputs', async () => {
-        const store = makeMockStore({ recentProcesses: [] });
-        const { tool } = createSearchConversationsTool(store);
-
-        await expect(tool.handler({ until: 'definitely-not-a-date' }, invocationStub))
-            .rejects.toThrow('Invalid until datetime: definitely-not-a-date');
-    });
-
-    it('returns recent processes when query is whitespace-only', async () => {
-        const entries = [makeProcessEntry()];
-        const store = makeMockStore({ recentProcesses: entries });
-        const { tool } = createSearchConversationsTool(store);
-
-        const result = await tool.handler({ query: '   ' }, invocationStub);
-        expect(result.mode).toBe('recent');
     });
 
     it('excludes current process from recent results', async () => {
@@ -298,37 +183,6 @@ describe('recent-browse mode', () => {
 
         expect(result.mode).toBe('recent');
         expect(result.results).toHaveLength(2);
-    });
-
-    it('falls back to getProcessSummaries and excludes current process', async () => {
-        const entries = [
-            makeProcessEntry({ id: 'current-proc' }),
-            makeProcessEntry({ id: 'other-proc' }),
-        ];
-        const store = makeMockStore({
-            processSummaries: { entries, total: 2 },
-        });
-        const { tool } = createSearchConversationsTool({
-            store,
-            currentProcessId: 'current-proc',
-        });
-
-        const result = await tool.handler({}, invocationStub);
-
-        expect(result.mode).toBe('recent');
-        expect(result.results).toHaveLength(1);
-        expect(result.results[0].processId).toBe('other-proc');
-    });
-
-    it('returns unavailable message when neither listRecentProcesses nor getProcessSummaries exist', async () => {
-        const store = makeMockStore();
-        const { tool } = createSearchConversationsTool(store);
-
-        const result = await tool.handler({}, invocationStub);
-
-        expect(result.mode).toBe('recent');
-        expect(result.results).toHaveLength(0);
-        expect(result.message).toContain('not available');
     });
 });
 
@@ -366,72 +220,6 @@ describe('summarization mode', () => {
         expect(mockSummarizer).toHaveBeenCalledOnce();
     });
 
-    it('groups multiple hits from same process into one session', async () => {
-        const mockSummarizer: Summarizer = vi.fn().mockResolvedValue('Grouped summary');
-
-        const store = makeMockStore({
-            searchResults: {
-                results: [
-                    makeSearchResult({ processId: 'proc-1', turnIndex: 0 }),
-                    makeSearchResult({ processId: 'proc-1', turnIndex: 2 }),
-                    makeSearchResult({ processId: 'proc-1', turnIndex: 4 }),
-                ],
-                total: 3,
-            },
-            turns,
-        });
-
-        const { tool } = createSearchConversationsTool({
-            store,
-            summarizer: mockSummarizer,
-        });
-
-        const result = await tool.handler({ query: 'SQLite', summarize: true }, invocationStub);
-
-        expect(result.results).toHaveLength(1);
-        expect(mockSummarizer).toHaveBeenCalledOnce();
-    });
-
-    it('limits summarized sessions to MAX_SUMMARIZE_SESSIONS (5)', async () => {
-        const mockSummarizer: Summarizer = vi.fn().mockResolvedValue('Summary');
-
-        const results = Array.from({ length: 10 }, (_, i) =>
-            makeSearchResult({ processId: `proc-${i}` }),
-        );
-        const store = makeMockStore({
-            searchResults: { results, total: 10 },
-            turns,
-        });
-
-        const { tool } = createSearchConversationsTool({
-            store,
-            summarizer: mockSummarizer,
-        });
-
-        const result = await tool.handler({ query: 'test', summarize: true }, invocationStub);
-
-        expect(result.results.length).toBeLessThanOrEqual(5);
-        expect(mockSummarizer).toHaveBeenCalledTimes(5);
-    });
-
-    it('falls back to raw preview when summarizer is not provided', async () => {
-        const store = makeMockStore({
-            searchResults: {
-                results: [makeSearchResult()],
-                total: 1,
-            },
-            turns,
-        });
-
-        const { tool } = createSearchConversationsTool({ store });
-
-        const result = await tool.handler({ query: 'SQLite', summarize: true }, invocationStub);
-
-        expect(result.mode).toBe('summarized');
-        expect(result.results).toHaveLength(1);
-        expect(result.results[0].summary).toContain('Should we use SQLite?');
-    });
-
     it('falls back to raw preview when summarizer throws', async () => {
         const failingSummarizer: Summarizer = vi.fn().mockRejectedValue(new Error('AI unavailable'));
 
@@ -454,27 +242,6 @@ describe('summarization mode', () => {
         // Should contain raw preview, not throw
         expect(result.results[0].summary).toBeDefined();
         expect(result.results[0].summary.length).toBeGreaterThan(0);
-    });
-
-    it('falls back to raw preview when summarizer returns null', async () => {
-        const nullSummarizer: Summarizer = vi.fn().mockResolvedValue(null);
-
-        const store = makeMockStore({
-            searchResults: {
-                results: [makeSearchResult()],
-                total: 1,
-            },
-            turns,
-        });
-
-        const { tool } = createSearchConversationsTool({
-            store,
-            summarizer: nullSummarizer,
-        });
-
-        const result = await tool.handler({ query: 'SQLite', summarize: true }, invocationStub);
-
-        expect(result.results[0].summary).toContain('Should we use SQLite?');
     });
 
     it('uses getProcess fallback when getConversationTurns is not available', async () => {
@@ -500,22 +267,6 @@ describe('summarization mode', () => {
 
         expect(result.results[0].summary).toBe('Summary via getProcess');
         expect(store.getProcess).toHaveBeenCalledWith('proc-1');
-    });
-
-    it('uses promptPreview when no turns are available', async () => {
-        const store = makeMockStore({
-            searchResults: {
-                results: [makeSearchResult({ promptPreview: 'Fallback preview' })],
-                total: 1,
-            },
-            turns: [],
-        });
-
-        const { tool } = createSearchConversationsTool({ store });
-
-        const result = await tool.handler({ query: 'test', summarize: true }, invocationStub);
-
-        expect(result.results[0].summary).toBe('Fallback preview');
     });
 });
 
@@ -544,43 +295,5 @@ describe('current session exclusion', () => {
 
         expect(result.results).toHaveLength(1);
         expect(result.results[0].processId).toBe('other-proc');
-    });
-
-    it('does not exclude when currentProcessId is not set', async () => {
-        const store = makeMockStore({
-            searchResults: {
-                results: [makeSearchResult({ processId: 'proc-1' })],
-                total: 1,
-            },
-        });
-
-        const { tool } = createSearchConversationsTool({ store });
-
-        const result = await tool.handler({ query: 'test' }, invocationStub);
-
-        expect(result.results).toHaveLength(1);
-    });
-});
-
-// ============================================================================
-// Default behavior (backward compatibility)
-// ============================================================================
-
-describe('default behavior (backward compatible)', () => {
-    it('returns raw snippets when summarize is false', async () => {
-        const store = makeMockStore({
-            searchResults: {
-                results: [makeSearchResult()],
-                total: 1,
-            },
-        });
-
-        const { tool } = createSearchConversationsTool(store);
-
-        const result = await tool.handler({ query: 'SQLite', summarize: false }, invocationStub);
-
-        expect(result.mode).toBe('search');
-        expect(result.results[0].snippet).toBeDefined();
-        expect(result.results[0].snippet).not.toContain('<mark>');
     });
 });

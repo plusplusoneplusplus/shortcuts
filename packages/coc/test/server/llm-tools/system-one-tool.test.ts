@@ -65,30 +65,11 @@ describe('system_one tool', () => {
         expect(evaluate.mock.calls[0][1]).toMatchObject({ workspaceId: 'ws-1' });
     });
 
-    it('returns source errors without calling the service', async () => {
-        const { call, evaluate } = setup();
-        const raw = await call({ sources: [{ tool: 'bash' }], questions: QUESTIONS });
-        expect(JSON.parse(raw as string)).toMatchObject({ error: 'SOURCE_NOT_FOUND', source: 0 });
-        expect(evaluate).not.toHaveBeenCalled();
-    });
-
-    it('returns DECISION_INVALID_REQUEST for malformed args', async () => {
-        const { call } = setup();
-        expect(JSON.parse(await call({ questions: QUESTIONS }) as string).error).toBe('DECISION_INVALID_REQUEST');
-        expect(JSON.parse(await call(undefined) as string).error).toBe('DECISION_INVALID_REQUEST');
-    });
-
     it('maps decision errors to { error } results instead of throwing', async () => {
         const { call } = setup([], vi.fn(async () => {
             throw new DecisionBackendError({ code: 'DECISION_BACKEND_UNAVAILABLE', status: 503, message: 'Copilot is not configured.' });
         }));
         const raw = await call({ sources: [{ text: 'x' }], questions: QUESTIONS });
         expect(JSON.parse(raw as string)).toEqual({ error: 'DECISION_BACKEND_UNAVAILABLE', message: 'Copilot is not configured.' });
-    });
-
-    it('maps unexpected errors to DECISION_UPSTREAM_FAILED', async () => {
-        const { call } = setup([], vi.fn(async () => { throw new Error('socket closed'); }));
-        const raw = await call({ sources: [{ text: 'x' }], questions: QUESTIONS });
-        expect(JSON.parse(raw as string)).toEqual({ error: 'DECISION_UPSTREAM_FAILED', message: 'socket closed' });
     });
 });

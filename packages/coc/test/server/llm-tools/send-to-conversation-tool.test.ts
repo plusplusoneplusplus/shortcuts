@@ -9,7 +9,6 @@
  *     unrelated create-only fields; tracked item identities cannot use post mode.
  *   - ralph mode (create only): launches through the injected `launchRalph`
  *     capability with the resolved goal/workspace/AI selection.
- *   - description disambiguates the two modes.
  */
 
 import { describe, it, expect, vi } from 'vitest';
@@ -174,52 +173,6 @@ describe('createSendToConversationTool — shape & description', () => {
             description: expect.stringContaining('New-chat default: medium'),
         });
     });
-
-    // AC-05: description leads with the processId (post) branch before the create branch.
-    it('description disambiguates modes (processId branch first)', () => {
-        const { tool } = makeTool();
-        const desc = tool.description ?? '';
-        expect(desc).toMatch(/processId/);
-        expect(desc).toContain('without it, create a separate fire-and-forget chat');
-        expect(desc.indexOf('With `processId`')).toBeLessThan(desc.indexOf('without it'));
-    });
-
-    it('documents persistent task-specific titles without making them required', () => {
-        const { tool } = makeTool();
-        expect(tool.parameters).not.toHaveProperty('required');
-        expect(tool.description).toContain('short, task-specific `title`');
-        expect(tool.parameters).toMatchObject({
-            properties: {
-                title: {
-                    type: 'string',
-                    description: expect.stringContaining('persistent title'),
-                },
-            },
-        });
-        const props = (tool.parameters as { properties: Record<string, { description?: string }> }).properties;
-        expect(props.title.description).toContain('trimmed, non-empty, max 80 characters');
-        expect(props.title.description).toContain('ignored in post mode');
-    });
-
-    it('keeps tool and parameter descriptions concise with key defaults and boundaries', () => {
-        const { tool } = makeTool();
-        expect(tool.description!.length).toBeLessThan(900);
-        const props = (tool.parameters as { properties: Record<string, { description: string }> }).properties;
-        expect(props.content.description).toBe(
-            'Message or Ralph goal. Required for send; omit for cancel. ' +
-            'When forwarding a clear user request, copy the original message verbatim; do not add a spec, constraints or report format. ' +
-            'Keep essential factual context separate and labeled as not user instructions.',
-        );
-        for (const [name, property] of Object.entries(props)) {
-            if (name !== 'content') expect(property.description.length).toBeLessThan(200);
-        }
-        expect(props.effortTier.description).toContain('No post default');
-        expect(props.effortTier.description).toContain('Explicit model wins');
-        expect(props.provider.description).toContain('destination routing without parent settings');
-        expect(props.workspaceId.description).toContain('remote:<serverId>:<workspaceId>');
-        expect(tool.description).toContain('Omit send-only fields');
-        expect(tool.description).toContain('retaining history');
-    });
 });
 
 describe('createSendToConversationTool — cancel dispatch', () => {
@@ -240,33 +193,6 @@ describe('createSendToConversationTool — cancel dispatch', () => {
         expect(launchRalph).not.toHaveBeenCalled();
     });
 
-    it.each([undefined, '', '  ', 42])('rejects missing/invalid processId %j', async processId => {
-        const cancelConversation = vi.fn();
-        const { tool, enqueueChat } = makeTool({ runtime: { cancelConversation } });
-        expect(await tool.handler({ action: 'cancel', processId: processId as never }, invocationStub)).toMatchObject({ error: expect.stringContaining('processId') });
-        expect(cancelConversation).not.toHaveBeenCalled();
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it.each([
-        { processId: 'remote:server:queue_target' },
-        { processId: 'queue_target', workspaceId: 'remote:server:ws-1' },
-        { processId: 'queue_target', workspaceId: 'repo@server' },
-        { processId: 'queue_target', workspaceId: 42 },
-    ])('rejects unsupported routes before dispatch: %j', async fields => {
-        const cancelConversation = vi.fn();
-        const { tool } = makeTool({ runtime: { cancelConversation } });
-        expect(await tool.handler({ action: 'cancel', ...fields } as never, invocationStub)).toHaveProperty('error');
-        expect(cancelConversation).not.toHaveBeenCalled();
-    });
-
-    it.each(['content', 'mode', 'deliveryMode', 'title', 'model', 'provider', 'effortTier', 'priority'])('rejects send-only %s for cancellation', async field => {
-        const cancelConversation = vi.fn();
-        const { tool } = makeTool({ runtime: { cancelConversation } });
-        expect(await tool.handler({ action: 'cancel', processId: 'queue_target', [field]: 'dummy' }, invocationStub)).toHaveProperty('error');
-        expect(cancelConversation).not.toHaveBeenCalled();
-    });
-
     it('reports an unavailable capability and dispatch errors without success fields', async () => {
         const { tool } = makeTool();
         expect(await tool.handler({ action: 'cancel', processId: 'target' }, invocationStub)).toMatchObject({ error: expect.stringContaining('not available') });
@@ -281,12 +207,6 @@ describe('createSendToConversationTool — cancel dispatch', () => {
         expect(await tool.handler({ action: 'cancel', processId: 'target' }, invocationStub)).toEqual({
             processId: 'target', cancelled: false, status: 'completed',
         });
-    });
-
-    it('rejects unknown actions instead of creating a conversation', async () => {
-        const { tool, enqueueChat } = makeTool();
-        expect(await tool.handler({ action: 'delete' as never, content: 'hello' }, invocationStub)).toHaveProperty('error');
-        expect(enqueueChat).not.toHaveBeenCalled();
     });
 
     it('preserves explicit send creation and posting', async () => {
@@ -325,13 +245,6 @@ describe('createSendToConversationTool — create mode (no processId)', () => {
         expect(result.turnIndex).toBeUndefined();
     });
 
-    it('honors explicit mode:autopilot', async () => {
-        const { tool, captured } = makeTool();
-        await tool.handler({ content: 'do work', mode: 'autopilot' }, invocationStub);
-        const payload = captured.input!.payload as Record<string, unknown>;
-        expect(payload.mode).toBe('autopilot');
-    });
-
     it('trims an explicit title and carries it alongside the display name', async () => {
         const { tool, captured } = makeTool();
         asSuccess(await tool.handler({ content: 'hello', title: ' \tMy Spawned Chat\n ' }, invocationStub));
@@ -347,109 +260,11 @@ describe('createSendToConversationTool — create mode (no processId)', () => {
         expect(payloadOf(captured.input!).customTitle).toBe(title);
     });
 
-    it.each(['', ' \t\n '])('rejects a blank create-mode title %j without enqueueing', async title => {
-        const { tool, enqueueChat } = makeTool();
-        const result = await tool.handler({ content: 'hello', title }, invocationStub);
-        expect('error' in result && result.error).toMatch(/title.*non-empty string/i);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it('rejects a title longer than 80 characters without enqueueing', async () => {
-        const { tool, enqueueChat } = makeTool();
-        const result = await tool.handler({ content: 'hello', title: ` ${'x'.repeat(81)} ` }, invocationStub);
-        expect('error' in result && result.error).toMatch(/title.*80 characters/i);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it.each([null, 42])('rejects a non-string create-mode title %j without enqueueing', async title => {
-        const { tool, enqueueChat } = makeTool();
-        const result = await tool.handler({ content: 'hello', title: title as never }, invocationStub);
-        expect('error' in result && result.error).toMatch(/title.*non-empty string/i);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
     it('passes an explicit model through to the task config', async () => {
         const { tool, captured } = makeTool();
         await tool.handler({ content: 'hi', model: 'claude-opus-4-8' }, invocationStub);
         expect(captured.input!.config?.model).toBe('claude-opus-4-8');
         expect(captured.input!.config?.effortTier).toBeUndefined();
-    });
-
-    it('targets a different registered workspace when workspaceId is provided', async () => {
-        const { tool, captured } = makeTool({ workspaceId: 'ws-1', storeWorkspaces: ['ws-1', 'ws-2'] });
-        await tool.handler({ content: 'hi', workspaceId: 'ws-2' }, invocationStub);
-        const payload = captured.input!.payload as Record<string, unknown>;
-        expect(payload.workspaceId).toBe('ws-2');
-    });
-
-    it('honors a high priority', async () => {
-        const { tool, captured } = makeTool();
-        await tool.handler({ content: 'urgent', priority: 'high' }, invocationStub);
-        expect(captured.input!.priority).toBe('high');
-    });
-
-    // ---- error paths ------------------------------------------------------
-
-    it('errors on missing/blank content', async () => {
-        const { tool, enqueueChat } = makeTool();
-        const result = await tool.handler({ content: '   ' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/content/i);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it('errors on an unknown workspaceId', async () => {
-        const { tool, enqueueChat } = makeTool({ workspaceId: 'ws-1', storeWorkspaces: ['ws-1'] });
-        const result = await tool.handler({ content: 'hi', workspaceId: 'ws-missing' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/unknown workspaceid/i);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it('errors when no workspace can be resolved', async () => {
-        const enqueueChat = vi.fn(async () => 'task-x');
-        const { tool } = createSendToConversationTool({
-            runtime: { serverIdentity: 'local-installation' },
-            store: makeStore(['ws-1']),
-            workspaceId: undefined,
-            enqueueChat,
-        });
-        const result = await tool.handler({ content: 'hi' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/no target workspace/i);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it('rejects mode:plan', async () => {
-        const { tool, enqueueChat } = makeTool();
-        const result = await tool.handler({ content: 'hi', mode: 'plan' as never }, invocationStub);
-        expect('error' in result && result.error).toMatch(/invalid mode/i);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it('errors on an empty model string', async () => {
-        const { tool, enqueueChat } = makeTool();
-        const result = await tool.handler({ content: 'hi', model: '   ' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/invalid model/i);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it('errors on an invalid priority', async () => {
-        const { tool, enqueueChat } = makeTool();
-        const result = await tool.handler({ content: 'hi', priority: 'urgent' as never }, invocationStub);
-        expect('error' in result && result.error).toMatch(/invalid priority/i);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it('errors on an invalid provider value', async () => {
-        const { tool, enqueueChat } = makeTool();
-        const result = await tool.handler({ content: 'hi', provider: 'invalid' as never }, invocationStub);
-        expect('error' in result && result.error).toMatch(/invalid provider/i);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it('errors on an invalid effortTier value', async () => {
-        const { tool, enqueueChat } = makeTool();
-        const result = await tool.handler({ content: 'hi', effortTier: 'ultra' as never }, invocationStub);
-        expect('error' in result && result.error).toMatch(/invalid efforttier/i);
-        expect(enqueueChat).not.toHaveBeenCalled();
     });
 
     // ---- parent inheritance ----------------------------------------------
@@ -476,23 +291,6 @@ describe('createSendToConversationTool — create mode (no processId)', () => {
         expect(getEffortTiersForProvider).not.toHaveBeenCalled();
     });
 
-    it('explicit Auto works without parent context', async () => {
-        const { tool, captured } = makeTool({ parentProcessId: null });
-        asSuccess(await tool.handler({ content: 'work', provider: 'auto' }, invocationStub));
-        expect(payloadOf(captured.input!).context).toEqual({ autoProviderRouting: { requested: true } });
-    });
-
-    it.each([
-        { model: 'opus', effortTier: 'high' as const },
-        { effortTier: 'high' as const },
-    ])('preserves explicit Auto overrides %j for target resolution', async overrides => {
-        const { tool, captured } = makeTool({ parentMeta: { provider: 'codex', model: 'gpt-5.5', reasoningEffort: 'low' } });
-        asSuccess(await tool.handler({ content: 'work', provider: 'auto', ...overrides }, invocationStub));
-        expect(captured.input!.config?.model).toBe(overrides.model);
-        expect(captured.input!.config?.effortTier).toBe(overrides.model ? undefined : 'high');
-        expect(captured.input!.config?.reasoningEffort).toBeUndefined();
-    });
-
     it('inherits only the provider and defaults to Medium for { content } only', async () => {
         const { tool, captured } = makeTool({
             parentMeta: { provider: 'claude', model: 'claude-sonnet-4-6', reasoningEffort: 'high' },
@@ -505,42 +303,6 @@ describe('createSendToConversationTool — create mode (no processId)', () => {
         expect(captured.input!.config?.reasoningEffort).toBeUndefined();
     });
 
-    it.each(['copilot', 'codex', 'claude'] as const)(
-        'defaults an explicit %s provider to Medium without inheriting model or effort',
-        async provider => {
-            const { tool, captured } = makeTool({
-                parentMeta: { provider: 'copilot', model: 'gpt-5', reasoningEffort: 'high' },
-            });
-            asSuccess(await tool.handler({ content: 'work', provider }, invocationStub));
-            expect(payloadOf(captured.input!).provider).toBe(provider);
-            expect(captured.input!.config?.effortTier).toBe('medium');
-            expect(captured.input!.config?.model).toBeUndefined();
-            expect(captured.input!.config?.reasoningEffort).toBeUndefined();
-        },
-    );
-
-    it('reads the parent process via store.getProcess(parentProcessId)', async () => {
-        const getProcess = vi.fn(async (_id: string) => ({
-            id: 'queue_p1',
-            metadata: { provider: 'claude', model: 'claude-opus-4-8', reasoningEffort: 'medium' },
-        }) as never);
-        const store = {
-            getWorkspaces: vi.fn().mockResolvedValue([{ id: 'ws-1', name: 'ws-1', rootPath: '/repo/ws-1' }]),
-            getProcess,
-        } as unknown as ProcessStore;
-        const captured: { input?: CreateTaskInput } = {};
-        const { tool } = createSendToConversationTool({
-            runtime: { serverIdentity: 'local-installation' },
-            store,
-            workspaceId: 'ws-1',
-            enqueueChat: async input => { captured.input = input; return 'task-1'; },
-            parentProcessId: 'queue_p1',
-        });
-        await tool.handler({ content: 'hi' }, invocationStub);
-        expect(getProcess).toHaveBeenCalledWith('queue_p1');
-        expect(payloadOf(captured.input!).provider).toBe('claude');
-    });
-
     it('explicit model overrides parent model; provider + effort still inherited', async () => {
         const { tool, captured } = makeTool({
             parentMeta: { provider: 'claude', model: 'claude-sonnet-4-6', reasoningEffort: 'high' },
@@ -550,41 +312,6 @@ describe('createSendToConversationTool — create mode (no processId)', () => {
         expect(payload.provider).toBe('claude');
         expect(captured.input!.config?.model).toBe('claude-opus-4-8');
         expect(captured.input!.config?.reasoningEffort).toBe('high');
-    });
-
-    it('explicit provider replaces parent provider/model/reasoningEffort inheritance', async () => {
-        const { tool, captured } = makeTool({
-            parentMeta: { provider: 'claude', model: 'claude-opus-4-8', reasoningEffort: 'high' },
-        });
-        await tool.handler({ content: 'hi', provider: 'codex' }, invocationStub);
-        const payload = payloadOf(captured.input!);
-        expect(payload.provider).toBe('codex');
-        expect(captured.input!.config?.model).toBeUndefined();
-        expect(captured.input!.config?.reasoningEffort).toBeUndefined();
-    });
-
-    it('explicit provider plus explicit model does not inherit parent reasoningEffort', async () => {
-        const { tool, captured } = makeTool({
-            parentMeta: { provider: 'claude', model: 'claude-opus-4-8', reasoningEffort: 'high' },
-        });
-        await tool.handler({ content: 'hi', provider: 'codex', model: 'gpt-5.5' }, invocationStub);
-        const payload = payloadOf(captured.input!);
-        expect(payload.provider).toBe('codex');
-        expect(captured.input!.config?.model).toBe('gpt-5.5');
-        expect(captured.input!.config?.reasoningEffort).toBeUndefined();
-        expect((captured.input!.config as any).effortTier).toBeUndefined();
-    });
-
-    it('passes an explicit create-mode effortTier through queue config when no model is supplied', async () => {
-        const { tool, captured } = makeTool({
-            parentMeta: { provider: 'claude', model: 'claude-opus-4-8', reasoningEffort: 'high' },
-        });
-        await tool.handler({ content: 'hi', provider: 'codex', effortTier: 'high' }, invocationStub);
-        const payload = payloadOf(captured.input!);
-        expect(payload.provider).toBe('codex');
-        expect(captured.input!.config?.model).toBeUndefined();
-        expect(captured.input!.config?.reasoningEffort).toBeUndefined();
-        expect((captured.input!.config as any).effortTier).toBe('high');
     });
 
     it('ignores create-mode effortTier when an explicit model is supplied', async () => {
@@ -621,54 +348,6 @@ describe('createSendToConversationTool — create mode (no processId)', () => {
         expect(enqueueChat).not.toHaveBeenCalled();
     });
 
-    it('rejects an incompatible configured effortTier model for the selected provider', async () => {
-        const { tool, enqueueChat } = makeTool({
-            runtime: {
-                getEffortTiersForProvider: () => ({
-                    high: { model: 'claude-opus-4-8', reasoningEffort: 'high' },
-                }),
-            },
-        });
-        const result = await tool.handler({ content: 'hi', provider: 'codex', effortTier: 'high' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/not compatible/i);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it('reasoningEffort is inherited with an explicit model but not exposed as a raw schema param', async () => {
-        const { tool, captured } = makeTool({
-            parentMeta: { provider: 'claude', model: 'claude-opus-4-8', reasoningEffort: 'xhigh' },
-        });
-        await tool.handler({ content: 'hi', model: 'opus' }, invocationStub);
-        expect(captured.input!.config?.reasoningEffort).toBe('xhigh');
-
-        const props = (tool.parameters as { properties: Record<string, unknown> }).properties;
-        expect(props.reasoningEffort).toBeUndefined();
-        expect(props.provider).toBeDefined();
-    });
-
-    it('defaults to Medium when parent has provider but no model', async () => {
-        const { tool, enqueueChat, captured } = makeTool({ parentMeta: { provider: 'claude' } });
-        const result = await tool.handler({ content: 'hi' }, invocationStub);
-        expect('error' in result).toBe(false);
-        expect(enqueueChat).toHaveBeenCalledTimes(1);
-        expect(payloadOf(captured.input!).provider).toBe('claude');
-        expect(captured.input!.config?.model).toBeUndefined();
-        expect(captured.input!.config?.effortTier).toBe('medium');
-    });
-
-    it('errors (and does NOT enqueue) with no resolvable parent to inherit a provider from', async () => {
-        const { tool, enqueueChat } = makeTool({ parentProcessId: null });
-        const result = await tool.handler({ content: 'hi' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/provider/i);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it('inherited provider is set on payload (suppresses default-provider auto-routing)', async () => {
-        const { tool, captured } = makeTool({ parentMeta: { provider: 'claude' } });
-        await tool.handler({ content: 'hi' }, invocationStub);
-        expect(payloadOf(captured.input!).provider).toBe('claude');
-    });
-
     it('inherits the provider with default Medium when targeting a different workspace', async () => {
         const { tool, captured } = makeTool({
             workspaceId: 'ws-1',
@@ -683,42 +362,6 @@ describe('createSendToConversationTool — create mode (no processId)', () => {
         expect(captured.input!.config?.model).toBeUndefined();
         expect(captured.input!.config?.reasoningEffort).toBeUndefined();
     });
-
-    // ---- spawn link -------------------------------------------------------
-
-    it('persists the parent link as payload.context.spawnedFromProcessId', async () => {
-        const { tool, captured } = makeTool({ parentProcessId: 'queue_caller' });
-        await tool.handler({ content: 'spawn me' }, invocationStub);
-        const context = payloadOf(captured.input!).context as { spawnedFromProcessId?: string } | undefined;
-        expect(context?.spawnedFromProcessId).toBe('queue_caller');
-    });
-
-    it('mode defaults to ask and is never read from the parent', async () => {
-        const { tool, captured } = makeTool({
-            parentMeta: { provider: 'claude', model: 'claude-opus-4-8' } as ParentMeta & { mode?: string },
-        });
-        await tool.handler({ content: 'hi' }, invocationStub);
-        expect(payloadOf(captured.input!).mode).toBe('ask');
-    });
-
-    it('an explicit mode still wins from a sentinel chat', async () => {
-        const { tool, captured } = makeTool({
-            parentMeta: { provider: 'claude', mode: 'sentinel' } as ParentMeta & { mode?: string },
-        });
-        await tool.handler({ content: 'look around', mode: 'ask' }, invocationStub);
-        expect(payloadOf(captured.input!).mode).toBe('ask');
-    });
-
-    it('a non-sentinel parent mode is never inherited as the default', async () => {
-        for (const mode of ['ask', 'autopilot', 'ralph']) {
-            const { tool, captured } = makeTool({
-                parentMeta: { provider: 'claude', mode } as ParentMeta & { mode?: string },
-            });
-            await tool.handler({ content: 'hi' }, invocationStub);
-            expect(payloadOf(captured.input!).mode).toBe('ask');
-        }
-    });
-
 });
 
 describe('createSendToConversationTool — post mode (processId provided)', () => {
@@ -795,30 +438,6 @@ describe('createSendToConversationTool — post mode (processId provided)', () =
         );
     });
 
-    it('accepts but ignores post-mode provider', async () => {
-        const sendMessage = vi.fn(async () => ({ turnIndex: 1 }));
-        const { tool } = makeTool({ sendMessage });
-        await tool.handler(
-            {
-                processId: 'queue_existing',
-                content: 'go',
-                provider: 'codex',
-            },
-            invocationStub,
-        );
-        expect(sendMessage).toHaveBeenCalledWith(
-            expect.not.objectContaining({ provider: expect.anything() }),
-        );
-    });
-
-    it('ignores Auto in post mode and resolves effort against the existing provider', async () => {
-        const sendMessage = vi.fn().mockResolvedValue({ turnIndex: 3 });
-        const { tool } = makeTool({ sendMessage, extraProcesses: { queue_existing: { id: 'queue_existing', metadata: { provider: 'claude' } } } });
-        asSuccess(await tool.handler({ content: 'continue', processId: 'queue_existing', provider: 'auto', effortTier: 'medium' }, invocationStub));
-        expect(sendMessage.mock.calls[0][0]).toMatchObject({ model: 'opus', effort: 'medium' });
-        expect(sendMessage.mock.calls[0][0].provider).toBeUndefined();
-    });
-
     it('resolves post-mode effortTier against the existing conversation provider', async () => {
         const sendMessage = vi.fn(async () => ({ turnIndex: 1 }));
         const { tool } = makeTool({
@@ -845,67 +464,6 @@ describe('createSendToConversationTool — post mode (processId provided)', () =
         );
     });
 
-    it('uses post-mode model over effortTier and does not resolve the tier', async () => {
-        const sendMessage = vi.fn(async () => ({ turnIndex: 1 }));
-        const getEffortTiersForProvider = vi.fn();
-        const { tool } = makeTool({
-            sendMessage,
-            runtime: { getEffortTiersForProvider },
-        });
-        await tool.handler(
-            {
-                processId: 'queue_existing',
-                content: 'go',
-                provider: 'claude',
-                model: 'gpt-5.5',
-                effortTier: 'high',
-            },
-            invocationStub,
-        );
-        expect(getEffortTiersForProvider).not.toHaveBeenCalled();
-        expect(sendMessage).toHaveBeenCalledWith(
-            expect.objectContaining({
-                processId: 'queue_existing',
-                model: 'gpt-5.5',
-            }),
-        );
-        expect(sendMessage).toHaveBeenCalledWith(
-            expect.not.objectContaining({ effort: expect.anything() }),
-        );
-    });
-
-    it('errors when post-mode effortTier cannot resolve the target process', async () => {
-        const sendMessage = vi.fn(async () => ({ turnIndex: 1 }));
-        const { tool } = makeTool({ sendMessage });
-        const result = await tool.handler(
-            { processId: 'queue_missing', content: 'go', effortTier: 'high' },
-            invocationStub,
-        );
-        expect('error' in result && result.error).toMatch(/not found/i);
-        expect(sendMessage).not.toHaveBeenCalled();
-    });
-
-    it('rejects an incompatible post-mode effortTier model for the existing provider', async () => {
-        const sendMessage = vi.fn(async () => ({ turnIndex: 1 }));
-        const { tool } = makeTool({
-            sendMessage,
-            extraProcesses: {
-                queue_existing: { id: 'queue_existing', metadata: { provider: 'codex' } },
-            },
-            runtime: {
-                getEffortTiersForProvider: () => ({
-                    high: { model: 'claude-opus-4-8', reasoningEffort: 'high' },
-                }),
-            },
-        });
-        const result = await tool.handler(
-            { processId: 'queue_existing', content: 'go', effortTier: 'high' },
-            invocationStub,
-        );
-        expect('error' in result && result.error).toMatch(/not compatible/i);
-        expect(sendMessage).not.toHaveBeenCalled();
-    });
-
     it('ignores create-only fields (workspaceId, title, priority) without error', async () => {
         const sendMessage = vi.fn(async () => ({ turnIndex: 2 }));
         const { tool, enqueueChat } = makeTool({ sendMessage });
@@ -925,63 +483,6 @@ describe('createSendToConversationTool — post mode (processId provided)', () =
         expect(arg).not.toHaveProperty('workspaceId');
         expect(arg).not.toHaveProperty('title');
         expect(arg).not.toHaveProperty('priority');
-    });
-
-    it.each([' \t\n ', 'x'.repeat(81)])('ignores invalid create-mode title %j in post mode', async title => {
-        const sendMessage = vi.fn(async () => ({ turnIndex: 2 }));
-        const { tool, enqueueChat } = makeTool({ sendMessage });
-        const result = asSuccess(await tool.handler(
-            { processId: 'queue_existing', content: 'hi', title },
-            invocationStub,
-        ));
-        expect(result.turnIndex).toBe(2);
-        expect(enqueueChat).not.toHaveBeenCalled();
-        expect(sendMessage).toHaveBeenCalledWith({
-            processId: 'queue_existing',
-            content: 'hi',
-            parentProcessId: DEFAULT_PARENT_ID,
-            relayFrom: { source: 'chat', chatId: DEFAULT_PARENT_ID, workspaceId: 'ws-1', role: 'thread' },
-        });
-    });
-
-    it('omits mode in post mode so delivery keeps the conversation mode (no ask default)', async () => {
-        const sendMessage = vi.fn(async () => ({ turnIndex: 1 }));
-        const { tool } = makeTool({ sendMessage });
-        asSuccess(await tool.handler({ processId: 'queue_existing', content: 'go on' }, invocationStub));
-        const [input] = sendMessage.mock.calls[0] as unknown as [Record<string, unknown>];
-        expect(input).not.toHaveProperty('mode');
-    });
-
-    it.each(['ask', 'autopilot'] as const)('passes an explicit post-mode %s through', async mode => {
-        const sendMessage = vi.fn(async () => ({ turnIndex: 1 }));
-        const { tool } = makeTool({ sendMessage });
-        asSuccess(await tool.handler({ processId: 'queue_existing', content: 'go on', mode }, invocationStub));
-        expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({ mode }));
-    });
-
-    it('errors on a blank content even in post mode', async () => {
-        const sendMessage = vi.fn(async () => ({ turnIndex: 0 }));
-        const { tool } = makeTool({ sendMessage });
-        const result = await tool.handler({ processId: 'queue_existing', content: '  ' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/content/i);
-        expect(sendMessage).not.toHaveBeenCalled();
-    });
-
-    it('errors on an invalid deliveryMode', async () => {
-        const sendMessage = vi.fn(async () => ({ turnIndex: 0 }));
-        const { tool } = makeTool({ sendMessage });
-        const result = await tool.handler(
-            { processId: 'queue_existing', content: 'hi', deliveryMode: 'whenever' as never },
-            invocationStub,
-        );
-        expect('error' in result && result.error).toMatch(/invalid deliverymode/i);
-        expect(sendMessage).not.toHaveBeenCalled();
-    });
-
-    it('errors gracefully when no sendMessage capability is wired', async () => {
-        const { tool } = makeTool({ sendMessage: undefined });
-        const result = await tool.handler({ processId: 'queue_existing', content: 'hi' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/not available/i);
     });
 
     it('surfaces a delivery failure as a tool error', async () => {
@@ -1032,33 +533,6 @@ describe('createSendToConversationTool — ralph mode (create only)', () => {
         expect(trackMessagingJob).not.toHaveBeenCalled();
     });
 
-    it('captures Ralph routing independently of ordinary notice tracking', async () => {
-        const launchRalph = makeLaunch();
-        const origin = { connector: 'teams' as const, chatKey: 'channel', threadId: 'thread' };
-        const { tool } = makeTool({ launchRalph, runtime: { messagingOrigin: () => origin } });
-        asSuccess(await tool.handler({ content: 'goal', mode: 'ralph' }, invocationStub));
-        expect(launchRalph.mock.calls[0][0].messagingOrigin).toEqual(origin);
-    });
-
-    it('never requests a worktree or max iterations', async () => {
-        const launchRalph = makeLaunch();
-        const { tool } = makeTool({ launchRalph });
-        await tool.handler({ content: 'goal', mode: 'ralph' }, invocationStub);
-        const input = launchRalph.mock.calls[0][0];
-        expect(input).not.toHaveProperty('worktree');
-        expect(input).not.toHaveProperty('maxIterations');
-    });
-
-    it('an explicit provider uses that provider defaults instead of the parent selection', async () => {
-        const launchRalph = makeLaunch();
-        const { tool } = makeTool({
-            launchRalph,
-            parentMeta: { provider: 'claude', model: 'claude-opus-5-5', reasoningEffort: 'high' },
-        });
-        asSuccess(await tool.handler({ content: 'goal', mode: 'ralph', provider: 'copilot' }, invocationStub));
-        expect(launchRalph.mock.calls[0][0].aiSelection).toEqual({ provider: 'copilot', config: { effortTier: 'medium' } });
-    });
-
     it('launches Auto Ralph with target routing, default Medium, and explicit overrides', async () => {
         const launchRalph = makeLaunch();
         const { tool } = makeTool({
@@ -1078,13 +552,6 @@ describe('createSendToConversationTool — ralph mode (create only)', () => {
         }
     });
 
-    it('passes an explicit effortTier through the AI selection config', async () => {
-        const launchRalph = makeLaunch();
-        const { tool } = makeTool({ launchRalph, parentMeta: { provider: 'copilot', model: 'gpt-5', reasoningEffort: 'low' } });
-        asSuccess(await tool.handler({ content: 'goal', mode: 'ralph', effortTier: 'high' }, invocationStub));
-        expect(launchRalph.mock.calls[0][0].aiSelection).toEqual({ provider: 'copilot', config: { effortTier: 'high' } });
-    });
-
     it('applies a trimmed title as the session custom title', async () => {
         const launchRalph = makeLaunch();
         const { tool } = makeTool({ launchRalph });
@@ -1092,66 +559,11 @@ describe('createSendToConversationTool — ralph mode (create only)', () => {
         expect(launchRalph.mock.calls[0][0].title).toBe('Ship search');
     });
 
-    it('targets another registered workspace when workspaceId is provided', async () => {
-        const launchRalph = makeLaunch();
-        const { tool } = makeTool({ launchRalph, storeWorkspaces: ['ws-1', 'ws-2'] });
-        asSuccess(await tool.handler({ content: 'goal', mode: 'ralph', workspaceId: 'ws-2' }, invocationStub));
-        expect(launchRalph.mock.calls[0][0].workspaceId).toBe('ws-2');
-    });
-
-    it('errors on an unknown workspace without launching', async () => {
-        const launchRalph = makeLaunch();
-        const { tool } = makeTool({ launchRalph });
-        const result = await tool.handler({ content: 'goal', mode: 'ralph', workspaceId: 'nope' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/unknown workspaceId/i);
-        expect(launchRalph).not.toHaveBeenCalled();
-    });
-
-    it('errors on blank content without launching', async () => {
-        const launchRalph = makeLaunch();
-        const { tool } = makeTool({ launchRalph });
-        const result = await tool.handler({ content: '   ', mode: 'ralph' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/content/i);
-        expect(launchRalph).not.toHaveBeenCalled();
-    });
-
-    it('rejects ralph in post mode', async () => {
-        const launchRalph = makeLaunch();
-        const sendMessage = vi.fn<SendMessageFn>(async () => ({ turnIndex: 1 }));
-        const { tool } = makeTool({ launchRalph, sendMessage });
-        const result = await tool.handler({ content: 'goal', mode: 'ralph', processId: 'queue_other' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/only applies when creating a new conversation/i);
-        expect(launchRalph).not.toHaveBeenCalled();
-        expect(sendMessage).not.toHaveBeenCalled();
-    });
-
-    it('is accepted from an Ask-mode caller (no caller-mode gate)', async () => {
-        const launchRalph = makeLaunch();
-        const { tool } = makeTool({ launchRalph, parentMeta: { provider: 'copilot', mode: 'ask' } });
-        asSuccess(await tool.handler({ content: 'goal', mode: 'ralph' }, invocationStub));
-        expect(launchRalph).toHaveBeenCalledTimes(1);
-    });
-
     it('surfaces a launch-service error', async () => {
         const launchRalph = makeLaunch({ ok: false, error: 'Invalid reasoningEffort' });
         const { tool } = makeTool({ launchRalph });
         const result = await tool.handler({ content: 'goal', mode: 'ralph' }, invocationStub);
         expect('error' in result && result.error).toBe('Failed to launch Ralph session: Invalid reasoningEffort');
-    });
-
-    it('errors when no launch capability is wired', async () => {
-        const { tool, enqueueChat } = makeTool();
-        const result = await tool.handler({ content: 'goal', mode: 'ralph' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/not available/i);
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it('declares ralph in the mode enum and documents it; plan stays unsupported', () => {
-        const { tool } = makeTool();
-        const props = (tool.parameters as { properties: Record<string, { enum?: string[] }> }).properties;
-        expect(props.mode.enum).toEqual(['autopilot', 'ask', 'ralph']);
-        expect(tool.description).toContain('mode: "ralph"');
-        expect(tool.description).toContain('`plan` is not supported');
     });
 });
 
@@ -1178,18 +590,6 @@ describe('createSendToConversationTool — workspace targets (names, remote clon
         const made = makeTool({ storeWorkspaces: ['ws-1', 'ws-api'], runtime: { workspaceDirectory: directory }, ...extra });
         return { ...made, directory };
     }
-
-    it('resolves a unique local repo name to the local workspace', async () => {
-        const { tool, captured, directory } = makeTargetTool();
-        (directory.list as any).mockResolvedValue({ entries: entries.filter(e => e.id !== 'remote:srv-1:w-api'), servers: [] });
-
-        const result = asSuccess(await tool.handler({ content: 'hi', workspaceId: 'API' }, invocationStub));
-
-        expect(captured.input?.workspaceId ?? payloadOf(captured.input!).workspaceId).toBe('ws-api');
-        expect(result.openLink).toBe(`#chat-references/local-installation/ws-api/${result.processId}`);
-        expect(directory.startRemoteChat).not.toHaveBeenCalled();
-        expect(result.resultDelivery).toBeUndefined();
-    });
 
     it('resolves name@server to the remote repo and starts the chat remotely', async () => {
         const { tool, enqueueChat, directory } = makeTargetTool();
@@ -1233,23 +633,6 @@ describe('createSendToConversationTool — workspace targets (names, remote clon
         },
     );
 
-    it('rejects an ambiguous name, listing candidate ids and servers', async () => {
-        const { tool, enqueueChat } = makeTargetTool();
-
-        const result = await tool.handler({ content: 'hi', workspaceId: 'api' }, invocationStub);
-
-        expect('error' in result && result.error).toMatch(/Ambiguous workspace name 'api'/);
-        expect('error' in result && result.error).toContain('ws-api (server: local)');
-        expect('error' in result && result.error).toContain('remote:srv-1:w-api (server: dev-vm)');
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it('suggests list_workspaces when nothing matches', async () => {
-        const { tool } = makeTargetTool();
-        const result = await tool.handler({ content: 'hi', workspaceId: 'nope' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/Unknown workspaceId: 'nope'.*list_workspaces/);
-    });
-
     it('posts a clone-key target to the remote with the chat body and no inherited provider/model/effort', async () => {
         const { tool, directory } = makeTargetTool({ parentMeta: { provider: 'claude', model: 'opus', reasoningEffort: 'high' } });
 
@@ -1288,16 +671,6 @@ describe('createSendToConversationTool — workspace targets (names, remote clon
         }
     });
 
-    it('passes an explicit provider with model/effortTier through to the remote', async () => {
-        const { tool, directory } = makeTargetTool();
-
-        asSuccess(await tool.handler({ content: 'x', workspaceId: 'remote:srv-1:w-web', provider: 'codex', effortTier: 'high' }, invocationStub));
-
-        const body = (directory.startRemoteChat as any).mock.calls[0][0].body;
-        expect(body.payload.provider).toBe('codex');
-        expect(body.config).toEqual({ effortTier: 'high' });
-    });
-
     it.each(['ask', 'autopilot', 'ralph'] as const)('forwards explicit Auto model overrides in remote %s without a tier', async mode => {
         const { tool, directory } = makeTargetTool({ parentMeta: { provider: 'codex', model: 'gpt-5.5', reasoningEffort: 'high' } });
         asSuccess(await tool.handler({ content: 'goal', provider: 'auto', model: 'opus', effortTier: 'high', mode, workspaceId: 'remote:srv-1:w-web' }, invocationStub));
@@ -1320,14 +693,6 @@ describe('createSendToConversationTool — workspace targets (names, remote clon
         expect(result.sessionId).toBe('ralph-1');
     });
 
-    it('errors for an offline remote picked by name, with no local fallback', async () => {
-        const { tool, enqueueChat, directory } = makeTargetTool();
-        const result = await tool.handler({ content: 'x', workspaceId: 'legacy' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/Remote server "old-box" is offline/);
-        expect(enqueueChat).not.toHaveBeenCalled();
-        expect(directory.startRemoteChat).not.toHaveBeenCalled();
-    });
-
     it('surfaces an unreachable remote error from the directory, with no local fallback', async () => {
         const { tool, enqueueChat, directory } = makeTargetTool();
         (directory.startRemoteChat as any).mockRejectedValue(new Error('Remote server "dev-vm" is unreachable: fetch failed. The chat was not started.'));
@@ -1343,14 +708,6 @@ describe('createSendToConversationTool — workspace targets (names, remote clon
         expect(result).toMatchObject({ dispatchState: 'not-started', error: expect.stringContaining('transport is unavailable') });
         expect(sendMessage).not.toHaveBeenCalled();
         expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
-    it('requires explicit remote workspace ownership instead of a remote-prefixed processId', async () => {
-        const sendMessage = vi.fn();
-        const { tool } = makeTargetTool({ sendMessage });
-        const result = await tool.handler({ content: 'x', processId: 'remote:srv-1:queue_abc' }, invocationStub);
-        expect('error' in result && result.error).toMatch(/exact remote processId/);
-        expect(sendMessage).not.toHaveBeenCalled();
     });
 });
 

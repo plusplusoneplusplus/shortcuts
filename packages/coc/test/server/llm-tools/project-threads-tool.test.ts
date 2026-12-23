@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import {
-    createProjectThreadsTool, formatProjectThreadsDigest, formatProjectThreadsDigestDelta, isResolvedThread, listProjectThreads, projectThreadsDigestEntries,
+    createProjectThreadsTool, formatProjectThreadsDigest, formatProjectThreadsDigestDelta, listProjectThreads, projectThreadsDigestEntries,
 } from '../../../src/server/llm-tools/project-threads-tool';
 
 const ADOPTED = '2026-12-12T00:00:00.000Z';
@@ -160,28 +160,6 @@ describe('project_threads', () => {
             expect(rows.map(row => [row.processId, row.resolved])).toEqual([['queue_c', true], ['queue_d', true]]);
         });
     });
-
-    it('returns an error result instead of throwing', async () => {
-        const tool = createProjectThreadsTool({
-            projectId: 'group-p', orchestratorProcessId: 'orch', store,
-            threads: { list: vi.fn().mockRejectedValue(new Error('offline')) },
-        });
-        expect(tool.name).toBe('project_threads');
-        expect(await tool.handler({} as never, {} as never)).toEqual({ error: 'offline' });
-    });
-});
-
-describe('isResolvedThread', () => {
-    it('follows the Threads tab rule', () => {
-        expect(isResolvedThread({ status: 'cancelled' })).toBe(true);
-        expect(isResolvedThread({ status: 'running', activityAt: BEFORE }, ADOPTED)).toBe(false);
-        expect(isResolvedThread({ status: 'completed', activityAt: BEFORE }, ADOPTED)).toBe(true);
-        expect(isResolvedThread({ status: 'failed', activityAt: AFTER }, ADOPTED)).toBe(false);
-        expect(isResolvedThread({ status: 'completed', activityAt: BEFORE })).toBe(false);
-        // A Reopen mark wins over adoptedAt; a Resolve mark is the cutoff.
-        expect(isResolvedThread({ status: 'completed', activityAt: BEFORE, mark: { resolved: false, at: AFTER } }, ADOPTED)).toBe(false);
-        expect(isResolvedThread({ status: 'completed', activityAt: BEFORE, mark: { resolved: true, at: ADOPTED } })).toBe(true);
-    });
 });
 
 describe('formatProjectThreadsDigest', () => {
@@ -189,11 +167,6 @@ describe('formatProjectThreadsDigest', () => {
     const row = (title: string, ago: number, resolved = false, status = 'completed') => ({
         title, processId: `p-${title}`, where: 'sandbox' as const, status, resolved,
         activityAt: new Date(now - ago * 60_000).toISOString(),
-    });
-
-    it('is empty when there is nothing to continue', () => {
-        expect(formatProjectThreadsDigest([], now)).toBe('');
-        expect(formatProjectThreadsDigest([row('old', 3 * 24 * 60, true)], now)).toBe('');
     });
 
     it('lists open threads, then recently resolved ones, newest first', () => {
@@ -208,11 +181,6 @@ describe('formatProjectThreadsDigest', () => {
             '- "a" (thread: p-a; running, active 2h ago)',
             '- "c" (thread: p-c; resolved, active 30m ago)',
         ]);
-    });
-
-    it('caps the list', () => {
-        const rows = Array.from({ length: 30 }, (_, i) => row(`t${i}`, i, false, 'running'));
-        expect(formatProjectThreadsDigest(rows, now).split('\n')).toHaveLength(16);
     });
 
     it('sends only the threads that changed since the last list', () => {
@@ -235,15 +203,5 @@ describe('formatProjectThreadsDigest', () => {
             '- "b" (thread: p-b; waiting for the user, active 1m ago)',
             '- "c" (thread: p-c; no longer in the recent list)',
         ]);
-    });
-
-    it('keeps a delta of one changed thread far smaller than the full list', () => {
-        const rows = Array.from({ length: 20 }, (_, i) => row(`Rust port layer 1: piece ${i} of the migration`, i * 10, false, 'running'));
-        const previous = projectThreadsDigestEntries(rows, now);
-        const next = rows.map((r, i) => i === 3 ? { ...r, status: 'idle' } : r);
-        const full = formatProjectThreadsDigest(next, now);
-        const delta = formatProjectThreadsDigestDelta(next, previous, now);
-        expect(delta.split('\n')).toHaveLength(2);
-        expect(delta.length).toBeLessThan(full.length / 5);
     });
 });

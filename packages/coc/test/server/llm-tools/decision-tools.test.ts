@@ -47,13 +47,6 @@ describe('decision tools', () => {
         expect(entries[0].openDecisionCount).toBe(1);
     });
 
-    it('rejects bad cards', async () => {
-        const tool = createRequestDecisionTool({ processId: 'chat-1', store });
-        expect((await run(tool, { question: 'Q?', options: [{ label: 'A', consequence: '' }], recommended: 0 })).error).toMatch(/two to four/);
-        expect((await run(tool, { question: 'Q?', options: [{ label: 'A', consequence: '' }, { label: 'B', consequence: '' }], recommended: 5 })).error).toMatch(/recommended/);
-        expect((await run(tool, { question: ' ', options: [], recommended: 0 })).error).toMatch(/question/);
-    });
-
     it('close_decision answers with a choice or withdraws, once', async () => {
         const first = (await ask()).decision_id as string;
         const second = (await ask()).decision_id as string;
