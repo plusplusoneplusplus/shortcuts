@@ -21,7 +21,7 @@ import {
     recordSandboxRepoPullRequest,
 } from '../../../src/server/sandboxes/sandbox-pr-record';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
-import { PullRequestChatBindingStore } from '../../../src/server/processes/pull-request-chat-binding-store';
+import { PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import { createPrRepairOwnerValidator } from '../../../src/server/triggers/pr-repair-owner';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 

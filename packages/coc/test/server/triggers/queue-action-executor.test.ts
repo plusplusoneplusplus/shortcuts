@@ -16,7 +16,7 @@ import { QueueActionExecutor } from '../../../src/server/triggers/queue-action-e
 import { buildCiFixPrompt as buildCiFailurePrompt } from '@plusplusoneplusplus/coc-native';
 import type { Trigger, TriggerAction } from '../../../src/server/triggers/trigger-types';
 import { createPrRepairOwnerValidator } from '../../../src/server/triggers/pr-repair-owner';
-import { PullRequestChatBindingStore } from '../../../src/server/processes/pull-request-chat-binding-store';
+import { PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // Fakes

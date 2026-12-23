@@ -26,7 +26,7 @@ import {
     syntheticRemoteUrlForDetectedPr,
 } from '@plusplusoneplusplus/coc-native';
 import { resolveWorkspaceRemoteUrl, resolveWorkspaceOriginId } from '../repos/origin-scope';
-import { PullRequestChatBindingStore } from './pull-request-chat-binding-store';
+import { PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import { bareTaskIdForProcess } from './record-pull-request-binding';
 
 const logger = getLogger();
