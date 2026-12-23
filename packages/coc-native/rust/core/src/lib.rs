@@ -67,6 +67,7 @@ pub mod plugins;
 pub mod preferences;
 pub mod process_tree;
 pub mod project_activity;
+pub mod provider_rules;
 pub mod providers;
 pub mod pty;
 pub mod queue_scheduler;

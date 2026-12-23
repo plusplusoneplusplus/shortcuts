@@ -4,9 +4,38 @@
  * coc calls the model.
  */
 
-import type { ChoiceDecisionQuestion, DecisionAnswer, DecisionBackendName, NoulDecisionQuestion, ScoreDecisionQuestion } from '@plusplusoneplusplus/coc-shared/coc';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
+
+// The question and answer types of the decision API contract, as
+// `@plusplusoneplusplus/coc-shared/coc` declares them. Repeated here because
+// coc-shared is built after this package, so importing it breaks a clean build.
+type DecisionJsonValue = string | number | boolean | null | DecisionJsonValue[] | { [key: string]: DecisionJsonValue };
+
+type DecisionBackendName = 'copilot' | 'typesafe';
+
+interface NoulDecisionQuestion {
+    type: 'noul';
+    instructions: DecisionJsonValue;
+    criteria?: { true?: DecisionJsonValue; false?: DecisionJsonValue };
+}
+
+interface ChoiceDecisionQuestion {
+    type: 'choice';
+    instructions: DecisionJsonValue;
+    criteria: Record<string, DecisionJsonValue | null>;
+}
+
+interface ScoreDecisionQuestion {
+    type: 'score';
+    instructions: DecisionJsonValue;
+    criteria: DecisionJsonValue[];
+}
+
+type DecisionAnswer =
+    | { type: 'noul'; value: number; confidence: number }
+    | { type: 'choice'; choice: string; probabilities: Record<string, number>; confidence: number }
+    | { type: 'score'; score: number; legend: Record<string, DecisionJsonValue>; probabilities: Record<string, number>; confidence: number };
 
 /** The slice of the addon this capability needs. */
 export interface NativeDecisionsAddon {
