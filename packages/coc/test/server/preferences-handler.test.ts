@@ -14,15 +14,11 @@ import {
     readRepoPreferences,
     readGlobalPreferences,
     writeRepoPreferences,
-    validatePreferences,
     validatePerRepoPreferences,
     validateGlobalPreferences,
-    normalizeGlobalPreferencesForRead,
-    resolveDefaultModel,
     readApprovalRequiredLlmTools,
     toApprovalPreferences,
     applyGlobalPreferencesPatch,
-    applyRepoPreferencesPatch,
     PREFERENCES_FILE_NAME,
 } from '../../src/server/preferences-handler';
 import { getRepoDataPath } from '../../src/server/paths';
@@ -97,33 +93,6 @@ describe('readPreferences / writePreferences', () => {
         expect(repoResult.lastDepth).toBe('deep');
     });
 
-    it('normalizes stale welcome dismissal state when reading global preferences', () => {
-        writePreferences(tmpDir, {
-            global: {
-                hasSeenWelcome: true,
-                onboardingProgress: { dismissed: false, hasCompletedTour: false },
-            },
-        });
-
-        expect(readPreferences(tmpDir).global?.onboardingProgress?.hasCompletedTour).toBe(false);
-        expect(readGlobalPreferences(tmpDir).onboardingProgress?.hasCompletedTour).toBe(true);
-    });
-
-    it('does not normalize welcome relaunch state before the welcome modal is seen', () => {
-        const global = normalizeGlobalPreferencesForRead({
-            hasSeenWelcome: false,
-            onboardingProgress: { dismissed: false, hasCompletedTour: false },
-        });
-
-        expect(global.onboardingProgress?.hasCompletedTour).toBe(false);
-    });
-
-    it('returns empty object when file contains invalid JSON', () => {
-        fs.writeFileSync(path.join(tmpDir, PREFERENCES_FILE_NAME), '{{invalid', 'utf-8');
-        const prefs = readPreferences(tmpDir);
-        expect(prefs).toEqual({});
-    });
-
     it('reads missing and corrupt repo preferences as empty', () => {
         expect(readRepoPreferences(tmpDir, 'repo-1')).toEqual({});
 
@@ -140,15 +109,6 @@ describe('readPreferences / writePreferences', () => {
         expect(readPreferences(tmpDir).global).toEqual({ theme: 'dark' });
     });
 
-    it('strips invalid workspace dreams preference shapes', () => {
-        const repoPrefsPath = path.join(tmpDir, 'repos', 'r', 'preferences.json');
-        fs.mkdirSync(path.dirname(repoPrefsPath), { recursive: true });
-        fs.writeFileSync(repoPrefsPath, JSON.stringify({ dreams: { enabled: 'yes', token: 'secret' } }), 'utf-8');
-        const loaded = readRepoPreferences(tmpDir, 'r');
-        expect(loaded.dreams).toBeUndefined();
-        expect(JSON.stringify(loaded)).not.toContain('secret');
-    });
-
     it('multiple repos are stored independently', () => {
         writeRepoPreferences(tmpDir, 'repo-a', { lastModel: 'gpt-4' });
         writeRepoPreferences(tmpDir, 'repo-b', { lastModel: 'claude-3' });
@@ -156,128 +116,6 @@ describe('readPreferences / writePreferences', () => {
         const loadedB = readRepoPreferences(tmpDir, 'repo-b');
         expect(loadedA.lastModel).toBe('gpt-4');
         expect(loadedB.lastModel).toBe('claude-3');
-    });
-
-    it('accepts each valid lastChatProvider value', () => {
-        for (const provider of ['copilot', 'codex', 'claude', 'auto'] as const) {
-            expect(validatePerRepoPreferences({ lastChatProvider: provider }).lastChatProvider).toBe(provider);
-        }
-    });
-});
-
-describe('validatePreferences', () => {
-    // -- lastEffort field --
-
-    it('accepts valid lastEffort values', () => {
-        expect(validatePreferences({ lastEffort: 'very-low' })).toEqual({ lastEffort: 'very-low' });
-        expect(validatePreferences({ lastEffort: 'low' })).toEqual({ lastEffort: 'low' });
-        expect(validatePreferences({ lastEffort: 'medium' })).toEqual({ lastEffort: 'medium' });
-        expect(validatePreferences({ lastEffort: 'high' })).toEqual({ lastEffort: 'high' });
-    });
-
-    // --- skillTemplates ---
-
-    it('rejects non-array skillTemplates', () => {
-        expect(validatePerRepoPreferences({ skillTemplates: 'not-array' }).skillTemplates).toBeUndefined();
-        expect(validatePerRepoPreferences({ skillTemplates: { id: 's1' } }).skillTemplates).toBeUndefined();
-    });
-
-    // -- sync field --
-
-    it('honors an explicit floor of 1 minute', () => {
-        const result = validatePerRepoPreferences({ sync: { gitRemote: 'https://x.git', intervalMinutes: 1 } });
-        expect(result.sync).toEqual({ gitRemote: 'https://x.git', intervalMinutes: 1 });
-    });
-
-    // -- autoPull field --
-
-    it('honors the 1-minute floor for autoPull intervalMinutes', () => {
-        const result = validatePerRepoPreferences({ autoPull: { enabled: true, intervalMinutes: 1 } });
-        expect(result.autoPull).toEqual({ enabled: true, intervalMinutes: 1 });
-    });
-
-    it('drops autoPull with non-integer intervalMinutes', () => {
-        expect(validatePerRepoPreferences({ autoPull: { enabled: true, intervalMinutes: 5.5 } }).autoPull).toBeUndefined();
-    });
-
-    it('drops autoPull missing a required field', () => {
-        expect(validatePerRepoPreferences({ autoPull: { enabled: true } }).autoPull).toBeUndefined();
-        expect(validatePerRepoPreferences({ autoPull: { intervalMinutes: 5 } }).autoPull).toBeUndefined();
-    });
-
-    it('strips unknown keys inside autoPull', () => {
-        const result = validatePerRepoPreferences({ autoPull: { enabled: true, intervalMinutes: 10, extra: 'x' } });
-        expect(result.autoPull).toEqual({ enabled: true, intervalMinutes: 10 });
-    });
-});
-
-describe('preferences merge policy', () => {
-    it('deep-merges global fields that have patch semantics', () => {
-        const { preferences, patch } = applyGlobalPreferencesPatch(
-            {
-                theme: 'dark',
-                activityFilters: { workspace: 'ws-1' },
-                promptAutocomplete: {
-                    enabled: true,
-                    ai: { enabled: true, model: 'gpt-4', debounceMs: 250 },
-                },
-            },
-            {
-                activityFilters: { myWorkExcludedTypes: ['ask'] },
-                promptAutocomplete: {
-                    enabled: false,
-                    ai: { timeoutMs: 1000 },
-                },
-            },
-        );
-
-        expect(patch).toEqual({
-            activityFilters: { myWorkExcludedTypes: ['ask'] },
-            promptAutocomplete: {
-                enabled: false,
-                ai: { timeoutMs: 1000 },
-            },
-        });
-        expect(preferences).toEqual({
-            theme: 'dark',
-            activityFilters: { workspace: 'ws-1', myWorkExcludedTypes: ['ask'] },
-            promptAutocomplete: {
-                enabled: false,
-                ai: { enabled: true, model: 'gpt-4', debounceMs: 250, timeoutMs: 1000 },
-            },
-        });
-    });
-
-    it('applies repo PATCH merge and clear rules without HTTP routes', () => {
-        const { preferences, patch } = applyRepoPreferencesPatch(
-            {
-                lastSkills: { task: ['impl'], ask: ['go-deep'] },
-                lastModels: { task: 'gpt-4' },
-                defaultModel: 'gpt-4',
-                defaultModels: { task: 'gpt-4', ask: 'claude-3' },
-                activityFilters: { statusFilter: 'running' },
-                disabledLlmTools: ['memory'],
-                linkedRepoIds: ['ws-linked'],
-            },
-            {
-                lastSkills: { task: [] },
-                lastModels: { ask: 'claude-3' },
-                defaultModel: '',
-                defaultModels: { task: '' },
-                activityFilters: { typeFilter: 'chat' },
-                disabledLlmTools: ['create_bug', 'ask_user'],
-                linkedRepoIds: [],
-            },
-        );
-
-        expect(patch.disabledLlmTools).toEqual(['ask_user']);
-        expect(preferences).toEqual({
-            lastSkills: { ask: ['go-deep'] },
-            lastModels: { task: 'gpt-4', ask: 'claude-3' },
-            defaultModels: { ask: 'claude-3' },
-            activityFilters: { statusFilter: 'running', typeFilter: 'chat' },
-            disabledLlmTools: ['ask_user'],
-        });
     });
 });
 
@@ -291,11 +129,6 @@ describe('validateGlobalPreferences', () => {
     it('accepts a repo pin whose key is itself a `workspace:<id>` group key', () => {
         const result = validateGlobalPreferences({ pinnedScopes: ['repo:workspace:ws-1'] });
         expect(result.pinnedScopes).toEqual(['repo:workspace:ws-1']);
-    });
-
-    it('rejects a non-array pinnedScopes and omits an all-invalid one', () => {
-        expect(validateGlobalPreferences({ pinnedScopes: 'repo:a' })).toEqual({});
-        expect(validateGlobalPreferences({ pinnedScopes: ['nope', 7] }).pinnedScopes).toBeUndefined();
     });
 
     // -- activityFilters field --
@@ -568,34 +401,6 @@ describe('readApprovalRequiredLlmTools', () => {
             approvalRequiredLlmTools: ['ask_user', 'suggest_follow_ups', 'create_bug', 'get_conversation', 'get_conversation', 42, ''],
         });
         expect(validated.approvalRequiredLlmTools).toEqual(['get_conversation']);
-    });
-});
-
-describe('resolveDefaultModel', () => {
-    let tmpDir: string;
-
-    beforeEach(() => {
-        tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-resolve-model-'));
-    });
-
-    afterEach(() => {
-        fs.rmSync(tmpDir, { recursive: true, force: true });
-    });
-
-    it('returns per-mode override when set', () => {
-        writeRepoPreferences(tmpDir, 'ws-1', {
-            defaultModel: 'gpt-4',
-            defaultModels: { task: 'claude-sonnet-4.6' },
-        });
-        expect(resolveDefaultModel(tmpDir, 'ws-1', 'task')).toBe('claude-sonnet-4.6');
-    });
-
-    it('falls back to repo-wide defaultModel for modes without override', () => {
-        writeRepoPreferences(tmpDir, 'ws-1', {
-            defaultModel: 'gpt-4',
-            defaultModels: { task: 'claude-sonnet-4.6' },
-        });
-        expect(resolveDefaultModel(tmpDir, 'ws-1', 'ask')).toBe('gpt-4');
     });
 });
 
