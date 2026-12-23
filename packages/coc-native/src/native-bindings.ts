@@ -168,21 +168,15 @@ export declare class ForgeGitCancellation {
   cancel(): void
 }
 
-/**
- * forge's `GitOpsStore` over one data directory. Every method resolves with
- * `{"result": ..., "warnings": [...]}` as JSON text.
- */
+/** forge's `GitOpsStore` over one data directory. */
 export declare class ForgeGitOpsStore {
+  /** Throws when `coc-server` owns the store. */
   constructor(dataDir: string, maxJobs: number)
-  /** Append a job (JSON text) to its workspace's list. */
-  create(jobJson: string): Promise<string>
-  /** Merge `setJson` (an object) into a job and drop the `unset` keys. */
-  update(workspaceId: string, jobId: string, setJson: string, unset: Array<string>): Promise<string>
-  getById(workspaceId: string, jobId: string): Promise<string>
-  getLatest(workspaceId: string, op?: string | undefined | null): Promise<string>
-  getRunning(workspaceId: string, op?: string | undefined | null): Promise<string>
-  /** Mark jobs a restart left `running` as `interrupted` at `now` (ISO). */
-  markStaleRunningJobs(now: string): Promise<string>
+  /**
+   * Run one operation on its JSON input; resolves with
+   * `{"result": ..., "warnings": [...]}` as JSON text.
+   */
+  call(op: string, inputJson: string): Promise<string>
 }
 
 /**

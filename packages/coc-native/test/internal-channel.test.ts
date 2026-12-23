@@ -10,7 +10,7 @@ import * as fs from 'fs';
 import * as http from 'http';
 import type { AddressInfo } from 'net';
 import * as path from 'path';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { findCocServerBinary } from '../src/coc-server';
 import {
@@ -172,12 +172,49 @@ function get(port: number, urlPath: string): Promise<{ status: number; body: str
     });
 }
 
+describe('InternalChannelClient.gone', () => {
+    it('holds one call open and resolves when the front goes away', async () => {
+        const urls: Array<string | undefined> = [];
+        const front = await fakeFront(seen => { urls.push(seen.url); });
+        let gone = false;
+        const watched = new InternalChannelClient({ port: front.port, secret: SECRET }).gone().then(() => { gone = true; });
+        await expect.poll(() => urls).toEqual(['/__coc_internal/v1/hold']);
+        expect(front.seen.secret).toBe(SECRET);
+        expect(gone).toBe(false);
+        await front.close();
+        await watched;
+    });
+
+    it('holds again when only the connection broke', async () => {
+        let holds = 0;
+        const front = await fakeFront((seen, res) => {
+            if (seen.url?.endsWith('/ping')) {
+                json(res, 200, { result: {} });
+            } else if (++holds === 1) {
+                res.destroy();
+            }
+        });
+        let gone = false;
+        const watched = new InternalChannelClient({ port: front.port, secret: SECRET }).gone().then(() => { gone = true; });
+        await expect.poll(() => holds, { timeout: 10_000 }).toBe(2);
+        expect(gone).toBe(false);
+        await front.close();
+        await watched;
+    }, 20_000);
+
+    it('rejects when the front answers instead of holding', async () => {
+        const front = await fakeFront((_, res) => json(res, 404, { error: { code: 'not_found', message: 'unknown internal path' } }));
+        closers.push(front.close);
+        expect((await failure(new InternalChannelClient({ port: front.port, secret: SECRET }).gone())).code).toBe('protocol');
+    });
+});
+
 describe.skipIf(why !== undefined)(`the real coc-server${why ? ` [skipped: ${why}]` : ''}`, () => {
     let front: ChildProcess | undefined;
     let publicPort = 0;
     let exited: Promise<number | null>;
 
-    beforeAll(async () => {
+    beforeEach(async () => {
         expect(fs.existsSync(fixture)).toBe(true);
         front = spawn(binary!, ['--port', '0', '--node', process.execPath, '--entry', fixture], { stdio: ['ignore', 'ignore', 'pipe'] });
         exited = new Promise(resolve => front!.on('exit', code => resolve(code)));
@@ -196,7 +233,7 @@ describe.skipIf(why !== undefined)(`the real coc-server${why ? ` [skipped: ${why
         });
     }, 60_000);
 
-    afterAll(() => {
+    afterEach(() => {
         if (front && front.exitCode === null) {front.kill('SIGKILL');}
     });
 
@@ -220,4 +257,19 @@ describe.skipIf(why !== undefined)(`the real coc-server${why ? ` [skipped: ${why
         expect(await exited).toBe(0);
         expect((await failure(internalChannel().ping())).code).toBe('unavailable');
     }, 60_000);
+
+    it('is seen to be gone when it is killed', async () => {
+        const { pid, secret, internalPort } = JSON.parse((await get(publicPort, '/front')).body) as { pid: number; secret: string; internalPort: number };
+        let gone = false;
+        const watched = new InternalChannelClient({ port: internalPort, secret }).gone().then(() => { gone = true; });
+        try {
+            await new Promise(resolve => setTimeout(resolve, 500));
+            expect(gone).toBe(false);
+            front!.kill('SIGKILL');
+            await watched;
+        } finally {
+            // The stand-in child does not watch the front; only Linux stops it.
+            try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+        }
+    }, 30_000);
 });

@@ -19,8 +19,12 @@ import {
 import { loadConfigFile, createProcessStore, configFilePathForDataDir } from '../config';
 import { setupServerLogging } from '../server/logging/setup-server-logging';
 import { takeServeLoopPid } from '../server/admin/serve-loop-pid';
+import { onFrontGone } from '../server/front';
 import type { ServeCommandOptions } from '../server/types';
 import { createDevTunnelRuntime, selectDevTunnelProfile, type DevTunnelProfile } from '@plusplusoneplusplus/coc-native/devtunnel';
+
+/** How long a stop may take once coc-server is gone. */
+const FRONT_GONE_EXIT_MS = 10_000;
 
 // ============================================================================
 // Execute Serve Command
@@ -143,6 +147,14 @@ export async function executeServe(options: ServeCommandOptions): Promise<number
 
             process.on('SIGINT', onSignal);
             process.on('SIGTERM', onSignal);
+
+            // Behind coc-server and it died: no client can reach this server and
+            // a new one may start on the same data, so nothing is drained.
+            onFrontGone(() => {
+                printInfo('coc-server is gone.');
+                setTimeout(() => process.exit(EXIT_CODES.EXECUTION_ERROR), FRONT_GONE_EXIT_MS).unref();
+                void shutdown(true);
+            });
 
             // On Windows, SIGINT may not fire in all terminal environments.
             // Use readline interface to reliably capture Ctrl+C. Console only:

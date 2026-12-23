@@ -405,6 +405,7 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "coc-api",
+ "coc-api-core",
  "coc-base",
  "coc-native-core",
  "getrandom 0.2.17",

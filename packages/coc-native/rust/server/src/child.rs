@@ -46,7 +46,8 @@ pub struct FrontEnv {
 /// `COC_FRONT_PORT` and `COC_FRONT_INTERNAL_PORT`. On Unix the child leads its own process group so a
 /// terminal Ctrl+C reaches it once, through this process, and not twice (Node
 /// treats a second SIGINT as "force shutdown"). On Linux it also gets SIGTERM
-/// when this process dies. Call it from the thread that lives as long as the
+/// when this process dies, which also covers its start-up; on every system the
+/// server stops once its `hold` call on the internal channel breaks. Call it from the thread that lives as long as the
 /// process (the main thread): `PR_SET_PDEATHSIG` fires when the spawning
 /// thread exits.
 pub fn spawn(command: &NodeCommand, front: &FrontEnv) -> io::Result<Child> {

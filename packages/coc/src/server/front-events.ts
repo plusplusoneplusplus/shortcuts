@@ -27,6 +27,8 @@ const STATUS = {
 
 /** Every event and the fields of its body, each a non-empty string. */
 const EVENTS = {
+    /** The front changed a repo with git; `trigger` names the operation for the open pages. */
+    'git-changed': ['repoId', 'trigger'],
     /** The front changed a chat's web page comments. */
     'page-comments-changed': ['workspaceId', 'processId'],
     /** The front added, changed or deleted a schedule. */

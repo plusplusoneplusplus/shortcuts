@@ -13,6 +13,7 @@ use std::sync::{LazyLock, Mutex};
 use coc_base::paths::{
     is_linux_absolute_path, parse_wsl_unc_path, to_forward_slashes, trim_trailing_path_separators,
 };
+use coc_base::workspace;
 
 use crate::git::config::{global_config_add, global_config_get_all};
 use crate::git::{GitCommandOptions, GitError};
@@ -90,6 +91,18 @@ pub fn resolve_entry(repo_root: &str, win32: bool, default_distro: Option<&str>)
 static ENSURED: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
 /// Serialises the read-then-append, so concurrent callers append once.
 static ENSURING: Mutex<()> = Mutex::new(());
+
+/// [`resolve_entry`] for this machine, asking `wsl.exe` for the default distro
+/// when it is needed.
+pub async fn entry_for(repo_root: &str) -> Option<String> {
+    let win32 = cfg!(windows);
+    let distro = if needs_default_distro(repo_root, win32) {
+        workspace::default_wsl_distro_async(win32).await
+    } else {
+        None
+    };
+    resolve_entry(repo_root, win32, distro.as_deref())
+}
 
 /// `clearGitSafeDirectoryCache`.
 pub fn clear_cache() {

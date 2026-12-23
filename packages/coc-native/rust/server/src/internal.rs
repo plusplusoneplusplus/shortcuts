@@ -10,6 +10,9 @@
 //! - `POST /__coc_internal/v1/listening`: `{"port":n}`, the loopback port the
 //!   child's HTTP server got. Only the child knows the secret, so this names
 //!   the one server the front may proxy to. The first answer counts.
+//! - `POST /__coc_internal/v1/hold`: never answers. The child keeps this call
+//!   open for as long as it runs: the system closes the connection however
+//!   this process ends, a kill included, and the child then stops too.
 //! - `POST /__coc_internal/v1/store/<store>/<op>`: a JSON body in, the
 //!   handler's JSON answer out as `{"result": ...}`.
 //!
@@ -18,8 +21,8 @@
 //! and carry `X-Coc-Front: <secret>`, the per-launch secret the child also
 //! gets in `COC_FRONT_SECRET` (else 401), and no `X-Forwarded-For`: a request
 //! somebody forwarded is not the child's own (else 401). The secret is compared
-//! in constant time and never logged. A store registers its operations here when it is
-//! owned by `coc-server` (`file_store`).
+//! in constant time and never logged. The handlers come from the stores this front
+//! owns (`stores`).
 
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -238,6 +241,7 @@ async fn handle(
             Ok(body) => match target {
                 Target::Ping => Ok(ping(body)),
                 Target::Listening => listening(shared, &body),
+                Target::Hold => std::future::pending().await,
                 Target::Store(handler) => handler(body).await,
             },
             Err(error) => Err(error),
@@ -260,6 +264,7 @@ async fn handle(
 enum Target {
     Ping,
     Listening,
+    Hold,
     Store(Handler),
 }
 
@@ -289,6 +294,7 @@ fn check(
     let target = match &route {
         Route::Ping => Target::Ping,
         Route::Listening => Target::Listening,
+        Route::Hold => Target::Hold,
         Route::Store { store, op } => {
             Target::Store(shared.registry.get(store, op).cloned().ok_or_else(|| {
                 ChannelError::new(
@@ -349,6 +355,7 @@ fn ping(_body: Value) -> Value {
 enum Route {
     Ping,
     Listening,
+    Hold,
     Store { store: String, op: String },
 }
 
@@ -360,6 +367,9 @@ impl Route {
         }
         if rest == "listening" {
             return Some(Route::Listening);
+        }
+        if rest == "hold" {
+            return Some(Route::Hold);
         }
         let mut parts = rest.strip_prefix("store/")?.split('/');
         let (store, op) = (parts.next()?, parts.next()?);
@@ -440,6 +450,7 @@ mod tests {
     fn parses_routes() {
         assert_eq!(Route::parse("/__coc_internal/v1/ping"), Some(Route::Ping));
         assert_eq!(Route::parse("/__coc_internal/v1/listening"), Some(Route::Listening));
+        assert_eq!(Route::parse("/__coc_internal/v1/hold"), Some(Route::Hold));
         assert_eq!(
             Route::parse("/__coc_internal/v1/store/notes_index/search"),
             Some(Route::Store { store: "notes_index".into(), op: "search".into() })
