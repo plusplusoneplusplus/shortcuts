@@ -18,7 +18,7 @@ import {
     type OriginPullRequestChecksSnapshot,
 } from '@plusplusoneplusplus/coc-native';
 import { sortPullRequestsByCreatedDesc } from '@plusplusoneplusplus/coc-native';
-import { ProviderFactory } from '@plusplusoneplusplus/coc-native';
+import { internalChannel, ProviderFactory } from '@plusplusoneplusplus/coc-native';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-native';
 import { clearPrReadInflightForTests, readThroughPrCache } from './pr-read-cache';
 import { createCache } from '../cache';
@@ -256,7 +256,10 @@ export interface WarmPullRequestWorkspaceCacheOptions {
     service?: RepoTreeService;
 }
 
+/** Reads the repo's list of open pull requests again, in whichever process answers PullRequestService for it. */
 export async function warmPullRequestWorkspaceCache(options: WarmPullRequestWorkspaceCacheOptions): Promise<void> {
+    const front = internalChannel();
+    if (front.configured && await front.call<boolean>('pull_requests', 'refresh-list', { repoId: options.repoId })) {return;}
     const svc = options.service ?? new RepoTreeService(options.dataDir);
     const repo = await svc.resolveRepo(options.repoId);
     const prStorageScope = await resolvePrStorageScopeForRoute(svc, options.store, options.repoId, options.workspaceId, repo);

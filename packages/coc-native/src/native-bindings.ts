@@ -1130,6 +1130,7 @@ export declare class NativeProcessStoreHandle {
   getProcessAsync(id: string): Promise<NativeProcessRecord | null>
   countProcesses(filter?: NativeProcessReadFilter | undefined | null): number
   getProcessIds(filter?: NativeProcessReadFilter | undefined | null): Array<string>
+  /** Deletes some of the matching processes; call it until it returns 0. */
   clearProcesses(filter?: NativeProcessReadFilter | undefined | null): number
   deleteProcess(id: string): number
   /**

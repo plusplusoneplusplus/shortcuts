@@ -14,10 +14,18 @@
  * restart code (75) passes through unchanged.
  *
  * `COC_SERVE_RUST_FRONT=1` turns it on; anything else starts Node directly.
- * A missing binary, or one that cannot be started, also starts Node directly.
+ * There is no fallback to Node: a missing binary, or a front that ends before
+ * the server answers on its port (a cut-off file, one built for another
+ * processor, a child that never got healthy), ends `coc serve` with
+ * {@link FRONT_CANNOT_START_EXIT} after one last log line saying why and what
+ * to do. A service manager lists that code as one not to restart on
+ * (systemd: `RestartPreventExitStatus=`), so a broken coc-server stops the
+ * service instead of looping. Server-owned stores or services without the
+ * front fail the same way, rather than quietly staying in Node.
  */
 
 import { spawn, type ChildProcess } from 'child_process';
+import * as http from 'http';
 import { findCocServerBinary } from '@plusplusoneplusplus/coc-native';
 
 /** `1` starts `coc serve` through coc-server; anything else starts Node directly. */
@@ -35,10 +43,47 @@ export const SERVE_LOOP_PID_ENV = 'COC_SERVE_LOOP_PID';
  */
 export const SERVE_LOOP_PID_VIA_FRONT_ENV = 'COC_SERVE_LOOP_PID_VIA_FRONT';
 
-/** The coc-server binary to start through, or undefined to start Node directly. */
-export function serveFrontBinary(env: NodeJS.ProcessEnv, find: () => string | undefined = () => findCocServerBinary(env)): string | undefined {
-    if (env[SERVE_RUST_FRONT_ENV] !== '1' || env[BEHIND_FRONT_ENV]) {return undefined;}
-    return find();
+/**
+ * `coc serve`'s exit code when it cannot start through coc-server as asked.
+ * 78 is sysexits' EX_CONFIG: the setup is wrong, and restarting won't help.
+ */
+export const FRONT_CANNOT_START_EXIT = 78;
+
+const STOP_HINT = 'Rebuild it on this machine (`npm run build:native -w packages/coc-native`), or remove COC_SERVE_RUST_FRONT and every COC_STORE_OWNER_* / COC_SERVICE_OWNER_* switch to serve without it.';
+
+/** The last line `coc serve` logs before it exits with {@link FRONT_CANNOT_START_EXIT}. */
+export function cannotStartLine(reason: string): string {
+    return `coc serve: coc-server can't start: ${reason}. ${STOP_HINT}`;
+}
+
+/** Every `COC_STORE_OWNER_*` and `COC_SERVICE_OWNER_*` in `env` set to `server`, sorted. */
+export function serverOwnedSwitches(env: NodeJS.ProcessEnv): string[] {
+    return Object.keys(env)
+        .filter(name => /^COC_(STORE|SERVICE)_OWNER_/i.test(name) && env[name]?.trim().toLowerCase() === 'server')
+        .sort();
+}
+
+/**
+ * How `coc serve` starts: undefined to start Node directly (the front is off,
+ * or this is the server behind it), the coc-server binary to start through, or
+ * an exit code after logging why it cannot start at all.
+ */
+export function serveStart(
+    env: NodeJS.ProcessEnv,
+    find: () => string | undefined = () => findCocServerBinary(env),
+    log: (line: string) => void = line => process.stderr.write(`${line}\n`),
+): undefined | { binary: string } | { exitCode: number } {
+    if (env[BEHIND_FRONT_ENV]) {return undefined;}
+    if (env[SERVE_RUST_FRONT_ENV] !== '1') {
+        const owned = serverOwnedSwitches(env);
+        if (owned.length === 0) {return undefined;}
+        log(cannotStartLine(`${owned.join(', ')} need coc-server, but COC_SERVE_RUST_FRONT is not 1`));
+        return { exitCode: FRONT_CANNOT_START_EXIT };
+    }
+    const binary = find();
+    if (binary) {return { binary };}
+    log(cannotStartLine('COC_SERVE_RUST_FRONT=1 but no coc-server binary was found (or set COC_SERVER_BIN)'));
+    return { exitCode: FRONT_CANNOT_START_EXIT };
 }
 
 /** `serve` flags the front sets itself on its child: the address and `--no-open`. */
@@ -100,6 +145,25 @@ function signalExitCode(signal: NodeJS.Signals): number {
     return 128 + (numbers[signal] ?? 0);
 }
 
+/** The address to probe for readiness: a wildcard bind answers on loopback. */
+export function probeHost(host: string): string {
+    if (host === '0.0.0.0' || host === '') {return '127.0.0.1';}
+    if (host === '::' || host === '[::]') {return '::1';}
+    return host;
+}
+
+/** One `GET /api/health` on host:port; true on a 2xx answer. */
+export function healthAnswers(host: string, port: number, timeoutMs = 1_000): Promise<boolean> {
+    return new Promise(resolve => {
+        const req = http.get({ host: probeHost(host), port, path: '/api/health', timeout: timeoutMs }, res => {
+            res.resume();
+            resolve((res.statusCode ?? 0) >= 200 && (res.statusCode ?? 0) < 300);
+        });
+        req.on('timeout', () => { req.destroy(); resolve(false); });
+        req.on('error', () => resolve(false));
+    });
+}
+
 export interface ServeThroughFrontOptions {
     binary: string;
     host: string;
@@ -111,13 +175,19 @@ export interface ServeThroughFrontOptions {
     /** Start the front (tests). */
     spawnFront?: (binary: string, args: string[], env: NodeJS.ProcessEnv) => ChildProcess;
     log?: (line: string) => void;
+    /** Whether the server answers on its port yet (tests). */
+    isReady?: () => Promise<boolean>;
+    /** Between readiness probes. */
+    probeEveryMs?: number;
 }
 
 /**
- * Run `coc serve` through coc-server until it exits. Answers its exit code,
- * or undefined when it could not be started (start Node directly then).
+ * Run `coc serve` through coc-server until it exits, and answer its exit code.
+ * A front that cannot start, or ends before the server answers on its port,
+ * answers {@link FRONT_CANNOT_START_EXIT} after logging why; Node is never
+ * started in its place.
  */
-export function serveThroughFront(options: ServeThroughFrontOptions): Promise<number | undefined> {
+export function serveThroughFront(options: ServeThroughFrontOptions): Promise<number> {
     const argv = options.argv ?? process.argv;
     const args = serveFrontArgs({
         host: options.host,
@@ -128,6 +198,8 @@ export function serveThroughFront(options: ServeThroughFrontOptions): Promise<nu
     });
     const env = serveFrontEnv(options.env ?? process.env, process.ppid);
     const log = options.log ?? (line => process.stderr.write(`${line}\n`));
+    const isReady = options.isReady ?? (() => healthAnswers(options.host, options.port));
+    const probeEveryMs = options.probeEveryMs ?? 250;
     const start = options.spawnFront ?? ((binary, frontArgs, frontEnv) => spawn(binary, frontArgs, {
         env: frontEnv,
         stdio: 'inherit',
@@ -135,39 +207,60 @@ export function serveThroughFront(options: ServeThroughFrontOptions): Promise<nu
         // through the forwarding below, and not twice.
         detached: process.platform !== 'win32',
     }));
+    const cannotStart = (reason: string): number => {
+        log(cannotStartLine(`${options.binary} ${reason}`));
+        return FRONT_CANNOT_START_EXIT;
+    };
 
     return new Promise(resolve => {
         let front: ChildProcess;
         try {
             front = start(options.binary, args, env);
         } catch (error) {
-            log(`coc serve: could not start coc-server (${error instanceof Error ? error.message : String(error)}); starting the server directly`);
-            resolve(undefined);
+            resolve(cannotStart(`could not be started (${error instanceof Error ? error.message : String(error)})`));
             return;
         }
-        let spawned = false;
-        const forward = (signal: NodeJS.Signals) => () => { front.kill(signal); };
+        let ready = false;
+        let ended = false;
+        // Asked to stop: the front's ending is then its own exit, not a failure to start.
+        let stopping = false;
+        const forward = (signal: NodeJS.Signals) => () => { stopping = true; front.kill(signal); };
         const handlers = FORWARDED_SIGNALS.map(signal => [signal, forward(signal)] as const);
         // Windows delivers Ctrl+C to every console process itself.
         if (process.platform !== 'win32') {
             for (const [signal, handler] of handlers) {process.on(signal, handler);}
         }
-        const done = (code: number | undefined) => {
+        const done = (answer: number) => {
+            if (ended) {return;}
+            ended = true;
             for (const [signal, handler] of handlers) {process.off(signal, handler);}
-            resolve(code);
+            resolve(answer);
         };
-        front.once('spawn', () => {
-            spawned = true;
-            log(`coc serve: started through coc-server (${options.binary})`);
-        });
+        const probe = async () => {
+            while (!ended && !ready) {
+                if (await isReady()) {
+                    if (ended) {return;}
+                    ready = true;
+                    log(`coc serve: started through coc-server (${options.binary})`);
+                    return;
+                }
+                await new Promise(r => setTimeout(r, probeEveryMs));
+            }
+        };
+        front.once('spawn', () => { void probe(); });
         front.once('error', error => {
-            if (spawned) {return;}
-            log(`coc serve: could not start coc-server (${error.message}); starting the server directly`);
-            done(undefined);
+            if (ready || stopping) {
+                done(1);
+                return;
+            }
+            done(cannotStart(`could not be started (${error.message})`));
         });
         front.once('exit', (code, signal) => {
-            if (!spawned) {return;}
-            done(code ?? (signal ? signalExitCode(signal) : 1));
+            if (ready || stopping) {
+                done(code ?? (signal ? signalExitCode(signal) : 1));
+                return;
+            }
+            done(cannotStart(`exited (${signal ? `signal ${signal}` : `code ${code}`}) before the server was ready`));
         });
     });
 }

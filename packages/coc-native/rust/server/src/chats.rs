@@ -1,15 +1,17 @@
 //! Stored chats as the `Chat`s `ChatService` answers with. Was `toChat`,
-//! `load` and `chatDetailToProto` in coc's `server/rpc/chat-service.ts` and
-//! `chat-detail.ts`, which Node still uses for its other methods and streams.
+//! `load` in coc's `server/rpc/chat-service.ts`, which Node still uses for its other methods and streams.
 //! What only Node knows (queue, running commands, pull request badges, run
 //! location) is not set here: see `services/chat_reads.rs`.
 
+mod detail;
+
 use std::collections::{HashMap, HashSet};
 
+use coc_api::json::Struct;
 use coc_api::v1::{
-    Attachment, AutoCompact, Chat, ChatBotControl, ChatCompaction, ChatKind, ChatListDetail,
-    ChatMode, ChatNote, ChatResolution, ChatState, Checklist, ChecklistItem, ChecklistItemStatus,
-    ModelChoice, QueuedMessage, RestartResume, UsageLimit,
+    Attachment, AutoCompact, Chat, ChatCompaction, ChatKind, ChatMode, ChatNote, ChatState,
+    Checklist, ChecklistItem, ChecklistItemStatus, ModelChoice, QueuedMessage, RestartResume,
+    UsageLimit,
 };
 use coc_native_core::processes::auto_compact::read_auto_compact;
 use coc_native_core::ralph::json::Js;
@@ -28,7 +30,9 @@ use crate::chat_messages::values::{
     text_or_empty, timestamp, Millis, Read,
 };
 use crate::chat_messages::{image_attachment, json_struct, open_question, units, visible};
-use crate::services::Answer;
+use crate::services::{failed, Answer};
+
+pub use detail::Whole;
 
 /// The workspace of chats outside any project or repo.
 pub const GLOBAL_WORKSPACE: &str = "global-workspace-00";
@@ -67,11 +71,14 @@ pub struct Entry<'a> {
 }
 
 impl<'a> Entry<'a> {
-    /// `record`: an entry of the store's chat index.
+    /// `record`: an entry of the store's chat index or its pinned chats.
     pub fn listed(record: &'a Js) -> Read<Self> {
         let count = |key| number(record, key).unwrap_or(0.0) > 0.0;
         let waiting = count("pendingAskUserCount") || count("openDecisionCount");
-        let active = date_if_set(record, "activityAt")?;
+        let mut active = None;
+        for key in ["activityAt", "lastEventAt", "endTime", "startTime"] {
+            active = active.or(date_if_set(record, key)?);
+        }
         let (workspace, resolution) = (text(record, "workspaceId"), object(record, "resolution"));
         Self::of(record, false, workspace, active, resolution, waiting)
     }
@@ -210,13 +217,13 @@ impl<'a> Entry<'a> {
         })
     }
 
-    /// The chat as `GetChat` answers it; `turns` are its newest.
-    pub fn chat(&self, workspace: &Workspace, runs_commands: bool, turns: &[Js]) -> Read<Chat> {
+    /// The chat's row with what its record adds; `turns` are its newest, none
+    /// when they were not read.
+    pub fn record(&self, workspace: &Workspace, runs_commands: bool, turns: &[Js]) -> Read<Chat> {
         debug_assert!(self.whole);
         let record = self.record;
         let none = Js::Obj(Vec::new());
-        let metadata = object(record, "metadata");
-        let meta = metadata.unwrap_or(&none);
+        let meta = object(record, "metadata").unwrap_or(&none);
         let questions = items(record, "pendingAskUser")?;
         // Questions asked together share a batch; only the first waiting batch
         // can be answered.
@@ -231,11 +238,16 @@ impl<'a> Entry<'a> {
             queued: items(record, "pendingMessages")?.iter().map(queued).collect::<Read<_>>()?,
             usage_limit: usage_limit(record, meta)?,
             context_percent: context_percent(record),
-            metadata: metadata.map(|metadata| {
-                let mut shown = metadata.clone();
-                shown.remove("botControl");
-                json_struct(&shown)
-            }),
+            ..self.row(workspace, runs_commands)?
+        })
+    }
+
+    /// The chat as `GetChat` answers it; `turns` are its newest.
+    pub fn chat(&self, workspace: &Workspace, runs_commands: bool, turns: &[Js]) -> Read<Chat> {
+        let none = Js::Obj(Vec::new());
+        let meta = object(self.record, "metadata").unwrap_or(&none);
+        Ok(Chat {
+            metadata: self.shown_metadata(),
             note: string(meta, "notePath").filter(|path| !path.is_empty()).map(|path| ChatNote {
                 path: path.to_owned(),
                 title: text(meta, "noteTitle").to_owned(),
@@ -243,51 +255,15 @@ impl<'a> Entry<'a> {
             auto_compact: auto_compact(meta)?,
             restart_resume: restart_resume(meta)?,
             checklist: checklist(turns)?,
-            ..self.row(workspace, runs_commands)?
+            ..self.record(workspace, runs_commands, turns)?
         })
     }
 
-    /// `Chat.detail` of a list row: the raw data behind it.
-    pub fn detail(&self) -> Read<ChatListDetail> {
-        let record = self.record;
-        let own = |key: &str| text(record, key).to_owned();
-        let time = |key: &str| date_if_set(record, key).map(|at| at.map(timestamp));
-        let count = |key: &str| int32(number(record, key).unwrap_or(0.0));
-        let resolution = self.resolution.map(|mark| -> Read<_> {
-            let at = date_if_set(mark, "at")?.map(timestamp);
-            Ok(ChatResolution { resolved: is_true(mark, "resolved"), at })
-        });
-        Ok(ChatListDetail {
-            r#type: own("type"),
-            status: own("status"),
-            ended_at: time("endTime")?,
-            error: own("error"),
-            pinned_at: time("pinnedAt")?,
-            bot_control: object(record, "botControl").map(|bot| ChatBotControl {
-                state: text(bot, "state").to_owned(),
-                source: text(bot, "source").to_owned(),
-                controller_label: text(bot, "controllerLabel").to_owned(),
-                external_thread_url: text(bot, "externalThreadUrl").to_owned(),
-            }),
-            prompt_preview: own("promptPreview"),
-            custom_title: own("customTitle"),
-            last_message_preview: own("lastMessagePreview"),
-            parent_process_id: own("parentProcessId"),
-            generated_title: own("title"),
-            last_event_at: time("lastEventAt")?,
-            activity_at: time("activityAt")?,
-            last_reply_preview: own("lastReplyPreview"),
-            live_status: own("liveStatus"),
-            last_output_at: time("lastOutputAt")?,
-            compaction: object(record, "compaction").map(chat_compaction).transpose()?,
-            resolution: resolution.transpose()?,
-            pending_question_count: count("pendingAskUserCount")?,
-            open_decision_count: count("openDecisionCount")?,
-            workspace_id: own("workspaceId"),
-            duration_ms: number(record, "duration"),
-            usage_limit_retry_at: retry_at(record)?,
-            ..Default::default()
-        })
+    /// `Chat.metadata`: all but the bot control, which has its own field.
+    pub fn shown_metadata(&self) -> Option<Struct> {
+        let mut shown = object(self.record, "metadata")?.clone();
+        shown.remove("botControl");
+        Some(json_struct(&shown))
     }
 }
 
@@ -445,10 +421,9 @@ fn usage_limit(record: &Js, meta: &Js) -> Read<Option<UsageLimit>> {
 }
 
 /// When a failed chat tries again after its usage limit resets.
-fn retry_at(record: &Js) -> Read<Option<Timestamp>> {
-    let Some(retry) = object(record, "usageLimitRetry") else { return Ok(None) };
+fn retry_at(status: &str, retry: &Js) -> Read<Option<Timestamp>> {
     let is_date = date_parse(text(retry, "firesAt")).is_finite();
-    let waits = holds("usageWaitValid", json!([text(record, "status"), plain(retry), is_date]));
+    let waits = holds("usageWaitValid", json!([status, plain(retry), is_date]));
     Ok(if waits { date_if_set(retry, "firesAt")?.map(timestamp) } else { None })
 }
 
@@ -531,7 +506,7 @@ fn checklist(turns: &[Js]) -> Read<Option<Checklist>> {
         return Ok(None);
     }
     let list = shared_runtime::call("latestChecklist", &json!([calls]));
-    let list = list.map_err(|_| Answer::Decline)?;
+    let list = list.map_err(|error| failed("reading the checklist", error))?;
     let Some(steps) = list["steps"].as_array() else { return Ok(None) };
     let item = |step: &Value| {
         let status = match step["status"].as_str() {

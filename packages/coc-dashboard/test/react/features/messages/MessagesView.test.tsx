@@ -3,13 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import {
-    ChannelPostSchema, ChannelSchema, ChatAttachmentSchema, ChatMessageSchema, ConversationKind, TeamSchema, GroupAlerts, ConversationSchema, MessageSearchHitSchema, MessagingState, TextRangeSchema,
+    channelConversationId, ChannelPostSchema, ChannelSchema, ChatAttachmentSchema, ChatMessageSchema, ConversationKind, TeamSchema, GroupAlerts, ConversationSchema, MessageSearchHitSchema, MessagingProvider, MessagingState, parseChannelConversationId, TextRangeSchema,
     WatchMessagesResponseSchema,
     type ChatMessage, type WatchMessagesResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { acceptImages, Highlighted, mentionQuery, MessagesView, useMessagesUnread } from '../../../../src/react/features/messages/MessagesView';
 import {
-    channelRouteId, MessagingStore, parseChannelRouteId, rpcBaseUrl, type MessagingClient,
+    MessagingStore, rpcBaseUrl, type MessagingClient,
 } from '../../../../src/react/features/messages/messagingStore';
 import { parseShellRoute, messagesChatHash } from '../../../../src/react/features/projects-shell/projectsModel';
 
@@ -21,7 +21,7 @@ const message = (id: string, text: string, fromMe = false, minute = 0): ChatMess
 
 const TEAM = 'team-1';
 const CHANNEL = '19:general@thread.tacv2';
-const CHANNEL_ID = channelRouteId(TEAM, CHANNEL);
+const CHANNEL_ID = channelConversationId(TEAM, CHANNEL);
 const post = (id: string, text: string, minute: number, extra: Partial<ChatMessage> = {}): ChatMessage => create(ChatMessageSchema, {
     id, conversationId: 'channel/x', senderId: 'sam', senderName: 'Sam Lee', text, sentAt: at(minute), ...extra,
 });
@@ -282,7 +282,7 @@ describe('MessagesView', () => {
         const box = screen.getByTestId('messages-search');
         fireEvent.change(box, { target: { value: ' there ' } });
         const hit = await screen.findByTestId('messages-search-hit');
-        expect(client.searchMessages).toHaveBeenCalledWith({ query: 'there', limit: 50 });
+        expect(client.searchMessages).toHaveBeenCalledWith({ query: 'there', limit: 50, provider: MessagingProvider.TEAMS });
         expect(hit).toHaveAttribute('href', messagesChatHash(DM));
         expect(hit).toHaveTextContent('Alex Kim');
         expect(hit.querySelector('mark')).toHaveTextContent('there');
@@ -301,8 +301,8 @@ describe('MessagesView', () => {
 
     it('routes channel ids through the messages hash', () => {
         expect(parseShellRoute(messagesChatHash(CHANNEL_ID))).toEqual({ kind: 'messages', chatId: CHANNEL_ID });
-        expect(parseChannelRouteId(CHANNEL_ID)).toEqual({ teamId: TEAM, channelId: CHANNEL });
-        expect(parseChannelRouteId(DM)).toBeNull();
+        expect(parseChannelConversationId(CHANNEL_ID)).toEqual({ teamId: TEAM, channelId: CHANNEL });
+        expect(parseChannelConversationId(DM)).toBeNull();
     });
 
     it('lists teams and channels under the chats and opens a channel with its posts and latest replies', async () => {

@@ -67,5 +67,10 @@
     "groupChat": "Group chat",
     "teamsRequestFailed": "Teams request failed",
     "couldNotReadTheImage": "Could not read the image",
-    "noChatOpen": "No chat open"
+    "noChatOpen": "No chat open",
+    "attachmentOrAppPostOpenInSlack": "Attachment or app post (open in Slack to see it)",
+    "connectingToSlack": "Connecting to Slack…",
+    "noChannels": "No channels yet.",
+    "network": "Network",
+    "allNetworks": "All"
 }

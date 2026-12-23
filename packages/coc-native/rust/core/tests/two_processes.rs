@@ -54,6 +54,18 @@ fn count(database: &Database) {
     }
 }
 
+/// How long a process that writes in a row lets go of the lock.
+const GAP: Duration = Duration::from_millis(1);
+
+fn hold_a_while(database: &Database) {
+    let change = || {
+        set(database, value(database) + 1);
+        std::thread::sleep(Duration::from_millis(30));
+        Ok(())
+    };
+    database.transaction(change).unwrap();
+}
+
 fn comment(database: &Database, who: &str) {
     let comments = StoredComments::new(database.clone(), StoredKind::Task).unwrap();
     for n in 0..CHANGES {
@@ -109,6 +121,15 @@ fn other_process() {
         "document" => {
             ready();
             Documents::new(database.clone(), "c").unwrap().put("ws", "b", "2", 0).unwrap();
+        }
+        "greedy" => {
+            ready();
+            // Until it is killed; the limit is for a test that failed.
+            let until = Instant::now() + Duration::from_secs(60);
+            while Instant::now() < until {
+                hold_a_while(&database);
+                std::thread::sleep(GAP);
+            }
         }
         "idle" => ready(),
         other => panic!("unknown role {other}"),
@@ -195,6 +216,27 @@ fn a_write_waits_for_the_other_process() {
     writer.join().unwrap();
     assert!(other.wait().unwrap().success());
     assert_eq!(value(&database), 100);
+}
+
+#[test]
+fn a_process_that_writes_in_a_row_does_not_keep_the_other_out() {
+    let directory = tempdir().unwrap();
+    let file = directory.path().join("shared.db");
+    let database = open(&file);
+    database.exec("INSERT INTO counter VALUES (0)").unwrap();
+    let mut other = start("greedy", &file);
+    go(&mut other);
+    let waits: Vec<Duration> = (0..10)
+        .map(|_| {
+            std::thread::sleep(Duration::from_millis(10));
+            let asked = Instant::now();
+            set(&database, 0);
+            asked.elapsed()
+        })
+        .collect();
+    other.kill().unwrap();
+    other.wait().unwrap();
+    assert!(waits.iter().all(|wait| *wait < Duration::from_secs(2)), "{waits:?}");
 }
 
 #[test]

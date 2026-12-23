@@ -16,7 +16,8 @@
  *      With a `frontBinary` (coc-server, see server-front.ts) the same entry
  *      runs behind the Rust front instead: the front binds the port and is
  *      ready when `GET /api/health` answers through it. If the front cannot
- *      start or exits before it is ready, the server is forked directly.
+ *      start or exits before it is ready, the start fails with a
+ *      {@link FrontStartError} the app shows; the server is never forked instead.
  *
  * This module deliberately imports NOTHING from `electron` so it can be unit
  * tested under plain Node/vitest. The real `fork`, `probeHealth`, and
@@ -30,7 +31,7 @@ import * as path from 'path';
 import { fork, spawn, ChildProcess, StdioOptions } from 'child_process';
 import { augmentPathWithBundledAgents } from './agent-bin-path';
 import { appendExecutableSearchPaths, pathEnvKey } from './executable-search-paths';
-import { frontArgs, shutdownLine } from './server-front';
+import { frontArgs, FRONT_STOP_HINT, shutdownLine } from './server-front';
 
 /** Default loopback bind address — the server is never exposed off-box. */
 export const DEFAULT_HOST = '127.0.0.1';
@@ -101,8 +102,6 @@ export interface AttachOrStartOptions {
      * server-front.ts). Absent → fork the server directly.
      */
     frontBinary?: string;
-    /** Called when the front could not start the server and it is forked directly instead. */
-    onFrontFallback?: (error: Error) => void;
     deps?: AttachOrStartDeps;
 }
 
@@ -241,9 +240,12 @@ function defaultSpawnFront(binary: string, args: string[], env: NodeJS.ProcessEn
     return spawn(binary, args, { env: merged, stdio: ['pipe', output, output], windowsHide: true });
 }
 
-/** coc-server failed before the server was ready (not a timeout): worth a direct fork. */
-class FrontStartError extends Error {
+/** coc-server failed before the server was ready. The app shows it; it never forks the server instead. */
+export class FrontStartError extends Error {
     override readonly name = 'FrontStartError';
+    constructor(reason: string) {
+        super(`coc-server can't start: ${reason}. ${FRONT_STOP_HINT}`);
+    }
 }
 
 /**
@@ -271,9 +273,9 @@ function waitForHealthy(
             child.removeListener('exit', onExit);
             fn();
         };
-        const onError = (err: Error) => finish(() => reject(new FrontStartError(`coc-server failed to start: ${err.message}`)));
+        const onError = (err: Error) => finish(() => reject(new FrontStartError(`it could not be started (${err.message})`)));
         const onExit = (code: number | null, signal: NodeJS.Signals | null) =>
-            finish(() => reject(new FrontStartError(`coc-server exited before the server was ready (code=${code}, signal=${signal})`)));
+            finish(() => reject(new FrontStartError(`it exited before the server was ready (code=${code}, signal=${signal})`)));
         const timer = setTimeout(
             () => finish(() => reject(new Error(`Timed out after ${timeoutMs}ms waiting for the server behind coc-server`))),
             timeoutMs,
@@ -371,33 +373,28 @@ export async function attachOrStart(options: AttachOrStartOptions = {}): Promise
         const port = await findPort(host, attachPort);
         const spawnFront = deps.spawnFront
             ?? ((binary, args, env) => defaultSpawnFront(binary, args, env, capture, options.executableSearchPaths ?? []));
+        const args = frontArgs({ host, port, node: process.execPath, entry: serverEntryPath, readyTimeoutMs: startTimeoutMs });
+        let front: ChildProcess;
         try {
-            const args = frontArgs({ host, port, node: process.execPath, entry: serverEntryPath, readyTimeoutMs: startTimeoutMs });
-            let front: ChildProcess;
-            try {
-                front = spawnFront(options.frontBinary, args, { ...serverEnv, COC_DESKTOP_PORT: String(port), COC_DESKTOP_STDIN_CONTROL: '1' });
-            } catch (err) {
-                throw new FrontStartError(`coc-server failed to start: ${err instanceof Error ? err.message : String(err)}`);
-            }
-            if (options.onServerOutput) {
-                forwardChildOutput(front, options.onServerOutput);
-            }
-            // The control pipe closing under a dead front must not crash the app.
-            front.stdin?.on('error', () => { /* the front is gone; its exit is handled */ });
-            try {
-                await waitForHealthy(front, probe, host, port, startTimeoutMs, deps.probeIntervalMs ?? 250);
-            } catch (err) {
-                try { front.kill(); } catch { /* best-effort */ }
-                throw err;
-            }
-            return {
-                host, port, url: formatUrl(host, port), started: true, child: front,
-                requestShutdown: (drain) => { front.stdin?.write(shutdownLine(drain)); },
-            };
+            front = spawnFront(options.frontBinary, args, { ...serverEnv, COC_DESKTOP_PORT: String(port), COC_DESKTOP_STDIN_CONTROL: '1' });
         } catch (err) {
-            if (!(err instanceof FrontStartError)) { throw err; }
-            options.onFrontFallback?.(err);
+            throw new FrontStartError(`it could not be started (${err instanceof Error ? err.message : String(err)})`);
         }
+        if (options.onServerOutput) {
+            forwardChildOutput(front, options.onServerOutput);
+        }
+        // The control pipe closing under a dead front must not crash the app.
+        front.stdin?.on('error', () => { /* the front is gone; its exit is handled */ });
+        try {
+            await waitForHealthy(front, probe, host, port, startTimeoutMs, deps.probeIntervalMs ?? 250);
+        } catch (err) {
+            try { front.kill(); } catch { /* best-effort */ }
+            throw err;
+        }
+        return {
+            host, port, url: formatUrl(host, port), started: true, child: front,
+            requestShutdown: (drain) => { front.stdin?.write(shutdownLine(drain)); },
+        };
     }
 
     const requestedPort = await findPort(host, attachPort);

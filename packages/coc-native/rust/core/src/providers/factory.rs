@@ -102,6 +102,12 @@ pub struct ServiceCache<T> {
     entries: Mutex<VecDeque<(String, Arc<T>)>>,
 }
 
+impl<T> Default for ServiceCache<T> {
+    fn default() -> Self {
+        Self::new(MAX_REUSED_SERVICES)
+    }
+}
+
 impl<T> ServiceCache<T> {
     pub fn new(max: usize) -> Self {
         Self { max, entries: Mutex::new(VecDeque::new()) }
@@ -190,107 +196,62 @@ pub enum CreateOutcome {
     None,
 }
 
-/// Maps a git remote URL to a service. Services are reused per remote and
-/// token (a renewed token builds a new one).
-pub struct ProviderServices {
+/// Services per remote and token, for a caller that has the credential.
+#[derive(Default)]
+pub struct RemoteServices {
     cache: ServiceCache<Service>,
-    pub tokens: AdoTokenResolver,
     pub identity: AdoIdentityResolver,
 }
 
-impl ProviderServices {
-    pub fn new(tokens: AdoTokenResolver) -> Self {
-        Self {
-            cache: ServiceCache::new(MAX_REUSED_SERVICES),
-            tokens,
-            identity: AdoIdentityResolver::new(),
-        }
-    }
-
+impl RemoteServices {
     pub fn reset(&self) {
         self.cache.clear();
     }
 
-    pub async fn create_pull_requests_service(
+    /// `None`: not a GitHub repository URL.
+    pub fn github(&self, remote_url: &str, token: String) -> ProviderResult<Option<Arc<Service>>> {
+        let Some(GitHubRemote { owner, repo }) = parse_github_remote(remote_url) else {
+            return Ok(None);
+        };
+        let key = github_service_key(&owner, &repo, &token);
+        let base_url = test_github_api(std::env::var(TEST_GITHUB_API).ok());
+        self.reuse(&key, || Service::github(GitHubConfig { token, owner, repo, base_url }))
+            .map(Some)
+    }
+
+    /// `org_url` is the configured organization, which wins over the remote's.
+    /// `None`: neither names one.
+    pub fn ado(
         &self,
         remote_url: &str,
-        credentials: &Credentials,
-        options: &ServiceOptions,
-    ) -> ProviderResult<CreateOutcome> {
-        match detect_provider_type(remote_url) {
-            Some(ProviderType::GitHub) => {
-                let Some(token) = options
-                    .github_token
-                    .clone()
-                    .filter(|t| !t.is_empty())
-                    .or_else(|| credentials.github_token.clone().filter(|t| !t.is_empty()))
-                else {
-                    return Ok(CreateOutcome::None);
-                };
-                let Some(parsed) = parse_github_remote(remote_url) else {
-                    return Ok(CreateOutcome::None);
-                };
-                let key = github_service_key(&parsed.owner, &parsed.repo, &token);
-                let service = self.reuse(&key, || {
-                    Service::github(GitHubConfig {
-                        token,
-                        owner: parsed.owner.clone(),
-                        repo: parsed.repo.clone(),
-                        base_url: None,
-                    })
-                })?;
-                Ok(CreateOutcome::Service(service))
-            }
-            Some(ProviderType::Ado) => {
-                let parsed = parse_ado_remote(remote_url);
-                let Some(org_url) = credentials
-                    .ado_org_url
-                    .clone()
-                    .or_else(|| parsed.as_ref().map(|p| p.org_url.clone()))
-                else {
-                    return Ok(CreateOutcome::NoAdoCredentials);
-                };
-                let bearer = self
-                    .tokens
-                    .resolve_value(&ResolveAdoAccessTokenOptions {
-                        data_dir: options.data_dir.clone(),
-                        account: options.ado_account.clone(),
-                    })
-                    .await?;
-                let project = parsed.as_ref().map(|p| p.project.clone());
-                let repo = parsed.as_ref().map(|p| p.repo.clone());
-                let key = ado_service_key(
-                    &org_url,
-                    project.as_deref().unwrap_or(""),
-                    repo.as_deref().unwrap_or(""),
-                    &bearer,
-                );
-                let identity = self.identity.clone();
-                let service = self.reuse(&key, || {
-                    let (org, token) = (org_url.clone(), bearer.clone());
-                    Service::ado(
-                        &org_url,
-                        bearer.clone(),
-                        project,
-                        repo,
-                        // Only listing "my" PRs and auto-complete need it.
-                        Some(AdoCurrentUserId::lazy(move || {
-                            let (identity, org, token) =
-                                (identity.clone(), org.clone(), token.clone());
-                            async move {
-                                identity
-                                    .get_or_resolve_ado_user_id(&org, &token, None)
-                                    .await
-                                    .ok()
-                                    .flatten()
-                            }
-                        })),
-                    )
-                })?;
-                Ok(CreateOutcome::Service(service))
-            }
-            None => Ok(CreateOutcome::None),
-        }
+        org_url: Option<String>,
+        token: String,
+    ) -> ProviderResult<Option<Arc<Service>>> {
+        let parsed = parse_ado_remote(remote_url);
+        let Some(org_url) = org_url.or_else(|| parsed.as_ref().map(|p| p.org_url.clone())) else {
+            return Ok(None);
+        };
+        let project = parsed.as_ref().map(|p| p.project.clone());
+        let repo = parsed.map(|p| p.repo);
+        let key = ado_service_key(
+            &org_url,
+            project.as_deref().unwrap_or(""),
+            repo.as_deref().unwrap_or(""),
+            &token,
+        );
+        let identity = self.identity.clone();
+        self.reuse(&key, || {
+            let (org, bearer) = (org_url.clone(), token.clone());
+            // Only listing "my" PRs and auto-complete need it.
+            let current_user = AdoCurrentUserId::lazy(move || {
+                let (identity, org, token) = (identity.clone(), org.clone(), bearer.clone());
+                async move {
+                    identity.get_or_resolve_ado_user_id(&org, &token, None).await.ok().flatten()
+                }
+            });
+            Service::ado(&org_url, token, project, repo, Some(current_user))
+        })
+        .map(Some)
     }
 
     fn reuse(
@@ -314,9 +275,95 @@ impl ProviderServices {
     }
 }
 
+/// Where tests put a fake GitHub API.
+const TEST_GITHUB_API: &str = "COC_TEST_GITHUB_API";
+
+/// Requests carry tokens, so only a server on this machine is accepted.
+fn test_github_api(url: Option<String>) -> Option<String> {
+    let url = url?;
+    let port = url.strip_prefix("http://127.0.0.1:")?;
+    port.parse::<u16>().ok()?;
+    Some(url)
+}
+
+/// Maps a git remote URL to a service. Services are reused per remote and
+/// token (a renewed token builds a new one).
+pub struct ProviderServices {
+    remotes: RemoteServices,
+    pub tokens: AdoTokenResolver,
+}
+
+impl ProviderServices {
+    pub fn new(tokens: AdoTokenResolver) -> Self {
+        Self { remotes: RemoteServices::default(), tokens }
+    }
+
+    pub fn identity(&self) -> &AdoIdentityResolver {
+        &self.remotes.identity
+    }
+
+    pub fn reset(&self) {
+        self.remotes.reset();
+    }
+
+    pub async fn create_pull_requests_service(
+        &self,
+        remote_url: &str,
+        credentials: &Credentials,
+        options: &ServiceOptions,
+    ) -> ProviderResult<CreateOutcome> {
+        match detect_provider_type(remote_url) {
+            Some(ProviderType::GitHub) => {
+                let Some(token) = options
+                    .github_token
+                    .clone()
+                    .filter(|t| !t.is_empty())
+                    .or_else(|| credentials.github_token.clone().filter(|t| !t.is_empty()))
+                else {
+                    return Ok(CreateOutcome::None);
+                };
+                let service = self.remotes.github(remote_url, token)?;
+                Ok(service.map_or(CreateOutcome::None, CreateOutcome::Service))
+            }
+            Some(ProviderType::Ado) => {
+                let org_url = credentials.ado_org_url.clone();
+                if org_url.is_none() && parse_ado_remote(remote_url).is_none() {
+                    return Ok(CreateOutcome::NoAdoCredentials);
+                }
+                let bearer = self
+                    .tokens
+                    .resolve_value(&ResolveAdoAccessTokenOptions {
+                        data_dir: options.data_dir.clone(),
+                        account: options.ado_account.clone(),
+                    })
+                    .await?;
+                let service = self.remotes.ado(remote_url, org_url, bearer)?;
+                Ok(service.map_or(CreateOutcome::NoAdoCredentials, CreateOutcome::Service))
+            }
+            None => Ok(CreateOutcome::None),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_test_github_api_is_only_on_this_machine() {
+        let accepted = |url: &str| test_github_api(Some(url.to_owned())).is_some();
+        assert!(accepted("http://127.0.0.1:4000"));
+        for url in [
+            "https://example.com",
+            "http://127.0.0.1",
+            "http://127.0.0.1:80@example.com",
+            "http://127.0.0.1.example.com:80",
+            "http://127.0.0.1:80/x",
+        ] {
+            assert!(!accepted(url), "{url}");
+        }
+        assert_eq!(test_github_api(None), None);
+    }
 
     #[test]
     fn detects_providers() {

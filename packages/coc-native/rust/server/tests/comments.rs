@@ -157,3 +157,27 @@ async fn what_node_owns_still_reaches_node() {
     );
     assert_eq!(std::fs::read_to_string(&file).unwrap(), stored);
 }
+
+#[tokio::test]
+async fn a_damaged_comments_file_is_an_error_here_never_left_to_node() {
+    let dir = tempfile::tempdir().unwrap();
+    let front = Front::start("COMMENT_SERVICE").await;
+    front.store("comments/open", json!({ "dataDir": dir.path().to_str().unwrap() })).await;
+    let file = dir.path().join("repos/ws/page-comments/chat.json");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, "{ not json").unwrap();
+    let id = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .encode(json!(["ws", "page", "chat", {}, "a"]).to_string());
+    for (method, body) in [
+        ("ListComments", json!({ "target": target() })),
+        ("GetComment", json!({ "id": id })),
+        ("CreateComment", json!({ "parentId": id, "data": { "text": "x" } })),
+    ] {
+        let answer = front.rpc(&format!("CommentService/{method}"), body).await;
+        assert_eq!(answer["code"], "internal", "{method}: {answer}");
+        let message = answer["message"].as_str().unwrap();
+        assert!(message.starts_with("reading the comments failed: "), "{method}: {message}");
+        assert!(front.node_got().is_empty(), "{method} reached Node");
+    }
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "{ not json");
+}

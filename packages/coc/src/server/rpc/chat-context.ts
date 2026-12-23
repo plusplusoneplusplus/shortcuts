@@ -33,6 +33,8 @@ export interface ChatContextDeps {
     chatUpdates?: Pick<ChatUpdates, 'folderOf'>;
     chatSettings?: Pick<ChatSettingsOps, 'getPad'>;
     queue?: QueueOps;
+    /** Whether bot-control presentation is shown (live feature flag). */
+    botControlEnabled?: () => boolean;
 }
 
 type RowPart = Pick<Chat, 'pullRequests' | 'runLocation' | 'backgroundCommands'>;
@@ -89,10 +91,12 @@ export function createChatContext(deps: ChatContextDeps) {
         };
     }
 
+    const folderOf = (id: string, workspaceId: string) => deps.chatUpdates?.folderOf(workspaceId, id) ?? '';
+
     /** What one chat read by its id carries beside {@link row}. */
     async function whole(id: string, workspaceId: string): Promise<WholePart> {
         return {
-            folderId: deps.chatUpdates?.folderOf(workspaceId, id) ?? '',
+            folderId: folderOf(id, workspaceId),
             queue: await chatQueueOf(deps.queue, id),
             workRepoIds: await workRepoIdsOf(workspaceId),
         };
@@ -100,9 +104,10 @@ export function createChatContext(deps: ChatContextDeps) {
 
     /**
      * The `chat-context` query. `chats` in the answer is a ListChatsResponse
-     * (base64) with the asked chats in order, holding only these parts.
-     * `whole` asks for one chat's parts, and refuses (`live`) a chat whose
-     * reply is streaming: its newest text is only here.
+     * (base64) with the asked chats in order, holding only these parts: a
+     * list row's, with `parts: 'folder'` its folder too. `parts: 'whole'` asks
+     * for all of them, and refuses (`live`) a chat whose reply is streaming:
+     * its newest text is only here.
      */
     async function query(body: Record<string, unknown>): Promise<object | undefined> {
         const asked = body.chats as { id: string; workspaceId: string }[];
@@ -110,7 +115,8 @@ export function createChatContext(deps: ChatContextDeps) {
         const chats: Chat[] = [];
         for (const { id, workspaceId } of asked) {
             const chat = create(ChatSchema, { id, ...row(id, workspaceId) });
-            if (body.whole === true) {
+            if (body.parts === 'folder') {chat.folderId = folderOf(id, workspaceId);}
+            if (body.parts === 'whole') {
                 if (store.getLiveStreamingTurn?.(id)) {return { live: true };}
                 Object.assign(chat, await whole(id, workspaceId), { pad: padOf(await deps.chatSettings?.getPad(id)) });
             }
@@ -121,6 +127,7 @@ export function createChatContext(deps: ChatContextDeps) {
             // Chats with a command still running, and when each streaming chat last produced output.
             running: commands.processIds(),
             lastOutput: store.lastOutputTimes?.() ?? {},
+            botControl: deps.botControlEnabled?.() === true,
         };
     }
 

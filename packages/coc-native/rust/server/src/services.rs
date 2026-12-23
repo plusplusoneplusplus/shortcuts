@@ -18,6 +18,13 @@
 //! Node's decoder words its own error for, a root whose files only Node
 //! knows); the buffered request is then proxied.
 //!
+//! `Decline` is ONLY for input this front does not model yet, or data only
+//! Node owns (a store this process does not own, a repo id Node refuses).
+//! Never decline because something failed: an I/O, database or Git error, a
+//! panicked task or a failed query to Node is answered with [`failed`] or
+//! [`node_query_failed`], so a broken Rust part shows as an error instead of
+//! Node quietly answering in its place (no fallbacks).
+//!
 //! Answers follow connect-node's: the response in the request's codec, or a
 //! JSON `{"code","message"}` error with the Connect HTTP status, plus the
 //! CORS headers coc's `rpc-handler.ts` adds. Like there, an answer of
@@ -31,6 +38,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 
+use base64::Engine;
 use bytes::Bytes;
 use coc_api::{Message, Name};
 use coc_base::service_owner::ServiceOwners;
@@ -94,9 +102,12 @@ impl Codec {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Code {
     InvalidArgument,
+    Unauthenticated,
+    PermissionDenied,
     NotFound,
     FailedPrecondition,
     Aborted,
+    Unimplemented,
     Unavailable,
     Internal,
 }
@@ -105,9 +116,12 @@ impl Code {
     pub fn as_str(self) -> &'static str {
         match self {
             Code::InvalidArgument => "invalid_argument",
+            Code::Unauthenticated => "unauthenticated",
+            Code::PermissionDenied => "permission_denied",
             Code::NotFound => "not_found",
             Code::FailedPrecondition => "failed_precondition",
             Code::Aborted => "aborted",
+            Code::Unimplemented => "unimplemented",
             Code::Unavailable => "unavailable",
             Code::Internal => "internal",
         }
@@ -116,8 +130,11 @@ impl Code {
     pub fn status(self) -> StatusCode {
         match self {
             Code::InvalidArgument | Code::FailedPrecondition => StatusCode::BAD_REQUEST,
+            Code::Unauthenticated => StatusCode::UNAUTHORIZED,
+            Code::PermissionDenied => StatusCode::FORBIDDEN,
             Code::NotFound => StatusCode::NOT_FOUND,
             Code::Aborted => StatusCode::CONFLICT,
+            Code::Unimplemented => StatusCode::NOT_IMPLEMENTED,
             Code::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
             Code::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -129,11 +146,24 @@ impl Code {
 pub struct ConnectError {
     pub code: Code,
     pub message: String,
+    /// The error's details as JSON objects, in connect-es's form.
+    details: Vec<String>,
 }
 
 impl ConnectError {
     pub fn new(code: Code, message: impl Into<String>) -> Self {
-        Self { code, message: message.into() }
+        Self { code, message: message.into(), details: Vec::new() }
+    }
+
+    /// Adds `detail` for clients that know its type.
+    pub fn with_detail<M: Message + Name>(mut self, detail: &M) -> Self {
+        let value = base64::engine::general_purpose::STANDARD_NO_PAD.encode(detail.encode_to_vec());
+        self.details.push(format!(
+            r#"{{"type":"{}","debug":{},"value":"{value}"}}"#,
+            M::full_name(),
+            json::encode(detail)
+        ));
+        self
     }
 }
 
@@ -145,6 +175,28 @@ pub enum Answer {
     Error(ConnectError),
     /// Not answered here: proxy the request to Node.
     Decline,
+}
+
+/// A request this front could not answer because something failed here: a
+/// file, database or Git read, a blocking task, or a query to Node. It is
+/// logged and answered as an `Internal` error, never declined: `Decline` is
+/// only for input this front does not model yet (see the module docs), so a
+/// broken Rust part shows instead of Node quietly answering in its place.
+pub fn failed(what: &str, error: impl std::fmt::Display) -> Answer {
+    eprintln!("[coc-server] {what} failed: {error}");
+    ConnectError::new(Code::Internal, format!("{what} failed: {error}")).into()
+}
+
+/// A query to the Node server over the internal channel that failed:
+/// `Unavailable` when Node did not answer, otherwise [`failed`].
+pub fn node_query_failed(what: &str, error: crate::rpc::RpcError) -> Answer {
+    match error {
+        crate::rpc::RpcError::Transport(error) => {
+            eprintln!("[coc-server] {what}: the Node server is not reachable: {error}");
+            ConnectError::new(Code::Unavailable, "the CoC server is not reachable").into()
+        }
+        error => failed(what, error),
+    }
 }
 
 impl From<ConnectError> for Answer {
@@ -493,6 +545,9 @@ pub async fn respond(answer: Answer, codec: Codec, request: &HeaderMap) -> Respo
                 body.push_str(",\"message\":");
                 write_js_string(&mut body, &error.message);
             }
+            if !error.details.is_empty() {
+                body.push_str(&format!(",\"details\":[{}]", error.details.join(",")));
+            }
             body.push('}');
             (error.code.status(), "application/json", Bytes::from(body))
         }
@@ -540,6 +595,28 @@ pub fn add_cors(headers: &mut HeaderMap, request: &HeaderMap) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_failure_here_is_an_error_never_a_decline() {
+        let answer = super::failed("reading the comments", "bad JSON");
+        assert_eq!(
+            answer,
+            Answer::Error(ConnectError::new(
+                Code::Internal,
+                "reading the comments failed: bad JSON"
+            ))
+        );
+        let refused = crate::rpc::RpcError::Status(StatusCode::BAD_REQUEST, "no".into());
+        assert!(matches!(
+            super::node_query_failed("asking Node", refused),
+            Answer::Error(ConnectError { code: Code::Internal, .. })
+        ));
+        let gone = crate::rpc::RpcError::Transport("refused".into());
+        assert_eq!(
+            super::node_query_failed("asking Node", gone),
+            Answer::Error(ConnectError::new(Code::Unavailable, "the CoC server is not reachable"))
+        );
+    }
+
     use super::*;
 
     #[test]
