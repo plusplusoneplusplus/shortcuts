@@ -57,7 +57,7 @@ import type { ChatMode, ChatPayload, ChatProvider } from '../tasks/task-types';
 import { normalizeChatModeOrDefault } from '../tasks/task-types';
 import { saveImagesToTempFiles, cleanupTempDir, rehydrateImagesIfNeeded } from './image-store';
 import { BaseExecutor } from './base-executor';
-import { assertNoAskUserConflict } from './prompt-builder';
+import { assertNoAskUserConflict } from '@plusplusoneplusplus/coc-native';
 import { prependSelectedSkillsDirective, resolveSelectedSkillReferences } from '@plusplusoneplusplus/coc-native';
 import { computeAssistantResponseOrdinal } from './turn-performance-tracker';
 import { EMPTY_EXECUTOR_RUNTIME } from './executor-runtime-contracts';

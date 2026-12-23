@@ -360,12 +360,13 @@ describe('send_message: default placement on a busy machine', () => {
         const start = vi.fn(async () => { await new Promise(resolve => setTimeout(resolve, 5)); busy += 1; return thread; });
         const listServers = vi.fn(async () => [busy > 0 ? busyArm : row('arm', { busySandboxes: 0 })]);
         const { sendMessage } = makeTools({ workspaceId: 'group-p', orchestrator: true, runtime: { projectThreads: { start, list: vi.fn() }, listServers, projectRunOn: () => 'arm' } });
-        const [first, second] = await Promise.all([
+        const answers = await Promise.all([
             sendMessage.handler!({ content: 'Port git providers' }, invocation),
             sendMessage.handler!({ content: 'Port connector' }, invocation),
         ]);
-        expect(first).toMatchObject({ threadId: 'rc1' });
-        expect(second).toMatchObject({ dispatchState: 'not-started', error: expect.stringContaining('is busy') });
+        // Either call may get its turn first.
+        expect(answers).toContainEqual(expect.objectContaining({ threadId: 'rc1' }));
+        expect(answers).toContainEqual(expect.objectContaining({ dispatchState: 'not-started', error: expect.stringContaining('is busy') }));
         expect(start).toHaveBeenCalledOnce();
     });
 });

@@ -7,6 +7,9 @@
 //! and serves:
 //!
 //! - `POST /__coc_internal/v1/ping`: answers `{"result":{"protocol":1,...}}`.
+//! - `POST /__coc_internal/v1/listening`: `{"port":n}`, the loopback port the
+//!   child's HTTP server got. Only the child knows the secret, so this names
+//!   the one server the front may proxy to. The first answer counts.
 //! - `POST /__coc_internal/v1/store/<store>/<op>`: a JSON body in, the
 //!   handler's JSON answer out as `{"result": ...}`.
 //!
@@ -33,6 +36,7 @@ use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
+use tokio::sync::watch;
 
 use crate::proxy::FRONT_HEADER;
 
@@ -184,13 +188,20 @@ pub async fn bind_loopback() -> std::io::Result<TcpListener> {
 }
 
 struct Shared {
+    listening: watch::Sender<Option<u16>>,
     secret: Secret,
     registry: Registry,
 }
 
-/// Answer internal calls on `listener` until the task is dropped.
-pub async fn serve(listener: TcpListener, secret: Secret, registry: Registry) {
-    let shared = Arc::new(Shared { secret, registry });
+/// Answer internal calls on `listener` until the task is dropped. `listening`
+/// gets the port the child says it listens on.
+pub async fn serve(
+    listener: TcpListener,
+    secret: Secret,
+    registry: Registry,
+    listening: watch::Sender<Option<u16>>,
+) {
+    let shared = Arc::new(Shared { listening, secret, registry });
     loop {
         let (stream, peer) = match listener.accept().await {
             Ok(accepted) => accepted,
@@ -221,10 +232,11 @@ async fn handle(
 ) -> Response<Full<Bytes>> {
     let (parts, body) = req.into_parts();
     let outcome = match check(shared, &parts, peer) {
-        Ok(handler) => match read_json(body).await {
-            Ok(body) => match handler {
-                None => Ok(ping(body)),
-                Some(handler) => handler(body).await,
+        Ok(target) => match read_json(body).await {
+            Ok(body) => match target {
+                Target::Ping => Ok(ping(body)),
+                Target::Listening => listening(shared, &body),
+                Target::Store(handler) => handler(body).await,
             },
             Err(error) => Err(error),
         },
@@ -242,14 +254,20 @@ async fn handle(
     }
 }
 
+/// What an accepted request calls.
+enum Target {
+    Ping,
+    Listening,
+    Store(Handler),
+}
+
 /// Every check that needs only the request head: the peer, the secret, the
-/// route, the method and the declared length. `Ok` carries the handler
-/// (`None` for `ping`).
+/// route, the method and the declared length.
 fn check(
     shared: &Shared,
     parts: &hyper::http::request::Parts,
     peer: SocketAddr,
-) -> Result<Option<Handler>, ChannelError> {
+) -> Result<Target, ChannelError> {
     if !is_loopback_peer(&peer) {
         return Err(ChannelError::new(ErrorCode::PermissionDenied, "loopback peers only"));
     }
@@ -266,10 +284,11 @@ fn check(
     if parts.method != Method::POST {
         return Err(ChannelError::new(ErrorCode::MethodNotAllowed, "internal calls are POST"));
     }
-    let handler = match &route {
-        Route::Ping => None,
+    let target = match &route {
+        Route::Ping => Target::Ping,
+        Route::Listening => Target::Listening,
         Route::Store { store, op } => {
-            Some(shared.registry.get(store, op).cloned().ok_or_else(|| {
+            Target::Store(shared.registry.get(store, op).cloned().ok_or_else(|| {
                 ChannelError::new(
                     ErrorCode::NotFound,
                     format!("no operation `{op}` on store `{store}`"),
@@ -280,7 +299,7 @@ fn check(
     if declared_length(&parts.headers).is_some_and(|length| length > MAX_BODY as u64) {
         return Err(ChannelError::new(ErrorCode::TooLarge, format!("body over {MAX_BODY} bytes")));
     }
-    Ok(handler)
+    Ok(target)
 }
 
 fn declared_length(headers: &hyper::HeaderMap) -> Option<u64> {
@@ -301,6 +320,20 @@ async fn drain(parts: &hyper::http::request::Parts, body: Incoming) {
     let _ = tokio::time::timeout(DRAIN_TIMEOUT, Limited::new(body, DRAIN_LIMIT).collect()).await;
 }
 
+/// `listening`: where the child's HTTP server is.
+fn listening(shared: &Shared, body: &Value) -> Result<Value, ChannelError> {
+    let port = body["port"].as_u64().and_then(|port| u16::try_from(port).ok());
+    let port = port.filter(|port| *port != 0).ok_or_else(|| {
+        ChannelError::new(ErrorCode::InvalidArgument, "`port` must be a number in 1..65535")
+    })?;
+    shared.listening.send_if_modified(|current| {
+        let first = current.is_none();
+        current.get_or_insert(port);
+        first
+    });
+    Ok(Value::Null)
+}
+
 /// `ping`: the framing version and this binary's version.
 fn ping(_body: Value) -> Value {
     json!({
@@ -313,6 +346,7 @@ fn ping(_body: Value) -> Value {
 #[derive(Debug, PartialEq, Eq)]
 enum Route {
     Ping,
+    Listening,
     Store { store: String, op: String },
 }
 
@@ -321,6 +355,9 @@ impl Route {
         let rest = path.strip_prefix(PATH_PREFIX)?;
         if rest == "ping" {
             return Some(Route::Ping);
+        }
+        if rest == "listening" {
+            return Some(Route::Listening);
         }
         let mut parts = rest.strip_prefix("store/")?.split('/');
         let (store, op) = (parts.next()?, parts.next()?);
@@ -400,6 +437,7 @@ mod tests {
     #[test]
     fn parses_routes() {
         assert_eq!(Route::parse("/__coc_internal/v1/ping"), Some(Route::Ping));
+        assert_eq!(Route::parse("/__coc_internal/v1/listening"), Some(Route::Listening));
         assert_eq!(
             Route::parse("/__coc_internal/v1/store/notes_index/search"),
             Some(Route::Store { store: "notes_index".into(), op: "search".into() })

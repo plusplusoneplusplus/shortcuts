@@ -1568,6 +1568,7 @@ export declare class NativeSshConnectorCore {
   attemptSucceeded(serverId: string, generation: number, now: number): SshOutcome
   attemptFailed(serverId: string, generation: number, message: string, permanent: boolean, now: number): SshOutcome
   scheduleRetry(serverId: string, random: number, now: number): Array<ConnectorEffect>
+  forwardUnhealthy(serverId: string, generation: number, message: string, now: number): SshOutcome
   retryDue(serverId: string, token: number, generation: number, hasPending: boolean): boolean
 }
 
@@ -4489,6 +4490,12 @@ export declare function dreamsPrefilterCandidate(inputJson: string): string
 /** The run and scheduler limits. */
 export declare function dreamsResolveLimits(inputJson: string): string
 
+/**
+ * js-yaml's `dump(value, { lineWidth })` for a value given as JSON text;
+ * `lineWidth` -1 never folds.
+ */
+export declare function dumpYaml(json: string, lineWidth: number): string
+
 /** An earlier resume of the chat. */
 export interface EarlierRestartResume {
   attempt: number
@@ -4568,6 +4575,18 @@ export interface ExcalidrawSceneResult {
  */
 export declare function execGit(args: Array<string>, repoRoot: string, options?: GitExecOptions | undefined | null): Promise<string>
 
+/** `applyLlmToolPreferences` on tool names. */
+export declare function executorApplyLlmToolPreferences(addons: Array<ExecutorToolAddon>, disabled?: Array<string> | undefined | null): ExecutorToolPreferences
+
+/** The ask_user conflict error text, if any. */
+export declare function executorAskUserConflict(toolNames: Array<string> | undefined | null, nativeCallback: boolean): string | null
+
+/**
+ * `buildConversationHandoff` on `{ turns?, cutoffTurnIndex?, targetProvider,
+ * contextWindow?, extendedBudget? }` (turns slimmed by the wrapper).
+ */
+export declare function executorBuildConversationHandoff(inputJson: string): string | null
+
 /** `CHAT_IMAGE_FAILURE_TEXT` as JSON. */
 export declare function executorChatImageFailureText(): string
 
@@ -4593,6 +4612,24 @@ export declare function executorCleanupChatAttachmentTempDir(cwd: string, tempDi
  */
 export declare function executorCopilotImageModelFailure(modelId?: string | undefined | null, modelJson?: string | undefined | null): string | null
 
+/** The handoff's constants and the web search guidance suffix, as JSON. */
+export declare function executorDecisionConstants(): string
+
+/** `estimateHandoffTokens`. */
+export declare function executorEstimateHandoffTokens(text: string): number
+
+/**
+ * The `globalDisabledSkills` of a parsed `preferences.json` (JSON text), as
+ * JSON; the strict check's failure throws its message.
+ */
+export declare function executorGlobalDisabledSkills(prefsJson: string, strict: boolean): string
+
+/** `conversationHandoffOmittedHistory`. */
+export declare function executorHandoffOmittedHistory(handoff?: string | undefined | null): boolean
+
+/** `resolveHandoffTokenBudget`. */
+export declare function executorHandoffTokenBudget(contextWindow: number | undefined | null, extended: boolean): number
+
 /** One attachment: its `type` (when a string) and `String(path)`. */
 export interface ExecutorImageAttachment {
   kind?: string
@@ -4607,6 +4644,9 @@ export declare function executorLlmToolApprovalLabel(toolName: string): string
 
 /** The tools of a turn the approval gate holds. */
 export declare function executorLlmToolGatedTools(approvalRequired: Array<string>, toolNames: Array<string>): Array<string>
+
+/** `[...new Set([...(existing ?? []), ...extra])]` on JSON arrays. */
+export declare function executorMergeSkillNames(existingJson: string | undefined | null, extraJson: string): string
 
 /** `resolvePersistedReasoningEffort` on the config's `models` block. */
 export declare function executorPersistedReasoningEffort(provider: string, modelId?: string | undefined | null, modelsJson?: string | undefined | null): string | null
@@ -4658,11 +4698,32 @@ export declare function executorTitleDeriveScriptTitle(script: string): string
 /** The prompt asking a model for a chat title. */
 export declare function executorTitlePrompt(firstUser: string, firstAssistant: string): string
 
+/** One addon of `applyLlmToolPreferences`. */
+export interface ExecutorToolAddon {
+  toolNames: Array<string>
+  suffix: string
+}
+
 /**
  * The ledger entries (JSON array) of a live timeline and, for the `any`
  * scope, the stored turns' timelines.
  */
 export declare function executorToolLedgerList(liveJson: string, storedJson?: string | undefined | null, excludeIdJson?: string | undefined | null): string
+
+/** Which tools each addon keeps, and the tool guidance. */
+export interface ExecutorToolPreferences {
+  masks: Array<Array<boolean>>
+  toolGuidance: string
+}
+
+export declare function executorUnifiedSkillLayers(projectDirs: Array<string>, pluginDirs: Array<string>, globalDirs: Array<string>, globalEnabled: boolean): ExecutorUnifiedSkillLayers
+
+/** The unified project > plugin > Global layers. */
+export interface ExecutorUnifiedSkillLayers {
+  pluginDirs: Array<string>
+  globalDirs: Array<string>
+  unifiedDirs: Array<string>
+}
 
 export declare function expireCronEntry(cron: NativeCronEntry): NativeCronChange
 
@@ -6166,6 +6227,12 @@ export declare function llmToolSettingsListJson(flagsIn?: LlmToolRegistryFlags |
  * unreadable.
  */
 export declare function loadRepoScheduleOverrides(path: string): string
+
+/**
+ * js-yaml's `load(text)`: `undefined` for an empty text, and its error text
+ * (reason, line, column and snippet) when the text is not one document.
+ */
+export declare function loadYaml(text: string): unknown
 
 /** The local `list topics` reply. */
 export declare function localChatTopicList(topics: Array<NativeChatTopic>, verbose: boolean, prefix: string, now: number): Array<NativeHelpSegment>

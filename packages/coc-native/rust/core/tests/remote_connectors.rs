@@ -52,6 +52,47 @@ fn ssh_backoff_doubles_with_jitter_and_caps() {
 }
 
 #[test]
+fn ssh_verified_forward_polls_health_but_a_dead_child_returns_to_ssh_backoff() {
+    let mut core = SshConnectorCore::new(SshConnectorCoreOptions::default());
+    let step = core.connect(server(), false, 0.0).unwrap();
+    let child = core.begin_attempt("srv", false, 0.0).child.unwrap();
+    for now in [100.0, 5_200.0, 10_300.0] {
+        let failed = core.forward_unhealthy("srv", step.generation, "CoC is down".into(), now);
+        assert_eq!(kinds(&failed.effects), vec!["retry"]);
+        let effects = core.schedule_retry("srv", 0.99, now);
+        assert_eq!(effects[0].delay_ms, Some(5_000.0));
+        assert!(core.retry_due("srv", effects[0].token.unwrap(), step.generation, false));
+        assert!(core.begin_attempt("srv", true, now + 5_000.0).child.is_none());
+    }
+    let effects = core.child_exit("srv", child, Some(255.0), None, 15_400.0);
+    assert_eq!(kinds(&effects), vec!["abort"]);
+    core.attempt_failed("srv", step.generation, "SSH is down".into(), false, 15_400.0);
+    let scheduled = core.schedule_retry("srv", 0.5, 15_400.0);
+    assert_eq!(scheduled[0].delay_ms, Some(2_000.0));
+    assert!(core.retry_due("srv", scheduled[0].token.unwrap(), step.generation, false));
+    assert!(core.begin_attempt("srv", true, 17_400.0).child.is_some());
+    core.attempt_failed("srv", step.generation, "SSH is down".into(), false, 17_500.0);
+    assert_eq!(core.schedule_retry("srv", 0.5, 17_500.0)[0].delay_ms, Some(4_000.0));
+}
+
+#[test]
+fn ssh_child_exit_replaces_pending_health_timer_with_first_ssh_retry() {
+    let mut core = SshConnectorCore::new(SshConnectorCoreOptions::default());
+    let step = core.connect(server(), false, 0.0).unwrap();
+    let child = core.begin_attempt("srv", false, 0.0).child.unwrap();
+    core.forward_unhealthy("srv", step.generation, "CoC is down".into(), 100.0);
+    let health_timer = core.schedule_retry("srv", 0.5, 100.0)[0].token.unwrap();
+    let effects = core.child_exit("srv", child, Some(255.0), None, 200.0);
+    assert_eq!(kinds(&effects), vec!["clearTimer", "retry"]);
+    assert_eq!(effects[0].token, Some(health_timer));
+    let retry = core.schedule_retry("srv", 0.5, 200.0);
+    assert_eq!(retry[0].delay_ms, Some(2_000.0));
+    assert_eq!(core.state("srv").unwrap().next_retry_at, Some(2_200.0));
+    assert!(core.retry_due("srv", retry[0].token.unwrap(), step.generation, false));
+    assert!(core.begin_attempt("srv", true, 2_200.0).child.is_some());
+}
+
+#[test]
 fn ssh_quiet_background_attempts_keep_the_failed_status() {
     let mut core = SshConnectorCore::new(SshConnectorCoreOptions::default());
     let step = core.connect(server(), false, 0.0).unwrap();

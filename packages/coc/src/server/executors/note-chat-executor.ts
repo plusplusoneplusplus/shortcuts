@@ -22,8 +22,8 @@ import {
     buildFollowUpSuggestionsAddon,
     buildSearchConversationsAddon,
     buildTavilyWebSearchAddon,
-    applyLlmToolPreferences,
 } from './prompt-builder';
+import { applyLlmToolPreferences } from '@plusplusoneplusplus/coc-native';
 import { systemMessageBuilder } from '@plusplusoneplusplus/coc-native';
 import { readEffectiveDisabledLlmTools, readRepoPreferences } from '../preferences-handler';
 import { getNotesRoot } from '../notes/notes-paths';

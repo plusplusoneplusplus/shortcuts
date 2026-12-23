@@ -9,8 +9,8 @@
  *
  * Values cross as JSON text so key order survives (`undefined` fields are
  * dropped, as js-yaml dropped them). File failures reject with Node's `fs`
- * error text and set `code` (`EISDIR`, ...). Reading schedule YAML back stays
- * with the caller (js-yaml). There is no JavaScript fallback.
+ * error text and set `code` (`EISDIR`, ...). `loadYaml` reads schedule YAML
+ * back. There is no JavaScript fallback.
  *
  * Pinned by `rust/core/tests/fixtures/schedule_store/golden.json` and
  * `rust/core/tests/fixtures/repo_event_diff/golden.json`, recorded from the
