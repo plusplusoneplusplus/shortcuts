@@ -19,6 +19,7 @@ import { pullRequestFrontRegistration } from './repos/front-registration';
 import type { RepoTreeService } from './repos/tree-service';
 import type { ChatContextDeps } from './rpc/chat-context';
 import { chatContextFrontRegistration } from './rpc/chat-context-front';
+import { pairingFrontRegistration, type DeviceServiceDeps } from './rpc/device-service';
 import { extensionContextFrontRegistration } from './rpc/extension-context';
 import { sandboxFrontRegistration, type SandboxServiceDeps } from './rpc/sandbox-service';
 import { workItemFrontRegistration } from './rpc/work-item-front';
@@ -47,6 +48,8 @@ export interface FrontRegistrationDeps {
     chats: ChatContextDeps;
     /** The Teams chats when `coc-server` owns them. */
     teamsChats: FrontTeamsChats | undefined;
+    /** The ways in for a phone that pairs. */
+    devices: Omit<DeviceServiceDeps, 'dataDir'>;
 }
 
 export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistration[] {
@@ -59,6 +62,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         extensionContextFrontRegistration({ dataDir, store, config, cronEnabled }),
         gitFrontRegistration(deps),
         pageCommentsFrontRegistration(deps),
+        pairingFrontRegistration(deps.devices),
         projectClonesFrontRegistration(deps),
         pullRequestFrontRegistration(deps),
         repoPreferencesFrontRegistration(deps),

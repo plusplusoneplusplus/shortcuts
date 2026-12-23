@@ -104,7 +104,7 @@ import { FrontTeamsChats } from './messaging/front-teams-chats';
 import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
 import { SlackChatsRuntime } from './messaging/slack-chats-runtime';
 import { readCocVersion } from './core/build-metadata';
-import { registerRpcServices } from './rpc/register-services';
+import { registerRpcServices, type RpcServerContext } from './rpc/register-services';
 import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
 import { PeerChannel } from './peers/peer-channel';
 import { startPeerLinks } from './peers/peer-links';
@@ -1052,6 +1052,20 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Open file explorers watch their repo through the EventService `files` target.
     const explorerWatcher = new ExplorerWatcher(workspaceId => repoTreeService.resolveRepoRoot(workspaceId), undefined, watchService);
     const getServerName = () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname);
+    const devices: RpcServerContext['devices'] = {
+        profile: devTunnelProfile,
+        getPort: () => front?.port ?? (Number(new URL(localBaseUrl).port) || port),
+        getServer: () => ({ name: runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname), identity: serverIdentity }),
+        scheduler: backgroundScheduler,
+        tailnet: { ensureListening: () => tailnet ? tailnet.ensureListening() : Promise.reject(new Error('the server is still starting')) },
+        pairingPort: {
+            ensure: () => pairingPort ? pairingPort.ensure() : Promise.reject(new Error('the server is still starting')),
+            close: () => pairingPort?.close() ?? Promise.resolve(),
+        },
+        tunnelPhonePort: useDedicatedPhonePort ? {
+            ensure: () => tunnelPhonePort ? tunnelPhonePort.ensure() : Promise.reject(new Error('the server is still starting')),
+        } : undefined,
+    };
     const handleRpc = createRpcHandler(router => registerRpcServices(router, {
         dataDir,
         changes: changeFeed,
@@ -1070,20 +1084,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             runtime: () => ({ features: buildRuntimeFeatures(runtimeConfigService.config), revision: runtimeConfigService.revision }),
             bindAddress: publicHost,
         },
-        devices: {
-            profile: devTunnelProfile,
-            getPort: () => front?.port ?? (Number(new URL(localBaseUrl).port) || port),
-            getServer: () => ({ name: runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname), identity: serverIdentity }),
-            scheduler: backgroundScheduler,
-            tailnet: { ensureListening: () => tailnet ? tailnet.ensureListening() : Promise.reject(new Error('the server is still starting')) },
-            pairingPort: {
-                ensure: () => pairingPort ? pairingPort.ensure() : Promise.reject(new Error('the server is still starting')),
-                close: () => pairingPort?.close() ?? Promise.resolve(),
-            },
-            tunnelPhonePort: useDedicatedPhonePort ? {
-                ensure: () => tunnelPhonePort ? tunnelPhonePort.ensure() : Promise.reject(new Error('the server is still starting')),
-            } : undefined,
-        },
+        devices,
         canvases: canvasMutations,
         canvasExtensions: createCanvasExtensionOps({ dataDir, processStore: store, runtime: canvasExtensionRuntime }),
         notes: notesFileOps,
@@ -1103,6 +1104,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         bridge,
         sandboxes: rpcDeps.sandboxes,
         teamsChats: frontTeamsChats,
+        devices,
         config: () => runtimeConfigService.config,
         cronEnabled: resolvedConfig?.cron?.enabled ?? false,
         chats: {
