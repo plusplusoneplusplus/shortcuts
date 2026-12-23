@@ -293,11 +293,24 @@ mod tests {
     #[test]
     fn stops_serving() {
         let tmp = tempfile::tempdir().unwrap();
-        fs::write(tmp.path().join("a.html"), "a").unwrap();
+        // A body no other server can hold: once stopped, the port is free and
+        // a test running at the same time may be given it, so "nothing
+        // listens" is not something this test can promise. What it can
+        // promise is that this folder is no longer served there.
+        let marker = format!("served from {}", tmp.path().display());
+        fs::write(tmp.path().join("a.html"), &marker).unwrap();
         let mut pages = FilePages::new(tmp.path().to_string_lossy().into_owned());
         pages.resolve(&file_url(&tmp.path().join("a.html"))).unwrap();
         let port = pages.running.as_ref().unwrap().port;
+        assert!(request(port, "GET", "/a.html").ends_with(&marker));
         pages.stop();
-        assert!(TcpStream::connect(("127.0.0.1", port)).is_err());
+        assert!(pages.running.is_none());
+        let Ok(mut stream) = TcpStream::connect(("127.0.0.1", port)) else { return };
+        // Something else owns the port now: it must not be our server.
+        stream.set_read_timeout(Some(std::time::Duration::from_secs(2))).unwrap();
+        let _ = stream.write_all(b"GET /a.html HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
+        let mut answer = String::new();
+        let _ = stream.read_to_string(&mut answer);
+        assert!(!answer.contains(&marker), "port {port} still serves the stopped folder");
     }
 }
