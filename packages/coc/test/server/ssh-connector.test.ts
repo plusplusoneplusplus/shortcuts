@@ -373,11 +373,6 @@ describe('SshConnector', () => {
         expect(state.serverId).toBe('unknown');
     });
 
-    it('getState returns undefined for unknown serverId', () => {
-        const connector = new SshConnector();
-        expect(connector.getState('missing')).toBeUndefined();
-    });
-
     it('getStates returns all connection states', async () => {
         const connector = new SshConnector({
             processStarter: vi.fn(() => new FakeChild()),

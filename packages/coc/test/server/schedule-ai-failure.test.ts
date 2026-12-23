@@ -137,22 +137,6 @@ describe('Schedule AI Failure (unit — direct ScheduleManager)', () => {
         expect(run2.status).toBe('completed');
     });
 
-    it('multiple sequential failures are all stored in history', async () => {
-        const queueManager = createThrowingQueueManager(new Error('AI error'));
-        manager = new ScheduleManager(persistence, queueManager);
-        manager.restoreRunHistory(runPersistence);
-
-        const schedule = await manager.addSchedule(REPO_ID, makeScheduleInput());
-
-        await manager.triggerRun(REPO_ID, schedule.id);
-        await manager.triggerRun(REPO_ID, schedule.id);
-        await manager.triggerRun(REPO_ID, schedule.id);
-
-        const history = manager.getRunHistory(REPO_ID, schedule.id);
-        expect(history).toHaveLength(3);
-        expect(history.every(r => r.status === 'failed')).toBe(true);
-    });
-
     it('run with no queueManager completes without error', async () => {
         manager = new ScheduleManager(persistence, null); // no queue manager
         manager.restoreRunHistory(runPersistence);

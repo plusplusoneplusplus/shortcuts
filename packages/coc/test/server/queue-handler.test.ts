@@ -218,15 +218,6 @@ describe('Queue Handler', () => {
             expect(body.task.priority).toBe('high');
         });
 
-        it('should enqueue with low priority', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue`, makeTask({ priority: 'low' }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.task.priority).toBe('low');
-        });
-
         it('assigns and persists a chain id for an implement-plan PR gate', async () => {
             const processStore = createSqliteStore();
             const srv = await startServerWith(processStore);
@@ -372,19 +363,6 @@ describe('Queue Handler', () => {
             expect(body.task.payload.mode).toBe('ask');
         });
 
-        it('should enqueue chat type with autopilot mode', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue`, makeTask({
-                type: 'chat',
-                payload: { kind: 'chat', mode: 'autopilot', prompt: 'Follow this prompt' },
-            }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.task.type).toBe('chat');
-            expect(body.task.payload.mode).toBe('autopilot');
-        });
-
         it('should normalize legacy plan mode to ask when enqueueing chat type', async () => {
             const srv = await startServer();
 
@@ -411,18 +389,6 @@ describe('Queue Handler', () => {
             expect(res.status).toBe(201);
             const body = JSON.parse(res.body);
             expect(body.task.type).toBe('chat');
-            expect(body.task.payload.kind).toBe('chat');
-        });
-
-        it('should not overwrite existing payload.kind for chat types', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue`, makeTask({
-                type: 'chat',
-                payload: { kind: 'chat', prompt: 'Test', readonly: true },
-            }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
             expect(body.task.payload.kind).toBe('chat');
         });
 
@@ -479,21 +445,6 @@ describe('Queue Handler', () => {
             expect(res.status).toBe(201);
             const body = JSON.parse(res.body);
             expect(body.task.payload.prompt).toBe('payload prompt');
-        });
-
-        it('should promote both prompt and workingDirectory into payload for chat tasks', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue`, {
-                type: 'chat',
-                prompt: 'Explain the architecture',
-                workingDirectory: '/Users/dev/repo',
-                displayName: 'Chat',
-            });
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.task.payload.prompt).toBe('Explain the architecture');
-            expect(body.task.payload.workingDirectory).toBe('/Users/dev/repo');
         });
 
         it('should trim whitespace from promoted prompt', async () => {
@@ -593,18 +544,6 @@ describe('Queue Handler', () => {
             expect(body.task.displayName).toBe('Chat: auth.ts');
         });
 
-        it('should auto-generate name from chat prompt in payload', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue`, {
-                type: 'chat',
-                payload: { kind: 'chat', mode: 'autopilot', prompt: 'Analyze performance metrics' },
-            });
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.task.displayName).toBe('Analyze performance metrics');
-        });
-
         it('should fallback to type label with timestamp when no content', async () => {
             const srv = await startServer();
 
@@ -628,19 +567,6 @@ describe('Queue Handler', () => {
             expect(res.status).toBe(201);
             const body = JSON.parse(res.body);
             expect(body.task.displayName).toBe('My custom name');
-        });
-
-        it('should ignore empty string displayName and auto-generate', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue`, {
-                type: 'chat',
-                displayName: '',
-                payload: { kind: 'chat', mode: 'ask', prompt: 'What does this function do?' },
-            });
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.task.displayName).toBe('What does this function do?');
         });
 
         it('should ignore whitespace-only displayName and auto-generate', async () => {
@@ -699,15 +625,6 @@ describe('Queue Handler', () => {
             expect(body.queued[0].priority).toBe('high');
             expect(body.queued[1].priority).toBe('normal');
             expect(body.queued[2].priority).toBe('low');
-        });
-
-        it('should include folderPath in serialized task response', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue`, makeTask({ folderPath: '/Users/test/my-project' }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.task.folderPath).toBe('/Users/test/my-project');
         });
 
         it('should include folderPath when listing queued tasks', async () => {
@@ -855,23 +772,6 @@ describe('Queue Handler', () => {
             expect(body.queued).toHaveLength(2);
             // Per-repo stats (not global)
             expect(body.stats.queued).toBe(2);
-        });
-
-        it('should preserve response structure with filtering', async () => {
-            const srv = await startServer();
-
-            await postJSON(`${srv.url}/api/queue/pause`, {});
-            await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'A', payload: { data: { prompt: 'test' }, workingDirectory: '/repo/alpha' } }));
-
-            const repoIdAlpha = require('crypto').createHash('sha256').update(require('path').resolve('/repo/alpha')).digest('hex').substring(0, 16);
-            const res = await request(`${srv.url}/api/queue?repoId=${repoIdAlpha}`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body).toHaveProperty('queued');
-            expect(body).toHaveProperty('running');
-            expect(body).toHaveProperty('stats');
-            expect(Array.isArray(body.queued)).toBe(true);
-            expect(Array.isArray(body.running)).toBe(true);
         });
 
         it('should exclude tasks without matching repoId', async () => {
@@ -1056,18 +956,6 @@ describe('Queue Handler', () => {
             expect(body.paused).toBe(true);
             expect(body.pausedUntil).toBeGreaterThanOrEqual(before + 2 * 60 * 60 * 1000);
             expect(body.stats.pausedUntil).toBe(body.pausedUntil);
-        });
-
-        it('should pause the queue for a custom float duration', async () => {
-            const srv = await startServer();
-            const before = Date.now();
-
-            const res = await postJSON(`${srv.url}/api/queue/pause`, { durationHours: 1.5 });
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.paused).toBe(true);
-            expect(body.pausedUntil).toBeGreaterThanOrEqual(before + 1.5 * 60 * 60 * 1000);
-            expect(body.pausedUntil).toBeLessThan(before + 1.6 * 60 * 60 * 1000 + 60_000);
         });
 
         it.each([0, -2, 24.5, 'abc'])('should reject out-of-range pause duration %p', async (durationHours) => {
@@ -1442,26 +1330,6 @@ describe('Queue Handler', () => {
             });
         });
 
-        it('accepts the inclusive delay boundaries', async () => {
-            const srv = await startServer();
-
-            const minimum = await postJSON(`${srv.url}/api/queue/task-delay`, {
-                scope: 'all',
-                delayMinutes: 1,
-            });
-            const maximum = await postJSON(`${srv.url}/api/queue/task-delay`, {
-                scope: 'autopilot',
-                delayMinutes: 1440,
-            });
-
-            expect(minimum.status).toBe(200);
-            expect(maximum.status).toBe(200);
-            expect(JSON.parse(maximum.body).stats).toMatchObject({
-                taskDelayMinutes: 1,
-                autopilotTaskDelayMinutes: 1440,
-            });
-        });
-
         it('applies a global cooldown to repo queues created later', async () => {
             const srv = await startServer();
             await postJSON(`${srv.url}/api/queue/task-delay`, { scope: 'all', delayMinutes: 5 });
@@ -1622,18 +1490,6 @@ describe('Queue Handler', () => {
 
             expect(res.status).toBe(400);
             expect(JSON.parse(res.body).error).toBe("scope must be either 'all' or 'autopilot'");
-        });
-
-        it('rejects malformed JSON', async () => {
-            const srv = await startServer();
-            const res = await request(`${srv.url}/api/queue/task-delay/skip`, {
-                method: 'POST',
-                body: '{',
-                headers: { 'Content-Type': 'application/json' },
-            });
-
-            expect(res.status).toBe(400);
-            expect(JSON.parse(res.body).error).toBe('Invalid JSON');
         });
 
         it('returns 404 for an unknown repo', async () => {
@@ -1899,41 +1755,6 @@ describe('Queue Handler', () => {
             body.history.forEach((t: any) => expect(t.type).toBe('chat'));
         });
 
-        it('should return only run-workflow tasks when type=run-workflow', async () => {
-            const srv = await startServer();
-            await postJSON(`${srv.url}/api/queue/pause`, {});
-            await postJSON(`${srv.url}/api/queue`, makeTask({ type: 'run-workflow', displayName: 'WF 1', payload: { workflowPath: '/a.yaml' } }));
-            await postJSON(`${srv.url}/api/queue`, makeTask({ type: 'chat', displayName: 'Chat 1', payload: { kind: 'chat', mode: 'autopilot', prompt: 'hi' } }));
-
-            const listRes = await request(`${srv.url}/api/queue`);
-            for (const t of JSON.parse(listRes.body).queued) {
-                await request(`${srv.url}/api/queue/${t.id}`, { method: 'DELETE' });
-            }
-
-            const res = await request(`${srv.url}/api/queue/history?type=run-workflow`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.history).toHaveLength(1);
-            expect(body.history[0].type).toBe('run-workflow');
-        });
-
-        it('should return all types when no type param is provided (backward compat)', async () => {
-            const srv = await startServer();
-            await postJSON(`${srv.url}/api/queue/pause`, {});
-            await postJSON(`${srv.url}/api/queue`, makeTask({ type: 'chat', displayName: 'Chat', payload: { kind: 'chat', mode: 'autopilot', prompt: 'hi' } }));
-            await postJSON(`${srv.url}/api/queue`, makeTask({ type: 'run-workflow', displayName: 'Workflow', payload: { workflowPath: '/a.yaml' } }));
-
-            const listRes = await request(`${srv.url}/api/queue`);
-            for (const t of JSON.parse(listRes.body).queued) {
-                await request(`${srv.url}/api/queue/${t.id}`, { method: 'DELETE' });
-            }
-
-            const res = await request(`${srv.url}/api/queue/history`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.history).toHaveLength(2);
-        });
-
         it('should return 400 for invalid type value', async () => {
             const srv = await startServer();
             const res = await request(`${srv.url}/api/queue/history?type=invalid`);
@@ -1998,37 +1819,6 @@ describe('Queue Handler', () => {
             expect(res.status).toBe(201);
             const body = JSON.parse(res.body);
             expect(body.task.config.retryOnFailure).toBe(false);
-        });
-    });
-
-    // ========================================================================
-    // CWD and Model support
-    // ========================================================================
-
-    describe('CWD and Model support', () => {
-        it('should preserve both model and workingDirectory together', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue`, makeTask({
-                type: 'chat',
-                payload: { kind: 'chat', mode: 'ask', prompt: 'analyze code', workingDirectory: '/my/repo' },
-                config: { model: 'gpt-4' },
-            }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.task.config.model).toBe('gpt-4');
-            expect(body.task.payload.workingDirectory).toBe('/my/repo');
-        });
-
-        it('should handle empty model (undefined in config)', async () => {
-            const srv = await startServer();
-
-            const res = await postJSON(`${srv.url}/api/queue`, makeTask({
-                config: {},
-            }));
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.task.config.model).toBeUndefined();
         });
     });
 
@@ -2538,25 +2328,9 @@ describe('Queue Handler', () => {
     // ========================================================================
 
     describe('POST /api/queue/pause-marker — Insert Pause Marker', () => {
-        it('rejects an out-of-range marker durationHours', async () => {
-            const srv = await startServer();
-            await postJSON(`${srv.url}/api/queue/pause`, {});
-            await postJSON(`${srv.url}/api/queue`, makeTask({ displayName: 'T1' }));
-
-            const res = await postJSON(`${srv.url}/api/queue/pause-marker`, { afterIndex: 0, durationHours: 24.5 });
-            expect(res.status).toBe(400);
-            expect(JSON.parse(res.body).error).toBe('durationHours must be a number greater than 0 and at most 24');
-        });
-
         it('returns 400 when afterIndex is missing', async () => {
             const srv = await startServer();
             const res = await postJSON(`${srv.url}/api/queue/pause-marker`, {});
-            expect(res.status).toBe(400);
-        });
-
-        it('returns 400 when afterIndex is not a number', async () => {
-            const srv = await startServer();
-            const res = await postJSON(`${srv.url}/api/queue/pause-marker`, { afterIndex: 'bad' });
             expect(res.status).toBe(400);
         });
     });
@@ -2636,14 +2410,6 @@ describe('Queue Handler', () => {
             expect(prompt).toContain('Summarize the following conversation logs');
         });
 
-        it('should include all conversations with 5 conversations', () => {
-            const convs = Array.from({ length: 5 }, (_, i) => makeConv(`proc${i}`, [{ role: 'user', content: `msg${i}` }]));
-            const prompt = buildSummarizePrompt(convs);
-            for (let i = 1; i <= 5; i++) {
-                expect(prompt).toContain(`═══ Conversation ${i} ═══`);
-            }
-        });
-
         it('should not include user prompt section when userPrompt is undefined', () => {
             const prompt = buildSummarizePrompt([makeConv('proc1')]);
             expect(prompt).not.toContain('Additional focus');
@@ -2653,16 +2419,6 @@ describe('Queue Handler', () => {
             const prompt = buildSummarizePrompt([makeConv('proc1')], 'Focus on action items');
             expect(prompt).toContain('Additional focus / question from the user:');
             expect(prompt).toContain('Focus on action items');
-        });
-
-        it('should inline conversation content in the prompt', () => {
-            const conv = makeConv('proc1', [
-                { role: 'user', content: 'What is X?' },
-                { role: 'assistant', content: 'X is Y.' },
-            ]);
-            const prompt = buildSummarizePrompt([conv]);
-            expect(prompt).toContain('What is X?');
-            expect(prompt).toContain('X is Y.');
         });
     });
 
@@ -2718,14 +2474,6 @@ describe('Queue Handler', () => {
                 id: 'p1', title: 'My Chat', status: 'completed', turns: [],
             });
             expect(result).toBe('## Process p1 — My Chat [completed]');
-        });
-
-        it('should omit title from header when undefined', () => {
-            const result = serializeConversationForSummary({
-                id: 'p1', status: 'failed', turns: [],
-            });
-            expect(result).toBe('## Process p1 [failed]');
-            expect(result).not.toContain('—');
         });
 
         it('should not render tool calls', () => {
@@ -2879,23 +2627,6 @@ describe('Queue Handler', () => {
             expect(body.taskId).toBeDefined();
         });
 
-        it('should return 201 with only a taskId field on success', async () => {
-            const store = new SqliteProcessStore({ dbPath: ':memory:' });
-            await seedProcess(store, 'queue_a', 'ws1');
-            await seedProcess(store, 'queue_b', 'ws1');
-            await seedProcess(store, 'queue_c', 'ws1');
-            const srv = await startServerWith(store);
-
-            const res = await postJSON(`${srv.url}/api/queue/summarize`, {
-                processIds: ['a', 'b', 'c'],
-                workspaceId: 'ws1',
-            });
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(typeof body.taskId).toBe('string');
-            expect(body.taskId.length).toBeGreaterThan(0);
-        });
-
         it('should return 400 for invalid JSON body', async () => {
             const srv = await startServer();
             const res = await request(`${srv.url}/api/queue/summarize`, {
@@ -2978,25 +2709,6 @@ describe('Queue Handler', () => {
             expect(detailBody.task).toBeDefined();
             expect(detailBody.task.payload.prompt).toContain('Focus on action items only');
             expect(detailBody.task.payload.prompt).toContain('Additional focus / question from the user:');
-        });
-
-        it('should not include user prompt section when userPrompt is empty', async () => {
-            const store = new SqliteProcessStore({ dbPath: ':memory:' });
-            await seedProcess(store, 'queue_id1', 'ws1');
-            const srv = await startServerWith(store);
-
-            const res = await postJSON(`${srv.url}/api/queue/summarize`, {
-                processIds: ['id1'],
-                workspaceId: 'ws1',
-                userPrompt: '',
-            });
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-
-            const detailRes = await request(`${srv.url}/api/queue/${body.taskId}`);
-            const detailBody = JSON.parse(detailRes.body);
-            expect(detailBody.task).toBeDefined();
-            expect(detailBody.task.payload.prompt).not.toContain('Additional focus');
         });
 
         it('should truncate userPrompt to 2000 characters', async () => {

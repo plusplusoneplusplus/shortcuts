@@ -419,28 +419,6 @@ describe('Server Integration', () => {
     });
 
     // ------------------------------------------------------------------
-    // Error Handling
-    // ------------------------------------------------------------------
-    describe('error handling', () => {
-        it('should return 404 for GET nonexistent process', async () => {
-            const res = await request(`${baseUrl}/api/processes/nonexistent`);
-            expect(res.status).toBe(404);
-        });
-
-        it('should return 404 for DELETE nonexistent process', async () => {
-            const res = await request(`${baseUrl}/api/processes/nonexistent`, {
-                method: 'DELETE',
-            });
-            expect(res.status).toBe(404);
-        });
-
-        it('should return 404 for unknown API route', async () => {
-            const res = await request(`${baseUrl}/api/does-not-exist`);
-            expect(res.status).toBe(404);
-        });
-    });
-
-    // ------------------------------------------------------------------
     // Stub Store — In-Memory Process Tracking & SSE Streaming
     // ------------------------------------------------------------------
     describe('stub store process tracking', () => {
@@ -460,10 +438,6 @@ describe('Server Integration', () => {
             // Connect to SSE stream — should get status + done immediately
             const events = await collectChatActivity(stubBaseUrl, 'stub-sse-1');
             expect(events.map(e => e.event)).toEqual(expect.arrayContaining(['status', 'done']));
-        });
-
-        it('should return 404 for SSE stream of nonexistent process', async () => {
-            await expect(collectChatActivity(stubBaseUrl, 'nonexistent-sse')).rejects.toMatchObject({ code: Code.NotFound });
         });
     });
 

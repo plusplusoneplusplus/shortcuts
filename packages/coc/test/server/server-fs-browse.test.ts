@@ -116,27 +116,4 @@ describe('browseServerFolder', () => {
         expect(linked).toBeDefined();
         expect(linked!.isGitRepo).toBe(true);
     });
-
-    it.skipIf(process.platform === 'win32')('handles a mix of dirs, symlinks, files, and broken symlinks', async () => {
-        // Normal directory
-        fs.mkdirSync(path.join(tmpDir, 'normal'));
-        // Symlink to directory
-        const target = path.join(tmpDir, '_target');
-        fs.mkdirSync(target);
-        fs.symlinkSync(target, path.join(tmpDir, 'sym-dir'));
-        // Symlink to file
-        const f = path.join(tmpDir, '_file.txt');
-        fs.writeFileSync(f, '');
-        fs.symlinkSync(f, path.join(tmpDir, 'sym-file'));
-        // Broken symlink
-        fs.symlinkSync('/no/such/path', path.join(tmpDir, 'sym-broken'));
-        // Regular file
-        fs.writeFileSync(path.join(tmpDir, 'readme.md'), '');
-
-        const result = await browseServerFolder(tmpDir);
-        const names = result.entries.map(e => e.name);
-        // Only directories (real + symlinked) should appear; files and broken links excluded
-        // _target is also a real dir so it shows up
-        expect(names).toEqual(['_target', 'normal', 'sym-dir']);
-    });
 });

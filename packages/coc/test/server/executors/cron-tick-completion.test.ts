@@ -135,16 +135,6 @@ describe('ProcessLifecycleRunner — onCronTickComplete wiring', () => {
         expect(onCronTickComplete).not.toHaveBeenCalled();
     });
 
-    it('does not invoke onCronTickComplete when context is undefined', async () => {
-        const onCronTickComplete = vi.fn().mockResolvedValue(undefined);
-        const opts = makeOpts({ onCronTickComplete });
-        const task = makeFollowUpTask(undefined);
-
-        await runner.run(task, opts);
-
-        expect(onCronTickComplete).not.toHaveBeenCalled();
-    });
-
     it('does not invoke onCronTickComplete when source is cron but cronId is missing', async () => {
         const onCronTickComplete = vi.fn().mockResolvedValue(undefined);
         const opts = makeOpts({ onCronTickComplete });

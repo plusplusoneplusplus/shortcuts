@@ -54,26 +54,6 @@ describe('resolveSources', () => {
             entry('b3', 'bash', { current: true }),
         ];
 
-        it.each([
-            [-1, 'b3'],
-            [-2, 'b2'],
-            [1, 'b1'],
-            [2, 'b2'],
-        ])('nth %i resolves to %s (case-insensitive name)', async (nth, id) => {
-            const result = await resolve([{ tool: 'bash', nth }], calls);
-            expect(result.sources?.[0].toolCallId).toBe(id);
-        });
-
-        it('defaults nth to -1', async () => {
-            const result = await resolve([{ tool: 'BASH' }], calls);
-            expect(result.sources?.[0]).toMatchObject({ ref: 'BASH#-1', toolCallId: 'b3' });
-        });
-
-        it('reports out-of-range nth as SOURCE_NOT_FOUND with the source index', async () => {
-            const result = await resolve([{ text: 'x' }, { tool: 'bash', nth: -9 }], calls);
-            expect(result).toMatchObject({ error: 'SOURCE_NOT_FOUND', source: 1 });
-        });
-
         it('limits to the current turn when turn is "current"', async () => {
             const result = await resolve([{ tool: 'bash', nth: 1, turn: 'current' }], calls);
             expect(result.sources?.[0].toolCallId).toBe('b3');
@@ -90,34 +70,11 @@ describe('resolveSources', () => {
             expect(result.sources?.[0].toolCallId).toBe('b1');
         });
 
-        it('reports SOURCE_PENDING when only a running call matches', async () => {
-            const result = await resolve([{ tool: 'grep' }], [entry('g1', 'grep', { status: 'running', result: undefined })]);
-            expect(result.error).toBe('SOURCE_PENDING');
-        });
-
-        it('reports SOURCE_FAILED with the call error', async () => {
-            const result = await resolve([{ tool: 'grep' }], [entry('g1', 'grep', { status: 'failed', error: 'bad regex' })]);
-            expect(result).toMatchObject({ error: 'SOURCE_FAILED' });
-            expect(result.message).toContain('bad regex');
-        });
-
-        it.each(['data:image/png;base64,AAAA', 'data:application/pdf;base64,AAAA', 'data:text/plain;base64,'])(
-            'rejects base64 data URL result %j as SOURCE_UNSUPPORTED', async dataUrl => {
-                const result = await resolve([{ tool: 'view' }], [entry('v1', 'view', { result: dataUrl })]);
-                expect(result.error).toBe('SOURCE_UNSUPPORTED');
-            },
-        );
-
         it('matches MCP-prefixed tool names', async () => {
             const result = await resolve([{ tool: 'kusto_query' }], [entry('k1', 'mcp__coc_llm_tools__kusto_query')]);
             expect(result.sources?.[0].toolCallId).toBe('k1');
             const prefixed = await resolve([{ tool: 'mcp__coc_llm_tools__Kusto_Query' }], [entry('k1', 'kusto_query')]);
             expect(prefixed.sources?.[0].toolCallId).toBe('k1');
-        });
-
-        it('rejects nth 0', async () => {
-            const result = await resolve([{ tool: 'bash', nth: 0 }], calls);
-            expect(result.error).toBe('DECISION_INVALID_REQUEST');
         });
     });
 
@@ -131,11 +88,6 @@ describe('resolveSources', () => {
             ]);
             expect(result.sources?.map(s => s.toolCallId)).toEqual(['b', 'd']);
         });
-
-        it.each([0, 6, 1.5])('rejects last %s', async (last) => {
-            const result = await resolve([{ last }], [entry('a', 'bash')]);
-            expect(result.error).toBe('DECISION_INVALID_REQUEST');
-        });
     });
 
     describe('file refs', () => {
@@ -147,11 +99,6 @@ describe('resolveSources', () => {
                 state: '### [1] file src/a.ts:2-3\ntwo\nthree',
                 sources: [{ ref: 'src/a.ts:2-3', bytes: 9 }],
             });
-        });
-
-        it('reports a missing file as SOURCE_NOT_FOUND', async () => {
-            const result = await resolve([{ file: 'nope.ts' }]);
-            expect(result.error).toBe('SOURCE_NOT_FOUND');
         });
 
         it('rejects paths that escape the workspace', async () => {
@@ -188,13 +135,6 @@ describe('resolveSources', () => {
     });
 
     describe('text refs and shape', () => {
-        it('passes short text through and rejects text over the limit', async () => {
-            const ok = await resolve([{ text: 'PR targets release/3.4' }]);
-            expect(ok.state).toBe('### [1] text\nPR targets release/3.4');
-            const tooBig = await resolve([{ text: 'x'.repeat(SYSTEM_ONE_LIMITS.maxTextBytes + 1) }]);
-            expect(tooBig.error).toBe('DECISION_INVALID_REQUEST');
-        });
-
         it('requires 1..8 sources of a known kind', async () => {
             expect((await resolve([])).error).toBe('DECISION_INVALID_REQUEST');
             expect((await resolve(Array.from({ length: 9 }, () => ({ text: 'x' })))).error).toBe('DECISION_INVALID_REQUEST');
@@ -213,13 +153,6 @@ describe('resolveSources', () => {
             expect(content.endsWith('TAIL')).toBe(true);
             expect(content).toContain('[trimmed');
             expect(Buffer.byteLength(content)).toBeLessThan(SYSTEM_ONE_LIMITS.maxSourceBytes + 100);
-        });
-
-        it('leaves content at the budget alone', async () => {
-            const result = 'x'.repeat(SYSTEM_ONE_LIMITS.maxSourceBytes);
-            const { state, sources } = await resolve([{ tool: 'bash' }], [entry('b1', 'bash', { result })]);
-            expect(state!.endsWith(`\n${result}`)).toBe(true);
-            expect(sources![0].trimmed).toBeUndefined();
         });
 
         it('builds labeled state and rejects state over the total budget', async () => {

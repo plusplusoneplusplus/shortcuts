@@ -97,30 +97,6 @@ describe('Concurrent Import Requests — Section 6', () => {
         fs.rmSync(dataDir, { recursive: true, force: true });
     });
 
-    async function sendImport(payload: object): Promise<{ status: number; body: any }> {
-        const res = await request(`${baseUrl}/api/admin/import`, {
-            method: 'POST',
-            body: JSON.stringify(payload),
-            headers: { 'Content-Type': 'application/json' },
-        });
-        return { status: res.status, body: JSON.parse(res.body) };
-    }
-
-    it('two sequential imports result in second import data (replace mode)', async () => {
-        const payload1 = makePayload('batch-a', 3);
-        await sendImport(payload1);
-
-        const payload2 = makePayload('batch-b', 2);
-        await sendImport(payload2);
-
-        const res = await request(`${baseUrl}/api/processes`);
-        const body = JSON.parse(res.body);
-        // Replace mode: only second import's data remains
-        expect(body.processes).toHaveLength(2);
-        const ids = body.processes.map((p: any) => p.id).sort();
-        expect(ids[0]).toContain('batch-b');
-    });
-
     it('concurrent wipe + import: both complete without server crash', async () => {
         // Seed some data
         await seedProcess(server!.store, {

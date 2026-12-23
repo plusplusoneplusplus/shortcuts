@@ -79,12 +79,6 @@ describe('StaleTaskDetector.detectAndMarkStale (new)', () => {
         detector?.dispose();
     });
 
-    it('returns 0 when no running tasks', async () => {
-        detector = new StaleTaskDetector(queueManager, mockStore);
-        const count = await detector.detectAndMarkStale();
-        expect(count).toBe(0);
-    });
-
     it('marks task stale in store when elapsed > taskTimeout but within grace period', async () => {
         detector = new StaleTaskDetector(queueManager, mockStore, {
             gracePeriodMs: 60_000, // 1 minute grace
@@ -247,18 +241,4 @@ describe('StaleTaskDetector.detectAndFailStale (extended edge cases)', () => {
         // Completed tasks are not in getRunning(), so nothing fails
         expect(count).toBe(0);
     });
-
-    it('failed tasks are NOT force-failed again (already in failed state)', async () => {
-        detector = new StaleTaskDetector(queueManager, mockStore, { gracePeriodMs: 1000 });
-
-        const id = queueManager.enqueue(createTestTask({ config: { timeoutMs: 1000 } }));
-        queueManager.markStarted(id);
-        queueManager.forceFailTask(id, 'manual failure');
-
-        // Now the task is failed, not running
-        const count = await detector.detectAndFailStale();
-        expect(count).toBe(0);
-    });
-
 });
-

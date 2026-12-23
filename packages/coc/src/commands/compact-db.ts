@@ -7,13 +7,13 @@
  */
 
 import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
 import { EXIT_CODES } from '../cli';
 import { printError, printInfo, printSuccess, printWarning } from '../logger';
 import { loadConfigFile, createProcessStore } from '../config';
 import { processDatabaseInUse } from '@plusplusoneplusplus/coc-native';
 import type { ToolOutputCompactionResult } from '@plusplusoneplusplus/forge';
+import { resolveDataDir } from '../data-dir';
 
 export interface CompactDbCommandOptions {
     /** Data directory (default: ~/.coc). */
@@ -22,11 +22,6 @@ export interface CompactDbCommandOptions {
     vacuum?: boolean;
     /** Rows per write transaction. */
     batchSize?: number;
-}
-
-function resolveDataDir(input: string): string {
-    if (input.startsWith('~')) return path.join(os.homedir(), input.slice(1));
-    return path.resolve(input);
 }
 
 function mb(bytes: number): string {
@@ -43,7 +38,7 @@ function describe(result: ToolOutputCompactionResult): string {
 }
 
 export async function executeCompactDb(options: CompactDbCommandOptions): Promise<number> {
-    const dataDir = resolveDataDir(options.dataDir ?? '~/.coc');
+    const dataDir = resolveDataDir(options.dataDir);
     const dbPath = path.join(dataDir, 'processes.db');
     if (!fs.existsSync(dbPath)) {
         printError(`No process database at ${dbPath}`);

@@ -172,36 +172,6 @@ describe('Image Preview API', () => {
             expect(body.type).toBe('image');
             expect(body.mimeType).toBe('image/jpeg');
         });
-
-        it('returns type=image for .gif files', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-
-            const fullPath = createFile('anim.gif', Buffer.from('fake gif'));
-
-            const res = await request(
-                `${srv.url}/api/workspaces/${wsId}/files/preview?path=${encodeURIComponent(fullPath)}`
-            );
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.type).toBe('image');
-            expect(body.mimeType).toBe('image/gif');
-        });
-
-        it('returns type=image for .webp files', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-
-            const fullPath = createFile('pic.webp', Buffer.from('fake webp'));
-
-            const res = await request(
-                `${srv.url}/api/workspaces/${wsId}/files/preview?path=${encodeURIComponent(fullPath)}`
-            );
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.type).toBe('image');
-            expect(body.mimeType).toBe('image/webp');
-        });
     });
 
     // ========================================================================

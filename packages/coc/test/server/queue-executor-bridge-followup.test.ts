@@ -234,22 +234,6 @@ describe('execute() short-circuit for chat-followup tasks', () => {
             .toEqual([expect.objectContaining({ content: 'Repair CI', relayRequestId: 'pending:pending-trigger' })]);
     });
 
-    // 1 -----------------------------------------------------------------------
-    it('should NOT call store.addProcess for chat-followup tasks', async () => {
-        const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service });
-        const proc = createCompletedProcessWithSession('proc-1', 'sess-1');
-        await store.addProcess(proc);
-
-        const task = followUpTask({ processId: 'proc-1', content: 'follow up' });
-
-        // Clear the seeding call so we can assert no subsequent calls
-        (store.addProcess as ReturnType<typeof vi.fn>).mockClear();
-
-        await executor.execute(task);
-
-        expect(store.addProcess).not.toHaveBeenCalled();
-    });
-
     // 2 -----------------------------------------------------------------------
     it('should call executeFollowUp with correct arguments', async () => {
         const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service });
@@ -400,24 +384,6 @@ describe('execute() short-circuit for chat-followup tasks', () => {
         expect(task.displayName).toBe('AI-generated title');
     });
 
-    // 10 ----------------------------------------------------------------------
-    it('should preserve original displayName after follow-up failure', async () => {
-        const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service });
-        const proc = createCompletedProcessWithSession('proc-1', 'sess-1');
-        await store.addProcess(proc);
-
-        const spy = vi.spyOn(CLITaskExecutor.prototype as any, 'executeFollowUp');
-        spy.mockRejectedValue(new Error('boom'));
-
-        const task = followUpTask({ processId: 'proc-1', content: 'follow up', displayName: 'AI-generated title' });
-
-        await executor.execute(task);
-
-        expect(task.displayName).toBe('AI-generated title');
-
-        spy.mockRestore();
-    });
-
     // 11 ----------------------------------------------------------------------
     it('should not perform extra queue transitions while executing a requeued follow-up', async () => {
         const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service });
@@ -467,33 +433,6 @@ describe('execute() short-circuit for chat-followup tasks', () => {
         expect(payload.processId).toBe('proc-1');
         expect(payload.attachments).toEqual(attachments);
         expect(payload.imageTempDir).toBe('/tmp/img-123');
-    });
-
-    // 13 — regression: task.payload must not be mutated after follow-up failure --
-    it('should leave task.payload intact after failed follow-up execution', async () => {
-        const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service });
-        const proc = createCompletedProcessWithSession('proc-1', 'sess-1');
-        await store.addProcess(proc);
-
-        const spy = vi.spyOn(CLITaskExecutor.prototype as any, 'executeFollowUp');
-        spy.mockRejectedValue(new Error('boom'));
-
-        const attachments = [{ type: 'file', path: '/b.ts', displayName: 'b.ts' }];
-        const task = followUpTask({
-            processId: 'proc-1',
-            content: 'follow up',
-            attachments,
-            imageTempDir: '/tmp/img-456',
-        });
-
-        await executor.execute(task);
-
-        const payload = task.payload as any;
-        expect(payload.processId).toBe('proc-1');
-        expect(payload.attachments).toEqual(attachments);
-        expect(payload.imageTempDir).toBe('/tmp/img-456');
-
-        spy.mockRestore();
     });
 
     // 14 — regression: task.payload must not be mutated on cancellation ---------

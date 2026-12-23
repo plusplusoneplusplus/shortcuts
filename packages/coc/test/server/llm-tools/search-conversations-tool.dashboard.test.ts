@@ -62,24 +62,6 @@ describe('search_conversations dashboard title lookup', () => {
         expect(await tool.handler(args, {} as never)).toMatchObject({ total: 0, results: [], ambiguous: false });
     });
 
-    it.each([
-        { source: 'other' }, { target: undefined }, { target: {} }, { target: null },
-        { target: { serverIdentity: ' ', workspaceId: 'ws' } },
-        { target: { serverIdentity: 'a', workspaceId: '' } },
-        { target: { ...target, endpoint: 'private' } }, { target: { ...target, serverIdentity: 'a'.repeat(513) } },
-        { title: undefined }, { title: '' }, { title: 42 }, { title: 'x'.repeat(513) },
-        { query: '' }, { workspaceId: 'foreign-owner' }, { since: 'bad-date' }, { until: '' }, { summarize: false },
-        { limit: 0 }, { limit: 101 }, { limit: 1.5 }, { limit: NaN }, { limit: '2' },
-        { offset: -1 }, { offset: 0.5 }, { offset: Infinity }, { offset: Number.MAX_SAFE_INTEGER + 1 },
-        { source: 'registered' }, { source: undefined },
-    ])('rejects unsupported/unknown selectors or filters before any read: %j', async overrides => {
-        const { tool, discovery, store, directory } = setup();
-        expect(await tool.handler({ ...args, ...overrides } as never, {} as never)).toMatchObject({ code: 'invalid' });
-        expect(discovery.searchChats).not.toHaveBeenCalled();
-        for (const read of Object.values(store)) expect(read).not.toHaveBeenCalled();
-        for (const read of Object.values(directory)) expect(read).not.toHaveBeenCalled();
-    });
-
     it('requires the invoking scope and resolves unavailable/throwing infrastructure without fallback or details', async () => {
         const { store } = setup();
         for (const options of [

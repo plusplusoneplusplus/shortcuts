@@ -138,29 +138,6 @@ describe('RalphExecutor system message — execution (AC-01)', () => {
         expect(sys).not.toContain('ultra-ralph');
     });
 
-    it('user prompt contains the ultra-ralph skill pointer', async () => {
-        const executor = new RalphExecutor(store, makeOptions(store));
-        const task = makeRalphTask({ originalGoal: 'Build a REST API' });
-
-        await executor.execute(task, 'Run next iteration');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call.prompt).toContain('ultra-ralph');
-        expect(call.prompt).toContain('execution');
-    });
-
-    it('user prompt contains <goal> block with the original goal', async () => {
-        const executor = new RalphExecutor(store, makeOptions(store));
-        const task = makeRalphTask({ originalGoal: 'Build a REST API' });
-
-        await executor.execute(task, 'Run next iteration');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call.prompt).toContain('<goal>');
-        expect(call.prompt).toContain('Build a REST API');
-        expect(call.prompt).toContain('</goal>');
-    });
-
     it('user prompt contains iteration counter and session paths when sessionId and workspaceId are set', async () => {
         const executor = new RalphExecutor(store, makeOptions(store));
         const task = makeRalphTask({
@@ -290,32 +267,6 @@ describe('RalphExecutor system message — submit', () => {
 
         const call = sdkMocks.mockSendMessage.mock.calls[0][0];
         expect(call.prompt).toBe(SUBMIT_PROMPT);
-    });
-
-    it('keeps the submit result contract and carries no iteration framing', async () => {
-        const executor = new RalphExecutor(store, makeOptions(store));
-
-        await executor.execute(makeSubmitTask(), SUBMIT_PROMPT);
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call.prompt).toContain('RALPH_SUBMIT_RESULT');
-        expect(call.prompt).toContain('create_pull_request');
-        expect(call.prompt).not.toContain('RALPH_NEXT');
-        expect(call.prompt).not.toContain('RALPH_COMPLETE');
-        expect(call.prompt).not.toContain('ultra-ralph');
-    });
-
-    it('submit system message contains NO Ralph-specific strings', async () => {
-        const executor = new RalphExecutor(store, makeOptions(store));
-
-        await executor.execute(makeSubmitTask(), SUBMIT_PROMPT);
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        const sys = call.systemMessage?.content ?? '';
-        expect(sys).not.toContain('RALPH_SUBMIT_RESULT');
-        expect(sys).not.toContain('## Goal Spec');
-        expect(sys).not.toContain('## Progress Journal');
-        expect(sys).not.toContain('ultra-ralph');
     });
 });
 

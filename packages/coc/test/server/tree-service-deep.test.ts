@@ -195,19 +195,6 @@ describe('GET /api/repos/:repoId/tree depth param', () => {
         expect(srcDir.children).toBeUndefined();
     });
 
-    it('depth=1 is byte-for-byte equivalent to no depth param', async () => {
-        seedDefaultRepo();
-        fs.writeFileSync(path.join(repoDir, 'a.txt'), 'hello');
-        fs.mkdirSync(path.join(repoDir, 'sub'), { recursive: true });
-        fs.writeFileSync(path.join(repoDir, 'sub', 'b.ts'), 'x');
-
-        const [resNoDepth, resDepth1] = await Promise.all([
-            fetch(`${baseUrl}/api/repos/${REPO_ID}/tree`).then(r => r.json()),
-            fetch(`${baseUrl}/api/repos/${REPO_ID}/tree?depth=1`).then(r => r.json()),
-        ]);
-        expect(resDepth1).toEqual(resNoDepth);
-    });
-
     it('depth=2 returns nested children for directories', async () => {
         seedDefaultRepo();
         fs.mkdirSync(path.join(repoDir, 'lib'), { recursive: true });

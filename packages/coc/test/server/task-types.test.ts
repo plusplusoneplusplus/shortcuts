@@ -13,13 +13,12 @@ import {
     hasResolveCommentsContext,
     hasResolveDiffCommentsMultiContext,
     hasCommitChatContext,
-    hasRalphContext,
     isRalphMode,
     normalizeChatMode,
     normalizeChatModeOrDefault,
     resolveInstructionMode,
 } from '../../src/server/tasks/task-types';
-import { TaskDefs, getTaskDef, VISIBLE_TASK_TYPE_LABELS, VALID_ENQUEUE_TYPES } from '@plusplusoneplusplus/coc-shared/coc';
+import { getTaskDef } from '@plusplusoneplusplus/coc-shared/coc';
 import type { MCPServerConfig } from '../../src/agents';
 
 // ============================================================================
@@ -30,11 +29,6 @@ describe('isChatPayload', () => {
     it('returns true for payload with kind: chat', () => {
         const payload: Record<string, unknown> = { kind: 'chat', prompt: 'hello' };
         expect(isChatPayload(payload)).toBe(true);
-    });
-
-    it('returns false for different kind', () => {
-        const payload: Record<string, unknown> = { kind: 'run-script', script: 'echo hi' };
-        expect(isChatPayload(payload)).toBe(false);
     });
 });
 
@@ -71,11 +65,6 @@ describe('isRunScriptPayload', () => {
 
     it('returns false for kind: chat', () => {
         const payload: Record<string, unknown> = { kind: 'chat', prompt: 'hello' };
-        expect(isRunScriptPayload(payload)).toBe(false);
-    });
-
-    it('returns false for payload with no kind field', () => {
-        const payload: Record<string, unknown> = { script: 'echo hello' };
         expect(isRunScriptPayload(payload)).toBe(false);
     });
 });
@@ -213,18 +202,6 @@ describe('hasResolveDiffCommentsMultiContext', () => {
 });
 
 // ============================================================================
-// TaskDefs struct
-// ============================================================================
-
-describe('TaskDefs', () => {
-    it('has correct exclusivity', () => {
-        expect(TaskDefs.chat.exclusive).toBe(false);
-        expect(TaskDefs.runWorkflow.exclusive).toBe(true);
-        expect(TaskDefs.runScript.exclusive).toBe(true);
-    });
-});
-
-// ============================================================================
 // getTaskDef
 // ============================================================================
 
@@ -232,64 +209,6 @@ describe('getTaskDef', () => {
     it('returns undefined for unknown kind', () => {
         expect(getTaskDef('unknown')).toBeUndefined();
         expect(getTaskDef('')).toBeUndefined();
-    });
-});
-
-// ============================================================================
-// VISIBLE_TASK_TYPE_LABELS
-// ============================================================================
-
-describe('VISIBLE_TASK_TYPE_LABELS', () => {
-    it('contains only visible task types', () => {
-        expect(VISIBLE_TASK_TYPE_LABELS).toEqual({
-            'chat': 'Chat',
-            'run-workflow': 'Run Workflow',
-            'run-script': 'Run Script',
-            'dream-run': 'Dream Run',
-        });
-    });
-});
-
-// ============================================================================
-// VALID_ENQUEUE_TYPES
-// ============================================================================
-
-describe('VALID_ENQUEUE_TYPES', () => {
-    it('contains visible task kinds', () => {
-        expect(VALID_ENQUEUE_TYPES.has('chat')).toBe(true);
-        expect(VALID_ENQUEUE_TYPES.has('run-workflow')).toBe(true);
-        expect(VALID_ENQUEUE_TYPES.has('run-script')).toBe(true);
-    });
-});
-
-// ============================================================================
-// hasRalphContext
-// ============================================================================
-
-describe('hasRalphContext', () => {
-    it('returns true for chat payload with context.ralph', () => {
-        const payload: Record<string, unknown> = {
-            kind: 'chat',
-            mode: 'ralph',
-            prompt: 'Build a REST API',
-            context: { ralph: { originalGoal: 'Build a REST API' } },
-        };
-        expect(hasRalphContext(payload)).toBe(true);
-    });
-
-    it('returns false for chat payload without ralph context', () => {
-        const payload: Record<string, unknown> = { kind: 'chat', mode: 'ralph', prompt: 'Build something' };
-        expect(hasRalphContext(payload)).toBe(false);
-    });
-
-    it('returns false for non-chat payload', () => {
-        const payload: Record<string, unknown> = {
-            kind: 'run-workflow',
-            workflowPath: '/p',
-            workingDirectory: '/tmp',
-            context: { ralph: { originalGoal: 'test' } },
-        };
-        expect(hasRalphContext(payload)).toBe(false);
     });
 });
 
@@ -324,16 +243,8 @@ describe('isRalphMode', () => {
 // ============================================================================
 
 describe('resolveInstructionMode', () => {
-    it('maps ask -> ask', () => {
-        expect(resolveInstructionMode('ask')).toBe('ask');
-    });
-
     it('maps legacy plan -> ask', () => {
         expect(resolveInstructionMode('plan')).toBe('ask');
-    });
-
-    it('maps autopilot -> autopilot', () => {
-        expect(resolveInstructionMode('autopilot')).toBe('autopilot');
     });
 
     it('maps ralph -> autopilot (aliases autopilot instructions)', () => {

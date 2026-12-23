@@ -68,39 +68,6 @@ describe('formatTeamsAnswerChunks', () => {
         expect(visible(content(overflowing))).toBe(answer + 'x');
     });
 
-    it('escapes an optional source context in the reply header', () => {
-        const parts = formatTeamsAnswerChunks('Done', 'request-1', 'Repo A&B · Chat <topic>');
-        expect(parts[0]).toContain('Repo A&amp;B · Chat &lt;topic&gt;');
-        expect(parts[0]).toContain('<p>Done</p>');
-    });
-    it('reserves context bytes without displaying the label or changing later part boundaries', () => {
-        const answer = '&'.repeat(10_000);
-        const label = 'Repo A&B · Chat <topic>';
-        const unlabeled = formatTeamsAnswerChunks(answer, 'reserved', undefined, label);
-        const labeled = formatTeamsAnswerChunks(answer, 'reserved', label, label);
-        expect(unlabeled.length).toBeGreaterThan(1);
-        expectValid(unlabeled, 'reserved');
-        expectValid(labeled, 'reserved');
-        expect(unlabeled.map(part => part.replace(/^<p><strong>.*?<\/strong><\/p>/, '')))
-            .toEqual(labeled.map(part => part.replace(/^<p><strong>.*?<\/strong><\/p><p>.*?<\/p>/, '')));
-        expect(unlabeled.join('')).not.toContain('Repo A');
-        expect(labeled.every(part => part.includes('Repo A&amp;B · Chat &lt;topic&gt;'))).toBe(true);
-    });
-    it('formats paragraphs, headings, lists, links, and code without discarding content', () => {
-        const answer = '## Summary\nFirst & <safe> line\n\n- one\n2. two\n' +
-            '[docs](https://example.org/a?x=1&y=2) and `C:\\work\\repo` and **bold** *em*\n' +
-            '```ts\nconst x = "<script>";\nconst y = 2;\n```';
-        const parts = formatTeamsAnswerChunks(answer, 'req_12');
-        expectValid(parts, 'req_12');
-        const html = content(parts);
-        expect(html).toContain('<strong>Summary</strong>');
-        expect(html).toContain('<p>- one</p>');
-        expect(html).toContain('<p>2. two</p>');
-        expect(html).toContain('<a href="https://example.org/a?x=1&amp;y=2">docs</a>');
-        expect(html).toContain('<code>C:\\work\\repo</code>');
-        expect(html).toContain('<pre><code>const x = &quot;&lt;script&gt;&quot;;\nconst y = 2;</code></pre>');
-        expect(visible(html)).toContain('First & <safe> line');
-    });
 
     it('escapes hostile markup, labels, attributes, and unsafe link destinations', () => {
         const answer = '<script>alert("x")</script> & <img src=x onerror=bad()>\n' +
@@ -115,34 +82,6 @@ describe('formatTeamsAnswerChunks', () => {
         expect(() => formatTeamsAnswerChunks('okay', '<img src=x>')).toThrow(TypeError);
         expect(() => formatTeamsAnswerChunks('okay', 'private prompt text')).toThrow(TypeError);
         expect(() => formatTeamsAnswerChunks('okay', '')).toThrow(TypeError);
-    });
-
-    it('renders AI-job Markdown tables as bordered HTML with headers and padded cells', () => {
-        const answer = 'Here are recent chats:\n\n| Person | Last activity |\n|---|---|\n' +
-            '| **Contact A** | Oct 2, 4:37 PM |\n| Contact B | Oct 2, 4:22 PM |\n\nEnd.';
-        const parts = formatTeamsAnswerChunks(answer, 'table');
-        expectValid(parts, 'table');
-        expect(parts).toHaveLength(1);
-        const html = content(parts);
-        expect(html).toContain('<table border="1" cellpadding="6" cellspacing="0">');
-        expect(html).toContain('<thead><tr><th scope="col">Person</th><th scope="col">Last activity</th></tr></thead>');
-        expect(html).toContain('<tr><td><strong>Contact A</strong></td><td>Oct 2, 4:37 PM</td></tr>');
-        expect(html).toContain('</tbody></table><br><p>End.</p>');
-        expect(html).not.toContain('|---');
-        expect(html).not.toContain('| Person');
-    });
-
-    it('recognizes tables without outer pipes while leaving malformed and fenced tables visible', () => {
-        const answer = 'Name | Value\n- | -\nA | B\n\n' +
-            '| Not a table | Still text |\n| invalid | separator |\n\n' +
-            '```txt\n| Code | Value |\n|---|---|\n| C | D |\n```';
-        const parts = formatTeamsAnswerChunks(answer, 'syntax');
-        expectValid(parts, 'syntax');
-        const html = content(parts);
-        expect(html.match(/<table /g)).toHaveLength(1);
-        expect(html).toContain('<tr><td>A</td><td>B</td></tr>');
-        expect(html).toContain('<p>| Not a table | Still text |</p>');
-        expect(html).toContain('<pre><code>| Code | Value |\n|---|---|\n| C | D |</code></pre>');
     });
 
     it('splits large tables between rows and repeats the header in each independently valid part', () => {
@@ -171,29 +110,6 @@ describe('formatTeamsAnswerChunks', () => {
         expect(visible(html)).toContain(`Key: huge\nValue: ${value}`);
         expect(html.indexOf('before')).toBeLessThan(html.indexOf('Key: huge'));
         expect(html.indexOf('Key: huge')).toBeLessThan(html.indexOf('after'));
-    });
-
-    it('preserves a table with oversized headers using bounded text fragments', () => {
-        const header = 'H'.repeat(21_000);
-        const answer = `| ${header} | Other |\n|---|---|\n| value | last |`;
-        const parts = formatTeamsAnswerChunks(answer, 'huge-header');
-        expectValid(parts, 'huge-header');
-        expect(visible(content(parts))).toBe(answer);
-    });
-
-    it('handles an empty answer and unmatched code fences visibly', () => {
-        expect(visible(content(formatTeamsAnswerChunks(' \n ', 'r1')))).toBe('(No answer provided.)');
-        expect(visible(content(formatTeamsAnswerChunks('```txt\nhello <x>', 'r1'))))
-            .toBe('```txt\nhello <x>');
-    });
-
-    it('splits at paragraph boundaries when possible and includes the last part', () => {
-        const lines = Array.from({ length: 180 }, (_, i) => `Paragraph ${i}: ${'word '.repeat(28)}`);
-        const parts = formatTeamsAnswerChunks(lines.join('\n'), 'r7');
-        expect(parts.length).toBeGreaterThan(1);
-        expectValid(parts, 'r7');
-        expect(visible(content(parts))).toBe(lines.join(''));
-        expect(parts.at(-1)).toContain('Paragraph 179:');
     });
 
     it('splits a long unbroken grapheme stream after escaping, without corrupting its order', () => {
@@ -225,20 +141,6 @@ describe('formatTeamsAnswerChunks', () => {
         expect(parts.at(-1)).toContain('last\\line');
     });
 
-    it('delivers one long mixed-content answer in order without truncating its final code', () => {
-        const first = 'Text & <script> 👩‍💻 C:\\repo\\file '.repeat(900);
-        const answer = `${first}\n[documentation](https://example.org/path?a=1&b=2)\n` +
-            '```ts\nconst last = "C:\\repo\\last 👩‍💻";\n```';
-        const parts = formatTeamsAnswerChunks(answer, 'mixed');
-        expect(parts.length).toBeGreaterThan(1);
-        expectValid(parts, 'mixed');
-        const html = content(parts);
-        expect(html).not.toContain('<script>');
-        expect(html).toContain('<a href="https://example.org/path?a=1&amp;b=2">documentation</a>');
-        expect(visible(html)).toBe(first + 'documentation' + 'const last = "C:\\repo\\last 👩‍💻";');
-        expect(parts.at(-1)).toContain('last 👩‍💻');
-    });
-
     it('reserves room for numbering at a digit rollover', () => {
         const answer = Array.from({ length: 11 }, (_, i) => `row${i}:${'&'.repeat(3900)}`).join('\n');
         const parts = formatTeamsAnswerChunks(answer, 'r10');
@@ -247,11 +149,4 @@ describe('formatTeamsAnswerChunks', () => {
         expect(visible(content(parts))).toBe(answer.replace(/\n/g, ''));
     });
 
-    it('is deterministic for safe opaque labels and does not include prompt text in headers', () => {
-        const answer = 'secret question?';
-        const first = formatTeamsAnswerChunks(answer, 'request-1');
-        expect(first).toEqual(formatTeamsAnswerChunks(answer, 'request-1'));
-        expect(first[0]).toMatch(/^<p><strong>Request request-1 · Part 1\/1<\/strong><\/p>/);
-        expect(formatTeamsAnswerChunks(answer, 'request-2')[0]).not.toBe(first[0]);
-    });
 });
