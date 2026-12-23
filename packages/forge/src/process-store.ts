@@ -633,6 +633,8 @@ export interface ProcessStore {
      * newer than the stored streaming turn. Undefined when no turn is streaming.
      */
     getLiveStreamingTurn?(id: string): LiveStreamingTurn | undefined;
+    /** When each process still producing output last did, as ISO times by id. */
+    lastOutputTimes?(): Record<string, string>;
 
 
     /**

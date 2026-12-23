@@ -1,7 +1,9 @@
-//! With `COC_SERVICE_OWNER_CHAT_SERVICE=server` the front reads a chat's
-//! messages from the chat database it owns, and leaves to Node what is not
+//! With `COC_SERVICE_OWNER_CHAT_SERVICE=server` the front reads chats and
+//! their messages from the chat database it owns, and leaves to Node what is not
 //! there. That the answers equal Node's is checked by coc's
-//! `test/conformance/rust-front-chats.conformance.test.ts`.
+//! `test/conformance/rust-front-chat*.conformance.test.ts`.
+
+mod common;
 
 use bytes::Bytes;
 use coc_base::service_owner::ServiceOwners;
@@ -11,6 +13,7 @@ use coc_native_core::store::process_ops::insert_process_json;
 use coc_server::rpc::Upstream;
 use coc_server::services::{self, Answer, Codec, Registry};
 use coc_server::stores::Stores;
+use common::Front;
 use hyper::header::HeaderValue;
 use serde_json::{json, Value};
 
@@ -99,4 +102,47 @@ async fn reads_messages_once_the_chat_database_is_open() {
     chat["pendingAskUser"] = json!([{ "questionId": 5, "turnIndex": 1, "question": "?" }]);
     insert_process_json(&node_side, &chat.to_string(), &turns).unwrap();
     assert_eq!(list(&registry, json!({ "chatId": "odd" })).await, Answer::Decline);
+}
+
+#[tokio::test]
+async fn reads_chats_with_the_part_node_knows() {
+    let data = tempfile::tempdir().unwrap();
+    let front = Front::start("CHAT_SERVICE").await;
+    let get = async |id: &str| front.rpc("ChatService/GetChat", json!({ "id": id })).await;
+    let list = async |request: Value| front.rpc("ChatService/ListChats", request).await;
+    // The proxied answer of the fake Node server.
+    assert_eq!(get("idle").await, "node", "the database is not open yet");
+    assert_eq!(list(json!({})).await, "node");
+
+    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
+    for (second, id) in ["idle", "busy", "live"].into_iter().enumerate() {
+        let chat = json!({
+            "id": id, "type": "chat", "promptPreview": id, "fullPrompt": id, "status": "completed",
+            "startTime": format!("2026-01-01T00:00:0{second}.000Z"),
+            "metadata": { "workspaceId": "global-workspace-00" },
+        });
+        insert_process_json(&node_side, &chat.to_string(), "[]").unwrap();
+    }
+    let idle = get("idle").await;
+    assert_eq!(idle["chat"]["title"], "idle");
+    assert_eq!(idle["chat"]["state"], "CHAT_STATE_IDLE");
+    assert_eq!(idle["chat"]["folderId"], "folder");
+    let busy = get("busy").await;
+    assert_eq!(busy["chat"]["state"], "CHAT_STATE_WORKING");
+    assert_eq!(busy["chat"]["backgroundCommands"][0]["id"], "b");
+    assert_eq!(get("live").await, "node", "its newest text is only in Node");
+    assert_eq!(get("none").await, "node");
+
+    let ids = |answer: &Value| -> Vec<String> {
+        let chats = answer["chats"].as_array().unwrap().iter();
+        chats.map(|chat| chat["id"].as_str().unwrap().to_owned()).collect()
+    };
+    let all = list(json!({})).await;
+    assert_eq!(ids(&all), ["live", "busy", "idle"]);
+    let working = json!({ "states": ["CHAT_STATE_WORKING"] });
+    assert_eq!(ids(&list(working).await), ["busy"]);
+    let page = list(json!({ "pageSize": 2, "pageToken": "1" })).await;
+    assert_eq!(ids(&page), ["busy", "idle"]);
+    assert_eq!(list(json!({ "repoId": "r" })).await, "node");
 }

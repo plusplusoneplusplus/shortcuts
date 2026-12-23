@@ -48,6 +48,8 @@ export interface FrontQueryHandlers {
     'account-context': (body: Record<string, unknown>) => Promise<object | undefined>;
     /** Schedules' runs, folders and project members (`schedule/schedule-context.ts`). */
     'schedule-context': (body: Record<string, unknown>) => Promise<object | undefined>;
+    /** What only this process knows of chats (`rpc/chat-context.ts`). */
+    'chat-context': (body: Record<string, unknown>) => Promise<object | undefined>;
     /** This server's data directory, which never changes while it runs. */
     'data-dir': () => Promise<{ dataDir: string }>;
 }

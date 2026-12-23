@@ -11,6 +11,7 @@
 pub mod batch;
 pub mod chat_database;
 mod chat_messages;
+mod chats;
 pub mod child;
 pub mod cli;
 pub mod credentials;
