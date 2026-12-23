@@ -3772,12 +3772,6 @@ export interface CopilotCliSessionQuery {
   limit?: number
 }
 
-/**
- * A compaction reply's `contextWindow` (JSON text) as CoC's context fields,
- * or `null` when it carries no usable numbers.
- */
-export declare function copilotCompactContextUsage(contextWindowJson?: string | undefined | null): string | null
-
 /** What `ensureCopilotFolderTrusted` did. */
 export interface CopilotFolderTrust {
   /** The folder as stored and compared. */
