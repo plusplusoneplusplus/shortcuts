@@ -11,6 +11,9 @@
  * Remote servers use their static headers, or a still-valid access token read
  * from the Copilot OAuth cache. The cache is never written or refreshed; a
  * server that answers 401 fails with `auth-required: <server>`.
+ * With `COC_STORE_OWNER_MCP_CLIENT=server`, `coc-server` holds the connections
+ * ({@link FrontMcpScope}); which servers and tools a script may use is still
+ * decided here.
  * Host-owned extension operations use fresh SDK sessions for HTTP/SSE,
  * preserving native authentication without changing the ordinary script path.
  */
@@ -22,7 +25,8 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
-import { llmToolDefinition, readMcpServerAccessToken } from '@plusplusoneplusplus/coc-native';
+import { llmToolDefinition, readMcpServerAccessToken, storeOwner } from '@plusplusoneplusplus/coc-native';
+import { FrontMcpScope, type McpFrontChannel } from './front-mcp-scope';
 import { withSdkMcpSession, isSdkToolArguments } from './sdk-mcp-client';
 
 export const MCP_LIST_TOOLS_TOOL_NAME = 'mcp_list_tools';
@@ -41,6 +45,8 @@ export interface McpScriptScopeOptions {
     completeResults?: boolean;
     workingDirectory?: string;
     dataDir?: string;
+    /** The coc-server that holds the connections (tests); by default the one this server runs behind, if it owns them. */
+    front?: McpFrontChannel;
 }
 
 export interface McpScriptToolInfo {
@@ -74,6 +80,7 @@ export function createExcludedMcpToolFilter(
 export class McpScriptScope {
     private readonly servers: Record<string, MCPServerConfig>;
     private readonly connections = new Map<string, Promise<McpConnection>>();
+    private readonly front?: FrontMcpScope;
     private closed = false;
     private readonly sdkRequests = new Map<AbortController, Promise<unknown>>();
 
@@ -81,6 +88,12 @@ export class McpScriptScope {
         this.servers = Object.fromEntries(
             Object.entries(options.servers ?? {}).filter(([, config]) => config.enabled !== false),
         );
+        if (options.front || storeOwner('mcp_client') === 'server') {
+            this.front = new FrontMcpScope({
+                servers: this.servers, connectTimeoutMs: options.connectTimeoutMs ?? MCP_CONNECT_TIMEOUT_MS,
+                homeDir: options.homeDir, completeResults: options.completeResults,
+            }, options.front);
+        }
     }
 
     /** Server names scripts may use; read from config, nothing is started. */
@@ -98,6 +111,7 @@ export class McpScriptScope {
                         ? [{ name: tool.mcpToolName, description: tool.description, inputSchema: tool.input_schema }] : []);
             });
         }
+        if (this.front) return (await this.front.listTools(server, signal)).filter(t => this.isAllowed(server, t.name));
         const connection = await this.connect(server, signal);
         return (await this.loadTools(server, connection, signal)).filter(t => this.isAllowed(server, t.name));
     }
@@ -118,6 +132,7 @@ export class McpScriptScope {
                     ? { resultType: 'success', textResultForLlm: result } : result);
             });
         }
+        if (this.front) return this.front.callTool(server, tool, args ?? {}, signal);
         const connection = await this.connect(server, signal);
         const tools = await this.loadTools(server, connection, signal);
         if (!tools.some(t => t.name === tool)) throw new Error(`unknown-tool: ${server}/${tool}`);
@@ -142,6 +157,7 @@ export class McpScriptScope {
         this.closed = true;
         for (const controller of this.sdkRequests.keys()) controller.abort();
         await Promise.allSettled([...this.sdkRequests.values()]);
+        await this.front?.close().catch(() => undefined);
         const pending = [...this.connections.values()];
         this.connections.clear();
         await Promise.all(pending.map(p => p.then(c => c.client.close(), () => undefined).catch(() => undefined)));

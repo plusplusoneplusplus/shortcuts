@@ -4,18 +4,16 @@
  * against a coc-server, then a whole server opens a saved canvas with either
  * owner. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
-import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FileService, RootKind, createCocClient, createCocTransport, recordDocumentId } from '@plusplusoneplusplus/coc-api';
-import { InternalChannelClient } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { CanvasStore } from '../../src/server/canvas/canvas-store';
 import { createFrontExtensionChild } from '../../src/server/canvas-extensions/front-extension-host';
 import { canvasExtensionHostSuite } from '../server/canvas-extensions/extension-host-suite';
-import { builtCocServer, rpcAddRepo, rustFrontUnavailable, startRustFront } from './targets';
+import { rpcAddRepo, rustFrontUnavailable, startFrontBesideStandIn, startRustFront, type StandInFront } from './targets';
 
 const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
 const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : rustFrontUnavailable();
@@ -23,30 +21,10 @@ const COUNTER = path.resolve('test/fixtures/canvas-extensions/minimal/extension.
 
 describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipped: ${why}]` : ''}`, () => {
     describe('beside a stand-in for Node', () => {
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-canvas-front-'));
-        let server: ChildProcess;
-        let channel: InternalChannelClient;
-        beforeAll(async () => {
-            // The test process takes Node's place on the internal channel.
-            const [entry, env] = [path.join(dir, 'entry.mjs'), path.join(dir, 'env.json')];
-            fs.writeFileSync(entry, `import { renameSync, writeFileSync } from 'node:fs';
-const { COC_FRONT_INTERNAL_PORT: port, COC_FRONT_SECRET: secret } = process.env;
-writeFileSync(${JSON.stringify(`${env}.new`)}, JSON.stringify({ port: Number(port), secret }), { mode: 0o600 });
-renameSync(${JSON.stringify(`${env}.new`)}, ${JSON.stringify(env)});
-setInterval(() => {}, 1000);
-`);
-            server = spawn(builtCocServer(), ['--port', '0', '--node', process.execPath, '--entry', entry, '--'], {
-                stdio: 'ignore', env: { ...process.env, COC_STORE_OWNER_CANVAS_EXTENSIONS: 'server' },
-            });
-            await vi.waitFor(() => { channel = new InternalChannelClient(JSON.parse(fs.readFileSync(env, 'utf-8'))); }, { timeout: 20_000 });
-        }, 30_000);
-        afterAll(async () => {
-            const exited = new Promise(resolve => server.once('exit', resolve));
-            server.kill();
-            await exited;
-            fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-        });
-        canvasExtensionHostSuite('the extension host', () => createFrontExtensionChild(channel));
+        let front: StandInFront;
+        beforeAll(async () => { front = await startFrontBesideStandIn({ COC_STORE_OWNER_CANVAS_EXTENSIONS: 'server' }); }, 30_000);
+        afterAll(() => front.close());
+        canvasExtensionHostSuite('the extension host', () => createFrontExtensionChild(front.channel));
     });
 
     it.each(['node', 'server'])('opens a saved canvas and ends it with the server (%s runs it)', async owner => {

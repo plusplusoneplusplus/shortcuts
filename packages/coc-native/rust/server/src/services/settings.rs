@@ -71,15 +71,15 @@ struct Address {
 
 impl Context {
     /// `repo_id`: the repo whose folder is needed, or empty.
-    pub async fn ask(
-        node: &Upstream,
-        live: Option<&LiveConfig>,
-        repo_id: &str,
-    ) -> Result<Self, Answer> {
-        let context: Self = rpc::query_as(node, "settings-context", &json!({ "repoId": repo_id }))
+    pub async fn ask(node: &Upstream, repo_id: &str) -> Result<Self, Answer> {
+        rpc::query_as(node, "settings-context", &json!({ "repoId": repo_id }))
             .await
-            .map_err(|error| node_query_failed("asking Node for the live settings", error))?;
-        Ok(Self { live: live.cloned(), ..context })
+            .map_err(|error| node_query_failed("asking Node for the live settings", error))
+    }
+
+    /// Reads and saves the config file's settings in `live`, when it is here.
+    pub fn with_live(self, live: Option<LiveConfig>) -> Self {
+        Self { live, ..self }
     }
 
     fn config(&self) -> Result<Snapshot, Answer> {
@@ -120,11 +120,14 @@ impl Context {
         let Prefs::Repo(id) = scope else {
             return Err(invalid("tasks.* settings are WORKSPACE settings"));
         };
-        let Some(root) = &self.repo_root else {
-            return Err(ConnectError::new(Code::NotFound, "Workspace not found").into());
-        };
+        self.tasks_of(id)
+            .ok_or_else(|| ConnectError::new(Code::NotFound, "Workspace not found").into())
+    }
+
+    /// The task folders of repo `id`, the one asked for; `None` for one Node doesn't have.
+    pub fn tasks_of(&self, id: &str) -> Option<TaskRepo> {
         let (data_dir, trusted) = (self.data_dir.clone(), self.trusted_dirs.clone());
-        Ok(TaskRepo::new(data_dir, id.clone(), root.clone(), trusted))
+        Some(TaskRepo::new(data_dir, id.to_owned(), self.repo_root.clone()?, trusted))
     }
 }
 

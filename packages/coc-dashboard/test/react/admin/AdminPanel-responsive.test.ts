@@ -21,8 +21,9 @@ describe('AdminPanel responsive layout inside the admin dialog', () => {
         expect(adminRedesignCss).toMatch(
             /@container ar-main \(max-width: 660px\)[\s\S]*?\.aip-row-head\s*\{[^}]*flex-wrap:\s*wrap/
         );
+        // The toolbar rule may list more selectors (the 5-column toolbar) before its block.
         expect(adminRedesignCss).toMatch(
-            /@container ar-main \(max-width: 600px\)[\s\S]*?\.aip-toolbar\s*\{[^}]*grid-template-columns:\s*1fr/
+            /@container ar-main \(max-width: 600px\)[\s\S]*?\.aip-toolbar\s*(?:,[^{]*)?\{[^}]*grid-template-columns:\s*1fr/
         );
     });
 

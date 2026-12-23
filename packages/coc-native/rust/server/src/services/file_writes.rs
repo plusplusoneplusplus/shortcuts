@@ -1,7 +1,8 @@
 //! `coc.v1.FileService` writes: `CreateFile`, `UpdateFile`, `DeleteFile` and
 //! `ReplaceText`, answered for `file_service` (whose doc says what stays with
 //! Node and why). The work on repo roots is here, on notes roots in
-//! `file_notes` and on a project's shared files in `file_projects`.
+//! `file_notes`, on a project's shared files in `file_projects` and on task
+//! folders in `file_tasks`.
 //!
 //! Node's handlers are `repoRoot`'s `create`, `write`, `move` and `remove` and
 //! the `updateFile` checks in coc's `server/rpc/file-service.ts`, and
@@ -11,8 +12,7 @@
 //! write Node re-walks the repo's file indexes before it answers; here the
 //! `repo-files-changed` event has Node do that, and the answer waits for it.
 //!
-//! Declined before any work, so Node answers: tasks and artifacts roots, and a
-//! `ReplaceText` regular expression the matcher refuses: Node words that error
+//! Declined before any work, so Node answers: a `ReplaceText` regular expression the matcher refuses: Node words that error
 //! with its own JavaScript engine.
 
 use std::net::SocketAddr;
@@ -29,9 +29,10 @@ use coc_native_core::repo_files::{
 };
 use coc_native_core::repos::rules;
 
+use super::file_artifacts::unsupported;
 use super::file_service::{
     blocking, clean, file, files_changed, invalid, note_path, repo_error, repo_root, required,
-    root_of, traverses, unknown_repo, Files, TRAVERSAL,
+    of_artifacts, of_tasks, root_of, traverses, unknown_repo, Files, TRAVERSAL,
 };
 use super::{failed, failed_unknown, node_query_failed, Answer, Code, ConnectError, Registry};
 use crate::rpc::{self, Upstream};
@@ -65,6 +66,12 @@ pub fn register(registry: &mut Registry, files: &Files) {
 }
 
 async fn create(files: Files, req: CreateFileRequest) -> Result<CreateFileResponse, Answer> {
+    if of_tasks(req.root.as_ref()) {
+        return Ok(CreateFileResponse { file: Some(files.tasks.create(req).await?) });
+    }
+    if of_artifacts(req.root.as_ref()) {
+        return Ok(CreateFileResponse { file: Some(files.artifacts.create(req).await?) });
+    }
     let (kind, id) = root_of(req.root.as_ref(), false)?;
     let path = required(clean(&req.path), "path")?.to_owned();
     let (is_dir, content, binary) = (req.is_dir, req.content, req.binary);
@@ -134,6 +141,12 @@ async fn write(
 }
 
 async fn update(files: Files, req: UpdateFileRequest) -> Result<UpdateFileResponse, Answer> {
+    if of_tasks(req.root.as_ref()) {
+        return Ok(UpdateFileResponse { file: Some(files.tasks.update(req).await?) });
+    }
+    if of_artifacts(req.root.as_ref()) {
+        return Ok(UpdateFileResponse { file: Some(files.artifacts.update(req).await?) });
+    }
     let (kind, id) = root_of(req.root.as_ref(), false)?;
     let mask = req.update_mask.unwrap_or_default().paths;
     let notes = kind == RootKind::Notes;
@@ -177,7 +190,7 @@ async fn update(files: Files, req: UpdateFileRequest) -> Result<UpdateFileRespon
         files.notes.moves()?;
     }
     let name = req.root.unwrap_or_default().name;
-    let Files { node, notes, project_files } = files;
+    let Files { node, notes, project_files, .. } = files;
     let mut result = None;
     if has("content") {
         let (id, path, content) = (id.clone(), path.clone(), req.content);
@@ -211,6 +224,13 @@ async fn update(files: Files, req: UpdateFileRequest) -> Result<UpdateFileRespon
 }
 
 async fn delete(files: Files, req: DeleteFileRequest) -> Result<DeleteFileResponse, Answer> {
+    if of_tasks(req.root.as_ref()) {
+        files.tasks.delete(req).await?;
+        return Ok(DeleteFileResponse {});
+    }
+    if of_artifacts(req.root.as_ref()) {
+        return Err(unsupported("DeleteFile"));
+    }
     let (kind, id) = root_of(req.root.as_ref(), false)?;
     let path = required(clean(&req.path), "path")?.to_owned();
     match kind {

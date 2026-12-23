@@ -153,7 +153,7 @@ fn from_artifact(comment: &Json) -> Read<JsJson> {
 }
 
 /// Say which damaged files the store read past, as Node does.
-fn log_skipped(store: &CanvasStore) {
+pub(super) fn log_skipped(store: &CanvasStore) {
     for report in store.take_reports() {
         eprintln!("[coc-server] skipped a damaged artifact file: {report:?}");
     }

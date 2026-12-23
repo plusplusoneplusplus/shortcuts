@@ -59,6 +59,7 @@ async fn front_with(
     let seen = Seen::default();
     let record = seen.clone();
     let data_dir = data_dir.to_str().unwrap().to_owned();
+    let repo_root = repo.to_str().unwrap().to_owned();
     let repos = vec![
         Repo { id: "r".into(), root_path: repo.to_str().unwrap().into(), ..Default::default() },
         Repo {
@@ -72,8 +73,10 @@ async fn front_with(
         loop {
             let (stream, _) = listener.accept().await.unwrap();
             let (record, data_dir, repos) = (record.clone(), data_dir.clone(), repos.clone());
+            let repo_root = repo_root.clone();
             let service = hyper::service::service_fn(move |req: Request<Incoming>| {
                 let (record, data_dir, repos) = (record.clone(), data_dir.clone(), repos.clone());
+                let repo_root = repo_root.clone();
                 async move {
                     let path = req.uri().path().to_owned();
                     let body = req.into_body().collect().await.unwrap().to_bytes();
@@ -94,12 +97,16 @@ async fn front_with(
                         return Ok(Response::new(Full::new(Bytes::from(answer.encode_to_vec()))));
                     }
                     let name = path.rsplit('/').next().unwrap().to_owned();
-                    record
-                        .lock()
-                        .unwrap()
-                        .push((name.clone(), serde_json::from_slice(&body).unwrap()));
+                    let body: Value = serde_json::from_slice(&body).unwrap();
+                    record.lock().unwrap().push((name.clone(), body.clone()));
                     let result = if name == "data-dir" {
                         json!({ "dataDir": data_dir })
+                    } else if name == "settings-context" {
+                        let known = body["repoId"] == "r";
+                        json!({
+                            "dataDir": data_dir, "configPath": "", "revision": 1, "address": null,
+                            "repoRoot": known.then_some(repo_root), "trustedDirs": [],
+                        })
                     } else {
                         Value::Null
                     };
@@ -359,26 +366,16 @@ async fn refuses_writes_in_nodes_words() {
 async fn leaves_other_roots_and_shapes_to_node() {
     let dirs = dirs();
     let (registry, seen) = front(dirs.data.path(), dirs.repo.path(), true, false).await;
-    for kind in ["ROOT_KIND_TASKS", "ROOT_KIND_ARTIFACTS"] {
-        let root = json!({ "kind": kind, "id": "r" });
-        for (method, body) in [
-            ("ListFiles", json!({ "root": root })),
-            ("GetFile", json!({ "root": root, "path": "x" })),
-            ("CreateFile", json!({ "root": root, "path": "x" })),
-            ("UpdateFile", json!({ "root": root, "path": "x" })),
-            ("DeleteFile", json!({ "root": root, "path": "x" })),
-            ("SearchFiles", json!({ "root": root, "query": "x", "content": true })),
-        ] {
-            assert_eq!(
-                call(&registry, method, body.clone()).await,
-                Err(Answer::Decline),
-                "{method} {body}"
-            );
-        }
-    }
     let root = json!({ "kind": REPO, "id": "r" });
     let notes = json!({ "kind": "ROOT_KIND_NOTES", "id": "r" });
+    let chat = json!({ "kind": "ROOT_KIND_ARTIFACTS", "name": "c1" });
+    let artifacts = json!({ "kind": "ROOT_KIND_ARTIFACTS", "id": "r" });
     for (method, body) in [
+        // So are the chats that wrote artifacts.
+        ("ListFiles", json!({ "root": chat })),
+        ("GetFile", json!({ "root": chat, "path": "note-1" })),
+        // Node knows whether Kusto is on.
+        ("CreateFile", json!({ "root": artifacts, "format": "kusto" })),
         // The chats of notes are in the chat database, which Node owns here.
         ("ListFiles", json!({ "root": notes, "noteChats": true })),
         ("DeleteFile", json!({ "root": notes, "path": "x" })),
@@ -402,7 +399,8 @@ async fn leaves_other_roots_and_shapes_to_node() {
             "{method} {body}"
         );
     }
-    assert_eq!(events(&seen), []);
+    let changes = events(&seen).into_iter().filter(|(name, _)| name != "data-dir");
+    assert_eq!(changes.collect::<Vec<_>>(), []);
 }
 
 #[tokio::test]
@@ -734,4 +732,61 @@ async fn keeps_project_files_and_their_pins() {
     let none = json!({ "root": { "kind": "ROOT_KIND_PROJECT_FILES", "id": "group-no" } });
     let none = refused(&registry, "ListFiles", none).await;
     assert_eq!(none, (Code::NotFound, "Project not found: group-no".to_owned()));
+}
+
+#[tokio::test]
+async fn keeps_task_folders() {
+    let dirs = dirs();
+    let (registry, seen) = front(dirs.data.path(), dirs.repo.path(), true, false).await;
+    let root = json!({ "kind": "ROOT_KIND_TASKS", "id": "r" });
+    let told = ("tasks-changed".to_owned(), json!({ "repoId": "r" }));
+    let changes = |seen: &Seen| {
+        events(seen).into_iter().filter(|event| event.0 != "settings-context").collect::<Vec<_>>()
+    };
+    let create = json!({ "root": root, "path": "one.plan.md" });
+    let made = call(&registry, "CreateFile", create).await.unwrap();
+    assert_eq!(made["file"]["path"], "one.plan.md");
+    assert_eq!(changes(&seen), std::slice::from_ref(&told));
+    let status = json!({
+        "root": root, "path": "one.plan.md", "updateMask": "task.status", "file": { "task": { "status": "done" } },
+    });
+    call(&registry, "UpdateFile", status).await.unwrap();
+    assert_eq!(changes(&seen), std::slice::from_ref(&told));
+    let list = call(&registry, "ListFiles", json!({ "root": root })).await.unwrap();
+    let task = &list["files"][1]["task"];
+    assert_eq!((&task["docType"], &task["status"]), (&json!("plan"), &json!("done")));
+    let gone = json!({ "root": root, "path": "one.plan.md" });
+    call(&registry, "DeleteFile", gone.clone()).await.unwrap();
+    assert_eq!(changes(&seen), [told]);
+    assert_eq!(refused(&registry, "DeleteFile", gone).await.0, Code::NotFound);
+    assert_eq!(changes(&seen), [], "a refusal is not a change");
+    let search = json!({ "root": root, "query": "x" });
+    assert_eq!(refused(&registry, "SearchFiles", search).await.0, Code::Unimplemented);
+    let none = json!({ "root": { "kind": "ROOT_KIND_TASKS", "id": "nope" } });
+    let none = refused(&registry, "ListFiles", none).await;
+    assert_eq!(none, (Code::NotFound, "Workspace not found".to_owned()));
+}
+
+#[tokio::test]
+async fn keeps_artifacts() {
+    let dirs = dirs();
+    let (registry, seen) = front_with_chats(&dirs).await;
+    let root = json!({ "kind": "ROOT_KIND_ARTIFACTS", "id": "r" });
+    let create = json!({ "root": root, "name": "My note", "content": "one" });
+    let made = call(&registry, "CreateFile", create).await.unwrap()["file"].clone();
+    assert_eq!((&made["name"], &made["document"]["repoId"]), (&json!("My note"), &json!("r")));
+    let told = events(&seen).pop().unwrap();
+    assert_eq!((told.0.as_str(), &told.1["repoId"]), ("artifact-saved", &json!("r")));
+    let update = |base: &str| json!({ "root": root, "path": made["path"], "updateMask": "content", "content": "two", "baseRevision": base });
+    let saved = call(&registry, "UpdateFile", update("1")).await.unwrap();
+    assert_eq!(saved["file"]["revision"], "2");
+    assert_eq!(events(&seen), [told]);
+    let stale = refused(&registry, "UpdateFile", update("1")).await;
+    assert_eq!(stale, (Code::Aborted, "document changed: now at revision 2".to_owned()));
+    assert_eq!(events(&seen), [], "a refusal is not a change");
+    let first = json!({ "root": root, "path": made["path"], "revision": "1" });
+    assert_eq!(call(&registry, "GetFile", first).await.unwrap()["content"], "one");
+    // No chat has this record here, but the chat may be on another server.
+    let bare = json!({ "root": { "kind": "ROOT_KIND_ARTIFACTS", "name": "c1" }, "path": "note-1" });
+    assert_eq!(call(&registry, "GetFile", bare).await, Err(Answer::Decline));
 }

@@ -117,7 +117,7 @@ impl Settings {
         let needs_repo =
             keys.any(|key| settings::is_task_key(key) || SettingKeys::is_instructions(key));
         let id = scope.filter(|_| needs_repo).map_or("", |scope| scope.id.as_str());
-        Context::ask(&self.node, self.live.as_ref(), id).await
+        Ok(Context::ask(&self.node, id).await?.with_live(self.live.clone()))
     }
 }
 
