@@ -872,6 +872,44 @@ describe('remote project chats', () => {
         expect((await host.get(created.sandboxId))?.status).toBe('removed');
     });
 
+    it('keeps a deleted sandbox\'s chats until the last link to it is forgotten, and while its host is offline', async () => {
+        const created = await chats.start(groupId, { content: 'Go' });
+        await settle(created.sandboxId);
+        const workspaceId = (await host.get(created.sandboxId))!.workspaceId;
+        hostStore.processes.set('queue_task-1', { id: 'queue_task-1', type: 'chat', status: 'completed', startTime: new Date(), metadata: { workspaceId } } as any);
+        await host.remove(created.sandboxId, { force: true });
+        const links = new DocumentCollection<any>(localStore.getDatabase(), 'remote-project-chats');
+        const link = links.get(groupId, created.id);
+        links.put('another-project', 'second', { ...link, id: 'second', projectId: 'another-project' });
+        links.put(groupId, 'third', { ...link, id: 'third' });
+
+        expect(await chats.remove(groupId, created.id)).toBe(true);
+        remoteOnline = false;
+        expect(await chats.remove(groupId, 'third')).toBe(true);
+        remoteOnline = true;
+        expect(hostStore.processes.has('queue_task-1')).toBe(true);
+        expect(await chats.remove('another-project', 'unknown')).toBe(false);
+        expect(await chats.remove('another-project', 'second')).toBe(true);
+        expect(hostStore.processes.has('queue_task-1')).toBe(false);
+    });
+
+    it('does not bring back a link forgotten while its host was listing', async () => {
+        const created = await chats.start(groupId, { content: 'Go' });
+        await settle(created.sandboxId);
+        const real = host.list.bind(host);
+        let entered!: () => void, open!: () => void;
+        const listing = new Promise<void>(resolve => { entered = resolve; });
+        const gate = new Promise<void>(resolve => { open = resolve; });
+        vi.spyOn(host, 'list').mockImplementation(async origin => { entered(); await gate; return real(origin); });
+        const rows = chats.list(groupId);
+        await listing;
+        await host.remove(created.sandboxId, { force: true });
+        await chats.remove(groupId, created.id);
+        open();
+        expect(await rows).toHaveLength(1);
+        expect(await chats.list(groupId)).toEqual([]);
+    });
+
     it('lists a closed sandbox\'s chat as finished and resolved, not running', async () => {
         const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
         await settle(created.sandboxId);
