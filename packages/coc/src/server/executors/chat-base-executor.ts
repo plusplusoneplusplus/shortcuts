@@ -57,11 +57,8 @@ import type { ChatMode, ChatPayload, ChatProvider } from '../tasks/task-types';
 import { normalizeChatModeOrDefault } from '../tasks/task-types';
 import { saveImagesToTempFiles, cleanupTempDir, rehydrateImagesIfNeeded } from './image-store';
 import { BaseExecutor } from './base-executor';
-import {
-    assertNoAskUserConflict,
-    prependSelectedSkillsDirective,
-    resolveSelectedSkillReferences,
-} from './prompt-builder';
+import { assertNoAskUserConflict } from './prompt-builder';
+import { prependSelectedSkillsDirective, resolveSelectedSkillReferences } from '@plusplusoneplusplus/coc-native';
 import { computeAssistantResponseOrdinal } from './turn-performance-tracker';
 import { EMPTY_EXECUTOR_RUNTIME } from './executor-runtime-contracts';
 import type { ChatExecutorRuntime } from './executor-runtime-contracts';
@@ -77,8 +74,8 @@ import type { AskUserToolDeps } from '../llm-tools/ask-user-tool';
 import { closeAskUserQuestions } from '../llm-tools/ask-user-close';
 import { noteAskUserAnswers } from '../llm-tools/ask-user-answers';
 import type { SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
-import { buildChatTurnSystemMessage } from './chat-turn-system-message';
-import { buildChatModeDirective, loadChatModeInstructions, persistChatModeContextOnUserTurn, prependChatModeDirective } from './chat-mode-directive';
+import { buildChatModeDirective, buildChatTurnSystemMessage, prependChatModeDirective } from '@plusplusoneplusplus/coc-native';
+import { loadChatModeInstructions, persistChatModeContextOnUserTurn } from './chat-mode-directive';
 import { resolveChatTurnPolicy } from './chat-turn-policy-resolver';
 import { assertIncomingImageFiles, assertChatImageTransport, assertCopilotImageModel, cleanupChatAttachmentTempDir, getChatImageAttachments } from './chat-image-policy';
 import { chatImageIdsBlock } from '../processes/chat-image-ids';
@@ -94,7 +91,7 @@ import { createToolCallLedger } from './tool-call-ledger';
 import type { SystemOneAddonDeps } from './prompt-builder';
 import type { CreatePullRequestToolDeps } from '../llm-tools/create-pull-request-tool';
 import { OwnerScriptUnavailableError, runScriptWithOwnerTools, type OwnerScriptRunner, type OwnerScriptTools } from './owner-script-runner';
-import { resolveReplyText } from './reply-text';
+import { resolveReplyText } from '@plusplusoneplusplus/coc-native';
 import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal/goal-loop';
 import type { AutoFolderContext } from '@plusplusoneplusplus/coc-native';
 /** Log prefix for every line this executor writes. */
@@ -1006,7 +1003,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
      * conversation's cache is lost.
      *
      * The message carries no mode input by design — see
-     * `chat-turn-system-message.ts`.
+     * `buildChatTurnSystemMessage` (coc-native `executor-prompts.ts`).
      */
     protected async buildFirstTurnSystemMessage(input: {
         task: QueuedTask;

@@ -14,7 +14,7 @@ import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { isRepoGroupWorkspaceId, resolveRepoGroupMembers } from '../workspaces/repo-group-workspace';
 import { serverTimeZone } from './server-service';
 import { describeCron, nextCronTime, type ScheduleEntry, type ScheduleManager, type ScheduleRunRecord } from '../schedule/schedule-manager';
-import { normalizeScheduleMode, parseScheduleCreateBody, parseScheduleUpdateBody } from '../schedule/schedule-request-parser';
+import { normalizeScheduleMode, parseScheduleCreateBody, parseScheduleUpdateBody } from '@plusplusoneplusplus/coc-native';
 import { repoScheduleOnBlockError as repoOnBlockError } from '@plusplusoneplusplus/coc-native';
 import { isChatAutomationKey, type ChatAutomations } from './chat-automations';
 import { createDreamAutomations, DREAMS_AUTOMATION_KEY } from './dream-automations';

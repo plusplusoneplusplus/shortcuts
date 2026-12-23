@@ -5,7 +5,7 @@
  * (`BranchService`, `WorkingTreeService`, `GitOperationRunner`) directly.
  */
 
-import { BranchService, WorkingTreeService } from '@plusplusoneplusplus/coc-native';
+import { BranchService, WorkingTreeService, resolveWorkingTreePath } from '@plusplusoneplusplus/coc-native';
 import { cloneInto } from '../git/git-clone';
 import { resolveSandboxRepo } from '../sandboxes/sandbox-repo-ids';
 import * as path from 'path';
@@ -24,7 +24,6 @@ import { APIError } from '../errors';
 import { gitCache } from '../git/git-cache';
 import { GitOperationRunner, type GitChangeBroadcaster } from '../git/git-operation-runner';
 import { gitCharToStatus } from '../git/git-response';
-import { resolveWorkingTreePath } from '../git/working-tree-file-content';
 import { gitReadOps } from '../git/git-read-ops';
 import type { AutoPullStatus } from '../git/auto-pull-manager';
 import { GitPatchTransferService } from '../git/git-patch-transfer-service';

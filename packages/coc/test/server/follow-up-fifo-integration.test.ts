@@ -31,6 +31,12 @@ vi.mock('fs', async (importOriginal) => {
     };
 });
 
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
+    ImageBlobStore: { loadImages: vi.fn().mockResolvedValue([]) },
+    cleanupTempDir: vi.fn(),
+}));
+
 import type { QueuedTask, TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
@@ -55,23 +61,6 @@ vi.mock('../../src/agents', async (importOriginal) => {
 vi.mock('../../src/ai-invoker', () => ({
     createCLIAIInvoker: vi.fn().mockReturnValue(vi.fn()),
 }));
-
-vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
-    return { ...actual, cleanupTempDir: vi.fn() };
-});
-vi.mock('../../src/server/queue/image-blob-store', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../src/server/queue/image-blob-store')>();
-    return {
-        ...actual,
-        ImageBlobStore: {
-            loadImages: vi.fn().mockResolvedValue([]),
-            saveImages: vi.fn(),
-            deleteImages: vi.fn(),
-            getBlobsDir: vi.fn(),
-        },
-    };
-});
 
 // ============================================================================
 // Helpers

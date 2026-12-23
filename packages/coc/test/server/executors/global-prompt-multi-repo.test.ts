@@ -20,7 +20,10 @@
  * workspace while `.github/coc` instructions stay repo-scoped.
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 
 import { RepoQueueRegistry } from '@plusplusoneplusplus/forge';
 
@@ -28,11 +31,9 @@ import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { createMockProcessStore } from '../../helpers/mock-process-store';
 
 const sdkMocks = createMockSDKService();
-const mockLoadInstructions = vi.fn();
 
-// One module mock serves both layers: `sdkServiceRegistry` for the real
-// `createQueueExecutorBridge` path (router layer) and `loadInstructions` for
-// the per-repo `.github/coc` composition (builder layer).
+// `sdkServiceRegistry` serves the real `createQueueExecutorBridge` path
+// (router layer).
 vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/forge')>();
     return {
@@ -40,30 +41,19 @@ vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
         sdkServiceRegistry: { getOrThrow: () => sdkMocks.service },
     };
 });
-vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
-    return {
-        ...actual,
-        loadInstructions: (...args: any[]) => mockLoadInstructions(...args),
-    };
-});
 vi.mock('../../../src/agents', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../src/agents')>();
     return {
         ...actual,
         sdkServiceRegistry: { getOrThrow: () => sdkMocks.service },
-        loadInstructions: (...args: any[]) => mockLoadInstructions(...args),
     };
 });
 
 import { MultiRepoQueueRouter } from '../../../src/server/queue/multi-repo-queue-router';
 import * as queueExecutorBridgeMod from '../../../src/server/queue/queue-executor-bridge';
-import {
-    systemMessageBuilder,
-    buildGlobalSystemPromptBlock,
-    GLOBAL_SYSTEM_PROMPT_TAG,
-    DEFAULT_AGENT_INSTRUCTIONS,
-} from '../../../src/server/executors/system-message-builder';
+import { buildGlobalSystemPromptBlock, executorPromptConstants, systemMessageBuilder } from '@plusplusoneplusplus/coc-native';
+
+const { GLOBAL_SYSTEM_PROMPT_TAG, DEFAULT_AGENT_INSTRUCTIONS } = executorPromptConstants();
 
 type CapturedRuntime = { getGlobalSystemPrompt?: () => string | undefined };
 
@@ -80,7 +70,6 @@ function captureBridgeOptions(callIndex: number, spy: ReturnType<typeof vi.spyOn
 describe('Global system prompt — multi-repo invariants (AC-06)', () => {
     beforeEach(() => {
         sdkMocks.resetAll();
-        mockLoadInstructions.mockReset();
     });
 
     // ------------------------------------------------------------------
@@ -194,13 +183,26 @@ describe('Global system prompt — multi-repo invariants (AC-06)', () => {
     // ------------------------------------------------------------------
 
     describe('global block composes with per-repo .github/coc instructions', () => {
+        // Instructions load natively, so each repo is a real folder.
+        const repos: string[] = [];
+        function repoWith(instructions: string): string {
+            const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-global-prompt-repo-'));
+            fs.mkdirSync(path.join(dir, '.github', 'coc'), { recursive: true });
+            fs.writeFileSync(path.join(dir, '.github', 'coc', 'instructions.md'), instructions);
+            repos.push(dir);
+            return dir;
+        }
+        afterEach(() => {
+            for (const dir of repos.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+        });
+
         it('includes both the global block and per-repo instructions, global block first', async () => {
-            mockLoadInstructions.mockResolvedValue('REPO-A .github/coc instructions');
+            const repoA = repoWith('REPO-A .github/coc instructions');
 
             const result = await systemMessageBuilder()
                 .append('Mode block.')
                 .appendGlobalSystemPrompt('Always cite sources.')
-                .withRepoInstructions('/repo/a', 'ask')
+                .withRepoInstructions(repoA, 'ask')
                 .build();
 
             expect(result?.content).toContain(`<${GLOBAL_SYSTEM_PROMPT_TAG}>`);
@@ -212,24 +214,20 @@ describe('Global system prompt — multi-repo invariants (AC-06)', () => {
             const repoIdx = result!.content.indexOf('REPO-A .github/coc instructions');
             expect(globalIdx).toBeGreaterThanOrEqual(0);
             expect(globalIdx).toBeLessThan(repoIdx);
-
-            expect(mockLoadInstructions).toHaveBeenCalledWith('/repo/a', 'ask', { scope: 'both' });
         });
 
         it('emits a byte-identical global block across repos with different .github/coc instructions', async () => {
             const globalPrompt = 'Operator-wide rule for every workspace.';
             const expectedBlock = buildGlobalSystemPromptBlock(globalPrompt)!;
 
-            mockLoadInstructions.mockResolvedValue('REPO-A instructions');
             const a = await systemMessageBuilder()
                 .appendGlobalSystemPrompt(globalPrompt)
-                .withRepoInstructions('/repo/a', 'ask')
+                .withRepoInstructions(repoWith('REPO-A instructions'), 'ask')
                 .build();
 
-            mockLoadInstructions.mockResolvedValue('REPO-B instructions');
             const b = await systemMessageBuilder()
                 .appendGlobalSystemPrompt(globalPrompt)
-                .withRepoInstructions('/repo/b', 'ralph')
+                .withRepoInstructions(repoWith('REPO-B instructions'), 'ralph')
                 .build();
 
             // Per-repo `.github/coc` content is repo-scoped and therefore differs.
@@ -244,14 +242,13 @@ describe('Global system prompt — multi-repo invariants (AC-06)', () => {
         });
 
         it('includes defaults and per-repo instructions when the global prompt is unset', async () => {
-            mockLoadInstructions.mockResolvedValue('REPO-A instructions');
-
             const result = await systemMessageBuilder()
                 .appendGlobalSystemPrompt(undefined)
-                .withRepoInstructions('/repo/a', 'ask')
+                .withRepoInstructions(repoWith('REPO-A instructions'), 'ask')
                 .build();
 
-            expect(result?.content).toBe(`${DEFAULT_AGENT_INSTRUCTIONS}\n\nREPO-A instructions`);
+            expect(result?.content.startsWith(`${DEFAULT_AGENT_INSTRUCTIONS}\n\n`)).toBe(true);
+            expect(result?.content).toContain('REPO-A instructions');
             expect(result?.content).not.toContain(GLOBAL_SYSTEM_PROMPT_TAG);
         });
     });

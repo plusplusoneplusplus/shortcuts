@@ -56,21 +56,9 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
             mockCleanupTempDir(dir);
             actual.cleanupTempDir(dir);
         },
+        ImageBlobStore: { loadImages: (...args: any[]) => mockLoadImages(...args) },
     };
 });
-vi.mock('../../src/server/queue/image-blob-store', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../src/server/queue/image-blob-store')>();
-    return {
-        ...actual,
-        ImageBlobStore: {
-            loadImages: (...args: any[]) => mockLoadImages(...args),
-            saveImages: vi.fn(),
-            deleteImages: vi.fn(),
-            getBlobsDir: vi.fn(),
-        },
-    };
-});
-
 // ============================================================================
 // Helpers
 // ============================================================================

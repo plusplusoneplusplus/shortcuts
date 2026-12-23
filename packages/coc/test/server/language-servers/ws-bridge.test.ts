@@ -901,6 +901,20 @@ describe('language-server WebSocket bridge', () => {
                 .toMatchObject({ error: { code: 'unknown-resource' } });
         });
 
+        it('reads a Java library class from the server that named it', async () => {
+            const harness = await createHarness();
+            const { client, attachmentId } = await openDocument(harness);
+            const uri = 'jdt://contents/java.base/java.util/ArrayList.class?=app/%5C/opt%5C/jdk';
+            const response = await client.definition(attachmentId, 'd1', [uri, uri.replace('ArrayList', 'Gone')]);
+            const [found, gone] = (response.result as { uri: string }[]).map((entry) => parseExternalResourceUri(entry.uri)!);
+            expect(found.displayName).toBe('ArrayList.class');
+
+            expect(await client.readExternal(attachmentId, 'x1', found.resourceId))
+                .toMatchObject({ content: `// ${uri}`, displayName: 'ArrayList.class', languageHint: 'java' });
+            expect((await client.readExternal(attachmentId, 'x2', gone.resourceId)).error).toMatchObject({ code: 'not-a-file' });
+            expect((await client.externalTokens(attachmentId, 't1', found.resourceId)).error).toMatchObject({ code: 'unsupported' });
+        });
+
         it('leaves an unreadable external target without a capability', async () => {
             const harness = await createHarness();
             const { client, attachmentId } = await openDocument(harness);

@@ -10,8 +10,8 @@ import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerFileService } from '../../src/server/rpc/file-service';
 import { registerSettingService } from '../../src/server/rpc/setting-service';
 import { flattenTaskTree } from '../../src/server/rpc/task-files';
-import { TaskConflictError, TaskOpError, type TasksFileOps } from '../../src/server/tasks/tasks-file-ops';
-import type { TaskFolder } from '@plusplusoneplusplus/coc-native';
+import type { TasksFileOps } from '../../src/server/tasks/tasks-file-ops';
+import { TaskConflictError, TaskOpError, type TaskFolder } from '@plusplusoneplusplus/coc-native';
 
 const doc = (fileName: string, rel: string | undefined, extra: Record<string, unknown> = {}) => {
     const [baseName, docType] = fileName.replace(/\.md$/, '').split('.');
