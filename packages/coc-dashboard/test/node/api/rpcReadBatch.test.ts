@@ -29,8 +29,7 @@ describe('RPC reads batched into ServerService.BatchReads', () => {
 
         // A server the page called GetServer on is learned from that answer, with no extra probe.
         await srv.getServer({});
-        await new Promise(resolve => setTimeout(resolve, 10));
-        expect(batchReadsSupported(server.url)).toBe(true);
+        await vi.waitFor(() => expect(batchReadsSupported(server.url)).toBe(true));
         expect(methods).toEqual(['coc.v1.ServerService/GetServer']);
 
         methods.length = 0;
@@ -55,7 +54,7 @@ describe('RPC reads batched into ServerService.BatchReads', () => {
 
         // Before the server is known: separate requests, plus one GetServer to learn.
         await Promise.all([chats.listChats({ pageSize: 2 }), projects.listRepos({})]);
-        await new Promise(resolve => setTimeout(resolve, 20));
+        await vi.waitFor(() => expect(batchReadsSupported(server.url)).toBe(true));
         expect(methods.sort()).toEqual(['coc.v1.ChatService/ListChats', 'coc.v1.ProjectService/ListRepos', 'coc.v1.ServerService/GetServer']);
         expect(batchReadsSupported(server.url)).toBe(true);
 
@@ -70,7 +69,7 @@ describe('RPC reads batched into ServerService.BatchReads', () => {
         const { methods, fetch } = countingFetch();
         const chats = createRpcClient(ChatService, target(fetch));
         await chats.listChats({ pageSize: 1 });
-        await new Promise(resolve => setTimeout(resolve, 20));
+        await vi.waitFor(() => expect(methods.filter(m => m.endsWith('/GetServer'))).toHaveLength(1));
         await chats.listChats({ pageSize: 1 });
         await new Promise(resolve => setTimeout(resolve, 20));
         expect(methods.filter(m => m.endsWith('/GetServer'))).toHaveLength(1);
@@ -228,7 +227,7 @@ describe('RPC reads batched into ServerService.BatchReads', () => {
             };
             const readAll = async (fetch: ReturnType<typeof fetchFor>) => {
                 await createRpcClient(ServerService, target(fetch)).getServer({});
-                await new Promise(resolve => setTimeout(resolve, 10));
+                await vi.waitFor(() => expect(batchReadsSupported(server.url)).toBe(true));
                 const chats = createRpcClient(ChatService, target(fetch));
                 const projects = createRpcClient(ProjectService, target(fetch));
                 return Promise.all([chats.listChats({ pageSize: 100, includeDetail: true }), projects.listRepos({})]);
