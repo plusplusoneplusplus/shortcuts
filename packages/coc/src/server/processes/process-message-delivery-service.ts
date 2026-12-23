@@ -516,15 +516,6 @@ export class ProcessMessageDeliveryService {
         });
     }
 
-    /** Read persisted admission evidence only; absence never authorizes another send. */
-    async findRemoteFollowUpReceipt(workspaceId: string, processId: string, receiptId: string): Promise<DeliveryResult | undefined> {
-        return this.admission.runExclusive(processId, async () => {
-            const proc = await this.store.getProcess(processId, workspaceId);
-            if (!proc || proc.id !== processId || proc.metadata?.workspaceId !== workspaceId) return undefined;
-            return this.followUpReceipt(proc, receiptId);
-        });
-    }
-
     private followUpReceipt(proc: AIProcess, receiptId: string): DeliveryResult | undefined {
         const directTask = this.bridge.getTask?.(receiptId);
         const pendingTask = this.bridge.getTask?.(`pending-${proc.id}-${receiptId}`);

@@ -56,8 +56,6 @@ export class DelegatedJobResults {
 
     constructor(private readonly deps: {
         jobs: Pick<DelegatedJobStore, 'list' | 'recordResult' | 'serverIdentity'>;
-        /** Remote return captures whole sessions only, without a spec-ready milestone. */
-        wholeSessionOnly?: boolean;
         getRetainedTask?: (workspaceId: string, taskId: string) => QueuedTask | undefined;
         dataDir?: string;
         store: Pick<ProcessStore, 'getWorkspaces' | 'getProcess'> & Partial<Pick<ProcessStore, 'updateProcess'>>;
@@ -324,7 +322,6 @@ export class DelegatedJobResults {
     }
 
     private async recordGrilling(job: DelegatedJob, process?: AIProcess, status?: string): Promise<void> {
-        if (this.deps.wholeSessionOnly) return;
         if (!this.deps.dataDir || !job.child.sessionId) return;
         const grilling = new RalphGrillingStore(this.deps.dataDir);
         const state = process && this.deps.store.updateProcess
@@ -371,6 +368,12 @@ export class DelegatedJobResults {
         if (process?.pendingMessages?.some(message => message.id === requestId || message.relayRequestId === requestId)) return;
         const turns = process?.conversationTurns ?? [];
         const start = findRequestTurn(turns, requestId);
+        if ((!process || start < 0) && job.replyTo) {
+            // The other server waits for an answer, so it gets the failure.
+            const reason = 'The message was lost when the server restarted.';
+            await this.saveResult(job, 'failed', reason, reason);
+            return;
+        }
         if (!process || start < 0) {
             this.deps.jobs.recordResult(job.parent.workspaceId, job.id, {
                 terminalEventId: this.terminalEventId(job), outcome: 'failed',
