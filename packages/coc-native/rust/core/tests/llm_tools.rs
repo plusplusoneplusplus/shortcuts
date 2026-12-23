@@ -182,6 +182,7 @@ fn cancel_thread_refuses_unknown_and_other_projects_thread_ids() {
                 result.prop("error").js_string().contains("does not belong to this project"),
                 "{result:?}"
             );
+            assert!(result.prop("error").js_string().ends_with("Nothing was stopped."));
             assert!(host.cancellations().is_empty());
         }
     }

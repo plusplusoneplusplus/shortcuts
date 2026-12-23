@@ -489,7 +489,7 @@ async fn cancel(args: &Js, ctx: &Js, host: &impl Host) -> ToolResult {
             expected: Js::Undef,
             thread: Js::Undef,
         };
-        if let Err(error) = target.resolve_thread(&project, ctx, host).await {
+        if let Err(error) = target.resolve_thread(&project, ctx, host, true).await {
             return Ok(error);
         }
         if let Some((server, workspace)) = target.workspace.as_deref().and_then(parse_remote_key) {

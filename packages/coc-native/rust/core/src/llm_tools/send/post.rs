@@ -64,7 +64,7 @@ impl<H: Host> Send<'_, H> {
         }
         let mut target = Target { process, workspace, expected: Js::Undef, thread: Js::Undef };
         if is_thread_id {
-            if let Err(error) = target.resolve_thread(&project, self.ctx, self.host).await {
+            if let Err(error) = target.resolve_thread(&project, self.ctx, self.host, false).await {
                 return Ok(error);
             }
         } else if project.truthy()
@@ -132,27 +132,25 @@ impl Target {
         project: &Js,
         ctx: &Js,
         host: &impl Host,
+        stopping: bool,
     ) -> Result<(), Js> {
+        let ending = if stopping { "Nothing was stopped." } else { "No follow-up was sent." };
         if !project.truthy() || !can(ctx, "threads") {
-            return Err(not_started(
-                "A sandbox threadId must be continued from its owning project. No follow-up was \
-                 sent.",
-            ));
+            return Err(not_started(format!(
+                "A sandbox threadId must be continued from its owning project. {ending}"
+            )));
         }
         let threads = host.call("threads.list", vec![project.clone()]).await.map_err(|err| {
-            not_started(format!(
-                "Could not resolve the project thread: {}. No follow-up was sent.",
-                err.message
-            ))
+            not_started(format!("Could not resolve the project thread: {}. {ending}", err.message))
         })?;
         let thread = items(&threads)
             .iter()
             .find(|link| is(&link.prop("id"), &self.process))
             .filter(|link| link.prop("projectId") == *project)
             .ok_or_else(|| {
-                not_started(
-                    "That sandbox thread does not belong to this project. No follow-up was sent.",
-                )
+                not_started(format!(
+                    "That sandbox thread does not belong to this project. {ending}"
+                ))
             })?;
         let (server, workspace) = (thread.prop("serverId"), thread.prop("workspaceId"));
         let owner = if is(&server, LOCAL_SERVER) {
@@ -161,17 +159,18 @@ impl Target {
             remote_key(&server, &workspace)
         };
         if self.workspace.as_ref().is_some_and(|given| *given != owner) {
-            return Err(not_started(
+            return Err(not_started(format!(
                 "workspaceId does not match the sandbox thread owner. Omit it when using a \
-                 project threadId. No follow-up was sent.",
-            ));
+                 project threadId. {ending}"
+            )));
         }
         let process = thread.prop("processId");
         if !process.truthy() || !workspace.truthy() {
             return Err(not_started(format!(
-                "The sandbox thread has not started its chat (state: {}). No follow-up was sent; \
+                "The sandbox thread has not started its chat (state: {}). {}; \
                  wait for it to start.",
-                thread.prop("state").js_string()
+                thread.prop("state").js_string(),
+                ending.trim_end_matches('.')
             )));
         }
         *self = Target {
