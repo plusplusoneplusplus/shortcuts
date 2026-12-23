@@ -239,8 +239,10 @@ fn a_child_that_dies_at_start_ends_the_front_with_its_code() {
 #[test]
 fn a_child_that_never_gets_healthy_is_stopped() {
     let Some(node) = node() else { return };
+    // The timeout counts from the child's spawn: give Node, on a busy runner,
+    // time to start and set its SIGTERM handler, so 43 proves a clean stop.
     let mut front =
-        Front::start(&node, &["--health-delay-ms", "600000"], &["--ready-timeout", "1"]);
+        Front::start(&node, &["--health-delay-ms", "600000"], &["--ready-timeout", "5"]);
     front.line("[coc-server] the Node server did not answer /api/health");
     let status = front.wait();
     assert!(!status.success());

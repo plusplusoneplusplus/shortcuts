@@ -12,6 +12,10 @@
 // or no X-Coc-Front secret and answers the channel's status and body.
 // SIGTERM and SIGINT exit with 40 + 3 / 40 + 2, so tests see they arrived.
 'use strict';
+// First thing, so a signal sent while Node is still loading this file
+// still exits with these codes.
+process.on('SIGTERM', () => process.exit(43));
+process.on('SIGINT', () => process.exit(42));
 const http = require('http');
 
 const args = process.argv.slice(2);
@@ -39,8 +43,6 @@ if (args.includes('--stdin-commands')) {
     });
     process.stdin.on('end', () => process.exit(45));
 }
-process.on('SIGTERM', () => process.exit(43));
-process.on('SIGINT', () => process.exit(42));
 
 const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
