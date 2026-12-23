@@ -421,7 +421,17 @@ pub async fn registered_repo(
     id: &str,
     all: bool,
 ) -> Result<Option<Repo>, RpcError> {
-    let request = ListReposRequest { ids: vec![id.to_owned()], all, ..Default::default() };
+    let repos = registered_repos(addr, vec![id.to_owned()], all).await?;
+    Ok(repos.into_iter().find(|repo| repo.id == id))
+}
+
+/// The workspaces of `ids` that Node's workspace list has, as [`registered_repo`].
+pub async fn registered_repos(
+    addr: SocketAddr,
+    ids: Vec<String>,
+    all: bool,
+) -> Result<Vec<Repo>, RpcError> {
+    let request = ListReposRequest { ids, all, ..Default::default() };
     let response: ListReposResponse = unary(addr, "ProjectService", "ListRepos", &request).await?;
-    Ok(response.repos.into_iter().find(|repo| repo.id == id))
+    Ok(response.repos)
 }

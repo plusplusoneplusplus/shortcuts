@@ -217,7 +217,7 @@ function HeaderBar({
                         placeholder={tr('servers.search')}
                         value={search}
                         onChange={e => onSearch(e.target.value)}
-                        className="flex-1 bg-transparent border-none outline-none text-[#1e1e1e] dark:text-[#e8e8e8] placeholder:text-[#999] dark:placeholder:text-[#6e6e6e] text-xs min-w-0"
+                        className="tap-target flex-1 bg-transparent border-none outline-none text-[#1e1e1e] dark:text-[#e8e8e8] placeholder:text-[#999] dark:placeholder:text-[#6e6e6e] text-xs min-w-0"
                     />
                     {search && (
                         <button onClick={() => onSearch('')} className="text-[#999] dark:text-[#6e6e6e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]">
@@ -233,7 +233,7 @@ function HeaderBar({
                             key={v}
                             title={v}
                             onClick={() => onView(v)}
-                            className={`w-7 h-[26px] flex items-center justify-center transition-colors ${
+                            className={`tap-target w-7 h-[26px] flex items-center justify-center transition-colors ${
                                 view === v
                                     ? 'bg-[#e8e8e8] dark:bg-[#2d2d30] text-[#1e1e1e] dark:text-[#e8e8e8]'
                                     : 'text-[#848484] dark:text-[#9d9d9d] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.04]'
@@ -247,7 +247,7 @@ function HeaderBar({
                 <button
                     data-testid="servers-view-add-btn"
                     onClick={onAdd}
-                    className="inline-flex items-center gap-1.5 h-7 px-3 rounded text-xs font-semibold bg-[#5b4bdb] dark:bg-[#8577f5] text-white hover:bg-[#006bbf] dark:hover:bg-[#2c84ee] transition-colors whitespace-nowrap"
+                    className="tap-target inline-flex items-center gap-1.5 h-7 px-3 rounded text-xs font-semibold bg-[#5b4bdb] dark:bg-[#8577f5] text-white hover:bg-[#006bbf] dark:hover:bg-[#2c84ee] transition-colors whitespace-nowrap"
                 >
                     <Svg d={ICON.plus} size={13} />
                     {tr('servers.addServer2')}
@@ -315,7 +315,7 @@ function QuickAction({ title, onClick, danger, disabled, testId, children }: {
             onClick={onClick}
             disabled={disabled}
             data-testid={testId}
-            className={`w-6 h-6 flex items-center justify-center rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+            className={`tap-target w-6 h-6 flex items-center justify-center rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                 danger
                     ? 'text-[#848484] dark:text-[#9d9d9d] hover:text-[#f14c4c] dark:hover:text-[#f48771] hover:bg-[#f14c4c]/10'
                     : 'text-[#848484] dark:text-[#9d9d9d] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-black/[0.06] dark:hover:bg-white/[0.06]'
@@ -359,7 +359,7 @@ function ServerRow({
 
             <SrvStatusDot status={status} />
 
-            <button type="button" aria-label={tr('servers.viewLabelDetails', { label: server.label })} className="server-row-title flex items-center gap-2 min-w-0 text-left">
+            <button type="button" aria-label={tr('servers.viewLabelDetails', { label: server.label })} className="server-row-title tap-target flex items-center gap-2 min-w-0 text-left">
                 <span className="min-w-0 break-words font-semibold text-[13px] text-[#1e1e1e] dark:text-[#e8e8e8]">{server.label}</span>
                 <KindBadge kind={kind} />
                 {isLocal && (
@@ -666,7 +666,7 @@ function DetailPanel({
                                 href={endpoint}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 h-7 px-3 rounded text-xs font-semibold bg-[#5b4bdb] dark:bg-[#8577f5] text-white hover:bg-[#006bbf] dark:hover:bg-[#2c84ee] transition-colors"
+                                className="tap-target inline-flex items-center gap-1.5 h-7 px-3 rounded text-xs font-semibold bg-[#5b4bdb] dark:bg-[#8577f5] text-white hover:bg-[#006bbf] dark:hover:bg-[#2c84ee] transition-colors"
                             >
                                 <Svg d={ICON.external} size={12} />
                                 {tr('servers.openDashboard2')}

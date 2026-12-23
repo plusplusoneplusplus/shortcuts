@@ -15,7 +15,8 @@
 //! lifecycle's settlement, token and plan file rules (`process_lifecycle`).
 //! The project orchestrator's tool lists and guidance
 //! (`orchestrator_profile`), which turns never get the plan save destination
-//! (`plan_save`) and a finished turn's performance event (`turn_perf`).
+//! (`plan_save`), a finished turn's performance event (`turn_perf`) and the
+//! prompts the admin page lists (`prompt_catalog`).
 //!
 //! Inputs arrive as the JSON the TypeScript wrapper
 //! (`packages/coc-native/src/executor-prompts.ts`) writes: a key the
@@ -31,6 +32,7 @@ pub mod conversation_handoff;
 pub mod orchestrator_profile;
 pub mod plan_save;
 pub mod process_lifecycle;
+pub mod prompt_catalog;
 pub mod prompt_tags;
 pub mod prompt_text;
 pub mod reply_text;
@@ -154,6 +156,7 @@ pub fn constants() -> Json {
     serde_json::json!({
         "CHAT_MODE_DIRECTIVE_TAG": chat_mode::CHAT_MODE_DIRECTIVE_TAG,
         "READ_ONLY_TAG": chat_mode::READ_ONLY_TAG,
+        "BUILT_IN_PROMPTS": prompt_catalog::built_in_prompts(),
         "READ_ONLY_SYSTEM_MESSAGE": chat_mode::READ_ONLY_SYSTEM_MESSAGE,
         "PLAN_SAVE_GUIDANCE_INTRO": chat_mode::PLAN_SAVE_GUIDANCE_INTRO,
         "MODE_SWITCHED_TO_AUTOPILOT_NOTE": chat_mode::MODE_SWITCHED_TO_AUTOPILOT_NOTE,
@@ -218,6 +221,7 @@ pub fn call(op: &str, args: &Json) -> Result<Option<Json>, String> {
         }
         "extractPrompt" => text(Some(prompt_text::extract_prompt(arg(0)))),
         "findContextFileSuffix" => text(prompt_text::find_context_file_suffix(as_str(arg(0)))),
+        "buildRalphGrillSuffix" => text(Some(prompt_text::ralph_grill_directive(arg(0)))),
         "resolveSelectedSkillReferences" => {
             Some(prompt_text::resolve_selected_skill_references(arg(0), arg(1), arg(2)))
         }

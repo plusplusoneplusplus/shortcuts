@@ -22,7 +22,7 @@ import * as path from 'path';
 import type { DescService } from '@bufbuild/protobuf';
 import type { Client } from '@connectrpc/connect';
 import { createCocClient, createCocTransport, ProjectService, startMockCocServer } from '@plusplusoneplusplus/coc-api';
-import { cocServerBinaryCandidates } from '@plusplusoneplusplus/coc-native';
+import { cocServerBinaryCandidates, InternalChannelClient } from '@plusplusoneplusplus/coc-native';
 import { createExecutionServer } from '../../src/server/index';
 
 export interface ConformanceTarget {
@@ -164,6 +164,43 @@ export function rustFrontUnavailable(): string | undefined {
     if (!targetNames().includes('rust-front')) {return 'COC_CONFORMANCE_TARGET does not include rust-front';}
     builtCocServer();
     return undefined;
+}
+
+/** A coc-server whose Node server is this test process, on the internal channel. */
+export interface StandInFront {
+    channel: InternalChannelClient;
+    close(): Promise<void>;
+}
+
+/** Start one with a Node child that only passes on the channel's port and secret. */
+export async function startFrontBesideStandIn(env: Record<string, string>): Promise<StandInFront> {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-stand-in-front-'));
+    const [entry, found] = [path.join(dir, 'entry.mjs'), path.join(dir, 'env.json')];
+    fs.writeFileSync(entry, `import { renameSync, writeFileSync } from 'node:fs';
+const { COC_FRONT_INTERNAL_PORT: port, COC_FRONT_SECRET: secret } = process.env;
+writeFileSync(${JSON.stringify(`${found}.new`)}, JSON.stringify({ port: Number(port), secret }), { mode: 0o600 });
+renameSync(${JSON.stringify(`${found}.new`)}, ${JSON.stringify(found)});
+setInterval(() => {}, 1000);
+`);
+    const server = spawn(builtCocServer(), ['--port', '0', '--node', process.execPath, '--entry', entry, '--'], {
+        stdio: 'ignore', env: { ...process.env, ...env },
+    });
+    const close = async () => {
+        if (server.exitCode === null && server.signalCode === null) {
+            const exited = new Promise(resolve => server.once('exit', resolve));
+            server.kill();
+            await exited;
+        }
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    };
+    for (const deadline = Date.now() + 20_000; !fs.existsSync(found);) {
+        if (Date.now() > deadline) {
+            await close();
+            throw new Error('coc-server did not start its Node child in time');
+        }
+        await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    return { channel: new InternalChannelClient(JSON.parse(fs.readFileSync(found, 'utf-8'))), close };
 }
 
 export interface RustFront {

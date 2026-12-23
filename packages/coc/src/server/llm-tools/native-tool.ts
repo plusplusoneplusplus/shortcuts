@@ -4,8 +4,8 @@
  * context the model may not choose and the server operations it calls.
  */
 
-import { llmToolDefinition, runLlmTool, runLlmToolSync, type LlmToolHost } from '@plusplusoneplusplus/coc-native';
-import { defineTool, type Tool, type ToolInvocation } from '../../agents/types';
+import { internalChannel, llmToolDefinition, runLlmTool, runLlmToolSync, storeOwner, type LlmToolHost } from '@plusplusoneplusplus/coc-native';
+import { defineTool, servedByCocServer, type Tool, type ToolInvocation } from '../../agents/types';
 
 export interface NativeToolBinding {
     /** Server operations the tool calls, by the names its Rust module lists. */
@@ -22,11 +22,28 @@ export interface NativeToolBinding {
     description?: string;
     /** Which calls run to the end without yielding; every host operation they make must be synchronous. Default none. */
     sync?: boolean | ((args: any) => boolean);
+    /**
+     * `coc-server` runs the tool itself when it serves the agents' tools; `rust/server/src/agent_tools.rs`
+     * lists the operations it answers, and asks this binding for the others. The context is read once per turn.
+     */
+    served?: boolean;
 }
 
 /** Run a tool, or an operation the server shares with one (a dotted name). */
 export function callNativeTool<T>(name: string, args: unknown, { host, context, now }: NativeToolBinding = {}): Promise<T> {
     return runLlmTool<T>(name, args, { nowMs: (now?.() ?? new Date()).getTime(), ...context?.() }, host);
+}
+
+/**
+ * {@link callNativeTool} for an operation that must not overlap with a tool
+ * `coc-server` runs: it runs there too then.
+ */
+export async function callServedOperation<T>(name: string, args: object, binding: NativeToolBinding): Promise<T> {
+    if (storeOwner('agent_tools') !== 'server') {return callNativeTool<T>(name, args, binding);}
+    const context = { ...(binding.now ? { nowMs: binding.now().getTime() } : {}), ...binding.context?.() };
+    const answer = await internalChannel().call<{ ok?: string | null; error?: string }>('agent_tools', 'run', { tool: name, args, context });
+    if (answer.error !== undefined) {throw new Error(answer.error);}
+    return (typeof answer.ok === 'string' ? JSON.parse(answer.ok) : undefined) as T;
 }
 
 /** {@link callNativeTool} to its end on this thread. */
@@ -35,7 +52,7 @@ export function callNativeToolSync<T>(name: string, args: unknown, { host, conte
 }
 
 export function nativeTool<TArgs>(name: string, binding: NativeToolBinding = {}): Tool<TArgs> {
-    return defineTool<TArgs>(name, {
+    const tool = defineTool<TArgs>(name, {
         ...llmToolDefinition(name, binding.options),
         ...(binding.description === undefined ? {} : { description: binding.description }),
         handler: async (args, invocation) => {
@@ -47,4 +64,8 @@ export function nativeTool<TArgs>(name: string, binding: NativeToolBinding = {})
             });
         },
     });
+    return binding.served ? servedByCocServer(tool, {
+        context: () => binding.context?.() ?? {},
+        host: invocation => ({ ...binding.host, ...binding.invocationHost?.(invocation) }),
+    }) : tool;
 }

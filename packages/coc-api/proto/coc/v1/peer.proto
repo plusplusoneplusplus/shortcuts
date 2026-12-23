@@ -63,6 +63,10 @@ message PeerServiceDeliverRequest {
   // The caller's server identity.
   string from = 1;
   repeated PeerEvent events = 2;
+  // The identity the caller means to reach. A server that is another
+  // identity refuses the call and acts on none of it (a different server
+  // took the address); empty from an older caller, which is accepted.
+  string to = 3;
 }
 
 message PeerServiceDeliverResponse {
@@ -92,6 +96,10 @@ message PeerServiceStreamRequest {
   // Answer. An older caller leaves it false, so the server refuses to send
   // it requests instead of waiting for answers that never come.
   bool accepts_requests = 4;
+  // The identity the caller means to reach. A server that is another
+  // identity refuses the call and acts on none of it (a different server
+  // took the address); empty from an older caller, which is accepted.
+  string to = 5;
 }
 
 message PeerServiceStreamResponse {
@@ -108,6 +116,10 @@ message PeerServiceAckRequest {
   // The caller's server identity.
   string peer = 1;
   int64 up_to_seq = 2;
+  // The identity the caller means to reach. A server that is another
+  // identity refuses the call and acts on none of it (a different server
+  // took the address); empty from an older caller, which is accepted.
+  string to = 3;
 }
 
 message PeerServiceAckResponse {}
@@ -117,6 +129,10 @@ message PeerServiceAnswerRequest {
   string from = 1;
   // The outcome, under the request's id.
   PeerEventResult result = 2;
+  // The identity the caller means to reach. A server that is another
+  // identity refuses the call and acts on none of it (a different server
+  // took the address); empty from an older caller, which is accepted.
+  string to = 3;
 }
 
 message PeerServiceAnswerResponse {}
@@ -129,6 +145,10 @@ message PeerServiceFetchRequest {
   // Where the caller's copy stands. At the data's size, the caller has it
   // all and this server may let it go.
   int64 offset = 3;
+  // The identity the caller means to reach. A server that is another
+  // identity refuses the call and acts on none of it (a different server
+  // took the address); empty from an older caller, which is accepted.
+  string to = 4;
 }
 
 message PeerServiceFetchResponse {
@@ -146,6 +166,10 @@ message PeerServicePutRequest {
   // copy stands is not written; the answer says where to go on from.
   int64 offset = 3;
   bytes chunk = 4;
+  // The identity the caller means to reach. A server that is another
+  // identity refuses the call and acts on none of it (a different server
+  // took the address); empty from an older caller, which is accepted.
+  string to = 5;
 }
 
 message PeerServicePutResponse {

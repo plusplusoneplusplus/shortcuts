@@ -1,6 +1,6 @@
 /**
- * GetQueue, UpdateQueue, UpdateChat's `queue.*` fields, DeleteChat and
- * StopChat of a waiting chat answered by coc-server while it owns the task queues. Reads are compared with Node's
+ * GetQueue, UpdateQueue, UpdateChat's `queue.*` fields, CreateChat, DeleteChat
+ * and StopChat of a waiting chat answered by coc-server while it owns the task queues. Reads are compared with Node's
  * answers byte for byte. A change is made by coc-server in one repo and by
  * Node (`?node`) in another with the same tasks, and both must end up alike.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
@@ -12,7 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
 import { NoteChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
-import { sameAnswer, type ChatMethod } from './front-parity';
+import { oneAnswer, sameAnswer, type ChatMethod } from './front-parity';
 
 type Loose = Record<string, any>;
 
@@ -235,6 +235,154 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
         const { queue } = await read({ repoId: OURS, includeHistory: true });
         expect(queue.history).toBeUndefined();
         await read({ includeHistory: true, includeRepos: true });
+    }, 60_000);
+
+    /** A chat made by coc-server in one place and by Node in another: the same answer, and the same task stored. */
+    async function create(request: (repo: string, at: number) => object): Promise<Loose> {
+        const made = await Promise.all([OURS, NODES].map(async (repo, at) => {
+            const { status, body, byFront } = await oneAnswer(front.url, 'createChat', request(repo, at), at === 1);
+            expect(status, JSON.stringify(body)).toBe(200);
+            expect(byFront).toBe(at === 0);
+            const { chat, message } = body as Loose;
+            const row = store.getDatabase().prepare('SELECT * FROM queue_tasks WHERE id = ?').get(chat.id.replace('queue_', '')) as Loose;
+            expect(row, 'the task is stored').toBeTruthy();
+            // Chats outside any repo share one queue.
+            const task = { ...row, queue_position: undefined, payload: JSON.parse(row.payload), config: JSON.parse(row.config) };
+            for (const file of task.payload.attachments ?? []) {expect(fs.existsSync(file.path)).toBe(true);}
+            const text = JSON.stringify({ chat, message, task }, (_, part) => (typeof part === 'number' && part > 1.79e12) || (typeof part === 'string' && /^\d{4}-\d\d-\d\dT/.test(part)) ? 'time' : part);
+            const same = [[chat.id.replace('queue_', ''), 'TASK'], ...chats[repo].map((id, n) => [id.replace('queue_', ''), `EARLIER ${n}`]), [repo, 'REPO'], [path.basename(root), 'ROOT'], ...(projects.length ? [[projects[at], 'PROJECT']] : [])];
+            return { chat, row, alike: JSON.parse(same.reduce((shown, [own, name]) => shown.replaceAll(own, name), text)
+                .replace(/coc-attach-\w+/g, 'FOLDER').replace(/"chainId":"[^"]+"/g, '"chainId":"CHAIN"').replace(/"repo_id":"[0-9a-f]{16,}"/, '"repo_id":"PATH"')
+                .replace(/"repoId":"[0-9a-f]{16,}"/g, '"repoId":"PATH"')) };
+        }));
+        expect(made[0].alike).toEqual(made[1].alike);
+        for (const key of ['payload', 'config']) {
+            expect(JSON.stringify(made[0].alike.task[key]), 'the same order of keys').toBe(JSON.stringify(made[1].alike.task[key]));
+        }
+        made.forEach(({ chat }, at) => chats[[OURS, NODES][at]].push(chat.id));
+        return made[0].alike;
+    }
+    let projects: string[] = [];
+    const PNG = 'iVBORw0KGgo=';
+
+    it('creates the same chats from queue tasks', async () => {
+        const at = (repo: string) => ({ repoId: repo, workingDirectory: path.join(root, repo) });
+        const chat = { kind: 'chat', mode: 'ask', prompt: 'What is this?' };
+        const { chat: plain } = await create(repo => ({ task: { type: 'chat', ...at(repo), payload: { ...chat, workspaceId: repo } } }));
+        expect(plain).toMatchObject({ state: 'CHAT_STATE_WORKING', queue: { status: 'queued', details: { config: { retryOnFailure: false } } } });
+        for (const task of [
+            { type: 'chat', prompt: '  From outside  ', images: ['data:image/png;base64,AAAA', 1], config: { model: 'gpt-5', reasoningEffort: 'high', timeoutMs: 1000, retryAttempts: 2 } },
+            { type: 'chat', payload: { ...chat, provider: 'claude', chatStyle: 'terse', context: { zebra: 1, apple: { b: 1, a: 2 }, orchestrator: true, browserMode: true } } },
+            { type: 'chat', payload: { ...chat, provider: 'codex', context: { autoProviderRouting: { requested: 'no', provider: 'claude', other: 1 } } }, config: { model: 'claude-opus-4', prGate: { autoMerge: true } } },
+            { type: 'chat', payload: { ...chat, provider: 'freehand' }, config: { effortTier: 'high' } },
+            { type: 'chat', payload: { ...chat, provider: 'claude' }, config: { effortTier: 'low', model: 'claude-opus-4', reasoningEffort: 'high' } },
+            { type: 'chat', payload: { ...chat, mode: 'sentinel', prompt: '/browser look', attachments: [
+                { name: 'a.png', mimeType: 'image/png', size: 8, dataUrl: `data:image/png;base64,${PNG}` },
+                { name: 'b.txt', mimeType: 'text/plain', size: 2, dataUrl: 'data:text/plain;base64,aGk=' },
+            ] } },
+            { type: 'chat', payload: { ...chat, attachments: [{ name: 'broken', size: 1, dataUrl: 'nothing' }] } },
+            { type: 'chat', payload: { ...chat, attachments: [{ type: 'file', path: root }] } },
+            { type: 'chat', displayName: ' Named ', priority: 'high', payload: { ...chat, prompt: 'x'.repeat(80), customTitle: 'Own' } },
+            { type: 'run-workflow', payload: { context: { files: ['notes/a.md'] } } },
+            { type: 'run-script', payload: { script: 'echo hi' }, folderPath: 'here' },
+            { type: 'custom', payload: { data: { prompt: 'Do it' } } },
+        ]) {await create(repo => ({ task: { ...at(repo), ...task } }));}
+        const note = { ...chat, context: { noteChat: { notePath: 'plans/a.md', scope: 'per-section' } } };
+        await create(repo => ({ task: { type: 'chat', ...at(repo), payload: { ...note, workspaceId: repo } } }));
+        const bound = [OURS, NODES].map(repo => new NoteChatBindingStore(store.getDatabase()).get(repo, 'plans')?.taskId);
+        expect(bound).toEqual([OURS, NODES].map(repo => chats[repo].at(-1)!.replace('queue_', '')));
+    }, 60_000);
+
+    it('creates the same chats from a message', async () => {
+        await create(repoId => ({ repoId, text: 'Hello 😀'.repeat(40) }));
+        await create(repoId => ({ repoId, text: 'Look', title: 'Own title', mode: 'CHAT_MODE_ASK', model: { provider: 'claude', model: 'claude-opus-4', effort: 'high' }, skills: ['impl', 'draft'] }));
+        const { message } = await create(repoId => ({ repoId, attachments: [{ name: 'a.png', mimeType: 'image/png', data: PNG }, { name: 'b.bin', data: 'AAEC' }] }));
+        expect(message.attachments).toMatchObject([{ name: 'a.png', data: PNG }, { name: 'b.bin', sizeBytes: '3' }]);
+        // More than an ordinary call may send.
+        await create(repoId => ({ repoId, text: 'Big', attachments: [{ name: 'big.txt', mimeType: 'text/plain', data: Buffer.alloc(3_000_000, 'a').toString('base64') }] }));
+        // Outside any project.
+        await create(() => ({ text: 'Anywhere' }));
+    }, 60_000);
+
+    it('gives a project one orchestrator, and threads after it', async () => {
+        const made = [];
+        for (const name of ['Same', 'Same']) {made.push((await call('ProjectService', 'CreateProject', { name, repoIds: [OURS] })).body.project.id);}
+        projects = made;
+        const first = await create((_, at) => ({ projectId: projects[at], text: 'Plan it', mode: 'CHAT_MODE_AUTOPILOT' }));
+        expect(first.chat.kind).toBe('CHAT_KIND_PROJECT_CHAT');
+        expect(first.task.payload).toMatchObject({ mode: 'ask', context: { orchestrator: true } });
+        const parents = [OURS, NODES].map(repo => chats[repo].at(-1)!);
+        const answers = await Promise.all([0, 1].map(at => oneAnswer(front.url, 'createChat', { projectId: projects[at], text: 'Do a part' }, at === 1)));
+        answers.forEach(({ body, byFront }, at) => {
+            expect(byFront).toBe(at === 0);
+            expect((body as Loose).chat).toMatchObject({ kind: 'CHAT_KIND_THREAD', parentChatId: parents[at], projectId: projects[at], preview: 'Do a part' });
+        });
+    }, 60_000);
+
+    it('starts failed chats again', async () => {
+        const failed: Record<string, Loose> = {
+            'queue_plain': { metadata: { provider: 'claude', model: 'claude-opus-4', reasoningEffort: 'high', commitChat: { commitHash: ' abc ', commitMessage: 'Fix', more: 1 } } },
+            'queue_gone': { error: 'Model "old" is not available', metadata: { provider: 'copilot', model: 'old' } },
+            'own-id': { status: 'cancelled', customTitle: 'Named', type: 'clarification', metadata: { ralph: { sessionId: 's' }, taskGroup: { id: 'g' }, mode: 'ralph' } },
+        };
+        for (const repo of [OURS, NODES]) {
+            for (const [id, over] of Object.entries(failed)) {await addProcess(`${id}-${repo}`, repo, { status: 'failed', workingDirectory: path.join(root, repo), ...over });}
+        }
+        const linked = async (chatId: (repo: string, at: number) => string) => {
+            const { chat, task } = await create((repo, at) => ({ retryChatId: chatId(repo, at) }));
+            expect(task.payload.restartedFrom).toBeTruthy();
+            for (const [at, repo] of [OURS, NODES].entries()) {
+                const link = (await store.getProcess(chatId(repo, at)))?.metadata?.restartedAs as Loose | undefined;
+                if (link) {expect(link).toEqual({ processId: chats[repo].at(-1), ...(task.payload.provider ? { provider: task.payload.provider } : {}) });}
+            }
+            return { chat, task };
+        };
+        for (const id of Object.keys(failed)) {
+            await linked(repo => `${id}-${repo}`);
+            expect((await store.getProcess(`${id}-${OURS}`))?.metadata).toHaveProperty('restartedAs');
+        }
+        // One that was stopped while it waited has no record, only its task.
+        await create(repo => ({ task: { type: 'chat', repoId: repo, workingDirectory: path.join(root, repo), payload: { kind: 'chat', mode: 'ask', prompt: 'Stopped', provider: 'claude' }, config: { model: 'claude-opus-4', timeoutMs: 9000 } } }));
+        const stopped = [OURS, NODES].map(repo => chats[repo].at(-1)!);
+        for (const id of stopped) {expect((await call('ChatService', 'StopChat', { id })).status).toBe(200);}
+        const { task } = await linked((_, at) => stopped[at]);
+        expect(task).toMatchObject({ payload: { prompt: 'Stopped', provider: 'claude' }, config: { timeoutMs: 9000 } });
+    }, 60_000);
+
+    it('summarizes chats', async () => {
+        for (const repo of [OURS, NODES]) {
+            await addProcess(`queue_talk-${repo}`, repo, { title: 'A talk', conversationTurns: [
+                { role: 'user', content: 'Why?', timestamp: new Date(1_790_000_000_000), turnIndex: 0, timeline: [] },
+                { role: 'assistant', content: '😀'.repeat(2000), timestamp: new Date(1_790_000_001_000), turnIndex: 1, timeline: [] },
+            ] });
+        }
+        const { task } = await create(repo => ({ projectId: repo, summarizeChatIds: [`talk-${repo}`, 'queue_unknown', `queue_plain-${repo}`], text: ' In short ', lensChat: true }));
+        expect(task).toMatchObject({ display_name: 'Summarize 3 conversations', payload: { mode: 'ask', context: { lensChat: { inherited: true } } } });
+        expect(task.payload.prompt).toContain('(turn 0): Why?');
+    }, 60_000);
+
+    it('refuses the same new chats with the same words', async () => {
+        const chat = { type: 'chat', payload: { kind: 'chat', prompt: 'Hi' } };
+        for (const request of [
+            {}, { text: '  ' }, { text: 'Hi', projectId: 'unknown' }, { text: 'Hi', projectId: OURS },
+            { text: 'Hi', attachments: [{ data: 'AAAA' }] }, { text: 'Hi', attachments: Array.from({ length: 11 }, () => ({ name: 'a' })) },
+            { text: 'Hi', model: { auto: true } }, { text: 'Hi', model: { provider: 'nobody' } },
+            { task: {} }, { task: { type: 'nothing' } },
+            { task: { ...chat, payload: { ...chat.payload, mode: 'fast' } } }, { task: { ...chat, payload: { ...chat.payload, chatStyle: 'loud' } } },
+            { task: { ...chat, config: { effortTier: 'most' } } }, { task: { ...chat, config: { prGate: true } } },
+        ]) {await sameAnswer(front.url, 'createChat', request);}
+        // Node trips over this one.
+        const text = await oneAnswer(front.url, 'createChat', { task: { type: 'chat', payload: 'text' } });
+        expect(text).toMatchObject({ status: 400, body: { message: 'payload must be an object' }, byFront: true });
+        const other = { provider: 'codex' };
+        for (const request of [
+            { retryChatId: 'unknown' }, { retryChatId: `queue_plain-${OURS}`, model: { provider: 'nobody' } }, { retryChatId: chats[OURS].at(-1) },
+            { retryChatId: `own-id-${OURS}`, model: other }, { retryChatId: `queue_plain-${OURS}`, model: other }, { retryChatId: `queue_talk-${OURS}` },
+            { summarizeChatIds: ['unknown'], projectId: OURS }, { summarizeChatIds: ['a'] }, { summarizeChatIds: [' '], projectId: OURS },
+            { summarizeChatIds: Array.from({ length: 21 }, () => 'a'), projectId: OURS },
+        ]) {await sameAnswer(front.url, 'createChat', request);}
+        // The quotas that choose a dream's provider are Node's.
+        await sameAnswer(front.url, 'createChat', { task: { type: 'dream-run', payload: { workspaceId: OURS, trigger: 'manual', provider: 'nobody' } } });
     }, 60_000);
 
     it('leaves the end of running tasks to Node', async () => {

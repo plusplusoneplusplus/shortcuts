@@ -112,7 +112,7 @@ import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import { type ChatMode, type ChatProvider } from '../tasks/task-types';
 import type { TerminalSessionManager } from '@plusplusoneplusplus/coc-native';
 import { createRemoteServers, frontOwnedRemoteServers, type RemoteServers } from '../servers/remote-servers';
-import { createWorkspaceDirectory, type RemoteServerSource } from '../servers/workspace-directory';
+import { createWorkspaceDirectory, type RemoteServerSource, type WorkspaceDirectory } from '../servers/workspace-directory';
 import { RemoteServerStore } from '../servers/remote-server-store';
 import { DevTunnelConnector } from '../servers/devtunnel-connector';
 import type { FrontRemoteServers } from '../servers/front-remote-servers';
@@ -333,6 +333,8 @@ export interface RpcRouteDeps {
     terminals: TerminalOps;
     turnActions: TurnActions;
     voice: VoiceOps;
+    /** The repos of this server and of the ones it is connected to. */
+    workspaceDirectory: WorkspaceDirectory;
 }
 
 /** What registerAllRoutes hands back to server startup. One field per line. */
@@ -1667,6 +1669,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 teamsIc3OwnCommandsStatus: teamsIc3OwnCommands ? () => teamsIc3OwnCommands.getStatus() : undefined,
                 teamsReactionsStatus: teamsReactions ? () => teamsReactions.getStatus() : undefined,
             },
+            workspaceDirectory,
             chatMessages,
             dreams: dreamOps,
             stats: statsOps,

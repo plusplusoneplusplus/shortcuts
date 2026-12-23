@@ -93,7 +93,7 @@ import { createLanguageServerInfrastructure, type LanguageServerInfrastructure }
 import { HeapMonitor } from './admin/heap-monitor';
 import { coerceChatStyle, setChatStylePromptOverridesProvider } from './executors/chat-style-prompt';
 import { buildRuntimeFeatures } from './config/runtime-config-handler';
-import { RuntimeConfigService } from '../config/runtime-config-service';
+import { openRuntimeConfig } from '../config/front-runtime-config';
 import { createQueueRuntimeConfig } from './queue/queue-runtime-config';
 import { registerPluginUpdateJob } from './plugins';
 import { autoUpdateBundledSkills, autoInstallDefaultSkills, autoInstallMyWorkSkills, DEFAULT_SKILLS_SETTINGS } from '@plusplusoneplusplus/coc-native';
@@ -341,7 +341,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         );
     });
 
-    const runtimeConfigService = new RuntimeConfigService({ configPath: options.configPath, fileConfig: options.fileConfig });
+    const runtimeConfigService = await openRuntimeConfig({ configPath: options.configPath, fileConfig: options.fileConfig });
 
     // Live read of the admin-edited chat-style prompt text. `buildChatStyleBlock`
     // is synchronous and called deep inside prompt assembly, so it pulls the
@@ -1121,13 +1121,20 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         bridge,
         comments: { queues: bridge, sendMessage: rpcDeps.chatMessages.sendMessage },
         projects: { ...rpcDeps.projects, changes: changeFeed },
+        workspaceDirectory: rpcDeps.workspaceDirectory,
         sandboxes: rpcDeps.sandboxes,
+        machineName: getServerName,
+        canvases: canvasMutations,
         mcpConfig,
         settings: { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService },
         teamsChats: frontTeamsChats,
         queueLink,
         remoteServers: frontRemoteServers,
         onRemoteServerChanged,
+        turns: {
+            aiService: resolvedAiService, defaultProvider: effectiveProvider, resolveAiService: resolveAiServiceForProvider,
+            prepareWorkspace: workspaceId => bridge.prepareChatWorkspace(workspaceId),
+        },
         devices,
         config: () => runtimeConfigService.config,
         cronEnabled: resolvedConfig?.cron?.enabled ?? false,
@@ -1331,7 +1338,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Overlay the real bound address onto the config snapshot so the admin
     // "Listening on" row reflects reality (e.g. desktop's ephemeral port).
     const publicPort = front?.port ?? actualPort;
-    runtimeConfigService.setRuntimeAddress(publicHost, publicPort);
+    await runtimeConfigService.setRuntimeAddress(publicHost, publicPort);
     // In-process loopback clients (MCP chat tools) call this server directly.
     localBaseUrl = formatLocalBaseUrl(host, actualPort);
     const displayHost = publicHost === '0.0.0.0' || publicHost === '::' || publicHost === '127.0.0.1' ? 'localhost' : publicHost;
@@ -1469,8 +1476,8 @@ export type { CoCExportPayload, ImportOptions } from './storage/export-import-ty
 export { EXPORT_SCHEMA_VERSION, validateExportPayload } from './storage/export-import-types';
 
 // Admin
-export { registerAdminRoutes, getBuiltInPrompts } from './admin/admin-handler';
-export type { AdminRouteOptions, BuiltInPrompt } from './admin/admin-handler';
+export { registerAdminRoutes } from './admin/admin-handler';
+export type { AdminRouteOptions } from './admin/admin-handler';
 
 // Scheduling
 export { ScheduleYamlPersistence } from './schedule/schedule-yaml-persistence';

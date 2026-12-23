@@ -16,8 +16,8 @@ import { tr } from '../../../i18n';
 
 const MUTED = 'text-[12px] text-[#616161] dark:text-[#a0a0a0]';
 const PILL = 'rounded-full bg-[#ececec] px-1.5 text-[11px] font-medium text-[#616161] dark:bg-[#2d2d2d] dark:text-[#a0a0a0]';
-const BUTTON = 'rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:bg-[#f0f0f0] disabled:opacity-50 dark:border-[#444] dark:hover:bg-[#2d2d2d]';
-const INPUT = 'w-full rounded-md border border-[#d4d4d4] bg-transparent px-2 py-1 text-[12px] dark:border-[#444]';
+const BUTTON = 'tap-target rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:bg-[#f0f0f0] disabled:opacity-50 dark:border-[#444] dark:hover:bg-[#2d2d2d]';
+const INPUT = 'tap-target w-full rounded-md border border-[#d4d4d4] bg-transparent px-2 py-1 text-[12px] dark:border-[#444]';
 
 export interface ProjectSkill {
     name: string;

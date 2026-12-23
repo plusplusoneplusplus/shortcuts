@@ -82,9 +82,19 @@ pub enum StoreId {
     LanguageServers,
     /// The running canvas extensions.
     CanvasExtensions,
+    /// `run_tool_script`'s connections to a turn's MCP servers.
+    McpClient,
+    /// The running scripts of `run_tool_script`.
+    ToolScripts,
+    /// The skills a chat's agent gets, and `skills-effective/`, where they are
+    /// put together for it.
+    ChatSkills,
     /// The remote servers: their records (in `Sqlite`, which this one needs), and
     /// the `ssh` and `devtunnel` connections to them.
     RemoteServers,
+    /// CoC's own agent tools: the endpoint agents call them on, and the tools that
+    /// run there (`rust/server/src/agent_tools.rs`). Needs `Sqlite` moved too.
+    AgentTools,
     /// The server's recent log lines, which `WatchLogs` shows (not the log files).
     Logs,
     /// The main SQLite database.
@@ -100,7 +110,7 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 17] = [
+    pub const ALL: [StoreId; 21] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -112,7 +122,11 @@ impl StoreId {
         StoreId::Terminals,
         StoreId::LanguageServers,
         StoreId::CanvasExtensions,
+        StoreId::McpClient,
+        StoreId::ToolScripts,
+        StoreId::ChatSkills,
         StoreId::RemoteServers,
+        StoreId::AgentTools,
         StoreId::Logs,
         StoreId::Sqlite,
         StoreId::GitOps,
@@ -134,7 +148,11 @@ impl StoreId {
             StoreId::Terminals => "terminals",
             StoreId::LanguageServers => "language_servers",
             StoreId::CanvasExtensions => "canvas_extensions",
+            StoreId::McpClient => "mcp_client",
+            StoreId::ToolScripts => "tool_scripts",
+            StoreId::ChatSkills => "chat_skills",
             StoreId::RemoteServers => "remote_servers",
+            StoreId::AgentTools => "agent_tools",
             StoreId::Logs => "logs",
             StoreId::Sqlite => "sqlite",
             StoreId::GitOps => "git_ops",
@@ -321,7 +339,11 @@ mod tests {
                 "terminals",
                 "language_servers",
                 "canvas_extensions",
+                "mcp_client",
+                "tool_scripts",
+                "chat_skills",
                 "remote_servers",
+                "agent_tools",
                 "logs",
                 "sqlite",
                 "git_ops",

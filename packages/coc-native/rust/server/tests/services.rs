@@ -321,16 +321,31 @@ async fn other_file_requests_go_to_node() {
     let (node, seen) = fake_node(vec![folder.repo("r")]).await;
     let addr = front_of(node, &[FILES]).await;
     for (method, body) in [
-        (LIST_FILES, r#"{}"#),
-        (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO"}}"#),
+        // A kind this version of the messages does not have.
+        (LIST_FILES, r#"{"root":{"kind":99,"id":"r"}}"#),
+        ("/rpc/coc.v1.FileService/RunCanvas", r#"{"root":{"kind":"ROOT_KIND_ARTIFACTS"}}"#),
+    ] {
+        let res = post(addr, method, &[JSON], body.as_bytes().to_vec()).await;
+        assert_eq!(res.body, format!("node:{method}"), "{body}");
+        assert_eq!(paths(&seen), [method], "{body}");
+    }
+}
+
+#[tokio::test]
+async fn answered_file_requests_do_not_go_to_node() {
+    let folder = Folder::new("answered");
+    let (node, seen) = fake_node(vec![folder.repo("r")]).await;
+    let addr = front_of(node, &[FILES]).await;
+    for (method, body) in [
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_NOTES","id":"r"}}"#),
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"r"}}"#),
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_TASKS","id":"r"}}"#),
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_ARTIFACTS","id":"r"}}"#),
-        (LIST_FILES, r#"{"root":{"kind":99,"id":"r"}}"#),
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"noteChats":true}"#),
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"recursive":true}"#),
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"path":"/.","recursive":true}"#),
+        (LIST_FILES, "{}"),
+        (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO"}}"#),
         (GET_FILE, r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"path":"/"}"#),
         (
             GET_FILE,
@@ -341,8 +356,9 @@ async fn other_file_requests_go_to_node() {
         ("/rpc/coc.v1.FileService/RevealFile", r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"}}"#),
     ] {
         let res = post(addr, method, &[JSON], body.as_bytes().to_vec()).await;
-        assert_eq!(res.body, format!("node:{method}"), "{body}");
-        assert_eq!(paths(&seen), [method], "{body}");
+        assert_ne!(res.body, format!("node:{method}"), "{body}");
+        // It may ask Node where the files are, never for the call itself.
+        assert!(!paths(&seen).iter().any(|path| path == method), "{body}");
     }
 }
 

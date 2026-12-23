@@ -281,7 +281,7 @@ function ToolbarButton({ onClick, title, disabled, busy, testId, children }: {
     return (
         <button
             type="button"
-            className="flex h-[22px] w-[22px] items-center justify-center rounded-[5px] text-[#424242] dark:text-[#c5c5c5] hover:bg-[#b8b8b8]/30 dark:hover:bg-[#5a5d5e]/50 disabled:opacity-40 disabled:hover:bg-transparent"
+            className="tap-target flex h-[22px] w-[22px] items-center justify-center rounded-[5px] text-[#424242] dark:text-[#c5c5c5] hover:bg-[#b8b8b8]/30 dark:hover:bg-[#5a5d5e]/50 disabled:opacity-40 disabled:hover:bg-transparent"
             onClick={onClick}
             title={title}
             aria-label={title}

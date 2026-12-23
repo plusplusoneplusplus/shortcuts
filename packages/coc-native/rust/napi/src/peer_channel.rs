@@ -384,6 +384,13 @@ impl NativePeerChannel {
             .collect())
     }
 
+    /// Refuses (with why) a call named for another identity; an empty `to`
+    /// (an older sender) is accepted.
+    #[napi]
+    pub fn addressed(&self, to: String) -> Result<()> {
+        self.channel.addressed(&to).map_err(napi_err)
+    }
+
     #[napi]
     pub fn ack(&self, peer: String, up_to_seq: f64) -> Result<()> {
         self.channel.ack(&peer, up_to_seq as i64).map_err(napi_err)

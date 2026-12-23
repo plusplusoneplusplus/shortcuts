@@ -37,8 +37,6 @@ import { buildDangerousCommandGuardWiring } from './dangerous-command-guard-wiri
 import { recordDangerousCommandDecision } from './dangerous-command-audit';
 import {
     approveAllPermissions,
-    findClaudeCatalogModel,
-    modelMetadataStore,
     resolveModelForProvider,
 } from '../../agents';
 import {
@@ -51,7 +49,7 @@ import {
     USER_STOP_INTERRUPTION_REASON,
     getProcessInfo,
 } from '@plusplusoneplusplus/forge';
-import { rewriteLargePrompt, toForwardSlashes } from '@plusplusoneplusplus/coc-native';
+import { buildRalphGrillSuffix, rewriteLargePrompt } from '@plusplusoneplusplus/coc-native';
 import { advanceActiveProviderSession, activeProviderSessionUpdate, turnProviderAttribution, resolveRecordedProvider } from '../processes/active-provider-session';
 import type { ChatMode, ChatPayload, ChatProvider } from '../tasks/task-types';
 import { normalizeChatModeOrDefault } from '../tasks/task-types';
@@ -77,6 +75,7 @@ import type { SendToConversationRuntimeOptions } from '../llm-tools/send-to-conv
 import { buildChatModeDirective, buildChatTurnSystemMessage, prependChatModeDirective } from '@plusplusoneplusplus/coc-native';
 import { loadChatModeInstructions, persistChatModeContextOnUserTurn } from './chat-mode-directive';
 import { resolveChatTurnPolicy } from './chat-turn-policy-resolver';
+import { ProviderModels } from './provider-models';
 import { assertIncomingImageFiles, assertChatImageTransport, cleanupChatAttachmentTempDir } from './chat-image-policy';
 import { assertCopilotImageModel, createToolCallLedger, getChatImageAttachments } from '@plusplusoneplusplus/coc-native';
 import { chatImageIdsBlock } from '@plusplusoneplusplus/coc-native';
@@ -96,44 +95,6 @@ import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal
 import type { AutoFolderContext } from '@plusplusoneplusplus/coc-native';
 /** Log prefix for every line this executor writes. */
 const CHAT_EXECUTOR_LOG_LABEL = '[ChatModeExecutor]';
-
-// ============================================================================
-// Ralph grilling-phase system message suffix
-// ============================================================================
-
-/** Default user-message suffix prepended when `payload.context.ralph.phase === 'grilling'`. */
-export const RALPH_GRILL_SUFFIX = `\
-Load and follow the \`ultra-ralph\` skill, \`grill\` section. The skill file is at ~/.coc/skills/ultra-ralph/SKILL.md.
-
-Machine contract (parser-required): After gathering answers and before ending, emit exactly one plain-text goal spec block starting with \`## Goal\`.`;
-
-/**
- * Build the Ralph grilling-phase directive that is prepended to the user
- * message (never the system message) on every grilling turn.
- *
- * When an {@link AutoFolderContext} is supplied (resolved to the repo's
- * `notes/Plans` root for ask mode), an explicit goal-file save-location
- * directive is appended so the model persists the final spec as a
- * `*.goal.md` file under `~/.coc/.../notes/Plans/`. This keeps the goal file
- * out of the repository working tree and lets the Notes UI open and
- * manually edit it. The directive lives here in CoC so the generic `grill-me`
- * skill stays host-agnostic.
- */
-export function buildRalphGrillSuffix(autoFolderContext?: AutoFolderContext): string {
-    const baseSuffix = RALPH_GRILL_SUFFIX;
-
-    if (!autoFolderContext) return baseSuffix;
-
-    const root = toForwardSlashes(autoFolderContext.tasksRoot);
-    const filtered = autoFolderContext.existingFolders.filter(
-        f => f !== 'archive' && !f.startsWith('archive/'),
-    );
-    const folderList = filtered.length > 0 ? filtered.join(', ') : '(none yet)';
-    const fileBlock = `\
-Goal file: persist the final goal spec as a file at \`${root}/<chosen-folder>/<descriptive-name>.goal.md\` so it appears in the Notes tab and can be opened and edited manually. Pick the most relevant existing folder or create a new kebab-case one (≤3 words). Existing folders: ${folderList}. Do not write the goal file into the repository working tree.`;
-
-    return `${baseSuffix}\n\n${fileBlock}`;
-}
 
 // ============================================================================
 // Types
@@ -307,19 +268,14 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
     protected readonly runtime: ChatExecutorRuntime;
     /** Active AI provider — used to guard against provider mismatches on follow-up resume. */
     protected readonly provider: 'copilot' | 'codex' | 'claude' | 'freehand';
-    /**
-     * Per-provider model-metadata cache for reasoning-effort resolution. The
-     * shared `modelMetadataStore` is warmed from the default provider only, so
-     * non-default providers (Codex/Claude) resolve from their own `listModels()`
-     * result, cached here to avoid re-spawning a CLI on every turn.
-     */
-    private readonly providerReasoningModelCache = new Map<ChatProvider, ModelInfo[]>();
+    private readonly providerModels: ProviderModels;
 
     constructor(store: ProcessStore, options: ChatModeExecutorOptions, dataDir?: string) {
         super(store, dataDir);
         this.approvePermissions = options.approvePermissions !== false;
         this.defaultWorkingDirectory = options.workingDirectory;
         this.aiService = options.aiService;
+        this.providerModels = new ProviderModels(options.aiService);
         // A caller that supplies no port keeps exactly the values it passed.
         // `askUser` stays opt-in here (rather than following DEFAULT_CONFIG)
         // because a caller with no config service has not enabled the feature.
@@ -536,22 +492,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         provider?: ChatProvider,
         service?: ISDKService,
     ): Promise<ModelInfo | undefined> {
-        if (provider && provider !== 'copilot') {
-            return service ? this.getProviderReasoningModel(provider, service, modelId) : undefined;
-        }
-
-        if (modelId) {
-            let model = modelMetadataStore.getModel(modelId);
-            if (!model && !modelMetadataStore.isInitialized()) {
-                await modelMetadataStore.initialize(this.aiService as unknown as { listModels(): Promise<ModelInfo[]> });
-                model = modelMetadataStore.getModel(modelId);
-            }
-            if (model) {
-                return model;
-            }
-        }
-
-        return undefined;
+        return this.providerModels.forTurn(provider ?? 'copilot', service, modelId);
     }
 
     protected async assertChatImageModel(
@@ -563,36 +504,8 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         if (provider !== 'copilot' || !getChatImageAttachments(attachments).length) return;
         // Use this provider's service, never the shared default-provider cache:
         // its catalog may belong to a different provider with the same model ID.
-        const model = modelId ? await this.getProviderReasoningModel(provider, service, modelId) : undefined;
+        const model = modelId ? await this.providerModels.inCatalog(provider, service, modelId) : undefined;
         assertCopilotImageModel(modelId, model);
-    }
-
-    private async getProviderReasoningModel(
-        provider: ChatProvider,
-        service: ISDKService,
-        modelId: string | undefined,
-    ): Promise<ModelInfo | undefined> {
-        let models = this.providerReasoningModelCache.get(provider);
-        if (!models) {
-            if (typeof service.listModels !== 'function') {
-                return undefined;
-            }
-            try {
-                models = await service.listModels() as unknown as ModelInfo[];
-                this.providerReasoningModelCache.set(provider, models);
-            } catch {
-                // Leave the cache unset so a later turn can retry discovery.
-                return undefined;
-            }
-        }
-        // Claude catalogs use CLI alias ids ('default'/'opus'/'haiku') while
-        // configs and effort tiers may carry family aliases ('sonnet') or
-        // legacy dashed/dotted ids — bridge those shapes. Other providers
-        // match by exact id only.
-        if (provider === 'claude') {
-            return findClaudeCatalogModel(models, modelId);
-        }
-        return modelId ? models.find(m => m.id === modelId) : undefined;
     }
 
     // ========================================================================

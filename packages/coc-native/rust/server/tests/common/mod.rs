@@ -12,10 +12,13 @@ use std::sync::{Arc, Mutex, OnceLock};
 use bytes::Bytes;
 use coc_base::service_owner::ServiceOwners;
 use coc_server::accounts::{self, Providers};
+use coc_server::agent_tools::AgentTools;
 use coc_server::chat_database::ChatDatabase;
+use coc_server::chat_skills::ChatSkills;
 use coc_server::file_store::FileStore;
 use coc_server::internal::{self, Secret};
 use coc_server::language_servers::LanguageServers;
+use coc_server::live_config::LiveConfig;
 use coc_server::pairings::PhonePairings;
 use coc_server::proxy::{self, Readiness};
 use coc_server::remote_servers::RemoteServers;
@@ -36,7 +39,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 
 /// The (path, body) of each request the fake Node server got.
-type Seen = Arc<Mutex<Vec<(String, String)>>>;
+pub type Seen = Arc<Mutex<Vec<(String, String)>>>;
 
 /// How the fake Node server answers one query. A test passes the answers it
 /// needs (`Front::start_answering`), so a new query's fake answer lives in the
@@ -113,6 +116,14 @@ async fn fake_node(answers: Answers, down: Arc<AtomicBool>) -> (SocketAddr, Seen
     (addr, seen)
 }
 
+/// Only the fake Node server, with these `answers` to queries.
+pub async fn node_answering(
+    answers: impl IntoIterator<Item = (&'static str, NodeAnswer)>,
+) -> (Upstream, Seen) {
+    let (addr, seen) = fake_node(answers.into_iter().collect(), Arc::default()).await;
+    (Upstream { addr, secret: HeaderValue::from_static("s") }, seen)
+}
+
 pub struct Front {
     public: SocketAddr,
     channel: SocketAddr,
@@ -169,7 +180,9 @@ impl Front {
 
     /// The setting methods, with Node's `settings-context`.
     pub async fn with_settings(context: Value) -> Front {
-        let stores = Stores { settings: true, ..Stores::default() };
+        let live = LiveConfig::default();
+        live.open(context["configPath"].as_str().unwrap(), None).unwrap();
+        let stores = Stores { settings: Some(live), ..Stores::default() };
         let answers = Answers::from([("settings-context", context.into())]);
         Self::start_with("SETTING_SERVICE", stores, answers, None).await
     }
@@ -191,10 +204,27 @@ impl Front {
         Self::start_with("EXTENSION_SERVICE", stores, answers, None).await
     }
 
+    /// What picks a chat's skills, with Node's answer to `skill-context`.
+    pub async fn with_chat_skills(
+        context: impl Fn(&str) -> String + Send + Sync + 'static,
+    ) -> Front {
+        let stores = Stores { chat_skills: Some(ChatSkills::default()), ..Stores::default() };
+        let answers = Answers::from([("skill-context", NodeAnswer::reply(context))]);
+        Self::start_with("EXTENSION_SERVICE", stores, answers, None).await
+    }
+
     /// The remote servers, with every change going to Node.
     pub async fn with_remote_servers(servers: RemoteServers) -> Front {
         let stores = Stores { remote_servers: Some(servers), ..Stores::default() };
         Self::start_with("SERVER_SERVICE", stores, Answers::new(), None).await
+    }
+
+    /// The agents' tools, with Node's `answers`.
+    pub async fn with_agent_tools(answers: [(&'static str, NodeAnswer); 2]) -> Front {
+        let chats = ChatDatabase::default();
+        let tools = AgentTools::new(chats.clone());
+        let stores = Stores { chats: Some(chats), agent_tools: Some(tools), ..Stores::default() };
+        Self::start_with("CHAT_SERVICE", stores, answers.into(), None).await
     }
 
     async fn start_with(
@@ -208,7 +238,7 @@ impl Front {
         let node_down = Arc::new(AtomicBool::new(false));
         let (node, seen) = fake_node(answers, Arc::clone(&node_down)).await;
         let node = Upstream { addr: node, secret: HeaderValue::from_static("s") };
-        let chats = ChatDatabase::default();
+        let chats = stores.chats.clone().unwrap_or_default();
         let sandboxes = Sandboxes::new(chats.clone());
         sandboxes.connect(node.clone());
         let stores = Stores {
@@ -228,8 +258,14 @@ impl Front {
         if let Some(servers) = &stores.language_servers {
             servers.connect(&node);
         }
+        if let Some(tools) = &stores.agent_tools {
+            tools.connect(&node);
+        }
         if let Some(servers) = &stores.remote_servers {
             servers.connect(&node);
+        }
+        if let Some(skills) = &stores.chat_skills {
+            skills.connect(&node);
         }
         let internal = internal::bind_loopback().await.unwrap();
         let channel = internal.local_addr().unwrap();

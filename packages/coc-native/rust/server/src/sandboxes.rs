@@ -146,7 +146,8 @@ impl Host for EngineHost {
     fn call<'a>(&'a self, op: &'a str, args: Vec<Js>) -> HostFuture<'a> {
         Box::pin(async move {
             match op {
-                "record" | "records" | "putRecord" => self.stored(op, args).await,
+                "record" | "records" => self.stored(op, args).await,
+                "putRecord" => self.put(args).await,
                 "git" => git(&args).await,
                 "credentialHeader" => self.credential_header(&args).await,
                 _ => self.ask_node(op, args).await,
@@ -156,6 +157,21 @@ impl Host for EngineHost {
 }
 
 impl EngineHost {
+    /// Stores a record, then has Node signal the pages and the server the
+    /// sandbox is for, as after a save of its own.
+    async fn put(&self, args: Vec<Js>) -> ToolResult {
+        let workspace = args.first().map(|record| record.prop("workspaceId").js_string());
+        let stored = self.stored("putRecord", args).await?;
+        let body = json!({ "workspaceId": workspace });
+        rpc::send_event(&self.node().await?, "sandbox-saved", &body).await;
+        Ok(stored)
+    }
+
+    async fn node(&self) -> Result<Upstream, ToolError> {
+        let node = self.node.clone().wait_for(Option::is_some).await.ok().and_then(|n| n.clone());
+        node.ok_or_else(|| ToolError::new("coc-server is stopping"))
+    }
+
     async fn stored(&self, op: &str, args: Vec<Js>) -> ToolResult {
         let (records, op) = (Arc::clone(&self.records), op.to_owned());
         blocking(move || {
@@ -186,8 +202,7 @@ impl EngineHost {
     }
 
     async fn ask_node(&self, op: &str, args: Vec<Js>) -> ToolResult {
-        let node = self.node.clone().wait_for(Option::is_some).await.ok().and_then(|n| n.clone());
-        let node = node.ok_or_else(|| ToolError::new("coc-server is stopping"))?;
+        let node = self.node().await?;
         let body = json!({ "request": host_request(op, args) });
         let answer = rpc::query_within(&node, HOST_QUERY, &body, HOST_LIMIT).await;
         let answer = answer.map_err(|error| {

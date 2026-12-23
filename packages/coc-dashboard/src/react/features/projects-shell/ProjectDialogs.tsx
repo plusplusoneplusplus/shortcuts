@@ -27,7 +27,7 @@ function RepoAndFolderPicker({ exclude, picked, onToggle, folder, onFolder }: Pi
             <fieldset className="flex flex-col gap-1">
                 <legend className="mb-1 text-[12px] font-semibold text-[#1e1e1e] dark:text-[#cccccc]">{tr('projects.reposAndFoldersOnThisMachine')}</legend>
                 <div className="max-h-48 overflow-y-auto rounded-md border border-[#e0e0e0] p-1 dark:border-[#3c3c3c]" data-testid="projects-repo-picker">
-                    {repos.length === 0 && <div className="px-2 py-1 text-[12px] text-[#616161]">{tr('projects.noneRegisteredYetAddAFolder')}</div>}
+                    {repos.length === 0 && <div className="px-2 py-1 text-[12px] text-[#616161] dark:text-[#a0a0a0]">{tr('projects.noneRegisteredYetAddAFolder')}</div>}
                     {repos.map((ws: any) => (
                         <label key={ws.id} className="flex items-center gap-2 rounded px-2 py-1 text-[13px] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e]">
                             <input type="checkbox" checked={picked.has(ws.id)} onChange={() => onToggle(ws.id)} data-testid="projects-repo-option" />

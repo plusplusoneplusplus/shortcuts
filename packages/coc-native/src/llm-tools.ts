@@ -25,6 +25,7 @@ export interface NativeLlmToolsAddon {
     runLlmTool: typeof Bindings.runLlmTool;
     runLlmToolSync: typeof Bindings.runLlmToolSync;
     llmToolDefinitionJson: typeof Bindings.llmToolDefinitionJson;
+    toolScriptWorkerSource: typeof Bindings.toolScriptWorkerSource;
 }
 
 let cached: NativeLlmToolsAddon | undefined;
@@ -34,13 +35,19 @@ export function loadNativeLlmTools(): NativeLlmToolsAddon {
     if (cached) return cached;
     const addon = loadNativeAddon() as Partial<NativeLlmToolsAddon> | null;
     if (addon && typeof addon.runLlmTool === 'function' && typeof addon.runLlmToolSync === 'function'
-        && typeof addon.llmToolDefinitionJson === 'function') {
+        && typeof addon.llmToolDefinitionJson === 'function'
+        && typeof addon.toolScriptWorkerSource === 'function') {
         return (cached = addon as NativeLlmToolsAddon);
     }
     throw new NativeAddonLoadError(
         `@plusplusoneplusplus/coc-native: ${nativeAddonStatus().binaryPath} loaded but does not export the LLM tools capability.\n` +
             'Rebuild it with `npm run build:native -w packages/coc-native`.',
     );
+}
+
+/** The program a `run_tool_script` script runs inside (`rust/core/src/tool_script/worker.js`), for a worker thread. */
+export function toolScriptWorkerSource(): string {
+    return loadNativeLlmTools().toolScriptWorkerSource();
 }
 
 /** What the model reads about a tool. `options` fills in the parts that depend on the turn. */
