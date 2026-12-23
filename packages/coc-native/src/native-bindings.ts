@@ -3973,6 +3973,9 @@ export interface DashboardChatReference {
   artifactPath?: string
 }
 
+/** Runs one operation (`op` names it; see `decisions::run`). */
+export declare function decisionRun(opJson: string): string
+
 /** Decode a base64 data URL; only an image one with `images_only`. */
 export declare function decodeDataUrl(dataUrl: string, imagesOnly: boolean): DecodedDataUrl | null
 

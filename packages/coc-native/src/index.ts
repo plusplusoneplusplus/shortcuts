@@ -51,6 +51,7 @@ export * from './copilot-trust';
 export * from './copilot-turn';
 export * from './cron';
 export * from './dangerous-command';
+export * from './decisions';
 export * from './devtunnel';
 export * from './dreams';
 export * from './executor-prompts';

@@ -44,6 +44,7 @@ mod copilot_trust;
 mod copilot_turn;
 mod cron;
 mod dangerous_command;
+mod decisions;
 mod devtunnel;
 mod dreams;
 mod executor_prompts;

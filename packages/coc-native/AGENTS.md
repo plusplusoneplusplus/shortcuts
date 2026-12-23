@@ -215,6 +215,12 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - A window's answer counts only from the window that was asked, and only when every field checks out (`browser_result.rs`). Unknown fields are refused, so a new result field needs adding there first.
 - `rust/core/tests/fixtures/live_relays/golden.json` pins the TypeScript state machines they replaced (`tests/live_relays.rs`, coc's `test/server/streaming/live-relays-golden.test.ts`).
 
+### Decisions
+
+- `decisions` (`src/decisions.ts`) checks a decision request, words the prompt and reads the model's answer; coc's `server/decisions/` calls the model. Choices, scores, legends and confidence always come from code, never from the model's text.
+- A request's state is untrusted: it is sent once, inside `<state>`, with `<` escaped. Keep it out of the rules part of the prompt.
+- `rust/core/tests/fixtures/decisions/golden.json` pins the TypeScript they replaced (`tests/decisions.rs`, `test/decisions-boundary.test.ts`).
+
 ### Workspace folders
 
 - `workspaces` holds the rest of coc's workspaces folder that is files and text: a project's shared `files/` folder (`project_files`, `src/project-files.ts`, with `createProjectFileOps`), the My Work notes and the virtual workspaces' folders (`my_work`, `src/my-work.ts`), and the repo folder picker, server file reads and repo discovery (`server_fs`, `src/server-folders.ts`). Which server paths may be read is still coc's to decide (`server/workspaces/server-fs.ts`).
