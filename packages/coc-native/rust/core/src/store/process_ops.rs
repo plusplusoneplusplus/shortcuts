@@ -198,6 +198,15 @@ pub fn get_all_processes_json(
     }))
 }
 
+/// Every process with its turns, and how many there are.
+pub fn export_processes_json(database: &Database) -> Result<(String, usize)> {
+    let processes = process_reads::get_all_processes(database, &ProcessFilter::default())?;
+    let json = domain::array_json(&processes, |entry| {
+        domain::process_json(&entry.process, entry.turns.as_deref(), ProcessShape::default())
+    });
+    Ok((json, processes.len()))
+}
+
 /// Every workspace.
 pub fn get_workspaces_json(database: &Database) -> Result<String> {
     Ok(domain::array_json(&workspace::get_workspace_rows(database)?, domain::workspace_json))

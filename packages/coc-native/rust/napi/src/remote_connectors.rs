@@ -281,8 +281,14 @@ impl NativeDevTunnelConnectorCore {
     }
 
     #[napi]
-    pub fn renewal_due(&mut self, tunnel_id: String, token: u32, generation: u32) -> bool {
-        self.core.renewal_due(&tunnel_id, token, generation)
+    pub fn timer_due(
+        &mut self,
+        tunnel_id: String,
+        token: u32,
+        generation: u32,
+        has_pending: bool,
+    ) -> String {
+        self.core.timer_due(&tunnel_id, token, generation, has_pending)
     }
 
     #[napi]

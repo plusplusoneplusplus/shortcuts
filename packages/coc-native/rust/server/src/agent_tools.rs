@@ -10,21 +10,26 @@
 //! Who answers a tool is settled when it is registered ([`Tool::context`]) and
 //! never changes: a call that fails here has failed. A tool answered here runs
 //! `coc_native_core::llm_tools`, and this file is its [`Host`]: what the chat
-//! database holds is read and written here; the few operations only Node can
-//! answer (another server's chats, the dashboard) are asked of it one by one
-//! (`agent-tool-op`). Every other tool runs whole in Node (`agent-tool-call`).
-//! A tool the user has to approve is one of those, since the question is
-//! asked there.
+//! database holds is read and written here, and pull requests are opened and
+//! looked up here; the few operations only Node can answer (another server's
+//! chats, the dashboard, a chat's pull request links) are asked of it one by
+//! one (`agent-tool-op`). Every other tool runs whole in Node
+//! (`agent-tool-call`). A tool the user has to approve is one of those, since
+//! the question is asked there. The scripts of a turn that runs here run here
+//! too ([`scripts`]).
 //!
 //! The rules that keep changes to one chat's decision cards apart hold one lock
 //! per process, so Node runs its own such changes here too (`run`).
 //!
 //! Nothing here logs what a call carries.
 
+mod scripts;
+
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use coc_base::store_owner::StoreId;
+use coc_base::CancellationToken;
 use coc_native_core::agent_rules;
 use coc_native_core::dreams::now_millis;
 use coc_native_core::llm_tools::{self, Host, HostFuture, ToolError, ToolResult};
@@ -42,6 +47,8 @@ use serde_json::{json, Value};
 
 use crate::chat_database::ChatDatabase;
 use crate::internal::{ChannelError, ErrorCode, Registry};
+use crate::pull_request_lookup::Lookup;
+use crate::pull_request_opener::{remote_url, Opener};
 use crate::rpc::{self, Upstream};
 
 /// What Node may run here by name (`run`).
@@ -60,6 +67,9 @@ pub struct Tool {
     /// Set for a tool answered here: the ids the model may not choose, such as
     /// `processId`. Without it Node runs the tool.
     pub context: Option<Value>,
+    /// Set for a `run_tool_script` whose scripts run here.
+    #[serde(default)]
+    pub scripts: Option<scripts::Scripts>,
 }
 
 /// The tools a registration offers now. One turn after another uses it when the
@@ -69,6 +79,20 @@ struct Offered {
     /// Names the turn to Node. `None` between turns.
     turn: Option<String>,
     tools: Vec<Tool>,
+    /// Ends the turn's scripts.
+    stop: CancellationToken,
+}
+
+impl Offered {
+    fn new(turn: &str, tools: Vec<Tool>) -> Self {
+        Self { turn: Some(turn.to_owned()), tools, stop: CancellationToken::new() }
+    }
+}
+
+impl Drop for Offered {
+    fn drop(&mut self) {
+        self.stop.cancel();
+    }
 }
 
 struct Registration {
@@ -76,9 +100,18 @@ struct Registration {
     offered: Arc<Mutex<Offered>>,
 }
 
+impl Drop for Registration {
+    fn drop(&mut self) {
+        // A call that still runs keeps the tools themselves.
+        *lock(&self.offered) = Offered::default();
+    }
+}
+
 struct Inner {
     bridge: McpBridge,
     chats: ChatDatabase,
+    pull_requests: Opener,
+    lookup: Lookup,
     node: OnceLock<Upstream>,
     registrations: Mutex<HashMap<String, Registration>>,
 }
@@ -117,6 +150,8 @@ impl AgentTools {
         Self(Arc::new(Inner {
             bridge: McpBridge::default(),
             chats,
+            pull_requests: Opener::default(),
+            lookup: Lookup::default(),
             node: OnceLock::new(),
             registrations: Mutex::default(),
         }))
@@ -135,7 +170,7 @@ impl AgentTools {
         turn: &str,
         tools: Vec<Tool>,
     ) -> std::io::Result<BridgeRegistration> {
-        let offered = Arc::new(Mutex::new(Offered { turn: Some(turn.to_owned()), tools }));
+        let offered = Arc::new(Mutex::new(Offered::new(turn, tools)));
         let (this, held) = (self.clone(), Arc::clone(&offered));
         let host: ToolHost = Arc::new(move |request| {
             let (this, offered) = (this.clone(), Arc::clone(&held));
@@ -154,7 +189,7 @@ impl AgentTools {
     pub fn replace(&self, id: &str, turn: &str, tools: Vec<Tool>) -> bool {
         let registrations = lock(&self.0.registrations);
         let Some(registration) = registrations.get(id) else { return false };
-        *lock(&registration.offered) = Offered { turn: Some(turn.to_owned()), tools };
+        *lock(&registration.offered) = Offered::new(turn, tools);
         true
     }
 
@@ -218,12 +253,15 @@ impl AgentTools {
                 json!({ "tools": tools.collect::<Vec<_>>() })
             }
             HostRequest::Call { name, arguments } => {
-                let (turn, tool) = {
+                let (turn, tool, stop) = {
                     let offered = lock(offered);
                     let tool = offered.tools.iter().find(|tool| tool.name == name).cloned();
-                    (offered.turn.clone(), tool)
+                    (offered.turn.clone(), tool, offered.stop.clone())
                 };
                 match (turn, tool) {
+                    (Some(turn), Some(Tool { scripts: Some(scripts), .. })) => {
+                        self.run_script(&turn, scripts, &arguments, &stop).await
+                    }
                     (Some(turn), Some(tool)) => self.call(&turn, &tool, &arguments).await,
                     (Some(_), None) => text_result(format!("Unknown tool: {name}"), true),
                     (None, _) => {
@@ -252,11 +290,13 @@ impl AgentTools {
         result.unwrap_or_else(|error| text_result(error.message, true))
     }
 
+    fn node(&self) -> Result<&Upstream, ToolError> {
+        self.0.node.get().ok_or_else(|| ToolError::new("the CoC server is still starting"))
+    }
+
     /// Waits as long as it takes: the tool may be asking the user.
     async fn ask_node(&self, query: &str, body: &Value) -> Result<Value, ToolError> {
-        let starting = || ToolError::new("the CoC server is still starting");
-        let node = self.0.node.get().ok_or_else(starting)?;
-        rpc::query_and_wait(node, query, body)
+        rpc::query_and_wait(self.node()?, query, body)
             .await
             .map_err(|error| ToolError::new(format!("the CoC server did not answer: {error}")))
     }
@@ -554,6 +594,21 @@ impl BoundHost<'_> {
             "workspaces.name" => {
                 let id = next().js_string();
                 tools.database(move |database| workspace_name(database, &id)).await
+            }
+            "git.remoteUrl" => remote_url(next().js_string()).await.map(Js::Str),
+            "pullRequests.create" => {
+                let input = next();
+                match tools.0.pull_requests.create(tools.node()?, input.clone()).await? {
+                    Some(answer) => Ok(answer),
+                    None => self.host.node(op, vec![input]).await,
+                }
+            }
+            "pullRequests.query" => {
+                let asked = next();
+                match tools.0.lookup.query(tools.node()?, &asked).await? {
+                    Some(answer) => Ok(Js::Str(answer)),
+                    None => self.host.node(op, vec![asked]).await,
+                }
             }
             _ => self.host.node(op, args.collect()).await,
         }

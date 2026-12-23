@@ -5,9 +5,12 @@
 
 mod common;
 
-use coc_native_core::sqlite::Database;
+use coc_native_core::chat_tools::side_notes::file_name;
+use coc_native_core::sqlite::{Database, Value as SqlValue};
 use coc_native_core::store::process_ops::insert_process_json;
-use common::Front;
+use coc_server::chat_database::ChatDatabase;
+use coc_server::services::project_upkeep::ProjectUpkeep;
+use common::{node_answering, Front, Seen};
 use serde_json::{json, Value};
 
 const GET: &str = "ProjectService/GetProject";
@@ -198,4 +201,156 @@ async fn keeps_saved_environments_without_showing_a_secret() {
     assert!(!failed.to_string().contains("s3cret") && !failed.to_string().contains("k3y"));
     assert_eq!(std::fs::read_to_string(&secrets).unwrap(), "{ s3cret");
     assert_eq!(front.node_got(), [], "nothing was proxied");
+}
+
+/// A front that owns project upkeep, with these chats queued in the project.
+async fn upkeep(data: &std::path::Path, queued: Value) -> (ProjectUpkeep, Seen, Database) {
+    let chats = ChatDatabase::default();
+    chats.open(data.to_str().unwrap()).unwrap();
+    let (node, seen) = node_answering([
+        ("thread-archive-settings", json!({ "enabled": true, "days": 30 }).into()),
+        ("active-chats", queued.into()),
+    ])
+    .await;
+    let upkeep = ProjectUpkeep::new(chats);
+    upkeep.start(&node);
+    let node_side = Database::open(data.join("processes.db"), false).unwrap();
+    for (id, is_virtual) in [("ws", 0), ("group-a", 1)] {
+        let root = data.join(id).to_string_lossy().replace('\'', "''");
+        let row = format!("'{id}', '{id}', '{root}', {is_virtual}");
+        let sql = format!("INSERT INTO workspaces (id, name, root_path, virtual) VALUES ({row})");
+        node_side.exec(&sql).unwrap();
+    }
+    (upkeep, seen, node_side)
+}
+
+fn save_project(data: &std::path::Path, file: Value) {
+    let folder = data.join("repos/group-a");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("group.json"), file.to_string()).unwrap();
+}
+
+fn read_project(data: &std::path::Path) -> Value {
+    let file = std::fs::read_to_string(data.join("repos/group-a/group.json")).unwrap();
+    serde_json::from_str(&file).unwrap()
+}
+
+fn add_chat(database: &Database, workspace: &str, id: &str, status: &str, more: Value) {
+    let mut metadata = json!({ "type": "chat", "workspaceId": workspace });
+    if let Some(more) = more.as_object() {
+        metadata.as_object_mut().unwrap().extend(more.clone());
+    }
+    let chat = json!({
+        "id": id, "type": "chat", "status": status, "promptPreview": id, "fullPrompt": id,
+        "startTime": "2026-10-01T00:00:00.000Z", "endTime": "2026-10-01T00:00:00.000Z",
+        "lastEventAt": "2026-10-01T00:00:00.000Z", "metadata": metadata,
+    });
+    insert_process_json(database, &chat.to_string(), "[]").unwrap();
+}
+
+/// One column of every chat, by id.
+fn column(database: &Database, column: &str) -> Vec<String> {
+    let sql =
+        format!("SELECT id || ' ' || COALESCE({column}, 'null') AS it FROM processes ORDER BY id");
+    let rows = database.prepare(sql).all(&Default::default()).unwrap();
+    rows.iter()
+        .map(|row| match row.get("it") {
+            Some(SqlValue::Text(it)) => it.clone(),
+            other => panic!("{other:?}"),
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn moves_idle_chats_into_their_project_with_their_files_and_back() {
+    let data = tempfile::tempdir().unwrap();
+    let (upkeep, _, node_side) = upkeep(data.path(), json!([])).await;
+    save_project(data.path(), json!({ "name": "A", "members": ["ws"] }));
+    add_chat(&node_side, "ws", "idle", "completed", json!({}));
+    add_chat(&node_side, "ws", "busy", "running", json!({}));
+    let notes = |ws: &str| {
+        data.path().join("repos").join(ws).join("chat-sidenotes").join(file_name("idle"))
+    };
+    std::fs::create_dir_all(notes("ws").parent().unwrap()).unwrap();
+    std::fs::write(notes("ws"), "[]").unwrap();
+
+    assert_eq!(upkeep.reconcile_chats().await.ok(), Some((1, 0)));
+    assert_eq!(column(&node_side, "workspace_id"), ["busy ws", "idle group-a"]);
+    assert!(notes("group-a").exists() && !notes("ws").exists());
+    assert_eq!(upkeep.reconcile_chats().await.ok(), Some((0, 0)), "nothing left to move");
+
+    save_project(data.path(), json!({ "name": "A", "members": [] }));
+    assert_eq!(upkeep.reconcile_chats().await.ok(), Some((0, 1)));
+    assert_eq!(column(&node_side, "workspace_id"), ["busy ws", "idle ws"]);
+    assert!(notes("ws").exists());
+}
+
+#[tokio::test]
+async fn archives_threads_resolved_long_ago_and_tells_node() {
+    let data = tempfile::tempdir().unwrap();
+    let (upkeep, seen, node_side) = upkeep(data.path(), json!(["queued"])).await;
+    save_project(
+        data.path(),
+        json!({ "name": "A", "members": [], "orchestratorProcessId": "main" }),
+    );
+    let chats = ["main", "open", "queued", "with-pr", "queue_with-pr2"];
+    for id in chats {
+        let resolved = json!({ "threadResolution": { "resolved": id != "open", "at": "2026-10-02T00:00:00.000Z" } });
+        add_chat(&node_side, "group-a", id, "completed", resolved);
+    }
+    // More than a page, so what is kept above must not hide any.
+    for n in 0..205 {
+        add_chat(&node_side, "group-a", &format!("old-{n:03}"), "cancelled", json!({}));
+    }
+    add_chat(&node_side, "ws", "of-the-repo", "cancelled", json!({}));
+    for (n, task) in ["with-pr", "with-pr2"].into_iter().enumerate() {
+        let sql = format!(
+            "INSERT INTO pull_request_chat_bindings (workspace_id, pr_id, task_id, created_at) VALUES ('o', '{n}', '{task}', 0)"
+        );
+        node_side.exec(&sql).unwrap();
+    }
+
+    // 2026-10-20: resolved for less than 30 days.
+    assert_eq!(upkeep.archive_threads(1_792_454_400_000).await.ok(), Some(0));
+    // 2026-12-14.
+    assert_eq!(upkeep.archive_threads(1_797_206_400_000).await.ok(), Some(205));
+    let archived = column(&node_side, "archived");
+    let kept: Vec<_> = archived.iter().filter_map(|chat| chat.strip_suffix(" 0")).collect();
+    assert_eq!(kept, ["main", "of-the-repo", "open", "queue_with-pr2", "queued", "with-pr"]);
+    let events = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(path, _)| path.ends_with("/event/chat-changed"))
+        .count();
+    assert_eq!(events, 205);
+}
+
+#[tokio::test]
+async fn a_thread_comes_back_when_its_reminder_is_due() {
+    let data = tempfile::tempdir().unwrap();
+    let (upkeep, seen, node_side) = upkeep(data.path(), json!([])).await;
+    let mark =
+        |at: &str| json!({ "resolved": false, "at": "2026-12-01T00:00:00.000Z", "remindAt": at });
+    let (past, future) = ("2026-12-02T00:00:00.000Z", "2999-01-01T00:00:00.000Z");
+    let marks = json!({ "due": mark(past), "sandbox:x": mark(past), "later": mark(future) });
+    save_project(data.path(), json!({ "name": "A", "members": [], "threadMarks": marks }));
+    for id in ["due", "later"] {
+        add_chat(&node_side, "group-a", id, "completed", json!({}));
+    }
+    node_side.exec("UPDATE processes SET seen_at = end_time").unwrap();
+
+    assert!(upkeep.wake_reminders().await.is_ok());
+    let marks = read_project(data.path())["threadMarks"].take();
+    assert!(marks["due"].get("remindAt").is_none() && marks["sandbox:x"].get("remindAt").is_none());
+    assert_eq!(marks["later"], mark(future));
+    let seen_at = column(&node_side, "seen_at");
+    assert_eq!(seen_at[0], "due null");
+    assert_ne!(seen_at[1], "later null");
+    assert!(upkeep.wake_reminders().await.is_ok());
+    let told: Vec<_> = std::mem::take(&mut *seen.lock().unwrap());
+    let [(path, body)] = &told[..] else { panic!("told once: {told:?}") };
+    assert!(path.ends_with("/event/thread-reminders-due"));
+    let body: Value = serde_json::from_str(body).unwrap();
+    assert_eq!(body, json!({ "projectId": "group-a", "threadIds": r#"["due","sandbox:x"]"# }));
 }

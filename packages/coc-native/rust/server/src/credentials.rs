@@ -32,6 +32,7 @@ use coc_native_core::providers::token::{
     TokenRequest,
 };
 use coc_native_core::providers::ProviderError;
+use coc_native_core::ralph::json::Js;
 use serde::Deserialize;
 use tokio_util::sync::CancellationToken;
 
@@ -62,6 +63,30 @@ pub struct TokenStoreScope {
     pub file: PathBuf,
     pub coordination_directory: PathBuf,
     pub os_store: bool,
+}
+
+impl TokenStoreScope {
+    /// Where the tokens of `data_dir` are, for a command that runs without the
+    /// server: coc's `server/accounts/github-tokens.ts`, with the folder of
+    /// the locks made. `COC_SECRET_STORE=file` keeps tokens out of the
+    /// system's own secret store, and so does Linux without a desktop.
+    pub fn of(data_dir: &Path) -> std::io::Result<Self> {
+        let set = |name: &str| std::env::var_os(name).is_some_and(|value| !value.is_empty());
+        let coordination_directory = data_dir.join("auth").join("github").join("locks");
+        let mut folders = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut folders, 0o700);
+        folders.recursive(true).create(&coordination_directory)?;
+        let desktop =
+            cfg!(any(target_os = "macos", windows)) || set("DISPLAY") || set("WAYLAND_DISPLAY");
+        Ok(Self {
+            namespace: data_dir.to_string_lossy().into_owned(),
+            file: data_dir.join("accounts-secrets.json"),
+            coordination_directory,
+            os_store: desktop
+                && std::env::var_os("COC_SECRET_STORE").is_none_or(|store| store != "file"),
+        })
+    }
 }
 
 /// Why there is no credential. The text goes to the person as it is.
@@ -258,6 +283,40 @@ impl Credentials {
             ProviderError::Auth { message, code } => CredentialError::Auth { message, code },
             error => CredentialError::Failed(error.to_string()),
         })
+    }
+}
+
+/// `env` with the chosen account as the only sign-in for its host: when the
+/// host refuses the token, Git would ask the computer's credential helper or a
+/// password prompt next. Without an account (`env` is empty) both stay.
+pub fn with_no_other_sign_in(mut env: Vec<(String, String)>) -> Vec<(String, String)> {
+    let url = env.iter().find_map(|(name, key)| {
+        let url = key.strip_prefix("http.").filter(|_| name == "GIT_CONFIG_KEY_0")?;
+        url.strip_suffix("/.extraheader").map(str::to_owned)
+    });
+    if let Some(url) = url {
+        env.retain(|(name, _)| name != "GIT_CONFIG_COUNT");
+        env.extend(
+            [
+                ("GIT_CONFIG_COUNT", "2"),
+                // An empty helper drops the ones configured before it.
+                ("GIT_CONFIG_KEY_1", &format!("credential.{url}.helper")),
+                ("GIT_CONFIG_VALUE_1", ""),
+                ("GIT_ASKPASS", ""),
+            ]
+            .map(|(name, value)| (name.to_owned(), value.to_owned())),
+        );
+    }
+    env
+}
+
+/// The Azure DevOps organization that `providers.json` names.
+pub fn configured_ado_org(data_dir: &Path) -> Option<String> {
+    let bytes = std::fs::read(data_dir.join("providers.json")).ok()?;
+    let config = Js::parse(&String::from_utf8_lossy(&bytes))?;
+    match config.prop("providers").prop("ado").prop("orgUrl") {
+        Js::Str(url) => Some(url),
+        _ => None,
     }
 }
 

@@ -1,8 +1,9 @@
 /**
  * `devtunnel connect <id>` tunnels for Dev Tunnel remote servers. The Rust
  * core (`createDevTunnelConnectorCore`) owns state, generations, port-list
- * parsing, forwarded-port detection, error texts and the six-hour renewal
- * decision; this shell runs the CLI, polls health and owns timers and promises.
+ * parsing, forwarded-port detection, error texts, the six-hour renewal and the
+ * retries after a failure; this shell runs the CLI, polls health and owns
+ * timers and promises.
  */
 import {
     createDevTunnelConnectorCore,
@@ -11,6 +12,7 @@ import {
 } from '@plusplusoneplusplus/coc-native';
 import { execFile, spawn } from 'child_process';
 import type { ChildProcess } from 'child_process';
+import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { DevTunnelConnectionState, RemoteServer, ManagedChildProcess, ProcessStarter, HealthChecker } from './remote-server-types';
 import { defaultHealthChecker, waitForHealth } from './connector-health';
 
@@ -262,14 +264,12 @@ export class DevTunnelConnector {
         return this.core.forward(tunnelId, token).port ?? configuredPort;
     }
 
-    private onRenewalTimer(tunnelId: string, token: number, generation: number): void {
+    private onTimer(tunnelId: string, token: number, generation: number): void {
         this.timers.delete(token);
-        if (!this.core.renewalDue(tunnelId, token, generation)) {
-            return;
-        }
-        // connectInternal publishes failures. Like other DevTunnel failures, recovery
-        // requires a subsequent explicit connect/health request; do not retry in a loop.
-        void this.reconnect(tunnelId).catch(() => {});
+        const due = this.core.timerDue(tunnelId, token, generation, this.pending.has(tunnelId));
+        // connectInternal publishes failures, and the core arms the next retry.
+        if (due === 'renew') {void this.reconnect(tunnelId).catch(() => {});}
+        if (due === 'retry') {void this.connect(tunnelId).catch(() => {});}
     }
 
     private apply(effects: RemoteConnectorEffect[]): void {
@@ -277,7 +277,7 @@ export class DevTunnelConnector {
             switch (effect.kind) {
                 case 'setTimer': {
                     const { id, token, generation } = effect as Required<RemoteConnectorEffect>;
-                    const timer = setTimeout(() => this.onRenewalTimer(id, token, generation), effect.delayMs!);
+                    const timer = setTimeout(() => this.onTimer(id, token, generation), effect.delayMs!);
                     timer.unref?.();
                     this.timers.set(token, timer);
                     break;
@@ -292,6 +292,9 @@ export class DevTunnelConnector {
                     child?.kill();
                     break;
                 }
+                case 'log':
+                    getLogger()[effect.level as 'debug' | 'info' | 'warn'](LogCategory.GENERAL, effect.message!);
+                    break;
                 default:
                     throw new Error(`Unknown DevTunnel connector effect: ${effect.kind}`);
             }

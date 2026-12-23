@@ -5,6 +5,7 @@
  * The agent is a Freehand chat on coc-native's mock ACP agent.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
+import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -12,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
 import { ChatService, ChatView, ProjectService, Role } from '@plusplusoneplusplus/coc-api';
+import { GITHUB_TOKEN, startFakeGitHub, type FakeGitHub } from '../helpers/fake-github';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const MOCK = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/acp_turn/mock-agent.mjs');
@@ -22,6 +24,7 @@ const answered = new Map<string, unknown[]>();
 describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served by %s${why ? ` [skipped: ${why}]` : ''}`, owner => {
     let dir: string;
     let front: RustFront;
+    let github: FakeGitHub;
     let project: string;
     let chat: string;
     /** A chat for the agent to find. */
@@ -45,7 +48,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         const result = await answer();
         answered.set(owner, [...answered.get(owner) ?? [], JSON.parse(JSON.stringify(result)
             .replaceAll(chat, '<chat>').replaceAll(other, '<other>').replaceAll(project, '<project>').replaceAll(dir, '<dir>')
-            .replace(/dec_\w+/g, '<decision>').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>'))]);
+            .replace(/dec_\w+/g, '<decision>').replace(/(triggerId\\+":\\+")[\w-]+/g, '$1<trigger>').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>'))]);
         return result as { isError?: boolean; content: { text: string }[]; tools: { name: string }[] };
     };
     const call = async (name: string, args: object) => {
@@ -63,9 +66,10 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
             'defaultProvider: freehand\nfreehand:\n  enabled: true\nskills:\n  autoUpdate: false\n  defaultSkills: []\n');
         const freehand = path.join(dir, 'freehand');
         fs.writeFileSync(freehand, `#!/bin/sh\n[ "$1" = models ] && echo mock-1 && exit\nexec "${process.execPath}" "${MOCK}" "$@"\n`, { mode: 0o755 });
+        github = await startFakeGitHub([]);
         front = await startRustFront('127.0.0.1', {
             COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_AGENT_TOOLS: owner,
-            COC_FREEHAND_PATH: freehand, FREEHAND_HOME: path.join(dir, 'home'),
+            COC_TEST_GITHUB_API: github.url, COC_FREEHAND_PATH: freehand, FREEHAND_HOME: path.join(dir, 'home'),
         }, false, data);
         await client(ProjectService).createRepo({ id: 'ws-tools', rootPath: repo, name: 'tools' });
         project = (await client(ProjectService).createProject({ name: 'Tools', repoIds: ['ws-tools'] })).project!.id;
@@ -78,6 +82,7 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
     }, 180_000);
     afterAll(async () => {
         await front?.close();
+        await github?.close();
         fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     });
 
@@ -115,6 +120,46 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         await call('close_decision', { decision_id: second, chose: 0 });
         expect((await decisions())[1]).toMatchObject({ state: 'answered', chosen: 0, answeredBy: 'agent' });
         expect(front.log().includes('serving agents their tools here')).toBe(owner === 'server');
+    }, 120_000);
+
+    it('opens a pull request from the repo of the chat, once an account can', async () => {
+        const repo = path.join(dir, 'repo');
+        const remote = path.join(dir, 'remote.git');
+        const url = 'https://github.com/acme/app.git';
+        // The same dates give both owners' commits, and the branches named by them, the same ids.
+        const at = '2026-01-02T03:04:05Z';
+        const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8', env: { ...process.env, GIT_COMMITTER_DATE: at, GIT_AUTHOR_DATE: at } });
+        git('init', '-q', '--bare', '-b', 'main', remote);
+        git('init', '-q', '-b', 'main');
+        for (const [key, value] of [['user.name', 'T'], ['user.email', 't@example.com'], ['commit.gpgsign', 'false'], [`url.${remote}.insteadOf`, url]]) {
+            git('config', key, value);
+        }
+        git('remote', 'add', 'origin', url);
+        git('commit', '-q', '--allow-empty', '-m', 'base');
+        git('push', '-q', 'origin', 'main');
+        const create = async (args: object) => JSON.parse((await call('create_pull_request', args)).text);
+        const query = async (args: object) => JSON.parse((await call('query_pull_request', { provider: 'github', repository: 'acme/app', ...args })).text);
+
+        expect(await create({ title: 'T' })).toMatchObject({ success: false, code: 'not-logged-in' });
+        expect(await query({})).toMatchObject({ success: false, code: 'credentials-missing' });
+        fs.writeFileSync(path.join(front.dataDir, 'providers.json'), JSON.stringify({ providers: { github: { token: GITHUB_TOKEN } } }));
+        expect(await create({ title: 'T' })).toMatchObject({ success: false, code: 'on-base-branch' });
+        git('commit', '-q', '--allow-empty', '-m', 'Add it');
+        expect(await create({ title: 'Add it', body: 'Why', commits: 'HEAD', draft: true })).toMatchObject({ success: true, id: 1, existing: false, bound: true });
+        git('switch', '-q', '-c', 'topic');
+        expect(await create({ title: 'Topic' })).toMatchObject({ id: 2, branch: 'topic', existing: false });
+        expect(await create({ title: 'Topic', autoFix: false })).toMatchObject({ id: 2, existing: true });
+        expect(await query({ author: 'me' })).toMatchObject({ items: [{ id: 1, ci: { state: 'pending' } }, { id: 2 }], filters: { resolvedAuthor: 'me' } });
+        const first = await query({ status: 'all', ci: 'pending', limit: 1 });
+        expect(await query({ status: 'all', ci: 'pending', limit: 1, cursor: first.nextCursor })).toMatchObject({ items: [{ id: 2 }] });
+        expect(await query({ ids: [2, 99, 1] })).toMatchObject({ results: [{ pullRequest: { reviews: [{ vote: 'approved' }, { vote: 'rejected' }] } }, { error: { code: 'not-found' } }, { ok: true }] });
+        expect(await query({ repository: 'acme/none' })).toMatchObject({ code: 'repository-not-found' });
+        expect(await query({ limit: 0 })).toMatchObject({ code: 'invalid-input' });
+        github.fail.set('/graphql', { status: 502, message: 'Bad gateway' });
+        expect(await query({})).toMatchObject({ code: 'provider-unavailable' });
+        github.fail.set('/pulls', { status: 403, message: 'Resource not accessible by integration' });
+        expect(await create({ title: 'Topic' })).toMatchObject({ success: false, code: 'not-authorized' });
+        answered.set(owner, [...answered.get(owner) ?? [], github.takeRequests().filter(request => /^(GET|POST) \/repos\/acme\/app\/pulls[? ]/.test(request))]);
     }, 120_000);
 
     it.runIf(owner === 'server')('and both owners answer the same', () => {

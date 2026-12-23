@@ -9,7 +9,7 @@ use crate::repo_groups::values::date_parse;
 /// ms). Age counts from the thread's Resolve mark, else its last activity.
 /// Kept: open threads, archived, pinned and bot-controlled chats, the
 /// orchestrator, chats in the queue (`active`) and chats waiting on the user.
-pub(super) fn due(op: &Js) -> Js {
+pub fn due(op: &Js) -> Js {
     let group = op.prop("group");
     let orchestrator = group.prop("orchestratorProcessId");
     let active = items(op, "active");
