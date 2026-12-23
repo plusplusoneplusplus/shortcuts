@@ -2421,6 +2421,12 @@ export interface AcceptedAttachment {
   category: 'image' | 'text' | 'binary'
 }
 
+/**
+ * Runs one change on the account list in `data_dir` and writes it (see
+ * `accounts::change`). Throws when the store belongs to coc-server.
+ */
+export declare function accountsChange(dataDir: string, opJson: string): string
+
 /** Runs one operation (`op` names it; see `accounts::run`). */
 export declare function accountsRun(opJson: string): string
 

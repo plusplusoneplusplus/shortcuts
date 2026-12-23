@@ -78,6 +78,7 @@ impl Front {
         let stores = Stores {
             comments: Some(FileStore::comments()),
             schedules: Some(FileStore::schedules()),
+            accounts: Some(FileStore::accounts()),
             ..Stores::default()
         };
         let internal = internal::bind_loopback().await.unwrap();
