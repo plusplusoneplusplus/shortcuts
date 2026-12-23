@@ -82,7 +82,7 @@ impl Context {
         Self { live, ..self }
     }
 
-    fn config(&self) -> Result<Snapshot, Answer> {
+    pub fn config(&self) -> Result<Snapshot, Answer> {
         if let Some(live) = &self.live {
             return live.snapshot().ok_or_else(not_open);
         }

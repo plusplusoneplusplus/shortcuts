@@ -30,7 +30,7 @@ pub struct Place {
 }
 
 /// What a provider is told.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Picked {
     /// The folders to read skills from, first to win a name first.
