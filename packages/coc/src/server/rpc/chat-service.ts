@@ -1378,7 +1378,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             }
             const { process } = await load(req.id);
             let restoredMessages: string[] = [];
-            if (process.status === 'running' || process.status === 'queued') {
+            if (process.status === 'running' || process.status === 'queued' || backgroundCommands.get(process.id).length > 0) {
                 restoredMessages = (await settingsOrThrow(() => settings().cancel(req.id)))?.restoredMessages ?? [];
             }
             return { chat: (await load(req.id)).chat, restoredMessages };

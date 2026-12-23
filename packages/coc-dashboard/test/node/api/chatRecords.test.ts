@@ -7,6 +7,16 @@ import { processFromChat, summaryFromChat } from '../../../src/react/api/chatRec
 const at = (iso: string) => timestampFromDate(new Date(iso));
 
 describe('chat records', () => {
+    it('keeps detached commands from GetChat and clears them when the next read has none', () => {
+        const chat = create(ChatSchema, {
+            id: 'c',
+            backgroundCommands: [{ id: '0', description: 'sleep 120', pid: 4242 }],
+        });
+        expect(processFromChat(chat).backgroundCommands).toEqual([{ id: '0', description: 'sleep 120', pid: 4242 }]);
+        chat.backgroundCommands = [];
+        expect(processFromChat(chat).backgroundCommands).toEqual([]);
+    });
+
     it('rebuilds a summaries entry from a list row', () => {
         const chat = create(ChatSchema, {
             id: 'c', createdAt: at('2026-12-14T10:00:00.000Z'), folderId: 'f1',
