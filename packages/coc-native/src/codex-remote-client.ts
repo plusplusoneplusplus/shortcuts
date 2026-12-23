@@ -51,6 +51,11 @@ export interface RemoteCodexTurnOptions {
     contextWindow?: number;
     /** The folder whose repository the turn's file diffs are read from. */
     diffDirectory?: string;
+    /**
+     * The chat whose reply coc-server writes itself (`turn-writes.ts`): its
+     * live turn stores the reply's row and publishes its events.
+     */
+    writesTurnOf?: string;
 }
 
 export interface RemoteCodexThread {
@@ -208,6 +213,7 @@ export class RemoteCodexClient {
             ...(pending.skillRoots ? { skillRoots: pending.skillRoots } : {}),
             ...(turnOptions.contextWindow !== undefined ? { contextWindow: turnOptions.contextWindow } : {}),
             ...(turnOptions.diffDirectory ? { diffDirectory: turnOptions.diffDirectory } : {}),
+            ...(turnOptions.writesTurnOf ? { processId: turnOptions.writesTurnOf, writesTurn: true } : {}),
         };
 
         type Item = { line: Record<string, unknown> } | { failed: Error } | { ended: true };
