@@ -57,6 +57,11 @@ export class RemoteServerStore {
         if (this.records.rememberIdentity(server, identity, Date.now())) this.written();
     }
 
+    /** Saves the identity a server answered with, so it is known while the server is offline, also after a restart. */
+    rememberKnownIdentity(server: RemoteServer, identity: string): void {
+        if (this.records.rememberKnownIdentity(server, identity, Date.now())) this.written();
+    }
+
     remove(id: string): RemoteServer | undefined {
         const removed = this.records.remove(id);
         this.written();

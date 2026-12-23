@@ -1481,6 +1481,11 @@ export declare class NativeRemoteServerStore {
    * whether anything was written.
    */
   rememberIdentity(serverJson: string, identity: string, now: number): boolean
+  /**
+   * Keeps the identity a server last answered with; answers whether
+   * anything was written.
+   */
+  rememberKnownIdentity(serverJson: string, identity: string, now: number): boolean
   /** Removes a server; answers its record, or `null`. */
   remove(id: string): string | null
   /**

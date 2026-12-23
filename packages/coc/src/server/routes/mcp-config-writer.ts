@@ -11,6 +11,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { getMcpConfigPath, getWorkspaceMcpConfigPath, invalidateCachedConfig } from '../../agents';
+import { APIError } from '../errors';
 
 // ============================================================================
 // Types
@@ -118,6 +119,31 @@ export async function writeRawWorkspaceConfig(rootPath: string, data: Record<str
     invalidateCachedConfig(configPath);
 }
 
+/**
+ * Changes the servers of one config file and saves it. Refuses a file it can't
+ * read as a config, since saving it would drop what it holds.
+ */
+async function editServers(scope: McpConfigScope, rootPath: string, change: (servers: Record<string, unknown>) => void): Promise<void> {
+    const [configPath, key] = scope === 'global'
+        ? [getMcpConfigPath(), 'mcpServers'] : [getWorkspaceMcpConfigPath(rootPath), 'servers'];
+    let config: unknown = {};
+    if (fs.existsSync(configPath)) {
+        const text = await fs.promises.readFile(configPath, 'utf-8');
+        try {
+            config = JSON.parse(text);
+        } catch {
+            config = undefined;
+        }
+    }
+    const servers = isRecord(config) ? config[key] ?? {} : undefined;
+    if (!isRecord(config) || !isRecord(servers)) {
+        throw new APIError(422, `${configPath} is not a valid MCP config file; fix it first`, 'INVALID_CONFIG');
+    }
+    change(servers);
+    config[key] = servers;
+    await (scope === 'global' ? writeRawGlobalConfig(config) : writeRawWorkspaceConfig(rootPath, config));
+}
+
 // ============================================================================
 // Description helpers
 // ============================================================================
@@ -212,25 +238,11 @@ export async function updateServerConfig(
     const found = findServerSource(serverName, rootPath);
     if (!found) return false;
 
-    const { source } = found;
-
-    if (source === 'global') {
-        const config = readRawGlobalConfig();
-        const servers = asRecord(config.mcpServers);
+    await editServers(found.source, rootPath, servers => {
         const entry = asRecord(servers[serverName]);
         applyUpdate(entry, update);
         servers[serverName] = entry;
-        config.mcpServers = servers;
-        await writeRawGlobalConfig(config);
-    } else {
-        const config = readRawWorkspaceConfig(rootPath);
-        const servers = asRecord(config.servers);
-        const entry = asRecord(servers[serverName]);
-        applyUpdate(entry, update);
-        servers[serverName] = entry;
-        config.servers = servers;
-        await writeRawWorkspaceConfig(rootPath, config);
-    }
+    });
 
     return true;
 }
@@ -243,19 +255,7 @@ export async function deleteServerFromConfig(serverName: string, rootPath: strin
     const found = findServerSource(serverName, rootPath);
     if (!found) return false;
 
-    if (found.source === 'global') {
-        const config = readRawGlobalConfig();
-        const servers = asRecord(config.mcpServers);
-        delete servers[serverName];
-        config.mcpServers = servers;
-        await writeRawGlobalConfig(config);
-    } else {
-        const config = readRawWorkspaceConfig(rootPath);
-        const servers = asRecord(config.servers);
-        delete servers[serverName];
-        config.servers = servers;
-        await writeRawWorkspaceConfig(rootPath, config);
-    }
+    await editServers(found.source, rootPath, servers => { delete servers[serverName]; });
 
     return true;
 }
@@ -285,19 +285,7 @@ export async function addServerToConfig(rootPath: string, serverData: McpServerC
         entry.toolScope = serverData.toolScope;
     }
 
-    if (serverData.scope === 'global') {
-        const config = readRawGlobalConfig();
-        const servers = asRecord(config.mcpServers);
-        servers[serverData.name] = entry;
-        config.mcpServers = servers;
-        await writeRawGlobalConfig(config);
-    } else {
-        const config = readRawWorkspaceConfig(rootPath);
-        const servers = asRecord(config.servers);
-        servers[serverData.name] = entry;
-        config.servers = servers;
-        await writeRawWorkspaceConfig(rootPath, config);
-    }
+    await editServers(serverData.scope, rootPath, servers => { servers[serverData.name] = entry; });
 }
 
 /**
@@ -313,38 +301,9 @@ export async function migrateServerScope(
     if (!found) return false;
     if (found.source === targetScope) return true; // already there
 
-    // Capture the raw entry before deletion
-    const rawEntry = { ...found.rawEntry };
-
-    // Remove from the current source
-    if (found.source === 'global') {
-        const config = readRawGlobalConfig();
-        const servers = asRecord(config.mcpServers);
-        delete servers[serverName];
-        config.mcpServers = servers;
-        await writeRawGlobalConfig(config);
-    } else {
-        const config = readRawWorkspaceConfig(rootPath);
-        const servers = asRecord(config.servers);
-        delete servers[serverName];
-        config.servers = servers;
-        await writeRawWorkspaceConfig(rootPath, config);
-    }
-
-    // Add to the target source
-    if (targetScope === 'global') {
-        const config = readRawGlobalConfig();
-        const servers = asRecord(config.mcpServers);
-        servers[serverName] = rawEntry;
-        config.mcpServers = servers;
-        await writeRawGlobalConfig(config);
-    } else {
-        const config = readRawWorkspaceConfig(rootPath);
-        const servers = asRecord(config.servers);
-        servers[serverName] = rawEntry;
-        config.servers = servers;
-        await writeRawWorkspaceConfig(rootPath, config);
-    }
+    // Written to its new file before it leaves the old one, so a failure never loses it.
+    await editServers(targetScope, rootPath, servers => { servers[serverName] = found.rawEntry; });
+    await editServers(found.source, rootPath, servers => { delete servers[serverName]; });
 
     return true;
 }
