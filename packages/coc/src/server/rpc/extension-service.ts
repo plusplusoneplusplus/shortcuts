@@ -409,7 +409,7 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
             const x = req.extension;
             if (!x?.id && paths.join() === 'auto_detect') {
                 if (!x || x.autoDetect === ExtensionSetting.UNSPECIFIED) {throw new ConnectError('auto_detect must be ON or OFF', Code.InvalidArgument);}
-                skills.setAutoDetect(x.autoDetect === ExtensionSetting.ON);
+                await skills.setAutoDetect(x.autoDetect === ExtensionSetting.ON);
                 return {};
             }
             if (!x?.id && x?.kind === ExtensionKind.MCP_SERVER) {return mcp.update(req, undefined);}

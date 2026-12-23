@@ -193,7 +193,7 @@ async function modelSettings(): Promise<unknown[]> {
             } as any;
             return {
                 runtimeConfigService: { config: { claude: { enabled: true } } }, getCopilotSdkService: () => service, getClaudeSdkService: () => service,
-                getFreehandSdkService: () => service, loadConfigFile: () => config, writeConfigFile: (_path: string, next: unknown) => { written.push(next); }, getConfigFilePath: () => 'config.yaml',
+                getFreehandSdkService: () => service, loadConfigFile: () => config, updateConfigFile: async (_path: string, change: (current: unknown) => unknown) => { written.push(change(config)); }, getConfigFilePath: () => 'config.yaml',
             } as any;
         };
         const attempt = async (name: string, run: () => unknown) => {
