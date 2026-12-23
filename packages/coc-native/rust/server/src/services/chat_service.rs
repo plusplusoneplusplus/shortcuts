@@ -17,7 +17,7 @@ use coc_native_core::store::process_ops::{
 };
 
 use super::chat_reads::ChatReads;
-use super::{Answer, Registry};
+use super::{failed, Answer, Registry};
 use crate::chat_messages::{
     add_file_edits, has_strayed_steer, limit_outputs, number_attachments, pinned_at, turn_index,
     whole_turn, Chat, Read,
@@ -75,8 +75,12 @@ impl History {
     ) -> Read<Option<Self>> {
         let workspace = Some(workspace).filter(|workspace| !workspace.is_empty());
         let page = get_process_history_json(database, chat, workspace, limit, before, true);
-        let Some(page) = page.map_err(|_| Answer::Decline)? else { return Ok(None) };
-        let Some(Js::Obj(fields)) = Js::parse(&page) else { return Err(Answer::Decline) };
+        let Some(page) = page.map_err(|error| failed("reading the chat's history", error))? else {
+            return Ok(None);
+        };
+        let Some(Js::Obj(fields)) = Js::parse(&page) else {
+            return Err(failed("reading the chat's history", "not a JSON object"));
+        };
         let mut history =
             History { process: Js::Null, turns: vec![], has_more: false, total: 0, revision: 0 };
         for (name, value) in fields {
@@ -192,8 +196,11 @@ fn pinned_messages(
     req: &ListMessagesRequest,
 ) -> Result<ListMessagesResponse, Answer> {
     let (id, process) = resolve(database, &req.chat_id, &req.workspace_id)?;
-    let turns = get_pinned_turns_json(database, &id).map_err(|_| Answer::Decline)?;
-    let Some(Js::Arr(turns)) = Js::parse(&turns) else { return Err(Answer::Decline) };
+    let turns = get_pinned_turns_json(database, &id)
+        .map_err(|error| failed("reading the pinned messages", error))?;
+    let Some(Js::Arr(turns)) = Js::parse(&turns) else {
+        return Err(failed("reading the pinned messages", "not a JSON array"));
+    };
     let chat = Chat::of(&id, &process)?;
     let mut messages = Vec::with_capacity(turns.len());
     for turn in &turns {
@@ -218,9 +225,10 @@ fn limited(mut message: Message, req: &ListMessagesRequest) -> Message {
 fn resolve(database: &Database, id: &str, workspace: &str) -> Read<(String, Js)> {
     let ids = [Some(id), id.strip_prefix(QUEUE_PREFIX)];
     for id in ids.into_iter().flatten() {
-        let head = get_process_head_json(database, id, true).map_err(|_| Answer::Decline)?;
+        let head = get_process_head_json(database, id, true)
+            .map_err(|error| failed("reading the chat", error))?;
         let Some(head) = head else { continue };
-        let head = Js::parse(&head).ok_or(Answer::Decline)?;
+        let head = Js::parse(&head).ok_or_else(|| failed("reading the chat", "not JSON"))?;
         let own = head.get("metadata").and_then(|metadata| metadata.get("workspaceId"));
         if !workspace.is_empty() && own != Some(&Js::str(workspace)) {
             break;

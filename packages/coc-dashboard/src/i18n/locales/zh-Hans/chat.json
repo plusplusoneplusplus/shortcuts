@@ -352,6 +352,7 @@
     "switchedToValueMode": "已切换到 <b>{{value}}{{mode}}</b>",
     "selectTurnIdx": "选择第 {{idx}} 轮",
     "navModeJKMoveI": "导航模式：j/k 移动 · i 输入 · gg/G 跳转 · Esc 退出",
+    "previousMessage": "上一条消息",
     "scrollToBottom": "滚动到底部",
     "countTurnsSelected_other": "已选择 {{count}} 个轮次",
     "copyHtml": "复制 HTML",

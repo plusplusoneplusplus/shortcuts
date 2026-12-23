@@ -1,19 +1,20 @@
 /**
- * Messages: the signed-in user's Teams chats. Chat list on the left, the open chat on the right (newest at the
- * bottom, live), composer with Enter to send. Below the chats, the user's Teams teams and channels; a channel shows
- * its posts with their latest replies, refreshed every 30 seconds. Message text is shown as plain text; provider HTML
+ * Messages: the signed-in user's Teams and Slack chats in one list, newest first. Chat list on the left, the open chat
+ * on the right (newest at the bottom, live), composer with Enter to send. Below the chats, the Slack workspace's
+ * channels (live) and the user's Teams teams and channels (refreshed every 30 seconds); a channel shows its posts with
+ * their replies. A network appears once it is connected; badges and filters appear once two are. Message text is shown as plain text; provider HTML
  * is never rendered.
  */
 
-import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react';
 import {
-    GroupAlerts, MessagingState, type ChannelPost, type ChatMessage, type Conversation, type MessageSearchHit, type Team,
+    channelConversationId, GroupAlerts, isSlackId, MessagingState, parseChannelConversationId, type Channel, type ChannelPost, type ChannelRef, type ChatMessage, type Conversation, type MessageSearchHit, type Team,
 } from '@plusplusoneplusplus/coc-api';
 import { cn } from '../../ui';
 import { messagesChatHash, MESSAGES_HASH } from '../projects-shell/projectsModel';
 import {
-    channelRouteId, conversationTime, conversationTitle, getMessagingStore, IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_IMAGES, messageTime,
-    parseChannelRouteId, useMessaging, type ChannelRef, type MessagingSnapshot, type MessagingStore, type SendExtras,
+    conversationTime, conversationTitle, getMessagingStore, IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_IMAGES, messageTime,
+    useMessaging, type MessagingSnapshot, type MessagingStore, type SendExtras,
 } from './messagingStore';
 import { startLiveRead } from '../../api/liveRead';
 import { tr } from '../../../i18n';
@@ -38,7 +39,26 @@ function initials(name: string): string {
     return (parts[0]?.[0] ?? '?').toUpperCase() + (parts[1]?.[0] ?? '').toUpperCase();
 }
 
-function Avatar({ name }: { name: string }) {
+type Network = 'teams' | 'slack';
+const NETWORKS: Record<Network, { name: string; color: string }> = {
+    teams: { name: 'Teams', color: 'bg-[#5558af]' },
+    slack: { name: 'Slack', color: 'bg-[#611f69]' },
+};
+const networkOf = (id: string): Network => isSlackId(id) ? 'slack' : 'teams';
+
+function Avatar({ name, network }: { name: string; network?: Network }) {
+    if (network) {
+        const { name: title, color } = NETWORKS[network];
+        return (
+            <span className="relative shrink-0">
+                <Avatar name={name} />
+                <span role="img" aria-label={title} title={title} data-testid="messages-network"
+                    className={cn('absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded border border-white text-[8px] font-bold text-white dark:border-[#1e1e1e]', color)}>
+                    {title[0]}
+                </span>
+            </span>
+        );
+    }
     return (
         <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#e8e8e8] text-[11px] font-semibold text-[#444] dark:bg-[#3c3c3c] dark:text-[#ddd]">
             {initials(name)}
@@ -46,7 +66,7 @@ function Avatar({ name }: { name: string }) {
     );
 }
 
-function ConversationRow({ conversation, active }: { conversation: Conversation; active: boolean }) {
+function ConversationRow({ conversation, active, showNetwork }: { conversation: Conversation; active: boolean; showNetwork: boolean }) {
     const title = conversationTitle(conversation);
     const last = conversation.lastMessage;
     const preview = last ? `${last.fromMe ? 'You: ' : ''}${last.deleted ? tr('messages.thisMessageWasDeleted') : last.text || tr('messages.attachment')}` : '';
@@ -54,7 +74,7 @@ function ConversationRow({ conversation, active }: { conversation: Conversation;
         <a href={messagesChatHash(conversation.id)} data-testid="messages-conversation"
             className={cn('flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-[#1e1e1e] no-underline hover:bg-[#f0f0f0] dark:text-[#cccccc] dark:hover:bg-[#2a2a2a]',
                 active && 'bg-[#e8e8e8] dark:bg-[#323232]')}>
-            <Avatar name={title} />
+            <Avatar name={title} network={showNetwork ? networkOf(conversation.id) : undefined} />
             <span className="flex min-w-0 flex-1 flex-col">
                 <span className="flex items-center gap-1.5">
                     <span className={cn('min-w-0 flex-1 truncate', conversation.unread ? 'font-bold' : 'font-medium')}>{title}</span>
@@ -100,19 +120,69 @@ function QuoteBlock({ quoted, testId = 'messages-quote' }: { quoted: ChatMessage
     );
 }
 
+function EditBox({ message, store, onDone }: { message: ChatMessage; store: MessagingStore; onDone: () => void }) {
+    const [draft, setDraft] = useState(message.text);
+    const save = async () => {
+        if (draft.trim() && draft !== message.text) {await store.edit(message.id, draft);}
+        onDone();
+    };
+    return (
+        <div className="flex w-[min(480px,70vw)] flex-col gap-1">
+            <textarea data-testid="messages-edit-input" value={draft} onChange={e => setDraft(e.target.value)} rows={3}
+                onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void save(); } if (e.key === 'Escape') {onDone();} }}
+                className="w-full resize-none rounded-lg border border-[#c0c0c0] bg-transparent p-2 text-[13px] dark:border-[#4a4a4a]" />
+            <div className="flex justify-end gap-2 text-[12px]">
+                <button type="button" onClick={onDone} className="rounded px-2 py-1 hover:bg-[#eee] dark:hover:bg-[#333]">{tr('common.cancel')}</button>
+                <button type="button" onClick={() => void save()} className="rounded bg-[#5b4bdb] px-2 py-1 font-semibold text-white">{tr('common.save')}</button>
+            </div>
+        </div>
+    );
+}
+
+/** A message's text, files and images. */
+function MessageContent({ message, store }: { message: ChatMessage; store: MessagingStore }) {
+    const elsewhere = tr(isSlackId(message.conversationId) ? 'messages.attachmentOrAppPostOpenInSlack' : 'messages.attachmentOrCardOpenInTeams');
+    return <>
+        {message.text || (message.attachments.length === 0 && <span className={MUTED_TEXT}>{elsewhere}</span>)}
+        {message.truncated && <span className={MUTED_TEXT}> …</span>}
+        {message.attachments.length > 0 && (
+            <div className="mt-1 flex flex-col gap-1">
+                {message.attachments.map((a, i) => a.kind === 'image' && a.id
+                    ? <InlineImage key={a.id} store={store} attachmentId={a.id} name={a.name} />
+                    : a.link
+                        ? <a key={i} data-testid="messages-file" href={a.link} target="_blank" rel="noreferrer" className="text-[12px] text-[#5b4bdb] underline">📎 {a.name || tr('messages.file')}</a>
+                        : <span key={i} data-testid="messages-file" className={cn('text-[12px]', MUTED_TEXT)}>📎 {a.name || tr('messages.file')}</span>)}
+            </div>
+        )}
+    </>;
+}
+
+/** The buttons over a hovered message; its container is the `group`. */
+function MessageActions({ message, store, onEdit, onReply, className }: {
+    message: ChatMessage; store: MessagingStore; onEdit: () => void; onReply?: () => void; className: string;
+}) {
+    const button = 'rounded px-1.5 py-0.5 hover:bg-[#f0f0f0] dark:hover:bg-[#333]';
+    return (
+        <div className={cn('absolute -top-2 hidden gap-0.5 rounded-md border border-[#e0e0e0] bg-white p-0.5 text-[12px] shadow-sm group-hover:flex dark:border-[#3c3c3c] dark:bg-[#252526]', className)}>
+            <button type="button" title={tr('messages.like')} aria-label={tr('messages.like')} onClick={() => void store.react(message.id, 'like')} className={button}>👍</button>
+            {onReply && <button type="button" data-testid="messages-reply" title={tr('messages.reply')} onClick={onReply} className={button}>{tr('messages.reply')}</button>}
+            <button type="button" title={tr('common.copy')} aria-label={tr('common.copy')} onClick={() => void navigator.clipboard?.writeText(message.text)} className={button}>{tr('common.copy')}</button>
+            {message.fromMe && <>
+                <button type="button" data-testid="messages-edit" onClick={onEdit} className={button}>{tr('common.edit')}</button>
+                <button type="button" data-testid="messages-delete" onClick={() => void store.remove(message.id)} className={cn(button, 'text-[#c42b1c]')}>{tr('common.delete')}</button>
+            </>}
+        </div>
+    );
+}
+
 function MessageRow({ message, store, showSender, quoted, onReply }: {
     message: ChatMessage; store: MessagingStore; showSender: boolean; quoted?: ChatMessage; onReply?: (message: ChatMessage) => void;
 }) {
     const [editing, setEditing] = useState(false);
-    const [draft, setDraft] = useState(message.text);
     const time = formatChatTime(messageTime(message));
     if (message.deleted) {
         return <div data-testid="messages-message" className={cn('px-4 py-1 text-[13px] italic', MUTED_TEXT)}>{tr('messages.thisMessageWasDeleted2')}</div>;
     }
-    const save = async () => {
-        if (draft.trim() && draft !== message.text) {await store.edit(message.id, draft);}
-        setEditing(false);
-    };
     return (
         <div data-testid="messages-message" className={cn('group relative flex px-4 py-0.5', message.fromMe ? 'justify-end' : 'justify-start')}>
             <div className={cn('flex max-w-[75%] flex-col', message.fromMe ? 'items-end' : 'items-start')}>
@@ -122,44 +192,18 @@ function MessageRow({ message, store, showSender, quoted, onReply }: {
                     </div>
                 )}
                 {editing ? (
-                    <div className="flex w-[min(480px,70vw)] flex-col gap-1">
-                        <textarea data-testid="messages-edit-input" value={draft} onChange={e => setDraft(e.target.value)} rows={3}
-                            onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void save(); } if (e.key === 'Escape') {setEditing(false);} }}
-                            className="w-full resize-none rounded-lg border border-[#c0c0c0] bg-transparent p-2 text-[13px] dark:border-[#4a4a4a]" />
-                        <div className="flex justify-end gap-2 text-[12px]">
-                            <button type="button" onClick={() => setEditing(false)} className="rounded px-2 py-1 hover:bg-[#eee] dark:hover:bg-[#333]">{tr('common.cancel')}</button>
-                            <button type="button" onClick={() => void save()} className="rounded bg-[#5b4bdb] px-2 py-1 font-semibold text-white">{tr('common.save')}</button>
-                        </div>
-                    </div>
+                    <EditBox message={message} store={store} onDone={() => setEditing(false)} />
                 ) : (
                     <div className={cn('whitespace-pre-wrap break-words rounded-2xl px-3 py-1.5 text-[13px]',
                         message.fromMe ? 'bg-[#e1effa] text-[#1e1e1e] dark:bg-[#1f3a52] dark:text-[#e8e8e8]' : 'bg-[#f3f3f3] text-[#1e1e1e] dark:bg-[#2b2b2b] dark:text-[#e0e0e0]')}>
                         {message.replyToId && <QuoteBlock quoted={quoted} />}
-                        {message.text || (message.attachments.length === 0 && <span className={MUTED_TEXT}>{tr('messages.attachmentOrCardOpenInTeams')}</span>)}
-                        {message.truncated && <span className={MUTED_TEXT}> …</span>}
-                        {message.attachments.length > 0 && (
-                            <div className="mt-1 flex flex-col gap-1">
-                                {message.attachments.map((a, i) => a.kind === 'image' && a.id
-                                    ? <InlineImage key={a.id} store={store} attachmentId={a.id} name={a.name} />
-                                    : a.link
-                                        ? <a key={i} data-testid="messages-file" href={a.link} target="_blank" rel="noreferrer" className="text-[12px] text-[#5b4bdb] underline">📎 {a.name || tr('messages.file')}</a>
-                                        : <span key={i} data-testid="messages-file" className={cn('text-[12px]', MUTED_TEXT)}>📎 {a.name || tr('messages.file')}</span>)}
-                            </div>
-                        )}
+                        <MessageContent message={message} store={store} />
                     </div>
                 )}
             </div>
             {!editing && (
-                <div className={cn('absolute -top-2 hidden gap-0.5 rounded-md border border-[#e0e0e0] bg-white p-0.5 text-[12px] shadow-sm group-hover:flex dark:border-[#3c3c3c] dark:bg-[#252526]',
-                    message.fromMe ? 'right-4' : 'left-4')}>
-                    <button type="button" title={tr('messages.like')} aria-label={tr('messages.like')} onClick={() => void store.react(message.id, 'like')} className="rounded px-1.5 py-0.5 hover:bg-[#f0f0f0] dark:hover:bg-[#333]">👍</button>
-                    {onReply && <button type="button" data-testid="messages-reply" title={tr('messages.reply')} onClick={() => onReply(message)} className="rounded px-1.5 py-0.5 hover:bg-[#f0f0f0] dark:hover:bg-[#333]">{tr('messages.reply')}</button>}
-                    <button type="button" title={tr('common.copy')} aria-label={tr('common.copy')} onClick={() => void navigator.clipboard?.writeText(message.text)} className="rounded px-1.5 py-0.5 hover:bg-[#f0f0f0] dark:hover:bg-[#333]">{tr('common.copy')}</button>
-                    {message.fromMe && <>
-                        <button type="button" data-testid="messages-edit" onClick={() => { setDraft(message.text); setEditing(true); }} className="rounded px-1.5 py-0.5 hover:bg-[#f0f0f0] dark:hover:bg-[#333]">{tr('common.edit')}</button>
-                        <button type="button" data-testid="messages-delete" onClick={() => void store.remove(message.id)} className="rounded px-1.5 py-0.5 text-[#c42b1c] hover:bg-[#f0f0f0] dark:hover:bg-[#333]">{tr('common.delete')}</button>
-                    </>}
-                </div>
+                <MessageActions message={message} store={store} onEdit={() => setEditing(true)} onReply={onReply && (() => onReply(message))}
+                    className={message.fromMe ? 'right-4' : 'left-4'} />
             )}
         </div>
     );
@@ -206,8 +250,25 @@ function ImagePreview({ file, onRemove }: { file: File; onRemove: () => void }) 
     );
 }
 
+/** What a composer offers besides text. */
+interface ComposerExtras {
+    /** People the @ picker offers; no picker without them. */
+    people?: MentionCandidate[];
+    /** Attach and paste images. */
+    allowImages?: boolean;
+}
+
+/** Everyone who wrote one of `messages`, the last one first. */
+function writersOf(messages: ChatMessage[]): MentionCandidate[] {
+    const seen = new Map<string, MentionCandidate>();
+    for (const m of [...messages].reverse()) {
+        if (!m.fromMe && m.senderId && m.senderName && !seen.has(m.senderId)) {seen.set(m.senderId, { userId: m.senderId, displayName: m.senderName });}
+    }
+    return [...seen.values()];
+}
+
 function Composer({ onSend, onTyping, disabled, placeholder = tr('messages.typeAMessage'), testId = 'messages-composer', sendTestId = 'messages-send', autoFocus = false,
-    people, allowImages = false, replyTo, onCancelReply }: {
+    people, allowImages = false, replyTo, onCancelReply }: ComposerExtras & {
     onSend: (text: string, extras: SendExtras) => Promise<boolean>;
     onTyping?: () => void;
     disabled: boolean;
@@ -215,10 +276,6 @@ function Composer({ onSend, onTyping, disabled, placeholder = tr('messages.typeA
     testId?: string;
     sendTestId?: string;
     autoFocus?: boolean;
-    /** People the @ picker offers; no picker without them. */
-    people?: MentionCandidate[];
-    /** Attach and paste images. */
-    allowImages?: boolean;
     /** The message being replied to, quoted above the box. */
     replyTo?: ChatMessage;
     onCancelReply?: () => void;
@@ -425,11 +482,38 @@ function SearchBox({ store }: { store: MessagingStore }) {
     );
 }
 
+function ListSection({ testId, title, children }: { testId: string; title: string; children: ReactNode }) {
+    const [hidden, setHidden] = useState(false);
+    return (
+        <div data-testid={testId} className="mt-2 border-t border-[#e8e8e8] pt-2 dark:border-[#333]">
+            <button type="button" onClick={() => setHidden(h => !h)} aria-expanded={!hidden}
+                className={cn('flex w-full items-center gap-1 px-2 py-1 text-left text-[11px] font-semibold uppercase tracking-wide', MUTED_TEXT)}>
+                <span aria-hidden>{hidden ? '▸' : '▾'}</span>{' '}<span className="min-w-0 truncate">{title}</span>
+            </button>
+            {!hidden && children}
+        </div>
+    );
+}
+
+function ChannelLink({ channel, openId, className }: { channel: Channel; openId: string | null; className: string }) {
+    const id = channelConversationId(channel.teamId, channel.id);
+    return (
+        <a href={messagesChatHash(id)} data-testid="messages-channel"
+            className={cn('flex items-center gap-1.5 rounded-lg py-1 pr-2.5 text-[13px] text-[#1e1e1e] no-underline hover:bg-[#f0f0f0] dark:text-[#cccccc] dark:hover:bg-[#2a2a2a]',
+                className, id === openId && 'bg-[#e8e8e8] dark:bg-[#323232]', channel.archived && 'opacity-60')}>
+            <span aria-hidden className={MUTED_TEXT}>#</span>
+            <span className={cn('min-w-0 flex-1 truncate', channel.unread && 'font-bold')}>{channel.name}</span>
+            {channel.restricted && <span title={tr('messages.privateOrSharedChannel')} className={cn('text-[11px]', MUTED_TEXT)}>🔒</span>}
+            {channel.archived && <span className={cn('text-[11px]', MUTED_TEXT)}>{tr('messages.archived')}</span>}
+            {channel.unread && <span data-testid="messages-channel-unread" aria-label={tr('messages.unread')} className="h-2 w-2 shrink-0 rounded-full bg-[#5b4bdb]" />}
+        </a>
+    );
+}
+
 function TeamsSection({ teams, openId, loaded, state, error }: {
     teams: Team[]; openId: string | null; loaded: boolean; state: MessagingState; error: string;
 }) {
     const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-    const [hidden, setHidden] = useState(false);
     let note = '';
     if (state === MessagingState.NOT_CONFIGURED) {note = tr('messages.addTheTeamsTenantIdIn');}
     else if (state === MessagingState.SIGNED_OUT) {note = tr('messages.signInToTeamsInSettings');}
@@ -437,41 +521,39 @@ function TeamsSection({ teams, openId, loaded, state, error }: {
     else if (error) {note = error;}
     else if (teams.length === 0) {note = tr('messages.youAreNotInAnyTeams');}
     return (
-        <div data-testid="messages-teams" className="mt-2 border-t border-[#e8e8e8] pt-2 dark:border-[#333]">
-            <button type="button" onClick={() => setHidden(h => !h)} aria-expanded={!hidden}
-                className={cn('flex w-full items-center gap-1 px-2 py-1 text-left text-[11px] font-semibold uppercase tracking-wide', MUTED_TEXT)}>
-                <span aria-hidden>{hidden ? '▸' : '▾'}</span>{' Teams'}
-            </button>
-            {!hidden && (note ? <div className={cn('px-2 py-2 text-[12px]', MUTED_TEXT)}>{note}</div> : teams.map(team => (
+        <ListSection testId="messages-teams" title={NETWORKS.teams.name}>
+            {note ? <div className={cn('px-2 py-2 text-[12px]', MUTED_TEXT)}>{note}</div> : teams.map(team => (
                 <div key={team.id} data-testid="messages-team">
                     <button type="button" onClick={() => setCollapsed(c => ({ ...c, [team.id]: !c[team.id] }))} aria-expanded={!collapsed[team.id]}
                         className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] font-medium text-[#1e1e1e] hover:bg-[#f0f0f0] dark:text-[#cccccc] dark:hover:bg-[#2a2a2a]">
                         <span aria-hidden className={cn('w-3 text-[10px]', MUTED_TEXT)}>{collapsed[team.id] ? '▸' : '▾'}</span>
                         <span className="min-w-0 flex-1 truncate" title={team.description || undefined}>{team.name}</span>
                     </button>
-                    {!collapsed[team.id] && team.channels.map(channel => {
-                        const id = channelRouteId(team.id, channel.id);
-                        return (
-                            <a key={channel.id} href={messagesChatHash(id)} data-testid="messages-channel"
-                                className={cn('flex items-center gap-1.5 rounded-lg py-1 pr-2.5 pl-8 text-[13px] text-[#1e1e1e] no-underline hover:bg-[#f0f0f0] dark:text-[#cccccc] dark:hover:bg-[#2a2a2a]',
-                                    id === openId && 'bg-[#e8e8e8] dark:bg-[#323232]', channel.archived && 'opacity-60')}>
-                                <span aria-hidden className={MUTED_TEXT}>#</span>
-                                <span className="min-w-0 flex-1 truncate">{channel.name}</span>
-                                {channel.restricted && <span title={tr('messages.privateOrSharedChannel')} className={cn('text-[11px]', MUTED_TEXT)}>🔒</span>}
-                                {channel.archived && <span className={cn('text-[11px]', MUTED_TEXT)}>{tr('messages.archived')}</span>}
-                            </a>
-                        );
-                    })}
+                    {!collapsed[team.id] && team.channels.map(channel => <ChannelLink key={channel.id} channel={channel} openId={openId} className="pl-8" />)}
                 </div>
-            )))}
-        </div>
+            ))}
+        </ListSection>
     );
 }
 
-function PostMessage({ message, compact = false }: { message: ChatMessage; compact?: boolean }) {
+/** The Slack workspace's channels, or why they can't be shown. */
+function SlackSection({ s, openId }: { s: MessagingSnapshot; openId: string | null }) {
+    const channels = s.slackTeams.flatMap(team => team.channels);
+    const ready = s.slackState === MessagingState.READY;
+    return (
+        <ListSection testId="messages-slack" title={s.slackWorkspace || NETWORKS.slack.name}>
+            {!ready && <div className={cn('px-2 py-2 text-[12px]', MUTED_TEXT)}>{s.slackError || tr('messages.connectingToSlack')}</div>}
+            {ready && channels.length === 0 && <div className={cn('px-2 py-2 text-[12px]', MUTED_TEXT)}>{tr('messages.noChannels')}</div>}
+            {channels.map(channel => <ChannelLink key={channel.id} channel={channel} openId={openId} className="pl-2.5" />)}
+        </ListSection>
+    );
+}
+
+function PostMessage({ message, store, compact = false }: { message: ChatMessage; store: MessagingStore; compact?: boolean }) {
+    const [editing, setEditing] = useState(false);
     const name = message.fromMe ? tr('messages.you') : message.senderName || tr('messages.someone');
     return (
-        <div data-testid={compact ? 'messages-reply' : 'messages-post-body'} className={cn('flex gap-2.5', compact ? 'py-1' : '')}>
+        <div data-testid={compact ? 'messages-reply' : 'messages-post-body'} className={cn('group relative flex gap-2.5', compact ? 'py-1' : '')}>
             <Avatar name={message.senderName || name} />
             <div className="min-w-0 flex-1">
                 <div className="text-[12px]">
@@ -480,18 +562,21 @@ function PostMessage({ message, compact = false }: { message: ChatMessage; compa
                 </div>
                 {message.deleted
                     ? <div className={cn('text-[13px] italic', MUTED_TEXT)}>{tr('messages.thisMessageWasDeleted2')}</div>
-                    : (
-                        <div className="whitespace-pre-wrap break-words text-[13px]">
-                            {message.text || <span className={MUTED_TEXT}>{tr('messages.attachmentOrCardOpenInTeams')}</span>}
-                            {message.truncated && <span className={MUTED_TEXT}> …</span>}
-                        </div>
-                    )}
+                    : editing
+                        ? <EditBox message={message} store={store} onDone={() => setEditing(false)} />
+                        : <div className="whitespace-pre-wrap break-words text-[13px]"><MessageContent message={message} store={store} /></div>}
             </div>
+            {/* Teams channels are read and written through Graph, which CoC uses only to post. */}
+            {isSlackId(message.conversationId) && !message.deleted && !editing && (
+                <MessageActions message={message} store={store} onEdit={() => setEditing(true)} className="right-0" />
+            )}
         </div>
     );
 }
 
-function PostCard({ post, allReplies, store }: { post: ChannelPost; allReplies: ChatMessage[] | undefined; store: MessagingStore }) {
+function PostCard({ post, allReplies, store, extras }: {
+    post: ChannelPost; allReplies: ChatMessage[] | undefined; store: MessagingStore; extras: ComposerExtras;
+}) {
     const [replying, setReplying] = useState(false);
     const message = post.message;
     if (!message) {return null;}
@@ -499,7 +584,7 @@ function PostCard({ post, allReplies, store }: { post: ChannelPost; allReplies: 
     const hiddenCount = post.replyCount - replies.length;
     return (
         <div data-testid="messages-post" className="mx-4 my-2 rounded-xl border border-[#e0e0e0] p-3 dark:border-[#3c3c3c]">
-            <PostMessage message={message} />
+            <PostMessage message={message} store={store} />
             {(replies.length > 0 || hiddenCount > 0) && (
                 <div className="mt-2 border-l-2 border-[#e8e8e8] pl-3 dark:border-[#3c3c3c]">
                     {hiddenCount > 0 && (
@@ -508,14 +593,15 @@ function PostCard({ post, allReplies, store }: { post: ChannelPost; allReplies: 
                             {tr('messages.showCountMoreReplies', { count: hiddenCount })}
                         </button>
                     )}
-                    {replies.map(reply => <PostMessage key={reply.id} message={reply} compact />)}
+                    {replies.map(reply => <PostMessage key={reply.id} message={reply} store={store} compact />)}
                 </div>
             )}
             <div className="mt-2">
                 {replying ? (
                     <Composer autoFocus disabled={false} placeholder={tr('messages.reply')} testId="messages-reply-input" sendTestId="messages-reply-send"
-                        onSend={async text => {
-                            const ok = await store.sendToChannel(text, message.id);
+                        {...extras}
+                        onSend={async (text, content) => {
+                            const ok = await store.sendToChannel(text, message.id, content);
                             if (ok) {setReplying(false);}
                             return ok;
                         }} />
@@ -530,13 +616,19 @@ function PostCard({ post, allReplies, store }: { post: ChannelPost; allReplies: 
 
 function ChannelPane({ channel, s, store, isMobile }: { channel: ChannelRef; s: MessagingSnapshot; store: MessagingStore; isMobile: boolean }) {
     const bottom = useRef<HTMLDivElement>(null);
-    const team = s.teams.find(t => t.id === channel.teamId);
+    const slack = isSlackId(channel.teamId);
+    const team = (slack ? s.slackTeams : s.teams).find(t => t.id === channel.teamId);
+    const extras = useMemo<ComposerExtras>(() => slack
+        ? { people: writersOf(s.posts.flatMap(p => [...(p.message ? [p.message] : []), ...(s.replies[p.message?.id ?? ''] ?? [])])), allowImages: true }
+        : {}, [slack, s.posts, s.replies]);
     const info = team?.channels.find(c => c.id === channel.channelId);
     const newestId = s.posts.at(-1)?.message?.id;
     useEffect(() => { bottom.current?.scrollIntoView?.({ block: 'end' }); }, [newestId]);
     useEffect(() => {
+        // Slack's channels are live.
+        if (slack) {return undefined;}
         return startLiveRead({ read: () => store.refreshChannel(), everyMs: CHANNEL_REFRESH_MS, readNow: false }).stop;
-    }, [store, channel.teamId, channel.channelId]);
+    }, [store, slack, channel.teamId, channel.channelId]);
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="messages-channel-view">
             <div className="flex items-center gap-2 border-b border-[#e0e0e0] px-4 py-2.5 dark:border-[#3c3c3c]">
@@ -558,13 +650,13 @@ function ChannelPane({ channel, s, store, isMobile }: { channel: ChannelRef; s: 
                 {s.postsLoading && s.posts.length === 0 && <div className={cn('px-4 py-3 text-[13px]', MUTED_TEXT)}>{tr('messages.loadingPosts')}</div>}
                 {!s.postsLoading && s.posts.length === 0 && !s.actionError && <div className={cn('px-4 py-3 text-[13px]', MUTED_TEXT)}>{tr('messages.noPostsYet')}</div>}
                 {s.posts.map(post => post.message && (
-                    <PostCard key={post.message.id} post={post} allReplies={s.replies[post.message.id]} store={store} />
+                    <PostCard key={post.message.id} post={post} allReplies={s.replies[post.message.id]} store={store} extras={extras} />
                 ))}
                 <div ref={bottom} />
             </div>
             {s.actionError && <div data-testid="messages-error" className="px-4 pb-1 text-[12px] text-[#c42b1c]">{s.actionError}</div>}
             <div className="border-t border-[#e0e0e0] p-3 dark:border-[#3c3c3c]">
-                <Composer onSend={text => store.sendToChannel(text)} disabled={!!info?.archived} placeholder={info?.archived ? tr('messages.thisChannelIsArchived') : tr('messages.startANewPost')}
+                <Composer {...extras} onSend={(text, content) => store.sendToChannel(text, '', content)} disabled={!!info?.archived} placeholder={info?.archived ? tr('messages.thisChannelIsArchived') : tr('messages.startANewPost')}
                     testId="messages-post-composer" sendTestId="messages-post-send" />
             </div>
         </div>
@@ -576,8 +668,8 @@ export function MessagesView({ chatId, store = getMessagingStore(), isMobile = f
     const bottom = useRef<HTMLDivElement>(null);
     useEffect(() => store.retain(), [store]);
     useEffect(() => {
-        if (s.state === MessagingState.READY && !s.conversationsLoaded) {void store.loadConversations();}
-    }, [s.state, s.conversationsLoaded, store]);
+        if ((s.state === MessagingState.READY || s.slackState === MessagingState.READY) && !s.conversationsLoaded) {void store.loadConversations();}
+    }, [s.state, s.slackState, s.conversationsLoaded, store]);
     useEffect(() => { void store.open(chatId); }, [chatId, store]);
     useEffect(() => { bottom.current?.scrollIntoView?.({ block: 'end' }); }, [s.messages.length, chatId]);
 
@@ -589,47 +681,64 @@ export function MessagesView({ chatId, store = getMessagingStore(), isMobile = f
     const [replyTo, setReplyTo] = useState<ChatMessage | undefined>();
     useEffect(() => { setReplyTo(undefined); }, [chatId]);
     /** Who the @ picker offers: everyone who wrote in the loaded part of the chat, newest first. */
-    const people = useMemo(() => {
-        const seen = new Map<string, MentionCandidate>();
-        for (const m of [...s.messages].reverse()) {
-            if (!m.fromMe && m.senderId && m.senderName && !seen.has(m.senderId)) {seen.set(m.senderId, { userId: m.senderId, displayName: m.senderName });}
-        }
-        return [...seen.values()];
-    }, [s.messages]);
+    const people = useMemo(() => writersOf(s.messages), [s.messages]);
 
-    const channel = parseChannelRouteId(chatId);
+    const channel = parseChannelConversationId(chatId);
     const chatsReady = s.state === MessagingState.READY;
-    if (!chatsReady && s.channelsState !== MessagingState.READY) {
+    const [filter, setFilter] = useState<Network | null>(null);
+    const slackOn = isSlackOn(s);
+    const teamsOn = !slackOn || !isTeamsOff(s);
+    const both = slackOn && teamsOn;
+    const shows = (network: Network) => !both || filter === null || filter === network;
+    if (!slackOn && !chatsReady && s.channelsState !== MessagingState.READY) {
         return <div className="flex h-full" data-testid="messages-view"><NotReady state={s.state} error={s.error} /></div>;
     }
+
+    const slackReady = s.slackState === MessagingState.READY;
+    const anyReady = chatsReady || slackReady;
+    const hits = s.searchHits.filter(h => shows(networkOf(h.conversationId)));
+    const conversations = s.conversations.filter(c => shows(networkOf(c.id)));
 
     const list = (
         <div className={cn('flex min-h-0 flex-col border-r border-[#e0e0e0] dark:border-[#3c3c3c]', isMobile ? 'w-full' : 'w-[300px] shrink-0')}>
             <div className="flex items-center justify-between px-4 pt-4 pb-2">
                 <h1 className="m-0 text-[18px] font-bold">{tr('messages.messages')}</h1>
                 <span className="flex items-center gap-1.5">
-                    <span className={cn('text-[11px]', MUTED_TEXT)}>{'Teams'}</span>
+                    {!both && <span className={cn('text-[11px]', MUTED_TEXT)}>{NETWORKS[slackOn ? 'slack' : 'teams'].name}</span>}
                     <NotificationSettings store={store} groups={s.groups} doNotDisturb={s.doNotDisturb} />
                 </span>
             </div>
-            {chatsReady && <SearchBox store={store} />}
-            {chatsReady && s.searchQuery ? (
+            {both && (
+                <div role="group" aria-label={tr('messages.network')} className="flex gap-1 px-3 pb-2">
+                    {([null, 'teams', 'slack'] as const).map(network => (
+                        <button key={network ?? 'all'} type="button" data-testid="messages-filter" aria-pressed={filter === network} onClick={() => setFilter(network)}
+                            className={cn('rounded-full border px-2.5 py-0.5 text-[12px]', filter === network
+                                ? 'border-[#5b4bdb] bg-[#5b4bdb] font-semibold text-white'
+                                : 'border-[#d0d0d0] hover:bg-[#f0f0f0] dark:border-[#4a4a4a] dark:hover:bg-[#2a2a2a]')}>
+                            {network ? NETWORKS[network].name : tr('messages.allNetworks')}
+                        </button>
+                    ))}
+                </div>
+            )}
+            {anyReady && <SearchBox store={store} />}
+            {anyReady && s.searchQuery ? (
                 <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" data-testid="messages-search-results">
-                    {s.searchLoading && s.searchHits.length === 0 && <div className={cn('px-2 py-3 text-[13px]', MUTED_TEXT)}>{tr('messages.searching')}</div>}
-                    {!s.searchLoading && s.searchHits.length === 0 && (
+                    {s.searchLoading && hits.length === 0 && <div className={cn('px-2 py-3 text-[13px]', MUTED_TEXT)}>{tr('messages.searching')}</div>}
+                    {!s.searchLoading && hits.length === 0 && (
                         <div className={cn('px-2 py-3 text-[13px]', MUTED_TEXT)}>{s.searchError || tr('messages.noSavedMessagesMatch')}</div>
                     )}
-                    {s.searchHits.map(h => (
+                    {hits.map(h => (
                         <SearchHitRow key={`${h.conversationId}/${h.messageId}`} hit={h} conversation={s.conversations.find(c => c.id === h.conversationId)} />
                     ))}
                 </div>
             ) : (
             <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" data-testid="messages-list">
-                {!chatsReady && <div className={cn('px-2 py-3 text-[13px]', MUTED_TEXT)}><NotReadyText state={s.state} error={s.error} /></div>}
-                {chatsReady && !s.conversationsLoaded && <div className={cn('px-2 py-3 text-[13px]', MUTED_TEXT)}>{tr('messages.loadingChats')}</div>}
-                {chatsReady && s.conversationsLoaded && s.conversations.length === 0 && <div className={cn('px-2 py-3 text-[13px]', MUTED_TEXT)}>{s.error || tr('messages.noChatsYet')}</div>}
-                {s.conversations.map(c => <ConversationRow key={c.id} conversation={c} active={c.id === chatId} />)}
-                <TeamsSection teams={s.teams} openId={chatId} loaded={s.teamsLoaded} state={s.channelsState} error={s.teamsError} />
+                {!chatsReady && teamsOn && shows('teams') && <div className={cn('px-2 py-3 text-[13px]', MUTED_TEXT)}><NotReadyText state={s.state} error={s.error} /></div>}
+                {anyReady && !s.conversationsLoaded && <div className={cn('px-2 py-3 text-[13px]', MUTED_TEXT)}>{tr('messages.loadingChats')}</div>}
+                {anyReady && s.conversationsLoaded && conversations.length === 0 && <div className={cn('px-2 py-3 text-[13px]', MUTED_TEXT)}>{s.error || tr('messages.noChatsYet')}</div>}
+                {conversations.map(c => <ConversationRow key={c.id} conversation={c} active={c.id === chatId} showNetwork={both} />)}
+                {slackOn && shows('slack') && <SlackSection s={s} openId={chatId} />}
+                {teamsOn && shows('teams') && <TeamsSection teams={s.teams} openId={chatId} loaded={s.teamsLoaded} state={s.channelsState} error={s.teamsError} />}
             </div>
             )}
         </div>
@@ -680,11 +789,20 @@ export function MessagesView({ chatId, store = getMessagingStore(), isMobile = f
     );
 }
 
-/** Unread total for the sidebar badge; `null` while Teams chats are not set up. */
+/** Whether a Slack account is connected on this server, usable right now or not. */
+function isSlackOn(s: MessagingSnapshot): boolean {
+    return s.slackState !== MessagingState.UNSPECIFIED && s.slackState !== MessagingState.NOT_CONFIGURED;
+}
+
+/** Whether neither Teams chats nor Teams channels are set up. */
+function isTeamsOff(s: MessagingSnapshot): boolean {
+    return (s.state === MessagingState.UNSPECIFIED || s.state === MessagingState.NOT_CONFIGURED) && s.channelsState !== MessagingState.READY;
+}
+
+/** Unread total for the sidebar badge; `null` while neither Teams nor Slack is set up. */
 export function useMessagesUnread(store: MessagingStore = getMessagingStore()): number | null {
     const s = useMessaging(store);
     useEffect(() => store.retain(), [store]);
-    const chatsOff = s.state === MessagingState.UNSPECIFIED || s.state === MessagingState.NOT_CONFIGURED;
-    if (chatsOff && s.channelsState !== MessagingState.READY) {return null;}
+    if (isTeamsOff(s) && !isSlackOn(s)) {return null;}
     return s.totalUnread || s.conversations.filter(c => c.unread && !c.muted).length;
 }

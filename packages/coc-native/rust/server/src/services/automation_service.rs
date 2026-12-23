@@ -42,7 +42,7 @@ use coc_native_core::transcripts::json::Json;
 use prost_types::Timestamp;
 use serde::Deserialize;
 
-use super::{Answer, Code, ConnectError, Registry};
+use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry};
 use crate::services::ServiceContext;
 use crate::chat_database::ChatDatabase;
 use crate::file_store::FileStore;
@@ -468,8 +468,9 @@ impl Service {
     async fn context(&self, request: serde_json::Value) -> Result<Context, Answer> {
         let context = crate::rpc::query(&self.node, CONTEXT_QUERY, &request)
             .await
-            .map_err(|_| Answer::Decline)?;
-        let context: Context = serde_json::from_value(context).map_err(|_| Answer::Decline)?;
+            .map_err(|error| node_query_failed("asking Node for the automations' context", error))?;
+        let context: Context = serde_json::from_value(context)
+            .map_err(|error| failed("reading Node's automation context", error))?;
         if context.workspaces.iter().any(|workspace| !is_valid_workspace_id(&workspace.id)) {
             return Err(Answer::Decline);
         }
@@ -499,7 +500,7 @@ impl Service {
             move || schedules.get(&schedule, now_millis() as f64)
         })
         .await?
-        .map_err(|_| Answer::Decline)?
+        .map_err(|error| failed("reading the schedule", error))?
         .ok_or_else(|| not_found(id))?;
         Ok(Found { schedules, workspace, time_zone, entry })
     }
@@ -536,7 +537,7 @@ impl Service {
             entries.collect::<Result<Vec<_>, String>>()
         })
         .await?
-        .map_err(|_| Answer::Decline)?;
+        .map_err(|error| failed("reading the schedules", error))?;
         let mut automations = Vec::new();
         for (workspace, entries) in context.workspaces.iter().zip(&entries) {
             for entry in entries {
@@ -570,7 +571,7 @@ impl Service {
         let schedule = text(&found.entry, "id")?.to_owned();
         let rows = blocking(move || load_runs(&database, &found.workspace.id, &schedule))
             .await?
-            .map_err(|_| Answer::Decline)?;
+            .map_err(|error| failed("reading the schedule's runs", error))?;
         let runs = rows.into_iter().map(|row| Run::from(row).message()).collect::<Result<_, _>>()?;
         Ok(ListAutomationRunsResponse { runs })
     }
