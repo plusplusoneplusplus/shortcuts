@@ -23,7 +23,12 @@ pub struct Stores {
     pub accounts: Option<FileStore>,
     pub git_ops: Option<Arc<GitOps>>,
     pub chats: Option<ChatDatabase>,
-    /// The settings files need no opening: each call names its file.
+    /// The writes of `config.yaml` and the `preferences.json` files
+    /// (`settings_files`), which need no opening: each call names its file.
+    /// Any process reads them directly, since a write replaces a file in one
+    /// step and nothing is cached. Node changes one with `changeSettingsFile`
+    /// (coc-native `src/settings-files.ts`): the file is swapped only if it
+    /// still holds the text the change was computed from.
     pub settings: bool,
 }
 
