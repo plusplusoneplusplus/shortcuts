@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeMessagePreview, computeReplyPreview } from '../../src/utils/message-preview';
+import { computeMessagePreview, computeReplyPreview } from '@plusplusoneplusplus/coc-native';
 
 describe('computeMessagePreview', () => {
     it('returns undefined for empty/nullish input', () => {

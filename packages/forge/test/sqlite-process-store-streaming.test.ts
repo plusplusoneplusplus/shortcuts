@@ -3,7 +3,7 @@
  * appendConversationTurn with filterStreaming, and updateTurnContent.
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
@@ -695,24 +695,21 @@ describe('SqliteProcessStore — running chat row preview', () => {
         const first = 'I will look at the sandbox.';
         await store.upsertStreamingTurn('rp-1', first, true, [text(first)]);
 
-        const history = vi.spyOn((store as any).native, 'getDomainHistory');
         const preview = async () => (await store.getProcessSummaries()).entries.find(e => e.id === 'rp-1')?.lastReplyPreview;
 
         // The only note may still be growing, and the opening text is not a fallback.
         expect(await preview()).toBeUndefined();
-        expect(await preview()).toBeUndefined();
-        expect(history).toHaveBeenCalledTimes(1);
 
         // A tool call finishes the first note; the second is cut off mid-stream.
         await store.upsertStreamingTurn('rp-1', `${first}No install is`, true, [text(first), tool('t1'), text('No install is')]);
         expect(await preview()).toBe(first);
+        // Same size, so the chat counts as unchanged and its turns are not read again.
+        store.getDatabase().exec("UPDATE conversation_turns SET timeline = replace(timeline, 'look at', 'peek at')");
         expect(await preview()).toBe(first);
-        expect(history).toHaveBeenCalledTimes(2);
 
         const second = 'No install is running.';
         await store.upsertStreamingTurn('rp-1', `${first}${second}`, true, [text(first), tool('t1'), text(second), tool('t2')]);
         expect(await preview()).toBe(second);
-        expect(history).toHaveBeenCalledTimes(3);
     });
 
     it('keeps the previous request\'s final answer while a new request streams', async () => {

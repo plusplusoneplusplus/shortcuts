@@ -23,6 +23,7 @@ For a chat in a WSL sandbox, Claude, Codex and Copilot run their Linux builds in
 - Cancellation affects one request, never shared clients or stores.
 - Finish native compaction before releasing a session. Codex compaction has no wall-clock deadline.
 - Any provider frame counts as activity for the shared idle timeout.
+- Detached Copilot shells remain visible after their turn ends. Stop uses chat-owned process snapshots and checks process birth times; it never finds a target by command text.
 
 ## Provider contract
 

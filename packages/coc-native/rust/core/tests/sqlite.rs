@@ -2,8 +2,7 @@ use std::fs;
 
 use coc_native_core::sqlite::process_reads::{
     get_all_processes, get_all_processes_json, get_conversation_turns, get_conversation_turns_json,
-    get_process_summaries, get_process_summaries_json, list_recent_processes,
-    list_recent_processes_json, ProcessFilter, RecentFilter,
+    get_process_summaries, list_recent_processes, ProcessFilter, RecentFilter,
 };
 use coc_native_core::sqlite::process_search::{
     sanitize_fts_query, search_conversations, SearchFilter,
@@ -519,57 +518,23 @@ fn process_reads_filter_and_group_turns_on_the_read_pool() {
                 WHERE id = 'one'"#,
         )
         .unwrap();
-    let summary_json = get_process_summaries_json(
-        &database,
-        &ProcessFilter {
-            workspace_id: Some("ws-a".into()),
-            limit: Some(1),
-            ..ProcessFilter::default()
-        },
-    )
-    .unwrap();
-    let page: serde_json::Value = serde_json::from_str(&summary_json).unwrap();
-    assert_eq!(page["total"], 1);
-    assert_eq!(page["rows"][0]["pending_ask_user_count"], 1);
-    assert_eq!(page["rows"][0]["compaction_json"], "{\"count\":2}");
-    assert_eq!(page["rows"][0]["folder_id"], "newer");
-    assert_eq!(page["rows"][0]["live_status"], "Running tests");
+    let read = |filter: ProcessFilter| get_process_summaries(&database, &filter).unwrap();
+    let updated = read(ProcessFilter { workspace_id: Some("ws-a".into()), ..Default::default() });
+    assert_eq!(updated.rows[0]["live_status"], Value::Text("Running tests".into()));
     assert_eq!(
-        page["rows"][0]["bot_control_json"],
-        r#"{"state":"active","source":"teams","controllerKey":"teams-bridge","controllerLabel":"Teams bridge"}"#
+        updated.rows[0]["bot_control_json"],
+        Value::Text(r#"{"state":"active","source":"teams","controllerKey":"teams-bridge","controllerLabel":"Teams bridge"}"#.into())
     );
-    database
-        .prepare("UPDATE processes SET title = ? WHERE id = 'two'")
-        .run(&positional([Value::Text("Title \"two\"\nnext".into())]))
-        .unwrap();
-    let full_summary_json =
-        get_process_summaries_json(&database, &ProcessFilter::default()).unwrap();
-    let full_page: serde_json::Value = serde_json::from_str(&full_summary_json).unwrap();
-    assert_eq!(full_page["total"], 2);
-    assert_eq!(full_page["rows"][0]["id"], "two");
-    assert_eq!(full_page["rows"][1]["id"], "one");
-    assert_eq!(full_page["rows"][0]["title"], "Title \"two\"\nnext");
-    assert!(full_page["rows"][0]["folder_id"].is_null());
-    assert!(full_summary_json.contains(r#""title":"Title \"two\"\nnext""#));
-    let offset_page: serde_json::Value = serde_json::from_str(
-        &get_process_summaries_json(
-            &database,
-            &ProcessFilter { limit: Some(1), offset: Some(1), ..ProcessFilter::default() },
-        )
-        .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(offset_page["total"], 2);
-    assert_eq!(offset_page["rows"].as_array().unwrap().len(), 1);
-    assert_eq!(offset_page["rows"][0]["id"], "one");
-    assert_eq!(
-        get_process_summaries_json(
-            &database,
-            &ProcessFilter { statuses: Some(vec![]), ..ProcessFilter::default() }
-        )
-        .unwrap(),
-        r#"{"total":0,"rows":[]}"#
-    );
+    let everything = read(ProcessFilter::default());
+    assert_eq!(everything.total, 2);
+    assert_eq!(everything.rows[0]["id"], Value::Text("two".into()));
+    assert_eq!(everything.rows[1]["id"], Value::Text("one".into()));
+    assert_eq!(everything.rows[0]["folder_id"], Value::Null);
+    let offset = read(ProcessFilter { limit: Some(1), offset: Some(1), ..Default::default() });
+    assert_eq!((offset.total, offset.rows.len()), (2, 1));
+    assert_eq!(offset.rows[0]["id"], Value::Text("one".into()));
+    let none = read(ProcessFilter { statuses: Some(vec![]), ..Default::default() });
+    assert_eq!((none.total, none.rows.len()), (0, 0));
     let recent = list_recent_processes(
         &database,
         &RecentFilter {
@@ -581,43 +546,11 @@ fn process_reads_filter_and_group_turns_on_the_read_pool() {
     .unwrap();
     assert_eq!(recent.len(), 1);
     assert_eq!(recent[0]["id"], Value::Text("one".into()));
-    let recent_json: serde_json::Value = serde_json::from_str(
-        &list_recent_processes_json(
-            &database,
-            &RecentFilter {
-                limit: 100,
-                exclude_process_id: Some("two".into()),
-                ..RecentFilter::default()
-            },
-        )
-        .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(recent_json[0]["id"], "one");
-    assert_eq!(recent_json.as_array().unwrap().len(), recent.len());
-    let page: serde_json::Value = serde_json::from_str(
-        &list_recent_processes_json(
-            &database,
-            &RecentFilter { limit: 2, ..RecentFilter::default() },
-        )
-        .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(page[0]["id"], "two");
-    assert_eq!(page[1]["id"], "one");
-    assert_eq!(page[1]["compaction_json"], r#"{"count":2}"#);
-    assert_eq!(
-        list_recent_processes_json(
-            &database,
-            &RecentFilter {
-                limit: 10,
-                workspace_id: Some("ws-missing".into()),
-                ..RecentFilter::default()
-            }
-        )
-        .unwrap(),
-        "[]"
-    );
+    let recent =
+        list_recent_processes(&database, &RecentFilter { limit: 2, ..Default::default() }).unwrap();
+    assert_eq!(recent[0]["id"], Value::Text("two".into()));
+    assert_eq!(recent[1]["id"], Value::Text("one".into()));
+    assert_eq!(recent[1]["compaction_json"], Value::Text(r#"{"count":2}"#.into()));
     assert!(list_recent_processes(
         &database,
         &RecentFilter {
@@ -633,13 +566,7 @@ fn process_reads_filter_and_group_turns_on_the_read_pool() {
     assert!(get_conversation_turns_json(&database, "one").is_ok());
     assert!(get_all_processes(&database, &filter).is_ok());
     assert!(get_process_summaries(&database, &filter).is_ok());
-    assert!(get_process_summaries_json(&database, &filter).is_ok());
     assert!(list_recent_processes(
-        &database,
-        &RecentFilter { limit: 10, ..RecentFilter::default() }
-    )
-    .is_ok());
-    assert!(list_recent_processes_json(
         &database,
         &RecentFilter { limit: 10, ..RecentFilter::default() }
     )
@@ -656,18 +583,7 @@ fn process_reads_filter_and_group_turns_on_the_read_pool() {
         Err(Error::UnsupportedVersion(49))
     ));
     assert!(matches!(
-        get_process_summaries_json(&database, &filter),
-        Err(Error::UnsupportedVersion(49))
-    ));
-    assert!(matches!(
         list_recent_processes(&database, &RecentFilter { limit: 10, ..RecentFilter::default() }),
-        Err(Error::UnsupportedVersion(49))
-    ));
-    assert!(matches!(
-        list_recent_processes_json(
-            &database,
-            &RecentFilter { limit: 10, ..RecentFilter::default() }
-        ),
         Err(Error::UnsupportedVersion(49))
     ));
 }
@@ -935,22 +851,6 @@ fn summary_page_computes_per_row_columns_only_for_the_page() {
     database.exec("UPDATE processes SET metadata = '{}' WHERE id = 'p-00'").unwrap();
     let tail = page(None, Some(28)).unwrap();
     assert_eq!(tail.rows.len(), 2, "an offset without a limit returns the rest");
-
-    let json: serde_json::Value = serde_json::from_str(
-        &get_process_summaries_json(
-            &database,
-            &ProcessFilter {
-                workspace_id: Some("ws-a".into()),
-                limit: Some(1),
-                ..ProcessFilter::default()
-            },
-        )
-        .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(json["total"], 30);
-    assert_eq!(json["rows"][0]["id"], "p-29");
-    assert_eq!(json["rows"][0]["last_reply_preview"], "p-29-2");
 }
 
 #[test]

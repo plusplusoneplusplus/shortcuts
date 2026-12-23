@@ -1,8 +1,6 @@
-//! Pure helpers behind `forge/src/utils`: version comparison, AI response
-//! parsing, `{{variable}}` templates, message previews, final-reply text and
-//! paste-content heuristics. File, network and process helpers stay in Node.
+//! Text helpers: version comparison, `{{variable}}` templates, message
+//! previews, final-reply text and moving large pastes to files.
 
-pub mod ai_response;
 pub mod final_reply;
 pub mod paste;
 pub mod preview;

@@ -1,20 +1,10 @@
-import type { ChatProvider, ReasoningEffort } from '../tasks/task-types';
+import type { DreamStepPurpose, DreamStepRequest } from '@plusplusoneplusplus/coc-native';
 
-export type DreamInternalProcessPurpose = 'analyzer' | 'critic';
+export type DreamInternalProcessPurpose = DreamStepPurpose;
 
-export interface DreamInternalStepRequest {
-    purpose: DreamInternalProcessPurpose;
-    workspaceId: string;
-    runId: string;
-    prompt: string;
+export interface DreamInternalStepRequest extends DreamStepRequest {
     systemPrompt: string;
-    timeoutMs: number;
-    provider?: ChatProvider;
-    model?: string;
-    reasoningEffort?: ReasoningEffort;
     signal?: AbortSignal;
-    parentProcessId?: string;
-    analyzerProcessId?: string;
     onProcessStarted?: (processId: string) => void;
 }
 

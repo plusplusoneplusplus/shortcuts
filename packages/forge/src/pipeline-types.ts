@@ -47,15 +47,3 @@ export interface ItemProcessEventData {
     error?: string;
 }
 
-/** Post-execution metadata for a single pipeline phase. */
-export interface PipelinePhaseInfo {
-    phase: PipelinePhase;
-    status: PipelinePhaseStatus;
-    /** ISO 8601 */
-    startedAt: string;
-    /** ISO 8601 */
-    completedAt?: string;
-    durationMs?: number;
-    itemCount?: number;
-    error?: string;
-}

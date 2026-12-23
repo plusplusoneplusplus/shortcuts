@@ -70,7 +70,7 @@ async fn front(owners: &[(&str, &str)]) -> (SocketAddr, Seen) {
     // Keep the sender alive with the proxy.
     std::mem::forget(_tx);
     let upstream = Upstream { addr: node, secret: HeaderValue::from_static("s") };
-    tokio::spawn(proxy::serve_with(listener, upstream, ready, Registry::for_owners(&owners)));
+    tokio::spawn(proxy::serve_with(listener, upstream, ready, Registry::for_owners(&owners, node)));
     (addr, seen)
 }
 

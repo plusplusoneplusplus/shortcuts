@@ -26,6 +26,6 @@ describe('forge utils capability loading', () => {
         vi.mocked(loadNativeAddon).mockImplementation(() => {
             throw new NativeAddonLoadError('missing fixture binary');
         });
-        expect(() => native.extractJSON('{}')).toThrow(/missing fixture binary/);
+        expect(() => native.computeReplyPreview('x')).toThrow(/missing fixture binary/);
     });
 });

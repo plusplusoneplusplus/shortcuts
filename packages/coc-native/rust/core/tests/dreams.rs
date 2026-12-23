@@ -1,17 +1,17 @@
 //! Replays `fixtures/dreams/golden.json` (what coc's TypeScript dream logic
 //! answered) against `dreams`: the candidate prefilter and fingerprint, every
 //! store operation with the stored lists' JSON text, the analyzer and critic
-//! prompts and answers, the conversation selection and the idle check.
+//! prompts and answers, and the idle check. `dream_run.rs` replays its
+//! selections and analyses.
 
 use std::collections::VecDeque;
 
 use coc_native_core::dreams::analysis::{
-    apply_critic_response, build_analysis_prompt, build_critic_prompt,
-    normalize_analysis_candidates, parse_critic_response,
+    build_analysis_prompt, build_critic_prompt, normalize_analysis_candidates,
+    parse_critic_response,
 };
 use coc_native_core::dreams::candidate::{build_dedup_fingerprint, prefilter_candidate};
 use coc_native_core::dreams::idle::{check_idle_readiness, resolve_limits};
-use coc_native_core::dreams::selection::{build_conversation, plan_selection, screen_entry};
 use coc_native_core::dreams::store::{DreamError, DreamStore, FixedClock};
 use coc_native_core::sqlite::{Database, Parameters, Value};
 use coc_native_core::transcripts::json::Json;
@@ -213,184 +213,13 @@ fn prompts_and_answers_match_typescript() {
     }
 }
 
-/// `analyzeDreamConversations` as coc's TypeScript still runs it, over the
-/// native pieces.
-fn analyze(options: &Json, responses: &[Json], requests: &[Json]) -> Result<Json, String> {
-    let workspace_id = text(options, "workspaceId").trim().to_owned();
-    if workspace_id.is_empty() {
-        return Err("workspaceId is required".into());
-    }
-    let selection = options.get("selection").unwrap();
-    let selection_ws = text(selection, "workspaceId");
-    if selection_ws != workspace_id {
-        return Err(format!(
-            "Dream selection workspace '{selection_ws}' does not match '{workspace_id}'"
-        ));
-    }
-    let source_ranges: Vec<Json> = list(selection, "conversations")
-        .iter()
-        .flat_map(|c| list(c, "sourceRanges").to_vec())
-        .collect();
-    let n = |v: usize| Json::Num(v as f64);
-    if list(selection, "conversations").is_empty() || source_ranges.is_empty() {
-        return Ok(obj(vec![
-            ("candidates", Json::Arr(vec![])),
-            ("rejected", Json::Arr(vec![])),
-            ("rawCandidateCount", n(0)),
-            ("deterministicCandidateCount", n(0)),
-            ("sourceRanges", Json::Arr(source_ranges)),
-        ]));
-    }
-    let opt = |key: &str| options.get(key).cloned();
-    let mut prompt_input = vec![("workspaceId", Json::Str(workspace_id.clone()))];
-    if let Some(run_id) = opt("runId") {
-        prompt_input.push(("runId", run_id));
-    }
-    prompt_input.push(("selection", selection.clone()));
-    let mut policy = vec![];
-    for key in ["confidenceThreshold", "maxCandidates"] {
-        if let Some(v) = opt(key) {
-            policy.push((key, v));
-        }
-    }
-    prompt_input.push(("policy", obj(policy.clone())));
-    assert_eq!(build_analysis_prompt(&obj(prompt_input)), text(&requests[0], "prompt"));
-
-    let mut normalize_options = vec![("workspaceId", Json::Str(workspace_id.clone()))];
-    if let Some(run_id) = opt("runId") {
-        normalize_options.push(("runId", run_id));
-    }
-    normalize_options.push(("allowedSourceRanges", Json::Arr(source_ranges.clone())));
-    normalize_options.extend(policy);
-    let normalized =
-        normalize_analysis_candidates(responses[0].as_str().unwrap(), &obj(normalize_options))?;
-    let candidates = list(&normalized, "candidates").to_vec();
-    let raw_count = normalized.get("rawCandidateCount").unwrap().clone();
-    if candidates.is_empty() {
-        return Ok(obj(vec![
-            ("analyzerProcessId", Json::Str("analyzer-proc".into())),
-            ("candidates", Json::Arr(vec![])),
-            ("rejected", normalized.get("rejected").unwrap().clone()),
-            ("rawCandidateCount", raw_count),
-            ("deterministicCandidateCount", n(0)),
-            ("sourceRanges", Json::Arr(source_ranges)),
-        ]));
-    }
-    let mut critic_input = vec![("candidates", Json::Arr(candidates.clone()))];
-    for key in ["existingCards", "relatedRecords"] {
-        if let Some(v) = opt(key) {
-            critic_input.push((key, v));
-        }
-    }
-    assert_eq!(build_critic_prompt(&obj(critic_input)), text(&requests[1], "prompt"));
-    let critic = apply_critic_response(&candidates, responses[1].as_str().unwrap())?;
-    let mut rejected = list(&normalized, "rejected").to_vec();
-    rejected.extend(list(&critic, "rejected").iter().cloned());
-    Ok(obj(vec![
-        ("analyzerProcessId", Json::Str("analyzer-proc".into())),
-        ("criticProcessId", Json::Str("critic-proc".into())),
-        ("candidates", critic.get("accepted").unwrap().clone()),
-        ("rejected", Json::Arr(rejected)),
-        ("rawCandidateCount", raw_count),
-        ("deterministicCandidateCount", n(candidates.len())),
-        ("sourceRanges", Json::Arr(source_ranges)),
-    ]))
-}
-
-#[test]
-fn analysis_matches_typescript() {
-    let golden = golden();
-    for case in list(&golden, "analyze") {
-        let name = text(case, "name");
-        let actual =
-            analyze(case.get("options").unwrap(), list(case, "responses"), list(case, "requests"));
-        match (actual, case.get("result")) {
-            (Ok(result), Some(expected)) => same(&result, expected, name),
-            (Err(error), None) => assert_eq!(error, text(case, "error"), "{name}"),
-            (actual, _) => panic!("{name}: {actual:?}"),
-        }
-    }
-}
-
-/// `selectEligibleDreamConversations` as coc's TypeScript still runs it, over
-/// the native plan, screen and build.
-fn select(options: &Json, processes: &[Json]) -> Result<Json, String> {
-    let plan = plan_selection(options)?;
-    let workspace_id = text(&plan, "workspaceId").to_owned();
-    let Some(Json::Num(limit)) = plan.get("limit") else { panic!("limit") };
-    let covered = list(&plan, "coveredRanges");
-    let mut skipped: Vec<(String, f64)> = [
-        "wrongWorkspace",
-        "nonCompleted",
-        "archived",
-        "missingProcess",
-        "noVisibleTurns",
-        "fullyCovered",
-    ]
-    .iter()
-    .map(|k| ((*k).to_owned(), 0.0))
-    .collect();
-    let mut bump = |key: &str| skipped.iter_mut().find(|(k, _)| k == key).unwrap().1 += 1.0;
-    let mut conversations = Vec::new();
-    for process in processes {
-        let entry = process.get("entry").unwrap();
-        if let Some(reason) = screen_entry(&workspace_id, entry) {
-            bump(reason);
-            continue;
-        }
-        let Some(Json::Arr(turns)) = process.get("turns") else {
-            bump("missingProcess");
-            continue;
-        };
-        let id = text(entry, "id");
-        let ranges = covered
-            .iter()
-            .find(|pair| pair.as_array().unwrap()[0].as_str() == Some(id))
-            .map(|pair| pair.as_array().unwrap()[1].as_array().unwrap().to_vec())
-            .unwrap_or_default();
-        let outcome = build_conversation(&workspace_id, entry, turns, &ranges)?;
-        if let Some(reason) = outcome.get("skip").and_then(Json::as_str) {
-            bump(reason);
-            continue;
-        }
-        conversations.push(outcome.get("conversation").unwrap().clone());
-        if conversations.len() as f64 >= *limit {
-            break;
-        }
-    }
-    Ok(obj(vec![
-        ("workspaceId", Json::Str(workspace_id)),
-        ("conversations", Json::Arr(conversations)),
-        ("scannedProcessCount", Json::Num(processes.len() as f64)),
-        ("skipped", Json::Obj(skipped.into_iter().map(|(k, v)| (k, Json::Num(v))).collect())),
-    ]))
-}
-
-#[test]
-fn selection_matches_typescript() {
-    let golden = golden();
-    for case in list(&golden, "selection") {
-        let name = text(case, "name");
-        // The `getAllProcesses` mode builds its entries in TypeScript; coc's
-        // dream-parity test replays it.
-        if text(case, "mode") == "processes" {
-            continue;
-        }
-        match (select(case.get("options").unwrap(), list(case, "processes")), case.get("result")) {
-            (Ok(result), Some(expected)) => same(&result, expected, name),
-            (Err(error), None) => assert_eq!(error, text(case, "error"), "{name}"),
-            (actual, _) => panic!("{name}: {actual:?}"),
-        }
-    }
-}
-
 #[test]
 fn idle_check_matches_typescript() {
     let golden = golden();
     for case in list(&golden, "idle") {
         let name = text(case, "name");
         let Some(latest) = case.get("latest").filter(|l| l.is_object()) else {
-            // TypeScript's own read of the latest entry throws; coc keeps it.
+            // A workspace without chats; coc throws before the check.
             assert!(case.get("error").is_some(), "{name}");
             continue;
         };

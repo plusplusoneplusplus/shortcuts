@@ -7,12 +7,16 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use bytes::Bytes;
-use coc_api::v1::{GetServerRequest, GetServerResponse, Server};
+use coc_api::v1::{
+    GetServerRequest, GetServerResponse, GetStatusRequest, GetStatusResponse, Server,
+};
 use coc_api::Message;
 use http_body_util::{BodyExt, Full};
 use hyper::{header, Request, StatusCode};
 use hyper_util::rt::TokioIo;
 use tokio::net::TcpStream;
+
+use crate::services::{Answer, Code, ConnectError};
 
 /// Path prefix the Node server mounts its Connect services under.
 const RPC_PATH_PREFIX: &str = "/rpc";
@@ -80,4 +84,28 @@ pub async fn get_server(addr: SocketAddr) -> Result<Server, RpcError> {
     let response: GetServerResponse =
         unary(addr, "ServerService", "GetServer", &GetServerRequest::default()).await?;
     response.server.ok_or_else(|| RpcError::Decode("GetServerResponse has no server".into()))
+}
+
+/// The folder of a repo or sandbox checkout, as the Node server resolves
+/// `repo_id` now. Ask on every request and never keep the answer: Node owns
+/// the workspaces, and a repo can move or go away at any time.
+///
+/// `Err` is the answer the asking handler gives: `Decline` when Node refuses
+/// the id or answers without a folder, so the proxied request gets Node's own
+/// error, or `Unavailable` when Node does not answer.
+pub async fn repo_root(addr: SocketAddr, repo_id: &str) -> Result<String, Answer> {
+    let request = GetStatusRequest {
+        repo_id: repo_id.to_owned(),
+        skip_branch: true,
+        skip_changes: true,
+        ..Default::default()
+    };
+    match unary::<_, GetStatusResponse>(addr, "GitService", "GetStatus", &request).await {
+        Ok(status) if !status.root_path.is_empty() => Ok(status.root_path),
+        Ok(_) | Err(RpcError::Status(..) | RpcError::Decode(_)) => Err(Answer::Decline),
+        Err(RpcError::Transport(_)) => Err(Answer::Error(ConnectError::new(
+            Code::Unavailable,
+            "the CoC server is not reachable",
+        ))),
+    }
 }

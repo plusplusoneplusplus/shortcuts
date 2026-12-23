@@ -6,9 +6,7 @@
 
 use std::collections::HashMap;
 
-use coc_native_core::sqlite::process_reads::{
-    self, ProcessFilter, ProcessWithTurns, RecentFilter, SummaryPage,
-};
+use coc_native_core::sqlite::process_reads::{self, ProcessFilter, ProcessWithTurns, RecentFilter};
 use coc_native_core::sqlite::process_search::{self, SearchFilter, SearchPage};
 use coc_native_core::sqlite::process_writes::{self, StreamingTurnInput};
 use coc_native_core::sqlite::{
@@ -133,13 +131,6 @@ pub struct NativeProcessWithTurns {
 }
 
 #[napi(object)]
-pub struct NativeProcessSummaryPage {
-    #[napi(ts_type = "Array<Record<string, number | string | Buffer | null>>")]
-    pub rows: Vec<JsSqliteRow>,
-    pub total: f64,
-}
-
-#[napi(object)]
 pub struct NativeRecentProcessFilter {
     pub workspace_id: Option<String>,
     pub since: Option<String>,
@@ -150,7 +141,7 @@ pub struct NativeRecentProcessFilter {
     pub include_archived: Option<bool>,
 }
 
-fn recent_filter(filter: Option<NativeRecentProcessFilter>) -> RecentFilter {
+pub(crate) fn recent_filter(filter: Option<NativeRecentProcessFilter>) -> RecentFilter {
     filter
         .map(|filter| RecentFilter {
             workspace_id: filter.workspace_id,
@@ -162,80 +153,6 @@ fn recent_filter(filter: Option<NativeRecentProcessFilter>) -> RecentFilter {
             include_archived: filter.include_archived.unwrap_or(false),
         })
         .unwrap_or_else(|| RecentFilter { limit: 10, ..RecentFilter::default() })
-}
-
-pub struct ProcessSummariesTask {
-    database: Database,
-    filter: ProcessFilter,
-}
-
-impl Task for ProcessSummariesTask {
-    type Output = SummaryPage;
-    type JsValue = NativeProcessSummaryPage;
-
-    fn compute(&mut self) -> Result<Self::Output> {
-        process_reads::get_process_summaries(&self.database, &self.filter).map_err(to_napi_error)
-    }
-
-    fn resolve(&mut self, _env: Env, page: Self::Output) -> Result<Self::JsValue> {
-        Ok(NativeProcessSummaryPage { rows: to_js_rows(page.rows), total: page.total as f64 })
-    }
-}
-
-pub struct ProcessSummariesJsonTask {
-    database: Database,
-    filter: ProcessFilter,
-}
-
-impl Task for ProcessSummariesJsonTask {
-    type Output = String;
-    type JsValue = String;
-
-    fn compute(&mut self) -> Result<Self::Output> {
-        process_reads::get_process_summaries_json(&self.database, &self.filter)
-            .map_err(to_napi_error)
-    }
-
-    fn resolve(&mut self, _env: Env, json: Self::Output) -> Result<Self::JsValue> {
-        Ok(json)
-    }
-}
-
-pub struct RecentProcessesTask {
-    database: Database,
-    filter: RecentFilter,
-}
-
-pub struct RecentProcessesJsonTask {
-    database: Database,
-    filter: RecentFilter,
-}
-
-impl Task for RecentProcessesJsonTask {
-    type Output = String;
-    type JsValue = String;
-
-    fn compute(&mut self) -> Result<Self::Output> {
-        process_reads::list_recent_processes_json(&self.database, &self.filter)
-            .map_err(to_napi_error)
-    }
-
-    fn resolve(&mut self, _env: Env, json: Self::Output) -> Result<Self::JsValue> {
-        Ok(json)
-    }
-}
-
-impl Task for RecentProcessesTask {
-    type Output = Vec<Row>;
-    type JsValue = Vec<JsSqliteRow>;
-
-    fn compute(&mut self) -> Result<Self::Output> {
-        process_reads::list_recent_processes(&self.database, &self.filter).map_err(to_napi_error)
-    }
-
-    fn resolve(&mut self, _env: Env, rows: Self::Output) -> Result<Self::JsValue> {
-        Ok(to_js_rows(rows))
-    }
 }
 
 pub struct ProcessTurnsTask {
@@ -578,62 +495,6 @@ impl NativeDatabaseHandle {
         AsyncTask::new(AllProcessesJsonTask {
             database: self.database.clone(),
             filter: process_read_filter(filter),
-        })
-    }
-
-    #[napi(ts_return_type = "Promise<string>")]
-    pub fn get_process_summaries_json(
-        &self,
-        filter: Option<NativeProcessReadFilter>,
-    ) -> AsyncTask<ProcessSummariesJsonTask> {
-        AsyncTask::new(ProcessSummariesJsonTask {
-            database: self.database.clone(),
-            filter: process_read_filter(filter),
-        })
-    }
-
-    #[napi(ts_return_type = "Promise<NativeProcessSummaryPage>")]
-    pub fn get_process_summaries(
-        &self,
-        filter: Option<NativeProcessReadFilter>,
-    ) -> AsyncTask<ProcessSummariesTask> {
-        let filter = filter
-            .map(|filter| ProcessFilter {
-                workspace_id: filter.workspace_id,
-                parent_process_id: filter.parent_process_id,
-                statuses: filter.statuses,
-                process_type: filter.process_type,
-                ids: filter.ids,
-                since: filter.since,
-                until: filter.until,
-                limit: filter.limit.map(i64::from),
-                offset: filter.offset.map(i64::from),
-                exclude_conversation: false,
-                archived: filter.archived,
-            })
-            .unwrap_or_default();
-        AsyncTask::new(ProcessSummariesTask { database: self.database.clone(), filter })
-    }
-
-    #[napi(ts_return_type = "Promise<Array<Record<string, number | string | Buffer | null>>>")]
-    pub fn list_recent_processes(
-        &self,
-        filter: Option<NativeRecentProcessFilter>,
-    ) -> AsyncTask<RecentProcessesTask> {
-        AsyncTask::new(RecentProcessesTask {
-            database: self.database.clone(),
-            filter: recent_filter(filter),
-        })
-    }
-
-    #[napi(ts_return_type = "Promise<string>")]
-    pub fn list_recent_processes_json(
-        &self,
-        filter: Option<NativeRecentProcessFilter>,
-    ) -> AsyncTask<RecentProcessesJsonTask> {
-        AsyncTask::new(RecentProcessesJsonTask {
-            database: self.database.clone(),
-            filter: recent_filter(filter),
         })
     }
 
