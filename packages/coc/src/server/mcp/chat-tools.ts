@@ -41,7 +41,6 @@ import { buildRemoteCloneKey, parseRemoteCloneKey } from '../servers/workspace-d
 import { LIST_REMOTE_SERVERS_DESCRIPTION, type ServerListRow } from '../servers/server-list';
 import { REMOTE_SERVER_ACTIONS, UPDATE_REMOTE_SERVER_DESCRIPTION, type UpdateRemoteServer } from '../servers/server-actions';
 import { MANAGE_SANDBOX_DESCRIPTION, SANDBOX_ACTIONS, type ManageSandbox } from '../servers/sandbox-actions';
-import { parseSandboxPluginSnapshot } from '../sandboxes/sandbox-plugins';
 
 /** The RPCs of one CoC server the chat tools use. */
 export interface ChatToolsClient {
@@ -210,28 +209,12 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
             })).min(1).optional().describe('New sandbox thread: repos to check out, GitHub or Azure DevOps URLs; never local paths.'),
             title: z.string().optional().describe('Short label for a new thread.'),
             requestId: z.string().optional().describe('Retry key for a sandbox start.'),
-            origin: z.object({
-                server: z.string().min(1),
-                project: z.string().optional(),
-                instructions: z.string().optional(),
-            }).optional().describe('Sandbox start for another CoC server: the server and project that asked.'),
-            projectExtensions: z.object({
-                mcpServers: z.record(z.string(), z.unknown()).optional(),
-                mcpOff: z.array(z.string()).optional(),
-                skillsOff: z.array(z.string()).optional(),
-                skills: z.array(z.object({
-                    name: z.string().min(1),
-                    files: z.array(z.object({ path: z.string().min(1), content: z.string() })),
-                })).optional(),
-            }).optional().describe('Sandbox start for another CoC server: the asking project\'s own MCP servers and skills and its off lists.'),
-            pluginSnapshot: z.unknown().optional().describe('Sandbox start for another CoC server: enabled plugins and Global skills.'),
             autoCompact: z.object({ enabled: z.boolean(), thresholdTokens: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) }).optional().describe('Initial per-thread auto-compaction settings.'),
-            attachments: z.array(z.record(z.string(), z.unknown())).optional().describe('Sandbox start: task attachments for uploads the content names.'),
             ...chatTuning,
         },
         annotations: { readOnlyHint: false, destructiveHint: false },
     }, args => run(async () => {
-        const newOnly = ['workspaceId', 'project', 'server', 'repos', 'title', 'requestId', 'origin', 'projectExtensions', 'pluginSnapshot', 'attachments', 'autoCompact'] as const;
+        const newOnly = ['workspaceId', 'project', 'server', 'repos', 'title', 'requestId', 'autoCompact'] as const;
         if (args.thread !== undefined) {
             const extra = newOnly.filter(key => args[key] !== undefined);
             if (extra.length > 0) {throw new Error(`${extra.join(', ')} only apply to a new thread; omit thread.`);}
@@ -280,10 +263,7 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
                 repos: args.repos,
                 ...(args.title ? { title: args.title } : {}),
                 ...(args.requestId ? { requestId: args.requestId } : {}),
-                ...(args.origin ? { origin: args.origin } : {}),
-                ...(args.projectExtensions ? { projectExtensions: args.projectExtensions } : {}),
-                ...(args.pluginSnapshot !== undefined ? { pluginSnapshot: parseSandboxPluginSnapshot(args.pluginSnapshot) } : {}),
-                firstChat: { ...firstChat, ...(args.attachments?.length ? { attachments: args.attachments } : {}) },
+                firstChat,
             });
             return { sandbox };
         }
