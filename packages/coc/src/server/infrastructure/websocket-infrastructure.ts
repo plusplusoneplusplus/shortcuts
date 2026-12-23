@@ -8,6 +8,7 @@
 import * as http from 'http';
 import type { Duplex } from 'stream';
 import { ProcessWebSocketServer, toProcessSummary, attachWebSocketUpgradeHandler } from '../streaming/websocket';
+import type { FrontPageSockets } from '../streaming/front-page-sockets';
 import { gitInfoCache } from '../git/git-info-cache';
 import type { AIProcess, ProcessStore, QueuedTask } from '@plusplusoneplusplus/forge';
 import { RepoQueueRegistry, toQueueProcessId } from '@plusplusoneplusplus/forge';
@@ -45,8 +46,9 @@ export function createWebSocketInfrastructure(
     onProcessLifecycle?: NonNullable<ProcessStore['onProcessChange']>,
     rpcWsServer?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
     browserWsServer?: { handleUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void },
+    frontPages?: FrontPageSockets,
 ): ProcessWebSocketServer {
-    const wsServer = new ProcessWebSocketServer();
+    const wsServer = new ProcessWebSocketServer(frontPages);
     wsServer.attachConnectionHandler();
     attachWebSocketUpgradeHandler(server, wsServer, terminalWsServer, languageServerWsServer, rpcWsServer, browserWsServer);
 

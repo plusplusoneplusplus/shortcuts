@@ -86,7 +86,9 @@ export function createBrowserTool({ workspaceId, processId, runtime, stateStore,
             const signals = [turnSignal, invocation?.signal].filter((signal): signal is AbortSignal => !!signal);
             const signal = signals.length ? AbortSignal.any(signals) : undefined;
             // As the model saw the page when it made the call, however long the call waits its turn.
-            const takeoverRevision = runtime.getHumanTakeoverRevision?.(workspaceId, processId);
+            const takeoverRevision = Promise.resolve(runtime.getHumanTakeoverRevision?.(workspaceId, processId));
+            // A failure is this call's only if it asks for the count below.
+            takeoverRevision.catch(() => {});
             return {
                 'browser.start': () => {
                     signal?.throwIfAborted();
@@ -94,7 +96,7 @@ export function createBrowserTool({ workspaceId, processId, runtime, stateStore,
                 },
                 'browser.execute': async (command: BrowserCommand, selectedTab: string | null | undefined, queued: boolean) => {
                     signal?.throwIfAborted();
-                    const revision = queued ? takeoverRevision : undefined;
+                    const revision = queued ? await takeoverRevision : undefined;
                     const restriction: [number?, false?] = inputAllowed === false ? [revision, false] : revision === undefined ? [] : [revision];
                     const result = await runtime.execute(workspaceId, processId, command, selectedTab ?? undefined, signal, turnId, ...restriction);
                     signal?.throwIfAborted();

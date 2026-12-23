@@ -467,7 +467,7 @@ export function TerminalView({ workspaceId, toolbarPortalTarget, onSessionsChang
 
                 {/* New Terminal button */}
                 <button
-                    className="flex items-center gap-1 px-2 py-1 text-xs text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-700 rounded shrink-0"
+                    className="tap-target flex items-center justify-center gap-1 px-2 py-1 text-xs text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-700 rounded shrink-0"
                     onClick={createTerminal}
                     title={tr('terminal.newTerminal2')}
                     data-testid="terminal-new-btn"

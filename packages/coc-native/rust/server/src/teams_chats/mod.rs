@@ -10,6 +10,7 @@
 //! events go back to it in order ([`relay`]), because browsers' streams end in
 //! Node; when Node misses one, it gets a `reconcile`. Node also hands on the
 //! `MessagingService` requests that end there (`call`, as Connect JSON text).
+//! [`channels`] has the channels, which use another sign-in.
 //! Nothing here contacts Teams until someone asks for the chats.
 //! Message text and tokens are never logged.
 //!
@@ -46,6 +47,7 @@ use crate::services::messaging_service::live_event;
 use crate::services::Code;
 use client::{ChatClient, Failure, Network, SignedIn};
 
+pub mod channels;
 pub mod client;
 
 /// Regions tried, in order, when none is set.
@@ -106,6 +108,7 @@ struct Shared {
     network: Option<Network>,
     pace: Pace,
     state: Mutex<State>,
+    teams: tokio::sync::Mutex<channels::KnownTeams>,
     told: mpsc::UnboundedSender<Told>,
     untold: Mutex<Option<mpsc::UnboundedReceiver<Told>>>,
 }
@@ -184,6 +187,7 @@ impl TeamsChats {
         Self(Arc::new(Shared {
             network,
             pace,
+            teams: Default::default(),
             told,
             untold: Mutex::new(Some(untold)),
             state: Mutex::new(State {

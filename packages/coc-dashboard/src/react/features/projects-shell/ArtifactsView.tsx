@@ -332,9 +332,9 @@ export function ArtifactsView({ sources, unreachable = [], unreadable = [], open
                         ))}
                     </div>
                     <UnreadableServers servers={names.failed} offline={names.offline} />
-                    {loading && <div className="text-[13px] text-[#616161]">{tr('common.loading')}</div>}
+                    {loading && <div className="text-[13px] text-[#616161] dark:text-[#a0a0a0]">{tr('common.loading')}</div>}
                     {!loading && shown.length === 0 && (
-                        <div className="rounded-xl border border-dashed border-[#d4d4d4] px-6 py-10 text-center text-[13px] text-[#616161] dark:border-[#3c3c3c]">
+                        <div className="rounded-xl border border-dashed border-[#d4d4d4] px-6 py-10 text-center text-[13px] text-[#616161] dark:text-[#a0a0a0] dark:border-[#3c3c3c]">
                             {query || type !== 'all' ? tr('projects.noArtifactsMatch') : tr('projects.noArtifactsYetAskAChat')}
                         </div>
                     )}
@@ -365,7 +365,7 @@ export function ArtifactsView({ sources, unreachable = [], unreadable = [], open
                 <div className="flex min-w-0 flex-1 flex-col" data-testid="projects-artifacts-viewer">
                     <div className="flex h-10 flex-none items-center gap-2 border-b border-[#e0e0e0] px-3 text-[12.5px] dark:border-[#2b2b2b]">
                         <button type="button" onClick={() => select(null)} aria-label={tr('projects.backToArtifacts')} data-testid="projects-artifacts-back"
-                            className="rounded-md px-1.5 text-[16px] leading-none text-[#616161] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">‹</button>
+                            className="rounded-md px-1.5 text-[16px] leading-none text-[#616161] dark:text-[#a0a0a0] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">‹</button>
                         <span className="min-w-0 truncate text-[#616161] dark:text-[#a0a0a0]">{selected.source.name}</span>
                         <ServerName source={selected.source} testId="projects-artifacts-viewer-server" />
                         <span className="flex-1" />

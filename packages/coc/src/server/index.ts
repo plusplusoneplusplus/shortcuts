@@ -29,7 +29,7 @@ import { startEventLoopWatchdog, trackRequest } from './logging/event-loop-watch
 import { installRequestPhases } from './logging/request-phases';
 import { builtinRoutes, createRequestHandler } from './router';
 import { createRpcWebSocketServer } from './rpc/rpc-websocket';
-import { getOrCreateServerIdentity, internalChannel, storeOwner } from '@plusplusoneplusplus/coc-native';
+import { getOrCreateServerIdentity, internalChannel, serverWritesTurns, storeOwner, turnWrites } from '@plusplusoneplusplus/coc-native';
 import { registerAllRoutes } from './routes/index';
 import { ProcessWebSocketServer, toProcessSummary } from './streaming/websocket';
 import { generateDashboardHtml } from './spa';
@@ -108,8 +108,11 @@ import { AccountChatsRuntime } from './messaging/account-chats-runtime';
 import { slackNetwork, telegramNetwork } from './messaging/chat-networks';
 import { readCocVersion } from './core/build-metadata';
 import { createFrontLanguageServers } from './language-servers/front-language-servers';
+import { FrontPageSockets } from './streaming/front-page-sockets';
 import { createFrontSockets } from './shared/front-sockets';
 import { registerRpcServices, type RpcServerContext } from './rpc/register-services';
+import type { ServerServiceDeps } from './rpc/server-service';
+import { servedMethods } from '@plusplusoneplusplus/coc-api';
 import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
 import { PeerChannel } from './peers/peer-channel';
 import { startPeerLinks } from './peers/peer-links';
@@ -315,6 +318,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Reject invalid capabilities before opening stores, migrating state or listening.
     createDevTunnelRuntime({ profile: devTunnelProfile, dataDir, getPort: () => port });
     const store = options.store ?? new SqliteProcessStore({ dbPath: ':memory:' });
+    // coc-server runs and writes these providers' turns: their rows and live events are its.
+    if (store instanceof SqliteProcessStore && (['claude', 'codex', 'copilot'] as const).some(provider => serverWritesTurns(provider))) store.writeTurnsWith(turnWrites());
     fs.mkdirSync(dataDir, { recursive: true });
     const serverIdentity = getOrCreateServerIdentity(dataDir);
 
@@ -1054,7 +1059,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         { teams: teamsMessagingManager, dataDir, enabled: teamsMessagesEnabled() });
     const frontTeamsChats = teamsChats instanceof FrontTeamsChats ? teamsChats : undefined;
     runtimeConfigService.onChange(() => teamsChats.setEnabled(teamsMessagesEnabled()));
-    const teamsChannels = new TeamsChannelsRuntime({
+    const teamsChannels = frontTeamsChats ? undefined : new TeamsChannelsRuntime({
         credential: () => teamsMessagingManager.getMessagingCredential(),
         enabled: teamsMessagesEnabled,
     });
@@ -1083,24 +1088,31 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             ensure: () => tunnelPhonePort ? tunnelPhonePort.ensure() : Promise.reject(new Error('the server is still starting')),
         } : undefined,
     };
-    const handleRpc = createRpcHandler(router => registerRpcServices(router, {
+    const serverDeps: ServerServiceDeps = {
+        getName: getServerName,
+        version: readCocVersion(),
+        identity: serverIdentity,
+        startedAt: new Date(),
+        usageLimitAutoRetry: () => runtimeConfigService.config.chat?.usageLimitAutoRetry ?? true,
+        configFilePath: () => runtimeConfigService.configPath,
+        dashboardBuild: getDashboardBuildId,
+        chatCount: () => store.getProcessCount(),
+        runtime: () => ({ features: buildRuntimeFeatures(runtimeConfigService.config), revision: runtimeConfigService.revision }),
+        bindAddress: publicHost,
+        dataDir,
+        stats: rpcDeps.stats,
+        terminals: rpcDeps.terminals,
+        voice: rpcDeps.voice,
+        admin: rpcDeps.admin,
+    };
+    let rpcMethods: () => string[] = () => [];
+    const rpcContext: RpcServerContext = {
         dataDir,
         changes: changeFeed,
         files: explorerWatcher,
         peers: peerChannel,
         store,
-        server: {
-            getName: getServerName,
-            version: readCocVersion(),
-            identity: serverIdentity,
-            startedAt: new Date(),
-            usageLimitAutoRetry: () => runtimeConfigService.config.chat?.usageLimitAutoRetry ?? true,
-            configFilePath: () => runtimeConfigService.configPath,
-            dashboardBuild: getDashboardBuildId,
-            chatCount: () => store.getProcessCount(),
-            runtime: () => ({ features: buildRuntimeFeatures(runtimeConfigService.config), revision: runtimeConfigService.revision }),
-            bindAddress: publicHost,
-        },
+        server: serverDeps,
         devices,
         canvases: canvasMutations,
         canvasExtensions: createCanvasExtensionOps({ dataDir, processStore: store, runtime: canvasExtensionRuntime }),
@@ -1114,22 +1126,38 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         autoPullManager,
         runtimeConfig: runtimeConfigService,
         deps: rpcDeps,
-    }), undefined, queueLink && (() => queueLink.stored()));
+    };
+    const handleRpc = createRpcHandler(router => {
+        rpcMethods = () => servedMethods(router);
+        registerRpcServices(router, rpcContext);
+    }, undefined, queueLink && (() => queueLink.stored()));
     const handleFrontEvent = createFrontEventHandler(frontRegistrations({
-        dataDir, store, scheduleManager, repoTreeService,
+        admin: rpcDeps.admin, dataDir, store, scheduleManager, repoTreeService,
         getWsServer: () => wsServer,
         bridge,
         comments: { queues: bridge, sendMessage: rpcDeps.chatMessages.sendMessage },
+        agentProviders: rpcDeps.providers,
+        completionAi: resolvedAiService,
         projects: { ...rpcDeps.projects, changes: changeFeed },
+        workspaceDirectory: rpcDeps.workspaceDirectory,
+        chatActs: rpcDeps,
+        chatMessages: rpcDeps.chatMessages,
         sandboxes: rpcDeps.sandboxes,
         machineName: getServerName,
+        serverInfo: { server: serverDeps, methods: () => rpcMethods() },
         canvases: canvasMutations,
         mcpConfig,
         settings: { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService },
         teamsChats: frontTeamsChats,
         queueLink,
+        chatTimers: cronInfra?.frontTimers,
         remoteServers: frontRemoteServers,
         onRemoteServerChanged,
+        turns: {
+            aiService: resolvedAiService, defaultProvider: effectiveProvider, resolveAiService: resolveAiServiceForProvider,
+            prepareWorkspace: workspaceId => bridge.prepareChatWorkspace(workspaceId),
+            openTurnTools: request => bridge.openTurnTools(request),
+        },
         devices,
         config: () => runtimeConfigService.config,
         cronEnabled: resolvedConfig?.cron?.enabled ?? false,
@@ -1195,7 +1223,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             const workspaceId = process.metadata?.workspaceId;
             if (typeof workspaceId !== 'string') return;
             browserState?.delete(workspaceId, process.id);
-            browserNavigationApprovals.forgetConversation(workspaceId, process.id);
+            wsServer.browserControl.forgetConversation(workspaceId, process.id);
             void serverBrowser.closeChat(serverBrowserChatKey(workspaceId, process.id)).catch(() => {});
             chatPadStore.deletePad(workspaceId, process.id);
             pageCommentStore.deleteChat(workspaceId, process.id)
@@ -1208,6 +1236,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         },
         rpcWsServer,
         browserStream,
+        storeOwner('page_sockets') === 'server' ? new FrontPageSockets(dataDir) : undefined,
     );
     wsServer.onProcessEvent((message, workspaceId) => {
         signalServerMessage(changeFeed, message);

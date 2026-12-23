@@ -251,11 +251,8 @@ async fn leaves_what_it_does_not_build_to_node() {
     let (front, _data, _db) = open().await;
     for (method, body) in [
         (CREATE, json!({ "firstChat": { "content": "Hi" } })),
-        (CREATE, json!({ "environmentId": "env" })),
-        (CREATE, json!({ "projectExtensions": {} })),
-        (CREATE, json!({ "pluginSnapshotJson": "{}" })),
-        ("SandboxService/CreateSandboxThread", json!({ "projectId": "p" })),
-        ("SandboxService/RestartSandboxThread", json!({ "projectId": "p", "id": "rc1" })),
+        // Its error has the words of Node's engine.
+        (CREATE, json!({ "pluginSnapshotJson": "{" })),
     ] {
         assert_eq!(front.rpc(method, body).await, "node", "{method}");
     }
@@ -569,6 +566,31 @@ async fn at_the_limit_finished_sandboxes_are_closed_once_then_the_holders_named(
 }
 
 #[tokio::test]
+async fn a_wrong_environment_or_plugin_snapshot_makes_no_sandbox() {
+    let (front, data, _db) = writing_front(true).await;
+    let repos = json!([{ "url": "https://github.com/o/app" }]);
+    for (body, message) in [
+        (
+            json!({ "repos": repos, "environmentId": " env " }),
+            "Environment 'env' does not exist on this server",
+        ),
+        (
+            json!({ "repos": repos, "pluginSnapshotJson": "{}" }),
+            "Invalid plugin snapshot: Sandbox plugin snapshot is invalid: snapshot.globalEnabled must be a boolean",
+        ),
+    ] {
+        let refused = front.rpc(CREATE, body).await;
+        assert_eq!(refused, json!({ "code": "invalid_argument", "message": message }));
+    }
+    // An environments file that can't be read is an error, not a missing environment.
+    std::fs::write(data.path().join("environments.json"), "{").unwrap();
+    let failed = front.rpc(CREATE, json!({ "repos": repos, "environmentId": "env" })).await;
+    assert_eq!(failed["code"], "internal", "{failed}");
+    assert!(asked(&front).is_empty());
+    assert!(!data.path().join("sandboxes").exists());
+}
+
+#[tokio::test]
 async fn while_hosting_is_off_only_this_servers_own_sandboxes_change() {
     let (front, data, db) = writing_front(false).await;
     put(&db, "sb1", &on_disk(data.path(), "sb1", json!({})));
@@ -799,4 +821,157 @@ async fn removing_the_last_thread_of_a_sandbox_purges_its_chats_where_they_are()
     assert!(threads(&db).list("group-p1").unwrap().is_empty());
     let missing = front.rpc(FORGET, json!({ "projectId": "group-p1", "id": "rc3" })).await;
     assert_eq!(missing["code"], "not_found");
+}
+
+const START: &str = "SandboxService/CreateSandboxThread";
+const AGAIN: &str = "SandboxService/RestartSandboxThread";
+
+/// A front whose project `group-p1` runs on the server `far`, as Node tells of it.
+async fn starting_front(
+    known: Value,
+    extras: Value,
+    asked: Value,
+) -> (Front, tempfile::TempDir, Database) {
+    let answers = [
+        ("sandbox-context", NodeAnswer::from(json!({ "host": true, "enabled": false }))),
+        ("sandbox-host", NodeAnswer::reply(full_host)),
+        ("sandbox-thread-host", NodeAnswer::from(known)),
+        ("sandbox-thread-extras", NodeAnswer::from(extras)),
+        ("sandbox-thread-ask", NodeAnswer::from(asked)),
+        ("sandbox-thread-removed", NodeAnswer::from(json!({}))),
+    ];
+    let (front, data, db) = open_on(Front::start_answering("SANDBOX_SERVICE", answers).await).await;
+    engine(&front, data.path(), "ensureReady", json!({ "id": "none" })).await;
+    front.node_got();
+    let folder = data.path().join("repos").join("group-p1");
+    std::fs::create_dir_all(folder.join("files")).unwrap();
+    std::fs::write(folder.join("files").join("plan.txt"), "the plan").unwrap();
+    let group = json!({
+        "name": "P", "members": [], "runOn": { "serverId": "far" }, "environmentId": "env_1",
+        "remoteRepos": [{ "url": "https://github.com/o/app" }, { "url": "https://github.com/o/lib", "readOnly": true }],
+        "pinnedFiles": ["plan.txt", "../out"], "instructions": "Be kind",
+    });
+    std::fs::write(folder.join("group.json"), group.to_string()).unwrap();
+    (front, data, db)
+}
+
+fn far(over: Value) -> Value {
+    let mut host = json!({
+        "label": "Laptop", "reachable": true, "firstChatOnHost": true, "identity": "id-far", "origin": "me", "reports": true,
+    });
+    for (key, value) in over.as_object().unwrap() {
+        host[key] = value.clone();
+    }
+    json!({ "threads": true, "machine": "Desk", "host": host.to_string() })
+}
+
+fn stored_threads(db: &Database) -> Vec<Value> {
+    let rows = threads(db).list("group-p1").unwrap();
+    rows.iter().map(|(_, row)| serde_json::from_str(row).unwrap()).collect()
+}
+
+#[tokio::test]
+async fn a_thread_on_another_server_takes_its_files_skills_and_first_message_along() {
+    let extras = json!({
+        "plugins": { "snapshot": { "globalEnabled": true }, "skipped": ["slow (timeout)"] },
+        "projectExtensions": { "mcpOff": ["m"] },
+    });
+    let extras = json!({ "extras": extras.to_string() });
+    let (front, _data, db) = starting_front(far(json!({})), extras, json!({})).await;
+    let request = json!({
+        "projectId": "group-p1", "content": " Do it\nplease ", "provider": "codex",
+        "attachments": [{ "name": "a.txt", "data": "aGk=" }],
+    });
+    let answer = front.rpc(START, request).await;
+    let thread = &answer["thread"];
+    assert_eq!(
+        (&thread["title"], &thread["serverLabel"]),
+        (&json!("Do it"), &json!("Laptop")),
+        "{answer}"
+    );
+
+    let [link] = &stored_threads(&db)[..] else { panic!("one thread") };
+    let id = link["id"].as_str().unwrap();
+    assert_eq!((thread["id"].as_str(), id.len(), &id[..2]), (Some(id), 14, "rc"));
+    assert_eq!((&link["state"], &link["firstChatOnHost"]), (&json!("preparing"), &json!(true)));
+    assert_eq!(
+        link["skillSnapshotWarning"],
+        "Skipped unavailable auto-detected skills: slow (timeout)."
+    );
+    let ask = json!({
+        "body": {
+            "requestId": id,
+            "repos": [{ "url": "https://github.com/o/app" }],
+            "available": [{ "url": "https://github.com/o/lib", "readOnly": true }],
+            "title": "Do it",
+            "origin": { "server": "me", "project": "group-p1", "instructions": "Be kind" },
+            "projectExtensions": { "mcpOff": ["m"] },
+            "pluginSnapshot": { "globalEnabled": true },
+            "firstChat": {
+                "content": "Do it\nplease", "mode": "autopilot", "provider": "codex",
+                "attachments": [
+                    { "name": "plan.txt", "mimeType": "text/plain", "size": 8, "dataUrl": "data:text/plain;base64,dGhlIHBsYW4=" },
+                    { "name": "a.txt", "mimeType": "application/octet-stream", "size": 2, "dataUrl": "data:application/octet-stream;base64,aGk=" },
+                ],
+            },
+        },
+        "copy": [null],
+        "identity": "id-far",
+    });
+    assert_eq!(link["ask"], ask);
+    let asked = asked(&front);
+    let names: Vec<_> = asked.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["sandbox-thread-host", "sandbox-thread-extras", "sandbox-thread-ask"]);
+    assert_eq!(asked[2].1, json!({ "projectId": "group-p1", "id": id }).to_string());
+
+    // Started again with its own options, without the files sent with it.
+    let again = front.rpc(AGAIN, json!({ "projectId": "group-p1", "id": id })).await;
+    let [next] = &stored_threads(&db)[..] else { panic!("one thread") };
+    assert_eq!(again["thread"]["id"], next["id"], "{again}");
+    assert_ne!(next["id"], link["id"]);
+    let chat = &next["ask"]["body"]["firstChat"];
+    assert_eq!(chat["provider"], "codex");
+    assert_eq!(chat["attachments"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_thread_that_cannot_start_says_why_and_leaves_nothing_asked() {
+    let refused = |code: &str, message: &str| json!({ "code": code, "message": message });
+    let none = json!({ "threads": true, "machine": "Desk", "host": "null" });
+    let unregistered = "The remote server this project runs on is not registered any more";
+    let extras = json!({ "extras": "{}" });
+    for (known, extras, asked, answer) in [
+        (
+            json!({ "threads": false }),
+            &extras,
+            json!({}),
+            refused("unavailable", "Sandbox threads are unavailable on this server"),
+        ),
+        (none, &extras, json!({}), refused("failed_precondition", unregistered)),
+        (
+            far(json!({ "reachable": false })),
+            &extras,
+            json!({}),
+            refused("failed_precondition", "Laptop is offline"),
+        ),
+        (
+            far(json!({})),
+            &json!({ "error": "Turn the skill off" }),
+            json!({}),
+            refused("internal", "Turn the skill off"),
+        ),
+        (
+            far(json!({})),
+            &extras,
+            json!({ "status": 429, "message": "full" }),
+            refused("resource_exhausted", "full"),
+        ),
+    ] {
+        let was_asked = asked != json!({});
+        let (front, _data, db) = starting_front(known, extras.clone(), asked).await;
+        let start = json!({ "projectId": "group-p1", "content": "Go" });
+        assert_eq!(front.rpc(START, start).await, answer);
+        // Node forgets a thread its server refused.
+        assert_eq!(stored_threads(&db).len(), usize::from(was_asked), "{answer}");
+    }
 }

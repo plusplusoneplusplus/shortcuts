@@ -148,21 +148,12 @@ impl RepoSearch {
         required(&id, "root.id")?;
         required(&req.query, "query")?;
         let data_dir = self.roots.data_dir().await?;
-        let Some(group) = group_file::read(&data_dir, &id, false) else {
+        let Some(members) = project_members(&self.roots, &data_dir, &id).await? else {
             let message = format!("Project not found: {id}");
             return Err(ConnectError::new(Code::NotFound, message).into());
         };
-        let ids: Vec<String> = items(&group.prop("members")).iter().map(Js::js_string).collect();
-        let repos = if ids.is_empty() {
-            Vec::new()
-        } else {
-            rpc::registered_repos(self.roots.node.addr, ids, false)
-                .await
-                .map_err(|error| node_query_failed("asking Node for the project's repos", error))?
-        };
         let search = self.clone();
         blocking(move || {
-            let members = members(&data_dir, &id, &repos)?;
             if req.content {
                 project_text(&members, req)
             } else {
@@ -257,8 +248,27 @@ fn ranges_of(text: &str, indices: &[u32]) -> Vec<TextRange> {
     ranges
 }
 
-/// The project's members as `resolveMembers` answers them.
-fn members(data_dir: &str, id: &str, repos: &[Repo]) -> Result<Js, Answer> {
+/// Project `id`'s members as `resolveMembers` answers them; `None` without
+/// such a project.
+pub(super) async fn project_members(
+    roots: &Roots,
+    data_dir: &str,
+    id: &str,
+) -> Result<Option<Js>, Answer> {
+    let Some(group) = group_file::read(data_dir, id, false) else { return Ok(None) };
+    let ids: Vec<String> = items(&group.prop("members")).iter().map(Js::js_string).collect();
+    let repos = if ids.is_empty() {
+        Vec::new()
+    } else {
+        rpc::registered_repos(roots.node.addr, ids, false)
+            .await
+            .map_err(|error| node_query_failed("asking Node for the project's repos", error))?
+    };
+    let (data_dir, id) = (data_dir.to_owned(), id.to_owned());
+    blocking(move || resolve_members(&data_dir, &id, &repos).map(Some)).await
+}
+
+fn resolve_members(data_dir: &str, id: &str, repos: &[Repo]) -> Result<Js, Answer> {
     let workspace = |repo: &Repo| {
         Js::obj(vec![
             ("id", Js::str(&*repo.id)),

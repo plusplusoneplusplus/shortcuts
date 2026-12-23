@@ -2,9 +2,8 @@
  * Forge tasks: the task tree behind the Tasks panel, the feature folder
  * reads and the AI prompts for plan generation (was forge's `src/tasks`).
  *
- * YAML stays with the caller: the scan cuts each task's frontmatter and the
- * caller's `parseStatus` reads `status` from it; the feature read hands back
- * `related.yaml` as text.
+ * The scan cuts each task's frontmatter and the caller's `parseStatus` reads
+ * `status` from it.
  */
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
@@ -149,7 +148,7 @@ export function toTaskFolder(folder: Bindings.ScannedTaskFolder, parseStatus: Ta
 export type FeatureFolderFiles = Bindings.FeatureFolderFiles;
 
 /**
- * `related.yaml` (as text, or why it did not read), `plan.md`, `spec.md`,
+ * What `related.yaml` says (or why it was left out), `plan.md`, `spec.md`,
  * else the first `*.plan.md` / `*.spec.md` in the folder. Rejects with a
  * Node-style error (`code`, `EISDIR: ...`) when a plan or spec exists but
  * does not read.

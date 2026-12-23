@@ -21,7 +21,7 @@ import { ProcessLifecycleRunner } from './process-lifecycle-runner';
 import { WrappedTaskExecutor } from './wrapped-task-executor';
 import type { SkillExecuteFn } from './wrapped-task-executor';
 import type { ITaskExecutor } from './executor-types';
-import type { ChatModeExecutorOptions } from './chat-base-executor';
+import type { ChatBaseExecutor, ChatModeExecutorOptions, OpenTurnTools, TurnToolsRequest } from './chat-base-executor';
 import type { DreamRuntime, ExecutorRuntimeCapabilities, LifecycleRuntime } from './executor-runtime-contracts';
 import type { QueueRuntimeConfig } from '../queue/queue-runtime-config';
 import type { OwnerScriptRunner } from './owner-script-runner';
@@ -144,6 +144,11 @@ export class ExecutorRegistry {
 
     readonly runOwnerScript: OwnerScriptRunner = request => this.chatExecutor.runOwnerScript(request);
 
+    openTurnTools(request: TurnToolsRequest): Promise<OpenTurnTools> {
+        const executor = request.first ? this.firstMessageExecutor(request.payload) : this.chatExecutor;
+        return executor.openTurnTools(request);
+    }
+
     rebindWorkingDirectory(workingDirectory: string): void {
         this.defaultWorkingDirectory = workingDirectory;
         for (const executor of [
@@ -207,10 +212,17 @@ export class ExecutorRegistry {
 
     /** Resolve the chat-mode executor based on payload context and mode. */
     private resolveChatExecutor(task: QueuedTask, payload: ChatPayload): ITaskExecutor {
-        if (hasTaskGenerationContext(task.payload)) return this.taskGenerationExecutor;
-        if (hasResolveCommentsContext(task.payload) || hasResolveDiffCommentsMultiContext(task.payload) || payload.tools?.includes('resolve-comments')) return { execute: (t, _prompt, sandbox) => this.resolveCommentsExecutor.executeTask(t, sandbox) };
-        if (hasCommitChatContext(task.payload)) return this.commitChatExecutor;
-        if (hasNoteChatContext(task.payload)) return this.noteChatExecutor;
+        const executor = this.firstMessageExecutor(payload);
+        if (executor === this.resolveCommentsExecutor) return { execute: (t, _prompt, sandbox) => this.resolveCommentsExecutor.executeTask(t, sandbox) };
+        return executor;
+    }
+
+    private firstMessageExecutor(payload: ChatPayload): ChatBaseExecutor {
+        const fields = payload as unknown as Record<string, unknown>;
+        if (hasTaskGenerationContext(fields)) return this.taskGenerationExecutor;
+        if (hasResolveCommentsContext(fields) || hasResolveDiffCommentsMultiContext(fields) || payload.tools?.includes('resolve-comments')) return this.resolveCommentsExecutor;
+        if (hasCommitChatContext(fields)) return this.commitChatExecutor;
+        if (hasNoteChatContext(fields)) return this.noteChatExecutor;
         const mode = normalizeChatModeOrDefault(payload.mode);
         if (mode === 'autopilot') return this.autopilotExecutor;
         if (mode === 'ralph') return this.ralphExecutor;

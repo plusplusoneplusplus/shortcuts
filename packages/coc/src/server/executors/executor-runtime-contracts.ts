@@ -33,7 +33,7 @@ import type { CanvasExtensionRuntime } from '../llm-tools/canvas-extension-tools
 import type { ChatStyle } from '@plusplusoneplusplus/coc-native';
 import type { ISDKService } from '../../agents';
 import type { ChatProvider } from '../tasks/task-types';
-import type { CronEventEmit, CronExecutor } from '../cron/cron-executor';
+import type { CronEventEmit, CronTimers } from '../cron/cron-executor';
 import type { CronStore } from '../cron/cron-types';
 import type { DreamRunExecutor } from '../dreams/dream-runner';
 import type { DecisionService } from '../decisions/decision-service';
@@ -59,7 +59,7 @@ import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 /** Late-bound cron infrastructure deps (created after the executor registry). */
 export interface CronInfraDeps {
     store: CronStore;
-    executor: CronExecutor;
+    executor: CronTimers;
     /** Cron event emitter (used by LLM tools to broadcast state changes). */
     emit?: CronEventEmit;
     resolveWorkspaceId: (processId: string) => Promise<string | undefined>;

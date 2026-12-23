@@ -9,7 +9,7 @@ import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { RepoChatTab } from '../chat/RepoChatTab';
 import { RepoGitTab } from '../git/RepoGitTab';
 import { SplitWorkspacePanel } from './SplitWorkspacePanel';
-import { useWorkspaceDock } from './useWorkspaceDock';
+import { useChatClosesPhonePanel, useWorkspaceDock } from './useWorkspaceDock';
 import { WorkspaceDockToggle, setWorkspaceDockExpanded, useWorkspaceDockExpanded } from './WorkspaceDockToggle';
 import { StatusActions } from '../../layout/StatusActions';
 import { RepoSettingsTab } from '../repo-settings/RepoSettingsTab';
@@ -161,6 +161,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
     // `queueState.selectedTaskId`: that global fallback can still name another workspace's chat, and filing this
     // workspace's tabs under it would leak them across repos.
     const panelChatId = queueState.selectedTaskIdByRepo?.[sourceSelectionId] ?? null;
+    useChatClosesPhonePanel(ws.id, panelChatId, isMobile);
     // Desktop split view: git detail lives in the right panel's one Git tab, so the middle pane keeps the chat.
     // `RepoGitTab` portals into the tab body (null until the tab is mounted) and every new git selection opens and
     // focuses that tab — revealing the panel when it is collapsed.

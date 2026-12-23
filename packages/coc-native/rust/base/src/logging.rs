@@ -137,9 +137,23 @@ pub fn hostname() -> String {
         }
         String::new()
     }
-    #[cfg(not(unix))]
+    // The DNS name, like Node: `COMPUTERNAME` is cut to 15 letters, all capitals.
+    #[cfg(windows)]
     {
-        std::env::var("COMPUTERNAME").unwrap_or_default()
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetComputerNameExW(kind: i32, name: *mut u16, length: *mut u32) -> i32;
+        }
+        const DNS_HOST_NAME: i32 = 1;
+        let mut name = [0u16; 256];
+        let mut length = name.len() as u32;
+        // SAFETY: `length` is the buffer's size on the way in, and on success
+        // the number of units written before the closing NUL.
+        let done = unsafe { GetComputerNameExW(DNS_HOST_NAME, name.as_mut_ptr(), &mut length) };
+        if done == 0 {
+            return String::new();
+        }
+        String::from_utf16_lossy(&name[..length as usize])
     }
 }
 

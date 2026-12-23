@@ -17,7 +17,7 @@
  */
 
 import { wakeupTimes } from '@plusplusoneplusplus/coc-native';
-import type { WakeupExecutor } from './wakeup-executor';
+import type { WakeupTimers } from './wakeup-executor';
 import type { WakeupEntry, WakeupStore } from './wakeup-types';
 
 // Re-exported for callers/tests that reference the timer key helpers.
@@ -35,7 +35,7 @@ export interface WakeupEnqueueOptions {
 
 export interface EnqueueWakeupDeps {
     store: WakeupStore;
-    executor: WakeupExecutor;
+    executor: Pick<WakeupTimers, 'arm'>;
     /** Clock injection for deterministic tests. Defaults to `Date.now`. */
     now?: () => number;
 }

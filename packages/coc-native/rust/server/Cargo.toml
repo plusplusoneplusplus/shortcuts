@@ -36,7 +36,6 @@ coc-native-core = { path = "../core" }
 # Connect JSON for any `coc.v1` message (`json.rs`). In the lockfile already:
 # protox compiles the schema with it, and coc-native-core has base64.
 base64 = "0.22"
-sha2 = "0.10"
 prost-reflect = { version = "0.16", default-features = false }
 prost-types = "0.14"
 # The patterns of chat text, read as JavaScript reads them; coc-native-core's
@@ -62,17 +61,20 @@ tokio-util = "0.7"
 
 # The dashboard's streams (`websocket.rs`) and the terminals: messaging-sdk's version,
 # without its client. `futures-util` reads and writes such a socket.
-futures-util = { version = "0.3", default-features = false, features = ["sink"] }
+futures-util = { version = "0.3", default-features = false, features = ["alloc", "sink"] }
 tokio-tungstenite = { version = "0.28", default-features = false, features = ["handshake"] }
 
 # Gzip for answers connect-node would compress; coc-native-core's zlib.
 zlib-rs = "0.6"
 # Ids of new comments and replies; coc-native-core's version.
+sha2 = "0.10"
 uuid = { version = "1", features = ["v4"] }
 
 # Teams chats for the Messages view (`teams_chats`): the crates the SDK addon
 # links for Node, without their N-API bindings.
 async-trait = "0.1"
+# The rules for Teams requests that the SDK addon has for Node, without its bots.
+coc-connector = { path = "../../sdks/connector", default-features = false }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 messaging-core = { path = "../../sdks/messaging-sdk/crates/messaging-core" }
 messaging-store = { path = "../../sdks/messaging-sdk/crates/messaging-store" }

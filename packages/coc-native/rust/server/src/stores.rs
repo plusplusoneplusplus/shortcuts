@@ -16,15 +16,20 @@ use coc_native_core::forge_git::ops_store::{GitOpsStore, OPERATIONS};
 use coc_native_core::settings_files;
 use serde_json::Value;
 
+use crate::agent_catalog::AgentCatalog;
+use crate::agent_tools::AgentTools;
 use crate::canvas_extensions::CanvasExtensions;
 use crate::chat_database::ChatDatabase;
 use crate::chat_skills::ChatSkills;
+use crate::chat_timers::ChatTimers;
 use crate::file_store::FileStore;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::language_servers::LanguageServers;
 use crate::live_config::LiveConfig;
 use crate::mcp_client::McpClients;
+use crate::page_sockets::PageSockets;
 use crate::pairings::PhonePairings;
+use crate::prompt_completion::PromptCompletion;
 use crate::remote_servers::RemoteServers;
 use crate::sandboxes::Sandboxes;
 use crate::server_logs::ServerLogs;
@@ -34,6 +39,7 @@ use crate::task_queues::TaskQueues;
 use crate::teams_chats::TeamsChats;
 use crate::terminals::Terminals;
 use crate::tool_scripts::ToolScripts;
+use crate::turn_prompt::TurnPrompt;
 use crate::voice::Voice;
 
 /// The stores this process opens; `None` for one that stays in Node.
@@ -47,11 +53,16 @@ pub struct Stores {
     pub voice: Option<Voice>,
     pub terminals: Option<Terminals>,
     pub language_servers: Option<LanguageServers>,
+    pub page_sockets: Option<PageSockets>,
     pub canvas_extensions: Option<CanvasExtensions>,
     pub mcp_client: Option<McpClients>,
     pub tool_scripts: Option<ToolScripts>,
+    pub agent_catalog: Option<AgentCatalog>,
+    /// With `agent_catalog` and the chat database.
+    pub prompt_completion: Option<PromptCompletion>,
     pub chat_skills: Option<ChatSkills>,
     pub remote_servers: Option<RemoteServers>,
+    pub agent_tools: Option<AgentTools>,
     pub logs: Option<ServerLogs>,
     pub git_ops: Option<Arc<GitOps>>,
     /// Goes with `git_ops`.
@@ -69,6 +80,9 @@ pub struct Stores {
     /// themselves are changed through the [`LiveConfig`].
     pub settings: Option<LiveConfig>,
     pub queue: Option<TaskQueues>,
+    pub chat_timers: Option<ChatTimers>,
+    /// What the turns run here tell the model; needs the chat database.
+    pub turn_prompt: Option<TurnPrompt>,
 }
 
 impl Stores {
@@ -79,6 +93,7 @@ impl Stores {
         // `lib.rs` refuses to start with either but not the chat database.
         let sandboxes = chats.clone().filter(|_| owned(StoreId::Sandboxes)).map(Sandboxes::new);
         let queued = chats.clone().filter(|_| owned(StoreId::Queue));
+        let settings = owned(StoreId::Settings).then(LiveConfig::default);
         Self {
             comments: owned(StoreId::Comments).then(FileStore::comments),
             schedules: owned(StoreId::Schedules).then(FileStore::schedules),
@@ -90,18 +105,27 @@ impl Stores {
             voice: owned(StoreId::Voice).then(Voice::default),
             terminals: owned(StoreId::Terminals).then(Terminals::default),
             language_servers: owned(StoreId::LanguageServers).then(LanguageServers::default),
+            page_sockets: owned(StoreId::PageSockets).then(PageSockets::default),
             canvas_extensions: owned(StoreId::CanvasExtensions).then(CanvasExtensions::default),
             mcp_client: owned(StoreId::McpClient).then(McpClients::default),
             tool_scripts: owned(StoreId::ToolScripts).then(ToolScripts::default),
+            agent_catalog: owned(StoreId::AgentCatalog).then(AgentCatalog::default),
+            prompt_completion: (chats.clone().filter(|_| owned(StoreId::AgentCatalog)))
+                .map(PromptCompletion::new),
             chat_skills: owned(StoreId::ChatSkills).then(ChatSkills::default),
             // `check_stores` refuses this one without the database.
             remote_servers: (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
                 .map(|chats| RemoteServers::new(chats, Default::default())),
+            agent_tools: (chats.clone().filter(|_| owned(StoreId::AgentTools)))
+                .map(AgentTools::new),
             logs: owned(StoreId::Logs).then(ServerLogs::default),
             pull_requests: Arc::default(),
+            chat_timers: (chats.clone().filter(|_| owned(StoreId::ChatTimers)))
+                .map(ChatTimers::new),
+            turn_prompt: chats.clone().map(|chats| TurnPrompt::new(chats, settings.clone())),
             chats,
             sandboxes,
-            settings: owned(StoreId::Settings).then(LiveConfig::default),
+            settings,
             queue: queued.map(TaskQueues::new),
         }
     }
@@ -127,6 +151,9 @@ impl Stores {
         if let Some(servers) = &self.language_servers {
             servers.register(&mut registry);
         }
+        if let Some(pages) = &self.page_sockets {
+            pages.register(&mut registry);
+        }
         if let Some(extensions) = &self.canvas_extensions {
             extensions.register(&mut registry);
         }
@@ -136,11 +163,20 @@ impl Stores {
         if let Some(scripts) = &self.tool_scripts {
             scripts.register(&mut registry);
         }
+        if let Some(catalog) = &self.agent_catalog {
+            catalog.register(&mut registry);
+        }
         if let Some(skills) = &self.chat_skills {
             skills.register(&mut registry);
         }
+        if let Some(turns) = &self.turn_prompt {
+            turns.register(&mut registry);
+        }
         if let Some(servers) = &self.remote_servers {
             servers.register(&mut registry);
+        }
+        if let Some(tools) = &self.agent_tools {
+            tools.register_channel(&mut registry);
         }
         if let Some(logs) = &self.logs {
             logs.register(&mut registry);
@@ -176,6 +212,9 @@ impl Stores {
         }
         if let Some(queue) = &self.queue {
             queue.register(&mut registry);
+        }
+        if let Some(timers) = &self.chat_timers {
+            timers.register(&mut registry);
         }
         if let Some(live) = &self.settings {
             live.register(&mut registry, StoreId::Settings.as_str());

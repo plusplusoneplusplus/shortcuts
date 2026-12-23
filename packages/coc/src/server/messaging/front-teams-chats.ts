@@ -1,8 +1,8 @@
 /**
- * The Messages view's Teams chats when `coc-server` owns them
+ * The Messages view's Teams chats and channels when `coc-server` owns them
  * (`COC_STORE_OWNER_TEAMS_CHATS=server`): the sign-in, the live connection and
  * the message store are there (`rust/server/src/teams_chats` in coc-native),
- * and {@link TeamsChatsRuntime} is never made. This process tells it which
+ * and neither {@link TeamsChatsRuntime} nor `TeamsChannelsRuntime` is made. This process tells it which
  * region is set and whether Messages is on, hands it the requests that end
  * here, and passes its live events to the clients that watch.
  */
@@ -23,8 +23,12 @@ const METHODS = [
     'getMessagingStatus', 'listConversations', 'listChatMessages', 'sendChatMessage', 'getChatImage', 'editChatMessage',
     'deleteChatMessage', 'setReaction', 'sendTyping', 'searchMessages', 'updateConversation',
 ] as const;
+const CHANNEL_METHODS = ['listTeams', 'listChannelPosts', 'listPostReplies', 'sendChannelMessage'] as const;
+type Methods<Name extends keyof ServiceImpl<typeof MessagingService>> = Pick<ServiceImpl<typeof MessagingService>, Name>;
 /** The methods about Teams chats, whichever process answers them. */
-export type TeamsChatMethods = Pick<ServiceImpl<typeof MessagingService>, typeof METHODS[number]>;
+export type TeamsChatMethods = Methods<typeof METHODS[number]>;
+/** The methods about Teams channels, whichever process answers them. */
+export type TeamsChannelMethods = Methods<typeof CHANNEL_METHODS[number]>;
 
 export interface FrontTeamsChatsOptions {
     dataDir: string;
@@ -66,7 +70,7 @@ export class FrontTeamsChats {
         for (const push of this.subscribers) {push(event);}
     }
 
-    readonly methods = Object.fromEntries(METHODS.map(name => [name, (request: never) => this.call(MessagingService.method[name], request)])) as unknown as TeamsChatMethods;
+    readonly methods = Object.fromEntries([...METHODS, ...CHANNEL_METHODS].map(name => [name, (request: never) => this.call(MessagingService.method[name], request)])) as unknown as TeamsChatMethods & TeamsChannelMethods;
 
     watch(_request: WatchMessagesRequest, context: HandlerContext): AsyncIterable<WatchMessagesResponse> {
         const reconcile = (reason: string, totalUnread: number) => create(WatchMessagesResponseSchema, {

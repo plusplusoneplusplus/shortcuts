@@ -146,6 +146,7 @@ export function createCreatePullRequestTool(deps: CreatePullRequestToolDeps): { 
                 processId: deps.processId,
             }),
             host: host(deps),
+            served: true,
         }),
     };
 }

@@ -8,16 +8,20 @@
 //! The Node child calls back into it over the internal channel (`internal`),
 //! a separate loopback port for store calls, and for the turns this process
 //! runs for it when a provider's `COC_TURN_OWNER_<PROVIDER>` is `server`
-//! (`acp_turns`, `claude_turns`, `codex_turns`, `copilot_turns`).
+//! (`acp_turns`, `claude_turns`, `codex_turns`, `copilot_turns`), and the
+//! turns it writes to the chat database it owns (`turn_writes`).
 
 pub mod accounts;
 pub mod acp_turns;
+pub mod agent_catalog;
+pub mod agent_tools;
 pub mod azure_cli;
 pub mod batch;
 pub mod canvas_extensions;
 pub mod chat_database;
 mod chat_messages;
 pub mod chat_skills;
+pub mod chat_timers;
 pub mod chat_turns;
 mod chats;
 pub mod child;
@@ -25,9 +29,14 @@ pub mod claude_run;
 pub mod claude_turns;
 pub mod cli;
 pub mod codex_turns;
+mod copilot_cli;
+pub mod copilot_clis;
+pub mod copilot_provider;
+pub mod copilot_request;
 mod copilot_run;
 pub mod copilot_turns;
 pub mod credentials;
+mod data_transfer;
 pub mod file_store;
 pub mod internal;
 pub mod json;
@@ -35,8 +44,12 @@ pub mod language_servers;
 pub mod live;
 pub mod live_config;
 pub mod mcp_client;
+pub mod page_sockets;
 pub mod pairings;
+pub mod prompt_completion;
 pub mod proxy;
+mod pull_request_lookup;
+mod pull_request_opener;
 pub mod remote_servers;
 pub mod rpc;
 pub mod sandboxes;
@@ -47,8 +60,15 @@ pub mod stores;
 pub mod streams;
 mod task_queues;
 pub mod teams_chats;
+pub mod teams_mcp_tokens;
+pub mod teams_sign_in;
 pub mod terminals;
 pub mod tool_scripts;
+pub mod turn_guard;
+pub mod turn_prompt;
+pub mod turn_settings;
+pub mod turn_tools;
+pub mod turn_writes;
 pub mod turns;
 pub mod voice;
 pub mod websocket;
@@ -103,7 +123,12 @@ fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Resul
             }
         }
     }
-    let in_database = [(StoreId::Queue, "queue is"), (StoreId::Sandboxes, "sandbox records are")];
+    let in_database = [
+        (StoreId::Queue, "queue is"),
+        (StoreId::Sandboxes, "sandbox records are"),
+        (StoreId::AgentTools, "chats agents read are"),
+        (StoreId::ChatTimers, "crons and wake-ups are"),
+    ];
     for (store, what) in in_database {
         if owners.owner(store) == StoreOwner::Server
             && owners.owner(StoreId::Sqlite) == StoreOwner::Node
@@ -123,29 +148,38 @@ fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Resul
 fn internal_registry(stores: &Stores) -> Result<internal::Registry, String> {
     let turns = process_turn_owners().map_err(|error| error.to_string())?;
     let mut registry = stores.channel();
+    if let Some(chats) = &stores.chats {
+        turn_writes::TurnWrites::new(chats.clone()).register(&mut registry);
+    }
     if turns.owner(TurnProvider::Acp) == StoreOwner::Server {
         acp_turns::AcpTurns::default().register(&mut registry);
         eprintln!("[coc-server] running ACP turns here ({}=server)", TurnProvider::Acp.env_var());
     }
     if turns.owner(TurnProvider::Claude) == StoreOwner::Server {
-        claude_turns::ClaudeTurns::default().register(&mut registry);
+        claude_turns::ClaudeTurns::writing_to(stores.chats.clone()).register(&mut registry);
         eprintln!(
             "[coc-server] running Claude turns here ({}=server)",
             TurnProvider::Claude.env_var()
         );
     }
     if turns.owner(TurnProvider::Codex) == StoreOwner::Server {
-        codex_turns::CodexTurns::default().register(&mut registry);
+        codex_turns::CodexTurns::writing_to(stores.chats.clone()).register(&mut registry);
         eprintln!(
             "[coc-server] running Codex turns here ({}=server)",
             TurnProvider::Codex.env_var()
         );
     }
     if turns.owner(TurnProvider::Copilot) == StoreOwner::Server {
-        copilot_turns::CopilotTurns::default().register(&mut registry);
+        copilot_turns::CopilotTurns::writing_to(stores.chats.clone()).register(&mut registry);
         eprintln!(
             "[coc-server] running Copilot CLI turns here ({}=server)",
             TurnProvider::Copilot.env_var()
+        );
+    }
+    if stores.agent_tools.is_some() {
+        eprintln!(
+            "[coc-server] serving agents their tools here ({}=server)",
+            StoreId::AgentTools.env_var()
         );
     }
     Ok(registry)
@@ -289,14 +323,24 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         if let Some(servers) = &stores.language_servers {
                             servers.connect(&node);
                         }
+                        if let Some(pages) = &stores.page_sockets {
+                            pages.connect(&node);
+                        }
+                        if let Some(tools) = &stores.agent_tools {
+                            tools.connect(&node);
+                        }
                         if let Some(skills) = &stores.chat_skills {
                             skills.connect(&node);
+                        }
+                        if let Some(turns) = &stores.turn_prompt {
+                            turns.connect(&node);
                         }
                         if let Some(queue) = &stores.queue {
                             queue.start(node.clone(), Vec::new());
                         }
                         if let Some(servers) = &stores.remote_servers {
                             servers.connect(&node);
+                            servers.serve_locally_at(public);
                         }
                         services::Registry::for_owners(&owners, &node, &stores)
                     });
@@ -313,6 +357,14 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                                 }
                             }
                         });
+                    }
+                    let completion = stores.prompt_completion.clone();
+                    let completes = services.methods().contains(&services::chat_service::COMPLETE_PROMPT);
+                    if let Some(completion) = completion.filter(|_| completes) {
+                        tokio::spawn(completion.warm_up(node.clone()));
+                    }
+                    if let Some(timers) = stores.chat_timers.clone() {
+                        tokio::spawn(timers.start(node.clone()));
                     }
                     if let Some(auto_pull) = stores.auto_pull.clone() {
                         tokio::spawn(async move { auto_pull.start(node).await });

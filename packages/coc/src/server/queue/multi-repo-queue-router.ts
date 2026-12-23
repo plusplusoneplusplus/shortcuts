@@ -46,6 +46,7 @@ import type { ExecutorRuntimeCapabilities } from '../executors/executor-runtime-
 import { sandboxExecutionPaths } from '../sandboxes/sandbox-execution-path';
 import type { AskUserAnswerInput, AskUserAnswerValue } from '../llm-tools/ask-user-tool';
 import type { DreamRunExecutor } from '../dreams/dream-runner';
+import type { OpenTurnTools, TurnToolsRequest } from '../executors/chat-base-executor';
 import type { FollowUpTurnOptions } from '../executors/follow-up-executor';
 import {
     createImplementPlanPrMergeStatusFetcher,
@@ -199,7 +200,8 @@ export class MultiRepoQueueRouter extends EventEmitter {
         this.workspacePreparer = prepare;
     }
 
-    private async prepareChatWorkspace(workspaceId: string | undefined) {
+    /** Has a sandbox chat's checkout ready; undefined for any other chat. */
+    async prepareChatWorkspace(workspaceId: string | undefined) {
         const sandbox = await this.workspacePreparer?.(workspaceId);
         if (sandbox) {this.registerRepoId(sandbox.workspaceId, sandbox.rootPath);}
         return sandbox;
@@ -520,6 +522,13 @@ export class MultiRepoQueueRouter extends EventEmitter {
             if (!bridge.runOwnerScript) throw new OwnerScriptUnavailableError('Script owner runtime is unavailable');
             return bridge.runOwnerScript(request);
         };
+
+    /** The tools of a turn that `coc-server` runs, on the bridge its answers go to. */
+    async openTurnTools(request: TurnToolsRequest): Promise<OpenTurnTools> {
+        const open = await this.withOwnerBridge(request.chatId, async bridge => bridge.openTurnTools?.(request));
+        if (!open) {throw new Error('The folder of this chat is unknown.');}
+        return open;
+    }
 
     /** Recover buffered results on the original parent's queue, independent of topic selection. */
     async recoverPendingMessages(workspaceId: string, processId: string): Promise<void> {

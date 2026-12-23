@@ -15,6 +15,7 @@ import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { create, toBinary } from '@bufbuild/protobuf';
 import { CreateFileRequestSchema, ProjectService, RootKind, SearchFilesRequestSchema, createCocClient, createCocTransport, recordDocumentId } from '@plusplusoneplusplus/coc-api';
+import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { CanvasStore, type CreateCanvasInput } from '../../src/server/canvas/canvas-store';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
@@ -22,6 +23,7 @@ import { rustFrontUnavailable, startRustFront, type RustFront } from './targets'
 const why = rustFrontUnavailable();
 
 const REPO = 'ws-rust-front-file-writes';
+const SANDBOX = 'sandbox-preview1';
 const VIRTUAL = 'global-workspace-00';
 const root = { kind: 'ROOT_KIND_REPO', id: REPO };
 const json = { 'content-type': 'application/json' };
@@ -95,9 +97,25 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         fs.mkdirSync(bin);
         fs.writeFileSync(path.join(bin, 'xdg-open'), '#!/bin/sh\n{ echo "$1"; env | grep -E "^COC_(SERVICE|STORE|TURN)_OWNER_"; } > "$OPENED.part"\nmv "$OPENED.part" "$OPENED"\n', { mode: 0o755 });
         const opens = (side: number) => ({ PATH: `${bin}${path.delimiter}${process.env.PATH}`, OPENED: path.join(base, `opened-${side}`) });
+        // A sandbox is there before the servers start, because Node keeps sandbox records in memory.
+        const data = await Promise.all([0, 1].map(async side => {
+            const dataDir = path.join(base, String(side), 'data');
+            const box = path.join(base, String(side), 'box');
+            fs.mkdirSync(dataDir, { recursive: true });
+            fs.writeFileSync(path.join(dataDir, 'config.yaml'), 'terminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\n');
+            fs.mkdirSync(path.join(box, 'one', 'src'), { recursive: true });
+            fs.writeFileSync(path.join(box, 'one', 'src', 'in-box.ts'), 'boxed\n');
+            const store = new SqliteProcessStore({ dbPath: path.join(dataDir, 'processes.db') });
+            try {
+                await store.registerWorkspace({ id: SANDBOX, name: 'box', rootPath: box, virtual: true });
+                const record = { id: SANDBOX.slice('sandbox-'.length), name: 'box', workspaceId: SANDBOX, status: 'ready', rootPath: box, repos: [{ name: 'one', path: path.join(box, 'one') }] };
+                new DocumentCollection<object>(store.getDatabase(), 'sandboxes').put('_server', record.id, record);
+            } finally {store.close();}
+            return dataDir;
+        }));
         [node, rust] = await Promise.all([
-            startRustFront('127.0.0.1', { ...opens(0), COC_SERVICE_OWNER_FILE_SERVICE: 'node' }),
-            startRustFront('127.0.0.1', { ...opens(1), COC_SERVICE_OWNER_FILE_SERVICE: 'server', COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_SQLITE: 'server' }),
+            startRustFront('127.0.0.1', { ...opens(0), COC_SERVICE_OWNER_FILE_SERVICE: 'node' }, false, data[0]),
+            startRustFront('127.0.0.1', { ...opens(1), COC_SERVICE_OWNER_FILE_SERVICE: 'server', COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_SQLITE: 'server' }, false, data[1]),
         ]);
         for (const [index, front] of [node, rust].entries()) {
             const repo = path.join(base, String(index), 'repo');
@@ -301,6 +319,74 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
             for (const content of [false, true]) {await find({ root: { ...project, id }, query: 'foo', content });}
         }
         for (const method of ['ListFiles', 'GetFile', 'CreateFile']) {await same(none, method, { root: project, path: 'x' });}
+    }, 120_000);
+
+    it('previews files like the Node server', async () => {
+        const PNG = Buffer.from('iVBORw0KGgo=', 'base64');
+        const PROJECT_MEMBER = 'ws-rust-front-preview-member';
+        const projects: string[] = [];
+        for (const [side, front] of [node, rust].entries()) {
+            const write = (file: string, content: string | Buffer) => {
+                fs.mkdirSync(path.dirname(path.join(repos[side], file)), { recursive: true });
+                fs.writeFileSync(path.join(repos[side], file), content);
+            };
+            write('previews/long.txt', Array.from({ length: 700 }, (_, n) => `line ${n}`).join('\n'));
+            write('previews/page.html', '<p>é</p>');
+            write('previews/small.PNG', PNG);
+            write('previews/large.png', Buffer.alloc(2 * 1024 * 1024 + 1));
+            write('previews/doc.pdf', '%PDF');
+            write('previews/empty', '');
+            for (let n = 0; n < 35; n++) {write(`previews/many/f${n}.txt`, 'x');}
+            fs.symlinkSync('/etc', path.join(repos[side], 'previews', 'out'), 'dir');
+            const member = path.join(base, String(side), 'member');
+            fs.mkdirSync(path.join(member, 'src'), { recursive: true });
+            fs.writeFileSync(path.join(member, 'src', 'only-here.ts'), 'x\n');
+            fs.writeFileSync(path.join(member, 'README.md'), 'member\n');
+            const client = createCocClient(ProjectService, createCocTransport({ baseUrl: front.url }));
+            await client.createRepo({ rootPath: member, name: 'member', id: PROJECT_MEMBER });
+            projects.push((await client.createProject({ name: 'Previewed', repoIds: [REPO, PROJECT_MEMBER] })).project!.id);
+        }
+        expect(projects[0]).toBe(projects[1]);
+        const none = () => path.join(base, 'none');
+        const own = (text: string, side: number) => text.replaceAll(path.join(base, String(side)), 'BASE').replace(/"mtimeMs":[\d.]+/g, '"mtimeMs":0');
+        const get = (request: object | ((side: number) => object)) => same(none, 'GetFile', request, own);
+        const views = ['FILE_VIEW_PREVIEW', 'FILE_VIEW_STAT', 'FILE_VIEW_HTML', 'FILE_VIEW_IDENTITY'];
+        const names = [
+            'README.md', 'src', '.', 'src/deep/../a.ts', 'none.txt', 'README.md/x', '../outside', '/etc/passwd', 'bin.dat', 'huge.txt', 'previews/long.txt', 'previews/page.html', 'previews/page.html?x#y', 'previews/small.PNG', 'previews/large.png',
+            'previews/doc.pdf', 'previews/empty', 'previews/many', 'previews/out/passwd', 'previews/out', 'readme.MD', 'src//a.ts', 'file:///etc/x.html', 'file://host/x.html', 'a\0b', '',
+        ];
+        for (const view of views) {
+            for (const at of names) {await get({ root, path: at, view });}
+            await get(side => ({ root, path: path.join(repos[side], 'previews', 'page.html'), view }));
+            await get(side => ({ root, path: `file://${path.join(repos[side], 'previews', 'page.html')}`, view }));
+            await get(side => ({ root, path: path.join([node, rust][side].dataDir, 'config.yaml'), view }));
+            for (const at of ['src/only-here.ts', 'README.md', 'none.ts', '../x', 'src']) {await get({ root: { ...root, id: projects[0] }, path: at, view });}
+            await get(side => ({ root: { ...root, id: projects[0] }, path: path.join(base, String(side), 'member', 'README.md'), view }));
+            for (const at of ['src/in-box.ts', 'one/src/in-box.ts', 'none.ts', '../x']) {await get({ root: { ...root, id: SANDBOX }, path: at, view });}
+            for (const other of [{ kind: root.kind, id: 'no-such-repo' }, { kind: root.kind }, { kind: 'ROOT_KIND_NOTES', id: REPO }, { kind: 'ROOT_KIND_SERVER' }]) {await get({ root: other, path: 'README.md', view });}
+            await get({ path: 'README.md', view });
+        }
+        for (const lines of [0, 1, 3, 500, 9999, -1]) {
+            for (const at of ['previews/long.txt', 'README.md', 'crlf.txt', 'previews/empty']) {await get({ root, path: at, view: views[0], lines });}
+        }
+        const boxed = await get({ root: { ...root, id: SANDBOX }, path: 'src/in-box.ts', view: views[0] }) as { preview: { lines: string[] } }[];
+        expect(boxed.map(got => got.preview.lines)).toEqual([['boxed'], ['boxed']]);
+        for (const repo of repos) {fs.unlinkSync(path.join(repo, 'previews', 'out'));} // the other tests read every file
+    }, 120_000);
+
+    it('reads files by their server path like the Node server', async () => {
+        const server = { kind: 'ROOT_KIND_SERVER' };
+        const none = () => path.join(base, 'none');
+        const own = (text: string, side: number) => text.replaceAll(path.join(base, String(side)), 'BASE');
+        const get = (request: object | ((side: number) => object)) => same(none, 'GetFile', request, own);
+        for (const file of ['README.md', 'src/a.ts', 'bin.dat', 'huge.txt', 'src', 'none', 'src/../crlf.txt']) {await get(side => ({ root: server, path: path.join(repos[side], file) }));}
+        await get(side => ({ root: server, path: path.join([node, rust][side].dataDir, 'preferences-none.json') }));
+        for (const at of ['', ' ', '/etc/passwd', '~/no-such-file', 'relative/none.txt', '/']) {await get({ root: server, path: at });}
+        // Roots and paths that name no file.
+        for (const req of [{}, { path: 'x' }, { root }, { root, path: '/' }, { root: { kind: root.kind }, path: 'x' }, { root: { id: REPO }, path: 'x' }, { root: { kind: 99, id: REPO }, path: 'x' }, { root: { kind: 'ROOT_KIND_PROJECT', id: REPO }, path: 'x' }, { root: { kind: 'ROOT_KIND_PROJECT' } }]) {
+            await compare('GetFile', req);
+            await compare('ListFiles', req);
+        }
     }, 120_000);
 
     it.skipIf(process.platform !== 'linux')('shows a file in the file manager like the Node server', async () => {

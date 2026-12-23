@@ -2146,7 +2146,7 @@ export function UnifiedRightPanel({
                                 data-testid="unified-panel-empty-open"
                                 onClick={toggleMenu}
                                 className={cn(
-                                    'rounded border border-[#c8c8c8] px-2.5 py-1 text-xs text-[#1f1f1f] hover:bg-[#e8e8e8]',
+                                    'tap-target rounded border border-[#c8c8c8] px-2.5 py-1 text-xs text-[#1f1f1f] hover:bg-[#e8e8e8]',
                                     'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/40',
                                     'dark:border-[#3c3c3c] dark:text-[#cccccc] dark:hover:bg-[#37373d]',
                                 )}

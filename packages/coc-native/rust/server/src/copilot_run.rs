@@ -15,7 +15,8 @@
 //! (permission prompts behind the dangerous-command guard, ask_user, MCP
 //! sign-in, the tool inventory). It reaches a run through its lines and the
 //! operations documented in [`crate::copilot_turns`]. Every line goes out
-//! through [`Run::emit`].
+//! through [`Run::emit`]; a chat's reply that is written here ([`Writes`])
+//! goes into its live turn at the same moment.
 //!
 //! - `turn`: the session's events, the timers and the todos.
 //! - `auth`: MCP servers that need a sign-in.
@@ -41,11 +42,14 @@ use coc_native_core::copilot::request::{
 use coc_native_core::copilot::session_config;
 use coc_native_core::jsonrpc_stdio::wire::INTERNAL_ERROR;
 use coc_native_core::ralph::json::Js;
+use coc_native_core::sqlite::Database;
 use coc_native_core::terminal_sessions::iso_string;
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, oneshot, Notify};
+use tokio::task::JoinSet;
 
 use crate::copilot_turns::Conn;
+use crate::turn_writes::LiveTurn;
 use auth::AuthRouter;
 use turn::{Ended, State};
 
@@ -72,6 +76,12 @@ enum AskError {
 
 type Answer = Result<Js, String>;
 
+/// The chat whose reply a run writes, and the database it is stored in.
+pub(crate) struct Writes {
+    pub(crate) live: Arc<LiveTurn>,
+    pub(crate) database: Database,
+}
+
 /// One turn in progress.
 pub(crate) struct Run {
     conn: Weak<Conn>,
@@ -79,6 +89,9 @@ pub(crate) struct Run {
     request: Js,
     plan: SessionPlan,
     lines: mpsc::UnboundedSender<Vec<Value>>,
+    writes: Option<Writes>,
+    /// The reply's rows being stored; the turn ends after them.
+    flushes: Mutex<JoinSet<Result<(), String>>>,
     tokio: tokio::runtime::Handle,
     /// The timers' clock.
     clock: Instant,
@@ -91,6 +104,9 @@ pub(crate) struct Run {
     cancelled: Notify,
     /// Session todos are read one after another.
     todos: tokio::sync::Mutex<()>,
+    /// Held while the session is detached: a turn that timed out may be
+    /// detached by its timer and by its end.
+    detaching: tokio::sync::Mutex<()>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -133,6 +149,7 @@ impl Run {
         shared: Shared,
         request: Js,
         lines: mpsc::UnboundedSender<Vec<Value>>,
+        writes: Option<Writes>,
     ) -> Arc<Self> {
         let win32 = cfg!(windows);
         Arc::new(Self {
@@ -142,6 +159,8 @@ impl Run {
             auth: AuthRouter::of(&request),
             request,
             lines,
+            writes,
+            flushes: Mutex::default(),
             tokio: tokio::runtime::Handle::current(),
             clock: Instant::now(),
             state: Mutex::default(),
@@ -149,12 +168,37 @@ impl Run {
             timers_changed: Notify::new(),
             cancelled: Notify::new(),
             todos: tokio::sync::Mutex::default(),
+            detaching: tokio::sync::Mutex::default(),
         })
     }
 
     /// Tell Node something: the one way out of a run.
     fn emit(&self, line: Value) {
         let _ = self.lines.send(vec![line]);
+    }
+
+    /// Put a part of the reply into the chat's live turn (`put` says whether
+    /// its row is due), and store the row when due. A reply that cannot be
+    /// stored fails the turn.
+    fn write(self: &Arc<Self>, put: impl FnOnce(&LiveTurn) -> bool) {
+        let Some(writes) = self.writes.as_ref().filter(|writes| put(&writes.live)) else { return };
+        let (live, database) = (Arc::clone(&writes.live), writes.database.clone());
+        let run = Arc::clone(self);
+        let flush = async move {
+            let stored = live.flush(database, true).await;
+            if let Err(message) = &stored {
+                run.fail_turn(message);
+                let _ = run.soft_abort().await;
+            }
+            stored
+        };
+        lock(&self.flushes).spawn_on(flush, &self.tokio);
+    }
+
+    /// Reply text, for Node and for the chat's live turn.
+    fn emit_chunk(self: &Arc<Self>, text: &str) {
+        self.write(|live| live.chunk(text));
+        self.emit(json!({ "kind": "chunk", "text": text }));
     }
 
     fn log(&self, level: &str, message: &str, fields: Value) {
@@ -224,6 +268,7 @@ impl Run {
 
     /// Detach from the CLI session (two tries); later events are dropped.
     async fn detach(&self) -> Result<(), String> {
+        let _one = self.detaching.lock().await;
         if lock(&self.state).detached {
             return Ok(());
         }
@@ -296,7 +341,10 @@ impl Run {
     /// Run the turn, detach, and send its `done` line.
     pub(crate) async fn drive(self: Arc<Self>) {
         let mut effective_model = self.field("model");
-        let result = match self.turn(&mut effective_model).await {
+        let ended = self.turn(&mut effective_model).await;
+        let flushes = std::mem::take(&mut *lock(&self.flushes));
+        let stored: Result<(), String> = flushes.join_all().await.into_iter().collect();
+        let result = match ended.and_then(|result| stored.map(|()| result)) {
             Ok(result) => result,
             Err(message) => {
                 let state = lock(&self.state);
@@ -314,11 +362,14 @@ impl Run {
         if let Some(auth) = &self.auth {
             auth.close();
         }
-        let opened = {
+        let (opened, cancelled) = {
             let mut state = lock(&self.state);
             state.stoppable = false;
-            state.opened
+            (state.opened, state.cancelled)
         };
+        if let Some(writes) = self.writes.as_ref().filter(|_| cancelled) {
+            writes.live.settle_stopped();
+        }
         if opened {
             let _ = self.detach().await;
         }

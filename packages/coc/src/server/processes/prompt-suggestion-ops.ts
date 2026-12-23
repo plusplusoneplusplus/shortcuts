@@ -11,6 +11,7 @@
 
 import { readGlobalPreferences } from '../preferences-handler';
 import type { ISDKService } from '../../agents';
+import { agentCatalogInServer } from '../../agents/server-agent-catalog';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import {
     PromptAutocompleteService,
@@ -47,8 +48,8 @@ export function createPromptSuggestionOps(
 
     // Pre-warm the autocomplete pipeline (spawn SDK client + warm AI session)
     // at startup so the first user keystroke doesn't pay the multi-second
-    // cold-start cost.
-    if (aiService) {
+    // cold-start cost. coc-server keeps its own when it starts the agents' tools.
+    if (aiService && !agentCatalogInServer()) {
         void service.prewarm();
     }
 

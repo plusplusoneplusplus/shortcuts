@@ -80,18 +80,26 @@ pub enum StoreId {
     Terminals,
     /// The running language servers and the editors attached to them.
     LanguageServers,
+    /// The dashboard's live connections (`/ws`) and the requests sent to one open
+    /// window over them (`core::live_relays`).
+    PageSockets,
     /// The running canvas extensions.
     CanvasExtensions,
     /// `run_tool_script`'s connections to a turn's MCP servers.
     McpClient,
     /// The running scripts of `run_tool_script`.
     ToolScripts,
+    /// The models and plan usage the agents' command line tools report.
+    AgentCatalog,
     /// The skills a chat's agent gets, and `skills-effective/`, where they are
     /// put together for it.
     ChatSkills,
     /// The remote servers: their records (in `Sqlite`, which this one needs), and
     /// the `ssh` and `devtunnel` connections to them.
     RemoteServers,
+    /// CoC's own agent tools: the endpoint agents call them on, and the tools that
+    /// run there (`rust/server/src/agent_tools.rs`). Needs `Sqlite` moved too.
+    AgentTools,
     /// The server's recent log lines, which `WatchLogs` shows (not the log files).
     Logs,
     /// The main SQLite database.
@@ -104,10 +112,13 @@ pub enum StoreId {
     /// The task queues, `queue_*` tables in `Sqlite`, and which task starts
     /// next (`rust/server/src/task_queues.rs`). Needs `Sqlite` moved too.
     Queue,
+    /// The clocks of chats' repeating messages (crons) and wake-ups, and what each
+    /// does when it is due (`rust/server/src/chat_timers.rs`). Needs `Sqlite` moved too.
+    ChatTimers,
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 20] = [
+    pub const ALL: [StoreId; 24] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -118,16 +129,20 @@ impl StoreId {
         StoreId::Sandboxes,
         StoreId::Terminals,
         StoreId::LanguageServers,
+        StoreId::PageSockets,
         StoreId::CanvasExtensions,
         StoreId::McpClient,
         StoreId::ToolScripts,
+        StoreId::AgentCatalog,
         StoreId::ChatSkills,
         StoreId::RemoteServers,
+        StoreId::AgentTools,
         StoreId::Logs,
         StoreId::Sqlite,
         StoreId::GitOps,
         StoreId::Settings,
         StoreId::Queue,
+        StoreId::ChatTimers,
     ];
 
     /// The id used in the environment, the TS API and channel paths.
@@ -143,16 +158,20 @@ impl StoreId {
             StoreId::Sandboxes => "sandboxes",
             StoreId::Terminals => "terminals",
             StoreId::LanguageServers => "language_servers",
+            StoreId::PageSockets => "page_sockets",
             StoreId::CanvasExtensions => "canvas_extensions",
             StoreId::McpClient => "mcp_client",
             StoreId::ToolScripts => "tool_scripts",
+            StoreId::AgentCatalog => "agent_catalog",
             StoreId::ChatSkills => "chat_skills",
             StoreId::RemoteServers => "remote_servers",
+            StoreId::AgentTools => "agent_tools",
             StoreId::Logs => "logs",
             StoreId::Sqlite => "sqlite",
             StoreId::GitOps => "git_ops",
             StoreId::Settings => "settings",
             StoreId::Queue => "queue",
+            StoreId::ChatTimers => "chat_timers",
         }
     }
 
@@ -333,16 +352,20 @@ mod tests {
                 "sandboxes",
                 "terminals",
                 "language_servers",
+                "page_sockets",
                 "canvas_extensions",
                 "mcp_client",
                 "tool_scripts",
+                "agent_catalog",
                 "chat_skills",
                 "remote_servers",
+                "agent_tools",
                 "logs",
                 "sqlite",
                 "git_ops",
                 "settings",
-                "queue"
+                "queue",
+                "chat_timers"
             ]
         );
     }

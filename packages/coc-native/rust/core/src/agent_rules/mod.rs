@@ -6,13 +6,13 @@
 //! ([`Js`]), in the key order the TypeScript produced.
 
 mod acp;
-mod claude;
+pub mod claude;
 mod claude_cli;
 mod codex;
-mod copilot;
-mod guard;
+pub mod copilot;
+pub mod guard;
 mod inventory;
-pub(crate) mod models;
+pub mod models;
 mod tools;
 mod wsl;
 

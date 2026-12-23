@@ -1,19 +1,14 @@
-//! `DeleteChat` and `StopChat` of a waiting chat, for `chat_queue`. The rules
-//! are those of coc's `server/processes/repo-chat-history-ops.ts` and
-//! `server/rpc/chat-service.ts`.
+//! `DeleteChat`, for `chat_queue`. The rules are those of coc's
+//! `server/processes/repo-chat-history-ops.ts` and `server/rpc/chat-service.ts`.
 //!
 //! A deleted chat takes its finished tasks and every chat started from it
 //! along. Node hears of each deleted chat (`chat-deleted`,
 //! `server/processes/front-chat-events.ts`) and drops what it keeps for it.
-//!
-//! Left to Node: stopping a chat that has started, which ends its turn.
 
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use coc_api::v1::{
-    Chat, ChatState, DeleteChatRequest, DeleteChatResponse, StopChatRequest, StopChatResponse,
-};
+use coc_api::v1::{DeleteChatRequest, DeleteChatResponse};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::process_reads::ProcessFilter;
 use coc_native_core::sqlite::Database;
@@ -21,20 +16,14 @@ use coc_native_core::store::note_chat::unbind_task;
 use coc_native_core::store::process::delete_process;
 use coc_native_core::store::process_ops::get_all_processes_json;
 use coc_native_core::store::queue::remove_finished_tasks_of;
-use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::chat_queue::{head, refuse, workspace_of, ChatQueue};
 use super::chat_reads::blocking;
 use super::queue_rows::QUEUE_PREFIX;
-use super::{failed, node_query_failed, Answer, Code};
+use super::{failed, Answer, Code};
 use crate::chat_messages::values::{string, text, Read};
-use crate::rpc::{query_as, send_event};
-
-#[derive(Deserialize)]
-struct Cancelled {
-    cancelled: bool,
-}
+use crate::rpc::send_event;
 
 /// The chat a task runs in, if it names one.
 pub fn chat_of(task: &Js) -> Option<String> {
@@ -77,29 +66,6 @@ fn remains(chat: &Js) -> Value {
 }
 
 impl ChatQueue {
-    pub async fn stop(self: Arc<Self>, req: StopChatRequest) -> Result<StopChatResponse, Answer> {
-        let task = req.id.strip_prefix(QUEUE_PREFIX).filter(|_| !req.force_fail);
-        let task = task.ok_or(Answer::Decline)?;
-        // Waits for the changes made so far.
-        self.context("", false).await?;
-        let (database, id) = (self.reads.store()?.database, req.id.clone());
-        let started = blocking(move || Ok(head(&database, &id)?.is_some())).await?;
-        let known = self.queues.read(None, |queue| queue.tasks.task(task).is_some());
-        if started || !known.contains(&true) {
-            return Err(Answer::Decline);
-        }
-        let done: Cancelled =
-            query_as(&self.reads.node, "queue-cancel", &json!({ "task": task }))
-                .await
-                .map_err(|error| node_query_failed("cancelling the task", error))?;
-        if !done.cancelled {
-            return Err(refuse(Code::NotFound, "Task not found or not cancellable"));
-        }
-        eprintln!("[Queue] cancel task={task}");
-        let chat = Chat { id: req.id, state: ChatState::Idle as i32, ..Default::default() };
-        Ok(StopChatResponse { chat: Some(chat), ..Default::default() })
-    }
-
     pub async fn delete(
         self: Arc<Self>,
         req: DeleteChatRequest,

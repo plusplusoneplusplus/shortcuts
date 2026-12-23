@@ -9,7 +9,7 @@ export interface BreakpointState {
     breakpoint: Breakpoint;
 }
 
-const MOBILE_QUERY = '(max-width: 767px)';
+export const MOBILE_QUERY = '(max-width: 767px)';
 const TABLET_QUERY = '(min-width: 768px) and (max-width: 1023px)';
 
 function getBreakpoint(isMobile: boolean, isTablet: boolean): Breakpoint {

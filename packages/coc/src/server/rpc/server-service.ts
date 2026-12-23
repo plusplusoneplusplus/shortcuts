@@ -6,7 +6,7 @@ import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@conne
 import type { AdminDataOps } from '../admin/admin-data-ops';
 import { readDataStats } from './admin-service';
 import {
-    API_VERSION, GetServerResponseSchema, runBatchReads, ServerSchema, ServerService, servedMethods, TerminalSchema, type Terminal,
+    API_VERSION, GetServerResponseSchema, runBatchReads, type Server, ServerSchema, ServerService, servedMethods, TerminalSchema, type Terminal,
     type DistributionSchema, type ListTokenUsageResponseSchema, type ListTurnPerformanceResponseSchema, type TokenUsageSchema,
 } from '@plusplusoneplusplus/coc-api';
 import type { TokenUsageStatsResponse, TurnPerformanceStatsResponse } from '@plusplusoneplusplus/coc-native';
@@ -147,6 +147,34 @@ async function timeBatchRead<T>(method: string, read: () => Promise<T>): Promise
     }
 }
 
+/** Which costlier parts of `Server` to fill. */
+export interface ServerParts { dataStats: boolean; voice: boolean; chatCount: boolean }
+
+/** `Server` without the fields the live config decides. */
+export async function serverFacts(deps: ServerServiceDeps, methods: string[], parts: ServerParts): Promise<Server> {
+    if (parts.dataStats && !deps.admin) {throw new ConnectError('data stats are not available on this server', Code.Unimplemented);}
+    if (parts.voice && !deps.voice) {throw new ConnectError('voice dictation is not available on this server', Code.Unimplemented);}
+    const dataStats = parts.dataStats && deps.admin ? await readDataStats(deps.admin) : undefined;
+    const voice = parts.voice ? await deps.voice?.status() : undefined;
+    const chatCount = parts.chatCount ? await deps.chatCount?.() ?? 0 : 0;
+    return create(ServerSchema, {
+        version: deps.version,
+        identity: deps.identity,
+        startedAt: timestampFromDate(deps.startedAt),
+        apiVersion: API_VERSION,
+        dataDir: deps.dataDir ?? '',
+        methods,
+        dashboardBuild: deps.dashboardBuild?.() ?? '',
+        chatCount: BigInt(chatCount),
+        commit: readBuildCommit(),
+        bindAddress: deps.bindAddress ?? '',
+        dataStats,
+        voice,
+        timeZone: serverTimeZone(),
+        runningBackgroundCommands: deps.runningBackgroundCommands?.() ?? backgroundCommandsTracker.total(),
+    });
+}
+
 export function registerServerService(router: ConnectRouter, deps: ServerServiceDeps, more: Partial<ServiceImpl<typeof ServerService>> = {}): void {
     router.service(ServerService, {
         ...more,
@@ -156,34 +184,17 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
         async getServer(req, ctx) {
             ctx.responseHeader.set('Cache-Control', 'no-store');
             const wants = (path: string) => req.readMask?.paths.includes(path) ?? false;
-            if (wants('data_stats') && !deps.admin) {throw new ConnectError('data stats are not available on this server', Code.Unimplemented);}
-            const dataStats = wants('data_stats') && deps.admin ? await readDataStats(deps.admin) : undefined;
-            const voice = wants('voice') ? await voiceOps().status() : undefined;
-            const chatCount = await deps.chatCount?.() ?? 0;
+            const facts = await serverFacts(deps, servedMethods(router), { dataStats: wants('data_stats'), voice: wants('voice'), chatCount: true });
             const runtime = deps.runtime?.();
             return create(GetServerResponseSchema, {
-                server: create(ServerSchema, {
+                server: Object.assign(facts, {
                     name: deps.getName(),
-                    version: deps.version,
-                    identity: deps.identity,
-                    startedAt: timestampFromDate(deps.startedAt),
-                    apiVersion: API_VERSION,
                     usageLimitAutoRetry: deps.usageLimitAutoRetry?.() ?? true,
-                    dataDir: deps.dataDir ?? '',
                     configFilePath: deps.configFilePath?.() ?? '',
-                    methods: servedMethods(router),
-                    dashboardBuild: deps.dashboardBuild?.() ?? '',
-                    chatCount: BigInt(chatCount),
-                    commit: readBuildCommit(),
                     // batchReadsGzip: CORS allows Connect-Accept-Encoding (rpc-handler), so a page on
                     // another origin may ask this server's batches for gzip.
                     features: { ...(runtime ? JSON.parse(JSON.stringify(runtime.features)) as JsonObject : {}), batchReadsGzip: true },
                     configRevision: BigInt(runtime?.revision ?? 0),
-                    bindAddress: deps.bindAddress ?? '',
-                    dataStats,
-                    voice,
-                    timeZone: serverTimeZone(),
-                    runningBackgroundCommands: deps.runningBackgroundCommands?.() ?? backgroundCommandsTracker.total(),
                 }),
             });
         },

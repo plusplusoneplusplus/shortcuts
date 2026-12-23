@@ -105,8 +105,20 @@ pub const THREAD_TESTS_GUIDANCE: &str = concat!(
     "Whenever you do ask about tests, name each failing test and its error in the question."
 );
 
+/// The tool a project thread resolves itself with.
+pub const THREAD_RESOLVE_TOOL: &str = "set_thread_resolved";
+
+/// How project threads are told to use [`THREAD_RESOLVE_TOOL`].
+pub const THREAD_RESOLVE_GUIDANCE: &str = concat!(
+    "Resolving: when your work is finished and nothing is left for the user or you, ",
+    "call `set_thread_resolved` (for a simple fix or change, right after you open or merge its PR). ",
+    "The thread then resolves once this turn ends and all its PRs have merged. ",
+    "Do not call it when follow-ups may come: a design, doc or artifact the user still has to review, open questions, ",
+    "or a plan with more PRs to come. If new work arrives after you called it, call it again with resolved: false."
+);
+
 /// The guidance constants by their old export names, in declaration order.
-pub const GUIDANCE: [(&str, &str); 8] = [
+pub const GUIDANCE: [(&str, &str); 9] = [
     ("PROJECT_ARTIFACT_GUIDANCE", PROJECT_ARTIFACT_GUIDANCE),
     ("UI_SCREENSHOT_GUIDANCE", UI_SCREENSHOT_GUIDANCE),
     ("THREAD_BLOCKED_GUIDANCE", THREAD_BLOCKED_GUIDANCE),
@@ -115,6 +127,7 @@ pub const GUIDANCE: [(&str, &str); 8] = [
     ("THREAD_CLEANUP_GUIDANCE", THREAD_CLEANUP_GUIDANCE),
     ("THREAD_OWN_TASK_GUIDANCE", THREAD_OWN_TASK_GUIDANCE),
     ("THREAD_TESTS_GUIDANCE", THREAD_TESTS_GUIDANCE),
+    ("THREAD_RESOLVE_GUIDANCE", THREAD_RESOLVE_GUIDANCE),
 ];
 
 /// One installed canvas extension, as the catalog lists it.

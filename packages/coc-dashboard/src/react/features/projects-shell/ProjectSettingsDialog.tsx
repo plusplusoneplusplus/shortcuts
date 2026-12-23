@@ -234,7 +234,7 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
                     </button>
                     <input value={name} onChange={e => setName(e.target.value)} onBlur={saveName} aria-label={tr('projects.projectName')}
                         onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { e.stopPropagation(); setName(details.name); } }}
-                        data-testid="project-settings-name" className="min-w-0 flex-1 bg-transparent py-0.5 text-[13px] outline-none" />
+                        data-testid="project-settings-name" className="tap-target min-w-0 flex-1 bg-transparent py-0.5 text-[13px] outline-none" />
                 </div>
             </Row>
             {pickerOpen && (
@@ -259,7 +259,7 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
                     </span>
                     {instructionsDirty && (
                         <>
-                            <button type="button" onClick={() => setInstructions(details.instructions)} className="text-[12px] text-[#616161] hover:underline">{tr('projects.discard')}</button>
+                            <button type="button" onClick={() => setInstructions(details.instructions)} className="text-[12px] text-[#616161] dark:text-[#a0a0a0] hover:underline">{tr('projects.discard')}</button>
                             <button type="button" onClick={() => save('instructions', { instructions: instructions.trim() ? instructions : '' }, ['instructions'])}
                                 data-testid="project-settings-instructions-save"
                                 className="rounded-md bg-[#5b4bdb] px-2.5 py-1 text-[12px] font-semibold text-white hover:bg-[#4a3bcc]">{tr('common.save')}</button>

@@ -25,6 +25,7 @@ use coc_api::v1::{
     Voice as VoiceMessage, VoiceDownload, VoiceInstall, VoiceModel,
 };
 use coc_base::store_owner::StoreId;
+use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::js_trim;
 use coc_native_core::voice::engine::{self, TranscribeError, VoiceConfig};
 use coc_native_core::voice::{
@@ -148,6 +149,16 @@ impl Voice {
         let mut stores = self.fixes.lock().unwrap_or_else(PoisonError::into_inner);
         let open = || DictationFixStore::for_data_dir(Path::new(data_dir));
         work(stores.entry(data_dir.to_owned()).or_insert_with(open))
+    }
+
+    /// [`Self::status`] with `voice` of the live config.
+    pub async fn status_with(&self, data_dir: String, config: &Js) -> Result<VoiceMessage, Answer> {
+        let what = "reading the voice status";
+        let config = config.stringify().unwrap_or_else(|| "{}".to_owned());
+        let config = serde_json::from_str(&config).map_err(|error| failed(what, error))?;
+        let voice = self.clone();
+        let work = move || voice.status(Context { data_dir, config });
+        tokio::task::spawn_blocking(work).await.map_err(|error| failed(what, error))
     }
 
     fn status(&self, context: Context) -> VoiceMessage {
