@@ -1,6 +1,6 @@
 /**
  * GetQueue, UpdateQueue, UpdateChat's `queue.*` fields, CreateChat, SendMessage,
- * DeleteChat and StopChat of a waiting chat answered by coc-server while it owns the task queues. Reads are compared with Node's
+ * StopChat, AnswerQuestion, CompactChat, RetryNow and DeleteChat answered by coc-server while it owns the task queues. Reads are compared with Node's
  * answers byte for byte. A change is made by coc-server in one repo and by
  * Node (`?node`) in another with the same tasks, and both must end up alike.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
@@ -8,7 +8,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { SqliteProcessStore, type AIProcess } from '@plusplusoneplusplus/forge';
 import { NoteChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
@@ -219,9 +219,6 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
             expect(new NoteChatBindingStore(store.getDatabase()).get(repo, 'note.md')).toBeUndefined();
         }
         await sameAnswer(front.url, 'deleteChat', { id: 'unknown' });
-        await sameAnswer(front.url, 'stopChat', { id: 'unknown' }, false);
-        await sameAnswer(front.url, 'stopChat', { id: `done-${OURS}` }, false);
-        await sameAnswer(front.url, 'stopChat', { id: chats[OURS][0], forceFail: true }, false);
     }, 60_000);
 
     it('removes markers, waiting tasks and finished chats', async () => {
@@ -385,12 +382,15 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
         await sameAnswer(front.url, 'createChat', { task: { type: 'dream-run', payload: { workspaceId: OURS, trigger: 'manual', provider: 'nobody' } } });
     }, 60_000);
 
-    /** Send the same message to a chat of each repo, one through each server: the same answer, chat and queue after it. */
-    async function send(chat: (repo: string) => string, request: object): Promise<{ status: number; codes: (string | null)[]; body: Loose; chat: Loose; task?: Loose }> {
+    /** Send the same message to a chat of each repo. */
+    const send = (chat: (repo: string) => string, request: object) => act('SendMessage', chat, request);
+
+    /** Ask the same of a chat of each repo, one through each server: the same answer, chat and queue after it. */
+    async function act(method: string, chat: (repo: string) => string, request: object): Promise<{ status: number; codes: (string | null)[]; body: Loose; chat: Loose; task?: Loose }> {
         const sides = [];
         for (const repo of [OURS, NODES]) {
-            const answer = await fetch(`${front.url}/rpc/coc.v1.ChatService/SendMessage${repo === NODES ? '?node' : ''}`, {
-                method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chatId: chat(repo), ...request }),
+            const answer = await fetch(`${front.url}/rpc/coc.v1.ChatService/${method}${repo === NODES ? '?node' : ''}`, {
+                method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ [method === 'StopChat' ? 'id' : 'chatId']: chat(repo), ...request }),
             });
             const stored = await store.getProcess(chat(repo));
             const rows = store.getDatabase().prepare('SELECT status, priority, display_name, payload, config FROM queue_tasks').all() as Loose[];
@@ -403,7 +403,7 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
             }))));
         }
         expect(sides[0]).toEqual(sides[1]);
-        return sides[0] as Awaited<ReturnType<typeof send>>;
+        return sides[0] as Awaited<ReturnType<typeof act>>;
     }
 
     it('sends the same messages to chats', async () => {
@@ -448,6 +448,106 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
         expect((await send(repo => `queue_bare-send-${repo}`, { text: 'Hi', deliveryOnly: true })).status).toBe(200);
         expect((await send(repo => `queue_bare-send-${repo}`, { text: 'Hi' })).status).toBe(404);
     }, 120_000);
+
+    /** A chat of each repo with a session and two turns. */
+    async function talk(id: string, over: Loose = {}): Promise<(repo: string) => string> {
+        for (const repo of [OURS, NODES]) {
+            await addProcess(`queue_${id}-${repo}`, repo, {
+                sdkSessionId: 'session-1', workingDirectory: path.join(root, repo), ...over, metadata: { provider: 'claude', ...over.metadata },
+                conversationTurns: [
+                    { role: 'user', content: 'Why?', timestamp: new Date(1_790_000_000_000), turnIndex: 0, timeline: [] },
+                    { role: 'assistant', content: 'So.', timestamp: new Date(1_790_000_001_000), turnIndex: 1, timeline: [] },
+                ],
+            });
+        }
+        return repo => `queue_${id}-${repo}`;
+    }
+
+    it('stops the same chats', async () => {
+        const pendingMessages = [
+            { id: 'typed', content: 'And then?', createdAt: new Date(1_790_000_002_000).toISOString() },
+            { id: 'told', content: 'A thread is done', relayRequestId: 'r', createdAt: new Date(1_790_000_003_000).toISOString() },
+        ];
+        const running = await act('StopChat', await talk('running-stop', { status: 'running', endTime: undefined, pendingMessages }), {});
+        expect(running).toMatchObject({ status: 200, body: { chat: { state: 'CHAT_STATE_IDLE' }, restoredMessages: ['And then?'] }, chat: { status: 'cancelled', pendingMessages: [{ id: 'told' }] } });
+        // A message it had started a turn for is stopped too.
+        const asked = await talk('asked-stop');
+        await send(asked, { text: 'Go on' });
+        expect(await act('StopChat', asked, {})).toMatchObject({ status: 200, chat: { status: 'cancelled' } });
+        expect((await act('StopChat', asked, {})).status).toBe(200);
+        const done = await act('StopChat', await talk('done-stop'), {});
+        expect(done).toMatchObject({ status: 200, chat: { status: 'completed' } });
+        await act('StopChat', repo => `done-${repo}`, {});
+        await sameAnswer(front.url, 'stopChat', { id: 'unknown' });
+        await sameAnswer(front.url, 'stopChat', { id: 'queue_unknown' });
+        await sameAnswer(front.url, 'stopChat', { id: 'unknown', forceFail: true });
+        for (const reason of ['', 'Lost']) {
+            const { codes, body } = await act('StopChat', done => `queue_done-stop-${done}`, { forceFail: true, reason });
+            expect([codes, body.message]).toEqual([[null, null], 'Task not found or not running']);
+        }
+    }, 60_000);
+
+    it('takes the same answers to questions', async () => {
+        const question = (questionId: string, over: Loose = {}) => ({ batchId: 'one', questionId, question: `${questionId}?`, type: 'select', options: [{ label: 'Red', value: 'r' }, { label: 'Blue', value: 'b' }], detached: true, index: 0, batchSize: 1, askedAt: '2026-01-01T00:00:00.000Z', ...over });
+        const pendingAskUser = [question('sure', { type: 'yes-no', options: undefined }), question('which')];
+        const answers = [{ questionId: 'sure', options: ['Yes'] }, { questionId: 'which', options: ['Blue'] }];
+        const both = await act('AnswerQuestion', await talk('both-ask', { pendingAskUser }), { answers });
+        expect(both).toMatchObject({ status: 200 });
+        expect(both.chat.pendingAskUser ?? []).toEqual([]);
+        expect(both.task).toBeTruthy();
+        expect(await act('AnswerQuestion', await talk('one-ask', { pendingAskUser: [question('which')] }), { questionId: 'which', answer: 'Green' })).toMatchObject({ status: 200 });
+        const skipped = await act('AnswerQuestion', await talk('skip-ask', { pendingAskUser }), { answers: [{ questionId: 'which', skipped: true }] });
+        expect(skipped.chat.pendingAskUser ?? []).toEqual([]);
+        await act('AnswerQuestion', await talk('batch-ask', { pendingAskUser: [question('all', { type: 'multi-select' })] }), { batchId: 'one', answers: [{ questionId: 'all', options: ['Red'], note: 'Maybe' }] });
+
+        const open = await talk('open-ask', { pendingAskUser: [...pendingAskUser, question('other', { batchId: 'two' }), question('long', { batchId: 'three', type: 'textarea' })] });
+        for (const request of [
+            {}, { questionId: 'gone', answer: 'x' }, { questionId: 'sure', answer: 'yes' }, { answers: [answers[0], { questionId: 'which' }] }, { answers: [answers[0], { questionId: 'other', text: 'x' }] },
+            { answers: [{ questionId: 'gone', skipped: true }] }, { answers: [{ questionId: 'sure', skipped: true }, { questionId: 'other', skipped: true }] },
+            { batchId: 'one' }, { batchId: 'gone', answers }, { batchId: 'one', answers: [{ questionId: 'sure', skipped: true, deferred: true }] },
+            { batchId: 'three', answers: [{ questionId: 'long', options: ['a', 'b'] }] },
+        ]) {
+            const { status, chat } = await act('AnswerQuestion', open, request);
+            expect([status >= 400, chat.pendingAskUser.length], JSON.stringify(request)).toEqual([true, 4]);
+        }
+        await sameAnswer(front.url, 'answerQuestion', { chatId: 'unknown', questionId: 'sure', answer: 'yes' });
+    }, 60_000);
+
+    it('records the same decisions, and tells the chats', async () => {
+        const card = { question: 'Which way?', options: [{ label: 'Left', consequence: 'Go left' }, { label: 'Right', consequence: 'Go right' }], recommended: 0, state: 'open', createdAt: '2026-01-01T00:00:00.000Z' };
+        const chat = await talk('decide', { decisions: [{ id: 'dec_1', ...card }, { id: 'dec_2', ...card }] });
+        const first = await act('AnswerQuestion', chat, { questionId: 'dec_1', answer: 'Right' });
+        expect(first).toMatchObject({ status: 200, chat: { decisions: [{ state: 'answered', chosen: 1 }, { state: 'open' }] }, task: { payload: { prompt: 'Decision: Which way? → Right' } } });
+        // The chat works now: the next one waits.
+        const second = await act('AnswerQuestion', chat, { questionId: 'dec_2', answers: [{ options: ['Left'] }] });
+        expect(second).toMatchObject({ status: 200, chat: { pendingMessages: [{ content: 'Decision: Which way? → Left' }] } });
+        for (const request of [{ questionId: 'dec_1', answer: 'Left' }, { questionId: 'dec_2', answer: 'Up' }, { questionId: 'dec_1' }, { questionId: 'dec_3', answer: 'Left' }]) {
+            expect((await act('AnswerQuestion', chat, request)).status).toBeGreaterThanOrEqual(400);
+        }
+    }, 60_000);
+
+    it('compacts chats and tries them again alike', async () => {
+        const busy = await talk('busy-compact');
+        await send(busy, { text: 'Go on' });
+        const queued = await act('CompactChat', busy, { instructions: ' Briefly ' });
+        expect(queued).toMatchObject({ status: 200, body: { state: 'COMPACT_STATE_QUEUED' }, chat: { metadata: { compaction: { state: 'queued', customInstructions: 'Briefly' } } } });
+        await act('CompactChat', busy, {});
+        expect(await act('CompactChat', busy, { cancel: true })).toMatchObject({ status: 200, body: { state: 'COMPACT_STATE_CANCELLED' } });
+        expect((await act('CompactChat', busy, { cancel: true })).codes[1]).toBe('COMPACTION_NOT_QUEUED');
+        // It has no session to compact, which is no fault of the request.
+        expect((await act('CompactChat', await talk('new-compact', { sdkSessionId: undefined }), {})).body.code).toBe('failed_precondition');
+        await sameAnswer(front.url, 'compactChat', { chatId: 'unknown' });
+        await sameAnswer(front.url, 'compactChat', { chatId: 'unknown', cancel: true });
+
+        expect((await act('RetryNow', await talk('no-retry', { status: 'failed' }), {})).body.code).toBe('failed_precondition');
+        const resumes = await talk('retry', { status: 'failed', metadata: { restartResume: { wakeupId: 'gone', firesAt: '2030-01-01T00:00:00.000Z', attempt: 1 } } });
+        for (const repo of [OURS, NODES]) {
+            expect(await call('ChatService', 'RetryNow', { chatId: resumes(repo) }, repo === NODES)).toMatchObject({ status: 200, body: { chat: { id: resumes(repo) } } });
+            // The resume goes to the chat shortly after.
+            await vi.waitFor(async () => expect((await store.getProcess(resumes(repo)))?.pendingMessages).toMatchObject([{ context: { source: 'wakeup' } }]), 10_000);
+        }
+        await sameAnswer(front.url, 'retryNow', { chatId: 'unknown' });
+    }, 60_000);
 
     it('sends a message with a key once', async () => {
         const id = 'queue_once';
