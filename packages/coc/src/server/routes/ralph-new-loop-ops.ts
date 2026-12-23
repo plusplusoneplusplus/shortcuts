@@ -15,7 +15,7 @@ import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
-import { buildRalphIterationTask } from '../ralph/enqueue-iteration';
+import { buildRalphIterationTask } from '@plusplusoneplusplus/coc-native';
 import {
     findInFlightRalphTask,
     parseAdditionalIterations,

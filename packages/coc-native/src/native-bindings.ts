@@ -2159,6 +2159,14 @@ export declare class ProviderServiceHandle {
   call(method: string, argsJson: string, cancel?: ProviderCancel | undefined | null): Promise<string>
 }
 
+/** What follows one finished Ralph task. Call `next` until it returns `done`. */
+export declare class RalphRun {
+  /** The next step, in order. Rejects if the run ended without finishing. */
+  next(): Promise<RalphRunStep>
+  /** Answer the step returned last. */
+  answer(answer: RalphRunAnswer): void
+}
+
 /**
  * The repository-file backend for one resolved root. It owns that root's
  * file indexes until `dispose`; Node opens one per workspace root.
@@ -9112,8 +9120,14 @@ export declare function ralphBuildFinalCheckPrompt(inputJson: string): string
 /** `buildRalphIterationPrompt`. */
 export declare function ralphBuildIterationPrompt(inputJson: string): string
 
+/** `buildRalphIterationTask`, as JSON. */
+export declare function ralphBuildIterationTask(inputJson: string): string
+
 /** `buildRalphSubmitPrompt`. */
 export declare function ralphBuildSubmitPrompt(inputJson: string): string
+
+/** `buildRalphSubmitTask`, as JSON. */
+export declare function ralphBuildSubmitTask(inputJson: string): string
 
 /** `buildRalphSynthesisPrompt`. */
 export declare function ralphBuildSynthesisPrompt(extraGuidance?: string | undefined | null, seedGoal?: string | undefined | null): string
@@ -9162,6 +9176,39 @@ export declare function ralphParseProgressSections(progressMd: string): string
 
 /** `parseRalphSubmitResult`, as JSON. */
 export declare function ralphParseSubmitResult(response: string, jsonError: (arg: string) => string): string
+
+/** `planRalphSubmit` for a session record, as JSON. */
+export declare function ralphPlanSubmit(recordJson: string): string
+
+/** The answer to a step that asks. */
+export interface RalphRunAnswer {
+  /** The answer, as JSON. */
+  value?: string
+  /** The call threw, with this message. */
+  error?: string
+}
+
+/** Start a run (see `ralph::run::run`) on a blocking worker. */
+export declare function ralphRunStart(jobJson: string, nowIso: string): Promise<RalphRun>
+
+/** Something a run tells or asks its caller. */
+export interface RalphRunStep {
+  /**
+   * Told: `debug`, `info` or `warn` (a log line), `changed` (the saved
+   * session record) and `done`. Asked, to be answered before the next
+   * step: `enqueue`, `complete`, `awaitingInput`, `markAwaitingInput`,
+   * `repair`, `headSha` and `jsonError`.
+   */
+  kind: string
+  /** The step's value, as JSON. */
+  value?: string
+  /**
+   * `done`: why the run failed, tagged as the session store tags it.
+   * Absent with `failed` set when publishing threw.
+   */
+  error?: string
+  failed: boolean
+}
 
 /** `getSessionDir` and the three file paths under it. */
 export declare function ralphSessionPaths(dataDir: string, workspaceId: string, sessionId: string): RalphSessionPaths
