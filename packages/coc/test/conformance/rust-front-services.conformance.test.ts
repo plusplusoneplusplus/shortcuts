@@ -167,7 +167,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
     }, 60_000);
 
     it('answers the Git reads like the Node server', async () => {
-        const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-git-')));
+        const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-git-')));
         const { root, renamed, binary } = makeRepo(dir);
         const add = async (front: RustFront) => {
             const { repo } = await createCocClient(ProjectService, createCocTransport({ baseUrl: front.url })).createRepo({ rootPath: root, name: 'front-git' });
@@ -250,7 +250,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
     }, 180_000);
 
     it('answers GetOperation from its own store like the Node server, which reads it over the channel', async () => {
-        const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-ops-')));
+        const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-ops-')));
         try {
             const transport = createCocTransport({ baseUrl: rust.url });
             const { root } = makeRepo(dir);
@@ -611,7 +611,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
     });
 
     it('saves settings through the server that owns them, like the Node server', async () => {
-        const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-prefs-')));
+        const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-prefs-')));
         const { root } = makeRepo(dir);
         const sides = await Promise.all([node, rust].map(async front => {
             const { repo } = await createCocClient(ProjectService, createCocTransport({ baseUrl: front.url })).createRepo({ rootPath: root, name: 'front-prefs' });
