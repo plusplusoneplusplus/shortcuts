@@ -181,27 +181,28 @@ export interface RustFront {
  * proxying every call to it. The data directory's config.yaml turns off what
  * the in-process Node target turns off through `fileConfig`. Resolves once it
  * is ready. `env` is added to this process's environment for the front (and
- * its Node child), e.g. `COC_SERVICE_OWNER_<SERVICE>` switches. `dataDir` starts
- * it on the data a killed one left.
+ * its Node child), e.g. `COC_SERVICE_OWNER_<SERVICE>` switches.
+ * Set `terminalEnabled` to exercise terminal WebSocket upgrades.
+ * `dataDir` starts it on the data a killed one left.
  */
-export async function startRustFront(host = '127.0.0.1', env: Record<string, string> = {}, dataDir?: string): Promise<RustFront> {
+export async function startRustFront(host = '127.0.0.1', env: Record<string, string> = {}, terminalEnabled = false, dataDir?: string): Promise<RustFront> {
     // The front picks the Node server's port, frees it and then spawns the
     // server, so another process can take it in between. Retry that race.
     for (let attempt = 1; ; attempt++) {
         try {
-            return await startRustFrontOnce(host, env, dataDir);
+            return await startRustFrontOnce(host, env, terminalEnabled, dataDir);
         } catch (err) {
             if (attempt >= 3 || !/is already in use/.test(String(err))) {throw err;}
         }
     }
 }
 
-async function startRustFrontOnce(host: string, env: Record<string, string>, keptDataDir?: string): Promise<RustFront> {
+async function startRustFrontOnce(host: string, env: Record<string, string>, terminalEnabled: boolean, keptDataDir?: string): Promise<RustFront> {
     const binary = builtCocServer();
     const dataDir = keptDataDir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-rust-'));
     if (!keptDataDir) {fs.writeFileSync(path.join(dataDir, 'config.yaml'), [
         'terminal:',
-        '  enabled: false',
+        `  enabled: ${terminalEnabled}`,
         'skills:',
         '  autoUpdate: false',
         '  defaultSkills: []',

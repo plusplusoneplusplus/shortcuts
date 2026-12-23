@@ -15,8 +15,8 @@ import { liveQueue } from '../messaging/live-queue';
 import { channelHandlers, type MessagingChannelsDeps } from './messaging-channels';
 import { createMessagingConnectionRpcs, type MessagingConnectionOps } from './messaging-connections';
 import { imagesOf, imageType, mentionsOf, notifySettingsOf, policyOf, required, updatePaths } from './messaging-requests';
-import { withSlack } from './messaging-slack';
-import type { SlackChatsRuntime } from '../messaging/slack-chats-runtime';
+import { withAccount } from './messaging-accounts';
+import type { AccountChatsRuntime } from '../messaging/account-chats-runtime';
 
 export type MessagingServiceDeps = Pick<TeamsChatsRuntime,
     'status' | 'refreshStatus' | 'call' | 'isOwn' | 'isMuted' | 'pageToken' | 'cursor' | 'setMuted' | 'setPolicy' | 'viewed' | 'subscribe'
@@ -360,16 +360,16 @@ function teamsChatMethods(deps: MessagingServiceDeps): TeamsChatMethods {
  * `connections` are the Teams/WhatsApp connection ops
  * (rpc/messaging-connections.ts). `options.channels`
  * serves the Teams channel RPCs; without it they are unimplemented.
- * `options.slack` serves every request about Slack.
+ * `options.accounts` serve every request about their networks.
  */
 export function registerMessagingService(router: ConnectRouter, deps: MessagingServiceDeps | FrontTeamsChats, connections?: MessagingConnectionOps,
-    options: { channels?: MessagingChannelsDeps; slack?: SlackChatsRuntime } = {}): ServiceImpl<typeof MessagingService> {
+    options: { channels?: MessagingChannelsDeps; accounts?: AccountChatsRuntime[] } = {}): ServiceImpl<typeof MessagingService> {
     const teams: ServiceImpl<typeof MessagingService> = {
         ...createMessagingConnectionRpcs(connections),
         ...channelHandlers(options.channels),
         ...(deps instanceof FrontTeamsChats ? deps.methods : teamsChatMethods(deps)),
     };
-    const impl = options.slack ? withSlack(teams, options.slack) : teams;
+    const impl = (options.accounts ?? []).reduce(withAccount, teams);
     router.service(MessagingService, impl);
     return impl;
 }

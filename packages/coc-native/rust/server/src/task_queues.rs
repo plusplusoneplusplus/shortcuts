@@ -98,6 +98,8 @@ impl Queue {
                 (self.shared_limit, self.exclusive_limit) = (limit(1)?, limit(2)?);
                 self.opens_at = Some(op.now + number(0).unwrap_or(0.0));
             }
+            // A repo's folder moved: the operation's path says where to.
+            "moved" => {}
             "stopProcessing" => self.opens_at = None,
             "takeSlot" => {
                 let id = args.get(1).map(Js::js_string).unwrap_or_default();
@@ -469,6 +471,18 @@ mod tests {
         assert!(node.queues.answered(&ended, false, None));
         assert_eq!(node.asked(NOW + 1000.0).unwrap().item.as_deref(), Some("a"));
         node.send("stopProcessing", json!([]));
+    }
+
+    #[test]
+    fn stores_the_new_folder_of_a_repo_that_moved() {
+        let mut node = Node::new();
+        node.enqueue("a", "ask");
+        let moved = json!({ "queue": 0, "seq": 1, "repoId": "repo", "rootPath": "/moved",
+            "op": "moved", "args": "[]", "now": NOW });
+        node.queues.apply(&[serde_json::from_value(moved).unwrap()]).unwrap();
+        let mut state = node.queues.lock();
+        let paths = state.store.as_mut().unwrap().load_repo_paths().unwrap();
+        assert_eq!(paths, [("repo".to_owned(), "/moved".to_owned())]);
     }
 
     #[test]

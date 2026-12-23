@@ -118,7 +118,7 @@ describe.skipIf(why !== undefined).each(['server', 'node'])(`Rust front task que
         await front.kill();
         expect(stored()).toMatchObject({ running: 1, queued: 2 });
 
-        front = await startRustFront('127.0.0.1', ENV, front.dataDir);
+        front = await startRustFront('127.0.0.1', ENV, false, front.dataDir);
         await until(() => expect(said().filter(line => !line.endsWith('long'))).toEqual(['start next', 'end next', 'start last', 'end last']));
         // A script that was cut off is not run again.
         expect(said().filter(line => line === 'start long')).toHaveLength(1);

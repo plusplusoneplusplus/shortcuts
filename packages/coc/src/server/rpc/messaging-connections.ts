@@ -1,9 +1,9 @@
 /**
  * MessagingService connection RPCs: the Teams and WhatsApp messaging
- * connections and the Slack account, as the Settings page reads and edits them.
+ * connections and the accounts of other networks, as the Settings page reads and edits them.
  *
  * They call the typed connection operations built beside each manager
- * (`messaging/teams-messaging-handler.ts`, `whatsapp-messaging-handler.ts`, `slack-chats-runtime.ts`)
+ * (`messaging/teams-messaging-handler.ts`, `whatsapp-messaging-handler.ts`, `account-chats-runtime.ts`)
  * and the IC3 own-commands and reactions runtimes' status; an op's
  * {@link APIError} becomes the matching ConnectError.
  */
@@ -11,9 +11,9 @@
 import { create, type JsonObject } from '@bufbuild/protobuf';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
-    ChannelBindingSchema, MessagingGroupSchema, MessagingProvider, type ChannelBinding, type MessagingService,
+    CHAT_NETWORKS, ChannelBindingSchema, MessagingGroupSchema, MessagingProvider, type ChannelBinding, type MessagingService,
 } from '@plusplusoneplusplus/coc-api';
-import type { SlackChatsRuntime } from '../messaging/slack-chats-runtime';
+import type { AccountChatsRuntime } from '../messaging/account-chats-runtime';
 import type { TeamsMessagingOps } from '../messaging/teams-messaging-handler';
 import type { WhatsAppMessagingOps } from '../messaging/whatsapp-messaging-handler';
 import { toConnectError } from './api-error';
@@ -22,7 +22,8 @@ import { toConnectError } from './api-error';
 export interface MessagingConnectionOps {
     teams?: TeamsMessagingOps;
     whatsapp?: WhatsAppMessagingOps;
-    slack?: Pick<SlackChatsRuntime, 'getStatus' | 'updateConfig' | 'reconnect'>;
+    /** One per network with accounts, such as Slack. */
+    accounts?: Pick<AccountChatsRuntime, 'network' | 'getStatus' | 'updateConfig' | 'reconnect'>[];
     /** IC3 own-commands connectivity status, when that runtime runs. */
     teamsIc3OwnCommandsStatus?: () => unknown;
     /** Teams reactions runtime status, when that runtime runs. */
@@ -64,11 +65,9 @@ interface Connection {
 function connection(ops: MessagingConnectionOps, provider: MessagingProvider): Connection {
     if (provider === MessagingProvider.TEAMS) {return teams(ops);}
     if (provider === MessagingProvider.WHATSAPP) {return whatsapp(ops);}
-    if (provider === MessagingProvider.SLACK) {
-        if (!ops.slack) {throw new ConnectError('Slack is unavailable', Code.NotFound);}
-        return ops.slack;
-    }
-    throw new ConnectError('provider is required', Code.InvalidArgument);
+    const account = ops.accounts?.find(a => CHAT_NETWORKS[a.network.id].provider === provider);
+    if (!account) {throw new ConnectError('provider is required', Code.InvalidArgument);}
+    return account;
 }
 
 /** An optional status: absent or failing = unset. */

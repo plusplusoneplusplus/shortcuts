@@ -11,6 +11,30 @@ export type TerminalClientMessage =
     | { type: 'terminal-resize'; sessionId: string; cols: number; rows: number }
     | { type: 'terminal-close'; sessionId: string };
 
+export function isTerminalClientMessage(message: unknown): message is TerminalClientMessage {
+    if (typeof message !== 'object' || message === null || Array.isArray(message) || !('type' in message)) {
+        return false;
+    }
+    const dimension = (value: unknown) => typeof value === 'number' && Number.isInteger(value) && value > 0;
+    if (message.type === 'terminal-create') {
+        return 'workspaceId' in message && typeof message.workspaceId === 'string'
+            && (!('cols' in message) || dimension(message.cols))
+            && (!('rows' in message) || dimension(message.rows));
+    }
+    if (!('sessionId' in message) || typeof message.sessionId !== 'string') {return false;}
+    switch (message.type) {
+        case 'terminal-attach':
+        case 'terminal-close':
+            return true;
+        case 'terminal-input':
+            return 'data' in message && typeof message.data === 'string';
+        case 'terminal-resize':
+            return 'cols' in message && dimension(message.cols) && 'rows' in message && dimension(message.rows);
+        default:
+            return false;
+    }
+}
+
 // ============================================================================
 // Server → Client messages (sent over WebSocket)
 // ============================================================================

@@ -7,6 +7,7 @@ export function connectCodeForStatus(status: number): Code {
         : status === 400 ? Code.InvalidArgument
             : status === 403 ? Code.PermissionDenied
                 : status === 409 ? Code.FailedPrecondition
+                    : status === 429 ? Code.ResourceExhausted
                     : status === 501 ? Code.Unimplemented
                         : status === 502 || status === 503 ? Code.Unavailable : Code.Internal;
 }
