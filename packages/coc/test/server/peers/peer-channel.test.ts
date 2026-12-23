@@ -232,6 +232,37 @@ describe('PeerChannel between two servers', () => {
         await expect(b.request('a-id', 'double', { n: 3 })).resolves.toBe(6);
     }, 30_000);
 
+    it('moves data too large for an event both ways, in pieces, each handled once', async () => {
+        const remote = open('remote-id', tempDir());
+        const home = open('home-id', tempDir());
+        const got: Array<{ at: string; meta: unknown; bytes: Buffer; size: number }> = [];
+        const keep = (at: string) => (e: PeerEventIn<{ meta: unknown; path: string; size: number }>) => {
+            got.push({ at, meta: e.payload.meta, bytes: fs.readFileSync(e.payload.path), size: e.payload.size });
+        };
+        home.on('upload', keep('home'));
+        remote.on('upload', keep('remote'));
+        const server = await serve(remote);
+        cleanups.push(() => server.close());
+        const dir = tempDir();
+        const big = Buffer.alloc(2_500_000 + 7);
+        for (let i = 0; i < big.length; i++) {big[i] = (i * 31) % 251;}
+        const file = path.join(dir, 'big.bin');
+        fs.writeFileSync(file, big);
+        // An event can't carry it.
+        expect(() => home.send('remote-id', 'upload', { data: big.toString('base64') })).toThrow(/at most 256 KB/);
+
+        // remote can't dial home: home fetches it. home dials remote: it pushes.
+        await remote.share('home-id', file, 'upload', { name: 'from-remote' });
+        await home.share('remote-id', file, 'upload', { name: 'from-home' });
+        // The caller may change its file at once: what was shared is a copy.
+        fs.writeFileSync(file, 'changed');
+        home.setPeers([{ identity: 'remote-id', url: server.url }]);
+        await until('both copies', () => got.length === 2, 20_000);
+        await new Promise(r => setTimeout(r, 500));
+        expect(got.map(g => [g.at, g.meta, g.size]).sort()).toEqual([['home', { name: 'from-remote' }, big.length], ['remote', { name: 'from-home' }, big.length]]);
+        for (const g of got) {expect(g.bytes.equals(big)).toBe(true);}
+    }, 30_000);
+
     it('answers a repeated delivery from its record without running the handler again', async () => {
         const remote = open('remote-id', null);
         let runs = 0;

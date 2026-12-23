@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/peer.proto.
  */
 export const file_coc_v1_peer: GenFile = /*@__PURE__*/
-  fileDesc("ChFjb2MvdjEvcGVlci5wcm90bxIGY29jLnYxInkKCVBlZXJFdmVudBIKCgJpZBgBIAEoCRIMCgR0eXBlGAIgASgJEhQKDHBheWxvYWRfanNvbhgDIAEoCRIMCgRmcm9tGAQgASgJEhIKCmNyZWF0ZWRfYXQYBSABKAkSCwoDc2VxGAYgASgDEg0KBWVwb2NoGAcgASgJIkwKGVBlZXJTZXJ2aWNlRGVsaXZlclJlcXVlc3QSDAoEZnJvbRgBIAEoCRIhCgZldmVudHMYAiADKAsyES5jb2MudjEuUGVlckV2ZW50IkYKGlBlZXJTZXJ2aWNlRGVsaXZlclJlc3BvbnNlEigKB3Jlc3VsdHMYASADKAsyFy5jb2MudjEuUGVlckV2ZW50UmVzdWx0IlMKD1BlZXJFdmVudFJlc3VsdBIKCgJpZBgBIAEoCRIQCghhY2NlcHRlZBgCIAEoCBITCgtyZXN1bHRfanNvbhgDIAEoCRINCgVlcnJvchgEIAEoCSJkChhQZWVyU2VydmljZVN0cmVhbVJlcXVlc3QSDAoEcGVlchgBIAEoCRIRCglhZnRlcl9zZXEYAiABKAMSDQoFZXBvY2gYAyABKAkSGAoQYWNjZXB0c19yZXF1ZXN0cxgEIAEoCCKCAQoZUGVlclNlcnZpY2VTdHJlYW1SZXNwb25zZRIiCgVldmVudBgBIAEoCzIRLmNvYy52MS5QZWVyRXZlbnRIABITCgloZWFydGJlYXQYAiABKAhIABIkCgdyZXF1ZXN0GAMgASgLMhEuY29jLnYxLlBlZXJFdmVudEgAQgYKBGl0ZW0iOAoVUGVlclNlcnZpY2VBY2tSZXF1ZXN0EgwKBHBlZXIYASABKAkSEQoJdXBfdG9fc2VxGAIgASgDIhgKFlBlZXJTZXJ2aWNlQWNrUmVzcG9uc2UiUQoYUGVlclNlcnZpY2VBbnN3ZXJSZXF1ZXN0EgwKBGZyb20YASABKAkSJwoGcmVzdWx0GAIgASgLMhcuY29jLnYxLlBlZXJFdmVudFJlc3VsdCIbChlQZWVyU2VydmljZUFuc3dlclJlc3BvbnNlMsUCCgtQZWVyU2VydmljZRJQCgdEZWxpdmVyEiEuY29jLnYxLlBlZXJTZXJ2aWNlRGVsaXZlclJlcXVlc3QaIi5jb2MudjEuUGVlclNlcnZpY2VEZWxpdmVyUmVzcG9uc2USTwoGU3RyZWFtEiAuY29jLnYxLlBlZXJTZXJ2aWNlU3RyZWFtUmVxdWVzdBohLmNvYy52MS5QZWVyU2VydmljZVN0cmVhbVJlc3BvbnNlMAESRAoDQWNrEh0uY29jLnYxLlBlZXJTZXJ2aWNlQWNrUmVxdWVzdBoeLmNvYy52MS5QZWVyU2VydmljZUFja1Jlc3BvbnNlEk0KBkFuc3dlchIgLmNvYy52MS5QZWVyU2VydmljZUFuc3dlclJlcXVlc3QaIS5jb2MudjEuUGVlclNlcnZpY2VBbnN3ZXJSZXNwb25zZWIGcHJvdG8z");
+  fileDesc("ChFjb2MvdjEvcGVlci5wcm90bxIGY29jLnYxInkKCVBlZXJFdmVudBIKCgJpZBgBIAEoCRIMCgR0eXBlGAIgASgJEhQKDHBheWxvYWRfanNvbhgDIAEoCRIMCgRmcm9tGAQgASgJEhIKCmNyZWF0ZWRfYXQYBSABKAkSCwoDc2VxGAYgASgDEg0KBWVwb2NoGAcgASgJIkwKGVBlZXJTZXJ2aWNlRGVsaXZlclJlcXVlc3QSDAoEZnJvbRgBIAEoCRIhCgZldmVudHMYAiADKAsyES5jb2MudjEuUGVlckV2ZW50IkYKGlBlZXJTZXJ2aWNlRGVsaXZlclJlc3BvbnNlEigKB3Jlc3VsdHMYASADKAsyFy5jb2MudjEuUGVlckV2ZW50UmVzdWx0IlMKD1BlZXJFdmVudFJlc3VsdBIKCgJpZBgBIAEoCRIQCghhY2NlcHRlZBgCIAEoCBITCgtyZXN1bHRfanNvbhgDIAEoCRINCgVlcnJvchgEIAEoCSJkChhQZWVyU2VydmljZVN0cmVhbVJlcXVlc3QSDAoEcGVlchgBIAEoCRIRCglhZnRlcl9zZXEYAiABKAMSDQoFZXBvY2gYAyABKAkSGAoQYWNjZXB0c19yZXF1ZXN0cxgEIAEoCCKCAQoZUGVlclNlcnZpY2VTdHJlYW1SZXNwb25zZRIiCgVldmVudBgBIAEoCzIRLmNvYy52MS5QZWVyRXZlbnRIABITCgloZWFydGJlYXQYAiABKAhIABIkCgdyZXF1ZXN0GAMgASgLMhEuY29jLnYxLlBlZXJFdmVudEgAQgYKBGl0ZW0iOAoVUGVlclNlcnZpY2VBY2tSZXF1ZXN0EgwKBHBlZXIYASABKAkSEQoJdXBfdG9fc2VxGAIgASgDIhgKFlBlZXJTZXJ2aWNlQWNrUmVzcG9uc2UiUQoYUGVlclNlcnZpY2VBbnN3ZXJSZXF1ZXN0EgwKBGZyb20YASABKAkSJwoGcmVzdWx0GAIgASgLMhcuY29jLnYxLlBlZXJFdmVudFJlc3VsdCIbChlQZWVyU2VydmljZUFuc3dlclJlc3BvbnNlIkMKF1BlZXJTZXJ2aWNlRmV0Y2hSZXF1ZXN0EgwKBHBlZXIYASABKAkSCgoCaWQYAiABKAkSDgoGb2Zmc2V0GAMgASgDIjgKGFBlZXJTZXJ2aWNlRmV0Y2hSZXNwb25zZRINCgVjaHVuaxgBIAEoDBINCgVmb3VuZBgCIAEoCCJQChVQZWVyU2VydmljZVB1dFJlcXVlc3QSDAoEZnJvbRgBIAEoCRIKCgJpZBgCIAEoCRIOCgZvZmZzZXQYAyABKAMSDQoFY2h1bmsYBCABKAwiQwoWUGVlclNlcnZpY2VQdXRSZXNwb25zZRIMCgRuZXh0GAEgASgDEgwKBGRvbmUYAiABKAgSDQoFa25vd24YAyABKAgy1wMKC1BlZXJTZXJ2aWNlElAKB0RlbGl2ZXISIS5jb2MudjEuUGVlclNlcnZpY2VEZWxpdmVyUmVxdWVzdBoiLmNvYy52MS5QZWVyU2VydmljZURlbGl2ZXJSZXNwb25zZRJPCgZTdHJlYW0SIC5jb2MudjEuUGVlclNlcnZpY2VTdHJlYW1SZXF1ZXN0GiEuY29jLnYxLlBlZXJTZXJ2aWNlU3RyZWFtUmVzcG9uc2UwARJECgNBY2sSHS5jb2MudjEuUGVlclNlcnZpY2VBY2tSZXF1ZXN0Gh4uY29jLnYxLlBlZXJTZXJ2aWNlQWNrUmVzcG9uc2USTQoGQW5zd2VyEiAuY29jLnYxLlBlZXJTZXJ2aWNlQW5zd2VyUmVxdWVzdBohLmNvYy52MS5QZWVyU2VydmljZUFuc3dlclJlc3BvbnNlEkoKBUZldGNoEh8uY29jLnYxLlBlZXJTZXJ2aWNlRmV0Y2hSZXF1ZXN0GiAuY29jLnYxLlBlZXJTZXJ2aWNlRmV0Y2hSZXNwb25zZRJECgNQdXQSHS5jb2MudjEuUGVlclNlcnZpY2VQdXRSZXF1ZXN0Gh4uY29jLnYxLlBlZXJTZXJ2aWNlUHV0UmVzcG9uc2ViBnByb3RvMw");
 
 /**
  * One event between two servers.
@@ -318,6 +318,136 @@ export const PeerServiceAnswerResponseSchema: GenMessage<PeerServiceAnswerRespon
   messageDesc(file_coc_v1_peer, 9);
 
 /**
+ * @generated from message coc.v1.PeerServiceFetchRequest
+ */
+export type PeerServiceFetchRequest = Message<"coc.v1.PeerServiceFetchRequest"> & {
+  /**
+   * The caller's server identity (the data's receiver).
+   *
+   * @generated from field: string peer = 1;
+   */
+  peer: string;
+
+  /**
+   * The shared data's id, from its ready event.
+   *
+   * @generated from field: string id = 2;
+   */
+  id: string;
+
+  /**
+   * Where the caller's copy stands. At the data's size, the caller has it
+   * all and this server may let it go.
+   *
+   * @generated from field: int64 offset = 3;
+   */
+  offset: bigint;
+};
+
+/**
+ * Describes the message coc.v1.PeerServiceFetchRequest.
+ * Use `create(PeerServiceFetchRequestSchema)` to create a new message.
+ */
+export const PeerServiceFetchRequestSchema: GenMessage<PeerServiceFetchRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_peer, 10);
+
+/**
+ * @generated from message coc.v1.PeerServiceFetchResponse
+ */
+export type PeerServiceFetchResponse = Message<"coc.v1.PeerServiceFetchResponse"> & {
+  /**
+   * Up to 1 MB from `offset`; empty at the end.
+   *
+   * @generated from field: bytes chunk = 1;
+   */
+  chunk: Uint8Array;
+
+  /**
+   * False when this server no longer has the data (given up after 24 hours).
+   *
+   * @generated from field: bool found = 2;
+   */
+  found: boolean;
+};
+
+/**
+ * Describes the message coc.v1.PeerServiceFetchResponse.
+ * Use `create(PeerServiceFetchResponseSchema)` to create a new message.
+ */
+export const PeerServiceFetchResponseSchema: GenMessage<PeerServiceFetchResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_peer, 11);
+
+/**
+ * @generated from message coc.v1.PeerServicePutRequest
+ */
+export type PeerServicePutRequest = Message<"coc.v1.PeerServicePutRequest"> & {
+  /**
+   * The caller's server identity (the data's sender).
+   *
+   * @generated from field: string from = 1;
+   */
+  from: string;
+
+  /**
+   * @generated from field: string id = 2;
+   */
+  id: string;
+
+  /**
+   * Where `chunk` starts. A piece that doesn't start where this server's
+   * copy stands is not written; the answer says where to go on from.
+   *
+   * @generated from field: int64 offset = 3;
+   */
+  offset: bigint;
+
+  /**
+   * @generated from field: bytes chunk = 4;
+   */
+  chunk: Uint8Array;
+};
+
+/**
+ * Describes the message coc.v1.PeerServicePutRequest.
+ * Use `create(PeerServicePutRequestSchema)` to create a new message.
+ */
+export const PeerServicePutRequestSchema: GenMessage<PeerServicePutRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_peer, 12);
+
+/**
+ * @generated from message coc.v1.PeerServicePutResponse
+ */
+export type PeerServicePutResponse = Message<"coc.v1.PeerServicePutResponse"> & {
+  /**
+   * Where this server's copy stands now.
+   *
+   * @generated from field: int64 next = 1;
+   */
+  next: bigint;
+
+  /**
+   * This server has the whole data and checked it.
+   *
+   * @generated from field: bool done = 2;
+   */
+  done: boolean;
+
+  /**
+   * False when this server has no ready event for the id yet.
+   *
+   * @generated from field: bool known = 3;
+   */
+  known: boolean;
+};
+
+/**
+ * Describes the message coc.v1.PeerServicePutResponse.
+ * Use `create(PeerServicePutResponseSchema)` to create a new message.
+ */
+export const PeerServicePutResponseSchema: GenMessage<PeerServicePutResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_peer, 13);
+
+/**
  * PeerService carries typed events between two CoC servers, in both
  * directions, over whichever side can dial the other.
  *
@@ -379,6 +509,28 @@ export const PeerService: GenService<{
     methodKind: "unary";
     input: typeof PeerServiceAnswerRequestSchema;
     output: typeof PeerServiceAnswerResponseSchema;
+  },
+  /**
+   * Large data (over the 256 KB an event may carry) is announced with a
+   * small queued event and moved in pieces by whichever server can dial:
+   * Fetch pulls a piece of data this server shares with the caller, Put
+   * pushes a piece of data the caller shares with this server. Both resume
+   * from where the receiver stands.
+   *
+   * @generated from rpc coc.v1.PeerService.Fetch
+   */
+  fetch: {
+    methodKind: "unary";
+    input: typeof PeerServiceFetchRequestSchema;
+    output: typeof PeerServiceFetchResponseSchema;
+  },
+  /**
+   * @generated from rpc coc.v1.PeerService.Put
+   */
+  put: {
+    methodKind: "unary";
+    input: typeof PeerServicePutRequestSchema;
+    output: typeof PeerServicePutResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_coc_v1_peer, 0);
