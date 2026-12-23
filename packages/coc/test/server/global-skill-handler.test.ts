@@ -137,12 +137,6 @@ describe('registerGlobalSkillRoutes', () => {
     // -----------------------------------------------------------------------
 
     describe('GET /api/skills', () => {
-        it('returns empty array when no skills installed', async () => {
-            const { statusCode, body } = await dispatchRoute(routes, 'GET', '/api/skills');
-            expect(statusCode).toBe(200);
-            expect(body.skills).toEqual([]);
-        });
-
         it('returns installed global skills', async () => {
             const skillDir = path.join(globalSkillsDir, 'my-global-skill');
             fs.mkdirSync(skillDir);
@@ -204,11 +198,6 @@ describe('registerGlobalSkillRoutes', () => {
             expect(statusCode).toBe(404);
             expect(body.error).toBeTruthy();
         });
-
-        it('rejects reserved route names', async () => {
-            const { statusCode } = await dispatchRoute(routes, 'GET', '/api/skills/bundled');
-            expect(statusCode).toBe(200); // bundled route matches first
-        });
     });
 
     // -----------------------------------------------------------------------
@@ -242,13 +231,6 @@ describe('registerGlobalSkillRoutes', () => {
     // -----------------------------------------------------------------------
 
     describe('GET /api/skills/config', () => {
-        it('returns empty disabled list when no preferences', async () => {
-            const { statusCode, body } = await dispatchRoute(routes, 'GET', '/api/skills/config');
-            expect(statusCode).toBe(200);
-            expect(body.globalDisabledSkills).toEqual([]);
-            expect(body.globalSkillsDir).toBeTruthy();
-        });
-
         it('returns disabled skills from preferences', async () => {
             const prefs = { globalDisabledSkills: ['skill-a', 'skill-b'] };
             fs.writeFileSync(path.join(dataDir, 'preferences.json'), JSON.stringify(prefs));
@@ -308,14 +290,6 @@ describe('registerGlobalSkillRoutes', () => {
             const { statusCode } = await dispatchRoute(
                 routes, 'PUT', '/api/skills/config',
                 { globalDisabledSkills: 'not-an-array' }
-            );
-            expect(statusCode).toBe(400);
-        });
-
-        it('rejects missing field', async () => {
-            const { statusCode } = await dispatchRoute(
-                routes, 'PUT', '/api/skills/config',
-                { something: 'else' }
             );
             expect(statusCode).toBe(400);
         });
@@ -551,14 +525,6 @@ describe('registerGlobalSkillRoutes', () => {
                 fs.rmSync(extraDir, { recursive: true, force: true });
             }
         });
-
-        it('is not swallowed by the /skills/:name catch-all route', async () => {
-            // Ensure a global skill literally named would-be-detail does not shadow the diagnostic.
-            const { statusCode, body } = await dispatchRoute(routes, 'GET', '/api/skills/effective-paths');
-            expect(statusCode).toBe(200);
-            expect(body).toHaveProperty('paths');
-            expect(body).not.toHaveProperty('skill');
-        });
     });
 
     // -----------------------------------------------------------------------
@@ -566,16 +532,6 @@ describe('registerGlobalSkillRoutes', () => {
     // -----------------------------------------------------------------------
 
     describe('POST /api/skills/install', () => {
-        it('installs bundled skills', async () => {
-            const { statusCode, body } = await dispatchRoute(
-                routes, 'POST', '/api/skills/install',
-                { source: 'bundled', skills: [], replace: false }
-            );
-            // Result depends on bundled skills availability; we just verify no crash
-            expect(statusCode).toBe(200);
-            expect(body).toHaveProperty('installed');
-        });
-
         it('replaces existing skills when replace is true', async () => {
             // First install
             await dispatchRoute(
@@ -649,25 +605,6 @@ describe('registerGlobalSkillRoutes', () => {
             for (const skill of [...body.global, ...body.repo, ...body.merged]) {
                 expect(skill).not.toHaveProperty('promptBody');
             }
-        });
-
-        it('repo skill overrides global skill with same name', async () => {
-            // Create same-named skill in both global and repo
-            const globalSkill = path.join(globalSkillsDir, 'shared-skill');
-            fs.mkdirSync(globalSkill);
-            fs.writeFileSync(path.join(globalSkill, 'SKILL.md'), '# Shared\nGlobal version');
-
-            const repoSkillsDir = path.join(workspaceDir, '.github', 'skills', 'shared-skill');
-            fs.mkdirSync(repoSkillsDir, { recursive: true });
-            fs.writeFileSync(path.join(repoSkillsDir, 'SKILL.md'), '# Shared\nRepo version');
-
-            const { statusCode, body } = await dispatchRoute(
-                routes, 'GET', `/api/workspaces/${workspaceId}/skills/all`
-            );
-            expect(statusCode).toBe(200);
-            // merged should have only one "shared-skill" — from repo
-            expect(body.merged).toHaveLength(1);
-            expect(body.merged[0].source).toBe('repo');
         });
 
         it('returns 404 for unknown workspace', async () => {

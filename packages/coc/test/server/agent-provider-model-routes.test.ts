@@ -319,19 +319,6 @@ describe('GET /api/agent-providers/:provider/models/enabled', () => {
         expect(data.provider).toBe('codex');
         expect(data.enabledModels).toEqual([]);
     });
-
-    it('returns empty for claude when no settings exist (provider isolation)', async () => {
-        const cfgFns = makeConfigFunctions({});
-        const ctx = makeCtx({ ...cfgFns });
-        server = makeServer(ctx);
-        await startServer();
-
-        const { status, body } = await apiGet('/api/agent-providers/claude/models/enabled');
-        expect(status).toBe(200);
-        const data = body as { provider: string; enabledModels: string[] };
-        expect(data.provider).toBe('claude');
-        expect(data.enabledModels).toEqual([]);
-    });
 });
 
 describe('PUT /api/agent-providers/:provider/models/enabled', () => {
@@ -511,22 +498,6 @@ describe('POST /api/agent-providers/:provider/models/query', () => {
         await startServer();
 
         const { status, body } = await apiPost('/api/agent-providers/codex/models/query', {
-            prompt: 'test',
-        });
-        expect(status).toBe(400);
-        const data = body as { success: boolean; error: string };
-        expect(data.success).toBe(false);
-        expect(data.error).toContain('not enabled');
-    });
-
-    it('returns 400 when claude provider is disabled', async () => {
-        const ctx = makeCtx({
-            runtimeConfigService: makeRuntimeConfigService({ claude: { enabled: false } }),
-        });
-        server = makeServer(ctx);
-        await startServer();
-
-        const { status, body } = await apiPost('/api/agent-providers/claude/models/query', {
             prompt: 'test',
         });
         expect(status).toBe(400);

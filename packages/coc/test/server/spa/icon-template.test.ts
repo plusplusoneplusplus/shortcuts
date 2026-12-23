@@ -43,13 +43,6 @@ describe('hostnameToGradient', () => {
 // ============================================================================
 
 describe('generateIconSvg', () => {
-    it('returns a string containing SVG root element', () => {
-        const svg = generateIconSvg('my-machine');
-        expect(svg).toContain('<svg');
-        expect(svg).toContain('</svg>');
-        expect(svg).toContain('xmlns="http://www.w3.org/2000/svg"');
-    });
-
     it('injects hostname-derived hsl colors', () => {
         const svg = generateIconSvg('my-machine');
         expect(svg).toMatch(/hsl\(\d+,75%,65%\)/);

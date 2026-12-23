@@ -11,10 +11,22 @@ use coc_native_core::sqlite::Database;
 use coc_native_core::store::schedule_run::{upsert_run, ScheduleRunRow};
 use serde_json::{json, Value};
 
-use common::Front;
+use common::{Front, NodeAnswer};
 
 const CONTEXT: &str = "/__coc_internal/v1/query/schedule-context";
 const CHANGED: &str = "/__coc_internal/v1/event/schedule-changed";
+
+/// One workspace, `ws`, with nothing running and no runs yet.
+fn schedule_context() -> (&'static str, NodeAnswer) {
+    let context = json!({
+        "timeZone": "UTC", "workspaces": [{ "id": "ws", "running": [], "lastRuns": {} }],
+    });
+    ("schedule-context", context.into())
+}
+
+async fn front() -> Front {
+    Front::start_answering("AUTOMATION_SERVICE", [schedule_context()]).await
+}
 
 fn paths(front: &Front) -> Vec<String> {
     front.node_got().into_iter().map(|(path, _)| path).collect()
@@ -30,7 +42,7 @@ fn wanted() -> Value {
 
 #[tokio::test]
 async fn schedules_are_answered_here_once_the_store_is_open() {
-    let front = Front::start("AUTOMATION_SERVICE").await;
+    let front = front().await;
     let list = json!({ "repoId": "ws" });
     // Until Node says where the store is, Node answers.
     assert_eq!(front.rpc("AutomationService/ListAutomations", list.clone()).await, "node");
@@ -68,7 +80,7 @@ async fn schedules_are_answered_here_once_the_store_is_open() {
 
 #[tokio::test]
 async fn what_node_keeps_is_left_to_node_before_anything_changes() {
-    let front = Front::start("AUTOMATION_SERVICE").await;
+    let front = front().await;
     let dir = tempfile::tempdir().unwrap();
     front.store("schedules/open", json!({ "dataDir": dir.path().to_str().unwrap() })).await;
     let several = json!({
@@ -116,7 +128,7 @@ fn run(id: &str, repo: &str, schedule: &str, started_at: &str) -> ScheduleRunRow
 #[tokio::test]
 async fn the_runs_of_a_schedule_come_from_the_shared_chat_database() {
     const RUNS: &str = "AutomationService/ListAutomationRuns";
-    let front = Front::start("AUTOMATION_SERVICE").await;
+    let front = front().await;
     let dir = tempfile::tempdir().unwrap();
     let data_dir = json!({ "dataDir": dir.path().to_str().unwrap() });
     front.store("schedules/open", data_dir.clone()).await;

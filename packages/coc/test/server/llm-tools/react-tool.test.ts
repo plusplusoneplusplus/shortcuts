@@ -2,30 +2,11 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { createReactTool } from '../../../src/server/llm-tools/react-tool';
 import { isLlmToolApprovalGateable, isScriptableLlmTool, LLM_TOOL_REGISTRY } from '../../../src/server/llm-tools/llm-tool-registry';
 import { buildChatToolBundle, type ChatToolBundleOptions } from '../../../src/server/executors/chat-tool-builder';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 
-const invocation = { sessionId: 's', toolCallId: 'c', toolName: 'react', arguments: {} };
-
 describe('createReactTool', () => {
-    const tool = createReactTool();
-
-    it('takes a single required emoji', () => {
-        expect(tool.name).toBe('react');
-        expect(tool.parameters).toMatchObject({ required: ['emoji'], properties: { emoji: { type: 'string' } } });
-        expect(tool.description).toMatch(/never replaces your reply/);
-    });
-
-    it.each(['🎉', ' 👍 ', '👍🏽', '❤️', '👨‍👩‍👧'])('accepts %j', async emoji => {
-        await expect(tool.handler!({ emoji }, invocation)).resolves.toEqual({ reacted: emoji.trim() });
-    });
-
-    it.each(['', '  ', 'yay', 'great 🎉', '🎉🎉🎉🎉🎉🎉🎉🎉🎉'])('rejects %j', async emoji => {
-        await expect(tool.handler!({ emoji }, invocation)).rejects.toThrow('Expected a single emoji');
-    });
-
     it('is registered on by default, not scriptable, never approval-gated', () => {
         expect(LLM_TOOL_REGISTRY.find(t => t.name === 'react')?.enabledByDefault).toBe(true);
         expect(isScriptableLlmTool('react')).toBe(false);

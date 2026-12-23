@@ -113,10 +113,8 @@ impl Changes {
 
     async fn rules(&self, run_server: &str, environment: &str) -> Result<Rules, Answer> {
         let body = json!({ "environmentId": environment });
-        let rules = rpc::query(&self.node, "project-rules", &body).await;
+        let rules = rpc::query_as::<Rules>(&self.node, "project-rules", &body).await;
         let rules = rules.map_err(|error| node_query_failed("the project settings", error))?;
-        let rules: Rules = serde_json::from_value(rules)
-            .map_err(|error| failed("reading the project settings", error))?;
         let known = ["", LOCAL_SANDBOX].contains(&run_server)
             || rules.server_ids.iter().any(|id| id == run_server);
         match known {

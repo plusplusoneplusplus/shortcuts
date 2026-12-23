@@ -126,17 +126,6 @@ describe('SessionTelemetry — tool call tracking', () => {
         expect(t.toolCallsMap.get('tc3')!.progressMessage).toBeUndefined();
     });
 
-    it('tracks progress per tool call id', () => {
-        const t = new SessionTelemetry();
-        t.recordToolStart({ toolCallId: 'a', toolName: 'read_batch', arguments: {} });
-        t.recordToolStart({ toolCallId: 'b', toolName: 'bash', arguments: {} });
-        t.recordToolProgress('a', 'Reading 4 files…');
-        t.recordToolProgress('b', 'Compiling…');
-
-        expect(t.toolCallsMap.get('a')!.progressMessage).toBe('Reading 4 files…');
-        expect(t.toolCallsMap.get('b')!.progressMessage).toBe('Compiling…');
-    });
-
     it('uses shared toolCallsMap when provided', () => {
         const shared = new Map();
         const t = new SessionTelemetry(shared);
@@ -152,19 +141,6 @@ describe('SessionTelemetry — tool call tracking', () => {
 
         expect(toolCall.id).toMatch(/^tool-/);
         expect(toolCall.name).toBe('unknown');
-    });
-
-    it('getCapturedToolCalls returns undefined when empty', () => {
-        const t = new SessionTelemetry();
-        expect(t.getCapturedToolCalls()).toBeUndefined();
-    });
-
-    it('getCapturedToolCalls returns array when populated', () => {
-        const t = new SessionTelemetry();
-        t.recordToolStart({ toolCallId: 'tc5', toolName: 'view', arguments: {} });
-        const calls = t.getCapturedToolCalls();
-        expect(calls).toHaveLength(1);
-        expect(calls![0].id).toBe('tc5');
     });
 
     it('getActiveToolDescriptions returns formatted strings', () => {

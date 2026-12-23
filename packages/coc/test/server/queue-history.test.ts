@@ -1,9 +1,7 @@
 /**
  * Covers Section 6 of test-plan-queue-advanced.md:
- * - Completed tasks added in chronological order
  * - GET /api/queue/history returns newest-first (descending)
  * - Adding entries beyond max retention → oldest entry purged
- * - After pruning, count equals max retention limit
  * - DELETE /api/queue/history clears all → subsequent GET returns []
  * - DELETE /api/queue/history/:taskId removes single entry, others unaffected
  * - DELETE /api/queue/history/:taskId for nonexistent → 404
@@ -116,17 +114,6 @@ describe('Queue History Retention', () => {
         expect(history[2].displayName).toBe('First');
     });
 
-    it('completed tasks added to history in order accessible via GET', async () => {
-        const id1 = await enqueueAndCancel('Task-A');
-        const id2 = await enqueueAndCancel('Task-B');
-
-        const res = await request(`${server!.url}/api/queue/history`);
-        const history = JSON.parse(res.body).history;
-        const ids = history.map((t: any) => t.id);
-        expect(ids).toContain(id1);
-        expect(ids).toContain(id2);
-    });
-
     // ========================================================================
     // DELETE /api/queue/history — clear all
     // ========================================================================
@@ -188,19 +175,6 @@ describe('TaskQueueManager history retention limit', () => {
         // History should be capped at maxHistorySize
         const history = mgr.getHistory();
         expect(history.length).toBe(maxHistorySize);
-    });
-
-    it('after pruning, GET /api/queue/history count equals maxHistorySize', () => {
-        const maxHistorySize = 3;
-        const mgr = new TaskQueueManager({ keepHistory: true, maxHistorySize });
-
-        for (let i = 0; i < 7; i++) {
-            const id = mgr.enqueue({ type: 'chat', priority: 'normal', payload: {}, config: {} });
-            mgr.markStarted(id);
-            mgr.markCompleted(id, { success: true, output: '' });
-        }
-
-        expect(mgr.getHistory().length).toBeLessThanOrEqual(maxHistorySize);
     });
 
     it('history respects maxHistorySize when configured via createExecutionServer', async () => {

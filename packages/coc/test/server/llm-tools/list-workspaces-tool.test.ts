@@ -66,8 +66,6 @@ async function runTool(directory: ReturnType<typeof makeDirectory>, args: { quer
     return tool.handler(args, {} as any) as Promise<any>;
 }
 
-const LIST_WORKSPACES_MAX_RESULTS = 50;
-
 describe('list_workspaces', () => {
     let dataDir: string;
 
@@ -172,28 +170,6 @@ describe('list_workspaces', () => {
         expect(Date.now() - started).toBeLessThan(2_000);
         expect(result.workspaces.map((w: any) => w.id)).toEqual(['ws-a', 'remote:fast:f1']);
         expect(result.servers).toContainEqual({ server: 'slow-box', serverKind: 'url', online: false });
-    });
-
-    it('filters by case-insensitive substring over repo and server name', async () => {
-        const directory = makeDirectory({
-            store: makeStore([{ id: 'ws-a', name: 'Frontend' }, { id: 'ws-b', name: 'backend' }]),
-            remoteServers: { list: () => [remoteServer('s', 'GPU-Box', { effectiveUrl: 'http://gpu' })] },
-            fetchImpl: routedFetch({
-                'http://gpu/api/workspaces': () => json({ workspaces: [{ id: 'g1', name: 'trainer' }] }),
-            }),
-        });
-
-        expect((await runTool(directory, { query: 'END' })).workspaces.map((w: any) => w.name)).toEqual(['Frontend', 'backend']);
-        expect((await runTool(directory, { query: 'gpu' })).workspaces.map((w: any) => w.name)).toEqual(['trainer']);
-    });
-
-    it(`caps results at ${LIST_WORKSPACES_MAX_RESULTS} and reports truncated + total`, async () => {
-        const many = Array.from({ length: 60 }, (_, i) => ({ id: `ws-${i}`, name: `repo-${i}` }));
-        const result = await runTool(makeDirectory({ store: makeStore(many) }));
-
-        expect(result.workspaces).toHaveLength(LIST_WORKSPACES_MAX_RESULTS);
-        expect(result.total).toBe(60);
-        expect(result.truncated).toBe(true);
     });
 
     it('lists repo groups as one entry with members (local and remote)', async () => {

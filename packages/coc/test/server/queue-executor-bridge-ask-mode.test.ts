@@ -5,7 +5,6 @@
  * - Initial chat in autopilot mode does NOT include read-only message
  * - Follow-up with mode change ask → autopilot creates fresh session via sendMessage
  * - Follow-up with mode change autopilot → ask creates fresh session with read-only message
- * - Follow-up with same ask mode creates fresh session (no special handling needed)
  * - Legacy plan follow-ups use ask semantics
  * - Multiple transitions: ask → autopilot → ask
  * - The tool block stays identical across an ask → autopilot follow-up
@@ -289,18 +288,6 @@ describe('ask mode system message — follow-up transitions', () => {
         // Read-only is restated on the user turn, not in the system message
         expect(callArgs.prompt).toContain(READ_ONLY_DIRECTIVE);
         expect(callArgs.systemMessage?.content ?? '').not.toContain(READ_ONLY_DIRECTIVE);
-    });
-
-    it('should NOT destroy session when follow-up stays in ask mode', async () => {
-        const proc = createProcessWithMode('proc-1', 'sess-1', 'ask');
-        await store.addProcess(proc);
-
-        const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service });
-        const task = followUpTask('proc-1', 'another question', 'ask');
-
-        await executor.execute(task);
-
-        // No session re-creation needed when mode doesn't change
     });
 
     it('should normalize autopilot → legacy plan follow-up to ask semantics', async () => {

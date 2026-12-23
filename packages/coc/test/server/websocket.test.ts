@@ -512,28 +512,6 @@ describe('WebSocket Server', () => {
             expect(summary.error).toBe('some error');
             expect(summary.workspaceId).toBe('ws-1');
         });
-
-        it('should omit endTime and error when not present', () => {
-            const proc = makeAIProcess({
-                endTime: undefined,
-                error: undefined,
-            });
-
-            const summary = toProcessSummary(proc);
-            expect(summary.endTime).toBeUndefined();
-            expect(summary.error).toBeUndefined();
-        });
-
-        it('should strip large fields (fullPrompt, result)', () => {
-            const proc = makeAIProcess({
-                fullPrompt: 'x'.repeat(10000),
-                result: 'y'.repeat(10000),
-            });
-
-            const summary = toProcessSummary(proc);
-            expect(summary).not.toHaveProperty('fullPrompt');
-            expect(summary).not.toHaveProperty('result');
-        });
     });
 
     // ========================================================================

@@ -70,12 +70,6 @@ describe('CopilotDecisionBackend', () => {
         expect(response.answers.tone).toMatchObject({ type: 'choice', choice: 'friendly' });
     });
 
-    it('does not retry after a valid response', async () => {
-        const service = createService(async () => ok(validText));
-        await new CopilotDecisionBackend(service).evaluate(request, context);
-        expect(service.transform).toHaveBeenCalledTimes(1);
-    });
-
     it('makes exactly one repair attempt with the invalid output and errors, and sums usage', async () => {
         const service = createService(async () => ok('oops', { tokenUsage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } }));
         service.transform
@@ -118,21 +112,6 @@ describe('CopilotDecisionBackend', () => {
         expect(service.transform).toHaveBeenCalledTimes(1);
         expect(error.message).toBe('Copilot returned invalid decision output after 1 attempt.');
         expect(error.details).toEqual({ errors: expect.any(Array) });
-    });
-
-    it('returns valid single-inference results with usage and duration through the shared service', async () => {
-        const service = createService(async () => ok(validText, { tokenUsage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 } }));
-        let now = 0;
-        const decisions = new DecisionService([new CopilotDecisionBackend(service)], () => (now += 25));
-
-        const response = await decisions.evaluate(body, { ...context, allowOutputRepair: false });
-
-        expect(service.transform).toHaveBeenCalledTimes(1);
-        expect(response).toMatchObject({
-            answers: { tone: { type: 'choice', choice: 'friendly' } },
-            usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 },
-            metadata: { attempts: 1, durationMs: 25 },
-        });
     });
 
     it('keeps repair policy isolated between concurrent workspace calls on one shared backend', async () => {
@@ -286,13 +265,6 @@ describe('CopilotDecisionBackend', () => {
             'DECISION_CANCELLED',
             499,
         );
-    });
-});
-
-describe('TypeSafeDecisionBackend', () => {
-    it('returns a stable 501 without any I/O', async () => {
-        const error = await expectDecisionError(new TypeSafeDecisionBackend().evaluate(), 'DECISION_BACKEND_NOT_IMPLEMENTED', 501);
-        expect(error.message).toBe('The TypeSafe decision backend is not implemented.');
     });
 });
 

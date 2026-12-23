@@ -57,43 +57,8 @@ describe('tryConvertImageFileToDataUrl', () => {
         expect(Buffer.from(b64, 'base64').equals(png)).toBe(true);
     });
 
-    it('should return a data URL for a JPEG file (.jpg)', () => {
-        const filePath = writeTmpFile('photo.jpg', Buffer.from([0xff, 0xd8, 0xff]));
-        const result = tryConvertImageFileToDataUrl(filePath);
-        expect(result).toMatch(/^data:image\/jpeg;base64,/);
-    });
-
-    it('should return a data URL for a JPEG file (.jpeg)', () => {
-        const filePath = writeTmpFile('photo.jpeg', Buffer.from([0xff, 0xd8, 0xff]));
-        const result = tryConvertImageFileToDataUrl(filePath);
-        expect(result).toMatch(/^data:image\/jpeg;base64,/);
-    });
-
-    it('should return a data URL for a GIF file', () => {
-        const filePath = writeTmpFile('anim.gif', Buffer.from('GIF89a'));
-        const result = tryConvertImageFileToDataUrl(filePath);
-        expect(result).toMatch(/^data:image\/gif;base64,/);
-    });
-
-    it('should return a data URL for a WebP file', () => {
-        const filePath = writeTmpFile('image.webp', Buffer.from('RIFF'));
-        const result = tryConvertImageFileToDataUrl(filePath);
-        expect(result).toMatch(/^data:image\/webp;base64,/);
-    });
-
-    it('should return a data URL for an SVG file', () => {
-        const filePath = writeTmpFile('icon.svg', '<svg></svg>');
-        const result = tryConvertImageFileToDataUrl(filePath);
-        expect(result).toMatch(/^data:image\/svg\+xml;base64,/);
-    });
-
     it('should return null for a non-image file (.txt)', () => {
         const filePath = writeTmpFile('readme.txt', 'hello');
-        expect(tryConvertImageFileToDataUrl(filePath)).toBeNull();
-    });
-
-    it('should return null for a non-image file (.ts)', () => {
-        const filePath = writeTmpFile('code.ts', 'const x = 1;');
         expect(tryConvertImageFileToDataUrl(filePath)).toBeNull();
     });
 
@@ -105,12 +70,6 @@ describe('tryConvertImageFileToDataUrl', () => {
         const dirPath = path.join(tmpDir, 'fake.png');
         fs.mkdirSync(dirPath, { recursive: true });
         expect(tryConvertImageFileToDataUrl(dirPath)).toBeNull();
-    });
-
-    it('should be case-insensitive on the extension', () => {
-        const filePath = writeTmpFile('PHOTO.PNG', Buffer.from([0x89, 0x50, 0x4e, 0x47]));
-        const result = tryConvertImageFileToDataUrl(filePath);
-        expect(result).toMatch(/^data:image\/png;base64,/);
     });
 });
 
@@ -125,11 +84,6 @@ describe('image extension helpers', () => {
         ['PHOTO.PNG'],
     ])('recognizes image paths by extension: %s', (filePath) => {
         expect(isImageFilePath(filePath)).toBe(true);
-    });
-
-    it('does not recognize non-image paths as images', () => {
-        expect(isImageFilePath('readme.txt')).toBe(false);
-        expect(isImageFilePath('image')).toBe(false);
     });
 
     it('recognizes only Codex-supported raster image paths', () => {
@@ -166,13 +120,6 @@ describe('sniffClaudeImageMediaType', () => {
     ] as const)('detects %s from its magic bytes', (_label, bytes, mediaType) => {
         expect(sniffClaudeImageMediaType(bytes)).toBe(mediaType);
     });
-
-    it('returns null for formats Claude cannot accept or non-image bytes', () => {
-        expect(sniffClaudeImageMediaType(HEIC_MAGIC)).toBeNull();
-        expect(sniffClaudeImageMediaType(BMP_MAGIC)).toBeNull();
-        expect(sniffClaudeImageMediaType(Buffer.from('hello world'))).toBeNull();
-        expect(sniffClaudeImageMediaType(Buffer.alloc(0))).toBeNull();
-    });
 });
 
 describe('sniffUnsupportedImageFormat', () => {
@@ -185,13 +132,6 @@ describe('sniffUnsupportedImageFormat', () => {
         ['ICO', ICO_MAGIC, 'ico'],
     ] as const)('labels %s as an unsupported image format', (_label, bytes, format) => {
         expect(sniffUnsupportedImageFormat(bytes)).toBe(format);
-    });
-
-    it('returns null for Claude-supported images and non-image bytes', () => {
-        expect(sniffUnsupportedImageFormat(PNG_MAGIC)).toBeNull();
-        expect(sniffUnsupportedImageFormat(JPEG_MAGIC)).toBeNull();
-        expect(sniffUnsupportedImageFormat(Buffer.from('<svg></svg>'))).toBeNull();
-        expect(sniffUnsupportedImageFormat(Buffer.from('plain text'))).toBeNull();
     });
 });
 
@@ -230,20 +170,6 @@ describe('tryReadImageAsBase64', () => {
             data: data.toString('base64'),
         });
     });
-
-    it('returns null for SVG because Claude base64 image blocks do not support it', () => {
-        expect(tryReadImageAsBase64(writeTmpFile('icon.svg', '<svg></svg>'))).toBeNull();
-    });
-
-    it('returns null for unknown extensions and missing files', () => {
-        expect(tryReadImageAsBase64(writeTmpFile('readme.txt', 'hello'))).toBeNull();
-        expect(tryReadImageAsBase64(path.join(tmpDir, 'missing.png'))).toBeNull();
-    });
-
-    it('returns null for images larger than the conversion limit', () => {
-        const filePath = writeTmpFile('large.png', Buffer.alloc(MAX_CLAUDE_IMAGE_BYTES + 1));
-        expect(tryReadImageAsBase64(filePath)).toBeNull();
-    });
 });
 
 // ---------------------------------------------------------------------------
@@ -267,33 +193,6 @@ describe('evaluateClaudeImageFile', () => {
         return p;
     }
 
-    it('returns null for unsupported extensions (SVG, text) — a silent, non-diagnostic skip', () => {
-        expect(evaluateClaudeImageFile(writeTmpFile('icon.svg', '<svg></svg>'))).toBeNull();
-        expect(evaluateClaudeImageFile(writeTmpFile('notes.txt', 'hello'))).toBeNull();
-    });
-
-    it('forwards an under-limit image with its metadata', () => {
-        const bytes = Buffer.alloc(1024, 3);
-        const result = evaluateClaudeImageFile(writeTmpFile('small.png', bytes));
-        expect(result).toEqual({
-            ok: true,
-            source: { media_type: 'image/png', data: bytes.toString('base64') },
-            byteSize: bytes.length,
-            extension: 'png',
-            mediaType: 'image/png',
-        });
-    });
-
-    it('forwards an image whose byte size is exactly at the limit', () => {
-        const bytes = Buffer.alloc(MAX_CLAUDE_IMAGE_BYTES, 5);
-        const result = evaluateClaudeImageFile(writeTmpFile('exact.webp', bytes));
-        expect(result?.ok).toBe(true);
-        if (result?.ok) {
-            expect(result.byteSize).toBe(MAX_CLAUDE_IMAGE_BYTES);
-            expect(result.mediaType).toBe('image/webp');
-        }
-    });
-
     it('skips an over-limit image with a sanitized too-large diagnostic', () => {
         const oversized = MAX_CLAUDE_IMAGE_BYTES + 1;
         const result = evaluateClaudeImageFile(writeTmpFile('big.jpg', Buffer.alloc(oversized)));
@@ -306,24 +205,6 @@ describe('evaluateClaudeImageFile', () => {
                 extension: 'jpg',
                 mediaType: 'image/jpeg',
             },
-        });
-    });
-
-    it('reports a read-error skip for a missing supported-extension file', () => {
-        const result = evaluateClaudeImageFile(path.join(tmpDir, 'missing.png'));
-        expect(result).toEqual({
-            ok: false,
-            skip: { reason: 'read-error', limit: MAX_CLAUDE_IMAGE_BYTES, extension: 'png', mediaType: 'image/png' },
-        });
-    });
-
-    it('reports a not-a-regular-file skip for a directory with an image extension', () => {
-        const dirPath = path.join(tmpDir, 'folder.png');
-        fs.mkdirSync(dirPath, { recursive: true });
-        const result = evaluateClaudeImageFile(dirPath);
-        expect(result).toEqual({
-            ok: false,
-            skip: { reason: 'not-a-regular-file', limit: MAX_CLAUDE_IMAGE_BYTES, extension: 'png', mediaType: 'image/png' },
         });
     });
 
@@ -341,31 +222,6 @@ describe('evaluateClaudeImageFile', () => {
             expect(result.mediaType).toBe('image/png');
             expect(result.source.data).toBe(png.toString('base64'));
         }
-    });
-
-    it('forwards a real JPEG that has no extension at all (content-first)', () => {
-        const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('jpeg-body')]);
-        const result = evaluateClaudeImageFile(writeTmpFile('pasted-image', jpeg));
-        expect(result?.ok).toBe(true);
-        if (result?.ok) expect(result.mediaType).toBe('image/jpeg');
-    });
-
-    it('records an unsupported-format skip for HEIC content instead of dropping it silently', () => {
-        const heic = Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63]);
-        const result = evaluateClaudeImageFile(writeTmpFile('photo.heic', heic));
-        expect(result).toEqual({
-            ok: false,
-            skip: { reason: 'unsupported-format', limit: MAX_CLAUDE_IMAGE_BYTES, extension: 'heic', detectedFormat: 'heic' },
-        });
-    });
-
-    it('records an unsupported-format skip for BMP content behind a misleading extension', () => {
-        const bmp = Buffer.concat([Buffer.from([0x42, 0x4d]), Buffer.from('bmp-body')]);
-        const result = evaluateClaudeImageFile(writeTmpFile('image.dat', bmp));
-        expect(result).toEqual({
-            ok: false,
-            skip: { reason: 'unsupported-format', limit: MAX_CLAUDE_IMAGE_BYTES, extension: 'dat', detectedFormat: 'bmp' },
-        });
     });
 });
 

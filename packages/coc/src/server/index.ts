@@ -4,12 +4,7 @@ import { createTailnetListener, type TailnetListener } from './tailnet-listener'
 import { takeFrontConfig } from './front';
 import { takeOwnerSwitches } from './owner-switches';
 import { createFrontEventHandler } from './front-events';
-import { createChatContext } from './rpc/chat-context';
-import { createScheduleContextQuery } from './schedule/schedule-context';
-import { createFrontProjectEvents, createProjectRulesQuery } from './workspaces/front-projects';
-import { getProjectRepoClones } from './workspaces/project-repo-clones';
-import { createExtensionContextQuery } from './rpc/extension-context';
-import { createSandboxContextQuery } from './rpc/sandbox-service';
+import { frontRegistrations } from './front-registrations';
 import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
 /**
  * Creates and manages an HTTP server for the `coc serve` command.
@@ -32,7 +27,7 @@ import { startEventLoopWatchdog, trackRequest } from './logging/event-loop-watch
 import { installRequestPhases } from './logging/request-phases';
 import { builtinRoutes, createRequestHandler } from './router';
 import { createRpcWebSocketServer } from './rpc/rpc-websocket';
-import { forgetGitReads, getOrCreateServerIdentity, internalChannel, storeOwner } from '@plusplusoneplusplus/coc-native';
+import { getOrCreateServerIdentity, internalChannel, storeOwner } from '@plusplusoneplusplus/coc-native';
 import { registerAllRoutes } from './routes/index';
 import { ProcessWebSocketServer, toProcessSummary } from './streaming/websocket';
 import { generateDashboardHtml } from './spa';
@@ -51,18 +46,14 @@ import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { createDevTunnelRuntime, selectDevTunnelProfile } from '@plusplusoneplusplus/coc-native/devtunnel';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { deleteGeneratedCanvasRecords, listSessionWorkspaceOwners, loadCanvasExtensionInstances } from '@plusplusoneplusplus/coc-native';
-import { resolveCanonicalOriginId, warmWslDistroCache } from '@plusplusoneplusplus/coc-native';
+import { warmWslDistroCache } from '@plusplusoneplusplus/coc-native';
 import { getAccountsService } from './accounts/accounts-service';
-import { notifyAccountsChanged } from './accounts/accounts-store';
-import { accountContextForRoot, registerGitNetworkCredentials } from './accounts/git-credentials';
-import { githubTokenStoreOptions } from './accounts/github-tokens';
-import { resolveWorkspaceRemoteUrl } from './repos/origin-scope';
+import { registerGitNetworkCredentials } from './accounts/git-credentials';
 import { keepGitRootsCurrent, startAgentGitCredentials } from './accounts/git-credential-helper';
 import { disposeAdoTokenResolver, ProviderFactory, ProviderType, warmAdoAccessToken } from '@plusplusoneplusplus/coc-native';
 import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, setClaudeBaseUrl, registerFreehandSDKService } from '../agents';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { cleanupAllStalePasteFiles } from '@plusplusoneplusplus/coc-native';
-import { createFrontChatEvents } from './processes/front-chat-events';
 import { createProcessWorkspaceResolver } from './processes/process-workspace-resolver';
 import { MultiRepoQueueRouter } from './queue/multi-repo-queue-router';
 import { createQueueInfrastructure } from './infrastructure/queue-infrastructure';
@@ -113,7 +104,6 @@ import { FrontTeamsChats } from './messaging/front-teams-chats';
 import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
 import { SlackChatsRuntime } from './messaging/slack-chats-runtime';
 import { readCocVersion } from './core/build-metadata';
-import { githubReposOn } from './rpc/account-settings';
 import { registerRpcServices } from './rpc/register-services';
 import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
 import { PeerChannel } from './peers/peer-channel';
@@ -130,13 +120,13 @@ import { SyncEngine } from './sync/sync-engine';
 import { DEFAULT_SYNC_INTERVAL_MINUTES } from './sync/sync-constants';
 import { createMcpRequestHandler, createLoopbackChatToolsClient, createRemoteChatToolsSource } from './mcp/mcp-routes';
 import { NotesSearchService } from './notes/notes-search-service';
-import { notifyRepoPreferencesChanged, onRepoPreferencesChanged, readGlobalPreferences } from './preferences-handler';
+import { onRepoPreferencesChanged, readGlobalPreferences } from './preferences-handler';
 import { createDecisionService } from './decisions/decision-service';
 import { createKustoClientRuntime } from './kusto/kusto-client-runtime';
 import { getDefaultSkillsToInstall } from './skills/default-skill-selection';
 import { BrowserNavigationApprovals } from './llm-tools/browser-navigation-approval';
 import { ChatPadStore } from './pad/pad-store';
-import { notifyPageCommentsChanged, PageCommentStore } from './comments/page-comments';
+import { PageCommentStore } from './comments/page-comments';
 
 // ============================================================================
 // Close Handler Builder
@@ -1107,54 +1097,21 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         runtimeConfig: runtimeConfigService,
         deps: rpcDeps,
     }));
-    const handleFrontEvent = createFrontEventHandler({
-        'git-changed': ({ repoId, trigger }) => {
-            forgetGitReads(repoId);
-            wsServer?.broadcastGitChanged(repoId, trigger);
-        },
-        'page-comments-changed': ({ workspaceId, processId }) => notifyPageCommentsChanged(dataDir, workspaceId, processId),
-        'schedule-changed': ({ workspaceId, scheduleId }) => scheduleManager.refreshSchedule(workspaceId, scheduleId),
-        'accounts-changed': () => notifyAccountsChanged(dataDir),
-        ...createFrontChatEvents({ store, bridge, getWsServer: () => wsServer }),
-        ...createFrontProjectEvents(rpcDeps.projects),
-        'repo-preferences-changed': ({ workspaceId }) => notifyRepoPreferencesChanged(dataDir, workspaceId),
-        'teams-chats-event': ({ event }) => frontTeamsChats?.liveEvent(event),
-        'teams-region-found': ({ region }) => frontTeamsChats?.regionFound(region),
-    }, {
-        'account-context': async ({ root }) => typeof root !== 'string' || !root ? undefined : {
-            dataDir: path.resolve(dataDir),
-            tokenStore: githubTokenStoreOptions(dataDir),
-            context: await accountContextForRoot(dataDir, store, root) ?? null,
-        },
-        'github-token-store': async () => githubTokenStoreOptions(dataDir),
-        'github-repos': async ({ host }) => typeof host === 'string' && host ? githubReposOn(store, host) : undefined,
-        'pull-request-scope': async ({ repoId }) => {
-            if (typeof repoId !== 'string' || !repoId) {return undefined;}
-            const repo = await repoTreeService.resolveRepoRecord(repoId);
-            if (!repo) {return null;}
-            const remoteUrl = await resolveWorkspaceRemoteUrl({ id: repoId, remoteUrl: repo.remoteUrl, rootPath: repo.localPath }, store);
-            return {
-                dataDir: path.resolve(dataDir),
-                tokenStore: githubTokenStoreOptions(dataDir),
-                context: { remoteUrl: remoteUrl ?? '', repoId },
-                localPath: repo.localPath ?? '',
-                storageOriginId: resolveCanonicalOriginId({ remoteUrl, workspaceId: repoId }),
-            };
-        },
-        'schedule-context': createScheduleContextQuery({ dataDir, store, manager: scheduleManager }),
-        'chat-context': createChatContext({
+    const handleFrontEvent = createFrontEventHandler(frontRegistrations({
+        dataDir, store, scheduleManager, repoTreeService,
+        getWsServer: () => wsServer,
+        bridge,
+        projects: rpcDeps.projects,
+        sandboxes: rpcDeps.sandboxes,
+        teamsChats: frontTeamsChats,
+        config: () => runtimeConfigService.config,
+        cronEnabled: resolvedConfig?.cron?.enabled ?? false,
+        chats: {
             store, machineName: getServerName, pullRequests: rpcDeps.chatPullRequests,
             chatUpdates: rpcDeps.chatUpdates, chatSettings: rpcDeps.chatSettings, queue: rpcDeps.queue,
             botControlEnabled: () => runtimeConfigService.config.features.botManagedConversations === true,
-        }).query,
-        'project-rules': createProjectRulesQuery(rpcDeps.projects),
-        'project-clones': async () => ({ hostname: os.hostname(), clones: getProjectRepoClones(dataDir, store).states() }),
-        'data-dir': async () => ({ dataDir }),
-        'extension-context': createExtensionContextQuery({
-            dataDir, store, config: () => runtimeConfigService.config, cronEnabled: resolvedConfig?.cron?.enabled ?? false,
-        }),
-        'sandbox-context': createSandboxContextQuery(rpcDeps.sandboxes),
-    });
+        },
+    }));
     installRequestPhases();
     const stopWatchdog = startEventLoopWatchdog();
     const server = http.createServer((req, res) => {

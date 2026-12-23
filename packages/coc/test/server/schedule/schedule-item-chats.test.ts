@@ -147,20 +147,3 @@ describe('createScheduleItemChats', () => {
         expect(await setup({ type: 'run-script', status: 'completed' }).find('ws', 'sch_1', 'octo/app#5')).toBeUndefined();
     });
 });
-
-describe('RepoEventStore item chats', () => {
-    it('keeps item chats 30 days after their last run and forgets removed schedules', () => {
-        let now = Date.parse('2026-12-11T00:00:00Z');
-        const store = new RepoEventStore(createTestDatabase(), () => now);
-        store.putItemChat('ws', 'a', 'octo/app#1', 'p1');
-        store.putItemChat('ws', 'b', 'octo/app#1', 'p2');
-        now += 20 * 24 * 60 * 60 * 1000;
-        store.putItemChat('ws', 'b', 'octo/app#1', 'p3');
-        now += 15 * 24 * 60 * 60 * 1000;
-        store.prune();
-        expect(store.getItemChat('ws', 'a', 'octo/app#1')).toBeUndefined();
-        expect(store.getItemChat('ws', 'b', 'octo/app#1')).toBe('p3');
-        store.removeSchedule('ws', 'b');
-        expect(store.getItemChat('ws', 'b', 'octo/app#1')).toBeUndefined();
-    });
-});

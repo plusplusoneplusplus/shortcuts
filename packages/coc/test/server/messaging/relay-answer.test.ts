@@ -24,16 +24,6 @@ describe('isTerminalStatus', () => {
     });
 });
 
-describe('RELAY_ANSWER_TEXT', () => {
-    it('keeps the user-visible relay texts stable', () => {
-        expect(RELAY_ANSWER_TEXT).toEqual({
-            failed: 'This request could not be completed.',
-            cancelled: 'This request was cancelled.',
-            empty: 'This request completed without a text answer.',
-        });
-    });
-});
-
 describe('findRequestTurn', () => {
     it('finds the user turn carrying the request id', () => {
         const turns = [

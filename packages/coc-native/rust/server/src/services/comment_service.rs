@@ -19,6 +19,7 @@ use coc_api::v1::{
     DeleteCommentResponse, GetCommentRequest, ListCommentsRequest, UpdateCommentRequest,
 };
 use coc_api::Message;
+use coc_base::store_owner::StoreId;
 use coc_native_core::comments::ops::{Mutated, Mutation};
 use coc_native_core::comments::page::{is_valid_process_id, parse_update};
 use coc_native_core::comments::page_store::PageCommentStore;
@@ -36,6 +37,8 @@ use crate::json;
 use crate::rpc::Upstream;
 
 pub const SERVICE: &str = "CommentService";
+/// Works only while this process owns these stores; the start checks.
+pub const STORES: &[StoreId] = &[StoreId::Comments];
 pub const LIST: &str = "coc.v1.CommentService/ListComments";
 pub const GET: &str = "coc.v1.CommentService/GetComment";
 pub const CREATE: &str = "coc.v1.CommentService/CreateComment";
@@ -48,7 +51,7 @@ const CHANGED_EVENT: &str = "page-comments-changed";
 const OWN_FIELDS: [&str; 4] = ["id", "createdAt", "updatedAt", "replies"];
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
-    // lib.rs's `WRITERS` refuses to start this service without its store.
+    // The start refuses this service without the stores in `STORES`.
     let Some(store) = &context.stores.comments else { return };
     let service = Service { node: context.node.clone(), store: store.clone() };
     macro_rules! method {

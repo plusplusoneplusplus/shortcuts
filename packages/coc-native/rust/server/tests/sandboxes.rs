@@ -11,7 +11,7 @@ use std::path::Path;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process_ops::insert_process_json;
-use common::Front;
+use common::{Front, NodeAnswer};
 use serde_json::{json, Value};
 
 const LIST: &str = "SandboxService/ListSandboxes";
@@ -22,7 +22,7 @@ fn at(second: u32) -> String {
 
 /// A front with the chat database open, and Node's own connection to it.
 async fn open() -> (Front, tempfile::TempDir, Database) {
-    let front = Front::start("SANDBOX_SERVICE").await;
+    let front = sandbox_front().await;
     let data = tempfile::tempdir().unwrap();
     let opened = front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
     assert_eq!(opened, json!({ "result": null }));
@@ -64,6 +64,32 @@ fn group(data: &Path, id: &str, name: &str) {
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("group.json"), json!({ "name": name, "members": [] }).to_string())
         .unwrap();
+}
+
+/// Node's `sandbox-context` answer: `broken` gets a damaged one, `no-host` a server without sandboxes.
+fn sandbox_context(body: &str) -> String {
+    let body: Value = serde_json::from_str(body).unwrap();
+    let asked = |name: &str| body["servers"].as_array().unwrap().iter().any(|s| s == name);
+    if asked("broken") {
+        return r#"{"result":{"host":"yes"}}"#.to_owned();
+    }
+    if asked("no-host") {
+        return r#"{"result":{"host":false}}"#.to_owned();
+    }
+    let labels = if asked("srv-a") { r#"{"srv-a":"Laptop"}"# } else { "{}" };
+    let measured = r#"{"sb2":{"measuredAt":"2026-01-01T00:00:09.000Z","sizeBytes":4096}}"#;
+    format!(r#"{{"result":{{"host":true,"serverLabels":{labels},"measurements":{measured}}}}}"#)
+}
+
+async fn sandbox_front() -> Front {
+    Front::start_answering(
+        "SANDBOX_SERVICE",
+        [
+            ("sandbox-context", NodeAnswer::reply(sandbox_context)),
+            ("data-dir", NodeAnswer::from(json!({ "dataDir": "" }))),
+        ],
+    )
+    .await
 }
 
 #[tokio::test]
@@ -174,7 +200,7 @@ async fn leaves_what_it_does_not_build_to_node() {
 
 #[tokio::test]
 async fn answers_the_checks_node_makes_first() {
-    let front = Front::start("SANDBOX_SERVICE").await;
+    let front = sandbox_front().await;
     for id in ["", "../x", "a-b"] {
         let answer = front.rpc("SandboxService/GetSandbox", json!({ "id": id })).await;
         assert_eq!(
@@ -192,7 +218,7 @@ async fn answers_the_checks_node_makes_first() {
 
 #[tokio::test]
 async fn waits_for_node_to_open_the_chat_database() {
-    let front = Front::start("SANDBOX_SERVICE").await;
+    let front = sandbox_front().await;
     assert_eq!(front.rpc(LIST, json!({})).await, "node");
 }
 

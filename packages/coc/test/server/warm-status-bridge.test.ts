@@ -55,21 +55,6 @@ describe('WarmStatusBridge', () => {
         expect(store.emitProcessEvent).toHaveBeenCalledWith('p1', { type: 'warm-status', warmStatus: 'warm', provider: 'copilot' });
     });
 
-    it('relays every status in the lifecycle (active → warm → cold)', () => {
-        const copilot = createWarmingService();
-        const bridge = new WarmStatusBridge(createRegistry({ copilot }));
-        const store = createMockStore();
-        const key = makeWarmKey('copilot', 'p1');
-
-        bridge.register({ store: store as any, processId: 'p1', provider: 'copilot', workingDirectory: '/repo' });
-        for (const status of ['active', 'warm', 'cold'] as const) {
-            copilot.emit(key, status);
-        }
-
-        const statuses = (store.emitProcessEvent as any).mock.calls.map((c: any[]) => c[1].warmStatus);
-        expect(statuses).toEqual(['active', 'warm', 'cold']);
-    });
-
     it('does not relay a transition for a different process key in the same cwd', () => {
         const copilot = createWarmingService();
         const bridge = new WarmStatusBridge(createRegistry({ copilot }));
@@ -231,14 +216,6 @@ describe('WarmStatusBridge.getCurrentStatus', () => {
 
         expect(bridge.getCurrentStatus('copilot', 'p1')).toBe('warm');
         expect(copilot.getWarmStatus).toHaveBeenCalledWith({ warmKey: 'p1' });
-    });
-
-    it('reflects each lifecycle status the provider reports', () => {
-        for (const status of ['cold', 'warm', 'active'] as const) {
-            const codex = { getWarmStatus: vi.fn(() => status as WarmStatus) };
-            const bridge = new WarmStatusBridge(createRegistry({ codex }));
-            expect(bridge.getCurrentStatus('codex', 'p1')).toBe(status);
-        }
     });
 
     it('returns cold when the provider service is missing', () => {

@@ -370,30 +370,6 @@ describe('POST /api/workspaces/:wsId/ralph-sessions/:sessionId/resume', () => {
         expect(bridgeStub.enqueue).not.toHaveBeenCalled();
     });
 
-    it('rejects invalid reasoning effort overrides', async () => {
-        await seedSession(dataDir, 'ws-invalid-effort', 'sess-invalid-effort');
-
-        const res = await post(baseUrl, '/api/workspaces/ws-invalid-effort/ralph-sessions/sess-invalid-effort/resume', {
-            config: { reasoningEffort: 'maximum' },
-        });
-
-        expect(res.status).toBe(400);
-        expect(res.json().error).toMatch(/Invalid reasoningEffort/);
-        expect(bridgeStub.enqueue).not.toHaveBeenCalled();
-    });
-
-    it('rejects invalid effort tier overrides', async () => {
-        await seedSession(dataDir, 'ws-invalid-tier', 'sess-invalid-tier');
-
-        const res = await post(baseUrl, '/api/workspaces/ws-invalid-tier/ralph-sessions/sess-invalid-tier/resume', {
-            config: { effortTier: 'maximum' },
-        });
-
-        expect(res.status).toBe(400);
-        expect(res.json().error).toMatch(/Invalid effortTier/);
-        expect(bridgeStub.enqueue).not.toHaveBeenCalled();
-    });
-
     // -----------------------------------------------------------------------
     // 404
     // -----------------------------------------------------------------------

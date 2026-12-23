@@ -11,7 +11,6 @@
  * (absolute, relative, or home-directory path) containing skills.
  */
 
-import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
 import { getBundledSkillsPath } from '@plusplusoneplusplus/forge';
@@ -31,6 +30,7 @@ import {
 import { setLogger } from '@plusplusoneplusplus/coc-core';
 import { readInstalledSkills } from '../server/skills/skill-handler';
 import { createCLIPinoLogger, pinoAdapterForPipelineCore } from '../pino-setup';
+import { resolveDataDir } from '../data-dir';
 
 // Wire a basic Pino-backed logger for pipeline-core operations in skills commands
 setLogger(pinoAdapterForPipelineCore(createCLIPinoLogger({ level: 'info', pretty: 'auto', stores: {} }).ai));
@@ -40,13 +40,11 @@ setLogger(pinoAdapterForPipelineCore(createCLIPinoLogger({ level: 'info', pretty
 // ============================================================================
 
 function getGlobalSkillsDir(): string {
-    // COC_DATA_DIR env var is used in tests to override the default data directory
-    const dataDir = process.env.COC_DATA_DIR || path.join(os.homedir(), '.coc');
-    return path.join(dataDir, 'skills');
+    return path.join(resolveDataDir(), 'skills');
 }
 
 function getDataDir(): string {
-    return process.env.COC_DATA_DIR || path.join(os.homedir(), '.coc');
+    return resolveDataDir();
 }
 
 function getInstallPath(workspaceRoot: string, installPathOverride?: string): string {

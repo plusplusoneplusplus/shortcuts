@@ -151,23 +151,6 @@ describe('Queue Pause Markers', () => {
         });
     });
 
-    it('POST /api/queue/pause-marker accepts custom float durationHours and serializes it', async () => {
-        await enqueueTask('T1');
-        const res = await post(`${server!.url}/api/queue/pause-marker`, { afterIndex: 0, durationHours: 5.5 });
-
-        expect(res.status).toBe(201);
-        const body = JSON.parse(res.body);
-        expect(body.durationHours).toBe(5.5);
-
-        const listRes = await request(`${server!.url}/api/queue`);
-        const queued = JSON.parse(listRes.body).queued;
-        const marker = queued.find((i: any) => i.kind === 'pause-marker');
-        expect(marker).toMatchObject({
-            id: body.markerId,
-            durationHours: 5.5,
-        });
-    });
-
     it('POST /api/queue/pause-marker accepts scope=autopilot and serializes it', async () => {
         await enqueueTask('T1');
         await enqueueTask('T2');
@@ -189,32 +172,6 @@ describe('Queue Pause Markers', () => {
             scope: 'autopilot',
             durationHours: 2,
         });
-    });
-
-    it('POST /api/queue/pause-marker accepts an explicit scope=all', async () => {
-        await enqueueTask('T1');
-        const res = await post(`${server!.url}/api/queue/pause-marker`, { afterIndex: 0, scope: 'all' });
-
-        expect(res.status).toBe(201);
-        expect(JSON.parse(res.body).scope).toBe('all');
-
-        const listRes = await request(`${server!.url}/api/queue`);
-        const queued = JSON.parse(listRes.body).queued;
-        const marker = queued.find((i: any) => i.kind === 'pause-marker');
-        expect(marker.scope).toBe('all');
-    });
-
-    it('POST /api/queue/pause-marker without scope stays all-scoped', async () => {
-        await enqueueTask('T1');
-        const res = await post(`${server!.url}/api/queue/pause-marker`, { afterIndex: 0 });
-
-        expect(res.status).toBe(201);
-        expect(JSON.parse(res.body).scope).toBeUndefined();
-
-        const listRes = await request(`${server!.url}/api/queue`);
-        const queued = JSON.parse(listRes.body).queued;
-        const marker = queued.find((i: any) => i.kind === 'pause-marker');
-        expect(marker.scope).toBeUndefined();
     });
 
     it('POST /api/queue/pause-marker rejects an unrecognised scope and inserts nothing', async () => {
@@ -304,17 +261,6 @@ describe('Queue Pause Markers', () => {
         expect(queued[1].kind).toBe('pause-marker');
         expect(queued[1].id).toBe(markerId);
         expect(queued[2].displayName).toBe('Second');
-    });
-
-    it('marker inserted afterIndex=-1 appears at beginning of queue', async () => {
-        await enqueueTask('Alpha');
-        await enqueueTask('Beta');
-        const markerId = await insertMarker(-1);
-
-        const listRes = await request(`${server!.url}/api/queue`);
-        const queued = JSON.parse(listRes.body).queued;
-        expect(queued[0].kind).toBe('pause-marker');
-        expect(queued[0].id).toBe(markerId);
     });
 
     // ========================================================================

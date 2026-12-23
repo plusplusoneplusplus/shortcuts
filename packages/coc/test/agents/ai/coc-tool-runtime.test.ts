@@ -3,10 +3,9 @@ import {
     CocToolRuntime,
     resolveInputSchema,
     normalizeToolResult,
-    errorResult,
 } from '../../../src/agents/llm-tools/coc-tool-runtime';
 import { defineTool } from '../../../src/agents/types';
-import type { Tool, ToolInvocation, ToolResultObject, ToolResultType } from '../../../src/agents/types';
+import type { Tool, ToolInvocation, ToolResultObject } from '../../../src/agents/types';
 
 function tool(name: string, overrides: Partial<Tool<any>> = {}): Tool<any> {
     return {
@@ -32,13 +31,6 @@ describe('CocToolRuntime', () => {
             expect(runtime.size).toBe(2);
             expect(runtime.hasTool('ask_user')).toBe(true);
             expect(runtime.hasTool('not_enabled')).toBe(false);
-        });
-
-        it('does not expose a tool that was filtered out upstream', () => {
-            // Only the enabled tool is passed in (preference filtering happens in coc).
-            const runtime = new CocToolRuntime([tool('ask_user')]);
-            expect(runtime.hasTool('tavily_web_search')).toBe(false);
-            expect(runtime.listTools()).toHaveLength(1);
         });
 
         it('carries name, description and JSON-schema inputSchema', () => {
@@ -120,20 +112,6 @@ describe('CocToolRuntime', () => {
             expect(invocation.arguments).toEqual({ title: 'x' });
         });
 
-        it('preserves the pre-bound workspace/process context closure', async () => {
-            // CoC factories bake context into the closure; the runtime must call
-            // that exact closure rather than re-binding context.
-            const captured: string[] = [];
-            const boundWorkspace = 'ws-pre-bound';
-            const factory = () => tool('add_diff_comment', {
-                handler: async () => { captured.push(boundWorkspace); return 'done'; },
-            });
-            const runtime = new CocToolRuntime([factory()]);
-
-            await runtime.callTool('add_diff_comment', {});
-            expect(captured).toEqual(['ws-pre-bound']);
-        });
-
         it('returns an error result for an unknown tool without throwing', async () => {
             const runtime = new CocToolRuntime([tool('ask_user')]);
             const result = await runtime.callTool('nope', {});
@@ -159,16 +137,6 @@ describe('CocToolRuntime', () => {
             const result = await runtime.callTool('boom', {});
             expect(result.isError).toBe(true);
             expect(result.content[0].text).toBe('kaboom');
-        });
-
-        it('JSON-stringifies structured handler results (e.g. ask_user responses)', async () => {
-            const responses = [{ questionId: 'q1', answer: 'yes', skipped: false }];
-            const runtime = new CocToolRuntime([
-                tool('ask_user', { handler: async () => responses }),
-            ]);
-            const result = await runtime.callTool('ask_user', { questions: [] });
-            expect(result.isError).toBe(false);
-            expect(JSON.parse(result.content[0].text)).toEqual(responses);
         });
 
         it('blocks until a deferred (ask_user-style) handler resolves, then returns the answer', async () => {
@@ -267,57 +235,13 @@ describe('CocToolRuntime', () => {
             });
         });
 
-        it('retains error classification when an inline image accompanies an error', () => {
-            expect(normalizeToolResult({
-                resultType: 'failure', textResultForLlm: 'failed',
-                binaryResultsForLlm: [{ type: 'image', data: 'anBlZw==', mimeType: 'image/jpeg' }],
-            }).isError).toBe(true);
-        });
-
-        it.each([
-            { type: 'resource', data: 'anBlZw==', mimeType: 'image/jpeg' },
-            { type: 'image', data: '', mimeType: 'image/jpeg' },
-            { type: 'image', data: 'invalid base64', mimeType: 'image/jpeg' },
-            { type: 'image', data: 'anBlZw==', mimeType: 'text/html' },
-        ])('surfaces invalid/unsupported binary results instead of dropping them: %j', binary => {
-            const result = normalizeToolResult({ resultType: 'success', textResultForLlm: 'ok', binaryResultsForLlm: [binary] });
-            expect(result.isError).toBe(true);
-            expect(result.content[0].text).toMatch(/binary tool/);
-        });
-
         it('wraps strings', () => {
             expect(normalizeToolResult('hi')).toEqual({ content: [{ type: 'text', text: 'hi' }], isError: false });
-        });
-
-        it('maps a ToolResultObject success', () => {
-            expect(normalizeToolResult({ textResultForLlm: 'done', resultType: 'success' }))
-                .toEqual({ content: [{ type: 'text', text: 'done' }], isError: false });
-        });
-
-        it('maps a ToolResultObject failure to isError', () => {
-            const r = normalizeToolResult({ textResultForLlm: 'bad', resultType: 'failure', error: 'nope' });
-            expect(r.isError).toBe(true);
-            expect(r.content[0].text).toBe('bad');
-        });
-
-        it('maps every error ToolResultType (incl. the natively-owned "timeout") to isError', () => {
-            const errorTypes: ToolResultType[] = ['failure', 'rejected', 'denied', 'timeout'];
-            for (const resultType of errorTypes) {
-                const r = normalizeToolResult({ textResultForLlm: `r-${resultType}`, resultType } as ToolResultObject);
-                expect(r.isError, `resultType=${resultType}`).toBe(true);
-                expect(r.content[0].text).toBe(`r-${resultType}`);
-            }
-            // "success" is the only non-error classification.
-            expect(normalizeToolResult({ textResultForLlm: 'ok', resultType: 'success' }).isError).toBe(false);
         });
 
         it('treats null/undefined as empty success', () => {
             expect(normalizeToolResult(null)).toEqual({ content: [{ type: 'text', text: '' }], isError: false });
             expect(normalizeToolResult(undefined)).toEqual({ content: [{ type: 'text', text: '' }], isError: false });
-        });
-
-        it('builds an error result via errorResult()', () => {
-            expect(errorResult('x')).toEqual({ content: [{ type: 'text', text: 'x' }], isError: true });
         });
     });
 

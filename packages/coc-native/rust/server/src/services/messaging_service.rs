@@ -48,6 +48,9 @@ use crate::teams_chats::TeamsChats;
 
 pub const SERVICE: &str = "MessagingService";
 
+/// The start refuses this service unless this process owns the Teams chats.
+pub const STORES: &[StoreId] = &[StoreId::TeamsChats];
+
 /// Messages per page read from the local store.
 const STORE_PAGE: usize = 50;
 /// Chats read from the local store in one list.

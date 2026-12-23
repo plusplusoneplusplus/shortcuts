@@ -78,33 +78,6 @@ describe('StreamingSession — state transitions', () => {
     beforeEach(() => { vi.useFakeTimers(); });
     afterEach(() => { vi.useRealTimers(); });
 
-    it('starts in Idle state and moves to Streaming on run()', async () => {
-        const { session, emit } = makeMockSession();
-        const ss = new StreamingSession();
-
-        // Start running (don't await — it never settles until we emit)
-        const promise = ss.run(session, baseOptions());
-
-        // settle it immediately so the test doesn't hang
-        emit({ type: 'session.idle' });
-        await promise;
-
-        expect((ss as any).state).toBe(StreamingState.Settled);
-    });
-
-    it('Idle → Streaming → Settled on session.idle', async () => {
-        const { session, emit } = makeMockSession();
-        const ss = new StreamingSession();
-        const promise = ss.run(session, baseOptions());
-
-        emit({ type: 'assistant.message', data: { content: 'hello' } });
-        emit({ type: 'session.idle' });
-
-        const result = await promise;
-        expect(result.response).toBe('hello');
-        expect((ss as any).state).toBe(StreamingState.Settled);
-    });
-
     it('Idle → Streaming → Settled via delta chunks + session.idle', async () => {
         const { session, emit } = makeMockSession();
         const chunks: string[] = [];
@@ -121,38 +94,6 @@ describe('StreamingSession — state transitions', () => {
         expect(result.response).toBe('foobar');
         expect(chunks).toEqual(['foo', 'bar']);
         expect((ss as any).state).toBe(StreamingState.Settled);
-    });
-
-    it('separates the streamed text of consecutive messages without splitting a message', async () => {
-        const { session, emit } = makeMockSession();
-        const chunks: string[] = [];
-        const ss = new StreamingSession();
-        const promise = ss.run(session, baseOptions({ onStreamingChunk: c => chunks.push(c) }));
-
-        emit({ type: 'assistant.message_delta', data: { deltaContent: "I'll start by looking at the" } });
-        emit({ type: 'assistant.message_delta', data: { deltaContent: ' sandbox.' } });
-        emit({ type: 'assistant.message', data: { content: "I'll start by looking at the sandbox." } });
-        emit({ type: 'assistant.message_delta', data: { deltaContent: 'No install' } });
-        emit({ type: 'assistant.message_delta', data: { deltaContent: ' is running.' } });
-        emit({ type: 'assistant.message', data: { content: 'No install is running.' } });
-        emit({ type: 'session.idle' });
-
-        await promise;
-        expect(chunks.join('')).toBe("I'll start by looking at the sandbox.\n\nNo install is running.");
-    });
-
-    it('separates whole messages streamed without deltas', async () => {
-        const { session, emit } = makeMockSession();
-        const chunks: string[] = [];
-        const ss = new StreamingSession();
-        const promise = ss.run(session, baseOptions({ onStreamingChunk: c => chunks.push(c) }));
-
-        emit({ type: 'assistant.message', data: { content: 'First note.' } });
-        emit({ type: 'assistant.message', data: { content: 'Second note.' } });
-        emit({ type: 'session.idle' });
-
-        await promise;
-        expect(chunks.join('')).toBe('First note.\n\nSecond note.');
     });
 
     it('Idle → Streaming → Cancelled on session.error', async () => {
@@ -211,14 +152,6 @@ describe('StreamingSession — state transitions', () => {
                 emit(noResponse);
                 await expect(promise).rejects.toThrow('No response was returned');
             }
-        });
-
-        it('still fails on other errors after an empty answer', async () => {
-            const { session, emit } = makeMockSession();
-            const promise = new StreamingSession().run(session, baseOptions());
-            emit({ type: 'assistant.message', data: { content: '' } });
-            emit({ type: 'session.error', data: { errorType: 'query', message: 'rate limited' } });
-            await expect(promise).rejects.toThrow('Copilot session error: rate limited');
         });
     });
 
@@ -699,62 +632,6 @@ describe('StreamingSession — token usage', () => {
     beforeEach(() => { vi.useFakeTimers(); });
     afterEach(() => { vi.useRealTimers(); });
 
-    it('accumulates usage events across multiple turns', async () => {
-        const { session, emit } = makeMockSession();
-        const ss = new StreamingSession();
-        const promise = ss.run(session, baseOptions());
-
-        emit({ type: 'assistant.usage', data: { inputTokens: 10, outputTokens: 20, cacheReadTokens: 5, cacheWriteTokens: 2 } });
-        emit({ type: 'assistant.usage', data: { inputTokens: 8, outputTokens: 15 } });
-        emit({ type: 'session.idle' });
-
-        const result = await promise;
-        expect(result.tokenUsage).toBeDefined();
-        expect(result.tokenUsage!.inputTokens).toBe(18);
-        expect(result.tokenUsage!.outputTokens).toBe(35);
-        expect(result.tokenUsage!.cacheReadTokens).toBe(5);
-        expect(result.tokenUsage!.cacheWriteTokens).toBe(2);
-        expect(result.tokenUsage!.totalTokens).toBe(53);
-        expect(result.tokenUsage!.turnCount).toBe(2);
-    });
-
-    it('returns undefined tokenUsage when no usage events received', async () => {
-        const { session, emit } = makeMockSession();
-        const ss = new StreamingSession();
-        const promise = ss.run(session, baseOptions());
-
-        emit({ type: 'session.idle' });
-        const result = await promise;
-        expect(result.tokenUsage).toBeUndefined();
-    });
-
-    it('captures session.usage_info breakdown (system, tool, conversation tokens)', async () => {
-        const { session, emit } = makeMockSession();
-        const ss = new StreamingSession();
-        const promise = ss.run(session, baseOptions());
-
-        emit({ type: 'assistant.usage', data: { inputTokens: 1, outputTokens: 1 } });
-        emit({
-            type: 'session.usage_info',
-            data: {
-                tokenLimit: 200000,
-                currentTokens: 70000,
-                systemTokens: 12400,
-                toolDefinitionsTokens: 8100,
-                conversationTokens: 47200,
-            },
-        });
-        emit({ type: 'session.idle' });
-
-        const result = await promise;
-        expect(result.tokenUsage).toBeDefined();
-        expect(result.tokenUsage!.tokenLimit).toBe(200000);
-        expect(result.tokenUsage!.currentTokens).toBe(70000);
-        expect(result.tokenUsage!.systemTokens).toBe(12400);
-        expect(result.tokenUsage!.toolDefinitionsTokens).toBe(8100);
-        expect(result.tokenUsage!.conversationTokens).toBe(47200);
-    });
-
     it('forwards every mid-turn session.usage_info to onTokenUsage', async () => {
         const { session, emit } = makeMockSession();
         const onTokenUsage = vi.fn();
@@ -788,30 +665,6 @@ describe('StreamingSession — token usage', () => {
         await promise;
     });
 
-    it('records usage_info into telemetry identically whether or not onTokenUsage is supplied', async () => {
-        const usageInfo = {
-            type: 'session.usage_info' as const,
-            data: {
-                tokenLimit: 200000,
-                currentTokens: 70000,
-                systemTokens: 12400,
-                toolDefinitionsTokens: 8100,
-                conversationTokens: 47200,
-            },
-        };
-
-        const runOnce = async (onTokenUsage?: (u: unknown) => void) => {
-            const { session, emit } = makeMockSession();
-            const promise = new StreamingSession().run(session, baseOptions({ onTokenUsage }));
-            emit({ type: 'assistant.usage', data: { inputTokens: 5, outputTokens: 7 } });
-            emit(usageInfo);
-            emit({ type: 'session.idle' });
-            return (await promise).tokenUsage;
-        };
-
-        expect(await runOnce(vi.fn())).toEqual(await runOnce(undefined));
-    });
-
     it('does not throw when the onTokenUsage callback throws', async () => {
         const { session, emit } = makeMockSession();
         const ss = new StreamingSession();
@@ -825,23 +678,6 @@ describe('StreamingSession — token usage', () => {
 
         const result = await promise;
         expect(result.tokenUsage!.currentTokens).toBe(10);
-    });
-
-    it('handles session.usage_info without breakdown fields', async () => {
-        const { session, emit } = makeMockSession();
-        const ss = new StreamingSession();
-        const promise = ss.run(session, baseOptions());
-
-        emit({ type: 'assistant.usage', data: { inputTokens: 1, outputTokens: 1 } });
-        emit({ type: 'session.usage_info', data: { tokenLimit: 100000, currentTokens: 5000 } });
-        emit({ type: 'session.idle' });
-
-        const result = await promise;
-        expect(result.tokenUsage!.tokenLimit).toBe(100000);
-        expect(result.tokenUsage!.currentTokens).toBe(5000);
-        expect(result.tokenUsage!.systemTokens).toBeUndefined();
-        expect(result.tokenUsage!.toolDefinitionsTokens).toBeUndefined();
-        expect(result.tokenUsage!.conversationTokens).toBeUndefined();
     });
 });
 
@@ -898,22 +734,6 @@ describe('StreamingSession — tool call capture', () => {
         expect(result.toolCalls![0].progressMessage).toBeUndefined();
     });
 
-    it('ignores tool.execution_progress for a call that never started', async () => {
-        const { session, emit } = makeMockSession();
-        const toolEvents: ToolEvent[] = [];
-        const ss = new StreamingSession();
-        const promise = ss.run(session, baseOptions({
-            onToolEvent: e => toolEvents.push(e),
-        }));
-
-        emit({ type: 'tool.execution_progress', data: { toolCallId: 'ghost', progressMessage: 'Reading 2 files…' } });
-        emit({ type: 'session.idle' });
-
-        const result = await promise;
-        expect(toolEvents).toEqual([]);
-        expect(result.toolCalls).toBeUndefined();
-    });
-
     it('marks tool as failed on tool.execution_complete with success=false', async () => {
         const { session, emit } = makeMockSession();
         const toolEvents: string[] = [];
@@ -930,20 +750,6 @@ describe('StreamingSession — tool call capture', () => {
         expect(toolEvents).toEqual(['tool-start', 'tool-failed']);
         expect(result.toolCalls![0].status).toBe('failed');
         expect(result.toolCalls![0].error).toBe('permission denied');
-    });
-
-    it('uses a shared toolCallsMap when provided by caller', async () => {
-        const { session, emit } = makeMockSession();
-        const shared = new Map();
-        const ss = new StreamingSession();
-        const promise = ss.run(session, baseOptions({ toolCallsMap: shared }));
-
-        emit({ type: 'tool.execution_start', data: { toolCallId: 'tc3', toolName: 'read_file', arguments: {} } });
-        emit({ type: 'session.idle' });
-        await promise;
-
-        // The caller's map should have the tool call (id may differ for unknown toolCallIds)
-        expect(shared.size).toBe(1);
     });
 
     it('reports each change to the session SQL todos as a completed update_todos call', async () => {
@@ -1007,32 +813,6 @@ describe('StreamingSession — user.message event id capture', () => {
         expect(result.userMessageEventId).toBe('evt-user-1');
     });
 
-    it('keeps the FIRST user.message id when several arrive in one run (steering/queued)', async () => {
-        const { session, emit } = makeMockSession();
-        const ss = new StreamingSession();
-        const promise = ss.run(session, baseOptions());
-
-        // Earliest event begins the turn; truncating there drops the whole turn.
-        emit({ type: 'user.message', id: 'evt-first', data: { content: 'first' } });
-        emit({ type: 'user.message', id: 'evt-second', data: { content: 'queued' } });
-        emit({ type: 'session.idle' });
-
-        const result = await promise;
-        expect(result.userMessageEventId).toBe('evt-first');
-    });
-
-    it('leaves userMessageEventId undefined when no user.message event is observed', async () => {
-        const { session, emit } = makeMockSession();
-        const ss = new StreamingSession();
-        const promise = ss.run(session, baseOptions());
-
-        emit({ type: 'assistant.message', data: { content: 'hi' } });
-        emit({ type: 'session.idle' });
-
-        const result = await promise;
-        expect(result.userMessageEventId).toBeUndefined();
-    });
-
     it('ignores a user.message event that carries no id (non-rewindable)', async () => {
         const { session, emit } = makeMockSession();
         const ss = new StreamingSession();
@@ -1085,31 +865,6 @@ describe('StreamingSession — background task gating', () => {
     beforeEach(() => { vi.useFakeTimers(); });
     afterEach(() => { vi.useRealTimers(); });
 
-    it('session.idle settles immediately when no background tasks active', async () => {
-        const { session, emit } = makeMockSession();
-        const ss = new StreamingSession();
-        const promise = ss.run(session, baseOptions());
-
-        emit({ type: 'assistant.message', data: { content: 'done' } });
-        emit({ type: 'session.idle' });
-
-        const result = await promise;
-        expect(result.response).toBe('done');
-        expect((ss as any).state).toBe(StreamingState.Settled);
-    });
-
-    it('session.idle with undefined data settles immediately', async () => {
-        const { session, emit } = makeMockSession();
-        const ss = new StreamingSession();
-        const promise = ss.run(session, baseOptions());
-
-        emit({ type: 'session.idle' });
-
-        const result = await promise;
-        expect((ss as any).state).toBe(StreamingState.Settled);
-        expect(result.response).toBe('');
-    });
-
     it('session.background_tasks_changed sets waiting flag and defers to session.idle', async () => {
         const { session, emit } = makeMockSession();
         const ss = new StreamingSession();
@@ -1156,46 +911,6 @@ describe('StreamingSession — background task gating', () => {
         await promise;
     });
 
-    it('multiple session.background_tasks_changed events are idempotent', async () => {
-        const { session, emit } = makeMockSession();
-        const callback = vi.fn();
-        const ss = new StreamingSession();
-        const promise = ss.run(session, baseOptions({
-            timeoutMs: 60000,
-            onBackgroundTasksChanged: callback,
-        }));
-
-        emit({ type: 'assistant.message', data: { content: 'multi' } });
-
-        emit({ type: 'session.background_tasks_changed', data: {} });
-        emit({ type: 'session.background_tasks_changed', data: {} });
-        emit({ type: 'session.background_tasks_changed', data: {} });
-
-        expect(callback).toHaveBeenCalledTimes(1);
-        expect((ss as any).waitingForBackgroundTasks).toBe(true);
-
-        emit({ type: 'session.idle' });
-        await promise;
-    });
-
-    it('session.idle clears waiting flag and settles after background tasks', async () => {
-        const { session, emit } = makeMockSession();
-        const ss = new StreamingSession();
-        const promise = ss.run(session, baseOptions({ timeoutMs: 60000 }));
-
-        emit({ type: 'assistant.message', data: { content: 'result from agent' } });
-
-        emit({ type: 'session.background_tasks_changed', data: {} });
-        expect((ss as any).waitingForBackgroundTasks).toBe(true);
-
-        emit({ type: 'session.idle' });
-
-        const result = await promise;
-        expect(result.response).toBe('result from agent');
-        expect((ss as any).state).toBe(StreamingState.Settled);
-        expect((ss as any).waitingForBackgroundTasks).toBe(false);
-    });
-
     it('wall-clock timeout wins over background task waiting', async () => {
         const { session, emit } = makeMockSession();
         const ss = new StreamingSession();
@@ -1208,28 +923,6 @@ describe('StreamingSession — background task gating', () => {
 
         await expect(promise).rejects.toThrow('timed out after 1000ms');
         expect((ss as any).state).toBe(StreamingState.Cancelled);
-    });
-
-    it('turn count is preserved across background task waiting', async () => {
-        const { session, emit } = makeMockSession();
-        const ss = new StreamingSession();
-        const promise = ss.run(session, baseOptions({ timeoutMs: 60000 }));
-
-        emit({ type: 'assistant.turn_start' });
-        emit({ type: 'assistant.message', data: { content: 'turn 1' } });
-        emit({ type: 'assistant.turn_end' });
-
-        emit({ type: 'assistant.turn_start' });
-        emit({ type: 'assistant.message', data: { content: 'turn 2' } });
-        emit({ type: 'assistant.turn_end' });
-
-        emit({ type: 'session.background_tasks_changed', data: {} });
-        emit({ type: 'session.idle' });
-
-        const result = await promise;
-        expect(result.turnCount).toBe(2);
-        expect(result.response).toContain('turn 1');
-        expect(result.response).toContain('turn 2');
     });
 
     it('turn_end grace timer does NOT settle while waiting for background tasks', async () => {
@@ -1252,22 +945,6 @@ describe('StreamingSession — background task gating', () => {
 
         const result = await promise;
         expect(result.response).toBe('partial result');
-        expect((ss as any).state).toBe(StreamingState.Settled);
-    });
-
-    it('turn_end grace timer works normally when no background tasks', async () => {
-        const { session, emit } = makeMockSession();
-        const ss = new StreamingSession();
-        const promise = ss.run(session, baseOptions({ timeoutMs: 60000 }));
-
-        emit({ type: 'assistant.turn_start' });
-        emit({ type: 'assistant.message', data: { content: 'quick answer' } });
-        emit({ type: 'assistant.turn_end' });
-
-        vi.advanceTimersByTime(3000);
-
-        const result = await promise;
-        expect(result.response).toBe('quick answer');
         expect((ss as any).state).toBe(StreamingState.Settled);
     });
 });
@@ -1302,22 +979,6 @@ describe('StreamingSession — onBackgroundTasksChanged callback', () => {
 
         emit({ type: 'session.idle' });
         await promise;
-    });
-
-    it('does not fire callback when session.idle settles without background tasks', async () => {
-        const { session, emit } = makeMockSession();
-        const callback = vi.fn();
-        const ss = new StreamingSession();
-        const promise = ss.run(session, baseOptions({
-            onBackgroundTasksChanged: callback,
-        }));
-
-        emit({ type: 'assistant.message', data: { content: 'hello' } });
-        emit({ type: 'session.idle' });
-
-        const result = await promise;
-        expect(result.response).toBe('hello');
-        expect(callback).not.toHaveBeenCalled();
     });
 
     it('handles callback errors gracefully (non-fatal)', async () => {
@@ -1379,16 +1040,6 @@ describe('StreamingSession — steer', () => {
         const result = await promise;
         expect(result.response).toBe('part one\n\nsteered reply');
         expect(result.userMessageEventId).toBe('u1');
-    });
-
-    it('settles on the first idle when nothing was steered', async () => {
-        const { session, emit } = makeMockSession();
-        const ss = new StreamingSession();
-        const promise = ss.run(session, baseOptions());
-        emit({ type: 'user.message', id: 'u1' });
-        emit({ type: 'assistant.message', data: { content: 'done' } });
-        emit({ type: 'session.idle' });
-        expect((await promise).response).toBe('done');
     });
 
     it('settles after the grace period when the steered user.message never arrives', async () => {

@@ -31,6 +31,11 @@
 //! - The retry wait stays between its bounds and never overflows.
 //! - The two directions between two servers that can both dial each other use
 //!   one path each.
+//! - Large data moves in pieces that are written only where the receiver's
+//!   copy ends: whatever pieces arrive, by Fetch or Put, repeated, late or out
+//!   of order, the copy is always a gap-free prefix of the data that only
+//!   grows and never passes its size ([`accept_chunk`], [`lemma_copy_is_prefix`]);
+//!   events over [`MAX_EVENT_BYTES`] are refused.
 //!
 //! Assumed (not provable here, covered by tests):
 //! - The database keeps a write once it says so, and the record of a run and
@@ -398,11 +403,109 @@ pub fn stream_carries_events(dials_peer: bool, delivering: bool) -> (r: bool)
     !(dials_peer && delivering)
 }
 
+/// The most an event may carry; larger data goes as shared data.
+pub const MAX_EVENT_BYTES: u64 = 262_144;
+/// The size of one piece of shared data.
+pub const CHUNK_BYTES: u64 = 1_048_576;
+
+/// Whether an event of `len` bytes may be queued.
+pub fn event_fits(len: u64) -> (r: bool)
+    ensures
+        r == (len <= MAX_EVENT_BYTES),
+{
+    len <= MAX_EVENT_BYTES
+}
+
+pub open spec fn accept_chunk_spec(received: u64, offset: u64, len: u64, size: u64) -> u64 {
+    if offset == received && len > 0 && len <= size - received {
+        (received + len) as u64
+    } else {
+        received
+    }
+}
+
+/// Where the receiver's copy of shared data of `size` bytes stands after a
+/// piece of `len` bytes at `offset` arrives, when it stood at `received`.
+/// The piece is written only when it starts exactly where the copy ends and
+/// fits in the data.
+pub fn accept_chunk(received: u64, offset: u64, len: u64, size: u64) -> (r: u64)
+    requires
+        received <= size,
+    ensures
+        r == accept_chunk_spec(received, offset, len, size),
+        received <= r <= size,
+        r != received ==> offset == received && r == received + len,
+{
+    if offset == received && len > 0 && len <= size - received {
+        received + len
+    } else {
+        received
+    }
+}
+
+/// The copy after a series of pieces `(offset, len)` arrives.
+pub open spec fn copy_after(pieces: Seq<(u64, u64)>, received: u64, size: u64) -> u64
+    decreases pieces.len(),
+{
+    if pieces.len() == 0 {
+        received
+    } else {
+        copy_after(
+            pieces.drop_first(),
+            accept_chunk_spec(received, pieces[0].0, pieces[0].1, size),
+            size,
+        )
+    }
+}
+
+/// Whatever pieces arrive, in any order and however often, the copy only
+/// grows and never passes the data's size.
+pub proof fn lemma_copy_is_prefix(pieces: Seq<(u64, u64)>, received: u64, size: u64)
+    requires
+        received <= size,
+    ensures
+        received <= copy_after(pieces, received, size) <= size,
+    decreases pieces.len(),
+{
+    if pieces.len() > 0 {
+        let next = accept_chunk_spec(received, pieces[0].0, pieces[0].1, size);
+        lemma_copy_is_prefix(pieces.drop_first(), next, size);
+    }
+}
+
+/// How much of shared data of `size` bytes to send from `offset`.
+pub fn chunk_len(offset: u64, size: u64) -> (r: u64)
+    ensures
+        offset >= size ==> r == 0,
+        offset < size ==> 0 < r <= CHUNK_BYTES && r <= size - offset,
+{
+    if offset >= size {
+        0
+    } else if size - offset < CHUNK_BYTES {
+        size - offset
+    } else {
+        CHUNK_BYTES
+    }
+}
+
 } // verus!
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pieces_land_only_where_the_copy_ends() {
+        assert_eq!(accept_chunk(0, 0, 10, 25), 10);
+        assert_eq!(accept_chunk(10, 0, 10, 25), 10);
+        assert_eq!(accept_chunk(10, 20, 5, 25), 10);
+        assert_eq!(accept_chunk(10, 10, 20, 25), 10);
+        assert_eq!(accept_chunk(20, 20, 5, 25), 25);
+        assert_eq!(chunk_len(0, 3 * CHUNK_BYTES), CHUNK_BYTES);
+        assert_eq!(chunk_len(CHUNK_BYTES, CHUNK_BYTES + 7), 7);
+        assert_eq!(chunk_len(9, 9), 0);
+        assert!(event_fits(MAX_EVENT_BYTES) && !event_fits(MAX_EVENT_BYTES + 1));
+    }
 
     #[test]
     fn admits_only_new_numbers() {

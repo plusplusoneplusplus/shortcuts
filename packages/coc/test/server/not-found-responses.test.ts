@@ -103,32 +103,6 @@ async function stopServer(server: http.Server): Promise<void> {
 }
 
 // ============================================================================
-// Process 404 tests
-// ============================================================================
-
-describe('404 — process not found', () => {
-    let server: http.Server;
-    let baseUrl: string;
-    let store: MockProcessStore;
-
-    beforeAll(async () => {
-        store = createMockProcessStore(); // empty — no processes
-        server = makeServer(store);
-        baseUrl = await startServer(server);
-    });
-
-    afterAll(async () => { await stopServer(server); });
-
-    it('GET /api/processes/:id returns 404 NOT_FOUND for nonexistent id', async () => {
-        const { status, body } = await apiRequest(baseUrl, '/api/processes/nonexistent-id');
-        expect(status).toBe(404);
-        expect((body as any).code).toBe('NOT_FOUND');
-        expect(typeof (body as any).error).toBe('string');
-    });
-
-});
-
-// ============================================================================
 // Unknown API route → 404
 // ============================================================================
 

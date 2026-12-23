@@ -21,6 +21,7 @@ use coc_api::v1::{
     ThreadPin,
 };
 use coc_base::paths::{get_wsl_unc_root, to_forward_slashes, to_wsl_unc_path};
+use coc_base::store_owner::StoreId;
 use coc_native_core::forge_tasks::ScannedTaskFolder;
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_files::locale_compare;
@@ -41,6 +42,8 @@ use crate::chats::GLOBAL_WORKSPACE;
 use crate::rpc::{query, Upstream};
 
 pub const SERVICE: &str = "ProjectService";
+/// Works only while this process owns these stores; the start checks.
+pub const STORES: &[StoreId] = &[StoreId::Sqlite];
 pub const GET_PROJECT: &str = "coc.v1.ProjectService/GetProject";
 pub const LIST_REPOS: &str = "coc.v1.ProjectService/ListRepos";
 pub const LIST_CONTEXT_ITEMS: &str = "coc.v1.ProjectService/ListContextItems";
@@ -50,7 +53,7 @@ pub const LIST_CONTEXT_ITEMS: &str = "coc.v1.ProjectService/ListContextItems";
 const CLONES_QUERY: &str = "project-clones";
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
-    // lib.rs's `WRITERS` refuses to start this service without its store.
+    // The start refuses this service without the stores in `STORES`.
     let Some(chats) = context.stores.chats.clone() else { return };
     let of = chats.clone();
     registry.register_unary(GET_PROJECT, move |request: GetProjectRequest| {

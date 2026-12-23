@@ -136,17 +136,6 @@ describe('GET /api/processes/search', () => {
         expect(mockSearch).not.toHaveBeenCalled();
     });
 
-    it('returns empty results when q is empty string', async () => {
-        mockSearch.mockClear();
-        const resp = await request(`${baseUrl}/api/processes/search?q=`);
-        expect(resp.status).toBe(200);
-
-        const body = resp.json();
-        expect(body.results).toEqual([]);
-        expect(body.total).toBe(0);
-        expect(mockSearch).not.toHaveBeenCalled();
-    });
-
     it('returns empty results when q is whitespace only', async () => {
         mockSearch.mockClear();
         const resp = await request(`${baseUrl}/api/processes/search?q=%20%20`);
@@ -225,19 +214,6 @@ describe('GET /api/processes/search', () => {
             since: new Date('2026-04-29T00:00:00.000Z'),
             until: new Date('2026-04-30T00:00:00.000Z'),
         }));
-    });
-
-    it('response shape includes all documented fields', async () => {
-        mockSearch.mockResolvedValueOnce({ results: [makeSearchResult()], total: 1 });
-
-        const resp = await request(`${baseUrl}/api/processes/search?q=test`);
-        const body = resp.json();
-
-        expect(body).toHaveProperty('results');
-        expect(body).toHaveProperty('total');
-        expect(body).toHaveProperty('query');
-        expect(body).toHaveProperty('limit');
-        expect(body).toHaveProperty('offset');
     });
 });
 

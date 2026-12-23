@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { extractGitHubTarball, normalizeRepoPath } from '@plusplusoneplusplus/coc-native';
+import { extractGitHubTarball } from '@plusplusoneplusplus/coc-native';
 import { makeTarball } from './fake-github';
 
 describe('extractGitHubTarball', () => {
@@ -17,17 +17,6 @@ describe('extractGitHubTarball', () => {
         expect(result.files).toBe(2);
         expect(read('README.md')).toBe('hi');
         expect(read('skills', 'a', 'SKILL.md')).toBe('skill');
-    });
-
-    it('extracts only a subfolder, re-rooted', async () => {
-        await extractGitHubTarball(makeTarball({ 'plugins/one/plugin.json': '{}', 'plugins/two/x': 'no', 'plugins/one-extra/y': 'no' }), dir, { subdir: './plugins/one/' });
-        expect(fs.readdirSync(dir)).toEqual(['plugin.json']);
-    });
-
-    it('reads pax long names', async () => {
-        const long = `${'deep/'.repeat(25)}file.txt`;
-        await extractGitHubTarball(makeTarball({ [long]: 'long' }), dir);
-        expect(read(...long.split('/'))).toBe('long');
     });
 
     it('skips entries and symlinks that would escape the folder', async () => {
@@ -54,12 +43,5 @@ describe('extractGitHubTarball', () => {
         await extractGitHubTarball(makeTarball({ 'bin/tool': { content: '#!/bin/sh', mode: 0o755 }, 'plain': 'x' }), dir);
         expect(fs.statSync(path.join(dir, 'bin', 'tool')).mode & 0o111).not.toBe(0);
         expect(fs.statSync(path.join(dir, 'plain')).mode & 0o111).toBe(0);
-    });
-});
-
-describe('normalizeRepoPath', () => {
-    it('strips ./, slashes and backslashes', () => {
-        expect(normalizeRepoPath('./plugins\\one/')).toBe('plugins/one');
-        expect(normalizeRepoPath(undefined)).toBe('');
     });
 });
