@@ -141,6 +141,8 @@ describe('events and queries from the front', () => {
             'accounts-changed': event => { events.push(event); },
         }, {
             'account-context': async ({ root }) => typeof root === 'string' ? { of: root } : undefined,
+            'github-token-store': async () => ({}),
+            'github-repos': async () => [],
             'schedule-context': async body => body.repoId === 'broken' ? Promise.reject(new Error('no')) : body.repoId ? { asked: body.repoId } : undefined,
             'project-clones': async () => ({ hostname: 'pc', clones: {} }),
             'data-dir': async () => ({ dataDir: '/data' }),
