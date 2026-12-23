@@ -112,15 +112,25 @@ describe('TabFeatureSettingsCard', () => {
             'sandboxes.location': '/srv/sandboxes',
             'sandboxes.hostEnabled': true,
             'sandboxes.maxSandboxes': 4,
-            'sandboxes.idleDays': 7,
-            'sandboxes.maxPerRepo': 5,
-            'sandboxes.repoLimits': '',
-            'sandboxes.minFreeGb': 5,
-            'sandboxes.maxBusy': 0,
-            'sandboxes.minFreeMemoryGb': 2,
-            'sandboxes.prewarm': true,
-            'sandboxes.wslEnabled': false,
-            'sandboxes.wslDistro': '',
+        });
+        for (const key of ['diskWarningsEnabled', 'diskWarningMinFreeGb', 'diskWarningMaxSandboxGb']) {
+            expect(updateConfig.mock.calls[0][0]).not.toHaveProperty(`sandboxes.${key}`);
+        }
+    });
+
+    it('saves edited disk warning settings without writing other sandbox defaults', async () => {
+        render(<Harness tabs={['sandboxes']} />);
+        expect(screen.getByTestId('toggle-sandboxes-disk-warnings')).toBeChecked();
+        expect(screen.getByTestId('input-sandboxes-disk-warning-free')).toHaveValue(25);
+        expect(screen.getByTestId('input-sandboxes-disk-warning-size')).toHaveValue(30);
+        fireEvent.click(screen.getByTestId('toggle-sandboxes-disk-warnings'));
+        fireEvent.change(screen.getByTestId('input-sandboxes-disk-warning-free'), { target: { value: '20' } });
+        fireEvent.change(screen.getByTestId('input-sandboxes-disk-warning-size'), { target: { value: '40' } });
+        await act(async () => { fireEvent.click(screen.getByTestId('settings-tab-features-sandboxes-save')); });
+        expect(updateConfig).toHaveBeenCalledWith({
+            'sandboxes.diskWarningsEnabled': false,
+            'sandboxes.diskWarningMinFreeGb': 20,
+            'sandboxes.diskWarningMaxSandboxGb': 40,
         });
     });
 

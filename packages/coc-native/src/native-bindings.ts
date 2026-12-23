@@ -10799,6 +10799,13 @@ export declare function scheduleRequestParse(kind: string, bodyJson: string): st
  */
 export declare function scheduleRule(op: string, argsJson: string): string | null
 
+/**
+ * Run one of `schedules::store_service`'s operations with JSON arguments;
+ * resolves `{ answer }` or `{ error }` as JSON text. Throws when coc-server owns the `schedules`
+ * store: call it over the internal channel then.
+ */
+export declare function scheduleStoreCallJson(dataDir: string, op: string, argsJson: string): Promise<string>
+
 export declare function scoreMatch(content: string, offset: number, length: number, anchor: BaseAnchorData, options?: AnchorMatchConfig | undefined | null): number
 
 /**

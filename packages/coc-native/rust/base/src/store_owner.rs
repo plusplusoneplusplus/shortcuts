@@ -59,18 +59,23 @@ pub enum StoreId {
     /// Web page comments under the data dir (`PageCommentStore`). Task, diff
     /// and note comments are elsewhere (task and diff ones in `Sqlite`).
     Comments,
+    /// Schedule files: user schedules and repo schedule overrides under the
+    /// data dir, and `.github/schedules/` in the repos.
+    Schedules,
     /// The main SQLite database.
     Sqlite,
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 3] = [StoreId::NotesIndex, StoreId::Comments, StoreId::Sqlite];
+    pub const ALL: [StoreId; 4] =
+        [StoreId::NotesIndex, StoreId::Comments, StoreId::Schedules, StoreId::Sqlite];
 
     /// The id used in the environment, the TS API and channel paths.
     pub fn as_str(self) -> &'static str {
         match self {
             StoreId::NotesIndex => "notes_index",
             StoreId::Comments => "comments",
+            StoreId::Schedules => "schedules",
             StoreId::Sqlite => "sqlite",
         }
     }
@@ -113,7 +118,7 @@ impl std::error::Error for StoreOwnerConfigError {}
 /// Every store's owner.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StoreOwners {
-    owners: [(StoreId, StoreOwner); 3],
+    owners: [(StoreId, StoreOwner); StoreId::ALL.len()],
 }
 
 impl Default for StoreOwners {
@@ -226,6 +231,6 @@ mod tests {
         assert_eq!(StoreId::parse("NOTES_INDEX"), None);
         assert_eq!(StoreId::NotesIndex.env_var(), "COC_STORE_OWNER_NOTES_INDEX");
         let listed: Vec<_> = StoreOwners::default().iter().map(|(id, _)| id.as_str()).collect();
-        assert_eq!(listed, ["notes_index", "comments", "sqlite"]);
+        assert_eq!(listed, ["notes_index", "comments", "schedules", "sqlite"]);
     }
 }

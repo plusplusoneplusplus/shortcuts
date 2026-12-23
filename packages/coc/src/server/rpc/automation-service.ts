@@ -11,7 +11,7 @@ import {
 } from '@plusplusoneplusplus/coc-api';
 import type { RepoEventTrigger } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { isRepoGroupWorkspaceId, resolveRepoGroupMembers } from '../workspaces/repo-group-workspace';
+import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { serverTimeZone } from './server-service';
 import { describeCron, nextCronTime, type ScheduleEntry, type ScheduleManager, type ScheduleRunRecord } from '../schedule/schedule-manager';
 import { normalizeScheduleMode, parseScheduleCreateBody, parseScheduleUpdateBody } from '@plusplusoneplusplus/coc-native';
@@ -20,6 +20,7 @@ import { isChatAutomationKey, type ChatAutomations } from './chat-automations';
 import { createDreamAutomations, DREAMS_AUTOMATION_KEY } from './dream-automations';
 import type { DreamOps } from '../dreams/dream-ops';
 import { RefineError, type ScheduleExtras } from '../schedule/schedule-extras';
+import { automationWorkspaceIds } from '../schedule/schedule-context';
 import { checkUpdateMask } from './paging';
 
 export interface AutomationServiceDeps {
@@ -199,21 +200,13 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
     const impl: ServiceImpl<typeof AutomationService> = {
         async listAutomations(req) {
             if (req.ralph) {return { automations: await ralph.list(req.repoId, req.awaitingInputOnly, req.repoIds) };}
-            let workspaceIds: string[];
-            if (req.projectId) {
-                const members = req.projectOnly ? [] : await resolveRepoGroupMembers(deps.dataDir, deps.store as ProcessStore, req.projectId);
-                workspaceIds = [req.projectId, ...members.map(m => m.workspaceId)];
-            } else if (req.repoId) {
-                workspaceIds = [req.repoId];
-            } else {
-                workspaceIds = (await deps.store.getWorkspaces()).map(w => w.id);
-            }
+            const workspaceIds = await automationWorkspaceIds(deps, req);
             const scoped = !!(req.projectId || req.repoId);
             const chats = (req.chatId || req.includeChats) && deps.chats
-                ? deps.chats.list(scoped ? [...new Set(workspaceIds)] : undefined, req.chatId)
+                ? deps.chats.list(scoped ? workspaceIds : undefined, req.chatId)
                 : [];
             if (req.chatId) {return { automations: chats };}
-            const lists = await Promise.all([...new Set(workspaceIds)].map(async workspaceId => {
+            const lists = await Promise.all(workspaceIds.map(async workspaceId => {
                 await ensureLoaded(workspaceId).catch(() => { /* unreadable folder: user schedules only */ });
                 return manager.getSchedules(workspaceId).map(s => toAutomation(workspaceId, s, !req.skipLastRun));
             }));

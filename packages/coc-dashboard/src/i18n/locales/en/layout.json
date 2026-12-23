@@ -255,5 +255,11 @@
     "countTotal": "({{count}} total)",
     "chatsWillKeepRunning_one": "{{parts}} chat will keep running",
     "chatsWillKeepRunning_other": "{{parts}} chats will keep running",
-    "remoteLower": "remote"
+    "remoteLower": "remote",
+    "sandboxDiskLowFree": "Low disk space on {{host}}: {{free}} free.",
+    "sandboxDiskLargeSandbox": "Large sandbox use on {{host}}: over {{threshold}}.",
+    "sandboxDiskMeasuredAgo": "Measured {{age}}",
+    "sandboxDiskLowFreeUnknown": "Low disk space on {{host}}; the current free-space reading is unknown.",
+    "sandboxDiskLargestSandboxes": "Largest sandboxes:",
+    "sandboxDiskSizesNotMeasured": "Sandbox sizes have not been measured yet."
 }

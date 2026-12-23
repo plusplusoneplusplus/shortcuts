@@ -41,12 +41,14 @@ use hyper::header::{self, HeaderMap, HeaderValue};
 use hyper::{Method, Response, StatusCode};
 use zlib_rs::{Deflate, DeflateFlush, Status};
 
-use crate::comments_store::CommentsStore;
+use crate::file_store::FileStores;
 use crate::json;
 use crate::proxy::ProxyBody;
 use crate::rpc::Upstream;
 
+pub mod automation_service;
 pub mod comment_service;
+pub mod file_service;
 pub mod setting_service;
 
 /// The path prefix the Node server mounts its Connect services under.
@@ -59,7 +61,12 @@ pub const COMPRESS_MIN_BYTES: usize = 1024;
 /// The services that have Rust handlers, by proto name. A service needs an
 /// entry here (and in [`Registry::for_owners`]) before
 /// `COC_SERVICE_OWNER_<SERVICE>=server` is accepted.
-pub const SERVED: &[&str] = &[comment_service::SERVICE, setting_service::SERVICE];
+pub const SERVED: &[&str] = &[
+    automation_service::SERVICE,
+    comment_service::SERVICE,
+    file_service::SERVICE,
+    setting_service::SERVICE,
+];
 
 /// The request's (and so the answer's) encoding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -166,11 +173,18 @@ pub struct Registry {
 
 impl Registry {
     /// The handlers of every service `owners` gives to `server`. `node` is
-    /// the Node server, for handlers that tell it what they changed.
-    pub fn for_owners(owners: &ServiceOwners, node: &Upstream, comments: &CommentsStore) -> Self {
+    /// the Node server, for handlers that ask it for what only its stores
+    /// know, or tell it what they changed.
+    pub fn for_owners(owners: &ServiceOwners, node: &Upstream, stores: &FileStores) -> Self {
         let mut registry = Self::default();
+        if owners.owner(automation_service::SERVICE) == StoreOwner::Server {
+            automation_service::register(&mut registry, node, &stores.schedules);
+        }
         if owners.owner(comment_service::SERVICE) == StoreOwner::Server {
-            comment_service::register(&mut registry, node, comments);
+            comment_service::register(&mut registry, node, &stores.comments);
+        }
+        if owners.owner(file_service::SERVICE) == StoreOwner::Server {
+            file_service::register(&mut registry, node.addr);
         }
         if owners.owner(setting_service::SERVICE) == StoreOwner::Server {
             setting_service::register(&mut registry);
@@ -472,8 +486,8 @@ mod tests {
             addr: "127.0.0.1:1".parse().unwrap(),
             secret: HeaderValue::from_static("s"),
         };
-        let comments = CommentsStore::default();
-        let registry = Registry::for_owners(&owners, &node, &comments);
+        let stores = FileStores::default();
+        let registry = Registry::for_owners(&owners, &node, &stores);
         assert_eq!(registry.methods(), [setting_service::CHECK_CLAUDE_PROXY]);
         let uri: hyper::Uri = "/rpc/coc.v1.SettingService/CheckClaudeProxy".parse().unwrap();
         let mut headers = HeaderMap::new();
@@ -516,7 +530,7 @@ mod tests {
         // Node would answer in Brotli.
         assert_eq!(accept("br, gzip"), None);
         // Nothing is answered here with the default owners.
-        let default = Registry::for_owners(&ServiceOwners::default(), &node, &comments);
+        let default = Registry::for_owners(&ServiceOwners::default(), &node, &stores);
         assert!(default.is_empty());
         assert!(default.route(&Method::POST, &uri, &headers, local).is_none());
     }
