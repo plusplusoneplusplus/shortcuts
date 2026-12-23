@@ -373,10 +373,8 @@ impl Run {
 
     /// A tool event; `result` is the raw result of a call that succeeded, for
     /// the tools Node wants to see results of.
-    fn emit_tool(&self, event: &Json, result: Option<&Json>) {
-        if let Some(writes) = &self.writes {
-            writes.live.tool(&Js::parse(&event.stringify()).unwrap_or(Js::Null));
-        }
+    fn emit_tool(self: &Arc<Self>, event: &Json, result: Option<&Json>) {
+        self.write(|live| live.tool(&Js::parse(&event.stringify()).unwrap_or(Js::Null)));
         let mut line = json!({ "kind": "tool", "event": event.stringify() });
         let intercepted = event.get("toolName").and_then(Json::as_str).is_some_and(|name| {
             matches!(self.request.prop("interceptTools"), Js::Arr(names)

@@ -173,22 +173,27 @@ impl Run {
         let _ = self.lines.send(vec![line]);
     }
 
-    /// Reply text, for Node and for the chat's live turn; its row is stored
-    /// when due. A reply that cannot be stored fails the turn.
+    /// Put a part of the reply into the chat's live turn (`put` says whether
+    /// its row is due), and store the row when due. A reply that cannot be
+    /// stored fails the turn.
+    fn write(self: &Arc<Self>, put: impl FnOnce(&LiveTurn) -> bool) {
+        let Some(writes) = self.writes.as_ref().filter(|writes| put(&writes.live)) else { return };
+        let (live, database) = (Arc::clone(&writes.live), writes.database.clone());
+        let run = Arc::clone(self);
+        let flush = async move {
+            let stored = live.flush(database, true).await;
+            if let Err(message) = &stored {
+                run.fail_turn(message);
+                let _ = run.soft_abort().await;
+            }
+            stored
+        };
+        lock(&self.flushes).spawn_on(flush, &self.tokio);
+    }
+
+    /// Reply text, for Node and for the chat's live turn.
     fn emit_chunk(self: &Arc<Self>, text: &str) {
-        if let Some(writes) = self.writes.as_ref().filter(|writes| writes.live.chunk(text)) {
-            let (live, database) = (Arc::clone(&writes.live), writes.database.clone());
-            let run = Arc::clone(self);
-            let flush = async move {
-                let stored = live.flush(database, true).await;
-                if let Err(message) = &stored {
-                    run.fail_turn(message);
-                    let _ = run.soft_abort().await;
-                }
-                stored
-            };
-            lock(&self.flushes).spawn_on(flush, &self.tokio);
-        }
+        self.write(|live| live.chunk(text));
         self.emit(json!({ "kind": "chunk", "text": text }));
     }
 
