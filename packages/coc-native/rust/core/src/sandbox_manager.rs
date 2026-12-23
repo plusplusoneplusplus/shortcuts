@@ -29,6 +29,7 @@ use coc_base::paths::{get_wsl_unc_root, normalize_lexical, to_forward_slashes};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::forge_skills::node_fs::node_error;
 use crate::repo_files::locale_compare;
 use crate::sandbox_cache::{clone_slug, list_clones, repo_key};
 use crate::sandbox_lifecycle::{parse_worktrees, Worktree};
@@ -81,7 +82,7 @@ fn js_slice_tail(text: &str, n: usize) -> String {
 }
 
 /// `text.slice(0, n)` in UTF-16 units; a cut surrogate pair loses its half.
-fn js_slice_head(text: &str, n: usize) -> String {
+pub(crate) fn js_slice_head(text: &str, n: usize) -> String {
     let units: Vec<u16> = text.encode_utf16().collect();
     if units.len() <= n {
         return text.to_owned();
@@ -209,7 +210,7 @@ fn path_string(path: &Path) -> String {
 }
 
 /// `path.join(base, ...parts)`.
-fn join(base: &str, parts: &[&str]) -> String {
+pub(crate) fn join(base: &str, parts: &[&str]) -> String {
     let mut joined = PathBuf::from(base);
     for part in parts {
         joined.push(part.trim_start_matches(['/', '\\']));
@@ -234,7 +235,7 @@ fn resolve(p: &str) -> String {
 }
 
 /// `path.dirname(p)` for the absolute, normalized paths records hold.
-fn dirname(p: &str) -> String {
+pub(crate) fn dirname(p: &str) -> String {
     let trimmed = if p.len() > 1 { p.trim_end_matches(['/', '\\']) } else { p };
     match Path::new(trimmed).parent() {
         Some(parent) if !parent.as_os_str().is_empty() => path_string(parent),
@@ -271,6 +272,45 @@ pub fn real_path(p: &str) -> String {
     match fs::canonicalize(p) {
         Ok(real) => strip_verbatim(path_string(&real)),
         Err(_) => resolve(p),
+    }
+}
+
+/// `realpathSync.native(p)`; nothing when `p` is not there. A link to nowhere
+/// is an error, as anything else that keeps the path from being read.
+pub fn real_path_strict(p: &str) -> Result<Option<String>, String> {
+    match fs::canonicalize(p) {
+        Ok(real) => Ok(Some(strip_verbatim(path_string(&real)))),
+        Err(e)
+            if e.kind() == io::ErrorKind::NotFound
+                && fs::symlink_metadata(p).is_err_and(|e| e.kind() == io::ErrorKind::NotFound) =>
+        {
+            Ok(None)
+        }
+        Err(e) => Err(node_error(&e, "realpath", Some(p), None)),
+    }
+}
+
+/// Delete a file or folder; one that is not there is fine. A file another
+/// program holds open (Windows) is tried again for a moment.
+pub fn remove_tree(p: &str) -> Result<(), String> {
+    let remove = || match fs::symlink_metadata(p) {
+        Ok(meta) if meta.is_dir() => fs::remove_dir_all(p),
+        Ok(_) => fs::remove_file(p),
+        Err(e) => Err(e),
+    };
+    let mut tries = 0u64;
+    loop {
+        match remove() {
+            Ok(()) => return Ok(()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound && fs::symlink_metadata(p).is_err() => {
+                return Ok(())
+            }
+            Err(e) if tries == 3 => return Err(node_error(&e, "rm", Some(p), None)),
+            Err(_) => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(100 * tries));
+            }
+        }
     }
 }
 

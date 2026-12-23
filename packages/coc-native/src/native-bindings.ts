@@ -1552,6 +1552,16 @@ export declare class NativeRepoQueueKeysHandle {
 }
 
 /**
+ * The sandbox manager (`core::sandboxes::engine`) over a host function it
+ * keeps; one per data folder.
+ */
+export declare class NativeSandboxEngine {
+  constructor(dataDir: string, host: (request: string) => Promise<string>)
+  /** Run one operation; answers `{ ok? }` or `{ error: { message, status? } }`. */
+  call(op: string, argsJson: string): Promise<string>
+}
+
+/**
  * Schedule run history over one shared `NativeDatabaseHandle`, trimmed to
  * `maxRuns` (default 100) per repository.
  */

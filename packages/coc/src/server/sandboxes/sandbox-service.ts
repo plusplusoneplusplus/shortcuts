@@ -784,8 +784,7 @@ export class SandboxService {
      * off, only local sandboxes are considered.
      */
     async sweepIdle(idleDays: number): Promise<string[]> {
-        const hosting = this.options.isEnabled();
-        const released = await this.manager.sweepIdle(idleDays, record => hosting || record.local === true);
+        const released = await this.manager.sweepIdle(idleDays, { localOnly: !this.options.isEnabled() });
         for (const id of released) {
             const record = this.manager.get(id);
             getServerLogger().info({ sandboxId: id, title: record?.title, status: record?.status, idleDays }, 'Released sandbox in hourly upkeep');
