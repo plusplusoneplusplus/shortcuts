@@ -4,7 +4,6 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import * as os from 'os';
 import * as path from 'path';
 import {
     resolveServeOptions,
@@ -42,7 +41,7 @@ describe('resolveServeOptions', () => {
         const opts = {
             port: 8080,
             host: '0.0.0.0',
-            dataDir: path.join(os.tmpdir(), 'custom', 'data'),
+            dataDir: '/custom/data',
             theme: 'dark',
         };
 
@@ -50,7 +49,7 @@ describe('resolveServeOptions', () => {
 
         expect(result.port).toBe(8080);
         expect(result.host).toBe('0.0.0.0');
-        expect(result.dataDir).toBe(opts.dataDir);
+        expect(result.dataDir).toBe(path.resolve('/custom/data'));
         expect(result.theme).toBe('dark');
     });
 
@@ -130,10 +129,9 @@ describe('resolveWipeDataOptions', () => {
     });
 
     it('should resolve dataDir from opts', () => {
-        const dataDir = path.join(os.tmpdir(), 'custom');
-        const result = resolveWipeDataOptions({ dataDir });
+        const result = resolveWipeDataOptions({ dataDir: '/custom' });
 
-        expect(result.dataDir).toBe(dataDir);
+        expect(result.dataDir).toBe(path.resolve('/custom'));
     });
 
     it('should handle --no-color', () => {
