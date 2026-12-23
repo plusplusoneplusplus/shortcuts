@@ -116,15 +116,18 @@ export class TaskQueueManager extends EventEmitter {
     /** Callbacks waiting for the queue to become idle */
     private idleResolvers: Array<() => void> = [];
     /** Configuration options */
-    private readonly options: Required<Omit<TaskQueueManagerOptions, 'getTaskRepoId' | 'isExclusive'>>;
+    private readonly options: Required<Omit<TaskQueueManagerOptions, 'getTaskRepoId' | 'isExclusive' | 'clock'>>;
     /** Function to extract repo ID from a task (injected) */
     private readonly getTaskRepoId?: (task: QueuedTask) => string | undefined;
     /** Optional function to classify a task as exclusive (for non-exclusive fast-path insertion) */
     private readonly isExclusiveFn?: (task: QueuedTask) => boolean;
 
+    private readonly clock: () => number;
+
     constructor(options: TaskQueueManagerOptions = {}) {
         super();
-        const { getTaskRepoId, isExclusive, ...rest } = options;
+        const { getTaskRepoId, isExclusive, clock, ...rest } = options;
+        this.clock = clock ?? (() => Date.now());
         this.options = { ...DEFAULT_QUEUE_MANAGER_OPTIONS, ...rest };
         this.getTaskRepoId = getTaskRepoId;
         this.isExclusiveFn = isExclusive;
@@ -153,7 +156,7 @@ export class TaskQueueManager extends EventEmitter {
             config: input.config ?? {},
             id: input.id || generateTaskId(),
             status: 'queued',
-            createdAt: Date.now(),
+            createdAt: this.clock(),
             retryCount: 0,
         };
 
@@ -217,7 +220,7 @@ export class TaskQueueManager extends EventEmitter {
      */
     dequeue(): QueueItem | undefined {
         this.sweepExpiries();
-        const slot = this.state.pickQueued('dequeue', Date.now());
+        const slot = this.state.pickQueued('dequeue', this.clock());
         if (slot === undefined) {
             return undefined;
         }
@@ -243,7 +246,7 @@ export class TaskQueueManager extends EventEmitter {
         // A queue-wide cooldown holds everything back, like a pause; an
         // autopilot cooldown holds only autopilot/ralph work, so ask and
         // script tasks queued behind it keep flowing.
-        const slot = this.state.pickQueued('peek', Date.now());
+        const slot = this.state.pickQueued('peek', this.clock());
         return slot === undefined ? undefined : this.items.get(slot.key);
     }
 
@@ -349,7 +352,7 @@ export class TaskQueueManager extends EventEmitter {
      */
     getStats(): QueueStats {
         this.sweepExpiries();
-        return this.state.stats<PauseReason>(Date.now());
+        return this.state.stats<PauseReason>(this.clock());
     }
 
     // ========================================================================
@@ -496,7 +499,7 @@ export class TaskQueueManager extends EventEmitter {
                 this.emitChange('updated', successor);
             }
             task.status = 'cancelled';
-            task.completedAt = Date.now();
+            task.completedAt = this.clock();
             this.addToHistory(task);
             this.emitChange('removed', task);
             this.emit('taskCancelled', task);
@@ -508,7 +511,7 @@ export class TaskQueueManager extends EventEmitter {
         if (running) {
             if (running.config?.cancelRunning === false) return false;
             running.status = 'cancelled';
-            running.completedAt = Date.now();
+            running.completedAt = this.clock();
             this.finishRunning(id, running, 'cancelled');
             this.emitChange('updated', running);
             this.emit('taskCancelled', running);
@@ -536,7 +539,7 @@ export class TaskQueueManager extends EventEmitter {
 
         const task = this.items.get(queued.key) as OwnedTask;
         task.status = 'running';
-        task.startedAt = Date.now();
+        task.startedAt = this.clock();
         this.startQueued(queued.key, id, task);
 
         this.emitChange('updated', task);
@@ -557,7 +560,7 @@ export class TaskQueueManager extends EventEmitter {
         }
 
         task.status = 'completed';
-        task.completedAt = Date.now();
+        task.completedAt = this.clock();
         task.result = result;
         this.finishRunning(id, task, 'completed');
 
@@ -580,7 +583,7 @@ export class TaskQueueManager extends EventEmitter {
         }
 
         task.status = 'failed';
-        task.completedAt = Date.now();
+        task.completedAt = this.clock();
         task.error = typeof error === 'string' ? error : error.message;
         this.finishRunning(id, task, 'failed');
 
@@ -659,7 +662,7 @@ export class TaskQueueManager extends EventEmitter {
 
         const task = this.items.get(queued.key) as OwnedTask;
         task.status = 'completed';
-        task.completedAt = Date.now();
+        task.completedAt = this.clock();
         this.items.delete(queued.key);
         this.placeHistory(this.state.finishQueued(queued.key, String(task.id), 'completed'), task);
 
@@ -682,7 +685,7 @@ export class TaskQueueManager extends EventEmitter {
         if (historyKey !== undefined) {
             const task = this.history.get(historyKey) as OwnedTask;
             task.status = 'running';
-            task.startedAt = Date.now();
+            task.startedAt = this.clock();
             task.completedAt = undefined;
             task.result = undefined;
             task.error = undefined;
@@ -700,7 +703,7 @@ export class TaskQueueManager extends EventEmitter {
         if (queued) {
             const task = this.items.get(queued.key) as OwnedTask;
             task.status = 'running';
-            task.startedAt = Date.now();
+            task.startedAt = this.clock();
             this.startQueued(queued.key, id, task);
 
             this.emitChange('updated', task);
@@ -729,7 +732,7 @@ export class TaskQueueManager extends EventEmitter {
      * @throws RangeError if `durationHours` is outside (0, 24]
      */
     freezeTask(id: string, durationHours?: PauseDurationHours): boolean {
-        const frozenUntil = forgeQueueFreezeUntil(durationHours, Date.now());
+        const frozenUntil = forgeQueueFreezeUntil(durationHours, this.clock());
         const task = this.findQueued(id)?.item as OwnedTask | undefined;
         if (!task) return false;
         task.frozen = true;
@@ -810,7 +813,7 @@ export class TaskQueueManager extends EventEmitter {
         const marker: PauseMarker = {
             kind: 'pause-marker',
             id: generateTaskId(),
-            createdAt: Date.now(),
+            createdAt: this.clock(),
             ...(durationHours !== undefined ? { durationHours } : {}),
             ...(scope !== undefined ? { scope } : {}),
         };
@@ -1022,7 +1025,7 @@ export class TaskQueueManager extends EventEmitter {
      * The deadline is measured from the last task end, not from the moment the
      * next task is considered, so idle time counts toward the wait.
      */
-    getTaskDelayUntil(scope: PauseScope, now = Date.now()): number | undefined {
+    getTaskDelayUntil(scope: PauseScope, now = this.clock()): number | undefined {
         return this.state.queuedTaskDelayUntil(scope, now);
     }
 
@@ -1032,7 +1035,7 @@ export class TaskQueueManager extends EventEmitter {
      * No-op when nothing is pending.
      */
     skipTaskDelay(scope: PauseScope): void {
-        if (!this.state.skipQueuedTaskDelay(scope, Date.now())) {
+        if (!this.state.skipQueuedTaskDelay(scope, this.clock())) {
             return;
         }
         this.emitChange('task-delay-skipped');
@@ -1223,7 +1226,7 @@ export class TaskQueueManager extends EventEmitter {
             if (isPauseMarker(item)) continue;
             const task = item as OwnedTask;
             task.status = 'cancelled';
-            task.completedAt = Date.now();
+            task.completedAt = this.clock();
             this.addToHistory(task);
             this.emitChange('removed', task);
         }
@@ -1265,7 +1268,7 @@ export class TaskQueueManager extends EventEmitter {
 
         for (const task of runningTasks) {
             task.status = 'failed';
-            task.completedAt = Date.now();
+            task.completedAt = this.clock();
             task.error = error;
             this.finishRunning(task.id, task, 'failed');
             this.emitChange('updated', task);
@@ -1289,7 +1292,7 @@ export class TaskQueueManager extends EventEmitter {
         }
 
         task.status = 'failed';
-        task.completedAt = Date.now();
+        task.completedAt = this.clock();
         task.error = error;
         this.finishRunning(id, task, 'failed');
         this.emitChange('updated', task);
@@ -1428,7 +1431,7 @@ export class TaskQueueManager extends EventEmitter {
         this.running.delete(id);
         const exclusive = !!this.isExclusiveFn?.(task);
         this.placeHistory(
-            this.state.finishRunning(String(task.id), task.processId || undefined, status, Date.now(), exclusive),
+            this.state.finishRunning(String(task.id), task.processId || undefined, status, this.clock(), exclusive),
             task,
         );
     }
@@ -1559,7 +1562,7 @@ export class TaskQueueManager extends EventEmitter {
      * keeping their position). No timers are involved — this runs from the
      * read paths.
      */
-    private sweepExpiries(now = Date.now()): void {
+    private sweepExpiries(now = this.clock()): void {
         const sweep = this.state.sweepQueued(now);
         const thawed = sweep.unfreeze.map(key => this.items.get(key) as OwnedTask);
         if (sweep.resume) this.resume();
@@ -1581,7 +1584,7 @@ export class TaskQueueManager extends EventEmitter {
             taskId: task?.id ?? item?.id,
             task,
             item,
-            timestamp: Date.now(),
+            timestamp: this.clock(),
         };
         this.emit('change', event);
     }

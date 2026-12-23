@@ -13,7 +13,7 @@ import {
 import { TaskDefs, getTaskDef } from '@plusplusoneplusplus/coc-native';
 import { applyFollowUpToTask, truncateDisplayName } from '../shared/queue-utils';
 import { processToQueuedTask } from '../shared/process-history-mapper';
-import type { AIProcess, ConversationTurn, ProcessStore, QueuedTask, QueueExecutor, TaskAmendment, TaskExecutionResult, TaskExecutor, TaskQueueManager, TurnSource } from '@plusplusoneplusplus/forge';
+import type { AIProcess, ConversationTurn, ProcessStore, QueuedTask, QueueDispatcher, QueueExecutor, TaskAmendment, TaskExecutionResult, TaskExecutor, TaskQueueManager, TurnSource } from '@plusplusoneplusplus/forge';
 import type { Attachment, ISDKService, StoredEffortTiersMap } from '../../agents';
 import { applyTaskAmendment, createQueueExecutor, getProcessInfo, isQueueProcessId, toQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { DEFAULT_AI_TIMEOUT_MS } from '../../agents';
@@ -149,7 +149,7 @@ export interface CLITaskExecutorOptions {
 export interface QueueExecutorBridgeOptions extends CLITaskExecutorOptions {
     sharedConcurrency?: number; exclusiveConcurrency?: number;
     isExclusive?: (task: QueuedTask) => boolean; autoStart?: boolean;
-    initialDelayMs?: number;
+    initialDelayMs?: number; dispatcher?: QueueDispatcher;
 }
 export interface QueueExecutorBridge {
     runOwnerScript?: import('../executors/owner-script-runner').OwnerScriptRunner;
@@ -1681,6 +1681,7 @@ export function createQueueExecutorBridge(queueManager: TaskQueueManager, store:
         isExclusive: options.isExclusive ?? defaultIsExclusive,
         autoStart: false,
         initialDelayMs: options.initialDelayMs,
+        dispatcher: options.dispatcher,
     });
     bridge.setQueueExecutor(executor);
     if (shouldAutoStart) {
