@@ -5,14 +5,15 @@
  */
 import { describe, it, expect } from 'vitest';
 import { create } from '@bufbuild/protobuf';
-import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
+import { NativeDatabase as Database, ThreadResolveRequests } from '@plusplusoneplusplus/coc-native';
 import { PullRequestSchema, PullRequestState, type PullRequest } from '@plusplusoneplusplus/coc-api';
 import type { AIProcess } from '@plusplusoneplusplus/forge';
 import {
     cancelThreadResolveRequest, createSetThreadResolvedTool, resolveRequestedThreads,
-    THREAD_RESOLVE_REQUEST_MAX_AGE_MS, THREAD_RESOLVE_SETTLE_MS, ThreadResolveRequests,
 } from '../../src/server/processes/thread-auto-resolve';
 
+const THREAD_RESOLVE_REQUEST_MAX_AGE_MS = 14 * 24 * 60 * 60_000;
+const THREAD_RESOLVE_SETTLE_MS = 30_000;
 const NOW = Date.parse('2026-12-18T12:00:00Z');
 const ENDED = new Date(NOW - THREAD_RESOLVE_SETTLE_MS - 1000);
 
@@ -31,7 +32,7 @@ function setup(processes: Record<string, Partial<AIProcess>>, prs: Record<string
     const deps = { store: store as never, pullRequests: async (id: string) => prs[id] ?? [], now: () => NOW };
     const tool = (processId: string) => createSetThreadResolvedTool({ processId, store, now: () => new Date(NOW - 60_000) });
     const resolution = (id: string) => (procs.get(id)?.metadata as { threadResolution?: { resolved: boolean; at: string } }).threadResolution;
-    return { db, store, deps, tool, procs, resolution, requests: () => ThreadResolveRequests.of(store)!.list().map(r => r.processId) };
+    return { db, store, deps, tool, procs, resolution, requests: () => new ThreadResolveRequests(db).list().map(r => r.processId) };
 }
 
 async function call(tool: ReturnType<ReturnType<typeof setup>['tool']>, args: { resolved?: boolean }) {
@@ -76,8 +77,8 @@ describe('resolveRequestedThreads', () => {
         const t = setup({ closed: {}, failed: { status: 'failed' }, old: {} }, { closed: [pr(PullRequestState.CLOSED)], old: [pr(PullRequestState.OPEN)] });
         await call(t.tool('closed'), {});
         await call(t.tool('failed'), {});
-        ThreadResolveRequests.of(t.store)!.request('old', new Date(NOW - THREAD_RESOLVE_REQUEST_MAX_AGE_MS - 1).toISOString());
-        ThreadResolveRequests.of(t.store)!.request('gone', new Date(NOW).toISOString());
+        new ThreadResolveRequests(t.db).request('old', new Date(NOW - THREAD_RESOLVE_REQUEST_MAX_AGE_MS - 1).toISOString());
+        new ThreadResolveRequests(t.db).request('gone', new Date(NOW).toISOString());
         expect(await resolveRequestedThreads(t.deps)).toBe(0);
         expect(t.requests()).toEqual([]);
         expect(t.resolution('closed')).toBeUndefined();

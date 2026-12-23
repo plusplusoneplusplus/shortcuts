@@ -31,9 +31,8 @@ import {
     readRepoPreferences,
     resolveDefaultModel,
 } from '../preferences-handler';
-import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
+import { buildRalphIterationTask, RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import { captureRalphBaselineSha } from '../ralph/capture-baseline-sha';
-import { buildRalphIterationTask } from '../ralph/enqueue-iteration';
 import type { RalphSessionCompleteEvent } from '../queue/queue-executor-bridge';
 import type {
     ScheduleEntry,

@@ -27,7 +27,14 @@ export function jobId(job) {
     return job.name.replace(/ \(.*\)$/, "");
 }
 
-/** Job ids with at least one stranded leg and no other unsuccessful leg. */
+/** The jobs that run only on the macOS addon, so skip when it was stranded. */
+export const MACOS_CONSUMERS = ["coc-desktop-test-macos", "coc-test-macos", "forge-test-macos"];
+
+/**
+ * Job ids with at least one stranded leg and no other unsuccessful leg. A
+ * stranded macOS addon (coc-native-macos) also covers its consumers, which
+ * were skipped for want of it.
+ */
 export function strandedJobs(jobs) {
     const bad = new Map();
     for (const job of jobs) {
@@ -35,7 +42,9 @@ export function strandedJobs(jobs) {
         const id = jobId(job);
         bad.set(id, (bad.get(id) ?? true) && isStranded(job));
     }
-    return [...bad].filter(([, stranded]) => stranded).map(([id]) => id).sort();
+    const stranded = [...bad].filter(([, isIt]) => isIt).map(([id]) => id);
+    if (stranded.includes("coc-native-macos")) stranded.push(...MACOS_CONSUMERS);
+    return [...new Set(stranded)].sort();
 }
 
 /**

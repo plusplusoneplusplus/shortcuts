@@ -17,6 +17,7 @@
 //! the change event bus stay in TypeScript.
 
 pub mod chat_bindings;
+pub mod chat_layout;
 pub mod conversation;
 pub mod cron;
 pub mod documents;
