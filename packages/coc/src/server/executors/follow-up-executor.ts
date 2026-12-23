@@ -73,7 +73,7 @@ import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
 import { resolveReplyText } from '@plusplusoneplusplus/coc-native';
 import { shouldInjectRepoGroupContext } from '../workspaces/repo-group-chat-context';
 import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal/goal-loop';
-import { ensureOrchestratorAutoCompact, nativeCompactionOptions, readNativeCompactionSettings, readOrchestratorAutoCompactTokens } from '../processes/auto-compact';
+import { resolveTurnNativeCompaction, turnEnvironmentVariables } from '../processes/auto-compact';
 import { clearStaleRestartError } from '../processes/restart-intent';
 // ============================================================================
 // Types
@@ -784,17 +784,19 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             const chatPlugins = await this.resolveChatPluginDirectories(sessionProvider, wsId, processId);
             const pluginDirectories = chatPlugins;
             // Copilot and Claude compact in the background themselves; the
-            // chat's auto-compact threshold becomes their native trigger.
-            // A project chat without its own setting starts compacting at the
-            // orchestrator default, so its context does not grow without bound.
-            const compactionProcess = chatCtx.orchestrator
-                ? await ensureOrchestratorAutoCompact(this.store, processId, readOrchestratorAutoCompactTokens(this.dataDir)) ?? process
-                : process;
-            const nativeCompaction = nativeCompactionOptions(sessionProvider, compactionProcess, readNativeCompactionSettings(this.dataDir));
-            const chatEnvironment = await this.resolveChatEnvironmentVariables(wsId);
-            const environmentVariables = chatEnvironment || nativeCompaction.environmentVariables
-                ? { ...chatEnvironment, ...nativeCompaction.environmentVariables }
-                : undefined;
+            // chat's auto-compact threshold becomes their native trigger,
+            // computed exactly as the first turn computed it.
+            const nativeCompaction = await resolveTurnNativeCompaction({
+                store: this.store,
+                dataDir: this.dataDir,
+                processId,
+                provider: sessionProvider,
+                orchestrator: !!chatCtx.orchestrator,
+                process,
+                modelId: policy.modelId,
+                modelMetadata: policy.modelMetadata,
+            });
+            const environmentVariables = turnEnvironmentVariables(await this.resolveChatEnvironmentVariables(wsId), nativeCompaction);
 
             let strictResumeMismatch = false;
             // Everything that is not continuation-specific comes from the

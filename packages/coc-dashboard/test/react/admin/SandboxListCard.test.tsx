@@ -86,6 +86,7 @@ describe('SandboxListCard', () => {
     it.each([
         [[{ name: 'shortcuts', unpushedCommits: 2 }], "This loses 2 unpushed commits in shortcuts. The thread can't continue unless its branch was pushed."],
         [[{ name: 'app', unpushedCommits: 1 }, { name: 'lib', uncommitted: true }], "This loses 1 unpushed commit in app, uncommitted changes in lib. The thread can't continue unless its branch was pushed."],
+        [[{ name: 'app', uncommitted: true, unreadable: true }], "This loses any work in app (Git can't read it, so CoC can't tell what it holds). The thread can't continue unless its branch was pushed."],
         [[], null],
     ])('warns before removing only when work is not pushed (%j)', async (repos, warning) => {
         mocks.fetch.mockImplementation(async (url: string) => String(url).endsWith('/GetSandbox')

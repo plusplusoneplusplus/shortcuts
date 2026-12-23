@@ -67,7 +67,8 @@ export function sandboxChatsLine(row: Sandbox): string {
 export function removeWarning(check: SandboxCloseCheck | undefined): string | null {
     const lost = (check?.repos ?? []).flatMap(repo => [
         ...(repo.unpushedCommits > 0 ? [tr('admin.countUnpushedCommitsInName', { count: repo.unpushedCommits, name: repo.name })] : []),
-        ...(repo.uncommitted ? [tr('admin.uncommittedChangesInName', { name: repo.name })] : []),
+        ...(repo.unreadable ? [tr('admin.whateverNameHoldsUnreadable', { name: repo.name })]
+            : repo.uncommitted ? [tr('admin.uncommittedChangesInName', { name: repo.name })] : []),
     ]);
     return lost.length ? tr('admin.thisLosesLostTheThreadCant', { lost: lost.join(tr('admin.listComma')) }) : null;
 }

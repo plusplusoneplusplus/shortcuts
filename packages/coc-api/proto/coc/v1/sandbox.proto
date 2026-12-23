@@ -467,8 +467,11 @@ message SandboxCloseCheck {
 
 message SandboxRepoCloseState {
   string name = 1;
+  // Also set when unreadable, so older clients still warn.
   bool uncommitted = 2;
   int32 unpushed_commits = 3;
+  // Git cannot read the checkout, so what it holds is unknown.
+  bool unreadable = 4;
 }
 
 message UpdateSandboxRequest {

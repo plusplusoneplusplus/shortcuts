@@ -23,6 +23,14 @@ pub fn context_window(model: &Js) -> Js {
     Js::opt_num(CONTEXT_WINDOWS.iter().find(|(known, _)| *known == id).map(|(_, size)| *size))
 }
 
+/// Claude Code's context window for a model, used until the CLI reports the
+/// live one (first turns): 1M for a `[1m]` model, else the 200K it runs
+/// every other model at, the provider default included.
+pub fn claude_context_window(model: &Js) -> Js {
+    let id = text(model).unwrap_or_default();
+    Js::Num(if id.ends_with("[1m]") { 1_000_000.0 } else { 200_000.0 })
+}
+
 const TIERS: [&str; 4] = ["very-low", "low", "medium", "high"];
 
 pub fn is_effort_tier(value: &Js) -> bool {
@@ -189,5 +197,21 @@ pub fn long_context_limit(billing: &Js) -> Js {
     match limit {
         Js::Num(n) if n.is_finite() && n > 0.0 => limit,
         _ => Js::Undef,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn claude_context_window_reads_the_1m_suffix() {
+        let window = |id: Js| match claude_context_window(&id) {
+            Js::Num(n) => n,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(window(Js::str("sonnet[1m]")), 1_000_000.0);
+        assert_eq!(window(Js::str("opus")), 200_000.0);
+        assert_eq!(window(Js::Undef), 200_000.0);
     }
 }

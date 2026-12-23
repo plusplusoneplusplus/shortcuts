@@ -938,6 +938,14 @@ export declare class NativeDreamStoreHandle {
   callJson(op: string, argsJson: string): string
 }
 
+/** A rolling count of fires per schedule. */
+export declare class NativeFireRateLimiter {
+  constructor(limit: number, windowMs: number)
+  /** Counts a fire if the key is under its limit; false refuses it. */
+  tryAcquire(key: string, now: number): boolean
+  forget(key: string): void
+}
+
 /**
  * Every language server on this machine and the sockets attached to them.
  * Dropping it kills what still runs; the `dispose` call stops it properly.
@@ -1457,6 +1465,20 @@ export declare class NativeRepoEventStoreHandle {
   listSkips(workspaceId: string, scheduleId: string): string
   removeSchedule(workspaceId: string, scheduleId: string): void
   prune(nowMs: number): void
+}
+
+/**
+ * What the repo-event poller remembers between passes: when each schedule's
+ * triggers were first seen, and the loop guards.
+ */
+export declare class NativeRepoEventWatch {
+  constructor()
+  /** Starts a pass: which workspaces to poll and which were dropped (JSON). */
+  begin(schedulesJson: string, now: number): string
+  /** Fire, skip or ignore one event for one schedule (JSON); null ignores. */
+  deliver(repoId: string, scheduleJson: string, eventJson: string, hasReceipt: boolean, now: number): string | null
+  /** A fire finished (`cooldown`) or never started. */
+  release(guard: string, cooldown: boolean, now: number): void
 }
 
 /**
@@ -2637,8 +2659,11 @@ export declare function autoCompactCompactsNatively(provider: string, codexBackg
 /** A finite, non-negative `currentTokens`. */
 export declare function autoCompactContextUsageTokens(currentTokensJson?: string | undefined | null): number | null
 
-/** Provider-native compaction options (JSON object). */
-export declare function autoCompactNativeOptions(provider: string, metadataJson: string | undefined | null, tokenLimitJson: string | undefined | null, codexBackgroundCompaction: boolean): string
+/**
+ * Provider-native compaction options (JSON object). `context_window` stands
+ * in for a `tokenLimit` the process has not reported yet.
+ */
+export declare function autoCompactNativeOptions(provider: string, metadataJson: string | undefined | null, tokenLimitJson: string | undefined | null, codexBackgroundCompaction: boolean, contextWindow?: number | undefined | null): string
 
 /** Validate an auto-compact settings body (JSON; `null` for `undefined`). */
 export declare function autoCompactParseSettings(bodyJson: string): NativeAutoCompactSettingsResult
@@ -4536,11 +4561,48 @@ export interface ExcalidrawSceneResult {
  */
 export declare function execGit(args: Array<string>, repoRoot: string, options?: GitExecOptions | undefined | null): Promise<string>
 
+/** `CHAT_IMAGE_FAILURE_TEXT` as JSON. */
+export declare function executorChatImageFailureText(): string
+
+/** Indexes of the image file attachments. */
+export declare function executorChatImageIndexes(attachments: Array<ExecutorImageAttachment>): Array<number>
+
 /**
  * `shouldInjectChatStyle`, on the slimmed context and turns
  * (`chat_style::should_inject`).
  */
 export declare function executorChatStyleShouldInject(selected: string, block: string | undefined | null, canResumeSession: boolean, contextJson: string, contextBlock: string | undefined | null, turnsJson: string, openings: Array<string>, compactionJson: string): boolean
+
+/**
+ * Cleans a turn's attachment temp folder, keeping its images. Synchronous
+ * like the `fs.*Sync` code it replaced: callers rely on the folder being
+ * clean when it returns. `true` when the folder could not be listed.
+ */
+export declare function executorCleanupChatAttachmentTempDir(cwd: string, tempDir: string, attachments: Array<ExecutorImageAttachment>, images: Array<string | undefined | null>): boolean
+
+/**
+ * The `CHAT_IMAGE_FAILURE_TEXT` key refusing images for a Copilot model, if
+ * any. `model_json` is `{ id, vision }` of the catalog entry.
+ */
+export declare function executorCopilotImageModelFailure(modelId?: string | undefined | null, modelJson?: string | undefined | null): string | null
+
+/** One attachment: its `type` (when a string) and `String(path)`. */
+export interface ExecutorImageAttachment {
+  kind?: string
+  path: string
+}
+
+/** The approval gate's fixed texts and limits, as JSON. */
+export declare function executorLlmToolApprovalConstants(): string
+
+/** The approval card's label for a tool. */
+export declare function executorLlmToolApprovalLabel(toolName: string): string
+
+/** The tools of a turn the approval gate holds. */
+export declare function executorLlmToolGatedTools(approvalRequired: Array<string>, toolNames: Array<string>): Array<string>
+
+/** `resolvePersistedReasoningEffort` on the config's `models` block. */
+export declare function executorPersistedReasoningEffort(provider: string, modelId?: string | undefined | null, modelsJson?: string | undefined | null): string | null
 
 /** `buildChatTurnSystemMessage(input)`: the chat-turn steps, built. */
 export declare function executorPromptsBuildChatTurnSystemMessage(inputJson: string): Promise<string | null>
@@ -4553,6 +4615,12 @@ export declare function executorPromptsCall(op: string, argsJson: string): strin
 
 /** The text constants, as a JSON object keyed by their old names. */
 export declare function executorPromptsConstants(): string
+
+/**
+ * The turn's reasoning effort and Copilot context tier. `input_json` is
+ * `{ provider, modelId?, model?, requestedEffort?, lowestEffort, models? }`.
+ */
+export declare function executorResolveTurnReasoning(inputJson: string): string
 
 /**
  * `resolveEffectiveSkillPaths(args)` with `homedir` and `bundledDir` filled
@@ -4582,6 +4650,12 @@ export declare function executorTitleDeriveScriptTitle(script: string): string
 
 /** The prompt asking a model for a chat title. */
 export declare function executorTitlePrompt(firstUser: string, firstAssistant: string): string
+
+/**
+ * The ledger entries (JSON array) of a live timeline and, for the `any`
+ * scope, the stored turns' timelines.
+ */
+export declare function executorToolLedgerList(liveJson: string, storedJson?: string | undefined | null, excludeIdJson?: string | undefined | null): string
 
 export declare function expireCronEntry(cron: NativeCronEntry): NativeCronChange
 
@@ -10469,6 +10543,12 @@ export declare function scanTaskFolders(repo: TaskRepoRequest): Promise<ScannedT
  * `{ ok, entries }` / `{ ok, error }` (create, update) or `{ valid, error? }`.
  */
 export declare function scheduleRequestParse(kind: string, bodyJson: string): string
+
+/**
+ * Runs one stateless rule (`op` names it; see `schedules::rules::run`).
+ * Arguments and answers are JSON text; `null` stands for `undefined`.
+ */
+export declare function scheduleRule(op: string, argsJson: string): string | null
 
 export declare function scoreMatch(content: string, offset: number, length: number, anchor: BaseAnchorData, options?: AnchorMatchConfig | undefined | null): number
 

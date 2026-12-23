@@ -10,11 +10,10 @@ import { describe, it, expect } from 'vitest';
 import {
     buildSchedulePrompt,
     buildSchedulePromptTask,
-    buildScheduleRalphTask,
     buildScheduleScriptTask,
     resolveScheduleExecutionKind,
-    resolveScheduleOutputFolder,
-} from '../../src/server/schedule/schedule-task-builder';
+} from '@plusplusoneplusplus/coc-native';
+import { buildScheduleRalphTask } from '../../src/server/schedule/schedule-executor';
 import type { ScheduleEntry, ScheduleRunRecord } from '../../src/server/schedule/schedule-manager-types';
 
 const REPO_ID = 'ws-test';
@@ -72,8 +71,8 @@ describe('resolveScheduleExecutionKind', () => {
 
 describe('output folder and prompt', () => {
     it('prefers an explicit output folder', () => {
-        expect(resolveScheduleOutputFolder(REPO_ID, makeSchedule({ outputFolder: '/tmp/out' })))
-            .toBe('/tmp/out');
+        expect(buildSchedulePrompt(REPO_ID, makeSchedule({ outputFolder: '/tmp/out' })))
+            .toMatch(/^Output folder: \/tmp\/out\n/);
     });
 
     it('appends fire text after the instruction as an untrusted payload block', () => {
