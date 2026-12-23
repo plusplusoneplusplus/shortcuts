@@ -1,17 +1,16 @@
 //! `coc.v1.GitService` reads of a repo answered by this front: `Diff`,
 //! `ListCommits`, `Compare`, `Blame`, `ListBranches` and `GetStatus`;
 //! `GetOperation` while this front owns the git operation jobs
-//! (`stores::GitOps`), and `GetCommit` while it owns the chat database, which
-//! has a commit's chat.
+//! (`stores::GitOps`), and `GetCommit` and `ListWorktrees` ([`git_worktrees`])
+//! while it owns the chat database, which has a commit's chat and the worktrees.
 //!
 //! Each composes the reads of `coc_native_core::server_git::git_reads`, which
 //! the Node server runs through the addon, and maps them like coc's
 //! `server/rpc/git-service.ts`. Nothing is cached here: Node changes the repos
 //! and could not tell this process what to forget.
 //!
-//! Left to Node: a repo's notes, patch export and `ListWorktrees`; `Run` is in
-//! [`git_run`]. So is a read that fails without a 400 or 404, which Node then
-//! runs and words.
+//! `Run` is in [`git_run`]. Left to Node: a repo's notes and patch export. So
+//! is a read that fails without a 400 or 404, which Node then runs and words.
 
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -33,7 +32,7 @@ use coc_native_core::server_git::git_reads::{read_checkout, ReadCache, ReadError
 use coc_native_core::store::chat_bindings::{BoundTo, ChatBindings};
 use coc_native_core::transcripts::json::Json;
 
-use super::{failed, git_run, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{failed, git_run, git_worktrees, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::chat_database::ChatDatabase;
 use crate::rpc::{repo_root, repo_status};
 use crate::stores::GitOps;
@@ -50,6 +49,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         });
     }
     if let Some(chats) = stores.chats.clone() {
+        git_worktrees::register(registry, &chats, upstream);
         registry.register_unary("coc.v1.GitService/GetCommit", move |req| {
             get_commit(node, chats.clone(), req)
         });
