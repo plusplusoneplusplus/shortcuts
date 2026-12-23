@@ -1,5 +1,5 @@
 # TEMPORARY experiment (not for merge): native-rust-checks timing with and without debug info.
-# run: 2b
+# run: 3
 # Run 1 fills a branch-local cache per variant; run 2 measures the warm case.
 name: tmp rust debuginfo experiment
 on:
