@@ -26,6 +26,7 @@ use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::language_servers::LanguageServers;
 use crate::live_config::LiveConfig;
 use crate::mcp_client::McpClients;
+use crate::page_sockets::PageSockets;
 use crate::pairings::PhonePairings;
 use crate::prompt_completion::PromptCompletion;
 use crate::remote_servers::RemoteServers;
@@ -52,6 +53,7 @@ pub struct Stores {
     pub voice: Option<Voice>,
     pub terminals: Option<Terminals>,
     pub language_servers: Option<LanguageServers>,
+    pub page_sockets: Option<PageSockets>,
     pub canvas_extensions: Option<CanvasExtensions>,
     pub mcp_client: Option<McpClients>,
     pub tool_scripts: Option<ToolScripts>,
@@ -104,6 +106,7 @@ impl Stores {
             voice: owned(StoreId::Voice).then(Voice::default),
             terminals: owned(StoreId::Terminals).then(Terminals::default),
             language_servers: owned(StoreId::LanguageServers).then(LanguageServers::default),
+            page_sockets: owned(StoreId::PageSockets).then(PageSockets::default),
             canvas_extensions: owned(StoreId::CanvasExtensions).then(CanvasExtensions::default),
             mcp_client: owned(StoreId::McpClient).then(McpClients::default),
             tool_scripts: owned(StoreId::ToolScripts).then(ToolScripts::default),
@@ -147,6 +150,9 @@ impl Stores {
         }
         if let Some(servers) = &self.language_servers {
             servers.register(&mut registry);
+        }
+        if let Some(pages) = &self.page_sockets {
+            pages.register(&mut registry);
         }
         if let Some(extensions) = &self.canvas_extensions {
             extensions.register(&mut registry);

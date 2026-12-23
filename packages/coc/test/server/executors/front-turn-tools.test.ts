@@ -8,8 +8,10 @@ import { runTurnTool } from '../../../src/agents/llm-tools/server-bridge';
 import type { SendMessageOptions } from '../../../src/agents';
 import { AutopilotExecutor } from '../../../src/server/executors/autopilot-executor';
 import { ChatExecutor } from '../../../src/server/executors/chat-executor';
+import { ExecutorRegistry } from '../../../src/server/executors/executor-registry';
 import type { ChatModeExecutorOptions } from '../../../src/server/executors/chat-base-executor';
 import { turnToolsFrontRegistration } from '../../../src/server/executors/front-turn-tools';
+import { TaskCommentsManager } from '../../../src/server/tasks/comments/task-comments-manager';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 
 const CHAT = toQueueProcessId('task');
@@ -51,7 +53,7 @@ describe('tools of a turn that coc-server runs', () => {
             provider: 'copilot', mode: 'ask', workingDirectory: dir, sessionCarriesHistory: false, ...request,
         },
     }) as Promise<Answer>;
-    const end = (turn: string) => front.events!['turn-tools-ended'].handle({ turn });
+    const end = (turn: string, outcome = 'stopped') => front.events!['turn-tools-ended'].handle({ turn, outcome });
     const approve = (turn: string) => front.queries!['turn-approval']({ turn, request: command });
     const card = () => vi.waitFor(async () => {
         const [question] = (await store.getProcess(CHAT))!.pendingAskUser!;
@@ -121,8 +123,64 @@ describe('tools of a turn that coc-server runs', () => {
 
     it('says why a turn gets no tools', async () => {
         expect(await open('t', { chatId: 'none' })).toEqual({ error: 'Process not found: none' });
-        const commit = { kind: 'chat', prompt: 'Hi', context: { commitChat: { commitHash: 'abc' } } };
-        expect((await open('t', { payload: commit })).error).toMatch(/cannot run the first message/);
-        await end('t');
+    });
+
+    describe('chats with tools of their own', () => {
+        let registry: ExecutorRegistry;
+        const file = 'plan.md';
+        const comment = { taskPath: file, selection: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 2 }, selectedText: 'x', comment: 'why?', status: 'open' };
+        beforeEach(() => {
+            registry = new ExecutorRegistry(store, { ...options, approvePermissions: true, dataDir: dir, runtime: {} } as never);
+            front = turnToolsFrontRegistration({ openTurnTools: request => registry.openTurnTools(request) });
+        });
+        const resolving = async () => {
+            const comments = new TaskCommentsManager(store.getDatabase());
+            const ids = [(await comments.addComment('ws', file, comment as never)).id, (await comments.addComment('ws', file, comment as never)).id];
+            const context = { resolveComments: { wsId: 'ws', filePath: file, commentIds: ids, documentContent: '', documentUri: file } };
+            const states = async () => {
+                const saved = await comments.getComments('ws', file);
+                return ids.map(id => saved.find(entry => entry.id === id)!.status);
+            };
+            return { ids, states, payload: { kind: 'chat', mode: 'ask', prompt: 'Resolve', workspaceId: 'ws', context } };
+        };
+
+        it.each([
+            ['task', { taskGeneration: { targetFolder: '' } }, undefined],
+            ['Ralph', { ralph: { phase: 'executing', sessionId: 's', currentIteration: 1, maxIterations: 2 } }, 'search_conversations', 'ralph'],
+            ['commit', { commitChat: { commitHash: 'abc' } }, 'add_diff_comment'],
+            ['note', { noteChat: { notePath: 'a.md', noteTitle: 'A' } }, 'search_conversations'],
+            ['comment', { resolveComments: { wsId: 'ws', filePath: file, commentIds: ['1'] } }, 'resolve_comment'],
+        ])('a first message in a %s chat gets the same tools as here', async (_kind, context, expected, mode = 'ask') => {
+            const payload = { kind: 'chat', mode, prompt: 'Hi', workspaceId: 'ws', workingDirectory: dir, context };
+            const task = { id: 'task', type: 'chat', priority: 'normal', status: 'running', createdAt: 1, payload, config: {}, displayName: 'Hi' } as unknown as QueuedTask;
+            await registry.dispatch(task, 'Hi');
+            const here = ((sdk.mockSendMessage.mock.calls.at(-1)![0] as SendMessageOptions).tools ?? []).map(tool => tool.name);
+
+            const { tools, told, error } = await open('t', { payload, mode });
+            expect(error).toBeUndefined();
+            expect(tools.map(tool => tool.name)).toEqual(here);
+            expect(told.names).toEqual(here);
+            if (expected) expect(here).toContain(expected);
+            else expect(here).toEqual([]);
+            expect(await approve('t')).toBe('deny');
+            await end('t');
+        });
+
+        it('marks the comments the AI resolved once it has answered', async () => {
+            const { ids, states, payload } = await resolving();
+            await open('t', { payload });
+            expect((await store.getProcess(CHAT))!.promptPreview).toBe(`Resolve 2 comment(s) in ${file}`);
+            await runTurnTool('t', 'resolve_comment', { commentId: ids[1], summary: 'done' });
+            await end('t', 'answered');
+            expect(await states()).toEqual(['open', 'resolved']);
+        });
+
+        it('leaves the comments open when the turn was stopped', async () => {
+            const { ids, states, payload } = await resolving();
+            await open('t', { payload });
+            await runTurnTool('t', 'resolve_comment', { commentId: ids[1], summary: 'done' });
+            await end('t');
+            expect(await states()).toEqual(['open', 'open']);
+        });
     });
 });

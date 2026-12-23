@@ -23,7 +23,7 @@ import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { ChatPayload } from '../tasks/task-types';
 import { resolveTaskRoot } from '@plusplusoneplusplus/coc-native';
 import { gatherFeatureContext } from '../tasks/task-yaml';
-import type { ChatModeAIOptions, ChatModeExecutionResult, ChatModeExecutorOptions } from './chat-base-executor';
+import type { ChatModeAIOptions, ChatModeExecutionResult, ChatModeExecutorOptions, OwnTools } from './chat-base-executor';
 import { ChatBaseExecutor } from './chat-base-executor';
 import { systemMessageBuilder } from '@plusplusoneplusplus/coc-native';
 import { isValidTaskFolder } from './auto-folder-utils';
@@ -144,6 +144,10 @@ export class TaskGenerationExecutor extends ChatBaseExecutor {
         }
     }
 
+    protected async buildOwnTools(): Promise<OwnTools> {
+        return { tools: [], toolGuidance: '' };
+    }
+
     protected async buildModeOptions(
         task: QueuedTask,
         prompt: string,
@@ -161,7 +165,7 @@ export class TaskGenerationExecutor extends ChatBaseExecutor {
         return {
             agentMode: undefined,
             systemMessage,
-            tools: [],
+            tools: (await this.buildOwnTools()).tools,
             effectivePrompt: prompt,
         };
     }

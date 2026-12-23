@@ -17,6 +17,8 @@
 //!   condition (`sandbox_writes`).
 //! - `CreateSandboxPullRequests` and `ApplySandboxThread`, on the same
 //!   condition (`sandbox_results`).
+//! - `CreateSandboxThread` and `RestartSandboxThread`, on the same condition
+//!   (`sandbox_thread_starts`).
 //! - `ListSandboxThreads` and `DeleteSandboxThread`, on the same condition
 //!   (`sandbox_threads`). Without a project id a list is refused here in any case.
 //!
@@ -31,7 +33,6 @@
 //!   while Node owns the sandboxes: they need its engine.
 //! - `CreateSandbox` with a first chat (which starts a turn), or with a plugin
 //!   snapshot that is not JSON.
-//! - `CreateSandboxThread` and `RestartSandboxThread`, which start a turn.
 //!
 //! Until Node has opened the chat database every call is left to Node. A
 //! failure here (the database, a damaged record, the query to Node) is an
@@ -45,10 +46,11 @@ use coc_base::store_owner::StoreId;
 use std::collections::{BTreeSet, HashMap};
 
 use coc_api::v1::{
-    ApplySandboxThreadRequest, CreateSandboxPullRequestsRequest,
-    CreateSandboxRequest, DeleteSandboxRequest, GetSandboxCapacityRequest, GetSandboxRequest, ListSandboxThreadsRequest,
-    DeleteSandboxThreadRequest, ListSandboxesRequest, ListSandboxesResponse, Sandbox,
-    SandboxPullRequest, UpdateSandboxRequest,
+    ApplySandboxThreadRequest, CreateSandboxPullRequestsRequest, CreateSandboxRequest,
+    CreateSandboxThreadRequest, DeleteSandboxRequest, DeleteSandboxThreadRequest,
+    GetSandboxCapacityRequest, GetSandboxRequest, ListSandboxThreadsRequest, ListSandboxesRequest,
+    ListSandboxesResponse, RestartSandboxThreadRequest, Sandbox, SandboxPullRequest,
+    UpdateSandboxRequest,
 };
 use coc_native_core::llm_tools::{Host, HostFuture, ToolError};
 use coc_native_core::ralph::json::Js;
@@ -82,7 +84,9 @@ pub const DELETE_SANDBOX: &str = "coc.v1.SandboxService/DeleteSandbox";
 pub const CREATE_PULL_REQUESTS: &str = "coc.v1.SandboxService/CreateSandboxPullRequests";
 pub const APPLY_THREAD: &str = "coc.v1.SandboxService/ApplySandboxThread";
 pub const GET_CAPACITY: &str = "coc.v1.SandboxService/GetSandboxCapacity";
-pub const LIST_SANDBOX_THREADS: &str = "coc.v1.SandboxService/ListSandboxThreads";
+pub const CREATE_THREAD: &str = "coc.v1.SandboxService/CreateSandboxThread";
+const RESTART_THREAD: &str = "coc.v1.SandboxService/RestartSandboxThread";
+const LIST_SANDBOX_THREADS: &str = "coc.v1.SandboxService/ListSandboxThreads";
 pub const DELETE_SANDBOX_THREAD: &str = "coc.v1.SandboxService/DeleteSandboxThread";
 
 /// Node's query for what only it knows (`server/front-events.ts`).
@@ -136,6 +140,14 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let writes = reads.clone();
     registry.register_unary(APPLY_THREAD, move |request: ApplySandboxThreadRequest| {
         writes.clone().apply_thread(request)
+    });
+    let threads = reads.clone();
+    registry.register_unary(CREATE_THREAD, move |request: CreateSandboxThreadRequest| {
+        threads.clone().create_thread(request)
+    });
+    let threads = reads.clone();
+    registry.register_unary(RESTART_THREAD, move |request: RestartSandboxThreadRequest| {
+        threads.clone().restart_thread(request)
     });
     let threads = reads.clone();
     registry.register_unary(LIST_SANDBOX_THREADS, move |request: ListSandboxThreadsRequest| {
@@ -248,11 +260,12 @@ pub fn read_records(database: &Database) -> Result<Vec<Js>, String> {
 /// The servers whose label a row shows: those of sandboxes made for another server.
 pub fn servers_of(records: &[Js]) -> BTreeSet<String> {
     let remote = records.iter().filter(|record| !record.prop("local").truthy());
-    remote.filter_map(|record| match record.prop("origin").prop("server") {
-        Js::Str(server) if !server.is_empty() => Some(server),
-        _ => None,
-    })
-    .collect()
+    remote
+        .filter_map(|record| match record.prop("origin").prop("server") {
+            Js::Str(server) if !server.is_empty() => Some(server),
+            _ => None,
+        })
+        .collect()
 }
 
 /// `SandboxService.overview()` and `sandboxOverviewMessage`.
@@ -284,9 +297,10 @@ pub fn overview(
     // As the addon gets it: JSON text, so an undefined value is no key.
     let args = Js::obj(vec![("sandboxes", Js::Arr(sandboxes))]);
     let args = args.stringify().and_then(|text| Js::parse(&text)).unwrap_or(Js::Null);
-    let rows = coc_native_core::sandboxes::run_ready("host.overview", &args, &Js::obj(vec![]), &NoHost)
-        .ok_or("the overview had to wait")?
-        .map_err(|error| error.message)?;
+    let rows =
+        coc_native_core::sandboxes::run_ready("host.overview", &args, &Js::obj(vec![]), &NoHost)
+            .ok_or("the overview had to wait")?
+            .map_err(|error| error.message)?;
     let Js::Arr(rows) = rows else { return Err("the overview is not a list".into()) };
     Ok(rows.iter().map(|row| overview_message(row, context)).collect())
 }
@@ -329,7 +343,9 @@ fn chat_fact(process: &Js) -> Js {
         Js::Arr(questions) => Js::Arr(
             questions
                 .iter()
-                .map(|q| Js::obj(vec![("batchId", q.prop("batchId")), ("detached", q.prop("detached"))]))
+                .map(|q| {
+                    Js::obj(vec![("batchId", q.prop("batchId")), ("detached", q.prop("detached"))])
+                })
                 .collect(),
         ),
         _ => Js::Undef,
@@ -394,7 +410,9 @@ fn overview_message(row: &Js, context: &Context) -> Result<Sandbox, String> {
     let used_by = row.prop("usedBy");
     let measured_size_bytes = match measurement.and_then(|m| m.size_bytes) {
         Some(bytes) if bytes.fract() == 0.0 && bytes.is_finite() => Some(bytes as i64),
-        Some(bytes) => return Err(format!("the measured size of {id}, {bytes}, is not an integer")),
+        Some(bytes) => {
+            return Err(format!("the measured size of {id}, {bytes}, is not an integer"))
+        }
         None => None,
     };
     let names = |value: Js| items(&value).iter().map(text).collect();
@@ -446,7 +464,10 @@ mod tests {
 
     #[test]
     fn dates_revive_as_date_to_json_writes_them() {
-        assert_eq!(revive(&Js::str("2026-01-02T03:04:05.067Z")), Js::str("2026-01-02T03:04:05.067Z"));
+        assert_eq!(
+            revive(&Js::str("2026-01-02T03:04:05.067Z")),
+            Js::str("2026-01-02T03:04:05.067Z")
+        );
         assert_eq!(revive(&Js::str("2026-01-02T03:04:05Z")), Js::str("2026-01-02T03:04:05.000Z"));
         assert_eq!(revive(&Js::Null), Js::str("1970-01-01T00:00:00.000Z"));
         assert_eq!(revive(&Js::Num(1.9)), Js::str("1970-01-01T00:00:00.001Z"));
