@@ -122,6 +122,7 @@ describe('Serve Command', () => {
             process.on('SIGTERM', listener as (...args: any[]) => void);
         }
         stderrSpy.mockRestore();
+        vi.unstubAllEnvs();
         setColorEnabled(true);
         // Close any SQLite stores created during the test to release file locks
         for (const call of mockCreateExecutionServer.mock.calls) {
@@ -285,7 +286,15 @@ describe('Serve Command', () => {
             const output = stderrSpy.mock.calls.map(c => String(c[0])).join('');
             expect(output).toContain('CoC (Copilot Of Copilot)');
             expect(output).toContain('http://localhost:4000');
+            expect(output).toContain(tmpDir);
             expect(output).toContain('Ctrl+C');
+        });
+
+        it('starts on the environment folder when no folder is passed', async () => {
+            vi.stubEnv('COC_DATA_DIR', tmpDir);
+            await runServeWithSigint({ open: false });
+            expect(mockCreateExecutionServer.mock.calls[0][0].dataDir).toBe(tmpDir);
+            expect(stderrSpy.mock.calls.map(c => String(c[0])).join('')).toContain(tmpDir);
         });
     });
 

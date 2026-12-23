@@ -4,7 +4,7 @@
  * so settings saved there never rewrite the real ~/.coc/config.yaml.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
@@ -29,6 +29,7 @@ beforeEach(() => {
 
 afterEach(() => {
     setConfigFilePathOverride(undefined);
+    vi.unstubAllEnvs();
     fs.rmSync(tmp, { recursive: true, force: true });
 });
 
@@ -59,10 +60,19 @@ describe('config file override', () => {
 
 describe('resolveServeConfigPath', () => {
     it('prefers --config, then <data-dir>/config.yaml, else the default', () => {
+        vi.stubEnv('COC_DATA_DIR', '');
         const file = path.join(tmp, 'custom.yaml');
         expect(resolveServeConfigPath({ config: file, dataDir: tmp })).toBe(file);
         expect(resolveServeConfigPath({ dataDir: tmp })).toBe(path.join(tmp, 'config.yaml'));
         expect(resolveServeConfigPath({ dataDir: '~/coc-test-x' })).toBe(path.join(os.homedir(), 'coc-test-x', 'config.yaml'));
         expect(resolveServeConfigPath({})).toBeUndefined();
+    });
+
+    it('uses the environment data directory for config unless a CLI path wins', () => {
+        const envDir = path.join(tmp, 'env');
+        vi.stubEnv('COC_DATA_DIR', envDir);
+        expect(resolveServeConfigPath({})).toBe(path.join(envDir, 'config.yaml'));
+        expect(resolveServeConfigPath({ dataDir: tmp })).toBe(path.join(tmp, 'config.yaml'));
+        expect(resolveServeConfigPath({ config: path.join(tmp, 'custom.yaml') })).toBe(path.join(tmp, 'custom.yaml'));
     });
 });
