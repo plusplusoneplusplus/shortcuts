@@ -4,7 +4,8 @@
 //! Both processes read the files. This one writes them while it owns the
 //! `settings` store, and then tells Node (`config-saved`,
 //! `repo-settings-saved`, `task-settings-saved`), which applies them. SERVER
-//! answers show the config file as it is now: an edit made by hand shows
+//! answers are the live config's ([`LiveConfig`]) while it is here. While it is
+//! Node's they show the config file as it is now: an edit made by hand shows
 //! before Node takes it up, which is at the next save or start.
 
 use std::collections::HashMap;
@@ -13,7 +14,7 @@ use coc_api::json::{Entry, Kind, ListValue, Struct, Value};
 use coc_api::v1::{
     GetSettingsResponse, SettingScope, SettingScopeKind, SettingSource, UpdateSettingsResponse,
 };
-use coc_native_core::config_file::{self, Source};
+use coc_native_core::config_file;
 use coc_native_core::forge_skills::node_fs::{exists, read_text};
 use coc_native_core::preferences::{
     apply_global_preferences_patch, apply_repo_preferences_patch, read_global_preferences,
@@ -21,7 +22,6 @@ use coc_native_core::preferences::{
     PREFERENCES_FILE_NAME,
 };
 use coc_native_core::ralph::json::Js;
-use coc_native_core::settings_files;
 use coc_native_core::storage_snapshot::layout::repo_data_path;
 use coc_native_core::notes_files::Failure;
 use coc_native_core::task_files::TaskRepo;
@@ -29,6 +29,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::{failed, node_query_failed, Answer, Code, ConnectError};
+use crate::live_config::{self, LiveConfig, NotSaved, Snapshot, NOT_OPEN};
 use crate::rpc::{self, Upstream};
 
 /// Settings by key, as the messages hold them.
@@ -57,6 +58,9 @@ pub struct Context {
     pub repo_root: Option<String>,
     /// Folders outside a repo that its tasks may be in.
     trusted_dirs: Vec<String>,
+    /// The live config, while this process owns the `settings` store.
+    #[serde(skip)]
+    live: Option<LiveConfig>,
 }
 
 #[derive(Deserialize)]
@@ -71,6 +75,27 @@ impl Context {
         rpc::query_as(node, "settings-context", &json!({ "repoId": repo_id }))
             .await
             .map_err(|error| node_query_failed("asking Node for the live settings", error))
+    }
+
+    /// Reads and saves the config file's settings in `live`, when it is here.
+    pub fn with_live(self, live: Option<LiveConfig>) -> Self {
+        Self { live, ..self }
+    }
+
+    fn config(&self) -> Result<Snapshot, Answer> {
+        if let Some(live) = &self.live {
+            return live.snapshot().ok_or_else(not_open);
+        }
+        let unread = |error| failed("reading the config file", error);
+        let path = &self.config_path;
+        let text = exists(path).then(|| read_text(path)).transpose();
+        let text = text.map_err(|error| unread(error.to_string()))?;
+        let file = live_config::parse(text.as_deref(), path).map_err(unread)?;
+        let mut snapshot = Snapshot::of(file.as_ref(), self.revision);
+        if let Some(address) = &self.address {
+            snapshot.listens_on(&address.host, address.port);
+        }
+        Ok(snapshot)
     }
 
     fn preferences_file(&self, scope: &Prefs) -> String {
@@ -204,10 +229,7 @@ pub fn read(
 ) -> Result<GetSettingsResponse, Answer> {
     let nothing_here = typed_only && keys.is_empty();
     if is_server(scope) {
-        let text = read_config(&context.config_path)?;
-        let config = parse_config(text.as_deref(), &context.config_path)
-            .map_err(|error| failed("reading the config file", error))?;
-        let mut answer = server_answer(context, config.as_ref(), keys);
+        let mut answer = server_answer(&context.config()?, keys);
         if nothing_here {
             answer.values.clear();
         }
@@ -230,44 +252,25 @@ fn own_field(preferences: &Js, key: &str) -> Option<Js> {
     preferences.get(key).filter(|value| !matches!(value, Js::Undef)).cloned()
 }
 
-fn read_config(path: &str) -> Result<Option<String>, Answer> {
-    exists(path)
-        .then(|| read_text(path))
-        .transpose()
-        .map_err(|error| failed("reading the config file", error))
+fn not_open() -> Answer {
+    ConnectError::new(Code::Unavailable, NOT_OPEN).into()
 }
 
-fn parse_config(text: Option<&str>, path: &str) -> Result<Option<Js>, String> {
-    Ok(text.map(|text| config_file::parse(text, path)).transpose()?.and_then(|file| file.config))
-}
-
-fn server_answer(context: &Context, file: Option<&Js>, keys: &[String]) -> GetSettingsResponse {
-    let mut config = config_file::merge(config_file::default_config(), file);
-    let sources = config_file::sources(file).into_iter().map(|(key, source)| {
-        let source = match source {
-            Source::Default => SettingSource::Default,
-            Source::File => SettingSource::File,
-        };
-        (key.to_owned(), source.into())
-    });
-    let mut sources: HashMap<String, i32> = sources.collect();
-    if let Some(address) = &context.address {
-        let mut serve = config.prop("serve");
-        serve.set("host", Js::str(&address.host));
-        serve.set("port", Js::Num(address.port));
-        config.set("serve", serve);
-        for key in ["serve.host", "serve.port"] {
-            sources.insert(key.to_owned(), SettingSource::Runtime.into());
-        }
-    }
+fn server_answer(snapshot: &Snapshot, keys: &[String]) -> GetSettingsResponse {
+    let source = |source: &str| match source {
+        "file" => SettingSource::File,
+        live_config::RUNTIME => SettingSource::Runtime,
+        _ => SettingSource::Default,
+    };
+    let sources = snapshot.sources.iter();
     GetSettingsResponse {
-        values: values_of(&config, keys, config_file::value_at),
+        values: values_of(&snapshot.config, keys, config_file::value_at),
         defaults: config_file::default_values()
             .into_iter()
             .map(|(key, value)| (key.to_owned(), value_of(&value)))
             .collect(),
-        sources,
-        revision: context.revision,
+        sources: sources.map(|(key, from)| ((*key).to_owned(), source(from).into())).collect(),
+        revision: snapshot.revision,
     }
 }
 
@@ -330,22 +333,15 @@ async fn update_config(
     if !unknown.is_empty() {
         return Err(invalid(format!("not editable settings: {}", unknown.join(", "))));
     }
-    let path = &context.config_path;
-    let mut restart_required = false;
-    let mut saved = None;
-    settings_files::try_change(path, |text| {
-        let (config, effects) =
-            config_file::update(parse_config(text, path)?, written, removed)?;
-        restart_required = effects.iter().any(|effect| effect.runtime == "restartRequired");
-        let text = config_file::dump(&config);
-        saved = Some(config);
-        Ok(text)
-    })
-    .map_err(|error| failed("saving the config file", error))?
-    .map_err(|refused: String| invalid(refused))?;
-    rpc::send_event(node, "config-saved", &json!({})).await;
-    let context = Context::ask(node, "").await?;
-    let answer = unchanged(server_answer(&context, saved.as_ref(), &[]));
+    let live = context.live.as_ref().ok_or_else(not_open)?;
+    let (snapshot, effects) = live.update(written, removed).map_err(|error| match error {
+        NotSaved::Refused(why) => invalid(why),
+        NotSaved::Failed(error) => failed("saving the config file", error),
+        NotSaved::NotOpen => not_open(),
+    })?;
+    rpc::send_event(node, "config-saved", &json!({ "snapshot": snapshot.text() })).await;
+    let restart_required = effects.iter().any(|effect| effect.runtime == "restartRequired");
+    let answer = unchanged(server_answer(&snapshot, &[]));
     Ok(UpdateSettingsResponse { restart_required, ..answer })
 }
 

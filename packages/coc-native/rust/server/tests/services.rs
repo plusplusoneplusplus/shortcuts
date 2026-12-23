@@ -324,15 +324,13 @@ async fn other_file_requests_go_to_node() {
         (LIST_FILES, r#"{}"#),
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO"}}"#),
         (LIST_FILES, r#"{"root":{"kind":99,"id":"r"}}"#),
-        (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"recursive":true}"#),
-        (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"path":"/.","recursive":true}"#),
         (GET_FILE, r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"path":"/"}"#),
         (
             GET_FILE,
             r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"path":"a","view":"FILE_VIEW_PREVIEW"}"#,
         ),
         (GET_FILE, r#"{"root":{"kind":"ROOT_KIND_SERVER"},"path":"/etc/hosts"}"#),
-        ("/rpc/coc.v1.FileService/RevealFile", r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"}}"#),
+        ("/rpc/coc.v1.FileService/RunCanvas", r#"{"root":{"kind":"ROOT_KIND_ARTIFACTS"}}"#),
     ] {
         let res = post(addr, method, &[JSON], body.as_bytes().to_vec()).await;
         assert_eq!(res.body, format!("node:{method}"), "{body}");
@@ -341,7 +339,7 @@ async fn other_file_requests_go_to_node() {
 }
 
 #[tokio::test]
-async fn notes_project_task_and_artifact_files_do_not_go_to_node() {
+async fn answered_file_requests_do_not_go_to_node() {
     let folder = Folder::new("answered");
     let (node, seen) = fake_node(vec![folder.repo("r")]).await;
     let addr = front_of(node, &[FILES]).await;
@@ -351,7 +349,10 @@ async fn notes_project_task_and_artifact_files_do_not_go_to_node() {
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_TASKS","id":"r"}}"#),
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_ARTIFACTS","id":"r"}}"#),
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"noteChats":true}"#),
+        (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"recursive":true}"#),
+        (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"path":"/.","recursive":true}"#),
         ("/rpc/coc.v1.FileService/UpdateFile", r#"{"root":{"kind":"ROOT_KIND_NOTES","id":"r"}}"#),
+        ("/rpc/coc.v1.FileService/RevealFile", r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"}}"#),
     ] {
         let res = post(addr, method, &[JSON], body.as_bytes().to_vec()).await;
         assert_ne!(res.body, format!("node:{method}"), "{body}");

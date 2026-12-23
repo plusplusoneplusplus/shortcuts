@@ -11,9 +11,10 @@ use crate::devtunnel::js::{number_string, string_to_number};
 /// The marker a key set to `undefined` renders as.
 pub const UNDEFINED_SENTINEL: &str = r#"{"$undefined":true}"#;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Default)]
 pub enum Js {
     /// A key present with the value `undefined`.
+    #[default]
     Undef,
     Null,
     Bool(bool),

@@ -26,6 +26,7 @@ use serde_json::json;
 use super::git_service::invalid;
 use super::{failed, node_query_failed, Answer, Code, ConnectError};
 use crate::agent_catalog::{self, AgentCatalog, Asked, Launch, Models};
+use crate::live_config;
 use crate::rpc::{self, Upstream};
 
 const PREFIX: &str = "provider:";
@@ -33,7 +34,7 @@ const ENABLED_MODELS: &str = "agent_provider.enabled_models";
 const MODEL_EFFORTS: &str = "agent_provider.model_efforts";
 const EFFORT_TIERS: &str = "agent_provider.effort_tiers";
 
-/// Node's `agent-providers` answer (coc's `server/agent-providers/front-registration.ts`).
+/// Node's `agent-providers` answer (coc's `server/agent-providers/front-agent-providers.ts`).
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Context {
@@ -190,8 +191,7 @@ impl Providers {
 
 /// The config, an empty one without a file.
 fn parse_config(text: Option<&str>, path: &str) -> Result<Js, String> {
-    let parsed = config_file::parse(text.unwrap_or_default(), path)?;
-    Ok(parsed.config.unwrap_or_else(|| Js::obj(Vec::new())))
+    Ok(live_config::parse(text, path)?.unwrap_or_else(|| Js::obj(Vec::new())))
 }
 
 // ── Methods ─────────────────────────────────────────────────────────────────
@@ -374,10 +374,12 @@ fn model(listed: &Js) -> Model {
     let supported = get_supported_reasoning_efforts(typed::<ReasoningModelMetadata>(listed).as_ref());
     let effort = |id: &str| {
         let name = match id {
+            "minimal" => "Minimal",
             "low" => "Low",
             "medium" => "Medium",
             "high" => "High",
             "xhigh" => "Extra high",
+            "max" => "Max",
             other => other,
         };
         Effort { id: id.to_owned(), name: name.to_owned() }

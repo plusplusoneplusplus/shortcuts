@@ -77,7 +77,8 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     });
     let skills = Skills::new(node, stores);
     let (update_node, update_mcp, of) = (node.clone(), mcp.clone(), skills.clone());
-    let (settings, providers) = (stores.settings, catalog.clone().filter(|_| stores.settings));
+    let settings = stores.settings.is_some();
+    let providers = catalog.clone().filter(|_| settings);
     registry.register_unary("coc.v1.ExtensionService/UpdateExtension", move |req| {
         let (node, mcp) = (update_node.clone(), update_mcp.clone());
         update_extension(node, mcp, settings, providers.clone(), of.clone(), req)

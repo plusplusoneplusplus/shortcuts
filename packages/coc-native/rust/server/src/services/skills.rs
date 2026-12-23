@@ -936,7 +936,7 @@ async fn to_the_end<T: Send + 'static>(
 
 impl Skills {
     pub(super) fn new(node: &Upstream, stores: &Stores) -> Self {
-        Self { node: node.clone(), chats: stores.chats.clone(), settings: stores.settings }
+        Self { node: node.clone(), chats: stores.chats.clone(), settings: stores.settings.is_some() }
     }
 
     /// Whether this process writes the settings of a repo, or without one the

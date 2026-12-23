@@ -1,5 +1,5 @@
 /**
- * FileService's writes, text search, notes and project files must be the same
+ * FileService's writes, searches, notes and project files must be the same
  * whoever answers them. Two fronts get the same raw HTTP requests, each over
  * its own copy of one repo: one leaves FileService to Node, the other answers
  * it itself (COC_SERVICE_OWNER_FILE_SERVICE=server, with the settings files
@@ -12,7 +12,7 @@ import * as fs from 'fs';
 import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { create, toBinary } from '@bufbuild/protobuf';
 import { CreateFileRequestSchema, ProjectService, RootKind, SearchFilesRequestSchema, createCocClient, createCocTransport, recordDocumentId } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
@@ -90,9 +90,14 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
     const repos: string[] = [];
     beforeAll(async () => {
         base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-file-writes-')));
+        // A file manager that only writes down what it was asked to open, and any CoC switch it got.
+        const bin = path.join(base, 'bin');
+        fs.mkdirSync(bin);
+        fs.writeFileSync(path.join(bin, 'xdg-open'), '#!/bin/sh\n{ echo "$1"; env | grep -E "^COC_(SERVICE|STORE|TURN)_OWNER_"; } > "$OPENED.part"\nmv "$OPENED.part" "$OPENED"\n', { mode: 0o755 });
+        const opens = (side: number) => ({ PATH: `${bin}${path.delimiter}${process.env.PATH}`, OPENED: path.join(base, `opened-${side}`) });
         [node, rust] = await Promise.all([
-            startRustFront('127.0.0.1', { COC_SERVICE_OWNER_FILE_SERVICE: 'node' }),
-            startRustFront('127.0.0.1', { COC_SERVICE_OWNER_FILE_SERVICE: 'server', COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_SQLITE: 'server' }),
+            startRustFront('127.0.0.1', { ...opens(0), COC_SERVICE_OWNER_FILE_SERVICE: 'node' }),
+            startRustFront('127.0.0.1', { ...opens(1), COC_SERVICE_OWNER_FILE_SERVICE: 'server', COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_SQLITE: 'server' }),
         ]);
         for (const [index, front] of [node, rust].entries()) {
             const repo = path.join(base, String(index), 'repo');
@@ -209,6 +214,83 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         const found = answer(await search({ query: 'foo', path: 'src' })) as { results: unknown[] };
         expect(found.results.length).toBeGreaterThan(0);
         await compare('SearchFiles', Buffer.from(toBinary(SearchFilesRequestSchema, create(SearchFilesRequestSchema, { root: { kind: RootKind.REPO, id: REPO }, query: 'foo', content: true }))), proto);
+    }, 120_000);
+
+    it('finds files by name like the Node server', async () => {
+        const find = (req: object) => compare('SearchFiles', { root, ...req });
+        for (const req of [
+            { query: 'a' }, { query: 'srcb' }, { query: 'B.TS' }, { query: 'README' }, { query: 'é' }, { query: 'x', showIgnored: true }, { query: 'x' }, { query: 'src/a' }, { query: 'a b' }, { query: ' ' },
+            { query: 't', limit: 1 }, { query: 't', limit: -1 }, { query: 't', limit: 9999 }, { query: 't', path: 'src' }, { query: 't', path: '/src/' }, { query: 't', path: './src' }, { query: 't', path: 'src/deep' },
+            { query: 't', path: 'missing' }, { query: 't', path: 'README.md' }, { query: 't', path: '../x' }, { query: 't', path: '.' }, { query: 'nothing matches this' }, { query: '' }, {},
+            { query: 't', root: { kind: 'ROOT_KIND_REPO', id: 'no-such-repo' } }, { query: '', root: { kind: 'ROOT_KIND_REPO', id: 'no-such-repo' } }, { query: 't', root: { kind: 'ROOT_KIND_REPO' } }, { query: 't', root: { kind: 'ROOT_KIND_REPO', id: VIRTUAL } },
+        ]) {await find(req);}
+        const listed = answer(await compare('ListFiles', { root, recursive: true })) as { files: { path: string }[] };
+        expect(listed.files.map(file => file.path)).toContain('src/deep/b.ts');
+        for (const req of [{ showIgnored: true }, { path: '.' }, { path: '/' }, { path: '/.' }, { path: './' }, { path: '..' }, { path: 'src' }]) {await compare('ListFiles', { root, recursive: true, ...req });}
+        await compare('ListFiles', { root: { kind: 'ROOT_KIND_REPO', id: 'no-such-repo' }, recursive: true });
+        // A write shows in both servers' next search, whoever answers it.
+        await compare('CreateFile', { root, path: 'late/zebra.md', content: 'x' });
+        expect(answer(await find({ query: 'zebra' })).results).toHaveLength(1);
+        await compare('DeleteFile', { root, path: 'late' });
+        expect(answer(await find({ query: 'zebra' })).results).toBeUndefined();
+    }, 120_000);
+
+    it('searches a project like the Node server', async () => {
+        const SECOND = 'ws-rust-front-second', GONE = 'ws-rust-front-gone', BROKEN = 'ws-rust-front-broken';
+        const ids: string[] = [];
+        for (const [side, front] of [node, rust].entries()) {
+            const transport = createCocTransport({ baseUrl: front.url });
+            const projects = createCocClient(ProjectService, transport);
+            for (const [id, name] of [[SECOND, 'second'], [GONE, 'gone'], [BROKEN, 'broken']]) {
+                const dir = path.join(base, String(side), name);
+                fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+                fs.writeFileSync(path.join(dir, 'src', 'a.ts'), 'foo\nfoo foo\n');
+                fs.writeFileSync(path.join(dir, `${name} é.md`), 'one foo\n');
+                await projects.createRepo({ rootPath: dir, name, id });
+            }
+            ids.push((await projects.createProject({ name: 'Searched', repoIds: [REPO, SECOND, GONE, BROKEN] })).project!.id);
+            await projects.createProject({ name: 'Empty' });
+            await projects.deleteRepo({ id: GONE });
+            fs.rmSync(path.join(base, String(side), 'broken'), { recursive: true });
+        }
+        expect(ids[0]).toBe(ids[1]);
+        const none = () => path.join(base, 'none');
+        const project = { kind: 'ROOT_KIND_PROJECT', id: ids[0] };
+        const find = (req: object) => same(none, 'SearchFiles', { root: project, ...req });
+        for (const req of [
+            { query: 'a' }, { query: 'a.ts' }, { query: 'é' }, { query: 'a', limit: 1 }, { query: 'a', limit: 3 }, { query: 'a', limit: -1 }, { query: 'a', limit: 9999 }, { query: 'x', showIgnored: true },
+            { query: 'a', path: 'src' }, { query: 'nothing matches this' }, { query: '' }, {},
+        ]) {await find(req);}
+        for (const req of [
+            { query: 'foo' }, { query: 'foo', caseSensitive: true }, { query: 'fo+', regex: true }, { query: 'foo', wholeWord: true }, { query: 'foo\\nfoo', regex: true }, { query: 'foo', trackedOnly: true }, { query: 'foo', trackedOnly: true, includeUntracked: true },
+            { query: 'foo', include: ['*.ts'] }, { query: 'foo', exclude: ['src/**'] }, { query: 'foo', include: ['['] }, { query: '(', regex: true }, { query: 'foo', limit: 9999 }, { query: 'foo', limit: -1 },
+            { query: 'foo', path: 'src' }, { query: 'foo', showIgnored: true }, { query: 'nothing matches this' }, { query: '' },
+        ]) {await find({ ...req, content: true });}
+        const [, found] = await find({ query: 'foo', content: true }) as { results: { repoId: string }[]; project: { memberCount: number } }[];
+        expect([...new Set(found.results.map(row => row.repoId))].sort()).toEqual([REPO, SECOND].sort());
+        for (const id of ['group-empty', 'group-none', 'no-such-project', '']) {
+            for (const content of [false, true]) {await find({ root: { ...project, id }, query: 'foo', content });}
+        }
+        for (const method of ['ListFiles', 'GetFile', 'CreateFile']) {await same(none, method, { root: project, path: 'x' });}
+    }, 120_000);
+
+    it.skipIf(process.platform !== 'linux')('shows a file in the file manager like the Node server', async () => {
+        for (const req of [
+            { root, path: '../x' }, { root, path: '/etc/passwd' }, { root, path: '' }, { root: { kind: 'ROOT_KIND_REPO' }, path: 'x' }, { root: { kind: 'ROOT_KIND_REPO', id: 'no-such-repo' }, path: 'x' }, { root: { kind: 'ROOT_KIND_NOTES', id: REPO }, path: 'x' }, {},
+        ]) {await compare('RevealFile', req);}
+        for (const at of ['src/deep/b.ts', 'README.md', 'src/', '.', 'not-there/x.md']) {
+            const opened = [];
+            for (const [side, front] of [node, rust].entries()) {
+                const log = path.join(base, `opened-${side}`);
+                fs.rmSync(log, { force: true });
+                expect((await post(front.url, 'RevealFile', json, JSON.stringify({ root, path: at }))).status).toBe(200);
+                await vi.waitFor(() => expect(fs.existsSync(log)).toBe(true), 10_000);
+                opened.push(fs.readFileSync(log, 'utf8').replaceAll(path.join(base, String(side)), 'BASE'));
+            }
+            // The folder it opens, and no switch of the CoC server's in its environment.
+            expect(opened[1], at).toBe(opened[0]);
+            expect(opened[1]).toMatch(/^BASE\S*\n$/);
+        }
     }, 120_000);
 
     it('replaces text like the Node server', async () => {

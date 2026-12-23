@@ -36,6 +36,8 @@ type ResolvedDefaultProviderResolution = AutoProviderResolutionResult & { provid
 export interface QueueEnqueueOps {
     /** Validates and enqueues a task in the old POST /api/queue body shape (type, payload, config, priority...). */
     create(body: unknown): Promise<{ task: Record<string, unknown> }>;
+    /** Enqueues a task that is checked and prepared already, with its note binding and its project's claim; answers its id. */
+    add(input: CreateTaskInput): Promise<string>;
     /** Re-runs a failed or cancelled task as a fresh chat; `provider` restarts it on another provider. */
     retry(id: string, body?: { provider?: unknown }): Promise<{ task: Record<string, unknown> }>;
     /** Enqueues an ask chat that summarizes up to 20 chats. */
@@ -74,6 +76,18 @@ export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
         }
     };
 
+    const add = async (input: CreateTaskInput): Promise<string> => {
+        try {
+            const taskId = await enqueue(input);
+            process.stderr.write(`[Queue] enqueue task=${taskId} type=${input.type} priority=${input.priority} repoId=${input.repoId || '-'}\n`);
+            maybeBindNoteChat(input, taskId);
+            await claimProjectOrchestrator(input, taskId, ctx);
+            return taskId;
+        } catch (err) {
+            throw new QueueOpError(400, err instanceof Error ? err.message : 'Failed to enqueue task');
+        }
+    };
+
     // ------------------------------------------------------------------
     // create — Enqueue a new task (ChatService.CreateChat task)
     // ------------------------------------------------------------------
@@ -100,16 +114,9 @@ export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
             throw new QueueOpError(400, err instanceof Error ? err.message : 'Failed to process attachments');
         }
 
-        try {
-            const taskId = await enqueue(inp);
-            const task = bridge.findManagerForTask(taskId)?.getTask(taskId);
-            process.stderr.write(`[Queue] enqueue task=${taskId} type=${inp.type} priority=${inp.priority} repoId=${inp.repoId || '-'}\n`);
-            maybeBindNoteChat(inp, taskId);
-            await claimProjectOrchestrator(inp, taskId, ctx);
-            return { task: task ? serializeTask(task) as unknown as Record<string, unknown> : { id: taskId } };
-        } catch (err) {
-            throw new QueueOpError(400, err instanceof Error ? err.message : 'Failed to enqueue task');
-        }
+        const taskId = await add(inp);
+        const task = bridge.findManagerForTask(taskId)?.getTask(taskId);
+        return { task: task ? serializeTask(task) as unknown as Record<string, unknown> : { id: taskId } };
     };
 
     // ------------------------------------------------------------------
@@ -375,7 +382,7 @@ export function createQueueEnqueueOps(ctx: QueueRouteContext): QueueEnqueueOps {
         }
     };
 
-    return { create, retry, summarize };
+    return { create, add, retry, summarize };
 }
 
 // ---------------------------------------------------------------------------
@@ -402,7 +409,14 @@ export function getRestartUnsupportedReason(type: unknown, payload: Record<strin
     return undefined;
 }
 
+/** Whether `/browser` may give a new chat of this workspace a browser. */
+export function allowsBrowserMode(ctx: Pick<QueueRouteContext, 'browserControlEnabled' | 'dataDir'>, workspaceId: string): boolean {
+    return ctx.browserControlEnabled?.() === true
+        && (!ctx.dataDir || !readEffectiveDisabledLlmTools(ctx.dataDir, workspaceId).includes('browser'));
+}
+
 /**
+ * coc-server has the same rules in core `queue_ops/create.rs`: change both.
  * @internal exported for tests
  */
 export async function prepareTaskForEnqueue(
@@ -417,9 +431,7 @@ export async function prepareTaskForEnqueue(
     const payload = input.payload;
     if (payload.kind === 'chat' && !payload.processId && !payload.resumedFrom) {
         const workspaceId = payload.workspaceId;
-        const active = ctx.browserControlEnabled?.() === true
-            && typeof workspaceId === 'string'
-            && (!ctx.dataDir || !readEffectiveDisabledLlmTools(ctx.dataDir, workspaceId).includes('browser'))
+        const active = typeof workspaceId === 'string' && allowsBrowserMode(ctx, workspaceId)
             && /(?:^|\s)\/browser(?=\s|$)/i.test(String(payload.prompt ?? ''));
         const { browserMode: _ignored, ...context } = (payload.context ?? {}) as Record<string, unknown>;
         if (active || _ignored !== undefined) {
