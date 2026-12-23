@@ -76,6 +76,8 @@ pub struct Work {
     /// None when HEAD is detached.
     pub branch: Option<String>,
     pub uncommitted: bool,
+    /// Git cannot read the worktree; it counts as holding uncommitted work.
+    pub unreadable: bool,
     /// Commits no remote branch has.
     pub unpushed: f64,
     /// Commits the default branch lacks, unless their pull request is finished.
@@ -157,12 +159,16 @@ pub async fn work(
             path: worktree.dir,
             branch: worktree.branch.filter(|branch| !branch.is_empty()),
             uncommitted: true,
+            unreadable: true,
             ..Default::default()
         };
         let read = async {
             let dir = &unread.path;
-            // Untrimmed: a status line may start with a space.
-            let status = Js::Arr(vec![Js::str("status"), Js::str("--porcelain")]);
+            // Untrimmed: a status line may start with a space. Every untracked
+            // file on its own: git otherwise names only the folder, which hides
+            // files that sit beside a worktree a chat added there.
+            let status = ["status", "--porcelain", "--untracked-files=all"];
+            let status = Js::Arr(status.into_iter().map(Js::str).collect());
             let status = host.call("git", vec![status, Js::str(dir)]).await?.js_string();
             let uncommitted = worktree_has_uncommitted_changes(&status, &worktree.real, &others);
             let unpushed = ["rev-list", "--count", "HEAD", "--not", "--remotes"];
@@ -180,7 +186,13 @@ pub async fn work(
                     }
                 }
             }
-            Ok::<_, ToolError>(Work { uncommitted, unpushed, unmerged, ..unread.clone() })
+            Ok::<_, ToolError>(Work {
+                uncommitted,
+                unreadable: false,
+                unpushed,
+                unmerged,
+                ..unread.clone()
+            })
         };
         works.push(read.await.unwrap_or_else(|_| unread.clone()));
     }
@@ -478,11 +490,12 @@ fn label(repo: &Js, extra: Option<&str>) -> Js {
     Js::Str(extra.map_or(name.clone(), |extra| format!("{name} ({extra})")))
 }
 
-fn unsaved(name: Js, uncommitted: bool, unpushed: f64) -> Js {
-    Js::obj(vec![
+fn unsaved(name: Js, uncommitted: bool, unpushed: f64, unreadable: bool) -> Js {
+    given(vec![
         ("name", name),
         ("uncommitted", Js::Bool(uncommitted)),
         ("unpushedCommits", Js::Num(unpushed)),
+        ("unreadable", if unreadable { Js::Bool(true) } else { Js::Undef }),
     ])
 }
 
@@ -502,17 +515,22 @@ pub async fn at_risk(record: &Js, host: &impl Host) -> Result<Vec<Js>, ToolError
                 let count = unpushed_on(repo, &clone, &branch, host).await;
                 if count > 0.0 {
                     let extra = Some(branch.as_str()).filter(|branch| *branch != own);
-                    rows.push(unsaved(label(repo, extra), false, count));
+                    rows.push(unsaved(label(repo, extra), false, count, false));
                 }
             }
         } else if exists(repo) {
-            for work in work(record, repo, false, host).await.unwrap_or_default() {
+            let Ok(works) = work(record, repo, false, host).await else {
+                // Git cannot tell: say so, or the user deletes work unwarned.
+                rows.push(unsaved(label(repo, None), true, 0.0, true));
+                continue;
+            };
+            for work in works {
                 if work.uncommitted || work.unpushed > 0.0 {
                     let folder = Path::new(&work.path).file_name().unwrap_or_default();
                     let folder = folder.to_string_lossy();
                     let extra = work.branch.as_deref().unwrap_or(&folder);
                     let name = label(repo, (!work.main).then_some(extra));
-                    rows.push(unsaved(name, work.uncommitted, work.unpushed));
+                    rows.push(unsaved(name, work.uncommitted, work.unpushed, work.unreadable));
                 }
             }
         }

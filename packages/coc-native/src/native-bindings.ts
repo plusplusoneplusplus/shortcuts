@@ -836,10 +836,6 @@ export declare class NativeDatabaseHandle {
   getConversationTurnsJson(processId: string): Promise<string>
   getAllProcesses(filter?: NativeProcessReadFilter | undefined | null): Promise<Array<NativeProcessWithTurns>>
   getAllProcessesJson(filter?: NativeProcessReadFilter | undefined | null): Promise<string>
-  getProcessSummariesJson(filter?: NativeProcessReadFilter | undefined | null): Promise<string>
-  getProcessSummaries(filter?: NativeProcessReadFilter | undefined | null): Promise<NativeProcessSummaryPage>
-  listRecentProcesses(filter?: NativeRecentProcessFilter | undefined | null): Promise<Array<Record<string, number | string | Buffer | null>>>
-  listRecentProcessesJson(filter?: NativeRecentProcessFilter | undefined | null): Promise<string>
   upsertStreamingTurn(processId: string, content: string, streaming: boolean, timeline: string, timestamp: string): Promise<void>
 }
 
@@ -931,11 +927,26 @@ export declare class NativeDreamStoreHandle {
    */
   setClockForTesting(nowMs?: number | undefined | null, suffixes?: Array<string> | undefined | null): void
   /**
+   * One dream run (see `core::dreams::run::run`) on a worker thread, as an
+   * envelope of the queue task's result, or `{ thrown }` with the number of
+   * the error `ask` answered. `ask` gets `{ kind, value }` JSON text and
+   * answers `{ ok }` or `{ thrown, message, processId? }`.
+   */
+  run(jobJson: string, ask: (request: string) => Promise<string>): Promise<string>
+  /**
    * The JSON of one operation's arguments, answered as an envelope.
    * `op` is the TypeScript method name; `args` its arguments as a JSON
    * array.
    */
   callJson(op: string, argsJson: string): string
+}
+
+/** A rolling count of fires per schedule. */
+export declare class NativeFireRateLimiter {
+  constructor(limit: number, windowMs: number)
+  /** Counts a fire if the key is under its limit; false refuses it. */
+  tryAcquire(key: string, now: number): boolean
+  forget(key: string): void
 }
 
 /**
@@ -1079,6 +1090,17 @@ export declare class NativePendingImages {
   dispose(): void
 }
 
+export declare class NativePluginStore {
+  /** `root` is `<dataDir>/plugins`. */
+  constructor(root: string)
+  /**
+   * Run one operation with its arguments as JSON text; answers
+   * `{ ok } | { error }` JSON text. Changes run one at a time, in the order
+   * they were asked for.
+   */
+  run(op: string, argsJson: string, cwd: string, home: string, nowMs: number, tokenFor: (remoteUrl: string) => Promise<string>, fetch?: ((request: string) => Promise<NativePluginHttpAnswer>) | undefined | null): Promise<string>
+}
+
 /**
  * The PR auto-repair ledger (`pr_auto_repair_armed`) over one shared
  * `NativeDatabaseHandle`: which (origin, PR, task) a project thread's PR
@@ -1122,7 +1144,6 @@ export declare class NativeProcessStoreHandle {
   setProcessPinned(id: string, pinnedAt?: string | undefined | null): number
   setPinOrder(workspaceId: string, entries: Array<NativePinOrderEntry>): Array<string>
   setProcessesArchived(ids: Array<string>, archived: boolean): number
-  getPinnedProcessRows(workspaceId: string): Array<Record<string, number | string | Buffer | null>>
   setTurnDeleted(processId: string, turnIndex: number, deletedAt?: string | undefined | null): number
   hardDeleteTurn(processId: string, turnIndex: number): number
   setTurnPinned(processId: string, turnIndex: number, pinnedAt?: string | undefined | null): number
@@ -1143,8 +1164,6 @@ export declare class NativeProcessStoreHandle {
   insertTurns(turns: Array<Record<string, number | string | Buffer | null>>): void
   /** Stamp `last_event_at`; `preview` also replaces `last_message_preview`. */
   touchProcess(processId: string, lastEventAt: string, preview?: string | undefined | null): number
-  /** Assign `last_event_at` and `last_message_preview`, `null` included. */
-  setLastActivity(processId: string, lastEventAt?: string | undefined | null, preview?: string | undefined | null): number
   /** Hard-delete turns from `fromTurnIndex` on; returns them in order. */
   truncateTurns(processId: string, fromTurnIndex: number): Array<Record<string, number | string | Buffer | null>>
   registerWorkspace(workspace: Record<string, number | string | Buffer | null>): void
@@ -1188,10 +1207,27 @@ export declare class NativeProcessStoreHandle {
   getProcessHistoryJsonAsync(id: string, workspaceId: string | undefined | null, limit: number, beforeTurnIndex?: number | undefined | null, light?: boolean | undefined | null): Promise<string | null>
   getTurnsJson(processId: string): string
   getPinnedTurnsJson(processId: string): string
-  /** Hard-delete the turns at or after `fromTurnIndex`; the removed turns.  */
-  truncateTurnsJson(processId: string, fromTurnIndex: number): string
   /** A process's turns on a read connection.  */
   getConversationTurnsJsonAsync(processId: string): Promise<string>
+  /**
+   * Rewind: hard-delete the turns at or after `fromTurnIndex` and restamp
+   * the process from the rest. `{ removed, allTurns }`, or null when missing.
+   */
+  truncateConversationJson(processId: string, fromTurnIndex: number): string | null
+  /** Buffer a message (JSON); the process's pending messages, or null when missing. */
+  appendPendingMessageJson(processId: string, messageJson: string): string | null
+  /** Drop a buffered message; the process's pending messages, or null when missing. */
+  removePendingMessageJson(processId: string, messageId: string): string | null
+  /**
+   * `{ entries, total }`, reply previews included. `lastOutput` holds the
+   * ISO time each streaming chat last produced output.
+   */
+  getProcessSummariesJson(filter: NativeProcessReadFilter | undefined | null, lastOutput: Record<string, string>): Promise<string>
+  listRecentProcessesJson(filter?: NativeRecentProcessFilter | undefined | null): Promise<string>
+  getPinnedProcessesJson(workspaceId: string): string
+  /** A workspace's chat heads as JSON rows; every status when `statuses` is empty. */
+  processHeadsJson(workspaceId: string, statuses: Array<string>): string
+  nextTurnIndex(processId: string): number
   /** `getAllProcesses` on a read connection, as an `AIProcess[]` JSON.  */
   getAllProcessesJsonAsync(filter: NativeProcessReadFilter | undefined | null, withoutToolCalls: boolean): Promise<string>
   /** Insert `JSON.stringify(process)` (without turns) and `JSON.stringify(turns)`.  */
@@ -1446,6 +1482,34 @@ export declare class NativeRepoEventStoreHandle {
   listSkips(workspaceId: string, scheduleId: string): string
   removeSchedule(workspaceId: string, scheduleId: string): void
   prune(nowMs: number): void
+}
+
+/**
+ * What the repo-event poller remembers between passes: when each schedule's
+ * triggers were first seen, and the loop guards.
+ */
+export declare class NativeRepoEventWatch {
+  constructor()
+  /** Starts a pass: which workspaces to poll and which were dropped (JSON). */
+  begin(schedulesJson: string, now: number): string
+  /** Fire, skip or ignore one event for one schedule (JSON); null ignores. */
+  deliver(repoId: string, scheduleJson: string, eventJson: string, hasReceipt: boolean, now: number): string | null
+  /** A fire finished (`cooldown`) or never started. */
+  release(guard: string, cooldown: boolean, now: number): void
+}
+
+/**
+ * One router's repo id <-> path registry. `win32` picks Node's path
+ * flavour and `cwd` is `process.cwd()` at the call.
+ */
+export declare class NativeRepoIdPathsHandle {
+  constructor()
+  pathFor(repoId: string): string | null
+  idAt(win32: boolean, cwd: string, rootPath: string): string | null
+  idFor(win32: boolean, cwd: string, rootPath: string): string
+  plannedMove(win32: boolean, cwd: string, repoId: string, rootPath: string): QueueRepoMove | null
+  register(win32: boolean, cwd: string, repoId: string, rootPath: string): QueueRepoMove | null
+  clear(): void
 }
 
 /**
@@ -2321,6 +2385,9 @@ export interface AcceptedAttachment {
   category: 'image' | 'text' | 'binary'
 }
 
+/** Runs one operation (`op` names it; see `accounts::run`). */
+export declare function accountsRun(opJson: string): string
+
 /**
  * How to start the agent. `env` is the whole environment; omitted, the
  * agent inherits this process's.
@@ -2574,6 +2641,9 @@ export declare function applyRepoPreferencesPatchJson(existingJson: string, rawP
 /** Move an item into the `archive` folder or back; its new path. */
 export declare function archiveTaskItem(repo: TaskRepoRequest, path: string, archived: boolean, root: string): Promise<string>
 
+/** Throw unless this (Node) process may open store `id` itself. */
+export declare function assertNodeMayOpenStore(id: string): void
+
 /** A file that is neither text nor an image: the prompt names its path. */
 export interface AttachedBinaryFile {
   name: string
@@ -2623,8 +2693,11 @@ export declare function autoCompactCompactsNatively(provider: string, codexBackg
 /** A finite, non-negative `currentTokens`. */
 export declare function autoCompactContextUsageTokens(currentTokensJson?: string | undefined | null): number | null
 
-/** Provider-native compaction options (JSON object). */
-export declare function autoCompactNativeOptions(provider: string, metadataJson: string | undefined | null, tokenLimitJson: string | undefined | null, codexBackgroundCompaction: boolean): string
+/**
+ * Provider-native compaction options (JSON object). `context_window` stands
+ * in for a `tokenLimit` the process has not reported yet.
+ */
+export declare function autoCompactNativeOptions(provider: string, metadataJson: string | undefined | null, tokenLimitJson: string | undefined | null, codexBackgroundCompaction: boolean, contextWindow?: number | undefined | null): string
 
 /** Validate an auto-compact settings body (JSON; `null` for `undefined`). */
 export declare function autoCompactParseSettings(bodyJson: string): NativeAutoCompactSettingsResult
@@ -4173,6 +4246,13 @@ export declare function defaultAnchorMatchConfig(): AnchorMatchConfig
 /** `<computer-name>-<suffix>` (suffix default `coc`). */
 export declare function defaultDevTunnelId(computerName: string, suffix?: string | undefined | null): string
 
+/**
+ * Runs one step (`op` names it; see `delegation::run`). Answers `{ value }`,
+ * or `{ refused }` with the message or the issues to throw. Operations can
+ * hold a request's private secret, so an error never quotes one.
+ */
+export declare function delegationRun(opJson: string): string
+
 export declare function deleteAllScheduleRuns(database: NativeDatabaseHandle): void
 
 /** Delete an entry, its comments sidecar, and its place in the parent's order. */
@@ -4397,44 +4477,17 @@ export interface DiscoveredCanvasExtensionEntry {
 /** The existing task folders of a workspace with their opaque ids. */
 export declare function discoverTaskDerivedNotesRoots(dataDir: string, workspaceId: string, workspaceRoot?: string | undefined | null, win32?: boolean | undefined | null): Array<NativeTaskDerivedNotesRoot>
 
-/**
- * The critic's answer applied to the normalized candidates, as an
- * envelope of `{ accepted, rejected }`.
- */
-export declare function dreamsApplyCriticResponse(candidatesJson: string, raw: string): string
-
-/** `buildDreamAnalysisPrompt` over its options' JSON. */
-export declare function dreamsBuildAnalysisPrompt(optionsJson: string): string
-
-/** One entry's eligible conversation or skip reason, as an envelope. */
-export declare function dreamsBuildConversation(workspaceId: string, entryJson: string, turnsJson: string, coveredJson: string): string
-
-/** `buildDreamCriticPrompt` over its options' JSON. */
-export declare function dreamsBuildCriticPrompt(optionsJson: string): string
-
 /** `buildDreamDedupFingerprint`. */
 export declare function dreamsBuildDedupFingerprint(category: string, observedPattern: string, recommendation: string): string
 
 /** The idle check's decision from what the caller read. */
 export declare function dreamsCheckIdleReadiness(inputJson: string): string
 
-/** `normalizeDreamAnalysisCandidates`, as an envelope. */
-export declare function dreamsNormalizeAnalysisCandidates(raw: string, optionsJson: string): string
-
-/** `parseDreamCriticResponse`, as an envelope. */
-export declare function dreamsParseCriticResponse(raw: string): string
-
-/** The selection plan, as an envelope. */
-export declare function dreamsPlanSelection(optionsJson: string): string
-
 /** `prefilterDreamCandidate` as JSON: `{ accepted, candidate | reasons }`. */
 export declare function dreamsPrefilterCandidate(inputJson: string): string
 
 /** The run and scheduler limits. */
 export declare function dreamsResolveLimits(inputJson: string): string
-
-/** Why an entry is skipped before its turns are read, or `null`. */
-export declare function dreamsScreenEntry(workspaceId: string, entryJson: string): string | null
 
 /** An earlier resume of the chat. */
 export interface EarlierRestartResume {
@@ -4515,11 +4568,48 @@ export interface ExcalidrawSceneResult {
  */
 export declare function execGit(args: Array<string>, repoRoot: string, options?: GitExecOptions | undefined | null): Promise<string>
 
+/** `CHAT_IMAGE_FAILURE_TEXT` as JSON. */
+export declare function executorChatImageFailureText(): string
+
+/** Indexes of the image file attachments. */
+export declare function executorChatImageIndexes(attachments: Array<ExecutorImageAttachment>): Array<number>
+
 /**
  * `shouldInjectChatStyle`, on the slimmed context and turns
  * (`chat_style::should_inject`).
  */
 export declare function executorChatStyleShouldInject(selected: string, block: string | undefined | null, canResumeSession: boolean, contextJson: string, contextBlock: string | undefined | null, turnsJson: string, openings: Array<string>, compactionJson: string): boolean
+
+/**
+ * Cleans a turn's attachment temp folder, keeping its images. Synchronous
+ * like the `fs.*Sync` code it replaced: callers rely on the folder being
+ * clean when it returns. `true` when the folder could not be listed.
+ */
+export declare function executorCleanupChatAttachmentTempDir(cwd: string, tempDir: string, attachments: Array<ExecutorImageAttachment>, images: Array<string | undefined | null>): boolean
+
+/**
+ * The `CHAT_IMAGE_FAILURE_TEXT` key refusing images for a Copilot model, if
+ * any. `model_json` is `{ id, vision }` of the catalog entry.
+ */
+export declare function executorCopilotImageModelFailure(modelId?: string | undefined | null, modelJson?: string | undefined | null): string | null
+
+/** One attachment: its `type` (when a string) and `String(path)`. */
+export interface ExecutorImageAttachment {
+  kind?: string
+  path: string
+}
+
+/** The approval gate's fixed texts and limits, as JSON. */
+export declare function executorLlmToolApprovalConstants(): string
+
+/** The approval card's label for a tool. */
+export declare function executorLlmToolApprovalLabel(toolName: string): string
+
+/** The tools of a turn the approval gate holds. */
+export declare function executorLlmToolGatedTools(approvalRequired: Array<string>, toolNames: Array<string>): Array<string>
+
+/** `resolvePersistedReasoningEffort` on the config's `models` block. */
+export declare function executorPersistedReasoningEffort(provider: string, modelId?: string | undefined | null, modelsJson?: string | undefined | null): string | null
 
 /** `buildChatTurnSystemMessage(input)`: the chat-turn steps, built. */
 export declare function executorPromptsBuildChatTurnSystemMessage(inputJson: string): Promise<string | null>
@@ -4532,6 +4622,12 @@ export declare function executorPromptsCall(op: string, argsJson: string): strin
 
 /** The text constants, as a JSON object keyed by their old names. */
 export declare function executorPromptsConstants(): string
+
+/**
+ * The turn's reasoning effort and Copilot context tier. `input_json` is
+ * `{ provider, modelId?, model?, requestedEffort?, lowestEffort, models? }`.
+ */
+export declare function executorResolveTurnReasoning(inputJson: string): string
 
 /**
  * `resolveEffectiveSkillPaths(args)` with `homedir` and `bundledDir` filled
@@ -4561,6 +4657,12 @@ export declare function executorTitleDeriveScriptTitle(script: string): string
 
 /** The prompt asking a model for a chat title. */
 export declare function executorTitlePrompt(firstUser: string, firstAssistant: string): string
+
+/**
+ * The ledger entries (JSON array) of a live timeline and, for the `any`
+ * scope, the stored turns' timelines.
+ */
+export declare function executorToolLedgerList(liveJson: string, storedJson?: string | undefined | null, excludeIdJson?: string | undefined | null): string
 
 export declare function expireCronEntry(cron: NativeCronEntry): NativeCronChange
 
@@ -4657,9 +4759,6 @@ export declare function forgeCleanupStalePasteFiles(dataDir: string, maxAgeMs?: 
 
 /** -1, 0 or 1; null when either side is not a `major[.minor[.patch]]` version. */
 export declare function forgeCompareVersions(a: string, b: string): number | null
-
-/** JSON text found in an AI reply (fenced, inline, repaired or from `key: value` lines). */
-export declare function forgeExtractJson(response: string): string | null
 
 /** Final text of the latest request; null when `turns` has no response to it. */
 export declare function forgeFinalReplyText(turns: Array<any>): string | null
@@ -4773,12 +4872,7 @@ export declare function forgeLatestNoteText(turns: Array<any>): string
 
 export declare function forgeMessagePreview(content: string | undefined | null, maxLength: number): string | null
 
-/** Requested fields of an AI reply, in request order; missing fields are `null`. */
-export declare function forgeParseAiResponse(response: string, fields: Array<string>): Array<ParsedField>
-
 export declare function forgePasteThreshold(): number
-
-export declare function forgeQueueBuildFollowPrompt(promptContent?: string | undefined | null, promptFilePath?: string | undefined | null, planFilePath?: string | undefined | null, additionalContext?: string | undefined | null): string
 
 export declare function forgeQueueEnsureProcessId(id: string): string
 
@@ -4896,13 +4990,6 @@ export declare function forgeTasksBuildSystemPrompt(targetPath: string, autoTask
  * spec exists but does not read: the Node error code, a newline, the message.
  */
 export declare function forgeTasksReadFeatureFolder(folder: string): Promise<FeatureFolderFiles>
-
-export declare function forgeTemplateHasVariables(templateText: string): boolean
-
-/** Replace `{{name}}` placeholders with already-rendered `values`. */
-export declare function forgeTemplateSubstitute(templateText: string, values: Record<string, string>, strict: boolean, preserveMissing: boolean, preserveSpecial: boolean): TemplateResult
-
-export declare function forgeTemplateVariables(templateText: string, excludeSpecial: boolean): Array<string>
 
 export declare function formatDevTunnelConfig(json?: string | undefined | null): DevTunnelConfigFormat
 
@@ -5072,6 +5159,12 @@ export interface GitBranchStatus {
   /** Remote tracking branch, e.g. `origin/main`; absent when unconfigured. */
   trackingBranch?: string
 }
+
+/** Both sides read through a provider API (`null`: the side is absent). */
+export declare function gitBuildProviderFileContent(requestPath: string, baseSha: string, headSha: string, base?: Buffer | undefined | null, head?: Buffer | undefined | null): string
+
+/** Read the sides `gitResolveWorkingTreeContent` resolved: the content JSON. */
+export declare function gitBuildWorkingTreeContent(repoRoot: string, requestPath: string, absPath: string, sources: string): Promise<string>
 
 /**
  * Read a commit's diff against its parent.
@@ -5343,6 +5436,12 @@ export interface GitHubRestResult {
  */
 export declare function gitListBranches(repoRoot: string, options: GitBranchListOptions): Promise<GitBranchPage>
 
+/**
+ * One changed file's content between two refs; `source` is `commit`,
+ * `branch-range` or `pull-request` (whose missing objects answer `null`).
+ */
+export declare function gitLoadChangedFileContent(repoRoot: string, requestPath: string, filePath: string, baseRef: string, headRef: string, source: string): Promise<string>
+
 /** `loadFileBlame`: `{"value": FileBlame}` or `{"badRequest"}`. */
 export declare function gitLoadFileBlame(repoRoot: string, requestPath: string): Promise<string>
 
@@ -5565,6 +5664,12 @@ export interface GitRepositoryStatus {
   unborn: boolean
 }
 
+/** A branch range's `{filePath, headRef, baseRef}` (`baseRef` is the merge base). */
+export declare function gitResolveBranchRangeRefs(repoRoot: string, baseRef: string, requestPath: string): Promise<string>
+
+/** A commit's `{filePath, headRef, baseRef}` (first parent, `""` at a root). */
+export declare function gitResolveCommitFileRefs(repoRoot: string, hash: string, requestPath: string): Promise<string>
+
 /**
  * The repository's git directory for `path` — `git rev-parse --git-dir`
  * without the child process, and already absolute.
@@ -5583,8 +5688,20 @@ export interface GitRepositoryStatus {
  */
 export declare function gitResolvedGitDir(path: string): Promise<string | null>
 
+/**
+ * Resolve a working-tree change's two sides: the serialized
+ * `WorkingTreeSources` (with its `fingerprint`), passed back to build.
+ */
+export declare function gitResolveWorkingTreeContent(repoRoot: string, absPath: string, baseAbsPath: string, stage: string): Promise<string>
+
 /** `resolveWorkingTreePath`: the absolute path, or `null` outside the root. */
 export declare function gitResolveWorkingTreePath(repoRoot: string, filePath: string, win32?: boolean | undefined | null): string | null
+
+/**
+ * Whether a snapshot's new side (`null` when it is binary, too large or
+ * absent) equals the file's bytes on disk.
+ */
+export declare function gitSnapshotMatchesWorkingCopy(repoRoot: string, filePath: string, headContent?: string | undefined | null): Promise<string>
 
 /**
  * Read the full working-tree change list for a repository.
@@ -7033,6 +7150,14 @@ export interface NativePinOrderEntry {
   pinnedAt: string
 }
 
+export interface NativePluginHttpAnswer {
+  status: number
+  body: Buffer
+  /** The number of the error the host function threw, with its message. */
+  error?: number
+  message?: string
+}
+
 /** The preparation semaphore's counts. */
 export interface NativePrepareSlots {
   running: number
@@ -7078,11 +7203,6 @@ export interface NativeProcessRecord {
 export interface NativeProcessSchemaInfo {
   version: number
   minSupportedVersion: number
-}
-
-export interface NativeProcessSummaryPage {
-  rows: Array<Record<string, number | string | Buffer | null>>
-  total: number
 }
 
 export interface NativeProcessWithTurns {
@@ -8662,12 +8782,6 @@ export declare function parseDevTunnelHttpPorts(output: string): Array<number>
 
 export declare function parseDevTunnelPublicUrl(url: string): DevTunnelPublicUrlParts | null
 
-export interface ParsedField {
-  name: string
-  /** JSON text of the value, so key order and number text survive the boundary. */
-  json: string
-}
-
 /** The edits in the model's reply; none when it is not the JSON asked for. */
 export declare function parseDictationEdits(reply: string): Array<VoiceDictationEdit>
 
@@ -8825,28 +8939,14 @@ export declare function planSyncUnionMerge(local: Array<SyncTreeFile>, remote: A
 /** The chat's live CI monitor for the candidate's PR, and what reusing it changes. */
 export declare function planTriggerMonitorReuse(candidateJson: string, existingJson: Array<string>, now: number, watch: boolean): NativeTriggerMonitorReuse | null
 
-export declare function pluginsAddsRisk(beforeJson: string, afterJson: string): boolean
-
-export declare function pluginsBrowse(stateJson: string, marketplace?: string | undefined | null): string
-
-export declare function pluginsCacheDir(root: string, marketplace: string, name: string, version?: string | undefined | null): string
-
-export declare function pluginsClassifySpec(spec: string, cwd: string, home: string): string
-
 export declare function pluginsDataDir(root: string, id: string): string
 
 export declare function pluginsDataKey(id: string): string
-
-export declare function pluginsDropEnablement(enablementJson: string, id: string): string
-
-export declare function pluginsEntryDir(root: string, marketplaceJson: string, name: string, rel: string, cwd: string): string
 
 /** `{ ok: { files, skipped } } | { error }` as JSON text. */
 export declare function pluginsExtractTarball(gz: Buffer, destDir: string, subdir: string | undefined | null, cwd: string): Promise<string>
 
 export declare function pluginsIsEnabled(enablementJson: string, id: string, projectId?: string | undefined | null, chatId?: string | undefined | null): boolean
-
-export declare function pluginsIsLocalSpec(spec: string): boolean
 
 export declare function pluginsIsValidName(name: string): boolean
 
@@ -8857,8 +8957,6 @@ export declare function pluginsParseGithubRepo(value: string): string | null
 
 /** `{ host, owner, repo, ref?, path? }` as JSON text, or null. */
 export declare function pluginsParseGithubSpec(spec: string): string | null
-
-export declare function pluginsParseMarketplaceSpec(spec: string, cwd: string, home: string): string
 
 /**
  * A catalog entry's normalized source as JSON text. `source_json` is the
@@ -8873,23 +8971,10 @@ export declare function pluginsReadMarketplace(root: string): Promise<string>
 /** The normalized state as JSON text. */
 export declare function pluginsReadState(root: string): Promise<string>
 
-export declare function pluginsRecord(name: string, marketplace: string, sourceJson: string, dir: string, manifestJson: string, entryVersion: string | undefined | null, now: string): string
-
-/** The changed enablement as `{ ok } | { error }` JSON text. */
-export declare function pluginsSetEnabled(enablementJson: string, id: string, scope: string, enabled: boolean | undefined | null, key: string | undefined | null, installed: boolean, allowUninstalled: boolean): string
-
 /** Skill folders of `[{ dir, hasSkills }]` (JSON text). */
 export declare function pluginsSkillDirectories(pluginsJson: string): Promise<string[]>
 
 export declare function pluginsSourceUrl(sourceJson: string, marketplaceJson?: string | undefined | null): string | null
-
-/** `{ ok: null | [repoPath, localPath][] } | { error }` as JSON text. */
-export declare function pluginsStageOutline(treeJson: string, subdir: string | undefined | null, dest: string): Promise<string>
-
-export declare function pluginsUpdatePlan(pluginJson: string, freshJson: string, autoUpdate: boolean, manual: boolean): string
-
-/** `{ ok: null } | { error }` as JSON text. */
-export declare function pluginsWriteState(root: string, stateJson: string): Promise<string>
 
 /** A merge result: the merged preferences and the validated patch, as JSON. */
 export interface PreferencesPatchJson {
@@ -9235,6 +9320,23 @@ export interface QueueHistoryItem {
   status?: string
 }
 
+export interface QueueHistoryQuery {
+  type?: string
+  status?: Array<string>
+  limit?: number
+}
+
+/** What the history merge reads of a row. */
+export interface QueueHistoryRowKey {
+  id?: string
+  type?: string
+  /** `String(row.status)`. */
+  status: string
+  /** `Number(row.completedAt)`; absent for null or undefined. */
+  completedAt?: number
+  createdAt?: number
+}
+
 /** A history task's status that can hold a successor back. */
 export interface QueueHistoryStatus {
   id: string
@@ -9245,6 +9347,68 @@ export declare function queueImplementPlanReference(context?: any | undefined | 
 
 /** `ImageBlobStore.loadImages` on a worker, as JSON text of the array. */
 export declare function queueLoadImageBlobs(filePath: string): Promise<string>
+
+/** The rows to answer, as indices into `memory` followed by `persisted`. */
+export declare function queueMergeHistory(memory: Array<QueueHistoryRowKey>, persisted: Array<QueueHistoryRowKey>, query: QueueHistoryQuery): Array<number>
+
+export declare function queueOpDurationHours(value: QueueOpInput): QueueOpNumberAnswer
+
+export declare function queueOpFailReason(value: QueueOpInput): string
+
+/** An unknown JavaScript value. */
+export interface QueueOpInput {
+  /** `typeof` (`null` for null). */
+  kind: string
+  number?: number
+  /** `String(value)`. */
+  text: string
+}
+
+/** A check's answer: `error`, or the number (absent for `undefined`). */
+export interface QueueOpNumberAnswer {
+  error?: QueueOpRejection
+  value?: number
+}
+
+export declare function queueOpPauseMarker(afterIndex: QueueOpInput, durationHours: QueueOpInput, scope: QueueOpInput): QueueOpPauseMarkerAnswer
+
+export interface QueueOpPauseMarkerAnswer {
+  error?: QueueOpRejection
+  afterIndex?: number
+  durationHours?: number
+  scope?: string
+}
+
+export declare function queueOpPauseScope(value: QueueOpInput): QueueOpTextAnswer
+
+/** `until_parsed` is `Date.parse(String(until))` for a non-number `until`. */
+export declare function queueOpPauseUntil(durationHours: QueueOpInput, until: QueueOpInput, untilParsed: number, now: number): QueueOpNumberAnswer
+
+export declare function queueOpPosition(value: QueueOpInput): QueueOpNumberAnswer
+
+export interface QueueOpRejection {
+  status: number
+  message: string
+}
+
+export declare function queueOpRequiredScope(value: QueueOpInput): QueueOpTextAnswer
+
+export declare function queueOpTaskDelay(scope: QueueOpInput, delayMinutes: QueueOpInput): QueueOpTaskDelayAnswer
+
+export interface QueueOpTaskDelayAnswer {
+  error?: QueueOpRejection
+  scope?: string
+  /** Absent for `null`. */
+  delayMinutes?: number
+}
+
+/** A check's answer: `error`, or the text value (absent for `undefined`). */
+export interface QueueOpTextAnswer {
+  error?: QueueOpRejection
+  value?: string
+}
+
+export declare function queueOpTypeFilter(value: QueueOpInput): QueueOpTextAnswer
 
 /** Which same-conversation task a newly admitted one waits for. */
 export interface QueueOrderAdmission {
@@ -9312,6 +9476,11 @@ export interface QueueRegistryTotals {
   failed: number
   cancelled: number
   total: number
+}
+
+export interface QueueRepoMove {
+  previous: string
+  next: string
 }
 
 /** `resolveTaskPrompt` as JSON text of the row. */
@@ -10440,6 +10609,12 @@ export declare function scanTaskFolders(repo: TaskRepoRequest): Promise<ScannedT
  */
 export declare function scheduleRequestParse(kind: string, bodyJson: string): string
 
+/**
+ * Runs one stateless rule (`op` names it; see `schedules::rules::run`).
+ * Arguments and answers are JSON text; `null` stands for `undefined`.
+ */
+export declare function scheduleRule(op: string, argsJson: string): string | null
+
 export declare function scoreMatch(content: string, offset: number, length: number, anchor: BaseAnchorData, options?: AnchorMatchConfig | undefined | null): number
 
 /**
@@ -10754,6 +10929,18 @@ export declare function storageWriteBlobs(dataDir: string, itemsJson: string, mo
  * every file written.
  */
 export declare function storageWriteQueues(dataDir: string, itemsJson: string, mode: string, savedAt: string): StorageRestored
+
+/** One store and the process that opens it (`node` or `server`). */
+export interface StoreOwnerEntry {
+  id: string
+  owner: string
+}
+
+/**
+ * Every store's owner, read once per process from `COC_STORE_OWNER_<ID>`.
+ * Throws on a value other than `node` or `server`.
+ */
+export declare function storeOwners(): Array<StoreOwnerEntry>
 
 export declare function stripAttachedFileBlocks(text: string): string
 
@@ -11152,12 +11339,6 @@ export declare function teamsReactionReportInstructions(requestId: string): stri
 export declare function teamsRequestOutcome(state: NativeTeamsRequestState): string
 
 export declare function teamsStoreConversationId(chatId: string): string
-
-export interface TemplateResult {
-  text?: string
-  /** Set instead of `text` when strict mode hit a variable without a value. */
-  missingVariable?: string
-}
 
 /** `<dataDir>/repos/<workspaceId>/terminals`. */
 export declare function terminalPersistenceDir(dataDir: string, workspaceId: string): string

@@ -11,9 +11,8 @@ import {
     AccountAccessSchema, AccountSignInState, AccountSource, AzureCliAccountSchema, TokenPushState, TokenRepoAccessSchema, type Account, type AccountAccess, type AccountSignIn, type SettingService,
 } from '@plusplusoneplusplus/coc-api';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { GitHubAuthError, type ConnectedAccount } from '@plusplusoneplusplus/coc-native';
+import { GitHubAuthError, githubRepoOfRemote, type ConnectedAccount, type GitHubTokenAccess, type RepoPushState } from '@plusplusoneplusplus/coc-native';
 import { AccountNotSignedInError, getAccountsService, LegacyTokenUnavailableError, type AccountsService, type SignInSession } from '../accounts/accounts-service';
-import { githubRepoOfRemote, type GitHubTokenAccess, type RepoPushState } from '../accounts/github-token-access';
 import { readProvidersConfig } from '../providers/providers-config';
 
 type AccountRpcs = Pick<ServiceImpl<typeof SettingService>,

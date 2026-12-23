@@ -1,6 +1,6 @@
 //! N-API bindings for CoC's plugin store logic (core `plugins`): manifest and
-//! marketplace reads, GitHub tarball extraction, spec parsing and install
-//! paths, and `state.json` with its records, enablement and update plans.
+//! marketplace reads, GitHub tarball extraction, specs, source links, and
+//! reading `state.json`. The store that changes it is `plugin_store.rs`.
 //! Structured values cross as JSON text; fallible calls answer
 //! `{ ok } | { error: { kind, message } }`. `src/plugins.ts` wraps them.
 
@@ -126,71 +126,14 @@ pub fn plugins_data_key(id: String) -> String {
 }
 
 #[napi]
-pub fn plugins_is_local_spec(spec: String) -> bool {
-    spec::is_local_spec(&spec)
-}
-
-#[napi]
-pub fn plugins_parse_marketplace_spec(spec: String, cwd: String, home: String) -> String {
-    result_json(spec::parse_marketplace_spec(&spec, &cwd, &home))
-}
-
-#[napi]
-pub fn plugins_classify_spec(spec: String, cwd: String, home: String) -> String {
-    result_json(spec::classify_plugin_spec(&spec, &cwd, &home))
-}
-
-#[napi]
-pub fn plugins_entry_dir(
-    root: String,
-    marketplace_json: String,
-    name: String,
-    rel: String,
-    cwd: String,
-) -> Result<String> {
-    let marketplace = parse(&marketplace_json)?;
-    Ok(result_json(spec::entry_dir(&root, &marketplace, &name, &rel, &cwd).map(Json::Str)))
-}
-
-#[napi]
-pub fn plugins_cache_dir(
-    root: String,
-    marketplace: String,
-    name: String,
-    version: Option<String>,
-) -> String {
-    spec::cache_dir(&root, &marketplace, &name, version.as_deref())
-}
-
-#[napi]
 pub fn plugins_data_dir(root: String, id: String) -> String {
     spec::data_dir(&root, &id)
-}
-
-#[napi]
-pub fn plugins_adds_risk(before_json: String, after_json: String) -> Result<bool> {
-    Ok(spec::adds_risk(&parse(&before_json)?, &parse(&after_json)?))
 }
 
 /// The normalized state as JSON text.
 #[napi(ts_return_type = "Promise<string>")]
 pub fn plugins_read_state(root: String) -> AsyncTask<Blocking<String>> {
     AsyncTask::new(Blocking::new(move || Ok(state::read_state(&root).stringify())))
-}
-
-/// `{ ok: null } | { error }` as JSON text.
-#[napi(ts_return_type = "Promise<string>")]
-pub fn plugins_write_state(
-    root: String,
-    state_json: String,
-) -> Result<AsyncTask<Blocking<String>>> {
-    let value = parse(&state_json)?;
-    Ok(AsyncTask::new(Blocking::new(move || {
-        Ok(match state::write_state(&root, &value) {
-            Ok(()) => ok(Json::Null),
-            Err(message) => other(message),
-        })
-    })))
 }
 
 #[napi]
@@ -201,101 +144,4 @@ pub fn plugins_is_enabled(
     chat_id: Option<String>,
 ) -> Result<bool> {
     Ok(state::is_enabled(&parse(&enablement_json)?, &id, project_id.as_deref(), chat_id.as_deref()))
-}
-
-/// The changed enablement as `{ ok } | { error }` JSON text.
-#[napi]
-#[allow(clippy::too_many_arguments)]
-pub fn plugins_set_enabled(
-    enablement_json: String,
-    id: String,
-    scope: String,
-    enabled: Option<bool>,
-    key: Option<String>,
-    installed: bool,
-    allow_uninstalled: bool,
-) -> Result<String> {
-    let mut enablement = parse(&enablement_json)?;
-    Ok(
-        match state::set_enabled(
-            &mut enablement,
-            &id,
-            &scope,
-            enabled,
-            key.as_deref(),
-            installed,
-            allow_uninstalled,
-        ) {
-            Ok(()) => ok(enablement),
-            Err(error) => err(error),
-        },
-    )
-}
-
-#[napi]
-pub fn plugins_drop_enablement(enablement_json: String, id: String) -> Result<String> {
-    let mut enablement = parse(&enablement_json)?;
-    state::drop_plugin(&mut enablement, &id);
-    Ok(enablement.stringify())
-}
-
-#[napi]
-pub fn plugins_browse(state_json: String, marketplace: Option<String>) -> Result<String> {
-    Ok(result_json(state::browse(&parse(&state_json)?, marketplace.as_deref())))
-}
-
-#[napi]
-#[allow(clippy::too_many_arguments)]
-pub fn plugins_record(
-    name: String,
-    marketplace: String,
-    source_json: String,
-    dir: String,
-    manifest_json: String,
-    entry_version: Option<String>,
-    now: String,
-) -> Result<String> {
-    Ok(result_json(state::plugin_record(
-        &name,
-        &marketplace,
-        parse(&source_json)?,
-        &dir,
-        parse(&manifest_json)?,
-        entry_version.as_deref(),
-        &now,
-    )))
-}
-
-#[napi]
-pub fn plugins_update_plan(
-    plugin_json: String,
-    fresh_json: String,
-    auto_update: bool,
-    manual: bool,
-) -> Result<String> {
-    Ok(state::update_plan(&parse(&plugin_json)?, &parse(&fresh_json)?, auto_update, manual)
-        .stringify())
-}
-
-/// `{ ok: null | [repoPath, localPath][] } | { error }` as JSON text.
-#[napi(ts_return_type = "Promise<string>")]
-pub fn plugins_stage_outline(
-    tree_json: String,
-    subdir: Option<String>,
-    dest: String,
-) -> Result<AsyncTask<Blocking<String>>> {
-    let tree = parse(&tree_json)?;
-    Ok(AsyncTask::new(Blocking::new(move || {
-        let items = tree.as_array().unwrap_or_default();
-        Ok(match state::stage_outline(items, subdir.as_deref(), &dest) {
-            Ok(None) => ok(Json::Null),
-            Ok(Some(pairs)) => ok(Json::Arr(
-                pairs
-                    .into_iter()
-                    .map(|(a, b)| Json::Arr(vec![Json::Str(a), Json::Str(b)]))
-                    .collect(),
-            )),
-            Err(message) => other(message),
-        })
-    })))
 }

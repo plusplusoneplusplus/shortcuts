@@ -1,0 +1,17 @@
+//! Queue routing rules that were logic in coc's `server/queue`:
+//! - [`repo_paths`]: `MultiRepoQueueRouter`'s repo id <-> root path registry
+//!   (Node `path.resolve` keys, exact then longest-prefix lookups, moves);
+//! - [`input`]: `queue-ops`' request checks and their `QueueOpError` texts;
+//! - [`history`]: `queue-ops`' history merge (in-memory rows, then persisted
+//!   summaries not seen yet; filters, newest first, the limit).
+//!
+//! coc keeps the router's bridges, executors, events and queue managers,
+//! the store reads and the row serializers. Rows never cross: the merge
+//! reads each row's keys and answers indices.
+//!
+//! `rust/core/tests/fixtures/queue_ops/golden.json` pins the TypeScript this
+//! replaced.
+
+pub mod history;
+pub mod input;
+pub mod repo_paths;

@@ -51,7 +51,7 @@ impl Layout {
     fn copy(self, source: &str, to: &str) -> Result<(), String> {
         match self {
             Layout::Commands => copy_file(&join(&[source, "SKILL.md"]), to),
-            Layout::Folders => copy_tree(source, to),
+            Layout::Folders => copy_tree(source, to, false),
         }
     }
 }
@@ -155,20 +155,23 @@ fn install(
 }
 
 /// `fs.cpSync(source, to, { recursive: true })` into a new folder: links stay
-/// links, pointing at the absolute path they resolved to.
-fn copy_tree(source: &str, to: &str) -> Result<(), String> {
+/// links, pointing at the absolute path they resolved to unless
+/// `verbatim_links`.
+pub(crate) fn copy_tree(source: &str, to: &str, verbatim_links: bool) -> Result<(), String> {
     fs::create_dir_all(to).map_err(|e| node_error(&e, "mkdir", Some(to), None))?;
     let entries = read_dir(source).map_err(|e| node_error(&e, "scandir", Some(source), None))?;
     for entry in entries {
         let from = join(&[source, &entry.name]);
         let dest = join(&[to, &entry.name]);
         if entry.is_dir {
-            copy_tree(&from, &dest)?;
+            copy_tree(&from, &dest, verbatim_links)?;
         } else if entry.is_file {
             copy_file(&from, &dest)?;
         } else if let Ok(link) = fs::read_link(&from) {
-            let link = resolve(&dirname(&from), &[&link.to_string_lossy()]);
-            symlink(Path::new(&link), Path::new(&dest))
+            let resolved = resolve(&dirname(&from), &[&link.to_string_lossy()]);
+            let link =
+                if verbatim_links { link.to_string_lossy().into_owned() } else { resolved.clone() };
+            symlink(Path::new(&link), Path::new(&dest), Path::new(&resolved))
                 .map_err(|e| node_error(&e, "symlink", Some(&link), Some(&dest)))?;
         }
     }
@@ -176,13 +179,13 @@ fn copy_tree(source: &str, to: &str) -> Result<(), String> {
 }
 
 #[cfg(unix)]
-fn symlink(to: &Path, link: &Path) -> std::io::Result<()> {
+fn symlink(to: &Path, link: &Path, _resolved: &Path) -> std::io::Result<()> {
     std::os::unix::fs::symlink(to, link)
 }
 
 #[cfg(windows)]
-fn symlink(to: &Path, link: &Path) -> std::io::Result<()> {
-    if to.is_dir() {
+fn symlink(to: &Path, link: &Path, resolved: &Path) -> std::io::Result<()> {
+    if resolved.is_dir() {
         std::os::windows::fs::symlink_dir(to, link)
     } else {
         std::os::windows::fs::symlink_file(to, link)

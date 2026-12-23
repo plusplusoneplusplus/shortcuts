@@ -5,7 +5,7 @@
 
 import { relayFailureMessage } from '@plusplusoneplusplus/coc-native';
 import type { ConversationTurn } from '@plusplusoneplusplus/forge';
-import { CHAT_IMAGE_FAILURE_TEXT } from '../executors/chat-image-policy';
+import { CHAT_IMAGE_FAILURE_TEXT } from '@plusplusoneplusplus/coc-native';
 
 export type RelayTerminalStatus = 'completed' | 'failed' | 'cancelled';
 

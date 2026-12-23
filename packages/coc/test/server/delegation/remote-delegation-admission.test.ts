@@ -10,7 +10,8 @@ import {
     RemoteDelegationAdmissionStore, RemoteDelegationReceiptOwnerError, REMOTE_DELEGATION_ADMISSIONS_FILE,
 } from '../../../src/server/delegation/remote-delegation-admission-store';
 import { RemoteDelegationRequestStore } from '../../../src/server/delegation/remote-delegation-request-store';
-import { RemoteDelegationRefusedError, type RemoteDelegationClaim } from '../../../src/server/delegation/remote-delegation-auth';
+import type { RemoteDelegationClaim } from '@plusplusoneplusplus/coc-native';
+import { RemoteDelegationRefusedError } from '../../../src/server/delegation/remote-delegation-auth';
 import { DelegatedJobStore } from '../../../src/server/delegation/delegated-job-store';
 import { getRepoDataPath } from '../../../src/server/paths';
 import { sharedTestDatabase } from '../../helpers/test-database';

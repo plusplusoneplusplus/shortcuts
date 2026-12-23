@@ -384,14 +384,18 @@ export interface NativeCompactionOptions {
  * The chat's enabled auto-compact threshold as provider-native turn options:
  * Copilot's background compaction threshold, Claude Code's auto-compact
  * percentage (both clamped to 10–90% of the window), or Codex thread config.
+ * `contextWindow` (the model's known window) stands in for a `tokenLimit` the
+ * process has not reported yet, so a first turn computes what its follow-ups do.
  */
 export function nativeCompactionOptions(
     provider: string,
     proc: { metadata?: Metadata; tokenLimit?: unknown } | undefined,
     settings: NativeCompactionSettings = {},
+    contextWindow?: number,
 ): NativeCompactionOptions {
     return JSON.parse(loadNativeProcesses().autoCompactNativeOptions(
         provider, optJson(proc?.metadata ?? undefined), optJson(proc?.tokenLimit), settings.codexBackgroundCompaction === true,
+        contextWindow,
     )) as NativeCompactionOptions;
 }
 

@@ -1,14 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
-import { fetchAdoPullRequests } from '../../../src/server/schedule/repo-events/ado-repo-event-source';
-import { RepoEventRateLimitError, RepoEventSourceError } from '../../../src/server/schedule/repo-events/repo-event-source';
+import { readRepoEventPage } from '../../../src/server/schedule/repo-events/repo-event-source';
 
-const REF = { orgUrl: 'https://dev.azure.com/contoso/', project: 'My Project', repo: 'app' };
+const REF = { provider: 'ado', orgUrl: 'https://dev.azure.com/contoso/', project: 'My Project', repo: 'app' } as const;
 
 function respond(status: number, body?: unknown, headers: Record<string, string> = {}) {
     return vi.fn(async () => new Response(body === undefined ? null : JSON.stringify(body), { status, headers }));
 }
 
-describe('fetchAdoPullRequests', () => {
+describe('readRepoEventPage (Azure DevOps)', () => {
     it('reads the newest pull requests with a bearer token and maps them', async () => {
         const fetch = respond(200, { value: [
             {
@@ -20,7 +19,7 @@ describe('fetchAdoPullRequests', () => {
             { pullRequestId: 13, status: 'abandoned', creationDate: '2026-12-11T10:00:00Z', isDraft: true, createdBy: { displayName: 'Bob' } },
             { pullRequestId: 'bad' },
         ] });
-        const result = await fetchAdoPullRequests(REF, { token: 't', fetch });
+        const result = await readRepoEventPage(REF, 'pull_request', { token: 't', fetch });
         const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
         expect(url).toBe('https://dev.azure.com/contoso/My%20Project/_apis/git/repositories/app/pullrequests?searchCriteria.status=all&$top=100&api-version=7.1');
         expect((init.headers as Record<string, string>).Authorization).toBe('Bearer t');
@@ -38,18 +37,13 @@ describe('fetchAdoPullRequests', () => {
         ] });
     });
 
-    it('maps 429 to a rate limit error and other failures to source errors', async () => {
-        const err = await fetchAdoPullRequests(REF, { token: 't', fetch: respond(429, {}, { 'retry-after': '30' }), now: () => 1000 }).catch(e => e);
-        expect(err).toBeInstanceOf(RepoEventRateLimitError);
-        expect(err.retryAt).toBe(31_000);
-        expect(err.message).toBe('Azure DevOps rate limit reached');
-
-        const denied = await fetchAdoPullRequests(REF, { token: 't', fetch: respond(401) }).catch(e => e);
-        expect(denied).toBeInstanceOf(RepoEventSourceError);
-        expect(denied.message).toContain('HTTP 401');
-        await expect(fetchAdoPullRequests(REF, { token: 't', fetch: respond(200, { nope: 1 }) }))
-            .rejects.toThrow('unexpected response');
-        await expect(fetchAdoPullRequests(REF, { token: 't', fetch: vi.fn(async () => { throw new Error('x'); }) }))
-            .rejects.toThrow('failed or timed out');
+    it('maps 429 to a retry time and other failures to safe messages', async () => {
+        const read = (fetch: ReturnType<typeof respond>) => readRepoEventPage(REF, 'pull_request', { token: 't', fetch, now: () => 1000 });
+        expect(await read(respond(429, {}, { 'retry-after': '30' })))
+            .toEqual({ status: 'rate-limited', message: 'Azure DevOps rate limit reached', retryAt: 31_000 });
+        expect(await read(respond(401))).toMatchObject({ status: 'failed', httpStatus: 401, message: expect.stringContaining('HTTP 401') });
+        expect(await read(respond(200, { nope: 1 }))).toEqual({ status: 'failed', message: 'Azure DevOps returned an unexpected response' });
+        expect(await read(vi.fn(async () => { throw new Error('x'); })))
+            .toEqual({ status: 'failed', message: 'Azure DevOps request failed or timed out' });
     });
 });

@@ -2,12 +2,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { gitCredentialHelperEnv, parseCredentialRequest } from '@plusplusoneplusplus/coc-native';
 import { resetAccountsServicesForTests } from '../../../src/server/accounts/accounts-service';
 import {
-    agentGitConfigEnv,
     applyAgentGitCredentials,
     credentialForRequest,
-    parseCredentialRequest,
     resetAgentGitCredentialsForTests,
     startAgentGitCredentials,
     runGitCredentialHelper,
@@ -79,15 +78,15 @@ describe('git credential helper for agents', () => {
     });
 
     it('builds helper config entries after any GIT_CONFIG entries already in the environment', () => {
-        const env = agentGitConfigEnv(['github.com', 'github.com'], { node: '/n/node', cli: "/c/it's/index.js", dataDir: '/d' }, { GIT_CONFIG_COUNT: '2' });
+        const env = gitCredentialHelperEnv(['github.com', 'github.com'], { node: '/n/node', cli: "/c/it's/index.js", dataDir: '/d' }, '2');
         expect(env).toEqual({
             GIT_CONFIG_KEY_2: 'credential.https://github.com.helper', GIT_CONFIG_VALUE_2: '',
             GIT_CONFIG_KEY_3: 'credential.https://github.com.helper', GIT_CONFIG_VALUE_3: "!'/n/node' '/c/it'\\''s/index.js' git-credential --data-dir '/d'",
             GIT_CONFIG_KEY_4: 'credential.https://github.com.useHttpPath', GIT_CONFIG_VALUE_4: 'true',
             GIT_CONFIG_COUNT: '5',
         });
-        expect(agentGitConfigEnv([], { node: 'n', cli: 'c', dataDir: 'd' }, {})).toEqual({});
-        expect(agentGitConfigEnv(['github.com'], { node: 'n', cli: 'c', dataDir: 'd', electron: true }, {}).GIT_CONFIG_VALUE_1).toMatch(/^!ELECTRON_RUN_AS_NODE=1 'n'/);
+        expect(gitCredentialHelperEnv([], { node: 'n', cli: 'c', dataDir: 'd' }, undefined)).toEqual({});
+        expect(gitCredentialHelperEnv(['github.com'], { node: 'n', cli: 'c', dataDir: 'd', electron: true }, undefined).GIT_CONFIG_VALUE_1).toMatch(/^!ELECTRON_RUN_AS_NODE=1 'n'/);
     });
 
     it('applies to the environment for connected GitHub hosts and removes its entries again', async () => {

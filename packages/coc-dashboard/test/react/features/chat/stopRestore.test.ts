@@ -25,9 +25,11 @@ describe('Stop restores queued messages to the composer', () => {
         const stopChat = vi.fn()
             .mockResolvedValueOnce(create(StopChatResponseSchema, { chat: create(ChatSchema, { id: 'c1', state: ChatState.IDLE }), restoredMessages: ['fix the docs', 'run lint'] }))
             .mockResolvedValueOnce(create(StopChatResponseSchema, { chat: create(ChatSchema, { id: 'c2', state: ChatState.IDLE }) }));
-        expect(await stopChatAndCollectRestored({ stopChat } as never, 'c1')).toEqual(['fix the docs', 'run lint']);
+        expect(await stopChatAndCollectRestored({ stopChat } as never, 'c1')).toMatchObject({
+            restoredMessages: ['fix the docs', 'run lint'], chat: { id: 'c1' },
+        });
         expect(stopChat).toHaveBeenCalledWith({ id: 'c1' });
         // Nothing the user typed was queued (or only CoC's own messages were): nothing comes back.
-        expect(await stopChatAndCollectRestored({ stopChat } as never, 'c2')).toEqual([]);
+        expect(await stopChatAndCollectRestored({ stopChat } as never, 'c2')).toMatchObject({ restoredMessages: [], chat: { id: 'c2' } });
     });
 });

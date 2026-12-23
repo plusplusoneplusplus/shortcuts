@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { PluginService, pluginSourceUrl } from '../../../src/server/plugins/plugin-service';
-import { PluginSourceAccessError } from '../../../src/server/plugins/github-source';
+import { PluginService, PluginSourceAccessError, pluginSourceUrl } from '../../../src/server/plugins';
+import { AccountNotSignedInError } from '../../../src/server/accounts/accounts-service';
 import { fakeGitHub, sha, type FakeRepo, type TarFile } from './fake-github';
 
 const claudePlugin = (name: string, extra: Record<string, TarFile> = {}, version?: string, prefix = ''): Record<string, TarFile> => ({
@@ -71,6 +71,29 @@ describe('PluginService', () => {
         expect(error).toBeInstanceOf(PluginSourceAccessError);
         expect(error.message).toMatch(/No connected account can read acme\/market/);
         expect(await service.listMarketplaces()).toEqual([]);
+    });
+
+    it('reports an account that needs sign-in as it was thrown, without trying GitHub', async () => {
+        const signedOut = new AccountNotSignedInError('github.com', 'work', 'not connected');
+        const store = new PluginService(dataDir, { tokenFor: async () => { throw signedOut; }, fetch: github.fetch });
+        expect(await store.addMarketplace('acme/market').catch(e => e)).toBe(signedOut);
+        expect(github.calls).toEqual([]);
+    });
+
+    it('runs changes one at a time and keeps every one', async () => {
+        await service.addMarketplace('acme/market');
+        const results = await Promise.allSettled([
+            service.install('inside@team'), service.install('nope@team'), service.install('mono@team'), service.setAutoUpdate(true), service.install('own-repo@team'),
+        ]);
+        expect(results.map(r => r.status)).toEqual(['fulfilled', 'rejected', 'fulfilled', 'fulfilled', 'fulfilled']);
+        expect((await service.list()).map(p => p.name)).toEqual(['inside', 'mono', 'own-repo']);
+        expect(await service.settings()).toEqual({ autoUpdate: true });
+    });
+
+    it('keeps the installed files when the same commit is installed again', async () => {
+        const { dir } = await service.install('acme/mono:tools/mono');
+        await expect(service.install('acme/mono:tools/mono')).rejects.toThrow(/already installed/);
+        expect(fs.existsSync(path.join(dir, 'skills', 'mono-skill', 'SKILL.md'))).toBe(true);
     });
 
     it('installs marketplace, own-repo and monorepo plugins pinned to their commits', async () => {

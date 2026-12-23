@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { finalReplyText, latestNoteText } from '@plusplusoneplusplus/coc-native';
-import { computeReplyPreview } from '../../src/utils/message-preview';
+import { computeReplyPreview, finalReplyText, latestNoteText } from '@plusplusoneplusplus/coc-native';
 import type { ConversationTurn, TimelineItem, ToolCall } from '../../src/ai/process-interfaces';
 
 const at = new Date('2026-12-15T10:00:00Z');

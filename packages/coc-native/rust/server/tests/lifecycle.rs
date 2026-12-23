@@ -35,7 +35,12 @@ struct Front {
 
 impl Front {
     fn start(node: &str, extra: &[&str], flags: &[&str]) -> Self {
+        Self::start_with_env(node, extra, flags, &[])
+    }
+
+    fn start_with_env(node: &str, extra: &[&str], flags: &[&str], env: &[(&str, &str)]) -> Self {
         let mut child = Command::new(BIN)
+            .envs(env.iter().copied())
             .args(["--node", node])
             .args(if flags.contains(&"--host") { &[][..] } else { &["--port", "0"][..] })
             .arg("--entry")
@@ -110,6 +115,83 @@ fn get_from(ip: IpAddr, port: u16, path: &str) -> (u16, String) {
     let status = response[9..12].parse().unwrap();
     let body = response.split_once("\r\n\r\n").map(|(_, b)| b.to_owned()).unwrap_or_default();
     (status, body)
+}
+
+/// A JSON POST with `Connection: close`; answers (status, body).
+fn post_json(ip: IpAddr, port: u16, path: &str, body: &str) -> (u16, String) {
+    let mut stream = TcpStream::connect((ip, port)).unwrap();
+    stream.set_read_timeout(Some(WAIT)).unwrap();
+    write!(
+        stream,
+        "POST {path} HTTP/1.1\r\nHost: localhost:{port}\r\nContent-Type: application/json\r\n\
+         Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+    .unwrap();
+    let mut response = String::new();
+    stream.read_to_string(&mut response).unwrap();
+    let status = response[9..12].parse().unwrap();
+    let body = response.split_once("\r\n\r\n").map(|(_, b)| b.to_owned()).unwrap_or_default();
+    (status, body)
+}
+
+const CHECK_CLAUDE_PROXY: &str = "/rpc/coc.v1.SettingService/CheckClaudeProxy";
+
+/// `COC_SERVICE_OWNER_SETTING_SERVICE=server`: the front answers
+/// CheckClaudeProxy for loopback clients (the fake child would 404) and
+/// proxies everything else, including that method from other addresses.
+#[test]
+fn a_server_owned_service_is_answered_by_the_front() {
+    let Some(node) = node() else { return };
+    let mut front = Front::start_with_env(
+        &node,
+        &[],
+        &["--host", "0.0.0.0", "--port", "0"],
+        &[("COC_SERVICE_OWNER_SETTING_SERVICE", "server")],
+    );
+    let port = front.port();
+    assert_eq!(
+        front.line("[coc-server] answering here: "),
+        "coc.v1.SettingService/CheckClaudeProxy"
+    );
+    front.line("[coc-server] ready");
+    let loopback = IpAddr::from([127, 0, 0, 1]);
+    let (status, body) = post_json(loopback, port, CHECK_CLAUDE_PROXY, "{}");
+    assert_eq!(status, 400, "{body}");
+    assert_eq!(body, r#"{"code":"invalid_argument","message":"Enter the proxy address first."}"#);
+    assert_eq!(post_json(loopback, port, "/rpc/coc.v1.SettingService/GetSettings", "{}").0, 404);
+    assert_eq!(get(port, "/argv").0, 200);
+    if let Some(ip) = non_loopback_ip() {
+        assert_eq!(post_json(ip, port, CHECK_CLAUDE_PROXY, "{}").0, 404, "Node gates other peers");
+    }
+    assert_eq!(get(port, "/exit?code=0").0, 200);
+    assert_eq!(front.wait().code(), Some(0));
+}
+
+/// Without the switch the same call reaches the child.
+#[test]
+fn services_are_node_s_by_default() {
+    let Some(node) = node() else { return };
+    let mut front = Front::start(&node, &[], &[]);
+    let port = front.port();
+    front.line("[coc-server] ready");
+    assert_eq!(post_json(IpAddr::from([127, 0, 0, 1]), port, CHECK_CLAUDE_PROXY, "{}").0, 404);
+    assert_eq!(get(port, "/exit?code=0").0, 200);
+    assert_eq!(front.wait().code(), Some(0));
+}
+
+/// A bad service owner stops the start before anything listens.
+#[test]
+fn a_bad_service_owner_stops_the_start() {
+    let Some(node) = node() else { return };
+    for (value, message) in [
+        (("COC_SERVICE_OWNER_SETTING_SERVICE", "rust"), "is not a service owner"),
+        (("COC_SERVICE_OWNER_SERVER_SERVICE", "server"), "has no handler for that service"),
+    ] {
+        let mut front = Front::start_with_env(&node, &[], &[], &[value]);
+        assert!(front.line("[coc-server] ").contains(message), "{value:?}");
+        assert_eq!(front.wait().code(), Some(2), "{value:?}");
+    }
 }
 
 #[test]
@@ -204,6 +286,46 @@ fn serves_non_loopback_clients_with_their_address() {
     assert!(body.contains(&format!(r#""forwardedFor":"{ip}""#)), "{body}");
     assert!(body.contains(r#""marked":true"#), "{body}");
     assert!(body.contains(&format!(r#""host":"0.0.0.0","port":"{port}""#)), "{body}");
+    assert_eq!(get(port, "/exit?code=0").0, 200);
+    assert_eq!(front.wait().code(), Some(0));
+}
+
+/// The child reaches the internal channel on `COC_FRONT_INTERNAL_PORT` with
+/// its `COC_FRONT_SECRET`, and with nothing else; the channel is not on the
+/// public port.
+#[test]
+fn the_child_reaches_the_internal_channel_with_its_secret_only() {
+    let Some(node) = node() else { return };
+    let mut front = Front::start(&node, &[], &[]);
+    let port = front.port();
+    front.line("[coc-server] ready");
+    let (_, argv) = get(port, "/argv");
+    let internal: u16 = argv
+        .split(r#""internalPort":""#)
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .and_then(|n| n.parse().ok())
+        .unwrap_or_else(|| panic!("no internal port in {argv}"));
+    assert_ne!(internal, port);
+
+    let (status, body) = get(port, "/internal?path=/__coc_internal/v1/ping&auth=good");
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains(r#""status":200,"version":"1""#), "{body}");
+    assert!(body.contains(r#"\"protocol\":1"#), "{body}");
+    for auth in ["bad", "none"] {
+        let (_, body) = get(port, &format!("/internal?path=/__coc_internal/v1/ping&auth={auth}"));
+        assert!(body.contains(r#""status":401"#), "{auth}: {body}");
+        assert!(body.contains("unauthenticated"), "{auth}: {body}");
+    }
+    let (_, body) =
+        get(port, "/internal?path=/__coc_internal/v1/store/notes_index/search&auth=good");
+    assert!(body.contains(r#""status":404"#), "no store is served yet: {body}");
+    // The test process has no secret either.
+    let (status, body) = get(internal, "/__coc_internal/v1/ping");
+    assert_eq!(status, 401, "{body}");
+    // On the public port the path is the Node server's, as any other.
+    assert_eq!(get(port, "/__coc_internal/v1/ping").0, 404);
+
     assert_eq!(get(port, "/exit?code=0").0, 200);
     assert_eq!(front.wait().code(), Some(0));
 }

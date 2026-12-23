@@ -5,6 +5,7 @@
 
 import type { ProcessStore, TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
+import { canContinueScheduleChat } from '@plusplusoneplusplus/coc-native';
 
 /** What the executor needs: find a chat to continue, and remember a chat. */
 export interface ScheduleItemChats {
@@ -18,8 +19,6 @@ export interface ItemChatMap {
     getItemChat(workspaceId: string, scheduleId: string, itemKey: string): string | undefined;
     putItemChat(workspaceId: string, scheduleId: string, itemKey: string, processId: string): void;
 }
-
-const BUSY_STATUSES = new Set(['queued', 'running', 'cancelling']);
 
 /**
  * A remembered chat is continued only while it is a live, idle chat: not
@@ -36,11 +35,8 @@ export function createScheduleItemChats(deps: {
             const processId = deps.map.getItemChat(repoId, scheduleId, itemKey);
             if (!processId) return undefined;
             const proc = await deps.processStore.getProcess(processId).catch(() => undefined);
-            if (!proc || proc.type !== 'chat' || proc.archived) return undefined;
-            if (BUSY_STATUSES.has(proc.status) || (proc.pendingMessages?.length ?? 0) > 0) return undefined;
             const task = isQueueProcessId(processId) ? deps.queueManager?.getTask(toTaskId(processId)) : undefined;
-            if (task && (task.status === 'queued' || task.status === 'running')) return undefined;
-            return processId;
+            return canContinueScheduleChat(proc, task?.status) ? processId : undefined;
         },
         remember(repoId, scheduleId, itemKey, processId) {
             deps.map.putItemChat(repoId, scheduleId, itemKey, processId);

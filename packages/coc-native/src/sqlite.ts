@@ -229,36 +229,6 @@ export class NativeDatabase {
         }
     }
 
-    public async getProcessSummaries(
-        filter?: Bindings.NativeProcessReadFilter,
-    ): Promise<Bindings.NativeProcessSummaryPage> {
-        try {
-            const json = await this.handle.getProcessSummariesJson(filter);
-            const page = JSON.parse(json) as Bindings.NativeProcessSummaryPage;
-            if (json.includes('"$sqliteBlob"') || json.includes('"$sqliteNumber"')) {
-                for (const row of page.rows) restoreJsonSqliteValues(row);
-            }
-            return page;
-        } catch (error) {
-            return withSqliteError(() => { throw error; });
-        }
-    }
-
-    public async listRecentProcesses(
-        filter?: Bindings.NativeRecentProcessFilter,
-    ): Promise<NativeSqliteRow[]> {
-        try {
-            const json = await this.handle.listRecentProcessesJson(filter);
-            const rows = JSON.parse(json) as NativeSqliteRow[];
-            if (json.includes('"$sqliteBlob"') || json.includes('"$sqliteNumber"')) {
-                for (const row of rows) restoreJsonSqliteValues(row);
-            }
-            return rows;
-        } catch (error) {
-            return withSqliteError(() => { throw error; });
-        }
-    }
-
     public async upsertStreamingTurn(
         processId: string,
         content: string,

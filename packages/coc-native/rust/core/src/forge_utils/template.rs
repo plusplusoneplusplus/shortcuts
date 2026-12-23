@@ -62,21 +62,3 @@ pub fn substitute(
     out.push_str(&template[last..]);
     Ok(out)
 }
-
-/// Unique variable names in order of first use.
-pub fn extract_variables(template: &str, exclude_special: bool) -> Vec<String> {
-    let mut found: Vec<String> = Vec::new();
-    for (_, name) in names(template) {
-        if exclude_special && SPECIAL_VARIABLES.contains(&name) {
-            continue;
-        }
-        if !found.iter().any(|f| f == name) {
-            found.push(name.to_string());
-        }
-    }
-    found
-}
-
-pub fn has_variables(template: &str) -> bool {
-    PLACEHOLDER.find(template).is_some()
-}

@@ -15,7 +15,11 @@ import type { NativeGitLogCommit } from '@plusplusoneplusplus/coc-native';
 import { GitRangeService, WorkingTreeService, loadCommitFiles, loadCommitShowPatch, loadRangePatch, loadWorkingTreePatch } from '@plusplusoneplusplus/coc-native';
 import { loadGitHistory } from '@plusplusoneplusplus/coc-native';
 import {
-    GitFileRequestError, loadFileBlame, loadFileHistory, loadRenamedCommitFilePatch, resolveWorkingTreePath,
+    GitFileNotFoundError, GitFileRequestError, loadFileBlame, loadFileHistory, loadRenamedCommitFilePatch, resolveWorkingTreePath,
+} from '@plusplusoneplusplus/coc-native';
+import {
+    WORKING_TREE_CONTENT_STAGES, loadBranchRangeFileDiffContent, loadCommitFileDiffContent, loadWorkingTreeFileContent,
+    type WorkingTreeContentStage,
 } from '@plusplusoneplusplus/coc-native';
 import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-native';
 import type { WorkspaceInfo } from '@plusplusoneplusplus/forge';
@@ -23,11 +27,6 @@ import { DIFF_LINE_LIMIT } from '../routes/api-shared';
 import { badRequest, internalError, notFound, type APIError } from '../errors';
 import { gitCache } from './git-cache';
 import { gitStatusToChar, patchContentResponse } from './git-response';
-import { loadBranchRangeFileDiffContent, loadCommitFileDiffContent } from './ref-file-content';
-import {
-    WORKING_TREE_CONTENT_STAGES, createWorkingTreeContentIO, loadWorkingTreeFileContent,
-    type WorkingTreeContentStage,
-} from './working-tree-file-content';
 
 /** The 5 s budget the two `diff-tree` spawns of a commit's files carried. */
 const COMMIT_FILES_TIMEOUT_MS = 5_000;
@@ -43,6 +42,12 @@ function asLoadFailure(err: unknown): APIError | undefined {
 /** The file history and blame loaders' 400s, as the routes answer them. */
 function asBadRequest(err: unknown): never {
     throw err instanceof GitFileRequestError ? badRequest(err.message) : err;
+}
+
+/** The file content loaders' 400s and 404s, as the routes answer them. */
+function asApiError(err: unknown): never {
+    if (err instanceof GitFileNotFoundError) {throw notFound(err.resource);}
+    return asBadRequest(err);
 }
 
 export function commitJson(commit: NativeGitLogCommit) {
@@ -154,7 +159,7 @@ export function createGitReadOps() {
         },
 
         commitFileDiffContent(ws: Repo, hash: string, filePath: string) {
-            return loadCommitFileDiffContent(ws.rootPath, ws.id, hash, filePath, gitCache);
+            return loadCommitFileDiffContent(ws.rootPath, ws.id, hash, filePath, gitCache).catch(asApiError);
         },
 
         /** The current branch against a base; `onDefaultBranch` when there is no range. */
@@ -234,7 +239,7 @@ export function createGitReadOps() {
         async branchRangeFileDiffContent(ws: Repo, filePath: string, baseMode: GitRangeBaseMode) {
             const resolved = await ranges.resolveBaseRef(ws.rootPath, baseMode);
             if (!resolved.baseRef) {throw notFound('Branch-range base');}
-            return loadBranchRangeFileDiffContent(ws.rootPath, ws.id, baseMode, resolved.baseRef, filePath, gitCache);
+            return loadBranchRangeFileDiffContent(ws.rootPath, ws.id, baseMode, resolved.baseRef, filePath, gitCache).catch(asApiError);
         },
 
         /** Working-tree changes (absolute paths) with the stopped operation; untracked capped at 500. */
@@ -280,7 +285,6 @@ export function createGitReadOps() {
                 : absPath;
             try {
                 return await loadWorkingTreeFileContent(
-                    createWorkingTreeContentIO(ws.rootPath),
                     { requestPath: filePath, absPath, baseAbsPath, repoRoot: ws.rootPath, stage: stage as WorkingTreeContentStage },
                     { service: gitCache, workspaceId: ws.id },
                 );
