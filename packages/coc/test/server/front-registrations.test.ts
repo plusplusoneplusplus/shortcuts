@@ -3,6 +3,7 @@ import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { createFrontEventHandler } from '../../src/server/front-events';
 import { frontRegistrations, type FrontRegistrationDeps } from '../../src/server/front-registrations';
+import { ServerChangeFeed } from '../../src/server/rpc/change-feed';
 import type { ScheduleManager } from '../../src/server/schedule/schedule-manager';
 
 describe('front registrations', () => {
@@ -14,6 +15,7 @@ describe('front registrations', () => {
         getWsServer: () => undefined,
         config: () => ({}) as ResolvedCLIConfig,
         cronEnabled: false,
+        changes: new ServerChangeFeed(),
         chats: { store },
     };
 
