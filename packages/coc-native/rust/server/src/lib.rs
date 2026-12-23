@@ -23,6 +23,7 @@ pub mod child;
 pub mod cli;
 pub mod codex_turns;
 pub mod copilot_clis;
+pub mod copilot_request;
 mod copilot_run;
 pub mod copilot_turns;
 pub mod credentials;

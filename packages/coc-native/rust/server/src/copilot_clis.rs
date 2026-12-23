@@ -502,4 +502,4 @@ async fn stop(conn: Arc<Conn>) {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

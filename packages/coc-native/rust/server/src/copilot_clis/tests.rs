@@ -4,19 +4,19 @@ use super::*;
 
 const TOKEN: &str = "gho_test1234";
 
-struct Setup {
-    clis: CopilotClis,
-    home: tempfile::TempDir,
+pub(crate) struct Setup {
+    pub(crate) clis: CopilotClis,
+    pub(crate) home: tempfile::TempDir,
 }
 
-fn node() -> Option<String> {
+pub(crate) fn node() -> Option<String> {
     let node = std::env::var("NODE").unwrap_or_else(|_| "node".into());
     Command::new(&node).arg("--version").output().ok().filter(|o| o.status.success()).map(|_| node)
 }
 
 /// CLIs that are the core's fake one, with only `env` (and what a program
 /// needs) in their environment.
-fn setup(node: String, env: &[(&str, &str)]) -> Setup {
+pub(crate) fn setup(node: String, env: &[(&str, &str)]) -> Setup {
     let home = tempfile::tempdir().unwrap();
     let script =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/tests/fixtures/copilot/fake-cli.cjs");
