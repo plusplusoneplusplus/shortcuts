@@ -11,7 +11,7 @@ import { ChatService } from '@plusplusoneplusplus/coc-api';
 
 export type ChatMethod = 'listMessages' | 'getChat' | 'listChats' | 'updateChat' | 'updateMessage'
     | 'searchChats' | 'getAttachment' | 'listRecentPrompts' | 'listChatGroups' | 'getQueue' | 'updateQueue'
-    | 'createChat' | 'deleteChat' | 'stopChat';
+    | 'createChat' | 'sendMessage' | 'deleteChat' | 'stopChat';
 
 interface Answer { status: number; type?: string; body: Buffer; byFront: boolean }
 

@@ -156,6 +156,12 @@ describe('native Teams OAuth owner', () => {
         expect(metadata).not.toContain('opaque-fixture-token');
         expect(JSON.parse(metadata)).toEqual({ fingerprint: expect.any(String), account: { id: object, tenant } });
     });
+    // coc-server looks a sign-in up by the same value (rust/server/src/teams_mcp_tokens/tests.rs).
+    it.skipIf(process.platform === 'win32')('names a sign-in the way coc-server does', () => {
+        const fixed = owner({ dataDir: '/data/coc', serverUrl: `https://resource.example/tenants/${tenant}/mcp/` });
+        expect((fixed as any).oauth.namespace).toBe('teams-aa31a020ed51af59bb302c4811510a415a922e58f89ac2d512d4cf582cc6c6e0');
+    });
+
     it('restores only verified metadata and source-pinned native credentials after restart', async () => {
         const first = owner();
         await login(first);

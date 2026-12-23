@@ -171,7 +171,7 @@ fn new_namespace() -> String {
 }
 
 /// `path.resolve`: absolute and lexically normalized.
-fn resolve_path(path: &Path) -> String {
+pub fn resolve_path(path: &Path) -> String {
     let absolute = if path.is_absolute() {
         path.to_path_buf()
     } else {
