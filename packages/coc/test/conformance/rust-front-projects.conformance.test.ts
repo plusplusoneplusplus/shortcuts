@@ -10,9 +10,11 @@ import * as path from 'path';
 import { createClient, type Client } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { CheckoutState, ProjectService } from '@plusplusoneplusplus/coc-api';
+import { fromJson } from '@bufbuild/protobuf';
+import { ValueSchema } from '@bufbuild/protobuf/wkt';
+import { CheckoutState, ProjectService, SettingScopeKind, SettingService } from '@plusplusoneplusplus/coc-api';
 import { GLOBAL_WORKSPACE_ID, createRepoGroup, mutateRepoGroup, writeSavedProjectOrder, type RepoGroupFile } from '@plusplusoneplusplus/coc-native';
-import { SqliteProcessStore, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore, type AIProcess, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { sameServiceAnswer } from './front-parity';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -167,8 +169,50 @@ describe.skipIf(why !== undefined)(`Rust front projects${why ? ` [skipped: ${why
         for (const discoverPath of [' ', path.join(dir, 'none'), path.join(front.dataDir, 'repos', full, 'group.json')]) {await list({ discoverPath });}
     });
 
-    it('leaves to Node the repo lists that need its state', async () => {
-        for (const request of [{ git: true }, { badges: true }, { access: true }, { access: true, accessProjectId: 'group-none' }]) {await list(request, false);}
+    it('counts the same badges', async () => {
+        for (const [id, status] of [['p-1', 'completed'], ['p-2', 'failed'], ['p-3', 'running'], ['p-4', 'completed']]) {
+            await store.addProcess({ id, type: 'chat', promptPreview: id, fullPrompt: id, status, startTime: new Date(T0), ...(status === 'running' ? {} : { endTime: new Date(T0) }), metadata: { type: 'chat', workspaceId: 'ws-github' } } as unknown as AIProcess);
+        }
+        store.markManySeen([{ processId: 'p-4', seenAt: T0 }]);
+        const session = (repoId: string, id: string, record: string) => {
+            const folder = path.join(front.dataDir, 'repos', repoId, 'ralph-sessions', id);
+            fs.mkdirSync(folder, { recursive: true });
+            fs.writeFileSync(path.join(folder, 'session.json'), record);
+        };
+        for (const repoId of ['ws-folder', full]) {
+            session(repoId, 'waits', '{"phase":"awaiting-input"}');
+            session(repoId, 'runs', '{"phase":"executing"}');
+            session(repoId, 'damaged', '{');
+        }
+        const { repos } = await list({ ids: ['ws-github', 'ws-folder', full, 'none', 'ws-ado'], badges: true });
+        const counts = Object.fromEntries((repos ?? []).map(r => [r.id, [r.unreadCount ?? 0, r.ralphAwaitingInput ?? 0]]));
+        expect(counts).toEqual({ 'ws-github': [2, 0], 'ws-folder': [0, 1], [full]: [0, 1], 'ws-ado': [0, 0] });
+        await list({ all: true, badges: true, tasks: true });
+        const ids = (count: number) => Array.from({ length: count }, (_, n) => `none-${n}`);
+        await list({ ids: ids(500), badges: true });
+        await list({ ids: ids(501), badges: true });
+    });
+
+    it('says the same about who writes each repo', async () => {
+        const requests = [
+            { access: true }, { access: true, accessProjectId: full }, { access: true, accessProjectId: ` ${pinned} `, ids: ['ws-ado'] }, { access: true, all: true, badges: true },
+            { access: true, accessProjectId: 'group-none' }, { access: true, accessProjectId: 'none' }, { accessProjectId: 'group-none' },
+        ];
+        for (const request of requests) {expect(await list(request)).not.toHaveProperty('exclusiveWriter');}
+        const settings = createClient(SettingService, createConnectTransport({ baseUrl: `${front.url}/rpc`, httpVersion: '1.1' }));
+        const exclusive = (on: boolean) => settings.updateSettings({ scope: { kind: SettingScopeKind.SERVER }, values: { 'features.repoGroupExclusiveWriter': fromJson(ValueSchema, on) } });
+        await exclusive(true);
+        for (const request of requests) {await list(request);}
+        const { repos } = await list(requests[1]);
+        const writers = (id: string) => (repos?.find(r => r.id === id)?.access as { shared?: boolean; writers?: Loose[] } | undefined);
+        expect(writers('ws-github')).toMatchObject({ shared: true });
+        expect(writers('ws-github')?.writers?.length).toBeGreaterThan(0);
+        expect(repos?.at(-1)).toMatchObject({ id: 'ws-removed', name: 'ws-removed', access: { unresolved: true } });
+        await exclusive(false);
+    });
+
+    it('leaves to Node the repo lists with git status, which it keeps', async () => {
+        for (const request of [{ git: true }, { git: true, badges: true, access: true }]) {await list(request, false);}
     });
 
     it('lists the same context, clones that run or failed too', async () => {
