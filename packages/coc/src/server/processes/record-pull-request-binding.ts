@@ -11,7 +11,7 @@
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { isQueueProcessId, toTaskId, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { resolveWorkspaceOriginId } from '../repos/origin-scope';
-import { PullRequestChatBindingStore } from './pull-request-chat-binding-store';
+import { PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
 
 /**
  * The binding table is keyed by the *bare* task id — that is what the dashboard
