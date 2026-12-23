@@ -8,7 +8,9 @@
 
 use std::sync::Arc;
 
-use coc_native_core::llm_tools::{self, Host, HostFuture, ToolError, ToolResult};
+use coc_native_core::llm_tools::{
+    self, host_answer as answer, host_request as request, Host, HostFuture, ToolError, ToolResult,
+};
 use coc_native_core::ralph::json::Js;
 use napi::bindgen_prelude::{Env, FnArgs, Function, Promise, PromiseRaw, Result};
 use napi::threadsafe_function::ThreadsafeFunction;
@@ -17,22 +19,6 @@ use napi_derive::napi;
 
 pub(crate) fn json(text: &str) -> Result<Js> {
     Js::parse(text).ok_or_else(|| napi::Error::from_reason("native call input is not JSON"))
-}
-
-fn request(op: &str, args: Vec<Js>) -> String {
-    Js::obj(vec![("op", Js::str(op)), ("args", Js::Arr(args))]).stringify().unwrap_or_default()
-}
-
-fn answer(text: &str) -> ToolResult {
-    let answer = Js::parse(text).ok_or_else(|| ToolError::new("the host answer is not JSON"))?;
-    match answer.get("error") {
-        Some(error) => Err(ToolError {
-            message: error.prop("message").js_string(),
-            name: error.get("name").map(Js::js_string),
-            host_id: error.get("id").map(Js::to_number),
-        }),
-        None => Ok(answer.prop("ok")),
-    }
 }
 
 pub(crate) fn envelope(result: ToolResult) -> String {
@@ -53,6 +39,26 @@ fn napi_error(err: napi::Error) -> ToolError {
 pub(crate) type HostCallback = ThreadsafeFunction<String, Promise<String>, String, Status, false>;
 
 pub(crate) struct AsyncHost(pub(crate) Arc<HostCallback>);
+
+/// A host kept for longer than one call; it never keeps the process alive.
+pub(crate) struct KeptHost(
+    ThreadsafeFunction<String, Promise<String>, String, Status, false, true>,
+);
+
+pub(crate) fn kept_host(host: Function<'_, String, Promise<String>>) -> Result<KeptHost> {
+    let host = host.build_threadsafe_function().callee_handled::<false>().weak::<true>();
+    Ok(KeptHost(host.build()?))
+}
+
+impl Host for KeptHost {
+    fn call<'a>(&'a self, op: &'a str, args: Vec<Js>) -> HostFuture<'a> {
+        let text = request(op, args);
+        Box::pin(async move {
+            let promise = self.0.call_async(text).await.map_err(napi_error)?;
+            answer(&promise.await.map_err(napi_error)?)
+        })
+    }
+}
 
 /// A host whose operations may answer later.
 pub(crate) fn async_host(host: Function<'_, String, Promise<String>>) -> Result<AsyncHost> {

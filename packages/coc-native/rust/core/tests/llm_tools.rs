@@ -38,6 +38,195 @@ impl Host for GoldenHost<'_> {
     }
 }
 
+fn thread_context() -> Js {
+    Js::parse(
+        r#"{"workspaceId":"group-project","parentProcessId":"project-chat",
+            "serverIdentity":"local-identity",
+            "can":{"threads":true,"remoteThread":true,"cancel":true,"remoteCancel":true}}"#,
+    )
+    .unwrap()
+}
+
+struct ThreadHost {
+    link: Js,
+    calls: Mutex<Vec<Js>>,
+}
+
+impl ThreadHost {
+    fn new(server: &str, project: &str) -> Self {
+        Self {
+            link: Js::obj(vec![
+                ("id", Js::str("rc123abc")),
+                ("projectId", Js::str(project)),
+                ("serverId", Js::str(server)),
+                ("workspaceId", Js::str("thread-workspace")),
+                ("processId", Js::str("chat-123")),
+                ("state", Js::str("running")),
+            ]),
+            calls: Mutex::default(),
+        }
+    }
+
+    fn cancel(&self, thread: &str, workspace: Option<&str>) -> Js {
+        let args =
+            Js::obj(vec![("thread", Js::str(thread)), ("workspaceId", Js::opt_str(workspace))]);
+        run_ready("cancel_thread", &args, &thread_context(), self).unwrap().unwrap()
+    }
+
+    fn cancellations(&self) -> Vec<Js> {
+        self.calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|call| {
+                ["chats.cancel", "directory.cancelChat"]
+                    .contains(&call.prop("op").js_string().as_str())
+            })
+            .cloned()
+            .collect()
+    }
+}
+
+impl Host for ThreadHost {
+    fn call<'a>(&'a self, op: &'a str, args: Vec<Js>) -> HostFuture<'a> {
+        self.calls
+            .lock()
+            .unwrap()
+            .push(Js::obj(vec![("op", Js::str(op)), ("args", Js::Arr(args.clone()))]));
+        let answer = match op {
+            "threads.list" => Js::Arr(vec![self.link.clone()]),
+            "threads.remote" => {
+                let target = &args[1];
+                let matches = self.link.prop("serverId") != Js::str("local")
+                    && self.link.prop("projectId") == args[0]
+                    && ["processId", "serverId", "workspaceId"].iter().all(|field| {
+                        target.prop(field) == Js::Undef
+                            || target.prop(field) == self.link.prop(field)
+                    });
+                if matches {
+                    self.link.clone()
+                } else {
+                    Js::Undef
+                }
+            }
+            "chats.find"
+                if self.link.prop("serverId") == Js::str("local")
+                    && args[0] == self.link.prop("processId") =>
+            {
+                Js::obj(vec![
+                    ("id", self.link.prop("processId")),
+                    ("workspaceId", self.link.prop("workspaceId")),
+                ])
+            }
+            "chats.find" => Js::Undef,
+            "chats.cancel" | "directory.cancelChat" => Js::obj(vec![
+                ("processId", self.link.prop("processId")),
+                ("workspaceId", self.link.prop("workspaceId")),
+                ("serverIdentity", Js::str("remote-identity")),
+                ("cancelled", Js::Bool(true)),
+                ("outcome", Js::str("stopped")),
+                ("status", Js::str("cancelled")),
+            ]),
+            _ => panic!("unexpected thread operation: {op}"),
+        };
+        Box::pin(std::future::ready(Ok(answer)))
+    }
+}
+
+#[test]
+fn cancel_thread_routes_thread_and_chat_ids_to_the_owner_once() {
+    for server in ["local", "remote-server"] {
+        for thread in ["rc123abc", "chat-123"] {
+            let workspace = if server == "local" {
+                "thread-workspace"
+            } else {
+                "remote:remote-server:thread-workspace"
+            };
+            for requested in [None, Some(workspace)] {
+                let host = ThreadHost::new(server, "group-project");
+                let result = host.cancel(thread, requested);
+                assert_eq!(result.prop("thread"), Js::str("chat-123"), "{result:?}");
+                assert_eq!(result.prop("cancelled"), Js::Bool(true), "{result:?}");
+                let calls = host.cancellations();
+                assert_eq!(calls.len(), 1, "{calls:?}");
+                let args = items(calls[0].prop("args"));
+                if server == "local" {
+                    assert_eq!(calls[0].prop("op"), Js::str("chats.cancel"));
+                    assert_eq!(args[0], Js::str("chat-123"));
+                    assert_eq!(
+                        args[1],
+                        if thread == "rc123abc" {
+                            Js::str(workspace)
+                        } else {
+                            Js::opt_str(requested)
+                        }
+                    );
+                } else {
+                    assert_eq!(calls[0].prop("op"), Js::str("directory.cancelChat"));
+                    for field in ["processId", "serverId", "workspaceId"] {
+                        assert_eq!(args[0].prop(field), host.link.prop(field));
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn cancel_thread_refuses_unknown_and_other_projects_thread_ids() {
+    for server in ["local", "remote-server"] {
+        for (project, thread) in [("group-project", "rc000000"), ("group-other", "rc123abc")] {
+            let host = ThreadHost::new(server, project);
+            let result = host.cancel(thread, None);
+            assert!(
+                result.prop("error").js_string().contains("does not belong to this project"),
+                "{result:?}"
+            );
+            assert!(result.prop("error").js_string().ends_with("Nothing was stopped."));
+            assert!(host.cancellations().is_empty());
+        }
+    }
+}
+
+#[test]
+fn cancel_thread_refuses_a_thread_ids_mismatched_workspace() {
+    for server in ["local", "remote-server"] {
+        let host = ThreadHost::new(server, "group-project");
+        let result = host.cancel("rc123abc", Some("wrong-workspace"));
+        assert!(result.prop("error").js_string().contains("does not match"), "{result:?}");
+        assert!(host.cancellations().is_empty());
+    }
+}
+
+#[test]
+fn cancel_thread_does_not_redirect_a_missing_local_thread_to_a_remote_chat() {
+    let answers = Js::parse(
+        r#"{
+            "threads.list":[{"id":"rc123abc","projectId":"group-project","serverId":"local",
+                "workspaceId":"local-workspace","processId":"same-chat-id"}],
+            "threads.remote":{"serverId":"remote-server","workspaceId":"remote-workspace",
+                "processId":"same-chat-id"},
+            "chats.cancel":{"failed":{"message":"Conversation not found","code":"NOT_FOUND"}}
+        }"#,
+    )
+    .unwrap();
+    let host = GoldenHost { answers: &answers, reads: &[], calls: Mutex::default() };
+    let args = Js::parse(r#"{"thread":"rc123abc"}"#).unwrap();
+    let result = run_ready("cancel_thread", &args, &thread_context(), &host).unwrap().unwrap();
+    assert_eq!(result.prop("code"), Js::str("NOT_FOUND"));
+    let calls = host.calls.into_inner().unwrap();
+    assert!(!calls.iter().any(|call| {
+        ["threads.remote", "directory.cancelChat"].contains(&call.prop("op").js_string().as_str())
+    }));
+    let cancels: Vec<_> =
+        calls.iter().filter(|call| call.prop("op") == Js::str("chats.cancel")).collect();
+    assert_eq!(cancels.len(), 1);
+    assert_eq!(
+        cancels[0].prop("args"),
+        Js::parse(r#"["same-chat-id","local-workspace"]"#).unwrap()
+    );
+}
+
 fn golden() -> Js {
     let text = include_str!("fixtures/llm_tools/golden.json");
     let runs = Regex::new(r"<x\*(\d+)>").unwrap();

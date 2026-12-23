@@ -37,7 +37,7 @@ pub const LIST_ROOTS: &str = "coc.v1.FileService/ListRoots";
 pub const CREATE_ROOT: &str = "coc.v1.FileService/CreateRoot";
 pub const DELETE_ROOT: &str = "coc.v1.FileService/DeleteRoot";
 
-const PREFERENCE: &str = "additionalNotesRoots";
+pub(super) const PREFERENCE: &str = "additionalNotesRoots";
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let roots = Roots { node: context.node.clone(), data_dir: Arc::default() };
@@ -237,7 +237,7 @@ fn refusal(error: NotesRootError) -> Answer {
 }
 
 /// The string items of a preference list; `[]` when it is not a list.
-fn strings(value: Option<&Val>) -> Vec<String> {
+pub(super) fn strings(value: Option<&Val>) -> Vec<String> {
     match value {
         Some(Val::Arr(items)) => {
             items.iter().filter_map(Val::as_str).map(str::to_owned).collect()

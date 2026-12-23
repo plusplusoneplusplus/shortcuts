@@ -26,11 +26,6 @@ export class DiffCommentsManager {
         return this.store.read(wsId, key);
     }
 
-    /** Replace every comment stored under `key`. An empty list removes the record. */
-    async writeComments(wsId: string, key: string, comments: DiffComment[]): Promise<void> {
-        this.store.write(wsId, key, comments);
-    }
-
     /** Add a comment. One on a working-tree diff is `ephemeral`. */
     async addComment(
         wsId: string,

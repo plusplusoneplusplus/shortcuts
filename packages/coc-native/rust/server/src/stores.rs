@@ -19,11 +19,16 @@ use serde_json::Value;
 use crate::chat_database::ChatDatabase;
 use crate::file_store::FileStore;
 use crate::internal::{ChannelError, ErrorCode, Registry};
+use crate::language_servers::LanguageServers;
 use crate::pairings::PhonePairings;
+use crate::remote_servers::RemoteServers;
+use crate::sandboxes::Sandboxes;
+use crate::server_logs::ServerLogs;
 use crate::services::auto_pull::AutoPull;
 use crate::services::pull_request_actions::Actions;
 use crate::task_queues::TaskQueues;
 use crate::teams_chats::TeamsChats;
+use crate::terminals::Terminals;
 use crate::voice::Voice;
 
 /// The stores this process opens; `None` for one that stays in Node.
@@ -35,12 +40,17 @@ pub struct Stores {
     pub teams_chats: Option<TeamsChats>,
     pub pairings: Option<PhonePairings>,
     pub voice: Option<Voice>,
+    pub terminals: Option<Terminals>,
+    pub language_servers: Option<LanguageServers>,
+    pub remote_servers: Option<RemoteServers>,
+    pub logs: Option<ServerLogs>,
     pub git_ops: Option<Arc<GitOps>>,
     /// Goes with `git_ops`.
     pub auto_pull: Option<AutoPull>,
     /// The pull requests this front read, once it answers `PullRequestService`.
     pub pull_requests: Arc<OnceLock<Actions>>,
     pub chats: Option<ChatDatabase>,
+    pub sandboxes: Option<Sandboxes>,
     /// The writes of `config.yaml` and the `preferences.json` files
     /// (`settings_files`), which need no opening: each call names its file.
     /// Any process reads them directly, since a write replaces a file in one
@@ -56,6 +66,8 @@ impl Stores {
         let owned = |id| owners.owner(id) == StoreOwner::Server;
         let git_ops: Option<Arc<GitOps>> = owned(StoreId::GitOps).then(Arc::default);
         let chats = owned(StoreId::Sqlite).then(ChatDatabase::default);
+        // `lib.rs` refuses to start with either but not the chat database.
+        let sandboxes = chats.clone().filter(|_| owned(StoreId::Sandboxes)).map(Sandboxes::new);
         let queued = chats.clone().filter(|_| owned(StoreId::Queue));
         Self {
             comments: owned(StoreId::Comments).then(FileStore::comments),
@@ -66,8 +78,15 @@ impl Stores {
             auto_pull: git_ops.clone().map(AutoPull::new),
             git_ops,
             voice: owned(StoreId::Voice).then(Voice::default),
+            terminals: owned(StoreId::Terminals).then(Terminals::default),
+            language_servers: owned(StoreId::LanguageServers).then(LanguageServers::default),
+            // `check_stores` refuses this one without the database.
+            remote_servers: (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
+                .map(|chats| RemoteServers::new(chats, Default::default())),
+            logs: owned(StoreId::Logs).then(ServerLogs::default),
             pull_requests: Arc::default(),
             chats,
+            sandboxes,
             settings: owned(StoreId::Settings),
             queue: queued.map(TaskQueues::new),
         }
@@ -87,6 +106,18 @@ impl Stores {
         }
         if let Some(voice) = &self.voice {
             voice.register(&mut registry);
+        }
+        if let Some(terminals) = &self.terminals {
+            terminals.register(&mut registry);
+        }
+        if let Some(servers) = &self.language_servers {
+            servers.register(&mut registry);
+        }
+        if let Some(servers) = &self.remote_servers {
+            servers.register(&mut registry);
+        }
+        if let Some(logs) = &self.logs {
+            logs.register(&mut registry);
         }
         if let Some(git_ops) = &self.git_ops {
             for op in OPERATIONS {
@@ -113,6 +144,9 @@ impl Stores {
         });
         if let Some(chats) = &self.chats {
             chats.register(&mut registry);
+        }
+        if let Some(sandboxes) = &self.sandboxes {
+            sandboxes.register(&mut registry);
         }
         if let Some(queue) = &self.queue {
             queue.register(&mut registry);

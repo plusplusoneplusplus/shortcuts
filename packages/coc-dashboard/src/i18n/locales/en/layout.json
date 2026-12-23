@@ -16,6 +16,7 @@
     "invalidCanvasPopOutUrl": "Invalid canvas pop-out URL.",
     "chatBrand": "Chat — {{brand}}",
     "invalidPopOutUrl": "Invalid pop-out URL.",
+    "invalidLink": "This link isn't valid",
     "theOwningServerIsUnavailable": "The owning server is unavailable.",
     "devToolsBrand": "Dev Tools — {{brand}}",
     "devTools": "Dev Tools",

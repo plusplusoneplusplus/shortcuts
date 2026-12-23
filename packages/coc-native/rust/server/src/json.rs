@@ -8,21 +8,18 @@
 //!
 //! [`decode`] is strict: it reads only the spelling clients write and answers
 //! `None` for everything else, also for some bodies connect-es would take, so
-//! Node decides those and words their errors. The fields of a `Struct` it read
-//! are in no order.
+//! Node decides those and words their errors. The fields of a `Struct` come out
+//! in JavaScript's order.
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use base64::prelude::{Engine, BASE64_STANDARD};
-use coc_api::json::{Kind as JsonKind, ListValue, Struct, Value as JsonValue};
+use coc_api::json::{Entry, Kind as JsonKind, ListValue, Struct, Value as JsonValue};
 use coc_api::{Message, Name};
+use coc_native_core::ralph::json::Js;
 use coc_native_core::transcripts::json::{write_js_number, write_js_string};
-use prost_reflect::{
-    Cardinality, DescriptorPool, DynamicMessage, FieldDescriptor, Kind, MapKey, MessageDescriptor,
-    Value,
-};
-use serde_json::Value as Json;
+use prost_reflect::{Cardinality, DescriptorPool, FieldDescriptor, Kind, MessageDescriptor};
 
 static POOL: LazyLock<DescriptorPool> =
     LazyLock::new(|| DescriptorPool::decode(coc_api::DESCRIPTORS).expect("the coc.v1 descriptors"));
@@ -45,97 +42,149 @@ pub fn decode<M: Message + Name + Default>(body: &[u8]) -> Option<M> {
 
 /// [`decode`] by message name, to wire bytes.
 pub fn decode_named(full_name: &str, body: &[u8]) -> Option<Vec<u8>> {
-    let body: Json = serde_json::from_slice(body).ok()?;
-    Some(read_message(&descriptor(full_name), &body, 0)?.encode_to_vec())
+    let body = std::str::from_utf8(body).ok()?;
+    // Refuses the half of a surrogate pair, which `Js` would replace.
+    serde_json::from_str::<serde_json::Value>(body).ok()?;
+    read_message(&descriptor(full_name), &Js::parse(body)?, 0)
 }
 
-fn read_message(desc: &MessageDescriptor, json: &Json, depth: usize) -> Option<DynamicMessage> {
+fn read_message(desc: &MessageDescriptor, json: &Js, depth: usize) -> Option<Vec<u8>> {
     if depth > MAX_DEPTH {
         return None;
     }
     if desc.full_name().starts_with("google.protobuf.") {
         return read_well_known(desc, json);
     }
-    let object = json.as_object()?;
-    let mut message = DynamicMessage::new(desc.clone());
+    if !matches!(json, Js::Obj(_)) {
+        return None;
+    }
+    let mut message = Vec::new();
+    let mut oneofs = Vec::new();
     for field in desc.fields() {
         let (name, json_name) = (field.name(), field.json_name());
-        let value = match (object.get(json_name), object.get(name)) {
+        let value = match (json.get(json_name), json.get(name)) {
             (Some(_), Some(_)) if name != json_name => return None,
             (Some(value), _) | (None, Some(value)) => value,
             (None, None) => continue,
         };
         // `null` leaves a field unset, except the type that holds a null.
-        if value.is_null()
+        if *value == Js::Null
             && !matches!(field.kind(), Kind::Message(m) if m.full_name() == "google.protobuf.Value")
         {
             continue;
         }
         if let Some(oneof) = field.containing_oneof() {
-            if oneof.fields().any(|other| message.has_field(&other)) {
+            if oneofs.contains(&oneof) {
                 return None;
             }
+            oneofs.push(oneof);
         }
-        message.set_field(&field, read_field(&field, value, depth)?);
+        read_field(&mut message, &field, value, depth)?;
     }
     Some(message)
 }
 
-fn read_field(field: &FieldDescriptor, json: &Json, depth: usize) -> Option<Value> {
+fn read_field(out: &mut Vec<u8>, field: &FieldDescriptor, json: &Js, depth: usize) -> Option<()> {
+    let kind = field.kind();
     if field.is_map() {
-        let Kind::Message(entry) = field.kind() else { return None };
-        if entry.map_entry_key_field().kind() != Kind::String {
+        let Kind::Message(entry) = kind else { return None };
+        if entry.map_entry_key_field().kind() != Kind::String || !matches!(json, Js::Obj(_)) {
             return None;
         }
         let kind = entry.map_entry_value_field().kind();
-        let read = |(key, value): (&String, &Json)| {
-            Some((MapKey::String(key.clone()), read_value(&kind, value, depth)?))
-        };
-        return json.as_object()?.iter().map(read).collect::<Option<_>>().map(Value::Map);
+        for (key, value) in json.js_entries() {
+            let mut entry = Vec::new();
+            put_bytes(&mut entry, 1, key.as_bytes());
+            read_value(&mut entry, 2, &kind, value, depth)?;
+            put_bytes(out, field.number(), &entry);
+        }
+        return Some(());
     }
-    let kind = field.kind();
     if field.cardinality() == Cardinality::Repeated {
-        let items = json.as_array()?.iter().map(|item| read_value(&kind, item, depth));
-        return items.collect::<Option<_>>().map(Value::List);
+        let Js::Arr(items) = json else { return None };
+        return items
+            .iter()
+            .try_for_each(|item| read_value(out, field.number(), &kind, item, depth));
     }
-    read_value(&kind, json, depth)
+    read_value(out, field.number(), &kind, json, depth)
 }
 
-fn read_value(kind: &Kind, json: &Json, depth: usize) -> Option<Value> {
-    Some(match kind {
-        Kind::Bool => Value::Bool(json.as_bool()?),
-        Kind::String => Value::String(json.as_str()?.to_owned()),
-        Kind::Bytes => Value::Bytes(BASE64_STANDARD.decode(json.as_str()?).ok()?.into()),
-        Kind::Double => Value::F64(json.as_f64()?),
-        Kind::Int32 | Kind::Sint32 | Kind::Sfixed32 => {
-            Value::I32(i32::try_from(json.as_i64()?).ok()?)
+/// Writes one value as field `number` of a message.
+fn read_value(out: &mut Vec<u8>, number: u32, kind: &Kind, json: &Js, depth: usize) -> Option<()> {
+    let value = match (kind, json) {
+        (Kind::Bool, Js::Bool(value)) => u64::from(*value),
+        (Kind::Double, Js::Num(value)) => value.to_bits(),
+        // A negative int32 is sign-extended.
+        (Kind::Int32 | Kind::Sfixed32, _) => {
+            i64::from(i32::try_from(read_integer(json)?).ok()?) as u64
         }
-        Kind::Uint32 | Kind::Fixed32 => Value::U32(u32::try_from(json.as_i64()?).ok()?),
-        Kind::Int64 | Kind::Sint64 | Kind::Sfixed64 => Value::I64(read_int64(json)?),
-        Kind::Uint64 | Kind::Fixed64 => Value::U64(u64::try_from(read_int64(json)?).ok()?),
-        Kind::Float => return None,
-        Kind::Enum(desc) => {
-            Value::EnumNumber(desc.values().find(|v| Some(v.name()) == json.as_str())?.number())
+        (Kind::Uint32 | Kind::Fixed32, _) => u32::try_from(read_integer(json)?).ok()?.into(),
+        (Kind::Int64 | Kind::Sfixed64, _) => read_int64(json)? as u64,
+        (Kind::Uint64 | Kind::Fixed64, _) => u64::try_from(read_int64(json)?).ok()?,
+        (Kind::Enum(desc), Js::Str(name)) => {
+            i64::from(desc.values().find(|v| v.name() == name)?.number()) as u64
         }
-        Kind::Message(desc) => Value::Message(read_message(desc, json, depth + 1)?),
-    })
+        (Kind::String, Js::Str(text)) => {
+            put_bytes(out, number, text.as_bytes());
+            return Some(());
+        }
+        (Kind::Bytes, Js::Str(text)) => {
+            put_bytes(out, number, &BASE64_STANDARD.decode(text).ok()?);
+            return Some(());
+        }
+        (Kind::Message(desc), _) => {
+            put_bytes(out, number, &read_message(desc, json, depth + 1)?);
+            return Some(());
+        }
+        // Also float and the zigzag integers, which `coc.v1` doesn't use.
+        _ => return None,
+    };
+    let wire_type = wire_type(kind);
+    put_varint(out, u64::from(number) << 3 | wire_type);
+    match wire_type {
+        1 => out.extend(value.to_le_bytes()),
+        5 => out.extend((value as u32).to_le_bytes()),
+        _ => put_varint(out, value),
+    }
+    Some(())
+}
+
+fn put_varint(out: &mut Vec<u8>, mut value: u64) {
+    while value >= 0x80 {
+        out.push(value as u8 | 0x80);
+        value >>= 7;
+    }
+    out.push(value as u8);
+}
+
+/// A string, bytes or message field.
+fn put_bytes(out: &mut Vec<u8>, number: u32, bytes: &[u8]) {
+    put_varint(out, u64::from(number) << 3 | 2);
+    put_varint(out, bytes.len() as u64);
+    out.extend_from_slice(bytes);
+}
+
+/// A number that is an exact integer.
+fn read_integer(json: &Js) -> Option<i64> {
+    match json {
+        Js::Num(n) if n.fract() == 0.0 && n.abs() <= MAX_SAFE_INTEGER as f64 => Some(*n as i64),
+        _ => None,
+    }
 }
 
 /// A 64-bit integer as a client writes it: its decimal text, or a number that
 /// is exact.
-fn read_int64(json: &Json) -> Option<i64> {
+fn read_int64(json: &Js) -> Option<i64> {
     match json {
-        Json::String(text) => text.parse().ok().filter(|n: &i64| n.to_string() == *text),
-        _ => json.as_i64().filter(|n| n.unsigned_abs() <= MAX_SAFE_INTEGER as u64),
+        Js::Str(text) => text.parse().ok().filter(|n: &i64| n.to_string() == *text),
+        _ => read_integer(json),
     }
 }
 
-fn read_well_known(desc: &MessageDescriptor, json: &Json) -> Option<DynamicMessage> {
-    let mut message = DynamicMessage::new(desc.clone());
-    match desc.name() {
-        "Timestamp" => {
+fn read_well_known(desc: &MessageDescriptor, json: &Js) -> Option<Vec<u8>> {
+    Some(match (desc.name(), json) {
+        ("Timestamp", Js::Str(text)) => {
             // As `Date.toISOString` and connect-es write it.
-            let text = json.as_str()?;
             if text.len() < 20
                 || !text.is_ascii()
                 || !text.ends_with('Z')
@@ -144,48 +193,65 @@ fn read_well_known(desc: &MessageDescriptor, json: &Json) -> Option<DynamicMessa
             {
                 return None;
             }
-            let time: prost_types::Timestamp = text.parse().ok()?;
-            message.transcode_from(&time).ok()?;
+            text.parse::<prost_types::Timestamp>().ok()?.encode_to_vec()
         }
-        "FieldMask" => {
-            let text = json.as_str()?;
+        ("FieldMask", Js::Str(text)) => {
             let paths = text.split(',').filter(|_| !text.is_empty()).map(|path| {
                 let plain = !path.is_empty()
                     && path.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.');
-                plain.then(|| Value::String(snake_case(path)))
+                plain.then(|| snake_case(path))
             });
-            message.set_field_by_name("paths", Value::List(paths.collect::<Option<_>>()?));
+            prost_types::FieldMask { paths: paths.collect::<Option<_>>()? }.encode_to_vec()
         }
-        "Struct" => message.transcode_from(&read_struct(json.as_object()?)?).ok()?,
-        "Value" => message.transcode_from(&read_json(json)?).ok()?,
-        "ListValue" => {
-            let values = json.as_array()?.iter().map(read_json).collect::<Option<_>>()?;
-            message.transcode_from(&prost_types::ListValue { values }).ok()?;
+        ("Struct", Js::Obj(_)) => json_struct(json).encode_to_vec(),
+        ("Value", _) => json_value(json).encode_to_vec(),
+        ("ListValue", Js::Arr(items)) => {
+            ListValue { values: items.iter().map(json_value).collect() }.encode_to_vec()
         }
         _ => return None,
-    }
-    Some(message)
+    })
 }
 
-fn read_struct(object: &serde_json::Map<String, Json>) -> Option<prost_types::Struct> {
-    let fields = object.iter().map(|(key, value)| Some((key.clone(), read_json(value)?)));
-    Some(prost_types::Struct { fields: fields.collect::<Option<_>>()? })
+/// A JSON object as a `Struct`, its fields in JavaScript's order.
+pub fn json_struct(value: &Js) -> Struct {
+    let field =
+        |(key, value): &(String, Js)| Entry { key: key.clone(), value: Some(json_value(value)) };
+    let fields = value.js_entries().into_iter().filter(|(_, value)| *value != Js::Undef);
+    Struct { fields: fields.map(field).collect() }
 }
 
-fn read_json(json: &Json) -> Option<prost_types::Value> {
-    use prost_types::value::Kind;
-    let kind = match json {
-        Json::Null => Kind::NullValue(0),
-        Json::Bool(value) => Kind::BoolValue(*value),
-        Json::Number(value) => Kind::NumberValue(value.as_f64()?),
-        Json::String(value) => Kind::StringValue(value.clone()),
-        Json::Array(items) => {
-            let values = items.iter().map(read_json).collect::<Option<_>>()?;
-            Kind::ListValue(prost_types::ListValue { values })
+fn json_value(value: &Js) -> JsonValue {
+    let kind = match value {
+        Js::Undef | Js::Null => JsonKind::Null(0),
+        // `JSON.stringify` writes `null` for these.
+        Js::Num(n) if !n.is_finite() => JsonKind::Null(0),
+        Js::Num(n) => JsonKind::Number(*n),
+        Js::Bool(value) => JsonKind::Bool(*value),
+        Js::Str(text) => JsonKind::Text(text.clone()),
+        Js::Arr(items) => {
+            JsonKind::List(ListValue { values: items.iter().map(json_value).collect() })
         }
-        Json::Object(object) => Kind::StructValue(read_struct(object)?),
+        Js::Obj(_) => JsonKind::Struct(json_struct(value)),
     };
-    Some(prost_types::Value { kind: Some(kind) })
+    JsonValue { kind: Some(kind) }
+}
+
+/// The JSON object of a `Struct`, its fields in the order they came.
+pub fn struct_json(value: &Struct) -> Js {
+    let field =
+        |entry: &Entry| (entry.key.clone(), entry.value.as_ref().map_or(Js::Null, value_json));
+    Js::Obj(value.fields.iter().map(field).collect())
+}
+
+fn value_json(value: &JsonValue) -> Js {
+    match &value.kind {
+        None | Some(JsonKind::Null(_)) => Js::Null,
+        Some(JsonKind::Bool(value)) => Js::Bool(*value),
+        Some(JsonKind::Number(value)) => Js::Num(*value),
+        Some(JsonKind::Text(text)) => Js::Str(text.clone()),
+        Some(JsonKind::Struct(fields)) => struct_json(fields),
+        Some(JsonKind::List(list)) => Js::Arr(list.values.iter().map(value_json).collect()),
+    }
 }
 
 fn snake_case(path: &str) -> String {
@@ -349,13 +415,18 @@ fn write_map(out: &mut String, kind: &Kind, entries: &[(u32, Wire<'_>)]) -> Opti
     Some(())
 }
 
-fn write_list(out: &mut String, kind: &Kind, values: &[(u32, Wire<'_>)]) -> Option<()> {
-    let wire_type = match kind {
+/// How one value of `kind` is framed on the wire.
+fn wire_type(kind: &Kind) -> u64 {
+    match kind {
         Kind::String | Kind::Bytes | Kind::Message(_) => 2,
         Kind::Double | Kind::Fixed64 | Kind::Sfixed64 => 1,
         Kind::Float | Kind::Fixed32 | Kind::Sfixed32 => 5,
         _ => 0,
-    };
+    }
+}
+
+fn write_list(out: &mut String, kind: &Kind, values: &[(u32, Wire<'_>)]) -> Option<()> {
+    let wire_type = wire_type(kind);
     let mut first = true;
     out.push('[');
     for (_, value) in values {

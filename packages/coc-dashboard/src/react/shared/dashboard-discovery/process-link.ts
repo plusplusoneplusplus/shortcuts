@@ -46,14 +46,10 @@ export function parseProcessLink(hash: string): ProcessLinkRef | null {
     const [path, query] = stripHash(hash).split('?');
     const parts = path.replace(/^\/+/, '').split('/');
     if (!PROCESS_ROOTS.has(parts[0]) || !parts[1]) return null;
-    try {
-        const processId = decodeSegment(parts[1]).trim();
-        if (!processId) return null;
-        const serverIdentity = new URLSearchParams(query ?? '').get('server')?.trim();
-        return { processId, ...(serverIdentity ? { serverIdentity } : {}) };
-    } catch {
-        return null;
-    }
+    const processId = decodeSegment(parts[1])?.trim();
+    if (!processId) return null;
+    const serverIdentity = new URLSearchParams(query ?? '').get('server')?.trim();
+    return { processId, ...(serverIdentity ? { serverIdentity } : {}) };
 }
 
 /** The link to open a chat by id; pass `serverIdentity` when the chat is not on the page's own server. */

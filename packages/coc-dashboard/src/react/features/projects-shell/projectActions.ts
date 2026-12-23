@@ -55,12 +55,6 @@ export async function attachToProject(groupId: string, workspaceIds: string[], b
     await updateProject(groupId, { repos: members.map(id => ({ id })) }, ['repos'], baseUrl);
 }
 
-/** Remove one workspace from a multi-repo project; the workspace stays registered. */
-export async function detachFromProject(groupId: string, workspaceId: string, baseUrl?: string): Promise<void> {
-    const current = await getRepoGroup(groupId, baseUrl);
-    await updateProject(groupId, { repos: current.repos.filter(r => r.id !== workspaceId).map(r => ({ id: r.id })) }, ['repos'], baseUrl);
-}
-
 /** Rename a project. */
 export async function renameProject(groupId: string, name: string, baseUrl?: string): Promise<void> {
     const trimmed = name.trim();

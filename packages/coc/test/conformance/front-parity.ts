@@ -10,7 +10,8 @@ import { fromBinary, fromJsonString, toBinary, toJson, toJsonString, type DescMe
 import { ChatService } from '@plusplusoneplusplus/coc-api';
 
 export type ChatMethod = 'listMessages' | 'getChat' | 'listChats' | 'updateChat' | 'updateMessage'
-    | 'searchChats' | 'getAttachment' | 'listRecentPrompts' | 'listChatGroups';
+    | 'searchChats' | 'getAttachment' | 'listRecentPrompts' | 'listChatGroups' | 'getQueue' | 'updateQueue'
+    | 'deleteChat' | 'stopChat';
 
 interface Answer { status: number; type?: string; body: Buffer; byFront: boolean }
 
@@ -44,8 +45,11 @@ function hasMap(message: DescMessage, seen = new Set<DescMessage>()): boolean {
     return message.fields.some(field => field.fieldKind === 'map' || (field.message !== undefined && hasMap(field.message, seen)));
 }
 
-/** Both servers' answers to a request must match; answers the JSON one. `byFront`: coc-server answers it itself. */
-export async function sameServiceAnswer<T = Record<string, unknown>>(baseUrl: string, service: DescService, method: string, request: object, byFront = true): Promise<T> {
+/**
+ * Both servers' answers to a request must match; answers the JSON one. `byFront`: coc-server answers it itself.
+ * `except`: a field each server fills with its own time.
+ */
+export async function sameServiceAnswer<T = Record<string, unknown>>(baseUrl: string, service: DescService, method: string, request: object, byFront = true, except?: string): Promise<T> {
     const { output } = service.method[method];
     const unordered = hasMap(output);
     const asked = `${method} ${JSON.stringify(request)}`;
@@ -53,12 +57,17 @@ export async function sameServiceAnswer<T = Record<string, unknown>>(baseUrl: st
     for (const proto of [true, false]) {
         const [ours, node] = await Promise.all([post(baseUrl, service, method, request, { proto }), post(baseUrl, service, method, request, { proto, node: true })]);
         const content = (body: Buffer) => {
+            if (except) {
+                const { [except]: own, ...rest } = (proto ? toJson(output, fromBinary(output, body)) : JSON.parse(body.toString())) as Record<string, unknown>;
+                expect(own, `${asked}: ${except}`).toBeTruthy();
+                return rest;
+            }
             if (unordered) {return proto ? toJson(output, fromBinary(output, body)) : JSON.parse(body.toString());}
             return proto ? toJsonString(output, fromBinary(output, body), { prettySpaces: 1 }) : body.toString();
         };
         const shown = ({ status, type, body }: Answer) => ({ status, type, content: status === 200 ? content(body) : body.toString() });
         expect(shown(ours), asked).toEqual(shown(node));
-        if (proto && !unordered) {expect(ours.body.equals(node.body), `${asked}: the same bytes`).toBe(true);}
+        if (proto && !unordered && !except) {expect(ours.body.equals(node.body), `${asked}: the same bytes`).toBe(true);}
         // An empty answer has no such order.
         if (node.body.length > 0) {expect([ours.byFront, node.byFront], `answered by coc-server: ${asked}`).toEqual([byFront, false]);}
         answer = ours;
@@ -70,7 +79,10 @@ export const sameAnswer = <T = Record<string, unknown>>(baseUrl: string, method:
     sameServiceAnswer<T>(baseUrl, ChatService, method, request, byFront);
 
 /** The JSON answer of one server to one request. */
-export async function oneAnswer(baseUrl: string, method: ChatMethod, request: object, node = false): Promise<{ status: number; body: unknown; byFront: boolean }> {
-    const { status, body, byFront } = await post(baseUrl, ChatService, method, request, { node });
+export async function oneServiceAnswer(baseUrl: string, service: DescService, method: string, request: object, node = false): Promise<{ status: number; body: unknown; byFront: boolean }> {
+    const { status, body, byFront } = await post(baseUrl, service, method, request, { node });
     return { status, body: JSON.parse(body.toString()), byFront };
 }
+
+export const oneAnswer = (baseUrl: string, method: ChatMethod, request: object, node = false) =>
+    oneServiceAnswer(baseUrl, ChatService, method, request, node);

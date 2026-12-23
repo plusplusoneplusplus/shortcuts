@@ -232,6 +232,9 @@ describe('routes', () => {
 
     it('reads classic hashes and falls back to home', () => {
         expect(parseShellRoute('#repos/ws-a')).toEqual({ kind: 'project', selectionId: 'ws-a' });
+        expect(parseShellRoute('#repos/ws-a/explorer/100%.md')).toEqual({ kind: 'project', selectionId: 'ws-a' });
+        expect(parseShellRoute('#repos/group-ai/explorer/100%.md')).toEqual({ kind: 'invalid' });
+        expect(parseShellRoute('#repos/%ZZ/explorer/file.md')).toEqual({ kind: 'invalid' });
         expect(parseShellRoute('#repos/ws-a/git')).toEqual({ kind: 'project', selectionId: 'ws-a' });
         expect(parseShellRoute('#repos/ws-a/activity/p1?x=1')).toEqual({ kind: 'chat', selectionId: 'ws-a', taskId: 'p1' });
         expect(parseShellRoute('#inbox')).toEqual({ kind: 'inbox' });

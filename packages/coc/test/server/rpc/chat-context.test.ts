@@ -51,9 +51,11 @@ describe('the chat-context query', () => {
         expect(chats?.[1]).not.toHaveProperty('pad');
     });
 
-    it('keeps a chat whose reply is streaming', async () => {
-        expect((await ask({ chats: [{ id: 'live', workspaceId: 'ws-1' }], parts: 'whole' })).answer).toEqual({ live: true });
-        expect((await ask({ chats: [{ id: 'live', workspaceId: 'ws-1' }] })).chats).toHaveLength(1);
+    it('sends the reply that is streaming with the whole chat', async () => {
+        const { answer, chats } = await ask({ chats: [{ id: 'live', workspaceId: 'ws-1' }], parts: 'whole' });
+        expect(chats).toHaveLength(1);
+        expect(JSON.parse((answer as unknown as { live: string }).live)).toEqual({ content: 'now', timeline: [] });
+        expect((await ask({ chats: [{ id: 'live', workspaceId: 'ws-1' }] })).answer).not.toHaveProperty('live');
     });
 
     it('refuses other bodies', async () => {
