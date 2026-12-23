@@ -3,11 +3,14 @@
 //!
 //! - [`pr_query`]: the `query_pull_request` tool's request parsing, cursors,
 //!   provider error mapping, CI summaries and GitHub / Azure DevOps result
-//!   mapping (was `query-pull-requests-service.ts`; the provider clients and
-//!   the paging orchestration stay in coc).
+//!   mapping (was `query-pull-requests-service.ts`).
+//! - [`query_pull_requests`]: that tool's provider calls and paging, for
+//!   `coc-server`; Node keeps its own.
 //! - [`create_pr`]: provider detection, credential-refusal and auto-merge
 //!   failure classification and branch names of `createPullRequest` (was
-//!   `create-pull-request-service.ts`; the git steps and provider calls stay).
+//!   `create-pull-request-service.ts`).
+//! - [`open_pull_request`]: the Git steps and provider calls of
+//!   `createPullRequest`, for `coc-server`; Node keeps its own.
 //! - [`patch_metadata`]: patch-transfer provenance sanitization (was
 //!   `git-patch-transfer-metadata.ts`).
 //! - [`rebase_prompt`]: the commit-reorder autopilot prompt.
@@ -27,9 +30,11 @@ pub mod auto_pull_state;
 pub mod create_pr;
 pub mod git_reads;
 pub mod git_rules;
+pub mod open_pull_request;
 pub mod out;
 pub mod patch_metadata;
 pub mod pr_query;
+pub mod query_pull_requests;
 pub mod rebase_prompt;
 pub mod safe_pull;
 

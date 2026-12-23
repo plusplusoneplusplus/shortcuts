@@ -10,11 +10,12 @@
 //! Who answers a tool is settled when it is registered ([`Tool::context`]) and
 //! never changes: a call that fails here has failed. A tool answered here runs
 //! `coc_native_core::llm_tools`, and this file is its [`Host`]: what the chat
-//! database holds is read and written here; the few operations only Node can
-//! answer (another server's chats, the dashboard) are asked of it one by one
-//! (`agent-tool-op`). Every other tool runs whole in Node (`agent-tool-call`).
-//! A tool the user has to approve is one of those, since the question is
-//! asked there.
+//! database holds is read and written here, and pull requests are opened and
+//! looked up here; the few operations only Node can answer (another server's
+//! chats, the dashboard, a chat's pull request links) are asked of it one by
+//! one (`agent-tool-op`). Every other tool runs whole in Node
+//! (`agent-tool-call`). A tool the user has to approve is one of those, since
+//! the question is asked there.
 //!
 //! The rules that keep changes to one chat's decision cards apart hold one lock
 //! per process, so Node runs its own such changes here too (`run`).
@@ -42,6 +43,8 @@ use serde_json::{json, Value};
 
 use crate::chat_database::ChatDatabase;
 use crate::internal::{ChannelError, ErrorCode, Registry};
+use crate::pull_request_lookup::Lookup;
+use crate::pull_request_opener::{remote_url, Opener};
 use crate::rpc::{self, Upstream};
 
 /// What Node may run here by name (`run`).
@@ -79,6 +82,8 @@ struct Registration {
 struct Inner {
     bridge: McpBridge,
     chats: ChatDatabase,
+    pull_requests: Opener,
+    lookup: Lookup,
     node: OnceLock<Upstream>,
     registrations: Mutex<HashMap<String, Registration>>,
 }
@@ -117,6 +122,8 @@ impl AgentTools {
         Self(Arc::new(Inner {
             bridge: McpBridge::default(),
             chats,
+            pull_requests: Opener::default(),
+            lookup: Lookup::default(),
             node: OnceLock::new(),
             registrations: Mutex::default(),
         }))
@@ -252,11 +259,13 @@ impl AgentTools {
         result.unwrap_or_else(|error| text_result(error.message, true))
     }
 
+    fn node(&self) -> Result<&Upstream, ToolError> {
+        self.0.node.get().ok_or_else(|| ToolError::new("the CoC server is still starting"))
+    }
+
     /// Waits as long as it takes: the tool may be asking the user.
     async fn ask_node(&self, query: &str, body: &Value) -> Result<Value, ToolError> {
-        let starting = || ToolError::new("the CoC server is still starting");
-        let node = self.0.node.get().ok_or_else(starting)?;
-        rpc::query_and_wait(node, query, body)
+        rpc::query_and_wait(self.node()?, query, body)
             .await
             .map_err(|error| ToolError::new(format!("the CoC server did not answer: {error}")))
     }
@@ -554,6 +563,21 @@ impl BoundHost<'_> {
             "workspaces.name" => {
                 let id = next().js_string();
                 tools.database(move |database| workspace_name(database, &id)).await
+            }
+            "git.remoteUrl" => remote_url(next().js_string()).await.map(Js::Str),
+            "pullRequests.create" => {
+                let input = next();
+                match tools.0.pull_requests.create(tools.node()?, input.clone()).await? {
+                    Some(answer) => Ok(answer),
+                    None => self.host.node(op, vec![input]).await,
+                }
+            }
+            "pullRequests.query" => {
+                let asked = next();
+                match tools.0.lookup.query(tools.node()?, &asked).await? {
+                    Some(answer) => Ok(Js::Str(answer)),
+                    None => self.host.node(op, vec![asked]).await,
+                }
             }
             _ => self.host.node(op, args.collect()).await,
         }
