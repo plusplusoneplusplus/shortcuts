@@ -73,6 +73,8 @@ async fn node_answers_what_only_it_knows() {
         ("ProjectService/CreateContextItems", project.clone()),
         ("ProjectService/UpdateContextItem", note),
         ("ProjectService/DeleteContextItem", project),
+        ("ProjectService/GetChatList", json!({ "scopeId": "none" })),
+        ("ProjectService/DeleteChatFolder", json!({ "scopeId": "none", "id": "x" })),
     ] {
         assert_eq!(front.rpc(method, body).await["code"], "not_found");
     }
