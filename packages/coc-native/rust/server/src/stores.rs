@@ -16,6 +16,7 @@ use coc_native_core::forge_git::ops_store::{GitOpsStore, OPERATIONS};
 use coc_native_core::settings_files;
 use serde_json::Value;
 
+use crate::account_chats::AccountChats;
 use crate::agent_catalog::AgentCatalog;
 use crate::agent_tools::AgentTools;
 use crate::canvas_extensions::CanvasExtensions;
@@ -52,6 +53,7 @@ pub struct Stores {
     pub schedules: Option<FileStore>,
     pub accounts: Option<FileStore>,
     pub teams_chats: Option<TeamsChats>,
+    pub account_chats: Option<AccountChats>,
     pub pairings: Option<PhonePairings>,
     pub voice: Option<Voice>,
     pub terminals: Option<Terminals>,
@@ -106,6 +108,7 @@ impl Stores {
             schedules: owned(StoreId::Schedules).then(FileStore::schedules),
             accounts: owned(StoreId::Accounts).then(FileStore::accounts),
             teams_chats: owned(StoreId::TeamsChats).then(TeamsChats::default),
+            account_chats: owned(StoreId::AccountChats).then(AccountChats::default),
             pairings: owned(StoreId::Pairings).then(PhonePairings::default),
             auto_pull: git_ops.clone().map(AutoPull::new),
             git_ops,
@@ -148,6 +151,9 @@ impl Stores {
             files.register(&mut registry);
         }
         if let Some(chats) = &self.teams_chats {
+            chats.register(&mut registry);
+        }
+        if let Some(chats) = &self.account_chats {
             chats.register(&mut registry);
         }
         if let Some(pairings) = &self.pairings {

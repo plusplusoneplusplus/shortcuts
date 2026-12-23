@@ -77,8 +77,11 @@ async-trait = "0.1"
 coc-connector = { path = "../../sdks/connector", default-features = false }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 messaging-core = { path = "../../sdks/messaging-sdk/crates/messaging-core" }
+messaging-session = { path = "../../sdks/messaging-sdk/crates/messaging-session" }
 messaging-store = { path = "../../sdks/messaging-sdk/crates/messaging-store" }
+slack = { path = "../../sdks/messaging-sdk/crates/slack" }
 teams = { path = "../../sdks/messaging-sdk/crates/teams", default-features = false, features = ["client"] }
+telegram-user = { path = "../../sdks/messaging-sdk/crates/telegram-user" }
 
 [target.'cfg(unix)'.dependencies]
 # `kill(2)` to forward signals to the child's process group, and Linux's
