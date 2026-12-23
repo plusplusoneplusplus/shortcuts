@@ -511,6 +511,13 @@ describe('GitHub client', () => {
         };
     }
 
+    it('never uses the old token in place of an account it cannot read', async () => {
+        fs.writeFileSync(path.join(dataDir, 'accounts.json'), '{');
+        await expect(client()).rejects.toMatchObject({ code: 'credentials-missing', message: expect.stringContaining('damaged') });
+        const ado = parsePrQueryRequest({ provider: 'ado', repository: 'org/project/repo' }).identity;
+        await expect(createPrProviderClientFactory(dataDir)(ado)).rejects.toMatchObject({ code: 'credentials-missing', message: expect.stringContaining('damaged') });
+    });
+
     it.each([
         ['open', 'is:pr repo:o/r is:open sort:updated-desc'],
         ['merged', 'is:pr repo:o/r is:merged sort:updated-desc'],

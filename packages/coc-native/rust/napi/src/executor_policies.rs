@@ -1,8 +1,9 @@
 //! N-API binding for the chat executors' policies (`core::executors::{
-//! tool_ledger, chat_image, turn_policy, tool_approval}`).
+//! tool_ledger, chat_image, turn_policy, tool_approval}`) and the title
+//! model policy (`core::executors::title`).
 //! `src/executor-policies.ts` wraps it. Values cross as JSON text.
 
-use coc_native_core::executors::{chat_image, tool_approval, tool_ledger, turn_policy};
+use coc_native_core::executors::{chat_image, title, tool_approval, tool_ledger, turn_policy};
 use coc_native_core::transcripts::json::Json;
 use napi::{Error, Result, Status};
 use napi_derive::napi;
@@ -154,4 +155,31 @@ pub fn executor_llm_tool_gated_tools(
 #[napi]
 pub fn executor_llm_tool_approval_label(tool_name: String) -> String {
     tool_approval::label(&tool_name)
+}
+
+/// The provider that names a chat, with its title model (and effort).
+#[napi(object)]
+pub struct ExecutorTitlePolicy {
+    pub provider: String,
+    pub model: String,
+    pub reasoning_effort: Option<String>,
+}
+
+/// The title policy for a chat of `provider`; `null` for one with none.
+#[napi]
+pub fn executor_title_generation_policy(provider: String) -> Option<ExecutorTitlePolicy> {
+    title::title_generation_policy(&provider).map(|p| ExecutorTitlePolicy {
+        provider: p.provider.to_owned(),
+        model: p.model.to_owned(),
+        reasoning_effort: p.reasoning_effort.map(str::to_owned),
+    })
+}
+
+/// The error for a title made with another model than the one asked for.
+#[napi]
+pub fn executor_title_model_mismatch(
+    effective_model: Option<String>,
+    expected: String,
+) -> Option<String> {
+    title::title_model_mismatch(effective_model.as_deref(), &expected)
 }

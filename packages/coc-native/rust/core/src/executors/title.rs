@@ -64,3 +64,32 @@ pub fn clean_title(text: &[u16]) -> Vec<u16> {
         .filter(|&u| u != u16::from(b'"') && u != u16::from(b'.'))
         .collect()
 }
+
+/// A chat's title policy: the provider that names it, with its cheapest
+/// model (and effort).
+#[derive(Debug, PartialEq, Eq)]
+pub struct TitlePolicy {
+    pub provider: &'static str,
+    pub model: &'static str,
+    pub reasoning_effort: Option<&'static str>,
+}
+
+/// The title policy for a chat of `provider`. A chat's own provider names
+/// it; Freehand has no known cheap model, so Copilot names its chats. `None`
+/// for a provider with no title model.
+pub fn title_generation_policy(provider: &str) -> Option<TitlePolicy> {
+    let (provider, model, reasoning_effort) = match provider {
+        "copilot" | "freehand" => ("copilot", "gpt-6-luna", None),
+        "codex" => ("codex", "gpt-6-luna", Some("low")),
+        "claude" => ("claude", "haiku", None),
+        _ => return None,
+    };
+    Some(TitlePolicy { provider, model, reasoning_effort })
+}
+
+/// The error for a title a provider produced with another model than the
+/// one asked for (a silent provider fallback), if it did.
+pub fn title_model_mismatch(effective_model: Option<&str>, expected: &str) -> Option<String> {
+    let effective = effective_model.filter(|m| !m.is_empty() && *m != expected)?;
+    Some(format!("AI title generation used unexpected model '{effective}' (expected '{expected}')"))
+}

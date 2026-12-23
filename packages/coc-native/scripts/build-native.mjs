@@ -36,6 +36,7 @@ import { buildCocServer } from './build-coc-server.mjs';
 import { buildSymbolsLsp } from './build-symbols-lsp.mjs';
 import { buildWebView2 } from './build-webview2.mjs';
 import { buildWkWebView } from './build-wkwebview.mjs';
+import { ensureSubmodule } from './submodules.mjs';
 import { writeSharedGitTypes } from './shared-git-types.mjs';
 import { writeSharedModelTypes } from './shared-model-types.mjs';
 import { writeAgentContractTypes } from './agent-contract-types.mjs';
@@ -106,6 +107,8 @@ export function buildNative(options = {}) {
     const dts = `.napi-dts-${process.pid}.d.ts`;
 
     assertTransactionReady(root, logger);
+    // coc-server links auth-sdk, and cargo reads every crate of rust/ first.
+    (options.ensureSubmodule ?? ensureSubmodule)(root, path.join('sdks', 'auth-sdk'), { logger });
     const out = outputDir(root);
     // napi resolves --dts against --output-dir, so with a stage it lands there.
     const dtsFile = path.join(out, dts);

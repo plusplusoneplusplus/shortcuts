@@ -184,15 +184,17 @@ describe('SQLite history isolation', () => {
         stores.push(writer);
         // The native history read is one Rust transaction; inside an enclosing
         // transaction it shares the snapshot the first read of that transaction took.
+        // A plain BEGIN only reads: `transaction()` would take the write lock
+        // and shut the other writer out.
         const native = (store as unknown as { native: NativeProcessStore }).native;
-        const snapshot = store.getDatabase().transaction(() => {
-            native.getProcessRow('history');
-            writer.getDatabase().transaction(() => {
-                writer.getDatabase().prepare('DELETE FROM conversation_turns WHERE process_id = ? AND turn_index >= 100').run('history');
-                writer.getDatabase().prepare("UPDATE processes SET title = 'concurrent' WHERE id = ?").run('history');
-            })();
-            return native.getProcessHistory('history', undefined, 30)!;
+        store.getDatabase().exec('BEGIN');
+        native.getProcessRow('history');
+        writer.getDatabase().transaction(() => {
+            writer.getDatabase().prepare('DELETE FROM conversation_turns WHERE process_id = ? AND turn_index >= 100').run('history');
+            writer.getDatabase().prepare("UPDATE processes SET title = 'concurrent' WHERE id = ?").run('history');
         })();
+        const snapshot = native.getProcessHistory('history', undefined, 30)!;
+        store.getDatabase().exec('COMMIT');
         expect(snapshot.process.title).toBeNull();
         expect(snapshot).toMatchObject({ totalTurns: 200, process: { history_revision: 0 } });
         expect(snapshot.turns[0]!.turn_index).toBe(170);

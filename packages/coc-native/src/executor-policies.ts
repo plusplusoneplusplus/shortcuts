@@ -5,15 +5,17 @@
  * of `chat-image-policy.ts` (failure texts, which attachments are images, the
  * Copilot vision check and the temp-folder cleanup), the reasoning half of
  * `chat-turn-policy-resolver.ts` and the fixed rules of
- * `llm-tool-approval-gate.ts` (which tools are gated, card labels, texts).
- * The exported names and shapes are the old ones where they moved whole.
+ * `llm-tool-approval-gate.ts` (which tools are gated, card labels, texts)
+ * and the title model policy of `title-generator.ts`. The exported names and shapes are the old ones where they moved whole.
  *
  * coc keeps the WSL transport check and connector image revalidation, the
  * model resolution, config read and metadata fetch of the turn policy, and
- * the approval gate's handler wrapping, prompt and session approvals.
+ * the approval gate's handler wrapping, prompt and session approvals, and
+ * the title service's provider call.
  */
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
+import type { ReasoningEffort } from './generated-model-types';
 import type * as Bindings from './native-bindings';
 
 /** The slice of the addon this capability needs. */
@@ -28,6 +30,8 @@ export interface NativeExecutorPoliciesAddon {
     executorLlmToolApprovalConstants: typeof Bindings.executorLlmToolApprovalConstants;
     executorLlmToolGatedTools: typeof Bindings.executorLlmToolGatedTools;
     executorLlmToolApprovalLabel: typeof Bindings.executorLlmToolApprovalLabel;
+    executorTitleGenerationPolicy: typeof Bindings.executorTitleGenerationPolicy;
+    executorTitleModelMismatch: typeof Bindings.executorTitleModelMismatch;
 }
 
 const ADDON_FUNCTIONS: readonly (keyof NativeExecutorPoliciesAddon)[] = [
@@ -41,6 +45,8 @@ const ADDON_FUNCTIONS: readonly (keyof NativeExecutorPoliciesAddon)[] = [
     'executorLlmToolApprovalConstants',
     'executorLlmToolGatedTools',
     'executorLlmToolApprovalLabel',
+    'executorTitleGenerationPolicy',
+    'executorTitleModelMismatch',
 ];
 
 let cached: NativeExecutorPoliciesAddon | undefined;
@@ -311,4 +317,40 @@ export function gatedLlmTools(approvalRequired: readonly string[], toolNames: re
 /** The approval card's label for a tool (its settings label, else its name). */
 export function llmToolApprovalLabel(toolName: string): string {
     return loadNativeExecutorPolicies().executorLlmToolApprovalLabel(toolName);
+}
+
+// ============================================================================
+// Title model policy
+// ============================================================================
+
+/** Who names a chat and with which model (and effort). */
+export interface TitleGenerationPolicy {
+    /** The provider that names the chat. */
+    provider: 'copilot' | 'codex' | 'claude';
+    model: string;
+    reasoningEffort?: ReasoningEffort;
+}
+
+/**
+ * The title policy for a chat of `provider`: its own provider with the
+ * cheapest model it offers (Codex at low effort). Freehand has no known
+ * cheap model, so Copilot names its chats. Throws for a provider with no
+ * title model.
+ */
+export function titleGenerationPolicy(provider: string): TitleGenerationPolicy {
+    const policy = loadNativeExecutorPolicies().executorTitleGenerationPolicy(provider);
+    if (!policy) throw new Error(`No title generation model for provider '${provider}'`);
+    return {
+        provider: policy.provider as TitleGenerationPolicy['provider'],
+        model: policy.model,
+        ...(policy.reasoningEffort ? { reasoningEffort: policy.reasoningEffort as ReasoningEffort } : {}),
+    };
+}
+
+/**
+ * The error message for a title produced by another model than the policy
+ * asked for (a silent provider fallback), or `undefined`.
+ */
+export function titleModelMismatch(effectiveModel: string | undefined, expected: string): string | undefined {
+    return loadNativeExecutorPolicies().executorTitleModelMismatch(effectiveModel || undefined, expected) ?? undefined;
 }

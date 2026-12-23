@@ -16,7 +16,9 @@
  * from `accounts-git-roots.json`, which maps repo folders to their workspace
  * and project and is written by the server. A host with no connected account
  * keeps the machine's own helpers. Azure DevOps keeps the machine's helpers
- * (Git Credential Manager) for now.
+ * (Git Credential Manager) for now. While `accounts.json` is damaged no host's
+ * account is known, so the helper is set for every host and Git over HTTPS
+ * fails instead of using the machine's credentials.
  */
 
 import * as fs from 'fs';
@@ -109,21 +111,27 @@ let applied: string[] = [];
 
 /**
  * Point Git in every process this server starts at the helper, for the hosts
- * that have a connected GitHub account now. Call again after accounts change.
+ * that have a connected GitHub account now, or at every host when that can't be
+ * read (then it throws once done). Call again after accounts change.
  * Does nothing when the built CoC command line script can't be found (tests, dev runs from source).
  */
 export async function applyAgentGitCredentials(dataDir: string, cli = cocCliPath(), env: NodeJS.ProcessEnv = process.env): Promise<void> {
+    const hosts = await getAccountsService(dataDir).list().then(
+        ({ accounts }) => ({ names: accounts.filter(a => a.provider === 'github').map(a => a.host), error: undefined }),
+        (error: unknown) => ({ names: null, error }),
+    );
     if (!baseEnv) baseEnv = { GIT_CONFIG_COUNT: env.GIT_CONFIG_COUNT };
     for (const key of applied) delete env[key];
     if (baseEnv.GIT_CONFIG_COUNT === undefined) delete env.GIT_CONFIG_COUNT; else env.GIT_CONFIG_COUNT = baseEnv.GIT_CONFIG_COUNT;
     applied = [];
-    if (!cli || !fs.existsSync(cli)) return;
-    const hosts = (await getAccountsService(dataDir).list()).accounts.filter(a => a.provider === 'github').map(a => a.host);
-    const next = gitCredentialHelperEnv(hosts, { node: process.execPath, cli, dataDir, electron: Boolean(process.versions.electron) }, baseEnv.GIT_CONFIG_COUNT);
-    for (const [key, value] of Object.entries(next)) {
-        env[key] = value;
-        if (key !== 'GIT_CONFIG_COUNT') applied.push(key);
+    if (cli && fs.existsSync(cli)) {
+        const next = gitCredentialHelperEnv(hosts.names, { node: process.execPath, cli, dataDir, electron: Boolean(process.versions.electron) }, baseEnv.GIT_CONFIG_COUNT);
+        for (const [key, value] of Object.entries(next)) {
+            env[key] = value;
+            if (key !== 'GIT_CONFIG_COUNT') applied.push(key);
+        }
     }
+    if (hosts.error) throw hosts.error;
 }
 
 /**
@@ -135,7 +143,8 @@ export async function applyAgentGitCredentials(dataDir: string, cli = cocCliPath
 export async function startAgentGitCredentials(dataDir: string, store: Pick<ProcessStore, 'getWorkspaces'>, onError: (error: unknown) => void = () => undefined): Promise<() => void> {
     const refresh = async () => {
         try {
-            const hasGitHub = (await getAccountsService(dataDir).list()).accounts.some(a => a.provider === 'github');
+            // Applying the helper below reports a file that can't be read.
+            const hasGitHub = await getAccountsService(dataDir).list().then(({ accounts }) => accounts.some(a => a.provider === 'github'), () => false);
             if (hasGitHub) await writeGitRootsMap(dataDir, store);
             await applyAgentGitCredentials(dataDir);
         } catch (error) {

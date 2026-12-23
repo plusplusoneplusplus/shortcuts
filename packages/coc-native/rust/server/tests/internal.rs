@@ -112,6 +112,10 @@ async fn refuses_requests_without_the_secret() {
         assert_eq!(error_code(&answer), "unauthenticated");
         assert!(!answer.body.to_string().contains(SECRET), "the secret is never echoed");
     }
+    // Neither is a request with the secret that somebody forwarded.
+    let forwarded = format!("{SECRET}\r\nX-Forwarded-For: 127.0.0.1");
+    let answer = call(addr, "POST", "/__coc_internal/v1/ping", &[&forwarded], b"{}").await;
+    assert_eq!(answer.status, 401);
     // Before routing: an unknown path without the secret is 401 too.
     let answer = call(addr, "GET", "/anything", &[], b"").await;
     assert_eq!(answer.status, 401);
