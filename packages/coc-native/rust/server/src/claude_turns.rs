@@ -122,6 +122,17 @@ pub(crate) fn initialize(body: &Value) -> Result<Option<&str>, ChannelError> {
     }
 }
 
+/// The line for the CLI's answer to `initialize`.
+fn initialized(outcome: Result<String, String>) -> Value {
+    match outcome {
+        Ok(response) => json!({
+            "kind": "initialized",
+            "response": serde_json::from_str::<Value>(&response).unwrap_or(json!({})),
+        }),
+        Err(message) => json!({ "kind": "initializeFailed", "message": message }),
+    }
+}
+
 /// One query's state.
 struct QueryState {
     run: ClaudeRun,
@@ -133,6 +144,9 @@ struct QueryState {
     ceiling: u64,
     /// The query's lines; `None` once the `closed` line went out.
     out: Option<mpsc::UnboundedSender<Value>>,
+    /// The `initialize` request, until it is answered. Its line keeps its
+    /// place among the frames.
+    initialize: Option<u32>,
     waiting: HashMap<u32, oneshot::Sender<Result<String, String>>>,
 }
 
@@ -213,7 +227,11 @@ impl Query {
                 );
             }
             Event::Response { id, outcome } => {
-                if let Some(waiter) = lock(&self.state).waiting.remove(&id) {
+                let mut state = lock(&self.state);
+                if state.initialize == Some(id) {
+                    state.initialize = None;
+                    Self::send(&state, initialized(outcome));
+                } else if let Some(waiter) = state.waiting.remove(&id) {
                     let _ = waiter.send(outcome);
                 }
             }
@@ -229,6 +247,9 @@ impl Query {
         }
         state.closed = true;
         state.ceiling += 1;
+        if state.initialize.take().is_some() {
+            Self::send(&state, initialized(Err(reason.clone())));
+        }
         for (_, waiter) in state.waiting.drain() {
             let _ = waiter.send(Err(reason.clone()));
         }
@@ -264,29 +285,19 @@ impl Query {
                 closed: false,
                 inputs: 0,
                 ceiling: 0,
-                out: Some(out.clone()),
+                out: Some(out),
+                initialize: None,
                 waiting: HashMap::new(),
             }),
             run_changed: watch::channel(0).0,
             exited: watch::channel(false).0,
         });
-        match query.request("initialize", initialize) {
-            Ok(answer) => {
-                tokio::spawn(async move {
-                    let _ = out.send(match answer.await {
-                        Ok(Ok(response)) => json!({
-                            "kind": "initialized",
-                            "response": serde_json::from_str::<Value>(&response).unwrap_or(json!({})),
-                        }),
-                        Ok(Err(message)) => {
-                            json!({ "kind": "initializeFailed", "message": message })
-                        }
-                        Err(_) => json!({ "kind": "initializeFailed", "message": DISPOSED_REASON }),
-                    });
-                });
-            }
-            Err(message) => {
-                let _ = out.send(json!({ "kind": "initializeFailed", "message": message }));
+        {
+            // Under the lock, so the answer finds it.
+            let mut state = lock(&query.state);
+            match query.connection.request("initialize", initialize) {
+                Ok(id) => state.initialize = Some(id),
+                Err(error) => Self::send(&state, initialized(Err(error.to_string()))),
             }
         }
         // The CLI's events, in order.
@@ -307,15 +318,11 @@ impl Query {
         lock(&self.state).closed
     }
 
-    fn request(
-        &self,
-        subtype: &str,
-        fields: Option<&str>,
-    ) -> Result<oneshot::Receiver<Result<String, String>>, String> {
+    fn request(&self, subtype: &str) -> Result<oneshot::Receiver<Result<String, String>>, String> {
         let (tx, rx) = oneshot::channel();
         // Under the lock, so the answer finds its waiter.
         let mut state = lock(&self.state);
-        let id = self.connection.request(subtype, fields).map_err(|error| error.to_string())?;
+        let id = self.connection.request(subtype, None).map_err(|error| error.to_string())?;
         state.waiting.insert(id, tx);
         Ok(rx)
     }
@@ -361,7 +368,7 @@ impl Query {
 
     /// A control request to the CLI, with its response (JSON text).
     pub(crate) async fn control(&self, subtype: &str) -> Result<String, String> {
-        self.request(subtype, None)?.await.unwrap_or_else(|_| Err(DISPOSED_REASON.to_owned()))
+        self.request(subtype)?.await.unwrap_or_else(|_| Err(DISPOSED_REASON.to_owned()))
     }
 
     /// Answer a CLI request; `Ok` is JSON text.
