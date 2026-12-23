@@ -744,6 +744,12 @@ pub(super) async fn list(
     Ok(())
 }
 
+/// The skills of a repo, or the Global ones without its id, and the names turned off.
+pub(super) async fn installed(node: &Upstream, repo_id: &str) -> Result<Vec<Extension>, Answer> {
+    let context = Context::ask(node, repo_id).await?;
+    blocking(move || context.list(false, false)).await
+}
+
 pub(super) async fn get(
     node: &Upstream,
     repo_id: &str,
