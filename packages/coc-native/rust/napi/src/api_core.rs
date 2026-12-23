@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use coc_api_core::change_feed::{self, Scope, WatchStep};
+use coc_api_core::change_feed::{self, ChangeScopes, WatchStep};
 use coc_api_core::chat_delivery::{self, FollowUpFacts, Route};
 use coc_api_core::chat_status::{self, Status};
 use coc_api_core::field_mask;
@@ -122,78 +122,27 @@ pub struct NativeChangeScope {
 /// workspace or item is lost or repeated, and a signal that names none widens
 /// the topic to "any" until it is taken.
 #[napi]
-pub struct NativeChangeScopes {
-    keys: HashMap<String, u64>,
-    names: Vec<String>,
-    pending: Vec<(Scope, Scope)>,
-}
-
-fn empty() -> (Scope, Scope) {
-    (Scope::Keys(Vec::new()), Scope::Keys(Vec::new()))
-}
-
-fn is_empty(p: &(Scope, Scope)) -> bool {
-    matches!(p, (Scope::Keys(w), Scope::Keys(i)) if w.is_empty() && i.is_empty())
-}
+pub struct NativeChangeScopes(ChangeScopes);
 
 #[napi]
 impl NativeChangeScopes {
     #[napi(constructor)]
     pub fn new(topics: u32) -> Self {
-        NativeChangeScopes {
-            keys: HashMap::new(),
-            names: Vec::new(),
-            pending: (0..topics).map(|_| empty()).collect(),
-        }
-    }
-
-    fn key(&mut self, s: &str) -> u64 {
-        if let Some(k) = self.keys.get(s) {
-            return *k;
-        }
-        let k = self.names.len() as u64;
-        self.names.push(s.to_owned());
-        self.keys.insert(s.to_owned(), k);
-        k
-    }
-
-    fn slot(&self, topic: u32) -> Option<usize> {
-        let t = topic as usize;
-        (t < self.pending.len()).then_some(t)
+        NativeChangeScopes(ChangeScopes::new(topics as usize))
     }
 
     /// One signal of `topic`: its workspace (none = any) and the items it
     /// names (none = none named). An unknown topic index is ignored.
     #[napi]
     pub fn record(&mut self, topic: u32, workspace_id: Option<String>, ids: Option<Vec<String>>) {
-        let Some(t) = self.slot(topic) else { return };
-        let ws = workspace_id.map(|w| vec![self.key(&w)]);
-        let items = ids
-            .filter(|v| !v.is_empty())
-            .map(|v| v.iter().map(|s| self.key(s)).collect::<Vec<u64>>());
-        let (w, i) = std::mem::replace(&mut self.pending[t], empty());
-        self.pending[t] =
-            (change_feed::merge_scope(w, ws.as_ref()), change_feed::merge_scope(i, items.as_ref()));
+        self.0.record(topic as usize, workspace_id.as_deref(), ids.as_deref());
     }
 
     /// The topic's pending scope, cleared (empty for an unknown topic index).
     #[napi]
     pub fn take(&mut self, topic: u32) -> NativeChangeScope {
-        let Some(t) = self.slot(topic) else {
-            return NativeChangeScope { workspace_ids: Vec::new(), ids: Vec::new() };
-        };
-        let (w, i) = std::mem::replace(&mut self.pending[t], empty());
-        let names = |s: Scope| match s {
-            Scope::All => Vec::new(),
-            Scope::Keys(k) => k.into_iter().map(|k| self.names[k as usize].clone()).collect(),
-        };
-        let out = NativeChangeScope { workspace_ids: names(w), ids: names(i) };
-        // Nothing pending anywhere: forget the strings seen so far.
-        if self.pending.iter().all(is_empty) {
-            self.keys.clear();
-            self.names.clear();
-        }
-        out
+        let (workspace_ids, ids) = self.0.take(topic as usize);
+        NativeChangeScope { workspace_ids, ids }
     }
 }
 
