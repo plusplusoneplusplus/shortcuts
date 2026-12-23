@@ -15,6 +15,8 @@
 //!
 //! [`TaskQueueState`]: super::TaskQueueState
 
+use crate::ralph::json::Js;
+
 /// A key of a gate record, named as the JavaScript object spells it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GateField {
@@ -148,6 +150,52 @@ impl RepoGate {
         }
     }
 
+    /// The gate as forge's `RepoGateState` record; a key without a value is
+    /// left out.
+    pub fn to_record(&self) -> Js {
+        let mut record = Js::obj(vec![]);
+        for key in &self.keys {
+            let p = &self.progress;
+            let text = |text: &Option<String>| Js::opt_str(text.as_deref());
+            let value = match key {
+                GateField::ChainId => Js::str(&*self.chain_id),
+                GateField::ImplementTaskId => Js::str(&*self.implement_task_id),
+                GateField::ImplementProcessId => text(&p.implement_process_id),
+                GateField::TaskKind => text(&p.task_kind),
+                GateField::BaselineSha => text(&p.baseline_sha),
+                GateField::EndSha => text(&p.end_sha),
+                GateField::CommitShas => p
+                    .commit_shas
+                    .as_ref()
+                    .map_or(Js::Undef, |shas| Js::Arr(shas.iter().map(Js::str).collect())),
+                GateField::Outcome => text(&p.outcome),
+                GateField::SubmissionStatus => text(&p.submission_status),
+                GateField::PrUrl => text(&p.pr_url),
+                GateField::PrNumber => Js::opt_num(p.pr_number),
+                GateField::Reason => text(&p.reason),
+            };
+            if value != Js::Undef {
+                record.set(key.name(), value);
+            }
+        }
+        record
+    }
+
+    /// The gate of a stored record; `None` when it names no chain or task.
+    pub fn from_record(record: &Js) -> Option<Self> {
+        let text = |key: GateField| match record.get(key.name()) {
+            Some(Js::Str(text)) => Some(text.clone()),
+            _ => None,
+        };
+        let RepoGateUpdate { progress, keys } = RepoGateUpdate::from_record(record);
+        Some(Self {
+            chain_id: text(GateField::ChainId)?,
+            implement_task_id: text(GateField::ImplementTaskId)?,
+            progress,
+            keys,
+        })
+    }
+
     /// Keys without duplicates, then every field with a value the keys
     /// missed, in field order.
     fn normalize_keys(&mut self) {
@@ -179,6 +227,43 @@ fn keys_only(key: GateField) -> bool {
 pub struct RepoGateUpdate {
     pub progress: PrGateProgress,
     pub keys: Vec<GateField>,
+}
+
+impl RepoGateUpdate {
+    /// The update that assigns every field `record` has.
+    pub fn from_record(record: &Js) -> Self {
+        let text = |key: GateField| match record.get(key.name()) {
+            Some(Js::Str(text)) => Some(text.clone()),
+            _ => None,
+        };
+        let commit_shas = match record.get(GateField::CommitShas.name()) {
+            Some(Js::Arr(shas)) => Some(shas.iter().map(Js::js_string).collect()),
+            _ => None,
+        };
+        let pr_number = match record.get(GateField::PrNumber.name()) {
+            Some(Js::Num(number)) => Some(*number),
+            _ => None,
+        };
+        Self {
+            progress: PrGateProgress {
+                implement_process_id: text(GateField::ImplementProcessId),
+                task_kind: text(GateField::TaskKind),
+                baseline_sha: text(GateField::BaselineSha),
+                end_sha: text(GateField::EndSha),
+                commit_shas,
+                outcome: text(GateField::Outcome),
+                submission_status: text(GateField::SubmissionStatus),
+                pr_url: text(GateField::PrUrl),
+                pr_number,
+                reason: text(GateField::Reason),
+            },
+            keys: record
+                .js_entries()
+                .into_iter()
+                .filter_map(|(key, _)| GateField::from_name(key))
+                .collect(),
+        }
+    }
 }
 
 /// The active gates in `Map` insertion order.
