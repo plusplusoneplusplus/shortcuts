@@ -2,6 +2,11 @@
 //!
 //! Node reaches them over the internal channel ([`Stores::channel`]); this
 //! process's own handlers use them directly.
+//!
+//! `comments` and `schedules` are files ([`crate::file_store`]). `git_ops`:
+//! Node's `GitOpsStore` (coc-native `src/forge-git-repo.ts`) runs each
+//! operation as JSON text through the addon or the channel, and Node's first
+//! call names the data folder, so this process never works one out itself.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};

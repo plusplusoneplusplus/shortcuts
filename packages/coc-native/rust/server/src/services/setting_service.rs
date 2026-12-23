@@ -5,7 +5,8 @@
 //! process. Every other `SettingService` method reads or writes the config
 //! file, preferences or accounts, all still Node's, and stays proxied.
 //! The Node implementation is `checkClaudeProxy` in coc's
-//! `server/rpc/setting-service.ts`.
+//! `server/rpc/setting-service.ts`; both take the `claude.baseUrl` rule from
+//! `coc_base::claude_proxy`.
 
 use std::sync::OnceLock;
 use std::time::Duration;
