@@ -29,10 +29,13 @@ const CHANNELS: &str = "/v1.0/teams/t1/channels";
 const POSTS: &str = "GET /beta/teams/t1/channels/c1/messages?$top=50";
 const SEND: &str = "POST /v1.0/teams/t1/channels/c1/messages";
 
+/// A status, a body and headers.
+type Answer = (u16, Value, Vec<(&'static str, String)>);
+
 /// Graph's answers by `METHOD path`, and what was asked.
 #[derive(Default)]
 struct Graph {
-    answers: Mutex<HashMap<String, (u16, Value, Vec<(&'static str, String)>)>>,
+    answers: Mutex<HashMap<String, Answer>>,
     got: Mutex<Vec<(String, Value)>>,
 }
 
@@ -280,8 +283,8 @@ async fn connects_and_hands_on_what_is_new() {
     setup.polls().await;
     assert_eq!(setup.node.lock().unwrap().messages.len(), 1);
     let told = setup.front.node_got();
-    let told = told.iter().filter(|(path, _)| path.ends_with("/event/teams-connection-status"));
-    let last: Value = serde_json::from_str(&told.last().unwrap().1).unwrap();
+    let told = told.iter().rfind(|(path, _)| path.ends_with("/event/teams-connection-status"));
+    let last: Value = serde_json::from_str(&told.unwrap().1).unwrap();
     assert!(last["status"].as_str().unwrap().contains("\"connected\""));
 }
 

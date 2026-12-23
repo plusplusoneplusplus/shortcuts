@@ -140,7 +140,7 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 30] = [
+    pub const ALL: [StoreId; 31] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
