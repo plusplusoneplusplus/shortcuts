@@ -9,12 +9,14 @@ import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ISDKService } from '../agents';
 import { accountsFrontRegistration } from './accounts/front-registration';
+import { importFrontRegistration, type ImportFrontDeps } from './admin/import-front';
 import { agentProvidersFrontRegistration } from './agent-providers/front-agent-providers';
 import type { CanvasMutationService } from './canvas/canvas-mutation-service';
 import { artifactsFrontRegistration } from './canvas/front-registration';
 import { canvasExtensionsFrontRegistration } from './canvas-extensions/front-registration';
 import { type CommentFrontDeps, commentsFrontRegistration } from './comments/front-registration';
 import type { QueueExecutorBridge } from './core/api-handler';
+import { chatTimersFrontRegistration, type FrontChatTimers } from './cron/front-chat-timers';
 import { dreamsFrontRegistration } from './dreams/front-registration';
 import { turnFrontRegistration, type FrontTurnDeps } from './executors/front-turns';
 import { turnToolsFrontRegistration, type FrontTurnToolsDeps } from './executors/front-turn-tools';
@@ -26,6 +28,7 @@ import { languageServersFrontRegistration } from './language-servers/front-regis
 import { agentToolsFrontRegistration } from './llm-tools/front-registration';
 import { teamsChatsFrontRegistration, type FrontTeamsChats } from './messaging/front-teams-chats';
 import { repoPreferencesFrontRegistration, type SettingsFrontDeps } from './preferences/front-registration';
+import { chatActsFrontRegistration, type FrontChatActDeps } from './processes/front-chat-acts';
 import { chatEventsFrontRegistration } from './processes/front-chat-events';
 import { chatMessagesFrontRegistration, type FrontChatMessageDeps } from './processes/front-chat-messages';
 import { promptCompletionFrontRegistration } from './processes/prompt-completion-front';
@@ -53,6 +56,7 @@ import type { RemoteServerTopologyAction } from './servers/remote-servers';
 import { skillsFrontRegistration } from './skills/front-registration';
 import { diffCommentsFrontRegistration } from './tasks/comments/front-registration';
 import { terminalFrontRegistration } from './terminal/front-terminals';
+import { prWatchesFrontRegistration, type FrontPrWatches } from './triggers/front-pr-watches';
 import { voiceFrontRegistration } from './voice/front-voice';
 import { projectFrontRegistration, type ProjectFrontDeps } from './workspaces/front-projects';
 import { projectClonesFrontRegistration, type ProjectClonesFrontDeps } from './workspaces/front-registration';
@@ -62,6 +66,8 @@ import type { ProcessWebSocketServer } from './streaming/websocket';
 
 /** What the registrations are made from; `index.ts` builds it once. */
 export interface FrontRegistrationDeps {
+    /** The steps of an import that are this server's. */
+    admin: ImportFrontDeps['admin'];
     dataDir: string;
     store: ProcessStore;
     scheduleManager: ScheduleManager;
@@ -98,6 +104,8 @@ export interface FrontRegistrationDeps {
     changes: ChangeFeed;
     /** ChatService's parts that the `chat-context` query shares. */
     chats: ChatContextDeps;
+    /** What stopping, compacting and answering a chat share with ChatService. */
+    chatActs: FrontChatActDeps['chatActs'];
     /** What sending a message shares with ChatService. */
     chatMessages: FrontChatMessageDeps['chatMessages'];
     /** A repo's MCP servers. */
@@ -106,6 +114,10 @@ export interface FrontRegistrationDeps {
     teamsChats: FrontTeamsChats | undefined;
     /** The queues when `coc-server` owns them. */
     queueLink: QueueLink | undefined;
+    /** The crons and wake-ups when `coc-server` owns their timers. */
+    chatTimers: FrontChatTimers | undefined;
+    /** The pull request watches when `coc-server` owns them. */
+    prWatches: FrontPrWatches | undefined;
     /** The artifact and canvas records. */
     canvases: Pick<CanvasMutationService, 'announceSaved'>;
     /** The remote servers when `coc-server` owns them, and how the pages hear of a change. */
@@ -130,14 +142,17 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         canvasExtensionsFrontRegistration(deps),
         changesFrontRegistration(deps.changes),
         chatActivityFrontRegistration({ store }),
+        chatActsFrontRegistration(deps),
         chatContextFrontRegistration(deps.chats),
         chatEventsFrontRegistration(deps),
         chatMessagesFrontRegistration(deps),
+        chatTimersFrontRegistration(deps),
         commentsFrontRegistration({ dataDir, ...deps.comments }),
         diffCommentsFrontRegistration(deps),
         dreamsFrontRegistration(deps),
         extensionContextFrontRegistration({ dataDir, store, config, cronEnabled }),
         gitFrontRegistration(deps),
+        importFrontRegistration(deps),
         languageServerContextFrontRegistration(deps),
         languageServersFrontRegistration(deps),
         mcpFrontRegistration(deps),
@@ -147,6 +162,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         projectClonesFrontRegistration(deps),
         projectFrontRegistration(deps.projects),
         promptCompletionFrontRegistration(deps),
+        prWatchesFrontRegistration(deps),
         pullRequestFrontRegistration(deps),
         queueFrontRegistration({ queueLink: deps.queueLink, queue: deps.chats.queue?.front }),
         remoteServersFrontRegistration(deps),

@@ -6,7 +6,7 @@ mod issues;
 mod pull_requests;
 mod rest;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub use issues::GitHubIssues;
 pub use pull_requests::{

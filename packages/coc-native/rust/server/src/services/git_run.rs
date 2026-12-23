@@ -47,7 +47,7 @@ use coc_native_core::transcripts::json::Json;
 use super::git_service::{count, flag, invalid, required, s, string, text};
 use super::{failed as failed_to, git_worktrees, Answer, Code, ConnectError, Registry};
 use crate::chat_database::ChatDatabase;
-use crate::credentials::Credentials;
+use crate::credentials::{with_no_other_sign_in, Credentials};
 use crate::rpc::{repo_root, send_event, Upstream};
 use crate::stores::{GitOps, Stores};
 
@@ -194,30 +194,6 @@ fn in_background(op: &Op) -> bool {
             | Op::ContinueOperation(_)
             | Op::AbortOperation(_)
     )
-}
-
-/// `env` with the chosen account as the only sign-in for its host: when the
-/// host refuses the token, Git would ask the computer's credential helper or a
-/// password prompt next. Without an account (`env` is empty) both stay.
-fn with_no_other_sign_in(mut env: Vec<(String, String)>) -> Vec<(String, String)> {
-    let url = env.iter().find_map(|(name, key)| {
-        let url = key.strip_prefix("http.").filter(|_| name == "GIT_CONFIG_KEY_0")?;
-        url.strip_suffix("/.extraheader").map(str::to_owned)
-    });
-    if let Some(url) = url {
-        env.retain(|(name, _)| name != "GIT_CONFIG_COUNT");
-        env.extend(
-            [
-                ("GIT_CONFIG_COUNT", "2"),
-                // An empty helper drops the ones configured before it.
-                ("GIT_CONFIG_KEY_1", &format!("credential.{url}.helper")),
-                ("GIT_CONFIG_VALUE_1", ""),
-                ("GIT_ASKPASS", ""),
-            ]
-            .map(|(name, value)| (name.to_owned(), value.to_owned())),
-        );
-    }
-    env
 }
 
 /// connect-node's answer when a handler throws something unexpected.

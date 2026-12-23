@@ -173,11 +173,49 @@ export interface TriggerManagerDeps {
     now?: () => number;
 }
 
+/** What the rest of the server uses of the watches; coc-server's are behind the same calls (`front-pr-watches.ts`). */
+export interface TriggerWatches {
+    armAll(): void;
+    arm(trigger: Trigger): void;
+    disarm(triggerId: string): void;
+    shutdownAll(): void;
+    onActionComplete(triggerId: string, success: boolean, deliveryId?: string): Promise<void> | void;
+    findStaleRepairReason(triggerId: string, deliveryId: string): Promise<string | undefined>;
+    releaseStaleRepair(triggerId: string, deliveryId: string, reason: string): Promise<void> | void;
+    repairNow(triggerId: string): Promise<void>;
+}
+
+/**
+ * Why a CI fix request that is about to run no longer applies, or
+ * undefined when it still does. Outdated: the PR merged or closed, its
+ * monitor was turned off, or a newer commit was pushed after the failure
+ * was seen (that push's CI is judged on its own). Read-only; a provider
+ * read failure counts as still current, since dropping a real fix is worse
+ * than running one late.
+ */
+export async function findStaleRepairReason(
+    deps: Pick<TriggerManagerDeps, 'store' | 'readPrHead'>, triggerId: string, deliveryId: string,
+): Promise<string | undefined> {
+    const trigger = deps.store.getById(triggerId);
+    let check = triggerStaleRepairCheck(trigger, deliveryId, !!deps.readPrHead);
+    if (check.kind === 'readPr' && trigger && deps.readPrHead) {
+        let pr: { prStatus: string; headSha?: string };
+        try {
+            pr = await deps.readPrHead(trigger);
+        } catch (err) {
+            getLogger().debug(LogCategory.AI, `[TriggerManager] Could not re-check PR for ${triggerId}; delivering the fix request: ${err instanceof Error ? err.message : String(err)}`);
+            return undefined;
+        }
+        check = triggerStaleRepairCheck(trigger, deliveryId, true, pr);
+    }
+    return check.kind === 'stale' ? check.reason : undefined;
+}
+
 // ============================================================================
 // TriggerManager
 // ============================================================================
 
-export class TriggerManager {
+export class TriggerManager implements TriggerWatches {
     private readonly deps: TriggerManagerDeps;
     private readonly now: () => number;
     private stopped = false;
@@ -250,28 +288,8 @@ export class TriggerManager {
         this.emit({ type: 'trigger-updated', trigger });
     }
 
-    /**
-     * Why a CI fix request that is about to run no longer applies, or
-     * undefined when it still does. Outdated: the PR merged or closed, its
-     * monitor was turned off, or a newer commit was pushed after the failure
-     * was seen (that push's CI is judged on its own). Read-only; a provider
-     * read failure counts as still current, since dropping a real fix is worse
-     * than running one late.
-     */
-    async findStaleRepairReason(triggerId: string, deliveryId: string): Promise<string | undefined> {
-        const trigger = this.deps.store.getById(triggerId);
-        let check = triggerStaleRepairCheck(trigger, deliveryId, !!this.deps.readPrHead);
-        if (check.kind === 'readPr' && trigger && this.deps.readPrHead) {
-            let pr: { prStatus: string; headSha?: string };
-            try {
-                pr = await this.deps.readPrHead(trigger);
-            } catch (err) {
-                getLogger().debug(LogCategory.AI, `[TriggerManager] Could not re-check PR for ${triggerId}; delivering the fix request: ${err instanceof Error ? err.message : String(err)}`);
-                return undefined;
-            }
-            check = triggerStaleRepairCheck(trigger, deliveryId, true, pr);
-        }
-        return check.kind === 'stale' ? check.reason : undefined;
+    findStaleRepairReason(triggerId: string, deliveryId: string): Promise<string | undefined> {
+        return findStaleRepairReason(this.deps, triggerId, deliveryId);
     }
 
     /**

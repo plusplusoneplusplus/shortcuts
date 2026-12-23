@@ -12,7 +12,7 @@
 
 ## Behavior
 
-- Entries persist in SQLite and are re-armed after a restart. An overdue wakeup fires once.
+- Entries persist in SQLite and are re-armed after a restart. An overdue wakeup fires once. With `COC_STORE_OWNER_CHAT_TIMERS=server` coc-server keeps the clocks and decides (`rust/server/src/chat_timers.rs`); Node still sends the message (`cron/front-chat-timers.ts`). `COC_STORE_OWNER_PR_WATCHES=server` does the same for triggers (`pr_watches.rs`): Node reads the pull request and sends the fix (`triggers/front-pr-watches.ts`).
 - A cron tick is skipped while its chat is running. The cron pauses when the chat failed or was cancelled, or after repeated failures.
 - Crons expire after three days by default and are capped per server.
 - Timers share the server's `BackgroundScheduler`; do not create your own intervals.
