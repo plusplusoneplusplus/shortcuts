@@ -224,6 +224,15 @@ struct Ending {
     moving: Mutex<Moving>,
 }
 
+/// A turn that called no tools has no `toolCalls`.
+fn some_calls(calls: &[Js]) -> Js {
+    if calls.is_empty() {
+        Js::Undef
+    } else {
+        Js::Arr(calls.to_vec())
+    }
+}
+
 fn now_iso() -> Js {
     Js::Str(iso_from_millis(now_millis()))
 }
@@ -432,6 +441,7 @@ fn merge_round(total: Option<Reply>, round: Reply) -> Reply {
         session_id: round.session_id.or(total.session_id),
         model: round.model.or(total.model),
         user_message_event_id: total.user_message_event_id,
+        tool_calls: total.tool_calls.zip(round.tool_calls).map(|(all, new)| [all, new].concat()),
     }
 }
 
@@ -1038,7 +1048,10 @@ impl Ending {
                 self.record_style(style).await;
             }
         }
-        let calls = self.live.tool_calls(0);
+        let calls = match &reply.tool_calls {
+            Some(calls) => calls.clone(),
+            None => self.live.tool_calls(0),
+        };
         let ended = match (first, reply.error.clone()) {
             (true, None) => self.first_done(reply, calls, stopped).await,
             (true, Some(error)) => self.first_failed(error, stopped).await,
@@ -1250,7 +1263,7 @@ impl Ending {
         let mut result = vec![
             ("response", Js::str(response.clone())),
             ("sessionId", opt_str(&reply.session_id)),
-            ("toolCalls", Js::Arr(calls.clone())),
+            ("toolCalls", some_calls(&calls)),
             ("timeline", Js::Arr(timeline.clone())),
             ("pendingSuggestions", suggestions.clone()),
             ("tokenUsage", usage.clone()),
@@ -1271,7 +1284,7 @@ impl Ending {
         turn.extend([
             ("timestamp", now_iso()),
             ("turnIndex", Js::Num(0.0)),
-            ("toolCalls", Js::Arr(calls)),
+            ("toolCalls", some_calls(&calls)),
             ("timeline", Js::Arr(timeline)),
             ("suggestions", suggestions),
         ]);
@@ -1400,7 +1413,7 @@ impl Ending {
             ("content", Js::str(content)),
             ("timestamp", now_iso()),
             ("turnIndex", Js::Num(0.0)),
-            ("toolCalls", Js::Arr(calls)),
+            ("toolCalls", some_calls(&calls)),
             ("timeline", Js::Arr(timeline)),
         ];
         if stopped {

@@ -482,7 +482,11 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             turnAbort.signal.removeEventListener('abort', stop);
             inventory?.dispose();
             // The task's owner removes what its message had attached.
-            await this.finalizeChatTurn(processId, { controller: turnAbort, logLabel: FOLLOW_UP_LOG_LABEL });
+            await this.finalizeChatTurn(processId, {
+                controller: turnAbort, logLabel: FOLLOW_UP_LOG_LABEL,
+                // As a first turn's executor and a later one name the output's folder.
+                workspaceId: start.metadata ? undefined : (task.payload as { workspaceId?: string }).workspaceId,
+            });
         }
     }
 

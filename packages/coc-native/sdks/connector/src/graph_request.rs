@@ -2,6 +2,7 @@
 //! The TypeScript client keeps the transport (fetch, tokens, abort).
 
 use chrono::DateTime;
+#[cfg(feature = "napi")]
 use napi_derive::napi;
 use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use serde_json::{json, Value};
@@ -28,7 +29,7 @@ fn channel_base(base: &str, team_id: &str, channel_id: &str) -> String {
 }
 
 /// `…/messages`, or `…/messages/<root>/replies` for a thread.
-#[napi]
+#[cfg_attr(feature = "napi", napi)]
 pub fn graph_channel_messages_url(
     base: String,
     team_id: String,
@@ -43,7 +44,7 @@ pub fn graph_channel_messages_url(
 }
 
 /// Reply URL for one thread root.
-#[napi]
+#[cfg_attr(feature = "napi", napi)]
 pub fn graph_channel_replies_url(
     base: String,
     team_id: String,
@@ -53,13 +54,13 @@ pub fn graph_channel_replies_url(
     graph_channel_messages_url(base, team_id, channel_id, Some(root_id))
 }
 
-#[napi]
+#[cfg_attr(feature = "napi", napi)]
 pub fn graph_chat_messages_url(base: String, chat_id: String) -> String {
     format!("{base}/chats/{}/messages", enc(&chat_id))
 }
 
 /// `setReaction` URL of a root message, or of a reply when `reply_to` is set.
-#[napi]
+#[cfg_attr(feature = "napi", napi)]
 pub fn graph_reaction_url(
     base: String,
     team_id: String,
@@ -80,14 +81,14 @@ pub fn graph_reaction_url(
     url
 }
 
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeGraphMention {
     pub aad_id: String,
     pub display_name: String,
 }
 
 /// JSON body of a message post; mentions are numbered in order.
-#[napi]
+#[cfg_attr(feature = "napi", napi)]
 pub fn graph_message_payload(
     content: String,
     content_type: String,
@@ -124,7 +125,7 @@ fn same_path(a: &str, b: &str) -> bool {
 
 /// The page URL to fetch: `next_link` when given, else the first page. `None`
 /// when a next link leaves the expected collection, origin or credentials-free form.
-#[napi]
+#[cfg_attr(feature = "napi", napi)]
 pub fn graph_page_url(
     base: String,
     team_id: String,
@@ -189,7 +190,7 @@ fn message_valid(message: &Value) -> bool {
 }
 
 /// A Graph message-list response with every field the reader relies on.
-#[napi]
+#[cfg_attr(feature = "napi", napi)]
 pub fn graph_page_valid(page_json: String) -> bool {
     let Ok(page) = serde_json::from_str::<Value>(&page_json) else {
         return false;
@@ -204,7 +205,7 @@ pub fn graph_page_valid(page_json: String) -> bool {
 }
 
 /// Retry-After as milliseconds: delta-seconds or an HTTP date relative to `now_ms`.
-#[napi]
+#[cfg_attr(feature = "napi", napi)]
 pub fn graph_retry_after_ms(header: String, now_ms: f64) -> Option<f64> {
     let trimmed = header.trim();
     if trimmed.is_empty() {

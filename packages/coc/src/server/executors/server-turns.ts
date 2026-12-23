@@ -122,12 +122,13 @@ export class ServerTurns {
             return Promise.resolve({ outcome: 'failed', message: 'coc-server is no longer waiting for this turn.' });
         }
         const { processId, provider, metadata, signIns } = start;
+        const enqueuedAt = task.createdAt;
         const payload = { ...task.payload, provider };
         return new Promise(resolve => {
             offer.onEvent = onEvent;
             offer.ended = resolve;
             // As JSON text, which keeps the keys in this order.
-            offer.send({ turn: { processId, metadata, signIns, payload: JSON.stringify(payload), config: JSON.stringify(task.config) } });
+            offer.send({ turn: { processId, metadata, signIns, enqueuedAt, payload: JSON.stringify(payload), config: JSON.stringify(task.config) } });
         });
     }
 

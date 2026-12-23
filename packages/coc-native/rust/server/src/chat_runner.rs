@@ -27,7 +27,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use async_trait::async_trait;
 use coc_native_core::store::process_ops::get_process_json;
@@ -38,11 +38,11 @@ use tokio_util::sync::CancellationToken;
 
 use crate::agent_tools::AgentTools;
 use crate::chat_database::ChatDatabase;
-use crate::chat_turns::{
-    Ask, Event, Links, McpTokens, Prepared, Prompt, Provider, Reply, Settings, Steer,
-};
+use crate::chat_turns::{Ask, Event, Links, Prepared, Prompt, Provider, Reply, Settings, Steer};
+use crate::copilot_request::configured_servers;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, Upstream};
+use crate::teams_mcp_tokens::TeamsMcpTokens;
 use crate::turn_end::TurnEnd;
 use crate::turn_guard::{Approvals, Guard};
 use crate::turn_prompt::TurnPrompt;
@@ -60,12 +60,15 @@ struct Inner {
     chats: ChatDatabase,
     agent_tools: AgentTools,
     prompt: TurnPrompt,
-    /// By the provider's name.
-    providers: Vec<(&'static str, Arc<dyn Provider>)>,
+    /// Once the Node server is there ([`ChatTurns::runner`]).
+    providers: OnceLock<Providers>,
     approvals: Approvals,
     /// By chat.
     running: Mutex<HashMap<String, Running>>,
 }
+
+/// The providers whose turns run here, by name.
+pub type Providers = Vec<(&'static str, Arc<dyn Provider>)>;
 
 /// How a chat's turn is reached while its task runs.
 struct Running {
@@ -104,8 +107,21 @@ impl Inner {
         Held { turns: self, chat: chat.to_owned() }
     }
 
+    fn providers(&self) -> &[(&'static str, Arc<dyn Provider>)] {
+        self.providers.get().map_or(&[], Vec::as_slice)
+    }
+
     fn provider(&self, name: &str) -> Option<&Arc<dyn Provider>> {
-        self.providers.iter().find(|(id, _)| *id == name).map(|(_, provider)| provider)
+        self.providers().iter().find(|(id, _)| *id == name).map(|(_, provider)| provider)
+    }
+
+    /// Signs the turn in to the MCP servers whose account CoC keeps.
+    fn mcp_tokens(&self, settings: &Settings) -> TeamsMcpTokens {
+        let servers = settings.mcp_servers.clone().unwrap_or_else(|| {
+            let home = coc_base::paths::home_dir().unwrap_or_default();
+            configured_servers(&settings.working_directory, &home)
+        });
+        TeamsMcpTokens::new(&self.chats.data_dir().unwrap_or_default(), &servers)
     }
 
     async fn chat(&self, id: &str) -> Result<Value, String> {
@@ -132,6 +148,8 @@ struct Begun {
     /// The chat's metadata from before this message, which may have changed the
     /// mode and the model. Not given for a new chat.
     metadata: Option<Value>,
+    /// When the task was queued, in epoch milliseconds.
+    enqueued_at: Option<f64>,
     /// Whether Node can show a sign-in an MCP server wants.
     sign_ins: bool,
     /// The task's, as they are now.
@@ -145,29 +163,26 @@ fn field<'a>(body: &'a Value, name: &str) -> Result<&'a str, ChannelError> {
 }
 
 impl ChatTurns {
-    pub fn new(
-        chats: ChatDatabase,
-        agent_tools: AgentTools,
-        prompt: TurnPrompt,
-        providers: Vec<(&'static str, Arc<dyn Provider>)>,
-    ) -> Self {
+    pub fn new(chats: ChatDatabase, agent_tools: AgentTools, prompt: TurnPrompt) -> Self {
         Self(Arc::new(Inner {
             chats,
             agent_tools,
             prompt,
-            providers,
+            providers: OnceLock::new(),
             approvals: Approvals::default(),
             running: Mutex::default(),
         }))
     }
 
-    pub fn runner(&self, node: Upstream) -> Arc<dyn Runner> {
+    /// What runs the turns of `providers` for the queue.
+    pub fn runner(&self, node: Upstream, providers: Providers) -> Arc<dyn Runner> {
+        self.0.providers.get_or_init(|| providers);
         Arc::new(ChatRunner { turns: Arc::clone(&self.0), node })
     }
 
     /// End what the providers keep running.
     pub async fn stop(&self) {
-        for (_, provider) in &self.0.providers {
+        for (_, provider) in self.0.providers() {
             provider.stop().await;
         }
     }
@@ -194,7 +209,7 @@ impl ChatTurns {
             let turns = turns.clone();
             async move {
                 let chat = field(&body, "processId")?;
-                for (_, provider) in &turns.0.providers {
+                for (_, provider) in turns.0.providers() {
                     provider.leave(chat).await;
                 }
                 turns.0.agent_tools.unregister(chat);
@@ -258,7 +273,7 @@ impl Runner for ChatRunner {
         // Before Node knows of the turn, so that a stop always finds it.
         let stop = cancel.child_token();
         let _held = self.turns.hold(&turn.process_id, stop.clone());
-        let providers: Vec<&str> = self.turns.providers.iter().map(|(name, _)| *name).collect();
+        let providers: Vec<&str> = self.turns.providers().iter().map(|(name, _)| *name).collect();
         let body = json!({ "queue": turn.queue, "task": turn.task_id, "providers": providers });
         let failed =
             |error| Outcome::Failed(format!("The Node server did not run the task: {error}"));
@@ -285,13 +300,17 @@ impl Runner for ChatRunner {
 impl ChatRunner {
     /// Run a turn. The answer is Node's `ServerTurnEnd`.
     async fn turn(&self, task: &Turn, begun: Begun, stop: &CancellationToken) -> Value {
-        let sign_ins = begun.sign_ins;
+        let (sign_ins, enqueued_at) = (begun.sign_ins, begun.enqueued_at);
         let ask = match self.ask(task, begun).await {
             Ok(ask) => ask,
             // Node says so in the chat.
             Err(message) => return json!({ "outcome": "failed", "message": message }),
         };
-        let end = TurnEnd::begin(&self.turns.chats, &self.node, &ask, None).await;
+        let end = TurnEnd::begin(&self.turns.chats, &self.node, &ask, enqueued_at).await;
+        if let Some(message) = end.failed() {
+            let reply = failed(message.to_owned());
+            return self.finish(end, None, None, reply, stop).await;
+        }
         let settings = match turn_settings::resolve(&self.node, &self.turns.chats, &ask).await {
             Ok(settings) => Settings { sign_ins, ..settings },
             Err(message) => return self.finish(end, None, None, failed(message), stop).await,
@@ -374,7 +393,7 @@ impl ChatRunner {
                 approver: tools.approver.clone(),
                 events,
             },
-            mcp_tokens: Arc::new(NoTokens),
+            mcp_tokens: Arc::new(self.turns.mcp_tokens(&turn.settings)),
         };
         let mut run = std::pin::pin!(provider.run(turn, links));
         let reply = loop {
@@ -432,16 +451,6 @@ impl ChatRunner {
             Outcome::Cancelled => json!({ "outcome": "cancelled", "response": response }),
             Outcome::Failed(message) => json!({ "outcome": "failed", "message": message }),
         }
-    }
-}
-
-/// Signing in to the MCP servers whose account CoC keeps does not work here yet.
-struct NoTokens;
-
-#[async_trait]
-impl McpTokens for NoTokens {
-    async fn answer(&self, _request: &Value) -> Result<Value, String> {
-        Err("coc-server cannot sign in to Microsoft Teams for a chat yet.".into())
     }
 }
 

@@ -216,7 +216,7 @@ export interface TurnToolsInput {
     browserInputAllowed?: boolean;
     browserActivation?: boolean;
     askUser: Parameters<ChatBaseExecutor['buildAskUserWiring']>[1];
-    /** `coc-server` writes the turn's timeline, so nothing is noted in this process's. */
+    /** `coc-server` writes the turn's timeline: its tools note there what they did. */
     timelineElsewhere?: boolean;
 }
 
@@ -1032,10 +1032,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             // Write-capable modes only: ask mode is read-only and never opens PRs.
             createPullRequest: input.writes ? this.buildCreatePullRequestDeps(processId, workspaceId, workingDirectory) : undefined,
             includeToolScripting: input.provider !== 'codex',
-            ...(input.timelineElsewhere ? {} : {
-                onLlmToolApprovalDecision: record => this.recordLlmToolApproval(processId, record),
-                onNestedToolEvent: this.buildNestedToolEventHandler(processId),
-            }),
+            ...this.timelineNotes(processId, input.timelineElsewhere),
             workingDirectory,
             // Registered in every mode, so the tool block stays the same and a
             // mid-chat mode switch keeps the conversation's prefix cache.
@@ -1113,7 +1110,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             browserState: this.runtime.getBrowserToolState?.(),
             browserSignal: signal,
             browserActivation: 'resumedFrom' in payload ? false : undefined,
-            ...(timelineElsewhere ? {} : { onLlmToolApprovalDecision: record => this.recordLlmToolApproval(processId, record) }),
+            ...this.timelineNotes(processId, timelineElsewhere),
         });
         const present = new Set(tools.map(tool => tool.name));
         tools.push(...context.tools.filter(tool => !present.has(tool.name)));

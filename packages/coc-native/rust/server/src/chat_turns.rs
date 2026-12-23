@@ -13,12 +13,13 @@
 //!    state, and gives the queue its [`crate::turns::Outcome`].
 //!
 //! A step that fails ends the turn with its message, which the user reads;
-//! nothing is tried again in Node. No turn takes this path yet: each provider's
-//! [`crate::turns::Runner`] will, only while its `COC_TURN_OWNER_…` switch is on.
+//! nothing is tried again in Node. [`crate::chat_runner`] takes the turns of the
+//! providers whose `COC_TURN_OWNER_…` switch is on through these steps.
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use coc_native_core::ralph::json::Js;
 use serde::Serialize;
 use serde_json::{Map, Value};
 use tokio::sync::{mpsc, oneshot};
@@ -314,6 +315,9 @@ pub struct Reply {
     pub usage: Option<Value>,
     /// Copilot's id of the user's message, which a rewind goes back to.
     pub user_message_event_id: Option<String>,
+    /// The turn's tool calls as they are stored, when the provider knows more
+    /// of them than the live turn has: Copilot's say what was permitted.
+    pub tool_calls: Option<Vec<Js>>,
 }
 
 /// Runs a prepared turn on one provider.

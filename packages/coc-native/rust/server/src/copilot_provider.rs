@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use coc_native_core::codex::items::COC_LLM_TOOLS_MCP_SERVER_NAME;
+use coc_native_core::dreams::iso_from_millis;
 use coc_native_core::ralph::json::Js;
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
@@ -83,17 +84,49 @@ fn parsed(line: &Value, key: &str) -> Value {
     line[key].as_str().and_then(|text| serde_json::from_str(text).ok()).unwrap_or_default()
 }
 
-fn reply(result: &Value) -> Reply {
-    let text = |key: &str| result[key].as_str().map(str::to_owned);
+/// `result` is the JSON text of a run's result.
+fn reply(result: &str) -> Reply {
+    let result = Js::parse(result).unwrap_or(Js::Undef);
+    let text = |key: &str| match result.prop(key) {
+        Js::Str(text) => Some(text),
+        _ => None,
+    };
     let failed = || text("error").unwrap_or_else(|| "Copilot did not answer".into());
+    let usage = result.prop("tokenUsage").stringify();
     Reply {
-        error: (result["success"] != true).then(failed),
+        error: (result.prop("success") != Js::Bool(true)).then(failed),
         text: text("response").unwrap_or_default(),
         session_id: text("sessionId"),
         model: text("effectiveModel"),
-        usage: Some(result["tokenUsage"].clone()).filter(|usage| !usage.is_null()),
+        usage: usage
+            .and_then(|usage| serde_json::from_str(&usage).ok())
+            .filter(|usage: &Value| !usage.is_null()),
         user_message_event_id: text("userMessageEventId"),
+        tool_calls: match result.prop("toolCalls") {
+            Js::Arr(calls) => Some(calls.iter().map(stored).collect()),
+            _ => None,
+        },
     }
+}
+
+/// A run's record of a tool call with its times as the chat stores them.
+fn stored(call: &Js) -> Js {
+    fn iso(record: &mut Js, key: &str) {
+        if let Js::Num(millis) = record.prop(key) {
+            record.set(key, Js::Str(iso_from_millis(millis as i64)));
+        }
+    }
+    let mut call = call.clone();
+    iso(&mut call, "startTime");
+    iso(&mut call, "endTime");
+    for key in ["permissionRequest", "permissionResult"] {
+        let mut record = call.prop(key);
+        if record.truthy() {
+            iso(&mut record, "timestamp");
+            call.set(key, record);
+        }
+    }
+    call
 }
 
 /// What answers the questions of a run.
@@ -222,7 +255,7 @@ impl CopilotProvider {
                         }
                         continue;
                     }
-                    "done" => return Some(reply(&parsed(&line, "result"))),
+                    "done" => return Some(reply(line["result"].as_str().unwrap_or_default())),
                     _ => continue,
                 };
                 let _ = events.send(event);

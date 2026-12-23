@@ -50,6 +50,8 @@
 //!   `recordLlmToolApproval`): on its running row now, and on its end row and
 //!   event (`approvalOutcome`). → `{stamped}`: the id of the call whose row
 //!   took it, or `null`.
+//! - `nested` `{processId, eventJson}`: a call a tool script made (coc's
+//!   `ToolEvent`), as a row under the script's own.
 //! - `release` `{processId}`: the turn is over; its readers' streams end.
 //!
 //! Every failure to write is an error naming [`SWITCH`]: Node never writes the
@@ -99,6 +101,8 @@ const STOPPED: &str = "Stopped by user";
 const THROTTLE_CHUNKS: u32 = 400;
 const THROTTLE_TIME: Duration = Duration::from_secs(5);
 /// Its completion is a `suggestions` event Node makes, not a tool row.
+/// Runs a script whose own tool calls are rows under it.
+const SCRIPT_TOOL: &str = "run_tool_script";
 const SUGGESTIONS_TOOL: &str = "suggest_follow_ups";
 /// Lines buffered per `follow` stream before it waits for Node.
 const LINE_QUEUE: usize = 1024;
@@ -200,6 +204,8 @@ struct State {
     pending_steers: Vec<String>,
     /// The turn takes no more steering (coc's `steeringClosed`).
     steering_closed: bool,
+    /// The row each script's calls go under, by the id the script gave.
+    scripts: HashMap<String, Js>,
 }
 
 impl State {
@@ -568,22 +574,7 @@ impl LiveTurn {
         };
         let target = match target {
             Some(id) => Some(id),
-            None => {
-                let running: Vec<Js> = state
-                    .timeline
-                    .iter()
-                    .rev()
-                    .map(|item| item.prop("toolCall"))
-                    .filter(|call| {
-                        call.truthy()
-                            && text(call, "status") == "running"
-                            && !call.prop("approvalOutcome").truthy()
-                            && same_tool_name(text(call, "name"), tool_name)
-                    })
-                    .map(|call| call.prop("id"))
-                    .collect();
-                running.into_iter().find(|id| !state.settled(id))
-            }
+            None => Self::running(&state, tool_name, |call| !call.prop("approvalOutcome").truthy()),
         };
         let id = target.clone().or(given)?;
         let Js::Str(key) = id.clone() else { return None };
@@ -594,6 +585,45 @@ impl LiveTurn {
         }
         state.approvals.insert(key, outcome);
         target
+    }
+
+    /// The newest running call of tool `name` that `fits`.
+    fn running(state: &State, name: &str, fits: impl Fn(&Js) -> bool) -> Option<Js> {
+        state
+            .timeline
+            .iter()
+            .rev()
+            .map(|item| item.prop("toolCall"))
+            .filter(|call| {
+                call.truthy()
+                    && text(call, "status") == "running"
+                    && same_tool_name(text(call, "name"), name)
+                    && fits(call)
+            })
+            .map(|call| call.prop("id"))
+            .find(|id| !state.settled(id))
+    }
+
+    /// A call a tool script made, as coc's `buildNestedToolEventHandler` puts
+    /// it on the reply; `true` when the row is due a write. A script reached
+    /// over the MCP bridge gives an id no row has: its calls go under the
+    /// newest running script, the same one for all of them.
+    pub fn nested(&self, event: &Js) -> bool {
+        let mut event = event.clone();
+        if let Js::Str(given) = event.prop("parentToolCallId") {
+            let mut state = self.lock();
+            let known = state.scripts.get(&given).cloned();
+            let parent = known.unwrap_or_else(|| {
+                let own = Js::str(given.clone());
+                match state.latest_call(|call| call.prop("id") == own) {
+                    Some(_) => own,
+                    None => Self::running(&state, SCRIPT_TOOL, |_| true).unwrap_or(own),
+                }
+            });
+            state.scripts.insert(given, parent.clone());
+            event.set("parentToolCallId", parent);
+        }
+        self.tool(&event)
     }
 
     /// A stopped turn's open tool calls fail, as coc's `settleStoppedTools`.
@@ -1174,6 +1204,21 @@ impl TurnWrites {
             }
         });
         let writes = self.clone();
+        registry.register(AREA, "nested", move |body| {
+            let writes = writes.clone();
+            async move {
+                let turn = writes.turn(&body)?;
+                if turn.nested(&json_field(&body, "eventJson")?) {
+                    let database = Self::database(&writes.chats)
+                        .map_err(|error| ChannelError::new(ErrorCode::Internal, error))?;
+                    turn.flush(database, true)
+                        .await
+                        .map_err(|error| ChannelError::new(ErrorCode::Internal, error))?;
+                }
+                Ok(Value::Null)
+            }
+        });
+        let writes = self.clone();
         registry.register(AREA, "release", move |body| {
             let writes = writes.clone();
             async move {
@@ -1272,6 +1317,51 @@ mod tests {
             line["event"],
             r#"{"type":"tool-failed","toolCallId":"b","toolName":"unknown","parameters":{},"error":"Stopped by user"}"#
         );
+    }
+
+    #[test]
+    fn the_calls_of_a_script_go_under_its_row() {
+        let turn = LiveTurns::default().begin("p");
+        let start = |id: &str, tool: &str, parent: &str| {
+            js(&json!({
+                "type": "tool-start", "toolCallId": id, "toolName": tool, "parentToolCallId": parent,
+            })
+            .to_string())
+        };
+        let (_, mut rx) = turn.follow();
+        turn.tool(&start("one", "mcp__coc__run_tool_script", ""));
+        turn.nested(&start("one-1", "mcp_call", "bridge-1"));
+        turn.tool(&start("two", "mcp__coc__run_tool_script", ""));
+        turn.nested(&start("one-2", "mcp_call", "bridge-1"));
+        turn.nested(&start("two-1", "mcp_call", "bridge-2"));
+        turn.nested(&start("one-3", "mcp_call", "one"));
+        turn.tool(&js(
+            r#"{"type":"tool-complete","toolCallId":"one","toolName":"mcp__coc__run_tool_script"}"#,
+        ));
+        turn.tool(&js(
+            r#"{"type":"tool-complete","toolCallId":"two","toolName":"mcp__coc__run_tool_script"}"#,
+        ));
+        turn.nested(&start("late", "mcp_call", "bridge-3"));
+        let parents: Vec<(String, Value)> = drain(&mut rx)
+            .iter()
+            .map(|line| {
+                let line: Value = serde_json::from_str(line).unwrap();
+                let event: Value = serde_json::from_str(line["event"].as_str().unwrap()).unwrap();
+                (
+                    event["toolCallId"].as_str().unwrap().to_owned(),
+                    event["parentToolCallId"].clone(),
+                )
+            })
+            .filter(|(_, parent)| !parent.is_null())
+            .collect();
+        let expected = [
+            ("one-1", "one"),
+            ("one-2", "one"),
+            ("two-1", "two"),
+            ("one-3", "one"),
+            ("late", "bridge-3"),
+        ];
+        assert_eq!(parents, expected.map(|(id, parent)| (id.to_owned(), json!(parent))));
     }
 
     #[test]

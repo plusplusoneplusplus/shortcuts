@@ -2,7 +2,7 @@
  * Owns the per-tick lifecycle of cron entries:
  * - Schedules timer ticks as `cron:<id>` jobs on the shared `BackgroundScheduler`
  * - On tick: asks coc-native's cron rules whether to fire, skip, pause or expire
- * - Enqueues follow-up tasks via `TaskQueueManager` (chat with processId)
+ * - Enqueues follow-up tasks (`cron-message.ts`)
  * - Tracks execution results, updates store
  * - Reschedules next tick after execution
  * - Handles server shutdown (disarm timers without mutating persisted crons)
@@ -10,15 +10,13 @@
  * Pure execution — no CRUD or REST knowledge.
  */
 
-import * as crypto from 'crypto';
-import type { ProcessStore, TaskQueueManager, QueuedTask } from '@plusplusoneplusplus/forge';
-import { toTaskId, toQueueProcessId } from '@plusplusoneplusplus/forge';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import { PeriodicEntryScheduler } from '../schedule/periodic-entry-scheduler';
 import { completeCronTick, cronTickAction, expireCron, pauseCron } from '@plusplusoneplusplus/coc-native';
 import type { CronEntry, CronChangeEvent, CronStore } from './cron-types';
-import { resolveFollowUpMode } from '../executors/follow-up-mode';
+import { sendCronMessage, type CronMessageDeps } from './cron-message';
 
 // ============================================================================
 // Types
@@ -30,16 +28,16 @@ export type CronEventEmit = (event: CronChangeEvent) => void;
  * Dependencies injected into the executor.
  * Avoids tight coupling to the server's wiring.
  */
-export interface CronExecutorDeps {
+export interface CronExecutorDeps extends CronMessageDeps {
     store: CronStore;
     processStore: ProcessStore;
     /** Shared background scheduler; cron ticks are `cron:<id>` jobs. */
     scheduler: BackgroundScheduler;
-    queueManager: TaskQueueManager | null;
     emit: CronEventEmit;
-    /** Resolve the repo/workspace ID for a given processId. */
-    resolveWorkspaceId: (processId: string) => Promise<string | undefined>;
 }
+
+/** What the rest of the server uses of it; coc-server's timers are behind the same calls (`front-chat-timers.ts`). */
+export type CronTimers = Pick<CronExecutor, 'armTimer' | 'disarmTimer' | 'onTickComplete' | 'shutdownAll'>;
 
 // ============================================================================
 // CronExecutor
@@ -206,89 +204,13 @@ export class CronExecutor {
         try {
             this.inflight.add(cron.processId);
             this.wakeupCounts.set(cron.processId, wakeupCount + 1);
-            await this.enqueueFollowUp(cron);
+            await sendCronMessage(this.deps, cron);
         } catch (err) {
             this.inflight.delete(cron.processId);
             logger.error(LogCategory.AI, `[CronExecutor] Failed to enqueue tick for cron ${cronId}: ${err instanceof Error ? err.message : String(err)}`);
             // Count as a failure
             await this.onTickComplete(cronId, false);
         }
-    }
-
-    // ========================================================================
-    // Internal: enqueue
-    // ========================================================================
-
-    private async enqueueFollowUp(cron: CronEntry): Promise<void> {
-        const queueManager = this.deps.queueManager;
-        if (!queueManager) {
-            throw new Error('TaskQueueManager not available');
-        }
-
-        const logger = getLogger();
-
-        // Find the existing task for this process so we can requeue it
-        const taskId = toTaskId(cron.processId);
-        const existingTask = queueManager.getTask(taskId);
-
-        if (existingTask && existingTask.status === 'completed') {
-            // Requeue from history with the cron prompt.
-            // Re-resolve mode (don't trust stale value on the existing task —
-            // the process's metadata.mode may have changed since the original
-            // turn was enqueued).
-            const mode = await resolveFollowUpMode(this.deps.processStore, cron.processId);
-            queueManager.updateTask(taskId, {
-                displayName: `[Cron] ${cron.description || cron.prompt.substring(0, 40)}`,
-                payload: {
-                    ...existingTask.payload,
-                    mode,
-                    prompt: cron.prompt,
-                    processId: cron.processId,
-                    ...(cron.model ? { model: cron.model } : {}),
-                    context: {
-                        ...((existingTask.payload as Record<string, unknown>).context as Record<string, unknown> ?? {}),
-                        cronId: cron.id,
-                        source: 'cron',
-                    },
-                },
-            });
-            if (!queueManager.requeueFromHistory(taskId)) {
-                await this.enqueueNewFollowUpTask(cron);
-            }
-        } else if (!existingTask || existingTask.status === 'cancelled') {
-            // No existing task in queue or cancelled — enqueue a new follow-up
-            await this.enqueueNewFollowUpTask(cron);
-        } else {
-            // Task exists but is queued/running — shouldn't happen due to guards,
-            // but handle gracefully
-            logger.warn(LogCategory.AI, `[CronExecutor] Unexpected task status for cron ${cron.id}: ${existingTask.status}`);
-            throw new Error(`Process task in unexpected state: ${existingTask.status}`);
-        }
-    }
-
-    private async enqueueNewFollowUpTask(cron: CronEntry): Promise<void> {
-        const queueManager = this.deps.queueManager!;
-        const workspaceId = await this.deps.resolveWorkspaceId(cron.processId);
-        const mode = await resolveFollowUpMode(this.deps.processStore, cron.processId);
-
-        queueManager.enqueue({
-            type: 'chat',
-            priority: 'normal',
-            payload: {
-                kind: 'chat',
-                mode,
-                prompt: cron.prompt,
-                processId: cron.processId,
-                ...(cron.model ? { model: cron.model } : {}),
-                context: {
-                    cronId: cron.id,
-                    source: 'cron',
-                },
-            },
-            config: { ...(cron.model ? { model: cron.model } : {}) },
-            displayName: `[Cron] ${cron.description || cron.prompt.substring(0, 40)}`,
-            repoId: workspaceId,
-        });
     }
 
     // ========================================================================

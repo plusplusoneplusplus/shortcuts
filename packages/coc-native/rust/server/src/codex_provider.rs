@@ -603,6 +603,8 @@ impl CodexProvider {
                     model: model.clone().or(rollout_model),
                     usage,
                     user_message_event_id: None,
+                    // The live turn has them, as the tool events wrote them.
+                    tool_calls: None,
                 }
             }
             End::Failed(message) => Reply { session_id: session.or(thread), ..failed(message) },

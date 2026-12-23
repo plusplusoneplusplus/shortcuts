@@ -153,6 +153,7 @@ struct Setup {
     chats: ChatDatabase,
     node: Arc<Node>,
     turns: ChatTurns,
+    provider: Arc<dyn Provider>,
     registry: Registry,
     upstream: Upstream,
 }
@@ -228,10 +229,10 @@ impl Setup {
         agent_tools.connect(&upstream);
         let prompt = TurnPrompt::new(chats.clone(), None);
         prompt.connect(&upstream);
-        let turns = ChatTurns::new(chats.clone(), agent_tools, prompt, vec![("codex", provider)]);
+        let turns = ChatTurns::new(chats.clone(), agent_tools, prompt);
         let mut registry = Registry::default();
         turns.register(&mut registry);
-        Self { dir, chats, node, turns, registry, upstream }
+        Self { dir, chats, node, turns, provider, registry, upstream }
     }
 
     /// Run the task to its end, with `during` beside it.
@@ -253,7 +254,8 @@ impl Setup {
             payload: "{}".into(),
             config: "{}".into(),
         };
-        let runner = self.turns.runner(self.upstream.clone());
+        let runner =
+            self.turns.runner(self.upstream.clone(), vec![("codex", self.provider.clone())]);
         let cancel = CancellationToken::new();
         let run = runner.run(task, cancel.clone());
         let (outcome, ()) = tokio::time::timeout(WAIT, async { tokio::join!(run, during(cancel)) })
