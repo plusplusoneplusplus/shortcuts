@@ -40,7 +40,7 @@ import { cancelConversation } from '../processes/cancel-conversation';
 import { featureFlags } from '../feature-flags';
 import { BrowserToolStateStore } from '../llm-tools/browser-tools';
 import { createSendMessageCapability } from '../processes/send-message-capability';
-import type { PeerChannel } from '../peers/peer-channel';
+import type { PeerLinksApi } from '../peers/front-peer-channel';
 import { createProjectMessages, type ProjectMessages } from '../peers/project-messages';
 import { registerThreadMessages } from '../peers/thread-messages';
 import { registerSandboxChanges } from '../peers/sandbox-changes';
@@ -209,7 +209,7 @@ export interface RegisterRoutesOptions {
     /** Change signals for dashboards' `changes` streams (absent in some tests). */
     changeFeed?: ChangeFeed;
     /** Typed events to and from other CoC servers (absent in some tests). */
-    peerChannel?: PeerChannel;
+    peerChannel?: PeerLinksApi;
     bridge: MultiRepoQueueRouter;
     queueFacade: TaskQueueManager;
     scheduleManager: ScheduleManager;

@@ -44,6 +44,7 @@ pub mod live_config;
 pub mod mcp_client;
 pub mod page_sockets;
 pub mod pairings;
+pub mod peer_links;
 pub mod prompt_completion;
 pub mod proxy;
 pub mod remote_servers;
@@ -335,6 +336,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                             servers.connect(&node);
                             servers.serve_locally_at(public);
                         }
+                        if let Some(links) = &stores.peer_channel {
+                            links.connect(&node);
+                        }
                         services::Registry::for_owners(&owners, &node, &stores)
                     });
                     if !services.is_empty() {
@@ -396,6 +400,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
     }
     if let Some(servers) = &stores.remote_servers {
         servers.stop();
+    }
+    if let Some(links) = &stores.peer_channel {
+        links.stop();
     }
     if let Some(servers) = &stores.language_servers {
         servers.stop().await;

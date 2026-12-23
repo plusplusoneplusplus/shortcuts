@@ -112,10 +112,13 @@ pub enum StoreId {
     /// The task queues, `queue_*` tables in `Sqlite`, and which task starts
     /// next (`rust/server/src/task_queues.rs`). Needs `Sqlite` moved too.
     Queue,
+    /// The server-to-server event channel: `peer-channel.db` with its shared
+    /// data, the links to the peers this server dials, and `PeerService`.
+    PeerChannel,
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 23] = [
+    pub const ALL: [StoreId; 24] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -139,6 +142,7 @@ impl StoreId {
         StoreId::GitOps,
         StoreId::Settings,
         StoreId::Queue,
+        StoreId::PeerChannel,
     ];
 
     /// The id used in the environment, the TS API and channel paths.
@@ -167,6 +171,7 @@ impl StoreId {
             StoreId::GitOps => "git_ops",
             StoreId::Settings => "settings",
             StoreId::Queue => "queue",
+            StoreId::PeerChannel => "peer_channel",
         }
     }
 
@@ -359,7 +364,8 @@ mod tests {
                 "sqlite",
                 "git_ops",
                 "settings",
-                "queue"
+                "queue",
+                "peer_channel"
             ]
         );
     }

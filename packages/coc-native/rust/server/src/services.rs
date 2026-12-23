@@ -355,6 +355,10 @@ impl Registry {
         if let Some(pages) = &stores.page_sockets {
             pages.accept(&mut registry);
         }
+        // One unit with its store: whoever owns the channel answers its calls.
+        if let Some(links) = &stores.peer_channel {
+            crate::peer_links::register(&mut registry, links);
+        }
         registry
     }
 

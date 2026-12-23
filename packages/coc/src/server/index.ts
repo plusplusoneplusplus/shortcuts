@@ -114,6 +114,7 @@ import { registerRpcServices, type RpcServerContext } from './rpc/register-servi
 import type { ServerServiceDeps } from './rpc/server-service';
 import { servedMethods } from '@plusplusoneplusplus/coc-api';
 import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
+import { FrontPeerChannel } from './peers/front-peer-channel';
 import { PeerChannel } from './peers/peer-channel';
 import { startPeerLinks } from './peers/peer-links';
 import { registerPeerRpc } from './peers/peer-rpc';
@@ -960,7 +961,10 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Typed events to and from other CoC servers (rust: peer_channel). Opened
     // after the startup capability checks so a failed start never leaves
     // peer-channel.db open (Windows then can't remove the data folder).
-    const peerChannel = new PeerChannel(serverIdentity, dataDir);
+    // With COC_STORE_OWNER_PEER_CHANNEL=server, coc-server keeps it and runs PeerService.
+    const frontPeerChannel = storeOwner('peer_channel') === 'server' ? new FrontPeerChannel(serverIdentity, dataDir) : undefined;
+    await frontPeerChannel?.open();
+    const peerChannel = frontPeerChannel ?? new PeerChannel(serverIdentity, dataDir);
     const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, mcpConfig, remoteServerRuntime, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
         store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler, changeFeed, peerChannel,
         notesGitTimerManager,
@@ -1150,6 +1154,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         teamsChats: frontTeamsChats,
         queueLink,
         remoteServers: frontRemoteServers,
+        peerChannel: frontPeerChannel,
         onRemoteServerChanged,
         turns: {
             aiService: resolvedAiService, defaultProvider: effectiveProvider, resolveAiService: resolveAiServiceForProvider,
