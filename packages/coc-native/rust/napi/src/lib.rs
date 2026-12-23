@@ -107,6 +107,7 @@ mod sandbox_quota;
 mod sandbox_repo_url;
 mod sandboxes;
 mod schedule_requests;
+mod schedule_rules;
 mod schedule_store;
 mod schedules;
 mod server_browser;
