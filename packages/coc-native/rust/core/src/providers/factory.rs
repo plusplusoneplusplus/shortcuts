@@ -214,7 +214,7 @@ impl RemoteServices {
             return Ok(None);
         };
         let key = github_service_key(&owner, &repo, &token);
-        let base_url = test_github_api(std::env::var(TEST_GITHUB_API).ok());
+        let base_url = test_api(std::env::var(TEST_GITHUB_API).ok());
         self.reuse(&key, || Service::github(GitHubConfig { token, owner, repo, base_url }))
             .map(Some)
     }
@@ -276,10 +276,11 @@ impl RemoteServices {
 }
 
 /// Where tests put a fake GitHub API.
-const TEST_GITHUB_API: &str = "COC_TEST_GITHUB_API";
+pub const TEST_GITHUB_API: &str = "COC_TEST_GITHUB_API";
 
-/// Requests carry tokens, so only a server on this machine is accepted.
-fn test_github_api(url: Option<String>) -> Option<String> {
+/// The fake API a test's variable names. Requests carry tokens, so only a
+/// server on this machine is accepted.
+pub fn test_api(url: Option<String>) -> Option<String> {
     let url = url?;
     let port = url.strip_prefix("http://127.0.0.1:")?;
     port.parse::<u16>().ok()?;
@@ -351,7 +352,7 @@ mod tests {
 
     #[test]
     fn a_test_github_api_is_only_on_this_machine() {
-        let accepted = |url: &str| test_github_api(Some(url.to_owned())).is_some();
+        let accepted = |url: &str| test_api(Some(url.to_owned())).is_some();
         assert!(accepted("http://127.0.0.1:4000"));
         for url in [
             "https://example.com",
@@ -362,7 +363,7 @@ mod tests {
         ] {
             assert!(!accepted(url), "{url}");
         }
-        assert_eq!(test_github_api(None), None);
+        assert_eq!(test_api(None), None);
     }
 
     #[test]
