@@ -42,7 +42,7 @@ import { BrowserToolStateStore } from '../llm-tools/browser-tools';
 import { createSendMessageCapability } from '../processes/send-message-capability';
 import type { PeerChannel } from '../peers/peer-channel';
 import { registerThreadMessages } from '../peers/thread-messages';
-import { registerSandboxChanges, signalSandboxOrigins } from '../peers/sandbox-changes';
+import { registerSandboxChanges } from '../peers/sandbox-changes';
 import { registerThreadRuns, startThreadRuns } from '../peers/thread-runs';
 import { registerThreadStart, startedSandbox, THREAD_START, THREAD_START_TIMEOUT_MS, type ThreadStartResult } from '../peers/thread-start';
 import { DelegatedJobStore } from '../delegation/delegated-job-store';
@@ -354,9 +354,12 @@ export interface RegisteredRoutes {
     canvasMutations: ReturnType<typeof registerCanvasRoutes>;
     remoteServerRuntime: RemoteServerSource;
     rpc: RpcRouteDeps;
+    /** The servers sandboxes here were made for, once recovery and the PR backfill are done. */
+    sandboxOrigins: Promise<Array<string | undefined>>;
 }
 
 export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions): RegisteredRoutes {
+    let sandboxOrigins: Promise<Array<string | undefined>> = Promise.resolve([]);
     const {
         store, bridge, queueFacade, scheduleManager, repoEventPoller,
         notesGitTimerManager,
@@ -1413,18 +1416,15 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         });
         // After recovery, record PRs that sandbox chats opened before PRs were
         // tracked on sandboxes, so their sandboxes close once those PRs merge.
-        void sandboxService.recover().catch(() => undefined)
+        const recovered = sandboxService.recover().catch(() => undefined)
             .then(() => { void sandboxService.scanDiskUsage().catch(error => getServerLogger().warn({ error }, 'Initial sandbox disk scan failed')); })
             .then(() => backfillSandboxPullRequests(sandboxService, store))
-            .catch(() => undefined)
-            // Tell each server sandboxes here were made for to read them again.
-            .then(async () => {
-                if (opts.peerChannel) signalSandboxOrigins(opts.peerChannel, (await sandboxService.list()).filter(sb => !sb.local).map(sb => sb.origin?.server));
-            })
-            .catch(() => undefined)
-            // Spare checkouts for repos sandboxes used, so the next sandbox starts warm.
-            .then(() => sandboxService.prewarm())
             .catch(() => undefined);
+        // The servers sandboxes here were made for, once recovered: the server tells each to read them again.
+        sandboxOrigins = recovered.then(async () => (await sandboxService.list()).filter(sb => !sb.local).map(sb => sb.origin?.server))
+            .catch(() => []);
+        // Spare checkouts for repos sandboxes used, so the next sandbox starts warm.
+        void recovered.then(() => sandboxService.prewarm()).catch(() => undefined);
         const idleDays = () => sandboxesConfig()?.idleDays ?? DEFAULT_CONFIG.sandboxes.idleDays;
         opts.backgroundScheduler?.register({
             id: 'sandboxes:disk-warning-check',
@@ -1675,7 +1675,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
     return { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService,
         startupReady: Promise.all([remoteResultsReady, remoteReturnReady, threadRunsReady]).then(() => undefined),
-        teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime,
+        teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime, sandboxOrigins,
         // One field per line; add new fields in alphabetical order.
         rpc: {
             chatPullRequests,

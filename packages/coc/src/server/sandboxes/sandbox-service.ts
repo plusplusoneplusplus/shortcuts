@@ -1067,10 +1067,10 @@ function sanitizeFirstChat(value: SandboxFirstChatRequest): SandboxFirstChatRequ
 type SandboxDatabase = NonNullable<ReturnType<ProcessStore['getDatabase']>>;
 const recordCollections = new WeakMap<SandboxDatabase, DocumentCollection<SandboxInfo>>();
 
-/** One sandbox record collection per database, so lookups share its statements and cache. */
 /** Per database: the service's {@link SandboxServiceOptions.onRecordSaved}. */
 const recordListeners = new WeakMap<SandboxDatabase, (record: SandboxInfo) => void>();
 
+/** One sandbox record collection per database, so lookups share its statements and cache. */
 function sandboxRecords(db: SandboxDatabase): DocumentCollection<SandboxInfo> {
     let records = recordCollections.get(db);
     if (!records) {
