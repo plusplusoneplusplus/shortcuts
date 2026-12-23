@@ -110,7 +110,8 @@ require(${JSON.stringify(COC_ENTRY)});
 
     /** All that the database has of a chat, with its JSON read. */
     stored(id: string): unknown {
-        const rows = [this.chat(id), ...this.turns(id), ...this.query('SELECT * FROM turn_performance WHERE process_id = ? ORDER BY turn_index', id)];
+        // A title comes later, on its own.
+        const rows = [{ ...this.chat(id), title: undefined }, ...this.turns(id), ...this.query('SELECT * FROM turn_performance WHERE process_id = ? ORDER BY turn_index', id)];
         return rows.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) =>
             [key, typeof value === 'string' && /^[[{]/.test(value) ? JSON.parse(value) as unknown : value])));
     }
@@ -161,8 +162,10 @@ require(${JSON.stringify(COC_ENTRY)});
         });
     }
 
+    /** The chat's turn is over, and so is the task it was: what Node does after it is done too. */
     async settled(id: string, status: string, turns: number): Promise<void> {
         await until(() => {
+            expect(this.query("SELECT id FROM queue_tasks WHERE status = 'running'")).toEqual([]);
             expect(this.turns(id).filter(turn => !turn.streaming)).toHaveLength(turns);
             expect(this.chat(id).status).toBe(status);
         });
@@ -175,6 +178,11 @@ require(${JSON.stringify(COC_ENTRY)});
             .replace(UUID, '<id>')
             .replace(/queue_\d+-[a-z0-9]+|\d{13}-[a-z0-9]+/g, '<task>')
             .replace(/127\.0\.0\.1:\d+/g, '<address>')
+            .replace(/restart-resume_[0-9a-f]+/g, '<wakeup>')
+            // The live reply may be stored by then or not.
+            .replace(/"throughTurnIndex":\d+/g, '"throughTurnIndex":0')
+            .replace(/seg-[a-z0-9]+-[a-z0-9]+/g, '<segment>')
+            .replace(/"((?:generation|queue_wait|wall|ttft)_ms|tps_\w+)":[\d.]+/g, '"$1":0')
             .replace(/Bearer [^"\\]+/g, 'Bearer <token>')
             .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>')) as T;
     }
@@ -300,7 +308,13 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
     }, 90_000);
 
     describe('Claude', () => {
-        const waiting = (host: Host) => until(() => expect(host.claude().at(-1)?.method).toBe('user'));
+        /** A chat whose turn waits, its message with the CLI. */
+        const waiting = async (host: Host) => {
+            const before = host.claude().length;
+            const id = await host.create('please wait', ChatMode.UNSPECIFIED, 'claude');
+            await until(() => expect(host.claude().slice(before).at(-1)?.method).toBe('user'));
+            return id;
+        };
 
         it('answers a first message and goes on with the session', async () => {
             const seen = await same(async host => {
@@ -324,8 +338,7 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
 
         it('takes a message into the running turn', async () => {
             const seen = await same(async host => {
-                const id = await host.create('please wait', ChatMode.UNSPECIFIED, 'claude');
-                await waiting(host);
+                const id = await waiting(host);
                 await host.client(ChatService).sendMessage({ chatId: id, text: 'hurry up', workspaceId: REPO, delivery: DeliveryMode.STEER });
                 await host.settled(id, 'completed', 3);
                 return words(host, id);
@@ -346,8 +359,7 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
 
         it('stops a turn', async () => {
             await same(async host => {
-                const id = await host.create('please wait', ChatMode.UNSPECIFIED, 'claude');
-                await waiting(host);
+                const id = await waiting(host);
                 await host.client(ChatService).stopChat({ id });
                 await host.settled(id, 'cancelled', 2);
                 await host.send(id, 'after the stop');
