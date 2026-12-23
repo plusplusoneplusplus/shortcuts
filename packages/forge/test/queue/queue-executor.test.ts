@@ -58,6 +58,40 @@ describe('QueueExecutor', () => {
         await vi.waitFor(() => expect(started).toEqual(['active', 'repair-1', 'repair-2', 'ordinary']));
     });
 
+    it('stops the work of a force-failed task, and starts the next one only when it has ended', async () => {
+        const started: string[] = [];
+        const stops: string[] = [];
+        let end!: () => void;
+        const work: TaskExecutor = {
+            async execute(task) {
+                started.push(task.id);
+                if (task.id === 'stuck') {await new Promise<void>(resolve => { end = resolve; });}
+                return { success: false, error: new Error('Task cancelled'), durationMs: 0 };
+            },
+            cancel: id => { stops.push(id); },
+        };
+        executor = new QueueExecutor(queueManager, work, { maxConcurrency: 1 });
+        const input = (id: string): CreateTaskInput => ({ id, repoId: 'repo', type: 'follow-prompt', priority: 'normal', payload: {}, config: {} });
+        queueManager.enqueue({ ...input('stuck'), config: { pauseOnFailure: true } });
+        queueManager.enqueue(input('next'));
+        await vi.waitFor(() => expect(started).toEqual(['stuck']));
+
+        expect(queueManager.forceFailTask('stuck', 'Lost')).toBe(true);
+        const ended = executor.stopWork('stuck');
+        expect(stops).toEqual(['stuck']);
+        await new Promise(resolve => setTimeout(resolve, 200));
+        expect(started).toEqual(['stuck']);
+
+        end();
+        await ended;
+        await vi.waitFor(() => expect(started).toEqual(['stuck', 'next']));
+        expect(queueManager.getTask('stuck')).toMatchObject({ status: 'failed', error: 'Lost' });
+        // Failing it by hand is no reason to pause the repository.
+        expect(queueManager.isRepoPaused('repo')).toBe(false);
+        expect(executor.stopWork('stuck')).toBeUndefined();
+        expect(stops).toEqual(['stuck']);
+    });
+
     // ========================================================================
     // Constructor and Lifecycle
     // ========================================================================

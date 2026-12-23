@@ -111,6 +111,20 @@ describe('git credential helper for agents', () => {
         expect(env.GIT_CONFIG_COUNT).toBe('1');
     });
 
+    it('names coc-server when it has the command line, also where its binary is missing', async () => {
+        const cli = path.join(dataDir, 'index.js');
+        fs.writeFileSync(cli, '');
+        writeAccounts({ accounts: [gh('me')], defaults: { 'github.com': 'me' } }, {});
+        const helper = async (binary: string) => {
+            resetAgentGitCredentialsForTests();
+            const env: NodeJS.ProcessEnv = { COC_SERVER_BIN: binary };
+            await applyAgentGitCredentials(dataDir, cli, env, true);
+            return env.GIT_CONFIG_VALUE_1;
+        };
+        expect(await helper(cli)).toBe(`!'${cli}' coc -- git-credential --data-dir '${dataDir}'`);
+        expect(await helper(path.join(dataDir, 'missing'))).toBe(`!'coc-server' coc -- git-credential --data-dir '${dataDir}'`);
+    });
+
     it('keeps Git off the machine\'s credentials while the accounts file is damaged', async () => {
         const cli = path.join(dataDir, 'index.js');
         fs.writeFileSync(cli, '');

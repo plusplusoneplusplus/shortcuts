@@ -111,8 +111,7 @@ require(${JSON.stringify(COC_ENTRY)});
 
     /** All that the database has of a chat, with its JSON read. */
     stored(id: string): unknown {
-        // A title comes later, on its own.
-        // The number of a turn's row depends on how often a live reply was stored.
+        // A title comes later, on its own; how often a live reply was stored decides the turns' ids.
         const rows = [{ ...this.chat(id), title: undefined }, ...this.turns(id).map(turn => ({ ...turn, id: undefined })), ...this.query('SELECT * FROM turn_performance WHERE process_id = ? ORDER BY turn_index', id)];
         return rows.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) =>
             [key, typeof value === 'string' && /^[[{]/.test(value) ? JSON.parse(value) as unknown : value])));
@@ -301,6 +300,34 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
             await host.settled(id, 'completed', 4);
             return words(host, id);
         });
+    }, 60_000);
+
+    it.each(['copilot', 'claude'])('force-fails a first turn and a follow-up of %s: they stop, and the chat stays failed', async provider => {
+        const seen = await same(async host => {
+            const waits = async (start: () => Promise<string>) => {
+                const before = [host.sent().length, host.claude().length];
+                const id = await start();
+                await until(() => {
+                    if (provider === 'claude') {expect(host.claude().slice(before[1]).at(-1)?.method).toBe('user');} else {expect(host.sent().slice(before[0]).at(-1)?.method).toBe('session.send');}
+                });
+                return id;
+            };
+            const forceFail = async (id: string, turns: number) => {
+                await host.client(ChatService).stopChat({ id, forceFail: true, reason: 'Lost' });
+                expect(host.chat(id)).toMatchObject({ status: 'failed', error: 'Lost' });
+                // The next chat of the repository starts once the turn has ended.
+                const next = await host.create('hello', ChatMode.AUTOPILOT);
+                await until(() => expect(host.chat(next)?.status).toBe('completed'));
+                await host.settled(id, 'failed', turns);
+                return host.chat(id).error;
+            };
+            const id = await waits(() => host.create('please wait', ChatMode.AUTOPILOT, provider));
+            const first = await forceFail(id, 2);
+            await waits(async () => { await host.send(id, 'please wait'); return id; });
+            const second = await forceFail(id, 4);
+            return [first, second, words(host, id)];
+        }, /^$/);
+        expect(seen.slice(0, 2)).toEqual(['Lost', 'Lost']);
     }, 60_000);
 
     it('goes on after a restart: a cut-off chat is told to continue, and a finished one resumes its session', async () => {
