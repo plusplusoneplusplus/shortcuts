@@ -8,6 +8,8 @@ use std::convert::Infallible;
 use std::sync::{Arc, Mutex};
 
 use bytes::Bytes;
+use coc_native_core::sqlite::{Database, Parameters, Value as SqlValue};
+use coc_native_core::store::process_ops::insert_process_json;
 use common::{Front, NodeAnswer};
 use http_body_util::Full;
 use hyper::body::Incoming;
@@ -155,7 +157,7 @@ async fn reads_and_writes_go_to_the_provider_and_only_the_repo_is_nodes() {
     front.node_got();
 
     // Node answers for an Azure DevOps repo without a connected account, and
-    // for what its database keeps.
+    // for what the chat database keeps while this front does not have it open.
     let ado = json!({ "repoId": "ado", "number": 7, "enabled": true });
     assert_eq!(rpc("SetAutoMerge", ado.clone()).await, "node");
     assert_eq!(asked(&front), [SCOPE, "/rpc/coc.v1.PullRequestService/SetAutoMerge"]);
@@ -171,4 +173,86 @@ async fn reads_and_writes_go_to_the_provider_and_only_the_repo_is_nodes() {
     assert_eq!(broken["code"], "internal");
     assert_eq!(asked(&front), [SCOPE]);
     assert_eq!(taken(&calls), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn keeps_chats_progress_and_recents_by_origin() {
+    let front = Front::start("PULL_REQUEST_SERVICE").await;
+    let data = tempfile::tempdir().unwrap();
+    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    let node_side = Database::open(data.path().join("processes.db"), false).unwrap();
+    // `clone` is the same repo as `app`; its remote is only in its checkout.
+    let checkout = data.path().join("clone");
+    std::fs::create_dir_all(&checkout).unwrap();
+    for args in [&["init", "-q"][..], &["remote", "add", "origin", "https://github.com/acme/app"]] {
+        let git = std::process::Command::new("git").current_dir(&checkout).args(args).status();
+        assert!(git.unwrap().success());
+    }
+    let root = checkout.to_str().unwrap().replace('\'', "''");
+    node_side
+        .exec(&format!(
+            "INSERT INTO workspaces (id, name, root_path, remote_url) VALUES
+             ('app', 'App', '/nowhere', 'https://github.com/acme/app.git'),
+             ('clone', 'Clone', '{root}', NULL), ('other', 'Other', '/nowhere', NULL);
+             INSERT INTO pull_request_chat_bindings (workspace_id, pr_id, task_id, created_at)
+             VALUES ('clone', '12', 'old', '2026-01-01T00:00:00.000Z')"
+        ))
+        .unwrap();
+    let chat = json!({
+        "id": "queue_seven", "type": "chat", "status": "completed", "promptPreview": "x",
+        "fullPrompt": "x", "startTime": "2026-01-01T00:00:00.000Z",
+    });
+    insert_process_json(&node_side, &chat.to_string(), "[]").unwrap();
+    front.node_got();
+    let rpc = |method: &'static str, body: Value| {
+        let front = &front;
+        async move { front.rpc(&format!("PullRequestService/{method}"), body).await }
+    };
+
+    let bind = |chat: &str| json!({ "repoId": "app", "number": 7, "chatId": chat });
+    assert_eq!(rpc("UpdatePullRequestChat", bind("queue_seven")).await, json!({}));
+    let chats = rpc("ListPullRequestChats", json!({ "repoId": "clone" })).await;
+    let bound = |at: usize| (&chats["chats"][at]["number"], &chats["chats"][at]["chatId"]);
+    assert_eq!(bound(0), (&json!(7), &json!("seven")));
+    assert_eq!(bound(1), (&json!(12), &json!("old")), "a row kept under a clone's id moves in");
+    assert_eq!(rpc("ListPullRequestChats", json!({ "repoId": "other" })).await, json!({}));
+    let of_chat = json!({ "repoId": "app", "chatId": "queue_seven", "number": 12 });
+    assert_eq!(rpc("ListPullRequestChats", of_chat).await, json!({}));
+    let remote = node_side.prepare("SELECT remote_url FROM workspaces WHERE id = 'clone'");
+    let remote = remote.get(&Parameters::Positional(vec![])).unwrap().unwrap();
+    let found = SqlValue::Text("https://github.com/acme/app".into());
+    assert_eq!(remote.get("remote_url"), Some(&found));
+
+    let mine =
+        json!({ "repoId": "app", "number": 7, "headSha": "h1", "reviewedFiles": ["a", "a"] });
+    let saved = rpc("UpdateReviewProgress", json!({ "progress": mine })).await;
+    assert_eq!(saved["progress"]["reviewedFiles"], json!(["a"]));
+    let at = |head: &str| json!({ "repoId": "clone", "number": 7, "headSha": head });
+    let read = rpc("GetReviewProgress", at("h1")).await;
+    assert_eq!(read["progress"]["reviewedFiles"], json!(["a"]));
+    assert_eq!(rpc("GetReviewProgress", at("h2")).await["progress"]["reviewedFiles"], Value::Null);
+
+    let add = json!({ "repoId": "app", "add": { "number": 7, "title": " Seven " } });
+    let added = rpc("UpdateRecentPullRequests", add).await;
+    assert_eq!(added["pullRequests"][0]["title"], "Seven");
+    let listed = rpc("ListRecentPullRequests", json!({ "repoId": "clone" })).await;
+    assert_eq!(listed, added);
+    let gone = rpc("ListRecentPullRequests", json!({ "repoId": "gone" })).await;
+    assert_eq!(
+        (&gone["code"], &gone["message"]),
+        (&json!("not_found"), &json!("Repo gone not found"))
+    );
+    assert_eq!(asked(&front), Vec::<String>::new(), "Node was asked nothing");
+
+    // Starting over archives the chat, which is stored with its queue prefix.
+    let fresh = json!({ "repoId": "clone", "number": 7, "archiveBoundChat": true });
+    let archived = rpc("UpdatePullRequestChat", fresh.clone()).await;
+    assert_eq!(archived["archivedChatId"], "seven");
+    let row = node_side.prepare("SELECT archived FROM processes WHERE id = 'queue_seven'");
+    let row = row.get(&Parameters::Positional(vec![])).unwrap().unwrap();
+    assert_eq!(row.get("archived"), Some(&SqlValue::Integer(1)));
+    let told = front.node_got();
+    assert!(told.len() == 1 && told[0].0.ends_with("/event/chat-changed"), "{told:?}");
+    assert!(told[0].1.contains("queue_seven"));
+    assert_eq!(rpc("UpdatePullRequestChat", fresh).await["message"], "Binding not found");
 }

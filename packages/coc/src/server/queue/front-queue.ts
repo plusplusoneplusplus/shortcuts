@@ -40,15 +40,21 @@ export function createFrontQueue(ctx: QueueRouteContext, ops: Pick<ReturnType<ty
             };
         },
 
-        /** Make one change in `queue`, or in every queue when it is null, with `global` as the settings for new queues. */
-        async change(link: QueueLink, { queue, op, args, global }: Record<string, unknown>): Promise<object | undefined> {
+        /**
+         * Make one change in `queue`, or in every queue when it is null, with `global` as the settings for new queues.
+         * `args` is a list, or its JSON text where the order of the keys is stored.
+         */
+        async change(link: QueueLink, { queue, op, args: list, global }: Record<string, unknown>): Promise<object | undefined> {
+            const args: unknown = typeof list === 'string' ? JSON.parse(list) : list;
             const one = typeof queue === 'number' ? link.managerOf(queue) : undefined;
             if (!QUEUE_OPERATIONS.includes(op as Operation) || !Array.isArray(args) || (queue !== null && !one)) {return undefined;}
             for (const [key, value] of Object.entries((global ?? {}) as GlobalSettings)) {Object.assign(state, { [key]: value ?? undefined });}
             // JSON has no undefined; only a task delay means something by null.
             const given = op === 'setTaskDelayMinutes' ? args : args.map(arg => arg ?? undefined);
             const results = (one ? [one] : [...bridge.registry.getAllQueues().values()])
-                .map(manager => (manager[op as Operation] as (this: TaskQueueManager, ...args: unknown[]) => unknown).apply(manager, given) ?? null);
+                .map(manager => (manager[op as Operation] as (this: TaskQueueManager, ...args: unknown[]) => unknown).apply(manager, given) ?? null)
+                // A task is only named: coc-server has its own copy.
+                .map(result => typeof result === 'object' && result !== null ? true : result);
             await link.stored();
             return { results };
         },
@@ -78,5 +84,6 @@ export function queueFrontRegistration({ queueLink: link, queue }: { queueLink: 
             'queue-cancel': async body => queue?.cancel(link, body),
             'queue-change': async body => queue?.change(link, body),
         },
+        streams: { 'run-task': (body, send) => link.runTask(body, send) },
     } : {};
 }

@@ -39,10 +39,17 @@ pub const RECORDS_KEY: &str = "_server";
 /// Node's side of what the engine asks.
 const HOST_QUERY: &str = "sandbox-host";
 /// The longest Node's side may take: a repo's setup command has 30 minutes or more.
-const HOST_LIMIT: Duration = Duration::from_secs(2 * 60 * 60);
+pub const HOST_LIMIT: Duration = Duration::from_secs(2 * 60 * 60);
 
-/// The engine and the data folder it is for.
-type Opened = (String, Engine<EngineHost>);
+/// The engine, what it asks and the data folder it is for.
+struct Opened {
+    data_dir: String,
+    engine: SandboxEngine,
+    host: EngineHost,
+}
+
+/// The engine of this process.
+pub type SandboxEngine = Engine<EngineHost>;
 
 /// The one engine of this process, opened by Node's first call.
 #[derive(Clone)]
@@ -93,12 +100,12 @@ impl Sandboxes {
         Ok(answer.stringify().unwrap_or_default())
     }
 
-    fn engine(&self, data_dir: &str) -> Result<Engine<EngineHost>, ChannelError> {
+    fn engine(&self, data_dir: &str) -> Result<SandboxEngine, ChannelError> {
         let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((opened, engine)) = open.as_ref() {
+        if let Some(opened) = open.as_ref() {
             // Two folders would mean two writers behind one owner.
-            return if opened == data_dir {
-                Ok(engine.clone())
+            return if opened.data_dir == data_dir {
+                Ok(opened.engine.clone())
             } else {
                 let message = "the sandboxes are open on another data folder";
                 Err(ChannelError::new(ErrorCode::InvalidArgument, message))
@@ -114,14 +121,22 @@ impl Sandboxes {
             credentials: self.credentials.clone(),
             node: self.node.subscribe(),
         };
-        let engine = Engine::new(data_dir.to_owned(), host);
-        *open = Some((data_dir.to_owned(), engine.clone()));
+        let engine = Engine::new(data_dir.to_owned(), host.clone());
+        *open = Some(Opened { data_dir: data_dir.to_owned(), engine: engine.clone(), host });
         Ok(engine)
+    }
+
+    /// The engine for this process's own handlers, and what it asks, once Node
+    /// opened it (it recovers the sandboxes when it starts).
+    pub fn opened(&self) -> Option<(SandboxEngine, EngineHost)> {
+        let open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        open.as_ref().map(|opened| (opened.engine.clone(), opened.host.clone()))
     }
 }
 
 /// What the engine needs: records, Git and sign-ins here, the rest from Node.
-struct EngineHost {
+#[derive(Clone)]
+pub struct EngineHost {
     records: Arc<Documents>,
     credentials: Credentials,
     node: watch::Receiver<Option<Upstream>>,

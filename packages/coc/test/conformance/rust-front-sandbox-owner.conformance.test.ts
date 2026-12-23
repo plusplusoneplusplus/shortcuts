@@ -11,12 +11,14 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { toJson } from '@bufbuild/protobuf';
-import type { Client } from '@connectrpc/connect';
-import { createCocClient, createCocTransport, SandboxSchema, SandboxService, SandboxState } from '@plusplusoneplusplus/coc-api';
+import { Code, type Client } from '@connectrpc/connect';
+import { createCocClient, createCocTransport, SandboxCloseCheckSchema, SandboxSchema, SandboxService, SandboxState } from '@plusplusoneplusplus/coc-api';
+import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();
 const URL_APP = 'https://github.com/o/app';
+const URL_LIB = 'https://github.com/o/lib';
 const SETUP = 'node -e "require(\'fs\').writeFileSync(\'setup.txt\', \'done\')"';
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
@@ -44,6 +46,7 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         const config = path.join(tmp, 'gitconfig');
         fs.writeFileSync(config, '');
         execFileSync('git', ['config', '--file', config, `url.${remote.replace(/\\/g, '/')}.insteadOf`, URL_APP]);
+        execFileSync('git', ['config', '--file', config, '--add', `url.${remote.replace(/\\/g, '/')}.insteadOf`, URL_LIB]);
         env = { GIT_CONFIG_GLOBAL: config, GIT_CONFIG_NOSYSTEM: '1' };
     });
 
@@ -53,7 +56,7 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
     });
 
     async function start(switches: Record<string, string>): Promise<{ front: RustFront; client: Client<typeof SandboxService> }> {
-        const front = await startRustFront('127.0.0.1', { ...env, ...switches }, false, undefined, ['sandboxes:', '  hostEnabled: true', '  prewarm: false', '  minFreeGb: 0', '  diskWarningMinFreeGb: 1']);
+        const front = await startRustFront('127.0.0.1', { ...env, ...switches }, false, undefined, ['sandboxes:', '  hostEnabled: true', '  prewarm: false', '  maxPerRepo: 3', '  minFreeGb: 0', '  diskWarningMinFreeGb: 1']);
         fronts.push(front);
         return { front, client: createCocClient(SandboxService, createCocTransport({ baseUrl: front.url })) };
     }
@@ -102,9 +105,12 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
 
         fs.writeFileSync(path.join(repo, '.env'), 'mine');
         fs.writeFileSync(path.join(repo, 'new.txt'), 'work');
+        const closing = async () => plain(toJson(SandboxCloseCheckSchema, (await client.getSandbox({ id: made.id, closeCheck: true })).closeCheck!));
+        seen.closeCheck = await closing();
         seen.busyClose = await refusal(client.deleteSandbox({ id: made.id }));
         seen.parked = plain(toJson(SandboxSchema, (await setState(made.id, SandboxState.PARKED)).sandbox!));
         seen.parkedRead = show(await get(made.id));
+        seen.parkedCheck = await closing();
         seen.parkedFiles = files(made.id);
         seen.restored = plain(toJson(SandboxSchema, (await setState(made.id, SandboxState.READY)).sandbox!));
         seen.restoredFiles = files(made.id);
@@ -114,27 +120,86 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         told.set(failed.id, 'FAILED');
         seen.failed = show(await settled(failed.id));
         seen.noUrl = await refusal(client.createSandbox({ title: 'Bad', repos: [{ url: '/etc' }], origin: { server: 'srv', project: 'p' } }));
+        seen.missingCheck = await refusal(client.getSandbox({ id: 'sbnone', closeCheck: true }));
         seen.missing = await refusal(client.deleteSandbox({ id: 'sbnone' }));
         const { cacheBytes: _cache, largestSandboxes: _scan, freeBytes: _free, hostLoad: _load, ...capacity } = await client.getSandboxCapacity({});
         seen.capacity = plain(JSON.parse(JSON.stringify(capacity, (_key, value) => typeof value === 'bigint' ? 0 : value)));
 
+        // What an update refuses, and adding a repo the project also has.
+        const update = (sandbox: object, paths: string[]) => refusal(client.updateSandbox({ sandbox, updateMask: { paths } }));
+        seen.refused = [
+            await update({ id: 'a-b', state: SandboxState.READY }, ['state']), await update({ id: made.id }, []), await update({ id: made.id }, ['title']),
+            await update({ id: made.id, state: SandboxState.FAILED }, ['state']), await update({ id: 'sbnone', state: SandboxState.READY }, ['state']),
+            await update({ id: 'sbnone', state: SandboxState.PARKED }, ['state']), await update({ id: failed.id, state: SandboxState.PARKED }, ['state']),
+            await update({ id: 'sbnone', repos: ['app'] }, ['repos']), await update({ id: made.id, repos: ['lib'] }, ['repos']),
+            await update({ id: made.id, repos: ['app', 'nothing'] }, ['repos']),
+            await refusal(client.createSandbox({ title: 'No server', repos: [{ url: URL_APP }], origin: { server: ' ' } })),
+            await refusal(client.deleteSandbox({ id: '../x' })), await refusal(client.deleteSandbox({ id: made.id, purge: true })),
+            await refusal(client.deleteSandbox({ id: 'sbnone', purge: true })),
+        ];
+        const setRepos = async (repos: string[]) => plain(toJson(SandboxSchema, (await client.updateSandbox({ sandbox: { id: two.id, repos }, updateMask: { paths: ['repos'] } })).sandbox!));
+        const two = (await client.createSandbox({ title: 'Two', repos: [{ url: URL_APP }], available: [{ url: URL_LIB, readOnly: true }], origin: { server: 'srv' } })).sandbox!;
+        told.set(two.id, 'TWO');
+        await settled(two.id);
+        seen.sameRepos = await setRepos(['app']);
+        seen.addedRepo = await setRepos(['app', 'lib']);
+        seen.libHead = git(path.join(root, two.id, 'lib'), 'log', '--format=%s').trim();
+
+        // Chats are resolved when their sandbox closes, and deleted with a purge.
+        const db = new NativeDatabase(path.join(front.dataDir, 'processes.db'));
+        const chats = () => (db.prepare('SELECT id, metadata FROM processes WHERE workspace_id = ? ORDER BY id').all(two.workspaceId) as { id: string; metadata: string }[])
+            .map(({ id, metadata }) => [id, (JSON.parse(metadata ?? '{}') as { threadResolution?: { resolved: boolean }; note?: string })]).map(([id, meta]) => plain([id, meta]));
+        const insert = db.prepare('INSERT INTO processes (id, workspace_id, type, prompt_preview, full_prompt, status, start_time, end_time, metadata) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        for (const [id, status] of [['done-1', 'completed'], ['failed-1', 'failed']]) {
+            insert.run(id, two.workspaceId, 'chat', 'Do it', 'Do it', status, '2026-01-02T03:04:05.000Z', '2026-01-02T03:05:05.000Z', JSON.stringify({ workspaceId: two.workspaceId, note: 'kept' }));
+        }
+        seen.parkedTwo = plain(toJson(SandboxSchema, (await setState(two.id, SandboxState.PARKED, { stopChats: true })).sandbox!));
+        seen.resolved = chats();
+        seen.parkedAgain = plain(toJson(SandboxSchema, (await setState(two.id, SandboxState.PARKED)).sandbox!));
+        seen.removedTwo = plain(toJson(SandboxSchema, (await client.deleteSandbox({ id: two.id, force: true })).sandbox!));
+        seen.kept = chats().length;
+        seen.purged = plain(toJson(SandboxSchema, (await client.deleteSandbox({ id: two.id, purge: true })).sandbox!));
+        seen.leftChats = chats();
+        db.close();
+
         for (const id of [made.id, failed.id]) {await client.deleteSandbox({ id, force: true });}
         seen.deleted = files(made.id);
         seen.left = (await client.listSandboxes({ origin: 'srv' })).sandboxes.length;
+        // At the limit: who holds the slots.
+        const slots = [];
+        for (let n = 0; n < 3; n++) {
+            const { sandbox } = await client.createSandbox({ title: `Slot ${n}`, repos: [{ url: URL_APP }], origin: { server: 'srv' } });
+            told.set(sandbox!.id, `SLOT${n}`);
+            slots.push(await settled(sandbox!.id));
+        }
+        const [code, message] = await refusal(client.createSandbox({ title: 'Fourth', repos: [{ url: URL_APP }], origin: { server: 'srv' } })) as [number, string];
+        // Listed in the order of their random ids.
+        seen.full = [code, message.split('\n').sort()];
+        for (const { id } of slots) {await client.deleteSandbox({ id, force: true });}
         seen.gone = await refusal(client.getSandbox({ id: made.id }));
         return seen;
     }
 
     it('makes, parks, restores and deletes a sandbox as Node does', async () => {
-        const [node, rust] = await Promise.all([
-            transcript({}),
-            transcript({ COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_SANDBOXES: 'server' }),
+        const owner = { COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_SANDBOXES: 'server' };
+        const [node, rust, answered] = await Promise.all([
+            transcript({}), transcript(owner), transcript({ ...owner, COC_SERVICE_OWNER_SANDBOX_SERVICE: 'server' }),
         ]);
         expect(node.readyFiles).toEqual(['app/README.md', 'app/setup.txt']);
         expect(node.parkedFiles).toEqual([]);
         expect(node.restoredFiles).toContain('app/new.txt');
         expect(node.env).toBe('mine');
         expect(node.deleted).toEqual([]);
+        expect(node.closeCheck).toMatchObject({ repos: [{ name: 'app', uncommitted: true }] });
+        expect(node.parkedCheck).toMatchObject({ repos: [{ name: 'app', unpushedCommits: 1 }] });
         expect(rust).toEqual(node);
+        expect(node.full).toEqual([Code.ResourceExhausted, expect.arrayContaining([expect.stringContaining('Sandboxes holding a slot')])]);
+        expect(node.resolved).toEqual([
+            ['done-1', { workspaceId: expect.any(String), note: 'kept', threadResolution: { resolved: true, at: 'TIME' } }],
+            ['failed-1', { workspaceId: expect.any(String), note: 'kept', threadResolution: { resolved: true, at: 'TIME' } }],
+        ]);
+        expect(node.leftChats).toEqual([]);
+        // The same with coc-server answering the calls it can.
+        expect(answered).toEqual(node);
     }, 120_000);
 });

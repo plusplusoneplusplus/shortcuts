@@ -151,7 +151,7 @@ async function writeCommentsFile(
     taskPath: string,
     comments: TaskComment[]
 ): Promise<void> {
-    await new TaskCommentsManager(sharedTestDatabase(dataDir)).writeComments(wsId, taskPath, comments);
+    new TaskCommentsManager(sharedTestDatabase(dataDir)).store.write(wsId, taskPath, comments);
 }
 
 /** Read stored comments directly, bypassing the REST routes. */
@@ -326,12 +326,13 @@ describe('Task Comments Anchor Relocation', () => {
         const comment = makeAnchoredComment('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
         await writeCommentsFile(dataDir, wsId, taskPath, [comment]);
 
-        const writeSpy = vi.spyOn(TaskCommentsManager.prototype, 'writeComments');
+        const documents = sharedTestDatabase(dataDir).prepare('SELECT * FROM documents');
+        const before = documents.all();
 
         // File unchanged → needsRelocationCheck returns false → no write
         const resp = await getJSON(api.commentsUrl(baseUrl, wsId, 'file', taskPath));
         expect(resp.status).toBe(200);
-        expect(writeSpy).not.toHaveBeenCalled();
-        writeSpy.mockRestore();
+        expect(before).toHaveLength(1);
+        expect(documents.all()).toEqual(before);
     });
 });

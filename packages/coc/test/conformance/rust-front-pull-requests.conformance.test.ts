@@ -63,7 +63,7 @@ describe.skipIf(why !== undefined)(`Rust front pull requests${why ? ` [skipped: 
             [`src/x.ts@${ELSEWHERE.base}`]: 'one\ntwo\nthree\n', [`src/x.ts@${ELSEWHERE.head}`]: 'one\ntwo\nTHREE\n',
             [`src/new.ts@${ELSEWHERE.head}`]: 'export {};\n',
         });
-        const front = await startRustFront('127.0.0.1', { COC_TEST_GITHUB_API: github.url, COC_SERVICE_OWNER_PULL_REQUEST_SERVICE: owner });
+        const front = await startRustFront('127.0.0.1', { COC_TEST_GITHUB_API: github.url, COC_SERVICE_OWNER_PULL_REQUEST_SERVICE: owner, COC_STORE_OWNER_SQLITE: owner });
         return { front, github, ids: new Map() };
     };
     const token = (value: string | undefined) => {
@@ -77,7 +77,9 @@ describe.skipIf(why !== undefined)(`Rust front pull requests${why ? ` [skipped: 
         const res = await fetch(`${side.front.url}/rpc/coc.v1.PullRequestService/${method}`, {
             method: 'POST', headers: { 'content-type': 'application/json', 'accept-encoding': 'identity' }, body: JSON.stringify(body),
         });
-        const text = (await res.text()).replace(/"fetchedAt":"[^"]+"/, '"fetchedAt":"then"').replaceAll(JSON.stringify(id ?? ''), '"<repo>"');
+        // When this server saved a chat, progress or a recent one: its own time.
+        const saved = /Chat|Progress|Recent/.test(method) ? /"(createdAt|updatedAt|openedAt)":"2[^"]+"/g : /"(fetchedAt)":"[^"]+"/g;
+        const text = (await res.text()).replace(saved, '"$1":"then"').replaceAll(JSON.stringify(id ?? ''), '"<repo>"');
         return { status: res.status, type: res.headers.get('content-type'), text, github: side.github.takeRequests() };
     };
     /** Asks both servers, which must answer and call GitHub alike. */
@@ -92,13 +94,14 @@ describe.skipIf(why !== undefined)(`Rust front pull requests${why ? ` [skipped: 
         dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-prs-')));
         const app = makeRepo('app', 'https://github.com/acme/app.git');
         local = app;
+        const copy = makeRepo('copy', 'https://github.com/acme/app');
         const plain = makeRepo('plain');
         const gitlab = makeRepo('gitlab', 'https://gitlab.com/acme/app.git');
         [node, rust] = await Promise.all([start('node'), start('server')]);
         token(GITHUB_TOKEN);
         for (const { front, ids } of [node, rust]) {
             const projects = createCocClient(ProjectService, createCocTransport({ baseUrl: front.url }));
-            for (const [name, { root }] of Object.entries({ app, plain, gitlab })) {
+            for (const [name, { root }] of Object.entries({ app, copy, plain, gitlab })) {
                 ids.set(name, (await projects.createRepo({ rootPath: root, name })).repo!.id);
             }
         }
@@ -210,6 +213,53 @@ describe.skipIf(why !== undefined)(`Rust front pull requests${why ? ` [skipped: 
         expect(JSON.parse(fromRust.text).pullRequests.length).toBe(2);
         expect(fromRust.github.length).toBe(1);
         await same('MergePullRequest', on, 400);
+    });
+
+    it('keeps the chats, review progress and recent pull requests of a repo and its clones', async () => {
+        const numbers = (answer: { json: { chats?: { number: number }[] } }) => (answer.json.chats ?? []).map(c => c.number);
+        for (const [repoId, number, chatId] of [['app', 12, 'queue_one'], ['copy', 3, 'two'], ['app', 9, 'one'], ['plain', 1, 'three']] as const) {
+            await same('UpdatePullRequestChat', { repoId, number, chatId });
+        }
+        expect(numbers(await same('ListPullRequestChats', { repoId: 'copy' }))).toEqual([3, 9, 12]);
+        expect(numbers(await same('ListPullRequestChats', { repoId: 'app', chatId: 'queue_one' }))).toEqual([9, 12]);
+        expect(numbers(await same('ListPullRequestChats', { repoId: 'app', number: 3 }))).toEqual([3]);
+        expect(numbers(await same('ListPullRequestChats', { repoId: 'app', number: -3 }))).toEqual([]);
+        expect(numbers(await same('ListPullRequestChats', { repoId: 'plain' }))).toEqual([1]);
+        await same('UpdatePullRequestChat', { repoId: 'app', number: 9 });
+        // The chat is gone, so it is only unbound.
+        await same('UpdatePullRequestChat', { repoId: 'app', number: 12, archiveBoundChat: true });
+        await same('UpdatePullRequestChat', { repoId: 'app', number: 12, archiveBoundChat: true }, 404);
+        expect(numbers(await same('ListPullRequestChats', { repoId: 'app' }))).toEqual([3]);
+
+        const progress = { repoId: 'app', number: 1, headSha: ' h1 ', reviewedFiles: ['a', '', 'b', 'a'], visitedFiles: ['c'], lastSelectedFile: 'b' };
+        const save = async (body: Body, status?: number) => {
+            const [fromNode, fromRust] = await Promise.all([node, rust].map(side => call(side, 'UpdateReviewProgress', { progress: { ...body, repoId: side.ids.get(String(body.repoId)) ?? body.repoId } })));
+            const plain = (answer: typeof fromNode, side: Side) => ({ ...answer, text: answer.text.replaceAll(side.ids.get(String(body.repoId)) ?? '<none>', '<repo>') });
+            expect(plain(fromRust, rust)).toEqual(plain(fromNode, node));
+            expect(fromNode.status, fromNode.text).toBe(status ?? 200);
+        };
+        await save(progress);
+        expect((await same('GetReviewProgress', { repoId: 'copy', number: 1, headSha: 'h1' })).json.progress.reviewedFiles).toEqual(['a', 'b']);
+        expect((await same('GetReviewProgress', { repoId: 'app', number: 1, headSha: 'h2' })).json.progress.reviewedFiles).toBeUndefined();
+        for (const bad of [{ headSha: ' ' }, { headSha: '' }, { number: 0 }, { repoId: '' }]) {await save({ ...progress, ...bad }, 400);}
+        await save({ ...progress, repoId: 'nowhere' }, 404);
+        await same('UpdateReviewProgress', {}, 400);
+
+        const recent = (change: Body, status?: number) => same('UpdateRecentPullRequests', { repoId: 'app', ...change }, status);
+        for (let number = 1; number <= 12; number++) {await recent({ add: { number, title: ` PR ${number} `, url: `https://github.com/acme/app/pull/${number}?x=1#y` } });}
+        await recent({ add: { number: 5, title: 'Again' } });
+        await recent({ remove: 11 });
+        const listed = (await same('ListRecentPullRequests', { repoId: 'copy' })).text;
+        expect(JSON.parse(listed).pullRequests.map((p: { number: number }) => p.number)).toEqual([5, 12, 10, 9, 8, 7, 6, 4, 3]);
+        for (const bad of [{}, { remove: 0 }, { add: { title: 'x' } }, { add: { number: 1, title: ' ' } }, { add: { number: 1, title: 'x', url: 'nope' } }, { add: { number: 1, title: 'x', url: 'https://u:p@github.com/x' } }]) {
+            await recent(bad, 400);
+        }
+        for (const [method, body] of [
+            ['ListPullRequestChats', {}], ['UpdatePullRequestChat', { repoId: 'app' }], ['UpdatePullRequestChat', { repoId: 'app', number: 1, chatId: 'c', archiveBoundChat: true }],
+            ['GetReviewProgress', {}], ['GetReviewProgress', { repoId: 'app', headSha: 'h' }], ['GetReviewProgress', { repoId: 'app', number: 1 }], ['ListRecentPullRequests', {}],
+        ] as const) {await same(method, body, 400);}
+        await same('ListPullRequestChats', { repoId: 'nowhere' }, 404);
+        await same('ListRecentPullRequests', { repoId: 'nowhere' }, 404);
     });
 
     it('refuses bad requests', async () => {

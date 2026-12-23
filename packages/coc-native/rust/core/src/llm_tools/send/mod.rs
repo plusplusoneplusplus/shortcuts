@@ -49,7 +49,7 @@ use sha2::{Digest, Sha256};
 use super::conversations::{parse_remote_key, REMOTE_KEY_PREFIX};
 use super::projects::{self, chat_link, cross_project_refusal, not_started};
 use super::{can, error_result, is, items, some, trimmed, when, Host, ToolError, ToolResult};
-use crate::devtunnel::js::{regex, utf16_len};
+use crate::devtunnel::js::{regex, test, utf16_len};
 use crate::ralph::json::Js;
 use crate::repo_groups::values::is_group_id;
 
@@ -79,6 +79,17 @@ fn concrete_provider(value: Js) -> Js {
 fn project_of(workspace: Js) -> Js {
     let group = matches!(&workspace, Js::Str(id) if is_group_id(id));
     when(group, workspace)
+}
+
+fn thread_project(ctx: &Js) -> Js {
+    some(super::first_set(vec![
+        project_of(ctx.prop("workspaceId")),
+        ctx.prop("projectThread").prop("projectId"),
+    ]))
+}
+
+fn is_thread_id(process: &str) -> bool {
+    test(&regex("^rc[0-9a-f]+$", ""), process)
 }
 
 /// The fields of a host's `{ failed }` answer.
@@ -263,6 +274,17 @@ pub(super) async fn is_own_task(args: &Js, host: &impl Host) -> bool {
 // ---------------------------------------------------------------------------
 // The engine
 // ---------------------------------------------------------------------------
+
+/// The chat addressed by a send or cancellation.
+struct Target {
+    process: String,
+    /// The requested or resolved workspace: an id or a remote clone key.
+    workspace: Option<String>,
+    /// The workspace the chat must be in.
+    expected: Js,
+    /// The project link used to address a sandbox chat.
+    thread: Js,
+}
 
 /// A send whose shared arguments were checked.
 struct Send<'a, H> {
@@ -458,10 +480,33 @@ async fn cancel(args: &Js, ctx: &Js, host: &impl Host) -> ToolResult {
 
     // A thread on another server is the project's own thread, found by its
     // stored link; a bare chat id only goes there when no local chat has it.
-    let project = project_of(ctx.prop("workspaceId"));
-    let process = Js::str(process);
+    let project = thread_project(ctx);
+    let thread_id = is_thread_id(process);
+    let (process, workspace) = if thread_id {
+        let mut target = Target {
+            process: process.to_owned(),
+            workspace: key.map(str::to_owned),
+            expected: Js::Undef,
+            thread: Js::Undef,
+        };
+        if let Err(error) = target.resolve_thread(&project, ctx, host, true).await {
+            return Ok(error);
+        }
+        if let Some((server, workspace)) = target.workspace.as_deref().and_then(parse_remote_key) {
+            let thread = Js::obj(vec![
+                ("serverId", Js::Str(server)),
+                ("workspaceId", Js::Str(workspace)),
+                ("processId", Js::Str(target.process)),
+            ]);
+            return Ok(cancel_remote(thread, ctx, host).await);
+        }
+        (Js::Str(target.process), target.expected)
+    } else {
+        (Js::str(process), workspace)
+    };
     let mut own_remote = Js::Undef;
-    if can(ctx, "remoteThread")
+    if !thread_id
+        && can(ctx, "remoteThread")
         && project.truthy()
         && (remote_target.is_some()
             || !host.call("chats.find", vec![process.clone()]).await?.truthy())
