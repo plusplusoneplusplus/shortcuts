@@ -14,7 +14,9 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { create, toBinary } from '@bufbuild/protobuf';
-import { CreateFileRequestSchema, ProjectService, RootKind, SearchFilesRequestSchema, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { CreateFileRequestSchema, ProjectService, RootKind, SearchFilesRequestSchema, createCocClient, createCocTransport, recordDocumentId } from '@plusplusoneplusplus/coc-api';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { CanvasStore, type CreateCanvasInput } from '../../src/server/canvas/canvas-store';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();
@@ -259,10 +261,10 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
     type Row = { path?: string; revision?: string };
     /**
      * {@link compare} for files outside the repo: what differs between two
-     * servers (data folder, times, the random part of an attachment's name)
-     * is masked, `dir` is compared too, and each front's own answer comes back.
+     * servers (data folder, times, the random part of an attachment's name
+     * and what `mask` replaces) is masked, `dir` is compared too, and each front's own answer comes back.
      */
-    const same = async (dir: (front: RustFront) => string, method: string, request: object | ((side: number) => object)): Promise<Record<string, unknown>[]> => {
+    const same = async (dir: (front: RustFront) => string, method: string, request: object | ((side: number) => object), mask = (text: string, _side: number) => text): Promise<Record<string, unknown>[]> => {
         const seen = [];
         const answers = [];
         for (const [side, front] of [node, rust].entries()) {
@@ -270,7 +272,7 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
             const got = await post(front.url, method, json, body);
             const plain = (text: string) => {
                 for (const own of [front.dataDir, fs.realpathSync.native(front.dataDir), repos[side]]) {text = text.replaceAll(JSON.stringify(own).slice(1, -1), 'OWN');}
-                return text
+                return mask(text, side)
                     .replace(/"\d{4}-\d\d-\d\dT[\d:.]+Z"/g, '"TIME"').replace(/"((?:baseR|r)evision)":"\d{10,}[\d.]*"/g, '"$1":"TIME"')
                     .replace(/"freeBytes":"\d+"/g, '"freeBytes":"FREE"').replace(/\d{10,}[-_][\w-]+?(?=\.\w+)|[0-9a-f]{8}-[0-9a-f-]{27}/g, 'RANDOM');
             };
@@ -469,5 +471,78 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
                 await call(method, { root, ...req });
             }
         }
+    }, 120_000);
+
+    it('keeps artifacts like the Node server', async () => {
+        const GROUP = 'group-artifacts';
+        const CHAT = 'artifact-chat';
+        const known = recordDocumentId(REPO, 'plan-1');
+        for (const front of [node, rust]) {
+            const processes = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
+            try {
+                for (const [id, workspaceId] of [[CHAT, REPO], ['other-chat', GROUP]]) {
+                    await processes.addProcess({ id, type: 'chat', status: 'completed', promptPreview: 'x', fullPrompt: 'x', startTime: new Date(), metadata: { type: 'chat', workspaceId } });
+                }
+            } finally {processes.close();}
+            const records = new CanvasStore(front.dataDir);
+            const add = (id: string, more: object) => records.createCanvas({ id, workspaceId: REPO, type: 'markdown', title: id, content: `text of ${id}`, editor: 'ai', ...more } as CreateCanvasInput);
+            add('plan-1', { processId: CHAT, title: 'Plan é' });
+            add('code-1', { type: 'code', language: 'swift' });
+            add('svg-1', { type: 'code', language: 'svg' });
+            add('image-1', { type: 'image', mimeType: 'image/png', content: 'iVBORw0KGgo=' });
+            add('kusto-1', { type: 'kusto', content: '{}', processId: CHAT });
+            add('extension-1', { type: 'copilot-extension', content: '{}' });
+            add('shared-1', { workspaceId: GROUP, processId: 'other-chat' });
+            add('global-1', { workspaceId: VIRTUAL });
+            // The same id in two workspaces: the newest is found.
+            add('twice-1', { workspaceId: GROUP });
+            await new Promise(resolve => setTimeout(resolve, 20));
+            add('twice-1', {});
+            records.updateCanvas(REPO, 'plan-1', { content: 'second', title: 'Plan two', editor: 'user' });
+        }
+        /** Ids made by each server, which end in a random part. */
+        const made: [string, string][] = [];
+        const mask = (text: string, side: number) => made.reduce((all, ids, at) => all.replaceAll(ids[side], `MADE${at}`), text);
+        const root = { kind: 'ROOT_KIND_ARTIFACTS', id: REPO };
+        const none = () => path.join(base, 'none');
+        const call = (method: string, request: object | ((side: number) => object)) => same(none, method, request, mask);
+        for (const at of [{ id: REPO }, { id: GROUP }, {}, { name: CHAT }, { id: REPO, name: CHAT }, { name: 'other-chat' }, { name: 'no-chat' }, { id: 'no-such-repo' }]) {
+            for (const canvases of [false, true]) {await call('ListFiles', { root: { kind: root.kind, ...at }, canvases });}
+        }
+        const ids = [known, recordDocumentId(REPO, 'kusto-1'), recordDocumentId(REPO, 'extension-1'), recordDocumentId(REPO, 'gone'), recordDocumentId(REPO, 'a/b'), recordDocumentId('no-such-repo', 'plan-1'), 'plan-1', 'twice-1', 'global-1', 'gone', '../x', 'eA', ''];
+        for (const at of ids) {
+            for (const name of ['', CHAT, 'other-chat']) {
+                const on = { root: { ...root, id: '', name }, path: at };
+                await call('ListFiles', { ...on, versions: true });
+                for (const revision of ['', '1', '2', '01', '9', 'x']) {await call('GetFile', { ...on, revision });}
+            }
+        }
+        for (const [at, updateMask, more] of [
+            [known, 'content', { content: 'third é😀' }], [known, 'name', { file: { name: 'Renamed' } }], [known, 'content,name', { content: 'both', file: { name: '' } }], [known, 'content', { content: 'x', baseRevision: '1' }],
+            [known, 'content', { content: 'now', baseRevision: '5' }], [known, 'content', { content: 'any', baseRevision: 'x' }], [known, '', {}], [known, 'pinned,content', {}], ['plan-1', 'content', {}], ['', 'content', {}],
+            [recordDocumentId(REPO, 'image-1'), 'content', { content: 'x' }], [recordDocumentId(REPO, 'image-1'), 'name', { file: { name: 'Picture' } }], [recordDocumentId(REPO, 'extension-1'), 'name', { file: { name: 'x' } }],
+            [recordDocumentId(REPO, 'gone'), 'content', {}], [recordDocumentId(REPO, 'a/b'), 'content', {}], [recordDocumentId(REPO, 'code-1'), 'content', { content: 'let x = 1' }],
+        ] as [string, string, object][]) {
+            await call('UpdateFile', { root, path: at, updateMask, ...more });
+            await call('GetFile', { root, path: known });
+        }
+        await call('ListFiles', { root, path: known, versions: true });
+        const createIn = async (at: object, more: object) => {
+            const urls = [node.url, rust.url];
+            const answers = await Promise.all(urls.map(url => post(url, 'CreateFile', json, JSON.stringify({ root: { kind: root.kind, ...at }, ...more }))));
+            const files = answers.map(got => (JSON.parse(got.body.toString()) as { file: Row }).file);
+            made.push([files[0].path!, files[1].path!]);
+            const plain = (side: number) => mask(answers[side].body.toString(), side).replace(/"\d{4}-\d\d-\d\dT[\d:.]+Z"/g, '"TIME"');
+            expect(plain(1)).toBe(plain(0));
+            await call('GetFile', side => ({ root, path: files[side].path }));
+        };
+        await createIn({ id: REPO }, { name: '  New one ', content: '# New' });
+        await createIn({ name: CHAT }, { format: 'markdown' });
+        await createIn({}, {});
+        for (const req of [{ format: 'html' }, { format: 'kusto', name: 'Q' }]) {await call('CreateFile', { root, ...req });}
+        await call('CreateFile', { root: { ...root, id: '', name: 'no-chat' }, content: 'x' });
+        await call('ListFiles', { root: { ...root, id: '', name: CHAT } });
+        await call('DeleteFile', { root, path: known });
+        await call('SearchFiles', { root, query: 'x' });
     }, 120_000);
 });

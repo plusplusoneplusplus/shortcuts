@@ -18,6 +18,7 @@ pub mod canvas_extensions;
 pub mod chat_database;
 mod chat_messages;
 pub mod chat_skills;
+pub mod chat_turns;
 mod chats;
 pub mod child;
 pub mod claude_turns;
