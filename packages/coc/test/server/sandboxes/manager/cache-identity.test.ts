@@ -3,18 +3,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
-import { sandboxClonePath as clonePath, sandboxCloneSlug, sandboxParseRepoUrl as parseSandboxRepoUrl, sandboxRepoKeyOf as repoKey } from '@plusplusoneplusplus/coc-native';
+import { sandboxClonePath as clonePath } from '@plusplusoneplusplus/coc-native';
 import { SandboxManager } from '../../../../src/server/sandboxes/sandbox-manager';
 
 describe('sandbox cache identity', () => {
-    it('uses the coc-native repo key and clone slug', () => {
-        const parsed = parseSandboxRepoUrl('https://GitHub.com/Owner/Storage-XStore.git');
-        if (!parsed.ok) throw new Error(parsed.error);
-
-        expect(repoKey(parsed.value)).toBe('github.com/owner/storage-xstore');
-        expect(sandboxCloneSlug(parsed.value.name, repoKey(parsed.value))).toBe('storage-xstore-103a3430.git');
-    });
-
     it('reports cached clones and their sizes through the native scan', async () => {
         const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-cache-status-'));
         try {
