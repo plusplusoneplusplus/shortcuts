@@ -41,7 +41,7 @@ describe.skipIf(!DISTRO)('sandboxes in a WSL distribution', () => {
             for name in app lib; do
                 git init -q -b main "$1/work-$name"; cd "$1/work-$name"
                 git config user.name Test; git config user.email test@example.test
-                printf '.env\\nnode_modules/\\nlink\\n' > .gitignore; echo "hello $name" > README.md
+                printf '.env\\nnode_modules/\\nlink\\nenv-link\\n' > .gitignore; echo "hello $name" > README.md
                 printf '#!/bin/sh\\necho ran\\n' > run.sh; chmod +x run.sh
                 git add -A; git commit -q -m init
                 git clone -q --bare . "$1/remotes/acme/$name.git"
@@ -125,7 +125,7 @@ describe.skipIf(!DISTRO)('sandboxes in a WSL distribution', () => {
         const lib = sandbox.repos.find(repo => repo.name === 'lib')!;
         expect(await manager.worktreeWork(sandbox, app)).toMatchObject([{ main: true, uncommitted: true }]);
         expect(await manager.worktreeWork(sandbox, lib)).toMatchObject([{ main: true, uncommitted: false }]);
-        await inDistro('ln -s /etc "$1/link" && mkdir -p "$1/node_modules/.bin" && ln -s ../../run.sh "$1/node_modules/.bin/run"', wslFolder(app.path)!.linuxPath);
+        await inDistro('printf "private WSL env\\n" > "$1/.env" && chmod 600 "$1/.env" && ln -s .env "$1/env-link" && ln -s /etc "$1/link" && mkdir -p "$1/node_modules/.bin" && ln -s ../../run.sh "$1/node_modules/.bin/run"', wslFolder(app.path)!.linuxPath);
 
         await expect(manager.release(sandbox.id)).rejects.toThrow('app has uncommitted changes');
         expect((await manager.release(sandbox.id, { park: true })).status).toBe('parked');
@@ -138,6 +138,10 @@ describe.skipIf(!DISTRO)('sandboxes in a WSL distribution', () => {
         const restored = manager.get(sandbox.id)!;
         expect(restored.status).toBe('ready');
         expect(fs.readFileSync(path.join(restored.repos.find(repo => repo.name === 'app')!.path, 'work.txt'), 'utf8')).toBe('unsaved');
+        const appPath = wslFolder(restored.repos.find(repo => repo.name === 'app')!.path)!.linuxPath;
+        expect(await inDistro('cat "$1/.env"', appPath)).toBe('private WSL env');
+        expect(await inDistro('stat -c %a "$1/.env"', appPath)).toBe('600');
+        expect(await inDistro('readlink "$1/env-link"', appPath)).toBe('.env');
     }, TEST_MS);
 
     it('hands out a warm spare', async () => {

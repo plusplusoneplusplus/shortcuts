@@ -2,12 +2,114 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import type { SandboxGitRunner } from './sandbox-manager';
+import { runInWsl, runInWslWithInput, wslFolder } from '../../agents';
 
 const generated = new Set(['node_modules', 'target', 'dist', 'build', '.venv', 'venv', '.next', '.turbo', 'coverage', '__pycache__', '.pytest_cache', '.mypy_cache', '.gradle', '.dart_tool', 'DerivedData', '.build', 'Pods', 'obj', '.cache', '.parcel-cache', '.nuxt', '.svelte-kit', '.tox', 'test-results', 'playwright-report', '.nyc_output']);
 const compiled = new Set(['.node', '.o', '.a', '.so', '.dylib', '.dll', '.exe', '.pdb', '.class', '.pyc', '.tsbuildinfo']);
 const maxFile = 5 * 1024 * 1024;
 const maxTotal = 50 * 1024 * 1024;
 type Entry = { path: string; mode: number; link?: string };
+type LocalStat = { kind: 'directory' | 'file' | 'symlink' | 'other'; size: number; mode: number; link?: string };
+
+function statInodeChanged(left: fs.Stats, right: fs.Stats): boolean {
+    return process.platform !== 'win32' && (left.ino !== right.ino || left.dev !== right.dev);
+}
+
+async function wslCommand(distro: string, script: string, args: string[], maxOutput = 1024 * 1024): Promise<string> {
+    const result = await runInWsl(distro, ['/bin/sh', '-c', script, 'coc-local-files', ...args], { cwd: '/', maxOutput, timeoutMs: 60_000 });
+    if (!result.ok) {
+        const error = new Error(result.output.trim() || 'WSL local file operation failed');
+        Object.assign(error, { code: `WSL_EXIT_${result.exitCode ?? 'UNKNOWN'}` });
+        throw error;
+    }
+    return result.output;
+}
+
+async function canonicalPath(input: string): Promise<{ value: string; distro?: string }> {
+    const folder = wslFolder(input);
+    if (folder) {
+        const value = (await wslCommand(folder.distro, 'realpath -e -- "$1"', [folder.linuxPath], 4096)).trim();
+        return { value, distro: folder.distro };
+    }
+    return { value: fs.realpathSync.native(input) };
+}
+
+async function localStat(file: string, distro?: string): Promise<LocalStat> {
+    if (!distro) {
+        let stat: fs.Stats;
+        try {stat = await fs.promises.lstat(file);} catch (error) {
+            if ((error as NodeJS.ErrnoException).code === 'ENOENT') {return { kind: 'other', size: 0, mode: 0 };}
+            throw error;
+        }
+        if (stat.isSymbolicLink()) {return { kind: 'symlink', size: 0, mode: 0, link: await fs.promises.readlink(file) };}
+        if (stat.isDirectory()) {return { kind: 'directory', size: 0, mode: stat.mode & 0o7777 };}
+        if (stat.isFile()) {return { kind: 'file', size: stat.size, mode: stat.mode & 0o7777 };}
+        return { kind: 'other', size: 0, mode: 0 };
+    }
+    const output = await wslCommand(distro, [
+        'if [ -L "$1" ]; then printf "L"; readlink -n -- "$1" | base64 -w0',
+        'elif [ -d "$1" ]; then printf "D"',
+        'elif [ -f "$1" ]; then printf "F"; stat -c "\\n%a\\n%s" -- "$1"',
+        'else printf "O"; fi',
+    ].join('\n'), [file], 8192);
+    if (output.startsWith('L')) {
+        return { kind: 'symlink', size: 0, mode: 0, link: Buffer.from(output.slice(1), 'base64').toString('utf8') };
+    }
+    if (output.startsWith('D')) {return { kind: 'directory', size: 0, mode: 0o700 };}
+    if (output.startsWith('F')) {
+        const [mode, size] = output.slice(1).trim().split('\n');
+        return { kind: 'file', mode: Number.parseInt(mode, 8), size: Number(size) };
+    }
+    return { kind: 'other', size: 0, mode: 0 };
+}
+
+async function localExists(file: string, distro?: string): Promise<boolean> {
+    if (!distro) {return fs.existsSync(file) || fs.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() === true;}
+    return (await wslCommand(distro, 'if [ -e "$1" ] || [ -L "$1" ]; then printf y; else printf n; fi', [file], 1024)) === 'y';
+}
+
+async function localReaddir(dir: string, distro?: string): Promise<string[]> {
+    if (!distro) {return fs.promises.readdir(dir);}
+    const encoded = await wslCommand(distro, 'find "$1" -mindepth 1 -maxdepth 1 -printf "%f\\\\0" | base64 -w0', [dir], 16 * 1024 * 1024);
+    return Buffer.from(encoded, 'base64').toString('utf8').split('\0').filter(Boolean);
+}
+
+async function localReadPrefix(file: string, distro?: string): Promise<Buffer> {
+    if (!distro) {
+        const handle = await fs.promises.open(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
+        try {
+            const header = Buffer.alloc(4);
+            const { bytesRead } = await handle.read(header, 0, 4, 0);
+            return header.subarray(0, bytesRead);
+        } finally {await handle.close();}
+    }
+    const encoded = await wslCommand(distro, 'head -c 4 -- "$1" | base64 -w0', [file], 8192);
+    return Buffer.from(encoded, 'base64');
+}
+
+async function localReadFile(file: string, distro?: string): Promise<Buffer> {
+    if (!distro) {return fs.promises.readFile(file);}
+    const encoded = await wslCommand(distro, 'base64 -w0 -- "$1"', [file], 8 * 1024 * 1024);
+    return Buffer.from(encoded, 'base64');
+}
+
+async function restoreRemoteFile(distro: string, file: string, content: Buffer, mode: number): Promise<void> {
+    const script = 'tmp="$1.coc-restore-$$"; trap \'rm -f -- "$tmp"\' EXIT; umask 077; base64 -d > "$tmp" && chmod "$2" "$tmp" && ln -- "$tmp" "$1"';
+    const result = await runInWslWithInput(distro, ['/bin/sh', '-c', script, 'coc-local-files', file, mode.toString(8)], content, { cwd: '/', timeoutMs: 60_000 });
+    if (!result.ok) {
+        const error = new Error('WSL file restore failed');
+        Object.assign(error, { code: `WSL_EXIT_${result.exitCode ?? 'UNKNOWN'}` });
+        throw error;
+    }
+}
+
+async function restoreRemoteSymlink(distro: string, target: string, link: string): Promise<void> {
+    await wslCommand(distro, 'ln -s -- "$1" "$2"', [link, target], 4096);
+}
+
+async function makeRemoteDirectories(distro: string, dir: string): Promise<void> {
+    await wslCommand(distro, 'mkdir -p -m 700 -- "$1"', [dir], 4096);
+}
 
 function isBinary(bytes: Buffer): boolean {
     if (bytes.length >= 4) {
@@ -29,8 +131,11 @@ export async function saveSandboxLocalFiles(
     git: SandboxGitRunner,
     verify = false,
 ): Promise<number> {
-    const root = path.resolve(record.rootPath);
-    if (!fs.existsSync(root)) {return 0;}
+    const rootInfo = await canonicalPath(record.rootPath);
+    const remoteDistro = rootInfo.distro;
+    const pathApi = remoteDistro ? path.posix : path;
+    const root = rootInfo.value;
+    if ((await localStat(root, remoteDistro)).kind !== 'directory') {return 0;}
     const destination = backupPath(dataDir, record.id);
     const parent = path.dirname(destination);
     await fs.promises.mkdir(parent, { recursive: true, mode: 0o700 });
@@ -43,77 +148,102 @@ export async function saveSandboxLocalFiles(
     let total = 0;
     try {
         const add = async (file: string, boundary = root): Promise<void> => {
-            const relative = path.relative(root, file);
-            if (!relative || relative.startsWith(`..${path.sep}`) || relative === '..' || path.isAbsolute(relative)) {throw new Error('Invalid local file path');}
-            if (path.relative(boundary, file).split(path.sep).some(part => generated.has(part))) {return;}
+            const relative = pathApi.relative(root, file);
+            if (!relative || relative.startsWith(`..${pathApi.sep}`) || relative === '..' || pathApi.isAbsolute(relative)) {throw new Error('Invalid local file path');}
+            if (pathApi.relative(boundary, file).split(pathApi.sep).some(part => generated.has(part))) {return;}
             if (seen.has(relative)) {return;}
             seen.add(relative);
-            const stat = await fs.promises.lstat(file);
-            if (stat.isDirectory()) {
-                if (generated.has(path.basename(file))) {return;}
-                for (const name of await fs.promises.readdir(file)) {await add(path.join(file, name), boundary);}
+            const stat = await localStat(file, remoteDistro);
+            if (stat.kind === 'directory') {
+                if (generated.has(pathApi.basename(file))) {return;}
+                for (const name of await localReaddir(file, remoteDistro)) {await add(pathApi.join(file, name), boundary);}
                 return;
             }
             const target = path.join(stage, 'files', relative);
-            if (stat.isSymbolicLink()) {
-                const link = await fs.promises.readlink(file);
+            if (stat.kind === 'symlink') {
+                const link = stat.link!;
                 const size = Buffer.byteLength(link);
                 if (size > maxFile || (total += size) > maxTotal) {throw new Error('Local files exceed the backup size limit');}
                 entries.push({ path: relative, mode: 0, link });
                 return;
             }
-            if (!stat.isFile()) {return;}
+            if (stat.kind !== 'file') {return;}
             if (compiled.has(path.extname(file).toLowerCase())) {return;}
-            const handle = await fs.promises.open(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
-            try {
-                const initial = await handle.stat();
-                if (!initial.isFile() || initial.ino !== stat.ino || initial.dev !== stat.dev) {throw new Error('A local file changed during backup');}
-                const header = Buffer.alloc(4);
-                const { bytesRead } = await handle.read(header, 0, 4, 0);
-                if (isBinary(header.subarray(0, bytesRead))) {return;}
-                if (initial.size > maxFile || (total += initial.size) > maxTotal) {throw new Error('Local files exceed the backup size limit');}
-                const content = await handle.readFile();
-                const final = await handle.stat();
-                if (content.length !== initial.size || final.size !== initial.size || final.mtimeMs !== initial.mtimeMs) {throw new Error('A local file changed during backup');}
-                await fs.promises.mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
-                await fs.promises.writeFile(target, content, { mode: 0o600, flag: 'wx' });
-                entries.push({ path: relative, mode: initial.mode & 0o7777 });
-            } finally {
-                await handle.close();
+            if (isBinary(await localReadPrefix(file, remoteDistro))) {return;}
+            let content: Buffer;
+            let mode = stat.mode;
+            if (remoteDistro) {
+                if (stat.size > maxFile || (total += stat.size) > maxTotal) {throw new Error('Local files exceed the backup size limit');}
+                content = await localReadFile(file, remoteDistro);
+                const after = await localStat(file, remoteDistro);
+                if (after.kind !== 'file' || after.size !== stat.size || after.mode !== stat.mode || content.length !== stat.size) {throw new Error('A local file changed during backup');}
+            } else {
+                const hostStat = await fs.promises.lstat(file);
+                const handle = await fs.promises.open(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
+                try {
+                    const initial = await handle.stat();
+                    const identityChanged = statInodeChanged(hostStat, initial);
+                    if (!initial.isFile() || identityChanged) {throw new Error('A local file changed during backup');}
+                    if (initial.size > maxFile || (total += initial.size) > maxTotal) {throw new Error('Local files exceed the backup size limit');}
+                    content = await handle.readFile();
+                    const final = await handle.stat();
+                    if (content.length !== initial.size || final.size !== initial.size || final.mtimeMs !== initial.mtimeMs) {throw new Error('A local file changed during backup');}
+                    mode = initial.mode & 0o7777;
+                } finally {
+                    await handle.close();
+                }
             }
+            await fs.promises.mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
+            await fs.promises.writeFile(target, content, { mode: 0o600, flag: 'wx' });
+            entries.push({ path: relative, mode });
         };
-        const treeDirs = worktrees.map(tree => path.resolve(tree.dir));
+        const canonicalTrees = await Promise.all(worktrees.map(async tree => {
+            const info = await canonicalPath(tree.dir);
+            if (info.distro !== remoteDistro) {throw new Error('A checkout is on a different filesystem');}
+            return { ...tree, canonical: info.value };
+        }));
+        for (const tree of canonicalTrees) {
+            const relative = pathApi.relative(root, tree.canonical);
+            if (!relative || relative === '..' || relative.startsWith(`..${pathApi.sep}`) || pathApi.isAbsolute(relative)) {
+                throw new Error('A checkout is outside the sandbox root');
+            }
+        }
+        const treeDirs = canonicalTrees.map(tree => tree.canonical);
         const outside = async (dir: string): Promise<void> => {
-            for (const name of await fs.promises.readdir(dir)) {
-                const full = path.join(dir, name);
+            for (const name of await localReaddir(dir, remoteDistro)) {
+                const full = pathApi.join(dir, name);
                 if (treeDirs.includes(full)) {continue;}
-                if (treeDirs.some(tree => tree.startsWith(`${full}${path.sep}`))) {
-                    if (!(await fs.promises.lstat(full)).isDirectory()) {throw new Error('A checkout path is not a directory');}
+                if (treeDirs.some(tree => tree.startsWith(`${full}${pathApi.sep}`))) {
+                    if ((await localStat(full, remoteDistro)).kind !== 'directory') {throw new Error('A checkout path is not a directory');}
                     await outside(full);
                 } else {await add(full);}
             }
         };
         await outside(root);
-        const check = async (dir: string, snapshot: boolean): Promise<void> => {
+        const check = async (dir: string, canonicalDir: string, snapshot: boolean): Promise<void> => {
             if (!snapshot && await git(['status', '--porcelain', '--untracked-files=normal'], dir)) {throw new Error('A nested or read-only checkout has unsaved changes');}
             const ignored = await git(['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '--no-empty-directory', '-z'], dir);
-            for (const name of ignored.split('\0').filter(Boolean)) {await add(path.resolve(dir, name), dir);}
+            for (const name of ignored.split('\0').filter(Boolean)) {await add(pathApi.resolve(canonicalDir, name), canonicalDir);}
             const indexed = await git(['ls-files', '--stage', '-z'], dir);
             for (const entry of indexed.split('\0')) {
                 if (!entry.startsWith('160000 ')) {continue;}
                 const tab = entry.indexOf('\t');
                 if (tab < 0) {throw new Error('Invalid submodule entry');}
-                const submodule = path.resolve(dir, entry.slice(tab + 1));
-                const relative = path.relative(dir, submodule);
-                if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {throw new Error('Invalid submodule path');}
-                if (!fs.existsSync(submodule)) {continue;}
-                if (!(await fs.promises.lstat(submodule)).isDirectory()) {throw new Error('Invalid submodule directory');}
-                if (!fs.existsSync(path.join(submodule, '.git'))) {
-                    if ((await fs.promises.readdir(submodule)).length) {await add(submodule);}
-                } else {await check(submodule, false);}
+                const submoduleRelative = entry.slice(tab + 1);
+                const submodule = pathApi.resolve(canonicalDir, submoduleRelative);
+                const hostSubmodule = path.resolve(dir, submoduleRelative);
+                const relative = pathApi.relative(canonicalDir, submodule);
+                if (!relative || relative.startsWith('..') || pathApi.isAbsolute(relative)) {throw new Error('Invalid submodule path');}
+                const submoduleStat = await localStat(submodule, remoteDistro);
+                if (submoduleStat.kind === 'other') {continue;}
+                if (submoduleStat.kind !== 'directory') {throw new Error('Invalid submodule directory');}
+                const gitMarker = pathApi.join(submodule, '.git');
+                if ((await localStat(gitMarker, remoteDistro)).kind === 'other') {
+                    if ((await localReaddir(submodule, remoteDistro)).length) {await add(submodule);}
+                } else {await check(hostSubmodule, submodule, false);}
             }
         };
-        for (const tree of worktrees) {await check(tree.dir, tree.snapshot);}
+        for (const tree of canonicalTrees) {await check(tree.dir, tree.canonical, tree.snapshot);}
         entries.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
         if (verify) {
             if (fs.existsSync(destination) !== (entries.length > 0)) {throw new Error('Local files changed during backup');}
@@ -166,37 +296,54 @@ export async function restoreSandboxLocalFiles(dataDir: string, record: SandboxI
     const existingConflicts = fs.existsSync(conflictsDir);
     if (!fs.existsSync(backup)) {return existingConflicts;}
     const entries: Entry[] = JSON.parse(await fs.promises.readFile(path.join(backup, 'manifest.json'), 'utf8'));
-    const root = path.resolve(record.rootPath);
+    const rootInfo = await canonicalPath(record.rootPath);
+    const remoteDistro = rootInfo.distro;
+    const pathApi = remoteDistro ? path.posix : path;
+    const root = rootInfo.value;
     const conflicts: Entry[] = [];
     for (const entry of entries) {
-        const target = path.resolve(root, entry.path);
-        const relative = path.relative(root, target);
-        if (!relative || relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {throw new Error('Invalid saved file path');}
+        const target = pathApi.resolve(root, entry.path);
+        const relative = pathApi.relative(root, target);
+        if (!relative || relative === '..' || relative.startsWith(`..${pathApi.sep}`) || pathApi.isAbsolute(relative)) {throw new Error('Invalid saved file path');}
         let current = root;
-        const parts = relative.split(path.sep);
+        const parts = relative.split(pathApi.sep);
         let blocked = false;
         for (const part of parts.slice(0, -1)) {
-            current = path.join(current, part);
-            try {await fs.promises.mkdir(current, { mode: 0o700 });} catch (error) {
-                if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {throw error;}
+            current = pathApi.join(current, part);
+            if (remoteDistro) {
+                await makeRemoteDirectories(remoteDistro, current);
+            } else {
+                try {await fs.promises.mkdir(current, { mode: 0o700 });} catch (error) {
+                    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {throw error;}
+                }
             }
-            if (!(await fs.promises.lstat(current)).isDirectory()) {blocked = true; break;}
+            if ((await localStat(current, remoteDistro)).kind !== 'directory') {blocked = true; break;}
         }
         if (blocked) {conflicts.push(entry); continue;}
         try {
-            if (entry.link !== undefined) {await fs.promises.symlink(entry.link, target);}
+            if (entry.link !== undefined) {
+                if (remoteDistro) {await restoreRemoteSymlink(remoteDistro, target, entry.link);}
+                else {await fs.promises.symlink(entry.link, target);}
+            }
             else {
-                await fs.promises.copyFile(path.join(backup, 'files', relative), target, fs.constants.COPYFILE_EXCL);
-                await fs.promises.chmod(target, entry.mode);
+                const content = await fs.promises.readFile(path.join(backup, 'files', entry.path));
+                if (remoteDistro) {await restoreRemoteFile(remoteDistro, target, content, entry.mode);}
+                else {
+                    await fs.promises.copyFile(path.join(backup, 'files', entry.path), target, fs.constants.COPYFILE_EXCL);
+                    await fs.promises.chmod(target, entry.mode);
+                }
             }
         } catch (error) {
-            if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {throw error;}
-            const stat = await fs.promises.lstat(target);
+            const exists = await localExists(target, remoteDistro);
+            if (!exists) {throw error;}
+            const stat = await localStat(target, remoteDistro);
+            const savedContent = entry.link === undefined ? await fs.promises.readFile(path.join(backup, 'files', entry.path)) : undefined;
+            const currentContent = entry.link === undefined && stat.kind === 'file' ? await localReadFile(target, remoteDistro) : undefined;
             const identical = entry.link !== undefined
-                ? stat.isSymbolicLink() && await fs.promises.readlink(target) === entry.link
-                : stat.isFile() && !stat.isSymbolicLink()
-                    && (await fs.promises.readFile(target)).equals(await fs.promises.readFile(path.join(backup, 'files', relative)))
-                    && (stat.mode & 0o7777) === entry.mode;
+                ? stat.kind === 'symlink' && stat.link === entry.link
+                : stat.kind === 'file'
+                    && currentContent !== undefined && savedContent !== undefined && currentContent.equals(savedContent)
+                    && (remoteDistro ? stat.mode === entry.mode : process.platform === 'win32' || stat.mode === entry.mode);
             if (!identical) {conflicts.push(entry);}
         }
     }
@@ -204,11 +351,13 @@ export async function restoreSandboxLocalFiles(dataDir: string, record: SandboxI
         await fs.promises.mkdir(conflictsDir, { recursive: true, mode: 0o700 });
         const batch = await fs.promises.mkdtemp(path.join(conflictsDir, 'saved-'));
         for (const entry of conflicts) {
-            if (entry.link !== undefined) {continue;}
             const file = path.join(batch, 'files', entry.path);
             await fs.promises.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-            await fs.promises.copyFile(path.join(backup, 'files', entry.path), file, fs.constants.COPYFILE_EXCL);
-            await fs.promises.chmod(file, 0o600);
+            if (entry.link !== undefined) {await fs.promises.symlink(entry.link, file);}
+            else {
+                await fs.promises.copyFile(path.join(backup, 'files', entry.path), file, fs.constants.COPYFILE_EXCL);
+                await fs.promises.chmod(file, 0o600);
+            }
         }
         await fs.promises.writeFile(path.join(batch, 'manifest.json'), JSON.stringify(conflicts), { mode: 0o600, flag: 'wx' });
     }

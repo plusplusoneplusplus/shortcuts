@@ -14,12 +14,7 @@
  */
 
 import { writeAutoPullState, type AutoPullOutcome } from '@plusplusoneplusplus/coc-native';
-import { SAFE_PULL_MESSAGES, startSafePull, type SafePullDeps } from './safe-pull';
-
-export { hasBlockingChanges } from './safe-pull';
-
-/** Messages persisted alongside a non-success outcome and shown by the client. */
-export const AUTO_PULL_MESSAGES = SAFE_PULL_MESSAGES;
+import { startSafePull, type SafePullDeps } from './safe-pull';
 
 /** What one tick decided. `started-job` is the only non-terminal outcome. */
 export type AutoPullTickOutcome = AutoPullOutcome | 'started-job';

@@ -6,6 +6,7 @@
 
 use crate::llm_tools::ask_user::parse_receipt;
 use crate::ralph::json::Js;
+use crate::refusal::{bad_request, missing, refuse, Refusal};
 use crate::schedules::js_trim;
 
 /// Segment of a chat recorded before provider sessions were.
@@ -14,41 +15,6 @@ const PROVIDERS: [&str; 4] = ["copilot", "codex", "claude", "freehand"];
 /// Metadata keys the server owns; apps can't write them.
 const SERVER_KEYS: [&str; 3] = ["workspaceId", "botControl", "autoCompact"];
 const MAX_TITLE: usize = 80;
-
-/// A refused request.
-struct Refusal {
-    status: u16,
-    message: String,
-    code: Option<&'static str>,
-    fields: Vec<&'static str>,
-}
-
-fn refuse(status: u16, code: Option<&'static str>, message: impl Into<String>) -> Refusal {
-    Refusal { status, message: message.into(), code, fields: Vec::new() }
-}
-
-fn bad_request(message: &str) -> Refusal {
-    refuse(400, Some("BAD_REQUEST"), message)
-}
-
-fn missing(field: &'static str) -> Refusal {
-    let message = format!("Missing required fields: {field}");
-    Refusal { fields: vec![field], ..refuse(400, Some("MISSING_FIELDS"), message) }
-}
-
-impl From<Refusal> for Js {
-    fn from(refusal: Refusal) -> Js {
-        let mut error = vec![
-            ("status", Js::Num(f64::from(refusal.status))),
-            ("message", Js::Str(refusal.message)),
-            ("code", refusal.code.map_or(Js::Null, Js::str)),
-        ];
-        if !refusal.fields.is_empty() {
-            error.push(("fields", Js::Arr(refusal.fields.into_iter().map(Js::str).collect())));
-        }
-        Js::obj(vec![("error", Js::obj(error))])
-    }
-}
 
 /// Runs one rule; `op` names it. A refusal answers `{ error }`. An `Err` is a
 /// caller mistake.

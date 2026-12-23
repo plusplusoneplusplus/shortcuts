@@ -8,7 +8,7 @@ import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import type { Route } from '../../src/server/types';
 import { createRouter } from '../../src/server/shared/router';
 import { createMockProcessStore } from './helpers/mock-process-store';
-import { gitCache } from '../../src/server/git/git-cache';
+import { forgetGitReads } from '@plusplusoneplusplus/coc-native';
 import { compileReviewContentQuery } from '../../../coc-dashboard/src/react/features/git/diff/reviewContentSearch';
 import { computeDiffLines } from '../../../coc-dashboard/src/react/features/git/diff/UnifiedDiffViewer';
 import { createDiffLineIndexResolver } from '../../../coc-dashboard/src/react/features/git/diff/diffCoords';
@@ -18,7 +18,7 @@ const servers: http.Server[] = [];
 afterEach(async () => {
     await Promise.all(servers.splice(0).map(server => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); })));
     roots.splice(0).forEach(root => fs.rmSync(root, { recursive: true, force: true }));
-    gitCache.clear();
+    forgetGitReads();
 });
 function git(root: string, ...args: string[]) {
     return execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).replace(/\r?\n$/, '');

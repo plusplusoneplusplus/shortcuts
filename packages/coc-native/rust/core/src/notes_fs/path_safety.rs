@@ -15,6 +15,7 @@ use std::io;
 use std::path::{Component, Path, PathBuf, MAIN_SEPARATOR_STR};
 
 use coc_api_core::path_contain::{self, Comp, Norm};
+use coc_base::paths::push_name;
 
 /// The status code every containment failure carries. There is only one.
 pub const PATH_SAFETY_STATUS_CODE: u16 = 403;
@@ -90,8 +91,11 @@ impl<K: PartialEq> Keyed<K> {
 
     fn path(&self, norm: &Norm) -> PathBuf {
         let mut resolved = PathBuf::new();
-        for key in norm.anchors.iter().chain(norm.names.iter()) {
+        for key in &norm.anchors {
             resolved.push(&self.table[*key as usize].1);
+        }
+        for key in &norm.names {
+            push_name(&mut resolved, &self.table[*key as usize].1);
         }
         resolved
     }
@@ -178,7 +182,7 @@ pub fn lexical_relative(from: &Path, to: &Path) -> PathBuf {
         relative.push("..");
     }
     for component in &to_components[shared..] {
-        relative.push(component);
+        push_name(&mut relative, component);
     }
     relative
 }
@@ -242,7 +246,7 @@ pub fn canonicalize_potential_path(path: &Path) -> Result<PathBuf, CanonicalizeE
             Ok(canonical) => {
                 let mut resolved = canonical;
                 for segment in missing_segments.iter().rev() {
-                    resolved.push(segment);
+                    push_name(&mut resolved, segment);
                 }
                 return Ok(normalize_lexically(&resolved));
             }
@@ -282,7 +286,7 @@ pub fn has_symlink_below_root(root: &Path, target: &Path) -> io::Result<bool> {
     let relative = relative_forward_slash(root, target);
     let mut current = root.to_path_buf();
     for segment in relative.split('/').filter(|s| !s.is_empty()) {
-        current.push(segment);
+        push_name(&mut current, segment.as_ref());
         match fs::symlink_metadata(&current) {
             Ok(metadata) => {
                 if metadata.file_type().is_symlink() {

@@ -17,11 +17,11 @@ import type {
     RepoScheduleOverrideStore, ScheduleApiTrigger, ScheduleRunRecord, ScheduleRunStore, ScheduleStatus,
 } from '../schedule/schedule-manager-types';
 import { BackgroundScheduler } from '../schedule/background-scheduler';
-import { RepoEventStore, type RepoEventSource } from '@plusplusoneplusplus/coc-native';
+import { parseGitHubOrigin, RepoEventStore, type RepoEventSource } from '@plusplusoneplusplus/coc-native';
 import type { RepoEventSkip } from '@plusplusoneplusplus/coc-shared/coc';
 import { createScheduleItemChats } from '../schedule/schedule-item-chats';
 import { RepoEventPoller, type RepoResolution } from '../schedule/repo-events/repo-event-poller';
-import { parseGitHubRemoteUrl, readGitOriginRemote } from '../git/github-remote';
+import { readGitOriginRemote } from '../git/github-remote';
 import { getAccountsService, githubTokenFor } from '../accounts/accounts-service';
 import type { NativeWatchServiceLike } from '../shared/native-watch-service';
 
@@ -105,7 +105,7 @@ async function resolveRepoSource(rootPath: string | undefined): Promise<RepoReso
     if (!rootPath) return { ok: false, reason: 'Workspace folder is not known yet' };
     const remote = await readGitOriginRemote(rootPath);
     if (!remote) return { ok: false, reason: 'This repo has no origin remote' };
-    const github = parseGitHubRemoteUrl(remote);
+    const github = parseGitHubOrigin(remote);
     if (github) return { ok: true, source: { provider: 'github', owner: github.owner, repo: github.repo } };
     const ado = ProviderFactory.parseAdoRemote(remote);
     if (ado) return { ok: true, source: { provider: 'ado', ...ado } };

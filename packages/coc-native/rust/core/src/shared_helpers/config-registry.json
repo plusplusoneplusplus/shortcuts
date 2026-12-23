@@ -844,6 +844,67 @@
       "hasDefault": true
     },
     {
+      "key": "sandboxes.diskWarningsEnabled",
+      "default": true,
+      "runtime": "live",
+      "ui": {
+        "group": "sandboxes",
+        "hint": "Show free-space and large-sandbox warnings in the dashboard.",
+        "label": "Sandbox disk warnings",
+        "order": 39,
+        "tab": "sandboxes",
+        "testId": "toggle-sandboxes-disk-warnings"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "sandboxes.diskWarningMinFreeGb",
+      "default": 25,
+      "runtime": "live",
+      "ui": {
+        "control": {
+          "min": 1,
+          "type": "number"
+        },
+        "group": "sandboxes",
+        "hint": "Warn when the disk holding sandboxes has less free space than this.",
+        "label": "Warn below free space (GB)",
+        "order": 39.1,
+        "tab": "sandboxes",
+        "testId": "input-sandboxes-disk-warning-free"
+      },
+      "value": {
+        "kind": "number",
+        "min": 1
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "sandboxes.diskWarningMaxSandboxGb",
+      "default": 30,
+      "runtime": "live",
+      "ui": {
+        "control": {
+          "min": 1,
+          "type": "number"
+        },
+        "group": "sandboxes",
+        "hint": "Warn when one sandbox uses more than this much allocated disk space.",
+        "label": "Warn above sandbox size (GB)",
+        "order": 39.2,
+        "tab": "sandboxes",
+        "testId": "input-sandboxes-disk-warning-size"
+      },
+      "value": {
+        "kind": "number",
+        "min": 1
+      },
+      "hasDefault": true
+    },
+    {
       "key": "sandboxes.prewarm",
       "default": true,
       "runtime": "live",
@@ -920,7 +981,7 @@
       "ui": {
         "badge": "experimental",
         "group": "aiModes",
-        "hint": "In ask mode, screen shell commands against a built-in disallow list (rm -rf /, dd, curl | sh, shutdown) and ask you to approve before they run.",
+        "hint": "In ask mode, screen shell commands against a built-in disallow list (rm -rf /, dd, curl | sh, shutdown) and ask you to approve before they run. For Codex, commands you allowed in ~/.codex/rules run without asking.",
         "label": "Dangerous command guard",
         "order": 35,
         "tab": "ai",

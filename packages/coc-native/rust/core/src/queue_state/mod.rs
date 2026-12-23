@@ -40,7 +40,7 @@ pub mod tasks;
 
 pub use gates::{GateField, PrGateProgress, RepoGate, RepoGateUpdate, RepoGates};
 pub use history::{HistoryAdd, HistoryEntry, QueueHistory};
-pub use order::{ItemKind, QueueOrder};
+pub use order::{ItemKind, QueueMove, QueueOrder};
 pub use tasks::QueueStats;
 
 use crate::queue_scheduler::{

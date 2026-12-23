@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { create, toJson, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
@@ -68,6 +68,7 @@ describe('SandboxListCard', () => {
         fireEvent.click(screen.getByTestId('sandbox-filter-parked'));
         expect(screen.getAllByTestId('sandbox-row').map(el => el.getAttribute('data-state'))).toEqual(['parked']);
         expect(screen.getByTestId('sandbox-restore')).toBeInTheDocument();
+        expect(within(screen.getByTestId('sandbox-row')).getByTestId('sandbox-measured-size')).toHaveTextContent('—');
     });
 
     it('discards after a confirm click and reloads', async () => {

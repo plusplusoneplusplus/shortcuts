@@ -1,14 +1,12 @@
 /**
- * `startSafePull` — the awaitable result and HEAD-moved reporting that
- * repo-group Pull all depends on. The pre-check/rollback rules themselves are
- * covered through `runAutoPullTick` in auto-pull-tick.test.ts.
+ * `startSafePull` — the job around a native unattended pull, and the awaitable
+ * result that repo-group Pull all depends on. Which repositories may be
+ * pulled, and how a conflict is rolled back, is covered in coc-native.
  */
 
-import { type RepoOperationType } from '@plusplusoneplusplus/coc-native';
 import { describe, it, expect, vi } from 'vitest';
-import type { GitChange } from '@plusplusoneplusplus/coc-native';
-import { GitOperationRunner, type GitOperationOutcome } from '../../src/server/git/git-operation-runner';
-import { SAFE_PULL_MESSAGES, startSafePull, type SafePullDeps } from '../../src/server/git/safe-pull';
+import { GitOperationRunner } from '../../src/server/git/git-operation-runner';
+import { startSafePull, type SafePullDeps } from '../../src/server/git/safe-pull';
 
 function createRunner() {
     const jobs: Array<{ id: string; workspaceId: string; op: string; status: string }> = [];
@@ -29,55 +27,34 @@ function deps(overrides: Partial<SafePullDeps> = {}): SafePullDeps {
         repoRoot: '/repo',
         runner: createRunner().runner,
         isPullRunning: async () => false,
-        getChanges: async (): Promise<readonly GitChange[]> => [],
-        getRepoOperation: async (): Promise<RepoOperationType> => 'none',
-        abortRebase: async (): Promise<GitOperationOutcome> => ({ success: true }),
-        pull: async (): Promise<GitOperationOutcome> => ({ success: true }),
+        check: async () => undefined,
+        pull: async () => ({ result: { outcome: 'success' }, job: { success: true } }),
         ...overrides,
     };
 }
 
 describe('startSafePull', () => {
-    it('resolves result with updated=true when HEAD moved', async () => {
-        const heads = ['aaa', 'bbb'];
-        const start = await startSafePull(deps({ getHead: async () => heads.shift()! }));
-        expect(start.jobId).toMatch(/^pull-/);
-        await expect(start.result).resolves.toEqual({ outcome: 'success', updated: true });
-    });
-
-    it('resolves result with updated=false when HEAD did not move', async () => {
-        const start = await startSafePull(deps({ getHead: async () => 'same' }));
-        await expect(start.result).resolves.toEqual({ outcome: 'success', updated: false });
-    });
-
-    it('omits updated when HEAD cannot be read', async () => {
-        const start = await startSafePull(deps({ getHead: async () => { throw new Error('no HEAD'); } }));
-        await expect(start.result).resolves.toEqual({ outcome: 'success' });
-    });
-
-    it('returns a resolved skip without a job when the tree is dirty', async () => {
-        const pull = vi.fn(async () => ({ success: true }));
+    it('resolves the result of the pull and records its job', async () => {
+        const { jobs, runner } = createRunner();
         const start = await startSafePull(deps({
-            pull,
-            getChanges: async () => [{ stage: 'unstaged' } as GitChange],
+            runner,
+            pull: async () => ({ result: { outcome: 'failed-conflict', message: 'rolled back' }, job: { success: false, error: 'rolled back' } }),
         }));
+        expect(start.jobId).toMatch(/^pull-/);
+        await expect(start.result).resolves.toEqual({ outcome: 'failed-conflict', message: 'rolled back' });
+        await expect.poll(() => jobs[0]).toMatchObject({ op: 'pull', status: 'failed', error: 'rolled back' });
+    });
+
+    it('returns a resolved skip without a job', async () => {
+        const pull = vi.fn();
+        const start = await startSafePull(deps({ pull, check: async () => ({ outcome: 'skipped-dirty', message: 'dirty' }) }));
         expect(start.jobId).toBeUndefined();
-        await expect(start.result).resolves.toEqual({ outcome: 'skipped-dirty', message: SAFE_PULL_MESSAGES.dirty });
+        await expect(start.result).resolves.toEqual({ outcome: 'skipped-dirty', message: 'dirty' });
         expect(pull).not.toHaveBeenCalled();
     });
 
-    it('aborts a conflicted rebase and resolves failed-conflict', async () => {
-        const ops: RepoOperationType[] = ['none', 'rebase'];
-        const abortRebase = vi.fn(async () => ({ success: true }));
-        const start = await startSafePull(deps({
-            pull: async () => ({ success: false, error: 'CONFLICT' }),
-            getRepoOperation: async () => ops.shift() ?? 'none',
-            abortRebase,
-        }));
-        await expect(start.result).resolves.toEqual({
-            outcome: 'failed-conflict',
-            message: SAFE_PULL_MESSAGES.conflictRolledBack,
-        });
-        expect(abortRebase).toHaveBeenCalledWith('/repo');
+    it('never rejects when the check throws', async () => {
+        const start = await startSafePull(deps({ check: async () => { throw new Error('addon missing'); } }));
+        await expect(start.result).resolves.toEqual({ outcome: 'failed', message: 'addon missing' });
     });
 });

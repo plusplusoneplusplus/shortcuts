@@ -4,15 +4,24 @@
 //! caller passed (error objects as the probes `src/server-git.ts` builds) and
 //! `JSON.parse`s what comes back. File paths are built by the wrapper.
 
+use std::collections::HashMap;
 use std::path::Path;
 
+use coc_base::workspace::Host;
+use coc_native_core::forge_git::branch_service::BranchService;
+use coc_native_core::forge_git::repo::{ExecOptions, RepoGit};
+use coc_native_core::forge_git::services::GitServices;
+use coc_native_core::forge_git::transport::{ProcessSpawner, Route};
 use coc_native_core::preferences::Val;
+use coc_native_core::ralph::json::Js;
 use coc_native_core::server_git::out::Out;
 use coc_native_core::server_git::{
-    auto_pull_state, create_pr, patch_metadata, pr_query, rebase_prompt,
+    auto_pull_state, create_pr, git_rules, patch_metadata, pr_query, rebase_prompt, safe_pull,
 };
-use napi::{Error, Result};
+use napi::{Error, Result, Status};
 use napi_derive::napi;
+
+use crate::forge_git::safe_directory_entry;
 
 fn parse(text: &str) -> Result<Val> {
     Val::parse(text).ok_or_else(|| Error::from_reason("server-git: invalid JSON from the wrapper"))
@@ -211,17 +220,89 @@ pub fn server_git_write_auto_pull_state(file: String, state_json: String) -> Res
     Ok(())
 }
 
+/// Runs one rule (`op` names it; see `server_git::git_rules::run`).
 #[napi]
-pub fn server_git_first_tick_delay_ms(
-    last_run_at: Option<String>,
-    interval_minutes: f64,
-    now: f64,
-    stagger_index: Option<f64>,
-) -> f64 {
-    auto_pull_state::compute_first_tick_delay_ms(
-        last_run_at.as_deref(),
-        interval_minutes,
-        now,
-        stagger_index,
-    )
+pub fn git_rule_run(op_json: String) -> Result<String> {
+    let op = Js::parse(&op_json).ok_or_else(|| Error::new(Status::InvalidArg, "invalid JSON"))?;
+    let answer = git_rules::run(&op).map_err(Error::from_reason)?;
+    Ok(answer.stringify().unwrap_or_else(|| "null".into()))
+}
+
+/// Runs one step of a safe pull on a blocking worker and answers
+/// `{ ...step, logs: [{ message, error? }] }`.
+async fn safe_pull_step(
+    repo_root: String,
+    network_env: Vec<(String, String)>,
+    credentials_error: Option<String>,
+    step: fn(&dyn safe_pull::Repository) -> Vec<(&'static str, Js)>,
+) -> Result<String> {
+    let safe_directory = safe_directory_entry(&repo_root).await;
+    let host = Host::current();
+    let context = host.resolve_context(Some(&repo_root));
+    let system_root = std::env::var("SystemRoot").ok();
+    let route = Route::from_context(context, system_root.as_deref());
+    napi::tokio::task::spawn_blocking(move || {
+        // Seconds only date branch listings, which a pull never asks for.
+        let branches = BranchService::new(
+            repo_root.clone(),
+            route.clone(),
+            &ProcessSpawner,
+            safe_directory.clone(),
+            network_env,
+            0,
+        );
+        let repo = RepoGit::new(repo_root, route, &ProcessSpawner, safe_directory, host);
+        let services = GitServices::new(&repo, Default::default());
+        let read_head = || {
+            repo.exec(&["rev-parse".into(), "HEAD".into()], &ExecOptions::exec())
+                .map_err(|e| e.to_string())
+        };
+        let checkout = safe_pull::Checkout {
+            branches: &branches,
+            services: &services,
+            credentials_error,
+            read_head: &read_head,
+        };
+        let mut answer = step(&checkout);
+        let line = |message: String, error: Option<String>| {
+            Js::obj(vec![
+                ("message", Js::Str(message)),
+                ("error", error.map_or(Js::Undef, Js::Str)),
+            ])
+        };
+        let mut logs: Vec<Js> =
+            services.take_logs().into_iter().map(|l| line(l.message, l.error)).collect();
+        logs.extend(branches.take_logs().into_iter().map(|l| line(l.message, l.error)));
+        answer.push(("logs", Js::Arr(logs)));
+        Js::obj(answer).stringify().unwrap_or_default()
+    })
+    .await
+    .map_err(|e| Error::from_reason(e.to_string()))
+}
+
+/// Why the repository must not be pulled unattended now: `{ skip, logs }`,
+/// `skip` null when it can be.
+#[napi]
+pub async fn server_git_safe_pull_check(repo_root: String) -> Result<String> {
+    safe_pull_step(repo_root, Vec::new(), None, |repo| {
+        vec![("skip", safe_pull::check(repo).map_or(Js::Null, |skip| skip.to_js()))]
+    })
+    .await
+}
+
+/// `pull --rebase` on the current branch, rolled back when it stops on a
+/// conflict: `{ result, job, logs }`. `networkEnv` is layered onto the pull;
+/// `credentialsError` fails it instead.
+#[napi]
+pub async fn server_git_safe_pull(
+    repo_root: String,
+    network_env: Option<HashMap<String, String>>,
+    credentials_error: Option<String>,
+) -> Result<String> {
+    let network_env = network_env.map(|env| env.into_iter().collect()).unwrap_or_default();
+    safe_pull_step(repo_root, network_env, credentials_error, |repo| {
+        let (result, job) = safe_pull::pull(repo);
+        vec![("result", result.to_js()), ("job", job.to_js())]
+    })
+    .await
 }

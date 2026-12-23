@@ -68,6 +68,7 @@ import type { NativeHost, ParsedRepoUrl, PrepareSlotCounts, SandboxPlannedRepo, 
 import { configureWslClone, copyTree, diskFreeBytes, removeTree, runWslSetup, withWslCredentialHelper } from './sandbox-wsl';
 import { wslFolder } from '../../agents';
 import { hasSandboxLocalFileConflicts, removeAllSandboxLocalFiles, removeSandboxLocalFiles, restoreSandboxLocalFiles, savedSandboxLocalPaths, saveSandboxLocalFiles } from './sandbox-local-files';
+import { getServerLogger } from '../logging/server-logger';
 
 /**
  * Runs git with `-C cwd`. `network` marks clone/fetch, which get no timeout and
@@ -227,6 +228,13 @@ const REQUEST_ID_WINDOW_MS = 24 * 60 * 60 * 1000;
 const TRASH_DIR = '.trash';
 const POST_MOVE_ERROR = 'The sandbox folder was moved and its branches kept, but cleanup failed: ';
 
+function errorCode(error: unknown): string {
+    if (error !== null && typeof error === 'object' && 'code' in error && (typeof error.code === 'string' || typeof error.code === 'number')) {
+        return String(error.code);
+    }
+    return 'UNKNOWN';
+}
+
 const defaultRunSetup: SandboxSetupRunner = (command, cwd, env) => wslFolder(cwd) ? runWslSetup(command, cwd, env, SETUP_TIMEOUT_MS) : new Promise(resolve => {
     let output = '';
     const keep = (chunk: Buffer) => { output = (output + chunk.toString()).slice(-SETUP_OUTPUT_CHARS * 2); };
@@ -346,6 +354,11 @@ export class SandboxManager {
      * per-repo usage, disk, the warm cache and Git sign-ins. `enabled` is the
      * host's hosting switch.
      */
+    async diskFreeBytes(): Promise<number | undefined> {
+        await this.prepareLocation();
+        return this.freeBytes(this.sandboxesDir);
+    }
+
     async status(enabled: boolean): Promise<SandboxManagerStatus> {
         await this.prepareLocation();
         const location = this.sandboxesDir;
@@ -586,7 +599,8 @@ export class SandboxManager {
             try {
                 savedFiles = (await saveSandboxLocalFiles(this.options.dataDir, record, worktrees, this.git)) > 0;
                 hasUnsavedWork ||= savedFiles || hasSandboxLocalFileConflicts(this.options.dataDir, record.id);
-            } catch {
+            } catch (error) {
+                getServerLogger().warn({ step: 'save-local-files', code: errorCode(error) }, 'Could not save sandbox local files');
                 if (options.automatic) {
                     const activity = await this.options.activity.lastActivity(record).catch(() => Number.POSITIVE_INFINITY);
                     this.localFileRetry.set(id, { until: Date.parse(this.now()) + 60 * 60 * 1000, activity });
@@ -631,7 +645,8 @@ export class SandboxManager {
                 if (record.status === 'ready' && parkMode !== 'never') {
                     try {
                         await saveSandboxLocalFiles(this.options.dataDir, record, worktrees, this.git, true);
-                    } catch {
+                    } catch (error) {
+                        getServerLogger().warn({ step: 'verify-local-files', code: errorCode(error) }, 'Could not verify sandbox local files');
                         if (options.automatic) {
                             const activity = await this.options.activity.lastActivity(record).catch(() => Number.POSITIVE_INFINITY);
                             this.localFileRetry.set(id, { until: Date.parse(this.now()) + 60 * 60 * 1000, activity });

@@ -4,8 +4,8 @@
  * `AutoPullManager` owns *when* a tick fires and `runAutoPullTick` owns *what*
  * one does; both take their collaborators as plain function deps so they stay
  * unit-testable. This module is the one place that binds those deps to the real
- * process store, per-repo preferences, `GitOpsStore`, `BranchService`, and
- * `WorkingTreeService`, so the wiring lives outside both.
+ * process store, per-repo preferences and the safe pull (`safe-pull`), so the
+ * wiring lives outside both.
  *
  * The pull is issued through a `GitOperationRunner` — the same kernel the manual
  * Pull button goes through — so the 409 single-flight guard, the `git-ops.json`

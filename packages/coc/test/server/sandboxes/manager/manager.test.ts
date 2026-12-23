@@ -405,6 +405,44 @@ describe('SandboxManager', () => {
         expect(fs.existsSync(backup)).toBe(false);
     });
 
+    it('parks and restores through a symlinked sandbox parent without parking a clean sandbox', async () => {
+        const sandbox = await ready();
+        const actualParent = path.dirname(sandbox.rootPath);
+        const aliasParent = path.join(tmp, 'sandbox-parent-alias');
+        fs.symlinkSync(actualParent, aliasParent, process.platform === 'win32' ? 'junction' : 'dir');
+        const aliasRoot = path.join(aliasParent, path.basename(sandbox.rootPath));
+        records.set(sandbox.id, { ...sandbox, rootPath: aliasRoot });
+        const repo = sandbox.repos[0].path;
+        fs.appendFileSync(path.join(repo, '.gitignore'), '.env\nalias-link\n');
+        fs.writeFileSync(path.join(repo, '.env'), 'saved through alias');
+        fs.symlinkSync('.env', path.join(repo, 'alias-link'));
+
+        await expect(manager.release(sandbox.id, { park: true })).resolves.toMatchObject({ status: 'parked' });
+        await manager.restore(sandbox.id);
+        expect(fs.readFileSync(path.join(repo, '.env'), 'utf8')).toBe('saved through alias');
+        expect(fs.readlinkSync(path.join(repo, 'alias-link'))).toBe('.env');
+
+        const clean = await ready('Clean via alias');
+        const cleanAlias = path.join(aliasParent, path.basename(clean.rootPath));
+        records.set(clean.id, { ...clean, rootPath: cleanAlias });
+        await expect(manager.release(clean.id, { park: true })).resolves.toMatchObject({ status: 'removed' });
+        expect(fs.existsSync(clean.rootPath)).toBe(false);
+    });
+
+    it('keeps the sandbox when a worktree resolves outside its root', async () => {
+        const sandbox = await ready();
+        const outside = path.join(tmp, 'outside-worktree');
+        fs.mkdirSync(outside);
+        fs.writeFileSync(path.join(outside, 'secret'), 'must not be scanned as sandbox data');
+        const worktrees = vi.spyOn(manager, 'worktrees').mockResolvedValue([{ dir: outside }]);
+        await expect(manager.release(sandbox.id, { park: true })).rejects.toThrow('could not be saved');
+        expect(manager.get(sandbox.id)?.status).toBe('ready');
+        expect(fs.existsSync(sandbox.rootPath)).toBe(true);
+        expect(fs.existsSync(path.join(tmp, 'data', 'sandbox-local-files', sandbox.id))).toBe(false);
+        expect(fs.readFileSync(path.join(outside, 'secret'), 'utf8')).toBe('must not be scanned as sandbox data');
+        worktrees.mockRestore();
+    });
+
     it('keeps the sandbox copy when configured ignored files are copied before or after restore', async () => {
         const source = path.join(tmp, 'app-work');
         fs.writeFileSync(path.join(source, '.gitignore'), '.env\n');
