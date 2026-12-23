@@ -2574,6 +2574,9 @@ export declare function applyRepoPreferencesPatchJson(existingJson: string, rawP
 /** Move an item into the `archive` folder or back; its new path. */
 export declare function archiveTaskItem(repo: TaskRepoRequest, path: string, archived: boolean, root: string): Promise<string>
 
+/** Throw unless this (Node) process may open store `id` itself. */
+export declare function assertNodeMayOpenStore(id: string): void
+
 /** A file that is neither text nor an image: the prompt names its path. */
 export interface AttachedBinaryFile {
   name: string
@@ -10784,6 +10787,18 @@ export declare function storageWriteBlobs(dataDir: string, itemsJson: string, mo
  * every file written.
  */
 export declare function storageWriteQueues(dataDir: string, itemsJson: string, mode: string, savedAt: string): StorageRestored
+
+/** One store and the process that opens it (`node` or `server`). */
+export interface StoreOwnerEntry {
+  id: string
+  owner: string
+}
+
+/**
+ * Every store's owner, read once per process from `COC_STORE_OWNER_<ID>`.
+ * Throws on a value other than `node` or `server`.
+ */
+export declare function storeOwners(): Array<StoreOwnerEntry>
 
 export declare function stripAttachedFileBlocks(text: string): string
 

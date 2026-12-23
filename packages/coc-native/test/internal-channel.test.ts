@@ -1,0 +1,223 @@
+/**
+ * The internal channel client (`src/internal-channel.ts`): its framing against
+ * a stand-in front, failing fast with `unavailable` when no front is there,
+ * and the real `coc-server` binary end to end (skipped, with the reason, when
+ * the binary is not built).
+ */
+
+import { spawn, type ChildProcess } from 'child_process';
+import * as fs from 'fs';
+import * as http from 'http';
+import type { AddressInfo } from 'net';
+import * as path from 'path';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+
+import { findCocServerBinary } from '../src/coc-server';
+import {
+    configureInternalChannel,
+    InternalChannelClient,
+    InternalChannelError,
+    internalChannel,
+    INTERNAL_PROTOCOL_VERSION,
+} from '../src/internal-channel';
+
+const SECRET = 'c'.repeat(64);
+
+interface Seen { method?: string; url?: string; secret?: string | string[]; body?: string }
+
+/** A stand-in front answering `reply` for every request, recording the last one. */
+async function fakeFront(reply: (seen: Seen, res: http.ServerResponse) => void): Promise<{ port: number; seen: Seen; close(): Promise<void> }> {
+    const seen: Seen = {};
+    const server = http.createServer((req, res) => {
+        let body = '';
+        req.setEncoding('utf8');
+        req.on('data', chunk => { body += chunk; });
+        req.on('end', () => {
+            Object.assign(seen, { method: req.method, url: req.url, secret: req.headers['x-coc-front'], body });
+            reply(seen, res);
+        });
+    });
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    return {
+        port: (server.address() as AddressInfo).port,
+        seen,
+        close: () => new Promise(resolve => { server.closeAllConnections(); server.close(() => resolve()); }),
+    };
+}
+
+function json(res: http.ServerResponse, status: number, body: unknown, version: string | null = '1'): void {
+    res.writeHead(status, { 'content-type': 'application/json', ...(version ? { 'x-coc-internal-version': version } : {}) });
+    res.end(JSON.stringify(body));
+}
+
+/** A loopback port nothing listens on. */
+async function closedPort(): Promise<number> {
+    const server = http.createServer();
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    await new Promise(resolve => server.close(resolve));
+    return port;
+}
+
+async function failure(promise: Promise<unknown>): Promise<InternalChannelError> {
+    const error = await promise.then(() => undefined, (e: unknown) => e);
+    expect(error).toBeInstanceOf(InternalChannelError);
+    return error as InternalChannelError;
+}
+
+const closers: Array<() => Promise<void>> = [];
+afterEach(async () => {
+    configureInternalChannel(undefined);
+    while (closers.length) {await closers.pop()!();}
+});
+
+describe('InternalChannelClient framing', () => {
+    it('POSTs JSON with the secret to the versioned store path and answers the result', async () => {
+        const front = await fakeFront((_, res) => json(res, 200, { result: { hits: [1, 2] } }));
+        closers.push(front.close);
+        const client = new InternalChannelClient({ port: front.port, secret: SECRET });
+        await expect(client.call('notes_index', 'search', { query: 'x' })).resolves.toEqual({ hits: [1, 2] });
+        expect(front.seen).toEqual({
+            method: 'POST', url: '/__coc_internal/v1/store/notes_index/search', secret: SECRET, body: '{"query":"x"}',
+        });
+        await client.ping();
+        expect(front.seen.url).toBe('/__coc_internal/v1/ping');
+        expect(front.seen.body).toBe('null');
+    });
+
+    it('maps the front\'s errors to codes, never echoing the secret', async () => {
+        const cases: Array<[number, unknown, string]> = [
+            [401, { error: { code: 'unauthenticated', message: 'missing or wrong front secret' } }, 'unauthenticated'],
+            [403, { error: { code: 'permission_denied', message: 'loopback peers only' } }, 'permission_denied'],
+            [404, { error: { code: 'not_found', message: 'no operation' } }, 'not_found'],
+            [400, { error: { code: 'invalid_argument', message: 'bad' } }, 'invalid_argument'],
+            [500, { error: { code: 'something_new', message: '?' } }, 'protocol'],
+            [200, { nothing: true }, 'protocol'],
+        ];
+        for (const [status, body, code] of cases) {
+            const front = await fakeFront((_, res) => json(res, status, body));
+            closers.push(front.close);
+            const error = await failure(new InternalChannelClient({ port: front.port, secret: SECRET }).call('comments', 'read'));
+            expect(error.code, JSON.stringify(body)).toBe(code);
+            expect(error.status).toBe(status);
+            expect(error.message).not.toContain(SECRET);
+        }
+    });
+
+    it('refuses an answer in another framing version', async () => {
+        for (const version of [null, '2']) {
+            const front = await fakeFront((_, res) => json(res, 200, { result: 1 }, version));
+            closers.push(front.close);
+            const error = await failure(new InternalChannelClient({ port: front.port, secret: SECRET }).ping());
+            expect(error.code).toBe('protocol');
+        }
+    });
+
+    it('rejects names that are not path segments without calling', async () => {
+        const front = await fakeFront((_, res) => json(res, 200, { result: 1 }));
+        closers.push(front.close);
+        const client = new InternalChannelClient({ port: front.port, secret: SECRET });
+        for (const [store, op] of [['../x', 'read'], ['comments', 'a/b'], ['', 'read']]) {
+            expect((await failure(client.call(store, op))).code).toBe('invalid_argument');
+        }
+        expect(front.seen.url).toBeUndefined();
+    });
+
+    it('needs a usable port and a secret', () => {
+        expect(() => new InternalChannelClient({ port: 0, secret: SECRET })).toThrow(TypeError);
+        expect(() => new InternalChannelClient({ port: 70000, secret: SECRET })).toThrow(TypeError);
+        expect(() => new InternalChannelClient({ port: 4000, secret: '' })).toThrow(TypeError);
+    });
+});
+
+describe('InternalChannelClient when the front is not there', () => {
+    it('fails with unavailable when no channel is configured', async () => {
+        expect(internalChannel().configured).toBe(false);
+        const error = await failure(internalChannel().call('comments', 'read'));
+        expect(error.code).toBe('unavailable');
+        expect(error.status).toBeUndefined();
+    });
+
+    it('fails fast with unavailable when nothing listens', async () => {
+        configureInternalChannel({ port: await closedPort(), secret: SECRET });
+        const started = Date.now();
+        const error = await failure(internalChannel().ping());
+        expect(error.code).toBe('unavailable');
+        expect(error.message).not.toContain(SECRET);
+        expect(Date.now() - started).toBeLessThan(5_000);
+    });
+
+    it('fails with unavailable when the front does not answer in time', async () => {
+        const front = await fakeFront(() => undefined);
+        closers.push(front.close);
+        const error = await failure(new InternalChannelClient({ port: front.port, secret: SECRET, timeoutMs: 200 }).ping());
+        expect(error.code).toBe('unavailable');
+        expect(error.message).toMatch(/did not answer within 200 ms/);
+    });
+});
+
+const binary = findCocServerBinary();
+const fixture = path.join(__dirname, 'fixtures', 'internal-channel', 'child.cjs');
+const why = binary ? undefined : 'no coc-server binary (npm run build:native -w packages/coc-native)';
+
+/** A plain GET on the front's public port. */
+function get(port: number, urlPath: string): Promise<{ status: number; body: string }> {
+    return new Promise((resolve, reject) => {
+        http.get({ host: '127.0.0.1', port, path: urlPath, agent: false }, res => {
+            let body = '';
+            res.setEncoding('utf8');
+            res.on('data', chunk => { body += chunk; });
+            res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));
+        }).on('error', reject);
+    });
+}
+
+describe.skipIf(why !== undefined)(`the real coc-server${why ? ` [skipped: ${why}]` : ''}`, () => {
+    let front: ChildProcess | undefined;
+    let publicPort = 0;
+    let exited: Promise<number | null>;
+
+    beforeAll(async () => {
+        expect(fs.existsSync(fixture)).toBe(true);
+        front = spawn(binary!, ['--port', '0', '--node', process.execPath, '--entry', fixture], { stdio: ['ignore', 'ignore', 'pipe'] });
+        exited = new Promise(resolve => front!.on('exit', code => resolve(code)));
+        let stderr = '';
+        publicPort = await new Promise<number>((resolve, reject) => {
+            const timer = setTimeout(() => reject(new Error(`coc-server did not get ready:\n${stderr}`)), 30_000);
+            front!.stderr!.setEncoding('utf8');
+            front!.stderr!.on('data', (chunk: string) => {
+                stderr += chunk;
+                const port = /listening on http:\/\/[^\s]+:(\d+)/.exec(stderr)?.[1];
+                if (port && stderr.includes('[coc-server] ready')) {
+                    clearTimeout(timer);
+                    resolve(Number(port));
+                }
+            });
+        });
+    }, 60_000);
+
+    afterAll(() => {
+        if (front && front.exitCode === null) {front.kill('SIGKILL');}
+    });
+
+    it('answers ping with the secret, refuses without it, serves no store yet, and is unavailable once gone', async () => {
+        const { body } = await get(publicPort, '/front');
+        const { secret, internalPort } = JSON.parse(body) as { secret: string; internalPort: number };
+        expect(internalPort).toBeGreaterThan(0);
+        expect(internalPort).not.toBe(publicPort);
+
+        configureInternalChannel({ port: internalPort, secret });
+        await expect(internalChannel().ping()).resolves.toMatchObject({ protocol: INTERNAL_PROTOCOL_VERSION, server: 'coc-server' });
+        expect((await failure(internalChannel().call('notes_index', 'search', {}))).code).toBe('not_found');
+
+        const wrong = new InternalChannelClient({ port: internalPort, secret: 'f'.repeat(secret.length) });
+        const refused = await failure(wrong.ping());
+        expect(refused.code).toBe('unauthenticated');
+        expect(refused.status).toBe(401);
+
+        // The child exits, coc-server with it; the channel goes away.
+        expect((await get(publicPort, '/exit')).status).toBe(200);
+        expect(await exited).toBe(0);
+        expect((await failure(internalChannel().ping())).code).toBe('unavailable');
+    }, 60_000);
+});
