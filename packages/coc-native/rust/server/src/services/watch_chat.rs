@@ -220,8 +220,8 @@ impl WatchedChat {
             return Ok(start);
         };
         let database = chats.store()?.database;
-        turn.flush(database, true).await.map_err(|error| failed("storing the reply", error))?;
-        let (live, lines) = turn.follow();
+        let followed = turn.flushed_follow(database).await;
+        let (live, lines) = followed.map_err(|error| failed("storing the reply", error))?;
         self.events = Some(Events::Written { turn: lines, warm: events });
         let mut start = start;
         start.remove("live");

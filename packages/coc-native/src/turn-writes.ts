@@ -141,7 +141,7 @@ export class TurnWrites {
             }
             if (line.finalized) { owned.live = undefined; return; }
             if (typeof line.event !== 'string') return;
-            const event = JSON.parse(line.event) as { type: string; status?: unknown; duration?: unknown };
+            const event = JSON.parse(line.event) as { type: string; status?: unknown; duration?: unknown; toolCallId?: unknown; progressMessage?: unknown };
             if (typeof line.item === 'string') this.#apply(owned, event, reviveItem(JSON.parse(line.item)));
             if (event.type === 'tool-progress') this.#progress(owned, event);
             if (event.type === 'complete') bus.complete(processId, String(event.status), String(event.duration));

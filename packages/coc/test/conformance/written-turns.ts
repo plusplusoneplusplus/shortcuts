@@ -74,6 +74,7 @@ class Turns extends BaseExecutor {
 const TIMES = /"(timestamp|startTime|endTime|capturedAt)":"[^"]+"/g;
 const normal = (value: unknown) => JSON.parse(JSON.stringify(value)
     .replace(/:todo:[0-9a-f-]{36}/g, ':todo:<id>')
+    .replace(/[0-9a-f-]{36}:todos:(\d+):\d+/g, '<id>:todos:$1:<t>')
     .replace(TIMES, '"$1":"<t>"')) as unknown;
 
 async function until(what: string, ok: () => boolean): Promise<void> {

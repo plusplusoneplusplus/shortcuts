@@ -46,6 +46,7 @@ use coc_native_core::sqlite::Database;
 use coc_native_core::terminal_sessions::iso_string;
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, oneshot, Notify};
+use tokio::task::JoinSet;
 
 use crate::copilot_turns::Conn;
 use crate::turn_writes::LiveTurn;
@@ -89,6 +90,8 @@ pub(crate) struct Run {
     plan: SessionPlan,
     lines: mpsc::UnboundedSender<Vec<Value>>,
     writes: Option<Writes>,
+    /// The reply's rows being stored; the turn ends after them.
+    flushes: Mutex<JoinSet<Result<(), String>>>,
     tokio: tokio::runtime::Handle,
     /// The timers' clock.
     clock: Instant,
@@ -154,6 +157,7 @@ impl Run {
             request,
             lines,
             writes,
+            flushes: Mutex::default(),
             tokio: tokio::runtime::Handle::current(),
             clock: Instant::now(),
             state: Mutex::default(),
@@ -175,12 +179,15 @@ impl Run {
         if let Some(writes) = self.writes.as_ref().filter(|writes| writes.live.chunk(text)) {
             let (live, database) = (Arc::clone(&writes.live), writes.database.clone());
             let run = Arc::clone(self);
-            self.tokio.spawn(async move {
-                if let Err(message) = live.flush(database, true).await {
-                    run.fail_turn(&message);
+            let flush = async move {
+                let stored = live.flush(database, true).await;
+                if let Err(message) = &stored {
+                    run.fail_turn(message);
                     let _ = run.soft_abort().await;
                 }
-            });
+                stored
+            };
+            lock(&self.flushes).spawn_on(flush, &self.tokio);
         }
         self.emit(json!({ "kind": "chunk", "text": text }));
     }
@@ -324,7 +331,10 @@ impl Run {
     /// Run the turn, detach, and send its `done` line.
     pub(crate) async fn drive(self: Arc<Self>) {
         let mut effective_model = self.field("model");
-        let result = match self.turn(&mut effective_model).await {
+        let ended = self.turn(&mut effective_model).await;
+        let flushes = std::mem::take(&mut *lock(&self.flushes));
+        let stored: Result<(), String> = flushes.join_all().await.into_iter().collect();
+        let result = match ended.and_then(|result| stored.map(|()| result)) {
             Ok(result) => result,
             Err(message) => {
                 let state = lock(&self.state);
