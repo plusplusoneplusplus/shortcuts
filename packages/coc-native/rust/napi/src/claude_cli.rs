@@ -7,7 +7,8 @@
 use std::collections::HashMap;
 
 use coc_native_core::claude::{
-    ClaudeCallError, ClaudeConnection, ClaudeEvent, ClaudeSpawnOptions, STREAM_JSON_ARGS,
+    Ceiling, ClaudeCallError, ClaudeConnection, ClaudeEvent, ClaudeRun, ClaudeSpawnOptions,
+    STREAM_JSON_ARGS,
 };
 use coc_native_core::jsonrpc_stdio::Event;
 use napi::bindgen_prelude::Function;
@@ -172,5 +173,69 @@ impl NativeClaudeCli {
     #[napi]
     pub fn dispose(&self) {
         self.connection.dispose();
+    }
+}
+
+/// What a message means for the query's caller.
+#[napi(object)]
+pub struct ClaudeRunStep {
+    /// Whether the caller gets the message.
+    pub deliver: bool,
+    /// Start (over) or clear the busy-session timer; omitted: leave it.
+    #[napi(ts_type = "'arm' | 'clear'")]
+    pub ceiling: Option<String>,
+}
+
+/// When a query's run ends: a `result` with the session idle
+/// (`coc_native_core::claude::run`). The caller runs the one timer.
+#[napi]
+pub struct NativeClaudeRun {
+    run: ClaudeRun,
+}
+
+#[napi]
+impl NativeClaudeRun {
+    /// `bidirectional`: the CLI may call back (permission prompts, hooks).
+    #[napi(constructor)]
+    pub fn new(bidirectional: bool) -> Self {
+        Self { run: ClaudeRun::new(bidirectional) }
+    }
+
+    #[napi(getter)]
+    pub fn ended(&self) -> bool {
+        self.run.ended()
+    }
+
+    /// A user message was written; the caller clears the timer.
+    #[napi]
+    pub fn input(&mut self) {
+        self.run.input();
+    }
+
+    /// The timer fired.
+    #[napi]
+    pub fn expire(&mut self) {
+        self.run.expire();
+    }
+
+    /// One message line the CLI wrote.
+    #[napi]
+    pub fn message(&mut self, line: String) -> ClaudeRunStep {
+        let step = self.run.message(&line);
+        ClaudeRunStep {
+            deliver: step.deliver,
+            ceiling: match step.ceiling {
+                Ceiling::Keep => None,
+                Ceiling::Arm => Some("arm".into()),
+                Ceiling::Clear => Some("clear".into()),
+            },
+        }
+    }
+
+    /// The error the query ends with when the CLI exits for `reason`;
+    /// `null` for a clean exit.
+    #[napi]
+    pub fn exit_error(&self, reason: String) -> Option<String> {
+        self.run.exit_error(&reason)
     }
 }

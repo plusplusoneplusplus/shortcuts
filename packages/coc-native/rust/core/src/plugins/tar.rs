@@ -208,6 +208,17 @@ pub fn extract_github_tarball(
     subdir: Option<&str>,
     cwd: &str,
 ) -> Result<TarExtractResult, String> {
+    extract_tarball(gz, dest_dir, subdir, cwd, 1)
+}
+
+/// [`extract_github_tarball`] dropping the first `strip` path segments.
+pub fn extract_tarball(
+    gz: &[u8],
+    dest_dir: &str,
+    subdir: Option<&str>,
+    cwd: &str,
+    strip: usize,
+) -> Result<TarExtractResult, String> {
     let tar = gunzip(gz)?;
     let subdir = normalize_repo_path(subdir.unwrap_or(""));
     let root = node_path::resolve(cwd, &[dest_dir]);
@@ -274,7 +285,7 @@ pub fn extract_github_tarball(
         long_link = None;
 
         let full_name = full_name.replace('\\', "/");
-        let stripped = full_name.split('/').skip(1).collect::<Vec<_>>().join("/");
+        let stripped = full_name.split('/').skip(strip).collect::<Vec<_>>().join("/");
         if stripped.is_empty() {
             continue;
         }

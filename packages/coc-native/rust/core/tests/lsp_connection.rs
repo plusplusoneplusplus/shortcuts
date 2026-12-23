@@ -227,3 +227,65 @@ fn spawn_failure_carries_the_node_error_code() {
     assert_eq!(failure.code.as_deref(), Some("ENOENT"));
     assert_eq!(failure.message, "spawn coc-lsp-missing-binary ENOENT");
 }
+
+#[test]
+fn a_server_that_never_publishes_is_asked_for_diagnostics() {
+    if !node_available() {
+        return;
+    }
+    let script = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../test/fixtures/lsp/pull-diagnostics-server.cjs");
+    let (tx, rx) = mpsc::channel();
+    let options = LspSpawnOptions {
+        command: "node".into(),
+        args: vec![script.to_string_lossy().into_owned()],
+        cwd: None,
+        env: None,
+    };
+    let client = LspClient::spawn(&options, 10_000.0, move |events| {
+        for event in events {
+            let _ = tx.send(event);
+        }
+    })
+    .unwrap();
+    client.enable_pull_diagnostics();
+    let next = || rx.recv_timeout(Duration::from_secs(20)).expect("an event");
+    let published = |version: u32, text: &str| LspEvent::Notification {
+        method: "textDocument/publishDiagnostics".into(),
+        params: Some(format!(
+            r#"{{"uri":"file:///a.cs","version":{version},"diagnostics":[{{"message":"{text}"}}]}}"#
+        )),
+    };
+
+    let id = client.request("initialize", Some(r#"{"capabilities":{}}"#), None, true).unwrap();
+    let LspEvent::Result { id: answered, result: Some(result) } = next() else {
+        panic!("initialize was not answered");
+    };
+    assert_eq!(answered, id);
+    assert!(result.contains(r#""diagnostic":{"dynamicRegistration":true}"#), "{result}");
+
+    let open = r#"{"textDocument":{"uri":"file:///a.cs","version":1,"text":"first"}}"#;
+    client.notify("textDocument/didOpen", Some(open)).unwrap();
+    assert_eq!(next(), published(1, "first"));
+
+    // Two quick edits are asked about once, and a refused request is retried.
+    for (version, text) in [(2, "skipped"), (3, "busy")] {
+        let edit = format!(
+            r#"{{"textDocument":{{"uri":"file:///a.cs","version":{version}}},"contentChanges":[{{"text":"{text}"}}]}}"#
+        );
+        client.notify("textDocument/didChange", Some(&edit)).unwrap();
+    }
+    assert_eq!(next(), published(3, "busy"));
+
+    client.notify("test/refresh", None).unwrap();
+    let after = [next(), next()];
+    assert!(after.contains(&published(3, "refreshed")), "{after:?}");
+    assert!(
+        after.contains(&LspEvent::Notification {
+            method: "test/refreshAnswered".into(),
+            params: Some(r#"{"result":null}"#.into()),
+        }),
+        "{after:?}"
+    );
+    assert_eq!(client.pending_count(), 0);
+}

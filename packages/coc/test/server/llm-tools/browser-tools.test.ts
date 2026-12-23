@@ -5,10 +5,12 @@ import * as path from 'node:path';
 import type { BrowserCommand, BrowserControlElement, BrowserControlRuntime } from '@plusplusoneplusplus/coc-shared/coc';
 import { BROWSER_TOOL_PARAMETERS } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ToolResultObject } from '../../../src/agents';
+import { BROWSER_SCHEMA_CHAR_BUDGET, BROWSER_TOOL_DESCRIPTION } from '@plusplusoneplusplus/coc-native';
+import { BrowserToolStateStore, createBrowserTool } from '../../../src/server/llm-tools/browser-tools';
 import {
-    BROWSER_DELTA_LINES, BROWSER_EVAL_CAP, BROWSER_READ_CAP, BROWSER_SCHEMA_CHAR_BUDGET, BROWSER_SNAPSHOT_CAP,
-    BROWSER_TOOL_DESCRIPTION, BrowserToolStateStore, createBrowserTool, formatBrowserDelta, formatBrowserSnapshot, formatBrowserFrameSnapshot,
-} from '../../../src/server/llm-tools/browser-tools';
+    BROWSER_DELTA_LINES, BROWSER_EVAL_CAP, BROWSER_READ_CAP, BROWSER_SNAPSHOT_CAP,
+    formatBrowserDelta, formatBrowserFrameSnapshot, formatBrowserSnapshot,
+} from '../helpers/browser-format';
 
 vi.mock('node:fs', async importOriginal => ({ ...await importOriginal<typeof import('node:fs')>() }));
 
@@ -509,5 +511,26 @@ describe('compact browser tool', () => {
         release({ tab: '2:view', elements: [] });
         await Promise.all([selected, following]);
         expect(h.execute.mock.calls[1][3]).toBe('2:view');
+    });
+
+    it('runs calls made together in the order they were made', async () => {
+        const h = harness();
+        const keys = Array.from({ length: 30 }, (_, i) => `F${i}`);
+        await Promise.all(keys.map(key => h.call({ action: 'press', key })));
+        expect(h.execute.mock.calls.map(call => call[2].key)).toEqual(keys);
+    });
+
+    it('fails a call that was waiting when its conversation was removed, and serves the ones after', async () => {
+        const h = harness();
+        let release!: (value: { elements: BrowserControlElement[] }) => void;
+        h.execute.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+        const running = h.call({ action: 'snapshot' });
+        const waiting = h.call({ action: 'snapshot' });
+        await vi.waitFor(() => expect(h.execute).toHaveBeenCalledOnce());
+        h.stateStore.delete('workspace-a', 'process-a');
+        release({ elements: [] });
+        for (const call of [running, waiting]) expect((await call).error).toBe('Browser process was removed');
+        expect((await h.call({ action: 'snapshot' })).resultType).toBe('success');
+        expect(h.execute).toHaveBeenCalledTimes(2);
     });
 });

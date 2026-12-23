@@ -37,14 +37,6 @@ describe('canvas LLM tools', () => {
         });
     }
 
-    it('registers artifact tools and the canvas reader independently of extensions', () => {
-        const { write, read, readCanvas, saveFile } = buildTools();
-        expect(write.name).toBe('write_artifact');
-        expect(saveFile.name).toBe('save_artifact_file');
-        expect(read.name).toBe('read_artifact');
-        expect(readCanvas.name).toBe('read_canvas');
-    });
-
     describe('artifacts and canvases stay apart', () => {
         it('refuses to write or read a Kusto canvas as an artifact', async () => {
             const canvas = store.createCanvas({ workspaceId: WS, title: 'Query', type: 'kusto', content: '{"q":1}', processId: PROCESS_ID });

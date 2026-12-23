@@ -16,7 +16,7 @@ pub mod foundry;
 pub mod install;
 mod js;
 pub mod models;
-mod proc;
+pub(crate) mod proc;
 pub mod server;
 pub mod whisper;
 

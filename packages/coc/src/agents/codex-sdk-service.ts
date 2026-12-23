@@ -24,7 +24,6 @@
  */
 
 import { prepareWslAgent, type WslAgent } from './wsl/wsl-agent';
-import { wslFolder, wslHostPath } from './wsl/wsl-distro';
 import { prepareWslImageOptions } from './wsl-image-attachments';
 import type { Attachment, SendMessageOptions, TokenUsage } from './types';
 import type { ToolEvent } from './types';
@@ -40,11 +39,10 @@ import { WarmClientEngine } from './warm-client-runner';
 import { getSDKLogger } from './logger';
 import { dynamicImportModule } from './sdk-esm-loader';
 import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
-import { CodexAppServerClient, codexRolloutSize, compactCodexThread, loadNativeGit, readCodexRateLimits, readCodexRolloutModel, readCodexRolloutTailTokens, scanCodexRolloutCompactions, codexCatalogModels, codexNormalizeModel, codexRateLimitsQuota, codexTurnInput, createCodexExecTurn, planCodexThread, type CodexCompaction, type CodexExecOutput, type NativeCodexExecTurn, type NativeGitAddon } from '@plusplusoneplusplus/coc-native';
+import { CodexAppServerClient, codexRolloutSize, compactCodexThread, readCodexRateLimits, readCodexRolloutModel, readCodexRolloutTailTokens, scanCodexRolloutCompactions, codexCatalogModels, codexCompactResult, codexNormalizeModel, codexRateLimitsQuota, codexTextOnlyConfig, codexTurnInput, codexTurnUsage, createCodexExecTurn, createCodexFileDiffs, planCodexThread, type CodexCompaction, type CodexExecOutput, type NativeCodexExecTurn } from '@plusplusoneplusplus/coc-native';
 import { CocToolRuntime } from './llm-tools/coc-tool-runtime';
 import { cocToolBridgeServer } from './llm-tools/bridge-server';
 import { buildCocLlmToolsHttpMcpConfig, COC_LLM_TOOLS_MCP_SERVER_NAME } from './llm-tools/mcp-config';
-import { getModelContextWindow } from './model-registry';
 import { createCodexCompactionWatcher, locateCodexRollout, readCodexRolloutContextUsage } from './codex-rollout-usage';
 import { type MidTurnTokenUsage } from './mid-turn-usage';
 import { idleTimeoutErrorMessage } from './idle-watchdog';
@@ -52,11 +50,10 @@ import { linkAbortSignal, TurnEngine } from './turn-engine';
 import { resolveCodexExecutablePath } from './codex-exec-path';
 import { findEffectiveSkillsFolder } from './effective-skills';
 import type { CocToolBridgeRegistration } from './llm-tools/bridge-server';
-import { unavailableToolInventory } from './tool-inventory';
+import { getModelContextWindow, unavailableToolInventory } from '@plusplusoneplusplus/coc-native';
 import { createRequire } from 'module';
 import * as path from 'path';
 import * as os from 'os';
-import * as fs from 'fs/promises';
 
 // ============================================================================
 // Install mode detection
@@ -93,7 +90,6 @@ const runtimeRequire = createRequire(__filename);
  * "infinite". Verified against codex 0.133.0 (config key `tool_timeout_sec`).
  */
 const CODEX_LLM_TOOLS_TIMEOUT_SEC = 31_536_000;
-const CODEX_DIFF_TIMEOUT_MS = 5000;
 
 // ============================================================================
 // Auth checker injection (AC-08)
@@ -134,7 +130,7 @@ interface CodexThread {
     /**
      * Run the thread with a prompt and stream structured events.
      */
-    runStreamed(input: CodexInput, options?: CodexTurnOptions): Promise<{ events: AsyncGenerator<CodexThreadEvent> }>;
+    runStreamed(input: CodexInput, options?: CodexTurnOptions): Promise<{ events: AsyncGenerator<object> }>;
 }
 
 interface CodexTurnOptions {
@@ -145,371 +141,14 @@ interface CodexThreadResult {
     finalResponse: string;
 }
 
-interface CodexThreadStartedEvent {
-    type: 'thread.started';
-    thread_id: string;
-}
-
-interface CodexTurnFailedEvent {
-    type: 'turn.failed';
-    error?: { message?: string };
-}
-
-/**
- * Per-turn token totals from a Codex `turn.completed` event — the ONLY usage
- * signal the `@openai/codex-sdk` exposes (index.d.ts `Usage`). Codex has no
- * native context-window signal (no max/limit, no running session total), so
- * `addCodexUsage` derives the context meter from two independent sources: the
- * static per-model `contextWindow` in `MODEL_REGISTRY` supplies `tokenLimit`,
- * and this event's own totals supply `currentTokens` as a latest-turn
- * occupancy snapshot (`input_tokens + output_tokens`; `cached_input_tokens` is
- * already a subset of `input_tokens`, and reasoning tokens are excluded because
- * they do not persist in context across turns). When the model id is unknown to
- * the registry, `tokenLimit` stays unset and the meter remains hidden.
- */
-interface CodexUsage {
-    input_tokens?: number;
-    cached_input_tokens?: number;
-    output_tokens?: number;
-    reasoning_output_tokens?: number;
-}
-
-interface CodexTurnCompletedEvent {
-    type: 'turn.completed';
-    usage?: CodexUsage;
-}
-
-interface CodexErrorEvent {
-    type: 'error';
-    message?: string;
-}
-
-interface CodexItemEvent {
-    type: 'item.started' | 'item.updated' | 'item.completed';
-    item?: {
-        id?: string;
-        type?: string;
-        text?: string;
-        command?: string;
-        aggregated_output?: string;
-        aggregatedOutput?: string | null;
-        exit_code?: number;
-        exitCode?: number | null;
-        status?: string;
-        changes?: Array<{ path?: string; kind?: string }>;
-        server?: string;
-        namespace?: string | null;
-        tool?: string;
-        arguments?: unknown;
-        result?: unknown;
-        error?: { message?: string } | string | null;
-        query?: string;
-        contentItems?: unknown[] | null;
-        content_items?: unknown[] | null;
-        success?: boolean | null;
-        senderThreadId?: string;
-        sender_thread_id?: string;
-        receiverThreadIds?: string[];
-        receiver_thread_ids?: string[];
-        receiverThreadId?: string;
-        receiver_thread_id?: string;
-        newThreadId?: string;
-        new_thread_id?: string;
-        prompt?: string | null;
-        model?: string | null;
-        reasoningEffort?: string | null;
-        reasoning_effort?: string | null;
-        agentsStates?: Record<string, { status?: string; message?: string | null } | undefined>;
-        agents_states?: Record<string, { status?: string; message?: string | null } | undefined>;
-    };
-}
-
-/** Reply text streamed token by token (app-server only). */
-interface CodexAgentMessageDeltaEvent { type: 'agent_message.delta'; item_id: string; delta: string }
-type CodexThreadEvent = CodexThreadStartedEvent | CodexTurnCompletedEvent | CodexTurnFailedEvent | CodexErrorEvent | CodexItemEvent | CodexAgentMessageDeltaEvent;
-
 interface CodexFileChange {
     path?: string;
     kind?: string;
 }
 
-interface CodexFileSnapshot {
-    exists: boolean;
-    content: string;
-}
-
-class CodexFileChangeDiffTracker {
-    private readonly cwd: string | undefined;
-    private initialized = false;
-    private enabled = false;
-    private root = '';
-    /**
-     * The git capability, loaded once the working directory turns out to be a
-     * repository. `undefined` until then, and still `undefined` when the addon
-     * would not load — the same state a missing `git` on PATH used to produce.
-     */
-    private git: NativeGitAddon | undefined;
-    private readonly rootAliases: string[] = [];
-    private readonly dirtyStartSnapshots = new Map<string, CodexFileSnapshot>();
-    private readonly lastSnapshots = new Map<string, CodexFileSnapshot>();
-
-    public constructor(cwd: string | undefined) {
-        this.cwd = cwd;
-    }
-
-    public async enrichParameters(changes: CodexFileChange[]): Promise<Record<string, unknown>> {
-        const parameters: Record<string, unknown> = { changes };
-        try {
-            const diff = await this.captureDiff(changes);
-            if (diff) {
-                parameters.diff = diff;
-            }
-        } catch {
-            // Codex file-change diffs are display metadata. Keep the tool event
-            // itself successful even when local git or temp-file diffing fails.
-        }
-        return parameters;
-    }
-
-    public async initialize(): Promise<void> {
-        await this.ensureInitialized();
-    }
-
-    private async captureDiff(changes: CodexFileChange[]): Promise<string | undefined> {
-        await this.ensureInitialized();
-        if (!this.enabled) return undefined;
-
-        const relPaths = changes
-            .map(change => this.normalizeRelativePath(this.hostPath(change.path)))
-            .filter((relPath): relPath is string => !!relPath);
-        if (relPaths.length === 0) return undefined;
-
-        const parts: string[] = [];
-        for (const relPath of relPaths) {
-            const before = await this.resolveBaseline(relPath);
-            const after = await this.readWorktreeSnapshot(relPath);
-            const diff = await this.diffSnapshots(relPath, before, after);
-            if (diff.trim()) {
-                parts.push(diff.trimEnd());
-            }
-            this.lastSnapshots.set(relPath, after);
-        }
-
-        return parts.length > 0 ? `${parts.join('\n')}\n` : undefined;
-    }
-
-    /** A changed file's path as this computer opens it: Codex in WSL reports Linux paths. */
-    private hostPath(changed: string | undefined): string | undefined {
-        const folder = wslFolder(this.cwd);
-        return folder && changed?.startsWith('/') ? wslHostPath(folder.distro, changed) : changed;
-    }
-
-    private async ensureInitialized(): Promise<void> {
-        if (this.initialized) return;
-        this.initialized = true;
-        if (!this.cwd) return;
-
-        try {
-            const git = loadNativeGit();
-            // `gix` discovers the root by walking up from the working directory
-            // without resolving symlinks, so this is the repository as the
-            // working directory spells it — exactly what
-            // `path.resolve(cwd, rev-parse --show-cdup)` used to produce.
-            const discovered = await git.gitDiscoverRepoRoot(path.resolve(this.cwd));
-            if (!discovered) return;
-            this.git = git;
-            // `rev-parse --show-toplevel` answered with symlinks resolved, and
-            // that spelling is what `this.root` has always held. Both spellings
-            // become aliases either way; only which one is canonical changed.
-            this.root = await fs.realpath(discovered).catch(() => discovered);
-            this.addRootAlias(this.root);
-            // Matches absolute file-change paths that use a symlink spelling.
-            this.addRootAlias(discovered);
-            this.enabled = true;
-            await this.snapshotDirtyPaths();
-        } catch {
-            // A repository that cannot be read — and an addon that will not
-            // load — both leave the diff off. Codex file-change diffs are
-            // display metadata, so the tool event stays successful without one.
-            this.enabled = false;
-        }
-    }
-
-    private addRootAlias(rootPath: string): void {
-        const resolved = path.resolve(rootPath);
-        const normalized = this.normalizePathForCompare(resolved);
-        if (!this.rootAliases.some(alias => this.normalizePathForCompare(alias) === normalized)) {
-            this.rootAliases.push(resolved);
-        }
-    }
-
-    private async snapshotDirtyPaths(): Promise<void> {
-        const git = this.git;
-        if (!git) return;
-        // The NUL-separated form, not the addon's parsed `gitStatusEntries`:
-        // `--porcelain` without `-z` renders a non-ASCII path as its quoted
-        // C-string (`"caf\303\251.txt"`), which no longer names a file on
-        // disk, so those paths would silently lose their dirty-start baseline.
-        // Measured and rejected as a migration target for that reason — the
-        // capability would have to grow `-z` before this call site can take it.
-        const stdout = await git.execGit(['status', '--porcelain=v1', '-z', '--untracked-files=all'], this.root, {
-            timeout: CODEX_DIFF_TIMEOUT_MS,
-        });
-        const entries = stdout.split('\0').filter(Boolean);
-        for (let i = 0; i < entries.length; i++) {
-            const entry = entries[i];
-            const status = entry.slice(0, 2);
-            const relPath = this.normalizeRelativePath(entry.slice(3));
-            if (!relPath) continue;
-            this.dirtyStartSnapshots.set(relPath, await this.readWorktreeSnapshot(relPath));
-            if (status[0] === 'R' || status[0] === 'C') {
-                i++;
-            }
-        }
-    }
-
-    private async resolveBaseline(relPath: string): Promise<CodexFileSnapshot> {
-        const last = this.lastSnapshots.get(relPath);
-        if (last) return last;
-        const dirty = this.dirtyStartSnapshots.get(relPath);
-        if (dirty) return dirty;
-        return this.readHeadSnapshot(relPath);
-    }
-
-    private async readHeadSnapshot(relPath: string): Promise<CodexFileSnapshot> {
-        const git = this.git;
-        if (!git) return { exists: false, content: '' };
-        try {
-            // Straight out of the object database — no child process, and the
-            // blob's bytes verbatim, trailing newline included, which is what
-            // `git show HEAD:<path>` printed. A path that names nothing at
-            // HEAD comes back as `null` instead of a non-zero exit.
-            const content = await git.gitFileContentAtCommit(this.root, 'HEAD', relPath);
-            return content === null ? { exists: false, content: '' } : { exists: true, content };
-        } catch {
-            return { exists: false, content: '' };
-        }
-    }
-
-    private async readWorktreeSnapshot(relPath: string): Promise<CodexFileSnapshot> {
-        const fullPath = path.resolve(this.root, relPath);
-        if (!this.isPathInsideRoot(fullPath)) {
-            return { exists: false, content: '' };
-        }
-        try {
-            return { exists: true, content: await fs.readFile(fullPath, 'utf8') };
-        } catch {
-            return { exists: false, content: '' };
-        }
-    }
-
-    private async diffSnapshots(relPath: string, before: CodexFileSnapshot, after: CodexFileSnapshot): Promise<string> {
-        if (before.exists === after.exists && before.content === after.content) return '';
-        const git = this.git;
-        if (!git) return '';
-
-        // One crossing for the whole dance. The temp directory, the two writes,
-        // `git diff --no-index`, the cleanup and the header rewrite all happen
-        // on a libuv worker; what used to be four `fs` round trips plus a Node
-        // `spawn` per changed file is now a single call.
-        //
-        // The labels stay here because they are this file's decision: a path
-        // that was absent on one side is `/dev/null`, which is what the reader
-        // of a unified diff expects and not something Rust should invent.
-        return git.gitDiffNoIndex(
-            {
-                before: before.content,
-                after: after.content,
-                beforeLabel: before.exists ? `a/${relPath}` : '/dev/null',
-                afterLabel: after.exists ? `b/${relPath}` : '/dev/null',
-            },
-            { timeout: CODEX_DIFF_TIMEOUT_MS },
-        );
-    }
-
-    private normalizeRelativePath(input: unknown): string | undefined {
-        if (typeof input !== 'string' || !input.trim()) return undefined;
-        const raw = input.trim().replace(/\\/g, '/');
-        const isWindowsAbsolute = /^[a-zA-Z]:\//.test(raw);
-        if (path.isAbsolute(raw) || isWindowsAbsolute) {
-            if (!this.root || (isWindowsAbsolute && process.platform !== 'win32')) return undefined;
-            const fullPath = path.resolve(raw);
-            const rootAlias = this.findContainingRootAlias(fullPath);
-            if (!rootAlias) return undefined;
-            const relative = path.relative(rootAlias, fullPath).replace(/\\/g, '/');
-            return this.normalizeRelativePath(relative);
-        }
-        const normalized = path.posix.normalize(raw);
-        if (!normalized || normalized === '.' || normalized.startsWith('../') || normalized === '..') return undefined;
-        return normalized;
-    }
-
-    private isPathInsideRoot(fullPath: string): boolean {
-        return this.isPathInside(fullPath, this.root);
-    }
-
-    private findContainingRootAlias(fullPath: string): string | undefined {
-        return this.rootAliases.find(rootAlias => this.isPathInside(fullPath, rootAlias));
-    }
-
-    private isPathInside(fullPath: string, rootPath: string): boolean {
-        const root = path.resolve(rootPath);
-        const candidate = path.resolve(fullPath);
-        const normalizedRoot = this.normalizePathForCompare(root);
-        const normalizedCandidate = this.normalizePathForCompare(candidate);
-        const rootWithSep = normalizedRoot.endsWith(path.sep) ? normalizedRoot : `${normalizedRoot}${path.sep}`;
-        return normalizedCandidate === normalizedRoot || normalizedCandidate.startsWith(rootWithSep);
-    }
-
-    private normalizePathForCompare(value: string): string {
-        return process.platform === 'win32' ? value.toLowerCase() : value;
-    }
-}
-
 interface CodexClient {
     startThread(options?: CodexStartThreadOptions): CodexThread;
     resumeThread(threadId: string, options?: CodexStartThreadOptions): CodexThread;
-}
-
-/** Codex features a text-only request turns off: its tools, integrations and hooks. */
-const CODEX_TEXT_ONLY_DISABLED_FEATURES = [
-    'shell_tool', 'unified_exec', 'apps', 'plugins', 'multi_agent', 'view_image', 'image_generation',
-    'tool_suggest', 'skill_search', 'hooks', 'browser_use', 'computer_use', 'goals', 'sleep_tool',
-];
-
-/**
- * Thread config of a text-only request: no instructions or MCP servers beyond
- * the prompt. Codex always keeps its script and patch tools; the read-only
- * sandbox stops them from changing anything. Codex merges this over the user's `config.toml`, so each
- * MCP server configured there has to be turned off by name.
- */
-async function codexTextOnlyConfig(env: NodeJS.ProcessEnv): Promise<Record<string, unknown>> {
-    return {
-        web_search: 'disabled',
-        project_doc_max_bytes: 0,
-        developer_instructions: '',
-        notify: [],
-        include_permissions_instructions: false,
-        include_apps_instructions: false,
-        include_environment_context: false,
-        include_collaboration_mode_instructions: false,
-        skills: { include_instructions: false },
-        agents: { enabled: false },
-        features: Object.fromEntries(CODEX_TEXT_ONLY_DISABLED_FEATURES.map(name => [name, false])),
-        mcp_servers: Object.fromEntries((await configuredCodexMcpServers(env)).map(name => [name, { enabled: false }])),
-    };
-}
-
-/** Names of the `[mcp_servers.<name>]` tables in the user's Codex `config.toml`. */
-async function configuredCodexMcpServers(env: NodeJS.ProcessEnv): Promise<string[]> {
-    let toml: string;
-    try {
-        toml = await fs.readFile(path.join(env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'config.toml'), 'utf-8');
-    } catch {
-        return []; // no user config
-    }
-    const headers = toml.matchAll(/^\s*\[\s*mcp_servers\s*\.\s*(?:"([^"]+)"|'([^']+)'|([\w-]+))/gm);
-    return [...new Set([...headers].map(match => match[1] ?? match[2] ?? match[3]))];
 }
 
 /** A turn client: {@link CodexAppServerClient}, whose extras are optional so tests can stub it. */
@@ -1127,7 +766,7 @@ export class CodexSDKService implements ISDKService {
         // natively (coc-native's codex/exec_turn.rs); created once the model
         // is known.
         let execTurn: NativeCodexExecTurn | undefined;
-        const fileChangeDiffTracker = new CodexFileChangeDiffTracker(options.workingDirectory);
+        const fileDiffs = createCodexFileDiffs(options.workingDirectory);
         // Releases the per-invocation CoC LLM-tool MCP bridge (no-op when no tools).
         let mcpCleanup: () => void = () => {};
 
@@ -1241,7 +880,7 @@ export class CodexSDKService implements ISDKService {
 
             const turn = createCodexExecTurn(effectiveModel ? getModelContextWindow(effectiveModel) : undefined);
             execTurn = turn;
-            await fileChangeDiffTracker.initialize();
+            if (options.workingDirectory) await fileDiffs.start();
             await compactionWatcher.begin(Boolean(options.sessionId));
             const input = this.buildCodexInput(options);
             const streamed = await thread.runStreamed(wsl ? wsl.toLinux(input) : input, { signal: abortController.signal });
@@ -1280,10 +919,10 @@ export class CodexSDKService implements ISDKService {
                             this.emitToolEvent(options, JSON.parse(output.text ?? '{}') as ToolEvent);
                             break;
                         case 'enrich': {
-                            const parameters = await fileChangeDiffTracker.enrichParameters(
-                                JSON.parse(output.text ?? '[]') as CodexFileChange[],
-                            );
-                            await runOutputs(turn.enriched(JSON.stringify(parameters), Date.now()));
+                            const changes = JSON.parse(output.text ?? '[]') as CodexFileChange[];
+                            const paths = changes.map(change => change?.path).filter((p): p is string => typeof p === 'string');
+                            const diff = await fileDiffs.diff(paths);
+                            await runOutputs(turn.enriched(JSON.stringify({ changes, ...(diff ? { diff } : {}) }), Date.now()));
                             break;
                         }
                         case 'fail':
@@ -1433,15 +1072,7 @@ export class CodexSDKService implements ISDKService {
 
             this.rolloutPathByThread.set(threadId, ctx.rolloutPath);
 
-            const next: TokenUsage = { ...tokenUsage, currentTokens: ctx.currentTokens };
-            if (ctx.tokenLimit != null) {
-                next.tokenLimit = ctx.tokenLimit;
-            } else if (next.tokenLimit == null) {
-                // Occupancy but no limit from either source — drop occupancy so
-                // the two fields keep surfacing together.
-                delete next.currentTokens;
-            }
-            return next;
+            return codexTurnUsage(tokenUsage, ctx);
         } catch (err) {
             getSDKLogger().warn(
                 {
@@ -1629,19 +1260,7 @@ export class CodexSDKService implements ISDKService {
         const done = await this.compactOnAppServer(sessionId, options.workingDirectory);
         if (done.unsupported) throw new CompactUnsupportedError(CODEX_PROVIDER);
         const fromRollout = rollout ? await this.rolloutCompactionTokens(rollout) : undefined;
-        // messagesRemoved is not derivable from either source (same
-        // convention as Claude); the occupancy after IS the post-compaction
-        // usage, so report it as the snapshot (Codex has no per-segment
-        // breakdown).
-        const before = fromRollout?.before ?? done.firstTotal;
-        const after = fromRollout?.after ?? done.latestTotal;
-        const tokensRemoved = before != null && after != null ? Math.max(0, before - after) : 0;
-        return {
-            success: true,
-            tokensRemoved,
-            messagesRemoved: 0,
-            ...(after != null ? { contextUsage: { currentTokens: after } } : {}),
-        };
+        return codexCompactResult(fromRollout, done);
     }
 
     /** The thread's rollout, its size and newest occupancy, before a compaction. Best effort. */

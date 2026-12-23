@@ -1,16 +1,22 @@
 //! N-API binding for the Codex service's turn bookkeeping and pure rules
-//! (`coc_native_core::codex::{exec_turn, options, service}`).
+//! (`coc_native_core::codex::{exec_turn, file_diffs, options, service}`).
 //!
 //! coc's agent Codex service feeds each exec-style event in as JSON text
 //! and runs the outputs that come back, in order. The stream, timers, the
-//! file-change diff enrichment (working tree reads), the tool bridge and
-//! logging stay in TypeScript.
+//! tool bridge and logging stay in TypeScript.
+
+use std::path::Path;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use coc_native_core::codex::exec_turn::{ExecAction, ExecTurn};
+use coc_native_core::codex::file_diffs::FileDiffTracker;
 use coc_native_core::codex::{options, service};
 use coc_native_core::transcripts::json::Json;
+use napi::bindgen_prelude::AsyncTask;
 use napi::{Error, Result, Status};
 use napi_derive::napi;
+
+use crate::task::Blocking;
 
 /// One thing to do, in order. `kind` names it; `text` is set as each kind
 /// lists:
@@ -209,4 +215,48 @@ pub fn codex_turn_input(
 ) -> CodexTurnInput {
     let turn = options::turn_input(&prompt, system_message.as_deref(), &file_paths);
     CodexTurnInput { text: turn.text, image_paths: turn.image_paths }
+}
+
+/// The thread config of a text-only request as JSON, with the MCP servers of
+/// `<codexHome>/config.toml` turned off.
+#[napi(ts_return_type = "Promise<string>")]
+pub fn codex_text_only_config(codex_home: String) -> AsyncTask<Blocking<String>> {
+    AsyncTask::new(Blocking::new(move || {
+        let toml = std::fs::read(Path::new(&codex_home).join("config.toml")).unwrap_or_default();
+        Ok(options::text_only_config(&String::from_utf8_lossy(&toml)).to_json())
+    }))
+}
+
+/// Unified diffs for the files one Codex turn changes. Outside a repository
+/// and after a failure there are none; nothing here rejects.
+#[napi]
+pub struct NativeCodexFileDiffs {
+    inner: Arc<Mutex<FileDiffTracker>>,
+}
+
+#[napi]
+impl NativeCodexFileDiffs {
+    #[napi(constructor)]
+    pub fn new(working_directory: Option<String>) -> Self {
+        Self { inner: Arc::new(Mutex::new(FileDiffTracker::new(working_directory))) }
+    }
+
+    /// Note the files that are dirty before the turn. Call once, first.
+    #[napi(ts_return_type = "Promise<void>")]
+    pub fn start(&self) -> AsyncTask<Blocking<()>> {
+        let inner = self.inner.clone();
+        AsyncTask::new(Blocking::new(move || {
+            inner.lock().unwrap_or_else(PoisonError::into_inner).start();
+            Ok(())
+        }))
+    }
+
+    /// What changed in `paths` since they were last seen, or `null`.
+    #[napi(ts_return_type = "Promise<string | null>")]
+    pub fn diff(&self, paths: Vec<String>) -> AsyncTask<Blocking<Option<String>>> {
+        let inner = self.inner.clone();
+        AsyncTask::new(Blocking::new(move || {
+            Ok(inner.lock().unwrap_or_else(PoisonError::into_inner).diff(&paths))
+        }))
+    }
 }

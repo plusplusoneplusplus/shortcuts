@@ -32,7 +32,7 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
 
 import { execGitAsync } from '@plusplusoneplusplus/coc-native';
 import { resolveParentHash } from '../../src/server/executors/commit-chat-executor';
-import { getFileDiff } from '../../src/server/llm-tools/diff-line-mapper';
+import { getFileDiff } from '../../src/server/llm-tools/add-diff-comment-tool';
 import { gitHeadSha } from '../../src/server/ralph/capture-baseline-sha';
 import { hostRepoPath } from '../helpers/host-repo-path';
 

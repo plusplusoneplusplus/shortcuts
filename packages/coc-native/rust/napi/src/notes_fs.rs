@@ -21,8 +21,8 @@ use std::path::PathBuf;
 use coc_native_core::notes_fs::{
     self, ContentError, ContentOptions, CreateKind, CreatedEntry as CoreCreatedEntry,
     DeleteOutcome as CoreDeleteOutcome, EntryError, EntryOptions, NoteContent as CoreNoteContent,
-    NotesTree as CoreNotesTree, PathSafetyError, RenameOutcome as CoreRenameOutcome,
-    SafePathOptions, TreeEntry as CoreTreeEntry, TreeOptions, WriteOutcome,
+    PathSafetyError, RenameOutcome as CoreRenameOutcome, SafePathOptions, SortedEntry, TreeOptions,
+    WriteOutcome,
 };
 use napi::bindgen_prelude::{AsyncTask, Error, Result, Status, Task};
 use napi::Env;
@@ -94,32 +94,18 @@ pub struct NotesSafePathOptions {
 
 // ── Results ──────────────────────────────────────────────────────────────────
 
-/// One entry in the Notes tree, in raw readdir order.
-///
-/// Nothing here is sorted: sibling order is `localeCompare` plus `applyOrder`,
-/// and both stay in Node so the ICU collation the SPA has always shown does not
-/// drift into a Rust reimplementation.
+/// One notebook, section or page of the Notes tree, siblings in display order.
 #[napi(object)]
-pub struct NotesTreeEntry {
+pub struct NotesTreeNode {
     pub name: String,
     /// Root-relative path with `/` separators on every platform.
     pub path: String,
-    /// `notebook`, `section` or `page`.
+    #[napi(js_name = "type", ts_type = "'notebook' | 'section' | 'page'")]
     pub kind: String,
+    /// Present, possibly empty, exactly for a folder.
+    pub children: Option<Vec<NotesTreeNode>>,
     /// ISO-8601 mtime, present only for a page.
     pub last_modified_at: Option<String>,
-    /// Present, possibly empty, exactly for a directory.
-    pub children: Option<Vec<NotesTreeEntry>>,
-    /// The directory's `.order.json` list. Present exactly for a directory.
-    pub explicit_order: Option<Vec<String>>,
-}
-
-/// The scan of one Notes root.
-#[napi(object)]
-pub struct NotesTreeResult {
-    pub entries: Vec<NotesTreeEntry>,
-    /// The root's own `.order.json` list.
-    pub explicit_order: Vec<String>,
 }
 
 /// A note's text and the mtime the client sends back as its optimistic lock.
@@ -186,26 +172,16 @@ pub struct NotesSafePathResult {
 
 // ── Conversions ──────────────────────────────────────────────────────────────
 
-impl From<CoreTreeEntry> for NotesTreeEntry {
-    fn from(entry: CoreTreeEntry) -> Self {
+impl From<SortedEntry> for NotesTreeNode {
+    fn from(entry: SortedEntry) -> Self {
         Self {
             name: entry.name,
             path: entry.path,
             kind: entry.kind.as_str().to_string(),
-            last_modified_at: entry.last_modified_at,
             children: entry
                 .children
-                .map(|children| children.into_iter().map(NotesTreeEntry::from).collect()),
-            explicit_order: entry.explicit_order,
-        }
-    }
-}
-
-impl From<CoreNotesTree> for NotesTreeResult {
-    fn from(tree: CoreNotesTree) -> Self {
-        Self {
-            entries: tree.entries.into_iter().map(NotesTreeEntry::from).collect(),
-            explicit_order: tree.explicit_order,
+                .map(|children| children.into_iter().map(NotesTreeNode::from).collect()),
+            last_modified_at: entry.last_modified_at,
         }
     }
 }
@@ -289,18 +265,14 @@ pub struct NotesTreeTask {
 }
 
 impl Task for NotesTreeTask {
-    type Output = NotesTreeResult;
-    type JsValue = NotesTreeResult;
+    type Output = Vec<NotesTreeNode>;
+    type JsValue = Vec<NotesTreeNode>;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        notes_fs::scan_notes_tree(&self.root, self.options).map(NotesTreeResult::from).map_err(
-            |error| {
-                typed_error(
-                    500,
-                    format!("Failed to read notes at {}: {error}", self.root.display()),
-                )
-            },
-        )
+        let tree = notes_fs::scan_notes_tree(&self.root, self.options).map_err(|error| {
+            typed_error(500, format!("Failed to read notes at {}: {error}", self.root.display()))
+        })?;
+        Ok(notes_fs::sort_tree(tree).into_iter().map(NotesTreeNode::from).collect())
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
@@ -520,9 +492,9 @@ impl Task for ResolveSafeNotesPathTask {
 
 // ── Exports ──────────────────────────────────────────────────────────────────
 
-/// Scan a Notes root recursively, unsorted, with each directory's
-/// `.order.json` alongside its children.
-#[napi(ts_return_type = "Promise<NotesTreeResult>")]
+/// Scan a Notes root recursively: folders before pages, each by name, with
+/// the names in a folder's `.order.json` first.
+#[napi(ts_return_type = "Promise<Array<NotesTreeNode>>")]
 pub fn notes_tree(root: String, options: NotesTreeOptions) -> AsyncTask<NotesTreeTask> {
     AsyncTask::new(NotesTreeTask {
         root: PathBuf::from(root),

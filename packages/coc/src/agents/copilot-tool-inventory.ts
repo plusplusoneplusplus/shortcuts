@@ -1,6 +1,5 @@
 import type { CopilotCliSession as CopilotSession } from './copilot-cli/client';
-import { bareCocLlmToolName, COC_LLM_TOOLS_MCP_SERVER_NAME } from './llm-tools/mcp-config';
-import { createRuntimeToolInventory, unavailableToolInventory, type RuntimeToolInventory } from './tool-inventory';
+import { copilotToolInventory, unavailableToolInventory, type RuntimeToolInventory } from '@plusplusoneplusplus/coc-native';
 
 /**
  * How long to wait for the session's tool catalog. `initializeAndValidate` resolves only
@@ -32,28 +31,11 @@ export async function captureCopilotToolInventory(
             (async () => {
                 await rpc.initializeAndValidate();
                 if (stopped || signal?.aborted) throw new Error('Inventory discovery aborted');
-                return rpc.getCurrentMetadata() as Promise<{ tools?: Array<{ name: string; description?: string; mcpServerName?: string; mcpToolName?: string; input_schema?: Record<string, unknown> }> }>;
+                return rpc.getCurrentMetadata() as Promise<{ tools?: unknown }>;
             })(),
             cancelled,
         ]);
-        if (!Array.isArray(metadata?.tools) || signal?.aborted) return unavailableToolInventory('copilot');
-        return createRuntimeToolInventory('copilot', metadata.tools.map(tool => {
-            // CoC tools arrive through the coc_llm_tools MCP server; list them by bare name.
-            const isCoc = tool.mcpServerName === COC_LLM_TOOLS_MCP_SERVER_NAME;
-            return {
-                name: bareCocLlmToolName(tool.name, tool.mcpServerName, tool.mcpToolName),
-                source: isCoc ? 'coc' as const : tool.mcpServerName ? 'mcp' as const : 'builtin' as const,
-                ...(tool.mcpServerName && !isCoc ? { serverName: tool.mcpServerName } : {}),
-                description: tool.description,
-                ...(tool.input_schema !== undefined ? { inputSchema: tool.input_schema } : {}),
-            };
-        }), [
-            { source: 'builtin', status: 'complete' },
-            { source: 'coc', status: 'complete' },
-            // Metadata describes initialized callable tools, but does not prove
-            // that every MCP server finished discovery or authentication.
-            { source: 'mcp', status: 'partial', reason: 'Initialized MCP tools are shown; the runtime does not confirm discovery completeness.' },
-        ]);
+        return signal?.aborted ? unavailableToolInventory('copilot') : copilotToolInventory(metadata?.tools);
     } catch {
         // Provider errors may contain credentials or commands. Use fixed copy.
         return unavailableToolInventory('copilot');

@@ -7,12 +7,9 @@ import {
     WatchMessagesResponseSchema,
     type ChatAttachment, type ChatMention, type ChatMessage, type Conversation, type NotifyPolicy, type WatchMessagesRequest, type WatchMessagesResponse,
 } from '@plusplusoneplusplus/coc-api';
-import { TeamsOperationError } from '@plusplusoneplusplus/coc-native';
-import type { StoredConversation, StoredMessage, TeamsIc3Chat, TeamsIc3Message } from '@plusplusoneplusplus/coc-native';
-import {
-    chatIdFromStore, storeConversationId,
-    type TeamsChatsEvent, type TeamsChatsRuntime, type TeamsChatsSettings, type TeamsChatsState,
-} from '../messaging/teams-chats-runtime';
+import { chatIdFromStore, storeConversationId, TeamsOperationError } from '@plusplusoneplusplus/coc-native';
+import type { StoredConversation, StoredMessage, TeamsChatSettings, TeamsIc3Chat, TeamsIc3Message } from '@plusplusoneplusplus/coc-native';
+import type { TeamsChatsEvent, TeamsChatsRuntime, TeamsChatsState } from '../messaging/teams-chats-runtime';
 import { channelHandlers, type MessagingChannelsDeps } from './messaging-channels';
 import { createMessagingConnectionRpcs, type MessagingConnectionOps } from './messaging-connections';
 
@@ -218,11 +215,11 @@ function required(value: string, name: string): string {
     return value;
 }
 
-function groupsOf(alerts: GroupAlerts): TeamsChatsSettings['groups'] {
+function groupsOf(alerts: GroupAlerts): TeamsChatSettings['groups'] {
     return alerts === GroupAlerts.ALL ? 'all' : alerts === GroupAlerts.OFF ? 'off' : 'mentionsAndReplies';
 }
 
-function policyOf(settings: TeamsChatsSettings): NotifyPolicy {
+function policyOf(settings: TeamsChatSettings): NotifyPolicy {
     return create(NotifyPolicySchema, {
         groups: settings.groups === 'all' ? GroupAlerts.ALL : settings.groups === 'off' ? GroupAlerts.OFF : GroupAlerts.MENTIONS_AND_REPLIES,
         doNotDisturb: settings.doNotDisturb,

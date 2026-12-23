@@ -13,9 +13,26 @@
  */
 
 import * as crypto from 'crypto';
-import { mutateComments, type CommentMutation } from '@plusplusoneplusplus/coc-native';
+import { isValidWorkspaceId, mutateComments, type CommentMutation } from '@plusplusoneplusplus/coc-native';
 import { invokeOneShotAI } from '../core/one-shot-ai';
-import { isValidWorkspaceId, type BaseComment, type BaseReply } from '../tasks/comments/base-comments-manager';
+
+/** What every comment has. */
+export interface BaseComment {
+    id: string;
+    createdAt: string;
+    updatedAt: string;
+    replies?: BaseReply[];
+}
+
+/** What every reply has. */
+export interface BaseReply {
+    id: string;
+    author: string;
+    text: string;
+    createdAt: string;
+    updatedAt?: string;
+    isAI?: boolean;
+}
 
 /** What changed, for a kind's change notification. */
 export type CommentChange<C> =

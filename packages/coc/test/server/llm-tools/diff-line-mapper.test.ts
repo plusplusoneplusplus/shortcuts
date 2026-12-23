@@ -7,7 +7,7 @@ import {
     parseUnifiedDiff,
     mapLinesToDiffIndices,
     extractTextFromDiffLines,
-} from '../../../src/server/llm-tools/diff-line-mapper';
+} from '../helpers/diff-lines';
 
 // ============================================================================
 // Sample Diffs
@@ -197,8 +197,8 @@ Binary files a/image.png and b/image.png differ
 
 describe('mapLinesToDiffIndices', () => {
     it('maps a single added line', () => {
-        const lines = parseUnifiedDiff(SINGLE_HUNK_DIFF);
-        const mapping = mapLinesToDiffIndices(lines, 'added', 3);
+        const diff = SINGLE_HUNK_DIFF;
+        const mapping = mapLinesToDiffIndices(diff, 'added', 3);
 
         expect(mapping.side).toBe('added');
         expect(mapping.diffLineStart).toBeDefined();
@@ -208,8 +208,8 @@ describe('mapLinesToDiffIndices', () => {
     });
 
     it('maps a single removed line', () => {
-        const lines = parseUnifiedDiff(SINGLE_HUNK_DIFF);
-        const mapping = mapLinesToDiffIndices(lines, 'removed', 2);
+        const diff = SINGLE_HUNK_DIFF;
+        const mapping = mapLinesToDiffIndices(diff, 'removed', 2);
 
         expect(mapping.side).toBe('removed');
         expect(mapping.oldLineStart).toBe(2);
@@ -217,8 +217,8 @@ describe('mapLinesToDiffIndices', () => {
     });
 
     it('maps a context line', () => {
-        const lines = parseUnifiedDiff(SINGLE_HUNK_DIFF);
-        const mapping = mapLinesToDiffIndices(lines, 'context', 1);
+        const diff = SINGLE_HUNK_DIFF;
+        const mapping = mapLinesToDiffIndices(diff, 'context', 1);
 
         expect(mapping.side).toBe('context');
         expect(mapping.oldLineStart).toBe(1);
@@ -226,8 +226,8 @@ describe('mapLinesToDiffIndices', () => {
     });
 
     it('maps a range of added lines', () => {
-        const lines = parseUnifiedDiff(SINGLE_HUNK_DIFF);
-        const mapping = mapLinesToDiffIndices(lines, 'added', 2, 3);
+        const diff = SINGLE_HUNK_DIFF;
+        const mapping = mapLinesToDiffIndices(diff, 'added', 2, 3);
 
         expect(mapping.newLineStart).toBe(2);
         expect(mapping.newLineEnd).toBe(3);
@@ -235,17 +235,17 @@ describe('mapLinesToDiffIndices', () => {
     });
 
     it('maps lines in second hunk', () => {
-        const lines = parseUnifiedDiff(MULTI_HUNK_DIFF);
+        const diff = MULTI_HUNK_DIFF;
         // The added line in second hunk is at new line 23
-        const mapping = mapLinesToDiffIndices(lines, 'added', 23);
+        const mapping = mapLinesToDiffIndices(diff, 'added', 23);
 
         expect(mapping.side).toBe('added');
         expect(mapping.newLineStart).toBe(23);
     });
 
     it('maps lines in a new-file diff', () => {
-        const lines = parseUnifiedDiff(ADDED_ONLY_DIFF);
-        const mapping = mapLinesToDiffIndices(lines, 'added', 1, 3);
+        const diff = ADDED_ONLY_DIFF;
+        const mapping = mapLinesToDiffIndices(diff, 'added', 1, 3);
 
         expect(mapping.diffLineStart).toBe(1); // index 0 is hunk header
         expect(mapping.diffLineEnd).toBe(3);
@@ -254,8 +254,8 @@ describe('mapLinesToDiffIndices', () => {
     });
 
     it('maps lines in a deleted-file diff', () => {
-        const lines = parseUnifiedDiff(DELETED_ONLY_DIFF);
-        const mapping = mapLinesToDiffIndices(lines, 'removed', 1, 3);
+        const diff = DELETED_ONLY_DIFF;
+        const mapping = mapLinesToDiffIndices(diff, 'removed', 1, 3);
 
         expect(mapping.diffLineStart).toBe(1);
         expect(mapping.diffLineEnd).toBe(3);
@@ -264,15 +264,15 @@ describe('mapLinesToDiffIndices', () => {
     });
 
     it('throws when line is outside any hunk', () => {
-        const lines = parseUnifiedDiff(SINGLE_HUNK_DIFF);
-        expect(() => mapLinesToDiffIndices(lines, 'added', 999)).toThrow(
+        const diff = SINGLE_HUNK_DIFF;
+        expect(() => mapLinesToDiffIndices(diff, 'added', 999)).toThrow(
             /not found in any diff hunk/,
         );
     });
 
     it('defaults lineEnd to lineStart when not provided', () => {
-        const lines = parseUnifiedDiff(SINGLE_HUNK_DIFF);
-        const mapping = mapLinesToDiffIndices(lines, 'added', 2);
+        const diff = SINGLE_HUNK_DIFF;
+        const mapping = mapLinesToDiffIndices(diff, 'added', 2);
 
         expect(mapping.diffLineStart).toBe(mapping.diffLineEnd);
     });
@@ -284,31 +284,31 @@ describe('mapLinesToDiffIndices', () => {
 
 describe('extractTextFromDiffLines', () => {
     it('extracts text for a range of diff lines', () => {
-        const lines = parseUnifiedDiff(ADDED_ONLY_DIFF);
-        const text = extractTextFromDiffLines(lines, 1, 3);
+        const diff = ADDED_ONLY_DIFF;
+        const text = extractTextFromDiffLines(diff, 1, 3);
 
         expect(text).toBe('export const x = 1;\nexport const y = 2;\nexport const z = 3;');
     });
 
     it('excludes hunk headers from extracted text', () => {
-        const lines = parseUnifiedDiff(SINGLE_HUNK_DIFF);
-        const text = extractTextFromDiffLines(lines, 0, 2);
+        const diff = SINGLE_HUNK_DIFF;
+        const text = extractTextFromDiffLines(diff, 0, 2);
 
         // Index 0 is hunk header — should be excluded
         expect(text).not.toContain('@@');
     });
 
     it('returns single line for single-index range', () => {
-        const lines = parseUnifiedDiff(ADDED_ONLY_DIFF);
-        const text = extractTextFromDiffLines(lines, 1, 1);
+        const diff = ADDED_ONLY_DIFF;
+        const text = extractTextFromDiffLines(diff, 1, 1);
 
         expect(text).toBe('export const x = 1;');
     });
 
     it('returns empty string when range has no content lines', () => {
-        const lines = parseUnifiedDiff(SINGLE_HUNK_DIFF);
+        const diff = SINGLE_HUNK_DIFF;
         // Index 0 is a hunk header only
-        const text = extractTextFromDiffLines(lines, 0, 0);
+        const text = extractTextFromDiffLines(diff, 0, 0);
 
         expect(text).toBe('');
     });

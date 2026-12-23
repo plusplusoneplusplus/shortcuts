@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Ic3DirectMessageClient, Ic3ReactionClient, TeamsOperationError } from '@plusplusoneplusplus/coc-native';
+import {
+    formatTeamsReactionNotice, Ic3DirectMessageClient, Ic3ReactionClient, TeamsOperationError,
+    type TeamsReactionNotice, type TeamsReactionResult,
+} from '@plusplusoneplusplus/coc-native';
 import { NativeTeamsError, MicrosoftTokenProvider } from '@plusplusoneplusplus/coc-native';
-import { formatTeamsReactionNotice, sendTeamsReactionReply, sendTeamsReactionResult, type TeamsReactionNotice, type TeamsReactionResult }
-    from '../../../src/server/messaging/teams-reaction-reply';
+import { sendTeamsReactionReply, sendTeamsReactionResult } from '../../../src/server/messaging/teams-reaction-reply';
 import type { TeamsIc3CommandSource } from '../../../src/server/messaging/teams-ic3-own-command-reply';
 const nativeWrite = vi.hoisted(() => vi.fn());
 import { overrideTeamsNatives } from '@plusplusoneplusplus/coc-native';
