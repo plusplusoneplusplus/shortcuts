@@ -46,6 +46,30 @@ export interface SkillOpsDeps {
 }
 
 const DEFAULT_CONFIG: SkillConfigAccess = { loadConfigFile, updateConfigFile, getConfigFilePath };
+
+/** The global extra skill folders and whether default ones are detected. */
+export interface SkillFolderConfig {
+    globalExtraFolders: string[];
+    autoDetectDefaultFolders: boolean;
+}
+
+/** `skills.globalExtraFolders` / `skills.autoDetectDefaultFolders`; never throws. */
+export function readSkillFolderConfig(config: Pick<SkillConfigAccess, 'loadConfigFile' | 'getConfigFilePath'> = DEFAULT_CONFIG): SkillFolderConfig {
+    try {
+        const skills = config.loadConfigFile(config.getConfigFilePath())?.skills;
+        return {
+            globalExtraFolders: Array.isArray(skills?.globalExtraFolders) ? skills.globalExtraFolders.filter((f): f is string => typeof f === 'string') : [],
+            autoDetectDefaultFolders: typeof skills?.autoDetectDefaultFolders === 'boolean' ? skills.autoDetectDefaultFolders : true,
+        };
+    } catch {
+        return { globalExtraFolders: [], autoDetectDefaultFolders: true };
+    }
+}
+
+/** The change {@link SkillFolderConfig} settings make to the config file. */
+export const withSkillFolders = (patch: Partial<SkillFolderConfig>) =>
+    (existing: CLIConfig | undefined): CLIConfig => ({ ...existing, skills: { ...existing?.skills, ...patch } });
+
 const MAX_FILE_BYTES = 1024 * 1024;
 const ORIGIN: Record<NonNullable<SkillInfo['source']>, SkillOrigin> = {
     'global': SkillOrigin.GLOBAL,
@@ -146,22 +170,9 @@ export function createSkillOps(deps: SkillOpsDeps) {
     };
     const globalOff = () => new Set<string>(Array.isArray(readPrefs().globalDisabledSkills) ? readPrefs().globalDisabledSkills : []);
 
-    /** `skills.globalExtraFolders` / `skills.autoDetectDefaultFolders`; never throws. */
-    const folderConfig = () => {
-        try {
-            const skills = config.loadConfigFile(config.getConfigFilePath())?.skills;
-            return {
-                globalExtraFolders: Array.isArray(skills?.globalExtraFolders) ? skills.globalExtraFolders.filter((f): f is string => typeof f === 'string') : [],
-                autoDetectDefaultFolders: typeof skills?.autoDetectDefaultFolders === 'boolean' ? skills.autoDetectDefaultFolders : true,
-            };
-        } catch {
-            return { globalExtraFolders: [] as string[], autoDetectDefaultFolders: true };
-        }
-    };
-    const writeFolderConfig = async (patch: { globalExtraFolders?: string[]; autoDetectDefaultFolders?: boolean }) => {
-        await config.updateConfigFile(config.getConfigFilePath(), existing => ({
-            ...existing, skills: { ...existing?.skills, ...patch },
-        }), { replaceInvalid: true });
+    const folderConfig = () => readSkillFolderConfig(config);
+    const writeFolderConfig = async (patch: Partial<SkillFolderConfig>) => {
+        await config.updateConfigFile(config.getConfigFilePath(), withSkillFolders(patch), { replaceInvalid: true });
         skillCache.clear();
     };
 

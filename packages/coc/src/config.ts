@@ -230,17 +230,25 @@ function validateConfig(config: unknown): CLIConfig | undefined {
 export async function updateConfigFile(
     configPath: string,
     change: (current: CLIConfig | undefined) => CLIConfig,
-    { replaceInvalid = false } = {},
+    options: { replaceInvalid?: boolean } = {},
 ): Promise<void> {
-    await changeSettingsFile(configPath, text => {
-        let current: CLIConfig | undefined;
-        try {
-            current = text === undefined ? undefined : parseConfigText(text, configPath);
-        } catch (error) {
-            if (!replaceInvalid) {throw error;}
-        }
-        return dumpConfig(change(current));
-    });
+    await changeSettingsFile(configPath, text => changedConfigText(configPath, text, change, options));
+}
+
+/** The text {@link updateConfigFile} writes for a file that holds `text`. */
+export function changedConfigText(
+    configPath: string,
+    text: string | undefined,
+    change: (current: CLIConfig | undefined) => CLIConfig,
+    { replaceInvalid = false }: { replaceInvalid?: boolean } = {},
+): string {
+    let current: CLIConfig | undefined;
+    try {
+        current = text === undefined ? undefined : parseConfigText(text, configPath);
+    } catch (error) {
+        if (!replaceInvalid) {throw error;}
+    }
+    return dumpConfig(change(current));
 }
 
 function dumpConfig(config: CLIConfig): string {

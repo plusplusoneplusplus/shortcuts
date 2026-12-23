@@ -1,8 +1,8 @@
 //! `coc.v1.ExtensionService` answered by this front: a repo's LLM tool
 //! settings (list, get, and update while this front owns the settings files),
 //! plugins and marketplaces (list, details, install, update and delete), the
-//! list of canvas extensions, and a repo's language servers
-//! (`language_servers`).
+//! list of canvas extensions, a repo's language servers (`language_servers`),
+//! and skills with the folders they are read from (`skills`).
 //!
 //! The rules are `coc_native_core`'s, which the Node server runs through the
 //! addon; the messages are mapped like coc's `server/rpc/extension-service.ts`
@@ -51,6 +51,7 @@ use serde_json::{json, Value};
 
 use super::git_run::now_ms;
 use super::git_service::{flag, invalid, items, string, text, time};
+use super::skills::{self, Skills};
 use super::{failed, language_servers, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::credentials::{AccountScope, CredentialError, Credentials};
 use crate::rpc::{self, Upstream};
@@ -67,17 +68,18 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     registry.register_unary("coc.v1.ExtensionService/GetExtension", move |req| {
         get_extension(get_node.clone(), req)
     });
-    let (update_node, settings) = (node.clone(), stores.settings);
+    let skills = Skills::new(node, stores);
+    let (update_node, settings, of) = (node.clone(), stores.settings, skills.clone());
     registry.register_unary("coc.v1.ExtensionService/UpdateExtension", move |req| {
-        update_extension(update_node.clone(), settings, req)
+        update_extension(update_node.clone(), settings, of.clone(), req)
     });
-    let install_node = node.clone();
+    let (install_node, of) = (node.clone(), skills.clone());
     registry.register_unary("coc.v1.ExtensionService/InstallExtension", move |req| {
-        install_extension(install_node.clone(), req)
+        install_extension(install_node.clone(), of.clone(), req)
     });
     let delete_node = node.clone();
     registry.register_unary("coc.v1.ExtensionService/DeleteExtension", move |req| {
-        delete_extension(delete_node.clone(), req)
+        delete_extension(delete_node.clone(), skills.clone(), req)
     });
     language_servers::register(registry, stores.language_servers.as_ref(), node);
 }
@@ -147,7 +149,7 @@ impl Context {
     }
 }
 
-fn not_found(message: String) -> Answer {
+pub(super) fn not_found(message: String) -> Answer {
     ConnectError::new(Code::NotFound, message).into()
 }
 
@@ -249,7 +251,6 @@ async fn list_extensions(
     node: Upstream,
     req: ListExtensionsRequest,
 ) -> Result<ListExtensionsResponse, Answer> {
-    let kind = |kind: ExtensionKind| req.kinds.contains(&(kind as i32));
     if req.kinds == [ExtensionKind::LlmTool as i32] {
         let context = Context::ask(&node, &req.repo_id).await?;
         context.require_repo(&req.repo_id)?;
@@ -265,13 +266,28 @@ async fn list_extensions(
         return list_canvas_extensions(&node, &req.repo_id).await;
     }
     let store_kinds = [ExtensionKind::Plugin as i32, ExtensionKind::Marketplace as i32];
-    if req.kinds.iter().any(|kind| !store_kinds.contains(kind))
-        || is_sandbox(&req.project_id)
-        || (req.skill_conflicts && !req.repo_id.is_empty())
-    {
+    let ported = |kind: &i32| store_kinds.contains(kind) || skills::is_kind(*kind);
+    let of_store = req.kinds.is_empty() || req.kinds.iter().any(|kind| store_kinds.contains(kind));
+    if !req.kinds.iter().all(ported) || (of_store && is_sandbox(&req.project_id)) {
         return Err(Answer::Decline);
     }
-    let context = Context::ask(&node, &req.repo_id).await?;
+    let mut answer = match of_store {
+        true => list_store(&node, &req).await?,
+        false => ListExtensionsResponse::default(),
+    };
+    if req.kinds.iter().any(|kind| skills::is_kind(*kind)) || req.skill_conflicts {
+        skills::list(&node, &req, &mut answer).await?;
+    }
+    Ok(answer)
+}
+
+/// Plugins and marketplaces.
+async fn list_store(
+    node: &Upstream,
+    req: &ListExtensionsRequest,
+) -> Result<ListExtensionsResponse, Answer> {
+    let kind = |kind: ExtensionKind| req.kinds.contains(&(kind as i32));
+    let context = Context::ask(node, &req.repo_id).await?;
     let plugins = context.plugins()?;
     if req.check_updates {
         plugins.run("checkUpdates", json!({})).await?;
@@ -362,6 +378,8 @@ async fn get_extension(
         return Err(Answer::Decline);
     };
     let extension = match kind {
+        "skill" => return skills::get(&node, &req.repo_id, key, &req.file_path).await,
+        "skill-folder" => skills::get_folder(&node, &req.repo_id, key).await?,
         "tool" => {
             let context = Context::ask(&node, &req.repo_id).await?;
             context.require_repo(&req.repo_id)?;
@@ -424,8 +442,12 @@ fn installed_plugin(
 
 async fn install_extension(
     node: Upstream,
+    skills: Skills,
     req: InstallExtensionRequest,
 ) -> Result<InstallExtensionResponse, Answer> {
+    if skills::is_kind(req.kind) {
+        return skills.install(req).await;
+    }
     let plugin = req.kind == ExtensionKind::Plugin as i32;
     if !plugin && req.kind != ExtensionKind::Marketplace as i32 {
         return Err(Answer::Decline);
@@ -457,8 +479,13 @@ async fn install_extension(
 
 async fn delete_extension(
     node: Upstream,
+    skills: Skills,
     req: DeleteExtensionRequest,
 ) -> Result<DeleteExtensionResponse, Answer> {
+    if skills::is_id(&req.id) {
+        skills.delete(req).await?;
+        return Ok(DeleteExtensionResponse::default());
+    }
     let refuse = |message: String| Err(ConnectError::new(Code::FailedPrecondition, message).into());
     let (kind, key) = store_id(&req.id)?;
     let plugins = Context::ask(&node, "").await?.plugins()?;
@@ -505,8 +532,12 @@ fn from_setting(value: i32) -> Value {
 async fn update_extension(
     node: Upstream,
     settings: bool,
+    skills: Skills,
     req: UpdateExtensionRequest,
 ) -> Result<UpdateExtensionResponse, Answer> {
+    if skills::is_update(&req) {
+        return skills.update(req).await;
+    }
     let named = req.extension.as_ref();
     let kind = named.map_or(0, |extension| extension.kind);
     let has_id = named.is_some_and(|extension| !extension.id.is_empty());
@@ -529,9 +560,6 @@ async fn update_plugins(
     let paths = req.update_mask.unwrap_or_default().paths;
     let extension = req.extension.unwrap_or_default();
     if extension.id.is_empty() {
-        if paths == ["auto_detect"] {
-            return Err(Answer::Decline);
-        }
         let plugins = Context::ask(&node, "").await?.plugins()?;
         if paths.is_empty() {
             return Err(invalid("update_mask is required"));
@@ -593,7 +621,7 @@ async fn update_llm_tools(
 
     let paths = req.update_mask.unwrap_or_default().paths;
     let extension = req.extension.unwrap_or_default();
-    if extension.kind != ExtensionKind::LlmTool as i32 || paths == ["auto_detect"] {
+    if extension.kind != ExtensionKind::LlmTool as i32 {
         return Err(Answer::Decline);
     }
     if paths.is_empty() {
@@ -719,7 +747,7 @@ fn short(sha: &str, length: usize) -> &str {
     sha.get(..length).unwrap_or(sha)
 }
 
-fn setting(value: Option<bool>) -> i32 {
+pub(super) fn setting(value: Option<bool>) -> i32 {
     match value {
         None => ExtensionSetting::Unspecified as i32,
         Some(true) => ExtensionSetting::On as i32,
