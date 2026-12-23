@@ -1,6 +1,6 @@
-//! `ProjectService` reads through the proxy with a fake Node server. That the
-//! answers equal Node's is checked by coc's
-//! `test/conformance/rust-front-projects.conformance.test.ts`.
+//! `ProjectService` through the proxy with a fake Node server. That the answers
+//! equal Node's is checked by coc's `test/conformance/rust-front-projects` and
+//! `rust-front-project-changes` tests.
 
 mod common;
 
@@ -9,6 +9,7 @@ use common::Front;
 use serde_json::{json, Value};
 
 const GET: &str = "ProjectService/GetProject";
+const UPDATE: &str = "ProjectService/UpdateProject";
 const LIST: &str = "ProjectService/ListRepos";
 const CONTEXT: &str = "ProjectService/ListContextItems";
 
@@ -60,8 +61,8 @@ async fn node_answers_what_only_it_knows() {
     for request in [json!({ "git": true }), json!({ "badges": true }), json!({ "access": true })] {
         assert_eq!(front.rpc(LIST, request).await, "node");
     }
-    let change = json!({ "project": { "id": "group-a" } });
-    assert_eq!(front.rpc("ProjectService/UpdateProject", change).await, "node");
+    let pause = json!({ "project": { "id": "group-a" }, "updateMask": "pausedAt" });
+    assert_eq!(front.rpc(UPDATE, pause).await, "node");
     front.node_got();
     // The fake Node server does not say which clones run: an error, not Node's
     // answer in its place.
@@ -69,4 +70,9 @@ async fn node_answers_what_only_it_knows() {
     assert_eq!(failed["code"], "internal");
     let paths: Vec<_> = front.node_got().into_iter().map(|(path, _)| path).collect();
     assert_eq!(paths, ["/__coc_internal/v1/query/project-clones"]);
+    // Nor does it answer what a change is checked against.
+    let change = json!({ "project": { "id": "group-a", "name": "B" }, "updateMask": "name" });
+    assert_eq!(front.rpc(UPDATE, change).await["code"], "internal");
+    let paths: Vec<_> = front.node_got().into_iter().map(|(path, _)| path).collect();
+    assert_eq!(paths, ["/__coc_internal/v1/query/project-rules"]);
 }
