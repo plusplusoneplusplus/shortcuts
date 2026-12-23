@@ -16,8 +16,9 @@
 //! Errors are `{"error":{"code","message"}}` with a matching HTTP status
 //! ([`ErrorCode`]). Every request must come from a loopback peer (else 403)
 //! and carry `X-Coc-Front: <secret>`, the per-launch secret the child also
-//! gets in `COC_FRONT_SECRET` (else 401); the secret is compared in constant
-//! time and never logged. A store registers its operations here when it is
+//! gets in `COC_FRONT_SECRET` (else 401), and no `X-Forwarded-For`: a request
+//! somebody forwarded is not the child's own (else 401). The secret is compared
+//! in constant time and never logged. A store registers its operations here when it is
 //! owned by `coc-server` (`file_store`).
 
 use std::collections::HashMap;
@@ -277,8 +278,8 @@ fn check(
         (Some(value), None) => shared.secret.matches(value.as_bytes()),
         _ => false,
     };
-    if !authenticated {
-        return Err(ChannelError::new(ErrorCode::Unauthenticated, "missing or wrong front secret"));
+    if !authenticated || parts.headers.contains_key("x-forwarded-for") {
+        return Err(ChannelError::new(ErrorCode::Unauthenticated, "not sent by the Node server"));
     }
     let route = Route::parse(parts.uri.path())
         .ok_or_else(|| ChannelError::new(ErrorCode::NotFound, "unknown internal path"))?;

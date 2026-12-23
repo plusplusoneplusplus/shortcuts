@@ -10,6 +10,7 @@
 
 pub mod child;
 pub mod cli;
+pub mod credentials;
 pub mod file_store;
 pub mod internal;
 pub mod json;

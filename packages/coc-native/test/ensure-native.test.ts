@@ -20,6 +20,7 @@ import {
     resolveCargo,
     RUST_DIR,
     rustupTarget,
+    CORE_SOURCE_DIRS,
     SDKS_DIR,
     sdksBinaryPath,
 } from '../scripts/ensure-native.mjs';
@@ -409,20 +410,25 @@ describe('ensureNative', () => {
         expect(h.builds).toEqual([]);
     });
 
-    it('checks the main addon against rust/ only, without the SDK submodules', () => {
-        let root = '';
+    it('checks the main addon against rust/ and the auth-sdk crate coc-server links', () => {
+        let roots: string[] = [];
         const h = harness({
             rustDir: undefined,
-            checkStale: (_binary: string, dir: string) => {
-                root = dir;
+            checkStale: (_binary: string, dirs: string[]) => {
+                roots = dirs;
                 return fresh();
             },
         });
 
         expect(ensureNative(h.options)).toBe(0);
-        expect(root).toBe(RUST_DIR);
-        expect(path.basename(root)).toBe('rust');
-        expect(listRustSources(root).some(file => file.includes(`${path.sep}sdks${path.sep}`))).toBe(false);
+        expect(roots).toBe(CORE_SOURCE_DIRS);
+        expect(roots[0]).toBe(RUST_DIR);
+        const sources = roots.flatMap(root => listRustSources(root));
+        expect(sources).toContain(path.join(SDKS_DIR, 'auth-sdk', 'src', 'lib.rs'));
+        expect(sources.some(file => file.includes('messaging-sdk') || file.includes(path.join('auth-sdk', 'node')))).toBe(false);
+        // Each root counts.
+        const mtimeOf = (file: string) => (file.includes('auth-sdk') ? 2 : 1);
+        expect(checkStaleness(BINARY, roots, { exists: () => true, mtimeOf }).stale).toBe(true);
     });
 
     it('checks the SDK addon against sdks/, which holds its crate and both SDK submodules', () => {

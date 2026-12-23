@@ -139,14 +139,15 @@ describe('events and queries from the front', () => {
             'page-comments-changed': event => { events.push(event); },
             'schedule-changed': async event => { await Promise.resolve(); events.push(event); },
         }, {
+            'account-context': async ({ root }) => typeof root === 'string' ? { of: root } : undefined,
             'schedule-context': async body => body.repoId === 'broken' ? Promise.reject(new Error('no')) : body.repoId ? { asked: body.repoId } : undefined,
         });
         const server = http.createServer((req, res) => { if (!handle(req, res)) { res.writeHead(418).end(); } });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-        const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/__coc_internal/v1/event/`;
+        const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/__coc_internal/v1/`;
         const event = JSON.stringify({ workspaceId: 'w', processId: 'p' });
         const send = async (name: string, headers: Record<string, string>, init: RequestInit = { method: 'POST', body: event }) => {
-            const res = await fetch(base + name, { ...init, headers });
+            const res = await fetch(`${base}${name.includes('/') ? '' : 'event/'}${name}`, { ...init, headers });
             return [res.status, res.headers.get('x-coc-internal-version'), await res.json()];
         };
         const own = { [FRONT_HEADER]: SECRET };
@@ -168,13 +169,14 @@ describe('events and queries from the front', () => {
             expect(await send('schedule-changed', own, { method: 'POST', body: '{"workspaceId":"w","scheduleId":"s"}' })).toEqual([200, '1', { result: null }]);
             expect(events.at(-1)).toEqual({ workspaceId: 'w', scheduleId: 's' });
 
-            const ask = (headers: Record<string, string>, body: string, name = 'schedule-context') => send(`../query/${name}`, headers, { method: 'POST', body });
+            const ask = (headers: Record<string, string>, body: string, name = 'schedule-context') => send(`query/${name}`, headers, { method: 'POST', body });
             expect(await ask({}, '{"repoId":"r"}')).toEqual(refused(401, 'unauthenticated'));
             expect(await ask({ ...own, 'x-forwarded-for': '127.0.0.1' }, '{"repoId":"r"}')).toEqual(refused(401, 'unauthenticated'));
             expect(await ask(own, '{}', 'schedule-changed')).toEqual(refused(404, 'not_found'));
             for (const body of ['', 'null', '{}']) {expect(await ask(own, body)).toEqual(refused(400, 'invalid_argument'));}
             expect(await ask(own, '{"repoId":"broken"}')).toEqual(refused(500, 'internal'));
             expect(await ask(own, '{"repoId":"r"}')).toEqual([200, '1', { result: { asked: 'r' } }]);
+            expect(await ask(own, '{"root":"/r"}', 'account-context')).toEqual([200, '1', { result: { of: '/r' } }]);
             expect((await fetch(new URL('/other', base))).status).toBe(418);
         } finally {
             server.closeAllConnections();

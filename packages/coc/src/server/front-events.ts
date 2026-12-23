@@ -39,9 +39,11 @@ export type FrontEventHandlers = { [Name in EventName]: (event: Record<typeof EV
 
 /**
  * What each query answers, as JSON, from its body; `undefined` refuses the
- * body.
+ * body. An answer never holds a secret.
  */
 export interface FrontQueryHandlers {
+    /** Which connected account the repo folder `root` uses, and where its tokens are kept. */
+    'account-context': (body: Record<string, unknown>) => Promise<object | undefined>;
     /** Schedules' runs, folders and project members (`schedule/schedule-context.ts`). */
     'schedule-context': (body: Record<string, unknown>) => Promise<object | undefined>;
 }

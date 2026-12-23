@@ -599,7 +599,9 @@ test('native SDKs are submodules linked into their own addon, tested in their ow
     const mainAddon = readFileSync(new URL('napi/Cargo.toml', rustRoot), 'utf8');
     assert.doesNotMatch(mainAddon, /sdks\/|^(auth|teams|whatsapp|messaging-connector) = /m);
     const mainLock = readFileSync(new URL('Cargo.lock', rustRoot), 'utf8');
-    assert.doesNotMatch(mainLock, /^name = "(auth|teams|whatsapp|messaging-connector)"$/m);
+    assert.doesNotMatch(mainLock, /^name = "(auth-node|teams|whatsapp|messaging-connector)"$/m);
+    const front = readFileSync(new URL('server/Cargo.toml', rustRoot), 'utf8');
+    assert.match(front, /^auth = \{ path = "\.\.\/\.\.\/sdks\/auth-sdk", default-features = false \}$/m, 'only coc-server links auth, from the submodule');
 
     const addonRoot = new URL('../packages/coc-native/sdks/addon/', import.meta.url);
     const addon = readFileSync(new URL('Cargo.toml', addonRoot), 'utf8');
@@ -628,7 +630,10 @@ test('native SDKs are submodules linked into their own addon, tested in their ow
     const main = caches.find((step) => step.id === 'native-cache');
     const sdks = caches.find((step) => step.id === 'sdks-cache');
     assert.ok(main && sdks);
-    assert.doesNotMatch(main.with.key, /sdks\/(?!skiff\/)/, 'an SDK bump does not rebuild the main addon');
+    assert.doesNotMatch(main.with.key, /sdks\/(?!skiff\/|auth-sdk\/)/, 'a messaging-sdk bump does not rebuild the main addon');
+    // coc-server links the auth crate (not its N-API bindings).
+    assert.match(main.with.key, /'packages\/coc-native\/sdks\/auth-sdk\/\*\*'/);
+    assert.match(main.with.key, /'!packages\/coc-native\/sdks\/auth-sdk\/node\/\*\*'/);
     // The skiff helper is built and cached with the main binaries, not the SDK addon.
     assert.match(main.with.key, /'packages\/coc-native\/sdks\/skiff\/\*\*'/);
     assert.match(sdks.with.key, /'!packages\/coc-native\/sdks\/skiff\/\*\*'/);
