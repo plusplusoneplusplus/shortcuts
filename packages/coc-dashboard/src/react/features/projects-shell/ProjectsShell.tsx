@@ -348,7 +348,9 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     } : null), [isMobile, drawerOpen, inboxCount, hostNav]);
 
     let main: JSX.Element;
-    if (route.kind === 'inbox') {
+    if (route.kind === 'invalid') {
+        main = <div role="alert" className="p-4 text-sm text-[#d32f2f]">{tr('layout.invalidLink')}</div>;
+    } else if (route.kind === 'inbox') {
         main = <InboxView items={inbox} projects={allProjects} read={inboxRead} unreachable={unreachable} unreadable={unreadable} />;
     } else if (route.kind === 'plugins') {
         main = <PluginsPage />;

@@ -4,7 +4,7 @@ import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-p
 import { formatUsageLimitRetryTime, isSandboxClosedFailure, plainChatFailure, isPullRequestSettled, isResidualTasksStatus, parseDashboardChatReference, type RemoteServerRuntimeStatus, type SandboxPullRequestState } from '@plusplusoneplusplus/coc-shared/coc';
 import { getRemoteCloneKey, getWorkspaceSelectionId } from '../../repos/cloneIdentity';
 import { isRepoGroupWorkspaceId, isVirtualWorkspaceId } from '../../repos/virtualWorkspaceIds';
-import { decodeSegment, encodeSegment, hashSegments } from '../../layout/routePath';
+import { decodeSegment, decodeSegments, encodeSegment, hashSegments, invalidExplorerOwner } from '../../layout/routePath';
 import { parseProcessLink } from '../../shared/dashboard-discovery/process-link';
 import { tr } from '../../../i18n';
 
@@ -443,6 +443,7 @@ export interface ArtifactRef { selectionId: string; artifactId: string }
  */
 export type ShellRoute =
     | { kind: 'home' }
+    | { kind: 'invalid' }
     | { kind: 'inbox' }
     | { kind: 'plugins' }
     | { kind: 'projects' }
@@ -463,33 +464,39 @@ export type ShellRoute =
 
 export function parseShellRoute(hash: string): ShellRoute {
     if (hash === '#chat-references' || hash.startsWith('#chat-references/')) {return { kind: 'chat-reference', hash };}
-    if (parseProcessLink(hash)) {return { kind: 'process-link', hash };}
     const segments = hashSegments(hash.split('?')[0]);
+    const decoded = decodeSegments(segments);
+    if (!decoded) {
+        const owner = invalidExplorerOwner(hash);
+        return owner === null || isRepoGroupWorkspaceId(owner)
+            ? { kind: 'invalid' } : { kind: 'project', selectionId: owner };
+    }
+    if (parseProcessLink(hash)) {return { kind: 'process-link', hash };}
     if (segments[0] === 'inbox') {return { kind: 'inbox' };}
     if (segments[0] === 'plugins') {return { kind: 'plugins' };}
     if (segments[0] === 'projects') {return { kind: 'projects' };}
     if (segments[0] === 'artifacts') {
         return segments[1] && segments[2]
-            ? { kind: 'artifacts', open: { selectionId: decodeSegment(segments[1]), artifactId: decodeSegment(segments[2]) } }
+            ? { kind: 'artifacts', open: { selectionId: decoded[1], artifactId: decoded[2] } }
             : { kind: 'artifacts' };
     }
     if (segments[0] === 'scheduled') {
         return segments[1] && segments[2]
-            ? { kind: 'scheduled', open: { selectionId: decodeSegment(segments[1]), scheduleId: decodeSegment(segments[2]) } }
+            ? { kind: 'scheduled', open: { selectionId: decoded[1], scheduleId: decoded[2] } }
             : { kind: 'scheduled' };
     }
     if (segments[0] === 'search') {return { kind: 'search' };}
-    if (segments[0] === 'messages') {return { kind: 'messages', chatId: segments[1] ? decodeSegment(segments[1]) : null };}
+    if (segments[0] === 'messages') {return { kind: 'messages', chatId: segments[1] ? decoded[1] : null };}
     if (segments[0] !== 'repos' || !segments[1]) {return { kind: 'home' };}
-    const selectionId = decodeSegment(segments[1]);
+    const selectionId = decoded[1];
     if (segments[2] === 'remote-chats' && segments[3]) {
         return segments[4]
-            ? { kind: 'remote-chat', selectionId, linkId: decodeSegment(segments[3]), processId: decodeSegment(segments[4]) }
-            : { kind: 'remote-chat', selectionId, linkId: decodeSegment(segments[3]) };
+            ? { kind: 'remote-chat', selectionId, linkId: decoded[3], processId: decoded[4] }
+            : { kind: 'remote-chat', selectionId, linkId: decoded[3] };
     }
     if (segments[2] === 'chats' || segments[2] === 'activity') {
         return segments[3]
-            ? { kind: 'chat', selectionId, taskId: decodeSegment(segments[3]) }
+            ? { kind: 'chat', selectionId, taskId: decoded[3] }
             : { kind: 'new-chat', selectionId };
     }
     return { kind: 'project', selectionId };

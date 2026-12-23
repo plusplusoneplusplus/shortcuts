@@ -64,5 +64,6 @@ export function registerQueueRoutes(
         botManagedConversationsEnabled: options.botManagedConversationsEnabled,
     };
     const enqueueOps = createQueueEnqueueOps(ctx);
-    return Object.assign(createQueueOps(ctx), enqueueOps, createQueueProviderOps(ctx), { front: createFrontQueue(ctx) });
+    const ops = createQueueOps(ctx);
+    return Object.assign(ops, enqueueOps, createQueueProviderOps(ctx), { front: createFrontQueue(ctx, ops) });
 }

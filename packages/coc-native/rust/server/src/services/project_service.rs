@@ -9,9 +9,10 @@
 //! `server/rpc/project-service.ts`, `project-context-service.ts` and
 //! `workspaces/workspace-ops.ts`.
 //!
-//! Left to Node: every other change, and a `ListRepos` that asks for git
-//! status, which comes from Node's cache. Whether one writer per repo is on is
-//! asked for with the `project-rules` query, and which repos are being cloned is asked for with the `project-clones` query.
+//! Left to Node: every other change. What only Node knows is asked for: the
+//! repos' git status, which it caches (`repo-git-status`), whether one writer
+//! per repo is on (`project-rules`), and which repos are being cloned
+//! (`project-clones`).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -46,7 +47,8 @@ use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::date_if_set;
 use crate::chat_messages::{timestamp, Read};
 use crate::chats::GLOBAL_WORKSPACE;
-use crate::rpc::{query, Upstream};
+use crate::json::decode;
+use crate::rpc::{query, slow_query, Upstream};
 
 pub const SERVICE: &str = "ProjectService";
 /// Works only while this process owns these stores; the start checks.
@@ -58,6 +60,8 @@ pub const LIST_CONTEXT_ITEMS: &str = "coc.v1.ProjectService/ListContextItems";
 /// Node's query for this computer's name and the clones it runs
 /// (`server/front-events.ts`).
 pub(super) const CLONES_QUERY: &str = "project-clones";
+/// Node's query for the git status of repos (`workspaces/front-projects.ts`).
+const GIT_QUERY: &str = "repo-git-status";
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     // The start refuses this service without the stores in `STORES`.
@@ -71,12 +75,19 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     registry.register_unary(LIST_REPOS, move |request: ListReposRequest| {
         let (of, node) = (of.clone(), node.clone());
         async move {
-            let one_writer = asks_access(&request) && Rules::ask(&node).await?.exclusive_writer;
-            with_database(&of, move |database, data_dir| {
+            let discover = !request.discover_path.is_empty();
+            let asks_access = request.access && !discover;
+            let one_writer = asks_access && Rules::ask(&node).await?.exclusive_writer;
+            let git = (request.git && !discover).then(|| GitAsk::of(&request));
+            let (mut answer, listed) = with_database(&of, move |database, data_dir| {
                 let known = Known::read(database, data_dir)?;
                 list_repos(database, &known, &request, one_writer)
             })
-            .await
+            .await?;
+            if let Some(ask) = git {
+                ask.fill(&node, &mut answer.repos[..listed]).await?;
+            }
+            Ok(answer)
         }
     });
     remote_repos::register(registry, &context.node, &chats);
@@ -352,19 +363,41 @@ fn changed_at(data_dir: &str, id: &str) -> Option<prost_types::Timestamp> {
 /// The most ids one call with `badges` may name.
 const MAX_BADGE_SCOPES: usize = 500;
 
-/// Whether the answer says who writes each repo.
-fn asks_access(request: &ListReposRequest) -> bool {
-    request.access && request.discover_path.is_empty() && !request.git
+/// How a request wants the repos' git status read.
+struct GitAsk {
+    refresh: bool,
+    trigger: String,
 }
 
-/// `one_writer`: the setting that lets one project at a time write a repo.
+impl GitAsk {
+    fn of(request: &ListReposRequest) -> Self {
+        Self { refresh: request.refresh, trigger: request.trigger.clone() }
+    }
+
+    /// Fills `Repo.git` from Node's cache, which reads what it does not have.
+    async fn fill(self, node: &Upstream, repos: &mut [Repo]) -> Read<()> {
+        let what = "reading the repos' git status";
+        let ids: Vec<&str> = repos.iter().map(|repo| repo.id.as_str()).collect();
+        let ask = json!({ "ids": ids, "refresh": self.refresh, "trigger": self.trigger });
+        let answer = slow_query(node, GIT_QUERY, &ask).await;
+        let answer = answer.map_err(|error| node_query_failed(what, error))?;
+        for repo in repos {
+            let git = answer.get(&repo.id).and_then(|git| decode(git.to_string().as_bytes()));
+            repo.git = Some(git.ok_or_else(|| failed(what, format!("no status of {}", repo.id)))?);
+        }
+        Ok(())
+    }
+}
+
+/// The answer without git status, and how many of its repos the request asked
+/// for: the ones after them are only there for their access. `one_writer`: the
+/// setting that lets one project at a time write a repo.
 fn list_repos(
     database: &Database,
     known: &Known,
     request: &ListReposRequest,
     one_writer: bool,
-) -> Read<ListReposResponse> {
-    let listed = |repos| Ok(ListReposResponse { repos, exclusive_writer: false });
+) -> Read<(ListReposResponse, usize)> {
     if !request.discover_path.is_empty() {
         let roots: Vec<String> = known.all().iter().map(|own| text(own, "rootPath")).collect();
         let found = discover_repos(&request.discover_path, &roots);
@@ -374,10 +407,9 @@ fn list_repos(
             root_path: text(repo, "path"),
             ..Default::default()
         };
-        return listed(items(&found).iter().map(repo).collect());
-    }
-    if request.git {
-        return Err(Answer::Decline);
+        let repos: Vec<Repo> = items(&found).iter().map(repo).collect();
+        let listed = repos.len();
+        return Ok((ListReposResponse { repos, exclusive_writer: false }, listed));
     }
     if request.badges && request.ids.len() > MAX_BADGE_SCOPES {
         return Err(invalid(format!("at most {MAX_BADGE_SCOPES} ids with badges")));
@@ -422,10 +454,11 @@ fn list_repos(
             repo.ralph_awaiting_input = count_ralph_awaiting_input(&known.data_dir(), &repo.id)?;
         }
     }
+    let listed = repos.len();
     if one_writer {
         add_access(known, project, &mut repos)?;
     }
-    Ok(ListReposResponse { repos, exclusive_writer: one_writer })
+    Ok((ListReposResponse { repos, exclusive_writer: one_writer }, listed))
 }
 
 /// `countRalphAwaitingInput`: the repo's Ralph sessions that wait for the user.

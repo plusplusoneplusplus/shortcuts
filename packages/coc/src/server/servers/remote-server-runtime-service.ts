@@ -5,7 +5,6 @@ import { checkRemoteServerHealth, requestRemoteServerRestart, type RemoteRestart
 import type {
     DevTunnelRemoteServer,
     RemoteServer,
-    RemoteServerCreateInput,
     RemoteServerHealth,
     RemoteServerRuntime,
     RemoteServerWithRuntime,
@@ -52,7 +51,22 @@ export class RemoteServerActionError extends Error {
     }
 }
 
-export class RemoteServerRuntimeService {
+/** What the rest of the server does with the remote servers, whichever process owns them. */
+export interface RemoteServerRuntimeApi {
+    /** The servers as they are known now; starts health probes in the background. */
+    list(): RemoteServerWithRuntime[];
+    getServer(id: string): RemoteServer | undefined;
+    create(input: unknown): Promise<RemoteServerWithRuntime>;
+    update(id: string, input: unknown): Promise<RemoteServerWithRuntime | undefined>;
+    remove(id: string): boolean | Promise<boolean>;
+    /** The health of a server that is not saved. */
+    test(input: unknown): Promise<RemoteServerHealth>;
+    reconnect(id: string): Promise<RemoteServerRuntime | undefined>;
+    restart(id: string): Promise<RemoteServerRestartOutcome | undefined>;
+    healthById(id: string): Promise<RemoteServerHealth | undefined>;
+}
+
+export class RemoteServerRuntimeService implements RemoteServerRuntimeApi {
     /** Health answers, the probes that still count, and stale tunnels. */
     private readonly connections = createRemoteServerConnections();
 
@@ -67,10 +81,6 @@ export class RemoteServerRuntimeService {
 
     getServer(id: string): RemoteServer | undefined {
         return this.options.store.get(id);
-    }
-
-    validateCreate(value: unknown): RemoteServerCreateInput {
-        return this.options.store.validateCreate(value);
     }
 
     async create(value: unknown): Promise<RemoteServerWithRuntime> {
@@ -106,7 +116,8 @@ export class RemoteServerRuntimeService {
         return true;
     }
 
-    async test(input: RemoteServerCreateInput): Promise<RemoteServerHealth> {
+    async test(value: unknown): Promise<RemoteServerHealth> {
+        const input = this.options.store.validateCreate(value);
         if (input.kind === 'url') {
             return checkRemoteServerHealth({
                 serverId: 'test',

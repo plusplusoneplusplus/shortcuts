@@ -17,6 +17,7 @@ use coc_server::file_store::FileStore;
 use coc_server::internal::{self, Secret};
 use coc_server::pairings::PhonePairings;
 use coc_server::proxy::{self, Readiness};
+use coc_server::remote_servers::RemoteServers;
 use coc_server::rpc::Upstream;
 use coc_server::sandboxes::Sandboxes;
 use coc_server::services::{self, Registry};
@@ -172,6 +173,12 @@ impl Front {
         Self::start_with("SERVER_SERVICE", stores, answers, None).await
     }
 
+    /// The remote servers, with every change going to Node.
+    pub async fn with_remote_servers(servers: RemoteServers) -> Front {
+        let stores = Stores { remote_servers: Some(servers), ..Stores::default() };
+        Self::start_with("SERVER_SERVICE", stores, Answers::new(), None).await
+    }
+
     async fn start_with(
         env: &str,
         stores: Stores,
@@ -199,6 +206,9 @@ impl Front {
         }
         if let Some(terminals) = &stores.terminals {
             terminals.connect(&node);
+        }
+        if let Some(servers) = &stores.remote_servers {
+            servers.connect(&node);
         }
         let internal = internal::bind_loopback().await.unwrap();
         let channel = internal.local_addr().unwrap();

@@ -4,6 +4,7 @@
  * Repos and projects are registered in the database and folders both read.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
+import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -211,8 +212,20 @@ describe.skipIf(why !== undefined)(`Rust front projects${why ? ` [skipped: ${why
         await exclusive(false);
     });
 
-    it('leaves to Node the repo lists with git status, which it keeps', async () => {
-        for (const request of [{ git: true }, { git: true, badges: true, access: true }]) {await list(request, false);}
+    it('shows the same git status', async () => {
+        const root = path.join(dir, await repo('ws-status', { remoteUrl: 'https://github.com/owner/status.git' }));
+        execFileSync('git', ['init', '-q', '-b', 'topic', root]);
+        fs.writeFileSync(path.join(root, 'new.txt'), 'new\n');
+        const { repos } = await list({ git: true });
+        expect(repos?.find(r => r.id === 'ws-status')?.git).toMatchObject({ isGitRepo: true, branch: 'topic', dirty: true, remoteUrl: 'https://github.com/owner/status.git' });
+        expect(repos?.find(r => r.id === 'ws-folder')).toHaveProperty('git', {});
+        // Not kept in the Rust server: it shows what a refresh reads now.
+        execFileSync('git', ['-C', root, 'symbolic-ref', 'HEAD', 'refs/heads/other']);
+        expect((await list({ git: true, refresh: true, ids: ['ws-status'] })).repos?.[0].git).toMatchObject({ branch: 'other' });
+        await list({ git: true, all: true, badges: true, access: true, accessProjectId: full });
+        await list({ git: true, ids: ['none'] });
+        await list({ git: true, discoverPath: dir });
+        await store.removeWorkspace('ws-status');
     });
 
     it('lists the same context, clones that run or failed too', async () => {

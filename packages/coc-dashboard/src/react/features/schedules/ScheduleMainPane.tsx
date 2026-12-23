@@ -21,6 +21,7 @@ import { ScheduleForm } from './ScheduleForm';
 import type { Schedule, RunRecord } from './scheduleTypes';
 import { schedulesApi } from '../../api/automations';
 import { tr } from '../../../i18n';
+import { decodeSegment, hasInvalidHashPath } from '../../layout/routePath';
 
 /** Confirm text shown when navigating away from a form with unsaved edits. */
 const DISCARD_CONFIRM = tr('schedules.discardChangesYourUnsavedEditsWill');
@@ -39,11 +40,12 @@ export function parseScheduleMainPaneRoute(hash: string, workspaceId: string): S
     const clean = hash.replace(/^#/, '').split('?')[0];
     const parts = clean.split('/');
     if (parts[0] !== 'repos' || !parts[1]) return null;
-    if (decodeURIComponent(parts[1]) !== workspaceId) return null;
+    if (decodeSegment(parts[1]) !== workspaceId) return null;
     if (parts[2] !== 'schedules') return null;
     if (!parts[3]) return null;
     if (parts[3] === 'new') return { kind: 'new' };
-    return { kind: 'detail', scheduleId: decodeURIComponent(parts[3]) };
+    const scheduleId = decodeSegment(parts[3]);
+    return scheduleId === null ? null : { kind: 'detail', scheduleId };
 }
 
 /**
@@ -54,10 +56,11 @@ export function parseScheduleMainPaneRoute(hash: string, workspaceId: string): S
  * deep-link / AC-04 redirect target).
  */
 export function isSchedulesRoute(hash: string, workspaceId: string): boolean {
+    if (hasInvalidHashPath(hash)) return false;
     const clean = hash.replace(/^#/, '').split('?')[0];
     const parts = clean.split('/');
     if (parts[0] !== 'repos' || !parts[1]) return false;
-    if (decodeURIComponent(parts[1]) !== workspaceId) return false;
+    if (decodeSegment(parts[1]) !== workspaceId) return false;
     return parts[2] === 'schedules';
 }
 

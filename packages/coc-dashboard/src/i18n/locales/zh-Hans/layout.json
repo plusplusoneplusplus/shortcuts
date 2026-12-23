@@ -16,6 +16,7 @@
     "invalidCanvasPopOutUrl": "画布弹出窗口网址无效。",
     "chatBrand": "对话 — {{brand}}",
     "invalidPopOutUrl": "弹出窗口网址无效。",
+    "invalidLink": "此链接无效",
     "theOwningServerIsUnavailable": "所属服务器不可用。",
     "devToolsBrand": "开发工具 — {{brand}}",
     "devTools": "开发工具",
