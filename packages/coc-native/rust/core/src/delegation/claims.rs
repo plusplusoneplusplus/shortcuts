@@ -107,7 +107,9 @@ fn hex(bytes: impl AsRef<[u8]>) -> String {
 /// The bytes of the leading hex pairs, as Node's `hex` encoding reads them.
 fn from_hex(text: &str) -> Vec<u8> {
     text.as_bytes()
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map_while(|pair| {
             let digit = |byte: u8| char::from(byte).to_digit(16);
             u8::try_from(digit(pair[0])? * 16 + digit(pair[1])?).ok()
