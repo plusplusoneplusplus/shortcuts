@@ -9,7 +9,7 @@
 import type { MCPServerConfig } from '../../agents';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { badRequest, conflict, notFound } from '../errors';
-import { readRepoPreferences, writeRepoPreferences, validatePerRepoPreferences } from '../preferences-handler';
+import { readRepoPreferences, updateRepoPreferences, validatePerRepoPreferences } from '../preferences-handler';
 import {
     getServerDetail,
     updateServerConfig,
@@ -336,9 +336,8 @@ export function createMcpConfigOps(options: McpConfigOpsOptions): McpConfigOps {
             }
             if (hasTools) {
                 if (!dataDir) {throw badRequest('dataDir is required to save enabledMcpTools');}
-                const existing = readRepoPreferences(dataDir, ws.id);
-                const merged = validatePerRepoPreferences({ ...existing, enabledMcpTools: patch.enabledMcpTools ?? undefined });
-                writeRepoPreferences(dataDir, ws.id, merged);
+                await updateRepoPreferences(dataDir, ws.id, existing =>
+                    validatePerRepoPreferences({ ...existing, enabledMcpTools: patch.enabledMcpTools ?? undefined }));
             }
             return { enabledMcpServers: updated.enabledMcpServers ?? null, enabledMcpTools: tools(ws.id) };
         },

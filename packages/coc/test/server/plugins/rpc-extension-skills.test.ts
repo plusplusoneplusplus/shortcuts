@@ -43,7 +43,7 @@ describe('Connect RPC: ExtensionService (skills and skill folders)', () => {
         store = createMockProcessStore({ initialWorkspaces: [{ id: 'a', name: 'A', rootPath: repoA }, { id: 'b', name: 'B', rootPath: repoB }] });
         const skills = createSkillOps({
             store, dataDir,
-            config: { loadConfigFile: () => config, writeConfigFile: (_p, c) => { config = c; }, getConfigFilePath: () => path.join(dataDir, 'config.yaml') },
+            config: { loadConfigFile: () => config, updateConfigFile: async (_p, change) => { config = change(config); }, getConfigFilePath: () => path.join(dataDir, 'config.yaml') },
         });
         const transport = createRouterTransport(router => {
             router.service(ExtensionService, createExtensionService({ dataDir, isEnabled: () => false, skills }));

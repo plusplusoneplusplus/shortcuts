@@ -6,7 +6,7 @@ import * as os from 'os';
 import { registerGlobalSkillRoutes } from './helpers/skill-rpc-routes';
 import { createRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
 import { skillCache, workspaceSkillCacheKey } from '../../src/server/skills/skill-handler';
-import { loadConfigFile, writeConfigFile } from '../../src/config';
+import { loadConfigFile, updateConfigFile, writeConfigFile } from '../../src/config';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { Route } from '../../src/server/types';
 import { getRepoDataPath, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
@@ -122,7 +122,7 @@ describe('registerGlobalSkillRoutes', () => {
         } as WorkspaceInfo]);
         registerGlobalSkillRoutes(routes, store, dataDir, {
             loadConfigFile,
-            writeConfigFile,
+            updateConfigFile,
             getConfigFilePath: () => configPath,
         });
     });
@@ -480,7 +480,7 @@ describe('registerGlobalSkillRoutes', () => {
                 const groupRoutes: Route[] = [];
                 registerGlobalSkillRoutes(groupRoutes, groupStore, dataDir, {
                     loadConfigFile,
-                    writeConfigFile,
+                    updateConfigFile,
                     getConfigFilePath: () => configPath,
                 });
 

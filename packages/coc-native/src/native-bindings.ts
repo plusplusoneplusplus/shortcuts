@@ -11167,6 +11167,12 @@ export declare function summarizeLlmToolParametersJson(schemaJson: string): stri
 /** Usage records added up; a cost field is kept only when some record has it. */
 export declare function sumTokenUsage(usages: Array<PartialTokenUsage>): TokenUsage
 
+/**
+ * Replace a settings file if it still holds `expected` (`null`: it does not
+ * exist); answers whether it did.
+ */
+export declare function swapSettingsFile(filePath: string, expected: string | undefined | null, content: string): boolean
+
 /** An AI answer checked: the resolved text, or the error to throw. */
 export interface SyncAiResolution {
   resolved?: string
