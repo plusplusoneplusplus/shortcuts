@@ -16,6 +16,23 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use coc_base::store_owner::is_rust_switch;
+
+/// Whether a variable is one of CoC's own Rust switches, which no child gets.
+pub fn is_switch(name: &OsStr) -> bool {
+    name.to_str().is_some_and(is_rust_switch)
+}
+
+/// This process's environment, for a child: without CoC's own Rust switches.
+pub fn inherited_env() -> Vec<(String, String)> {
+    std::env::vars_os()
+        .filter(|(key, _)| !is_switch(key))
+        .map(|(key, value)| {
+            (key.to_string_lossy().into_owned(), value.to_string_lossy().into_owned())
+        })
+        .collect()
+}
+
 const WAIT_POLL: Duration = Duration::from_millis(25);
 
 /// A command for `program` with both outputs piped, stdin as given, in its own

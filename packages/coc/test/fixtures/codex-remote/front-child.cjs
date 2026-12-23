@@ -2,7 +2,8 @@
 // Invoked as `node front-child.cjs serve -p <port> -H <host> --no-open`: it
 // answers /api/health, names its port to the front, and writes the front's
 // internal channel (port and secret) to FRONT_INFO_FILE, so the test process
-// can call the channel as the Node server does.
+// can call the channel as the Node server does. With FRONT_NODE_PORT the front
+// is told that port instead, where the test process itself answers as Node.
 'use strict';
 const fs = require('fs');
 const http = require('http');
@@ -28,5 +29,5 @@ server.listen(Number(flag('-p')), flag('-H'), () => {
     }, res => {
         res.resume();
         fs.writeFileSync(process.env.FRONT_INFO_FILE, JSON.stringify({ port: Number(port), secret }));
-    }).end(JSON.stringify({ port: server.address().port }));
+    }).end(JSON.stringify({ port: Number(process.env.FRONT_NODE_PORT) || server.address().port }));
 });

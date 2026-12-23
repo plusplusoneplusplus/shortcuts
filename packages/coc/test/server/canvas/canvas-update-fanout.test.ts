@@ -18,8 +18,10 @@ import * as os from 'os';
 import * as path from 'path';
 import { registerCanvasRoutes } from '../../../src/server/canvas/canvas-routes';
 import { artifactFilesRpc, artifactsRoot, recordPath, rpcCode } from '../../helpers/artifact-files-rpc';
+import { CanvasMutationService } from '../../../src/server/canvas/canvas-mutation-service';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import { createCanvasUpdateNotifier } from '../../../src/server/canvas/canvas-update-notifier';
+import { artifactsFrontRegistration } from '../../../src/server/canvas/front-registration';
 import type { Route } from '../../../src/server/types';
 import type { ProcessWebSocketServer } from '../../../src/server/streaming/websocket';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
@@ -144,5 +146,19 @@ describe('canvas update fanout', () => {
 
         expect(wsEvents(canvas.id)).toHaveLength(1);
         expect(emitProcessEvent).not.toHaveBeenCalled();
+    });
+
+    it('a save that coc-server made reaches both channels once', async () => {
+        const canvas = store.createCanvas({ workspaceId: WS, processId: PROC, type: 'markdown', title: 'T', content: 'a' });
+        const { events } = artifactsFrontRegistration({ canvases: new CanvasMutationService({
+            store, notifier: createCanvasUpdateNotifier({
+                getWsServer: () => ({ broadcastProcessEvent }) as unknown as ProcessWebSocketServer,
+                processStore: { emitProcessEvent } as unknown as ProcessStore,
+            }),
+        }) });
+        await events!['artifact-saved'].handle({ repoId: WS, artifactId: canvas.id });
+        await events!['artifact-saved'].handle({ repoId: WS, artifactId: 'gone' });
+        expect(wsEvents(canvas.id)).toEqual([expect.objectContaining({ editor: 'user', revision: 1 })]);
+        expect(sseEvents(canvas.id)).toHaveLength(1);
     });
 });

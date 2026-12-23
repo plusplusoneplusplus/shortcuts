@@ -1,9 +1,9 @@
 /**
- * FileService's writes, text search and notes roots must be the same whoever
- * answers them. Two fronts get the same raw HTTP requests, each over its own
- * copy of one repo: one leaves FileService to Node, the other answers it
- * itself (COC_SERVICE_OWNER_FILE_SERVICE=server, with the settings files its
- * own). After each request the answers must match byte for byte (a 5xx by
+ * FileService's writes, text search, notes and project files must be the same
+ * whoever answers them. Two fronts get the same raw HTTP requests, each over
+ * its own copy of one repo: one leaves FileService to Node, the other answers
+ * it itself (COC_SERVICE_OWNER_FILE_SERVICE=server, with the settings files
+ * and the chat database its own). After each request the answers must match byte for byte (a 5xx by
  * its code, with Rust's message naming what failed), and so must the files.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
@@ -14,7 +14,9 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { create, toBinary } from '@bufbuild/protobuf';
-import { CreateFileRequestSchema, ProjectService, RootKind, SearchFilesRequestSchema, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { CreateFileRequestSchema, ProjectService, RootKind, SearchFilesRequestSchema, createCocClient, createCocTransport, recordDocumentId } from '@plusplusoneplusplus/coc-api';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { CanvasStore, type CreateCanvasInput } from '../../src/server/canvas/canvas-store';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();
@@ -90,7 +92,7 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-file-writes-')));
         [node, rust] = await Promise.all([
             startRustFront('127.0.0.1', { COC_SERVICE_OWNER_FILE_SERVICE: 'node' }),
-            startRustFront('127.0.0.1', { COC_SERVICE_OWNER_FILE_SERVICE: 'server', COC_STORE_OWNER_SETTINGS: 'server' }),
+            startRustFront('127.0.0.1', { COC_SERVICE_OWNER_FILE_SERVICE: 'server', COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_SQLITE: 'server' }),
         ]);
         for (const [index, front] of [node, rust].entries()) {
             const repo = path.join(base, String(index), 'repo');
@@ -283,5 +285,293 @@ describe.skipIf(why !== undefined)(`Rust front FileService writes${why ? ` [skip
         // The saved preference is the same file on both sides.
         const saved = [node, rust].map(front => fs.readFileSync(path.join(front.dataDir, 'repos', REPO, 'preferences.json'), 'utf8'));
         expect(saved[1]).toBe(saved[0]);
+    }, 120_000);
+
+    type Row = { path?: string; revision?: string };
+    /**
+     * {@link compare} for files outside the repo: what differs between two
+     * servers (data folder, times, the random part of an attachment's name
+     * and what `mask` replaces) is masked, `dir` is compared too, and each front's own answer comes back.
+     */
+    const same = async (dir: (front: RustFront) => string, method: string, request: object | ((side: number) => object), mask = (text: string, _side: number) => text): Promise<Record<string, unknown>[]> => {
+        const seen = [];
+        const answers = [];
+        for (const [side, front] of [node, rust].entries()) {
+            const body = JSON.stringify(typeof request === 'function' ? request(side) : request);
+            const got = await post(front.url, method, json, body);
+            const plain = (text: string) => {
+                for (const own of [front.dataDir, fs.realpathSync.native(front.dataDir), repos[side]]) {text = text.replaceAll(JSON.stringify(own).slice(1, -1), 'OWN');}
+                return mask(text, side)
+                    .replace(/"\d{4}-\d\d-\d\dT[\d:.]+Z"/g, '"TIME"').replace(/"((?:baseR|r)evision)":"\d{10,}[\d.]*"/g, '"$1":"TIME"')
+                    .replace(/"freeBytes":"\d+"/g, '"freeBytes":"FREE"').replace(/\d{10,}[-_][\w-]+?(?=\.\w+)|[0-9a-f]{8}-[0-9a-f-]{27}/g, 'RANDOM');
+            };
+            const text = got.body.toString();
+            answers.push(JSON.parse(text) as Record<string, unknown>);
+            const files = fs.existsSync(dir(front)) ? tree(dir(front)) : {};
+            seen.push({
+                body: plain(body), status: got.status,
+                answer: got.status >= 500 ? answers[side].code : plain(text),
+                files: JSON.parse(plain(JSON.stringify(files))) as object,
+            });
+        }
+        expect(seen[1], method).toEqual(seen[0]);
+        return answers;
+    };
+
+    it('keeps notes like the Node server', async () => {
+        const dir = (front: RustFront) => path.join(front.dataDir, 'repos', REPO);
+        const call = (method: string, request: object | ((side: number) => object)) => same(dir, method, request);
+        const notes = { kind: 'ROOT_KIND_NOTES', id: REPO };
+        const list = async () => {
+            await call('ListFiles', { root: notes, recursive: true });
+            await call('ListFiles', { root: notes, noteChats: true });
+        };
+        await list();
+        for (const req of [
+            { path: 'Book', isDir: true }, { path: 'Book', isDir: true }, { path: 'Book/Part', isDir: true }, { path: 'Book/Part/one.md', content: '# One\nfoo Foo\n' },
+            { path: 'Book/Part/one.md' }, { path: 'Book/two.md' }, { path: '/loose/' }, { path: '../x.md' }, { path: '.hidden' }, { path: 'Missing/deep/x.md', content: 'x' }, { path: '' },
+            { path: 'Plans', isDir: true }, { path: '2024', isDir: true }, { path: '10', isDir: true },
+            { path: 'shot.png', binary: true, content: 'iVBORw0KGgo=' }, { path: 'shot.exe', binary: true, content: 'eA==' }, { path: 'x', isDir: true, binary: true },
+        ]) {await call('CreateFile', { root: notes, ...req });}
+        await list();
+        for (const req of [
+            {}, { path: 'Book' }, { path: 'Book/' }, { path: 'Book', recursive: true }, { path: 'Nope' }, { path: 'Book/two.md' }, { noteChats: true, path: 'Book' },
+        ]) {await call('ListFiles', { root: notes, ...req });}
+        for (const req of ['Book/Part/one.md', '/Book/two.md', 'Book', 'none.md', '../x', '', '/etc/passwd', 'Book/Part/One.md'].map(at => ({ root: notes, path: at }))) {
+            await call('GetFile', req);
+        }
+        await call('GetFile', (side: number) => ({ root: notes, path: path.join(repos[side], 'README.md') }));
+
+        const update = (at: string, updateMask: string, more: object = {}) => call('UpdateFile', { root: notes, path: at, updateMask, ...more });
+        const [first, second] = await call('GetFile', { root: notes, path: 'Book/Part/one.md' });
+        const revisions = [first, second].map(got => (got.file as Row).revision);
+        const write = { root: notes, path: 'Book/Part/one.md', updateMask: 'content', content: 'changed foo é😀 FOO\n' };
+        await call('UpdateFile', side => ({ ...write, baseRevision: revisions[side] }));
+        await update('Book/Part/one.md', 'content', { content: 'stale', baseRevision: '1' });
+        for (const baseRevision of ['x', '0x10', ' ', 'Infinity']) {await update('Book/Part/one.md', 'content', { content: 'bad', baseRevision });}
+        for (const [at, mask, more] of [
+            ['Book/new.md', 'content', { content: 'made by a write' }], ['Book/two.md', 'content', { content: 'eA==', binary: true }], ['../x.md', 'content', { content: 'x' }],
+            ['Book', 'content', { content: 'x' }], ['', 'content', {}], ['Book/two.md', '', {}], ['Book/two.md', 'title', {}], ['Book/two.md', 'pinned', { file: { pinned: true } }],
+            ['Book/Part/one.md', 'noteChat', { file: { noteChat: { chatId: ' chat-1 ' } } }], ['Book', 'note_chat', { file: { noteChat: { chatId: 'chat-2' } } }],
+            ['10', 'noteChat', { file: { noteChat: { chatId: 'c10' } } }], ['2024', 'noteChat', { file: { noteChat: { chatId: 'c2024' } } }], ['02', 'noteChat', { file: { noteChat: { chatId: 'c02' } } }],
+            ['../x', 'noteChat', { file: { noteChat: { chatId: 'c' } } }], ['', 'noteChat', {}], ['Book', 'noteChat,content', {}], ['02', 'noteChat', {}],
+            ['Book', 'order', { file: { order: ['two.md', 'Part', 'new.md'] } }], ['', 'order', { file: { order: ['Book', '10', 'Plans'] } }], ['Nope', 'order', { file: { order: ['x'] } }], ['Book', 'order', {}],
+        ] as [string, string, object][]) {await update(at, mask, more);}
+        await list();
+
+        const find = (query: string, more: object = {}) => call('SearchFiles', { root: notes, query, ...more });
+        for (const query of ['foo', 'FOO', 'one', '😀', 'made by', 'nothing here', '']) {
+            await find(query);
+            await find(query, { content: true });
+        }
+        await find('o', { limit: 1 });
+        await find('o', { limit: 1, content: true });
+
+        for (const [at, to] of [
+            ['Book/Part/one.md', 'Book/Part/uno.md'], ['Book', 'Shelf'], ['Shelf/two.md', 'Shelf/new.md'], ['Plans', 'Other'], ['none.md', 'x.md'], ['Shelf', '../x'], ['Shelf', ''], ['Shelf', 'Shelf'],
+        ]) {await update(at, 'path', { file: { path: to } });}
+        await update('Shelf/two.md', 'content,path', { content: 'both', file: { path: 'Shelf/both.md' } });
+        await list();
+        for (const at of ['Shelf/Part/uno.md', 'Plans', 'none.md', '../x', '', 'Shelf', '10']) {await call('DeleteFile', { root: notes, path: at });}
+        await list();
+
+        // An added root, in the repo.
+        await call('CreateRoot', { kind: 'ROOT_KIND_NOTES', id: REPO, path: 'src' });
+        const added = { ...notes, name: 'src' };
+        await call('CreateFile', { root: added, path: 'deep/page.md', content: 'foo in src' });
+        for (const [method, req] of [
+            ['ListFiles', { recursive: true }], ['GetFile', { path: 'deep/page.md' }], ['GetFile', { path: '/etc/passwd' }], ['SearchFiles', { query: 'foo', content: true }],
+            ['CreateFile', { path: 'Plans', isDir: true }], ['DeleteFile', { path: 'Plans' }], ['UpdateFile', { path: 'deep/page.md', updateMask: 'path', file: { path: 'deep/moved.md' } }], ['DeleteFile', { path: 'deep/moved.md' }],
+        ] as [string, object][]) {await call(method, { root: added, ...req });}
+
+        for (const root of [{ ...notes, name: 'nope' }, { ...notes, name: 'default' }, { ...notes, id: 'no-such-repo' }, { kind: 'ROOT_KIND_NOTES' }, { ...notes, id: VIRTUAL }]) {
+            for (const [method, req] of [
+                ['ListFiles', {}], ['ListFiles', { noteChats: true }], ['GetFile', { path: 'x.md' }], ['CreateFile', { path: 'y.md' }], ['DeleteFile', { path: 'z.md' }], ['SearchFiles', { query: 'x' }],
+                ['UpdateFile', { path: 'x.md', updateMask: 'content' }], ['UpdateFile', { path: 'x.md', updateMask: 'noteChat', file: { noteChat: { chatId: 'c' } } }],
+            ] as [string, object][]) {await call(method, { root, ...req });}
+        }
+    }, 120_000);
+
+    it('keeps project files like the Node server', async () => {
+        const ids: string[] = [];
+        for (const front of [node, rust]) {
+            const projects = createCocClient(ProjectService, createCocTransport({ baseUrl: front.url }));
+            ids.push((await projects.createProject({ name: 'Shared' })).project!.id);
+        }
+        const dir = (front: RustFront) => path.join(front.dataDir, 'repos', ids[front === node ? 0 : 1]);
+        const files = (side: number) => ({ kind: 'ROOT_KIND_PROJECT_FILES', id: ids[side] });
+        // The project's own settings hold its random id and times; its pins show in the lists.
+        const shared = (front: RustFront) => path.join(dir(front), 'files');
+        const call = (method: string, request: object) => same(shared, method, side => ({ root: files(side), ...request }));
+        const list = () => call('ListFiles', { recursive: true });
+        expect(ids[0]).toBe(ids[1]);
+        await call('ListFiles', {});
+        for (const req of [
+            { path: 'a.md', content: '# A\n' }, { path: 'a.md', content: 'x' }, { path: 'docs', isDir: true }, { path: 'docs', isDir: true }, { path: 'docs/deep/b.txt', content: 'b é' },
+            { path: 'pic.png', content: 'iVBORw0KGgo=', binary: true }, { path: '../x', content: 'x' }, { path: '/abs/' }, { path: '' }, { path: 'a.md/x', content: 'x' }, { path: 'new/dir', isDir: true }, { path: 'data.json', content: '{}' },
+        ]) {await call('CreateFile', req);}
+        await list();
+        for (const req of [{}, { path: 'docs' }, { path: '/docs/', recursive: true }, { path: 'nope' }, { path: 'a.md' }, { path: '../x' }, { noteChats: true }]) {await call('ListFiles', req);}
+        for (const at of ['a.md', 'docs', 'docs/deep/b.txt', 'pic.png', 'data.json', 'none', '../x', '']) {await call('GetFile', { path: at });}
+        const revisions = (await call('GetFile', { path: 'a.md' })).map(got => (got.file as Row).revision);
+        const write = { path: 'a.md', updateMask: 'content', content: 'changed' };
+        await same(shared, 'UpdateFile', side => ({ root: files(side), ...write, baseRevision: revisions[side] }));
+        for (const req of [
+            { ...write, baseRevision: 'old' }, { ...write, path: 'none', baseRevision: 'old' }, { ...write, path: 'made.md' }, { ...write, content: 'eA==', binary: true }, { ...write, path: 'docs' },
+            { path: 'a.md', updateMask: 'pinned', file: { pinned: true } }, { path: 'docs/deep/b.txt', updateMask: 'pinned', file: { pinned: true } }, { path: 'docs', updateMask: 'pinned', file: { pinned: true } },
+            { path: 'none', updateMask: 'pinned', file: { pinned: true } }, { path: 'none', updateMask: 'pinned' }, { path: 'a.md', updateMask: 'order' }, { path: 'a.md', updateMask: 'noteChat' },
+            { path: 'a.md', updateMask: 'path', file: { path: 'moved.md' } }, { path: 'docs', updateMask: 'path', file: { path: 'papers' } }, { path: 'moved.md', updateMask: 'path', file: { path: 'made.md' } },
+            { path: 'none', updateMask: 'path', file: { path: 'x' } }, { path: 'papers', updateMask: 'path', file: { path: 'papers/in' } }, { path: 'moved.md', updateMask: 'path', file: { path: '../x' } },
+            { path: 'moved.md', updateMask: 'path' }, { path: 'made.md', updateMask: 'content,path,pinned', content: 'all', file: { path: 'all.md', pinned: true } }, { path: 'all.md' },
+        ]) {
+            await call('UpdateFile', req);
+            await list();
+        }
+        for (const req of [{ query: 'M' }, { query: 'b', path: 'papers' }, { query: 'm', limit: 1 }, { query: 'none' }, { query: '' }, { query: 'a', content: true }, { query: 'a', path: 'nope' }]) {await call('SearchFiles', req);}
+        for (const at of ['papers', 'all.md', 'none', '../x', '']) {
+            await call('DeleteFile', { path: at });
+            await list();
+        }
+        for (const [method, req] of [['ListFiles', {}], ['GetFile', { path: 'x' }], ['CreateFile', { path: 'x' }], ['DeleteFile', { path: 'x' }], ['SearchFiles', { query: 'x' }], ['UpdateFile', { path: 'x', updateMask: 'path', file: { path: 'y' } }]] as [string, object][]) {
+            await same(shared, method, { root: { kind: 'ROOT_KIND_PROJECT_FILES', id: 'group-none' }, ...req });
+            await same(shared, method, { root: { kind: 'ROOT_KIND_PROJECT_FILES' }, ...req });
+        }
+    }, 120_000);
+
+    it('keeps task folders like the Node server', async () => {
+        const OTHER = 'ws-rust-front-other';
+        const others = [0, 1].map(side => path.join(base, String(side), 'other'));
+        for (const [side, front] of [node, rust].entries()) {
+            fs.mkdirSync(path.join(repos[side], '.vscode', 'tasks'), { recursive: true });
+            fs.writeFileSync(path.join(repos[side], '.vscode', 'tasks', 'extra.md'), '---\nstatus: future\n---\n# Extra\n');
+            fs.mkdirSync(others[side]);
+            const projects = createCocClient(ProjectService, createCocTransport({ baseUrl: front.url }));
+            await projects.createRepo({ rootPath: others[side], name: 'other', id: OTHER });
+        }
+        const dir = (front: RustFront) => path.join(front.dataDir, 'repos');
+        const tasks = { kind: 'ROOT_KIND_TASKS', id: REPO };
+        const call = async (method: string, request: object | ((side: number) => object)) => {
+            const answers = await same(dir, method, request);
+            expect(tree(repos[1]), `files after ${method}`).toEqual(tree(repos[0]));
+            return answers;
+        };
+        const list = async () => {
+            await call('ListFiles', { root: tasks });
+            await call('ListFiles', { root: { ...tasks, id: OTHER } });
+        };
+        await list();
+        for (const req of [
+            { path: 'feature', isDir: true }, { path: 'feature', isDir: true }, { path: 'feature/part', isDir: true }, { path: '', isDir: true }, { path: '../out', isDir: true }, { path: 'none/x', isDir: true },
+            { path: 'one.md' }, { path: 'one.md' }, { path: 'feature/two.plan.md' }, { path: 'feature/two.spec.md' }, { path: 'feature\\back.MD' }, { path: 'a.b.c.md' }, { path: '.md' }, { path: 'x..md' },
+            { path: 'one.txt' }, { path: 'x.md', content: 'x' }, { path: 'x.md', binary: true }, { path: '../x.md' }, { path: 'none/x.md' }, { path: '' }, { path: 'feature/README.md' },
+        ]) {await call('CreateFile', { root: tasks, ...req });}
+        await list();
+        await call('CreateFile', { root: { ...tasks, name: '/x' }, path: 'x.md' });
+        for (const req of [{ path: 'feature' }, { recursive: true }, { noteChats: true }]) {await call('ListFiles', { root: tasks, ...req });}
+        await call('ListFiles', { root: { ...tasks, name: '/x' } });
+        for (const at of ['one.md', 'feature', 'feature/two.plan.md', '/one.md', 'none.md', '../x.md', '', '/etc/passwd']) {await call('GetFile', { root: tasks, path: at });}
+        for (const file of ['README.md', 'src/a.ts', '.vscode/tasks/extra.md']) {await call('GetFile', side => ({ root: tasks, path: path.join(repos[side], file) }));}
+        await call('GetFile', side => ({ root: { ...tasks, name: path.join(repos[side], '.vscode', 'tasks') }, path: 'extra.md' }));
+        await call('GetFile', { root: { ...tasks, name: '/nowhere' }, path: 'extra.md' });
+
+        const update = (at: string, updateMask: string, more: object = {}) => call('UpdateFile', { root: tasks, path: at, updateMask, ...more });
+        const revisions = (await call('GetFile', { root: tasks, path: 'one.md' })).map(got => (got.file as Row).revision);
+        await call('UpdateFile', side => ({ root: tasks, path: 'one.md', updateMask: 'content', content: '---\nstatus: in-progress\n---\né\n', baseRevision: revisions[side] }));
+        await list();
+        for (const [at, mask, more] of [
+            ['one.md', 'content', { content: 'stale', baseRevision: '1' }], ['one.md', 'content', { content: 'x', baseRevision: 'x' }], ['one.md', 'content', { binary: true }], ['none.md', 'content', { content: 'x' }], ['../x.md', 'content', {}],
+            ['one.md', '', {}], ['one.md', 'order,pinned', {}], ['', 'content', {}],
+            ['one.md', 'task.status', { file: { task: { status: 'done' } } }], ['one.md', 'task.status', { file: { task: { status: 'nearly' } } }], ['one.md', 'task.status', {}], ['none.md', 'task.status', { file: { task: { status: 'done' } } }],
+            ['a.b.c.md', 'content,task.status', { content: 'both\n', file: { task: { status: 'future' } } }],
+            ['one.md', 'name', { file: { name: 'uno' } }], ['uno.md', 'name', {}], ['none.md', 'name', { file: { name: 'x' } }], ['feature', 'name', { file: { name: 'big' } }], ['big/two.plan.md', 'name', { file: { name: 'zwei' } }],
+            ['uno.md', 'path', { file: { path: 'big/uno.md' } }], ['big/part', 'path', { file: { path: 'part' } }], ['none.md', 'path', { file: { path: 'big/x.md' } }], ['big/uno.md', 'path', { file: { path: 'nowhere/uno.md' } }],
+            ['big/uno.md', 'path', { file: { path: 'uno.md' }, destinationRoot: { kind: 'ROOT_KIND_TASKS', id: OTHER } }], ['a.b.c.md', 'path', { file: { path: 'x' }, destinationRoot: { id: 'no-such-repo' } }], ['a.b.c.md', 'path', { destinationRoot: { id: REPO } }],
+            ['big', 'task.archived', { file: { task: { archived: true } } }], ['archive/big', 'task.archived', {}], ['none.md', 'task.archived', { file: { task: { archived: true } } }],
+        ] as [string, string, object][]) {
+            // A taken name gets a time as its suffix; none is taken here.
+            await update(at, mask, more);
+            await list();
+        }
+        await call('SearchFiles', { root: tasks, query: 'x' });
+        for (const at of ['a.b.c.md', 'big', 'none.md', '../x', '', '.']) {await call('DeleteFile', { root: tasks, path: at });}
+        await list();
+        for (const root of [{ ...tasks, id: 'no-such-repo' }, { kind: 'ROOT_KIND_TASKS' }]) {
+            for (const [method, req] of [['ListFiles', {}], ['GetFile', { path: 'x.md' }], ['CreateFile', { path: 'x.md' }], ['UpdateFile', { path: 'x.md', updateMask: 'content' }], ['DeleteFile', { path: 'x.md' }], ['DeleteFile', {}]] as [string, object][]) {
+                await call(method, { root, ...req });
+            }
+        }
+    }, 120_000);
+
+    it('keeps artifacts like the Node server', async () => {
+        const GROUP = 'group-artifacts';
+        const CHAT = 'artifact-chat';
+        const known = recordDocumentId(REPO, 'plan-1');
+        for (const front of [node, rust]) {
+            const processes = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
+            try {
+                for (const [id, workspaceId] of [[CHAT, REPO], ['other-chat', GROUP]]) {
+                    await processes.addProcess({ id, type: 'chat', status: 'completed', promptPreview: 'x', fullPrompt: 'x', startTime: new Date(), metadata: { type: 'chat', workspaceId } });
+                }
+            } finally {processes.close();}
+            const records = new CanvasStore(front.dataDir);
+            const add = (id: string, more: object) => records.createCanvas({ id, workspaceId: REPO, type: 'markdown', title: id, content: `text of ${id}`, editor: 'ai', ...more } as CreateCanvasInput);
+            add('plan-1', { processId: CHAT, title: 'Plan é' });
+            add('code-1', { type: 'code', language: 'swift' });
+            add('svg-1', { type: 'code', language: 'svg' });
+            add('image-1', { type: 'image', mimeType: 'image/png', content: 'iVBORw0KGgo=' });
+            add('kusto-1', { type: 'kusto', content: '{}', processId: CHAT });
+            add('extension-1', { type: 'copilot-extension', content: '{}' });
+            add('shared-1', { workspaceId: GROUP, processId: 'other-chat' });
+            add('global-1', { workspaceId: VIRTUAL });
+            // The same id in two workspaces: the newest is found.
+            add('twice-1', { workspaceId: GROUP });
+            await new Promise(resolve => setTimeout(resolve, 20));
+            add('twice-1', {});
+            records.updateCanvas(REPO, 'plan-1', { content: 'second', title: 'Plan two', editor: 'user' });
+        }
+        /** Ids made by each server, which end in a random part. */
+        const made: [string, string][] = [];
+        const mask = (text: string, side: number) => made.reduce((all, ids, at) => all.replaceAll(ids[side], `MADE${at}`), text);
+        const root = { kind: 'ROOT_KIND_ARTIFACTS', id: REPO };
+        const none = () => path.join(base, 'none');
+        const call = (method: string, request: object | ((side: number) => object)) => same(none, method, request, mask);
+        for (const at of [{ id: REPO }, { id: GROUP }, {}, { name: CHAT }, { id: REPO, name: CHAT }, { name: 'other-chat' }, { name: 'no-chat' }, { id: 'no-such-repo' }]) {
+            for (const canvases of [false, true]) {await call('ListFiles', { root: { kind: root.kind, ...at }, canvases });}
+        }
+        const ids = [known, recordDocumentId(REPO, 'kusto-1'), recordDocumentId(REPO, 'extension-1'), recordDocumentId(REPO, 'gone'), recordDocumentId(REPO, 'a/b'), recordDocumentId('no-such-repo', 'plan-1'), 'plan-1', 'twice-1', 'global-1', 'gone', '../x', 'eA', ''];
+        for (const at of ids) {
+            for (const name of ['', CHAT, 'other-chat']) {
+                const on = { root: { ...root, id: '', name }, path: at };
+                await call('ListFiles', { ...on, versions: true });
+                for (const revision of ['', '1', '2', '01', '9', 'x']) {await call('GetFile', { ...on, revision });}
+            }
+        }
+        for (const [at, updateMask, more] of [
+            [known, 'content', { content: 'third é😀' }], [known, 'name', { file: { name: 'Renamed' } }], [known, 'content,name', { content: 'both', file: { name: '' } }], [known, 'content', { content: 'x', baseRevision: '1' }],
+            [known, 'content', { content: 'now', baseRevision: '5' }], [known, 'content', { content: 'any', baseRevision: 'x' }], [known, '', {}], [known, 'pinned,content', {}], ['plan-1', 'content', {}], ['', 'content', {}],
+            [recordDocumentId(REPO, 'image-1'), 'content', { content: 'x' }], [recordDocumentId(REPO, 'image-1'), 'name', { file: { name: 'Picture' } }], [recordDocumentId(REPO, 'extension-1'), 'name', { file: { name: 'x' } }],
+            [recordDocumentId(REPO, 'gone'), 'content', {}], [recordDocumentId(REPO, 'a/b'), 'content', {}], [recordDocumentId(REPO, 'code-1'), 'content', { content: 'let x = 1' }],
+        ] as [string, string, object][]) {
+            await call('UpdateFile', { root, path: at, updateMask, ...more });
+            await call('GetFile', { root, path: known });
+        }
+        await call('ListFiles', { root, path: known, versions: true });
+        const createIn = async (at: object, more: object) => {
+            const urls = [node.url, rust.url];
+            const answers = await Promise.all(urls.map(url => post(url, 'CreateFile', json, JSON.stringify({ root: { kind: root.kind, ...at }, ...more }))));
+            const files = answers.map(got => (JSON.parse(got.body.toString()) as { file: Row }).file);
+            made.push([files[0].path!, files[1].path!]);
+            const plain = (side: number) => mask(answers[side].body.toString(), side).replace(/"\d{4}-\d\d-\d\dT[\d:.]+Z"/g, '"TIME"');
+            expect(plain(1)).toBe(plain(0));
+            await call('GetFile', side => ({ root, path: files[side].path }));
+        };
+        await createIn({ id: REPO }, { name: '  New one ', content: '# New' });
+        await createIn({ name: CHAT }, { format: 'markdown' });
+        await createIn({}, {});
+        for (const req of [{ format: 'html' }, { format: 'kusto', name: 'Q' }]) {await call('CreateFile', { root, ...req });}
+        await call('CreateFile', { root: { ...root, id: '', name: 'no-chat' }, content: 'x' });
+        await call('ListFiles', { root: { ...root, id: '', name: CHAT } });
+        await call('DeleteFile', { root, path: known });
+        await call('SearchFiles', { root, query: 'x' });
     }, 120_000);
 });
