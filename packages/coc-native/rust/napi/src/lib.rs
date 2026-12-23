@@ -87,6 +87,7 @@ mod plugins;
 mod preferences;
 mod process_store;
 mod process_tree;
+mod processes;
 mod project_activity;
 mod provider_rules;
 mod providers;

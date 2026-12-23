@@ -111,6 +111,7 @@ export * from './plugins';
 export * from './preferences';
 export * from './process-store';
 export * from './process-tree';
+export * from './processes';
 export * from './project-access';
 export * from './project-activity';
 export * from './project-chat-context';
