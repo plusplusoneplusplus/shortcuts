@@ -8,7 +8,8 @@
 //   crash    exit 2 with stderr
 //   hold     a Bash tool call that never ends
 //   wait     nothing until a second message (a steer) or an interrupt
-//   ask      can_use_tool for a Bash call; the reply is the decision
+//   ask      can_use_tool for a Bash call (a dangerous one with `danger`);
+//            the reply is the decision
 //   deaf     exit 0 without taking the prompt
 //   background  a reply with a background task still running
 //   child    start a process that ignores SIGTERM, name its pid, then wait
@@ -59,7 +60,7 @@ async function onUser(message) {
     if (message.uuid) write({ type: 'system', subtype: 'status', status: null, user_message_uuid: message.uuid });
     if (!initDone) {
         initDone = true;
-        write({ type: 'system', subtype: 'init', tools: ['Bash', 'Read', 'mcp__coc_llm_tools__ask_user'], mcp_servers: [], model: 'claude-test' });
+        write({ type: 'system', subtype: 'init', tools: ['Bash', 'Read', 'mcp__coc_llm_tools__ask_user'], mcp_servers: [{ name: 'coc_llm_tools', status: 'connected' }], model: 'claude-test' });
     }
     if (waitingTurn) {
         waitingTurn = false;
@@ -92,7 +93,7 @@ async function onUser(message) {
         process.stderr.write('boom\n');
         process.exit(2);
     } else if (text.includes('ask')) {
-        const answer = await ask({ subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'rm x' }, tool_use_id: 'toolu_2' });
+        const answer = await ask({ subtype: 'can_use_tool', tool_name: 'Bash', input: { command: text.includes('danger') ? 'rm -rf /' : 'rm x' }, tool_use_id: 'toolu_2' });
         reply(JSON.stringify(answer.response ?? answer.error));
     } else if (text.includes('background')) {
         write({ type: 'system', subtype: 'task_started', task_id: 'b-1', task_type: 'local_bash', description: 'sleep' });

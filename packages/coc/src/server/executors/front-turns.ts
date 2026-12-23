@@ -7,7 +7,7 @@ import * as os from 'os';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-native';
 import type { ResolvedCLIConfig, SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { Attachment, ISDKService } from '../../agents';
+import { ClaudeSDKService, type Attachment, type ISDKService } from '../../agents';
 import { loadConfigFile } from '../../config';
 import type { FrontRegistration } from '../front-events';
 import { readNativeCompactionSettings, readOrchestratorAutoCompactTokens } from '../processes/auto-compact';
@@ -100,6 +100,11 @@ export function turnFrontRegistration(deps: FrontTurnDeps): FrontRegistration {
         const service = deps.resolveAiService(provider);
         return { model: await (own ? models.inCatalog(provider, service, id) : models.forTurn(provider, service, id)) };
     };
+    const claudeCli = async () => {
+        const service = deps.resolveAiService('claude');
+        if (!(service instanceof ClaudeSDKService)) throw new Error('Claude is not available.');
+        return service.cliForServer();
+    };
     return {
         queries: {
             /** What the turn's settings are worked out from, or the `error` that stops it. */
@@ -111,6 +116,8 @@ export function turnFrontRegistration(deps: FrontTurnDeps): FrontRegistration {
              */
             'turn-model': async ({ provider, model: id, own }) => typeof provider === 'string'
                 ? orError(model(provider as ChatProvider, typeof id === 'string' ? id : undefined, own === true)) : undefined,
+            /** The Claude Code CLI to run, or the `error` that stops the turn (`rust/server/src/claude_run/prepare.rs`). */
+            'claude-cli': () => orError(claudeCli()),
         },
     };
 }
