@@ -4,7 +4,7 @@
 
 use std::convert::Infallible;
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -64,21 +64,22 @@ struct Shared {
     secret: HeaderValue,
     client: Client<HttpConnector, UpstreamBody>,
     ready: watch::Receiver<Readiness>,
-    local: services::Registry,
+    local: Arc<OnceLock<services::Registry>>,
 }
 
 /// Accept connections on `listener` until the task is dropped, proxying each
 /// to the upstream `ready` names, marked with `secret` as the front's.
 pub async fn serve(listener: TcpListener, secret: HeaderValue, ready: watch::Receiver<Readiness>) {
-    serve_with(listener, secret, ready, services::Registry::default()).await
+    serve_with(listener, secret, ready, Arc::default()).await
 }
 
 /// [`serve`], answering the Connect methods in `local` here (see `services`).
+/// `local` is set before `ready` names the upstream.
 pub async fn serve_with(
     listener: TcpListener,
     secret: HeaderValue,
     ready: watch::Receiver<Readiness>,
-    local: services::Registry,
+    local: Arc<OnceLock<services::Registry>>,
 ) {
     let mut connector = HttpConnector::new();
     connector.set_nodelay(true);
@@ -128,8 +129,11 @@ async fn handle(shared: &Shared, req: Request<Incoming>, peer: SocketAddr) -> Re
     if is_upgrade(req.headers()) {
         return upgrade(shared, upstream, req, peer).await;
     }
-    if let Some((handler, codec)) = shared.local.route(req.method(), req.uri(), req.headers(), peer)
-    {
+    let here = shared
+        .local
+        .get()
+        .and_then(|local| local.route(req.method(), req.uri(), req.headers(), peer));
+    if let Some((handler, codec)) = here {
         let (parts, body) = req.into_parts();
         let limited = Limited::new(body, services::MAX_BODY as usize);
         let bytes = match tokio::time::timeout(LOCAL_BODY_TIMEOUT, limited.collect()).await {
@@ -142,7 +146,7 @@ async fn handle(shared: &Shared, req: Request<Incoming>, peer: SocketAddr) -> Re
                 return forward(shared, upstream, parts, body, peer).await;
             }
             answer => {
-                return services::respond(answer, codec, parts.headers.get(header::ORIGIN));
+                return services::respond(answer, codec, &parts.headers).await;
             }
         }
     }

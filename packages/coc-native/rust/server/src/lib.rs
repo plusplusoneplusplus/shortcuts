@@ -11,9 +11,12 @@
 pub mod child;
 pub mod cli;
 pub mod internal;
+pub mod json;
 pub mod proxy;
 pub mod rpc;
 pub mod services;
+
+use std::sync::{Arc, OnceLock};
 
 use tokio::net::TcpListener;
 use tokio::sync::watch;
@@ -31,7 +34,6 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
             return 2;
         }
     };
-    let local = services::Registry::for_owners(&owners);
     let listener = match TcpListener::bind((options.host.as_str(), options.port)).await {
         Ok(listener) => listener,
         Err(error) => {
@@ -109,10 +111,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
     let (ready_tx, ready_rx) = watch::channel(Readiness::Starting);
     let secret =
         hyper::header::HeaderValue::from_str(&secret).expect("hex is a valid header value");
-    if !local.is_empty() {
-        eprintln!("[coc-server] answering here: {}", local.methods().join(", "));
-    }
-    let proxy = tokio::spawn(proxy::serve_with(listener, secret, ready_rx, local));
+    // Built once the child has named its address, which handlers may call.
+    let local = Arc::new(OnceLock::new());
+    let proxy = tokio::spawn(proxy::serve_with(listener, secret, ready_rx, Arc::clone(&local)));
     let health = tokio::spawn(child::wait_healthy(listening, options.ready_timeout));
     tokio::pin!(health);
     let mut health_done = false;
@@ -132,6 +133,11 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
             healthy = &mut health, if !health_done => {
                 health_done = true;
                 if let Ok(Some(upstream)) = healthy {
+                    let services =
+                        local.get_or_init(|| services::Registry::for_owners(&owners, upstream));
+                    if !services.is_empty() {
+                        eprintln!("[coc-server] answering here: {}", services.methods().join(", "));
+                    }
                     let _ = ready_tx.send(Readiness::Ready(upstream));
                     eprintln!("[coc-server] ready: proxying to the Node server on {upstream}");
                     // The first RPC the front makes itself, typed by coc-api.

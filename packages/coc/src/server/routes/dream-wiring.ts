@@ -11,11 +11,10 @@ import { readRepoPreferences } from '../preferences-handler';
 import { syncDreamRunToTaskGroup } from '../task-groups/feature-sync';
 import type { TaskGroupService } from '../task-groups/task-group-service';
 import { type ChatProvider } from '../tasks/task-types';
-import { DreamStore, TaskDefs } from '@plusplusoneplusplus/coc-native';
+import { DEFAULT_DREAM_ANALYSIS_TIMEOUT_MS, DreamStore, TaskDefs } from '@plusplusoneplusplus/coc-native';
 import { createDreamOps, type DreamOps } from '../dreams/dream-ops';
 import { DreamRunExecutor, type DreamRunRequestOptions } from '../dreams/dream-runner';
 import { DreamIdleScheduler } from '../dreams/dream-idle-scheduler';
-import { DEFAULT_DREAM_ANALYSIS_TIMEOUT_MS } from '../dreams/dream-analyzer';
 import { resolveDreamSystemPrompt } from '../dreams/dream-prompt-resolver';
 import { DreamInternalProcessExecutor } from '../executors/dream-internal-process-executor';
 

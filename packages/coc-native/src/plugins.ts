@@ -2,15 +2,16 @@
  * CoC's plugin store logic, now in Rust (`rust/core/src/plugins`): reading
  * plugin folders and marketplace catalogs (Claude Code, GitHub Copilot CLI,
  * Codex and Agent Plugins 1.0 layouts), extracting GitHub tarballs, parsing
- * marketplace and plugin specs, install paths, and `plugins/state.json` with
- * its installed-plugin records, enablement and update decisions.
+ * marketplace and plugin specs, and `PluginService`, the store of marketplaces
+ * and installed plugins with its GitHub downloads. The caller supplies the
+ * token to read each repo with.
  *
- * coc's `PluginService` keeps the GitHub downloads, the per-process write
- * queue and the folder moves. Structured values cross as JSON text, so record
+ * Structured values cross as JSON text, so record
  * key order is what the Rust side builds. There is no TypeScript fallback.
  */
 
 import * as os from 'os';
+import * as path from 'path';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 import type { NativeAddonStatus } from './types';
@@ -18,9 +19,7 @@ import type { NativeAddonStatus } from './types';
 const FUNCTIONS = [
     'pluginsIsValidName', 'pluginsNormalizeRepoPath', 'pluginsParseGithubRepo', 'pluginsParseSource', 'pluginsReadMarketplace',
     'pluginsReadManifest', 'pluginsSkillDirectories', 'pluginsExtractTarball', 'pluginsParseGithubSpec', 'pluginsSourceUrl',
-    'pluginsDataKey', 'pluginsIsLocalSpec', 'pluginsParseMarketplaceSpec', 'pluginsClassifySpec', 'pluginsEntryDir',
-    'pluginsCacheDir', 'pluginsDataDir', 'pluginsAddsRisk', 'pluginsReadState', 'pluginsWriteState', 'pluginsIsEnabled',
-    'pluginsSetEnabled', 'pluginsDropEnablement', 'pluginsBrowse', 'pluginsRecord', 'pluginsUpdatePlan', 'pluginsStageOutline',
+    'pluginsDataKey', 'pluginsDataDir', 'pluginsReadState', 'pluginsIsEnabled', 'NativePluginStore',
 ] as const;
 
 export type NativePluginsAddon = Pick<typeof Bindings, typeof FUNCTIONS[number]>;
@@ -174,23 +173,6 @@ export interface UpdateCheckResult {
 /** A catalog entry with where it comes from and whether it is installed. */
 export type CatalogListing = MarketplaceEntry & { marketplace: string; id: string; installed: boolean; supported: boolean };
 
-/** What an install spec names. */
-export type PluginSpecTarget =
-    | { kind: 'catalog'; name: string; marketplace: string }
-    | { kind: 'local'; dir: string }
-    | { kind: 'github'; spec: GitHubRepoRef & { ref?: string; path?: string } };
-
-/** What to do with a freshly fetched version of an installed plugin. */
-export interface PluginUpdatePlan {
-    /** A versioned plugin changed version, or an unversioned one changed commit. */
-    changed: boolean;
-    from: { sha?: string; version?: string };
-    to: PendingUpdate;
-    /** `to`, plus `needsConfirm` when the update adds hooks, MCP, LSP or `bin/`. */
-    pending: PendingUpdate;
-    apply: boolean;
-}
-
 export interface TarExtractOptions {
     /** Only entries under this repo-relative folder are written, re-rooted at `destDir`. */
     subdir?: string;
@@ -202,9 +184,6 @@ export interface TarExtractResult {
     skipped: string[];
 }
 
-/** `mode` is the git file mode; "120000" is a symlink. */
-export interface GitHubTreeEntry { path: string; mode: string; type: 'blob' | 'tree' | 'commit' }
-
 /** A bad source, spec, manifest or request: the caller's input, not a server fault. */
 export class PluginInputError extends Error {
     constructor(message: string) { super(message); this.name = 'PluginInputError'; }
@@ -212,6 +191,11 @@ export class PluginInputError extends Error {
 
 export class PluginNotFoundError extends Error {
     constructor(what: string) { super(`${what} not found`); this.name = 'PluginNotFoundError'; }
+}
+
+/** GitHub did not let a plugin's or marketplace's repo be read. */
+export class PluginSourceAccessError extends Error {
+    constructor(message: string, readonly repo: string, readonly status: number) { super(message); this.name = 'PluginSourceAccessError'; }
 }
 
 /** Marketplace file locations, in the order Copilot CLI checks them, then Codex's. */
@@ -239,13 +223,17 @@ export const GLOBAL_SKILLS_PLUGIN_ID = 'global@coc';
 // Calls
 // ============================================================================
 
-type Envelope<T> = { ok: T } | { error: { kind: 'input' | 'not-found' | 'other'; message: string } };
+type Failure = { kind: 'input' | 'not-found' | 'access' | 'host' | 'other'; message: string; repo?: string; status?: number; id?: number };
+type Envelope<T> = { ok: T } | { error: Failure };
 
-function unwrap<T>(text: string): T {
+/** `thrown` holds the errors the caller's own functions threw, by the id Rust answers with. */
+function unwrap<T>(text: string, thrown: unknown[] = []): T {
     const result = JSON.parse(text) as Envelope<T>;
     if ('ok' in result) return result.ok;
     const { kind, message } = result.error;
+    if (kind === 'host') throw thrown[result.error.id!];
     if (kind === 'input') throw new PluginInputError(message);
+    if (kind === 'access') throw new PluginSourceAccessError(message, result.error.repo!, result.error.status!);
     if (kind === 'not-found') {
         const error = new PluginNotFoundError('');
         error.message = message;
@@ -327,39 +315,9 @@ export function pluginDataKey(id: string): string {
     return loadNativePlugins().pluginsDataKey(id);
 }
 
-/** A local folder spec: absolute, `.`-relative, `~`, or `C:\`. */
-export function isLocalPluginSpec(spec: string): boolean {
-    return loadNativePlugins().pluginsIsLocalSpec(spec);
-}
-
-/** The source a marketplace spec names (`owner/repo(#ref)`, a GitHub URL, or a local folder). */
-export function parseMarketplaceSpec(spec: string): MarketplaceSource {
-    return unwrap(loadNativePlugins().pluginsParseMarketplaceSpec(spec, process.cwd(), os.homedir()));
-}
-
-/** What an install spec names: `plugin@marketplace`, a local folder, or a GitHub repo. */
-export function classifyPluginSpec(spec: string): PluginSpecTarget {
-    return unwrap(loadNativePlugins().pluginsClassifySpec(spec, process.cwd(), os.homedir()));
-}
-
-/** Folder of a plugin that lives inside its marketplace (`root` is `<dataDir>/plugins`). */
-export function pluginEntryDir(root: string, marketplace: MarketplaceRecord, name: string, rel: string): string {
-    return unwrap(loadNativePlugins().pluginsEntryDir(root, JSON.stringify(marketplace), name, rel, process.cwd()));
-}
-
-/** `<root>/cache/<marketplace>/<name>[/<version>]`. */
-export function pluginCacheDir(root: string, marketplace: string, name: string, version?: string): string {
-    return loadNativePlugins().pluginsCacheDir(root, marketplace, name, version);
-}
-
 /** `<root>/data/<key>`: a plugin's persistent data folder, kept across updates. */
 export function pluginDataDir(root: string, id: string): string {
     return loadNativePlugins().pluginsDataDir(root, id);
-}
-
-/** Whether an update adds hooks, LSP servers, `bin/` or a new MCP server. */
-export function pluginAddsRisk(before: PluginManifestSummary, after: PluginManifestSummary): boolean {
-    return loadNativePlugins().pluginsAddsRisk(JSON.stringify(before), JSON.stringify(after));
 }
 
 /** `<root>/state.json`, normalized; the empty state when missing or unreadable. */
@@ -367,57 +325,118 @@ export async function readPluginsState(root: string): Promise<PluginsState> {
     return JSON.parse(await loadNativePlugins().pluginsReadState(root));
 }
 
-/** Write `<root>/state.json` as `JSON.stringify(state, null, 2)` through a temp file and a rename. */
-export async function writePluginsState(root: string, state: PluginsState): Promise<void> {
-    unwrap<null>(await loadNativePlugins().pluginsWriteState(root, JSON.stringify(state)));
-}
-
 /** Whether a plugin is on for a chat: chat beats project beats global; default on. */
 export function isPluginEnabled(enablement: PluginEnablement, id: string, context: { projectId?: string; chatId?: string } = {}): boolean {
     return loadNativePlugins().pluginsIsEnabled(JSON.stringify(enablement), id, context.projectId, context.chatId);
 }
 
-/**
- * The enablement with a plugin turned on or off at a scope; `null` removes the
- * override. Throws `PluginNotFoundError` for a plugin that is not installed
- * (unless `allowUninstalled` and a project or chat scope).
- */
-export function setPluginEnabled(
-    enablement: PluginEnablement, id: string, scope: EnablementScope, enabled: boolean | null,
-    key: string | undefined, installed: boolean, allowUninstalled: boolean,
-): PluginEnablement {
-    return unwrap(loadNativePlugins().pluginsSetEnabled(JSON.stringify(enablement), id, scope, enabled, key, installed, allowUninstalled));
+// ============================================================================
+// The store
+// ============================================================================
+
+/** Token for a repo remote, or none for anonymous access. Throws when the chosen account is not signed in. */
+export type RepoTokenResolver = (remoteUrl: string) => Promise<{ token?: string; login?: string }>;
+
+/** Answers GitHub requests instead of the network (tests). */
+export type PluginFetch = (url: string, init: { headers: Record<string, string> }) => Promise<{ status: number; body: Buffer }>;
+
+export interface PluginServiceDeps {
+    tokenFor: RepoTokenResolver;
+    fetch?: PluginFetch;
+    now?: () => Date;
 }
 
-/** The enablement without any override for a removed plugin. */
-export function dropPluginEnablement(enablement: PluginEnablement, id: string): PluginEnablement {
-    return JSON.parse(loadNativePlugins().pluginsDropEnablement(JSON.stringify(enablement), id));
-}
+/** A GitHub repo folder at a commit. */
+export interface PluginDownloadSource extends GitHubRepoRef { sha: string; path?: string }
 
-/** Catalog entries of one or every marketplace, with the installed id when installed. */
-export function browsePluginCatalog(state: PluginsState, marketplace?: string): CatalogListing[] {
-    return unwrap(loadNativePlugins().pluginsBrowse(JSON.stringify(state), marketplace));
-}
-
-/** A new installed-plugin record; the manifest's version wins over the catalog entry's. */
-export function pluginRecord(
-    name: string, marketplace: string, source: InstalledSource, dir: string, manifest: PluginManifestSummary,
-    entryVersion: string | undefined, now: string,
-): InstalledPlugin {
-    return unwrap(loadNativePlugins().pluginsRecord(name, marketplace, JSON.stringify(source), dir, JSON.stringify(manifest), entryVersion, now));
-}
-
-/** What to do with a freshly fetched version of an installed plugin. */
-export function pluginUpdatePlan(plugin: InstalledPlugin, fresh: InstalledPlugin, autoUpdate: boolean, manual: boolean): PluginUpdatePlan {
-    return JSON.parse(loadNativePlugins().pluginsUpdatePlan(JSON.stringify(plugin), JSON.stringify(fresh), autoUpdate, manual));
-}
+export interface EnablementContext { projectId?: string; chatId?: string }
 
 /**
- * Lay out under `dest` the folders and empty files of a GitHub tree listing,
- * as far as the manifest reader looks. Answers the `[repoPath, localPath]`
- * JSON files to fetch and write, or null when the outline can't stand in for
- * the files (nothing there, or symlinks to follow).
+ * CoC's own plugin store: marketplaces, installed plugins and where they are
+ * enabled. Plugins are downloaded from GitHub with the token `tokenFor` picks
+ * (so private repos work), pinned to a commit, and kept under
+ * `<dataDir>/plugins/`. Nothing is written into ~/.claude, ~/.copilot or
+ * ~/.codex: chats get the enabled plugin folders handed to their SDK.
+ * Changes run one at a time, downloads included.
  */
-export async function stagePluginOutline(tree: GitHubTreeEntry[], subdir: string | undefined, dest: string): Promise<Array<[string, string]> | null> {
-    return unwrap(await loadNativePlugins().pluginsStageOutline(JSON.stringify(tree), subdir, dest));
+export class PluginService {
+    private readonly root: string;
+    private readonly store: Bindings.NativePluginStore;
+
+    constructor(dataDir: string, private readonly deps: PluginServiceDeps) {
+        this.root = path.join(dataDir, 'plugins');
+        this.store = new (loadNativePlugins().NativePluginStore)(this.root);
+    }
+
+    private async run<T = void>(op: string, args: Record<string, unknown> = {}): Promise<T> {
+        const { tokenFor, fetch, now } = this.deps;
+        const thrown: unknown[] = [];
+        const keep = (error: unknown) => ({ error: thrown.push(error) - 1, message: error instanceof Error ? error.message : String(error) });
+        const text = await this.store.run(
+            op, JSON.stringify(args), process.cwd(), os.homedir(), (now?.() ?? new Date()).getTime(),
+            async url => {
+                try { return JSON.stringify(await tokenFor(url)); } catch (error) { return JSON.stringify(keep(error)); }
+            },
+            fetch && (async request => {
+                const { url, headers } = JSON.parse(request);
+                try { return await fetch(url, { headers }); } catch (error) { return { status: 0, body: Buffer.alloc(0), ...keep(error) }; }
+            }),
+        );
+        return unwrap<T>(text, thrown);
+    }
+
+    async read(): Promise<PluginsState> { return readPluginsState(this.root); }
+    async listMarketplaces(): Promise<MarketplaceRecord[]> { return (await this.read()).marketplaces; }
+    async list(): Promise<InstalledPlugin[]> { return (await this.read()).plugins; }
+    async settings(): Promise<PluginsState['settings']> { return (await this.read()).settings; }
+    async enablement(): Promise<PluginEnablement> { return (await this.read()).enablement; }
+
+    /** Add a marketplace from `owner/repo(#ref)`, a GitHub URL, or a local folder. */
+    addMarketplace(spec: string): Promise<MarketplaceRecord> { return this.run('addMarketplace', { spec }); }
+    refreshMarketplace(name: string): Promise<MarketplaceRecord> { return this.run('refreshMarketplace', { name }); }
+    /** `force` removes its installed plugins too. */
+    removeMarketplace(name: string, options: { force?: boolean } = {}): Promise<void> { return this.run('removeMarketplace', { name, force: options.force }); }
+    /** `null` follows the global setting. */
+    setMarketplaceAutoUpdate(name: string, autoUpdate: boolean | null): Promise<void> { return this.run('setMarketplaceAutoUpdate', { name, autoUpdate }); }
+
+    /** Catalog entries of one or every marketplace, with the installed id when installed. */
+    browse(marketplace?: string): Promise<CatalogListing[]> { return this.run('browse', { marketplace }); }
+    /** What a catalog plugin would add, read from its source without installing it. */
+    preview(id: string): Promise<PluginManifestSummary> { return this.run('preview', { id }); }
+
+    /**
+     * Install `plugin@marketplace`, a GitHub repo (`owner/repo`, `owner/repo:path`,
+     * with optional `#ref`), or a local folder. New installs are on for every chat.
+     */
+    install(spec: string): Promise<InstalledPlugin> { return this.run('install', { spec }); }
+    /**
+     * Look for newer versions of every installed plugin (refreshing their
+     * marketplaces first). With `apply`, or where auto-update is on, install
+     * them, except ones that add hooks, MCP, LSP or bin/ (left for a manual update).
+     */
+    checkUpdates(options: { apply?: boolean; ids?: string[] } = {}): Promise<UpdateCheckResult[]> { return this.run('checkUpdates', { ...options }); }
+    /** Install the newest version of one plugin now (the manual Update button). */
+    update(id: string): Promise<UpdateCheckResult | null> { return this.run('update', { id }); }
+    remove(id: string, options: { deleteData?: boolean } = {}): Promise<void> { return this.run('remove', { id, deleteData: options.deleteData }); }
+    /** Extract a repo folder into `dir`, outside the store. */
+    download(source: PluginDownloadSource, dir: string): Promise<void> { return this.run('download', { source, dir }); }
+    /** Persistent data folder for a plugin (kept across updates). */
+    dataDirFor(id: string): string { return pluginDataDir(this.root, id); }
+
+    setAutoUpdate(autoUpdate: boolean): Promise<void> { return this.run('setAutoUpdate', { autoUpdate }); }
+    /** Turn a plugin on or off at a scope; `null` removes the override (inherit). */
+    setEnabled(id: string, scope: EnablementScope, enabled: boolean | null, key?: string, allowUninstalled = false): Promise<void> {
+        return this.run('setEnabled', { id, scope, enabled, key, allowUninstalled });
+    }
+
+    /** Whether a plugin is on for a chat: chat beats project beats global; default on. */
+    static isEnabled(state: Pick<PluginsState, 'enablement'>, id: string, context: EnablementContext = {}): boolean {
+        return isPluginEnabled(state.enablement, id, context);
+    }
+
+    /** Plugins a chat should load for a provider. */
+    async enabledFor(provider: PluginProvider, context: EnablementContext = {}): Promise<InstalledPlugin[]> {
+        const state = await this.read();
+        return state.plugins.filter(p => p.manifest.providers.includes(provider) && PluginService.isEnabled(state, p.id, context));
+    }
 }

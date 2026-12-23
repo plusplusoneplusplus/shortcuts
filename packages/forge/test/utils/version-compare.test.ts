@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { compareVersions } from '../../src/utils/version-compare';
+import { compareVersions } from '@plusplusoneplusplus/coc-native';
 
 describe('compareVersions', () => {
     it('returns 0 for equal versions', () => {

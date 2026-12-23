@@ -1,5 +1,5 @@
 import { gzipSync } from 'zlib';
-import type { PluginFetch } from '../../../src/server/plugins/github-source';
+import type { PluginFetch } from '@plusplusoneplusplus/coc-native';
 
 export type TarFile = string | { content: string; mode?: number } | { symlink: string };
 
@@ -79,16 +79,9 @@ export function sha(n: number): string {
 /** Fake GitHub REST API for repos, commits and tarballs. Private repos 404 without their token. */
 export function fakeGitHub(repos: Record<string, FakeRepo>) {
     const calls: Array<{ url: string; auth?: string }> = [];
-    const reply = (status: number, body: unknown) => ({
-        ok: status >= 200 && status < 300, status,
-        json: async () => body,
-        arrayBuffer: async () => {
-            const buf = body as Buffer;
-            return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
-        },
-    });
+    const reply = (status: number, body: unknown) => ({ status, body: Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body)) });
     const fetch: PluginFetch = async (url, init) => {
-        const auth = init?.headers?.Authorization;
+        const auth = init.headers.Authorization;
         calls.push({ url, ...(auth ? { auth } : {}) });
         const m = url.match(/^https:\/\/api\.github\.com\/repos\/([^/]+)\/([^/]+)(\/.*)?$/);
         if (!m) return reply(404, {});

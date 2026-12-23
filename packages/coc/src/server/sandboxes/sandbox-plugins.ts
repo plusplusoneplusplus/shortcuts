@@ -4,12 +4,9 @@
  * `rust/core/src/sandboxes/plugins.rs`); downloads use this server's accounts.
  */
 
-import { runSandboxOp, runSandboxOpSync } from '@plusplusoneplusplus/coc-native';
+import { runSandboxOp, runSandboxOpSync, type PluginManifestSummary } from '@plusplusoneplusplus/coc-native';
 import type { SandboxPluginSnapshot } from '@plusplusoneplusplus/coc-shared/coc';
-import { accountsTokenResolver, getPluginService, GLOBAL_SKILLS_PLUGIN_ID } from '../plugins';
-import { GitHubSource } from '../plugins/github-source';
-import type { PluginManifestSummary } from '../plugins/plugin-manifest';
-import { extractGitHubTarball } from '../plugins/tar-extract';
+import { getPluginService, GLOBAL_SKILLS_PLUGIN_ID } from '../plugins';
 
 export const SANDBOX_PLUGIN_SNAPSHOT_MAX_BYTES = 4 * 1024 * 1024;
 
@@ -49,10 +46,7 @@ export async function sandboxPlugins(dataDir: string, workspaceId: string | unde
     const existing = pending.get(key);
     if (existing) return existing;
     const work = runSandboxOp<PreparedSandboxPlugins | undefined>('plugins.prepare', { dataDir, workspaceId }, {
-        'plugins.download': async ({ host, owner, repo, sha, path: subdir }: GitHubPluginSource, dir: string) => {
-            const github = new GitHubSource(accountsTokenResolver(dataDir));
-            await extractGitHubTarball(await github.tarball({ host, owner, repo }, sha), dir, { subdir });
-        },
+        'plugins.download': (source: GitHubPluginSource, dir: string) => getPluginService(dataDir).download(source, dir),
     }).finally(() => pending.delete(key));
     pending.set(key, work);
     return work;

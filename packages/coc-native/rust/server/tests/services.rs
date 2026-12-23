@@ -4,7 +4,7 @@
 
 use std::convert::Infallible;
 use std::net::SocketAddr;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use bytes::Bytes;
 use coc_api::v1::CheckClaudeProxyRequest;
@@ -70,7 +70,8 @@ async fn front(owners: &[(&str, &str)]) -> (SocketAddr, Seen) {
     // Keep the sender alive with the proxy.
     std::mem::forget(_tx);
     let secret = HeaderValue::from_static("s");
-    tokio::spawn(proxy::serve_with(listener, secret, ready, Registry::for_owners(&owners)));
+    let local = Arc::new(OnceLock::from(Registry::for_owners(&owners, node)));
+    tokio::spawn(proxy::serve_with(listener, secret, ready, local));
     (addr, seen)
 }
 
