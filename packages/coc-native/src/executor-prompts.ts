@@ -8,6 +8,13 @@
  * The exported names and shapes are the old ones. coc keeps the store writes
  * (`persistChatModeContextOnUserTurn`) and the tool wiring.
  *
+ * Also the filesystem half of `skill-config-resolver.ts` (skill folder
+ * candidates, OneDrive detection, the staged effective-skills folder and the
+ * skill path diagnostics) with `effective-skills-resolver.ts`, the chat-style
+ * re-injection decision of `chat-style-prompt.ts` and the title text of
+ * `title-generator.ts`. Those last two cross as UTF-16 so lone surrogates in
+ * admin style prompts and user text survive.
+ *
  * Turns cross slimmed to what the decisions read: role, `displayOnly`,
  * `chatModeContext`, the timeline's compaction items and the timestamp
  * (`Date` as epoch milliseconds, anything else as `String(timestamp)`).
@@ -22,6 +29,13 @@ export interface NativeExecutorPromptsAddon {
     executorPromptsConstants: typeof Bindings.executorPromptsConstants;
     executorPromptsBuildSystemMessage: typeof Bindings.executorPromptsBuildSystemMessage;
     executorPromptsBuildChatTurnSystemMessage: typeof Bindings.executorPromptsBuildChatTurnSystemMessage;
+    executorSkillOnedriveRoots: typeof Bindings.executorSkillOnedriveRoots;
+    executorSkillUnified: typeof Bindings.executorSkillUnified;
+    executorSkillEffectivePaths: typeof Bindings.executorSkillEffectivePaths;
+    executorChatStyleShouldInject: typeof Bindings.executorChatStyleShouldInject;
+    executorTitleDeriveScriptTitle: typeof Bindings.executorTitleDeriveScriptTitle;
+    executorTitlePrompt: typeof Bindings.executorTitlePrompt;
+    executorTitleClean: typeof Bindings.executorTitleClean;
 }
 
 const ADDON_FUNCTIONS: readonly (keyof NativeExecutorPromptsAddon)[] = [
@@ -29,6 +43,13 @@ const ADDON_FUNCTIONS: readonly (keyof NativeExecutorPromptsAddon)[] = [
     'executorPromptsConstants',
     'executorPromptsBuildSystemMessage',
     'executorPromptsBuildChatTurnSystemMessage',
+    'executorSkillOnedriveRoots',
+    'executorSkillUnified',
+    'executorSkillEffectivePaths',
+    'executorChatStyleShouldInject',
+    'executorTitleDeriveScriptTitle',
+    'executorTitlePrompt',
+    'executorTitleClean',
 ];
 
 let cached: NativeExecutorPromptsAddon | undefined;
@@ -511,4 +532,258 @@ export function prependSelectedSkillsDirective(
     selectedSkillReferences?: SelectedSkillReference[],
 ): string {
     return call<string>('prependSelectedSkillsDirective', prompt, selectedSkills, selectedSkillReferences)!;
+}
+
+// ============================================================================
+// Skill folders
+// ============================================================================
+
+/** Conventional subfolders probed under a user-supplied skill container. */
+export const SKILL_ROOT_SUBDIRS = ['.github/skills', 'skills'] as const;
+
+/**
+ * Candidate skill roots in precedence order, without checking existence: the
+ * base first (so a folder that already is a skill root wins collisions), then
+ * its conventional subfolders.
+ */
+export function expandSkillFolderCandidates(baseDir: string): string[] {
+    return call<string[]>('expandSkillFolderCandidates', baseDir)!;
+}
+
+/** A leading `~` (alone, `~/` or `~\\`) under `homedir`; anything else unchanged. */
+export function expandHomePath(folder: string, homedir: string): string {
+    return call<string>('expandHomePath', folder, homedir)!;
+}
+
+/** `<homedir>/Library/CloudStorage`, where macOS keeps the OneDrive roots. */
+export function oneDriveCloudStorageDir(homedir: string): string {
+    return call<string>('oneDriveCloudStorageDir', homedir)!;
+}
+
+/**
+ * The `OneDrive*` folders (or links) in a CloudStorage folder, in
+ * `localeCompare` order. Rejects with Node's error (`code` set) when the
+ * folder cannot be listed. Runs off the Node thread.
+ */
+export async function listOneDriveCloudStorageRoots(cloudStorageDir: string): Promise<string[]> {
+    const out = JSON.parse(await loadNativeExecutorPrompts().executorSkillOnedriveRoots(cloudStorageDir)) as
+        { names: string[] } | { code: string | null; message: string };
+    if ('names' in out) return out.names;
+    throw Object.assign(new Error(out.message), out.code ? { code: out.code } : {});
+}
+
+/**
+ * Both conventional skill containers of `~/OneDrive`, `~/OneDrive - Microsoft`
+ * and each listed CloudStorage root, deduplicated (case-insensitively on
+ * Windows), `.github/skills` before `skills`.
+ */
+export function oneDriveSkillCandidates(homedir: string, cloudStorageRoots: readonly string[]): string[] {
+    return call<string[]>('oneDriveSkillCandidates', homedir, cloudStorageRoots)!;
+}
+
+export type EffectiveSkillLayer = 'project' | 'plugin' | 'global';
+
+/** A skill candidate with its precedence layer and human-readable source. */
+export interface EffectiveSkillCandidate {
+    name: string;
+    skillFilePath: string;
+    layer: EffectiveSkillLayer;
+    source: string;
+}
+
+export interface ShadowedSkillCandidate extends EffectiveSkillCandidate {
+    shadowedBy: EffectiveSkillCandidate;
+}
+
+export interface EffectiveSkillsResolution {
+    effective: EffectiveSkillCandidate[];
+    shadowed: ShadowedSkillCandidate[];
+}
+
+/**
+ * Keep the first skill of each name, applying project > plugin > global
+ * precedence while preserving the caller's order within each layer.
+ */
+export function resolveEffectiveSkills(candidates: readonly EffectiveSkillCandidate[]): EffectiveSkillsResolution {
+    return call<EffectiveSkillsResolution>('resolveEffectiveSkills', candidates)!;
+}
+
+export interface UnifiedSkillsInput {
+    /** Where `skills-effective/` is staged. */
+    dataDir: string;
+    projectDirs: readonly string[];
+    pluginDirs: readonly string[];
+    /** Global folders, already empty when the Global plugin is off. */
+    globalDirs: readonly string[];
+    disabledSkills: readonly string[];
+}
+
+export interface UnifiedSkills {
+    /** The staged folder of enabled winners; `null` when no layer holds a skill. */
+    staged: string | null;
+    shadowed: ShadowedSkillCandidate[];
+}
+
+/**
+ * Collect the skills of each layer's folders (a folder with its own
+ * `SKILL.md` is one skill), resolve each name, and stage the enabled winners
+ * as one folder (links, copies on Windows) keyed by a hash of the winners,
+ * with a Claude plugin of the project and Global winners and a marker naming
+ * the plugin skills to hide. Rejects when staging fails: falling back to the
+ * original folders would expose the skills the staging hides.
+ */
+export async function resolveUnifiedSkills(input: UnifiedSkillsInput): Promise<UnifiedSkills> {
+    return JSON.parse(await loadNativeExecutorPrompts().executorSkillUnified(JSON.stringify(input))) as UnifiedSkills;
+}
+
+/**
+ * A single directory in the agent's effective skill search order, annotated
+ * for diagnostic display; declared-but-missing sources are kept.
+ */
+export interface EffectiveSkillPathEntry {
+    /** Where the path comes from; drives the UI source badge. */
+    source: 'repo' | 'repo-group-member' | 'managed-global' | 'auto-detected' | 'configured' | 'repo-extra' | 'bundled';
+    /** Whether the path applies globally or only to a specific workspace. */
+    scope: 'global' | 'workspace';
+    /** Availability of the path; drives the UI status badge. */
+    status: 'available' | 'no-skills' | 'missing' | 'skipped';
+    /** Absolute host-filesystem path (or the raw configured value when skipped). */
+    path: string;
+    /** Installed skill count found in the directory (present only when it exists). */
+    skillCount?: number;
+    /** Optional human-readable note (e.g. why a declared folder was skipped). */
+    note?: string;
+    /** The configured extra-folder value the path comes from (`configured` / `repo-extra` only). */
+    configured?: string;
+    /** Member repo workspace id the path was inherited from (`repo-group-member` only). */
+    sourceRepoId?: string;
+    /** Member repo display name the path was inherited from (`repo-group-member` only). */
+    sourceRepoName?: string;
+}
+
+export interface EffectiveSkillPathsInput {
+    dataDir?: string;
+    homedir: string;
+    /** Live repo-group members, in group member order. */
+    repoGroupMembers?: readonly { workspaceId: string; name?: string; rootPath: string }[];
+    workspaceRootPath?: string;
+    extraSkillFolders?: readonly unknown[];
+    globalExtraFolders?: readonly unknown[];
+    /** Defaults to true. */
+    autoDetectDefaultFolders?: boolean;
+    /** The bundled skills folder; absent when it could not be located. */
+    bundledDir?: string;
+}
+
+/**
+ * The agent's skill search order as diagnostic entries: repo-group members,
+ * repo-local, managed Global, configured Global extras, per-repo extras,
+ * auto-detected OneDrive (only when present) and bundled. Runs off the Node
+ * thread.
+ */
+export async function describeEffectiveSkillPaths(input: EffectiveSkillPathsInput): Promise<EffectiveSkillPathEntry[]> {
+    return JSON.parse(await loadNativeExecutorPrompts().executorSkillEffectivePaths(JSON.stringify(input))) as EffectiveSkillPathEntry[];
+}
+
+// ============================================================================
+// Chat style
+// ============================================================================
+
+/** The process fields the chat-style decision reads. */
+export interface ChatStyleProcessView {
+    metadata?: { chatStyleContext?: unknown; compaction?: unknown } | null;
+    conversationTurns?: readonly {
+        turnIndex?: unknown;
+        role?: unknown;
+        content?: unknown;
+        displayOnly?: unknown;
+        timeline?: ReadonlyArray<{ type?: string; compaction?: { phase?: string } } | null | undefined> | null;
+    }[] | null;
+}
+
+/** A string with any lone surrogate replaced, for text only compared with known values or dates. */
+function wellFormed(value: unknown): string | null {
+    return typeof value === 'string'
+        ? value.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '\uFFFD')
+        : null;
+}
+
+/**
+ * Whether the `<chat-style>` block goes with this message. A stable native
+ * session needs no repeated block; it comes back after compaction, a history
+ * rebuild, a style change or prompt drift. `default` never emits one.
+ */
+export function shouldInjectChatStyle(
+    selected: string,
+    block: string | undefined,
+    process: ChatStyleProcessView | undefined,
+    canResumeSession: boolean,
+): boolean {
+    const context = process?.metadata?.chatStyleContext as Record<string, unknown> | null | undefined;
+    const fields = context && typeof context === 'object'
+        ? {
+            style: 'style' in context ? wellFormed(context.style) : null,
+            turnIndex: 'turnIndex' in context && typeof context.turnIndex === 'number' ? context.turnIndex : null,
+            throughTurnIndex: 'throughTurnIndex' in context && typeof context.throughTurnIndex === 'number' ? context.throughTurnIndex : null,
+            injectedAt: 'injectedAt' in context ? wellFormed(context.injectedAt) : null,
+        }
+        : null;
+    const contextBlock = context && typeof context === 'object' && 'block' in context && typeof context.block === 'string'
+        ? context.block
+        : null;
+    const turns = process?.conversationTurns ?? [];
+    const slim = turns.map(turn => ({
+        turnIndex: typeof turn.turnIndex === 'number' ? turn.turnIndex : null,
+        role: wellFormed(turn.role),
+        displayOnly: turn.displayOnly === true,
+        timeline: (turn.timeline ?? []).filter(item => item?.type === 'compaction')
+            .map(item => ({ type: 'compaction', compaction: { phase: wellFormed(item!.compaction?.phase) } })),
+    }));
+    // Only each turn's opening can match the block, so only that much crosses.
+    const length = block?.length ?? 0;
+    const openings = turns.map(turn => typeof turn.content === 'string' ? turn.content.slice(0, length) : '');
+    const compaction = process?.metadata?.compaction as { state?: unknown; completedAt?: unknown } | null | undefined;
+    const compactionView = compaction && typeof compaction === 'object'
+        ? {
+            state: wellFormed(compaction.state),
+            completedAt: typeof compaction.completedAt === 'string' ? wellFormed(compaction.completedAt)
+                : compaction.completedAt ? true : null,
+        }
+        : null;
+    return loadNativeExecutorPrompts().executorChatStyleShouldInject(
+        selected,
+        block ?? null,
+        canResumeSession,
+        JSON.stringify(fields),
+        contextBlock,
+        JSON.stringify(fields === null ? [] : slim),
+        openings,
+        JSON.stringify(compactionView),
+    );
+}
+
+// ============================================================================
+// Titles
+// ============================================================================
+
+/**
+ * A short title for a shell script without any AI call: its first non-empty,
+ * non-comment line cut to 60 characters, else `Script`.
+ */
+export function deriveScriptTitle(script: string): string {
+    return loadNativeExecutorPrompts().executorTitleDeriveScriptTitle(script);
+}
+
+/**
+ * The prompt asking a model for a chat title from the first user message (as
+ * stored; injected blocks are stripped) and the first reply ('' when the chat
+ * stopped before one). Each is quoted up to 400 characters.
+ */
+export function buildTitlePrompt(firstUserContent: string, firstAssistantContent: string): string {
+    return loadNativeExecutorPrompts().executorTitlePrompt(firstUserContent, firstAssistantContent);
+}
+
+/** A model's title answer, trimmed, with `"` and `.` removed. */
+export function cleanGeneratedTitle(text: string): string {
+    return loadNativeExecutorPrompts().executorTitleClean(text);
 }
