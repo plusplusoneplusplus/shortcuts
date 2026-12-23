@@ -12,6 +12,10 @@
  * calls are reported through `onToolEvent` with `parentToolCallId` set to the
  * script's own call id, so the timeline nests them under the script.
  *
+ * With `COC_STORE_OWNER_TOOL_SCRIPTS=server`, coc-server runs the script and
+ * holds its limits, and this process only runs its tools
+ * ({@link runToolScriptInFront}).
+ *
  * There is no timeout and no output cap by design. A run ends when the script
  * returns or throws, or when `signal` aborts (turn end / cancel).
  */
@@ -20,14 +24,15 @@ import * as crypto from 'crypto';
 import { Worker } from 'worker_threads';
 import type { ToolEvent } from '../types';
 import type { CocToolRuntime } from './coc-tool-runtime';
-import {
-    TOOL_SCRIPT_WORKER_SOURCE,
-    type ToolScriptError,
-    type ToolScriptErrorCode,
-    type ToolScriptLogLevel,
-    type ToolScriptResultMessage,
-    type ToolScriptWorkerData,
-    type ToolScriptWorkerMessage,
+import { storeOwner, toolScriptWorkerSource } from '@plusplusoneplusplus/coc-native';
+import { runToolScriptInFront, type ToolScriptFrontChannel } from './front-tool-script';
+import type {
+    ToolScriptError,
+    ToolScriptErrorCode,
+    ToolScriptLogLevel,
+    ToolScriptResultMessage,
+    ToolScriptWorkerData,
+    ToolScriptWorkerMessage,
 } from './tool-script-worker';
 
 /** Name of the tool scripts may call to start a nested script. */
@@ -55,6 +60,8 @@ export interface ToolScriptRunOptions {
     /** Defaults to true for chat. Background callers must check the owner's tool policy. */
     allowNestedScripts?: boolean;
     onToolEvent?: (event: ToolEvent) => void;
+    /** The coc-server that runs the script (tests); by default the one this server runs behind, if it owns scripts. */
+    front?: ToolScriptFrontChannel;
 }
 
 export interface ToolScriptCallRecord {
@@ -87,6 +94,9 @@ export function runToolScript(opts: ToolScriptRunOptions): Promise<ToolScriptRun
     if (opts.signal?.aborted) {
         return Promise.resolve(abortedResult());
     }
+    if (opts.front || storeOwner('tool_scripts') === 'server') {
+        return runToolScriptInFront(opts, opts.front);
+    }
 
     // Aborted when the script settles (any outcome) or the caller aborts, so
     // in-flight inner calls and nested scripts never outlive the run.
@@ -105,7 +115,7 @@ export function runToolScript(opts: ToolScriptRunOptions): Promise<ToolScriptRun
         stateJson: opts.state === undefined ? undefined : JSON.stringify(opts.state),
         requireJsonResult: opts.requireJsonResult,
     };
-    const worker = new Worker(TOOL_SCRIPT_WORKER_SOURCE, {
+    const worker = new Worker(toolScriptWorkerSource(), {
         eval: true,
         workerData,
         resourceLimits: { maxOldGenerationSizeMb: WORKER_MAX_OLD_GENERATION_MB },
