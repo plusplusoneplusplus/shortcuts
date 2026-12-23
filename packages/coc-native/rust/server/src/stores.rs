@@ -1,0 +1,93 @@
+//! The stores `coc-server` owns (`COC_STORE_OWNER_<ID>=server`).
+//!
+//! Node reaches them over the internal channel ([`Stores::channel`]); this
+//! process's own handlers use them directly.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use coc_base::store_owner::{StoreId, StoreOwner, StoreOwners};
+use coc_native_core::forge_git::ops_store::{GitOpsStore, OPERATIONS};
+use serde_json::Value;
+
+use crate::file_store::FileStore;
+use crate::internal::{ChannelError, ErrorCode, Registry};
+
+/// The stores this process opens; `None` for one that stays in Node.
+#[derive(Clone, Default)]
+pub struct Stores {
+    pub comments: Option<FileStore>,
+    pub schedules: Option<FileStore>,
+    pub git_ops: Option<Arc<GitOps>>,
+}
+
+impl Stores {
+    pub fn for_owners(owners: &StoreOwners) -> Self {
+        let owned = |id| owners.owner(id) == StoreOwner::Server;
+        Self {
+            comments: owned(StoreId::Comments).then(FileStore::comments),
+            schedules: owned(StoreId::Schedules).then(FileStore::schedules),
+            git_ops: owned(StoreId::GitOps).then(Arc::default),
+        }
+    }
+
+    /// The operations Node calls on these stores.
+    pub fn channel(&self) -> Registry {
+        let mut registry = Registry::default();
+        for files in [&self.comments, &self.schedules].into_iter().flatten() {
+            files.register(&mut registry);
+        }
+        if let Some(git_ops) = &self.git_ops {
+            for op in OPERATIONS {
+                let git_ops = Arc::clone(git_ops);
+                registry.register(StoreId::GitOps.as_str(), op, move |body| {
+                    let git_ops = Arc::clone(&git_ops);
+                    async move { git_ops.call(op, &body).await }
+                });
+            }
+        }
+        registry
+    }
+}
+
+/// The git operation jobs. Node knows the data folder, so its first call, made
+/// while it starts (it marks the jobs a restart interrupted), opens the store.
+#[derive(Default)]
+pub struct GitOps {
+    open: Mutex<Option<(PathBuf, Arc<GitOpsStore>)>>,
+}
+
+impl GitOps {
+    /// The store, once Node has opened it.
+    pub fn store(&self) -> Option<Arc<GitOpsStore>> {
+        let open = self.open.lock().unwrap_or_else(|p| p.into_inner());
+        open.as_ref().map(|(_, store)| Arc::clone(store))
+    }
+
+    fn open(&self, body: &Value) -> Result<Arc<GitOpsStore>, ChannelError> {
+        let invalid = |message| ChannelError::new(ErrorCode::InvalidArgument, message);
+        let data_dir = body["dataDir"].as_str().ok_or_else(|| invalid("dataDir is missing"))?;
+        let max_jobs = body["maxJobs"].as_u64().ok_or_else(|| invalid("maxJobs is missing"))?;
+        let mut open = self.open.lock().unwrap_or_else(|p| p.into_inner());
+        let (opened, store) = open.get_or_insert_with(|| {
+            let store = GitOpsStore::new(data_dir, max_jobs as usize);
+            (data_dir.into(), Arc::new(store))
+        });
+        // Two folders would mean two writers behind one owner.
+        if opened.as_path() != Path::new(data_dir) {
+            return Err(invalid("the store is open on another data folder"));
+        }
+        Ok(Arc::clone(store))
+    }
+
+    async fn call(&self, op: &'static str, body: &Value) -> Result<Value, ChannelError> {
+        let store = self.open(body)?;
+        let input = body["input"].as_str().unwrap_or_default().to_owned();
+        let failed = |message| ChannelError::new(ErrorCode::Internal, message);
+        tokio::task::spawn_blocking(move || store.call(op, &input))
+            .await
+            .map_err(|error| failed(error.to_string()))?
+            .map(Value::String)
+            .map_err(failed)
+    }
+}

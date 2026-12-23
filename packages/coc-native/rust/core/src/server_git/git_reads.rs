@@ -10,10 +10,12 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::forge_git::branch_service::BranchService;
 use crate::forge_git::repo::{ExecOptions, RepoGit};
 use crate::forge_git::services::GitServices;
+use crate::forge_git::transport::ProcessSpawner;
 use crate::forge_utils::js_trim;
 use crate::git::log::Commit;
 use crate::git_file_content::{
@@ -105,7 +107,7 @@ impl From<SourceError> for ReadError {
     }
 }
 
-type Answer = Result<Json, ReadError>;
+pub type Answer = Result<Json, ReadError>;
 
 fn not_found(resource: &str) -> ReadError {
     refuse(404, Some("NOT_FOUND"), format!("{resource} not found")).into()
@@ -733,6 +735,39 @@ fn base_mode(input: &Json) -> Json {
 
 fn range_options(input: &Json) -> Json {
     obj(vec![("options", base_mode(input)), ("config", obj(vec![]))])
+}
+
+/// Runs one read of `repo`, and what git's services logged meanwhile as
+/// `(message, error)`.
+pub fn read_checkout(
+    repo: &RepoGit,
+    safe_directory: Option<String>,
+    cache: &ReadCache,
+    workspace: &str,
+    cancelled: Arc<AtomicBool>,
+    op: &str,
+    input: &Json,
+) -> (Answer, Vec<(String, Option<String>)>) {
+    let cwd = std::env::current_dir().unwrap_or_default().to_string_lossy().into_owned();
+    let paths = NodePath::new(cfg!(windows), &cwd);
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |now| now.as_secs() as i64);
+    let services = GitServices::new(repo, cancelled.clone());
+    let branches = BranchService::new(
+        repo.repo_root(),
+        repo.route().clone(),
+        &ProcessSpawner,
+        safe_directory,
+        Vec::new(),
+        now,
+    );
+    let source = Checkout { repo, services: &services, branches: &branches, paths };
+    let root = repo.repo_root();
+    let reads = GitReads { source: &source, cache, paths, workspace, root, cancelled: &cancelled };
+    let answer = reads.run(op, input);
+    let mut logs: Vec<_> =
+        services.take_logs().into_iter().map(|line| (line.message, line.error)).collect();
+    logs.extend(branches.take_logs().into_iter().map(|line| (line.message, line.error)));
+    (answer, logs)
 }
 
 // ── A real repository ───────────────────────────────────────────────────────
