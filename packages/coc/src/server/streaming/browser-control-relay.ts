@@ -9,6 +9,7 @@ export interface BrowserNavigationApprovalStore {
     isAllowed(workspaceId: string, processId: string, site: string): boolean;
     allowOnce(workspaceId: string, processId: string, site: string): void;
     allowAlways(site: string): void;
+    forgetConversation(workspaceId: string, processId: string): void;
 }
 
 /** A turn that may only look at the browser is limited to actions that read it. */
@@ -49,6 +50,9 @@ export class BrowserControlRelay extends LiveRelay implements BrowserControlRunt
     }
     setNavigationApprovals(approvals: BrowserNavigationApprovalStore): void { this.approvals = approvals; }
 
+    /** Forgets what the user allowed for a deleted chat. */
+    forgetConversation(workspaceId: string, processId: string): void { this.approvals?.forgetConversation(workspaceId, processId); }
+
     protected override policy(): object {
         return {
             enabled: this.getEnabled() === true, takeover: this.getHumanTakeoverEnabled(),
@@ -71,7 +75,7 @@ export class BrowserControlRelay extends LiveRelay implements BrowserControlRunt
     }
 
     /** Counts the chat's human takeovers; negative while the user holds the browser. */
-    getHumanTakeoverRevision(workspaceId: string, processId: string): number {
+    getHumanTakeoverRevision(workspaceId: string, processId: string): number | Promise<number> {
         return this.run<{ revision: number }>({ op: 'revision', workspaceId, processId }).revision;
     }
     /** Exact socket/turn validation prevents another window or conversation changing privacy ownership. */

@@ -15,7 +15,8 @@
 //   env                -> { value: process.env[params.name] ?? null }
 //   models.list        -> two models; the first one's name says whose sign-in it is
 //   account.getQuota   -> a plan's usage; with FAKE_COPILOT_QUOTA=fail an error
-//   account.getCurrentAuth -> { authInfo } of the type FAKE_COPILOT_AUTH, or null
+//   account.getCurrentAuth -> { authInfo } of the type FAKE_COPILOT_AUTH, or null;
+//                         an error with FAKE_COPILOT_AUTH=fail
 //
 // Sessions, for scripted chat turns (coc's Copilot turn parity test):
 //   session.create / session.resume -> { sessionId, workspacePath }; resuming
@@ -72,6 +73,23 @@ function askClient(method, params) {
     });
 }
 
+/** The end of a typed prompt: what follows `complete: ` in it, once a permission was answered. */
+function completePrompt(session, sessionId, prompt) {
+    const typed = JSON.parse(prompt.slice(prompt.lastIndexOf('\nPrefix: ') + '\nPrefix: '.length));
+    const [, completion] = typed.split('complete: ');
+    if (typed.endsWith('crash now')) process.exit(3);
+    if (typed.endsWith('please wait')) {
+        session.waiting = true;
+        return;
+    }
+    if (completion === undefined) {
+        reply(sessionId, 'Sure, here is more.');
+        return;
+    }
+    session.permission = () => reply(sessionId, JSON.stringify({ completion }));
+    event(sessionId, 'permission.requested', { requestId: 'perm-2', permissionRequest: { kind: 'shell', fullCommandText: 'ls', intention: 'look' } });
+}
+
 /** The scripted turn for `prompt`. */
 function turn(sessionId, prompt) {
     const session = sessions.get(sessionId);
@@ -92,16 +110,17 @@ function turn(sessionId, prompt) {
         reply(sessionId, 'listed: a b');
         return;
     }
-    if (prompt === 'ask permission') {
+    if (prompt === 'ask permission' || prompt.startsWith('ask permission: ')) {
+        const command = prompt.slice('ask permission: '.length) || 'touch x';
         event(sessionId, 'assistant.turn_start', { turnId: '0' });
-        event(sessionId, 'tool.execution_start', { toolCallId: 't-2', toolName: 'bash', arguments: { command: 'touch x' } });
+        event(sessionId, 'tool.execution_start', { toolCallId: 't-2', toolName: 'bash', arguments: { command } });
         session.permission = result => {
             event(sessionId, 'tool.execution_complete', { toolCallId: 't-2', success: result.kind === 'approve-once', result: { content: result.kind } });
             reply(sessionId, `permission: ${result.kind}`);
         };
         event(sessionId, 'permission.requested', {
             requestId: 'perm-1',
-            permissionRequest: { kind: 'shell', toolCallId: 't-2', fullCommandText: 'touch x', intention: 'make a file' },
+            permissionRequest: { kind: 'shell', toolCallId: 't-2', fullCommandText: command, intention: 'make a file' },
         });
         return;
     }
@@ -168,6 +187,10 @@ function turn(sessionId, prompt) {
         event(sessionId, 'assistant.turn_start', { turnId: '0' });
         event(sessionId, 'mcp.oauth_required', { requestId: 'auth-1', serverName, serverUrl: `https://${serverName}.example/mcp` });
         setTimeout(() => reply(sessionId, `sign-in: ${JSON.stringify(session.auth ?? null)}`), 200);
+        return;
+    }
+    if (prompt.startsWith('Inline ghost-text autocomplete')) {
+        completePrompt(session, sessionId, prompt);
         return;
     }
     if (prompt === 'crash now') {
@@ -292,7 +315,11 @@ function onMessage(message) {
             } } });
             break;
         case 'account.getCurrentAuth':
-            write({ jsonrpc: '2.0', id, result: { authInfo: process.env.FAKE_COPILOT_AUTH ? { type: process.env.FAKE_COPILOT_AUTH } : null } });
+            if (process.env.FAKE_COPILOT_AUTH === 'fail') {
+                write({ jsonrpc: '2.0', id, error: { code: -32000, message: 'no auth' } });
+            } else {
+                write({ jsonrpc: '2.0', id, result: { authInfo: process.env.FAKE_COPILOT_AUTH ? { type: process.env.FAKE_COPILOT_AUTH } : null } });
+            }
             break;
         case 'fail':
             write({ jsonrpc: '2.0', id, error: { code: -32001, message: 'nope', data: { why: 1 } } });

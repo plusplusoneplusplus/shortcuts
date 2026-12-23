@@ -106,8 +106,13 @@ impl Reads {
             let (mut results, mut opened) = (vec![], vec![]);
             let repos = record.prop("repos");
             for repo in items(&repos).iter().filter(|repo| !repo.prop("readOnly").truthy()) {
-                let host =
-                    Opening { rules: &rules, record: &record, repo, title: &title, body: &request.body };
+                let host = Opening {
+                    rules: &rules,
+                    record: &record,
+                    repo,
+                    title: &title,
+                    body: &request.body,
+                };
                 let args = vec![("repo", repo.clone()), ("draft", Js::Bool(request.draft))];
                 let done = run("pullRequests.open", &Js::obj(args), &Js::obj(vec![]), &host).await;
                 let done = done.map_err(|e| failed("opening a pull request", e.message))?;
@@ -141,8 +146,9 @@ impl Reads {
             }
             let record = self.count_unpushed(id, latest).await?;
             let store = self.store()?;
-            let sandbox =
-                blocking(move || sandbox_message(&store.with_chats(&record, &context.last_output)?));
+            let sandbox = blocking(move || {
+                sandbox_message(&store.with_chats(&record, &context.last_output)?)
+            });
             let sandbox = Some(sandbox.await.map_err(unreadable)?);
             Ok(CreateSandboxPullRequestsResponse { results, sandbox })
         })
@@ -222,9 +228,8 @@ impl Reads {
     }
 
     /// The project's thread; `Undef` when there is none.
-    async fn thread(&self, project: &str, id: &str) -> Result<Js, Answer> {
-        let (database, project, id) =
-            (self.store()?.database, project.to_owned(), id.to_owned());
+    pub async fn thread(&self, project: &str, id: &str) -> Result<Js, Answer> {
+        let (database, project, id) = (self.store()?.database, project.to_owned(), id.to_owned());
         let link = blocking(move || {
             let threads = Documents::new(database, THREADS);
             let link = threads.and_then(|threads| threads.get(&project, &id));

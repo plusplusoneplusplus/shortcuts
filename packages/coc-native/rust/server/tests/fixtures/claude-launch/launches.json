@@ -1,0 +1,215 @@
+[
+  {
+    "name": "a new autopilot chat",
+    "options": {
+      "prompt": "hi",
+      "mode": "autopilot",
+      "model": "claude-opus-4.6",
+      "reasoningEffort": "high",
+      "workingDirectory": "<root>/repo"
+    },
+    "launch": {
+      "command": "/cli/claude",
+      "args": [
+        "--effort=high",
+        "--model=claude-opus-4-6",
+        "--permission-mode=bypassPermissions",
+        "--allow-dangerously-skip-permissions",
+        "--include-partial-messages",
+        "--add-dir=<root>/home/.coc",
+        "--add-dir=<tmp>",
+        "--session-id=<uuid>"
+      ],
+      "cwd": "<root>/repo",
+      "initialize": {
+        "hooks": {
+          "PostToolUse": [
+            {
+              "hookCallbackIds": [
+                "hook_0"
+              ]
+            }
+          ]
+        },
+        "systemPrompt": [
+          ""
+        ]
+      },
+      "bidirectional": true,
+      "content": "hi"
+    }
+  },
+  {
+    "name": "an ask chat without the guard, with its own system prompt",
+    "options": {
+      "prompt": "hi",
+      "mode": "interactive",
+      "workingDirectory": "<root>/repo",
+      "systemMessage": {
+        "mode": "replace",
+        "content": "Be brief."
+      },
+      "excludedTools": [
+        "Task"
+      ]
+    },
+    "launch": {
+      "command": "/cli/claude",
+      "args": [
+        "--allowedTools=Bash,WebFetch,WebSearch",
+        "--disallowedTools=Task",
+        "--permission-mode=acceptEdits",
+        "--include-partial-messages",
+        "--add-dir=<root>/home/.coc",
+        "--add-dir=<tmp>",
+        "--session-id=<uuid>"
+      ],
+      "cwd": "<root>/repo",
+      "initialize": {
+        "hooks": {
+          "PostToolUse": [
+            {
+              "hookCallbackIds": [
+                "hook_0"
+              ]
+            }
+          ]
+        },
+        "systemPrompt": [
+          "Be brief."
+        ]
+      },
+      "bidirectional": true,
+      "content": "hi"
+    }
+  },
+  {
+    "name": "a guarded ask chat with tools, folders, servers and plugins",
+    "options": {
+      "prompt": "look",
+      "mode": "interactive",
+      "model": "sonnet",
+      "sessionId": "0a0b0c0d-1111-2222-3333-444455556666",
+      "workingDirectory": "<root>/repo",
+      "additionalDirectories": [
+        "<root>/other"
+      ],
+      "readOnlyDirectories": [
+        "<root>/docs"
+      ],
+      "systemMessage": {
+        "mode": "append",
+        "content": "-- CoC"
+      },
+      "mcpServers": {
+        "web": {
+          "type": "http",
+          "url": "https://mcp.example.com",
+          "headers": {
+            "X": "1"
+          }
+        },
+        "local": {
+          "command": "node",
+          "args": [
+            "s.js"
+          ],
+          "env": {
+            "A": "b"
+          }
+        },
+        "broken": {
+          "type": "http"
+        }
+      },
+      "pluginDirectories": [
+        "<root>/plugin"
+      ],
+      "skillDirectories": [
+        "<root>/skills"
+      ],
+      "guardCommands": true,
+      "cocTools": [
+        "ask_user",
+        "task",
+        "web_search"
+      ]
+    },
+    "launch": {
+      "command": "/cli/claude",
+      "args": [
+        "--model=sonnet",
+        "--permission-prompt-tool=stdio",
+        "--resume=0a0b0c0d-1111-2222-3333-444455556666",
+        "--allowedTools=mcp__coc_llm_tools__ask_user,mcp__coc_llm_tools__task,mcp__coc_llm_tools__web_search,WebFetch,WebSearch,Read(/<root>/docs/**)",
+        "--disallowedTools=AskUserQuestion,Edit(/<root>/docs/**)",
+        "--mcp-config",
+        "{\"mcpServers\":{\"web\":{\"type\":\"http\",\"url\":\"https://mcp.example.com\",\"headers\":{\"X\":\"1\"}},\"local\":{\"type\":\"stdio\",\"command\":\"node\",\"args\":[\"s.js\"],\"env\":{\"A\":\"b\"}},\"coc_llm_tools\":{\"type\":\"http\",\"url\":\"<url>\",\"headers\":{\"Authorization\":\"Bearer <token>\"},\"alwaysLoad\":true,\"timeout\":2147483647}}}",
+        "--permission-mode=acceptEdits",
+        "--include-partial-messages",
+        "--add-dir=<root>/other",
+        "--add-dir=<root>/home/.coc",
+        "--add-dir=<tmp>",
+        "--plugin-dir=<root>/plugin",
+        "--plugin-dir=<root>/skills-plugin",
+        "--settings",
+        "{\"enabledPlugins\":{\"mine@market\":false,\"repo@market\":false},\"syncClaudeAiPlugins\":false,\"sandbox\":{\"enabled\":true,\"failIfUnavailable\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"allowWrite\":[\"<root>/other\",\"<root>/repo\",\"<root>/home/.coc\",\"<tmp>\"],\"denyWrite\":[\"<root>/docs\"]}}}"
+      ],
+      "cwd": "<root>/repo",
+      "initialize": {
+        "hooks": {
+          "PostToolUse": [
+            {
+              "hookCallbackIds": [
+                "hook_0"
+              ]
+            }
+          ]
+        },
+        "appendSystemPrompt": "-- CoC"
+      },
+      "bidirectional": true,
+      "content": "look"
+    }
+  },
+  {
+    "name": "skills without plugins",
+    "options": {
+      "prompt": "hi",
+      "mode": "autopilot",
+      "workingDirectory": "<root>/repo",
+      "skillDirectories": [
+        "<root>/skills"
+      ]
+    },
+    "launch": {
+      "command": "/cli/claude",
+      "args": [
+        "--permission-mode=bypassPermissions",
+        "--allow-dangerously-skip-permissions",
+        "--include-partial-messages",
+        "--add-dir=<root>/home/.coc",
+        "--add-dir=<tmp>",
+        "--plugin-dir=<root>/skills-plugin",
+        "--session-id=<uuid>"
+      ],
+      "cwd": "<root>/repo",
+      "initialize": {
+        "hooks": {
+          "PostToolUse": [
+            {
+              "hookCallbackIds": [
+                "hook_0"
+              ]
+            }
+          ]
+        },
+        "systemPrompt": [
+          ""
+        ]
+      },
+      "bidirectional": true,
+      "content": "hi"
+    }
+  }
+]
