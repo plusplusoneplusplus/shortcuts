@@ -15,6 +15,7 @@ use http_body_util::{BodyExt, Full};
 use hyper::header::{self, HeaderValue};
 use hyper::{Request, StatusCode};
 use hyper_util::rt::TokioIo;
+use serde_json::Value;
 use tokio::net::TcpStream;
 
 use crate::proxy::FRONT_HEADER;
@@ -101,16 +102,34 @@ async fn unary<Req: Message, Res: Message + Default>(
     Res::decode(body).map_err(|e| RpcError::Decode(e.to_string()))
 }
 
-/// Tell the Node server that something this process did has happened (coc's
-/// `server/front-events.ts` lists the names). Returns once Node has acted on
-/// it. A failure is only logged: the work it reports is already done.
-pub async fn send_event(node: &Upstream, name: &str, body: &serde_json::Value) {
-    let path = format!("{}event/{name}", crate::internal::PATH_PREFIX);
+/// One call to the Node server's side of the internal channel (coc's
+/// `server/front-events.ts` lists the names); answers its result.
+async fn internal_call(node: &Upstream, route: &str, body: &Value) -> Result<Value, RpcError> {
+    let path = format!("{}{route}", crate::internal::PATH_PREFIX);
     let secret = (FRONT_HEADER, node.secret.clone());
     let body = body.to_string().into_bytes();
-    if let Err(error) = post(node.addr, &path, "application/json", secret, body).await {
+    let answer = post(node.addr, &path, "application/json", secret, body).await?;
+    let mut answer: Value =
+        serde_json::from_slice(&answer).map_err(|e| RpcError::Decode(e.to_string()))?;
+    match answer.get_mut("result") {
+        Some(result) => Ok(result.take()),
+        None => Err(RpcError::Decode("the answer has no result".into())),
+    }
+}
+
+/// Tell the Node server that something this process did has happened. Returns
+/// once Node has acted on it. A failure is only logged: the work it reports
+/// is already done.
+pub async fn send_event(node: &Upstream, name: &str, body: &Value) {
+    if let Err(error) = internal_call(node, &format!("event/{name}"), body).await {
         eprintln!("[coc-server] the Node server did not take the event {name}: {error}");
     }
+}
+
+/// Ask the Node server for something only it knows. Ask on every request and
+/// never keep the answer.
+pub async fn query(node: &Upstream, name: &str, body: &Value) -> Result<Value, RpcError> {
+    internal_call(node, &format!("query/{name}"), body).await
 }
 
 /// `ServerService.GetServer`: the Node server's name, version, identity and

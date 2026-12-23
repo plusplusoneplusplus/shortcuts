@@ -1,0 +1,124 @@
+//! A front with a fake Node server behind it that records what it gets.
+
+use std::convert::Infallible;
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex, OnceLock};
+
+use bytes::Bytes;
+use coc_base::service_owner::ServiceOwners;
+use coc_server::file_store::FileStores;
+use coc_server::internal::{self, Secret};
+use coc_server::proxy::{self, Readiness};
+use coc_server::rpc::Upstream;
+use coc_server::services::{self, Registry};
+use http_body_util::{BodyExt, Full};
+use hyper::body::Incoming;
+use hyper::header::HeaderValue;
+use hyper::{Request, Response};
+use hyper_util::rt::TokioIo;
+use serde_json::Value;
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::watch;
+
+/// What the fake Node server knows about schedules.
+const CONTEXT: &str =
+    r#"{"result":{"timeZone":"UTC","workspaces":[{"id":"ws","running":[],"lastRuns":{}}]}}"#;
+
+/// The (path, body) of each request the fake Node server got.
+type Seen = Arc<Mutex<Vec<(String, String)>>>;
+
+async fn fake_node() -> (SocketAddr, Seen) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let seen = Seen::default();
+    let record = Arc::clone(&seen);
+    tokio::spawn(async move {
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            let record = Arc::clone(&record);
+            tokio::spawn(async move {
+                let service = hyper::service::service_fn(move |req: Request<Incoming>| {
+                    let record = Arc::clone(&record);
+                    async move {
+                        let path = req.uri().path().to_owned();
+                        let body = req.into_body().collect().await.unwrap().to_bytes();
+                        let body = String::from_utf8_lossy(&body).into_owned();
+                        let answer = match path.ends_with("/query/schedule-context") {
+                            true => CONTEXT,
+                            false => "\"node\"",
+                        };
+                        record.lock().unwrap().push((path, body));
+                        Ok::<_, Infallible>(Response::new(Full::new(Bytes::from(answer))))
+                    }
+                });
+                let _ = hyper::server::conn::http1::Builder::new()
+                    .serve_connection(TokioIo::new(stream), service)
+                    .await;
+            });
+        }
+    });
+    (addr, seen)
+}
+
+pub struct Front {
+    public: SocketAddr,
+    channel: SocketAddr,
+    seen: Seen,
+}
+
+impl Front {
+    /// A front that owns the stores of files and answers the service `env`
+    /// names (`COMMENT_SERVICE`).
+    pub async fn start(env: &str) -> Front {
+        let vars = [(format!("COC_SERVICE_OWNER_{env}"), "server".to_owned())];
+        let owners = ServiceOwners::from_vars(services::SERVED, vars).unwrap();
+        let (node, seen) = fake_node().await;
+        let node = Upstream { addr: node, secret: HeaderValue::from_static("s") };
+        let files = FileStores::default();
+        let mut stores = internal::Registry::default();
+        files.all().into_iter().for_each(|store| store.register(&mut stores));
+        let internal = internal::bind_loopback().await.unwrap();
+        let channel = internal.local_addr().unwrap();
+        let (listening, _) = watch::channel(None);
+        tokio::spawn(internal::serve(internal, Secret::new("s"), stores, listening));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let public = listener.local_addr().unwrap();
+        let (tx, ready) = watch::channel(Readiness::Ready(node.addr));
+        // Keep the sender alive with the proxy.
+        std::mem::forget(tx);
+        let registry = Registry::for_owners(&owners, &node, &files);
+        let local = Arc::new(OnceLock::from(registry));
+        tokio::spawn(proxy::serve_with(listener, node.secret, ready, local));
+        Front { public, channel, seen }
+    }
+
+    pub async fn store(&self, op: &str, body: Value) -> Value {
+        let path = format!("/__coc_internal/v1/store/{op}");
+        serde_json::from_str(&post(self.channel, &path, body.to_string()).await).unwrap()
+    }
+
+    pub async fn rpc(&self, method: &str, body: Value) -> Value {
+        let path = format!("/rpc/coc.v1.{method}");
+        serde_json::from_str(&post(self.public, &path, body.to_string()).await).unwrap()
+    }
+
+    /// What Node got since the last call.
+    pub fn node_got(&self) -> Vec<(String, String)> {
+        std::mem::take(&mut self.seen.lock().unwrap())
+    }
+}
+
+async fn post(addr: SocketAddr, path: &str, body: String) -> String {
+    let stream = TcpStream::connect(addr).await.unwrap();
+    let (mut sender, conn) =
+        hyper::client::conn::http1::handshake(TokioIo::new(stream)).await.unwrap();
+    tokio::spawn(conn);
+    let req = Request::post(path)
+        .header("host", addr.to_string())
+        .header("content-type", "application/json")
+        .header("x-coc-front", "s")
+        .body(Full::new(Bytes::from(body)))
+        .unwrap();
+    let body = sender.send_request(req).await.unwrap().into_body().collect().await.unwrap();
+    String::from_utf8(body.to_bytes().to_vec()).unwrap()
+}

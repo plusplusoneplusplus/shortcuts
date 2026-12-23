@@ -20,7 +20,8 @@ use std::sync::{Arc, LazyLock};
 
 use regex::Regex;
 
-use crate::transcripts::json::write_js_number;
+use crate::schedules::iso_from_ms;
+use crate::transcripts::json::{write_js_number, Json};
 
 const MAX_DEPTH: usize = 100;
 const MAX_TOTAL_MERGE_KEYS: usize = 10_000;
@@ -82,6 +83,52 @@ pub struct Document {
     pub root: Value,
     pub sequences: Vec<Vec<Value>>,
     pub mappings: Vec<Mapping>,
+}
+
+/// Most values [`Document::to_json`] writes: aliases of aliases grow
+/// exponentially when every use is written out.
+const MAX_JSON_VALUES: usize = 200_000;
+
+impl Document {
+    /// The document as `JSON.stringify` writes it: dates as ISO text, numbers
+    /// JSON has none for as `null`, an alias once per use. `None` for bytes, a
+    /// collection that contains itself, or too many values.
+    pub fn to_json(&self) -> Option<Json> {
+        self.json_of(&self.root, 0, &mut 0)
+    }
+
+    fn json_of(&self, value: &Value, depth: usize, count: &mut usize) -> Option<Json> {
+        *count += 1;
+        // The loader nests at most MAX_DEPTH deep, so only a cycle is deeper.
+        if *count > MAX_JSON_VALUES || depth > self.sequences.len() + self.mappings.len() {
+            return None;
+        }
+        Some(match value {
+            Value::Null => Json::Null,
+            Value::Bool(value) => Json::Bool(*value),
+            Value::Num(value) if value.is_finite() => Json::Num(*value + 0.0),
+            Value::Num(_) => Json::Null,
+            Value::Str(text) => Json::Str(String::from_utf16_lossy(text)),
+            Value::Date(ms) => iso_from_ms(*ms).map_or(Json::Null, Json::Str),
+            Value::Binary(_) => return None,
+            Value::Seq(id) => Json::Arr(
+                self.sequences[*id]
+                    .iter()
+                    .map(|item| self.json_of(item, depth + 1, count))
+                    .collect::<Option<_>>()?,
+            ),
+            Value::Map(id) => Json::Obj(
+                self.mappings[*id]
+                    .entries()
+                    .iter()
+                    .map(|(key, item)| {
+                        let item = self.json_of(item, depth + 1, count)?;
+                        Some((String::from_utf16_lossy(key), item))
+                    })
+                    .collect::<Option<_>>()?,
+            ),
+        })
+    }
 }
 
 /// Where in the text a load failed; lines and columns count from 0. A key

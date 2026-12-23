@@ -1,0 +1,691 @@
+//! `coc.v1.AutomationService` methods answered by this front: list, get,
+//! create, update and delete of schedules, which are the files of the
+//! `schedules` store. A chat's own automations, Ralph sessions, dreams, event
+//! logs and prompt refinement live in Node, so requests for those are
+//! declined, and so is starting a run.
+//!
+//! The Node implementation is coc's `server/rpc/automation-service.ts` over
+//! `server/schedule/schedule-manager.ts`; checks run in its order and with
+//! its texts. Node runs the schedules. It answers what the files do not say
+//! (`schedule-context`), and after a change it reads the schedule again, sets
+//! its timer and updates the open pages (`schedule-changed`).
+
+use std::collections::HashMap;
+use std::path::Path;
+
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine;
+use coc_api::v1::automation_trigger::Kind;
+use coc_api::v1::{
+    ApiTrigger, Automation, AutomationAction, AutomationActionKind, AutomationChatPolicy,
+    AutomationRun, AutomationRunStatus, AutomationSource, AutomationState, AutomationTrigger,
+    CreateAutomationRequest, CreateAutomationResponse, CronTrigger, DeleteAutomationRequest,
+    DeleteAutomationResponse, GetAutomationRequest, GetAutomationResponse, ListAutomationsRequest,
+    ListAutomationsResponse, RepoEventFilter, RepoEventTrigger, UpdateAutomationRequest,
+    UpdateAutomationResponse,
+};
+use coc_native_core::comments::stored::is_valid_workspace_id;
+use coc_native_core::cron::{describe_cron, next_cron_time, resolve_time_zone};
+use coc_native_core::dreams::now_millis;
+use coc_native_core::repo_groups::values::GROUP_ID_PREFIX;
+use coc_native_core::schedules::fire::create_api_token;
+use coc_native_core::schedules::repo_on::repo_on_block_error;
+use coc_native_core::schedules::request::{
+    normalize_schedule_mode, parse_schedule_create_body, parse_schedule_update_body, Field,
+};
+use coc_native_core::schedules::store_service::{Destination, RepoSchedules};
+use coc_native_core::schedules::{js_trim, truthy};
+use coc_native_core::transcripts::json::Json;
+use prost_types::Timestamp;
+use serde::Deserialize;
+
+use super::{Answer, Code, ConnectError, Registry};
+use crate::file_store::FileStore;
+use crate::rpc::Upstream;
+
+pub const SERVICE: &str = "AutomationService";
+pub const LIST: &str = "coc.v1.AutomationService/ListAutomations";
+pub const GET: &str = "coc.v1.AutomationService/GetAutomation";
+pub const CREATE: &str = "coc.v1.AutomationService/CreateAutomation";
+pub const UPDATE: &str = "coc.v1.AutomationService/UpdateAutomation";
+pub const DELETE: &str = "coc.v1.AutomationService/DeleteAutomation";
+
+/// Node's `schedule-changed` event and `schedule-context` query
+/// (`server/front-events.ts`).
+const CHANGED_EVENT: &str = "schedule-changed";
+const CONTEXT_QUERY: &str = "schedule-context";
+const UPDATABLE: [&str; 7] =
+    ["name", "triggers", "action", "state", "on_failure_stop", "source", "api_token"];
+
+pub fn register(registry: &mut Registry, node: &Upstream, store: &FileStore) {
+    let service = Service { node: node.clone(), store: store.clone() };
+    macro_rules! method {
+        ($path:expr, $handler:ident) => {
+            let service = service.clone();
+            registry.register_unary($path, move |request| {
+                let service = service.clone();
+                async move { service.$handler(request).await }
+            });
+        };
+    }
+    method!(LIST, list);
+    method!(GET, get);
+    method!(CREATE, create);
+    method!(UPDATE, update);
+    method!(DELETE, delete);
+}
+
+fn invalid(message: impl Into<String>) -> Answer {
+    ConnectError::new(Code::InvalidArgument, message).into()
+}
+
+fn not_found(id: &str) -> Answer {
+    ConnectError::new(Code::NotFound, format!("automation {id} not found")).into()
+}
+
+/// connect-node's answer for an error that is not a `ConnectError`.
+fn internal() -> Answer {
+    ConnectError::new(Code::Internal, "internal error").into()
+}
+
+/// The workspace and schedule an automation id names. Declines an id of
+/// something Node keeps, and any it would read in a way of its own.
+fn parse_id(id: &str) -> Result<(String, String), Answer> {
+    let (workspace, schedule) = URL_SAFE_NO_PAD
+        .decode(id)
+        .ok()
+        .and_then(|json| serde_json::from_slice::<(String, String)>(&json).ok())
+        .ok_or(Answer::Decline)?;
+    // A chat's automations and Ralph sessions have a prefix too.
+    let elsewhere = schedule.contains(':') && !schedule.starts_with("repo:");
+    if schedule.is_empty() || elsewhere || !is_valid_workspace_id(&workspace) {
+        return Err(Answer::Decline);
+    }
+    Ok((workspace, schedule))
+}
+
+/// What Node knows about the schedules of some workspaces.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Context {
+    time_zone: String,
+    workspaces: Vec<WorkspaceContext>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct WorkspaceContext {
+    id: String,
+    root_path: Option<String>,
+    /// The schedules with a run in progress.
+    running: Vec<String>,
+    /// The latest run by schedule.
+    last_runs: HashMap<String, Run>,
+}
+
+/// A run as `schedule-run-history.ts` keeps it.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Run {
+    id: String,
+    status: String,
+    trigger: String,
+    started_at: Option<String>,
+    completed_at: Option<String>,
+    process_id: Option<String>,
+    task_id: Option<String>,
+    error: Option<String>,
+    summary: Option<String>,
+    duration_ms: Option<f64>,
+}
+
+impl Run {
+    fn message(&self) -> Result<AutomationRun, Answer> {
+        let status = match self.status.as_str() {
+            "running" => AutomationRunStatus::Running,
+            "completed" => AutomationRunStatus::Succeeded,
+            "failed" => AutomationRunStatus::Failed,
+            "missed" => AutomationRunStatus::Missed,
+            _ => AutomationRunStatus::Unspecified,
+        };
+        Ok(AutomationRun {
+            id: self.id.clone(),
+            status: status.into(),
+            trigger: self.trigger.clone(),
+            started_at: time(self.started_at.as_deref())?,
+            finished_at: time(self.completed_at.as_deref())?,
+            chat_id: self.process_id.clone().unwrap_or_default(),
+            error: self.error.clone().unwrap_or_default(),
+            summary: self.summary.clone().unwrap_or_default(),
+            // `Math.round`, which takes halves up.
+            duration_ms: (self.duration_ms.unwrap_or(0.0) + 0.5).floor().max(0.0) as i64,
+            task_id: self.task_id.clone().unwrap_or_default(),
+        })
+    }
+}
+
+/// An ISO instant as `Date.toISOString()` writes it. Declines other texts,
+/// which JavaScript's `Date` may still read.
+fn time(text: Option<&str>) -> Result<Option<Timestamp>, Answer> {
+    let Some(text) = text.filter(|text| !text.is_empty()) else { return Ok(None) };
+    if text.len() != "2026-01-01T00:00:00.000Z".len() || !text.ends_with('Z') {
+        return Err(Answer::Decline);
+    }
+    text.parse().map(Some).map_err(|_| Answer::Decline)
+}
+
+/// A field that is a text or not there.
+fn text<'a>(entry: &'a Json, key: &str) -> Result<&'a str, Answer> {
+    match entry.get(key) {
+        None | Some(Json::Null) => Ok(""),
+        Some(Json::Str(value)) => Ok(value),
+        Some(_) => Err(Answer::Decline),
+    }
+}
+
+fn texts(value: Option<&Json>) -> Result<Vec<String>, Answer> {
+    let text = |value: &Json| value.as_str().map(str::to_owned).ok_or(Answer::Decline);
+    match value {
+        None | Some(Json::Null) => Ok(Vec::new()),
+        Some(Json::Arr(items)) => items.iter().map(text).collect(),
+        Some(value) => Ok(vec![text(value)?]),
+    }
+}
+
+fn event_trigger(event: &Json) -> Result<AutomationTrigger, Answer> {
+    let filters = event.get("filters").and_then(Json::as_array).unwrap_or(&[]);
+    let filters = filters.iter().map(|filter| {
+        Ok(RepoEventFilter {
+            field: text(filter, "field")?.to_owned(),
+            op: text(filter, "op")?.to_owned(),
+            values: texts(filter.get("value"))?,
+        })
+    });
+    let trigger = RepoEventTrigger {
+        event: text(event, "event")?.to_owned(),
+        actions: texts(event.get("actions"))?,
+        filters: filters.collect::<Result<_, Answer>>()?,
+    };
+    Ok(AutomationTrigger { kind: Some(Kind::RepoEvent(trigger)) })
+}
+
+/// A map crosses protobuf in any order, so one with several entries is Node's
+/// to answer: it keeps the order they are stored in.
+fn params(entry: &Json) -> Result<HashMap<String, String>, Answer> {
+    match entry.get("params") {
+        None | Some(Json::Null) => Ok(HashMap::new()),
+        Some(Json::Obj(fields)) if fields.len() < 2 => fields
+            .iter()
+            .map(|(key, value)| Ok((key.clone(), value.as_str().ok_or(Answer::Decline)?.into())))
+            .collect(),
+        Some(_) => Err(Answer::Decline),
+    }
+}
+
+/// `toAutomation`: a stored schedule as its message.
+fn automation(
+    workspace: &WorkspaceContext,
+    time_zone: &str,
+    entry: &Json,
+    with_last_run: bool,
+) -> Result<Automation, Answer> {
+    let id = text(entry, "id")?;
+    let status = text(entry, "status")?;
+    let cron = text(entry, "cron")?;
+    let mut triggers = Vec::new();
+    let mut next_run_at = None;
+    if !cron.is_empty() {
+        if status == "active" {
+            let next = next_cron_time(cron, now_millis(), &resolve_time_zone(time_zone))
+                .map_err(|_| Answer::Decline)?;
+            next_run_at = next.map(|ms| Timestamp {
+                seconds: ms.div_euclid(1000),
+                nanos: ms.rem_euclid(1000) as i32 * 1_000_000,
+            });
+        }
+        let kind = Kind::Cron(CronTrigger {
+            expression: cron.to_owned(),
+            text: describe_cron(cron),
+            time_zone: time_zone.to_owned(),
+        });
+        triggers.push(AutomationTrigger { kind: Some(kind) });
+    }
+    for event in entry.get("events").and_then(Json::as_array).unwrap_or(&[]) {
+        triggers.push(event_trigger(event)?);
+    }
+    if let Some(api) = entry.get("api").filter(|api| truthy(Some(api))) {
+        let created_at = time(Some(text(api, "createdAt")?))?;
+        triggers.push(AutomationTrigger { kind: Some(Kind::Api(ApiTrigger { created_at })) });
+    }
+    let mode = text(entry, "mode")?;
+    let mode = match normalize_schedule_mode(entry.get("mode")) {
+        Some(mode) => mode,
+        None if matches!(entry.get("mode"), None | Some(Json::Null)) => "autopilot",
+        None => mode,
+    };
+    let action = AutomationAction {
+        kind: match text(entry, "targetType")? {
+            "script" => AutomationActionKind::Script,
+            _ => AutomationActionKind::Prompt,
+        }
+        .into(),
+        prompt: text(entry, "target")?.to_owned(),
+        provider: text(entry, "provider")?.to_owned(),
+        model: text(entry, "model")?.to_owned(),
+        mode: mode.to_owned(),
+        output_folder: text(entry, "outputFolder")?.to_owned(),
+        chat_policy: match text(entry, "chatPolicy")? {
+            "one-per-item" => AutomationChatPolicy::OnePerItem,
+            _ => AutomationChatPolicy::NewPerRun,
+        }
+        .into(),
+        params: params(entry)?,
+    };
+    let project = workspace.id.starts_with(GROUP_ID_PREFIX);
+    let place = |here: bool| if here { workspace.id.clone() } else { String::new() };
+    let key = Json::Arr(vec![Json::Str(workspace.id.clone()), Json::Str(id.to_owned())]);
+    let last_run = workspace.last_runs.get(id).filter(|_| with_last_run);
+    Ok(Automation {
+        id: URL_SAFE_NO_PAD.encode(key.stringify()),
+        name: text(entry, "name")?.to_owned(),
+        project_id: place(project),
+        repo_id: place(!project),
+        triggers,
+        action: Some(action),
+        state: match status {
+            "active" => AutomationState::Active,
+            "paused" => AutomationState::Paused,
+            _ => AutomationState::Stopped,
+        }
+        .into(),
+        on_failure_stop: text(entry, "onFailure")? == "stop",
+        source: match text(entry, "source")? {
+            "repo" => AutomationSource::Repo,
+            _ => AutomationSource::User,
+        }
+        .into(),
+        created_at: time(Some(text(entry, "createdAt")?))?,
+        running: workspace.running.iter().any(|running| running == id),
+        next_run_at,
+        last_run: last_run.map(Run::message).transpose()?,
+        ..Default::default()
+    })
+}
+
+/// `scheduleBody`: the schedule request body for the fields an automation
+/// sets (those in `paths` for an update), which the schedule parsers check.
+fn schedule_body(automation: &Automation, paths: Option<&[String]>) -> Json {
+    let has = |path: &str| paths.is_none_or(|paths| paths.iter().any(|p| p == path));
+    let string = |text: &str| Json::Str(text.to_owned());
+    let mut body: Vec<(String, Json)> = Vec::new();
+    let mut set = |key: &str, value: Json| body.push((key.to_owned(), value));
+    if has("name") {
+        set("name", string(&automation.name));
+    }
+    if has("triggers") {
+        let kinds = || automation.triggers.iter().filter_map(|trigger| trigger.kind.as_ref());
+        let cron = kinds().find_map(|kind| match kind {
+            Kind::Cron(cron) => Some(js_trim(&cron.expression)),
+            _ => None,
+        });
+        set("cron", cron.filter(|cron| !cron.is_empty()).map_or(Json::Null, string));
+        let events = kinds().filter_map(|kind| match kind {
+            Kind::RepoEvent(event) => Some(event_body(event)),
+            _ => None,
+        });
+        set("events", Json::Arr(events.collect()));
+    }
+    if has("state") {
+        match automation.state() {
+            AutomationState::Active => set("status", string("active")),
+            AutomationState::Paused => set("status", string("paused")),
+            AutomationState::Stopped => set("status", string("stopped")),
+            AutomationState::Unspecified => {}
+        }
+    }
+    if has("on_failure_stop") {
+        set("onFailure", string(if automation.on_failure_stop { "stop" } else { "notify" }));
+    }
+    if let Some(action) = automation.action.as_ref().filter(|_| has("action")) {
+        let script = action.kind() == AutomationActionKind::Script;
+        let per_item = action.chat_policy() == AutomationChatPolicy::OnePerItem;
+        let params = action.params.iter().map(|(key, value)| (key.clone(), string(value)));
+        set("target", string(&action.prompt));
+        set("targetType", string(if script { "script" } else { "prompt" }));
+        set("params", Json::Obj(params.collect()));
+        set("outputFolder", string(&action.output_folder));
+        set("model", string(&action.model));
+        set("mode", string(if action.mode.is_empty() { "autopilot" } else { &action.mode }));
+        if !action.provider.is_empty() {
+            set("provider", string(&action.provider));
+        } else if paths.is_some() {
+            set("provider", Json::Null);
+        }
+        set("chatPolicy", string(if per_item { "one-per-item" } else { "new-per-run" }));
+    }
+    Json::Obj(body)
+}
+
+fn event_body(event: &RepoEventTrigger) -> Json {
+    let string = |text: &String| Json::Str(text.clone());
+    let strings = |texts: &[String]| Json::Arr(texts.iter().map(string).collect());
+    let mut body = vec![("event".to_owned(), string(&event.event))];
+    if !event.actions.is_empty() {
+        body.push(("actions".to_owned(), strings(&event.actions)));
+    }
+    if !event.filters.is_empty() {
+        let filters = event.filters.iter().map(|filter| {
+            let value = match filter.op.as_str() {
+                "one_of" | "not_one_of" => strings(&filter.values),
+                _ => Json::Str(filter.values.first().cloned().unwrap_or_default()),
+            };
+            Json::Obj(vec![
+                ("field".to_owned(), string(&filter.field)),
+                ("op".to_owned(), string(&filter.op)),
+                ("value".to_owned(), value),
+            ])
+        });
+        body.push(("filters".to_owned(), Json::Arr(filters.collect())));
+    }
+    Json::Obj(body)
+}
+
+/// The new schedule of a create request's parsed fields: those with a value.
+fn new_entry(fields: Vec<Field>) -> Json {
+    Json::Obj(fields.into_iter().filter_map(|(key, value)| Some((key, value?))).collect())
+}
+
+/// A request's params come in no order, so several are Node's to store.
+fn check_params(automation: &Automation) -> Result<(), Answer> {
+    match &automation.action {
+        Some(action) if action.params.len() > 1 => Err(Answer::Decline),
+        _ => Ok(()),
+    }
+}
+
+fn check_mask(paths: &[String]) -> Result<(), Answer> {
+    let unknown: Vec<&str> =
+        paths.iter().map(String::as_str).filter(|path| !UPDATABLE.contains(path)).collect();
+    if paths.is_empty() {
+        return Err(invalid("can't update nothing"));
+    }
+    if !unknown.is_empty() {
+        return Err(invalid(format!("can't update {}", unknown.join(", "))));
+    }
+    Ok(())
+}
+
+/// One schedule, where it is and what Node knows about it.
+struct Found {
+    schedules: RepoSchedules,
+    workspace: WorkspaceContext,
+    time_zone: String,
+    entry: Json,
+}
+
+#[derive(Clone)]
+struct Service {
+    node: Upstream,
+    store: FileStore,
+}
+
+impl Service {
+    /// What Node knows; declines when it does not say.
+    async fn context(&self, request: serde_json::Value) -> Result<Context, Answer> {
+        let context = crate::rpc::query(&self.node, CONTEXT_QUERY, &request)
+            .await
+            .map_err(|_| Answer::Decline)?;
+        let context: Context = serde_json::from_value(context).map_err(|_| Answer::Decline)?;
+        if context.workspaces.iter().any(|workspace| !is_valid_workspace_id(&workspace.id)) {
+            return Err(Answer::Decline);
+        }
+        Ok(context)
+    }
+
+    /// The one workspace `id`, with the time zone.
+    async fn workspace(&self, id: &str) -> Result<(WorkspaceContext, String), Answer> {
+        let mut context = self.context(serde_json::json!({ "repoId": id })).await?;
+        let workspace = context.workspaces.pop().filter(|workspace| workspace.id == id);
+        Ok((workspace.ok_or(Answer::Decline)?, context.time_zone))
+    }
+
+    /// The schedules of a workspace. Declines until Node has opened the store.
+    fn schedules(&self, workspace: &WorkspaceContext) -> Result<RepoSchedules, Answer> {
+        let data_dir = self.store.data_dir().ok_or(Answer::Decline)?;
+        let root = workspace.root_path.as_deref().filter(|root| !root.is_empty());
+        Ok(RepoSchedules::new(Path::new(data_dir), &workspace.id, root))
+    }
+
+    async fn find(&self, id: &str) -> Result<Found, Answer> {
+        let (workspace, schedule) = parse_id(id)?;
+        let (workspace, time_zone) = self.workspace(&workspace).await?;
+        let schedules = self.schedules(&workspace)?;
+        let entry = blocking({
+            let schedules = schedules.clone();
+            move || schedules.get(&schedule, now_millis() as f64)
+        })
+        .await?
+        .map_err(|_| Answer::Decline)?
+        .ok_or_else(|| not_found(id))?;
+        Ok(Found { schedules, workspace, time_zone, entry })
+    }
+
+    async fn changed(&self, workspace: &str, schedule: &str) {
+        let body = serde_json::json!({ "workspaceId": workspace, "scheduleId": schedule });
+        crate::rpc::send_event(&self.node, CHANGED_EVENT, &body).await;
+    }
+
+    async fn list(&self, req: ListAutomationsRequest) -> Result<ListAutomationsResponse, Answer> {
+        if req.ralph || req.include_chats || !req.chat_id.is_empty() {
+            return Err(Answer::Decline);
+        }
+        let context = self
+            .context(serde_json::json!({
+                "projectId": req.project_id,
+                "projectOnly": req.project_only,
+                "repoId": req.repo_id,
+                "skipLastRun": req.skip_last_run,
+            }))
+            .await?;
+        let schedules = context
+            .workspaces
+            .iter()
+            .map(|workspace| self.schedules(workspace))
+            .collect::<Result<Vec<_>, _>>()?;
+        let entries = blocking(move || {
+            let now = now_millis() as f64;
+            let entries = schedules.iter().map(|schedules| {
+                let mut entries = schedules.user_entries()?;
+                entries.extend(schedules.repo_entries(now)?);
+                Ok(entries)
+            });
+            entries.collect::<Result<Vec<_>, String>>()
+        })
+        .await?
+        .map_err(|_| Answer::Decline)?;
+        let mut automations = Vec::new();
+        for (workspace, entries) in context.workspaces.iter().zip(&entries) {
+            for entry in entries {
+                automations.push(automation(
+                    workspace,
+                    &context.time_zone,
+                    entry,
+                    !req.skip_last_run,
+                )?);
+            }
+        }
+        Ok(ListAutomationsResponse { automations })
+    }
+
+    async fn get(&self, req: GetAutomationRequest) -> Result<GetAutomationResponse, Answer> {
+        if req.include_events {
+            return Err(Answer::Decline);
+        }
+        let found = self.find(&req.id).await?;
+        let automation = automation(&found.workspace, &found.time_zone, &found.entry, true)?;
+        Ok(GetAutomationResponse { automation: Some(automation), ..Default::default() })
+    }
+
+    async fn create(
+        &self,
+        req: CreateAutomationRequest,
+    ) -> Result<CreateAutomationResponse, Answer> {
+        // Checks and refinement without a save are Node's.
+        if req.ralph.is_some() || req.validate_only {
+            return Err(Answer::Decline);
+        }
+        if req.project_id.is_empty() == req.repo_id.is_empty() {
+            return Err(invalid("set exactly one of project_id and repo_id"));
+        }
+        let wanted = req.automation.ok_or_else(|| invalid("automation is required"))?;
+        if !req.chat_id.is_empty() {
+            return Err(Answer::Decline);
+        }
+        if req.run_once {
+            return Err(invalid("run_once needs chat_id"));
+        }
+        if req.refine_prompt {
+            return Err(invalid("refine_prompt needs validate_only"));
+        }
+        let workspace = if req.project_id.is_empty() { req.repo_id } else { req.project_id };
+        if !is_valid_workspace_id(&workspace) {
+            return Err(Answer::Decline);
+        }
+        check_params(&wanted)?;
+        let entry =
+            new_entry(parse_schedule_create_body(&schedule_body(&wanted, None)).map_err(invalid)?);
+        let (workspace, time_zone) = self.workspace(&workspace).await?;
+        let schedules = self.schedules(&workspace)?;
+        let entry = blocking(move || schedules.create(&entry, now_millis() as f64))
+            .await?
+            .map_err(invalid)?;
+        self.changed(&workspace.id, text(&entry, "id")?).await;
+        let automation = automation(&workspace, &time_zone, &entry, false).map_err(written)?;
+        Ok(CreateAutomationResponse { automation: Some(automation), ..Default::default() })
+    }
+
+    async fn update(
+        &self,
+        req: UpdateAutomationRequest,
+    ) -> Result<UpdateAutomationResponse, Answer> {
+        let wanted = req.automation.filter(|automation| !automation.id.is_empty());
+        let wanted = wanted.ok_or_else(|| invalid("automation.id is required"))?;
+        parse_id(&wanted.id)?;
+        let paths = req.update_mask.unwrap_or_default().paths;
+        check_mask(&paths)?;
+        let Found { schedules, workspace, time_zone, mut entry } = self.find(&wanted.id).await?;
+        // What this front cannot answer goes to Node before anything changes.
+        automation(&workspace, &time_zone, &entry, true)?;
+        check_params(&wanted)?;
+
+        let mut id = text(&entry, "id")?.to_owned();
+        let has = |path: &str| paths.iter().any(|p| p == path);
+        let plain: Vec<String> = paths
+            .iter()
+            .filter(|p| !matches!(p.as_str(), "source" | "api_token"))
+            .cloned()
+            .collect();
+        if !plain.is_empty() {
+            let updates = parse_schedule_update_body(&schedule_body(&wanted, Some(&plain)))
+                .map_err(invalid)?;
+            let events = updates.iter().find(|(key, _)| key == "events");
+            if let Some((_, events)) = events.filter(|_| is_repo(&entry)) {
+                check_on_block(events.as_ref())?;
+            }
+            let (schedules, target) = (schedules.clone(), id.clone());
+            let now = now_millis() as f64;
+            entry = blocking(move || schedules.update(&target, &updates, now))
+                .await?
+                .map_err(|_| internal())?
+                .ok_or_else(|| not_found(&wanted.id))?;
+            self.changed(&workspace.id, &id).await;
+        }
+        let mut api_token = String::new();
+        if has("api_token") {
+            let on = wanted.triggers.iter().any(|t| matches!(t.kind, Some(Kind::Api(_))));
+            let mut api = None;
+            if on {
+                let made = create_api_token(now_millis() as f64).map_err(|_| internal())?;
+                let made_api = made.prop("api").stringify().and_then(|api| Json::parse(&api));
+                api = Some(made_api.ok_or_else(internal)?);
+                api_token = made.prop("token").js_string();
+            }
+            let (schedules, target) = (schedules.clone(), id.clone());
+            let now = now_millis() as f64;
+            entry = blocking(move || schedules.set_api(&target, api.as_ref(), now))
+                .await?
+                .map_err(|_| internal())?
+                .ok_or_else(internal)?;
+            self.changed(&workspace.id, &id).await;
+        }
+        if has("source") {
+            let destination = match wanted.source() {
+                AutomationSource::User => Destination::User,
+                AutomationSource::Repo => Destination::Repo,
+                AutomationSource::Unspecified => {
+                    return Err(invalid("source must be USER or REPO"))
+                }
+            };
+            if destination == Destination::Repo {
+                check_on_block(entry.get("events"))?;
+            }
+            let (schedules, target) = (schedules.clone(), id.clone());
+            let now = now_millis() as f64;
+            entry = blocking(move || schedules.move_to(&target, destination, now))
+                .await?
+                .map_err(invalid)?;
+            let moved = text(&entry, "id").map_err(written)?.to_owned();
+            self.changed(&workspace.id, &id).await;
+            self.changed(&workspace.id, &moved).await;
+            id = moved;
+        }
+        debug_assert_eq!(text(&entry, "id").ok(), Some(id.as_str()));
+        let automation = automation(&workspace, &time_zone, &entry, true).map_err(written)?;
+        Ok(UpdateAutomationResponse { automation: Some(automation), api_token })
+    }
+
+    async fn delete(
+        &self,
+        req: DeleteAutomationRequest,
+    ) -> Result<DeleteAutomationResponse, Answer> {
+        let Found { schedules, workspace, entry, .. } = self.find(&req.id).await?;
+        let id = text(&entry, "id")?.to_owned();
+        let target = id.clone();
+        match blocking(move || schedules.remove(&target)).await? {
+            Ok(true) => {}
+            Ok(false) => return Err(not_found(&req.id)),
+            Err(message) => {
+                let gone = message.contains("not found") || message.contains("not available");
+                let code = if gone { Code::NotFound } else { Code::Internal };
+                return Err(ConnectError::new(code, message).into());
+            }
+        }
+        self.changed(&workspace.id, &id).await;
+        Ok(DeleteAutomationResponse {})
+    }
+}
+
+/// A request whose change is made is never left to Node, which would make it
+/// again.
+fn written(answer: Answer) -> Answer {
+    match answer {
+        Answer::Decline => internal(),
+        answer => answer,
+    }
+}
+
+fn is_repo(entry: &Json) -> bool {
+    entry.get("source").and_then(Json::as_str) == Some("repo")
+}
+
+fn check_on_block(events: Option<&Json>) -> Result<(), Answer> {
+    let events = events.and_then(Json::as_array).unwrap_or(&[]);
+    repo_on_block_error(events).map_or(Ok(()), |error| Err(invalid(error)))
+}
+
+/// Run file work off the async threads.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, Answer> {
+    tokio::task::spawn_blocking(work).await.map_err(|_| internal())
+}

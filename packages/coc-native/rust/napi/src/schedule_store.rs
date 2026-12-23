@@ -10,8 +10,9 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 
+use coc_base::store_owner::StoreId;
 use coc_native_core::schedules::repo_event_diff::{self, DiffInput};
-use coc_native_core::schedules::yaml_store;
+use coc_native_core::schedules::{store_service, yaml_store};
 use coc_native_core::store::schedule_run;
 use coc_native_core::transcripts::json::Json;
 use napi::bindgen_prelude::AsyncTask;
@@ -71,14 +72,48 @@ impl Task for ScheduleFileTask {
     }
 }
 
-fn task(op: ScheduleFileOp) -> AsyncTask<ScheduleFileTask> {
-    AsyncTask::new(ScheduleFileTask(Some(op)))
+/// The files belong to the `schedules` store, so only its owner writes them.
+fn task(op: ScheduleFileOp) -> Result<AsyncTask<ScheduleFileTask>> {
+    crate::store_owner::node_may_open(StoreId::Schedules)?;
+    Ok(AsyncTask::new(ScheduleFileTask(Some(op))))
+}
+
+pub struct ScheduleStoreCallTask {
+    data_dir: String,
+    op: String,
+    args: String,
+}
+
+impl Task for ScheduleStoreCallTask {
+    type Output = String;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<String> {
+        Ok(store_service::call_json(&self.data_dir, &self.op, &self.args))
+    }
+
+    fn resolve(&mut self, _env: Env, output: String) -> Result<String> {
+        Ok(output)
+    }
+}
+
+/// Run one of `schedules::store_service`'s operations with JSON arguments;
+/// resolves `{ answer }` or `{ error }` as JSON text. Throws when coc-server owns the `schedules`
+/// store: call it over the internal channel then.
+#[napi(ts_return_type = "Promise<string>")]
+pub fn schedule_store_call_json(
+    data_dir: String,
+    op: String,
+    args_json: String,
+) -> Result<AsyncTask<ScheduleStoreCallTask>> {
+    crate::store_owner::node_may_open(StoreId::Schedules)?;
+    Ok(AsyncTask::new(ScheduleStoreCallTask { data_dir, op, args: args_json }))
 }
 
 /// Write `<dir>/<entry.id>.yaml` atomically (js-yaml output, width 120).
 #[napi(ts_return_type = "Promise<void>")]
 pub fn save_schedule_yaml(dir: String, entry_json: String) -> Result<AsyncTask<ScheduleFileTask>> {
-    Ok(task(ScheduleFileOp::SaveSchedule { dir: dir.into(), entry: parse_json(&entry_json)? }))
+    task(ScheduleFileOp::SaveSchedule { dir: dir.into(), entry: parse_json(&entry_json)? })
 }
 
 /// Write every entry of a repo and delete the other `*.yaml` files in `dir`;
@@ -88,18 +123,18 @@ pub fn save_repo_schedule_yamls(
     dir: String,
     entries_json: String,
 ) -> Result<AsyncTask<ScheduleFileTask>> {
-    Ok(task(ScheduleFileOp::SaveRepo { dir: dir.into(), entries: parse_array(&entries_json)? }))
+    task(ScheduleFileOp::SaveRepo { dir: dir.into(), entries: parse_array(&entries_json)? })
 }
 
 /// Delete `<dir>/<id>.yaml`; a missing file is fine.
 #[napi(ts_return_type = "Promise<void>")]
-pub fn delete_schedule_yaml(dir: String, id: String) -> AsyncTask<ScheduleFileTask> {
+pub fn delete_schedule_yaml(dir: String, id: String) -> Result<AsyncTask<ScheduleFileTask>> {
     task(ScheduleFileOp::DeleteSchedule { dir: dir.into(), id })
 }
 
 /// Delete every `*.yaml` in `dir`, then `dir` unless other files remain.
 #[napi(ts_return_type = "Promise<void>")]
-pub fn delete_repo_schedule_yamls(dir: String) -> AsyncTask<ScheduleFileTask> {
+pub fn delete_repo_schedule_yamls(dir: String) -> Result<AsyncTask<ScheduleFileTask>> {
     task(ScheduleFileOp::DeleteRepo { dir: dir.into() })
 }
 
@@ -112,12 +147,12 @@ pub fn write_repo_schedule_yaml(
     entry_json: String,
     repo_id: String,
 ) -> Result<AsyncTask<ScheduleFileTask>> {
-    Ok(task(ScheduleFileOp::WriteRepoSchedule {
+    task(ScheduleFileOp::WriteRepoSchedule {
         dir: schedule_dir.into(),
         stem,
         entry: parse_json(&entry_json)?,
         repo_id,
-    }))
+    })
 }
 
 /// Restore a snapshot's schedule files into `dir` (js-yaml output, no

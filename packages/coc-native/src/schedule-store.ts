@@ -17,13 +17,16 @@
  * pre-port TypeScript.
  */
 
+import { internalChannel } from './internal-channel';
 import { observed } from './observe';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
+import { storeOwner } from './store-owner';
 import { type NativeDatabase, nativeDatabaseHandle, withSqliteError } from './sqlite';
 
 /** The exact addon slice the schedule store capability requires. */
 export interface NativeScheduleStoreAddon {
+    scheduleStoreCallJson: typeof Bindings.scheduleStoreCallJson;
     saveScheduleYaml: typeof Bindings.saveScheduleYaml;
     saveRepoScheduleYamls: typeof Bindings.saveRepoScheduleYamls;
     deleteScheduleYaml: typeof Bindings.deleteScheduleYaml;
@@ -39,7 +42,7 @@ export interface NativeScheduleStoreAddon {
 }
 
 const FUNCTIONS = [
-    'saveScheduleYaml', 'saveRepoScheduleYamls', 'deleteScheduleYaml', 'deleteRepoScheduleYamls',
+    'scheduleStoreCallJson', 'saveScheduleYaml', 'saveRepoScheduleYamls', 'deleteScheduleYaml', 'deleteRepoScheduleYamls',
     'writeRepoScheduleYaml', 'writeSnapshotScheduleYamls', 'snapshotScheduleRuns', 'importSnapshotScheduleRuns',
     'countScheduleRuns', 'deleteAllScheduleRuns', 'repoEventSnapshotLimits', 'diffRepoEventItems',
 ] as const;
@@ -131,6 +134,81 @@ export function writeSnapshotScheduleYamls(dir: string, schedules: readonly unkn
             dir, JSON.stringify(schedules), existingIds ? [...existingIds] : undefined);
     } catch (error) {
         throw withFsCode(error);
+    }
+}
+
+// ============================================================================
+// Changing schedules
+// ============================================================================
+
+/** The repo whose schedules change; `rootPath` is its folder, when known. */
+export interface ScheduleScope {
+    repoId: string;
+    rootPath?: string;
+}
+
+/**
+ * The changes to schedule files: a user schedule's YAML, a repo schedule's
+ * `.github/schedules/` file and its machine-local status and API trigger.
+ * `E` is coc's schedule entry.
+ *
+ * Every change runs in the process that owns the `schedules` store
+ * (`COC_STORE_OWNER_SCHEDULES`): here through the addon, or in coc-server over
+ * the internal channel, where it fails with `unavailable` when coc-server is
+ * not there. Each reads the files, applies one change and writes them back in
+ * one step, and answers the schedule as it is stored.
+ */
+export class NativeScheduleStore<E extends { id: string }> {
+    public constructor(private readonly dataDir: string) {}
+
+    /** Tell coc-server, when it owns the store, where it is; it answers AutomationService calls itself from then on. */
+    public async open(): Promise<void> {
+        if (storeOwner('schedules') === 'server') await internalChannel().call('schedules', 'open', { dataDir: this.dataDir });
+    }
+
+    /** Write one user schedule as it is. */
+    public async save(repoId: string, entry: E): Promise<void> {
+        await this.call('save', { repoId }, { entry });
+    }
+
+    /** Add a user schedule under a new id. */
+    public create(repoId: string, entry: Omit<E, 'id' | 'createdAt'>): Promise<E> {
+        return this.call('create', { repoId }, { entry });
+    }
+
+    /**
+     * Change a schedule's fields; undefined when there is no such schedule.
+     * `cron: null` and `events: null` remove those triggers; any other key set
+     * to undefined is cleared.
+     */
+    public async update(scope: ScheduleScope, id: string, updates: object): Promise<E | undefined> {
+        const entries = Object.entries(updates).map(([key, value]) => value === undefined ? [key] : [key, value]);
+        return await this.call<E | null>('update', scope, { id, updates: entries }) ?? undefined;
+    }
+
+    /** Set (or, without `api`, clear) the API trigger; undefined when there is no such schedule. */
+    public async setApi(scope: ScheduleScope, id: string, api: unknown): Promise<E | undefined> {
+        return await this.call<E | null>('setApi', scope, { id, api }) ?? undefined;
+    }
+
+    /** Delete a schedule. False when the user has none with this id; rejects for a repo schedule that is not there. */
+    public remove(scope: ScheduleScope, id: string): Promise<boolean> {
+        return this.call('remove', scope, { id });
+    }
+
+    /** Move a schedule between the user's and the repo's; answers it under its new id. */
+    public move(scope: ScheduleScope, id: string, destination: 'user' | 'repo'): Promise<E> {
+        return this.call('move', scope, { id, destination });
+    }
+
+    private async call<T>(op: string, scope: ScheduleScope, input: object): Promise<T> {
+        const args = JSON.stringify({ ...scope, ...input, nowMs: Date.now() });
+        const text = storeOwner('schedules') === 'server'
+            ? await internalChannel().call<string>('schedules', op, { dataDir: this.dataDir, args })
+            : await loadNativeScheduleStore().scheduleStoreCallJson(this.dataDir, op, args);
+        const { answer, error } = JSON.parse(text) as { answer: T; error?: string };
+        if (error !== undefined) throw withFsCode(new Error(error));
+        return answer;
     }
 }
 

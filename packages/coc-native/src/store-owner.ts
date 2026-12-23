@@ -14,11 +14,11 @@ import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './load
 import type * as Bindings from './native-bindings';
 
 /** The stores that have an owner switch. */
-export type StoreId = 'notes_index' | 'comments' | 'sqlite';
+export type StoreId = 'notes_index' | 'comments' | 'schedules' | 'sqlite';
 /** The process that opens a store. */
 export type StoreOwner = 'node' | 'server';
 
-export const STORE_IDS: readonly StoreId[] = ['notes_index', 'comments', 'sqlite'];
+export const STORE_IDS: readonly StoreId[] = ['notes_index', 'comments', 'schedules', 'sqlite'];
 
 interface NativeStoreOwnerAddon {
     storeOwners: typeof Bindings.storeOwners;
