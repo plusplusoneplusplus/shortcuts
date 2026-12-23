@@ -13,6 +13,7 @@
 import { lookupCloneBaseUrl, registerCloneBaseUrls } from '../../repos/cloneRegistry';
 import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-shared/coc';
 import { tr } from '../../../i18n';
+import { decodeSegment } from '../routePath';
 
 export interface PopOutGitReviewParams {
     workspaceId: string;
@@ -52,9 +53,11 @@ export function parsePopOutGitReviewRoute(hash: string, search: string): PopOutG
     }
 
     if (parts[2] === 'pr' && parts[3]) {
+        const prId = decodeSegment(parts[3]);
+        if (prId === null) return null;
         const repoId = searchParams.get('repo') ?? workspaceId;
         const originId = searchParams.get('origin')?.trim() || undefined;
-        return { workspaceId, reviewType: 'pr', prId: decodeURIComponent(parts[3]), repoId, originId, cloneBaseUrl, sourceSelectionId };
+        return { workspaceId, reviewType: 'pr', prId, repoId, originId, cloneBaseUrl, sourceSelectionId };
     }
 
     // 'pr' without a prId is invalid
@@ -63,7 +66,9 @@ export function parsePopOutGitReviewRoute(hash: string, search: string): PopOutG
     }
 
     if (parts[2]) {
-        return { workspaceId, reviewType: 'commit', commitHash: decodeURIComponent(parts[2]), cloneBaseUrl, sourceSelectionId };
+        const commitHash = decodeSegment(parts[2]);
+        if (commitHash === null) return null;
+        return { workspaceId, reviewType: 'commit', commitHash, cloneBaseUrl, sourceSelectionId };
     }
 
     return null;

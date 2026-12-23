@@ -13,6 +13,7 @@ import {
     decodePath,
     repoHashBase,
     tokenizeHash,
+    hasInvalidHashPath,
 } from '../../../src/react/layout/routePath';
 
 describe('stripHash', () => {
@@ -46,6 +47,14 @@ describe('encodeSegment / decodeSegment', () => {
     });
     it('encodes a slash as %2F', () => {
         expect(encodeSegment('a/b')).toBe('a%2Fb');
+    });
+    it.each(['%', '%ZZ', '%E0%A4%A'])('rejects malformed encoding %s', part => {
+        expect(decodeSegment(part)).toBeNull();
+        expect(decodePath(['good', part])).toBeNull();
+        expect(hasInvalidHashPath(`#repos/ws/explorer/${part}`)).toBe(true);
+    });
+    it('does not interpret query metadata as a path', () => {
+        expect(hasInvalidHashPath('#repos/ws/chats/ok?query=%ZZ')).toBe(false);
     });
 });
 

@@ -50,6 +50,7 @@ import { quickOpenShortcut, registerExplorerQuickOpen } from '../unified-right-p
 import type { PaletteMode } from './paletteQuery';
 import type { WorkspaceSymbolResult } from '../../language-servers/workspaceSymbols';
 import { tr } from '../../../../i18n';
+import { decodeSegment, invalidExplorerOwner, tokenizeHash } from '../../../layout/routePath';
 
 /**
  * How much of the Explorer this mount renders.
@@ -322,6 +323,13 @@ export function ExplorerPanel({
     revealRequest,
 }: ExplorerPanelProps) {
     const ownerKey = routingRef ?? workspaceId;
+    const [invalidLink, setInvalidLink] = useState(() => invalidExplorerOwner(location.hash) === ownerKey);
+    useEffect(() => {
+        const update = () => setInvalidLink(invalidExplorerOwner(location.hash) === ownerKey);
+        update();
+        window.addEventListener('hashchange', update);
+        return () => window.removeEventListener('hashchange', update);
+    }, [ownerKey]);
     const writeRoute = useCallback((hash: string) => {
         location.hash = hash;
         onRouteWrite?.(location.hash);
@@ -634,14 +642,14 @@ export function ExplorerPanel({
     // clone stale hash left over from another workspace does not clobber this workspace's restored state — each
     // workspace's explorer stays independent.
     useEffect(() => {
-        const hash = location.hash.replace(/^#/, '');
-        const parts = hash.split('/');
+        const { segments: parts } = tokenizeHash(location.hash);
         // #repos/:id/explorer/:path
         if (parts[0] === 'repos'
-            && decodeURIComponent(parts[1] ?? '') === ownerKey
+            && decodeSegment(parts[1] ?? '') === ownerKey
             && parts[2] === 'explorer'
             && parts[3]) {
-            const decoded = decodeURIComponent(parts.slice(3).join('/'));
+            const decoded = decodeSegment(parts.slice(3).join('/'));
+            if (decoded === null) return;
             setSelectedPath(decoded);
             const segments = decoded.split('/').filter(Boolean);
             const lastName = segments[segments.length - 1] ?? '';
@@ -1542,6 +1550,7 @@ export function ExplorerPanel({
                 // column beside the host's tabs it needs a name of its own.
                 aria-label={sidebarMode ? tr('repoDetail.fileTree') : undefined}
             >
+                {invalidLink && <div role="alert" className="p-3 text-sm text-[#d32f2f]">{tr('layout.invalidLink')}</div>}
                 {/* The persisted sidebar width only means something beside an editor; in navigator mode the tree IS
                     the panel and takes the host's full width. */}
                 {!navigatorMode && (

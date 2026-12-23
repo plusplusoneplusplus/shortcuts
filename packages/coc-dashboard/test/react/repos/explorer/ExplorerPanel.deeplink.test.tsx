@@ -60,6 +60,26 @@ function clickFile(path: string) {
 }
 
 describe('ExplorerPanel deep-link ownership', () => {
+    it.each(['100%.md', '%ZZ'])('shows a malformed link without opening a file, then recovers: %s', async path => {
+        const open = vi.fn();
+        window.history.replaceState(null, '', `#repos/repo-alpha/explorer/${path}`);
+        render(<ExplorerPanel mode="navigator" workspaceId="repo-alpha" onOpenFile={open} />);
+        expect(await screen.findByRole('alert')).toHaveTextContent("This link isn't valid");
+        expect(open).not.toHaveBeenCalled();
+        act(() => {
+            window.history.replaceState(null, '', '#repos/repo-alpha/explorer/100%25.md');
+            window.dispatchEvent(new HashChangeEvent('hashchange'));
+        });
+        expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it.each(['100%.md', '%ZZ.md', 'a%20b.md', 'a#b.md', 'a?b.md'])(
+        'opens the exact encoded file name %s', async path => {
+            const open = vi.fn();
+            window.history.replaceState(null, '', `#repos/repo-alpha/explorer/${encodeURIComponent(path)}`);
+            render(<ExplorerPanel mode="navigator" workspaceId="repo-alpha" onOpenFile={open} />);
+            await waitFor(() => expect(open).toHaveBeenCalledWith({ path, name: path }, { preview: false }));
+        });
     it('writes the explorer route hash on selection by default', async () => {
         await renderPanel({ workspaceId: 'repo-alpha' });
 

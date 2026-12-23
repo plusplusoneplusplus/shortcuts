@@ -36,6 +36,8 @@ import {
     encodeSegment,
     encodePath,
     decodePath,
+    hasInvalidHashPath,
+    invalidExplorerOwner,
     repoHashBase,
     tokenizeHash,
 } from './routePath';
@@ -112,6 +114,7 @@ export function parsePrDetailTab(hash: string): PrDetailTab {
 }
 
 export function parseActivityDeepLink(hash: string): string | null {
+    if (hasInvalidHashPath(hash)) return null;
     // Strip any `?query` (e.g. `?view=agents`) so it never bleeds into the taskId.
     const parts = tokenizeHash(hash).segments;
     if (parts[0] === 'repos' && parts[1] && (parts[2] === 'chats' || parts[2] === 'activity') && parts[3]) {
@@ -141,14 +144,11 @@ export function parseRalphSessionDeepLink(
         parts[3] === 'ralph' &&
         parts[4]
     ) {
-        const parsed: { workspaceId: string; sessionId: string; fileName?: string } = {
-            workspaceId: decodeSegment(parts[1]),
-            sessionId: decodeSegment(parts[4]),
-        };
-        if (parts[5]) {
-            parsed.fileName = decodeSegment(parts[5]);
-        }
-        return parsed;
+        const workspaceId = decodeSegment(parts[1]);
+        const sessionId = decodeSegment(parts[4]);
+        const fileName = parts[5] ? decodeSegment(parts[5]) : undefined;
+        if (workspaceId === null || sessionId === null || fileName === null) return null;
+        return { workspaceId, sessionId, ...(fileName !== undefined ? { fileName } : {}) };
     }
     return null;
 }
@@ -227,7 +227,7 @@ export function parseSettingsSection(hash: string): SettingsSection {
     const parts = hashSegments(hash);
     if (parts[0] === 'repos' && parts[2] === 'settings' && parts[3]) {
         const section = decodeSegment(parts[3]);
-        if (VALID_SETTINGS_SECTIONS.has(section)) return section as SettingsSection;
+        if (section !== null && VALID_SETTINGS_SECTIONS.has(section)) return section as SettingsSection;
     }
     return 'info';
 }
@@ -297,6 +297,7 @@ function resolveReposRoute(hashIn: string, ctx: RouteContext, effects: RouteEffe
     if (!(parts.length >= 2 && parts[0] === 'repos' && parts[1])) return;
 
     const repoId = decodeSegment(parts[1]);
+    if (repoId === null) return;
     if (!parts[2]) {
         // Expand a bare `#repos/{id}` to its remembered sub-route (or the default
         // chat tab) and canonicalize the URL, then keep parsing the expansion.
@@ -429,6 +430,15 @@ export function resolveDashboardRoute(rawHash: string, ctx: RouteContext): Route
     const effects: RouteEffect[] = [];
     if (rawHash === '#chat-references' || rawHash.startsWith('#chat-references/')) {
         return { effects, chatReference: parseDashboardChatReference(rawHash) };
+    }
+    if (hasInvalidHashPath(rawHash)) {
+        const owner = invalidExplorerOwner(rawHash);
+        if (owner !== null && !isRepoGroupWorkspaceId(owner)) {
+            effects.push({ kind: 'app', action: { type: 'SET_ACTIVE_TAB', tab: 'repos' } });
+            effects.push({ kind: 'app', action: { type: 'SET_SELECTED_REPO', id: owner } });
+            effects.push({ kind: 'app', action: { type: 'SET_REPO_SUB_TAB', tab: resolveChatSubTab() } });
+        }
+        return { effects };
     }
     // Strip any `?query` before parsing the path — it's metadata for components
     // (which read it from location.hash directly), never part of the routed path.
