@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG, mergeConfig } from '../../src/config';
-import { CLIConfigSchema } from '../../src/config/schema';
+import { CLIConfigSchema } from '../helpers/config-rules';
 
 describe('IC3 own-command settings', () => {
     it('defaults off without an implicit workspace or separate region', () => {

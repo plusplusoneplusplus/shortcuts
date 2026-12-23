@@ -1,6 +1,4 @@
-import { createDelegationMethods, delegationCapabilities } from './delegation-rpc';
 import { backgroundCommandsTracker } from '../streaming/background-tasks-registry';
-import type { RemoteDelegationOps } from '../delegation/remote-delegation-ops';
 import { readBuildCommit } from '../core/build-metadata';
 import { create, fromJson, type JsonObject, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate, ValueSchema } from '@bufbuild/protobuf/wkt';
@@ -44,8 +42,6 @@ export interface ServerServiceDeps {
     runningBackgroundCommands?: () => number;
     /** Token usage and turn performance aggregates. */
     stats?: StatsOps;
-    /** Remote delegation admission (destination side). */
-    delegation?: RemoteDelegationOps;
     /** Terminal sessions (terminal/terminal-ops.ts); the terminal RPCs are Unimplemented without it. */
     terminals?: TerminalOps;
     /** Voice dictation (voice/voice-ops.ts); the voice RPCs are Unimplemented without it. */
@@ -154,7 +150,6 @@ async function timeBatchRead<T>(method: string, read: () => Promise<T>): Promise
 export function registerServerService(router: ConnectRouter, deps: ServerServiceDeps, more: Partial<ServiceImpl<typeof ServerService>> = {}): void {
     router.service(ServerService, {
         ...more,
-        ...createDelegationMethods(deps.delegation),
         async *batchReads(req, ctx) {
             yield* runBatchReads(router, req.reads, { signal: ctx.signal, header: ctx.requestHeader, around: timeBatchRead });
         },
@@ -186,7 +181,6 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
                     configRevision: BigInt(runtime?.revision ?? 0),
                     bindAddress: deps.bindAddress ?? '',
                     dataStats,
-                    delegation: delegationCapabilities(deps.delegation),
                     voice,
                     timeZone: serverTimeZone(),
                     runningBackgroundCommands: deps.runningBackgroundCommands?.() ?? backgroundCommandsTracker.total(),

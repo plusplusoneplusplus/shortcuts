@@ -41,6 +41,9 @@ const PIECES: Loose[][] = [
     ran('r1', 'Read', { z: 1, file_path: '/a/b.txt', a: { y: [1, null, 'x', 1.5e-9], b: true }, 10: 'ten', 2: 'two' }, 'x'.repeat(5000)),
     ran('b1', 'Bash', { command: `echo ${'long '.repeat(80)}`, description: '' }, 'é'.repeat(300), { error: undefined }),
     [tool('failed', call('f1', 'Bash', { status: 'failed', args: { command: 'false' }, error: 'exit 1', result: 'partial' }), 5)],
+    // Tools that take plain text, and arguments of other kinds.
+    [tool('start', call('x1', 'apply_patch', { status: 'running', args: PATCH }), 3), tool('complete', call('x1', 'apply_patch', { args: {}, result: 'ok' }), 4)],
+    [tool('complete', call('x2', 'apply_patch', { args: PATCH, result: 'ok' }), 4), tool('complete', call('x3', 'odd', { args: '' }), 4), tool('complete', call('x4', 'odd', { args: 5 }), 4), tool('complete', call('x5', 'odd', { args: ['a', 1] }), 4)],
     // Copilot: the finished row has no arguments.
     [tool('start', call('c1', 'view', { status: 'running', args: { path: 'p.ts' }, startTime: at(0) }), 1), tool('complete', call('c1', 'view', { result: 'done' }), 2)],
     [tool('start', call('p1', 'Bash', { status: 'running', args: { command: 'x' }, endTime: undefined, progressMessage: 'half', permissionRequest: { kind: 'shell', timestamp: at(2), resource: 'x' }, permissionResult: { approved: true, timestamp: at(3) }, approvalOutcome: 'approve-once' }), 6)],
@@ -78,6 +81,7 @@ const USERS: Loose[] = [
     { content: 'Plain question' },
     { content: '<chat-style>\nshort\n</chat-style>\n\nWith style' },
     { content: 'See\n\n<attached_file name="a &amp; b.txt" type="text/markdown">\n# hé\n</attached_file>\n<attached_file name="big.zip" path="/x/big.zip" type="application/zip" size="12345">\nSaved\n</attached_file>', images: [PNG, 'https://example.com/i.png', 'data:image/svg+xml;base64,PHN2Zy8+'] },
+    { content: 'Odd images', images: ['data:image/png;base64,iVBORw0KGgo', 'data:image/png;base64,iVBO Rw0-Ggo=', 'data:image/svg+xml,%3Csvg%2F%3E'] },
     { content: 'From the project chat', turnSource: { source: 'chat', chatId: 'queue_o', title: 'Main', role: 'orchestrator', workspaceId: 'w' } },
     { content: 'From a thread', turnSource: { source: 'chat', chatId: 'queue_t', role: 'thread' } },
     { content: 'Woken', turnSource: { source: 'trigger', triggerId: 'tr', prAutoFix: { kind: 'ci', prNumber: '12', prUrl: 'https://example.com/12', failingChecks: 3 } } },
@@ -187,7 +191,7 @@ describe.skipIf(why !== undefined)(`Rust front chats${why ? ` [skipped: ${why}]`
     }, 120_000);
 
     it('reads the same pinned messages', async () => {
-        const id = await add('pinned', { turns: [user(USERS[2]), reply(PIECES[3]), reply(PIECES[22])] });
+        const id = await add('pinned', { turns: [user(USERS[2]), reply(PIECES[3]), reply(PIECES[24])] });
         expect(await same({ chatId: id, pinnedOnly: true })).toEqual({});
         store.pinTurn(id, 0, at(500).toISOString());
         store.pinTurn(id, 2, at(400).toISOString());

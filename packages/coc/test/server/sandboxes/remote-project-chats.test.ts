@@ -1124,28 +1124,86 @@ describe('remote project chats', () => {
         });
     });
 
-    it('pulls threads every minute only while all their hosts push changes', async () => {
+    /** The thread's chat on the host, so the host lists it. */
+    async function hostChat(sandboxId: string): Promise<void> {
+        const sandbox = (await host.get(sandboxId))!;
+        await hostStore.addProcess({ id: 'queue_task-1', type: 'chat', status: 'running', startTime: new Date(), promptPreview: 'Go',
+            workingDirectory: sandbox.rootPath, metadata: { workspaceId: sandbox.workspaceId, type: 'chat' } } as any);
+    }
+
+    it('reads a pushing host only when marked: at start, on reconnect and on its signal, until a read of it succeeds', async () => {
         let now = Date.now();
         let pushing = true;
+        let listingFails = false;
+        const peers = httpPeers((async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+            if (listingFails && String(input).endsWith('/ListSandboxes')) throw new TypeError('fetch failed');
+            return remoteFetch(input, init);
+        }) as typeof fetch);
         const reporting = new RemoteProjectChats({ peerThreads: viaHost(), awaitRunEvents: false,
             dataDir: localData, store: localStore, serverIdentity: 'local-identity',
-            reportRun: vi.fn(async () => ({ state: 'reported' as const })), now: () => new Date(now), pushesChanges: () => pushing, peers: httpPeers(),
+            reportRun: vi.fn(async () => ({ state: 'reported' as const })), now: () => new Date(now), pushesChanges: () => pushing, peers,
             remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, serverIdentity: 'remote-identity', addedAt: 0, updatedAt: 0, effectiveUrl: remote.url } as any] },
         });
         const created = await reporting.start(groupId, { content: 'Go', parentProcessId: 'queue_orchestrator' });
         await host.waitForPrepared(created.sandboxId);
+        await hostChat(created.sandboxId);
         await reporting.advance();
         await reporting.advance();
-        expect(reporting.reportDue()).toBe(true); // Never pulled.
+        // Marked at start: signals sent before may have expired.
+        expect(reporting.reportDue()).toBe(true);
         await reporting.report();
         expect(reporting.reportDue()).toBe(false);
-        now += 59_000;
+        // No timed pull of a pushing host, however long it is quiet.
+        now += 3_600_000;
         expect(reporting.reportDue()).toBe(false);
-        pushing = false; // Disconnected or an older host: back to the 10 s pull.
+
+        // A signal whose read fails leaves the host marked, so the 10 s pass reads it again.
+        listingFails = true;
+        await reporting.hostChanged('remote-identity');
+        expect(reporting.reportDue()).toBe(true);
+        await reporting.report();
+        expect(reporting.reportDue()).toBe(true);
+        listingFails = false;
+        await reporting.report();
+        expect(reporting.reportDue()).toBe(false);
+
+        // Disconnected or an older host: the 10 s pull; connected again: marked once.
+        pushing = false;
         expect(reporting.reportDue()).toBe(true);
         pushing = true;
-        now += 1_000;
         expect(reporting.reportDue()).toBe(true);
+        await reporting.report();
+        expect(reporting.reportDue()).toBe(false);
+        // A signal from a server this one doesn't know marks nothing.
+        await reporting.hostChanged('stranger');
+        expect(reporting.reportDue()).toBe(false);
+    });
+
+    it('keeps a pushing host marked when a signal comes while a thread is still preparing, or the host is unreachable', async () => {
+        const reporting = new RemoteProjectChats({ peerThreads: viaHost(), awaitRunEvents: false,
+            dataDir: localData, store: localStore, serverIdentity: 'local-identity',
+            reportRun: vi.fn(async () => ({ state: 'reported' as const })), pushesChanges: () => true, peers: httpPeers(),
+            remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, serverIdentity: 'remote-identity', addedAt: 0, updatedAt: 0, ...(remoteOnline ? { effectiveUrl: remote.url } : {}) } as any] },
+        });
+        const created = await reporting.start(groupId, { content: 'Go', parentProcessId: 'queue_orchestrator' });
+        // Not started here yet: the signal's read can't use the listing.
+        await reporting.hostChanged('remote-identity');
+        await host.waitForPrepared(created.sandboxId);
+        await hostChat(created.sandboxId);
+        await reporting.advance();
+        await reporting.advance();
+        // Started since: marked, as the signal before could not be read.
+        expect(reporting.reportDue()).toBe(true);
+        await reporting.report();
+        expect(reporting.reportDue()).toBe(false);
+
+        // Pushing, but no reachable endpoint right now: still marked after the signal.
+        remoteOnline = false;
+        await reporting.hostChanged('remote-identity');
+        expect(reporting.reportDue()).toBe(true);
+        remoteOnline = true;
+        await reporting.report();
+        expect(reporting.reportDue()).toBe(false);
     });
 
     it('reports nothing pending once the database is closed instead of throwing', async () => {
@@ -1159,6 +1217,8 @@ describe('remote project chats', () => {
         const ORCHESTRATOR = 'queue_orchestrator';
 
         let readPrState: ((url: string) => Promise<'open' | 'draft' | 'merged' | 'closed'>) | undefined;
+        /** Whether the host pushes its changes (undefined: the timed pull alone). */
+        let pushingHost: boolean | undefined;
         let reportNow: (() => Date) | undefined;
 
         function createReporting(fetchImpl: typeof fetch = remoteFetch) {
@@ -1173,6 +1233,7 @@ describe('remote project chats', () => {
                 peers: httpPeers(fetchImpl),
                 ...(readPrState ? { pullRequestState: readPrState } : {}),
                 ...(reportNow ? { now: reportNow } : {}),
+                ...(pushingHost !== undefined ? { pushesChanges: () => pushingHost! } : {}),
             });
         }
 
@@ -1188,6 +1249,7 @@ describe('remote project chats', () => {
 
         beforeEach(() => {
             readPrState = undefined;
+            pushingHost = undefined;
             reportNow = undefined;
             reportRun = vi.fn(async (_report: ThreadRunReport) => ({ state: 'reported' as const }));
             reporting = createReporting();
@@ -1743,6 +1805,26 @@ describe('remote project chats', () => {
                 expect(reportRun).toHaveBeenCalledTimes(2);
                 expect(reportRun.mock.calls[1][0]).toMatchObject({ outcome: 'running', key: `pr:${PR}@merged` });
                 expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report).toMatchObject({ state: 'stopped' });
+            });
+
+            it('keeps a pushing host marked to be read while its PR event waits for a busy parent', async () => {
+                pushingHost = true;
+                reporting = createReporting();
+                await runningThread();
+                await reporting.report();
+                expect(reporting.reportDue()).toBe(true); // Marked at start.
+                await reporting.report();
+                expect(reporting.reportDue()).toBe(false);
+
+                // The host saved the PR's new state and signalled; the parent is busy.
+                prState = 'open';
+                reportRun.mockResolvedValueOnce({ state: 'wait', reason: 'The parent chat is busy.' });
+                await reporting.hostChanged('remote-identity');
+                expect(reportRun.mock.calls.at(-1)?.[0]).toMatchObject({ key: `pr:${PR}@open` });
+                expect(reporting.reportDue()).toBe(true);
+                await reporting.report();
+                expect(reportRun.mock.calls.filter(([report]) => report.key === `pr:${PR}@open`)).toHaveLength(2);
+                expect(reporting.reportDue()).toBe(false);
             });
 
             it('delivers a merged PR after a busy parent and thread resolution, then stops watching', async () => {

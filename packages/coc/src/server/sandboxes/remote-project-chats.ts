@@ -68,8 +68,6 @@ const ADVANCE_JOB_ID = 'remote-project-chats:advance';
 const ADVANCE_EVERY_MS = 3_000;
 const REPORT_JOB_ID = 'remote-project-chats:report';
 const REPORT_EVERY_MS = 10_000;
-/** With every watched thread's host pushing its changes, the pull is only a backstop. */
-const REPORT_BACKSTOP_MS = 60_000;
 /**
  * How long a completed run a remote lists waits for that server's own
  * `thread.run` event, which comes after the events of earlier runs.
@@ -105,7 +103,11 @@ interface PendingStart {
 /** Stored link: the public shape plus the first message while it waits. */
 interface StoredLink extends RemoteProjectChat {
     /** The request for the thread's sandbox, until its server answers; `copy` has one entry per repo. */
-    ask?: { body: CreateSandboxRequest; copy: Array<SandboxCopySource | null> };
+    ask?: {
+        body: CreateSandboxRequest; copy: Array<SandboxCopySource | null>;
+        /** The remote's identity when the thread was started: every ask goes to that server, never another. */
+        identity?: string;
+    };
     pending?: PendingStart;
     /** How the thread was started (no uploads), so a lost thread can start again the same way. */
     startRequest?: StartRemoteProjectChatRequest;
@@ -200,8 +202,9 @@ export interface RemoteProjectChatsOptions {
     dataDir: string;
     /**
      * Whether remote `serverId` pushes its sandbox changes over the event
-     * channel now (connected, and new enough). Threads on such hosts are
-     * reported on each push, and pulled only every minute as a backstop.
+     * channel now (connected, and new enough). Threads on such hosts are read
+     * when they push, and when marked to be read again (see
+     * {@link RemoteProjectChats.hostChanged}); there is no timed pull for them.
      */
     pushesChanges?: (serverId: string) => boolean;
     store: ProcessStore;
@@ -344,7 +347,9 @@ interface SandboxHost {
      * refusal; any other error means it may or may not have made it.
      * `copy` (one entry per repo) is honoured only by this server's own sandboxes.
      */
-    create(body: CreateSandboxRequest, copy: Array<SandboxCopySource | undefined>): Promise<SandboxInfo | undefined>;
+    create(body: CreateSandboxRequest, copy: Array<SandboxCopySource | undefined>, identity?: string): Promise<SandboxInfo | undefined>;
+    /** The identity a remote host is known by (kept while it is offline). */
+    identity?: string;
     /**
      * `create` also takes the thread's first chat, which the host queues once the
      * sandbox is ready. Every remote does; this server's own get it by `startChat`.
@@ -392,8 +397,22 @@ export class RemoteProjectChats {
     /** Links whose server is being asked for their sandbox now. */
     private readonly asking = new Set<string>();
     private reporting?: Promise<void>;
-    private lastReportAt = 0;
     private reportAgain = false;
+    /**
+     * Hosts (server ids) to read again, each with the mark's generation: set
+     * at start, when a host connects again and on each of its signals, and
+     * cleared only by a pass that read the host and left nothing there to
+     * ask again. A signal during a pass makes a newer generation, which that
+     * pass does not clear.
+     */
+    private readonly toRead = new Map<string, number>();
+    private markGeneration = 0;
+    /** Whether each host pushed its changes when last asked: a host that starts pushing again is marked. */
+    private readonly pushedBefore = new Map<string, boolean>();
+    /** Threads seen started: one that starts marks its host, since signals before that couldn't be read. */
+    private readonly seenStarted = new Set<string>();
+    /** Hosts whose current pass left something to ask again (a failed read, a PR event or run that waits). */
+    private readonly askAgain = new Set<string>();
     /** Links whose chat the host confirmed missing; in memory, so a restart asks again. */
     private readonly lostChats = new Set<string>();
     /** When each remembered PR's state was last read (by URL), and the reads in flight. */
@@ -530,7 +549,7 @@ export class RemoteProjectChats {
             reports: !!this.options.reportRun,
             firstChatOnHost: host.firstChatOnHost,
             attachmentPaths: forwardPaths,
-            ask: { body, copy: checkoutCopy },
+            ask: { body, copy: checkoutCopy, ...(host.identity ? { identity: host.identity } : {}) },
         }, this.now());
         // On disk before the server hears of it: a stop at any point after this leaves a thread to ask about again.
         this.links.put(projectId, linkId, link);
@@ -554,7 +573,7 @@ export class RemoteProjectChats {
         try {
             let answer: { answer: 'created'; sandbox: SandboxInfo } | { answer: 'silent'; error: string };
             try {
-                const sandbox = await host.create(link.ask!.body, link.ask!.copy.map(source => source ?? undefined));
+                const sandbox = await host.create(link.ask!.body, link.ask!.copy.map(source => source ?? undefined), link.ask!.identity);
                 if (!sandbox?.id || !sandbox.workspaceId) throw new Error('it returned no sandbox');
                 answer = { answer: 'created', sandbox };
             } catch (error) {
@@ -911,17 +930,45 @@ export class RemoteProjectChats {
     }
 
     /**
-     * Whether the timed pull should run now: always while some watched thread's
-     * host does not push its changes (local sandboxes, older or disconnected
-     * remotes), else once a minute.
+     * A host signalled that its sandboxes changed (`from` is its server
+     * identity): mark it to be read and read now.
+     */
+    hostChanged(from: string): Promise<void> {
+        for (const server of this.options.remoteServers.list()) {
+            if (server.serverIdentity === from) this.markToRead(server.id);
+        }
+        return this.report();
+    }
+
+    private markToRead(serverId: string): void {
+        this.toRead.set(serverId, ++this.markGeneration);
+    }
+
+    /**
+     * Whether the timed pass should run now: while some watched thread's host
+     * does not push its changes (local sandboxes, older or disconnected
+     * remotes), or a pushing host is marked to be read again (see
+     * {@link toRead}). Otherwise its pushes alone start a pass.
      */
     reportDue(): boolean {
-        if (this.now().getTime() - this.lastReportAt >= REPORT_BACKSTOP_MS) return true;
         const pushes = this.options.pushesChanges;
         if (!pushes) return true;
         try {
             const links = this.allLinks();
-            return rule('due', { links, pushing: [...new Set(links.map(link => link.serverId))].filter(serverId => pushes(serverId)) });
+            for (const link of links) {
+                if (link.state === 'started' && !this.seenStarted.has(link.id)) {
+                    this.seenStarted.add(link.id);
+                    this.markToRead(link.serverId);
+                }
+            }
+            const pushing = [...new Set(links.map(link => link.serverId))].filter(serverId => {
+                const now = pushes(serverId);
+                // At start and on each reconnect: signals sent while away may have expired.
+                if (now && !this.pushedBefore.get(serverId)) this.markToRead(serverId);
+                this.pushedBefore.set(serverId, now);
+                return now && !this.toRead.has(serverId);
+            });
+            return rule('due', { links, pushing });
         } catch {
             return true;
         }
@@ -943,7 +990,9 @@ export class RemoteProjectChats {
 
     private async reportOnce(): Promise<void> {
         if (!this.options.reportRun) return;
-        this.lastReportAt = this.now().getTime();
+        // Marks this pass may clear: a signal during it makes a newer one.
+        const marks = new Map(this.toRead);
+        this.askAgain.clear();
         // One listing per host and project per pass, shared by its threads.
         const listings = new Map<string, Promise<Listing | undefined>>();
         // Parent chats with a thread still starting or running (or not readable this pass).
@@ -956,6 +1005,7 @@ export class RemoteProjectChats {
                     }
                     await this.offerRuns(projectId, link.id);
                 } catch (error) {
+                    this.askAgain.add(link.serverId);
                     console.error(`[remote-project-chats] Could not report thread ${link.id}:`, error);
                 }
             }
@@ -964,6 +1014,9 @@ export class RemoteProjectChats {
             await this.options.endReportPass?.(running);
         } catch (error) {
             console.error('[remote-project-chats] Could not post held thread results:', error);
+        }
+        for (const [serverId, generation] of marks) {
+            if (!this.askAgain.has(serverId) && this.toRead.get(serverId) === generation) this.toRead.delete(serverId);
         }
     }
 
@@ -974,7 +1027,10 @@ export class RemoteProjectChats {
         // As stored now: a run its host tells meanwhile goes into the ledger.
         const stored = () => this.links.get(projectId, id) ?? link;
         let live: Listing | undefined;
-        if (link.state === 'started' && link.processId && host?.reachable) {
+        const readable = link.state === 'started' && !!link.processId && !!host?.reachable;
+        // Not read this pass (still preparing here, or the host unreachable): read its host again.
+        if (!readable) this.askAgain.add(link.serverId);
+        if (readable) {
             const listingKey = `${link.serverId}\u0000${projectId}`;
             let listing = listings.get(listingKey);
             if (!listing) {
@@ -985,6 +1041,8 @@ export class RemoteProjectChats {
             }
             live = await listing;
             if (live && !rule<boolean>('listingCurrent', { read: live.read, floor: this.floors.get(id) ?? 0 })) live = undefined;
+            // Failed, or older than one already used: this host is read again.
+            if (!live) this.askAgain.add(link.serverId);
             if (live) this.floors.set(id, live.read);
         }
         let sandbox = live?.sandboxes.get(link.sandboxId);
@@ -997,12 +1055,18 @@ export class RemoteProjectChats {
             return answer;
         });
         let { link: at, heard, next } = step();
-        if (next.do === 'askLost') ({ link: at, heard, next } = step({ lost: await this.isChatLost(at, sandbox!, host!) }));
+        if (next.do === 'askLost') {
+            const lost = await this.isChatLost(at, sandbox!, host!);
+            // Not missing long enough yet, or the host couldn't say: ask again.
+            if (!lost) this.askAgain.add(link.serverId);
+            ({ link: at, heard, next } = step({ lost }));
+        }
         if (next.do === 'askGone') {
             let last: SandboxChat | null;
             try {
                 last = await host!.lastChat(at.workspaceId, at.processId!);
             } catch {
+                this.askAgain.add(link.serverId);
                 return 'running'; // Not answered: ask again next pass.
             }
             ({ link: at, heard, next } = step({ last }));
@@ -1016,6 +1080,8 @@ export class RemoteProjectChats {
                 return next.then === 'running' ? 'running' : undefined;
             case 'event': {
                 const pending = await this.reportPullRequestEvent(at, sandbox!, host!.serverIdentity, next.terminalOnly);
+                // The parent chat could not take it yet: read the host again.
+                if (pending) this.askAgain.add(link.serverId);
                 if (next.then === 'resolved') {
                     this.atomically(() => {
                         const current = this.links.get(projectId, id);
@@ -1026,8 +1092,12 @@ export class RemoteProjectChats {
                 return next.then === 'running' ? 'running' : undefined;
             }
             case 'read': {
-                if (chat!.status === 'completed' && this.awaitsRunEvent(at, next.key)) return 'running';
+                if (chat!.status === 'completed' && this.awaitsRunEvent(at, next.key)) {
+                    this.askAgain.add(link.serverId);
+                    return 'running';
+                }
                 const result = await host!.readResult(sandbox!.workspaceId, chat!).catch(() => undefined);
+                if (!result) this.askAgain.add(link.serverId);
                 const { key } = next;
                 this.atomically(() => {
                     const current = this.links.get(projectId, id);
@@ -1289,7 +1359,8 @@ export class RemoteProjectChats {
             baseUrl,
             // The host takes the whole thread, first chat included, in one `thread.start`.
             firstChatOnHost: true,
-            create: (body: CreateSandboxRequest) => this.startRemoteThread(server.label, server.serverIdentity, body),
+            identity: server.serverIdentity,
+            create: (body: CreateSandboxRequest, _copy, startedFor) => this.startRemoteThread(server.label, server.serverIdentity, body, startedFor),
             get: async id => {
                 try {
                     const { sandbox } = await sandboxes().getSandbox({ id }, { timeoutMs: REQUEST_TIMEOUT_MS });
@@ -1348,10 +1419,14 @@ export class RemoteProjectChats {
      * some other way. A retry is safe: it carries the same requestId, which
      * the sandbox manager dedupes.
      */
-    private async startRemoteThread(label: string, serverIdentity: string | undefined, body: CreateSandboxRequest): Promise<SandboxInfo> {
+    private async startRemoteThread(label: string, serverIdentity: string | undefined, body: CreateSandboxRequest, startedFor?: string): Promise<SandboxInfo> {
         const peers = this.options.peerThreads;
         if (!peers) throw new SandboxError(503, 'This server cannot reach other CoC servers (its event channel is off).');
         if (!serverIdentity) throw new SandboxError(409, `${label} has not identified itself to this server yet. Wait until it shows online, then start the thread again.`);
+        // A thread asked of one server never starts on another that took its place.
+        if (startedFor && startedFor !== serverIdentity) {
+            throw new SandboxError(409, `${label} is now a different CoC server than the one this thread was started for, so it was not started there. Start the thread again to run it on the new server.`);
+        }
         let sandbox: SandboxInfo | undefined;
         try {
             sandbox = await peers.start(serverIdentity, body);

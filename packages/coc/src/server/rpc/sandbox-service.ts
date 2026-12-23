@@ -11,6 +11,7 @@ import { answerRequests } from '@plusplusoneplusplus/coc-native';
 import { SandboxError, type SandboxService as SandboxHost } from '../sandboxes/sandbox-service';
 import type { FrontThreadListed, RemoteProjectChats } from '../sandboxes/remote-project-chats';
 import { serverMachineName } from '../sandboxes/machine-name';
+import type { ChangeFeed } from './change-feed';
 import { attachmentsPayload } from './chat-service';
 
 /**
@@ -211,8 +212,16 @@ export function createSandboxContextQuery(deps: SandboxServiceDeps) {
 }
 
 /** What coc-server asks about sandboxes (see `front-events.ts`). */
-export function sandboxFrontRegistration(deps: SandboxServiceDeps, machineName: () => string = serverMachineName): FrontRegistration {
+export function sandboxFrontRegistration(
+    deps: SandboxServiceDeps,
+    machineName: () => string,
+    changes: Pick<ChangeFeed, 'notifyIn'>,
+): FrontRegistration {
     return {
+        events: {
+            /** coc-server saved the record of a sandbox. */
+            'sandbox-saved': { fields: ['workspaceId'], handle: ({ workspaceId }) => changes.notifyIn(workspaceId, 'sandboxes') },
+        },
         queries: {
             'sandbox-context': createSandboxContextQuery(deps),
             /** The disk warnings of GetSandboxCapacity, given the free space coc-server measured. */

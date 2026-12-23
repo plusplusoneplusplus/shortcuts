@@ -1476,6 +1476,11 @@ export declare class NativeRemoteServerStore {
    * whether anything was written.
    */
   rememberIdentity(serverJson: string, identity: string, now: number): boolean
+  /**
+   * Keeps the identity a server last answered with; answers whether
+   * anything was written.
+   */
+  rememberKnownIdentity(serverJson: string, identity: string, now: number): boolean
   /** Removes a server; answers its record, or `null`. */
   remove(id: string): string | null
   /**
@@ -4036,6 +4041,9 @@ export declare function computeRemoteHash(raw: string): string
  * (this platform's path rules).
  */
 export declare function computeWorkspaceId(rawHostname: string | undefined | null, rootPath: string): string
+
+/** Runs one operation (`op` names it; see `config_file::run`). */
+export declare function configFileRun(opJson: string): string
 
 /**
  * The next page token after a store page that started at `offset`, returned
@@ -9246,6 +9254,12 @@ export declare function prepareGitHistory(options: GitLogOptions, rev?: string |
 export declare function prepareGitRevisionPatch(mode: string, base: string, head?: string | undefined | null, path?: string | undefined | null, contextLines?: number | undefined | null): Promise<string[]>
 
 export declare function prepareGitWorkingTreePatch(scope: string, path?: string | undefined | null, context?: number | undefined | null): Promise<string[][]>
+
+/**
+ * What "Resolve with AI" on a note with these comments sends:
+ * `{ run, total }` or `{ error, status? }`.
+ */
+export declare function prepareNoteResolveJson(workspaceId: string, notePath: string, commentsJson: string, bodyJson: string): string
 
 export interface PrErrorInfo {
   /** The HTTP status, when the error carries a numeric one. */

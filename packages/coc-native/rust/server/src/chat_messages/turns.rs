@@ -68,9 +68,13 @@ fn timeline_entry(item: &Js) -> Read<Option<TurnTimelineEntry>> {
         "tool-failed" => event(ToolEventKind::Failed)?,
         "steering" => Kind::Steering(SteeringMarker {
             steering_id: owned(item, "steeringId"),
-            content_offset: int32(number(item, "contentOffset").unwrap_or(0.0))?,
-            timeline_index: number(item, "timelineIndex").map(int32).transpose()?,
-            event_offset: number(item, "eventOffset").map(int32).transpose()?,
+            content_offset: int32("contentOffset", number(item, "contentOffset").unwrap_or(0.0))?,
+            timeline_index: number(item, "timelineIndex")
+                .map(|n| int32("timelineIndex", n))
+                .transpose()?,
+            event_offset: number(item, "eventOffset")
+                .map(|n| int32("eventOffset", n))
+                .transpose()?,
         }),
         "compaction" => {
             let compaction = object(item, "compaction").unwrap_or(&none);
@@ -88,7 +92,7 @@ fn timeline_entry(item: &Js) -> Read<Option<TurnTimelineEntry>> {
             let check = object(item, "goalCheck").unwrap_or(&none);
             Kind::GoalCheck(GoalCheck {
                 id: owned(check, "id"),
-                round: int32(number(check, "round").unwrap_or(0.0))?,
+                round: int32("round", number(check, "round").unwrap_or(0.0))?,
                 phase: owned(check, "phase"),
                 reason: owned(check, "reason"),
             })
@@ -148,7 +152,7 @@ fn turn_source(source: &Js) -> TurnSource {
             pr_url: owned(fix, "prUrl"),
             failing_checks: number(fix, "failingChecks")
                 .filter(|count| *count >= 0.0)
-                .and_then(|count| int32(count).ok()),
+                .and_then(|count| int32("failingChecks", count).ok()),
         }),
     }
 }

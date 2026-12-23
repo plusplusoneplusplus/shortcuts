@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 
-use super::shapes::{DELIVERY, JOB, JOBS, PULL_REQUEST, REMOTE_DELIVERY, RESULT};
+use super::shapes::{DELIVERY, JOB, JOBS, PULL_REQUEST, RESULT};
 use super::{cut_result, head, is, object, parse, rows, same_json, state, string, unknown};
 use super::{Answer, Refusal};
 use crate::ralph::json::Js;
@@ -20,7 +20,6 @@ pub(super) fn run(step: &str, op: &Js) -> Answer {
         "requestOutcomeWatch" => request_outcome_watch(op),
         "outcomeWatchError" => outcome_watch_error(op),
         "recordResult" => record_result(op),
-        "remoteDelivery" => remote_delivery(op),
         "delivery" => delivery(op),
         _ => unknown(step),
     }
@@ -249,22 +248,6 @@ fn record_result(op: &Js) -> Answer {
     let delivery = parse(&DELIVERY, &op.prop("delivery"))?;
     jobs[at].set(field, Js::obj(vec![("result", result), ("delivery", delivery)]));
     changed(Js::Bool(true), jobs)
-}
-
-/// A failed transport may recover; a received result stays received.
-fn remote_delivery(op: &Js) -> Answer {
-    let mut jobs = ledger(op)?;
-    let remote = |at: &usize| jobs[*at].prop("remote").truthy();
-    let Some(at) = find(&jobs, &op.prop("jobId")).filter(remote) else {
-        return Refusal::text("Remote delegation is not registered");
-    };
-    let (mut remote, next) = (jobs[at].prop("remote"), op.prop("delivery"));
-    if state(&remote.prop("delivery")) == "received" && state(&next) != "received" {
-        return unchanged(Js::Undef);
-    }
-    remote.set("delivery", parse(&REMOTE_DELIVERY, &next)?);
-    jobs[at].set("remote", remote);
-    changed(Js::Undef, jobs)
 }
 
 /// Only the expected state moves on, so a late worker reopens nothing.

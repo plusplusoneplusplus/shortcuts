@@ -13,8 +13,7 @@ use std::collections::{HashMap, HashSet};
 use coc_native_core::forge_ai::steering_cuts::{defer_steering_cuts, CutItem, CutOut};
 use coc_native_core::ralph::json::Js;
 
-use super::values::{int32, is_true, items, number, string, text, text_of, Read};
-use crate::services::Answer;
+use super::values::{int32, is_true, items, number, string, text, text_of, unreadable, Read};
 
 /// What one message shows of a turn.
 pub struct Section<'a> {
@@ -29,7 +28,7 @@ pub struct Section<'a> {
 }
 
 pub fn turn_index(turn: &Js) -> Read<i32> {
-    int32(number(turn, "turnIndex").ok_or(Answer::Decline)?)
+    int32("turnIndex", number(turn, "turnIndex").ok_or_else(|| unreadable("turnIndex"))?)
 }
 
 pub fn is_user(turn: &Js) -> bool {
@@ -151,7 +150,7 @@ fn split<'a>(
         if string(&item, "type") == Some("steering") {
             if let Some(id) = steering_id(&item).filter(|id| claimed.contains(id)) {
                 if seen.insert(id.to_owned()) {
-                    users.push(steered.get(id).copied().ok_or(Answer::Decline)?);
+                    users.push(steered.get(id).copied().ok_or_else(|| unreadable("steeringId"))?);
                     parts.push(Vec::new());
                 }
             }
@@ -207,7 +206,7 @@ fn split<'a>(
         let calls = Js::Arr(calls.cloned().collect());
         let content = part.iter().filter(|item| string(item, "type") == Some("content"));
         let content: String = content.map(|item| text(item, "content")).collect();
-        let Js::Obj(fields) = turn else { return Err(Answer::Decline) };
+        let Js::Obj(fields) = turn else { return Err(unreadable("turn")) };
         let mut turn = Js::Obj(
             fields
                 .iter()

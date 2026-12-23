@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG, mergeConfig } from '../../src/config';
-import { CLIConfigSchema } from '../../src/config/schema';
+import { CLIConfigSchema } from '../helpers/config-rules';
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
-import { getNamespaceFieldSource } from '../../src/config/namespace-registry';
+import { sourceOf } from '../helpers/config-rules';
 
 const azureCli = {
     account: 'fixture-account',
@@ -20,7 +20,7 @@ describe('explicit host Kusto auth config', () => {
         const service = new RuntimeConfigService({ fileConfig: config });
         expect(service.config.kusto).toEqual(config.kusto);
         for (const key of ['account', 'tenant', 'subscription']) {
-            expect(getNamespaceFieldSource(`kusto.azureCli.${key}`, config)).toBe('file');
+            expect(sourceOf(`kusto.azureCli.${key}`, config)).toBe('file');
         }
         expect(mergeConfig(DEFAULT_CONFIG, { kusto: { enabled: true } }).kusto.azureCli).toEqual({
             account: '', tenant: '', subscription: '',

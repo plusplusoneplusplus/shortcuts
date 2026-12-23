@@ -498,7 +498,9 @@ fn asked(front: &Front) -> Vec<(String, String)> {
     let name = |path: String| path.rsplit('/').next().unwrap_or_default().to_owned();
     asked
         .map(|(path, body)| (name(path), body))
-        .filter(|(name, _)| name != "sandbox-host" && name != "sandbox-context")
+        .filter(|(name, _)| {
+            !["sandbox-host", "sandbox-context", "sandbox-saved"].contains(&name.as_str())
+        })
         .collect()
 }
 
@@ -543,6 +545,10 @@ async fn a_purge_deletes_the_chats_of_a_deleted_sandbox_only() {
 
     let deleted = front.rpc(DELETE, json!({ "id": "sb1", "force": true })).await;
     assert_eq!(deleted["sandbox"]["id"], "sb1", "{deleted}");
+    // Node hears of the saved record, for the server the sandbox is for.
+    let saved =
+        front.node_got().into_iter().find(|(path, _)| path.ends_with("event/sandbox-saved"));
+    assert_eq!(saved.unwrap().1, r#"{"workspaceId":"sandbox-sb1"}"#);
     assert!(!data.path().join("sandboxes").join("sb1").exists());
     assert_eq!(front.rpc(DELETE, purge).await["sandbox"]["id"], "sb1");
     let purged = ("sandbox-purge-chats".to_owned(), r#"{"id":"sb1"}"#.to_owned());
