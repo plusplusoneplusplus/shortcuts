@@ -7,13 +7,15 @@ import "google/protobuf/field_mask.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
-// MessagingService reads and writes the signed-in user's Microsoft Teams
-// chats (one-on-one, group and meeting chats) through the server. Message
-// text and HTML are untrusted provider content: render HTML only through a
-// sanitizer.
+// MessagingService reads and writes the signed-in user's Microsoft Teams and
+// Slack chats (one-on-one, group and meeting chats) and channels through the
+// server. A read that lists things names its network in `provider`, where
+// unset means Teams; ids name theirs, and those of Slack start with "slack/".
+// Message text and HTML are untrusted provider content: render HTML only
+// through a sanitizer.
 service MessagingService {
-  // GetMessagingStatus says whether Teams is set up and signed in, and the
-  // current notification settings.
+  // GetMessagingStatus says whether a network is set up and signed in, and
+  // the current notification settings.
   rpc GetMessagingStatus(GetMessagingStatusRequest) returns (GetMessagingStatusResponse);
   // ListConversations lists chats, newest activity first, one page at a time.
   rpc ListConversations(ListConversationsRequest) returns (ListConversationsResponse);
@@ -40,7 +42,10 @@ service MessagingService {
   // the server has synced, not Teams itself.
   rpc SearchMessages(SearchMessagesRequest) returns (SearchMessagesResponse);
   // The server's Teams and WhatsApp messaging connections (the bots that
-  // relay chats to CoC), as the Settings page shows and edits them. Status,
+  // relay chats to CoC) and its Slack account, as the Settings page shows and
+  // edits them. Slack takes {"token", "appToken"} to connect and
+  // {"enabled": false} to disconnect, which deletes the tokens and the saved
+  // messages; no answer ever holds a token. Status,
   // config fields and history entries are JSON objects (Struct) in the
   // shapes the Settings page reads. A provider that is not set up, or
   // connection history while it is off, is NotFound; a provider that is
@@ -61,11 +66,13 @@ service MessagingService {
   rpc ListChannelBindingChats(ListChannelBindingChatsRequest) returns (ListChannelBindingChatsResponse);
   rpc UpdateChannelBinding(UpdateChannelBindingRequest) returns (UpdateChannelBindingResponse);
 
-  // Teams channels. These use the Teams messaging sign-in in Admin >
+  // Channels. Those of Teams use the Teams messaging sign-in in Admin >
   // Messaging (tenant ID, then Sign in), not the chats sign-in, and have no
-  // live events: re-read to refresh.
+  // live events: re-read to refresh. Those of Slack have live events, and the
+  // chat methods take the conversation_id their messages carry.
   //
-  // ListTeams lists the user's teams with their channels.
+  // ListTeams lists the user's teams (a Slack workspace is one) with their
+  // channels.
   rpc ListTeams(ListTeamsRequest) returns (ListTeamsResponse);
   // ListChannelPosts reads a channel's posts, newest first, one page at a
   // time, each with its latest replies.
@@ -80,15 +87,18 @@ enum MessagingProvider {
   MESSAGING_PROVIDER_UNSPECIFIED = 0;
   MESSAGING_PROVIDER_TEAMS = 1;
   MESSAGING_PROVIDER_WHATSAPP = 2;
+  MESSAGING_PROVIDER_SLACK = 3;
 }
 
 enum MessagingState {
   MESSAGING_STATE_UNSPECIFIED = 0;
-  // Teams is not set up on this server (no region chosen).
+  // Not set up on this server (Teams: no region chosen).
   MESSAGING_STATE_NOT_CONFIGURED = 1;
   // Set up, but no usable sign-in.
   MESSAGING_STATE_SIGNED_OUT = 2;
   MESSAGING_STATE_READY = 3;
+  // Signed in before, and not reached yet: READY or SIGNED_OUT follows.
+  MESSAGING_STATE_CONNECTING = 4;
 }
 
 enum ConversationKind {
@@ -117,9 +127,11 @@ message NotifyPolicy {
 
 message MessagingAccount {
   MessagingProvider provider = 1;
-  // The Teams user id.
+  // The network's user id.
   string user_id = 2;
   string display_name = 3;
+  // The Slack workspace. Untrusted provider text.
+  string workspace_name = 4;
 }
 
 message Conversation {
@@ -232,6 +244,8 @@ message WatchMessagesResponse {
     ConversationRead cleared = 9;
     // Teams sign-in or setup changed; call GetMessagingStatus.
     StatusChanged status_changed = 10;
+    // The same for another network.
+    NetworkStatusChanged network_status_changed = 11;
   }
   // Unread messages across all chats, for a badge.
   uint32 total_unread = 20;
@@ -265,20 +279,30 @@ message StatusChanged {
   MessagingState state = 1;
 }
 
-message GetMessagingStatusRequest {}
+message NetworkStatusChanged {
+  MessagingProvider provider = 1;
+  MessagingState state = 2;
+}
+
+message GetMessagingStatusRequest {
+  // Unset means Teams.
+  MessagingProvider provider = 1;
+}
 
 message GetMessagingStatusResponse {
   MessagingState state = 1;
-  // Set when state is READY.
+  // Set when state is READY, and for Slack whenever it is set up.
   MessagingAccount account = 2;
   NotifyPolicy notify_policy = 3;
-  // Why the last sign-in failed, when state is SIGNED_OUT. Safe to show.
+  // Why there is no usable sign-in or connection. Safe to show.
   string error = 4;
 }
 
 message ListConversationsRequest {
   // From the previous page's next_page_token; empty for the first page.
   string page_token = 1;
+  // Unset means Teams.
+  MessagingProvider provider = 2;
 }
 
 message ListConversationsResponse {
@@ -302,7 +326,7 @@ message ListChatMessagesResponse {
 
 message SendChatMessageRequest {
   string conversation_id = 1;
-  // Reply in this thread.
+  // Reply in this thread. In a Slack chat this is the only way to reply.
   string thread_root_id = 2;
   // May be empty when the message has images.
   string text = 3;
@@ -350,7 +374,8 @@ message DeleteChatMessageResponse {}
 message SetReactionRequest {
   string conversation_id = 1;
   string message_id = 2;
-  // Teams reaction key, for example "like", "heart", "laugh".
+  // Teams reaction key, for example "like", "heart", "laugh". Slack takes
+  // "like", an emoji or its name for one.
   string reaction = 3;
 }
 
@@ -388,6 +413,9 @@ message SearchMessagesRequest {
   string conversation_id = 2;
   // At most this many hits (1-200; 0 means 50).
   int32 limit = 3;
+  // Which network's chats to search when conversation_id is empty. Unset
+  // means Teams.
+  MessagingProvider provider = 4;
 }
 
 message MessageSearchHit {
@@ -525,6 +553,8 @@ message UpdateChannelBindingResponse {
 message ListTeamsRequest {
   // Skip the server's short-lived cache of teams and channels.
   bool refresh = 1;
+  // Unset means Teams.
+  MessagingProvider provider = 2;
 }
 
 message ListTeamsResponse {
@@ -551,14 +581,17 @@ message Channel {
   string name = 3;
   string description = 4;
   bool archived = 5;
-  // True for private and shared channels.
+  // True for private and shared channels of Teams.
   bool restricted = 6;
+  // Someone wrote after the user's read position (Slack).
+  bool unread = 7;
 }
 
 message ChannelPost {
   // The post itself; its conversation_id names the channel.
   ChatMessage message = 1;
-  // The newest few replies, oldest first. Read the rest with ListPostReplies.
+  // The newest few replies, oldest first; none for Slack. Read the rest with
+  // ListPostReplies.
   repeated ChatMessage latest_replies = 2;
   int32 reply_count = 3;
 }

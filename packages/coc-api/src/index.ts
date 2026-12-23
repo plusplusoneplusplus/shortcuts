@@ -37,6 +37,7 @@ export * from './client';
 export * from './commands';
 export * from './comment-ids';
 export * from './compaction';
+export * from './conversation-ids';
 export * from './document-ids';
 export * from './events';
 export * from './errors';

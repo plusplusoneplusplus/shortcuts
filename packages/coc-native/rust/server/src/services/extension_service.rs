@@ -28,7 +28,7 @@ use coc_native_core::transcripts::json::Json;
 use serde_json::{json, Value};
 
 use super::git_service::{flag, invalid, items, string, text, time};
-use super::{Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{failed, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::rpc::{self, RpcError, Upstream};
 
 pub const SERVICE: &str = "ExtensionService";
@@ -152,7 +152,8 @@ async fn list_extensions(
         extensions.push(scope.global_skills());
         extensions.extend(items(&state, "plugins").iter().map(|plugin| scope.plugin(plugin)));
         if req.available {
-            let catalog = browse(&state, None).map_err(|_| Answer::Decline)?;
+            let catalog =
+                browse(&state, None).map_err(|error| failed("reading the plugin catalog", format!("{error:?}")))?;
             let offered = catalog.as_array().unwrap_or_default().iter();
             extensions.extend(
                 offered.filter(|entry| !flag(entry, "installed")).map(|entry| {
@@ -210,7 +211,7 @@ fn get_plugin(
     chat_id: &str,
 ) -> Result<Extension, Answer> {
     if project_id.is_empty() && chat_id.is_empty() {
-        let catalog = browse(state, None).map_err(|_| Answer::Decline)?;
+        let catalog = browse(state, None).map_err(|error| failed("reading the plugin catalog", format!("{error:?}")))?;
         let mut offered = catalog.as_array().unwrap_or_default().iter();
         if let Some(entry) = offered.find(|e| text(e, "id") == id && !flag(e, "installed")) {
             // What installing it adds is read from its repo.

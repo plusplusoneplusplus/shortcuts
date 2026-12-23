@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { create } from '@bufbuild/protobuf';
 import {
-    ConversationKind, EventService, GroupAlerts, MessagingService, MessagingState, WatchRequestSchema, createCocClient, createCocTransport,
+    ConversationKind, EventService, GroupAlerts, isSlackId, MessagingProvider, MessagingService, MessagingState, WatchRequestSchema, createCocClient, createCocTransport,
     type WatchMessagesResponse,
 } from '../src';
 import { startMockCocServer, type MockCocServer } from '../src/mock';
@@ -98,5 +98,23 @@ describe('mock MessagingService', () => {
         expect(after.posts[0].message).toMatchObject({ text: 'New post', fromMe: true });
         expect(after.posts.find(p => p.message?.id === release.message!.id)?.latestReplies.at(-1)?.text).toBe('Me too');
         await expect(client.sendChannelMessage({ teamId: eng.id, channelId: 'nope', text: 'x' })).rejects.toThrow(/not found/);
+    });
+
+    it('has a Slack workspace only while a Slack account is connected', async () => {
+        const provider = MessagingProvider.SLACK;
+        const read = async () => ({
+            state: (await client.getMessagingStatus({ provider })).state,
+            chats: (await client.listConversations({ provider })).conversations.map(c => c.title),
+            teams: (await client.listTeams({ provider })).teams.map(t => t.name),
+        });
+        const none = { state: MessagingState.NOT_CONFIGURED, chats: [], teams: [] };
+        expect(await read()).toEqual(none);
+        await expect(client.updateMessagingConnection({ provider, config: { token: 'xoxp-x' } })).rejects.toThrow(/app-level token/);
+        await client.updateMessagingConnection({ provider, config: { token: 'xoxp-x', appToken: 'xapp-x' } });
+        expect(await read()).toEqual({ state: MessagingState.READY, chats: ['Jo Park'], teams: ['Acme'] });
+        expect((await client.searchMessages({ provider, query: 'lunch' })).hits).toHaveLength(1);
+        expect((await client.listConversations({})).conversations.some(c => isSlackId(c.id))).toBe(false);
+        await client.updateMessagingConnection({ provider, config: { enabled: false } });
+        expect(await read()).toEqual(none);
     });
 });
