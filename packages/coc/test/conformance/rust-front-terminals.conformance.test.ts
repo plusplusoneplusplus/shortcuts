@@ -1,0 +1,78 @@
+/**
+ * The web terminal run by the Rust front (COC_STORE_OWNER_TERMINALS=server,
+ * COC_SERVICE_OWNER_SERVER_SERVICE=server). Node answers the same calls with
+ * the operations of coc-server, so both must say the same, and a page gets the
+ * same shells whichever of them lets it in. Runs with
+ * COC_CONFORMANCE_TARGET=rust-front.
+ */
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import WebSocket from 'ws';
+import { ServerService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import type { TerminalServerMessage } from '../../src/server/terminal/types';
+import { sameServiceAnswer } from './front-parity';
+import { rpcAddRepo, rustFrontUnavailable, startRustFront, type RustFront } from './targets';
+
+const selected = (process.env.COC_CONFORMANCE_TARGET ?? '').split(',').map(n => n.trim().toLowerCase()).includes('rust-front');
+const why = !selected ? 'COC_CONFORMANCE_TARGET does not include rust-front' : rustFrontUnavailable();
+
+describe.skipIf(why !== undefined)(`Rust front terminals${why ? ` [skipped: ${why}]` : ''}`, () => {
+    let front: RustFront;
+    let repoId: string;
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-terminal-'));
+    const pages: WebSocket[] = [];
+    beforeAll(async () => {
+        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_TERMINALS: 'server', COC_SERVICE_OWNER_SERVER_SERVICE: 'server' }, true);
+        ({ id: repoId } = await rpcAddRepo(front.url)(folder, 'Repo'));
+    });
+    afterAll(async () => {
+        for (const page of pages) {page.terminate();}
+        await front?.close();
+        fs.rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    });
+    const same = (method: string, request: object) => sameServiceAnswer(front.url, ServerService, method, request);
+
+    /** A page's connection, and the wait for its next message of a type. */
+    async function open(origin: string) {
+        const page = new WebSocket(`${front.url.replace('http', 'ws')}/ws/terminal?workspaceId=${repoId}`, { origin });
+        pages.push(page);
+        const got: TerminalServerMessage[] = [];
+        page.on('message', data => { got.push(JSON.parse(String(data))); });
+        await new Promise((resolve, reject) => { page.once('open', resolve); page.once('error', reject); });
+        return {
+            send: (message: object) => page.send(JSON.stringify(message)),
+            next: <T extends TerminalServerMessage['type']>(type: T, text = '') => expect.poll(() => {
+                const found = got.find(message => message.type === type && JSON.stringify(message).includes(text));
+                return found as Extract<TerminalServerMessage, { type: T }> | undefined;
+            }, { timeout: 30_000 }).toBeDefined().then(() => got.find(message => message.type === type) as Extract<TerminalServerMessage, { type: T }>),
+        };
+    }
+
+    it('shows one shell to the pages both servers let in', async () => {
+        const page = await open('http://localhost:3000');
+        page.send({ type: 'terminal-create', workspaceId: repoId });
+        const { session } = await page.next('terminal-created');
+        // coc-server leaves this spelling of a loopback origin to Node.
+        const other = await open('http://LOCALHOST:3000');
+        other.send({ type: 'terminal-attach', sessionId: session.id });
+        expect((await other.next('terminal-created')).session).toMatchObject({ id: session.id, cwd: session.cwd });
+        await other.next('terminal-replay');
+        other.send({ type: 'terminal-input', sessionId: session.id, data: 'echo one-shell\r' });
+        await page.next('terminal-output', 'one-shell');
+
+        const { terminals } = await createCocClient(ServerService, createCocTransport({ baseUrl: front.url })).listTerminals({ repoId });
+        expect(terminals).toMatchObject([{ id: session.id, status: 'running', cwd: session.cwd }]);
+        await same('restartTerminal', { repoId, id: session.id });
+        page.send({ type: 'terminal-close', sessionId: session.id });
+        await expect.poll(async () => same('listTerminals', { repoId })).toEqual({});
+    });
+
+    it('refuses the same requests as Node', async () => {
+        await same('listTerminals', { repoId: 'none' });
+        await same('deleteTerminal', { repoId, id: 'none' });
+        await same('restartTerminal', { repoId, id: 'none' });
+        await expect(open('http://evil.example')).rejects.toThrow('403');
+    });
+});

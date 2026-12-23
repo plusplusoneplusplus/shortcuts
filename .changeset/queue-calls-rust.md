@@ -3,4 +3,4 @@
 "@plusplusoneplusplus/coc": patch
 ---
 
-`coc-server` can read and change the task queue itself: pauses, delays, markers, clearing, and a waiting chat's place. Off by default, with the chat, chat database and queue switches on.
+`coc-server` can read and change the task queue itself: pauses, delays, markers, clearing, a waiting chat's place, stopping a waiting chat and deleting a chat. Off by default, with the chat, chat database and queue switches on.

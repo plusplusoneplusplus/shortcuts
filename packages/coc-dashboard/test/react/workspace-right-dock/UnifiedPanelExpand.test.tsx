@@ -99,6 +99,19 @@ afterEach(() => {
 });
 
 describe('Explorer route restoration in the resource panel', () => {
+    it.each(['100%.md', '%ZZ'])('does not open a malformed file and opens the next valid link: %s', async bad => {
+        window.history.replaceState(null, '', `/#repos/${WS}/explorer/${bad}`);
+        render(<Host />);
+        const files = () => Object.values(readUnifiedPanelState(WS).chatTabs).flat().filter(tab => tab.kind === 'file');
+        expect(files()).toEqual([]);
+        act(() => {
+            window.history.replaceState(null, '', `/#repos/${WS}/explorer/100%25.md`);
+            window.dispatchEvent(new HashChangeEvent('hashchange'));
+        });
+        await waitFor(() => expect(files()).toEqual(expect.arrayContaining([
+            expect.objectContaining({ resourceId: '100%.md' }),
+        ])));
+    });
     it('opens Explorer without tabs on mount and after switching away and back', () => {
         window.history.replaceState(null, '', `/#repos/${WS}/explorer`);
         const view = render(<Host />);

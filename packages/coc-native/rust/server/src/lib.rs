@@ -33,6 +33,7 @@ pub mod stores;
 pub mod streams;
 mod task_queues;
 pub mod teams_chats;
+pub mod terminals;
 pub mod voice;
 pub mod websocket;
 
@@ -230,6 +231,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         if let Some(chats) = &stores.teams_chats {
                             tokio::spawn(chats.clone().relay(node.clone()));
                         }
+                        if let Some(terminals) = &stores.terminals {
+                            terminals.connect(&node);
+                        }
                         if let Some(queue) = &stores.queue {
                             queue.start(node.clone());
                         }
@@ -283,6 +287,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
     }
     if let Some(voice) = &stores.voice {
         voice.stop();
+    }
+    if let Some(terminals) = &stores.terminals {
+        terminals.stop();
     }
     code
 }

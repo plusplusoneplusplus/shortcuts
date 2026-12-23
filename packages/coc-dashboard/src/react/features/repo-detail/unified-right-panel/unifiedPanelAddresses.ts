@@ -124,9 +124,8 @@ export function parseCocAddress(text: string): CocAddress | { error: string } {
     }
     if (host === 'notes') {
         if (parts.length === 1) return { kind: 'notes' };
-        let notePath: string;
-        try { notePath = decodePath(parts.slice(1)); } catch { return { error: COC_ADDRESS_INVALID }; }
-        if (!isNoteDeepPath(notePath)) return { error: COC_ADDRESS_INVALID };
+        const notePath = decodePath(parts.slice(1));
+        if (notePath === null || !isNoteDeepPath(notePath)) return { error: COC_ADDRESS_INVALID };
         return { kind: 'notes', notePath };
     }
     if (host === 'git') {

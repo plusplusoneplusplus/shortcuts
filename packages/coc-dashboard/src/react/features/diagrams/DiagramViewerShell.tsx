@@ -15,6 +15,7 @@ import { getSpaCocClient } from '../../api/cocClient';
 import { SHOW_EXCALIDRAW_DIAGRAMS } from '../../featureFlags';
 import { parseSceneContent, buildViewerInitialData, type ExcalidrawScene } from './diagram-scene';
 import { tr } from '../../../i18n';
+import { decodeSegment, hasInvalidHashPath } from '../../layout/routePath';
 
 // Minimal subset of Excalidraw's imperative API that we actually consume. Avoids pulling the real (extremely heavy)
 // type into the module signature, which is also what the test-time stub of `@excalidraw/excalidraw` exposes.
@@ -37,10 +38,9 @@ export interface DiagramViewerParams {
 export function parseDiagramViewerRoute(pathname: string): DiagramViewerParams | null {
     const match = pathname.match(/^\/diagram\/([^/]+)\/([^/]+)$/);
     if (!match) return null;
-    return {
-        workspaceId: decodeURIComponent(match[1]),
-        canvasId: decodeURIComponent(match[2]),
-    };
+    const workspaceId = decodeSegment(match[1]);
+    const canvasId = decodeSegment(match[2]);
+    return workspaceId === null || canvasId === null ? null : { workspaceId, canvasId };
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
@@ -210,7 +210,7 @@ export function DiagramViewerShell() {
         return (
             <ThemeProvider>
                 <div className="flex items-center justify-center h-screen text-sm text-[#848484]">
-                    {tr('canvas.invalidDiagramUrl')}
+                    {tr(hasInvalidHashPath(window.location.pathname) ? 'layout.invalidLink' : 'canvas.invalidDiagramUrl')}
                 </div>
             </ThemeProvider>
         );
