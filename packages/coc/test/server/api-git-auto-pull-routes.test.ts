@@ -16,7 +16,7 @@ import * as path from 'path';
 import { createRouter } from '../../src/server/shared/router';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import { AutoPullManager, type AutoPullPreference, type AutoPullWorkspace } from '../../src/server/git/auto-pull-manager';
-import { writeAutoPullState } from '../../src/server/git/auto-pull-state';
+import { writeAutoPullState } from '@plusplusoneplusplus/coc-native';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 

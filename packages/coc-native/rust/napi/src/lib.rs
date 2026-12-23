@@ -119,6 +119,7 @@ mod schedule_requests;
 mod schedule_store;
 mod schedules;
 mod server_browser;
+mod server_git;
 mod shared_chat;
 mod shared_editor;
 mod shared_git;

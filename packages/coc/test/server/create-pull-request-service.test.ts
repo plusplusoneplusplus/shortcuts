@@ -6,11 +6,9 @@ import * as os from 'os';
 import * as path from 'path';
 import {
     CreatePullRequestError,
-    branchBaseName,
     createPullRequest,
     defaultPullRequestsApi,
     detectPullRequestProvider,
-    isAuthRefusal,
 } from '../../src/server/git/create-pull-request-service';
 
 import { type PullRequestGit } from '@plusplusoneplusplus/coc-native';
@@ -69,47 +67,6 @@ describe('detectPullRequestProvider', () => {
                 expect((err as CreatePullRequestError).code).toBe('unknown-remote');
             }
         }
-    });
-});
-
-describe('isAuthRefusal', () => {
-    it.each([
-        'remote: Permission to o/r.git denied to me.',
-        'The requested URL returned error: 403',
-        'fatal: Authentication failed for https://dev.azure.com/o/p/_git/r',
-        'fatal: could not read Username for https://github.com: terminal prompts disabled',
-        'Bad credentials',
-        'HTTP 401 Unauthorized',
-        'TF401027: You need the Git GenericContribute permission',
-    ])('treats %j as a credential refusal', text => {
-        expect(isAuthRefusal(new Error(text))).toBe(true);
-    });
-    it('reads the status of provider API errors', () => {
-        expect(isAuthRefusal(Object.assign(new Error('x'), { status: 401 }))).toBe(true);
-        expect(isAuthRefusal(Object.assign(new Error('x'), { status: 422 }))).toBe(false);
-    });
-    it('leaves rate limits out, so they stay ordinary failures', () => {
-        expect(isAuthRefusal(Object.assign(new Error('API rate limit exceeded for user'), { status: 403 }))).toBe(false);
-        expect(isAuthRefusal(Object.assign(new Error('You have exceeded a secondary rate limit'), { status: 403 }))).toBe(false);
-        expect(isAuthRefusal(Object.assign(new Error('Forbidden'), { status: 403, errorKind: 'rate-limited' }))).toBe(false);
-        expect(isAuthRefusal(Object.assign(new Error('Forbidden'), { status: 403, kind: 'rate-limited' }))).toBe(false);
-        expect(isAuthRefusal(Object.assign(new Error('Forbidden'), { status: 403, response: { headers: { 'x-ratelimit-remaining': '0' } } }))).toBe(false);
-        expect(isAuthRefusal(Object.assign(new Error('Forbidden'), { status: 403, headers: { 'retry-after': '30' } }))).toBe(false);
-        expect(isAuthRefusal(Object.assign(new Error('Forbidden'), { status: 403, errorKind: 'forbidden' }))).toBe(true);
-    });
-    it.each([
-        'git push -u origin pr/403-fix failed: denied',
-        '422 Validation Failed',
-        '! [rejected] feature/x -> feature/x (non-fast-forward)',
-    ])('does not treat %j as a credential refusal', text => {
-        expect(isAuthRefusal(new Error(text))).toBe(false);
-    });
-});
-
-describe('branchBaseName', () => {
-    it('derives pr/<short-sha>-<slug> branch names', () => {
-        expect(branchBaseName('abc1234', 'Fix: the Thing!')).toBe('pr/abc1234-fix-the-thing');
-        expect(branchBaseName('abc1234', '!!!')).toBe('pr/abc1234');
     });
 });
 
