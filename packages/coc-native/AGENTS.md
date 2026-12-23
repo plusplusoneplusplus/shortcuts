@@ -233,8 +233,15 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 ### Queue support
 
 - `queue_support` owns the real logic that was left in coc's `server/queue` (`src/queue-support.ts`): the implement-plan PR-submit prompt, the `PR_SUBMIT_RESULT` block extraction (fence or first balanced `{...}`) and result checks, the plan reference, `resolveTaskPrompt` (plan and prompt file reads, joined prompt parts) and `ImageBlobStore.loadImages` (on a worker). `JSON.parse` of a result block stays in the wrapper so V8 words `Malformed JSON` and reads numbers; payload values cross as plain JSON. Paths are used verbatim (no joining), so POSIX and Windows paths behave alike.
-- coc keeps the PR gate orchestration over the queue manager, the merge watcher timers, the SQLite queue persistence glue over queue events, the queue/executor bridge and the router.
+- coc keeps the PR gate orchestration over the queue manager, the merge watcher timers, the queue persistence glue (below), the queue/executor bridge and the router.
 - `rust/core/tests/fixtures/queue_support/golden.json` pins the TypeScript it replaced (`tests/queue_support.rs`, `test/queue-support-boundary.test.ts`).
+
+### Queue persistence
+
+- `store::queue_persistence` (`NativeQueuePersistence` in `src/queue-persistence.ts`) holds the decisions of coc's `SqliteQueuePersistence`: the `queue_repo_paths` table and the repo id → root map, what each queue change event writes to `queue_tasks`/`queue_repo_state` (`queueChangeKind` names the manager state an event needs: items, control, gate or repo), and the restart plans: pause states with expired pauses dropped, queued items grouped by repo with queued compactions marked on their process, each interrupted running task under the restart policy (compactions fail, never replay; never-started chats always requeue; admitted chats resume from their first user turn; identity mismatches refuse the restore), and terminal-row cleanup that keeps rows a remote request retains.
+- A running-task plan answers `need-retention` before it reads the caller's retention ledger, having written nothing; the caller asks again with the answer. A workspace whose ledger could not be read keeps every terminal row.
+- coc keeps the router subscription, reading the queue managers' state into a snapshot, applying plans to the managers (pause, restore items, re-enqueue in a transaction) and the log lines. Tasks cross as `JSON.stringify` text and keep their key order.
+- `rust/core/tests/fixtures/queue_persistence/golden.json` pins the TypeScript it replaced (`scenarios.cjs` is shared with coc's `queue-persistence-golden.test.ts`, which replays every scenario end to end; `tests/queue_persistence.rs` replays the restore scenarios; `test/queue-persistence-boundary.test.ts` covers the wrapper).
 
 ### Rust front
 

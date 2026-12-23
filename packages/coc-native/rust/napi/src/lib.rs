@@ -85,6 +85,7 @@ mod project_activity;
 mod providers;
 mod pty;
 mod pull_requests;
+mod queue_persistence;
 mod queue_scheduler;
 mod queue_state;
 mod queue_store;

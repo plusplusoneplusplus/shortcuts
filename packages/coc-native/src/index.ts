@@ -114,6 +114,7 @@ export * from './project-files';
 export * from './providers';
 export * from './pty';
 export * from './pull-requests';
+export * from './queue-persistence';
 export * from './queue-state';
 export * from './queue-store';
 export * from './queue-support';

@@ -31,6 +31,7 @@ packages/coc-native/rust/core/tests/fixtures/ralph_grilling/** -text
 
 # Repo group golden: file bytes are compared exactly.
 packages/coc-native/rust/core/tests/fixtures/repo_groups/** -text
+packages/coc-native/rust/core/tests/fixtures/queue_persistence/** -text
 packages/coc-native/rust/core/tests/fixtures/schedule_requests/** -text
 # Canvas extension golden: tree snapshots compare file text exactly.
 packages/coc-native/rust/core/tests/fixtures/canvas_extensions/** -text
