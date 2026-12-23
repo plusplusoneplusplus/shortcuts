@@ -81,3 +81,5 @@ libc = "0.2"
 # The in-memory Teams service.
 teams = { path = "../../sdks/messaging-sdk/crates/teams", default-features = false, features = ["client", "mock"] }
 tempfile = "3"
+# A paused clock for time limits.
+tokio = { version = "1", features = ["test-util"] }

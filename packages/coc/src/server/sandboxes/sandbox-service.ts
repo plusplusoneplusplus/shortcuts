@@ -1060,6 +1060,12 @@ export function readSandboxRecordByWorkspace(store: { getDatabase?(): ReturnType
     }
 }
 
+/** The sandboxes on this server whose chats can run now. */
+export function readReadySandboxRecords(store: { getDatabase?(): ReturnType<ProcessStore['getDatabase']> }): SandboxInfo[] {
+    const db = store.getDatabase?.();
+    return db ? sandboxRecords(db).list(RECORDS_KEY).filter(record => record.status === 'ready') : [];
+}
+
 function originKey(record: SandboxInfo): string | undefined {
     if (!record.origin) {return undefined;}
     return record.origin.project ? `${record.origin.server}:${record.origin.project}` : record.origin.server;

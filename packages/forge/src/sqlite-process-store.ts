@@ -254,10 +254,10 @@ export class SqliteProcessStore implements ProcessStore {
      * read `conversationTurns`; loading every turn here re-read a long chat's
      * whole history on every status/metadata write.
      */
-    private emitProcessUpdated(id: string): void {
+    private emitProcessUpdated(id: string, turn?: ConversationTurn): void {
         if (!this.onProcessChange) return;
         const process = this.readProcessInfo(id);
-        if (process) this.onProcessChange({ type: 'process-updated', process });
+        if (process) this.onProcessChange({ type: 'process-updated', process, ...(turn ? { turn } : {}) });
     }
 
     processHeadsJson(filter: { workspaceId: string; status?: AIProcessStatus[] }): string {
@@ -648,7 +648,7 @@ export class SqliteProcessStore implements ProcessStore {
         appendTxn();
 
         if (appendResult) {
-            this.emitProcessUpdated(processId);
+            this.emitProcessUpdated(processId, appendResult.turn);
         }
 
         return appendResult;

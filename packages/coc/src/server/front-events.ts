@@ -36,6 +36,10 @@ const EVENTS = {
     'schedule-changed': ['workspaceId', 'scheduleId'],
     /** The front changed the connected accounts. */
     'accounts-changed': [],
+    /** The front changed a chat's record; `change` is `renamed` or `updated`. */
+    'chat-changed': ['chatId', 'change'],
+    /** The front set or took off a message's mark: `pinned`, `unpinned`, `archived` or `unarchived`, at time `at`. */
+    'message-marked': ['chatId', 'turnIndex', 'mark', 'at'],
     /** The front saved a repo's preferences. */
     'repo-preferences-changed': ['workspaceId'],
     /** A live event of the Teams chats, a `WatchMessagesResponse` as JSON text. */

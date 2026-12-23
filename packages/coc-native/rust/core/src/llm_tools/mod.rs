@@ -41,6 +41,7 @@ use std::task::{Context, Poll, Waker};
 use crate::ralph::json::Js;
 
 pub use cron::parse_duration;
+pub use decisions::close_auth_refusals;
 
 /// Why a call failed: the message, and which host error it was if the host
 /// raised it, so the caller can rethrow the original.

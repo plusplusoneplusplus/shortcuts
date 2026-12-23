@@ -1,6 +1,6 @@
 //! `coc.v1.ProjectService` reads answered by this front while it owns the chat
 //! database, which holds the registered repos: `GetProject`, `ListRepos` and
-//! `ListContextItems`. Projects are read from their `group.json` files on
+//! `ListContextItems`, and `ListRemoteRepos` (`remote_repos.rs`). Projects are read from their `group.json` files on
 //! every call (`coc_native_core::repo_groups`, the code the Node server runs
 //! through the addon); the rest follows coc's `server/rpc/project-service.ts`,
 //! `project-context-service.ts` and `workspaces/workspace-ops.ts`.
@@ -32,7 +32,7 @@ use coc_native_core::task_files::TaskRepo;
 use coc_native_core::workspaces::server_fs::{discover_repos, has_git_directory};
 use serde_json::json;
 
-use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{failed, node_query_failed, remote_repos, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::date_if_set;
 use crate::chat_messages::{timestamp, Read};
@@ -59,6 +59,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     registry.register_unary(LIST_REPOS, move |request: ListReposRequest| {
         blocking(of.clone(), move |known| list_repos(known, &request))
     });
+    remote_repos::register(registry, &context.node, &chats);
     let node = context.node.clone();
     registry.register_unary(LIST_CONTEXT_ITEMS, move |request| {
         list_context_items(chats.clone(), node.clone(), request)

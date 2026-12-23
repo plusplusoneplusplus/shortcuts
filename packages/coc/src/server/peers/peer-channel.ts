@@ -6,11 +6,21 @@
  * (`rpc/peer-service.ts`) for peers that dial in.
  *
  * Features call `send(peer, type, payload)` to queue an event for another
- * server (named by its server identity) and `on(type, handler)` to handle the
- * types they understand. Delivery is at least once and in send order per
- * peer; repeats are dropped by sender and id before a handler runs.
+ * server (named by its server identity), `request(peer, type, payload)` to
+ * ask one and wait for the answer, and `on(type, handler)` to handle the
+ * types they understand. They never pick a path: the channel delivers to a
+ * peer it can dial and otherwise uses the stream that peer holds open here,
+ * in both directions, so two servers paired both ways work the same.
+ *
+ * Queued events arrive at least once within 24 hours, in send order per
+ * peer, and run once: every received event goes through the Rust
+ * `receive`, which runs one event per sender at a time and answers a repeat
+ * from its record (rules proved in `coc_api_core::peer_delivery`). A crash
+ * after a handler finished and before its record was saved runs it again,
+ * so a handler must be safe to run twice for one event id.
  */
 
+import { randomUUID } from 'crypto';
 import * as path from 'path';
 import {
     openNativePeerChannel,
@@ -46,13 +56,15 @@ export interface PeerDeliverResult {
 /** The Rust end this class drives (the napi `NativePeerChannel`). */
 export interface PeerChannelNative {
     complete(token: number, result?: string | null, error?: string | null): void;
-    send(peer: string, type: string, payloadJson: string, coalesceKey?: string | null): string;
+    send(peer: string, type: string, payloadJson: string, coalesceKey?: string | null, id?: string | null): string;
     request(peer: string, type: string, payloadJson: string, timeoutMs: number): Promise<string | null>;
     setPeers(peers: NativePeer[]): void;
-    pending(peer: string, afterSeq: number, limit: number): NativePeerEvent[];
+    readonly epoch: string;
+    dials(peer: string): boolean;
+    streamCarriesEvents(peer: string): boolean;
+    receive(sender: string, event: NativePeerEvent): Promise<string | null>;
+    pending(peer: string, afterSeq: number, epoch: string, limit: number): NativePeerEvent[];
     ack(peer: string, upToSeq: number): void;
-    seen(sender: string, id: string): { result?: string | null } | null;
-    markSeen(sender: string, id: string, result?: string | null): void;
     dead(limit: number): NativeDeadPeerEvent[];
     status(): NativePeerLink[];
     close(): void;
@@ -60,6 +72,22 @@ export interface PeerChannelNative {
 
 /** How often a stream with nothing to send beats. */
 export const PEER_STREAM_HEARTBEAT_MS = 15_000;
+
+/** What a stream this server serves sends: a beat, a queued event, or a request. */
+export type PeerStreamItem = { heartbeat: true } | { event: NativePeerEvent } | { request: NativePeerEvent };
+
+/** A request's outcome, as `PeerService.Answer` brings it back. */
+export interface PeerAnswer {
+    id: string;
+    accepted: boolean;
+    resultJson: string;
+    error: string;
+}
+
+interface WaitingRequest {
+    peer: string;
+    resolve: (answer: PeerAnswer) => void;
+}
 const STREAM_BATCH = 100;
 
 function parse(json: string): unknown {
@@ -80,8 +108,10 @@ export class PeerChannel {
     /** Open streams waiting for events, by peer. */
     private readonly wakers = new Map<string, Set<() => void>>();
     private readonly unknownTypes = new Set<string>();
-    /** Delivered events still running, so a repeat that arrives meanwhile waits for the same run. */
-    private readonly running = new Map<string, Promise<string | undefined>>();
+    /** Open streams by peer: how many, how many take requests, and requests waiting to go out on them. */
+    private readonly streams = new Map<string, { open: number; answering: number; requests: NativePeerEvent[] }>();
+    /** Requests sent on a stream, by id, until their answer comes. */
+    private readonly answers = new Map<string, WaitingRequest>();
     private native!: PeerChannelNative;
 
     /** `native` is for tests; the server opens the Rust end at `<dataDir>/peer-channel.db`. */
@@ -106,22 +136,71 @@ export class PeerChannel {
     /**
      * Queue `payload` as a `type` event for server `peer`; returns its id.
      * With `coalesceKey`, an undelivered event with the same key stands for
-     * this one (use it for "something changed" signals).
+     * this one (use it for "something changed" signals). With `id`, sending
+     * again with that id is the same event, run once by the peer: a handler
+     * that sends on derives the id from its own event, so running it twice
+     * sends once.
      */
-    public send(peer: string, type: string, payload: unknown, options: { coalesceKey?: string } = {}): string {
-        const id = this.native.send(peer, type, JSON.stringify(payload ?? null), options.coalesceKey ?? null);
+    public send(peer: string, type: string, payload: unknown, options: { coalesceKey?: string; id?: string } = {}): string {
+        const id = this.native.send(peer, type, JSON.stringify(payload ?? null), options.coalesceKey ?? null, options.id ?? null);
         this.wake(peer);
         return id;
     }
 
     /**
-     * Send one event straight to a peer this server can dial and resolve with
-     * its handler's answer. Not queued. A rejection after a timeout or a
-     * transport failure means the event may or may not have been handled.
+     * Ask `peer` and resolve with its handler's answer. Not queued. Goes
+     * straight to a peer this server can dial; otherwise on the stream that
+     * peer holds open here. Rejects at once when neither exists. A rejection
+     * after a timeout or a transport failure means the request may or may
+     * not have been handled; sending it again with the same `id` is answered
+     * from the peer's record instead of running twice.
      */
     public async request<T = unknown>(peer: string, type: string, payload: unknown, timeoutMs = 30_000): Promise<T | undefined> {
-        const result = await this.native.request(peer, type, JSON.stringify(payload ?? null), timeoutMs);
+        const payloadJson = JSON.stringify(payload ?? null);
+        let result: string | null | undefined;
+        if (this.native.dials(peer)) {
+            result = await this.native.request(peer, type, payloadJson, timeoutMs);
+        } else {
+            result = await this.requestOnStream(peer, type, payloadJson, timeoutMs);
+        }
         return (result === null || result === undefined ? undefined : parse(result)) as T | undefined;
+    }
+
+    private requestOnStream(peer: string, type: string, payloadJson: string, timeoutMs: number): Promise<string | undefined> {
+        const stream = this.streams.get(peer);
+        if (!stream || stream.open === 0) {
+            return Promise.reject(new Error(`server ${peer} cannot be reached from here and has no connection open to this server`));
+        }
+        if (stream.answering === 0) {
+            return Promise.reject(new Error(`server ${peer} runs an older CoC that cannot take requests from this server. Update CoC on ${peer}.`));
+        }
+        const id = randomUUID();
+        const event: NativePeerEvent = { id, type, payloadJson, from: this.identity, createdAt: new Date().toISOString(), seq: 0, epoch: '' };
+        return new Promise((resolve, reject) => {
+            const timer = setTimeout(() => {
+                this.answers.delete(id);
+                stream.requests = stream.requests.filter(r => r.id !== id);
+                reject(new Error('no answer in time; the request may or may not have been handled'));
+            }, timeoutMs);
+            this.answers.set(id, {
+                peer,
+                resolve: answer => {
+                    clearTimeout(timer);
+                    this.answers.delete(id);
+                    if (answer.accepted) {resolve(answer.resultJson || undefined);}
+                    else {reject(new Error(answer.error || 'the peer did not handle the request'));}
+                },
+            });
+            stream.requests.push(event);
+            this.wake(peer);
+        });
+    }
+
+    /** `PeerService.Answer`: `from`'s answer to a request sent on its stream. */
+    public answer(from: string, answer: PeerAnswer): void {
+        const waiting = this.answers.get(answer.id);
+        // Only the peer the request went to may answer it.
+        if (waiting && waiting.peer === from) {waiting.resolve(answer);}
     }
 
     /** The peers this server can dial (identity and base URL). */
@@ -179,22 +258,8 @@ export class PeerChannel {
                 results.push({ id: event.id, accepted: false, resultJson: '', error: 'waiting for an earlier event' });
                 continue;
             }
-            const seen = this.native.seen(from, event.id);
-            if (seen) {
-                results.push({ id: event.id, accepted: true, resultJson: seen.result ?? '', error: '' });
-                continue;
-            }
             try {
-                const key = `${from}\u0000${event.id}`;
-                let run = this.running.get(key);
-                if (!run) {
-                    run = this.dispatch(from, event).then(result => {
-                        this.native.markSeen(from, event.id, result ?? null);
-                        return result;
-                    }).finally(() => this.running.delete(key));
-                    this.running.set(key, run);
-                }
-                const result = await run;
+                const result = await this.native.receive(from, event);
                 results.push({ id: event.id, accepted: true, resultJson: result ?? '', error: '' });
             } catch (error) {
                 blocked = true;
@@ -205,22 +270,49 @@ export class PeerChannel {
     }
 
     /**
-     * `PeerService.Stream`: the events queued for `peer` after `afterSeq`,
-     * then each new one, with a heartbeat first and whenever nothing was sent
-     * for `heartbeatMs`. Ends when `signal` aborts.
+     * `PeerService.Stream`: requests for `peer` as they come, and the events
+     * queued for it after `afterSeq` of `epoch` (none while this server
+     * delivers them itself), with a heartbeat first and whenever nothing was
+     * sent for `heartbeatMs`. Ends when `signal` aborts.
      */
-    public async *stream(peer: string, afterSeq: number, signal: AbortSignal, heartbeatMs = PEER_STREAM_HEARTBEAT_MS): AsyncGenerator<{ heartbeat: true } | { event: NativePeerEvent }> {
+    public async *stream(peer: string, afterSeq: number, epoch: string, signal: AbortSignal, options: { acceptsRequests?: boolean; heartbeatMs?: number } = {}): AsyncGenerator<PeerStreamItem> {
+        const heartbeatMs = options.heartbeatMs ?? PEER_STREAM_HEARTBEAT_MS;
+        const answering = options.acceptsRequests ? 1 : 0;
+        let entry = this.streams.get(peer);
+        if (!entry) {this.streams.set(peer, entry = { open: 0, answering: 0, requests: [] });}
+        entry.open += 1;
+        entry.answering += answering;
         let cursor = afterSeq;
-        yield { heartbeat: true };
-        while (!signal.aborted) {
-            const batch = this.native.pending(peer, cursor, STREAM_BATCH);
-            for (const event of batch) {
-                cursor = Math.max(cursor, event.seq);
-                yield { event };
+        let cursorEpoch = epoch;
+        try {
+            yield { heartbeat: true };
+            while (!signal.aborted) {
+                let sent = false;
+                while (answering && entry.requests.length > 0) {
+                    yield { request: entry.requests.shift()! };
+                    sent = true;
+                }
+                const batch = this.native.pending(peer, cursor, cursorEpoch, STREAM_BATCH);
+                for (const event of batch) {
+                    cursor = Math.max(cursor, event.seq);
+                    cursorEpoch = event.epoch;
+                    yield { event };
+                    sent = true;
+                }
+                if (batch.length === STREAM_BATCH || (answering && entry.requests.length > 0)) {continue;}
+                const woken = await this.waitForEvents(peer, signal, heartbeatMs);
+                if (!woken && !sent && !signal.aborted) {yield { heartbeat: true };}
             }
-            if (batch.length === STREAM_BATCH) {continue;}
-            const woken = await this.waitForEvents(peer, signal, heartbeatMs);
-            if (!woken && !signal.aborted) {yield { heartbeat: true };}
+        } finally {
+            entry.open -= 1;
+            entry.answering -= answering;
+            if (entry.open === 0) {
+                this.streams.delete(peer);
+                // Requests that never went out fail now rather than at their timeout.
+                for (const request of entry.requests) {
+                    this.answers.get(request.id)?.resolve({ id: request.id, accepted: false, resultJson: '', error: `server ${peer} disconnected before the request was sent` });
+                }
+            }
         }
     }
 

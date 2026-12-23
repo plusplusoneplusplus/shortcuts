@@ -245,12 +245,20 @@ pub(super) async fn clear_auth_refusal(ctx: &Js, host: &impl Host) -> ToolResult
     }
     let settled_at = iso(now_ms(ctx))?;
     update(ctx, host, |decisions| {
-        for card in decisions.iter_mut().filter(|d| is_open_refusal(d)) {
-            card.set("state", Js::str("closed"));
-            card.set("answeredBy", Js::str("agent"));
-            card.set("settledAt", Js::str(settled_at.as_str()));
-        }
+        close_auth_refusals(decisions, &settled_at);
         Ok(Js::Undef)
     })
     .await
+}
+
+/// Close the open refusals among a chat's cards; answers whether there was one.
+pub fn close_auth_refusals(decisions: &mut [Js], settled_at: &str) -> bool {
+    let mut closed = false;
+    for card in decisions.iter_mut().filter(|d| is_open_refusal(d)) {
+        card.set("state", Js::str("closed"));
+        card.set("answeredBy", Js::str("agent"));
+        card.set("settledAt", Js::str(settled_at));
+        closed = true;
+    }
+    closed
 }

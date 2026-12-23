@@ -24,7 +24,7 @@ pub const KNOWN_CHAT_KEYS: [&str; 8] = [
 ];
 
 /// Link fields only this server uses.
-const PRIVATE_KEYS: [&str; 16] = [
+const PRIVATE_KEYS: [&str; 18] = [
     "ask",
     "pending",
     "firstChatOnHost",
@@ -33,6 +33,8 @@ const PRIVATE_KEYS: [&str; 16] = [
     "reportedAskEnd",
     "reportRetry",
     "reportPendingRuns",
+    "reportedRuns",
+    "reportResolvedAt",
     "reportRecoveredKeys",
     "reportReadRetry",
     "reportPullRequests",
@@ -118,7 +120,9 @@ pub fn has_handled_result(link: &Js) -> bool {
 pub fn was_reported(link: &Js, key: &Js) -> bool {
     link.prop("reportKey").strict_eq(key)
         || link.prop("reportedAskKey").strict_eq(key)
-        || items(&link.prop("reportRecoveredKeys")).iter().any(|known| known.strict_eq(key))
+        || ["reportedRuns", "reportRecoveredKeys"]
+            .iter()
+            .any(|list| items(&link.prop(list)).iter().any(|known| known.strict_eq(key)))
 }
 
 /// Whether a missing (or removed) sandbox was deleted, not closed.

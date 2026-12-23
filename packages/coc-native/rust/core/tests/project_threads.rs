@@ -221,3 +221,68 @@ fn a_thread_without_a_sandbox_yet_is_not_listed_as_removed() {
     assert!(rows[0]["row"].get("sandboxStatus").is_none() && rows[0]["row"].get("ask").is_none());
     assert!(rows[0].get("put").is_none());
 }
+
+/// A thread whose chat `c1` answered in sandbox `s1`, and a run of it that ended.
+fn told_run(end: &str, reply: &str, link: Value) -> (Value, Value) {
+    let mut thread = json!({
+        "id": "l1", "projectId": "g", "serverId": "devbox", "sandboxId": "s1", "workspaceId": "sandbox-s1",
+        "title": "T", "state": "started", "parentProcessId": "orch", "processId": "c1",
+        "report": { "state": "watching" },
+    });
+    for (key, value) in link.as_object().unwrap() {
+        thread[key] = value.clone();
+    }
+    let chat = json!({ "processId": "c1", "status": "completed", "endTime": end });
+    let sandbox = json!({ "id": "s1", "status": "ready", "repos": [], "chats": [chat] });
+    (
+        thread.clone(),
+        json!({ "link": thread, "sandbox": sandbox, "result": { "reply": reply }, "label": "Devbox" }),
+    )
+}
+
+#[test]
+fn a_run_its_host_tells_is_held_once_whatever_was_heard_before() {
+    let (first, second) = ("2026-12-12T10:01:00.000Z", "2026-12-12T10:02:00.000Z");
+    let (_, args) = told_run(first, "One", json!({}));
+    let held = thread("runEnded", args);
+    let runs = |link: &Value| -> Vec<String> {
+        let runs = link["reportPendingRuns"].as_array().cloned().unwrap_or_default();
+        runs.iter().map(|run| run["report"]["summary"].as_str().unwrap().to_string()).collect()
+    };
+    assert_eq!(runs(&held), ["One"]);
+    let (_, args) = told_run(second, "Two", held.clone());
+    let both = thread("runEnded", args.clone());
+    assert_eq!(runs(&both), ["One", "Two"]);
+    // Told again while it waits.
+    let again = thread("runEnded", told_run(first, "One", both.clone()).1);
+    assert_eq!(again, Value::Null);
+
+    // Both handed back, then told again by a host that started again.
+    let mut link = both;
+    for end in [first, second] {
+        let key = format!("run:completed:{end}");
+        let offered = thread(
+            "offered",
+            json!({ "link": link, "key": key, "outcome": { "state": "reported" } }),
+        );
+        link = offered["put"].clone();
+    }
+    assert_eq!(runs(&link), [""; 0]);
+    for end in [first, second] {
+        assert_eq!(thread("runEnded", told_run(end, "x", link.clone()).1), Value::Null);
+    }
+}
+
+#[test]
+fn a_resolved_thread_still_owes_the_runs_from_before() {
+    let end = "2026-12-12T10:01:00.000Z";
+    let stopped = |at: &str| json!({ "report": { "state": "stopped", "reason": "The thread was resolved." }, "reportResolvedAt": at });
+    let held =
+        |link: Value| thread("runEnded", told_run(end, "One", link).1)["reportPendingRuns"].clone();
+    assert!(held(stopped("2026-12-12T10:05:00.000Z")).is_array());
+    assert!(held(stopped("2026-12-12T10:00:00.000Z")).is_null());
+    let removed = json!({ "report": { "state": "stopped", "reason": "The sandbox was removed." } });
+    assert!(held(removed).is_array());
+    // Nobody waits for this thread's results.
+    assert!(held(json!({ "report": Value::Null })).is_null());
+}
