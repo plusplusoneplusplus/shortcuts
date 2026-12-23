@@ -172,6 +172,30 @@ fn terraform_installs_a_pinned_release_for_each_platform() {
 }
 
 #[test]
+fn ruby_starts_from_its_own_gem_folder_only_when_coc_installed_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let name = if cfg!(windows) { "ruby-lsp.exe" } else { "ruby-lsp" };
+    let root = home.join("data/language-servers/ruby");
+    executable(&root.join("bin").join(name));
+    executable(&home.join("bin").join(name));
+    let prepare = |env: Value| {
+        let ctx = context(home, env);
+        ask("prepare", json!({ "definition": preset("ruby"), "rootPath": "/work/app", "ctx": ctx }))
+    };
+
+    let managed = prepare(json!({ "pathext": ".EXE" }));
+    assert_eq!(managed["runtimeLabel"], "Server: installed by CoC");
+    assert_eq!(managed["envAdd"][0][0], "GEM_HOME");
+    assert_eq!(Path::new(managed["envAdd"][0][1].as_str().unwrap()), root);
+    assert_eq!(managed["pullDiagnostics"], true);
+
+    let found = prepare(json!({ "path": home.join("bin"), "pathext": ".EXE" }));
+    assert_eq!(found["runtimeLabel"], "Server: system PATH");
+    assert!(found.get("envAdd").is_none(), "{found}");
+}
+
+#[test]
 fn csharp_installs_a_pinned_roslyn_and_is_asked_for_diagnostics() {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path();
@@ -316,7 +340,10 @@ fn check_real_server(
         command: runtime["command"].as_str().unwrap().to_owned(),
         args: args(&runtime),
         cwd: Some(project.to_string_lossy().into_owned()),
-        env: None,
+        env: runtime.get("envAdd").map(|added| {
+            let added: Vec<(String, String)> = serde_json::from_value(added.clone()).unwrap();
+            std::env::vars().chain(added).collect()
+        }),
     };
     let client = LspClient::spawn(&options, 120_000.0, move |events| {
         for event in events {
@@ -487,4 +514,34 @@ fn real_terraform_server() {
         "variables.tf",
         "No declaration found",
     );
+}
+
+#[test]
+#[ignore = "downloads the server; needs npm"]
+fn real_php_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = &fs::canonicalize(dir.path()).unwrap();
+    write(project, "greet.php", "<?php\nfunction hello(): string { return ''; }\n");
+    write(project, "main.php", "<?php\necho hello();\necho missing();\n");
+    check_real_server("php", project, "main.php", (1, 6), "greet.php", "Undefined function");
+}
+
+#[test]
+#[ignore = "downloads the server; needs RubyGems"]
+fn real_ruby_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = &fs::canonicalize(dir.path()).unwrap();
+    write(project, "greeter.rb", "class Greeter\n  def hello = ''\nend\n");
+    write(project, "main.rb", "Greeter.new\ndef broken(\n");
+    check_real_server("ruby", project, "main.rb", (0, 2), "greeter.rb", "expected");
+}
+
+#[test]
+#[ignore = "downloads the server; needs npm"]
+fn real_shell_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = &fs::canonicalize(dir.path()).unwrap();
+    write(project, "lib.sh", "hello() { echo hi; }\n");
+    write(project, "main.sh", "#!/bin/bash\n. ./lib.sh\nhello\nif true; then\n");
+    check_real_server("shell", project, "main.sh", (2, 1), "lib.sh", "");
 }
