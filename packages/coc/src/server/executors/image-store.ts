@@ -2,14 +2,12 @@
  * Image Store
  *
  * Consolidates image/blob storage utilities used by the queue executor:
- * - Blob store for externalizing base64 image data from queue persistence payloads
  * - Temp-file helpers for decoding images into SDK Attachment objects
  * - Rehydration helper for restoring images lazily from external blob files
  */
 
-import { ImageBlobStore } from '../queue/image-blob-store';
+import { ImageBlobStore } from '@plusplusoneplusplus/coc-native';
 
-export { ImageBlobStore };
 export { saveImagesToTempFiles, cleanupTempDir, parseDataUrl, isImageDataUrl } from '../core/image-utils';
 
 /**

@@ -5278,6 +5278,32 @@ export declare function imageDownloadErrorMessage(code: string): string | null
 export declare function imageFileDataUrl(filePath: string): string | null
 
 /**
+ * Where a response's result block is: `failure` when there is no JSON
+ * text, else `raw` for the caller to `JSON.parse`.
+ */
+export interface ImplementPlanPrSubmitExtract {
+  raw?: string
+  failure?: ImplementPlanPrSubmitResultEntry
+}
+
+/** `BuildImplementPlanPrSubmitPromptInput`. */
+export interface ImplementPlanPrSubmitPromptInput {
+  baselineSha: string
+  endSha: string
+  commitShas: Array<string>
+  planReference: string
+}
+
+/** `ImplementPlanPrSubmitResult`. */
+export interface ImplementPlanPrSubmitResultEntry {
+  status: string
+  prUrl?: string
+  prNumber?: number
+  commitShas?: Array<string>
+  error?: string
+}
+
+/**
  * Restore a snapshot's runs (JSON text) for a repository, replacing rows
  * with the same id.
  */
@@ -8322,6 +8348,8 @@ export interface PullRequestSortable {
   id?: number | string
 }
 
+export declare function queueBuildImplementPlanPrSubmitPrompt(input: ImplementPlanPrSubmitPromptInput): string
+
 /**
  * One concurrency option: `present` says whether the options object had
  * the key at all (`value` absent with `present` is `undefined`).
@@ -8352,6 +8380,8 @@ export interface QueueExecutorSlotCounts {
   exclusiveRunning: number
 }
 
+export declare function queueExtractImplementPlanPrSubmitResult(response: string): ImplementPlanPrSubmitExtract
+
 /**
  * What adding a finished task did: its key, and the keys trimmed off the
  * oldest end (the new key among them when the cap keeps nothing).
@@ -8373,6 +8403,11 @@ export interface QueueHistoryStatus {
   id: string
   status: string
 }
+
+export declare function queueImplementPlanReference(context?: any | undefined | null, prompt?: any | undefined | null): string
+
+/** `ImageBlobStore.loadImages` on a worker, as JSON text of the array. */
+export declare function queueLoadImageBlobs(filePath: string): Promise<string>
 
 /** Which same-conversation task a newly admitted one waits for. */
 export interface QueueOrderAdmission {
@@ -8441,6 +8476,9 @@ export interface QueueRegistryTotals {
   cancelled: number
   total: number
 }
+
+/** `resolveTaskPrompt` as JSON text of the row. */
+export declare function queueResolveTaskPrompt(taskId: string, taskType?: string | undefined | null, payload?: any | undefined | null): string
 
 /** One queue item. A pause marker sets only `marker` and `id`. */
 export interface QueueSchedulerEntry {
@@ -8529,6 +8567,9 @@ export interface QueueStateStats {
   /** The first pause reason, as the caller's JSON. */
   pauseReason?: string
 }
+
+/** The result for a block `JSON.parse` read. */
+export declare function queueValidateImplementPlanPrSubmitResult(parsed?: any | undefined | null): ImplementPlanPrSubmitResultEntry
 
 /** `buildFinalCheckPrompt`. */
 export declare function ralphBuildFinalCheckPrompt(inputJson: string): string
