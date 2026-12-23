@@ -5,10 +5,12 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import { registerGitRestRoutes } from './helpers/git-rest-routes';
-import { DIFF_LINE_LIMIT } from '../../src/server/routes/api-shared';
 import { createRouter } from '../../src/server/shared/router';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { Route } from '../../src/server/types';
+
+/** Lines of a file's diff sent unless the full diff is asked for. */
+const DIFF_LINE_LIMIT = 100_000;
 
 const roots: string[] = [];
 let server: http.Server | undefined;

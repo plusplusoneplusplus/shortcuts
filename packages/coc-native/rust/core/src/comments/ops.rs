@@ -1,7 +1,7 @@
 //! The comment edits every kind shares (coc's `createCommentOps` bodies), as
 //! operations on one target's comment list. The caller reads the list, runs
 //! [`mutate`] and writes the result back (under the kind's lock when it has
-//! one); a kind's `onReply` hook runs on the returned comment.
+//! one).
 
 use super::{is_str, s, str_of, trim_units, JsJson};
 use crate::storage_snapshot::json::utf16;
@@ -24,6 +24,26 @@ pub enum Mutation {
     DeleteReply { reply_id: String },
     /// Store an Ask AI answer as `aiResponse` and an AI reply.
     AiReply { reply_id: String, text: String },
+}
+
+impl Mutation {
+    /// An edit as callers spell it: `{ op: 'update', updates } | { op: 'delete' }
+    /// | { op: 'addReply', replyId, body } | { op: 'updateReply', replyId, text }
+    /// | { op: 'deleteReply', replyId } | { op: 'aiReply', replyId, text }`.
+    pub fn from_json(value: &JsJson) -> Result<Mutation, String> {
+        let text = |key: &str| value.get(key).map(JsJson::to_js_string).unwrap_or_default();
+        let field = |key: &str| value.get(key).cloned().unwrap_or(JsJson::Null);
+        let reply_id = text("replyId");
+        Ok(match text("op").as_str() {
+            "update" => Mutation::Update { updates: field("updates") },
+            "delete" => Mutation::Delete,
+            "addReply" => Mutation::AddReply { reply_id, body: field("body") },
+            "updateReply" => Mutation::UpdateReply { reply_id, text: value.get("text").cloned() },
+            "deleteReply" => Mutation::DeleteReply { reply_id },
+            "aiReply" => Mutation::AiReply { reply_id, text: text("text") },
+            other => return Err(format!("comments: unknown mutation {other}")),
+        })
+    }
 }
 
 /// A failed edit: the HTTP-style status and message CommentService answers.

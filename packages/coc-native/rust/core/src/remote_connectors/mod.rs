@@ -11,6 +11,7 @@
 pub mod devtunnel;
 pub mod health;
 pub mod ssh;
+pub mod ssh_output;
 
 /// An I/O step for the Node shell, applied in order.
 #[derive(Clone, Debug, PartialEq)]

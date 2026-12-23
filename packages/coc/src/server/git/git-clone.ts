@@ -4,15 +4,8 @@
  */
 
 import * as path from 'path';
-import { execGitAsync } from '@plusplusoneplusplus/coc-native';
+import { cloneDirectoryName, execGitAsync } from '@plusplusoneplusplus/coc-native';
 import { GIT_MAX_BUFFER } from '../routes/api-shared';
-
-export function deriveDefaultCloneDirectoryName(gitUrl: string): string {
-    const trimmed = gitUrl.trim().replace(/[?#].*$/, '').replace(/[\/\\]+$/, '');
-    const lastSeparator = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'), trimmed.lastIndexOf(':'));
-    const lastPart = trimmed.slice(lastSeparator + 1);
-    return lastPart.endsWith('.git') ? lastPart.slice(0, -4) : lastPart;
-}
 
 /**
  * Run `git clone` with `parentDir` as the working directory.
@@ -50,5 +43,5 @@ export async function cloneInto(req: CloneRequest): Promise<string> {
     const parentDir = path.resolve(req.parentDir);
     const customDirName = req.dirName?.trim() || null;
     await cloneRepository(customDirName ? ['clone', gitUrl, customDirName] : ['clone', gitUrl], parentDir);
-    return path.join(parentDir, customDirName ?? deriveDefaultCloneDirectoryName(gitUrl));
+    return path.join(parentDir, customDirName ?? cloneDirectoryName(gitUrl));
 }

@@ -2,11 +2,10 @@
  * N-API boundary tests for the full-text diff content reads.
  *
  * `rust/core/tests/git_file_content.rs` pins the Rust core against the
- * TypeScript it replaced. This replays the same golden through the wrapper on
- * repositories rebuilt by the shared `scenarios.cjs` (400s arrive as
- * `GitFileRequestError`, 404s as `GitFileNotFoundError`), then checks the
- * caller-owned cache: one entry per working-tree file, misses after a disk
- * edit or a re-stage, commit and range snapshots rechecked against the disk.
+ * TypeScript it replaced. This replays the golden's commits and pull requests
+ * through the wrappers on repositories rebuilt by the shared `scenarios.cjs`,
+ * then checks the native cache: working-tree files miss after a disk edit or
+ * a re-stage, and commit and range snapshots are rechecked against the disk.
  * Git's own error words are compared only up to ` failed: `.
  */
 
@@ -20,15 +19,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
     buildProviderFileContent,
     GitFileNotFoundError,
-    loadBranchRangeFileDiffContent,
-    loadCommitFileDiffContent,
     loadNativeGitFileContent,
     loadPullRequestLocalFileContent,
-    loadWorkingTreeFileContent,
-    type FileContentCache,
-    type WorkingTreeContentStage,
 } from '../src/git-file-content';
 import { GitFileRequestError, resolveWorkingTreePath, toRepoRelative } from '../src/git-file-history';
+import { forgetGitReads, readGit } from '../src/git-reads';
+import { RuleError } from '../src/rules';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const fixtures = path.join(__dirname, '..', 'rust', 'core', 'tests', 'fixtures', 'git_file_content');
@@ -47,19 +43,6 @@ function expected(c: any): unknown {
     return { result: c.result };
 }
 
-class MapCache implements FileContentCache {
-    readonly map = new Map<string, unknown>();
-    hits = 0;
-    get<T>(key: string): T | undefined {
-        if (this.map.has(key)) this.hits++;
-        return this.map.get(key) as T | undefined;
-    }
-    set(key: string, value: unknown): void { this.map.set(key, value); }
-    deletePrefix(prefix: string): void {
-        for (const key of [...this.map.keys()]) if (key.startsWith(prefix)) this.map.delete(key);
-    }
-}
-
 let tmp: string;
 beforeAll(() => {
     tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'git-file-content-boundary-')));
@@ -70,7 +53,7 @@ afterAll(() => {
 
 describe('git file content capability', () => {
     it('loads', () => {
-        expect(typeof loadNativeGitFileContent().gitResolveWorkingTreeContent).toBe('function');
+        expect(typeof loadNativeGitFileContent().gitLoadChangedFileContent).toBe('function');
     });
 });
 
@@ -84,6 +67,7 @@ describe('golden replay', () => {
                 try {
                     return { result: scrub(JSON.parse(JSON.stringify(await fn())), root) };
                 } catch (err) {
+                    if (err instanceof RuleError) return err.status === 404 ? { notFound: err.message.replace(/ not found$/, '') } : { badRequest: err.message };
                     if (err instanceof GitFileRequestError) return { badRequest: err.message };
                     if (err instanceof GitFileNotFoundError) return { notFound: err.resource };
                     return { error: loose(scrub((err as Error).message, root)) };
@@ -91,22 +75,10 @@ describe('golden replay', () => {
             };
             const request = (q: any): string => (q.abs !== undefined ? path.join(root, q.abs) : q.path);
 
-            for (const q of scenario.wt) {
-                const rel = q.abs ?? q.path;
-                const got = await outcome(() => loadWorkingTreeFileContent({
-                    requestPath: request(q), absPath: path.join(root, rel), baseAbsPath: path.join(root, q.base ?? rel),
-                    repoRoot: root, stage: q.stage as WorkingTreeContentStage,
-                }));
-                expect(got, `wt ${JSON.stringify(q)}`).toEqual(expected(q));
-            }
             for (const q of scenario.commit) {
                 const hash = q.hash ?? run(['rev-parse', q.rev]);
-                const got = await outcome(() => loadCommitFileDiffContent(root, 'ws', hash, request(q), new MapCache()));
+                const got = await outcome(() => readGit({ id: scenario.name, rootPath: root }, 'commitFileDiffContent', { hash, path: request(q) }));
                 expect(got, `commit ${JSON.stringify(q)}`).toEqual(expected(q));
-            }
-            for (const q of scenario.range) {
-                const got = await outcome(() => loadBranchRangeFileDiffContent(root, 'ws', 'upstream', q.baseRev, request(q), new MapCache()));
-                expect(got, `range ${JSON.stringify(q)}`).toEqual(expected(q));
             }
             for (const q of scenario.pr) {
                 if (q.prError !== undefined) continue; // the provider orchestration stays in coc
@@ -131,14 +103,12 @@ describe('golden replay', () => {
     }
 });
 
-describe('caller-owned cache', () => {
+describe('native cache', () => {
     let repo: string;
     const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
     const write = (rel: string, text: string) => fs.writeFileSync(path.join(repo, rel), text);
-    const wt = (rel: string, stage: WorkingTreeContentStage, cache: MapCache, workspaceId = 'ws1') => loadWorkingTreeFileContent(
-        { requestPath: rel, absPath: path.join(repo, rel), baseAbsPath: path.join(repo, rel), repoRoot: repo, stage },
-        { service: cache, workspaceId },
-    );
+    const ws = () => ({ id: 'cache', rootPath: repo });
+    const wt = (stage: string, file = 'c.txt') => readGit(ws(), 'workingTreeFileContent', { path: file, stage });
 
     beforeAll(() => {
         repo = path.join(tmp, 'cache');
@@ -150,55 +120,56 @@ describe('caller-owned cache', () => {
         git('commit', '-q', '-m', 'init');
     });
 
-    it('serves a repeat request from cache, echoes the caller path and keeps one entry per file', async () => {
+    it('reads a working-tree file again after an edit or a re-stage', async () => {
         write('c.txt', 'two\n');
-        const cache = new MapCache();
-        const first = await wt('c.txt', 'unstaged', cache);
-        expect(first.head.content).toBe('two\n');
-        const second = await loadWorkingTreeFileContent(
-            { requestPath: path.join(repo, 'c.txt'), absPath: path.join(repo, 'c.txt'), baseAbsPath: path.join(repo, 'c.txt'), repoRoot: repo, stage: 'unstaged' },
-            { service: cache, workspaceId: 'ws1' },
-        );
-        expect(cache.hits).toBe(1);
-        expect(second.path).toBe(path.join(repo, 'c.txt'));
-
+        expect((await wt('unstaged')).head.content).toBe('two\n');
+        const absolute = path.join(repo, 'c.txt');
+        expect(await wt('unstaged', absolute)).toMatchObject({ path: absolute, head: { content: 'two\n' } });
         write('c.txt', 'three, longer\n');
-        expect((await wt('c.txt', 'unstaged', cache)).head.content).toBe('three, longer\n');
-        expect(cache.map.size).toBe(1);
+        expect((await wt('unstaged')).head.content).toBe('three, longer\n');
 
-        const stamp = new Date(Date.now() + 60_000);
-        fs.utimesSync(path.join(repo, 'c.txt'), stamp, stamp);
-        await wt('c.txt', 'unstaged', cache);
-        expect(cache.hits).toBe(1);
-    });
-
-    it('misses after re-staging without a disk change, and keeps stages and workspaces apart', async () => {
-        write('c.txt', 'index\n');
         git('add', 'c.txt');
         write('c.txt', 'disk\n');
-        const cache = new MapCache();
-        expect((await wt('c.txt', 'unstaged', cache)).base.content).toBe('index\n');
-        git('add', 'c.txt');
-        const after = await wt('c.txt', 'unstaged', cache);
-        expect(after.base.content).toBe('disk\n');
-        expect(cache.hits).toBe(0);
-        await wt('c.txt', 'staged', cache);
-        await wt('c.txt', 'unstaged', cache, 'ws2');
-        expect(cache.map.size).toBe(3);
+        expect((await wt('unstaged')).base.content).toBe('three, longer\n');
+        expect(await wt('staged')).toMatchObject({ base: { content: 'one\n' }, head: { content: 'three, longer\n' } });
     });
 
-    it('rechecks a cached commit snapshot against the disk', async () => {
+    it('rechecks cached commit and range snapshots against the disk', async () => {
+        git('checkout', '-q', '-b', 'feature');
         write('c.txt', 'committed\n');
-        git('add', '-A');
-        git('commit', '-q', '-m', 'next');
-        const hash = git('rev-parse', 'HEAD');
-        const cache = new MapCache();
-        expect((await loadCommitFileDiffContent(repo, 'ws', hash, 'c.txt', cache)).modifiedMatchesWorkingCopy).toBe(true);
+        git('commit', '-q', '-am', 'next');
+        const reads = (file: string) => [
+            readGit(ws(), 'commitFileDiffContent', { hash: git('rev-parse', 'HEAD'), path: file }),
+            readGit(ws(), 'branchRangeFileDiffContent', { baseMode: 'default-branch', path: file }),
+        ];
+        for (const content of await Promise.all(reads('c.txt'))) {expect(content).toMatchObject({ base: { content: 'one\n' }, modifiedMatchesWorkingCopy: true });}
         write('c.txt', 'edited\n');
-        const cached = await loadCommitFileDiffContent(repo, 'ws', hash, path.join(repo, 'c.txt'), cache);
-        expect(cache.hits).toBe(1);
-        expect(cached.path).toBe(path.join(repo, 'c.txt'));
-        expect(cached.modifiedMatchesWorkingCopy).toBe(false);
-        expect([...cache.map.values()].every((v: any) => v.modifiedMatchesWorkingCopy === undefined)).toBe(true);
+        const absolute = path.join(repo, 'c.txt');
+        for (const content of await Promise.all(reads(absolute))) {
+            expect(content).toMatchObject({ path: absolute, head: { content: 'committed\n' }, modifiedMatchesWorkingCopy: false });
+        }
+    });
+
+    it('keeps the commit list until the workspace is forgotten or refreshed', async () => {
+        const subjects = async (refresh?: boolean) =>
+            (await readGit(ws(), 'listCommits', { limit: 10, skip: 0, refresh })).commits.map(c => c.subject);
+        expect(await subjects()).toEqual(['next', 'init']);
+        git('commit', '-q', '-am', 'third');
+        expect(await subjects()).toEqual(['next', 'init']);
+        forgetGitReads('another');
+        expect(await subjects()).toEqual(['next', 'init']);
+        forgetGitReads('cache');
+        expect(await subjects()).toEqual(['third', 'next', 'init']);
+        git('commit', '-q', '--allow-empty', '-m', 'fourth');
+        expect((await subjects(true))[0]).toBe('fourth');
+        git('commit', '-q', '--allow-empty', '-m', 'fifth');
+        forgetGitReads();
+        expect((await subjects())[0]).toBe('fifth');
+    });
+
+    it('rejects with the reason of an aborted signal', async () => {
+        const controller = new AbortController();
+        controller.abort(new Error('client left'));
+        await expect(readGit(ws(), 'commitDiff', { hash: 'HEAD' }, controller.signal)).rejects.toThrow('client left');
     });
 });

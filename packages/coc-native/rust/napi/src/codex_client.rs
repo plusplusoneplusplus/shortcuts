@@ -45,7 +45,8 @@ pub struct CodexClientThreadOptions {
 }
 
 /// One thing a turn produced: `event` (`event` is exec-style event JSON),
-/// then `done`, or `error` (`message`, what the turn throws). `done` or
+/// `approval` (`event` is `{"approvalId","command","cwd"}` JSON; answer it
+/// with `answerApproval`), then `done`, or `error` (`message`, what the turn throws). `done` or
 /// `error` comes last, once.
 #[napi(object)]
 pub struct CodexClientTurnOutput {
@@ -59,6 +60,9 @@ impl From<TurnOutput> for CodexClientTurnOutput {
         match output {
             TurnOutput::Event(event) => {
                 Self { kind: "event".into(), event: Some(event), message: None }
+            }
+            TurnOutput::Approval(request) => {
+                Self { kind: "approval".into(), event: Some(request), message: None }
             }
             TurnOutput::Done => Self { kind: "done".into(), event: None, message: None },
             TurnOutput::Error(message) => {
@@ -166,6 +170,12 @@ impl NativeCodexClient {
     #[napi]
     pub fn cancel(&self, turn: u32) {
         self.client.cancel(u64::from(turn));
+    }
+
+    /// Answer an `approval` output: run the command (`allow`) or decline it.
+    #[napi]
+    pub fn answer_approval(&self, turn: u32, approval: u32, allow: bool) {
+        self.client.answer_approval(u64::from(turn), u64::from(approval), allow);
     }
 
     /// Whether a turn of `threadId` is running.

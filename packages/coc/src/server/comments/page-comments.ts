@@ -2,8 +2,9 @@
  * Web page comments: the `page` kind of CommentService. A comment is pinned to
  * an element or area of a page in CoC's browser and belongs to one chat, whose
  * process id is the target key. The store, request checks and the chat
- * message run in coc-native (`PageCommentStore`); this file plugs them into
- * CommentService and sends to the chat.
+ * message run in coc-native (`PageCommentStore`), here or in coc-server,
+ * whichever owns the store; this file plugs them into CommentService and sends
+ * to the chat.
  *
  * Resolve sends the open comments to the chat as one message and marks them
  * `sent`. The AI answers with `reply_page_comment`, which can mark a comment
@@ -58,12 +59,8 @@ export function createPageCommentKind({ dataDir, sendMessage }: PageCommentKindD
             return store.read(wsId, key);
         },
 
-        async write({ wsId, key }, comments) {
-            store.update(wsId, key, () => comments);
-        },
-
-        async update({ wsId, key }, change) {
-            store.update(wsId, key, change);
+        async mutate({ wsId, key }, commentId, mutation) {
+            return store.mutate(wsId, key, commentId, mutation);
         },
 
         // Only the text and the status can change; the anchor stays as captured.
@@ -74,12 +71,8 @@ export function createPageCommentKind({ dataDir, sendMessage }: PageCommentKindD
         },
 
         async detail({ wsId, key }, comment) {
-            const image = store.readImage(wsId, key, comment);
+            const image = await store.readImage(wsId, key, comment);
             return image ? { ...comment, image } : comment;
-        },
-
-        onReply(comment, reply) {
-            return !reply.isAI && (comment.status === 'fixed' || comment.status === 'sent') ? { ...comment, status: 'open' } : comment;
         },
 
         askAIPrompt() {
@@ -88,12 +81,12 @@ export function createPageCommentKind({ dataDir, sendMessage }: PageCommentKindD
 
         async resolve(wsId, key, _query, body) {
             if (!key) return { error: 'Missing required query parameter: key' };
-            const prepared = store.prepareSend(wsId, key, body.commentIds);
-            if ('error' in prepared) return prepared;
             const chat = `${wsId}/${key}`;
             if (sending.has(chat)) return { error: 'Comments are already being sent', status: 409 };
             sending.add(chat);
             try {
+                const prepared = await store.prepareSend(wsId, key, body.commentIds);
+                if ('error' in prepared) return prepared;
                 const { attachments } = prepared;
                 await sendMessage(key, {
                     content: prepared.content,
@@ -101,7 +94,7 @@ export function createPageCommentKind({ dataDir, sendMessage }: PageCommentKindD
                     ...(attachments.length ? { attachments, images: attachments.map(a => a.dataUrl) } : {}),
                 }, wsId);
                 // One edited or answered while it was being sent stays open.
-                store.markSent(wsId, key, prepared.sent);
+                await store.markSent(wsId, key, prepared.sent);
                 notifyPageCommentsChanged(dataDir, wsId, key);
                 return { taskId: key, totalCount: prepared.count };
             } catch (error) {

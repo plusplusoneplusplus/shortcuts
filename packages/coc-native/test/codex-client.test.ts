@@ -199,4 +199,41 @@ describe('CodexAppServerClient', () => {
         await expect(collect((await c.startThread().runStreamed('late')).events)).rejects.toThrow('Codex app-server client is closed');
         expect(await c.steer('thread-1', 'x')).toBe(false);
     });
+    describe('command approvals of an untrusted thread', () => {
+        const agentText = (events: CodexAppServerEvent[]) =>
+            (events.find(e => e.type === 'item.completed' && e.item.type === 'agentMessage') as any).item.text;
+
+        it('holds the command until the handler answers, then runs it', async () => {
+            const thread = makeClient().startThread({ workingDirectory: os.tmpdir(), approvalPolicy: 'untrusted' });
+            let release!: (allow: boolean) => void;
+            const seen = vi.fn();
+            const { events } = await thread.runStreamed('approve it', {
+                onCommandApproval: request => { seen(request); return new Promise<boolean>(r => { release = r; }); },
+            });
+            const done = collect(events);
+            await vi.waitFor(() => expect(seen).toHaveBeenCalledOnce());
+            expect(seen).toHaveBeenCalledWith({ command: "/bin/bash -lc 'dd if=/dev/zero of=/dev/null count=1'", cwd: '/tmp' });
+            await new Promise(r => setTimeout(r, 100));
+            expect(logLines().some(l => l.startsWith('answer'))).toBe(false);
+            release(true);
+            expect(agentText(await done)).toBe('decision:accept');
+        });
+
+        it('declines when the handler denies, throws or is missing', async () => {
+            for (const onCommandApproval of [() => false, () => { throw new Error('boom'); }, undefined]) {
+                const thread = makeClient().startThread({ workingDirectory: os.tmpdir(), approvalPolicy: 'untrusted' });
+                const { events } = await thread.runStreamed('approve it', { onCommandApproval });
+                expect(agentText(await collect(events))).toBe('decision:decline');
+                client?.close();
+            }
+        });
+
+        it('accepts file changes without asking the handler', async () => {
+            const thread = makeClient().startThread({ workingDirectory: os.tmpdir(), approvalPolicy: 'untrusted' });
+            const onCommandApproval = vi.fn(() => false);
+            const { events } = await thread.runStreamed('approve patch', { onCommandApproval });
+            expect(agentText(await collect(events))).toBe('decision:accept');
+            expect(onCommandApproval).not.toHaveBeenCalled();
+        });
+    });
 });

@@ -599,6 +599,8 @@ export declare class NativeCodexClient {
   runTurn(spawn: CodexAppServerConnectionOptions, threadId: string | undefined | null, options: CodexClientThreadOptions, inputJson: string, onOutput: (arg: Array<CodexClientTurnOutput>) => void): number
   /** Abort a turn: interrupt it once it runs; it ends `Request aborted`. */
   cancel(turn: number): void
+  /** Answer an `approval` output: run the command (`allow`) or decline it. */
+  answerApproval(turn: number, approval: number, allow: boolean): void
   /** Whether a turn of `threadId` is running. */
   hasActiveTurn(threadId: string): boolean
   /**
@@ -1570,6 +1572,18 @@ export declare class NativeSshConnectorCore {
   scheduleRetry(serverId: string, random: number, now: number): Array<ConnectorEffect>
   forwardUnhealthy(serverId: string, generation: number, message: string, now: number): SshOutcome
   retryDue(serverId: string, token: number, generation: number, hasPending: boolean): boolean
+}
+
+/** Reads the `ssh -v` output of one tunnel child. */
+export declare class NativeSshOutput {
+  constructor(localPort: number)
+  /** Returns the finished lines that are not debug output. */
+  push(chunk: string): string
+  /** The child ended: reads a last line without a newline. */
+  end(): string
+  confirmed(): boolean
+  failed(): boolean
+  timeoutMessage(label: string): string | null
 }
 
 export declare class NativeStatementHandle {
@@ -3680,7 +3694,8 @@ export interface CodexClientThreadOptions {
 
 /**
  * One thing a turn produced: `event` (`event` is exec-style event JSON),
- * then `done`, or `error` (`message`, what the turn throws). `done` or
+ * `approval` (`event` is `{"approvalId","command","cwd"}` JSON; answer it
+ * with `answerApproval`), then `done`, or `error` (`message`, what the turn throws). `done` or
  * `error` comes last, once.
  */
 export interface CodexClientTurnOutput {
@@ -5265,9 +5280,6 @@ export interface GitBranchStatus {
 /** Both sides read through a provider API (`null`: the side is absent). */
 export declare function gitBuildProviderFileContent(requestPath: string, baseSha: string, headSha: string, base?: Buffer | undefined | null, head?: Buffer | undefined | null): string
 
-/** Read the sides `gitResolveWorkingTreeContent` resolved: the content JSON. */
-export declare function gitBuildWorkingTreeContent(repoRoot: string, requestPath: string, absPath: string, sources: string): Promise<string>
-
 /**
  * Read a commit's diff against its parent.
  *
@@ -5544,15 +5556,6 @@ export declare function gitListBranches(repoRoot: string, options: GitBranchList
  */
 export declare function gitLoadChangedFileContent(repoRoot: string, requestPath: string, filePath: string, baseRef: string, headRef: string, source: string): Promise<string>
 
-/** `loadFileBlame`: `{"value": FileBlame}` or `{"badRequest"}`. */
-export declare function gitLoadFileBlame(repoRoot: string, requestPath: string): Promise<string>
-
-/** `loadFileHistory`: `{"value": FileHistoryPage}` or `{"badRequest"}`. */
-export declare function gitLoadFileHistory(repoRoot: string, requestPath: string, limit: number, skip: number): Promise<string>
-
-/** `loadRenamedCommitFilePatch`: `{"value": "<diff>"}` or `{"badRequest"}`. */
-export declare function gitLoadRenamedCommitFilePatch(repoRoot: string, hash: string, oldPath: string, filePath: string): Promise<string>
-
 /**
  * Read every local branch's short name, in git's `refname` order.
  *
@@ -5766,12 +5769,6 @@ export interface GitRepositoryStatus {
   unborn: boolean
 }
 
-/** A branch range's `{filePath, headRef, baseRef}` (`baseRef` is the merge base). */
-export declare function gitResolveBranchRangeRefs(repoRoot: string, baseRef: string, requestPath: string): Promise<string>
-
-/** A commit's `{filePath, headRef, baseRef}` (first parent, `""` at a root). */
-export declare function gitResolveCommitFileRefs(repoRoot: string, hash: string, requestPath: string): Promise<string>
-
 /**
  * The repository's git directory for `path` — `git rev-parse --git-dir`
  * without the child process, and already absolute.
@@ -5790,20 +5787,11 @@ export declare function gitResolveCommitFileRefs(repoRoot: string, hash: string,
  */
 export declare function gitResolvedGitDir(path: string): Promise<string | null>
 
-/**
- * Resolve a working-tree change's two sides: the serialized
- * `WorkingTreeSources` (with its `fingerprint`), passed back to build.
- */
-export declare function gitResolveWorkingTreeContent(repoRoot: string, absPath: string, baseAbsPath: string, stage: string): Promise<string>
-
 /** `resolveWorkingTreePath`: the absolute path, or `null` outside the root. */
 export declare function gitResolveWorkingTreePath(repoRoot: string, filePath: string, win32?: boolean | undefined | null): string | null
 
-/**
- * Whether a snapshot's new side (`null` when it is binary, too large or
- * absent) equals the file's bytes on disk.
- */
-export declare function gitSnapshotMatchesWorkingCopy(repoRoot: string, filePath: string, headContent?: string | undefined | null): Promise<string>
+/** Runs one rule (`op` names it; see `server_git::git_rules::run`). */
+export declare function gitRuleRun(opJson: string): string
 
 /**
  * Read the full working-tree change list for a repository.
@@ -6006,6 +5994,8 @@ export declare function isScriptableLlmTool(toolName: string): boolean
 
 /** Whether `folder` is `root` or inside it. */
 export declare function isSessionFolderWithin(folder: string, root: string): boolean
+
+export declare function isSshForwardBindError(text: string): boolean
 
 /** A raster image Codex and Claude can take, by its extension (no SVG). */
 export declare function isSupportedCodexImagePath(filePath: string): boolean
@@ -8819,36 +8809,10 @@ export declare function openRepoFiles(root: string, ttlMs?: number | undefined |
 export declare function openTeamsCommandHistory(command: string): NativeTeamsCommandHistory | null
 
 /**
- * Create a page comment from a request body: `{ comment, key }` or
- * `{ error, status }`.
+ * Run one operation of the page comment store (`comments::page_service`) in
+ * this process. Throws when the store belongs to coc-server.
  */
-export declare function pageCommentsCreateJson(dataDir: string, wsId: string, processId: string | undefined | null, bodyJson: string, id: string, now: string): string
-
-/** The chat was deleted: its comment file and screenshots go. */
-export declare function pageCommentsDeleteChat(dataDir: string, wsId: string, processId: string): void
-
-/** Mark sent comments `sent` unless they changed since `prepare`. */
-export declare function pageCommentsMarkSentJson(dataDir: string, wsId: string, processId: string, sentJson: string, now: string): void
-
-/**
- * The open comments to send: `{ content, attachments, sent, count }` or
- * `{ error, status }`. `comment_ids_json` is `null` for every open comment.
- */
-export declare function pageCommentsPrepareSendJson(dataDir: string, wsId: string, processId: string, commentIdsJson?: string | undefined | null): string
-
-/** A comment's screenshot as a PNG data URL; `null` when there is none. */
-export declare function pageCommentsReadImageJson(dataDir: string, wsId: string, processId: string, commentJson: string): string | null
-
-/** A chat's comment file as text; `null` when there is none. */
-export declare function pageCommentsReadText(dataDir: string, wsId: string, processId: string): string | null
-
-export declare function pageCommentsWriteImage(dataDir: string, wsId: string, processId: string, commentId: string, png: Buffer): void
-
-/**
- * Replace a chat's comments (`current` is what `next` was made from);
- * screenshots of comments that are gone are removed.
- */
-export declare function pageCommentsWriteJson(dataDir: string, wsId: string, processId: string, currentJson: string, nextJson: string): void
+export declare function pageCommentsCallJson(dataDir: string, op: string, argsJson: string): string
 
 /**
  * The offset a list RPC's `page_token` names: 0 for the empty token, the
@@ -10820,7 +10784,8 @@ export declare function serverGitDetectPullRequestProvider(remoteUrl: string): s
 
 export declare function serverGitEncodePrQueryCursor(identityJson: string, filtersJson: string, positionJson: string): string
 
-export declare function serverGitFirstTickDelayMs(lastRunAt: string | undefined | null, intervalMinutes: number, now: number, staggerIndex?: number | undefined | null): number
+/** Forgets what was read of one workspace, or of all of them. */
+export declare function serverGitForgetReads(workspaceId?: string | undefined | null): void
 
 export declare function serverGitLatestGithubVotes(reviewersJson: string): string
 
@@ -10840,9 +10805,29 @@ export declare function serverGitPrErrorInfo(probeJson: string): PrErrorInfo
  */
 export declare function serverGitPrQueryError(probeJson: string, provider: string, context: string): string
 
+/**
+ * Runs one read (`op` is its name in `src/git-reads.ts`) and resolves with
+ * `{ value }`, `{ error: { status, message, code } }`, `{ failed }` or, when
+ * cancelled, neither; always with `logs: [{ message, error? }]`.
+ */
+export declare function serverGitRead(repoRoot: string, workspaceId: string, op: string, inputJson: string, cancellation?: ForgeGitCancellation | undefined | null): Promise<string>
+
 export declare function serverGitReadAutoPullState(file: string): string | null
 
 export declare function serverGitRebaseReorderPrompt(repoRoot: string, commits: Array<string>, windows: boolean): string
+
+/**
+ * `pull --rebase` on the current branch, rolled back when it stops on a
+ * conflict: `{ result, job, logs }`. `networkEnv` is layered onto the pull;
+ * `credentialsError` fails it instead.
+ */
+export declare function serverGitSafePull(repoRoot: string, networkEnv?: Record<string, string> | undefined | null, credentialsError?: string | undefined | null): Promise<string>
+
+/**
+ * Why the repository must not be pulled unattended now: `{ skip, logs }`,
+ * `skip` null when it can be.
+ */
+export declare function serverGitSafePullCheck(repoRoot: string): Promise<string>
 
 export declare function serverGitSummarizeChecks(statuses: Array<string>): string
 
@@ -10932,6 +10917,10 @@ export interface SseFrame {
   data: string
   id?: string
 }
+
+export declare function sshCocNotAnswering(label: string): string
+
+export declare function sshPortConflict(localPort: number, hasExpected: boolean, answered: boolean): string
 
 /** Judge each running task at `now`. */
 export declare function staleTaskVerdicts(tasks: Array<NativeStaleTaskInput>, now: number, defaultTimeoutMs: number, gracePeriodMs: number): Array<NativeStaleTaskVerdict>
