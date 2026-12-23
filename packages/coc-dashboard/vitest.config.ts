@@ -3,6 +3,9 @@ import fs from 'fs';
 import path from 'path';
 import { resolveMaxWorkers } from './vitest.workers';
 
+// Local-time formatting tests assert fixed strings; zone-specific tests set TZ themselves.
+process.env.TZ = 'UTC';
+
 // Array form (not an object) because one entry has to be a RegExp: tests
 // module-mock MonacoFileEditor through its old home,
 // `features/repo-detail/explorer/MonacoFileEditor`, using relative specifiers.
