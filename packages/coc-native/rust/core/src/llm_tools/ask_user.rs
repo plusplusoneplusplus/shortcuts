@@ -52,6 +52,7 @@ pub(super) fn run(op: &str, args: &Js, ctx: &Js) -> ToolResult {
         "askUser.addNotes" => Ok(add_notes(args)),
         "askUser.answeredResult" => Ok(answered_result(args)),
         "askUser.answeredQuestions" => Ok(answered_questions(args)),
+        "askUser.answeredCards" => Ok(answered_cards(args)),
         _ => Err(ToolError::new(format!("unknown LLM tool: {op}"))),
     }
 }
@@ -805,15 +806,33 @@ fn answer_notes(args: &Js) -> Js {
     Js::Arr(notes.collect())
 }
 
+/// What a note keeps of its question.
+fn card(question: &Js) -> Js {
+    let mut card =
+        Js::obj(vec![("question", question.prop("question")), ("type", question.prop("type"))]);
+    if let Some(options) = question.get("options") {
+        card.set("options", options.clone());
+    }
+    card
+}
+
 /// `args.existing` with `args.notes` added, replacing earlier notes for the
-/// same questions; the newest 200.
+/// same questions; the newest 200. A note keeps its question as asked
+/// (`args.pending`), so the card can be shown without reading the turn.
 fn add_notes(args: &Js) -> Js {
-    let (existing, notes) = (args.prop("existing"), args.prop("notes"));
-    let notes = items(&notes);
+    let (existing, pending) = (args.prop("existing"), args.prop("pending"));
+    let notes: Vec<Js> = items(&args.prop("notes"))
+        .iter()
+        .map(|note| {
+            let id = note.prop("questionId");
+            let asked = items(&pending).iter().find(|q| q.prop("questionId") == id);
+            asked.map_or_else(|| note.clone(), |q| note.spread(vec![("card", card(q))]))
+        })
+        .collect();
     let mut all: Vec<Js> = items(&existing)
         .iter()
         .filter(|old| !notes.iter().any(|new| new.prop("questionId") == old.prop("questionId")))
-        .chain(notes)
+        .chain(&notes)
         .cloned()
         .collect();
     all.drain(..all.len().saturating_sub(MAX_NOTES));
@@ -888,13 +907,28 @@ fn answered_questions(args: &Js) -> Js {
     Js::Arr(shown.collect())
 }
 
+/// The answered questions of `args.notes`, each with its `batchId`, oldest
+/// first. Notes from before cards were kept on them are left out.
+fn answered_cards(args: &Js) -> Js {
+    let shown = items(&args.prop("notes"))
+        .iter()
+        .filter_map(|note| {
+            let card = object(&note.prop("card"))?;
+            let mut question = answered_question(&note.prop("questionId"), &card, note)?;
+            question.set("batchId", note.prop("batchId"));
+            Some(question)
+        })
+        .collect();
+    Js::Arr(shown)
+}
+
 fn answered_question(id: &Js, question: &Js, answer: &Js) -> Option<Js> {
     let kind = match question.prop("type") {
         Js::Str(kind) => kind,
         _ => "text".to_owned(),
     };
     let yes_no = kind == "yes-no" || kind == "confirm";
-    let choices: Vec<(String, String)> = items(&question.prop("options"))
+    let choices: Vec<(String, String, String)> = items(&question.prop("options"))
         .iter()
         .filter_map(object)
         .filter_map(|option| {
@@ -906,7 +940,11 @@ fn answered_question(id: &Js, question: &Js, answer: &Js) -> Option<Js> {
                 Js::Str(label) if !label.is_empty() => label,
                 _ => value.clone(),
             };
-            Some((value, label))
+            let description = match option.prop("description") {
+                Js::Str(description) => description,
+                _ => String::new(),
+            };
+            Some((value, label, description))
         })
         .collect();
     let label = |value: &Js| match value {
@@ -921,13 +959,18 @@ fn answered_question(id: &Js, question: &Js, answer: &Js) -> Option<Js> {
                     _ => text,
                 };
             }
-            choices.iter().find(|(v, _)| *v == text).map_or(text, |(_, label)| label.clone())
+            choices.iter().find(|(v, ..)| *v == text).map_or(text, |(_, label, _)| label.clone())
         }
     };
+    let left = answer.prop("skipped").truthy() || answer.prop("deferred").truthy();
     let shown = if answer.prop("skipped").truthy() {
         "Skipped".to_owned()
     } else if answer.prop("deferred").truthy() {
         "Needs more context".to_owned()
+    } else if kind == "sensitive-input" {
+        // The answer is a receipt, never the secret.
+        let receipt = object(&answer.prop("answer"))?;
+        if receipt.prop("ok").truthy() { "Stored" } else { "Not stored" }.to_owned()
     } else {
         match answer.prop("answer") {
             Js::Arr(values) => values.iter().map(label).collect::<Vec<_>>().join(", "),
@@ -938,17 +981,36 @@ fn answered_question(id: &Js, question: &Js, answer: &Js) -> Option<Js> {
     if shown.is_empty() {
         return None;
     }
-    let options = if yes_no {
-        vec![Js::str("Yes"), Js::str("No")]
+    let (options, descriptions): (Vec<&str>, Vec<&str>) = if yes_no {
+        (vec!["Yes", "No"], Vec::new())
     } else {
-        choices.iter().map(|(_, label)| Js::str(label.as_str())).collect()
+        choices.iter().map(|(_, label, description)| (label.as_str(), description.as_str())).unzip()
     };
+    let given = match answer.prop("answer") {
+        _ if left => Vec::new(),
+        Js::Arr(values) => values,
+        value => vec![value],
+    };
+    // An answer read from the chat names the option by its label.
+    let (mut chosen, mut typed) = (Vec::new(), Vec::new());
+    for text in given.iter().map(label) {
+        match options.iter().position(|option| *option == text) {
+            Some(at) => chosen.push(Js::Num(at as f64)),
+            None if kind != "sensitive-input" => typed.push(text),
+            None => {}
+        }
+    }
+    let texts = |list: Vec<&str>| Js::Arr(list.into_iter().map(Js::str).collect());
     Some(Js::obj(vec![
         ("questionId", id.clone()),
         ("question", question.prop("question")),
         ("type", Js::str(kind.as_str())),
-        ("options", Js::Arr(options)),
+        ("options", texts(options)),
+        ("optionDescriptions", texts(descriptions)),
         ("multiple", Js::Bool(kind == "multi-select")),
         ("answer", Js::Str(shown)),
+        ("chosen", Js::Arr(chosen)),
+        ("typed", Js::Str(typed.join(", "))),
+        ("skipped", Js::Bool(left)),
     ]))
 }

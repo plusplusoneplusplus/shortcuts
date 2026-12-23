@@ -6,6 +6,7 @@
 import { create } from '@bufbuild/protobuf';
 import { RepoGitSchema, type RepoGit } from '@plusplusoneplusplus/coc-api';
 import { gitInfoCache as sharedCache, type GitInfoCacheRead, type GitInfoResult } from '../git/git-info-cache';
+import { frontKeepsGitStatus, readFrontGitStatus } from '../git/repo-git-status';
 import { getServerLogger } from '../logging/server-logger';
 
 export type GitInfoReader = { getOrFetchWithOutcome(workspaceId: string, refresh?: boolean, options?: { staleOk?: boolean }): Promise<GitInfoCacheRead> };
@@ -31,6 +32,7 @@ export async function readRepoGitSummaries(
     ids: string[],
     options: { refresh?: boolean; trigger?: string; cache?: GitInfoReader } = {},
 ): Promise<Map<string, RepoGit>> {
+    if (!options.cache && frontKeepsGitStatus()) {return readFrontGitStatus(ids, options.refresh === true);}
     const cache = options.cache ?? sharedCache;
     const out = new Map<string, RepoGit>();
     const outcomes: Record<string, number> = {};

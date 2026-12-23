@@ -119,7 +119,9 @@ export async function runScriptCall(turn: string, id: string, name: string, args
  */
 export async function runServedOperation(turn: string, name: string, request: string): Promise<string | undefined> {
     const runtime = turns.get(turn);
-    const binding = runtime && servedTool(runtime, name);
+    // A tool only scripts may call is not among the turn's own.
+    const scripts = scriptTurns.get(turn);
+    const binding = runtime && (servedTool(runtime, name) ?? (scripts && servedTool(scripts, name)));
     if (!runtime || !binding) {return undefined;}
     const { op, args } = JSON.parse(request) as { op: string; args: unknown[] };
     try {

@@ -44,7 +44,7 @@ pub fn chat_run(process_id: &str) -> String {
 }
 
 /// Stops the turn when nobody follows it any more.
-struct StopOnDrop(Handle);
+pub(super) struct StopOnDrop(pub Handle);
 
 impl Drop for StopOnDrop {
     fn drop(&mut self) {

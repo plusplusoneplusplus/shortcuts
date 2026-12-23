@@ -6,6 +6,7 @@ import { BranchService } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { findUnregisteredRepos, hasGitDirectory } from '@plusplusoneplusplus/coc-native';
 import { gitInfoCache, type GitInfoResult } from '../git/git-info-cache';
+import { frontKeepsGitStatus, invalidateGitStatus } from '../git/repo-git-status';
 import { resolveHostCopyPath } from '../host-copy-path';
 import { detectWslWorkspace } from '../wsl-workspace';
 import { isNativeWslEnvironment } from '../endev/endev-detector';
@@ -73,6 +74,7 @@ async function fetchOneGitInfo(workspaceId: string, store: ProcessStore) {
  * client has open (ReportActiveRepo) are refreshed; the rest load on demand.
  */
 export function startWorkspaceGitInfoRefresh(store: ProcessStore, activeRepoIds: () => string[]): void {
+    if (frontKeepsGitStatus()) {return;}
     gitInfoCache.start(wsId => fetchOneGitInfo(wsId, store), activeRepoIds);
 }
 
@@ -126,6 +128,6 @@ export async function discoverRepos(store: ProcessStore, dirPath: string): Promi
 /** Write workspace fields; the cached git info is dropped since root or remote may change. */
 export async function updateWorkspace(store: ProcessStore, id: string, updates: Partial<Pick<WorkspaceInfo, 'name' | 'color' | 'rootPath' | 'remoteUrl' | 'description'>>): Promise<WorkspaceInfo | undefined> {
     const updated = await store.updateWorkspace(id, updates);
-    if (updated) {gitInfoCache.invalidate(id);}
+    if (updated) {invalidateGitStatus(id);}
     return updated;
 }

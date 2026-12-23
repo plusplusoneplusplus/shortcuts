@@ -10,10 +10,10 @@
 //! Who answers a tool is settled when it is registered ([`Tool::context`]) and
 //! never changes: a call that fails here has failed. A tool answered here runs
 //! `coc_native_core::llm_tools`, and this file is its [`Host`]: what the chat
-//! database holds is read and written here, and pull requests are opened and
-//! looked up here; the few operations only Node can answer (another server's
-//! chats, the dashboard, a chat's pull request links) are asked of it one by
-//! one (`agent-tool-op`). Every other tool runs whole in Node
+//! database holds is read and written here, pull requests are opened and looked
+//! up here, and the web is searched here ([`web_search`]); the few operations
+//! only Node can answer (another server's chats, the dashboard, a chat's pull
+//! request links) are asked of it one by one (`agent-tool-op`). Every other tool runs whole in Node
 //! (`agent-tool-call`). A tool the user has to approve is one of those, since
 //! the question is asked there. The scripts of a turn that runs here run here
 //! too ([`scripts`]).
@@ -24,6 +24,7 @@
 //! Nothing here logs what a call carries.
 
 mod scripts;
+mod web_search;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -47,6 +48,7 @@ use serde_json::{json, Value};
 
 use crate::chat_database::ChatDatabase;
 use crate::internal::{ChannelError, ErrorCode, Registry};
+use crate::mcp_client::McpClients;
 use crate::pull_request_lookup::Lookup;
 use crate::pull_request_opener::{remote_url, Opener};
 use crate::rpc::{self, Upstream};
@@ -110,6 +112,7 @@ impl Drop for Registration {
 struct Inner {
     bridge: McpBridge,
     chats: ChatDatabase,
+    mcp: McpClients,
     pull_requests: Opener,
     lookup: Lookup,
     node: OnceLock<Upstream>,
@@ -146,10 +149,12 @@ fn tool_result(value: &Js) -> Value {
 }
 
 impl AgentTools {
-    pub fn new(chats: ChatDatabase) -> Self {
+    /// `mcp` holds the MCP connections of the scripts that run here.
+    pub fn new(chats: ChatDatabase, mcp: McpClients) -> Self {
         Self(Arc::new(Inner {
             bridge: McpBridge::default(),
             chats,
+            mcp,
             pull_requests: Opener::default(),
             lookup: Lookup::default(),
             node: OnceLock::new(),
@@ -398,7 +403,8 @@ impl ServerHost<'_> {
         if context.get("nowMs").is_none() {
             context.set("nowMs", Js::Num(now_millis() as f64));
         }
-        let host = BoundHost { host: self, chat: context.prop("processId").js_string() };
+        let chat = context.prop("processId").js_string();
+        let host = BoundHost { host: self, chat, context: &context };
         llm_tools::run(tool, args, &context, &host).await
     }
 
@@ -416,6 +422,7 @@ impl ServerHost<'_> {
 struct BoundHost<'a> {
     host: &'a ServerHost<'a>,
     chat: String,
+    context: &'a Js,
 }
 
 fn parsed(json: &str) -> Js {
@@ -610,6 +617,11 @@ impl BoundHost<'_> {
                     None => self.host.node(op, vec![asked]).await,
                 }
             }
+            "tavily.apiKey" => match tools.0.chats.data_dir() {
+                Some(data_dir) => Ok(web_search::api_key(&data_dir).await),
+                None => Err(ToolError::new("the chat database is not open yet")),
+            },
+            "tavily.search" => web_search::search(self.context, &next()).await,
             _ => self.host.node(op, args.collect()).await,
         }
     }

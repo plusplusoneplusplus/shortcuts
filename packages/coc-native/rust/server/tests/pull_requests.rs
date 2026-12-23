@@ -84,6 +84,12 @@ async fn github() -> (String, Calls) {
                         "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-1\n+2\n".to_owned()
                     }
                     "/repos/acme/app/pulls/7" => pull.to_string(),
+                    path if path.ends_with("/status") => {
+                        json!({ "state": "success", "statuses": [] }).to_string()
+                    }
+                    path if path.ends_with("/check-runs") => {
+                        json!({ "total_count": 0, "check_runs": [] }).to_string()
+                    }
                     _ => "[]".to_owned(),
                 };
                 record
@@ -155,6 +161,26 @@ async fn reads_and_writes_go_to_the_provider_and_only_the_repo_is_nodes() {
     assert_eq!(refreshed["result"], true);
     assert_eq!(taken(&calls), ["/repos/acme/app/pulls"]);
     front.node_got();
+
+    // What waits for the checks gets them past the caches, with the pull request
+    // read before and after them. Node names the repo, asked for nothing more.
+    let ask = |id: &str| {
+        let scope = pull_request_scope(
+            &json!({ "repoId": id }).to_string(),
+            data_dir.path().to_str().unwrap(),
+        );
+        json!({ "repoId": id, "scope": scope["result"], "number": "7" })
+    };
+    let answer = front.store("pull_requests/checks", ask("github")).await;
+    let checks = &answer["result"];
+    assert!(checks.is_object(), "{answer}");
+    assert_eq!((&checks["prNumber"], &checks["checks"]), (&json!(7), &json!([])));
+    assert_eq!((&checks["headRef"], &checks["checksHeadSha"]), (&json!("topic"), &json!("bbb")));
+    let read = taken(&calls);
+    assert_eq!(read.iter().filter(|path| *path == "/repos/acme/app/pulls/7").count(), 2);
+    assert!(read.iter().any(|path| path.ends_with("/bbb/check-runs")), "{read:?}");
+    assert_eq!(front.store("pull_requests/checks", ask("ado")).await["result"], json!(null));
+    assert_eq!(asked(&front), Vec::<String>::new());
 
     // Node answers for an Azure DevOps repo without a connected account, and
     // for what the chat database keeps while this front does not have it open.
