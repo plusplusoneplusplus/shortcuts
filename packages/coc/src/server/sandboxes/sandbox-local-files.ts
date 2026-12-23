@@ -1,5 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import type { SandboxGitRunner } from './sandbox-manager';
 import { runInWsl, runInWslWithInput, wslFolder } from '../../agents';
@@ -60,7 +62,7 @@ async function localStat(file: string, distro?: string): Promise<LocalStat> {
     const output = await wslCommand(distro, [
         'if [ -L "$1" ]; then printf "L"; readlink -n -- "$1" | base64 -w0',
         'elif [ -d "$1" ]; then printf "D"',
-        'elif [ -f "$1" ]; then printf "F"; stat -c "\\n%a\\n%s" -- "$1"',
+        'elif [ -f "$1" ]; then printf "F"; stat --printf "\\n%a\\n%s" -- "$1"',
         'else printf "O"; fi',
     ].join('\n'), [file], 8192);
     if (output.startsWith('L')) {
@@ -69,6 +71,7 @@ async function localStat(file: string, distro?: string): Promise<LocalStat> {
     if (output.startsWith('D')) {return { kind: 'directory', size: 0, mode: 0o700 };}
     if (output.startsWith('F')) {
         const [mode, size] = output.slice(1).trim().split('\n');
+        if (!/^[0-7]+$/.test(mode) || !/^\d+$/.test(size)) {throw new Error('Invalid WSL file metadata');}
         return { kind: 'file', mode: Number.parseInt(mode, 8), size: Number(size) };
     }
     return { kind: 'other', size: 0, mode: 0 };
@@ -105,7 +108,7 @@ async function localReadFile(file: string, distro?: string): Promise<Buffer> {
 }
 
 async function restoreRemoteFile(distro: string, file: string, content: Buffer, mode: number): Promise<void> {
-    const script = 'tmp="$1.coc-restore-$$"; trap \'rm -f -- "$tmp"\' EXIT; umask 077; base64 -d > "$tmp" && chmod "$2" "$tmp" && ln -- "$tmp" "$1"';
+    const script = 'tmp="$1.coc-restore-$$"; trap \'rm -f -- "$tmp"\' EXIT; umask 077; cat > "$tmp" && chmod "$2" "$tmp" && ln -- "$tmp" "$1"';
     const result = await runInWslWithInput(distro, ['/bin/sh', '-c', script, 'coc-local-files', file, mode.toString(8)], content, { cwd: '/', timeoutMs: 60_000 });
     if (!result.ok) {
         const error = new Error('WSL file restore failed');
@@ -135,6 +138,26 @@ function backupPath(dataDir: string, id: string): string {
     return path.join(dataDir, 'sandbox-local-files', id);
 }
 
+async function secureBackupDirectory(directory: string): Promise<void> {
+    await fs.promises.mkdir(directory, { recursive: true, mode: 0o700 });
+    const stat = await fs.promises.lstat(directory);
+    if (!stat.isDirectory()) {throw new Error('Invalid local file backup directory');}
+    if (process.platform !== 'win32') {
+        if (process.getuid && stat.uid !== process.getuid()) {throw new Error('Invalid local file backup owner');}
+        await fs.promises.chmod(directory, 0o700);
+        return;
+    }
+    const script = `$p='${directory.replace(/'/g, "''")}';` +
+        '$ErrorActionPreference="Stop";' +
+        '$sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User;' +
+        '$acl=[System.Security.AccessControl.DirectorySecurity]::new();' +
+        '$acl.SetAccessRuleProtection($true,$false);' +
+        '$rule=[System.Security.AccessControl.FileSystemAccessRule]::new($sid,"FullControl","ContainerInherit,ObjectInherit","None","Allow");' +
+        '$acl.AddAccessRule($rule);[System.IO.Directory]::SetAccessControl($p,$acl)';
+    await promisify(execFile)('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand',
+        Buffer.from(script, 'utf16le').toString('base64')], { windowsHide: true, timeout: 10_000 });
+}
+
 export async function saveSandboxLocalFiles(
     dataDir: string,
     record: SandboxInfo,
@@ -150,8 +173,7 @@ export async function saveSandboxLocalFiles(
     if ((await localStat(root, remoteDistro)).kind !== 'directory') {throw new Error('Sandbox root is not a directory');}
     const destination = backupPath(dataDir, record.id);
     const parent = path.dirname(destination);
-    await fs.promises.mkdir(parent, { recursive: true, mode: 0o700 });
-    await fs.promises.chmod(parent, 0o700);
+    await secureBackupDirectory(parent);
     const stagePrefix = `.${record.id}-pending-`;
     const stage = await fs.promises.mkdtemp(path.join(parent, stagePrefix));
     await fs.promises.chmod(stage, 0o700);
