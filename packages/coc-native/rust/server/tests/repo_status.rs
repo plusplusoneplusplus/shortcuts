@@ -28,7 +28,8 @@ async fn front(data: &Path) -> Front {
     let status = RepoStatus::new(chats.clone());
     let stores = Stores { chats: Some(chats), git_status: Some(status), ..Stores::default() };
     let taken = NodeAnswer::Result(Value::Null);
-    let answers = [("git-info-refreshed", taken)].into_iter().collect();
+    let answers = [("git-info-refreshed", taken.clone()), ("open-repos-changed", taken)];
+    let answers = answers.into_iter().collect();
     let front = Front::start_with("PROJECT_SERVICE", stores, answers, None).await;
     front.store("sqlite/open", json!({ "dataDir": data })).await;
     front
@@ -86,5 +87,40 @@ async fn keeps_the_status_of_repos_and_tells_node_of_news() {
     assert_eq!(told, [(news.0.to_owned(), news.1.to_owned())]);
     assert_eq!(shown(front.rpc(LIST, ask).await)[0]["dirty"], true);
     let bad = front.store("git_status/invalidate", json!({})).await;
+    assert_eq!(bad["error"]["code"], "invalid_argument");
+}
+
+#[tokio::test]
+async fn keeps_which_repos_are_open_and_tells_node_of_changes() {
+    const REPORT: &str = "ProjectService/ReportActiveRepo";
+    let data = tempfile::tempdir().unwrap();
+    let front = front(data.path()).await;
+    let database = Database::open(data.path().join("processes.db"), false).unwrap();
+    for id in ["one", "two"] {
+        let sql = format!(
+            "INSERT INTO workspaces (id, name, root_path) VALUES ('{id}', '{id}', '/{id}')"
+        );
+        database.exec(&sql).unwrap();
+    }
+    front.node_got();
+    let told = |ids: &str| {
+        let body = json!({ "repoIds": ids }).to_string();
+        ("/__coc_internal/v1/event/open-repos-changed".to_owned(), body)
+    };
+    let report = |page: &str, repo: &str| json!({ "clientId": page, "repoId": repo });
+
+    let answer = front.rpc(REPORT, report("tab", " two ")).await;
+    assert_eq!(answer, json!({ "activeRepoIds": ["two"] }));
+    assert_eq!(front.node_got(), [told(r#"["two"]"#)]);
+    front.rpc(REPORT, report("tab", "two")).await;
+    front.rpc(REPORT, report("other", "two")).await;
+    assert_eq!(front.node_got(), [], "no change");
+    // One that Node got.
+    let handed = front.store("git_status/open", report("phone", "one")).await;
+    assert_eq!(handed["result"], json!(["one", "two"]));
+    assert_eq!(front.node_got(), [told(r#"["one","two"]"#)]);
+    front.store("git_status/open", report("phone", "")).await;
+    assert_eq!(front.node_got(), [told(r#"["two"]"#)]);
+    let bad = front.store("git_status/open", json!({ "clientId": "phone" })).await;
     assert_eq!(bad["error"]["code"], "invalid_argument");
 }
