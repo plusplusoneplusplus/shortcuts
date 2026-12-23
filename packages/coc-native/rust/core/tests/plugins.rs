@@ -76,7 +76,7 @@ fn error_name(error: &PluginError) -> &'static str {
     match error.kind {
         PluginErrorKind::Input => "PluginInputError",
         PluginErrorKind::NotFound => "PluginNotFoundError",
-        PluginErrorKind::Other => "Error",
+        _ => "Error",
     }
 }
 

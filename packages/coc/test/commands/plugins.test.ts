@@ -7,7 +7,7 @@ import {
     executeMarketplaceAdd, executeMarketplaceList, executePluginBrowse, executePluginEnable,
     executePluginInstall, executePluginList, executePluginRemove, executePluginUpdate,
 } from '../../src/commands/plugins';
-import { PluginService } from '../../src/server/plugins/plugin-service';
+import { PluginService } from '../../src/server/plugins';
 import { fakeGitHub, sha } from '../server/plugins/fake-github';
 
 describe('coc plugin commands', () => {

@@ -2,8 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { parsePluginSource, readMarketplace, readPluginManifest } from '../../../src/server/plugins/plugin-manifest';
-import { parseGitHubSpec } from '../../../src/server/plugins/plugin-service';
+import { parseGitHubSpec, parsePluginSource, readMarketplace, readPluginManifest } from '@plusplusoneplusplus/coc-native';
 
 let dir: string;
 beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-manifest-')); });

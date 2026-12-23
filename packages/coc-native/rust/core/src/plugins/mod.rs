@@ -2,17 +2,19 @@
 //! reading plugin folders and marketplace catalogs in the Claude Code, GitHub
 //! Copilot CLI, Codex and Agent Plugins 1.0 layouts ([`manifest`]),
 //! extracting GitHub tarballs ([`tar`]), parsing marketplace and plugin specs
-//! and the install path rules ([`spec`]), and the persisted `state.json`
-//! with its installed-plugin records, enablement and update decisions
-//! ([`state`]).
+//! and the install path rules ([`spec`]), the persisted `state.json` with its
+//! installed-plugin records, enablement and update decisions ([`state`]),
+//! GitHub downloads ([`github`]), and the store that installs, updates and
+//! removes plugins with all of these ([`store`]).
 //!
 //! Values cross as [`Json`] so object keys keep the order the TypeScript
 //! built them in; `state.json` is written as `JSON.stringify(state, null, 2)`.
-//! Downloads from GitHub stay in TypeScript (`github-source.ts`).
 
+pub mod github;
 pub mod manifest;
 pub mod spec;
 pub mod state;
+pub mod store;
 pub mod tar;
 
 pub use crate::transcripts::json::Json;
@@ -24,6 +26,10 @@ pub enum PluginErrorKind {
     Input,
     /// `PluginNotFoundError`: `<what> not found`.
     NotFound,
+    /// `PluginSourceAccessError`: GitHub did not let the repo be read.
+    Access { repo: String, status: u16 },
+    /// An error the host threw, by the number it gave it.
+    Host(u32),
     /// Anything else (an `fs` error), thrown as a plain `Error`.
     Other,
 }
@@ -52,16 +58,27 @@ impl PluginError {
         match self.kind {
             PluginErrorKind::Input => "input",
             PluginErrorKind::NotFound => "not-found",
+            PluginErrorKind::Access { .. } => "access",
+            PluginErrorKind::Host(_) => "host",
             PluginErrorKind::Other => "other",
         }
     }
 
-    /// `{ kind, message }`.
+    /// `{ kind, message }`, with `repo` and `status`, or the host's `id`.
     pub fn to_json(&self) -> Json {
-        obj(vec![
+        let mut out = vec![
             ("kind", Json::Str(self.kind_name().into())),
             ("message", Json::Str(self.message.clone())),
-        ])
+        ];
+        match &self.kind {
+            PluginErrorKind::Access { repo, status } => {
+                out.push(("repo", Json::Str(repo.clone())));
+                out.push(("status", Json::Num(f64::from(*status))));
+            }
+            PluginErrorKind::Host(id) => out.push(("id", Json::Num(f64::from(*id)))),
+            _ => {}
+        }
+        obj(out)
     }
 }
 
