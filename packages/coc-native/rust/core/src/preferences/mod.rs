@@ -17,7 +17,7 @@
 
 mod merge;
 mod schema;
-mod store;
+pub mod store;
 mod value;
 
 pub use merge::{apply_global_preferences_patch, apply_repo_preferences_patch, PatchResult};
