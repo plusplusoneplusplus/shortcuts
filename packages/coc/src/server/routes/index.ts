@@ -5,7 +5,7 @@
 
 import { createChatReadOps, type ChatReadOps } from '../processes/chat-read-ops';
 import { createChatActivityWatch, type ChatActivityWatch } from '../rpc/chat-activity';
-import { EnvironmentStore } from '../environments/environment-store';
+import { EnvironmentStore } from '@plusplusoneplusplus/coc-native';
 import { getOrCreateServerIdentity } from '@plusplusoneplusplus/coc-native';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -100,8 +100,7 @@ import { createChatActions, type ChatActions } from '../processes/chat-actions';
 import { createChatSettingsOps, type ChatSettingsOps } from '../processes/chat-settings-ops';
 import { createChatListOps, type ChatListStore } from '../processes/chat-list-ops';
 import { createTurnActions, type TurnActions } from '../processes/turn-actions-ops';
-import type { AutoPullManager } from '../git/auto-pull-manager';
-import { createAutoPullManager } from '../git/auto-pull-service';
+import { createAutoPulls, type AutoPulls } from '../git/auto-pull-service';
 import { createSafePullDepsFactory } from '../git/safe-pull';
 import type { NotesGitTimerManager } from '../notes/git/notes-git-timer-manager';
 import { createRepoChatHistoryOps, tryDeleteHistoryEntry, type RepoChatHistoryOps } from '../processes/repo-chat-history-ops';
@@ -342,7 +341,7 @@ export interface RpcRouteDeps {
 export interface RegisteredRoutes {
     teamsMessagingManager: TeamsMessagingManager;
     whatsappMessagingManager: WhatsAppMessagingManager;
-    autoPullManager: AutoPullManager;
+    autoPullManager: AutoPulls;
     agentProvidersQuotaCache?: AgentProvidersQuotaCache;
     quotaPauseWatcher?: QuotaPauseWatcher;
     activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher;
@@ -369,7 +368,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // composition root) so the preferences routes below can re-arm a repo's
     // timer the moment its `autoPull` preference changes; the caller owns
     // `startAll()` and `dispose()`.
-    const autoPullManager = createAutoPullManager({ dataDir, processStore: store, getWsServer });
+    const autoPullManager = createAutoPulls({ dataDir, processStore: store, getWsServer });
     const concreteDefaultProvider = (): ChatProvider => {
         const defaultProvider = opts.runtimeConfigService?.config.defaultProvider
             ?? opts.resolvedConfig?.defaultProvider;

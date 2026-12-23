@@ -6,7 +6,9 @@
 //! `COC_SERVICE_OWNER_<SERVICE>` is `server` has the methods with a Rust
 //! handler answered here (`services`); every service is Node's by default.
 //! The Node child calls back into it over the internal channel (`internal`),
-//! a separate loopback port for store calls.
+//! a separate loopback port for store calls, and for the turns this process
+//! runs for it when a provider's `COC_TURN_OWNER_<PROVIDER>` is `server`
+//! (`codex_turns`).
 
 pub mod accounts;
 pub mod azure_cli;
@@ -16,6 +18,7 @@ mod chat_messages;
 mod chats;
 pub mod child;
 pub mod cli;
+pub mod codex_turns;
 pub mod credentials;
 pub mod file_store;
 pub mod internal;
@@ -38,6 +41,7 @@ use std::sync::{Arc, OnceLock};
 
 use coc_base::service_owner::{env_var, ServiceOwners};
 use coc_base::store_owner::{process_store_owners, StoreId, StoreOwner, StoreOwners};
+use coc_base::turn_owner::{process_turn_owners, TurnProvider};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
@@ -87,6 +91,21 @@ fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Resul
     Ok(())
 }
 
+/// The internal channel's operations: the stores this front owns, and the
+/// turns it runs for Node (`COC_TURN_OWNER_<PROVIDER>=server`).
+fn internal_registry(stores: &Stores) -> Result<internal::Registry, String> {
+    let turns = process_turn_owners().map_err(|error| error.to_string())?;
+    let mut registry = stores.channel();
+    if turns.owner(TurnProvider::Codex) == StoreOwner::Server {
+        codex_turns::CodexTurns::default().register(&mut registry);
+        eprintln!(
+            "[coc-server] running Codex turns here ({}=server)",
+            TurnProvider::Codex.env_var()
+        );
+    }
+    Ok(registry)
+}
+
 /// Run the front until the Node child exits; answers this process's exit code.
 pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
     // Read once, before anything listens: a bad switch stops the start.
@@ -99,6 +118,13 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
     };
     let stores = match stores_for(&owners) {
         Ok(stores) => stores,
+        Err(error) => {
+            eprintln!("[coc-server] {error}");
+            return 2;
+        }
+    };
+    let channel = match internal_registry(&stores) {
+        Ok(channel) => channel,
         Err(error) => {
             eprintln!("[coc-server] {error}");
             return 2;
@@ -142,7 +168,7 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
     let internal = tokio::spawn(internal::serve(
         internal,
         internal::Secret::new(&secret),
-        stores.channel(),
+        channel,
         listening_tx,
     ));
     let command = NodeCommand {
@@ -230,6 +256,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                                 }
                             }
                         });
+                    }
+                    if let Some(auto_pull) = stores.auto_pull.clone() {
+                        tokio::spawn(async move { auto_pull.start(node).await });
                     }
                     let _ = ready_tx.send(Readiness::Ready(upstream));
                     eprintln!("[coc-server] ready: proxying to the Node server on {upstream}");

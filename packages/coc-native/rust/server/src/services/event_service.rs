@@ -3,7 +3,8 @@
 //!
 //! This front owns the whole stream: the checks of the request, the
 //! heartbeats, and the tag on every event. The `changes` subscriptions come
-//! from [`ChangeFeed`]. The other targets are still made by Node: they run
+//! from [`ChangeFeed`] and, when it owns the chat database (`sqlite`), the
+//! `chats` ones from `watch_chats`. The other targets are still made by Node: they run
 //! as one `Watch` between this front and Node, whose events are passed on byte
 //! for byte. When that part breaks, the client's stream ends with an error.
 //!
@@ -12,12 +13,13 @@
 //! in the same order.
 
 use std::collections::HashSet;
+use std::sync::{Arc, Once};
 use std::time::Duration;
 
 use bytes::Bytes;
 use coc_api::v1::{
     subscription::Target, watch_response::Event, Changed, Subscription, SubscriptionEnded,
-    WatchRequest, WatchResponse,
+    WatchChatsRequest, WatchRequest, WatchResponse,
 };
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
@@ -27,7 +29,9 @@ use crate::live::{ChangeFeed, TOPICS};
 use crate::rpc::{self, Upstream};
 use crate::streams::{self, Item};
 
-use super::{encode, Code, Codec, ConnectError, Registry, ServiceContext};
+use super::chat_reads::ChatReads;
+use super::watch_chats::{Stopped, WatchedChats};
+use super::{encode, Answer, Code, Codec, ConnectError, Registry, ServiceContext};
 
 pub const SERVICE: &str = "EventService";
 pub const WATCH: &str = "coc.v1.EventService/Watch";
@@ -39,18 +43,27 @@ const CHANGES_INTERVAL: Duration = Duration::from_secs(1);
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let node = context.node.clone();
-    let feed = ChangeFeed::follow(node.clone());
+    let chats = context.stores.chats.clone().map(|chats| ChatReads::new(chats, node.clone()));
+    let sources = Sources { feed: ChangeFeed::follow(node.clone()), node, chats };
     registry.register_stream(WATCH, move |codec, request, out| {
-        watch(node.clone(), feed.clone(), codec, request, out)
+        watch(sources.clone(), codec, request, out)
     });
+}
+
+/// Where the events come from.
+#[derive(Clone)]
+struct Sources {
+    node: Upstream,
+    feed: ChangeFeed,
+    /// The chats, when this process owns their database.
+    chats: Option<Arc<ChatReads>>,
 }
 
 /// A subscription's encoded events, or the end of the whole stream.
 type Events = mpsc::Sender<Result<Bytes, Bytes>>;
 
 async fn watch(
-    node: Upstream,
-    feed: ChangeFeed,
+    sources: Sources,
     codec: Codec,
     request: WatchRequest,
     out: mpsc::Sender<Item>,
@@ -61,18 +74,23 @@ async fn watch(
     let mut running = JoinSet::new();
     let mut from_node = Vec::new();
     for subscription in request.subscriptions {
-        match subscription.target {
-            Some(Target::Changes(changes)) => {
-                let (feed, send) = (feed.clone(), send.clone());
-                let events = Tagged { id: subscription.id, codec, send };
+        let Subscription { id, target } = subscription;
+        let events = Tagged { id, codec, send: send.clone() };
+        match (target, sources.chats.clone()) {
+            (Some(Target::Changes(changes)), _) => {
+                let feed = sources.feed.clone();
                 running.spawn(async move { watch_changes(&feed, changes.topics, events).await });
             }
-            _ => from_node.push(subscription),
+            (Some(Target::Chats(request)), Some(chats)) => {
+                let sources = sources.clone();
+                running.spawn(async move { watch_chats(&sources, chats, request, events).await });
+            }
+            (target, _) => from_node.push(Subscription { id: events.id, target }),
         }
     }
     if !from_node.is_empty() {
         let send = send.clone();
-        running.spawn(async move { pass_on(&node, codec, from_node, send).await });
+        running.spawn(async move { pass_on(&sources.node, codec, from_node, send).await });
     }
     drop(send);
 
@@ -131,6 +149,17 @@ impl Tagged {
         let response = WatchResponse { subscription_id: self.id.clone(), event: Some(event) };
         let _ = self.send.send(Ok(encode(self.codec, &response))).await;
     }
+
+    /// The end of this subscription alone, because of an error.
+    async fn fail(&self, error: &ConnectError) {
+        let (code, message) = (error.code.as_str().to_owned(), error.message.clone());
+        self.send(Event::Ended(SubscriptionEnded { code, message })).await;
+    }
+
+    /// The end of the whole stream: changes may have been missed.
+    async fn lost(&self) {
+        let _ = self.send.send(Err(streams::unreachable())).await;
+    }
 }
 
 /// A `changes` subscription: `synced`, then one `changed` per topic that moved.
@@ -139,22 +168,60 @@ async fn watch_changes(feed: &ChangeFeed, asked: Vec<String>, events: Tagged) {
     if topics.is_empty() {
         return events.send(Event::Ended(SubscriptionEnded::default())).await;
     }
-    let Ok(mut changes) = feed.subscribe(topics).await else {
-        let _ = events.send.send(Err(streams::unreachable())).await;
-        return;
-    };
+    let Ok(mut changes) = feed.subscribe(topics).await else { return events.lost().await };
     events.send(Event::Synced(true)).await;
     loop {
-        let Ok(changed) = changes.changed().await else {
-            let _ = events.send.send(Err(streams::unreachable())).await;
-            return;
-        };
+        let Ok(changed) = changes.changed().await else { return events.lost().await };
         for change in changed {
             let (topic, ids) = (change.topic, change.ids);
             let workspace_ids = change.workspace_ids;
             events.send(Event::Changed(Changed { topic, workspace_ids, ids })).await;
         }
         tokio::time::sleep(CHANGES_INTERVAL).await;
+    }
+}
+
+/// A `chats` subscription. A list this front does not model is Node's from
+/// the start; once it is followed here, it stays here.
+async fn watch_chats(
+    sources: &Sources,
+    chats: Arc<ChatReads>,
+    request: WatchChatsRequest,
+    events: Tagged,
+) {
+    let opened = WatchedChats::open(chats, &sources.feed, request.clone()).await;
+    let (mut watched, mut found) = match opened {
+        Ok(opened) => opened,
+        Err(Stopped::Answer(Answer::Decline)) => {
+            let target = Some(Target::Chats(request));
+            let subscription = Subscription { id: events.id, target };
+            return pass_on(&sources.node, events.codec, vec![subscription], events.send).await;
+        }
+        Err(stopped) => return stop(stopped, &events).await,
+    };
+    // The log of answered methods counts whole streams, not their targets.
+    static FIRST: Once = Once::new();
+    FIRST.call_once(|| eprintln!("[coc-server] first chat list followed here"));
+    loop {
+        for event in found {
+            events.send(event).await;
+        }
+        found = match watched.next().await {
+            Ok(found) => found,
+            Err(stopped) => return stop(stopped, &events).await,
+        };
+    }
+}
+
+async fn stop(stopped: Stopped, events: &Tagged) {
+    match stopped {
+        Stopped::Lost => events.lost().await,
+        Stopped::Answer(Answer::Error(error)) => events.fail(&error).await,
+        // The client comes back, and the list is then Node's from the start.
+        Stopped::Answer(_) => {
+            let message = "the chat list can no longer be followed here";
+            events.fail(&ConnectError::new(Code::Unavailable, message)).await;
+        }
     }
 }
 

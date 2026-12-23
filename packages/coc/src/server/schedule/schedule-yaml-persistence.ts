@@ -40,11 +40,6 @@ export function getScheduleYamlDir(dataDir: string, repoId: string): string {
     return getRepoDataPath(dataDir, repoId, 'schedules');
 }
 
-/** Returns the path for a single schedule YAML file: <dir>/<scheduleId>.yaml */
-export function getScheduleYamlPath(dataDir: string, repoId: string, scheduleId: string): string {
-    return path.join(getScheduleYamlDir(dataDir, repoId), `${scheduleId}.yaml`);
-}
-
 // ============================================================================
 // ScheduleYamlPersistence
 // ============================================================================

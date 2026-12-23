@@ -10807,6 +10807,21 @@ export interface SavedAttachments {
   binaries: Array<AttachedBinaryFile>
 }
 
+/**
+ * Runs one change (`op`: `create`, `update` or `remove`) under the lock
+ * `coc-server` takes too. `update_json` holds the fields to set.
+ */
+export declare function savedEnvironmentsChange(dataDir: string, op: string, id: string, updateJson: string): Promise<string>
+
+/** Every saved environment, by name; secrets by name only. */
+export declare function savedEnvironmentsList(dataDir: string): Promise<string>
+
+/**
+ * The variables and secret values of an environment's processes; undefined
+ * when there is no environment.
+ */
+export declare function savedEnvironmentsProcessEnv(dataDir: string, id: string): Promise<string>
+
 /** Images saved to a new temp folder. */
 export interface SavedImages {
   tempDir: string
@@ -11816,6 +11831,19 @@ export declare function trimTrailingPathSeparators(p: string): string
 export declare function trimVoicePrompt(prompt?: string | undefined | null, max?: number | undefined | null): string | null
 
 export declare function truncateToLastLines(text: string, maxLines?: number | undefined | null): string
+
+/** One provider and the process that runs its turns (`node` or `server`). */
+export interface TurnOwnerEntry {
+  provider: string
+  owner: string
+}
+
+/**
+ * Every provider's turn owner, read once per process from
+ * `COC_TURN_OWNER_<PROVIDER>`. Throws on a value other than `node` or
+ * `server`, or a switch no provider has.
+ */
+export declare function turnOwners(): Array<TurnOwnerEntry>
 
 /** One metric's distribution; values absent when `n` is 0. */
 export interface TurnPerformanceDistributionOutput {

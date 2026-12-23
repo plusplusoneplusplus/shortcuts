@@ -21,6 +21,7 @@ use crate::file_store::FileStore;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::pairings::PhonePairings;
 use crate::sandboxes::Sandboxes;
+use crate::services::auto_pull::AutoPull;
 use crate::services::pull_request_actions::Actions;
 use crate::task_queues::TaskQueues;
 use crate::teams_chats::TeamsChats;
@@ -36,6 +37,8 @@ pub struct Stores {
     pub pairings: Option<PhonePairings>,
     pub voice: Option<Voice>,
     pub git_ops: Option<Arc<GitOps>>,
+    /// Goes with `git_ops`.
+    pub auto_pull: Option<AutoPull>,
     /// The pull requests this front read, once it answers `PullRequestService`.
     pub pull_requests: Arc<OnceLock<Actions>>,
     pub chats: Option<ChatDatabase>,
@@ -53,6 +56,7 @@ pub struct Stores {
 impl Stores {
     pub fn for_owners(owners: &StoreOwners) -> Self {
         let owned = |id| owners.owner(id) == StoreOwner::Server;
+        let git_ops: Option<Arc<GitOps>> = owned(StoreId::GitOps).then(Arc::default);
         let chats = owned(StoreId::Sqlite).then(ChatDatabase::default);
         // `lib.rs` refuses to start with either but not the chat database.
         let sandboxes = chats.clone().filter(|_| owned(StoreId::Sandboxes)).map(Sandboxes::new);
@@ -63,8 +67,9 @@ impl Stores {
             accounts: owned(StoreId::Accounts).then(FileStore::accounts),
             teams_chats: owned(StoreId::TeamsChats).then(TeamsChats::default),
             pairings: owned(StoreId::Pairings).then(PhonePairings::default),
+            auto_pull: git_ops.clone().map(AutoPull::new),
+            git_ops,
             voice: owned(StoreId::Voice).then(Voice::default),
-            git_ops: owned(StoreId::GitOps).then(Arc::default),
             pull_requests: Arc::default(),
             chats,
             sandboxes,
@@ -96,6 +101,9 @@ impl Stores {
                     async move { git_ops.call(op, &body).await }
                 });
             }
+        }
+        if let Some(auto_pull) = &self.auto_pull {
+            auto_pull.register(&mut registry);
         }
         let pull_requests = Arc::clone(&self.pull_requests);
         registry.register("pull_requests", "refresh-list", move |body| {

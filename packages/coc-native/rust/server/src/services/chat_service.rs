@@ -1,9 +1,10 @@
 //! `coc.v1.ChatService` methods answered by this front when it owns the chat
 //! database (`sqlite`): a chat's messages here, chats in `chat_reads` and
 //! `chat_records`, search in `chat_search`, attachments, recent prompts and
-//! groups in `chat_lookups`, changes of a chat's record in `chat_updates`. Sending,
-//! stopping, live updates and every other method are Node's, and so is what
-//! the database does not have: a chat still waiting in the queue, side notes.
+//! groups in `chat_lookups`, changes of a chat's record in `chat_updates`. With
+//! the task queues here too (`queue`), `chat_queue` answers the queue's calls.
+//! Sending, stopping, live updates and every other method are Node's, and so is
+//! what the database does not have: a chat still waiting in the queue, side notes.
 //!
 //! The Node implementation is coc's `server/rpc/chat-service.ts` and
 //! `chat-reads.ts`; the mapping of a turn is in `chat_messages`.
@@ -21,6 +22,8 @@ use coc_native_core::store::process_ops::{
 };
 
 use super::chat_lookups;
+use super::queue_rows::QUEUE_PREFIX;
+use super::chat_queue::{is_queue_change, ChatQueue};
 use super::chat_reads::{blocking, ChatReads};
 use super::{failed, Answer, Registry};
 use crate::chat_database::ChatDatabase;
@@ -41,6 +44,8 @@ pub const GET_ATTACHMENT: &str = "coc.v1.ChatService/GetAttachment";
 pub const LIST_RECENT_PROMPTS: &str = "coc.v1.ChatService/ListRecentPrompts";
 pub const LIST_CHAT_GROUPS: &str = "coc.v1.ChatService/ListChatGroups";
 pub const UPDATE_CHAT: &str = "coc.v1.ChatService/UpdateChat";
+pub const GET_QUEUE: &str = "coc.v1.ChatService/GetQueue";
+pub const UPDATE_QUEUE: &str = "coc.v1.ChatService/UpdateQueue";
 pub const UPDATE_MESSAGE: &str = "coc.v1.ChatService/UpdateMessage";
 
 /// Turns read when the caller names no number.
@@ -50,8 +55,6 @@ const MAX_PAGE_SIZE: i64 = 200;
 /// How many turns past a page a read goes back to find the reply a steered
 /// message on it went into.
 const STEER_LOOKBACK: i64 = 64;
-/// The prefix of a chat that came through the queue.
-const QUEUE_PREFIX: &str = "queue_";
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     // The start refuses this service without the stores in `STORES`.
@@ -64,7 +67,23 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let searches = Arc::clone(&reads);
     registry.register_unary(LIST_CHATS, move |request| Arc::clone(&reads).list(request));
     registry.register_unary(SEARCH_CHATS, move |request| Arc::clone(&searches).search(request));
-    registry.register_unary(UPDATE_CHAT, move |request| Arc::clone(&updates).update(request));
+    let queue = context.stores.queue.clone();
+    let queue = queue.map(|queues| Arc::new(ChatQueue { reads: Arc::clone(&updates), queues }));
+    if let Some(queue) = queue.clone() {
+        let changes = Arc::clone(&queue);
+        registry.register_unary(GET_QUEUE, move |request| Arc::clone(&queue).get(request));
+        registry.register_unary(UPDATE_QUEUE, move |request| Arc::clone(&changes).update(request));
+    }
+    registry.register_unary(UPDATE_CHAT, move |request| {
+        let queue = queue.clone().filter(|_| is_queue_change(&request));
+        let updates = Arc::clone(&updates);
+        async move {
+            match queue {
+                Some(queue) => queue.update_chat(request).await,
+                None => updates.update(request).await,
+            }
+        }
+    });
     registry
         .register_unary(UPDATE_MESSAGE, move |request| Arc::clone(&marks).update_message(request));
     register_read(registry, &chats, LIST_MESSAGES, list_messages);

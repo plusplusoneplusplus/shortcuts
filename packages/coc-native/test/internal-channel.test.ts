@@ -209,6 +209,53 @@ describe('InternalChannelClient.gone', () => {
     });
 });
 
+describe('InternalChannelClient.stream', () => {
+    function ndjson(res: http.ServerResponse, lines: unknown[], end = true): void {
+        res.writeHead(200, { 'content-type': 'application/x-ndjson', 'x-coc-internal-version': '1' });
+        for (const line of lines) {res.write(JSON.stringify(line) + '\n');}
+        if (end) {res.end();}
+    }
+
+    it('hands over each line in order and resolves at the end', async () => {
+        const front = await fakeFront((_, res) => ndjson(res, [{ n: 1 }, { n: 2, text: 'a\u2028b' }]));
+        closers.push(front.close);
+        const lines: unknown[] = [];
+        await new InternalChannelClient({ port: front.port, secret: SECRET }).stream('codex_turns', 'run', { a: 1 }, line => lines.push(line));
+        expect(lines).toEqual([{ n: 1 }, { n: 2, text: 'a\u2028b' }]);
+        expect(front.seen).toMatchObject({ method: 'POST', url: '/__coc_internal/v1/store/codex_turns/run', secret: SECRET, body: '{"a":1}' });
+    });
+
+    it('maps a refusal before the stream to its code', async () => {
+        const front = await fakeFront((_, res) => json(res, 400, { error: { code: 'invalid_argument', message: '`run` is required' } }));
+        closers.push(front.close);
+        const error = await failure(new InternalChannelClient({ port: front.port, secret: SECRET }).stream('codex_turns', 'run', {}, () => undefined));
+        expect(error.code).toBe('invalid_argument');
+        expect(error.message).toBe('coc-server: `run` is required');
+    });
+
+    it('fails with unavailable when the front goes away mid-stream, and closes the call on abort', async () => {
+        let open: http.ServerResponse | undefined;
+        let closed = false;
+        const front = await fakeFront((_, res) => { open = res; res.on('close', () => { closed = true; }); ndjson(res, [{ n: 1 }], false); });
+        closers.push(front.close);
+        const client = new InternalChannelClient({ port: front.port, secret: SECRET });
+        const lines: unknown[] = [];
+        const going = client.stream('codex_turns', 'run', {}, line => lines.push(line));
+        while (lines.length === 0) {await new Promise(resolve => setTimeout(resolve, 5));}
+        open!.destroy();
+        expect((await failure(going)).code).toBe('unavailable');
+
+        const stop = new AbortController();
+        const stopped = client.stream('codex_turns', 'run', {}, () => stop.abort(), stop.signal);
+        expect((await failure(stopped)).code).toBe('unavailable');
+        while (!closed) {await new Promise(resolve => setTimeout(resolve, 5));}
+    });
+
+    it('fails with unavailable when no channel is configured', async () => {
+        expect((await failure(internalChannel().stream('codex_turns', 'run', {}, () => undefined))).code).toBe('unavailable');
+    });
+});
+
 describe.skipIf(why !== undefined)(`the real coc-server${why ? ` [skipped: ${why}]` : ''}`, () => {
     let front: ChildProcess | undefined;
     let publicPort = 0;
