@@ -103,6 +103,7 @@ impl Host {
                 approve_permissions: true,
                 guard_commands: true,
                 attended: true,
+                sign_ins: true,
                 ..Settings::default()
             },
             prompt: Prompt { prompt: prompt.into(), ..Prompt::default() },
@@ -301,7 +302,9 @@ async fn a_later_message_resumes_or_fails_when_it_must() {
     turn.settings.strict_resume = false;
     assert_eq!(host.run(turn.clone()).await.0.text, "echo: again");
 
-    turn.settings.working_directory = "/no/such/folder".into();
+    // A folder of this system: on Windows, "/no/such" would mean one in WSL.
+    let missing = std::env::temp_dir().join("coc-no-such-folder");
+    turn.settings.working_directory = missing.to_string_lossy().into_owned();
     let error = host.run(turn.clone()).await.0.error.unwrap();
     assert!(error.starts_with("Copilot SDK error: Working directory"), "{error}");
     turn.settings.strict_resume = true;

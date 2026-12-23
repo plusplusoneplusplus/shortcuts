@@ -6,6 +6,9 @@
  * against the Rust-backed classes and expects the same traces.
  *
  * impl = { SshConnector, DevTunnelConnector, setLogger }
+ *
+ * The Dev Tunnel scenarios were recorded again from the Rust core when it
+ * started retrying failed tunnels (forge waited for the next connect).
  */
 const { EventEmitter } = require('events');
 
@@ -612,6 +615,27 @@ const DEVTUNNEL_SCENARIOS = {
         ctx.timers();
         c.dispose();
     },
+    async 'devtunnel retries a remote that restarted'(impl, ctx) {
+        ctx.commandPlan = [
+            ctx.commandDefault,
+            { reject: { message: 'Command failed: devtunnel port list t1', fields: { code: 1, stdout: '', stderr: 'connection timed out\n' } } },
+        ];
+        const c = devtunnel(impl, ctx, { forwardReadyTimeoutMs: 0 });
+        ctx.call('connect', () => c.connect('t1'));
+        await ctx.advance(0);
+        ctx.exit(0, 1, null);
+        ctx.snap('went away', c);
+        ctx.timers();
+        await ctx.advance(2_000);
+        await ctx.advance(200);
+        ctx.snap('still away', c);
+        ctx.timers();
+        await ctx.advance(4_000);
+        await ctx.advance(200);
+        ctx.snap('back', c);
+        ctx.timers();
+        c.dispose();
+    },
     async 'devtunnel renewal at six hours'(impl, ctx) {
         ctx.childOpts = { killMode: 'sync' };
         const c = devtunnel(impl, ctx, { forwardReadyTimeoutMs: 0 });
@@ -625,8 +649,9 @@ const DEVTUNNEL_SCENARIOS = {
         ctx.commandDefault = { reject: { message: 'renewal failed' } };
         await ctx.advance(6 * HOUR);
         ctx.snap('renewal failed', c);
-        await ctx.advance(18 * HOUR);
-        ctx.snap('no loop', c);
+        // Retried after 2 s, 4 s, 8 s ... (recorded from the Rust core: forge never retried).
+        await ctx.advance(10 * 60_000);
+        ctx.snap('retrying', c);
         ctx.timers();
         c.dispose();
     },

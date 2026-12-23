@@ -28,7 +28,8 @@ import { registerFileService, type FileServiceDeps } from './file-service';
 import { registerGitService, type GitServiceDeps } from './git-service';
 import { createMessagingWatchHandler, registerMessagingService } from './messaging-service';
 import type { MessagingChannelsDeps } from './messaging-channels';
-import { withAccountEvents } from './messaging-accounts';
+import { accountChatsOf, withAccountEvents } from './messaging-accounts';
+import { FrontAccountChats } from '../messaging/front-account-chats';
 import type { AccountChatsRuntime } from '../messaging/account-chats-runtime';
 import { registerPeerService } from './peer-service';
 import { FrontPeerChannel, registerFrontPeerService } from '../peers/front-peer-channel';
@@ -61,7 +62,7 @@ export interface RpcServerContext {
     notes: FileServiceDeps['notes'];
     scheduleManager: AutomationServiceDeps['manager'];
     teamsChats: Parameters<typeof registerMessagingService>[1];
-    accountChats: AccountChatsRuntime[];
+    accountChats: AccountChatsRuntime[] | FrontAccountChats;
     /** Teams channels for the Messages view; absent leaves the channel RPCs unimplemented. */
     teamsChannels?: MessagingChannelsDeps;
     getWsServer: GitServiceDeps['getWsServer'];
@@ -153,8 +154,11 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         ...deps.gitWrites,
     });
 
-    registerMessagingService(router, ctx.teamsChats, { ...deps.messagingConnections, accounts: ctx.accountChats },
-        { channels: ctx.teamsChannels, accounts: ctx.accountChats });
+    const [accountChats, connections] = ctx.accountChats instanceof FrontAccountChats
+        ? [[ctx.accountChats], { frontAccounts: ctx.accountChats }]
+        : [ctx.accountChats.map(accountChatsOf), { accounts: ctx.accountChats }];
+    registerMessagingService(router, ctx.teamsChats, { ...deps.messagingConnections, ...connections },
+        { channels: ctx.teamsChannels, accounts: accountChats });
 
     if (ctx.peers instanceof FrontPeerChannel) registerFrontPeerService(router);
     else if (ctx.peers) registerPeerService(router, ctx.peers);
@@ -185,7 +189,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
     router.service(EventService, createEventService({
         watchChat: chatRpc.watchChat,
         watchChats: chatRpc.watchChats,
-        watchMessages: ctx.accountChats.reduce(withAccountEvents, createMessagingWatchHandler(ctx.teamsChats)),
+        watchMessages: accountChats.reduce(withAccountEvents, createMessagingWatchHandler(ctx.teamsChats)),
         watchProjects: projectRpc.watchProjects,
         ...(deps.projects.notifier ? { watchNotifications: (_req, context) => watchProjectNotifications(deps.projects.notifier!, context.signal) } : {}),
         ...(ctx.changes ? { watchChanges: (req, context) => watchChanges(ctx.changes!, req, context.signal, undefined, nativeChangeCursor) } : {}),

@@ -94,7 +94,7 @@ enum Delivered {
 }
 
 /// A refusal with the status and code apps know it by.
-fn refused(status: u16, message: String, code: Option<String>) -> Answer {
+pub(super) fn refused(status: u16, message: String, code: Option<String>) -> Answer {
     let connect = match status {
         400 => Code::InvalidArgument,
         403 => Code::PermissionDenied,

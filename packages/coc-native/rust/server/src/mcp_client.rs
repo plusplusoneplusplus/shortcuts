@@ -227,7 +227,7 @@ impl McpClients {
             if id.is_empty() || scopes.contains_key(&id) {
                 return Err(invalid(format!("`{id}` is empty or names an open scope")));
             }
-            scopes.insert(id.clone(), Arc::clone(&scope));
+            scopes.insert(id, Arc::clone(&scope));
         }
         let (lines, answer) = mpsc::channel(16);
         let _ = lines.try_send(json!({ "kind": "started" }));
@@ -240,7 +240,8 @@ impl McpClients {
                     _ = heartbeat.tick() => { let _ = lines.try_send(json!({ "kind": "ping" })); }
                 }
             }
-            clients.lock().remove(&id);
+            // `close` may have ended this scope, and its name may be in use again.
+            clients.lock().retain(|_, held| !Arc::ptr_eq(held, &scope));
             scope.close().await;
         });
         Ok(answer)

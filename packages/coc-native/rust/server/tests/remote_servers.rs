@@ -330,6 +330,36 @@ exec sleep 600"#;
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_dev_tunnel_whose_remote_restarts_is_connected_again_by_itself() {
+    let remote = Remote::start("box-1").await;
+    // `connect` ends when the remote goes away (`down`), and fails while it is away.
+    let devtunnel = r#"
+if [ -f down ]; then echo "no hosts are accepting connections" >&2; exit 1; fi
+if [ "$1" = port ]; then echo "4000 http coc"; exit 0; fi
+echo $$ > pid
+echo "Forwarding from 127.0.0.1:$(cat port) to host port 4000."
+while [ ! -f down ]; do sleep 0.05; done
+exit 1"#;
+    let setup = Setup::new("", devtunnel).await;
+    std::fs::write(setup.dir.path().join("port"), remote.port.to_string()).unwrap();
+    let added = setup.add("DEV_TUNNEL", "box-coc", 0).await;
+    assert_eq!(added["status"], "REMOTE_SERVER_STATUS_ONLINE", "{added}");
+    let first = setup.file("pid");
+
+    std::fs::write(setup.dir.path().join("down"), "").unwrap();
+    let failed = setup.shows("status", "REMOTE_SERVER_STATUS_FAILED").await;
+    assert!(failed["lastError"].as_str().unwrap().contains("devtunnel connect exited"), "{failed}");
+    // Retried after 2 s while it is still away, then 4 s later once it is back.
+    tokio::time::sleep(Duration::from_millis(2_500)).await;
+    let retried = setup.listed().await;
+    assert_eq!(retried["status"], "REMOTE_SERVER_STATUS_FAILED", "{retried}");
+    assert!(retried["lastError"].as_str().unwrap().contains("no hosts"), "{retried}");
+    std::fs::remove_file(setup.dir.path().join("down")).unwrap();
+    setup.shows("status", "REMOTE_SERVER_STATUS_ONLINE").await;
+    assert_ne!(setup.file("pid"), first, "a new `devtunnel connect`");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_tunnel_that_cannot_be_listed_fails_with_its_reason() {
     let setup = Setup::new("", "echo 'Tunnel not found: box-coc' >&2; exit 1").await;
     let added = setup.add("DEV_TUNNEL", "box-coc", 0).await;
