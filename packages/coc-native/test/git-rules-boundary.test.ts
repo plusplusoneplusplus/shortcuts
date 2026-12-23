@@ -69,9 +69,10 @@ describe('safe pull', () => {
         git(cwd, 'commit', '-m', text.trim());
     };
     const clone = (name: string) => {
-        git(root, 'clone', '-q', remote, name);
+        // Before the checkout: CRLF files would count as edits once the setting is off.
+        git(root, 'clone', '-q', '-c', 'core.autocrlf=false', remote, name);
         const dir = path.join(root, name);
-        for (const [key, value] of [['user.name', 'T'], ['user.email', 't@example.com'], ['commit.gpgsign', 'false'], ['core.autocrlf', 'false']]) {git(dir, 'config', key, value);}
+        for (const [key, value] of [['user.name', 'T'], ['user.email', 't@example.com'], ['commit.gpgsign', 'false']]) {git(dir, 'config', key, value);}
         return dir;
     };
 
