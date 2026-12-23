@@ -60,6 +60,14 @@ pub struct Ask {
     item: Option<String>,
 }
 
+/// A repository's queue as [`TaskQueues::read`] shows it.
+pub struct RepoQueue<'a> {
+    pub id: u64,
+    pub repo_id: &'a str,
+    pub root_path: &'a str,
+    pub tasks: &'a TaskQueue,
+}
+
 #[derive(Default)]
 struct Queue {
     tasks: TaskQueue,
@@ -219,6 +227,23 @@ impl TaskQueues {
                 }
             }
         });
+    }
+
+    /// Read the queue `only`, or every repository's in the order they were
+    /// made. Nothing is changed: a timed pause that ended stays until the
+    /// next tick, so Node hears of it.
+    pub fn read<T>(&self, only: Option<u64>, mut read: impl FnMut(RepoQueue) -> T) -> Vec<T> {
+        let state = self.lock();
+        // Queue 0 only carries folder changes.
+        let asked =
+            state.queues.iter().filter(|(id, _)| **id > 0 && only.is_none_or(|o| o == **id));
+        let queues = asked.map(|(id, queue)| RepoQueue {
+            id: *id,
+            repo_id: &queue.repo_id,
+            root_path: &queue.root_path,
+            tasks: &queue.tasks,
+        });
+        queues.map(&mut read).collect()
     }
 
     fn apply(&self, ops: &[Op]) -> Result<(), String> {

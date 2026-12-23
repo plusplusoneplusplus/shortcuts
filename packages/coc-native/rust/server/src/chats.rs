@@ -335,7 +335,7 @@ impl Listed {
     }
 }
 
-fn display_title(record: &Js) -> String {
+pub fn display_title(record: &Js) -> String {
     let [custom, title, prompt] =
         ["customTitle", "title", "promptPreview"].map(|key| units(text(record, key)));
     String::from_utf16_lossy(&chat_display_title(&custom, &title, &prompt))

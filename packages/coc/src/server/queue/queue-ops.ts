@@ -41,6 +41,7 @@ import {
 import { serializeTask } from '../routes/queue-shared';
 import type { QueueEnqueueOps } from '../routes/queue-enqueue';
 import type { QueueProviderOps } from '../routes/queue-provider';
+import type { FrontQueue } from './front-queue';
 
 export class QueueOpError extends Error {
     constructor(readonly status: 400 | 404 | 409 | 500, message: string) {
@@ -518,4 +519,7 @@ export function createQueueOps(ctx: QueueRouteContext) {
 }
 
 /** Queue reads and controls, the chat-creating enqueue, retry and summarize, and a queued chat's provider. */
-export type QueueOps = ReturnType<typeof createQueueOps> & QueueEnqueueOps & QueueProviderOps;
+export type QueueOps = ReturnType<typeof createQueueOps> & QueueEnqueueOps & QueueProviderOps & {
+    /** What coc-server's queue calls need here. */
+    front?: FrontQueue;
+};
