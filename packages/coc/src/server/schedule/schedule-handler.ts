@@ -9,7 +9,7 @@ import { getErrorMessage } from '../shared/fs-utils';
 import type { Route } from '../types';
 import * as http from 'http';
 import { ScheduleManager, ScheduleFireError } from './schedule-manager';
-import { MAX_FIRE_TEXT_BYTES, bearerToken, verifyApiToken } from './schedule-fire';
+import { bearerToken, parseFireText, verifyApiToken } from '@plusplusoneplusplus/coc-native';
 
 /** Map a refused fire to its HTTP status. */
 const FIRE_ERROR_STATUS: Record<ScheduleFireError['code'], number> = {
@@ -18,6 +18,9 @@ const FIRE_ERROR_STATUS: Record<ScheduleFireError['code'], number> = {
     'rate-limited': 429,
     'queue-full': 429,
 };
+
+/** Largest fire request read: the 64 KiB of text `parseFireText` accepts, and its JSON. */
+const MAX_FIRE_BODY_BYTES = 65 * 1024;
 
 class BodyTooLargeError extends Error {}
 
@@ -48,16 +51,6 @@ function readBoundedJson(req: http.IncomingMessage, maxBytes: number): Promise<R
         });
         req.on('error', reject);
     });
-}
-
-/** Optional run-specific text: a string, or absent. */
-function parseFireText(body: Record<string, unknown>): { ok: true; text?: string } | { ok: false; error: string } {
-    if (body.text === undefined || body.text === null) return { ok: true };
-    if (typeof body.text !== 'string') return { ok: false, error: 'text must be a string' };
-    if (Buffer.byteLength(body.text, 'utf8') > MAX_FIRE_TEXT_BYTES) {
-        return { ok: false, error: `text is larger than ${MAX_FIRE_TEXT_BYTES} bytes` };
-    }
-    return { ok: true, text: body.text };
 }
 
 // ============================================================================
@@ -105,7 +98,7 @@ export function registerScheduleRoutes(
 
             let body: Record<string, unknown>;
             try {
-                body = await readBoundedJson(req, MAX_FIRE_TEXT_BYTES + 1024);
+                body = await readBoundedJson(req, MAX_FIRE_BODY_BYTES);
             } catch (err) {
                 if (err instanceof BodyTooLargeError) return sendError(res, 413, 'Request body too large');
                 return sendError(res, 400, 'Invalid JSON');

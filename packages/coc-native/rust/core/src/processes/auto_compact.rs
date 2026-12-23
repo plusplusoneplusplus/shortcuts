@@ -128,6 +128,21 @@ pub fn native_compaction_options(
     )])
 }
 
+/// The token limit a turn's native compaction uses: the process's reported
+/// `tokenLimit` when it is a positive number, else the model's known context
+/// window. A first turn has no report yet, so without the window it would
+/// leave out options its follow-up adds, and a live provider session whose
+/// options changed would restart once.
+pub fn turn_token_limit(token_limit: Option<&Json>, context_window: Option<f64>) -> Option<Json> {
+    match token_limit {
+        Some(Json::Num(n)) if *n > 0.0 => Some(Json::Num(*n)),
+        _ => match context_window {
+            Some(window) if window > 0.0 => Some(Json::Num(window)),
+            _ => token_limit.cloned(),
+        },
+    }
+}
+
 /// Total context-token usage: a finite, non-negative `currentTokens`.
 pub fn context_usage_tokens(current_tokens: Option<&Json>) -> Option<f64> {
     match current_tokens {

@@ -56,7 +56,8 @@ export function SandboxCloseConfirmDialog({ check, onConfirm, onCancel }: {
     const running = check?.running ?? [];
     const waiting = check?.waiting ?? [];
     const repos = check?.repos ?? [];
-    const uncommitted = repos.filter(r => r.uncommitted);
+    const unreadable = repos.filter(r => r.unreadable);
+    const uncommitted = repos.filter(r => r.uncommitted && !r.unreadable);
     const unpushed = repos.filter(r => r.unpushedCommits > 0);
     return (
         <Dialog
@@ -88,6 +89,15 @@ export function SandboxCloseConfirmDialog({ check, onConfirm, onCancel }: {
                         <ul className="ml-4 list-disc">
                             {waiting.map(w => <li key={w.chatId}>{chatName(w.title)} ({plural(w.pendingQuestions, 'question')})</li>)}
                         </ul>
+                    </div>
+                )}
+                {unreadable.length > 0 && (
+                    <div data-testid="sandbox-close-unreadable">
+                        <p className="font-semibold">{tr('projects.gitCantReadCheckout')}</p>
+                        <ul className="ml-4 list-disc">
+                            {unreadable.map(r => <li key={`r-${r.name}`}>{r.name}</li>)}
+                        </ul>
+                        <p>{tr('projects.unreadableWorkIsUnknown')}</p>
                     </div>
                 )}
                 {(uncommitted.length > 0 || unpushed.length > 0) && (

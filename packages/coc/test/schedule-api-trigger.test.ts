@@ -12,7 +12,7 @@ import * as path from 'path';
 import { ScheduleManager, ScheduleFireError } from '../src/server/schedule/schedule-manager';
 import { ScheduleYamlPersistence } from '../src/server/schedule/schedule-yaml-persistence';
 import { NativeRepoScheduleOverrideStore as RepoScheduleOverrideStore } from '@plusplusoneplusplus/coc-native';
-import { MAX_PENDING_FIRES, hashApiToken } from '../src/server/schedule/schedule-fire';
+import { MAX_PENDING_FIRES, hashApiToken } from '@plusplusoneplusplus/coc-native';
 
 const REPO_ID = 'repo-api';
 
