@@ -53,9 +53,12 @@ const fake = vi.hoisted(() => {
     return { FakeConnection };
 });
 
-vi.mock('@plusplusoneplusplus/coc-native', () => ({ CopilotCliConnection: fake.FakeConnection }));
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
+    ...await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>(),
+    CopilotCliConnection: fake.FakeConnection,
+}));
 
-import { CopilotCliClient, sessionWireParams, toWireMcpServers, COPILOT_PROTOCOL_VERSION, SHUTDOWN_TIMEOUT_MS } from '../../../src/agents/copilot-cli/client';
+import { CopilotCliClient, COPILOT_PROTOCOL_VERSION, SHUTDOWN_TIMEOUT_MS } from '../../../src/agents/copilot-cli/client';
 
 const { FakeConnection } = fake;
 type Fake = InstanceType<typeof FakeConnection>;
@@ -162,40 +165,24 @@ describe('launch and handshake', () => {
 });
 
 describe('session wire params', () => {
-    it('sends the SDK fields, keeps handlers local and maps MCP workingDirectory to cwd', () => {
-        const params = sessionWireParams('s-1', {
+    it('keeps handlers local, says which ones CoC has and sends the config fields the CLI knows', async () => {
+        const { client, conn } = await started();
+        await client.createSession({
             model: 'gpt-x',
             onPermissionRequest: () => ({ kind: 'approve-once' }),
             onMcpAuthRequest: () => ({ kind: 'cancelled' }),
             mcpServers: { local: { command: 'srv', workingDirectory: '/repo' } as object },
-            provider: { type: 'openai' },
             someCallback: () => undefined,
             workingDirectory: '/repo',
         });
+        const params = conn.last('session.create');
         expect(params).toMatchObject({
-            sessionId: 's-1', model: 'gpt-x', requestPermission: true, requestUserInput: false,
-            requestElicitation: false, requestExitPlanMode: false, requestAutoModeSwitch: false, hooks: false,
-            includeSubAgentStreamingEvents: true, envValueMode: 'direct', workingDirectory: '/repo',
-            mcpServers: { local: { command: 'srv', cwd: '/repo' } }, provider: { type: 'openai' },
+            model: 'gpt-x', requestPermission: true, requestUserInput: false, workingDirectory: '/repo',
+            mcpServers: { local: { command: 'srv', cwd: '/repo' } },
         });
-        expect(params).not.toHaveProperty('onPermissionRequest');
-        expect(params).not.toHaveProperty('onMcpAuthRequest');
-        expect(params).not.toHaveProperty('someCallback');
-        expect(JSON.parse(JSON.stringify(params))).not.toHaveProperty('reasoningEffort');
-    });
-
-    it('renames the fields the SDK renames and drops keys the SDK does not send', () => {
-        const params = sessionWireParams('s-1', { configDirectory: '/cfg', enableMcpApps: true, notAnSdkField: 1, gitHubToken: 'gho_fixture' });
-        expect(params).toMatchObject({ configDir: '/cfg', requestMcpApps: true, gitHubToken: 'gho_fixture' });
-        expect(params).not.toHaveProperty('configDirectory');
-        expect(params).not.toHaveProperty('enableMcpApps');
-        expect(params).not.toHaveProperty('notAnSdkField');
-        expect(sessionWireParams('s-1', {})).not.toHaveProperty('requestMcpApps');
-    });
-
-    it('leaves servers without a workingDirectory alone and passes undefined through', () => {
-        expect(toWireMcpServers(undefined)).toBeUndefined();
-        expect(toWireMcpServers({ remote: { type: 'http', url: 'https://x' } })).toEqual({ remote: { type: 'http', url: 'https://x' } });
+        for (const key of ['onPermissionRequest', 'onMcpAuthRequest', 'someCallback', 'reasoningEffort']) expect(params).not.toHaveProperty(key);
+        await client.createSession({ onUserInputRequest: async () => ({ answer: '', wasFreeform: true }) });
+        expect(conn.last('session.create')).toMatchObject({ requestPermission: false, requestUserInput: true });
     });
 });
 

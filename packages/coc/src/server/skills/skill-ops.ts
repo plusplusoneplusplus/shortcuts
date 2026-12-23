@@ -15,7 +15,7 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { getBundledSkillsPath } from '@plusplusoneplusplus/forge';
 import {
-    DEFAULT_SKILLS_SETTINGS, detectSource, getBundledSkills, installBundledSkills, installSkills, isWithinDirectory, resolveClawHubToGitHub, scanForSkills,
+    DEFAULT_SKILLS_SETTINGS, detectSource, getBundledSkills, installBundledSkills, installSkills, isWithinDirectory, listGlobalSkills, resolveClawHubToGitHub, scanForSkills,
     type DiscoveredSkill,
 } from '@plusplusoneplusplus/coc-native';
 import {
@@ -28,7 +28,7 @@ import { getEffectiveEnDevExtraSkillFolders } from '../endev/endev-detector';
 import { resolveEffectiveSkillPaths, resolveRepoGroupMemberSkillRoots, resolveSkillConfig, type EffectiveSkillPathEntry } from '../executors/skill-config-resolver';
 import {
     filterVisibleSkillsForWorkspace, getCachedWorkspaceSkills, getSkillDetail, getSkillsInstallPath, inspectGlobalSkill, readInstalledSkills,
-    loadSkillsForWorkspace, skillCache, workspaceSkillCacheKey, sortSkillsByUsage, type SkillInfo,
+    loadSkillsForWorkspace, skillCache, workspaceSkillCacheKey, type SkillInfo,
 } from './skill-handler';
 
 /** Injectable config-file access, so tests use a temp file instead of `~/.coc/config.yaml`. */
@@ -186,11 +186,7 @@ export function createSkillOps(deps: SkillOpsDeps) {
 
     /** The skills a repo's chats see, or the global folder's (most recently used first). */
     const skillsOf = async (ws: WorkspaceInfo | undefined): Promise<SkillInfo[]> => {
-        if (!ws) {
-            const skills = await readInstalledSkills(globalDir);
-            const usage = readPrefs().globalSkillUsage;
-            return usage && typeof usage === 'object' ? sortSkillsByUsage(skills, usage) : skills;
-        }
+        if (!ws) return listGlobalSkills(dataDir);
         return filterVisibleSkillsForWorkspace(await getCachedWorkspaceSkills(ws, dataDir, store, folderConfig()), ws, dataDir);
     };
     const globalSourceSkills = async (): Promise<SkillInfo[]> => {

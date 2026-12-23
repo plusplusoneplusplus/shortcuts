@@ -22,37 +22,52 @@ pub struct TarExtractResult {
     pub skipped: Vec<String>,
 }
 
+/// `zlib.inflateRawSync`: deflated data without a header, as zip entries hold it.
+pub fn inflate(data: &[u8]) -> Result<Vec<u8>, String> {
+    let mut out = Vec::with_capacity(data.len().saturating_mul(4).max(1024));
+    read_stream(Inflate::new(false, 15), data, &mut out)?;
+    Ok(out)
+}
+
+/// Appends one compressed stream to `out`; answers the input after it.
+fn read_stream<'a>(
+    mut inflate: Inflate,
+    mut input: &'a [u8],
+    out: &mut Vec<u8>,
+) -> Result<&'a [u8], String> {
+    loop {
+        if out.capacity() - out.len() < 64 * 1024 {
+            out.reserve(out.capacity().max(64 * 1024));
+        }
+        let before_in = inflate.total_in();
+        let before_out = inflate.total_out();
+        let status =
+            inflate.decompress_uninit(input, out.spare_capacity_mut(), InflateFlush::NoFlush);
+        let used = (inflate.total_in() - before_in) as usize;
+        let written = (inflate.total_out() - before_out) as usize;
+        // SAFETY: `written` bytes past `len` were just initialized.
+        unsafe { out.set_len(out.len() + written) };
+        input = &input[used..];
+        match status {
+            Ok(Status::StreamEnd) => return Ok(input),
+            Ok(_) => {
+                if input.is_empty() && written == 0 {
+                    return Err("unexpected end of file".into());
+                }
+            }
+            Err(error) => {
+                return Err(inflate.error_message().unwrap_or(error.as_str()).to_owned());
+            }
+        }
+    }
+}
+
 /// `zlib.gunzipSync`, with Node's error texts for bad input.
 pub fn gunzip(data: &[u8]) -> Result<Vec<u8>, String> {
     let mut out: Vec<u8> = Vec::with_capacity(data.len().saturating_mul(4).max(1024));
     let mut input = data;
     loop {
-        let mut inflate = Inflate::new(true, 16 + 15);
-        loop {
-            if out.capacity() - out.len() < 64 * 1024 {
-                out.reserve(out.capacity().max(64 * 1024));
-            }
-            let before_in = inflate.total_in();
-            let before_out = inflate.total_out();
-            let status =
-                inflate.decompress_uninit(input, out.spare_capacity_mut(), InflateFlush::NoFlush);
-            let used = (inflate.total_in() - before_in) as usize;
-            let written = (inflate.total_out() - before_out) as usize;
-            // SAFETY: `written` bytes past `len` were just initialized.
-            unsafe { out.set_len(out.len() + written) };
-            input = &input[used..];
-            match status {
-                Ok(Status::StreamEnd) => break,
-                Ok(_) => {
-                    if input.is_empty() && written == 0 {
-                        return Err("unexpected end of file".into());
-                    }
-                }
-                Err(error) => {
-                    return Err(inflate.error_message().unwrap_or(error.as_str()).to_owned());
-                }
-            }
-        }
+        input = read_stream(Inflate::new(true, 16 + 15), input, &mut out)?;
         // Node reads concatenated gzip members and stops at a zero byte.
         if input.first().is_none_or(|b| *b == 0) {
             return Ok(out);

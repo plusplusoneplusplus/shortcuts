@@ -14,7 +14,7 @@ import { isQueueProcessId, toTaskId, toQueueProcessId, type ProcessStore, type A
 import type { McpOauthManager } from '@plusplusoneplusplus/coc-native';
 import { TeamsMessagingManager } from './teams-messaging-manager';
 import { TeamsCommandRouter } from './teams-command-router';
-import { parseMessagingCommand, type MessagingChatMode } from '@plusplusoneplusplus/coc-native';
+import { parseMessagingCommand, type MessagingChatMode, cleanupTempDir } from '@plusplusoneplusplus/coc-native';
 import { ImageDownloadError, TeamsChannelBindingError, type TeamsAttempt, type TeamsChannelIdentity } from '@plusplusoneplusplus/coc-native';
 import type { MessagingCompactor, MessagingQuotaSource } from './messaging-commands';
 import type { MessagingRemoteDirectory } from './remote-browse';
@@ -30,7 +30,6 @@ import { createBotControlMetadata, validateBotControlMetadata } from './bot-cont
 import { admitBotControlledFollowUp } from './bot-control-admission';
 import type { MessagingJobNotices } from './job-notices';
 import { IncomingImagesError, prepareIncomingImages, type PreparedIncomingImages } from './incoming-images';
-import { cleanupTempDir } from '../core/image-utils';
 import type { InboundTeamsMessage } from '@plusplusoneplusplus/coc-native';
 import type { ScheduleQueueEventBus } from '../schedule/schedule-queue-await';
 import { normalizeChatMode } from '../tasks/task-types';

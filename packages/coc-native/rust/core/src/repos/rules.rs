@@ -8,6 +8,7 @@ use url::Url;
 use crate::forge_utils::js_trim;
 use crate::providers::factory::{parse_ado_remote, parse_github_remote};
 use crate::ralph::json::Js;
+use crate::sandbox_lifecycle::base_ref_error;
 use crate::shared_git::pull_requests::parse_url;
 
 /// How long past its expiry a cached read may still be served while it
@@ -38,8 +39,43 @@ pub fn run(op: &Js) -> Result<Js, String> {
         "replaceProblem" => Js::opt_str(replace_problem(op).as_deref()),
         "replaceErrorKind" => replace_error_kind(op),
         "explorerChange" => explorer_change(op),
+        "worktreeRequest" => worktree_request(&op.prop("request")),
         other => return Err(format!("unknown repo operation {other}")),
     })
+}
+
+/// The opt-in `worktree` field of a launch: `{ value }` with the request, `{}`
+/// when omitted or `enabled: false`, or `{ error }`, a client-facing message.
+fn worktree_request(raw: &Js) -> Js {
+    let error = |message: String| Js::obj(vec![("error", Js::Str(message))]);
+    let request = |base_ref: Option<&str>| {
+        let value = Js::obj(vec![("enabled", true.into()), ("baseRef", Js::opt_str(base_ref))]);
+        Js::obj(vec![("value", value)])
+    };
+    if raw.is_nullish() {
+        return Js::obj(vec![]);
+    }
+    if !matches!(raw, Js::Obj(_)) {
+        return error("worktree must be an object".into());
+    }
+    match raw.prop("enabled") {
+        Js::Bool(true) => {}
+        Js::Bool(false) => return Js::obj(vec![]),
+        _ => return error("worktree.enabled must be a boolean".into()),
+    }
+    match raw.prop("baseRef") {
+        Js::Undef | Js::Null => request(None),
+        Js::Str(text) => {
+            let base_ref = js_trim(&text);
+            let units: Vec<u16> = base_ref.encode_utf16().collect();
+            match base_ref_error(&units) {
+                Some(problem) => error(format!("worktree.{problem}")),
+                // An empty base ref means the current HEAD.
+                None => request(Some(base_ref).filter(|text| !text.is_empty())),
+            }
+        }
+        _ => error("worktree.baseRef must be a string".into()),
+    }
 }
 
 fn string(value: &Js) -> String {

@@ -7,19 +7,10 @@
  * streaming, and tools.
  */
 
-import type { ChoiceDecisionQuestion, DecisionBackendName, DecisionErrorCode, DecisionResponse, NoulDecisionQuestion, ScoreDecisionQuestion } from '@plusplusoneplusplus/coc-shared/coc';
+import type { ValidatedDecisionQuestion, ValidatedDecisionRequest } from '@plusplusoneplusplus/coc-native';
+import type { DecisionBackendName, DecisionErrorCode, DecisionResponse } from '@plusplusoneplusplus/coc-shared/coc';
 
-export type ValidatedDecisionQuestion =
-    | (NoulDecisionQuestion & { id: string })
-    | (ChoiceDecisionQuestion & { id: string; options: string[] })
-    | (ScoreDecisionQuestion & { id: string });
-
-/** A request that passed `validateDecisionRequest()`. Questions keep request order. */
-export interface ValidatedDecisionRequest {
-    backend: DecisionBackendName;
-    state: unknown;
-    questions: ValidatedDecisionQuestion[];
-}
+export type { ValidatedDecisionQuestion, ValidatedDecisionRequest };
 
 export interface DecisionContext {
     workspaceId: string;

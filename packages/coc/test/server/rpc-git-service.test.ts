@@ -13,7 +13,7 @@ import { gitCache } from '../../src/server/git/git-cache';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { initializeDatabase } from '@plusplusoneplusplus/forge';
-import { DocumentCollection } from '../../src/server/storage/document-collection';
+import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 import { sandboxRepoIds } from '../../src/server/sandboxes/sandbox-repo-ids';
 
 function git(cwd: string, ...args: string[]): string {
