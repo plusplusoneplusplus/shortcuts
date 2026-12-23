@@ -775,6 +775,8 @@ export class CodexSDKService implements ISDKService {
 
         // Wall-clock + idle watchdog. Both abort the turn's controller; the flags
         // let the catch path report which one fired instead of a generic abort.
+        // Guard questions waiting for the user: nothing streams meanwhile.
+        let openGuardQuestions = 0;
         const watchdog = new TurnEngine({
             idleTimeoutMs: options.idleTimeoutMs,
             timeoutMs: options.timeoutMs,
@@ -782,7 +784,7 @@ export class CodexSDKService implements ISDKService {
             onCompaction: options.onCompaction,
             // A long-running tool (e.g. ask_user blocked on a user widget) emits
             // nothing while it waits; the agent is blocked, not idle.
-            isIdleSuppressed: () => (execTurn?.activeToolCount ?? 0) > 0,
+            isIdleSuppressed: () => (execTurn?.activeToolCount ?? 0) > 0 || openGuardQuestions > 0,
             onIdleSuppressed: elapsedMs => {
                 getSDKLogger().debug(
                     {
@@ -889,7 +891,18 @@ export class CodexSDKService implements ISDKService {
             const streamed = await thread.runStreamed(wsl ? wsl.toLinux(input) : input, {
                 signal: abortController.signal,
                 ...(options.dangerousCommandGuard?.enabled && !options.textOnly
-                    ? { onCommandApproval: this.commandApprovalHandler(options.dangerousCommandGuard, abortController.signal) }
+                    ? {
+                        onCommandApproval: async request => {
+                            const decide = this.commandApprovalHandler(options.dangerousCommandGuard!, abortController.signal);
+                            openGuardQuestions++;
+                            try {
+                                return await decide(request);
+                            } finally {
+                                openGuardQuestions--;
+                                watchdog.resetIdleTimer();
+                            }
+                        },
+                    }
                     : {}),
             });
             watchdog.start();

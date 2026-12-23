@@ -136,6 +136,40 @@ describe('Codex dangerous-command guard', () => {
     });
 });
 
+describe('idle watchdog while a guard question is open', () => {
+    it('does not end the turn when the user takes longer than the idle timeout to answer', async () => {
+        vi.useFakeTimers();
+        try {
+            let answer!: (d: 'approve-once') => void;
+            const requestApproval = vi.fn(() => new Promise<'approve-once'>(r => { answer = r; }));
+            const thread = {
+                id: 'thread-1',
+                runStreamed: vi.fn(async (_input: unknown, opts: { onCommandApproval: (r: { command: string; cwd: null }) => Promise<boolean> }) => ({
+                    events: (async function* () {
+                        yield { type: 'thread.started' as const, thread_id: 'thread-1' };
+                        const allowed = await opts.onCommandApproval({ command: DD, cwd: null });
+                        yield { type: 'item.completed' as const, item: { id: 'i', type: 'agent_message', text: allowed ? 'ran' : 'declined' } };
+                    })(),
+                })),
+            };
+            const svc = new CodexSDKService();
+            (svc as unknown as { sdk: unknown }).sdk = { startThread: () => thread, resumeThread: () => thread };
+            (svc as unknown as { availabilityCache: unknown }).availabilityCache = { available: true };
+            const sent = svc.sendMessage({ prompt: 'hi', idleTimeoutMs: 1000, dangerousCommandGuard: { enabled: true, requestApproval } });
+            await vi.advanceTimersByTimeAsync(10);
+            expect(requestApproval).toHaveBeenCalledOnce();
+            await vi.advanceTimersByTimeAsync(5000);
+            answer('approve-once');
+            const result = await sent;
+            svc.dispose();
+            expect(result.error).toBeUndefined();
+            expect(result.success).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+});
+
 describe('unwrapShellCommand', () => {
     it('returns the script of a shell -c wrapper', () => {
         expect(unwrapShellCommand(DD)).toBe('dd if=/dev/zero of=/dev/null count=1');
@@ -143,7 +177,28 @@ describe('unwrapShellCommand', () => {
         expect(unwrapShellCommand(`/bin/zsh -lc 'echo '"'"'hi'"'"''`)).toBe("echo 'hi'");
     });
 
+    it('returns the script of a PowerShell wrapper, as Codex joins it on Windows', () => {
+        const dd = 'dd if=/dev/zero of=/dev/null count=1';
+        expect(unwrapShellCommand(`powershell.exe -Command '${dd}'`)).toBe(dd);
+        expect(unwrapShellCommand(`'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' -NoProfile -Command '${dd}'`)).toBe(dd);
+        expect(unwrapShellCommand(`"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -NoLogo -NoProfile -c "${dd}"`)).toBe(dd);
+        expect(unwrapShellCommand(`C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -Command ${dd}`)).toBe(dd);
+        const prefix = 'try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\n';
+        expect(unwrapShellCommand(`powershell -Command '${prefix}${dd}'`)).toBe(dd);
+    });
+
+    it('returns the script of a cmd wrapper and peels nested wrappers', () => {
+        const rm = 'rm -rf /tmp/x';
+        expect(unwrapShellCommand(`cmd /c ${rm}`)).toBe(rm);
+        expect(unwrapShellCommand(`cmd.exe /d /s /c "${rm}"`)).toBe(rm);
+        expect(unwrapShellCommand(`'C:\\Windows\\System32\\cmd.exe' /C '${rm}'`)).toBe(rm);
+        expect(unwrapShellCommand(`cmd /c powershell -Command '${rm}'`)).toBe(rm);
+        expect(unwrapShellCommand(`/bin/bash -lc 'bash -c "${rm}"'`)).toBe(rm);
+    });
+
     it('leaves other commands and broken quoting alone', () => {
+        expect(unwrapShellCommand('powershell -NoProfile')).toBe('powershell -NoProfile');
+        expect(unwrapShellCommand('cmd /k')).toBe('cmd /k');
         expect(unwrapShellCommand('dd if=a of=b')).toBe('dd if=a of=b');
         expect(unwrapShellCommand("bash -lc 'unclosed")).toBe("bash -lc 'unclosed");
         expect(unwrapShellCommand('python -c "print(1)"')).toBe('python -c "print(1)"');

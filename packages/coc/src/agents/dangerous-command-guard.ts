@@ -183,7 +183,7 @@ function splitShellWords(line: string): string[] | null {
             }
             if (i >= line.length) return null;
             open = true;
-        } else if (ch === '\\' && i + 1 < line.length) {
+        } else if (ch === '\\' && i + 1 < line.length && /[\s'"\\$`]/.test(line[i + 1])) {
             word += line[++i];
             open = true;
         } else if (/\s/.test(ch)) {
@@ -199,18 +199,44 @@ function splitShellWords(line: string): string[] | null {
     return words;
 }
 
+const PS_UTF8_PREFIX = /^try \{ \[Console\]::OutputEncoding=\[System\.Text\.Encoding\]::UTF8 \} catch \{\}\s*/;
+
+/** One layer of `<shell> -c '<script>'`, `powershell -Command <script>` or `cmd /c <script>`. */
+function unwrapOnce(command: string): string | null {
+    // A Windows path keeps its backslashes: the split only escapes before quotes and spaces.
+    const words = splitShellWords(command.trim());
+    if (!words || words.length < 3) return null;
+    const shell = (words[0].split(/[\\/]/).pop() ?? '').toLowerCase().replace(/\.exe$/, '');
+    if (/^(?:ba|z|da|k|a)?sh$/.test(shell)) {
+        return /^-[a-z]*c[a-z]*$/.test(words[1]) ? words[2] : null;
+    }
+    if (shell === 'powershell' || shell === 'pwsh') {
+        const at = words.findIndex((w, i) => i > 0 && /^-(?:command|c)$/i.test(w));
+        if (at < 0 || at + 1 >= words.length) return null;
+        return words.slice(at + 1).join(' ').replace(PS_UTF8_PREFIX, '');
+    }
+    if (shell === 'cmd') {
+        const at = words.findIndex((w, i) => i > 0 && /^\/[ck]$/i.test(w));
+        if (at < 0 || at + 1 >= words.length) return null;
+        return words.slice(at + 1).join(' ');
+    }
+    return null;
+}
+
 /**
- * The script inside a `<shell> -c '<script>'` / `-lc` wrapper, or the command
- * unchanged. Codex reports every command as `/bin/bash -lc '<script>'`; the
- * rules match at the start of a command, so they must see the script.
+ * The script inside a shell wrapper, or the command unchanged. Codex reports
+ * every command as its joined argv (`/bin/bash -lc '<script>'`, or
+ * `powershell.exe -Command '<script>'` on Windows); the rules match at the
+ * start of a command, so they must see the script. Nested wrappers are peeled.
  */
 export function unwrapShellCommand(command: string): string {
-    const words = splitShellWords(command.trim());
-    if (!words || words.length < 3) return command;
-    if (!/^(?:ba|z|da|k|a)?sh$/.test(words[0].split('/').pop() ?? '')) return command;
-    const flag = words[1];
-    if (!/^-[a-z]*c[a-z]*$/.test(flag)) return command;
-    return words[2];
+    let current = command;
+    for (let depth = 0; depth < 4; depth++) {
+        const inner = unwrapOnce(current);
+        if (inner === null) break;
+        current = inner;
+    }
+    return current;
 }
 
 /** The matcher seam, so tests do not need the native addon. */
