@@ -1,4 +1,10 @@
 {
+    "fileChangedOnDisk": "This file changed on disk. Your edits have not been saved.",
+    "seeDiskVersion": "See disk version",
+    "reloadDiskVersion": "Reload and discard my edits",
+    "overwriteDiskVersion": "Save over disk version",
+    "diskVersionIsBinary": "The disk version is binary.",
+    "fileRevisionUnavailable": "Cannot save safely without a file revision. Reload the file or update its server.",
     "lastUpdatedNotYet": "Last updated: not yet",
     "lastUpdatedUnknown": "Last updated: unknown",
     "lastUpdatedDiffSecondsSAgo": "Last updated {{diffSeconds}}s ago",

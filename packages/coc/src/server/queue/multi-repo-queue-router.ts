@@ -326,6 +326,24 @@ export class MultiRepoQueueRouter extends EventEmitter {
     }
 
     /**
+     * Stop the work of a task whose end is already recorded. `ended` resolves
+     * once the work is over and its slot free; `stopping` is false for work
+     * that can't be stopped. Undefined when nothing runs for the task.
+     */
+    stopTaskWork(task: QueuedTask): { ended: Promise<void>; stopping: boolean } | undefined {
+        for (const { executor, bridge } of this.bridges.values()) {
+            const stopping = task.config.cancelRunning !== false;
+            const ended = stopping ? executor.stopWork(task.id) : executor.workOf(task.id);
+            if (!ended) {continue;}
+            if (stopping && task.processId) {
+                bridge.abortTurn?.(task.processId).catch((error: unknown) => console.error('[Queue] Could not end the session of a force-failed task:', error));
+            }
+            return { ended, stopping };
+        }
+        return undefined;
+    }
+
+    /**
      * Get the TaskQueueManager for a given repoId (workspace ID).
      * Returns undefined if no manager has been registered for that repoId.
      */

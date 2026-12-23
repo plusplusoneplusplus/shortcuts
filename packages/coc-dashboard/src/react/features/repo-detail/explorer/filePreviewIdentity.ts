@@ -83,13 +83,11 @@ export function createFilePreviewTransport(identity: FilePreviewIdentity): FileP
                     : explorerApi.readBlob(workspaceId, path, { signal }, routingRef);
     };
     if (identity.readOnly) return { read };
-    const write = async (content: string) => {
+    const write = async (content: string, baseRevision?: string) => {
         if (parseRemoteCloneKey(routingRef)) workspacePreviewClient(workspaceId, routingRef);
         const finish = beginExplorerFileSave(ownerKey, path);
         try {
-            await (routingRef === undefined
-                ? explorerApi.writeBlob(workspaceId, path, content)
-                : explorerApi.writeBlob(workspaceId, path, content, routingRef));
+            return await explorerApi.writeBlob(workspaceId, path, content, routingRef, baseRevision);
         } finally {
             finish();
         }

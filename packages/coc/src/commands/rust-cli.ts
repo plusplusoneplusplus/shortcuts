@@ -2,8 +2,8 @@
  * `coc` commands answered by coc-server (`rust/server/src/command_line.rs`).
  *
  * `COC_CLI_OWNER=server` turns it on; anything else runs the command here. The
- * entry point (index.ts) sends the commands of {@link RUST_COMMANDS} on before
- * the CLI loads: same arguments, same terminal, and the exit code comes back.
+ * entry point (index.ts) sends every command but `serve` on before the CLI
+ * loads: same arguments, same terminal, and the exit code comes back.
  * There is no fallback: without a coc-server binary the command fails.
  *
  * `coc serve` has its own switch, `COC_SERVE_RUST_FRONT` (serve-launcher.ts).
@@ -14,16 +14,11 @@ import * as path from 'path';
 // The subpath, not the package index: the index loads the native addon.
 import { findCocServerBinary } from '@plusplusoneplusplus/coc-native/coc-server';
 import { readCocVersion } from '../server/core/build-metadata';
+import { CLI_OWNER_ENV, rustCliIsOn } from '../cli-owner';
 import { signalExitCode } from './serve-front';
 
-/** `server` runs the ported commands in coc-server; anything else runs them here. */
-export const CLI_OWNER_ENV = 'COC_CLI_OWNER';
-
-/** First words of the commands coc-server has, aliases included. */
-const RUST_COMMANDS: ReadonlySet<string> = new Set(['skills', 'plugin', 'plugins']);
-
 export function usesRustCli(argv: readonly string[], env: NodeJS.ProcessEnv): boolean {
-    return env[CLI_OWNER_ENV]?.trim().toLowerCase() === 'server' && RUST_COMMANDS.has(argv[2]);
+    return rustCliIsOn(env) && argv[2] !== 'serve';
 }
 
 /** forge's bundled skills, found without loading forge. */

@@ -108,6 +108,10 @@ impl Parsed {
             _ => None,
         }
     }
+    /// Whether `--no-<name>` was given.
+    pub fn turned_off(&self, name: &str) -> bool {
+        self.options.get(name) == Some(&OptionValue::Flag(false))
+    }
     pub fn flag(&self, name: &str) -> bool {
         self.options.get(name) == Some(&OptionValue::Flag(true))
     }
