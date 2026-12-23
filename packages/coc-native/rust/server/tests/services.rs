@@ -323,7 +323,6 @@ async fn other_file_requests_go_to_node() {
     for (method, body) in [
         (LIST_FILES, r#"{}"#),
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO"}}"#),
-        (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_ARTIFACTS","id":"r"}}"#),
         (LIST_FILES, r#"{"root":{"kind":99,"id":"r"}}"#),
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"recursive":true}"#),
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"path":"/.","recursive":true}"#),
@@ -342,7 +341,7 @@ async fn other_file_requests_go_to_node() {
 }
 
 #[tokio::test]
-async fn notes_project_and_task_files_do_not_go_to_node() {
+async fn notes_project_task_and_artifact_files_do_not_go_to_node() {
     let folder = Folder::new("answered");
     let (node, seen) = fake_node(vec![folder.repo("r")]).await;
     let addr = front_of(node, &[FILES]).await;
@@ -350,6 +349,7 @@ async fn notes_project_and_task_files_do_not_go_to_node() {
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_NOTES","id":"r"}}"#),
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"r"}}"#),
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_TASKS","id":"r"}}"#),
+        (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_ARTIFACTS","id":"r"}}"#),
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"noteChats":true}"#),
         ("/rpc/coc.v1.FileService/UpdateFile", r#"{"root":{"kind":"ROOT_KIND_NOTES","id":"r"}}"#),
     ] {

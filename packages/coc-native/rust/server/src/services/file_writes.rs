@@ -12,8 +12,7 @@
 //! write Node re-walks the repo's file indexes before it answers; here the
 //! `repo-files-changed` event has Node do that, and the answer waits for it.
 //!
-//! Declined before any work, so Node answers: artifacts roots, and a
-//! `ReplaceText` regular expression the matcher refuses: Node words that error
+//! Declined before any work, so Node answers: a `ReplaceText` regular expression the matcher refuses: Node words that error
 //! with its own JavaScript engine.
 
 use std::net::SocketAddr;
@@ -30,9 +29,10 @@ use coc_native_core::repo_files::{
 };
 use coc_native_core::repos::rules;
 
+use super::file_artifacts::unsupported;
 use super::file_service::{
     blocking, clean, file, files_changed, invalid, note_path, repo_error, repo_root, required,
-    of_tasks, root_of, traverses, unknown_repo, Files, TRAVERSAL,
+    of_artifacts, of_tasks, root_of, traverses, unknown_repo, Files, TRAVERSAL,
 };
 use super::{failed, failed_unknown, node_query_failed, Answer, Code, ConnectError, Registry};
 use crate::rpc::{self, Upstream};
@@ -68,6 +68,9 @@ pub fn register(registry: &mut Registry, files: &Files) {
 async fn create(files: Files, req: CreateFileRequest) -> Result<CreateFileResponse, Answer> {
     if of_tasks(req.root.as_ref()) {
         return Ok(CreateFileResponse { file: Some(files.tasks.create(req).await?) });
+    }
+    if of_artifacts(req.root.as_ref()) {
+        return Ok(CreateFileResponse { file: Some(files.artifacts.create(req).await?) });
     }
     let (kind, id) = root_of(req.root.as_ref(), false)?;
     let path = required(clean(&req.path), "path")?.to_owned();
@@ -140,6 +143,9 @@ async fn write(
 async fn update(files: Files, req: UpdateFileRequest) -> Result<UpdateFileResponse, Answer> {
     if of_tasks(req.root.as_ref()) {
         return Ok(UpdateFileResponse { file: Some(files.tasks.update(req).await?) });
+    }
+    if of_artifacts(req.root.as_ref()) {
+        return Ok(UpdateFileResponse { file: Some(files.artifacts.update(req).await?) });
     }
     let (kind, id) = root_of(req.root.as_ref(), false)?;
     let mask = req.update_mask.unwrap_or_default().paths;
@@ -221,6 +227,9 @@ async fn delete(files: Files, req: DeleteFileRequest) -> Result<DeleteFileRespon
     if of_tasks(req.root.as_ref()) {
         files.tasks.delete(req).await?;
         return Ok(DeleteFileResponse {});
+    }
+    if of_artifacts(req.root.as_ref()) {
+        return Err(unsupported("DeleteFile"));
     }
     let (kind, id) = root_of(req.root.as_ref(), false)?;
     let path = required(clean(&req.path), "path")?.to_owned();
