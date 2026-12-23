@@ -29,6 +29,8 @@ use std::sync::LazyLock;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use serde::Deserialize;
+
 use super::connection::LspEvent;
 use super::runtimes::{EnvView, NativeHost, Probe, RuntimeContext, RuntimeHost};
 use super::search_paths::language_server_path_entry;
@@ -54,7 +56,8 @@ fn flavor() -> PathFlavor<'static> {
 }
 
 /// What only the Node process knows about this machine.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct HostFacts {
     /// Node, to run a server that is a JavaScript entry point.
     pub node_path: String,

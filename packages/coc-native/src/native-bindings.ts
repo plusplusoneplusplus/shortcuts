@@ -12233,10 +12233,11 @@ export interface WorkspaceSkillsRequest {
 
 /**
  * Validates and stores a configuration (`{ definitions?, searchPaths?,
- * disabled? }` as JSON text). Answers `{ ok: true, config }`, or
+ * disabled? }` as JSON text). An omitted part keeps what is stored with
+ * `keepOmitted`, and is emptied without. Answers `{ ok: true, config }`, or
  * `{ ok: false, errors }` with nothing written.
  */
-export declare function writeLanguageServerConfig(dataDir: string, workspaceId: string, config: string): string
+export declare function writeLanguageServerConfig(dataDir: string, workspaceId: string, config: string, keepOmitted?: boolean | undefined | null): string
 
 /**
  * Autosave one note through a `.tmp` sibling and a rename, so no reader ever
