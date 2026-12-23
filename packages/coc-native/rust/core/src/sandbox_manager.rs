@@ -1185,12 +1185,18 @@ pub fn wants_auth_header(url: &str) -> bool {
     url.get(..8).is_some_and(|s| s.eq_ignore_ascii_case("https://"))
 }
 
-/// Git config for a clone/fetch carrying `header` for `https://<host>/`.
+/// Git config for a clone/fetch carrying `header` for `https://<host>/`, as the
+/// only sign-in for that host: when it refuses the token, Git must not go on to
+/// the computer's credential helper (an empty one drops those before it) or a
+/// password prompt.
 pub fn git_auth_env(host: &str, header: &str) -> Vec<(String, String)> {
     vec![
-        ("GIT_CONFIG_COUNT".into(), "1".into()),
+        ("GIT_CONFIG_COUNT".into(), "2".into()),
         ("GIT_CONFIG_KEY_0".into(), format!("http.https://{host}/.extraheader")),
         ("GIT_CONFIG_VALUE_0".into(), header.to_owned()),
+        ("GIT_CONFIG_KEY_1".into(), format!("credential.https://{host}.helper")),
+        ("GIT_CONFIG_VALUE_1".into(), String::new()),
+        ("GIT_ASKPASS".into(), String::new()),
     ]
 }
 

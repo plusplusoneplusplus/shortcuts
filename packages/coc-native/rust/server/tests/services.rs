@@ -337,7 +337,8 @@ async fn other_file_requests_go_to_node() {
             r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"path":"a","view":"FILE_VIEW_PREVIEW"}"#,
         ),
         (GET_FILE, r#"{"root":{"kind":"ROOT_KIND_SERVER"},"path":"/etc/hosts"}"#),
-        ("/rpc/coc.v1.FileService/UpdateFile", r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"}}"#),
+        ("/rpc/coc.v1.FileService/UpdateFile", r#"{"root":{"kind":"ROOT_KIND_NOTES","id":"r"}}"#),
+        ("/rpc/coc.v1.FileService/RevealFile", r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"}}"#),
     ] {
         let res = post(addr, method, &[JSON], body.as_bytes().to_vec()).await;
         assert_eq!(res.body, format!("node:{method}"), "{body}");
@@ -353,9 +354,10 @@ async fn a_repo_folder_needs_the_node_server() {
     let res = post(addr, LIST_FILES, &[JSON], body.clone()).await;
     assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(res.body, r#"{"code":"unavailable","message":"the CoC server is not reachable"}"#);
-    // An answer to ListRepos this front cannot read: Node answers the call.
+    // An answer to ListRepos this front cannot read is an error, not Node's turn.
     let (addr, seen) = front(&[FILES]).await;
     let res = post(addr, LIST_FILES, &[JSON], body).await;
-    assert_eq!(res.body, format!("node:{LIST_FILES}"));
-    assert_eq!(paths(&seen), [LIST_REPOS, LIST_FILES]);
+    assert_eq!(res.status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(res.body.contains("asking Node for the repo folder failed"), "{}", res.body);
+    assert_eq!(paths(&seen), [LIST_REPOS]);
 }

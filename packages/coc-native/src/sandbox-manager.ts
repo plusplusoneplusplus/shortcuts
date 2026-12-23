@@ -221,9 +221,7 @@ export function sandboxWantsAuthHeader(url: string): boolean {
 
 /** Git config carrying the sign-in `header` for clone/fetch of an https URL; undefined otherwise. */
 export function sandboxGitAuthEnv(parsed: Pick<ParsedRepoUrl, 'url' | 'host'>, header: string | undefined): Record<string, string> | undefined {
-    const env = native().sandboxGitAuthEnv(parsed.url, parsed.host, header);
-    if (!env) return undefined;
-    return { GIT_CONFIG_COUNT: env.GIT_CONFIG_COUNT, GIT_CONFIG_KEY_0: env.GIT_CONFIG_KEY_0, GIT_CONFIG_VALUE_0: env.GIT_CONFIG_VALUE_0 };
+    return native().sandboxGitAuthEnv(parsed.url, parsed.host, header) ?? undefined;
 }
 
 /**

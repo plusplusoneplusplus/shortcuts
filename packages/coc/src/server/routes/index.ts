@@ -651,7 +651,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     });
     const remoteReturnReady = delegatedResultsRestored.then(() => remoteReturn.recover());
     remoteReturn.start();
-    const workspaceDirectory = createWorkspaceDirectory({ store, dataDir, serverIdentity: getOrCreateServerIdentity(dataDir), remoteServers: remoteServerRuntime, remoteResults: remoteReturn });
+    const workspaceDirectory = createWorkspaceDirectory({ store, dataDir, serverIdentity: getOrCreateServerIdentity(dataDir), remoteServers: remoteServerRuntime, remoteResults: remoteReturn, peers: opts.peerChannel });
     const remoteAdmissions = new RemoteDelegationAdmissionStore(dataDir);
     const remoteDelivery = new ProcessMessageDeliveryService({ store, bridge });
     const remoteLaunch = createRemoteDelegationLaunch({
@@ -1488,7 +1488,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             } : undefined,
             store,
             remoteServers: remoteServerRuntime,
-            directory: workspaceDirectory,
+            peers: opts.peerChannel,
             serverIdentity: getOrCreateServerIdentity(dataDir),
             pluginSnapshot: async projectId => {
                 const config = opts.runtimeConfigService?.config ?? opts.resolvedConfig ?? DEFAULT_CONFIG;

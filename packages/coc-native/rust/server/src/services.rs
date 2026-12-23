@@ -118,6 +118,8 @@ pub enum Code {
     Unimplemented,
     Unavailable,
     Internal,
+    /// What connect-node answers for an error a handler threw unwrapped.
+    Unknown,
 }
 
 impl Code {
@@ -135,6 +137,7 @@ impl Code {
             Code::Unimplemented => "unimplemented",
             Code::Unavailable => "unavailable",
             Code::Internal => "internal",
+            Code::Unknown => "unknown",
         }
     }
 
@@ -149,7 +152,7 @@ impl Code {
             Code::DeadlineExceeded => StatusCode::GATEWAY_TIMEOUT,
             Code::Unimplemented => StatusCode::NOT_IMPLEMENTED,
             Code::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
-            Code::Internal => StatusCode::INTERNAL_SERVER_ERROR,
+            Code::Internal | Code::Unknown => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
 }
@@ -198,6 +201,13 @@ pub enum Answer {
 pub fn failed(what: &str, error: impl std::fmt::Display) -> Answer {
     eprintln!("[coc-server] {what} failed: {error}");
     ConnectError::new(Code::Internal, format!("{what} failed: {error}")).into()
+}
+
+/// [`failed`] where Node lets the error escape its handler unwrapped, so
+/// connect-node answers it as `unknown`.
+pub fn failed_unknown(what: &str, error: impl std::fmt::Display) -> Answer {
+    eprintln!("[coc-server] {what} failed: {error}");
+    ConnectError::new(Code::Unknown, format!("{what} failed: {error}")).into()
 }
 
 /// A query to the Node server over the internal channel that failed:

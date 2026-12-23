@@ -1,31 +1,31 @@
 /**
- * The MessagingService methods for the connected Slack account, on
- * `messaging/slack-chats-runtime.ts`. A workspace is a team and its channels
- * are that team's channels; {@link withSlack} sends each request to the
- * network it is about.
+ * The MessagingService methods for the account connected on a network such as
+ * Slack or Telegram, on `messaging/account-chats-runtime.ts`. A workspace is a
+ * team and its channels are that team's channels; {@link withAccount} sends
+ * each request to the network it is about.
  */
 
 import { create } from '@bufbuild/protobuf';
 import { timestampFromMs, type Timestamp } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type HandlerContext, type ServiceImpl } from '@connectrpc/connect';
 import {
-    ChannelPostSchema, ChannelSchema, channelConversationId, ChatAttachmentSchema, ChatMessageSchema, ConversationChangedSchema, ConversationKind,
-    ConversationReadSchema, ConversationSchema, isSlackId, MessageDeletedSchema, MessageSearchHitSchema, MessagingAccountSchema,
-    MessagingNotificationSchema, MessagingProvider, MessagingState, parseChannelConversationId, ReconcileSchema, slackTeamId,
-    NetworkStatusChangedSchema, TeamSchema, TextRangeSchema, WatchMessagesResponseSchema,
+    accountIdPrefix, CHAT_NETWORKS, ChannelPostSchema, ChannelSchema, channelConversationId, ChatAttachmentSchema, ChatMessageSchema, ConversationChangedSchema, ConversationKind,
+    ConversationReadSchema, ConversationSchema, networkOf, MessageDeletedSchema, MessageSearchHitSchema, MessagingAccountSchema,
+    MessagingNotificationSchema, MessagingProvider, MessagingState, parseChannelConversationId, ReconcileSchema,
+    NetworkStatusChangedSchema, TeamSchema, TextRangeSchema, TypingSchema, WatchMessagesResponseSchema,
     type ChatMessage, type Conversation, type MessagingService, type SendChatMessageRequest, type WatchMessagesRequest, type WatchMessagesResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { MessagingError, type StoredConversation, type StoredMessage } from '@plusplusoneplusplus/coc-native';
-import type { SlackChatsEvent, SlackChatsRuntime, SlackChatsState } from '../messaging/slack-chats-runtime';
+import type { AccountChatsEvent, AccountChatsRuntime, AccountChatsState } from '../messaging/account-chats-runtime';
 import { APIError } from '../errors';
 import { toConnectError as apiErrorToConnect } from './api-error';
 import { imagesOf, imageType, MAX_IMAGE_BYTES, mentionsOf, notifySettingsOf, policyOf, required, updatePaths } from './messaging-requests';
 
-type SlackMethods = Pick<ServiceImpl<typeof MessagingService>,
+type AccountMethods = Pick<ServiceImpl<typeof MessagingService>,
     'getMessagingStatus' | 'listConversations' | 'listChatMessages' | 'sendChatMessage' | 'getChatImage' | 'editChatMessage' | 'deleteChatMessage'
     | 'setReaction' | 'sendTyping' | 'searchMessages' | 'updateConversation' | 'listTeams' | 'listChannelPosts' | 'listPostReplies' | 'sendChannelMessage'>;
 
-const STATES: Record<SlackChatsState, MessagingState> = {
+const STATES: Record<AccountChatsState, MessagingState> = {
     'not-configured': MessagingState.NOT_CONFIGURED,
     'signed-out': MessagingState.SIGNED_OUT,
     connecting: MessagingState.CONNECTING,
@@ -36,25 +36,25 @@ const KINDS: Record<string, ConversationKind> = {
     direct: ConversationKind.DIRECT, group: ConversationKind.GROUP, self: ConversationKind.SELF,
 };
 
-const ERRORS: Partial<Record<MessagingError['code'], [Code, string]>> = {
-    Authentication: [Code.Unauthenticated, 'Slack no longer accepts this sign-in'],
-    Permission: [Code.PermissionDenied, 'Slack does not allow this'],
-    NotFound: [Code.NotFound, 'Slack could not find this conversation or message'],
-    RateLimited: [Code.ResourceExhausted, 'Slack is rate limiting requests; try again shortly'],
-    Rejected: [Code.InvalidArgument, 'Slack rejected the request'],
-    Invalid: [Code.InvalidArgument, 'Slack can\'t take this request'],
-    SizeLimit: [Code.InvalidArgument, 'This is too large for Slack'],
-    Unsupported: [Code.Unimplemented, 'Slack does not support this'],
-    Storage: [Code.Internal, 'Could not read the saved Slack messages'],
-    Timeout: [Code.DeadlineExceeded, 'Slack did not answer in time'],
+const ERRORS: Partial<Record<MessagingError['code'], [Code, (name: string) => string]>> = {
+    Authentication: [Code.Unauthenticated, name => `${name} no longer accepts this sign-in`],
+    Permission: [Code.PermissionDenied, name => `${name} does not allow this`],
+    NotFound: [Code.NotFound, name => `${name} could not find this conversation or message`],
+    RateLimited: [Code.ResourceExhausted, name => `${name} is rate limiting requests; try again shortly`],
+    Rejected: [Code.InvalidArgument, name => `${name} rejected the request`],
+    Invalid: [Code.InvalidArgument, name => `${name} can't take this request`],
+    SizeLimit: [Code.InvalidArgument, name => `This is too large for ${name}`],
+    Unsupported: [Code.Unimplemented, name => `${name} does not support this`],
+    Storage: [Code.Internal, name => `Could not read the saved ${name} messages`],
+    Timeout: [Code.DeadlineExceeded, name => `${name} did not answer in time`],
 };
 
-/** Slack errors as Connect errors; never provider text. A write with an unknown outcome says so. */
-export function slackError(error: unknown): ConnectError {
+/** A network's errors as Connect errors; never provider text. A write with an unknown outcome says so. */
+function accountError(name: string, error: unknown): ConnectError {
     if (error instanceof ConnectError || error instanceof APIError) {return apiErrorToConnect(error);}
-    const [code, message] = (error instanceof MessagingError ? ERRORS[error.code] : undefined) ?? [Code.Unavailable, 'Could not reach Slack'];
+    const [code, message] = (error instanceof MessagingError ? ERRORS[error.code] : undefined) ?? [Code.Unavailable, () => `Could not reach ${name}`];
     const note = error instanceof MessagingError && error.delivery === 'Unknown' ? ' (it may have been delivered; not retried)' : '';
-    return new ConnectError(message + note, code);
+    return new ConnectError(message(name) + note, code);
 }
 
 function millis(ms: number | undefined): Timestamp | undefined {
@@ -68,19 +68,21 @@ function parseAttachmentId(id: string): [messageId: string, attachmentId: string
     return [id.slice(0, at), id.slice(at + 1)];
 }
 
-/** Conversation ids of the connected workspace, and Slack's rows as API messages. */
+/** Conversation ids of the connected account, and its network's rows as API messages. */
 class Mapper {
-    constructor(private readonly slack: SlackChatsRuntime) {}
+    constructor(private readonly runtime: AccountChatsRuntime) {}
 
+    /** The workspace's team id, or the account's where there are none. */
     get teamId(): string {
-        return slackTeamId(this.slack.status.account?.workspaceId ?? '');
+        const { account } = this.runtime.status;
+        return accountIdPrefix(this.runtime.network.id, account?.workspaceId || account?.userId || '');
     }
 
-    id(conversationId: string, kind = this.slack.chats.kind(conversationId)): string {
+    id(conversationId: string, kind = this.runtime.chats.kind(conversationId)): string {
         return kind === 'channel' ? channelConversationId(this.teamId, conversationId) : `${this.teamId}/${conversationId}`;
     }
 
-    /** Slack's own id; fails for another workspace's. */
+    /** The network's own id; fails for another account's. */
     native(id: string): string {
         const channel = parseChannelConversationId(id);
         if (channel) {return this.channel(channel.teamId, channel.channelId);}
@@ -97,7 +99,7 @@ class Mapper {
 
     message(m: StoredMessage, conversationId = this.id(m.conversationId)): ChatMessage {
         return create(ChatMessageSchema, {
-            id: m.id, conversationId, threadRootId: m.replyTo ?? '', replyToId: m.replyTo ?? '',
+            id: m.id, conversationId, threadRootId: this.runtime.network.threads ? m.replyTo ?? '' : '', replyToId: m.replyTo ?? '',
             senderId: m.authorId ?? '', senderName: m.authorName ?? '', fromMe: m.fromSelf,
             sentAt: millis(m.sentAtMs), editedAt: millis(m.editedAtMs), deleted: m.deleted, text: m.text,
             attachments: m.attachments.map(a => create(ChatAttachmentSchema, {
@@ -115,11 +117,11 @@ class Mapper {
 }
 
 /** A live event as the messages stream carries it. */
-function watchEvent(slack: SlackChatsRuntime, e: SlackChatsEvent): WatchMessagesResponse['event'] {
+function watchEvent(runtime: AccountChatsRuntime, e: AccountChatsEvent): WatchMessagesResponse['event'] {
     if (e.kind === 'state') {
-        return { case: 'networkStatusChanged', value: create(NetworkStatusChangedSchema, { provider: MessagingProvider.SLACK, state: STATES[e.state] }) };
+        return { case: 'networkStatusChanged', value: create(NetworkStatusChangedSchema, { provider: providerOf(runtime), state: STATES[e.state] }) };
     }
-    const map = new Mapper(slack);
+    const map = new Mapper(runtime);
     switch (e.kind) {
         case 'messageAdded': return { case: 'messageAdded', value: map.message(e.message) };
         case 'messageEdited': return { case: 'messageEdited', value: map.message(e.message) };
@@ -134,73 +136,74 @@ function watchEvent(slack: SlackChatsRuntime, e: SlackChatsEvent): WatchMessages
         }
         case 'retract': return { case: 'retract', value: create(MessageDeletedSchema, { conversationId: map.id(e.conversationId), messageId: e.messageId }) };
         case 'clear': return { case: 'cleared', value: create(ConversationReadSchema, { conversationId: map.id(e.conversationId) }) };
-        // Typing is left out of the first version.
-        default: return { case: undefined };
+        case 'typing': return { case: 'typing', value: create(TypingSchema, { conversationId: map.id(e.conversationId), userId: e.userId }) };
     }
 }
 
-function slackMethods(slack: SlackChatsRuntime): SlackMethods {
-    const map = new Mapper(slack);
+function accountMethods(runtime: AccountChatsRuntime): AccountMethods {
+    const map = new Mapper(runtime);
     const run = async <T>(work: () => Promise<T>): Promise<T> => {
-        try { return await work(); } catch (error) { throw slackError(error); }
+        try { return await work(); } catch (error) { throw accountError(runtime.name, error); }
     };
-    const send = (conversationId: string, { text, mentions, images, threadRootId }: Pick<SendChatMessageRequest, 'text' | 'mentions' | 'images' | 'threadRootId'>) =>
-        slack.chats.send(conversationId, {
-            text: images.length > 0 ? text : required(text.trim(), 'text'), mentions: mentionsOf(mentions), replyTo: threadRootId || undefined,
+    const send = (conversationId: string, { text, mentions, images, replyTo }: Pick<SendChatMessageRequest, 'text' | 'mentions' | 'images'> & { replyTo: string }) =>
+        runtime.chats.send(conversationId, {
+            text: images.length > 0 ? text : required(text.trim(), 'text'), mentions: mentionsOf(mentions), replyTo: replyTo || undefined,
             files: imagesOf(images),
         });
     return {
         getMessagingStatus() {
-            const { state, account, error, settings } = slack.status;
+            const { state, account, error, settings } = runtime.status;
             return {
                 state: STATES[state], error: error ?? '',
                 account: account && create(MessagingAccountSchema, {
-                    provider: MessagingProvider.SLACK, userId: account.userId, displayName: account.displayName, workspaceName: account.workspaceName,
+                    provider: providerOf(runtime), userId: account.userId, displayName: account.displayName, workspaceName: account.workspaceName,
                 }),
                 notifyPolicy: policyOf(settings),
             };
         },
-        listConversations: () => run(async () => ({ conversations: (await slack.chats.chats()).map(c => map.conversation(c)) })),
+        listConversations: () => run(async () => ({ conversations: (await runtime.chats.chats()).map(c => map.conversation(c)) })),
         listChatMessages: req => run(async () => {
             const id = map.native(required(req.conversationId, 'conversation_id'));
             if (req.threadRootId) {
-                const thread = await slack.chats.thread(id, req.threadRootId);
+                const thread = await runtime.chats.thread(id, req.threadRootId);
                 return { messages: thread.reverse().map(m => map.message(m, req.conversationId)) };
             }
-            const page = await slack.chats.messages(id, req.pageToken || undefined);
+            const page = await runtime.chats.messages(id, req.pageToken || undefined);
             return { messages: page.messages.map(m => map.message(m, req.conversationId)), nextPageToken: page.next };
         }),
         sendChatMessage: req => run(async () => ({
             messageId: await send(map.native(required(req.conversationId, 'conversation_id')), {
-                ...req, threadRootId: req.threadRootId || req.quote?.messageId || '',
+                ...req, replyTo: req.threadRootId || req.quote?.messageId || '',
             }),
         })),
         getChatImage: req => run(async () => {
             const [messageId, attachmentId] = parseAttachmentId(required(req.attachmentId, 'attachment_id'));
-            const data = await slack.chats.download(map.native(required(req.conversationId, 'conversation_id')), messageId, attachmentId, MAX_IMAGE_BYTES);
+            const data = await runtime.chats.download(map.native(required(req.conversationId, 'conversation_id')), messageId, attachmentId, MAX_IMAGE_BYTES);
             return { data: new Uint8Array(data), mimeType: imageType(data) };
         }),
         editChatMessage: req => run(async () => {
-            await slack.chats.edit(map.native(required(req.conversationId, 'conversation_id')), required(req.messageId, 'message_id'),
+            await runtime.chats.edit(map.native(required(req.conversationId, 'conversation_id')), required(req.messageId, 'message_id'),
                 { text: required(req.text, 'text'), mentions: mentionsOf(req.mentions) });
             return {};
         }),
         deleteChatMessage: req => run(async () => {
-            await slack.chats.delete(map.native(required(req.conversationId, 'conversation_id')), required(req.messageId, 'message_id'));
+            await runtime.chats.delete(map.native(required(req.conversationId, 'conversation_id')), required(req.messageId, 'message_id'));
             return {};
         }),
         setReaction: req => run(async () => {
             const reaction = required(req.reaction, 'reaction');
-            await slack.chats.react(map.native(required(req.conversationId, 'conversation_id')), required(req.messageId, 'message_id'),
+            await runtime.chats.react(map.native(required(req.conversationId, 'conversation_id')), required(req.messageId, 'message_id'),
                 reaction === 'like' ? '👍' : reaction);
             return {};
         }),
-        // Slack has no typing call for a person's own account.
-        sendTyping: () => ({}),
+        sendTyping: req => run(async () => {
+            if (runtime.network.typing) {await runtime.chats.setTyping(map.native(required(req.conversationId, 'conversation_id')));}
+            return {};
+        }),
         searchMessages: req => run(async () => {
             const query = required(req.query.trim(), 'query');
             if (req.limit < 0 || req.limit > 200) {throw new ConnectError('limit must be 1-200', Code.InvalidArgument);}
-            const hits = await slack.chats.search(query, {
+            const hits = await runtime.chats.search(query, {
                 conversationId: req.conversationId ? map.native(req.conversationId) : undefined, limit: req.limit || 50,
             });
             return {
@@ -213,15 +216,15 @@ function slackMethods(slack: SlackChatsRuntime): SlackMethods {
         updateConversation: req => run(async () => {
             const paths = updatePaths(req);
             const id = map.native(req.conversationId);
-            if (paths.has('read_message_id')) {await slack.chats.markRead(id, req.readMessageId);}
-            if (paths.has('viewed')) {slack.chats.viewed(id);}
-            if (paths.has('muted')) {slack.setMuted(id, req.muted);}
+            if (paths.has('read_message_id')) {await runtime.chats.markRead(id, req.readMessageId);}
+            if (paths.has('viewed')) {runtime.chats.viewed(id);}
+            if (paths.has('muted')) {runtime.setMuted(id, req.muted);}
             return {};
         }),
         listTeams: () => run(async () => {
-            const { state, account } = slack.status;
-            if (state !== 'ready' || !account) {return { state: STATES[state] };}
-            const channels = await slack.chats.channels();
+            const { state, account } = runtime.status;
+            if (state !== 'ready' || !account || !runtime.network.channels) {return { state: STATES[state] };}
+            const channels = await runtime.chats.channels();
             return {
                 state: MessagingState.READY,
                 teams: [create(TeamSchema, {
@@ -231,7 +234,7 @@ function slackMethods(slack: SlackChatsRuntime): SlackMethods {
             };
         }),
         listChannelPosts: req => run(async () => {
-            const page = await slack.chats.messages(map.channel(req.teamId, req.channelId), req.pageToken || undefined);
+            const page = await runtime.chats.messages(map.channel(req.teamId, req.channelId), req.pageToken || undefined);
             const id = channelConversationId(req.teamId, req.channelId);
             return {
                 posts: page.messages.map(m => create(ChannelPostSchema, { message: map.message(m, id), replyCount: m.replyCount ?? 0 })),
@@ -240,31 +243,31 @@ function slackMethods(slack: SlackChatsRuntime): SlackMethods {
         }),
         listPostReplies: req => run(async () => {
             const postId = required(req.postId, 'post_id');
-            const thread = await slack.chats.thread(map.channel(req.teamId, req.channelId), postId);
+            const thread = await runtime.chats.thread(map.channel(req.teamId, req.channelId), postId);
             const id = channelConversationId(req.teamId, req.channelId);
             return { replies: thread.filter(m => m.id !== postId).map(m => map.message(m, id)) };
         }),
         sendChannelMessage: req => run(async () => ({
-            messageId: await send(map.channel(req.teamId, req.channelId), { text: req.text, threadRootId: req.replyToId, mentions: [], images: [] }),
+            messageId: await send(map.channel(req.teamId, req.channelId), { text: req.text, replyTo: req.replyToId, mentions: [], images: [] }),
         })),
     };
 }
 
 /**
- * `teams` with the requests about Slack answered by `slack`. The notification
- * policy is one setting for the whole server, so both keep it.
+ * `others` with the requests about the runtime's network answered by it. The
+ * notification policy is one setting for the whole server, so all keep it.
  */
-export function withSlack(teams: ServiceImpl<typeof MessagingService>, slack: SlackChatsRuntime): ServiceImpl<typeof MessagingService> {
-    const methods = slackMethods(slack);
-    const routed = Object.fromEntries((Object.keys(methods) as (keyof SlackMethods)[]).map(name => [name,
+export function withAccount(others: ServiceImpl<typeof MessagingService>, runtime: AccountChatsRuntime): ServiceImpl<typeof MessagingService> {
+    const methods = accountMethods(runtime);
+    const routed = Object.fromEntries((Object.keys(methods) as (keyof AccountMethods)[]).map(name => [name,
         (req: { provider?: MessagingProvider; conversationId?: string; teamId?: string }, context: HandlerContext) =>
-            (isAboutSlack(req) ? methods : teams)[name](req as never, context)])) as unknown as SlackMethods;
+            (isAbout(runtime, req) ? methods : others)[name](req as never, context)])) as unknown as AccountMethods;
     return {
-        ...teams, ...routed,
+        ...others, ...routed,
         updateConversation: async (req, context) => {
             const answer = await routed.updateConversation(req, context);
             if (!req.updateMask?.paths.includes('notify_policy') || !req.notifyPolicy) {return answer;}
-            slack.setNotify(notifySettingsOf(req.notifyPolicy));
+            runtime.setNotify(notifySettingsOf(req.notifyPolicy));
             return { notifyPolicy: req.notifyPolicy, ...answer };
         },
     };
@@ -275,33 +278,33 @@ type WatchMessages = (req: WatchMessagesRequest, context: HandlerContext) => Asy
 /** Live events a slow subscriber may fall behind by before it is told to read again instead. */
 const MAX_BACKLOG = 500;
 
-/** `teams`' live events with Slack's among them; the unread totals add up. */
-export function withSlackEvents(teams: WatchMessages, slack: SlackChatsRuntime): WatchMessages {
+/** `others`' live events with the runtime's among them; the unread totals add up. */
+export function withAccountEvents(others: WatchMessages, runtime: AccountChatsRuntime): WatchMessages {
     return async function* (req, context) {
-        const queue = [watchEvent(slack, { kind: 'state', state: slack.status.state })];
+        const queue = [watchEvent(runtime, { kind: 'state', state: runtime.status.state })];
         let answer: IteratorResult<WatchMessagesResponse> | undefined;
         let failure: { error: unknown } | undefined;
         let wake: () => void = () => undefined;
-        const unsubscribe = slack.subscribe(event => {
+        const unsubscribe = runtime.subscribe(event => {
             if (queue.length >= MAX_BACKLOG) {
-                queue.splice(0, queue.length, watchEvent(slack, { kind: 'state', state: slack.status.state }), watchEvent(slack, { kind: 'refreshed' }));
+                queue.splice(0, queue.length, watchEvent(runtime, { kind: 'state', state: runtime.status.state }), watchEvent(runtime, { kind: 'refreshed' }));
             } else {
-                queue.push(watchEvent(slack, event));
+                queue.push(watchEvent(runtime, event));
             }
             wake();
         });
-        const teamsEvents = teams(req, context)[Symbol.asyncIterator]();
+        const otherEvents = others(req, context)[Symbol.asyncIterator]();
         const pull = () => {
             answer = undefined;
-            teamsEvents.next().then(result => { answer = result; }, (error: unknown) => { failure = { error }; }).finally(() => wake());
+            otherEvents.next().then(result => { answer = result; }, (error: unknown) => { failure = { error }; }).finally(() => wake());
         };
-        let teamsUnread = 0;
+        let othersUnread = 0;
         try {
             pull();
             for (;;) {
                 const woken = new Promise<void>(resolve => { wake = resolve; });
                 for (let event = queue.shift(); event; event = queue.shift()) {
-                    if (event.case) {yield create(WatchMessagesResponseSchema, { event, totalUnread: teamsUnread + slack.totalUnread });}
+                    if (event.case) {yield create(WatchMessagesResponseSchema, { event, totalUnread: othersUnread + runtime.totalUnread });}
                 }
                 if (failure) {throw failure.error;}
                 if (!answer) {
@@ -309,17 +312,21 @@ export function withSlackEvents(teams: WatchMessages, slack: SlackChatsRuntime):
                     continue;
                 }
                 if (answer.done) {return;}
-                teamsUnread = answer.value.totalUnread;
-                yield { ...answer.value, totalUnread: teamsUnread + slack.totalUnread };
+                othersUnread = answer.value.totalUnread;
+                yield { ...answer.value, totalUnread: othersUnread + runtime.totalUnread };
                 pull();
             }
         } finally {
             unsubscribe();
-            void teamsEvents.return?.();
+            void otherEvents.return?.();
         }
     };
 }
 
-function isAboutSlack(req: { provider?: MessagingProvider; conversationId?: string; teamId?: string }): boolean {
-    return req.provider === MessagingProvider.SLACK || isSlackId(req.conversationId ?? '') || isSlackId(req.teamId ?? '');
+function providerOf(runtime: AccountChatsRuntime): MessagingProvider {
+    return CHAT_NETWORKS[runtime.network.id].provider;
+}
+
+function isAbout(runtime: AccountChatsRuntime, req: { provider?: MessagingProvider; conversationId?: string; teamId?: string }): boolean {
+    return req.provider === providerOf(runtime) || [req.conversationId, req.teamId].some(id => networkOf(id ?? '') === runtime.network.id);
 }

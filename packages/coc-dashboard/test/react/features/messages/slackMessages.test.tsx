@@ -1,4 +1,4 @@
-/** Slack in the Messages view and its Admin card, on the mock MessagingService. */
+/** Slack and Telegram in the Messages view and their Admin cards, on the mock MessagingService. */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClient, createRouterTransport, type Client, type HandlerContext } from '@connectrpc/connect';
@@ -7,6 +7,7 @@ import { createMockMessagingService, createMockMessagingWatch, MockMessaging } f
 import { MessagesView } from '../../../../src/react/features/messages/MessagesView';
 import { MessagingStore, setMessagingStoreForTests, type MessagingClient } from '../../../../src/react/features/messages/messagingStore';
 import { SlackConnectionCard } from '../../../../src/react/admin/SlackConnectionCard';
+import { TelegramConnectionCard } from '../../../../src/react/admin/TelegramConnectionCard';
 import { SLACK_APP_MANIFEST } from '../../../../src/react/admin/slackAppManifest';
 
 const rpc = vi.hoisted(() => ({ client: undefined as unknown }));
@@ -31,9 +32,9 @@ beforeEach(() => {
     client = createClient(MessagingService, createRouterTransport(router => {
         router.service(MessagingService, {
             ...service,
-            getMessagingStatus: (req, context) => req.provider === provider || teams
+            getMessagingStatus: (req, context) => req.provider !== MessagingProvider.UNSPECIFIED || teams
                 ? service.getMessagingStatus(req, context) : { state: MessagingState.NOT_CONFIGURED },
-            listTeams: (req, context) => req.provider === provider || teams
+            listTeams: (req, context) => req.provider !== MessagingProvider.UNSPECIFIED || teams
                 ? service.listTeams(req, context) : { state: MessagingState.NOT_CONFIGURED },
         });
     }));
@@ -107,7 +108,7 @@ describe('Slack in the Messages view', () => {
         await connect();
         render(<MessagesView chatId={LAUNCH} store={store} />);
         expect(await screen.findByText('Launch is on Thursday.')).toBeInTheDocument();
-        await waitFor(() => expect(store.get().slackState).toBe(MessagingState.READY));
+        await waitFor(() => expect(store.get().accounts.slack.state).toBe(MessagingState.READY));
         await client.sendChannelMessage({ teamId: 'slack/T0MOCK', channelId: 'C0LAUNCH', text: 'Moved to Friday' });
         const added = state.channelMessages.at(-1)!;
         (state as unknown as { emit(event: WatchMessagesResponse['event']): void }).emit({ case: 'messageAdded', value: added });
@@ -119,7 +120,7 @@ describe('SlackConnectionCard', () => {
     it('copies the app settings, connects with both tokens and disconnects', async () => {
         const writeText = vi.fn(async (_text: string) => undefined);
         vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
-        const changed = vi.spyOn(store, 'slackChanged');
+        const changed = vi.spyOn(store, 'accountChanged');
         render(<SlackConnectionCard />);
         fireEvent.click(await screen.findByRole('button', { name: 'Copy app settings' }));
         expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
@@ -162,5 +163,91 @@ describe('SlackConnectionCard', () => {
         expect(screen.getByLabelText('User token')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Disconnect' })).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Copy app settings' })).toBeNull();
+    });
+});
+
+describe('Telegram', () => {
+    const provider = MessagingProvider.TELEGRAM;
+    const SAM = 'telegram/1000/u7';
+    const signIn = async () => {
+        await client.updateMessagingConnection({ provider, config: { apiId: '1', apiHash: 'x', phone: '+15550100' } });
+        await client.updateMessagingConnection({ provider, config: { code: '12345' } });
+    };
+
+    it('joins Teams and Slack in the list, with a filter and without a channel section', async () => {
+        await connect();
+        render(<MessagesView chatId={null} store={store} />);
+        await waitFor(() => expect(rows().some(row => row.includes('Jo Park'))).toBe(true));
+        expect(screen.getAllByTestId('messages-filter').map(b => b.textContent)).toEqual(['All', 'Teams', 'Slack']);
+        await signIn();
+        await waitFor(() => expect(rows().some(row => row.includes('Sam Lee'))).toBe(true));
+        fireEvent.click(filter('Telegram'));
+        expect(rows()).toEqual([expect.stringContaining('Sam Lee')]);
+        expect(screen.queryByTestId('messages-telegram')).toBeNull();
+        // The filter's own network goes away: the rest shows again.
+        await client.updateMessagingConnection({ provider, config: { enabled: false } });
+        await waitFor(() => expect(rows().some(row => row.includes('Jo Park'))).toBe(true));
+    });
+
+    it('quotes the message it replies to, where Slack answers in its thread', async () => {
+        await connect();
+        await signIn();
+        const send = vi.fn(async (_request: unknown) => ({ messageId: '1' }));
+        (store as unknown as { client: { sendChatMessage: unknown } }).client.sendChatMessage = send;
+        for (const [id, text] of [[SAM, 'Train is late.'], [DM, 'Lunch at noon?']]) {
+            await store.open(id);
+            const replyTo = store.get().messages.find(m => m.text === text)!;
+            await store.send('ok', { replyTo });
+        }
+        expect(send.mock.calls.map(([request]) => request)).toMatchObject([
+            { conversationId: SAM, threadRootId: '', quote: { messageId: '11', preview: 'Train is late.' } },
+            { conversationId: DM, threadRootId: '1790000000.000100', quote: undefined },
+        ]);
+    });
+
+    it('says why the account is not usable', async () => {
+        await signIn();
+        const read = client.getMessagingStatus;
+        (store as unknown as { client: { getMessagingStatus: unknown } }).client.getMessagingStatus = async (request: { provider?: MessagingProvider }) => ({
+            ...await read(request), ...(request.provider === provider ? { state: MessagingState.SIGNED_OUT, error: 'Connect again' } : {}),
+        });
+        render(<MessagesView chatId={null} store={store} />);
+        expect(await screen.findByTestId('messages-telegram')).toHaveTextContent('Connect again');
+    });
+
+    it('asks for the phone number, then the code, then the password', async () => {
+        render(<TelegramConnectionCard />);
+        const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+        await screen.findByLabelText('API ID');
+        type('API ID', '12345');
+        type('API hash', 'abc');
+        expect(screen.getByRole('button', { name: 'Send code' })).toBeDisabled();
+        type('Phone number', '+1 555 0100');
+        const update = vi.spyOn(client, 'updateMessagingConnection');
+        fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+        expect(await screen.findByLabelText('Sign-in code')).toHaveAccessibleDescription(/apps where you are signed in/);
+        expect(update).toHaveBeenLastCalledWith({ provider, config: { apiId: '12345', apiHash: 'abc', phone: '+1 555 0100' } });
+
+        fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
+        expect(await screen.findByLabelText('API ID')).toHaveValue('');
+        type('API ID', '12345'); type('API hash', 'abc'); type('Phone number', '+15550100');
+        fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+        await screen.findByLabelText('Sign-in code');
+        type('Sign-in code', '11111');
+        update.mockResolvedValueOnce({
+            status: { status: 'not-configured', error: null, workspaceName: null, displayName: null, question: { ask: 'password', hint: 'the usual' } },
+        } as never);
+        fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+        const password = await screen.findByLabelText('Two-step verification password');
+        expect(password).toHaveAttribute('type', 'password');
+        expect(password).toHaveAccessibleDescription('Your hint: the usual');
+        type('Two-step verification password', 'secret');
+        update.mockResolvedValueOnce({
+            status: { status: 'ready', error: null, workspaceName: '', displayName: 'Mock User', question: null },
+        } as never);
+        fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+        expect(await screen.findByText('Mock User')).toBeInTheDocument();
+        expect(update).toHaveBeenLastCalledWith({ provider, config: { password: 'secret' } });
+        expect(screen.queryByLabelText('Two-step verification password')).toBeNull();
     });
 });

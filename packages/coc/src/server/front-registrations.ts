@@ -15,6 +15,7 @@ import { gitFrontRegistration } from './git/front-registration';
 import { teamsChatsFrontRegistration, type FrontTeamsChats } from './messaging/front-teams-chats';
 import { repoPreferencesFrontRegistration } from './preferences/front-registration';
 import { chatEventsFrontRegistration } from './processes/front-chat-events';
+import { repoFilesFrontRegistration } from './repos/files-front-registration';
 import { pullRequestFrontRegistration } from './repos/front-registration';
 import type { RepoTreeService } from './repos/tree-service';
 import type { ChatContextDeps } from './rpc/chat-context';
@@ -26,6 +27,7 @@ import { workItemFrontRegistration } from './rpc/work-item-front';
 import { scheduleFrontRegistration } from './schedule/schedule-context';
 import type { ScheduleManager } from './schedule/schedule-manager';
 import { voiceFrontRegistration } from './voice/front-voice';
+import { projectFrontRegistration, type ProjectFrontDeps } from './workspaces/front-projects';
 import { projectClonesFrontRegistration } from './workspaces/front-registration';
 import type { ProcessWebSocketServer } from './streaming/websocket';
 
@@ -34,11 +36,13 @@ export interface FrontRegistrationDeps {
     dataDir: string;
     store: ProcessStore;
     scheduleManager: ScheduleManager;
-    repoTreeService: Pick<RepoTreeService, 'resolveRepoRecord'>;
+    repoTreeService: Pick<RepoTreeService, 'resolveRepoRecord' | 'refreshFileIndexes'>;
     /** The page sockets; undefined until they are up. */
     getWsServer: () => Pick<ProcessWebSocketServer, 'broadcastGitChanged' | 'broadcastProcessEvent'> | undefined;
     /** The queue's hooks that chat events update. */
     bridge: Pick<QueueExecutorBridge, 'updateTaskDisplayName'>;
+    /** ProjectService's parts that project changes share. */
+    projects: ProjectFrontDeps;
     /** SandboxService's parts that the `sandbox-context` query shares. */
     sandboxes: SandboxServiceDeps;
     /** The live config. */
@@ -65,7 +69,9 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         pageCommentsFrontRegistration(deps),
         pairingFrontRegistration(deps.devices),
         projectClonesFrontRegistration(deps),
+        projectFrontRegistration(deps.projects),
         pullRequestFrontRegistration(deps),
+        repoFilesFrontRegistration(deps),
         repoPreferencesFrontRegistration(deps),
         sandboxFrontRegistration(deps.sandboxes),
         scheduleFrontRegistration({ dataDir, store, manager }),

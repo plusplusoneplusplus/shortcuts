@@ -26,13 +26,19 @@ import type { LaunchRalphFn } from '../../../src/server/ralph/ralph-launch-servi
 import { createWorkspaceDirectory as createRealWorkspaceDirectory, RemoteServerOfflineError, RemoteStopUnknownError, type WorkspaceDirectory } from '../../../src/server/servers/workspace-directory';
 import { asRalphRpcServer } from '../helpers/ralph-rpc-remote';
 import { chatRpcOverRest } from '../../helpers/chat-rpc-over-rest';
+import { serverPeers } from '../../helpers/fetch-peers';
 
 // Remote Ralph launches go over AutomationService.CreateAutomation and chat reads over
 // ChatService; these fakes model the old REST wire, so those calls reach them
 // translated (see helpers).
-const createWorkspaceDirectory: typeof createRealWorkspaceDirectory = options => createRealWorkspaceDirectory({
-    ...options, ...(options.fetchImpl ? { fetchImpl: asRalphRpcServer(chatRpcOverRest(options.fetchImpl)) } : {}),
-});
+// Follow-ups and stops go over the event channel, carried here by the same fake.
+const createWorkspaceDirectory: typeof createRealWorkspaceDirectory = options => {
+    const fetchImpl = options.fetchImpl ? asRalphRpcServer(chatRpcOverRest(options.fetchImpl)) : undefined;
+    return createRealWorkspaceDirectory({
+        ...options,
+        ...(fetchImpl ? { fetchImpl, peers: options.peers ?? serverPeers(() => (options.remoteServers?.list() ?? []) as never, fetchImpl) } : {}),
+    });
+};
 
 const SEND_MESSAGE = '/rpc/coc.v1.ChatService/SendMessage';
 
@@ -1130,9 +1136,13 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
             return options.respond ? options.respond(url, init, next) : next();
         });
         const store = makeStore(['ws-1'], { queue_target: { id: 'queue_target' } });
+        const peerCalls: Array<[string, string]> = [];
+        const list = () => options.remote === false ? [] : [server];
+        const viaFetch = serverPeers(list, asRalphRpcServer(chatRpcOverRest(fetchImpl as typeof fetch)));
         const workspaceDirectory = createWorkspaceDirectory({ store,
-            remoteServers: { list: () => options.remote === false ? [] : [server] },
-            fetchImpl: fetchImpl as typeof fetch, startTimeoutMs: options.startTimeoutMs });
+            remoteServers: { list },
+            fetchImpl: fetchImpl as typeof fetch, startTimeoutMs: options.startTimeoutMs,
+            peers: { request: (peer, type, payload, timeoutMs) => { peerCalls.push([peer, (payload as { path: string }).path]); return viaFetch.request(peer, type, payload, timeoutMs); } } });
         const sendMessage = vi.fn();
         const getEffortTiersForProvider = vi.fn(() => { throw new Error('Origin tiers must not be used'); });
         const messagingOrigin = vi.fn(() => ({ connector: 'teams' as const, chatKey: 'private-origin', threadId: 'thread' }));
@@ -1148,7 +1158,7 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
             expect(getEffortTiersForProvider).not.toHaveBeenCalled();
             expect(messagingOrigin).not.toHaveBeenCalled();
         };
-        return { server, fetchImpl, store, call, posts, assertNoLocal };
+        return { server, fetchImpl, store, call, posts, assertNoLocal, peerCalls };
     }
 
     it.each(['enqueue', 'immediate', 'steer', undefined] as const)('posts one owner-scoped %s follow-up without local/connector leakage', async deliveryMode => {
@@ -1214,7 +1224,6 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
 
     it.each([
         { name: 'unknown remote', options: { remote: false } },
-        { name: 'replaced remote identity', options: { knownIdentity: 'other-owner' } },
         { name: 'wrong workspace despite raw-ID collision', options: { detail: (p: any) => ({ ...p, metadata: { ...p.metadata, workspaceId: 'foreign' } }) } },
         { name: 'wrong process', options: { detail: (p: any) => ({ ...p, id: 'other' }) } },
         { name: 'non-chat process', options: { detail: (p: any) => ({ ...p, type: 'workflow' }) } },
@@ -1299,31 +1308,11 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
         } finally { vi.useRealTimers(); }
     });
 
-    it.each(['preflight', 'post'])('rejects a changed endpoint at %s without publishing guessed ownership', async phase => {
-        let h: ReturnType<typeof fixture>;
-        h = fixture({ respond: async (url, init, next) => {
-            const response = next();
-            if ((phase === 'preflight' && url.includes('?workspace=')) || (phase === 'post' && url.endsWith(SEND_MESSAGE))) {
-                h.server.effectiveUrl = 'http://replacement:4000';
-            }
-            return response;
-        } });
-        expect(await h.call()).toMatchObject({ dispatchState: phase === 'preflight' ? 'not-started' : 'uncertain' });
-        expect(h.posts()).toHaveLength(phase === 'preflight' ? 0 : 1);
-        expect(h.fetchImpl.mock.calls.some(([url]) => url.includes('replacement'))).toBe(false);
-        h.assertNoLocal();
-    });
-
-    it.each(['preflight', 'post'])('rejects health ownership change at %s', async phase => {
-        let healthCount = 0;
-        const h = fixture({ respond: async (url, _init, next) => {
-            if (url.endsWith('/health') && ++healthCount === (phase === 'preflight' ? 2 : 3)) {
-                return Response.json({ serverIdentity: 'replacement-owner' });
-            }
-            return next();
-        } });
-        expect(await h.call()).toMatchObject({ dispatchState: phase === 'preflight' ? 'not-started' : 'uncertain' });
-        expect(h.posts()).toHaveLength(phase === 'preflight' ? 0 : 1);
+    it('sends to the server identity it knows, which a changed endpoint cannot answer for', async () => {
+        const h = fixture();
+        asSuccess(await h.call());
+        expect(h.peerCalls).toEqual(expect.arrayContaining([['destination-owner', '/coc.v1.ChatService/SendMessage']]));
+        expect(h.fetchImpl.mock.calls.some(([url]) => url.endsWith('/health'))).toBe(false);
         h.assertNoLocal();
     });
 
@@ -1333,7 +1322,7 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
                 ? Response.json({ delivery: { processId: 'p/#?', turnIndex: 0 } })
                 : Response.json({ process: { id: 'p/#?', type: 'chat', metadata: { workspaceId: 'ws/#?' } } }));
         const directory = createWorkspaceDirectory({ store: makeStore(),
-            remoteServers: { list: () => [{ id: 'alias', effectiveUrl: 'http://remote' } as any] }, fetchImpl: fetchImpl as typeof fetch });
+            remoteServers: { list: () => [{ id: 'alias', effectiveUrl: 'http://remote', serverIdentity: 'owner/remote' } as any] }, fetchImpl: fetchImpl as typeof fetch });
         const { tool } = makeTool({ runtime: { workspaceDirectory: directory } });
         const result = asSuccess(await tool.handler({ content: 'follow-up', processId: 'p/#?', workspaceId: 'remote:alias:ws%2F%23%3F' }, invocationStub));
         expect(result.openLink).toBe('#chat-references/owner%2Fremote/ws%2F%23%3F/p%2F%23%3F');
