@@ -70,7 +70,7 @@ describe('SSH connector core', () => {
 });
 
 describe('Dev Tunnel connector core', () => {
-    it('classifies command errors and arms the six-hour renewal', () => {
+    it('classifies command errors, arms the six-hour renewal and retries a tunnel that went away', () => {
         const core = createDevTunnelConnectorCore();
         const { generation } = core.connect('t1', false);
         core.beginAttempt('t1', 0);
@@ -81,9 +81,14 @@ describe('Dev Tunnel connector core', () => {
         expect(list).toMatchObject({ current: true, port: 4000, command: 'devtunnel', args: ['connect', 't1'] });
         const ok = core.attemptSucceeded('t1', next.generation, 4000, list.publicUrl ?? undefined, 2);
         expect(ok.effects).toEqual([{ kind: 'setTimer', id: 't1', token: 2, generation: 0, delayMs: 6 * 60 * 60 * 1000 }]);
-        expect(core.renewalDue('t1', 2, 0)).toBe(true);
-        expect(core.childExit('t1', list.child!, null, 'SIGTERM', 3)).toEqual([]);
+        expect(core.timerDue('t1', 2, 0, false)).toBe('renew');
+        // The remote went away: retried in 2 s, the backoff doubling from there.
+        expect(core.childExit('t1', list.child!, null, 'SIGTERM', 3)).toEqual([
+            { kind: 'setTimer', id: 't1', token: 3, generation: 1, delayMs: 2000 },
+            { kind: 'log', level: 'info', message: 'Dev Tunnel t1 failed: devtunnel connect exited unexpectedly signal SIGTERM; next retry in 2s' },
+        ]);
         expect(core.state('t1')).toMatchObject({ status: 'failed', lastError: 'devtunnel connect exited unexpectedly signal SIGTERM' });
+        expect(core.timerDue('t1', 3, 1, false)).toBe('retry');
     });
 });
 
