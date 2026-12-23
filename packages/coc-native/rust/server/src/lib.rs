@@ -17,6 +17,7 @@ pub mod batch;
 pub mod canvas_extensions;
 pub mod chat_database;
 mod chat_messages;
+pub mod chat_skills;
 mod chats;
 pub mod child;
 pub mod cli;
@@ -274,6 +275,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         }
                         if let Some(servers) = &stores.language_servers {
                             servers.connect(&node);
+                        }
+                        if let Some(skills) = &stores.chat_skills {
+                            skills.connect(&node);
                         }
                         if let Some(queue) = &stores.queue {
                             queue.start(node.clone(), Vec::new());
