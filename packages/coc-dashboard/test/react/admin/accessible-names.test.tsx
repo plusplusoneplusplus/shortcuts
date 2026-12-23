@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
+import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 import { computeAccessibleName } from 'dom-accessibility-api';
 import { AppProvider } from '../../../src/react/contexts/AppContext';
 import { AdminPanel } from '../../../src/react/admin/AdminPanel';
+import { AdminRow } from '../../../src/react/admin/adminControls';
 import { SkillsInstalledPanel } from '../../../src/react/features/skills/SkillsInstalledPanel';
 
 const mockFetch = vi.fn();
@@ -46,6 +48,12 @@ beforeEach(() => {
                 sources: {},
             }));
         }
+        if (url.includes('/messaging/teams/status')) {
+            return Promise.resolve(jsonResponse({
+                enabled: false, status: 'disconnected', error: null, authStatus: 'authenticated',
+                oauthAvailable: true, teamsOAuthAvailable: true, tenantId: '', teamName: 'Eng', channelName: 'General', botName: 'CoC',
+            }));
+        }
         if (url.includes('/preferences')) {
             return Promise.resolve(jsonResponse({ theme: 'auto', reposSidebarCollapsed: false }));
         }
@@ -65,6 +73,45 @@ describe('accessible names', () => {
             expect(unnamedControls(container)).toEqual([]);
         },
     );
+
+    it.each(['data', 'server', 'phones', 'prompts', 'agents', 'models', 'messaging', 'slack', 'telegram', 'whatsapp', 'browser', 'sandboxes', 'voice', 'plugins'])(
+        'every control on the Admin %s tab has a name',
+        async (tab) => {
+            let container!: HTMLElement;
+            await act(async () => { container = render(<AppProvider><AdminPanel /></AppProvider>).container; });
+            const btn = await screen.findByTestId(`admin-tab-${tab}`, undefined, { timeout: 10000 });
+            await act(async () => { fireEvent.click(btn); });
+            await act(async () => { await new Promise(r => setTimeout(r, 300)); });
+            expect(container.querySelectorAll(CONTROLS).length).toBeGreaterThan(0);
+            expect(unnamedControls(container)).toEqual([]);
+        },
+    );
+
+    it('every control on the Admin providers page has a name', async () => {
+        let container!: HTMLElement;
+        await act(async () => { container = render(<AppProvider><AdminPanel /></AppProvider>).container; });
+        const btn = await screen.findByTestId('settings-subtab-providers', undefined, { timeout: 10000 });
+        await act(async () => { fireEvent.click(btn); });
+        await act(async () => { await new Promise(r => setTimeout(r, 300)); });
+        expect(unnamedControls(container)).toEqual([]);
+    });
+
+    it('names a control that appears later inside a row', async () => {
+        // Only Late's own state changes, so the row does not render again.
+        function Late() {
+            const [shown, setShown] = React.useState(false);
+            return (
+                <>
+                    <button type="button" onClick={() => setShown(true)}>show</button>
+                    {shown && <input data-testid="late-input" />}
+                </>
+            );
+        }
+        render(<AppProvider><AdminRow name="Late row"><Late /></AdminRow></AppProvider>);
+        fireEvent.click(screen.getByText('show'));
+        const input = await screen.findByTestId('late-input');
+        await waitFor(() => expect(computeAccessibleName(input)).toBe('Late row'));
+    });
 
     it('names each Admin toggle after its row', async () => {
         await act(async () => { render(<AppProvider><AdminPanel /></AppProvider>); });

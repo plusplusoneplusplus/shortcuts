@@ -36,16 +36,24 @@ export function AdminAdvanced({ children, 'data-testid': dataTestId }: { childre
 
 const UNNAMED_FORM_CONTROLS = 'input:not([type="hidden"]), select, textarea';
 
-/** Name form controls that have no label of their own after the row's name element. */
+/** Name form controls that have no label of their own after the row's name element, including ones added later. */
 function useNameRowControls(nameId: string) {
     const controlRef = useRef<HTMLDivElement>(null);
     useLayoutEffect(() => {
-        controlRef.current?.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(UNNAMED_FORM_CONTROLS)
-            .forEach(el => {
-                if (el.hasAttribute('aria-label') || el.hasAttribute('aria-labelledby') || Array.from(el.labels ?? []).some(l => l.textContent?.trim())) return;
-                el.setAttribute('aria-labelledby', nameId);
-            });
-    });
+        const root = controlRef.current;
+        if (!root) return;
+        const nameControls = () => {
+            root.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(UNNAMED_FORM_CONTROLS)
+                .forEach(el => {
+                    if (el.hasAttribute('aria-label') || el.hasAttribute('aria-labelledby') || Array.from(el.labels ?? []).some(l => l.textContent?.trim())) return;
+                    el.setAttribute('aria-labelledby', nameId);
+                });
+        };
+        nameControls();
+        const observer = new MutationObserver(nameControls);
+        observer.observe(root, { childList: true, subtree: true });
+        return () => observer.disconnect();
+    }, [nameId]);
     return controlRef;
 }
 
