@@ -29,8 +29,8 @@
 //! Left to Node, decided from the request and the switches before any work:
 //! - `GetSandbox` with `close_check`, `GetSandboxCapacity` and the writes above
 //!   while Node owns the sandboxes: they need its engine.
-//! - `CreateSandbox` with a first chat (which starts a turn), an environment,
-//!   or the extensions and plugins of the asking project.
+//! - `CreateSandbox` with a first chat (which starts a turn), or with a plugin
+//!   snapshot that is not JSON.
 //! - `CreateSandboxThread` and `RestartSandboxThread`, which start a turn.
 //!
 //! Until Node has opened the chat database every call is left to Node. A
