@@ -19,6 +19,7 @@ vi.mock('../../src/config', () => ({
     resolveConfig: () => ({ serve: {} }),
     setConfigFilePathOverride: vi.fn(),
     loadConfigFile: () => undefined,
+    resolveServeConfigPath: (opts: { dataDir?: string }) => opts.dataDir ? path.join(opts.dataDir, 'config.yaml') : undefined,
     createProcessStore: mocks.createStore,
     configFilePathForDataDir: (dataDir: string) => path.join(dataDir, 'config.yaml'),
 }));
