@@ -1053,7 +1053,6 @@ timeout: 300
                     "language": "auto",
                     "model": "base.en",
                     "sounds": true,
-                    "whisperPath": undefined,
                   },
                 },
                 "sources": {

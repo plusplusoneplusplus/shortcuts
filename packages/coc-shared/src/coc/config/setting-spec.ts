@@ -38,7 +38,7 @@ export interface SettingSpec {
     runtimeFlag?: string;
     /**
      * Skip the generic resolved-config merge for this key — a hand-written
-     * namespace descriptor in namespace-registry.ts owns its resolution.
+     * `rust/core/src/config_file/resolve.rs` in coc-native owns its resolution.
      * File-only leaves with customMerge are not source-tracked.
      */
     customMerge?: boolean;
