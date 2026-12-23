@@ -70,6 +70,8 @@ export interface FrontQueryHandlers {
     'data-dir': () => Promise<{ dataDir: string }>;
     /** The live settings ExtensionService's handlers go by (`rpc/extension-context.ts`). */
     'extension-context': (body: Record<string, unknown>) => Promise<object | undefined>;
+    /** Whether this server hosts sandboxes, and what only it knows of their overview (`rpc/sandbox-service.ts`). */
+    'sandbox-context': (body: Record<string, unknown>) => Promise<object | undefined>;
 }
 
 type Outcome = { result: unknown } | { error: { code: keyof typeof STATUS; message: string } };

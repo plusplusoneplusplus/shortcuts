@@ -8,6 +8,7 @@ import { createChatContext } from './rpc/chat-context';
 import { createScheduleContextQuery } from './schedule/schedule-context';
 import { getProjectRepoClones } from './workspaces/project-repo-clones';
 import { createExtensionContextQuery } from './rpc/extension-context';
+import { createSandboxContextQuery } from './rpc/sandbox-service';
 import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
 /**
  * Creates and manages an HTTP server for the `coc serve` command.
@@ -1144,6 +1145,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         'extension-context': createExtensionContextQuery({
             dataDir, store, config: () => runtimeConfigService.config, cronEnabled: resolvedConfig?.cron?.enabled ?? false,
         }),
+        'sandbox-context': createSandboxContextQuery(rpcDeps.sandboxes),
     });
     installRequestPhases();
     const stopWatchdog = startEventLoopWatchdog();
