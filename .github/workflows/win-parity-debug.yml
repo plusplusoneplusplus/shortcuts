@@ -8,7 +8,11 @@ permissions:
 jobs:
   debug:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -27,6 +31,15 @@ jobs:
           path: packages/coc-native
           run-id: 51258848224
           github-token: ${{ github.token }}
+      - name: Start coc serve and verify health
+        shell: bash
+        run: |
+          sleep 120 | node packages/coc/dist/index.js serve --no-open --port 4111 &
+          server=$!
+          status=0
+          bash scripts/ci/wait-for-health.sh http://127.0.0.1:4111/api/health 60 native || status=$?
+          kill "$server" 2>/dev/null || true
+          exit "$status"
       - working-directory: packages/coc
         env:
           COC_CONFORMANCE_TARGET: rust-front
@@ -35,4 +48,8 @@ jobs:
           bin=$(ls ../coc-native/coc-server.*.exe)
           COC_SERVER_BIN=$(cygpath -wa "$bin")
           export COC_SERVER_BIN
-          npx vitest run test/conformance/rust-front-services.conformance.test.ts
+          for i in $(seq 1 15); do
+            echo "ROUND $i"
+            npx vitest run test/conformance/rust-front-services.conformance.test.ts > out.txt 2>&1 || { echo "ROUNDFAIL $i"; tail -150 out.txt; }
+            grep -a "SLOW" out.txt || true
+          done
