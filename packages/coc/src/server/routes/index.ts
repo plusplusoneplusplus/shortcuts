@@ -43,6 +43,7 @@ import { createSendMessageCapability } from '../processes/send-message-capabilit
 import type { PeerChannel } from '../peers/peer-channel';
 import { registerThreadMessages } from '../peers/thread-messages';
 import { registerSandboxChanges } from '../peers/sandbox-changes';
+import { registerThreadRuns, startThreadRuns } from '../peers/thread-runs';
 import { registerThreadStart, startedSandbox, THREAD_START, THREAD_START_TIMEOUT_MS, type ThreadStartResult } from '../peers/thread-start';
 import { DelegatedJobStore } from '../delegation/delegated-job-store';
 import { RemoteDelegationRequestStore } from '../delegation/remote-delegation-request-store';
@@ -1301,6 +1302,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // Repo sandbox host: other CoC servers' projects run chats here in fresh
     // worktree sets cloned from repo URLs (sandboxes.hostEnabled, default off).
     const sandboxRpc: SandboxServiceDeps = {};
+    let threadRunsReady: Promise<void> | undefined;
     if (dataDir && store) {
         const sandboxesConfig = () => opts.runtimeConfigService?.config.sandboxes ?? opts.resolvedConfig?.sandboxes;
         // A thread's first chat, queued once per task id however often it is asked for.
@@ -1522,6 +1524,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             reportingThread: (projectId, target) => remoteProjectChats.reportingThread(projectId, target),
             remoteThread: (projectId, target) => remoteProjectChats.remoteThread(projectId, target),
         };
+        threadRunsReady = startThreadRuns({
+            store, channel: opts.peerChannel,
+            local: (project, run) => { remoteProjectChats.runEnded(project, run); },
+        });
         // Messages from project threads on remote servers, and from a project
         // owner into the sandbox threads this server hosts for it.
         if (opts.peerChannel) {
@@ -1543,6 +1549,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 },
                 post: ({ processId, content, relayFrom }) => postRelayed({ processId, content, deliveryMode: 'steer', relayFrom }),
             });
+            registerThreadRuns({ channel: opts.peerChannel, runEnded: (project, run, from) => remoteProjectChats.runEnded(project, run, from) });
             // Hosts push their sandbox changes: thread results and lists update at once.
             if (opts.changeFeed) {
                 registerSandboxChanges({ channel: opts.peerChannel, feed: opts.changeFeed, report: () => remoteProjectChats.report() });
@@ -1652,7 +1659,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     );
 
     return { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService,
-        startupReady: Promise.all([remoteResultsReady, remoteReturnReady]).then(() => undefined),
+        startupReady: Promise.all([remoteResultsReady, remoteReturnReady, threadRunsReady]).then(() => undefined),
         teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime,
         // One field per line; add new fields in alphabetical order.
         rpc: {

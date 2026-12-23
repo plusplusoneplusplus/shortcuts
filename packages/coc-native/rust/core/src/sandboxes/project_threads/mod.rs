@@ -12,6 +12,7 @@ mod ask;
 pub(super) mod links;
 mod listing;
 mod report;
+mod runs;
 mod start;
 
 use crate::llm_tools::{ToolError, ToolResult};
@@ -48,6 +49,8 @@ pub fn run(op: &str, args: &Js, ctx: &Js) -> ToolResult {
         "reportStep" => report::step(args, ctx),
         "resolved" => Ok(report::resolved(args, ctx)),
         "resultRead" => report::result_read(args, ctx),
+        "runSeen" => Ok(runs::seen(args)),
+        "runEnded" => runs::ended(args, ctx),
         "found" => Ok(report::found(args)),
         "nextReport" => Ok(report::next_report(args)),
         "offered" => report::offered(args, ctx),

@@ -46,6 +46,9 @@ const MAX_RESULT_READ_ATTEMPTS: f64 = 3.0;
 /// resolved a thread.
 const RESOLVED_PR_GRACE_MS: f64 = 5.0 * 60_000.0;
 const REASON_MAX: usize = 500;
+/// How long a handled run is remembered: twice as long as the event channel
+/// keeps trying to deliver it.
+const HANDLED_RUN_KEPT_MS: f64 = 48.0 * 3_600_000.0;
 
 /// Whether any of `links` still has something to hand back.
 pub fn any_to_report(args: &Js) -> bool {
@@ -139,7 +142,7 @@ fn place(link: &Js, key: &Js) -> Place {
 }
 
 /// Whether the run `key` still has to enter the ledger.
-fn is_new(link: &Js, key: &Js) -> bool {
+pub(super) fn is_new(link: &Js, key: &Js) -> bool {
     matches!(place(link, key), Place::Offer | Place::Queue)
 }
 
@@ -253,21 +256,21 @@ fn first_set(values: [Js; 3]) -> String {
 
 /// Whether the chat counts as resolved. A mark from before a follow-up
 /// reopened the thread lasts only until that follow-up runs.
-fn is_resolved(link: &Js, chat: &Js) -> bool {
+pub(super) fn is_resolved(link: &Js, chat: &Js) -> bool {
     let (resolved, reopened) = (chat.prop("resolvedAt"), link.prop("reopenedAt"));
     resolved.truthy() && !(reopened.truthy() && date_ms(&resolved) <= date_ms(&reopened))
 }
 
 /// The key of the run `chat` lists as ended. endTime is set once per finished
 /// run; older hosts only report activity.
-fn run_key(chat: &Js) -> Js {
+pub(super) fn run_key(chat: &Js) -> Js {
     let at = first_set([chat.prop("endTime"), chat.prop("activityAt"), Js::Undef]);
     Js::Str(format!("run:{}:{at}", chat.prop("status").js_string()))
 }
 
 /// The ended run of a resolved or deleted chat that the parent chat is still
 /// owed: it finished before that, and was not told.
-fn owed_run(link: &Js, chat: &Js, resolved_at: &Js) -> Option<Js> {
+pub(super) fn owed_run(link: &Js, chat: &Js, resolved_at: &Js) -> Option<Js> {
     let status = chat.prop("status");
     let ended = whole_ms(&chat.prop("endTime"))?;
     let resolved = if resolved_at.truthy() { whole_ms(resolved_at)? } else { u64::MAX };
@@ -283,7 +286,7 @@ fn owed_run(link: &Js, chat: &Js, resolved_at: &Js) -> Option<Js> {
 /// Whether `chat`'s run is the one that asked a question the parent chat was
 /// told: its answer starts the next run, and a set the user skipped adds
 /// nothing to tell. Older hosts' keys can't tell, so they report it.
-fn told_with_question(link: &Js, chat: &Js) -> bool {
+pub(super) fn told_with_question(link: &Js, chat: &Js) -> bool {
     let ended = chat.prop("endTime");
     is(&chat.prop("status"), "completed")
         && (is_question(&link.prop("reportKey")) || link.prop("reportedAskKey").truthy())
@@ -396,7 +399,8 @@ pub fn step(args: &Js, ctx: &Js) -> Result<Js, ToolError> {
         if is_resolved(&tracked, &chat) {
             let report = report
                 .spread(vec![("state", Js::str("stopped")), ("reason", Js::str(RESOLVED_REASON))]);
-            pass.store(rest.spread(vec![("report", report)]));
+            let at = some(chat.prop("resolvedAt"));
+            pass.store(merge(&rest, vec![("report", report), ("reportResolvedAt", at)]));
             return Ok(pass.is("done"));
         }
         let reported_at = report.prop("reportedAt");
@@ -529,6 +533,10 @@ pub fn step(args: &Js, ctx: &Js) -> Result<Js, ToolError> {
     if !is_new(&pass.link, &key) {
         // The run was reported (or waits to be): a pull request that merges or
         // closes later is news of its own.
+        if let Some(next) = with_listed(&pass.link, &key, &sandbox) {
+            pass.link = next.clone();
+            pass.store(next);
+        }
         return Ok(pass.event(false, "done"));
     }
     Ok(pass.then(Js::obj(vec![("do", Js::str("read")), ("key", key)])))
@@ -569,21 +577,25 @@ pub fn resolved(args: &Js, ctx: &Js) -> Js {
     if may_close && now_ms(ctx) < date_ms(&chat.prop("resolvedAt")) + RESOLVED_PR_GRACE_MS {
         return Js::Undef;
     }
-    stop_watching(&link, RESOLVED_REASON)
+    let stopped = stop_watching(&link, RESOLVED_REASON);
+    let at = some(chat.prop("resolvedAt"));
+    when(stopped.truthy(), merge(&stopped, vec![("reportResolvedAt", at)]))
 }
 
 /// What a read of the finished run `key` leads to, for `{ link, key, result?,
-/// sandbox, serverIdentity? }` with `link` as stored now: `{ put?, run? }`,
-/// where `run` is to be delivered.
+/// sandbox, serverIdentity?, told? }` with `link` as stored now: `{ put?, run?
+/// }`, where `run` is to be delivered. `told` means its host sent the run, so
+/// there is no other read, and it counts for a thread no longer watched.
 pub fn result_read(args: &Js, ctx: &Js) -> Result<Js, ToolError> {
     let (link, key, result) = (args.prop("link"), args.prop("key"), args.prop("result"));
     let sandbox = args.prop("sandbox");
-    if !is_watched(&link) {
+    let (watched, told) = (is_watched(&link), args.prop("told").truthy());
+    if !watched && !told {
         return Ok(given(vec![]));
     }
     let retry = link.prop("reportReadRetry");
     let mut next = link.clone();
-    if !result.truthy() {
+    if !result.truthy() && !told {
         let attempts = (attempts_for(&retry, &key) + 1.0).min(MAX_RESULT_READ_ATTEMPTS);
         next = link.spread(vec![("reportReadRetry", attempt(&key, attempts))]);
         if attempts < MAX_RESULT_READ_ATTEMPTS {
@@ -610,9 +622,10 @@ pub fn result_read(args: &Js, ctx: &Js) -> Result<Js, ToolError> {
             let report =
                 given(vec![("state", Js::str("suppressed")), ("reportedAt", now_iso(ctx)?)]);
             next = without(&next, &["reportRetry", "reportReadRetry"]).spread(vec![
+                ("reportedRuns", handled_with(&link, &key, ctx)),
                 ("reportKey", key),
                 ("reportPullRequests", told_with(&link, &pull_requests)),
-                ("report", report),
+                ("report", if watched { report } else { link.prop("report") }),
             ]);
         }
         return Ok(given(vec![("put", when(next != link, next.clone()))]));
@@ -695,6 +708,23 @@ pub fn found(args: &Js) -> Js {
     with_held(&link, held)
 }
 
+/// The link with the pull requests its sandbox lists now on the run `key`,
+/// if that waits: its host tells a run as it ends, and finds the pull requests
+/// the run opened just after.
+fn with_listed(link: &Js, key: &Js, sandbox: &Js) -> Option<Js> {
+    let mut held = held_runs(link);
+    let run = held.iter_mut().find(|run| holds(run, key))?;
+    let listed = Js::Arr(listed_pull_requests(link, sandbox));
+    let report = run.prop("report");
+    let thread = report.prop("link");
+    if items(&listed).is_empty() || thread.prop("pullRequests") == listed {
+        return None;
+    }
+    let thread = thread.spread(vec![("pullRequests", listed)]);
+    run.set("report", report.spread(vec![("link", thread)]));
+    Some(with_held(link, held))
+}
+
 /// The report of `run`.
 fn run_report(link: &Js, run: &Js, sandbox: &Js, label: &Js) -> Js {
     let mut thread = public_link(link, label);
@@ -741,6 +771,30 @@ pub fn next_report(args: &Js) -> Js {
     // As of now: another run may have been told since this one was found.
     let report = without(&run.prop("report"), &["knownPullRequests"]);
     merge(&report, vec![("knownPullRequests", told_pull_requests(&link))])
+}
+
+/// The runs of `link` the parent chat needs no more, with `key`; undefined when
+/// `key` is no run. The same run can come from a listing and from its host,
+/// in either order, but its host stops sending it after a day.
+fn handled_with(link: &Js, key: &Js, ctx: &Js) -> Js {
+    let ended = |key: &Js| match key {
+        Js::Str(key) => key
+            .strip_prefix("run:")
+            .and_then(|run| run.split_once(':'))
+            .map_or(f64::NAN, |(_, at)| date_ms(&Js::str(at))),
+        _ => f64::NAN,
+    };
+    if !matches!(key, Js::Str(key) if key.starts_with("run:")) {
+        return Js::Undef;
+    }
+    let since = now_ms(ctx) - HANDLED_RUN_KEPT_MS;
+    let mut handled: Vec<Js> = items(&link.prop("reportedRuns"))
+        .iter()
+        .filter(|known| !known.strict_eq(key) && ended(known) >= since)
+        .cloned()
+        .collect();
+    handled.push(key.clone());
+    Js::Arr(handled)
 }
 
 fn attempts_of(run: &Js) -> u64 {
@@ -790,6 +844,7 @@ pub fn offered(args: &Js, ctx: &Js) -> Result<Js, ToolError> {
         let report = link
             .prop("report")
             .spread(vec![("state", Js::str("failed")), ("reason", Js::Str(reason))]);
+        let next = merge(&next, vec![("reportedRuns", handled_with(&link, &key, ctx))]);
         let failed = next.spread(vec![("reportKey", key), ("report", report)]);
         return Ok(given(vec![
             ("put", if watched { failed } else { next }),
@@ -798,6 +853,7 @@ pub fn offered(args: &Js, ctx: &Js) -> Result<Js, ToolError> {
         ]));
     }
     let mut patch = vec![
+        ("reportedRuns", handled_with(&link, &key, ctx)),
         ("reportPullRequests", told_with(&link, items(&run.prop("link").prop("pullRequests")))),
         ("reportedAskKey", when(is_question(&key), key.clone())),
     ];
