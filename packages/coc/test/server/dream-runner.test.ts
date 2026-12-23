@@ -157,7 +157,7 @@ function createRunner(options: {
                 section === 'analyzer' ? 'You are the CoC Dream analyzer.' : 'You are the CoC Dream critic.',
             getDreamsEnabled: options.getDreamsEnabled ?? (() => true),
             getWorkspaceDreamsEnabled: options.getWorkspaceDreamsEnabled ?? (() => true),
-            listWorkspaceTasks: options.listWorkspaceTasks,
+            listWorkspaceTasks: options.listWorkspaceTasks ?? (() => []),
             now: options.now,
         }),
     };
@@ -166,9 +166,22 @@ function createRunner(options: {
 describe('DreamRunExecutor', () => {
     it('runs a manual dream pass and persists visible cards plus source coverage', async () => {
         await withTempDir(async (dataDir) => {
-            const { runner, store } = createRunner({ dataDir });
+            const runInternalStep = mockInternalStepRunner(
+                JSON.stringify({ candidates: [rawCandidate()] }),
+                JSON.stringify({
+                    decisions: [{
+                        candidateIndex: 0,
+                        verdict: 'accept',
+                        rationale: 'Evidence is repeated, source-linked, and actionable.',
+                    }],
+                }),
+            );
+            const { runner, store } = createRunner({ dataDir, runInternalStep });
+            const { signal } = new AbortController();
 
-            const result = await runner.runManual(WORKSPACE_ID, {
+            const result = await runner.runQueued(WORKSPACE_ID, 'manual', {
+                signal,
+                parentProcessId: 'queue_dream-run-parent',
                 provider: 'claude',
                 model: 'claude-sonnet-4.6',
                 reasoningEffort: 'high',
@@ -187,13 +200,22 @@ describe('DreamRunExecutor', () => {
                 analyzerProcessId: 'queue_dream-analyzer-1',
                 criticProcessId: 'queue_dream-critic-2',
             });
-            expect(result.cards).toHaveLength(1);
-            expect(result.cards[0]).toMatchObject({
+            const cards = await store.listCards(WORKSPACE_ID);
+            expect(cards).toHaveLength(1);
+            expect(cards[0]).toMatchObject({
                 status: 'visible',
                 runId: result.run.id,
                 criticRationale: 'Evidence is repeated, source-linked, and actionable.',
             });
-            expect(result.run.candidateCardIds).toEqual([result.cards[0].id]);
+            expect(result.cardIds).toEqual([cards[0].id]);
+            expect(result.run.candidateCardIds).toEqual([cards[0].id]);
+            const requests = vi.mocked(runInternalStep).mock.calls.map(([request]) => request);
+            for (const request of requests) {
+                expect(request).toMatchObject({ parentProcessId: 'queue_dream-run-parent', model: 'claude-sonnet-4.6', timeoutMs: 3_600_000 });
+                expect(request.signal).toBe(signal);
+            }
+            expect(requests.map(request => request.systemPrompt)).toEqual(['You are the CoC Dream analyzer.', 'You are the CoC Dream critic.']);
+            expect(requests[1].analyzerProcessId).toBe('queue_dream-analyzer-1');
             await expect(store.getRun(WORKSPACE_ID, result.run.id)).resolves.toMatchObject({
                 analyzerProcessId: 'queue_dream-analyzer-1',
                 criticProcessId: 'queue_dream-critic-2',
@@ -211,27 +233,28 @@ describe('DreamRunExecutor', () => {
                 getDreamsEnabled: () => false,
             });
 
-            await expect(runner.runManual(WORKSPACE_ID)).rejects.toThrow(/global config/i);
+            await expect(runner.runQueued(WORKSPACE_ID, 'manual')).rejects.toThrow(/global config/i);
             await expect(store.listRuns(WORKSPACE_ID)).resolves.toEqual([]);
 
             const workspaceDisabled = createRunner({
                 dataDir,
                 getWorkspaceDreamsEnabled: () => false,
             });
-            await expect(workspaceDisabled.runner.runManual(WORKSPACE_ID)).rejects.toThrow(/not enabled for workspace/i);
+            await expect(workspaceDisabled.runner.runQueued(WORKSPACE_ID, 'manual')).rejects.toThrow(/not enabled for workspace/i);
             await expect(store.listRuns(WORKSPACE_ID)).resolves.toEqual([]);
         });
     });
 
     it('marks the run failed when analysis fails after source selection', async () => {
         await withTempDir(async (dataDir) => {
+            const failure = new Error('model unavailable');
             const failingInternalStep = vi.fn<DreamInternalStepRunner>(async (request) => {
                 request.onProcessStarted?.('queue_dream-analyzer-failed');
-                throw new Error('model unavailable');
+                throw failure;
             });
             const { runner, store } = createRunner({ dataDir, runInternalStep: failingInternalStep });
 
-            await expect(runner.runManual(WORKSPACE_ID)).rejects.toThrow(/model unavailable/i);
+            await expect(runner.runQueued(WORKSPACE_ID, 'manual')).rejects.toBe(failure);
 
             const runs = await store.listRuns(WORKSPACE_ID);
             expect(runs).toHaveLength(1);
@@ -250,14 +273,14 @@ describe('DreamRunExecutor', () => {
             const runInternalStep = mockInternalStepRunner(JSON.stringify({ candidates: [] }));
             const { runner, store } = createRunner({ dataDir, runInternalStep });
 
-            const result = await runner.runManual(WORKSPACE_ID);
+            const result = await runner.runQueued(WORKSPACE_ID, 'manual');
 
             expect(result.run).toMatchObject({
                 status: 'completed',
                 analyzerProcessId: 'queue_dream-analyzer-1',
             });
             expect(result.run).not.toHaveProperty('criticProcessId');
-            expect(result.cards).toHaveLength(0);
+            expect(result.cardCount).toBe(0);
             expect(vi.mocked(runInternalStep).mock.calls).toHaveLength(1);
             expect(vi.mocked(runInternalStep).mock.calls[0][0].purpose).toBe('analyzer');
             await expect(store.getRun(WORKSPACE_ID, result.run.id)).resolves.toMatchObject({
@@ -266,7 +289,7 @@ describe('DreamRunExecutor', () => {
         });
     });
 
-    it('skips idle-triggered runs unless the workspace quiet window is satisfied', async () => {
+    it('reports a busy workspace as not idle', async () => {
         await withTempDir(async (dataDir) => {
             const store = processStore({
                 runningEntries: [entry({
@@ -292,7 +315,7 @@ describe('DreamRunExecutor', () => {
                     ]],
                 ]),
             });
-            const { runner, store: dreamStore } = createRunner({
+            const { runner } = createRunner({
                 dataDir,
                 processStore: store,
                 listWorkspaceTasks: () => [
@@ -303,25 +326,21 @@ describe('DreamRunExecutor', () => {
                 now: () => new Date('2026-06-10T00:10:00.000Z'),
             });
 
-            const result = await runner.runIdle(WORKSPACE_ID, { minIdleMs: 60_000 });
+            const idle = await runner.checkIdleReadiness(WORKSPACE_ID, { minIdleMs: 60_000 });
 
-            expect(result).toMatchObject({
-                started: false,
-                idle: {
-                    isIdle: false,
-                    queuedTaskCount: 1,
-                    runningTaskCount: 1,
-                    activeStreamingChatProcessIds: ['process-streaming'],
-                    idleForMs: 10_000,
-                    minIdleMs: 60_000,
-                },
+            expect(idle).toMatchObject({
+                isIdle: false,
+                queuedTaskCount: 1,
+                runningTaskCount: 1,
+                activeStreamingChatProcessIds: ['process-streaming'],
+                idleForMs: 10_000,
+                minIdleMs: 60_000,
             });
-            expect(result.started === false ? result.reason : '').toContain('workspace has 1 queued and 1 running task');
-            await expect(dreamStore.listRuns(WORKSPACE_ID)).resolves.toEqual([]);
+            expect(idle.reasons[0]).toContain('workspace has 1 queued and 1 running task');
         });
     });
 
-    it('runs an idle dream pass once the workspace is quiet long enough', async () => {
+    it('reports a workspace as idle once it is quiet long enough', async () => {
         await withTempDir(async (dataDir) => {
             const { runner } = createRunner({
                 dataDir,
@@ -336,16 +355,7 @@ describe('DreamRunExecutor', () => {
                 now: () => new Date('2026-06-10T00:20:00.000Z'),
             });
 
-            const result = await runner.runIdle(WORKSPACE_ID, { minIdleMs: 60_000 });
-
-            expect(result.started).toBe(true);
-            if (result.started) {
-                expect(result.result.run).toMatchObject({
-                    trigger: 'idle',
-                    status: 'completed',
-                });
-                expect(result.result.cards).toHaveLength(1);
-            }
+            await expect(runner.checkIdleReadiness(WORKSPACE_ID, { minIdleMs: 60_000 })).resolves.toMatchObject({ isIdle: true, reasons: [] });
         });
     });
 });

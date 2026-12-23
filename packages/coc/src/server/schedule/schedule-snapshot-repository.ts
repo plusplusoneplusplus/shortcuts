@@ -3,17 +3,16 @@
  * snapshot: per-repo `schedules/*.yaml` files on disk plus `schedule_runs`
  * rows in the SQLite process store. Kept next to schedule persistence so
  * schedule schema changes stay paired with their backup/restore behavior.
- * coc-native writes the YAML (js-yaml's exact output) and the run rows;
- * reading YAML back stays here.
+ * coc-native writes and parses the YAML and holds the run rows.
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
-import * as yaml from 'js-yaml';
 import {
     countScheduleRuns,
     deleteAllScheduleRuns,
     importSnapshotScheduleRuns,
+    loadYaml,
     snapshotScheduleRuns,
     writeSnapshotScheduleYamls,
 } from '@plusplusoneplusplus/coc-native';
@@ -57,7 +56,7 @@ export class ScheduleSnapshotRepository {
                 for (const file of yamlFiles) {
                     const filePath = path.join(schedulesDir, file);
                     try {
-                        const parsed = yaml.load(fs.readFileSync(filePath, 'utf-8'));
+                        const parsed = loadYaml(fs.readFileSync(filePath, 'utf-8'));
                         if (parsed && typeof parsed === 'object') {
                             schedules.push(parsed);
                         }
@@ -181,7 +180,7 @@ export class ScheduleSnapshotRepository {
 
         for (const file of fs.readdirSync(schedulesDir).filter(f => f.endsWith('.yaml'))) {
             try {
-                const parsed = yaml.load(fs.readFileSync(path.join(schedulesDir, file), 'utf-8')) as { id?: unknown };
+                const parsed = loadYaml(fs.readFileSync(path.join(schedulesDir, file), 'utf-8')) as { id?: unknown };
                 if (typeof parsed?.id === 'string' && parsed.id) {
                     existingIds.add(parsed.id);
                 }

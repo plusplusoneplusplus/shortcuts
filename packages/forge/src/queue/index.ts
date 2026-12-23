@@ -64,11 +64,9 @@ export {
     // Events
     QueueChangeType,
     QueueChangeEvent,
-    QueueEvents,
     DrainEvent,
     DrainCompleteEvent,
     DrainTimeoutEvent,
-    QueueExecutorDrainEvents,
 
     // Executor types
     TaskExecutionResult,
@@ -94,15 +92,6 @@ export {
     isQueueProcessId,
     ensureQueueProcessId,
 } from './types';
-
-// ============================================================================
-// Follow-Prompt Utilities
-// ============================================================================
-
-export {
-    FollowPromptPayload,
-    buildFollowPromptText,
-} from './follow-prompt';
 
 // ============================================================================
 // Task Queue Manager

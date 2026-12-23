@@ -15,7 +15,7 @@ import { tr } from '../../../i18n';
 export interface BackgroundTasksIndicatorProps {
     backgroundTasks: BackgroundTasksState;
     /** Stops the chat and its background tasks. */
-    onStop?: () => void;
+    onStop?: () => void | Promise<void>;
 }
 
 export function BackgroundTasksIndicator({ backgroundTasks, onStop }: BackgroundTasksIndicatorProps) {
@@ -41,10 +41,14 @@ export function BackgroundTasksIndicator({ backgroundTasks, onStop }: Background
     const canExpand = !idle && allItems.some(item => item.description);
     const shouldCollapse = !idle && allItems.length > 3;
 
-    const stop = () => {
+    const stop = async () => {
         if (!onStop || stopping) return;
         setStopping(true);
-        onStop();
+        try {
+            await onStop();
+        } finally {
+            setStopping(false);
+        }
     };
 
     return (

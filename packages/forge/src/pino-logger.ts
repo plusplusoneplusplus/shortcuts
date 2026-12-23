@@ -110,10 +110,3 @@ export function createPinoAdapter(pinoLogger: pino.Logger): Logger {
         error: (category, message, error) => pinoLogger.error({ category, err: error }, message),
     };
 }
-
-/**
- * Useful in tests as a drop-in replacement for the hand-rolled `nullLogger`.
- */
-export function createPinoNullLogger(): Logger {
-    return createPinoAdapter(pino({ level: 'silent' }));
-}

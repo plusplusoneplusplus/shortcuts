@@ -590,6 +590,14 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         return ps ?? ts;
     })();
     const isActiveGeneration = effectiveStatus === 'running' || effectiveStatus === 'cancelling' || isStreaming;
+    const detachedShells: import('./hooks/useChatSSE').BackgroundTasksState['backgroundShells'] = processDetails?.backgroundCommands ?? [];
+    const visibleBackgroundTasks = backgroundTasks?.backgroundTotalActive ? backgroundTasks : detachedShells.length > 0 ? {
+        backgroundAgents: [],
+        backgroundShells: detachedShells,
+        backgroundTotalActive: detachedShells.length,
+        backgroundWaitingForDrain: false,
+        agentIdle: !isActiveGeneration,
+    } : null;
 
     // ── Chat Pad: one per chat, loaded from the chat's owning server ──
     const chatPadEnabled = useChatPadEnabled();
@@ -1705,13 +1713,19 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         setStopNotice(null);
         let restored: string[] = [];
         try {
-            restored = await observeChatRequest(stopChatAndCollectRestored(chatRpc(client), processId), () => {
+            const stopped = await observeChatRequest(stopChatAndCollectRestored(chatRpc(client), processId), () => {
                 setStopNotice({ scope: stopScope, text: tr('chat.stopIsNotConfirmedYetThe') });
             }, stopScope.abort.signal);
             if (stopScope.abort.signal.aborted) return;
             setStopNotice(null);
-            // Stop ends the background tasks too; do not wait for the stream to say so.
-            setBackgroundTasks(null);
+            restored = stopped.restoredMessages;
+            if (stopped.chat) {
+                const backgroundCommands = stopped.chat.backgroundCommands.map(command => ({
+                    id: command.id, description: command.description, pid: command.pid,
+                }));
+                if (backgroundCommands.length === 0) setBackgroundTasks(null);
+                setProcessDetails((previous: typeof processDetails) => previous ? { ...previous, backgroundCommands } : previous);
+            }
         } catch (error) {
             if (!stopScope.abort.signal.aborted) {
                 setStopNotice({ scope: stopScope, text: getSpaCocClientErrorMessage(error, tr('chat.couldNotConfirmStopCheckThe')) });
@@ -2066,7 +2080,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         turns={turns}
                         historyPaging={pagingEnabled ? historyPaging : undefined}
                         pendingQueue={pendingQueue}
-                        backgroundTasks={backgroundTasks}
+                        backgroundTasks={visibleBackgroundTasks}
                         onStopBackgroundTasks={handleStop}
                         streamStallMinutes={streamStallMinutes}
                         pendingAskUserBatch={pendingAskUserBatch}

@@ -58,7 +58,9 @@ vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
     CopilotCliConnection: fake.FakeConnection,
 }));
 
-import { CopilotCliClient, COPILOT_PROTOCOL_VERSION, SHUTDOWN_TIMEOUT_MS } from '../../../src/agents/copilot-cli/client';
+import { CopilotCliClient, CopilotCliSession, COPILOT_PROTOCOL_VERSION, SHUTDOWN_TIMEOUT_MS } from '../../../src/agents/copilot-cli/client';
+import * as native from '@plusplusoneplusplus/coc-native';
+import { listRunningCopilotShells } from '../../../src/agents/copilot-background-shells';
 
 const { FakeConnection } = fake;
 type Fake = InstanceType<typeof FakeConnection>;
@@ -88,6 +90,31 @@ async function started(options: Partial<ConstructorParameters<typeof CopilotCliC
 }
 
 describe('launch and handshake', () => {
+    it('lists detached shells through the RPC proxy without calling a list.call RPC', async () => {
+        const { client, conn } = await started();
+        const session = new CopilotCliSession('detached-session', client, {});
+        const shells = [{ id: '0', type: 'shell', description: 'sleep 120', pid: 4242 }];
+        const parse = vi.spyOn(native, 'copilotRunningShells').mockReturnValue(shells);
+        FakeConnection.responder = (method, params) => {
+            if (method === 'session.tasks.list') return {
+                tasks: [{ type: 'shell', id: '0', status: 'running', command: 'sleep 120', pid: 4242 }],
+            };
+            if (method === 'session.tasks.list.call') throw new Error('Unknown method');
+            return defaultResponder(method, params);
+        };
+        try {
+            expect(await listRunningCopilotShells(session)).toEqual(shells);
+            expect(parse).toHaveBeenCalledWith([
+                { type: 'shell', id: '0', status: 'running', command: 'sleep 120', pid: 4242 },
+            ]);
+            expect(conn.methods()).toContain('session.tasks.list');
+            expect(conn.methods()).not.toContain('session.tasks.list.call');
+        } finally {
+            parse.mockRestore();
+            await client.stop();
+        }
+    });
+
     it('spawns once with the launch, a token through the env and connect with Entra + task kinds', async () => {
         const { client, conn } = await started({
             args: ['/cli/index.js'], cwd: tmpdir(), gitHubToken: 'gho_fixture', useLoggedInUser: false, logLevel: 'debug',

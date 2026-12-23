@@ -28,8 +28,8 @@ import {
     buildFollowUpSuggestionsAddon,
     buildSearchConversationsAddon,
     buildTavilyWebSearchAddon,
-    applyLlmToolPreferences,
 } from './prompt-builder';
+import { applyLlmToolPreferences } from '@plusplusoneplusplus/coc-native';
 import {
     buildChatModeDirective,
     buildSourceLocationMarkdownLinkSystemMessage,

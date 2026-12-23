@@ -14,8 +14,9 @@
 import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
-import { compareVersions, getBundledSkillsPath } from '@plusplusoneplusplus/forge';
+import { getBundledSkillsPath } from '@plusplusoneplusplus/forge';
 import {
+    compareVersions,
     detectSource,
     scanForSkills,
     installSkills,

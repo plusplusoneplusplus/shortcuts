@@ -41,10 +41,10 @@ describe('buildAskUserAddon', () => {
 
 describe('assertNoAskUserConflict', () => {
     // Import here to keep test file self-contained
-    let assertNoAskUserConflict: typeof import('../../../src/server/executors/prompt-builder').assertNoAskUserConflict;
+    let assertNoAskUserConflict: typeof import('@plusplusoneplusplus/coc-native').assertNoAskUserConflict;
 
     beforeAll(async () => {
-        const mod = await import('../../../src/server/executors/prompt-builder');
+        const mod = await import('@plusplusoneplusplus/coc-native');
         assertNoAskUserConflict = mod.assertNoAskUserConflict;
     });
 

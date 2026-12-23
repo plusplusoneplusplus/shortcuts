@@ -144,6 +144,17 @@ impl NativeSshConnectorCore {
     }
 
     #[napi]
+    pub fn forward_unhealthy(
+        &mut self,
+        server_id: String,
+        generation: u32,
+        message: String,
+        now: f64,
+    ) -> SshOutcome {
+        self.core.forward_unhealthy(&server_id, generation, message, now)
+    }
+
+    #[napi]
     pub fn retry_due(
         &mut self,
         server_id: String,

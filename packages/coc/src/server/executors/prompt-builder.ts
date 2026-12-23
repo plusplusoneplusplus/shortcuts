@@ -1,14 +1,15 @@
 /**
  * Prompt Builder
  *
- * The chat tool addons (each tool with its guidance suffix), the per-turn
- * tool preference filter and the ask-user conflict check.
+ * The chat tool addons (each tool with its guidance suffix). The per-turn
+ * tool preference filter (`applyLlmToolPreferences`), the ask-user conflict
+ * check (`assertNoAskUserConflict`) and the web search guidance run natively
+ * in `@plusplusoneplusplus/coc-native` (`executor-decisions.ts`).
  */
 
 import type { Tool } from '../../agents';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { SendMessageOptions } from '../../agents';
-import { tagGuidanceSuffix } from '@plusplusoneplusplus/coc-native';
+import { webSearchGuidanceSuffix } from '@plusplusoneplusplus/coc-native';
 import * as path from 'path';
 import { CONFIG_FILE_NAME, resolveConfig } from '../../config';
 import type { AskUserAnswerInput, AskUserAnswerValue, AskUserApprovalDecision, AskUserApprovalRequest, AskUserToolDeps } from '../llm-tools/ask-user-tool';
@@ -30,7 +31,6 @@ import { createWorkspaceDirectory, type WorkspaceDirectory } from '../servers/wo
 import type { LaunchRalphFn } from '../ralph/ralph-launch-service';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { createGetConversationTool } from '../llm-tools/get-conversation-tool';
-import { filterDisabledLlmTools } from '../llm-tools/llm-tool-registry';
 import type { CronToolDeps } from '../llm-tools/cron-tools';
 import { createCronTool, createScheduleWakeupTool } from '../llm-tools/cron-tools';
 import { createSearchConversationsTool } from '../llm-tools/search-conversations-tool';
@@ -130,7 +130,7 @@ export function buildSearchConversationsAddon(
  * the same defensive pattern {@link buildSearchConversationsAddon} uses when the
  * store cannot search. The tool is opt-in: even when wired here it is filtered
  * out unless the user enables it (see `DEFAULT_DISABLED_LLM_TOOLS` /
- * {@link applyLlmToolPreferences}).
+ * `applyLlmToolPreferences` (coc-native)).
  *
  * @param store        ProcessStore — used to validate the target workspace exists.
  * @param workspaceId  The caller's current workspace; the default create-mode target.
@@ -235,31 +235,6 @@ export function buildAskUserAddon(
     };
 }
 
-/**
- * Validates that a session does not enable both the custom CoC `ask_user` tool
- * and the SDK's native `onUserInputRequest` callback simultaneously.
- *
- * CoC uses its own custom `ask_user` tool (with structured question types,
- * SSE-driven SPA widget, and pending-question lifecycle). The SDK also has a
- * simpler built-in `ask_user` capability gated by `onUserInputRequest`.
- * Enabling both creates ambiguous ownership of user prompts.
- *
- * Call this before sending options to the SDK to catch configuration mistakes.
- *
- * @throws Error if both paths are active.
- */
-export function assertNoAskUserConflict(options: Pick<SendMessageOptions, 'tools' | 'onUserInputRequest'>): void {
-    if (!options.onUserInputRequest) return;
-    const hasCustomAskUser = options.tools?.some(t => t.name === 'ask_user') ?? false;
-    if (hasCustomAskUser) {
-        throw new Error(
-            'Configuration conflict: both a custom ask_user tool and native ' +
-            'onUserInputRequest are enabled. Only one ask-user authority should ' +
-            'be active per session.',
-        );
-    }
-}
-
 // ============================================================================
 // Tavily Web Search
 // ============================================================================
@@ -267,7 +242,7 @@ export function assertNoAskUserConflict(options: Pick<SendMessageOptions, 'tools
 /**
  * Builds the tools array and prompt suffix for the `tavily_web_search` tool.
  * The tool is always created; filtering by disabled state is done later via
- * {@link applyLlmToolPreferences}.
+ * `applyLlmToolPreferences` (coc-native).
  *
  * @param dataDir - Base data directory for resolving providers.json / API key.
  */
@@ -279,14 +254,7 @@ export function buildTavilyWebSearchAddon(
     }
 
     const { tool } = createTavilyWebSearchTool({ dataDir });
-    const suffix = tagGuidanceSuffix(
-        'web_search_tool',
-        'You have access to the `tavily_web_search` tool. ' +
-        'Use it proactively when the user asks about recent events, version-specific behavior, ' +
-        'newly released libraries/APIs, ongoing incidents, or anything likely past your knowledge cutoff.',
-    );
-
-    return { tools: [tool], suffix };
+    return { tools: [tool], suffix: webSearchGuidanceSuffix() };
 }
 
 // ============================================================================
@@ -464,42 +432,6 @@ export function buildCreatePullRequestAddon(
     const { tool } = createCreatePullRequestTool(deps);
     // No prose suffix — the tool description carries its own guidance.
     return { tools: [tool], suffix: '' };
-}
-
-// ============================================================================
-// LLM Tool Preferences
-// ============================================================================
-
-/**
- * Filters the assembled tools + per-addon prose by the per-repo disabled
- * LLM tools list, and returns the surviving tools alongside the
- * aggregated `toolGuidance` block.
- *
- * Each entry in `toolsWithSuffix` is a named tool paired with the prose
- * that describes it. When a tool is disabled, both the tool and its prose
- * are removed from the output.
- *
- * The aggregated prose is exposed as `toolGuidance` (not `suffix`) because
- * callers route it into the system message via
- * `systemMessageBuilder().appendToolGuidance(...)` rather than appending
- * it to the user prompt.
- */
-export function applyLlmToolPreferences(
-    toolsWithSuffix: Array<{ tools: Tool<any>[]; suffix: string }>,
-    disabledLlmTools: string[] | undefined,
-): { tools: Tool<any>[]; toolGuidance: string } {
-    const allTools: Tool<any>[] = [];
-    let toolGuidance = '';
-
-    for (const entry of toolsWithSuffix) {
-        const filtered = filterDisabledLlmTools(entry.tools, disabledLlmTools);
-        if (filtered.length > 0) {
-            allTools.push(...filtered);
-            toolGuidance += entry.suffix;
-        }
-    }
-
-    return { tools: allTools, toolGuidance };
 }
 
 // Re-export for convenience

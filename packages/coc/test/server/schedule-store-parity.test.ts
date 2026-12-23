@@ -7,7 +7,7 @@
  * the legacy `schedules.json` migration), ScheduleManager's
  * `.github/schedules/` writer and ScheduleSnapshotRepository did on disk and
  * in `schedule_runs`. This replays it through coc's classes, so the queueing,
- * logging, js-yaml reads and error handling around the native calls are
+ * logging, YAML reads and error handling around the native calls are
  * checked too. Error texts are Linux's; elsewhere only failure is compared.
  */
 
