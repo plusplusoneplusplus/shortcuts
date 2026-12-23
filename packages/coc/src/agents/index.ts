@@ -64,7 +64,7 @@ export type {
     UserInputHandler,
 } from './types';
 
-export { defineTool, approveAll, scriptsServedByCocServer, servedByCocServer } from './types';
+export { defineTool, approveAll, scriptsServedByCocServer, servedByCocServer, heldForApproval } from './types';
 
 export { getModelContextWindow } from '@plusplusoneplusplus/coc-native';
 

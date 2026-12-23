@@ -14,8 +14,8 @@
 //! up here, and the web is searched here ([`web_search`]); the few operations
 //! only Node can answer (another server's chats, the dashboard, a chat's pull
 //! request links) are asked of it one by one (`agent-tool-op`). Every other tool runs whole in Node
-//! (`agent-tool-call`). A tool the user has to approve is one of those, since
-//! the question is asked there. The scripts of a turn that runs here run here
+//! (`agent-tool-call`). A tool the user has to approve runs here only once Node,
+//! which asks the user, has said so (`agent-tool-approval`). The scripts of a turn that runs here run here
 //! too ([`scripts`]).
 //!
 //! The rules that keep changes to one chat's decision cards apart hold one lock
@@ -69,6 +69,10 @@ pub struct Tool {
     /// Set for a tool answered here: the ids the model may not choose, such as
     /// `processId`. Without it Node runs the tool.
     pub context: Option<Value>,
+    /// The user has to approve each call. Node asks: a tool that runs there
+    /// does it itself.
+    #[serde(default)]
+    pub approval: bool,
     /// Set for a `run_tool_script` whose scripts run here.
     #[serde(default)]
     pub scripts: Option<scripts::Scripts>,
@@ -264,10 +268,13 @@ impl AgentTools {
                     (offered.turn.clone(), tool, offered.stop.clone())
                 };
                 match (turn, tool) {
-                    (Some(turn), Some(Tool { scripts: Some(scripts), .. })) => {
-                        self.run_script(&turn, scripts, &arguments, &stop).await
-                    }
-                    (Some(turn), Some(tool)) => self.call(&turn, &tool, &arguments).await,
+                    (Some(turn), Some(mut tool)) => match tool.scripts.take() {
+                        Some(scripts) => match self.approve(&turn, &tool, None, &arguments).await {
+                            Ok(()) => self.run_script(&turn, scripts, &arguments, &stop).await,
+                            Err(refusal) => refusal,
+                        },
+                        None => self.call(&turn, &tool, None, &arguments).await,
+                    },
                     (Some(_), None) => text_result(format!("Unknown tool: {name}"), true),
                     (None, _) => {
                         let ended = format!("The turn has ended; cannot call tool \"{name}\"");
@@ -278,9 +285,35 @@ impl AgentTools {
         }
     }
 
+    /// Settle whether a call may run here; the refusal is its answer. Anything
+    /// but a clear yes refuses. `id` is the call's row on the live turn.
+    async fn approve(
+        &self,
+        turn: &str,
+        tool: &Tool,
+        id: Option<&str>,
+        arguments: &Value,
+    ) -> Result<(), Value> {
+        if !tool.approval {
+            return Ok(());
+        }
+        let call = json!({ "turn": turn, "id": id, "name": tool.name, "arguments": arguments });
+        match self.ask_node("agent-tool-approval", &call).await {
+            Ok(answer) if answer["allowed"] == true => Ok(()),
+            Ok(refusal) if refusal["content"].is_array() => Err(refusal),
+            Ok(_) => Err(text_result("the CoC server did not say whether the call may run", true)),
+            Err(error) => Err(text_result(error.message, true)),
+        }
+    }
+
     /// Run one tool of a turn. Answers an MCP `CallToolResult`; a failure is
     /// one with `isError`.
-    pub async fn call(&self, turn: &str, tool: &Tool, arguments: &Value) -> Value {
+    async fn call(&self, turn: &str, tool: &Tool, id: Option<&str>, arguments: &Value) -> Value {
+        if tool.context.is_some() {
+            if let Err(refusal) = self.approve(turn, tool, id, arguments).await {
+                return refusal;
+            }
+        }
         let result = match &tool.context {
             Some(context) => {
                 let (args, context) = (Js::from_value(arguments), Js::from_value(context));
