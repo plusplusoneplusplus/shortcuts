@@ -158,7 +158,7 @@ export function EffortPillSelector({
                 aria-label={tr('chat.reasoningEffort')}
             >
                 <BarsIcon filled={triggerFilled} className={triggerBarClass} />
-                <span className="font-mono text-[10.5px] font-medium text-[#848484] dark:text-[#999] truncate">
+                <span className="font-mono text-[10.5px] font-medium text-[#848484] dark:text-[#999] truncate [@container_(max-width:339px)]:hidden">
                     {triggerLabel}
                 </span>
                 <svg

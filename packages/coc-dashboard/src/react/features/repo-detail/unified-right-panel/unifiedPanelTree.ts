@@ -38,6 +38,9 @@ export const UNIFIED_PANEL_VIEW_MIN_WIDTH = 220;
 /** Panel width below which the tree cannot be shown at all. */
 export const UNIFIED_TREE_MIN_PANEL_WIDTH = UNIFIED_TREE_MIN_WIDTH + UNIFIED_PANEL_VIEW_MIN_WIDTH;
 
+/** Same, for a panel that covers a phone or small window: two columns there would both be too thin to use. */
+export const UNIFIED_TREE_MIN_SCREEN_WIDTH = 560;
+
 /** The tree column's persisted state for one panel scope. */
 export interface UnifiedPanelTreeState {
     /** Whether the user has the column open. Survives everything but a toggle. */
@@ -82,8 +85,13 @@ export function clampUnifiedTreeWidth(width: number, panelWidth: number): number
  * Whether the column is on screen right now: the user has it open AND the panel is wide enough to hold it beside a
  * usable view. A panel dragged too narrow hides the tree without touching the stored bit, so widening restores it.
  */
-export function isUnifiedTreeVisible(state: UnifiedPanelTreeState, panelWidth: number): boolean {
-    return state.open && panelWidth >= UNIFIED_TREE_MIN_PANEL_WIDTH;
+export function isUnifiedTreeVisible(state: UnifiedPanelTreeState, panelWidth: number, fillsScreen = false): boolean {
+    return state.open && unifiedTreeFits(panelWidth, fillsScreen);
+}
+
+/** Whether a panel this wide can hold the column beside a usable view. `fillsScreen`: the panel covers the page. */
+export function unifiedTreeFits(panelWidth: number, fillsScreen = false): boolean {
+    return panelWidth >= (fillsScreen ? UNIFIED_TREE_MIN_SCREEN_WIDTH : UNIFIED_TREE_MIN_PANEL_WIDTH);
 }
 
 // ── Codec ──

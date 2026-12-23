@@ -10,7 +10,7 @@ import { Ic3DirectMessageClient, Ic3ReactionClient, TeamsOperationError, type Ic
 import type { TeamsIc3Chat, TeamsIc3Message, TeamsIc3Page, TeamsIc3Session } from '@plusplusoneplusplus/coc-native';
 import { DEFAULT_CONFIG, mergeConfig } from '../../../src/config';
 import { type CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
-import { CLIConfigSchema } from '../../../src/config/schema';
+import { CLIConfigSchema } from '../../helpers/config-rules';
 import { createTeamsIc3OwnCommandsRuntime } from '../../../src/server/messaging/teams-ic3-own-commands-runtime';
 import type { ScheduleQueueEventBus } from '../../../src/server/schedule/schedule-queue-await';
 import { createDecisionService } from '../../../src/server/decisions/decision-service';
