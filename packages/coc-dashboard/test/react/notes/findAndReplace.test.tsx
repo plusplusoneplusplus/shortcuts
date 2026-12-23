@@ -94,35 +94,37 @@ describe('find & replace — searching', () => {
 });
 
 describe('find & replace — match navigation', () => {
-    it('goToNextResult advances through matches and wraps at the end', () => {
+    // Since @tiptap/extension-find-and-replace 3.35 a new search only highlights its first match; the first
+    // Next or Previous visits (selects) that match, and later steps move from it.
+    it('goToNextResult first visits the highlighted match, then advances and wraps at the end', () => {
         const editor = makeEditor('<p>a a a</p>');
         expect(search(editor, 'a')).toBe(3);
+        expect(findState(editor).currentIndex).toBe(0);
 
-        const seen: (number | null)[] = [findState(editor).currentIndex];
-        for (let i = 0; i < 3; i++) {
+        const seen: (number | null)[] = [];
+        const selected: number[] = [];
+        for (let i = 0; i < 4; i++) {
             editor.commands.goToNextResult();
             seen.push(findState(editor).currentIndex);
+            selected.push(editor.state.selection.from);
         }
 
-        // Four positions visited over three matches — the last one wrapped back
-        // onto an index already seen.
-        expect(seen).toHaveLength(4);
-        expect(seen[3]).toBe(seen[0]);
-        expect(new Set(seen).size).toBe(3);
+        expect(seen).toEqual([0, 1, 2, 0]);
+        const starts = findState(editor).results.map(r => r.from);
+        expect(selected).toEqual([starts[0], starts[1], starts[2], starts[0]]);
     });
 
-    it('goToPreviousResult walks backwards and wraps at the start', () => {
+    it('goToPreviousResult first visits the highlighted match, then walks backwards and wraps at the start', () => {
         const editor = makeEditor('<p>a a a</p>');
         search(editor, 'a');
 
-        const first = findState(editor).currentIndex;
         editor.commands.goToPreviousResult();
-        const back = findState(editor).currentIndex;
-
-        expect(back).not.toBe(first);
+        expect(findState(editor).currentIndex).toBe(0);
+        editor.commands.goToPreviousResult();
+        expect(findState(editor).currentIndex).toBe(2);
         // Stepping forward again returns to where it started.
         editor.commands.goToNextResult();
-        expect(findState(editor).currentIndex).toBe(first);
+        expect(findState(editor).currentIndex).toBe(0);
     });
 
     it('navigation on an empty result set is a no-op rather than a throw', () => {
