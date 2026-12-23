@@ -2109,8 +2109,6 @@ export declare class NativeTriggerStoreHandle {
   getAll(): Array<NativeTriggerRecord>
   delete(id: string): boolean
   countActive(): number
-  /** Take the SQLite writer inside an open transaction. */
-  reserveWriter(): void
 }
 
 /** The turn timings; creating it creates the table and its indexes. */

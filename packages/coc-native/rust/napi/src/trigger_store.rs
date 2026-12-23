@@ -151,12 +151,6 @@ impl NativeTriggerStoreHandle {
     pub fn count_active(&self) -> Result<f64> {
         trigger::count_active(&self.database).map(|count| count as f64).map_err(to_napi_error)
     }
-
-    /// Take the SQLite writer inside an open transaction.
-    #[napi]
-    pub fn reserve_writer(&self) -> Result<()> {
-        trigger::reserve_writer(&self.database).map_err(to_napi_error)
-    }
 }
 
 /// The PR auto-repair ledger (`pr_auto_repair_armed`) over one shared

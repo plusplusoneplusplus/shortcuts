@@ -86,10 +86,11 @@ impl ThreadResolveRequests {
         if self.database.prepare(find).get(&one)?.is_none() {
             return Ok(false);
         }
-        self.database
+        let dropped = self
+            .database
             .prepare("DELETE FROM thread_resolve_requests WHERE process_id = ?")
             .run(&one)?;
-        Ok(true)
+        Ok(dropped.changes > 0)
     }
 
     /// Every `(chat, time)`, oldest first.
