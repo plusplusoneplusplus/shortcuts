@@ -65,7 +65,7 @@ export declare const enum ErrorCode {
   /** r" Generic file system error. */
   FileSystemError = 'FILE_SYSTEM_ERROR',
   /** r" Error code could not be determined. */
-  Unknown = 'UNKNOWN'
+  Unknown = 'UNKNOWN',
 }
 
 /** r" DAG workflow error codes; the TypeScript constants are generated from this enum. */
@@ -89,8 +89,9 @@ export declare const enum WorkflowErrorCode {
   /** r" A script node produced output that could not be parsed. */
   ScriptInvalidOutput = 'SCRIPT_INVALID_OUTPUT',
   /** r" A script node exited with a non-zero exit code. */
-  ScriptNonzeroExit = 'SCRIPT_NONZERO_EXIT'
+  ScriptNonzeroExit = 'SCRIPT_NONZERO_EXIT',
 }
+
 /**
  * An Azure DevOps REST client with `azure-devops-node-api`'s request and
  * error semantics. Tokens are the caller's; only server location data is
@@ -2894,8 +2895,8 @@ export interface AutoProviderRuleDecision {
   reason: string
   availabilityReason?: string
   normalThreshold: AutoProviderQuotaCheck
-weeklyGuard: AutoProviderQuotaCheck & { enabled: boolean }
-warnings: string[]
+  weeklyGuard: AutoProviderQuotaCheck & { enabled: boolean }
+  warnings: string[]
 }
 
 export interface BaseAnchorData {
@@ -2932,12 +2933,12 @@ export interface BrowserAnnotationComment {
 export interface BrowserAnnotationPayloadSelection {
   type: 'selection'
   kind: 'element' | 'area'
-rect: { x: number; y: number; width: number; height: number }
-tag?: string
-immediate: boolean
-page: { url: string; title: string; viewport: { width: number; height: number; devicePixelRatio: number } }
-element?: { selector: string | null; shadowHosts: (string | null)[]; tag: string; id: string;
-classes: string[]; text: string; outerHTML: string }
+  rect: { x: number; y: number; width: number; height: number }
+  tag?: string
+  immediate: boolean
+  page: { url: string; title: string; viewport: { width: number; height: number; devicePixelRatio: number } }
+  element?: { selector: string | null; shadowHosts: (string | null)[]; tag: string; id: string;
+  classes: string[]; text: string; outerHTML: string }
 }
 
 export interface BrowserCommand {
@@ -2994,7 +2995,7 @@ export interface BrowserCommandResult {
   valueTruncated?: boolean
   handoffNote?: string
   lateBlock?: string
-image?: { data: string; mimeType: 'image/jpeg' | 'image/png' }
+  image?: { data: string; mimeType: 'image/jpeg' | 'image/png' }
 }
 
 export interface BrowserControlElement {
@@ -9894,9 +9895,9 @@ export interface RalphContext {
   sessionId?: string
   loopIndex?: number
   phase?: 'grilling' | 'executing' | 'complete'
-humanInput?: {iteration:number;answeredAt:string;answers:Array<{question:string;answer:string|string[]}>;note?:string}
-finalCheck?: {kind:'goal-gap-check';checkIndex:number;sourceIteration:number;loopIndex:number}
-submit?: {kind:'submit-pr';submitIndex:number}
+  humanInput?: {iteration:number;answeredAt:string;answers:Array<{question:string;answer:string|string[]}>;note?:string}
+  finalCheck?: {kind:'goal-gap-check';checkIndex:number;sourceIteration:number;loopIndex:number}
+  submit?: {kind:'submit-pr';submitIndex:number}
 }
 
 /** `decideRalphFinalCheckActions` without `adapterContext`, as JSON; `nowIso` is required. */
@@ -11730,10 +11731,10 @@ export interface ThreadResultReport {
   summary: string
   reason?: string
   askBatchId?: string
-thread: {serverIdentity?:string;workspaceId:string;processId?:string;threadId:string;server?:string}
-branch?: string
-pullRequests?: Array<{name:string;url:string;state?:string;known?:boolean}>
-links: Array<string>
+  thread: {serverIdentity?:string;workspaceId:string;processId?:string;threadId:string;server?:string}
+  branch?: string
+  pullRequests?: Array<{name:string;url:string;state?:string;known?:boolean}>
+  links: Array<string>
 }
 
 /** The enabled provider quota with the least left. */
@@ -12383,44 +12384,45 @@ export interface WslUncPath {
   distro: string
   linuxPath: string
 }
+
 export declare const enum AgentAttachmentKind {
   File = 'file',
-  Directory = 'directory'
+  Directory = 'directory',
 }
 
 export declare const enum AgentCompactionExecution {
   Background = 'background',
-  Blocking = 'blocking'
+  Blocking = 'blocking',
 }
 
 export declare const enum AgentCompactionPhase {
   Started = 'started',
   Completed = 'completed',
-  Failed = 'failed'
+  Failed = 'failed',
 }
 
 export declare const enum AgentCompactionTrigger {
   Threshold = 'threshold',
   Overflow = 'overflow',
-  Other = 'other'
+  Other = 'other',
 }
 
 export declare const enum AgentCostSource {
   Native = 'native',
   Estimated = 'estimated',
-  Mixed = 'mixed'
+  Mixed = 'mixed',
 }
 
 export declare const enum AgentMessageMode {
   Append = 'append',
-  Replace = 'replace'
+  Replace = 'replace',
 }
 
 export declare const enum AgentToolEventKind {
   ToolStart = 'tool-start',
   ToolComplete = 'tool-complete',
   ToolFailed = 'tool-failed',
-  ToolProgress = 'tool-progress'
+  ToolProgress = 'tool-progress',
 }
 
 export interface AiInvocationResult {
@@ -12558,7 +12560,7 @@ export interface ContentSearchResult {
 
 export declare const enum DeliveryMode {
   Immediate = 'immediate',
-  Enqueue = 'enqueue'
+  Enqueue = 'enqueue',
 }
 
 export interface DetectedPullRequest {
@@ -13008,7 +13010,7 @@ export declare const enum ReasoningEffort {
   Low = 'low',
   Medium = 'medium',
   High = 'high',
-  Xhigh = 'xhigh'
+  Xhigh = 'xhigh',
 }
 
 export interface ReasoningModelCapabilities {
