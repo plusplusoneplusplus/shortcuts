@@ -38,7 +38,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 
 /// The (path, body) of each request the fake Node server got.
-type Seen = Arc<Mutex<Vec<(String, String)>>>;
+pub type Seen = Arc<Mutex<Vec<(String, String)>>>;
 
 /// How the fake Node server answers one query. A test passes the answers it
 /// needs (`Front::start_answering`), so a new query's fake answer lives in the
@@ -113,6 +113,14 @@ async fn fake_node(answers: Answers, down: Arc<AtomicBool>) -> (SocketAddr, Seen
         }
     });
     (addr, seen)
+}
+
+/// Only the fake Node server, with these `answers` to queries.
+pub async fn node_answering(
+    answers: impl IntoIterator<Item = (&'static str, NodeAnswer)>,
+) -> (Upstream, Seen) {
+    let (addr, seen) = fake_node(answers.into_iter().collect(), Arc::default()).await;
+    (Upstream { addr, secret: HeaderValue::from_static("s") }, seen)
 }
 
 pub struct Front {

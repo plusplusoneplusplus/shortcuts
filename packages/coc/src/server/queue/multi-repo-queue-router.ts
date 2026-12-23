@@ -199,7 +199,8 @@ export class MultiRepoQueueRouter extends EventEmitter {
         this.workspacePreparer = prepare;
     }
 
-    private async prepareChatWorkspace(workspaceId: string | undefined) {
+    /** Has a sandbox chat's checkout ready; undefined for any other chat. */
+    async prepareChatWorkspace(workspaceId: string | undefined) {
         const sandbox = await this.workspacePreparer?.(workspaceId);
         if (sandbox) {this.registerRepoId(sandbox.workspaceId, sandbox.rootPath);}
         return sandbox;
