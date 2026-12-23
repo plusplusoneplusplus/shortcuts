@@ -15,11 +15,21 @@
 //   child    start a process that ignores SIGTERM, name its pid, then wait
 //   last     a reply, then exit 0
 //   other    `echo: <text>`
+// With FAKE_CLAUDE_LAST_LINE set, only the last line of the text counts, and
+// sessions have the id they were started with. FAKE_CLAUDE_LOG names a file
+// that gets the arguments and every message received, as JSON lines.
 // Every message is stamped with the prompt's uuid; frames carry the session
 // id. get_context_usage and interrupt are answered; EOF exits 0.
 'use strict';
 
-const SESSION = 'sess-fake-1';
+const lastLine = !!process.env.FAKE_CLAUDE_LAST_LINE;
+const argument = name => process.argv[process.argv.indexOf(name) + 1];
+const log = value => {
+    if (process.env.FAKE_CLAUDE_LOG) {require('fs').appendFileSync(process.env.FAKE_CLAUDE_LOG, `${JSON.stringify({ pid: process.pid, ...value })}\n`);}
+};
+log({ method: 'start', params: process.argv.slice(2) });
+const given = ['--resume', '--session-id'].find(name => process.argv.includes(name));
+const SESSION = lastLine && given ? argument(given) : 'sess-fake-1';
 const write = message => process.stdout.write(`${JSON.stringify({ ...message, session_id: SESSION })}\n`);
 const waiting = new Map();
 let next = 0;
@@ -49,9 +59,10 @@ function reply(text) {
 }
 
 function textOf(content) {
-    if (typeof content === 'string') return content;
+    if (typeof content === 'string') content = [{ type: 'text', text: content }];
     const texts = (content || []).filter(block => block.type === 'text').map(block => block.text);
-    return texts[texts.length - 1] || '';
+    const text = texts[texts.length - 1] || '';
+    return lastLine ? text.trim().split('\n').at(-1) : text;
 }
 
 async function onUser(message) {
@@ -114,6 +125,7 @@ async function onUser(message) {
 }
 
 function onMessage(message) {
+    log({ method: message.request?.subtype ?? message.type, params: message });
     if (message.type === 'control_response') {
         const resolve = waiting.get(message.response.request_id);
         waiting.delete(message.response.request_id);

@@ -103,6 +103,7 @@ impl Host {
                 approve_permissions: true,
                 guard_commands: true,
                 attended: true,
+                sign_ins: true,
                 ..Settings::default()
             },
             prompt: Prompt { prompt: prompt.into(), ..Prompt::default() },

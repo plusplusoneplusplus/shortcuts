@@ -18,7 +18,6 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
-use std::time::Duration;
 
 use coc_base::store_owner::StoreId;
 use coc_native_core::sandbox_manager::date_parse;
@@ -34,15 +33,13 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::chat_database::ChatDatabase;
-use crate::internal::{ChannelError, ErrorCode, Registry};
+use crate::clocks::Clocks;
+use crate::internal::{argument, ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, RpcError, Upstream};
 use crate::services::pull_request_cache::now_ms;
 
 /// How long ended wake-ups are kept (coc's `WAKEUP_RETENTION_MS`).
 const WAKEUP_RETENTION_MS: f64 = 7.0 * 24.0 * 60.0 * 60.0 * 1000.0;
-/// The longest sleep before the wall clock is read again: a computer that was
-/// suspended or had its clock set still fires in time.
-const LONGEST_SLEEP_MS: f64 = 30_000.0;
 /// How long to wait before a due timer that could not read or write its row
 /// tries again.
 const TRY_AGAIN_MS: f64 = 60_000.0;
@@ -56,16 +53,12 @@ struct Shared {
     chats: ChatDatabase,
     /// Set once Node is healthy and has chat timers on; no clock runs before.
     node: OnceLock<Upstream>,
+    clocks: Clocks<Timer>,
     state: Mutex<State>,
 }
 
 #[derive(Default)]
 struct State {
-    /// The number of each timer's clock. A clock stops when it no longer finds
-    /// its own.
-    clocks: HashMap<Timer, u64>,
-    numbers: u64,
-    stopped: bool,
     /// The chats that have a cron's message queued or running.
     ticking: HashSet<String>,
     /// The cron messages each chat got since the start.
@@ -101,7 +94,12 @@ struct Fired {
 
 impl ChatTimers {
     pub fn new(chats: ChatDatabase) -> Self {
-        Self(Arc::new(Shared { chats, node: OnceLock::new(), state: Mutex::default() }))
+        Self(Arc::new(Shared {
+            chats,
+            node: OnceLock::new(),
+            clocks: Clocks::new(now_ms),
+            state: Mutex::default(),
+        }))
     }
 
     /// The calls Node makes.
@@ -145,9 +143,7 @@ impl ChatTimers {
         });
         let timers = self.clone();
         registry.register(store, "stop", move |_| {
-            let mut state = timers.state();
-            state.stopped = true;
-            state.clocks.clear();
+            timers.0.clocks.stop();
             async { Ok(Value::Null) }
         });
     }
@@ -167,7 +163,7 @@ impl ChatTimers {
         }
         // Before the rows are read: a change from now on sets its own clock.
         let _ = self.0.node.set(node);
-        let read = self.with_rows(|database| {
+        let read = self.0.chats.transaction(|database| {
             cron::ensure_crons_table(database)?;
             cron::ensure_wakeups_table(database)?;
             let cutoff = iso(now_ms() - WAKEUP_RETENTION_MS)?;
@@ -194,17 +190,21 @@ impl ChatTimers {
         if self.0.node.get().is_none() {
             return Ok(());
         }
-        self.state().clocks.remove(&timer);
+        self.0.clocks.clear(&timer);
         match timer {
             Timer::Cron(id) => {
                 if let Some(cron) =
-                    self.with_rows(move |database| cron::get_cron(database, &id)).await?
+                    self.0.chats.transaction(move |database| cron::get_cron(database, &id)).await?
                 {
                     self.arm_cron(&cron);
                 }
             }
             Timer::Wakeup(id) => {
-                let row = self.with_rows(move |database| cron::get_wakeup(database, &id)).await?;
+                let row = self
+                    .0
+                    .chats
+                    .transaction(move |database| cron::get_wakeup(database, &id))
+                    .await?;
                 if let Some(wakeup) = row {
                     self.arm_wakeup(&wakeup);
                 }
@@ -234,40 +234,11 @@ impl ChatTimers {
         }
     }
 
-    /// Start `timer`'s clock, in place of the one it has.
     fn arm(&self, timer: Timer, due_ms: f64) {
-        let mut state = self.state();
-        if state.stopped {
-            return;
-        }
-        state.numbers += 1;
-        let number = state.numbers;
-        state.clocks.insert(timer.clone(), number);
-        drop(state);
-        tokio::spawn(self.clone().run(timer, number, due_ms));
+        self.0.clocks.set(timer.clone(), due_ms, self.clone().due(timer));
     }
 
-    /// A clock's task.
-    async fn run(self, timer: Timer, number: u64, due_ms: f64) {
-        loop {
-            let left = due_ms - now_ms();
-            if left <= 0.0 {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(left.min(LONGEST_SLEEP_MS).ceil() as u64))
-                .await;
-            if self.state().clocks.get(&timer) != Some(&number) {
-                return;
-            }
-        }
-        // Whoever replaced or stopped this clock got here first.
-        {
-            let mut state = self.state();
-            if state.clocks.get(&timer) != Some(&number) {
-                return;
-            }
-            state.clocks.remove(&timer);
-        }
+    async fn due(self, timer: Timer) {
         match timer {
             Timer::Cron(id) => self.tick(id).await,
             Timer::Wakeup(id) => self.fire(id, None).await,
@@ -281,7 +252,8 @@ impl ChatTimers {
     async fn tick(self, id: String) {
         let Some(node) = self.0.node.get() else { return };
         let (timers, cron_id) = (self.clone(), id.clone());
-        let tick = self.with_rows(move |database| timers.decide(database, &cron_id)).await;
+        let tick =
+            self.0.chats.transaction(move |database| timers.decide(database, &cron_id)).await;
         let process_id = match tick {
             Ok(Tick::Nothing) => return,
             Ok(Tick::Tell(event)) => return tell(node, event, &id).await,
@@ -344,7 +316,7 @@ impl ChatTimers {
     /// The turn of a cron's message ended.
     async fn cron_done(&self, id: String, success: bool) -> Result<(), String> {
         let (timers, cron_id) = (self.clone(), id.clone());
-        let done = self.with_rows(move |database| {
+        let done = self.0.chats.transaction(move |database| {
             let Some(mut cron) = cron::get_cron(database, &cron_id)? else { return Ok(None) };
             timers.state().ticking.remove(&cron.process_id);
             let now = now_ms();
@@ -378,11 +350,11 @@ impl ChatTimers {
     async fn fire(self, id: String, note: Option<String>) {
         let Some(node) = self.0.node.get() else { return };
         {
-            let mut state = self.state();
-            if state.stopped || !state.firing.insert(id.clone()) {
+            let clocks = &self.0.clocks;
+            if clocks.stopped() || !self.state().firing.insert(id.clone()) {
                 return;
             }
-            state.clocks.remove(&Timer::Wakeup(id.clone()));
+            clocks.clear(&Timer::Wakeup(id.clone()));
         }
         let fired = self.fire_once(node, &id, note).await;
         self.state().firing.remove(&id);
@@ -406,7 +378,7 @@ impl ChatTimers {
         note: Option<String>,
     ) -> Result<Option<&'static str>, String> {
         let wakeup_id = id.to_owned();
-        let still_wanted = self.with_rows(move |database| {
+        let still_wanted = self.0.chats.transaction(move |database| {
             let waiting = cron::get_wakeup(database, &wakeup_id)?.filter(|w| w.status == "pending");
             let Some(wakeup) = waiting else { return Ok(None) };
             let wanted = resumes(database, &wakeup)?;
@@ -435,7 +407,7 @@ impl ChatTimers {
             Err(error) => Some(error.to_string()),
         };
         let wakeup_id = id.to_owned();
-        let recorded = self.with_rows(move |database| {
+        let recorded = self.0.chats.transaction(move |database| {
             let now = iso(now_ms())?;
             Ok(match failure {
                 None => {
@@ -455,18 +427,6 @@ impl ChatTimers {
 
     fn state(&self) -> MutexGuard<'_, State> {
         self.0.state.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// `work` in one transaction, which Node's writes can't come between.
-    async fn with_rows<T: Send + 'static>(
-        &self,
-        work: impl FnOnce(&Database) -> Result<T, Error> + Send + 'static,
-    ) -> Result<T, String> {
-        let database = self.0.chats.get().ok_or("the chat database is not open")?;
-        tokio::task::spawn_blocking(move || database.transaction(|| work(&database)))
-            .await
-            .map_err(|error| error.to_string())?
-            .map_err(|error| error.to_string())
     }
 }
 
@@ -511,11 +471,6 @@ fn chat(database: &Database, id: &str) -> Result<Option<(String, Value)>, Error>
 /// Tell the open pages that a timer changed; `event` is the page's own name for it.
 async fn tell(node: &Upstream, event: &str, id: &str) {
     rpc::send_event(node, "chat-timer-changed", &json!({ "type": event, "id": id })).await;
-}
-
-fn argument<T: serde::de::DeserializeOwned>(body: Value) -> Result<T, ChannelError> {
-    serde_json::from_value(body)
-        .map_err(|error| ChannelError::new(ErrorCode::InvalidArgument, error.to_string()))
 }
 
 fn failed(error: String) -> ChannelError {

@@ -15,10 +15,12 @@
 
 import type { TaskQueueManager, ProcessStore } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
+import { storeOwner } from '@plusplusoneplusplus/coc-native';
 import { createTrigger, type CreateTriggerFn } from '../triggers/create-trigger-service';
 import { TriggerStore } from '../triggers/trigger-store';
+import { FrontPrWatches } from '../triggers/front-pr-watches';
 import { TriggerManager } from '../triggers/trigger-manager';
-import type { TriggerEventEmit, TriggerManagerDeps } from '../triggers/trigger-manager';
+import type { TriggerEventEmit, TriggerManagerDeps, TriggerWatches } from '../triggers/trigger-manager';
 import { CiFailureEvaluator } from '../triggers/ci-failure-evaluator';
 import type { CiChecksFetcher, CiInfraRerunner, CiLogFetcher } from '../triggers/ci-failure-evaluator';
 import { QueueActionExecutor } from '../triggers/queue-action-executor';
@@ -35,7 +37,9 @@ import { createProcessWorkspaceResolver } from '../processes/process-workspace-r
 
 export interface TriggerInfrastructure {
     triggerStore: TriggerStore;
-    triggerManager: TriggerManager;
+    triggerManager: TriggerWatches;
+    /** `triggerManager` when coc-server owns the watches. */
+    frontWatches?: FrontPrWatches;
     /** Shared creation path for server tools. */
     createTrigger: CreateTriggerFn;
     /** Background scheduler running trigger ticks as `trigger:<id>` jobs. */
@@ -123,9 +127,8 @@ export async function createTriggerInfrastructure(
         validatePrOwner: createPrRepairOwnerValidator(store, resolveWorkspaceId),
     });
 
-    const triggerManager: TriggerManager = new TriggerManager({
+    const watchDeps: Omit<TriggerManagerDeps, 'scheduler'> = {
         store: triggerStore,
-        scheduler,
         resolveEvaluator: (event: TriggerEvent) => event.monitor === 'ci-failure' ? ciFailureEvaluator : undefined,
         actionExecutor,
         emit,
@@ -144,7 +147,9 @@ export async function createTriggerInfrastructure(
             return ciChecksFetcher({ workspaceId: trigger.workspaceId, originId: trigger.event.originId, prId: trigger.event.prId });
         },
         ...(now ? { now } : {}),
-    });
+    };
+    const frontWatches = storeOwner('pr_watches') === 'server' ? new FrontPrWatches(watchDeps) : undefined;
+    const triggerManager: TriggerWatches = frontWatches ?? new TriggerManager({ ...watchDeps, scheduler });
     // A completed persisted turn can outlive its in-memory completion callback.
     // Do not retain a phantom PR writer or re-deliver an already admitted repair.
     for (const trigger of triggerStore.getAll()) {
@@ -168,7 +173,7 @@ export async function createTriggerInfrastructure(
         if (running || (proc && ['created', 'queued', 'running', 'cancelling'].includes(proc.status))) continue;
         const turn = proc?.conversationTurns?.find(message => message.role === 'user' && message.turnSource?.deliveryId === receipt.id);
         if (turn) {
-            triggerManager.onActionComplete(trigger.id, proc?.status === 'completed', receipt.id);
+            await triggerManager.onActionComplete(trigger.id, proc?.status === 'completed', receipt.id);
         } else if (receipt.state !== 'pending') {
             trigger.event.repairStatus = 'Repair writer recovery is ambiguous; inspect the owner chat before retrying';
             receipt.state = 'blocked';
@@ -195,7 +200,7 @@ export async function createTriggerInfrastructure(
     };
 
     return {
-        triggerStore, triggerManager, scheduler, emit, dispose,
+        triggerStore, triggerManager, ...(frontWatches ? { frontWatches } : {}), scheduler, emit, dispose,
         createTrigger: (workspaceId, body, reuseCiMonitor) => createTrigger({
             store: triggerStore, manager: triggerManager, emit,
             resolveWorkspaceId, now: options.now,

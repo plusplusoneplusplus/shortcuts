@@ -16,11 +16,13 @@ import type {
     Attachment,
     SDKInvocationResult,
     SystemMessageConfig,
+    ToolEvent,
 } from '../../agents';
 import type { AutoFolderContext, DeliveryMode, ModelInfo, ReasoningEffort } from '@plusplusoneplusplus/coc-native';
 import type {
     AIProcess,
     ConversationTurn,
+    ProcessOutputEvent,
     ProcessStore,
     QueuedTask,
     TurnSource,
@@ -65,10 +67,11 @@ import type { ChatModeAIOptions, ChatModeExecutorOptions } from './chat-base-exe
 import { recordProviderSwitchServerTelemetry } from '../provider-switch-telemetry';
 import { ChatBaseExecutor } from './chat-base-executor';
 import { assertSandboxFolderExists, executionSandbox, sandboxExecutionPath, sandboxPrepareFailure } from '../sandboxes/sandbox-execution-path';
+import { serverTurns, type ServerTurnEnd, type ServerTurnStart } from './server-turns';
 import { computeAssistantResponseOrdinal } from './turn-performance-tracker';
 import type { ChatTurnContext } from './chat-turn-context-builder';
 import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
-import { resolveReplyText } from '@plusplusoneplusplus/coc-native';
+import { isTerminalProcessStatus, resolveReplyText, turnWrites } from '@plusplusoneplusplus/coc-native';
 import { shouldInjectRepoGroupContext } from '../workspaces/repo-group-chat-context';
 import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal/goal-loop';
 import { resolveTurnNativeCompaction, rememberClaudeContextWindow, turnEnvironmentVariables } from '../processes/auto-compact';
@@ -312,6 +315,189 @@ export class FollowUpExecutor extends ChatBaseExecutor {
         }
     }
 
+    /**
+     * The mode and model a follow-up runs with, kept on the chat when it changes
+     * them. `process` is not touched: it stays the chat as the turn found it.
+     */
+    private async recordTurnChoices(
+        process: AIProcess,
+        { mode, model, provider }: { mode?: ChatMode | string; model?: string; provider: ChatProvider },
+    ) {
+        const previousMode = normalizeChatModeOrDefault(process.metadata?.mode);
+        let currentMode: ChatMode;
+        if (mode) {
+            currentMode = normalizeChatModeOrDefault(mode);
+        } else {
+            // Fail-loud: every enqueue site should resolve mode via
+            // resolveFollowUpMode() before reaching the executor. Falling
+            // through here means an enqueuer forgot to populate payload.mode.
+            getLogger().warn(
+                LogCategory.AI,
+                `[FollowUp] mode not provided for process ${process.id}; defaulting to 'ask'. ` +
+                `This indicates a bug in the enqueue site — every follow-up enqueuer must resolve mode via resolveFollowUpMode().`,
+            );
+            currentMode = 'ask';
+        }
+
+        const processModel = typeof process.metadata?.model === 'string' ? process.metadata.model : undefined;
+        const providerModel = resolveModelForProvider(provider, model ?? processModel);
+        if (providerModel.coerced) {
+            getLogger().warn(
+                LogCategory.AI,
+                `[FollowUp] Dropping model '${providerModel.requestedModel}' for process ${process.id} because provider '${provider}' does not support it; using provider default.`,
+            );
+        }
+
+        const metadataUpdates: Record<string, unknown> = {};
+        if (mode && mode !== previousMode) {
+            metadataUpdates.previousMode = previousMode;
+            metadataUpdates.mode = currentMode;
+        }
+        if ((model || processModel) && providerModel.model !== process.metadata?.model) {
+            metadataUpdates.model = providerModel.model;
+        }
+        if (Object.keys(metadataUpdates).length > 0) {
+            await this.store.updateProcess(process.id, {
+                metadata: {
+                    type: process.metadata?.type ?? 'chat',
+                    ...(process.metadata ?? {}),
+                    ...metadataUpdates,
+                },
+            });
+        }
+        return { previousMode, currentMode, processModel, providerModel };
+    }
+
+    /** Store the message of a turn that a timer, trigger or other chat started. Returns its index. */
+    private async appendAutomationTurn(
+        process: AIProcess,
+        { message, mode, previousMode, turnSource, attribution }: {
+            message: string; mode: ChatMode; previousMode: ChatMode; turnSource: TurnSource;
+            attribution: ReturnType<typeof turnProviderAttribution>;
+        },
+    ): Promise<number | undefined> {
+        const appended = await this.store.appendConversationTurn(
+            process.id,
+            (idx) => ({
+                role: 'user' as const,
+                // Same disclosure the POST /message route applies to an
+                // interactive follow-up: the stored turn shows the mode
+                // directive this turn was sent with — and, on the turns
+                // that send nothing, shows nothing.
+                content: prependChatModeDirective(
+                    message,
+                    buildFollowUpChatModeDisplayBlock({ mode, previousMode, process }),
+                ),
+                timestamp: new Date(),
+                turnIndex: idx,
+                timeline: [],
+                turnSource,
+                ...attribution,
+            }),
+            { additionalUpdates: { status: 'running' } },
+        );
+        return appended?.turn.turnIndex;
+    }
+
+    /**
+     * {@link executeFollowUp} for a turn that runs in coc-server, which prepares
+     * it from the task and writes it. A failure stored there is not thrown, as
+     * there.
+     */
+    async followUpOnServer(
+        task: QueuedTask,
+        { processId, provider, message, mode, model, turnSource, userTurnPersisted }: {
+            processId: string; provider: ChatProvider; message: string; mode?: ChatMode | string; model?: string;
+            turnSource?: TurnSource; userTurnPersisted?: boolean;
+        },
+    ): Promise<void> {
+        try {
+            const process = await this.store.getProcess(processId);
+            if (!process) throw new Error(`Process not found: ${processId}`);
+            const { currentMode, previousMode } = await this.recordTurnChoices(process, { mode, model, provider });
+            if (turnSource && !userTurnPersisted) {
+                await this.appendAutomationTurn(process, {
+                    message, mode: currentMode, previousMode, turnSource, attribution: turnProviderAttribution(provider, undefined),
+                });
+            }
+            await this.runServerTurn(task, { processId, provider, message, metadata: process.metadata });
+        } catch (error) {
+            await this.settleEarlyFailure(processId, error);
+            throw error;
+        }
+    }
+
+    /**
+     * Have coc-server run a turn, and do here what goes on around it: Stop and
+     * steering reach it through the running turn's entry, and what only this
+     * process keeps (status line, background tasks, tool inventory, sign-in
+     * cards, question cards) follows its events. Throws when it failed without
+     * having stored that.
+     */
+    async runServerTurn(
+        task: QueuedTask,
+        { message, ...start }: Omit<ServerTurnStart, 'signIns'> & { message: string },
+    ): Promise<ServerTurnEnd> {
+        const { processId, provider } = start;
+        const turns = serverTurns();
+        const turnAbort = this.registerTurnAbortController(processId, provider, turns);
+        const stop = () => {
+            turns.stop(processId).catch((error: unknown) => {
+                getLogger().warn(LogCategory.AI, `[ServerTurn] Failed to stop ${processId}: ${error instanceof Error ? error.message : String(error)}`);
+            });
+        };
+        turnAbort.signal.addEventListener('abort', stop, { once: true });
+        this.resetSessionStreamingState(processId);
+        let inventory: Awaited<ReturnType<FollowUpExecutor['beginToolInventoryCapture']>>;
+        let unfollow: (() => void) | undefined;
+        try {
+            const workspaceId = (await getProcessInfo(this.store, processId))?.metadata?.workspaceId as string | undefined;
+            inventory = await this.beginToolInventoryCapture(processId, provider, turnAbort.signal, workspaceId);
+            const onBackgroundTasks = this.buildBackgroundTaskHandler(processId);
+            const onSignIn = buildMcpOAuthHandler({
+                store: this.store, processId, workspaceId, originalMessage: message,
+                manager: this.runtime.getMcpOauthManager?.(), logLabel: FOLLOW_UP_LOG_LABEL,
+            });
+            // From here the store's events of this chat are the ones coc-server publishes.
+            await turnWrites().begin(processId);
+            unfollow = this.store.onProcessOutput(processId, event => this.noteServerTurnOutput(processId, event));
+            const end = await turns.run(task, { ...start, signIns: !!onSignIn }, event => {
+                switch (event.kind) {
+                    case 'prepared':
+                        this.persistSystemPromptAsync(processId, task.type, event.systemPrompt);
+                        if (start.metadata) {void this.persistTurnReasoningEffort(processId, event.reasoningEffort).catch(() => undefined);}
+                        break;
+                    case 'backgroundTasks': onBackgroundTasks(event.value); break;
+                    case 'tools': inventory?.onToolInventory(event.value); break;
+                    case 'signIn': onSignIn?.(event.value); break;
+                }
+            });
+            const status = (await getProcessInfo(this.store, processId))?.status;
+            if (end.outcome === 'failed' && !isTerminalProcessStatus(status)) {
+                throw new Error(end.message ?? 'coc-server could not run this turn');
+            }
+            return end;
+        } finally {
+            unfollow?.();
+            turnAbort.signal.removeEventListener('abort', stop);
+            inventory?.dispose();
+            // The task's owner removes what its message had attached.
+            await this.finalizeChatTurn(processId, {
+                controller: turnAbort, logLabel: FOLLOW_UP_LOG_LABEL,
+                // As a first turn's executor and a later one name the output's folder.
+                workspaceId: start.metadata ? undefined : (task.payload as { workspaceId?: string }).workspaceId,
+            });
+        }
+    }
+
+    /** Keep the status line and the saved output of a turn that runs in coc-server. */
+    private noteServerTurnOutput(processId: string, event: ProcessOutputEvent): void {
+        if (event.type === 'chunk') this.sessions.getStreaming(processId).outputBuffer += event.content ?? '';
+        else if (event.type === 'tool-start' || event.type === 'tool-complete' || event.type === 'tool-failed') {
+            this.noteLiveStatus(processId, event as ToolEvent);
+        }
+    }
+
     private async runFollowUp(
         processId: string,
         message: string,
@@ -404,48 +590,8 @@ export class FollowUpExecutor extends ChatBaseExecutor {
 
         const workingDirectory = process.workingDirectory || this.defaultWorkingDirectory;
 
-        const previousMode = normalizeChatModeOrDefault(process.metadata?.mode);
-        let currentMode: ChatMode;
-        if (mode) {
-            currentMode = normalizeChatModeOrDefault(mode);
-        } else {
-            // Fail-loud: every enqueue site should resolve mode via
-            // resolveFollowUpMode() before reaching the executor. Falling
-            // through here means an enqueuer forgot to populate payload.mode.
-            logger.warn(
-                LogCategory.AI,
-                `[FollowUp] mode not provided for process ${processId}; defaulting to 'ask'. ` +
-                `This indicates a bug in the enqueue site — every follow-up enqueuer must resolve mode via resolveFollowUpMode().`,
-            );
-            currentMode = 'ask';
-        }
-
-        const processModel = typeof process.metadata?.model === 'string' ? process.metadata.model : undefined;
-        const providerModel = resolveModelForProvider(sessionProvider, model ?? processModel);
-        if (providerModel.coerced) {
-            logger.warn(
-                LogCategory.AI,
-                `[FollowUp] Dropping model '${providerModel.requestedModel}' for process ${processId} because provider '${sessionProvider}' does not support it; using provider default.`,
-            );
-        }
-
-        const metadataUpdates: Record<string, unknown> = {};
-        if (mode && mode !== previousMode) {
-            metadataUpdates.previousMode = previousMode;
-            metadataUpdates.mode = currentMode;
-        }
-        if ((model || processModel) && providerModel.model !== process.metadata?.model) {
-            metadataUpdates.model = providerModel.model;
-        }
-        if (Object.keys(metadataUpdates).length > 0) {
-            await this.store.updateProcess(processId, {
-                metadata: {
-                    type: process.metadata?.type ?? 'chat',
-                    ...(process.metadata ?? {}),
-                    ...metadataUpdates,
-                },
-            });
-        }
+        const { previousMode, currentMode, processModel, providerModel } =
+            await this.recordTurnChoices(process, { mode, model, provider: sessionProvider });
 
         let planSaveContext: AutoFolderContext | undefined;
         const wsId = (process.metadata?.workspaceId as string) ?? (workingDirectory ? await this.resolveWorkspaceIdForPathFn(workingDirectory) : undefined);
@@ -538,31 +684,11 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             // Admission, pending-message drain and receipt replay persist user
             // turns upstream. Automation without a persisted turn creates it here.
             if (turnSource && !options?.userTurnPersisted) {
-                const userTurn = await this.store.appendConversationTurn(
-                    processId,
-                    (idx) => ({
-                        role: 'user' as const,
-                        // Same disclosure the POST /message route applies to an
-                        // interactive follow-up: the stored turn shows the mode
-                        // directive this turn was sent with — and, on the turns
-                        // that send nothing, shows nothing.
-                        content: prependChatModeDirective(
-                            message,
-                            buildFollowUpChatModeDisplayBlock({
-                                mode: currentMode,
-                                previousMode,
-                                process,
-                            }),
-                        ),
-                        timestamp: new Date(),
-                        turnIndex: idx,
-                        timeline: [],
-                        turnSource,
-                        ...turnProviderAttribution(sessionProvider, turnSegmentId),
-                    }),
-                    { additionalUpdates: { status: 'running' } },
-                );
-                if (userTurn) runningAssistantTurnIndex = userTurn.turn.turnIndex + 1;
+                const turnIndex = await this.appendAutomationTurn(process, {
+                    message, mode: currentMode, previousMode, turnSource,
+                    attribution: turnProviderAttribution(sessionProvider, turnSegmentId),
+                });
+                if (turnIndex !== undefined) runningAssistantTurnIndex = turnIndex + 1;
             }
 
             chatCtx = await this.buildTurnTools(processId, {

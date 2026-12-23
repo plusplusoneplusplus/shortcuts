@@ -94,6 +94,7 @@ import type { SystemOneAddonDeps } from './prompt-builder';
 import type { CreatePullRequestToolDeps } from '../llm-tools/create-pull-request-tool';
 import { OwnerScriptUnavailableError, runScriptWithOwnerTools, type OwnerScriptRunner, type OwnerScriptTools } from './owner-script-runner';
 import { resolveReplyText } from '@plusplusoneplusplus/coc-native';
+import type { ServerTurns } from './server-turns';
 import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal/goal-loop';
 import type { AutoFolderContext } from '@plusplusoneplusplus/coc-native';
 /** Log prefix for every line this executor writes. */
@@ -215,7 +216,7 @@ export interface TurnToolsInput {
     browserInputAllowed?: boolean;
     browserActivation?: boolean;
     askUser: Parameters<ChatBaseExecutor['buildAskUserWiring']>[1];
-    /** `coc-server` writes the turn's timeline, so nothing is noted in this process's. */
+    /** `coc-server` writes the turn's timeline: its tools note there what they did. */
     timelineElsewhere?: boolean;
 }
 
@@ -358,9 +359,10 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
      * and so the bridge aborts against `provider` — the provider this turn is
      * really being sent to, which during a cross-provider switch is not yet the
      * provider persisted on the process. Always returns a controller so the
-     * signal can be passed to the SDK unconditionally.
+     * signal can be passed to the SDK unconditionally. `server` runs the turn
+     * when it is coc-server's.
      */
-    protected registerTurnAbortController(processId: string, provider: ChatProvider): AbortController {
+    protected registerTurnAbortController(processId: string, provider: ChatProvider, server?: ServerTurns): AbortController {
         const controller = new AbortController();
         // A new turn is new work: drop any status line (intent, todo step,
         // tool activity, "reply finished, still running") an earlier turn or
@@ -369,6 +371,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         this.runtime.inFlightTurns?.set(processId, {
             provider,
             controller,
+            ...(server ? { server } : {}),
             steer: (steeringId, dispatch) => controller.signal.aborted
                 ? Promise.resolve(false)
                 : this.steerRunningTurn(processId, steeringId, dispatch),
@@ -1029,10 +1032,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             // Write-capable modes only: ask mode is read-only and never opens PRs.
             createPullRequest: input.writes ? this.buildCreatePullRequestDeps(processId, workspaceId, workingDirectory) : undefined,
             includeToolScripting: input.provider !== 'codex',
-            ...(input.timelineElsewhere ? {} : {
-                onLlmToolApprovalDecision: record => this.recordLlmToolApproval(processId, record),
-                onNestedToolEvent: this.buildNestedToolEventHandler(processId),
-            }),
+            ...this.timelineNotes(processId, input.timelineElsewhere),
             workingDirectory,
             // Registered in every mode, so the tool block stays the same and a
             // mid-chat mode switch keeps the conversation's prefix cache.
@@ -1110,7 +1110,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             browserState: this.runtime.getBrowserToolState?.(),
             browserSignal: signal,
             browserActivation: 'resumedFrom' in payload ? false : undefined,
-            ...(timelineElsewhere ? {} : { onLlmToolApprovalDecision: record => this.recordLlmToolApproval(processId, record) }),
+            ...this.timelineNotes(processId, timelineElsewhere),
         });
         const present = new Set(tools.map(tool => tool.name));
         tools.push(...context.tools.filter(tool => !present.has(tool.name)));

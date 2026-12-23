@@ -1,0 +1,358 @@
+//! Pull request watches with their timers in this process: every look at a pull
+//! request that coc's `trigger-manager-golden.json` recorded from the
+//! TypeScript manager leaves the same rows, and the calls Node makes.
+
+mod common;
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use coc_native_core::sandbox_manager::date_parse;
+use coc_native_core::sqlite::Database;
+use coc_native_core::store::trigger::{self, TriggerRecord};
+use coc_server::chat_database::ChatDatabase;
+use coc_server::pr_watches::PrWatches;
+use coc_server::services::pull_request_cache::now_ms;
+use coc_server::stores::Stores;
+use common::{node_answering, Answers, Front, NodeAnswer};
+use serde_json::{json, Value};
+
+/// 2026-01-01T00:00:00.000Z, when every recorded look happened.
+const BASE: f64 = 1_767_225_600_000.0;
+/// The recorded look at a paused watch that still owes a fix and whose pull
+/// request can't be read: the TypeScript manager did not look again until a
+/// restart, this one does after the usual interval.
+const OWES_A_FIX: usize = 81;
+
+fn open() -> (tempfile::TempDir, ChatDatabase, Database) {
+    let data = tempfile::tempdir().unwrap();
+    let chats = ChatDatabase::default();
+    chats.open(data.path().to_str().unwrap()).unwrap();
+    let database = chats.get().unwrap();
+    trigger::ensure_table(&database).unwrap();
+    (data, chats, database)
+}
+
+fn text(value: &Value) -> Option<String> {
+    value.as_str().filter(|text| !text.is_empty()).map(str::to_owned)
+}
+
+fn json_text(value: &Value) -> Option<String> {
+    (!value.is_null()).then(|| value.to_string())
+}
+
+fn record(watch: &Value) -> TriggerRecord {
+    TriggerRecord {
+        id: text(&watch["id"]).unwrap(),
+        workspace_id: text(&watch["workspaceId"]).unwrap(),
+        process_id: text(&watch["processId"]).unwrap(),
+        status: text(&watch["status"]).unwrap(),
+        event: watch["event"].to_string(),
+        action: watch["action"].to_string(),
+        in_flight: watch["inFlight"] == true,
+        created_at: text(&watch["createdAt"]).unwrap(),
+        expires_at: text(&watch["expiresAt"]),
+        last_tick_at: text(&watch["lastTickAt"]),
+        next_tick_at: text(&watch["nextTickAt"]),
+        revision: watch["revision"].as_f64().unwrap(),
+        binding: json_text(&watch["binding"]),
+        outcome: text(&watch["outcome"]),
+        outcome_reason: text(&watch["outcomeReason"]),
+        delivery: json_text(&watch["delivery"]),
+    }
+}
+
+/// A row for comparing, without the ids made up on the way.
+fn row(record: &TriggerRecord) -> Value {
+    let parsed = |text: &Option<String>| {
+        text.as_deref().map(|text| serde_json::from_str::<Value>(text).unwrap())
+    };
+    let mut event = parsed(&Some(record.event.clone())).unwrap();
+    if let Some(id) = event.pointer_mut("/repairDelivery/id") {
+        if id.as_str().is_some_and(|id| id.len() == 36) {
+            *id = json!("<uuid>");
+        }
+    }
+    json!({
+        "id": record.id, "status": record.status, "event": event, "inFlight": record.in_flight,
+        "lastTickAt": record.last_tick_at, "nextTickAt": record.next_tick_at,
+        "revision": record.revision, "binding": parsed(&record.binding),
+        "outcome": record.outcome, "outcomeReason": record.outcome_reason,
+        "delivery": parsed(&record.delivery),
+    })
+}
+
+fn rows(database: &Database) -> Vec<Value> {
+    let mut rows: Vec<Value> = trigger::get_all(database).unwrap().iter().map(row).collect();
+    rows.sort_by_key(|row| row["id"].to_string());
+    rows
+}
+
+/// What happens to the watch while Node reads the pull request.
+fn mutate(database: &Database, mutation: &str) {
+    let mut watch = trigger::get_by_id(database, "trigger_1").unwrap().unwrap();
+    match mutation {
+        "delete" => {
+            trigger::delete(database, "trigger_1").unwrap();
+            return;
+        }
+        "revision" => watch.revision += 1.0,
+        "lastTickAt" => watch.last_tick_at = Some("2025-12-31T23:59:30.000Z".to_owned()),
+        "status" => watch.status = "paused".to_owned(),
+        "inFlight" => watch.in_flight = true,
+        other => panic!("{other}"),
+    }
+    trigger::update(database, &watch).unwrap();
+}
+
+/// The answer to `name` as the scenario on the table has it.
+fn scripted(
+    scenario: &Arc<Mutex<Value>>,
+    answer: impl Fn(&Value) -> Value + Send + Sync + 'static,
+) -> NodeAnswer {
+    let scenario = Arc::clone(scenario);
+    NodeAnswer::reply(move |_| json!({ "result": answer(&scenario.lock().unwrap()) }).to_string())
+}
+
+#[tokio::test]
+async fn every_recorded_look_leaves_the_same_rows() {
+    let fixture = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../coc/test/server/triggers/fixtures/trigger-manager-golden.json"
+    );
+    let scenarios: Vec<Value> =
+        serde_json::from_str(&std::fs::read_to_string(fixture).unwrap()).unwrap();
+    let (_data, chats, database) = open();
+    let now = Arc::new(Mutex::new(Value::Null));
+    let writes = Mutex::new(database.clone());
+    let note =
+        |name: &'static str| scripted(&now, move |scenario| json!(scenario["deps"][name] == true));
+    let (node, seen) = node_answering([
+        (
+            "pr-watch-evaluate",
+            scripted(&now, move |scenario| {
+                if let Some(mutation) = scenario["mutation"].as_str() {
+                    mutate(&writes.lock().unwrap(), mutation);
+                }
+                match &scenario["outcome"] {
+                    Value::String(_) => json!({ "error": "evaluator boom" }),
+                    Value::Null => {
+                        let watch: Value =
+                            serde_json::from_str(scenario["seed"][0].as_str().unwrap()).unwrap();
+                        let outcome = json!({ "fire": false, "event": watch["event"] });
+                        json!({ "outcome": outcome.to_string() })
+                    }
+                    outcome => json!({ "outcome": outcome.to_string() }),
+                }
+            }),
+        ),
+        (
+            "pr-watch-deliver",
+            scripted(&now, |scenario| match scenario["deps"]["execute"] == "throw" {
+                true => json!({ "error": "No permission" }),
+                false => json!({}),
+            }),
+        ),
+        ("pr-watch-steer", note("steer")),
+        ("pr-watch-notify", note("notify")),
+        ("pr-watch-settled", json!({}).into()),
+    ])
+    .await;
+    let watches = PrWatches::with_clock(chats, || BASE);
+    watches.clone().start(node).await;
+
+    let (mut looked, mut different) = (0, Vec::new());
+    for (index, scenario) in scenarios.iter().enumerate() {
+        let seed: Vec<Value> = (scenario["seed"].as_array().unwrap().iter())
+            .map(|watch| serde_json::from_str(watch.as_str().unwrap()).unwrap())
+            .collect();
+        let recorded = scenario["log"].as_array().unwrap();
+        // Only what a watch of another kind does, which none is any more.
+        if scenario["deps"]["noEvaluator"] == true {
+            continue;
+        }
+        database.exec("DELETE FROM triggers").unwrap();
+        for watch in &seed {
+            trigger::insert(&database, &record(watch)).unwrap();
+        }
+        *now.lock().unwrap() = scenario.clone();
+        seen.lock().unwrap().clear();
+
+        let error = watches.tick("trigger_1".to_owned(), scenario["manualCi"] == true).await.err();
+        let actual = rows(&database);
+
+        // The recorded rows: every write in order, over the seed.
+        database.exec("DELETE FROM triggers").unwrap();
+        for watch in &seed {
+            trigger::insert(&database, &record(watch)).unwrap();
+        }
+        for entry in recorded {
+            match entry["op"].as_str().unwrap() {
+                "update" => {
+                    let watch: Value =
+                        serde_json::from_str(entry["trigger"].as_str().unwrap()).unwrap();
+                    trigger::update(&database, &record(&watch)).unwrap();
+                }
+                "delete" => mutate(&database, "delete"),
+                _ => {}
+            }
+        }
+        let told: Vec<Value> = (seen.lock().unwrap().iter())
+            .filter(|(path, _)| path.ends_with("event/pr-watch-changed"))
+            .map(|(_, body)| serde_json::from_str::<Value>(body).unwrap()["type"].clone())
+            .collect();
+        let emitted: Vec<Value> = (recorded.iter())
+            .filter(|entry| entry["op"] == "emit")
+            .map(|entry| entry["type"].clone())
+            .collect();
+        let actual = json!([error, actual, told]);
+        let mut expected = json!([scenario["error"], rows(&database), emitted]);
+        if index == OWES_A_FIX {
+            expected[1][1]["nextTickAt"] = json!("2026-01-01T00:01:00.000Z");
+        }
+        if actual != expected {
+            different.push(format!("{index}: {actual}\nrecorded: {expected}"));
+        }
+        looked += 1;
+    }
+    assert!(different.is_empty(), "{} differ, first {}", different.len(), different[0]);
+    assert!(looked > 500, "{looked}");
+}
+
+/// A watch due `due` milliseconds from now.
+fn watch(id: &str, due: f64, over: Value) -> TriggerRecord {
+    let iso = |ms: f64| coc_native_core::schedules::iso_from_ms(ms).unwrap();
+    let mut watch = json!({
+        "id": id, "workspaceId": "ws", "processId": format!("chat-{id}"), "status": "active",
+        "event": {
+            "type": "condition-monitor", "monitor": "ci-failure", "originId": "o", "prId": id,
+            "pollIntervalMs": 60_000, "lastSeenChecks": {},
+        },
+        "action": { "type": "send-message", "processId": format!("chat-{id}"), "prompt": "Fix it", "mode": "autopilot" },
+        "inFlight": false, "createdAt": iso(now_ms()), "expiresAt": iso(now_ms() + 3_600_000.0),
+        "nextTickAt": iso(now_ms() + due), "revision": 1,
+    });
+    watch.as_object_mut().unwrap().extend(over.as_object().unwrap().clone());
+    record(&watch)
+}
+
+struct Server {
+    front: Front,
+    database: Database,
+    got: Mutex<Vec<(String, String)>>,
+    _data: tempfile::TempDir,
+}
+
+impl Server {
+    async fn start(answers: Answers, rows: &[TriggerRecord]) -> Self {
+        let (data, chats, database) = open();
+        for row in rows {
+            trigger::insert(&database, row).unwrap();
+        }
+        let watches = PrWatches::new(chats.clone());
+        let stores = Stores { chats: Some(chats), pr_watches: Some(watches), ..Stores::default() };
+        let front = Front::start_with("CHAT_SERVICE", stores, answers, None).await;
+        Self { front, database, got: Mutex::default(), _data: data }
+    }
+
+    /// The ids of the watches Node was asked to look at.
+    fn looked_at(&self) -> Vec<String> {
+        let mut got = self.got.lock().unwrap();
+        got.extend(self.front.node_got());
+        let mut ids: Vec<String> = (got.iter())
+            .filter(|(path, _)| path.ends_with("query/pr-watch-evaluate"))
+            .map(|(_, body)| {
+                let body: Value = serde_json::from_str(body).unwrap();
+                let watch: Value = serde_json::from_str(body["trigger"].as_str().unwrap()).unwrap();
+                watch["id"].as_str().unwrap().to_owned()
+            })
+            .collect();
+        ids.sort();
+        ids
+    }
+
+    async fn until_looked_at(&self, ids: &[&str]) {
+        for _ in 0..500 {
+            if self.looked_at() == ids {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(self.looked_at(), ids);
+    }
+
+    fn row(&self, id: &str) -> TriggerRecord {
+        trigger::get_by_id(&self.database, id).unwrap().unwrap()
+    }
+
+    async fn call(&self, op: &str, body: Value) -> Value {
+        self.front.store(&format!("pr_watches/{op}"), body).await["result"].clone()
+    }
+}
+
+fn unreadable() -> Answers {
+    Answers::from([("pr-watch-evaluate", json!({ "error": "not signed in" }).into())])
+}
+
+#[tokio::test]
+async fn clocks_follow_the_rows() {
+    let rows = [
+        watch("late", -300_000.0, json!({})),
+        watch("later", 600_000.0, json!({})),
+        watch("off", -1000.0, json!({ "status": "paused" })),
+        watch("soon", 200.0, json!({})),
+    ];
+    let server = Server::start(unreadable(), &rows).await;
+    server.until_looked_at(&["late", "soon"]).await;
+
+    // Node changes a row, then names it.
+    trigger::insert(&server.database, &watch("new", 100.0, json!({}))).unwrap();
+    server.call("changed", json!({ "id": "new" })).await;
+    trigger::update(&server.database, &watch("later", 0.0, json!({ "status": "paused" }))).unwrap();
+    server.call("changed", json!({ "id": "later" })).await;
+    server.until_looked_at(&["late", "new", "soon"]).await;
+    let late = server.row("late");
+    assert!(late.event.contains("Provider read failed"), "{}", late.event);
+    assert!(date_parse(late.next_tick_at.as_deref().unwrap()) > now_ms() + 50_000.0);
+
+    trigger::insert(&server.database, &watch("last", 100.0, json!({}))).unwrap();
+    server.call("stop", json!({})).await;
+    server.call("changed", json!({ "id": "last" })).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(server.looked_at(), ["late", "new", "soon"]);
+}
+
+#[tokio::test]
+async fn answers_a_repair_by_hand_and_the_end_of_a_fix() {
+    let mut fixing = watch("fixing", 600_000.0, json!({ "inFlight": true }));
+    fixing.event = json!({
+        "type": "condition-monitor", "monitor": "ci-failure", "originId": "o", "prId": "1", "pollIntervalMs": 60_000,
+        "lastSeenChecks": {}, "repairDelivery": { "id": "r1", "prompt": "Fix", "state": "admitted", "attempts": 1 },
+    })
+    .to_string();
+    let rows = [fixing, watch("by-hand", 0.0, json!({ "status": "paused" }))];
+    let server = Server::start(unreadable(), &rows).await;
+    assert_eq!(
+        server.call("repair_now", json!({ "id": "by-hand" })).await,
+        json!({ "error": "not signed in" })
+    );
+
+    server.call("done", json!({ "id": "fixing", "success": true, "deliveryId": "other" })).await;
+    assert!(server.row("fixing").in_flight);
+    server.call("done", json!({ "id": "fixing", "success": true, "deliveryId": "r1" })).await;
+    let fixed = server.row("fixing");
+    assert_eq!((fixed.in_flight, fixed.revision), (false, 2.0));
+    assert!(fixed.event.contains("Repair completed"), "{}", fixed.event);
+
+    let waiting = json!({ "id": "r2", "prompt": "Fix", "state": "pending", "attempts": 1 });
+    let mut again = fixed;
+    let mut event: Value = serde_json::from_str(&again.event).unwrap();
+    event["repairDelivery"] = waiting;
+    (again.in_flight, again.event) = (true, event.to_string());
+    trigger::update(&server.database, &again).unwrap();
+    let release = json!({ "id": "fixing", "deliveryId": "r2", "reason": "the PR is merged" });
+    server.call("release", release).await;
+    let released = server.row("fixing");
+    assert!(!released.in_flight);
+    assert!(released.event.contains("outdated fix request: the PR is merged"));
+}

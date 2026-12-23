@@ -29,6 +29,7 @@ use crate::live_config::LiveConfig;
 use crate::mcp_client::McpClients;
 use crate::page_sockets::PageSockets;
 use crate::pairings::PhonePairings;
+use crate::pr_watches::PrWatches;
 use crate::prompt_completion::PromptCompletion;
 use crate::remote_servers::RemoteServers;
 use crate::sandboxes::Sandboxes;
@@ -81,6 +82,7 @@ pub struct Stores {
     pub settings: Option<LiveConfig>,
     pub queue: Option<TaskQueues>,
     pub chat_timers: Option<ChatTimers>,
+    pub pr_watches: Option<PrWatches>,
     /// What the turns run here tell the model; needs the chat database.
     pub turn_prompt: Option<TurnPrompt>,
 }
@@ -122,6 +124,7 @@ impl Stores {
             pull_requests: Arc::default(),
             chat_timers: (chats.clone().filter(|_| owned(StoreId::ChatTimers)))
                 .map(ChatTimers::new),
+            pr_watches: (chats.clone().filter(|_| owned(StoreId::PrWatches))).map(PrWatches::new),
             turn_prompt: chats.clone().map(|chats| TurnPrompt::new(chats, settings.clone())),
             chats,
             sandboxes,
@@ -215,6 +218,9 @@ impl Stores {
         }
         if let Some(timers) = &self.chat_timers {
             timers.register(&mut registry);
+        }
+        if let Some(watches) = &self.pr_watches {
+            watches.register(&mut registry);
         }
         if let Some(live) = &self.settings {
             live.register(&mut registry, StoreId::Settings.as_str());
