@@ -1,13 +1,13 @@
 //! `CreateChat`, for `chat_queue`: a new chat is a task put in its repo's
 //! queue. The rules are those of coc's `server/rpc/chat-service.ts` and
 //! `server/routes/queue-enqueue.ts`; the ones of the task itself are in core
-//! `queue_ops::create`.
+//! `queue_ops::create`, and those of a restart or a summary in
+//! `queue_ops::restart`.
 //!
 //! Node answers what only it knows of the chat's settings (`queue-new-chat`)
 //! and, while its queue goes first, puts the finished task in (`queue-add`).
 //!
-//! Left to Node: restarting a chat, summarizing chats, and dreams, whose
-//! provider is chosen from the live quotas.
+//! Left to Node: dreams, whose provider is chosen from the live quotas.
 
 use std::sync::Arc;
 
@@ -23,18 +23,24 @@ use coc_native_core::forge_utils::js_trim;
 use coc_native_core::queue_ops::create::{
     parse_task, prepare_chat, provider, save_attachments, Settings,
 };
+use coc_native_core::queue_ops::restart::{
+    asked_provider, check_summary, restart, summary, Source,
+};
 use coc_native_core::ralph::json::Js;
+use coc_native_core::sqlite::Error as SqliteError;
+use coc_native_core::store::process_ops::{get_process_head_json, get_process_json};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use super::chat_queue::{head, refuse, ChatQueue};
+use super::chat_queue::{head, refuse, refused, ChatQueue};
 use super::chat_reads::blocking;
-use super::queue_rows::{queue_task, whole, QUEUE_PREFIX};
+use super::chat_updates::save;
+use super::queue_rows::{first_task, queue_task, whole, QUEUE_PREFIX};
 use super::{failed, node_query_failed, Answer, Code};
 use crate::chat_messages::values::{slice, string, text, timestamp, Read};
 use crate::chats::GLOBAL_WORKSPACE;
 use crate::json::struct_json;
-use crate::rpc::{query_and_wait, slow_query};
+use crate::rpc::{query_and_wait, send_event, slow_query};
 
 /// The limits on files sent with one message.
 const MAX_ATTACHMENTS: usize = 10;
@@ -70,7 +76,7 @@ fn from_node(value: &Value) -> Js {
 }
 
 /// The files as the task keeps them, `{name, mimeType, size, dataUrl}`.
-fn attachments(sent: &[Attachment]) -> Read<Js> {
+pub(super) fn attachments(sent: &[Attachment]) -> Read<Js> {
     if sent.len() > MAX_ATTACHMENTS {
         return Err(invalid(format!("at most {MAX_ATTACHMENTS} attachments per message")));
     }
@@ -188,9 +194,14 @@ fn starting_chat(id: String, req: &CreateChatRequest, project: Option<&Project>)
     }
 }
 
+/// The parts of a message that is only text.
+pub(super) fn text_parts(text: String) -> Vec<Part> {
+    let part = |text| Part { id: "text-1".into(), kind: Some(Kind::Text(text)), ..Default::default() };
+    Some(text).filter(|text| !text.is_empty()).map(part).into_iter().collect()
+}
+
 /// The message as it will be stored; only images come back with their bytes.
 fn first_message(chat: &str, req: CreateChatRequest) -> Message {
-    let part = |text| Part { id: "text-1".into(), kind: Some(Kind::Text(text)), ..Default::default() };
     let shown = |file: Attachment| Attachment {
         size_bytes: file.data.len() as i64,
         data: if file.mime_type.starts_with("image/") { file.data } else { Default::default() },
@@ -203,10 +214,19 @@ fn first_message(chat: &str, req: CreateChatRequest) -> Message {
         chat_id: chat.to_owned(),
         role: Role::User as i32,
         created_at: Some(timestamp(now_millis() as f64)),
-        parts: Some(req.text).filter(|text| !text.is_empty()).map(part).into_iter().collect(),
+        parts: text_parts(req.text),
         attachments: req.attachments.into_iter().map(shown).collect(),
         ..Default::default()
     }
+}
+
+/// A chat's record as the store read it.
+fn whole_chat(read: Result<Option<String>, SqliteError>) -> Read<Option<Js>> {
+    let chat = read.map_err(|error| failed("reading a chat", error))?;
+    let parsed = |chat: String| {
+        Js::parse(&chat).ok_or_else(|| failed("reading a chat", "its record is not JSON"))
+    };
+    chat.map(parsed).transpose()
 }
 
 impl ChatQueue {
@@ -215,12 +235,15 @@ impl ChatQueue {
         mut req: CreateChatRequest,
     ) -> Result<CreateChatResponse, Answer> {
         if let Some(task) = req.task.take() {
-            let id = self.add_task(struct_json(&task)).await?;
-            let chat = Some(self.new_chat(&id).await?);
+            let id = self.add_task(struct_json(&task), None).await?;
+            let chat = Some(self.new_chat(&id, true).await?);
             return Ok(CreateChatResponse { chat, message: None });
         }
-        if !req.retry_chat_id.is_empty() || !req.summarize_chat_ids.is_empty() {
-            return Err(Answer::Decline);
+        if !req.retry_chat_id.is_empty() {
+            return self.restart(req).await;
+        }
+        if !req.summarize_chat_ids.is_empty() {
+            return self.summarize(req).await;
         }
         if js_trim(&req.text).is_empty() && req.attachments.is_empty() {
             return Err(invalid("text or an attachment is required"));
@@ -229,13 +252,130 @@ impl ChatQueue {
             "" => None,
             id => Some(self.project(id.to_owned()).await?),
         };
-        let task = self.add_task(chat_task(&req, project.as_ref())?).await?;
+        let task = self.add_task(chat_task(&req, project.as_ref())?, None).await?;
         let id = format!("{QUEUE_PREFIX}{task}");
         let chat = match self.reads.light(id.clone()).await? {
             Some(light) => light.chat,
             None => starting_chat(id.clone(), &req, project.as_ref()),
         };
         Ok(CreateChatResponse { chat: Some(chat), message: Some(first_message(&id, req)) })
+    }
+
+    /// Start a failed or cancelled chat again, as a new one.
+    async fn restart(&self, req: CreateChatRequest) -> Result<CreateChatResponse, Answer> {
+        let asked = asked_provider(&req.model.unwrap_or_default().provider).map_err(refused)?;
+        let id = req.retry_chat_id;
+        let failed = self.source(id.strip_prefix(QUEUE_PREFIX).unwrap_or(&id)).await?;
+        let failed = failed.ok_or_else(|| refuse(Code::NotFound, "Task not found"))?;
+        // A later turn failed: what starts again is the chat it belongs to.
+        let mut source = failed.clone();
+        if let Some(chat) = failed.follows() {
+            let first = self.source(chat.strip_prefix(QUEUE_PREFIX).unwrap_or(&chat)).await?;
+            if let Some(first) = first {
+                source = first;
+                source.task.set("status", failed.task.prop("status"));
+            }
+        }
+        let again = restart(&source, &failed, asked.as_deref()).map_err(refused)?;
+        if let Some(provider) = asked.filter(|_| again.switches) {
+            self.check_provider(&provider).await?;
+        }
+        let payload = again.spec.prop("payload");
+        let own = payload.prop("provider");
+        let own = provider(&own).map(str::to_owned);
+        let is_chat = text(&payload, "kind") == "chat";
+        let task = self.add_task(again.spec, None).await?;
+        if let Some(chat) = source.chat.filter(|_| is_chat) {
+            self.link_restart(&chat, &task, own).await;
+        }
+        let chat = self.new_chat(&task, true).await?;
+        Ok(CreateChatResponse { chat: Some(chat), message: None })
+    }
+
+    /// A task as its queue has it, else as its chat's record tells.
+    async fn source(&self, task: &str) -> Read<Option<Source>> {
+        let queued = self.queues.read(None, |queue| queue.tasks.task(task).cloned());
+        let queued = queued.into_iter().flatten().next();
+        let database = self.reads.store()?.database;
+        let ids = [format!("{QUEUE_PREFIX}{task}"), task.to_owned()];
+        blocking(move || {
+            let mut chat = None;
+            for id in ids {
+                chat = match chat {
+                    None => whole_chat(get_process_head_json(&database, &id, false))?,
+                    chat => chat,
+                };
+            }
+            let task = queued.or_else(|| chat.as_ref().map(first_task));
+            Ok(task.map(|task| Source { task, chat }))
+        })
+        .await
+    }
+
+    async fn check_provider(&self, provider: &str) -> Read<()> {
+        let what = "asking Node whether the provider is there";
+        let body = json!({ "provider": provider });
+        let answer = slow_query(&self.reads.node, "queue-provider", &body)
+            .await
+            .map_err(|error| node_query_failed(what, error))?;
+        match answer.get("unavailable") {
+            Some(Value::Null) => Ok(()),
+            Some(Value::String(why)) => Err(invalid(why)),
+            _ => Err(failed(what, "it did not say")),
+        }
+    }
+
+    /// Name the new chat on the one it replaces. The new one runs already, so
+    /// a failure here is only logged.
+    async fn link_restart(&self, chat: &Js, task: &str, provider: Option<String>) {
+        let id = text(chat, "id").to_owned();
+        let mut link = Js::obj(vec![("processId", Js::Str(format!("{QUEUE_PREFIX}{task}")))]);
+        if let Some(provider) = provider {
+            link.set("provider", Js::Str(provider));
+        }
+        let store = self.reads.store();
+        let linked = async {
+            let database = store?.database;
+            let id = id.clone();
+            blocking(move || {
+                let write = || {
+                    let Some(chat) = head(&database, &id)? else { return Ok(()) };
+                    let mut metadata = Js::Obj(chat.prop("metadata").spread_entries());
+                    metadata.set("restartedAs", link);
+                    save(&database, &id, Js::obj(vec![("metadata", metadata)]))
+                };
+                database
+                    .transaction_with(write)
+                    .map_err(|error| failed("linking a restarted chat to its new one", error))?
+            })
+            .await
+        };
+        // What failed is in the log already.
+        if linked.await.is_ok() {
+            let body = json!({ "chatId": id, "change": "updated" });
+            send_event(&self.reads.node, "chat-changed", &body).await;
+        }
+    }
+
+    /// Start an Ask chat that summarizes others.
+    async fn summarize(&self, req: CreateChatRequest) -> Result<CreateChatResponse, Answer> {
+        check_summary(&req.summarize_chat_ids, &req.project_id).map_err(refused)?;
+        let database = self.reads.store()?.database;
+        let spec = blocking(move || {
+            let mut chats = Vec::new();
+            for id in &req.summarize_chat_ids {
+                let id = js_trim(id);
+                let id = id.strip_prefix(QUEUE_PREFIX).unwrap_or(id);
+                let id = format!("{QUEUE_PREFIX}{id}");
+                chats.extend(whole_chat(get_process_json(&database, &id))?);
+            }
+            let asked = req.summarize_chat_ids.len();
+            summary(&chats, asked, &req.project_id, &req.text, req.lens_chat).map_err(refused)
+        })
+        .await?;
+        let task = self.add_task(spec, None).await?;
+        let chat = self.new_chat(&task, false).await?;
+        Ok(CreateChatResponse { chat: Some(chat), message: None })
     }
 
     async fn project(&self, id: String) -> Read<Project> {
@@ -257,14 +397,48 @@ impl ChatQueue {
         Ok(Project { orchestrator: live.then_some(orchestrator) })
     }
 
-    /// Check a task, settle its settings and files, and queue it; answers its id.
-    async fn add_task(&self, spec: Js) -> Read<String> {
+    /// Check a task, settle its settings and files, and queue it; answers its
+    /// id. `spec` is the request coc's `validateAndParseTask` takes; its
+    /// `repoId` or `payload.workspaceId` says whose queue it goes to.
+    ///
+    /// `once`: the id the task gets. Nothing is queued when there is a task or
+    /// a chat of that id already, so a caller that can't tell whether it got
+    /// this far asks again with the same one.
+    pub(super) async fn add_task(&self, spec: Js, once: Option<&str>) -> Read<String> {
+        if let Some(id) = once {
+            if self.is_known(id).await? {
+                return Ok(id.to_owned());
+            }
+        }
+        match (self.add_new_task(spec, once).await, once) {
+            // Something after the queue took it can still fail: it is queued.
+            (Err(_), Some(id)) if self.is_known(id).await? => Ok(id.to_owned()),
+            (added, _) => added,
+        }
+    }
+
+    /// Whether a queue has the task, or its chat is stored.
+    async fn is_known(&self, task: &str) -> Read<bool> {
+        // Waits for the changes made so far.
+        self.context("", false).await?;
+        if self.queues.read(None, |queue| queue.tasks.task(task).is_some()).contains(&true) {
+            return Ok(true);
+        }
+        let database = self.reads.store()?.database;
+        let id = format!("{QUEUE_PREFIX}{task}");
+        blocking(move || Ok(head(&database, &id)?.is_some())).await
+    }
+
+    async fn add_new_task(&self, spec: Js, id: Option<&str>) -> Read<String> {
         let clock = Local::now().format("%H:%M").to_string();
         let chain = uuid::Uuid::new_v4().to_string();
         let mut task = parse_task(&spec, &clock, &chain).map_err(invalid)?;
         drop(spec);
         if text(&task.prop("payload"), "kind") == "dream-run" {
             return Err(Answer::Decline);
+        }
+        if let Some(id) = id {
+            task.set("id", Js::str(id));
         }
         let settings = self.settings(&task).await?;
         let task = blocking(move || {
@@ -312,8 +486,8 @@ impl ChatQueue {
         })
     }
 
-    /// The chat of a task just queued, with the whole task as `queue`.
-    async fn new_chat(&self, task: &str) -> Read<Chat> {
+    /// The chat of a task just queued; `with_task`: `queue` has all of the task.
+    async fn new_chat(&self, task: &str, with_task: bool) -> Read<Chat> {
         let id = format!("{QUEUE_PREFIX}{task}");
         let stored = self.reads.light(id.clone()).await?.map(|light| light.chat);
         let chat = match stored {
@@ -322,6 +496,9 @@ impl ChatQueue {
         };
         let state = ChatState::Working as i32;
         let mut chat = chat.unwrap_or_else(|| Chat { id, state, ..Default::default() });
+        if !with_task {
+            return Ok(chat);
+        }
         let row = self.queues.read(None, |queue| queue.tasks.task(task).map(whole));
         if let Some(row) = row.into_iter().flatten().next() {
             let position = chat.queue.as_ref().map_or(-1, |queue| queue.position);

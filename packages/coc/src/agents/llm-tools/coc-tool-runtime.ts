@@ -122,6 +122,29 @@ export class CocToolRuntime {
         }
     }
 
+    /** The tool itself. */
+    public tool(name: string): Tool<any> | undefined {
+        return this.toolsByName.get(name);
+    }
+
+    /** `listener` runs once, when the runtime is disposed. */
+    public onDispose(listener: () => void): void {
+        this.disposeAbort.signal.addEventListener('abort', listener, { once: true });
+    }
+
+    /** The envelope of one call. */
+    public invocation(name: string, args: unknown, options: CocToolCallOptions = {}): ToolInvocation {
+        return {
+            sessionId: this.context.sessionId ?? '',
+            toolCallId: options.toolCallId ?? crypto.randomUUID(),
+            toolName: name,
+            arguments: args,
+            signal: options.signal
+                ? AbortSignal.any([options.signal, this.disposeAbort.signal])
+                : this.disposeAbort.signal,
+        };
+    }
+
     /** Number of tools exposed by this runtime. */
     public get size(): number {
         return this.toolsByName.size;
@@ -180,16 +203,7 @@ export class CocToolRuntime {
             throw new Error(`Tool "${name}" has no handler and cannot be executed`);
         }
 
-        const invocation: ToolInvocation = {
-            sessionId: this.context.sessionId ?? '',
-            toolCallId: options.toolCallId ?? crypto.randomUUID(),
-            toolName: name,
-            arguments: args,
-            signal: options.signal
-                ? AbortSignal.any([options.signal, this.disposeAbort.signal])
-                : this.disposeAbort.signal,
-        };
-
+        const invocation = this.invocation(name, args, options);
         invocation.signal?.throwIfAborted();
         return handler(args as never, invocation);
     }

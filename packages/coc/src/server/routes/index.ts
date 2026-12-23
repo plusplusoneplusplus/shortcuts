@@ -112,7 +112,7 @@ import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import { type ChatMode, type ChatProvider } from '../tasks/task-types';
 import type { TerminalSessionManager } from '@plusplusoneplusplus/coc-native';
 import { createRemoteServers, frontOwnedRemoteServers, type RemoteServers } from '../servers/remote-servers';
-import { createWorkspaceDirectory, type RemoteServerSource } from '../servers/workspace-directory';
+import { createWorkspaceDirectory, type RemoteServerSource, type WorkspaceDirectory } from '../servers/workspace-directory';
 import { RemoteServerStore } from '../servers/remote-server-store';
 import { DevTunnelConnector } from '../servers/devtunnel-connector';
 import type { FrontRemoteServers } from '../servers/front-remote-servers';
@@ -161,6 +161,8 @@ import type { ProviderExtensionDeps } from '../rpc/provider-extensions';
 import type { ExtensionServiceDeps } from '../rpc/extension-service';
 import type { SettingServiceDeps } from '../rpc/setting-service';
 import { checkSdkAvailability } from '../agent-providers/sdk-availability';
+import { agentCatalogInServer } from '../../agents/server-agent-catalog';
+import { readServerQuota } from '../agent-providers/front-agent-providers';
 import { AgentProvidersQuotaCache } from '../agent-providers/quota-cache';
 import type { AgentProvidersRouteContext } from '../agent-providers/agent-providers-routes';
 import { QuotaPauseWatcher } from '../agent-providers/quota-pause-watcher';
@@ -333,6 +335,8 @@ export interface RpcRouteDeps {
     terminals: TerminalOps;
     turnActions: TurnActions;
     voice: VoiceOps;
+    /** The repos of this server and of the ones it is connected to. */
+    workspaceDirectory: WorkspaceDirectory;
 }
 
 /** What registerAllRoutes hands back to server startup. One field per line. */
@@ -913,7 +917,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             updateConfigFile,
             getConfigFilePath,
         };
-        agentProvidersQuotaCache = new AgentProvidersQuotaCache(agentProvidersCtx);
+        agentProvidersQuotaCache = new AgentProvidersQuotaCache(agentProvidersCtx, agentCatalogInServer() ? { read: () => readServerQuota(agentProvidersCtx) } : {});
         agentProvidersQuotaCache.start();
         quotaPauseWatcher = new QuotaPauseWatcher({
             quotaCache: agentProvidersQuotaCache,
@@ -1667,6 +1671,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 teamsIc3OwnCommandsStatus: teamsIc3OwnCommands ? () => teamsIc3OwnCommands.getStatus() : undefined,
                 teamsReactionsStatus: teamsReactions ? () => teamsReactions.getStatus() : undefined,
             },
+            workspaceDirectory,
             chatMessages,
             dreams: dreamOps,
             stats: statsOps,

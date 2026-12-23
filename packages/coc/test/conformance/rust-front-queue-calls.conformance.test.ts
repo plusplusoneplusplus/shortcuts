@@ -1,6 +1,6 @@
 /**
- * GetQueue, UpdateQueue, UpdateChat's `queue.*` fields, CreateChat, DeleteChat
- * and StopChat of a waiting chat answered by coc-server while it owns the task queues. Reads are compared with Node's
+ * GetQueue, UpdateQueue, UpdateChat's `queue.*` fields, CreateChat, SendMessage,
+ * DeleteChat and StopChat of a waiting chat answered by coc-server while it owns the task queues. Reads are compared with Node's
  * answers byte for byte. A change is made by coc-server in one repo and by
  * Node (`?node`) in another with the same tasks, and both must end up alike.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
@@ -250,7 +250,7 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
             const task = { ...row, queue_position: undefined, payload: JSON.parse(row.payload), config: JSON.parse(row.config) };
             for (const file of task.payload.attachments ?? []) {expect(fs.existsSync(file.path)).toBe(true);}
             const text = JSON.stringify({ chat, message, task }, (_, part) => (typeof part === 'number' && part > 1.79e12) || (typeof part === 'string' && /^\d{4}-\d\d-\d\dT/.test(part)) ? 'time' : part);
-            const same = [[chat.id.replace('queue_', ''), 'TASK'], [repo, 'REPO'], [path.basename(root), 'ROOT'], ...(projects.length ? [[projects[at], 'PROJECT']] : [])];
+            const same = [[chat.id.replace('queue_', ''), 'TASK'], ...chats[repo].map((id, n) => [id.replace('queue_', ''), `EARLIER ${n}`]), [repo, 'REPO'], [path.basename(root), 'ROOT'], ...(projects.length ? [[projects[at], 'PROJECT']] : [])];
             return { chat, row, alike: JSON.parse(same.reduce((shown, [own, name]) => shown.replaceAll(own, name), text)
                 .replace(/coc-attach-\w+/g, 'FOLDER').replace(/"chainId":"[^"]+"/g, '"chainId":"CHAIN"').replace(/"repo_id":"[0-9a-f]{16,}"/, '"repo_id":"PATH"')
                 .replace(/"repoId":"[0-9a-f]{16,}"/g, '"repoId":"PATH"')) };
@@ -319,6 +319,48 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
         });
     }, 60_000);
 
+    it('starts failed chats again', async () => {
+        const failed: Record<string, Loose> = {
+            'queue_plain': { metadata: { provider: 'claude', model: 'claude-opus-4', reasoningEffort: 'high', commitChat: { commitHash: ' abc ', commitMessage: 'Fix', more: 1 } } },
+            'queue_gone': { error: 'Model "old" is not available', metadata: { provider: 'copilot', model: 'old' } },
+            'own-id': { status: 'cancelled', customTitle: 'Named', type: 'clarification', metadata: { ralph: { sessionId: 's' }, taskGroup: { id: 'g' }, mode: 'ralph' } },
+        };
+        for (const repo of [OURS, NODES]) {
+            for (const [id, over] of Object.entries(failed)) {await addProcess(`${id}-${repo}`, repo, { status: 'failed', workingDirectory: path.join(root, repo), ...over });}
+        }
+        const linked = async (chatId: (repo: string, at: number) => string) => {
+            const { chat, task } = await create((repo, at) => ({ retryChatId: chatId(repo, at) }));
+            expect(task.payload.restartedFrom).toBeTruthy();
+            for (const [at, repo] of [OURS, NODES].entries()) {
+                const link = (await store.getProcess(chatId(repo, at)))?.metadata?.restartedAs as Loose | undefined;
+                if (link) {expect(link).toEqual({ processId: chats[repo].at(-1), ...(task.payload.provider ? { provider: task.payload.provider } : {}) });}
+            }
+            return { chat, task };
+        };
+        for (const id of Object.keys(failed)) {
+            await linked(repo => `${id}-${repo}`);
+            expect((await store.getProcess(`${id}-${OURS}`))?.metadata).toHaveProperty('restartedAs');
+        }
+        // One that was stopped while it waited has no record, only its task.
+        await create(repo => ({ task: { type: 'chat', repoId: repo, workingDirectory: path.join(root, repo), payload: { kind: 'chat', mode: 'ask', prompt: 'Stopped', provider: 'claude' }, config: { model: 'claude-opus-4', timeoutMs: 9000 } } }));
+        const stopped = [OURS, NODES].map(repo => chats[repo].at(-1)!);
+        for (const id of stopped) {expect((await call('ChatService', 'StopChat', { id })).status).toBe(200);}
+        const { task } = await linked((_, at) => stopped[at]);
+        expect(task).toMatchObject({ payload: { prompt: 'Stopped', provider: 'claude' }, config: { timeoutMs: 9000 } });
+    }, 60_000);
+
+    it('summarizes chats', async () => {
+        for (const repo of [OURS, NODES]) {
+            await addProcess(`queue_talk-${repo}`, repo, { title: 'A talk', conversationTurns: [
+                { role: 'user', content: 'Why?', timestamp: new Date(1_790_000_000_000), turnIndex: 0, timeline: [] },
+                { role: 'assistant', content: '😀'.repeat(2000), timestamp: new Date(1_790_000_001_000), turnIndex: 1, timeline: [] },
+            ] });
+        }
+        const { task } = await create(repo => ({ projectId: repo, summarizeChatIds: [`talk-${repo}`, 'queue_unknown', `queue_plain-${repo}`], text: ' In short ', lensChat: true }));
+        expect(task).toMatchObject({ display_name: 'Summarize 3 conversations', payload: { mode: 'ask', context: { lensChat: { inherited: true } } } });
+        expect(task.payload.prompt).toContain('(turn 0): Why?');
+    }, 60_000);
+
     it('refuses the same new chats with the same words', async () => {
         const chat = { type: 'chat', payload: { kind: 'chat', prompt: 'Hi' } };
         for (const request of [
@@ -332,8 +374,111 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
         // Node trips over this one.
         const text = await oneAnswer(front.url, 'createChat', { task: { type: 'chat', payload: 'text' } });
         expect(text).toMatchObject({ status: 400, body: { message: 'payload must be an object' }, byFront: true });
-        await sameAnswer(front.url, 'createChat', { retryChatId: 'unknown' }, false);
-        await sameAnswer(front.url, 'createChat', { summarizeChatIds: ['unknown'], projectId: OURS }, false);
+        const other = { provider: 'codex' };
+        for (const request of [
+            { retryChatId: 'unknown' }, { retryChatId: `queue_plain-${OURS}`, model: { provider: 'nobody' } }, { retryChatId: chats[OURS].at(-1) },
+            { retryChatId: `own-id-${OURS}`, model: other }, { retryChatId: `queue_plain-${OURS}`, model: other }, { retryChatId: `queue_talk-${OURS}` },
+            { summarizeChatIds: ['unknown'], projectId: OURS }, { summarizeChatIds: ['a'] }, { summarizeChatIds: [' '], projectId: OURS },
+            { summarizeChatIds: Array.from({ length: 21 }, () => 'a'), projectId: OURS },
+        ]) {await sameAnswer(front.url, 'createChat', request);}
+        // The quotas that choose a dream's provider are Node's.
+        await sameAnswer(front.url, 'createChat', { task: { type: 'dream-run', payload: { workspaceId: OURS, trigger: 'manual', provider: 'nobody' } } });
+    }, 60_000);
+
+    /** Send the same message to a chat of each repo, one through each server: the same answer, chat and queue after it. */
+    async function send(chat: (repo: string) => string, request: object): Promise<{ status: number; codes: (string | null)[]; body: Loose; chat: Loose; task?: Loose }> {
+        const sides = [];
+        for (const repo of [OURS, NODES]) {
+            const answer = await fetch(`${front.url}/rpc/coc.v1.ChatService/SendMessage${repo === NODES ? '?node' : ''}`, {
+                method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chatId: chat(repo), ...request }),
+            });
+            const stored = await store.getProcess(chat(repo));
+            const rows = store.getDatabase().prepare('SELECT status, priority, display_name, payload, config FROM queue_tasks').all() as Loose[];
+            const task = rows.map(row => ({ ...row, payload: JSON.parse(row.payload), config: JSON.parse(row.config) })).find(row => row.payload.processId === chat(repo));
+            const side = { status: answer.status, codes: ['coc-http-status', 'coc-error-code'].map(name => answer.headers.get(name)), body: await answer.json(), chat: stored, task };
+            sides.push(alike(repo, JSON.parse(JSON.stringify(side, (key, value) => {
+                // Node makes a folder for every message, coc-server only for its files.
+                if (key === 'imageTempDir') {return undefined;}
+                return typeof value === 'string' ? value.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, 'uuid').replace(/coc-(attach|images)-\w+/g, 'FOLDER') : value;
+            }))));
+        }
+        expect(sides[0]).toEqual(sides[1]);
+        return sides[0] as Awaited<ReturnType<typeof send>>;
+    }
+
+    it('sends the same messages to chats', async () => {
+        const told = (id: string) => (repo: string) => `queue_${id}-${repo}`;
+        const turns = [
+            { role: 'user', content: 'Why?', timestamp: new Date(1_790_000_000_000), turnIndex: 0, timeline: [] },
+            { role: 'assistant', content: 'So.', timestamp: new Date(1_790_000_001_000), turnIndex: 1, timeline: [] },
+        ];
+        const session = { sdkSessionId: 'session-1', conversationTurns: turns };
+        const chat = async (id: string, over: Loose = {}) => {
+            for (const repo of [OURS, NODES]) {await addProcess(told(id)(repo), repo, { ...session, workingDirectory: path.join(root, repo), ...over, metadata: { provider: 'claude', ...over.metadata } });}
+            return told(id);
+        };
+
+        const plain = await chat('plain-send');
+        const first = await send(plain, { text: 'Go on' });
+        expect(first).toMatchObject({ status: 200, body: { message: { id: 't2', role: 'ROLE_USER' }, chat: { state: 'CHAT_STATE_WORKING' }, delivery: { delivery: 'queued', turnIndex: 2 } }, task: { payload: { prompt: 'Go on', mode: 'ask', provider: 'claude', historyCutoffTurnIndex: 2 } } });
+        // The chat works now: the next one waits, and says so.
+        const waiting = await send(plain, { text: 'And then?', delivery: 'DELIVERY_MODE_STEER', model: { effort: 'high' }, skills: ['impl', 'impl'] });
+        expect(waiting).toMatchObject({ body: { message: { id: 'uuid' }, delivery: { turnIndex: -1 }, chat: { queued: [{}] } }, chat: { pendingMessages: [{ content: 'And then?', skillNames: ['impl'], reasoningEffort: 'high' }] } });
+        expect((await send(plain, { text: 'Now you', model: { provider: 'codex' } })).codes).toEqual(['409', 'PROVIDER_SWITCH_REQUIRES_IDLE']);
+
+        const files = await send(await chat('files-send'), { text: 'Look', deliveryOnly: true, attachments: [
+            { name: 'a.png', mimeType: 'image/png', data: PNG }, { name: 'b.txt', mimeType: 'text/plain', data: 'aGk=' }, { name: 'c.txt', mimeType: 'text/plain', data: Buffer.from('long '.repeat(100)).toString('base64') },
+        ] });
+        expect(files.body).toEqual({ delivery: { processId: expect.any(String), turnIndex: 2, delivery: 'queued' } });
+        expect(files.task).toMatchObject({ payload: { images: [`data:image/png;base64,${PNG}`], attachments: [{ displayName: 'a.png' }, {}, {}] } });
+        await send(await chat('images-send'), { text: 'x'.repeat(20_000), options: { images: [`data:image/png;base64,${PNG}`, 'nothing'], optimisticId: 'mine' } });
+        await send(await chat('demo-send'), { text: 'Demo', attachments: [{ name: 'demo.md', mimeType: 'text/markdown', data: 'aGk=' }], options: { browserDemo: { inputAllowed: false } } });
+
+        const changed = await send(await chat('style-send', { metadata: { mode: 'plan' } }), { text: '/browser Do it', mode: 'CHAT_MODE_AUTOPILOT', model: { model: 'gpt-5' }, options: { chatStyle: 'terse', zebra: 1 } });
+        expect(changed).toMatchObject({ chat: { metadata: { chatStyle: 'terse' } }, task: { payload: { mode: 'autopilot', chatStyle: 'terse' } } });
+        expect(changed.chat.conversationTurns.at(-1).content).toContain('switched to autopilot');
+        await send(await chat('ralph-send', { metadata: { mode: 'ralph' } }), { text: 'Next', options: { chatStyle: 'human' } });
+        const moved = await send(await chat('move-send', { status: 'cancelled', sdkSessionId: undefined }), { text: 'Hi', model: { provider: 'codex', model: 'gpt-5' } });
+        expect(moved.task).toMatchObject({ payload: { provider: 'codex', model: 'gpt-5' } });
+        const resumed = await send(await chat('stopped-send', { status: 'cancelled' }), { text: 'Hi' });
+        expect(resumed.task).toMatchObject({ payload: { resumeSessionId: 'session-1' } });
+        await send(await chat('running-send', { status: 'running' }), { text: 'Hi' });
+        // The queue's prefix may be there without need.
+        for (const repo of [OURS, NODES]) {await addProcess(`bare-send-${repo}`, repo, session);}
+        expect((await send(repo => `queue_bare-send-${repo}`, { text: 'Hi', deliveryOnly: true })).status).toBe(200);
+        expect((await send(repo => `queue_bare-send-${repo}`, { text: 'Hi' })).status).toBe(404);
+    }, 120_000);
+
+    it('sends a message with a key once', async () => {
+        const id = 'queue_once';
+        await addProcess(id, OURS, { sdkSessionId: 'session-1' });
+        const request = { chatId: id, text: 'Only once', idempotencyKey: 'key' };
+        const [one, two] = await Promise.all([call('ChatService', 'SendMessage', request), call('ChatService', 'SendMessage', request)]);
+        const three = await call('ChatService', 'SendMessage', request);
+        expect([two, three]).toEqual([one, one]);
+        expect((await store.getProcess(id))?.conversationTurns).toHaveLength(1);
+        await call('ChatService', 'SendMessage', { ...request, idempotencyKey: 'other' });
+        expect((await store.getProcess(id))?.pendingMessages).toHaveLength(1);
+    }, 60_000);
+
+    it('refuses the same messages with the same words', async () => {
+        const stopped = { metadata: { stoppedChatResume: { resumable: false, reason: 'strict-resume-failed' } } };
+        for (const repo of [OURS, NODES]) {
+            await addProcess(`refuses-${repo}`, repo);
+            await addProcess(`lost-${repo}`, repo, stopped);
+            await addProcess(`stopped-${repo}`, repo, { status: 'cancelled' });
+        }
+        for (const [chat, request, code] of [
+            ['unknown', { text: 'Hi' }], ['unknown', { text: 'Hi', deliveryOnly: true }, 'NOT_FOUND'], ['refuses', { text: 'Hi', workspaceId: 'elsewhere' }, 'NOT_FOUND'],
+            ['refuses', { text: ' ' }], ['refuses', { attachments: [{ name: 'a.txt', data: 'aGk=' }] }, 'MISSING_FIELDS'], ['refuses', { text: 'Hi', attachments: [{ data: 'aGk=' }] }],
+            ['refuses', { text: 'Hi', model: { provider: 'nobody' } }, 'INVALID_PROVIDER'], ['refuses', { text: 'Hi', options: { deliveryMode: 'later' } }, 'BAD_REQUEST'],
+            ['refuses', { text: 'Hi', options: { chatStyle: 'loud' } }, 'BAD_REQUEST'], ['refuses', { text: 'Hi', options: { browserDemo: { inputAllowed: true } } }, 'BAD_REQUEST'],
+            ['refuses', { text: 'Hi', options: { modeBoundary: true } }, 'BAD_REQUEST'], ['lost', { text: 'Hi' }, 'SESSION_NOT_RESUMABLE'], ['stopped', { text: 'Hi' }, 'SESSION_NOT_RESUMABLE'],
+        ] as [string, object, string?][]) {
+            const { status, codes, body } = await send(repo => `${chat}-${repo}`, request);
+            expect([status >= 400, codes[1]], JSON.stringify([chat, request, body])).toEqual([true, code ?? null]);
+        }
+        await sameAnswer(front.url, 'sendMessage', { chatId: `refuses-${OURS}`, text: 'Hi', sideNote: {} }, false);
     }, 60_000);
 
     it('leaves the end of running tasks to Node', async () => {

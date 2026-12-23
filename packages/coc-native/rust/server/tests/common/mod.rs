@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use bytes::Bytes;
 use coc_base::service_owner::ServiceOwners;
 use coc_server::accounts::{self, Providers};
+use coc_server::agent_tools::AgentTools;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::chat_skills::ChatSkills;
 use coc_server::file_store::FileStore;
@@ -218,7 +219,15 @@ impl Front {
         Self::start_with("SERVER_SERVICE", stores, Answers::new(), None).await
     }
 
-    async fn start_with(
+    /// The agents' tools, with Node's `answers`.
+    pub async fn with_agent_tools(answers: [(&'static str, NodeAnswer); 2]) -> Front {
+        let chats = ChatDatabase::default();
+        let tools = AgentTools::new(chats.clone());
+        let stores = Stores { chats: Some(chats), agent_tools: Some(tools), ..Stores::default() };
+        Self::start_with("CHAT_SERVICE", stores, answers.into(), None).await
+    }
+
+    pub async fn start_with(
         env: &str,
         stores: Stores,
         answers: Answers,
@@ -229,7 +238,7 @@ impl Front {
         let node_down = Arc::new(AtomicBool::new(false));
         let (node, seen) = fake_node(answers, Arc::clone(&node_down)).await;
         let node = Upstream { addr: node, secret: HeaderValue::from_static("s") };
-        let chats = ChatDatabase::default();
+        let chats = stores.chats.clone().unwrap_or_default();
         let sandboxes = Sandboxes::new(chats.clone());
         sandboxes.connect(node.clone());
         let stores = Stores {
@@ -248,6 +257,9 @@ impl Front {
         }
         if let Some(servers) = &stores.language_servers {
             servers.connect(&node);
+        }
+        if let Some(tools) = &stores.agent_tools {
+            tools.connect(&node);
         }
         if let Some(servers) = &stores.remote_servers {
             servers.connect(&node);

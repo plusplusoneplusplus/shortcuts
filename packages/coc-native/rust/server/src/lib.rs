@@ -13,6 +13,8 @@
 
 pub mod accounts;
 pub mod acp_turns;
+pub mod agent_catalog;
+pub mod agent_tools;
 pub mod azure_cli;
 pub mod batch;
 pub mod canvas_extensions;
@@ -26,6 +28,7 @@ pub mod claude_run;
 pub mod claude_turns;
 pub mod cli;
 pub mod codex_turns;
+mod copilot_cli;
 mod copilot_run;
 pub mod copilot_turns;
 pub mod credentials;
@@ -53,7 +56,9 @@ pub mod tool_scripts;
 pub mod turn_end;
 pub mod turn_goal;
 pub mod turn_guard;
+pub mod turn_prompt;
 pub mod turn_settings;
+pub mod turn_tools;
 pub mod turn_writes;
 pub mod turns;
 pub mod voice;
@@ -109,7 +114,11 @@ fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Resul
             }
         }
     }
-    let in_database = [(StoreId::Queue, "queue is"), (StoreId::Sandboxes, "sandbox records are")];
+    let in_database = [
+        (StoreId::Queue, "queue is"),
+        (StoreId::Sandboxes, "sandbox records are"),
+        (StoreId::AgentTools, "chats agents read are"),
+    ];
     for (store, what) in in_database {
         if owners.owner(store) == StoreOwner::Server
             && owners.owner(StoreId::Sqlite) == StoreOwner::Node
@@ -137,7 +146,7 @@ fn internal_registry(stores: &Stores) -> Result<internal::Registry, String> {
         eprintln!("[coc-server] running ACP turns here ({}=server)", TurnProvider::Acp.env_var());
     }
     if turns.owner(TurnProvider::Claude) == StoreOwner::Server {
-        claude_turns::ClaudeTurns::default().register(&mut registry);
+        claude_turns::ClaudeTurns::writing_to(stores.chats.clone()).register(&mut registry);
         eprintln!(
             "[coc-server] running Claude turns here ({}=server)",
             TurnProvider::Claude.env_var()
@@ -155,6 +164,12 @@ fn internal_registry(stores: &Stores) -> Result<internal::Registry, String> {
         eprintln!(
             "[coc-server] running Copilot CLI turns here ({}=server)",
             TurnProvider::Copilot.env_var()
+        );
+    }
+    if stores.agent_tools.is_some() {
+        eprintln!(
+            "[coc-server] serving agents their tools here ({}=server)",
+            StoreId::AgentTools.env_var()
         );
     }
     Ok(registry)
@@ -298,8 +313,14 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         if let Some(servers) = &stores.language_servers {
                             servers.connect(&node);
                         }
+                        if let Some(tools) = &stores.agent_tools {
+                            tools.connect(&node);
+                        }
                         if let Some(skills) = &stores.chat_skills {
                             skills.connect(&node);
+                        }
+                        if let Some(turns) = &stores.turn_prompt {
+                            turns.connect(&node);
                         }
                         if let Some(queue) = &stores.queue {
                             queue.start(node.clone(), Vec::new());

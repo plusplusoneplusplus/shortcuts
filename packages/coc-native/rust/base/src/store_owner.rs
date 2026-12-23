@@ -86,12 +86,17 @@ pub enum StoreId {
     McpClient,
     /// The running scripts of `run_tool_script`.
     ToolScripts,
+    /// The models and plan usage the agents' command line tools report.
+    AgentCatalog,
     /// The skills a chat's agent gets, and `skills-effective/`, where they are
     /// put together for it.
     ChatSkills,
     /// The remote servers: their records (in `Sqlite`, which this one needs), and
     /// the `ssh` and `devtunnel` connections to them.
     RemoteServers,
+    /// CoC's own agent tools: the endpoint agents call them on, and the tools that
+    /// run there (`rust/server/src/agent_tools.rs`). Needs `Sqlite` moved too.
+    AgentTools,
     /// The server's recent log lines, which `WatchLogs` shows (not the log files).
     Logs,
     /// The main SQLite database.
@@ -107,7 +112,7 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 20] = [
+    pub const ALL: [StoreId; 22] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -121,8 +126,10 @@ impl StoreId {
         StoreId::CanvasExtensions,
         StoreId::McpClient,
         StoreId::ToolScripts,
+        StoreId::AgentCatalog,
         StoreId::ChatSkills,
         StoreId::RemoteServers,
+        StoreId::AgentTools,
         StoreId::Logs,
         StoreId::Sqlite,
         StoreId::GitOps,
@@ -146,8 +153,10 @@ impl StoreId {
             StoreId::CanvasExtensions => "canvas_extensions",
             StoreId::McpClient => "mcp_client",
             StoreId::ToolScripts => "tool_scripts",
+            StoreId::AgentCatalog => "agent_catalog",
             StoreId::ChatSkills => "chat_skills",
             StoreId::RemoteServers => "remote_servers",
+            StoreId::AgentTools => "agent_tools",
             StoreId::Logs => "logs",
             StoreId::Sqlite => "sqlite",
             StoreId::GitOps => "git_ops",
@@ -336,8 +345,10 @@ mod tests {
                 "canvas_extensions",
                 "mcp_client",
                 "tool_scripts",
+                "agent_catalog",
                 "chat_skills",
                 "remote_servers",
+                "agent_tools",
                 "logs",
                 "sqlite",
                 "git_ops",

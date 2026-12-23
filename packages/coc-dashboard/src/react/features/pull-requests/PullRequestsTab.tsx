@@ -580,7 +580,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                 aria-controls="pr-queue-content"
                 title={queueCollapsed ? tr('pullRequests.expandPrQueue') : tr('pullRequests.collapsePrQueue')}
                 data-testid="pr-queue-toggle"
-                className="inline-grid h-6 w-6 shrink-0 place-items-center rounded-md border border-gray-300 bg-white text-xs font-semibold text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+                className="tap-target inline-grid h-6 w-6 shrink-0 place-items-center rounded-md border border-gray-300 bg-white text-xs font-semibold text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
             >
                 {queueCollapsed ? '>' : '<'}
             </button>
@@ -597,7 +597,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                 >
                     <div className="flex items-center gap-1.5">
                         <input
-                            className="min-w-0 flex-1 rounded-md border border-gray-300 bg-white px-1.5 py-0.5 text-xs text-gray-900 outline-none placeholder:text-gray-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+                            className="tap-target min-w-0 flex-1 rounded-md border border-gray-300 bg-white px-1.5 py-0.5 text-xs text-gray-900 outline-none placeholder:text-gray-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 disabled:cursor-not-allowed disabled:opacity-60 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
                             placeholder={tr('pullRequests.openPrByOrUrl')}
                             value={openPrInput}
                             disabled={openPrLoading}
@@ -618,7 +618,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                             onClick={() => { void handleOpenPr(); }}
                             disabled={openPrLoading || openPrInput.trim().length === 0}
                             data-testid="open-pr-button"
-                            className="inline-flex h-[22px] shrink-0 items-center rounded-md border border-blue-500 bg-blue-50 px-1.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-blue-500 dark:bg-blue-900/30 dark:text-blue-300 dark:hover:bg-blue-900/50"
+                            className="tap-target inline-flex h-[22px] shrink-0 items-center rounded-md border border-blue-500 bg-blue-50 px-1.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-blue-500 dark:bg-blue-900/30 dark:text-blue-300 dark:hover:bg-blue-900/50"
                         >
                             {openPrLoading ? tr('pullRequests.opening') : tr('common.open')}
                         </button>
@@ -659,7 +659,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                                         title={tr('pullRequests.openPullRequestNumberTitle', { number: entry.number, title: entry.title })}
                                         aria-label={tr('pullRequests.openPullRequestNumberTitle', { number: entry.number, title: entry.title })}
                                         data-testid="recent-opened-pr-entry"
-                                        className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left disabled:cursor-not-allowed disabled:opacity-60"
+                                        className="tap-target flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left disabled:cursor-not-allowed disabled:opacity-60"
                                     >
                                         <span className="shrink-0 font-semibold text-blue-600 dark:text-blue-300">
                                             #{entry.number}
@@ -675,7 +675,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                                         title={tr('pullRequests.removePullRequestNumberFromRecently', { number: entry.number })}
                                         aria-label={tr('pullRequests.removePullRequestNumberFromRecently', { number: entry.number })}
                                         data-testid="recent-opened-pr-remove"
-                                        className="mr-1 flex h-4 w-4 shrink-0 items-center justify-center rounded text-gray-400 opacity-0 transition-opacity hover:bg-gray-200 hover:text-gray-700 focus-visible:opacity-100 group-hover:opacity-100 disabled:cursor-not-allowed dark:text-gray-500 dark:hover:bg-gray-700 dark:hover:text-gray-200"
+                                        className="tap-target mr-1 flex h-4 w-4 shrink-0 items-center justify-center rounded text-gray-400 opacity-0 transition-opacity hover:bg-gray-200 hover:text-gray-700 focus-visible:opacity-100 group-hover:opacity-100 disabled:cursor-not-allowed dark:text-gray-500 dark:hover:bg-gray-700 dark:hover:text-gray-200"
                                     >
                                         {isRemoving ? (
                                             <span className="text-[9px] leading-none">…</span>
@@ -703,7 +703,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                     data-testid="pr-queue-toolbar"
                 >
                     <input
-                        className="min-w-0 flex-1 rounded-md border border-gray-300 bg-white px-1.5 py-0.5 text-xs text-gray-900 outline-none placeholder:text-gray-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+                        className="tap-target min-w-0 flex-1 rounded-md border border-gray-300 bg-white px-1.5 py-0.5 text-xs text-gray-900 outline-none placeholder:text-gray-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
                         placeholder={tr('pullRequests.searchPRs')}
                         value={searchText}
                         onChange={e => setSearchText(e.target.value)}
@@ -715,7 +715,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                         disabled={loading}
                         title={tr('pullRequests.refreshPullRequests')}
                         data-testid="refresh-button"
-                        className="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-md border border-gray-300 bg-white text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+                        className="tap-target inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-md border border-gray-300 bg-white text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
                     >
                         <svg
                             className={loading ? 'animate-spin' : ''}
@@ -735,7 +735,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
                         aria-pressed={batchMode}
                         data-testid="select-mode-button"
                         className={cn(
-                            'inline-flex h-[22px] shrink-0 items-center rounded-md border px-1.5 text-[11px] font-semibold transition-colors',
+                            'tap-target inline-flex h-[22px] shrink-0 items-center rounded-md border px-1.5 text-[11px] font-semibold transition-colors',
                             batchMode
                                 ? 'border-blue-500 bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300'
                                 : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700',

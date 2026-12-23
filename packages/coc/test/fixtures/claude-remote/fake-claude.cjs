@@ -6,6 +6,7 @@
 //   tool     a Bash tool call, the PostToolUse hooks, its result, a reply
 //   fail     an error result
 //   crash    exit 2 with stderr
+//   hold     a Bash tool call that never ends
 //   wait     nothing until a second message (a steer) or an interrupt
 //   ask      can_use_tool for a Bash call; the reply is the decision
 //   deaf     exit 0 without taking the prompt
@@ -81,6 +82,9 @@ async function onUser(message) {
         }
         write({ type: 'user', parent_tool_use_id: null, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'file.txt' }] } });
         reply('listed');
+    } else if (text.includes('hold')) {
+        assistant([{ type: 'tool_use', id: 'toolu_3', name: 'Bash', input: { command: 'sleep 9' } }], 'm-5');
+        waitingTurn = true;
     } else if (text.includes('fail')) {
         write({ type: 'result', subtype: 'error_during_execution', is_error: true, errors: ['quota hit'] });
         state('idle');

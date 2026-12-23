@@ -14,7 +14,8 @@ use crate::forge_skills::node_path::dirname;
 
 static WRITES: Mutex<()> = Mutex::new(());
 
-fn current_text(file_path: &str) -> Result<Option<String>, String> {
+/// The file's text; `None` when it does not exist.
+pub fn current_text(file_path: &str) -> Result<Option<String>, String> {
     exists(file_path)
         .then(|| read_text(file_path))
         .transpose()

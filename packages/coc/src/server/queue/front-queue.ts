@@ -80,6 +80,18 @@ export function createFrontQueue(ctx: QueueRouteContext, ops: Pick<ReturnType<ty
             };
         },
 
+        /** Why a chat can't move to `provider` now, or null when it can. */
+        async provider({ provider: named }: Record<string, unknown>): Promise<object | undefined> {
+            const provider = resolveChatProvider(named);
+            if (!provider) {return undefined;}
+            try {
+                await ctx.validateProvider?.(provider);
+                return { unavailable: null };
+            } catch (error) {
+                return { unavailable: error instanceof Error ? error.message : `Provider '${provider}' is unavailable` };
+            }
+        },
+
         /** Queue a task that coc-server checked and prepared; `task` is its JSON text, which keeps the order of its keys. */
         async add(link: QueueLink, { task }: Record<string, unknown>): Promise<object | undefined> {
             if (typeof task !== 'string') {return undefined;}
@@ -116,6 +128,7 @@ export function queueFrontRegistration({ queueLink: link, queue }: { queueLink: 
             'queue-start': body => link.startNext(body),
             'queue-context': async body => queue?.context(link, body),
             'queue-new-chat': async body => queue?.newChat(body),
+            'queue-provider': async body => queue?.provider(body),
             'queue-add': async body => queue?.add(link, body),
             'queue-cancel': async body => queue?.cancel(link, body),
             'queue-change': async body => queue?.change(link, body),

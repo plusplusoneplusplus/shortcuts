@@ -176,6 +176,8 @@ describe('feature folder reads through the wrapper', () => {
             }
             const files = await readFeatureFolder(folder);
             if (recorded.value) {
+                expect(files.description).toBe(recorded.value.description);
+                expect(files.relatedFiles).toEqual(recorded.value.relatedFiles);
                 expect(files.planContent).toBe(recorded.value.planContent);
                 expect(files.specContent).toBe(recorded.value.specContent);
             }

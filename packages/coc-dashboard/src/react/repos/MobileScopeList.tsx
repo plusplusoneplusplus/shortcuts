@@ -285,7 +285,7 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
                         onChange={e => setQuery(e.target.value)}
                         placeholder={tr('common.search')}
                         aria-label={tr('repos.searchWorkspacesAndProjects')}
-                        className="min-w-0 flex-1 bg-transparent outline-none text-[12px] text-[#1f2328] dark:text-[#cccccc] placeholder:text-[#848484]"
+                        className="tap-target min-w-0 flex-1 bg-transparent outline-none text-[12px] text-[#1f2328] dark:text-[#cccccc] placeholder:text-[#848484]"
                     />
                 </div>
                 <button

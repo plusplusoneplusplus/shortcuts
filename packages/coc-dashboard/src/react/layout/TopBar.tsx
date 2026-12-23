@@ -186,7 +186,7 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
                     <RemoteShellHeader repo={selectedRepo ?? undefined} repos={repos} hideIdentity={hideScopeIdentity} />
                 ))}
             </div>
-            <div className="flex flex-shrink-0 items-center gap-1.5" data-testid="topbar-actions">
+            <div className="flex flex-shrink-0 items-center gap-0.5 sm:gap-1.5" data-testid="topbar-actions">
                 {/* The shared right panel owns its Search / Explorer controls. */}
                 {!!selectedRepo && (
                     <WorkspaceDockToggle workspaceId={String(selectedRepo.workspace.id)} />
