@@ -5,6 +5,7 @@
 //! V8's key order behave as they did in TypeScript. File paths are built by
 //! the wrapper.
 
+use coc_base::store_owner::StoreId;
 use coc_native_core::preferences::{self, ToolPolicy, Val};
 use napi::{Error, Result};
 use napi_derive::napi;
@@ -108,6 +109,7 @@ pub fn read_global_preferences_file(file_path: String) -> String {
 /// Writes the data as given, pretty-printed, through a temp file.
 #[napi]
 pub fn write_preferences_file(file_path: String, data_json: String) -> Result<()> {
+    crate::store_owner::node_may_open(StoreId::Settings)?;
     preferences::write_preferences(&file_path, &parse(&data_json)?).map_err(Error::from_reason)
 }
 
@@ -124,6 +126,7 @@ pub fn write_repo_preferences_file(
     data_json: String,
     policy_in: PreferencesToolPolicy,
 ) -> Result<String> {
+    crate::store_owner::node_may_open(StoreId::Settings)?;
     preferences::write_repo_preferences(&file_path, &parse(&data_json)?, &policy(&policy_in))
         .map(|v| text(&v))
         .map_err(Error::from_reason)
@@ -138,4 +141,17 @@ pub fn resolve_repo_default_model(
 ) -> Option<String> {
     let prefs = preferences::read_repo_preferences(&file_path, &policy(&policy_in));
     preferences::resolve_default_model(&prefs, mode.as_deref())
+}
+
+/// Replace a settings file if it still holds `expected` (`null`: it does not
+/// exist); answers whether it did.
+#[napi]
+pub fn swap_settings_file(
+    file_path: String,
+    expected: Option<String>,
+    content: String,
+) -> Result<bool> {
+    crate::store_owner::node_may_open(StoreId::Settings)?;
+    coc_native_core::settings_files::swap(&file_path, expected.as_deref(), &content)
+        .map_err(Error::from_reason)
 }
