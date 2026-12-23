@@ -7,6 +7,13 @@
 //! with the reply as it stands and then carries each event after that, so the
 //! reply in the snapshot is put together from both. The Node implementation is
 //! `streamChatActivity` in coc's `server/streaming/sse-handler.ts`.
+//!
+//! A turn this process writes itself (`crate::turn_writes`) is followed here:
+//! its reply's row is stored, then the reply so far and its events are taken
+//! in one step from the live turn. Its background tasks and the chat's warm
+//! status are still Node's, from the same stream with `warmOnly` (whose first
+//! line has both, and whose events are only `warm-status`); the live turn's own
+//! `warm-status` events are left out, since Node's stream has them.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -27,6 +34,8 @@ use crate::chat_messages::values::{is_true, items, number, object, text, Read};
 use crate::chat_messages::json_struct;
 use crate::chats::Entry;
 use crate::rpc::{self, Lines, RpcError};
+use crate::turn_writes::Line;
+use tokio::sync::mpsc;
 
 const STREAM: &str = "chat-activity";
 const HEARTBEAT: Duration = Duration::from_secs(15);
@@ -41,6 +50,34 @@ impl From<RpcError> for Stopped {
     }
 }
 
+/// Where a running turn's events come from.
+enum Events {
+    /// Node's stream.
+    Node(Lines),
+    /// A turn written here, with Node's warm-status stream beside it.
+    Written { turn: mpsc::UnboundedReceiver<Line>, warm: Lines },
+}
+
+impl Events {
+    /// The next event; `None` for one the client does not get from here.
+    async fn next(&mut self) -> Result<Option<Js>, Stopped> {
+        match self {
+            Events::Node(events) => Ok(Some(events.next_js().await?)),
+            Events::Written { turn, warm } => tokio::select! {
+                line = turn.recv() => match line {
+                    Some(Line::Event { event, .. }) if text(&event, "type") != "warm-status" => {
+                        Ok(Some(event))
+                    }
+                    Some(_) => Ok(None),
+                    // Released without `complete`: Node's bus would stay quiet too.
+                    None => std::future::pending().await,
+                },
+                event = warm.next_js() => Ok(Some(event?)),
+            },
+        }
+    }
+}
+
 /// What the client gets next; `None` once the turn is over.
 type Sent = Vec<ChatActivity>;
 
@@ -49,8 +86,8 @@ pub struct WatchedChat {
     chat: String,
     provider: String,
     warm_only: bool,
-    /// Node's events; `None` for a chat that isn't running.
-    events: Option<Lines>,
+    /// The turn's events; `None` for a chat that isn't running.
+    events: Option<Events>,
     heartbeat: Instant,
 }
 
@@ -81,8 +118,8 @@ impl WatchedChat {
     pub async fn next(&mut self) -> Result<Option<Sent>, Stopped> {
         let Some(events) = &mut self.events else { return Ok(None) };
         tokio::select! {
-            event = events.next_js() => {
-                let event = event?;
+            event = events.next() => {
+                let Some(event) = event? else { return Ok(Some(Vec::new())) };
                 let sent = activities(&event, &self.chat, &self.provider);
                 if text(&event, "type") == "complete" {
                     self.events = None;
@@ -170,11 +207,27 @@ impl WatchedChat {
     /// Opens Node's stream; its first line is how things stand, and every
     /// event after that follows.
     async fn follow(&mut self, chats: &ChatReads) -> Result<Js, Stopped> {
-        let body =
-            json!({ "chatId": self.chat, "provider": self.provider, "warmOnly": self.warm_only });
+        let written = chats.chats.live_turns().get(&self.chat).filter(|_| !self.warm_only);
+        let body = json!({
+            "chatId": self.chat,
+            "provider": self.provider,
+            "warmOnly": self.warm_only || written.is_some(),
+        });
         let mut events = rpc::stream(&chats.node, STREAM, &body).await?;
         let start = events.next_js().await?;
-        self.events = Some(events);
+        let Some(turn) = written else {
+            self.events = Some(Events::Node(events));
+            return Ok(start);
+        };
+        let database = chats.store()?.database;
+        turn.flush(database, true).await.map_err(|error| failed("storing the reply", error))?;
+        let (live, lines) = turn.follow();
+        self.events = Some(Events::Written { turn: lines, warm: events });
+        let mut start = start;
+        start.remove("live");
+        if live != Js::Null {
+            start.set("live", live);
+        }
         Ok(start)
     }
 

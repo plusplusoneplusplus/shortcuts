@@ -228,6 +228,7 @@ export * from './trigger-lifecycle';
 export * from './trigger-store';
 export * from './triggers';
 export * from './turn-owner';
+export * from './turn-writes';
 export * from './types';
 export * from './usage-cost';
 export * from './voice';

@@ -8,7 +8,8 @@
 //! The Node child calls back into it over the internal channel (`internal`),
 //! a separate loopback port for store calls, and for the turns this process
 //! runs for it when a provider's `COC_TURN_OWNER_<PROVIDER>` is `server`
-//! (`codex_turns`).
+//! (`codex_turns`), and the turns it writes to the chat database it owns
+//! (`turn_writes`).
 
 pub mod accounts;
 pub mod azure_cli;
@@ -35,6 +36,7 @@ pub mod streams;
 mod task_queues;
 pub mod teams_chats;
 pub mod terminals;
+pub mod turn_writes;
 pub mod voice;
 pub mod websocket;
 
@@ -104,8 +106,11 @@ fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Resul
 fn internal_registry(stores: &Stores) -> Result<internal::Registry, String> {
     let turns = process_turn_owners().map_err(|error| error.to_string())?;
     let mut registry = stores.channel();
+    if let Some(chats) = &stores.chats {
+        turn_writes::TurnWrites::new(chats.clone()).register(&mut registry);
+    }
     if turns.owner(TurnProvider::Codex) == StoreOwner::Server {
-        codex_turns::CodexTurns::default().register(&mut registry);
+        codex_turns::CodexTurns::writing_to(stores.chats.clone()).register(&mut registry);
         eprintln!(
             "[coc-server] running Codex turns here ({}=server)",
             TurnProvider::Codex.env_var()
