@@ -148,14 +148,17 @@ impl ToolHost for Calls {
         let args = args.clone();
         Box::pin(async move {
             let tool = tool.ok_or_else(|| format!("Unknown tool: {name}"))?;
+            let arguments = serde_json::from_str(&args.stringify()).unwrap_or(Value::Null);
             if tool.context.is_some() && [MCP_LIST_TOOLS, MCP_CALL].contains(&name.as_str()) {
+                if let Err(refusal) = tools.approve(&turn, &tool, Some(&id), &arguments).await {
+                    return answer(&name, &refusal);
+                }
                 let text = tools.mcp(&turn, &name, &args).await;
                 return text.map(|text| ToolAnswer { text, images: 0 });
             }
-            let args = serde_json::from_str(&args.stringify()).unwrap_or(Value::Null);
             let result = match tool.context {
-                Some(_) => tools.call(&turn, &tool, &args).await,
-                None => tools.script_call(&turn, &id, &name, &args).await,
+                Some(_) => tools.call(&turn, &tool, Some(&id), &arguments).await,
+                None => tools.script_call(&turn, &id, &name, &arguments).await,
             };
             answer(&name, &result)
         })
