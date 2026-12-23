@@ -4151,6 +4151,12 @@ export interface ExcalidrawSceneResult {
  */
 export declare function execGit(args: Array<string>, repoRoot: string, options?: GitExecOptions | undefined | null): Promise<string>
 
+/**
+ * `shouldInjectChatStyle`, on the slimmed context and turns
+ * (`chat_style::should_inject`).
+ */
+export declare function executorChatStyleShouldInject(selected: string, block: string | undefined | null, canResumeSession: boolean, contextJson: string, contextBlock: string | undefined | null, turnsJson: string, openings: Array<string>, compactionJson: string): boolean
+
 /** `buildChatTurnSystemMessage(input)`: the chat-turn steps, built. */
 export declare function executorPromptsBuildChatTurnSystemMessage(inputJson: string): Promise<string | null>
 
@@ -4162,6 +4168,35 @@ export declare function executorPromptsCall(op: string, argsJson: string): strin
 
 /** The text constants, as a JSON object keyed by their old names. */
 export declare function executorPromptsConstants(): string
+
+/**
+ * `resolveEffectiveSkillPaths(args)` with `homedir` and `bundledDir` filled
+ * in by the wrapper: the diagnostic entries as JSON.
+ */
+export declare function executorSkillEffectivePaths(inputJson: string): Promise<string>
+
+/**
+ * The `OneDrive*` roots in a CloudStorage folder: `{ names }`, or
+ * `{ code, message }` with Node's error code and text when it cannot be
+ * listed.
+ */
+export declare function executorSkillOnedriveRoots(cloudStorageDir: string): Promise<string>
+
+/**
+ * The unified skill resolution: `{ dataDir, projectDirs, pluginDirs,
+ * globalDirs, disabledSkills }` in, `{ staged, shadowed }` out; rejects with
+ * the staging failure.
+ */
+export declare function executorSkillUnified(inputJson: string): Promise<string>
+
+/** A model's title answer, cleaned. */
+export declare function executorTitleClean(text: string): string
+
+/** `deriveScriptTitle(script)`. */
+export declare function executorTitleDeriveScriptTitle(script: string): string
+
+/** The prompt asking a model for a chat title. */
+export declare function executorTitlePrompt(firstUser: string, firstAssistant: string): string
 
 export declare function expireCronEntry(cron: NativeCronEntry): NativeCronChange
 
