@@ -118,6 +118,7 @@ pub mod task_files;
 pub mod task_queue;
 pub mod terminal_sessions;
 pub mod tool_result;
+pub mod tool_script;
 pub mod transcripts;
 pub mod triggers;
 pub mod usage_cost;

@@ -32,6 +32,7 @@ use crate::services::pull_request_actions::Actions;
 use crate::task_queues::TaskQueues;
 use crate::teams_chats::TeamsChats;
 use crate::terminals::Terminals;
+use crate::tool_scripts::ToolScripts;
 use crate::voice::Voice;
 
 /// The stores this process opens; `None` for one that stays in Node.
@@ -47,6 +48,7 @@ pub struct Stores {
     pub language_servers: Option<LanguageServers>,
     pub canvas_extensions: Option<CanvasExtensions>,
     pub mcp_client: Option<McpClients>,
+    pub tool_scripts: Option<ToolScripts>,
     pub chat_skills: Option<ChatSkills>,
     pub remote_servers: Option<RemoteServers>,
     pub logs: Option<ServerLogs>,
@@ -88,6 +90,7 @@ impl Stores {
             language_servers: owned(StoreId::LanguageServers).then(LanguageServers::default),
             canvas_extensions: owned(StoreId::CanvasExtensions).then(CanvasExtensions::default),
             mcp_client: owned(StoreId::McpClient).then(McpClients::default),
+            tool_scripts: owned(StoreId::ToolScripts).then(ToolScripts::default),
             chat_skills: owned(StoreId::ChatSkills).then(ChatSkills::default),
             // `check_stores` refuses this one without the database.
             remote_servers: (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
@@ -127,6 +130,9 @@ impl Stores {
         }
         if let Some(clients) = &self.mcp_client {
             clients.register(&mut registry);
+        }
+        if let Some(scripts) = &self.tool_scripts {
+            scripts.register(&mut registry);
         }
         if let Some(skills) = &self.chat_skills {
             skills.register(&mut registry);
