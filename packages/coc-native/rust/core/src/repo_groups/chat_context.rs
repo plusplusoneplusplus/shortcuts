@@ -68,7 +68,8 @@ fn instructions_section(instructions: &Js) -> Option<String> {
     })
 }
 
-fn files_root(data_dir: &str, id: &str) -> String {
+/// The folder of a project's shared files.
+pub fn files_root(data_dir: &str, id: &str) -> String {
     join(&[&group_root(data_dir, id), "files"])
 }
 

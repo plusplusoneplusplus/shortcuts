@@ -46,6 +46,23 @@ describe('project changes made by coc-server', () => {
         expect(await rules({})).toEqual({ exclusiveWriter: false, serverIds: ['mac'] });
     });
 
+    it('and a project\'s usage gets the threads and pull requests known here', async () => {
+        const threads = vi.fn(async () => ({
+            local: [{ workspaceId: 'box' }],
+            servers: [{ label: 'Off', threads: [] }, { label: 'Mac', threads: [], usage: { threads: [{ chatId: 'r1', startedAt: new Date(1000) }] } }],
+        }));
+        const usage = { threads, pullRequests: async (ids: string[]) => Object.fromEntries(ids.map(id => [id, []])) };
+        const queries = projectFrontRegistration({ usage } as unknown as ProjectFrontDeps).queries!;
+        expect(await queries['project-usage-threads']({ projectId: 'group-a', days: 7 })).toEqual({
+            local: [{ workspaceId: 'box' }],
+            servers: [{ label: 'Off', threads: [] }, { label: 'Mac', threads: [], usage: { threads: [{ chatId: 'r1', startedAt: 1000 }] } }],
+        });
+        expect(threads).toHaveBeenCalledWith('group-a', 7);
+        expect(await queries['project-usage-threads']({ projectId: 'group-a' })).toBeUndefined();
+        expect(await queries['chat-pull-request-states']({ chatIds: ['c'] })).toEqual({ c: [] });
+        expect(await queries['chat-pull-request-states']({ chatIds: 'c' })).toBeUndefined();
+    });
+
     it('and repo lists get the git status kept here', async () => {
         const read = vi.fn(async (id: string) => {
             if (id === 'broken') {throw new Error('git');}
