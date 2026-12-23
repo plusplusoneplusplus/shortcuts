@@ -39,7 +39,7 @@ import {
 } from './sandbox-manager';
 import type { SandboxApplyResult, SandboxCloseCheck, CreateSandboxPullRequestsRequest, CreateSandboxRequest, SandboxPullRequestResult, SandboxCapabilities, SandboxManagerStatus, SandboxChat, SandboxFirstChat, SandboxFirstChatRequest, SandboxInfo, SandboxOverviewRow, SandboxPullRequest, SandboxPullRequestState, SandboxRepo, SandboxRepoRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { parseAutoCompactSettings } from '../processes/auto-compact';
-import { DocumentCollection } from '../storage/document-collection';
+import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 import { PROJECT_INSTRUCTIONS_MAX_LENGTH } from '../workspaces/repo-group-workspace';
 import { createPullRequest, type CreatePullRequestInput, type CreatePullRequestResult } from '../git/create-pull-request-service';
 import { environmentRepoKey, type EnvironmentStore } from '../environments/environment-store';

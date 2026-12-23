@@ -59,6 +59,8 @@ pub(super) enum Pending {
     Browser(u64),
     /// An external file's semantic tokens, by host id.
     External(u64),
+    /// A library class's text, by host id.
+    JavaClass(u64),
 }
 
 #[derive(Debug)]
@@ -632,6 +634,7 @@ impl Host {
         match pending {
             Pending::Browser(id) => self.browser_answered(id, outcome),
             Pending::External(id) => self.external_answered(id, outcome),
+            Pending::JavaClass(id) => self.class_answered(id, outcome),
             Pending::Shutdown => self.shutdown_answered(serial, outcome.is_ok()),
             Pending::Initialize => {
                 // A session being stopped no longer wants the handshake.
@@ -693,7 +696,7 @@ impl Host {
 
     fn fail_pending(&mut self, serial: u32, pending: Vec<Pending>, message: &str) {
         for pending in pending {
-            if matches!(pending, Pending::Browser(_) | Pending::External(_)) {
+            if !matches!(pending, Pending::Initialize | Pending::Shutdown) {
                 self.server_answered(serial, pending, Err(RequestError::new("closed", message)));
             }
         }

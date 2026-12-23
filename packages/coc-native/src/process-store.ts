@@ -126,7 +126,8 @@ function reviveTurn(turn: NativeDomainObject): NativeDomainObject {
     return turn;
 }
 
-function reviveProcess(process: NativeDomainObject): NativeDomainObject {
+/** A process read as JSON, its dates (all present ones valid) as `Date` objects. */
+export function reviveProcess(process: NativeDomainObject): NativeDomainObject {
     process.startTime = new Date(process.startTime);
     if ('endTime' in process) process.endTime = new Date(process.endTime);
     if ('lastEventAt' in process) process.lastEventAt = new Date(process.lastEventAt);

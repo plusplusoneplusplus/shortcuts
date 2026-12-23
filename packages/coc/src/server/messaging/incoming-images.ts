@@ -1,11 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Readable } from 'node:stream';
-import { downloadInboundImage, ImageDownloadError, MAX_MESSAGING_IMAGES, type InboundImage } from '@plusplusoneplusplus/coc-native';
-import {
-    MAX_ATTACHMENT_SIZE, processMessageAttachments, type AttachmentPayload,
-} from '../core/attachment-utils';
-import { cleanupTempDir } from '../core/image-utils';
+import { downloadInboundImage, ImageDownloadError, MAX_MESSAGING_IMAGES, type InboundImage, type AttachmentPayload, cleanupTempDir, MAX_ATTACHMENT_SIZE, processMessageAttachments } from '@plusplusoneplusplus/coc-native';
 import { getRepoDataPath } from '../paths';
 
 export const MAX_MESSAGING_IMAGE_BATCH_BYTES = MAX_ATTACHMENT_SIZE;

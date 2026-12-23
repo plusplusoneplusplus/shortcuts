@@ -9,7 +9,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::Instant;
 
-use super::external::{self, Grant, Grants};
+use super::external::{self, Grant, Grants, Source};
 use super::manager::{Acquire, Acquired, Unavailable};
 use super::session::{did_open, text_document_uri, Pending, RequestError, SEMANTIC_TOKENS_REFRESH};
 use super::{flavor, Host, HostEvent, SessionLimits};
@@ -106,11 +106,19 @@ struct ExternalTokens {
     rpc: Option<u32>,
 }
 
+struct ClassRequest {
+    client: String,
+    request_id: String,
+    display_name: String,
+}
+
 /// Token requests in flight. Two for one file on one session take turns
 /// instead of opening it twice and closing it under each other.
 #[derive(Default)]
 pub(super) struct Externals {
     work: HashMap<u64, ExternalTokens>,
+    /// Library classes the Java server is asked for the text of.
+    classes: HashMap<u64, ClassRequest>,
     turns: HashMap<(u32, String), VecDeque<u64>>,
 }
 
@@ -744,13 +752,18 @@ impl Host {
         }
         let mut seen = HashSet::new();
         for uri in collect_uris(result) {
-            if !client.is_outside(&uri) || !seen.insert(uri.clone()) {
+            if !seen.insert(uri.clone()) {
                 continue;
             }
-            let canonical =
-                file_url_to_path(flavor(), &uri).and_then(|path| external::canonicalize(&path));
-            if let Some(canonical) = canonical {
-                let grant = client.grants.issue(&origin.attachment, canonical, Instant::now());
+            let source = if client.is_outside(&uri) {
+                file_url_to_path(flavor(), &uri)
+                    .and_then(|path| external::canonicalize(&path))
+                    .map(Source::File)
+            } else {
+                Source::from_class_uri(&uri)
+            };
+            if let Some(source) = source {
+                let grant = client.grants.issue(&origin.attachment, source, Instant::now());
                 issued.insert(uri, external_resource_uri(&grant.id, &grant.display_name));
             }
         }
@@ -770,30 +783,85 @@ impl Host {
         Some((Origin { client: client.to_owned(), attachment: attachment_id, serial }, grant))
     }
 
-    /// Reads one external file the browser holds a capability for. The
+    /// Reads one external source the browser holds a capability for. The
     /// request carries no path.
     fn send_external_source(&mut self, client: &str, message: &Json) {
         let request_id = text_field(message, "requestId");
-        let read = match self.resolve_grant(client, message) {
-            None => Err("unknown-resource"),
-            Some((origin, grant)) => external::read(&grant).map(|read| (origin, grant, read)),
+        let Some((origin, grant)) = self.resolve_grant(client, message) else {
+            return self.send_source(client, &request_id, Err("unknown-resource"));
         };
+        let read = match &grant.source {
+            Source::File(path) => external::read(path),
+            Source::JavaClass(uri) => {
+                let class = ClassRequest {
+                    client: client.to_owned(),
+                    request_id,
+                    display_name: grant.display_name,
+                };
+                return self.request_class(origin.serial, uri, class);
+            }
+        };
+        let source = read.map(|read| {
+            let language = Some(read.language_hint)
+                .filter(|hint| !hint.is_empty())
+                .or_else(|| self.attachment_language(&origin));
+            (read.content, grant.display_name, language)
+        });
+        self.send_source(client, &request_id, source);
+    }
+
+    /// Answers with a source's text, the name to show and its language.
+    fn send_source(
+        &self,
+        client: &str,
+        request_id: &str,
+        source: Result<(String, String, Option<String>), &str>,
+    ) {
         let mut reply = vec![
             ("type".to_owned(), string("lsp-external-source-result")),
             ("requestId".to_owned(), string(request_id)),
         ];
-        match read {
+        match source {
             Err(code) => reply.push(("error".to_owned(), error_body(code, describe_failure(code)))),
-            Ok((origin, grant, read)) => {
-                let language = Some(read.language_hint)
-                    .filter(|hint| !hint.is_empty())
-                    .or_else(|| self.attachment_language(&origin));
-                reply.push(("content".to_owned(), string(read.content)));
-                reply.push(("displayName".to_owned(), string(grant.display_name)));
+            Ok((content, display_name, language)) => {
+                reply.push(("content".to_owned(), string(content)));
+                reply.push(("displayName".to_owned(), string(display_name)));
                 reply.extend(language.map(|hint| ("languageHint".to_owned(), string(hint))));
             }
         }
         self.send(client, &Json::Obj(reply));
+    }
+
+    /// Asks the Java server for a class's source, attached or decompiled.
+    fn request_class(&mut self, serial: u32, uri: &str, class: ClassRequest) {
+        let id = self.new_id();
+        self.externals.classes.insert(id, class);
+        let params = obj([("uri", string(uri))]);
+        let sent = self.session_request(
+            serial,
+            "java/classFileContents",
+            Some(&params),
+            Pending::JavaClass(id),
+        );
+        if let Err(error) = sent {
+            self.class_answered(id, Err(error));
+        }
+    }
+
+    pub(super) fn class_answered(&mut self, id: u64, outcome: Result<Option<Json>, RequestError>) {
+        let Some(class) = self.externals.classes.remove(&id) else { return };
+        let source = match outcome {
+            // The server answers a class it cannot find with no text.
+            Ok(Some(Json::Str(text))) if text.is_empty() => Err("not-a-file"),
+            Ok(Some(Json::Str(text)))
+                if text.len() as u64 > external::EXTERNAL_SOURCE_MAX_BYTES =>
+            {
+                Err("too-large")
+            }
+            Ok(Some(Json::Str(text))) => Ok((text, class.display_name, Some("java".to_owned()))),
+            _ => Err("read-failed"),
+        };
+        self.send_source(&class.client, &class.request_id, source);
     }
 
     fn attachment_language(&mut self, origin: &Origin) -> Option<String> {
@@ -805,7 +873,10 @@ impl Host {
         let Some((origin, grant)) = self.resolve_grant(client, message) else {
             return self.send_tokens(client, &request_id, Err(("unknown-resource", None)));
         };
-        let read = match external::read(&grant) {
+        let Source::File(path) = &grant.source else {
+            return self.send_tokens(client, &request_id, Err(("unsupported", None)));
+        };
+        let read = match external::read(path) {
             Ok(read) => read,
             Err(code) => return self.send_tokens(client, &request_id, Err((code, None))),
         };
@@ -815,9 +886,7 @@ impl Host {
             state.get("dynamicRegistrations"),
             &read.content,
         );
-        let (Some(request), Some(uri)) =
-            (request, path_to_file_url(flavor(), &grant.canonical_path))
-        else {
+        let (Some(request), Some(uri)) = (request, path_to_file_url(flavor(), path)) else {
             return self.send_tokens(client, &request_id, Err(("unsupported", None)));
         };
         let id = self.new_id();

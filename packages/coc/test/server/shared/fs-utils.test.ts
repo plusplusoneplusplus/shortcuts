@@ -1,12 +1,12 @@
 /**
- * Unit tests for atomicWriteJSON, atomicWriteJsonUnique, getErrorMessage, and resolveCollision.
+ * Unit tests for atomicWriteJSON, atomicWriteJsonUnique, and getErrorMessage.
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { atomicWriteJSON, atomicWriteJsonUnique, getErrorMessage, resolveCollision } from '../../../src/server/shared/fs-utils';
+import { atomicWriteJSON, atomicWriteJsonUnique, getErrorMessage } from '../../../src/server/shared/fs-utils';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -135,42 +135,5 @@ describe('getErrorMessage', () => {
 
     it('respects a custom fallback parameter', () => {
         expect(getErrorMessage(new Error('real error'), 'custom fallback')).toBe('real error');
-    });
-});
-
-// ---------------------------------------------------------------------------
-// resolveCollision
-// ---------------------------------------------------------------------------
-
-describe('resolveCollision', () => {
-    it('returns the original path when no file exists', async () => {
-        const filePath = path.join(tmpDir, 'nonexistent.md');
-        const result = await resolveCollision(filePath);
-        expect(result).toBe(filePath);
-    });
-
-    it('returns a timestamped variant when the path already exists', async () => {
-        const filePath = path.join(tmpDir, 'existing.md');
-        fs.writeFileSync(filePath, '');
-        const result = await resolveCollision(filePath);
-        expect(result).not.toBe(filePath);
-        expect(result).toMatch(/existing-\d+\.md$/);
-    });
-
-    it('preserves the directory of the original path', async () => {
-        const filePath = path.join(tmpDir, 'sub', 'file.txt');
-        fs.mkdirSync(path.dirname(filePath), { recursive: true });
-        fs.writeFileSync(filePath, '');
-        const result = await resolveCollision(filePath);
-        expect(path.dirname(result)).toBe(path.dirname(filePath));
-    });
-
-    it('appends timestamp before extension for files with no extension', async () => {
-        const filePath = path.join(tmpDir, 'noext');
-        fs.writeFileSync(filePath, '');
-        const result = await resolveCollision(filePath);
-        expect(result).not.toBe(filePath);
-        expect(path.extname(result)).toBe('');
-        expect(result).toMatch(/noext-\d+$/);
     });
 });

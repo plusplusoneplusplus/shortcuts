@@ -24,7 +24,7 @@ import {
     shouldInjectRepoGroupContext,
     resolveOwningProject,
 } from '../../src/server/workspaces/repo-group-chat-context';
-import { DocumentCollection } from '../../src/server/storage/document-collection';
+import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 import { projectFilesContextSection } from '@plusplusoneplusplus/coc-native';
 import type { ConversationTurn } from '@plusplusoneplusplus/forge';
 
