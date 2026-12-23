@@ -1,16 +1,20 @@
 /**
  * What `coc-server`'s queue calls (`rust/server/src/services/chat_queue.rs`)
  * need of this server while it still makes every change of a queue first: which
- * queue a repo has, the settings of all queues together, and one change at a
- * time. Both answer only once every change made here so far is stored, so
+ * queue a repo has, the settings of all queues together, what a new chat's
+ * model depends on, and one change at a time. Those about a queue answer only
+ * once every change made here so far is stored, so
  * `coc-server`'s copy is as new as the answer.
  */
-import type { TaskQueueManager } from '@plusplusoneplusplus/forge';
+import type { CreateTaskInput, TaskQueueManager } from '@plusplusoneplusplus/forge';
+import { sdkServiceRegistry } from '../../agents';
 import type { FrontRegistration } from '../front-events';
 import {
     getManagerByRepoIdentifier, getOrCreateManagerByRepoIdentifier, normalizeGlobalQueueState,
     type QueueGlobalState, type QueueRouteContext,
 } from '../routes/queue-shared';
+import { allowsBrowserMode, type QueueEnqueueOps } from '../routes/queue-enqueue';
+import { resolveChatProvider } from '../tasks/task-types';
 import { backgroundCommandsTracker } from '../streaming/background-tasks-registry';
 import { QueueOpError, type createQueueOps } from './queue-ops';
 import { QUEUE_OPERATIONS, type QueueLink } from './queue-link';
@@ -20,7 +24,7 @@ type GlobalSettings = Partial<Omit<QueueGlobalState, 'resumeInProgress'>>;
 
 export type FrontQueue = ReturnType<typeof createFrontQueue>;
 
-export function createFrontQueue(ctx: QueueRouteContext, ops: Pick<ReturnType<typeof createQueueOps>, 'cancel'>) {
+export function createFrontQueue(ctx: QueueRouteContext, ops: Pick<ReturnType<typeof createQueueOps>, 'cancel'> & Pick<QueueEnqueueOps, 'add'>) {
     const { bridge, store, state } = ctx;
     return {
         /** `queue`: the id of the repo's queue, made when `create`; null when it has none. */
@@ -59,6 +63,36 @@ export function createFrontQueue(ctx: QueueRouteContext, ops: Pick<ReturnType<ty
             return { results };
         },
 
+        /** What a new chat's provider, model and effort depend on. `starts`: it is a chat's first turn, which Auto may route; `models`: its tier needs the provider's list. */
+        async newChat({ workspaceId, provider: named, starts, models }: Record<string, unknown>): Promise<object> {
+            const provider = resolveChatProvider(named) ?? ctx.getDefaultProvider?.() ?? 'copilot';
+            const autoRouting = ctx.isAutoProviderRoutingActive?.() === true;
+            const routedLater = starts === true && !named && autoRouting;
+            return {
+                autoRouting,
+                defaultProvider: provider,
+                browser: typeof workspaceId === 'string' && allowsBrowserMode(ctx, workspaceId),
+                tiers: ctx.getEffortTiersForProvider?.(provider) ?? null,
+                // The list is best effort: without it the turn finds out what the provider has.
+                models: models === true && !routedLater
+                    ? await Promise.resolve().then(() => sdkServiceRegistry.getOrThrow(provider).listModels()).catch(() => null)
+                    : null,
+            };
+        },
+
+        /** Queue a task that coc-server checked and prepared; `task` is its JSON text, which keeps the order of its keys. */
+        async add(link: QueueLink, { task }: Record<string, unknown>): Promise<object | undefined> {
+            if (typeof task !== 'string') {return undefined;}
+            try {
+                const id = await ops.add(JSON.parse(task) as CreateTaskInput);
+                await link.stored();
+                return { id };
+            } catch (error) {
+                if (error instanceof QueueOpError) {return { refused: error.message };}
+                throw error;
+            }
+        },
+
         /** Cancel a task that may have started meanwhile: then its turn ends too. */
         async cancel(link: QueueLink, { task }: Record<string, unknown>): Promise<object | undefined> {
             if (typeof task !== 'string') {return undefined;}
@@ -81,6 +115,8 @@ export function queueFrontRegistration({ queueLink: link, queue }: { queueLink: 
             /** Start the task coc-server picked; `started` is false when the queue has changed since. */
             'queue-start': body => link.startNext(body),
             'queue-context': async body => queue?.context(link, body),
+            'queue-new-chat': async body => queue?.newChat(body),
+            'queue-add': async body => queue?.add(link, body),
             'queue-cancel': async body => queue?.cancel(link, body),
             'queue-change': async body => queue?.change(link, body),
         },

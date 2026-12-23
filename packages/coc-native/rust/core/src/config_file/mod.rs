@@ -111,6 +111,16 @@ pub struct Effect {
     pub runtime: &'static str,
 }
 
+impl Effect {
+    pub fn to_js(&self) -> Js {
+        Js::obj(vec![
+            ("field", Js::str(self.key)),
+            ("runtime", Js::str(self.runtime)),
+            ("requiresRestart", (self.runtime == "restartRequired").into()),
+        ])
+    }
+}
+
 /// Save `patch` into `config` and drop the settings in `remove`, which go back
 /// to their defaults. Keys the dashboard may not change are passed over; a key
 /// in both is saved. The error says what is wrong with the values, or with the
@@ -208,14 +218,7 @@ pub fn run(op: &Js) -> Result<Js, String> {
             let remove: Vec<String> =
                 op.prop("remove").spread_entries().iter().map(|(_, key)| key.js_string()).collect();
             let (config, effects) = update(given("config"), &patch, &remove)?;
-            let effect = |effect: Effect| {
-                Js::obj(vec![
-                    ("field", Js::str(effect.key)),
-                    ("runtime", Js::str(effect.runtime)),
-                    ("requiresRestart", (effect.runtime == "restartRequired").into()),
-                ])
-            };
-            let effects = Js::Arr(effects.into_iter().map(effect).collect());
+            let effects = Js::Arr(effects.iter().map(Effect::to_js).collect());
             Js::obj(vec![("config", config), ("effects", effects)])
         }
         other => return Err(format!("Unknown config file operation: {other}")),
