@@ -228,6 +228,17 @@ fn scrub_credentials(path: &str, parsed: &Js) {
     }
 }
 
+/// Replaces a file through a temporary one and a rename, so a reader in
+/// another process never finds half of it.
+pub(super) fn replace(path: &str, text: &str) -> Result<(), GroupError> {
+    let tmp = format!("{path}.{}.tmp", std::process::id());
+    fs::write(&tmp, text).map_err(|e| GroupError::fs(&e, "open", &tmp))?;
+    fs::rename(&tmp, path).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        GroupError::fs(&e, "rename", &tmp)
+    })
+}
+
 /// The group's file; `None` when the id is malformed or the file is missing
 /// or not a group.
 pub fn read(data_dir: &str, group_id: &str, strict: bool) -> Option<Js> {
@@ -294,5 +305,5 @@ pub fn write(data_dir: &str, group_id: &str, file: &Js) -> Result<(), GroupError
     ]);
     let path = group_file(data_dir, group_id);
     let text = payload.to_pretty_json().unwrap_or_default() + "\n";
-    fs::write(&path, text).map_err(|e| GroupError::fs(&e, "open", &path))
+    replace(&path, &text)
 }

@@ -3821,3 +3821,42 @@ describe('durable conversation admission dependencies', () => {
         expect(manager.peek()?.id).toBe('later');
     });
 });
+
+describe('amendTask', () => {
+    const input = (id: string) => ({ id, type: 'chat', priority: 'normal' as const,
+        payload: { prompt: 'hi', provider: 'auto' }, config: { model: 'm1', reasoningEffort: 'high' as const } });
+
+    it('sets and removes the named fields of a running task without an event', () => {
+        const manager = new TaskQueueManager();
+        manager.enqueue(input('a'));
+        const task = manager.markStarted('a')!;
+        const changes: string[] = [];
+        manager.on('change', event => changes.push(event.type));
+        manager.on('taskUpdated', () => changes.push('taskUpdated'));
+
+        manager.amendTask(task, {
+            processId: 'p', payload: { provider: 'codex', historyCutoffTurnIndex: 0 }, config: { model: 'm2', reasoningEffort: undefined },
+        });
+
+        expect(manager.getTask('a')).toMatchObject({ processId: 'p', payload: { prompt: 'hi', provider: 'codex', historyCutoffTurnIndex: 0 } });
+        expect(manager.getTask('a')!.config).toEqual({ model: 'm2' });
+        expect(changes).toEqual([]);
+        manager.amendTask(task, { payload: { provider: undefined } });
+        expect(manager.getTask('a')!.processId).toBe('p');
+        expect('provider' in manager.getTask('a')!.payload).toBe(false);
+    });
+
+    it('changes the run\'s own task when a cancelled task\'s id is in use again', () => {
+        const manager = new TaskQueueManager();
+        manager.enqueue(input('a'));
+        const cancelled = manager.markStarted('a')!;
+        manager.cancelTask('a');
+        manager.enqueue(input('a'));
+
+        manager.amendTask(cancelled, { processId: 'old' });
+
+        expect(manager.getTask('a')!.status).toBe('queued');
+        expect(manager.getTask('a')!.processId).toBeUndefined();
+        expect(manager.getCancelled()[0].processId).toBe('old');
+    });
+});

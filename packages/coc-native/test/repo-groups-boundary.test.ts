@@ -61,6 +61,8 @@ const mask = (value: any) => mapStrings(value, text => text.includes(root) ? tex
 
 function snapshot(rel = '', out: Record<string, string> = {}): Record<string, string> {
     for (const entry of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
+        // The empty lock file came with the port.
+        if (entry.name === 'project-files.lock') continue;
         const next = rel ? `${rel}/${entry.name}` : entry.name;
         if (entry.isDirectory()) snapshot(next, out);
         else if (entry.isFile()) out[next] = fs.readFileSync(path.join(root, next), 'utf-8');

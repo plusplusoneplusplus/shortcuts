@@ -63,7 +63,7 @@ class Viewer {
             else this.annotation.push({ requestId: message.requestId, ...message.event });
         });
     }
-    send(message: BrowserStreamClientMessage): void { this.socket.send(JSON.stringify(message)); }
+    send(message: BrowserStreamClientMessage | null): void { this.socket.send(JSON.stringify(message)); }
     close(): void { this.socket.close(); }
 }
 
@@ -127,6 +127,21 @@ describe('BrowserStreamServer', () => {
         const viewer = new Viewer(url);
         await eventually(() => expect(viewer.tabs).toEqual([]));
         expect(browser.running).toBe(false);
+    });
+
+    it('keeps the viewer connected after null, stale input, and handled page failures', async () => {
+        const viewer = new Viewer(url);
+        await eventually(() => expect(viewer.tabs).toEqual([]));
+        const open = vi.spyOn(browser, 'openTab').mockRejectedValue(new Error('Page failed to load'));
+        viewer.send(null);
+        viewer.send({ type: 'input', tab: 'closed', input: { kind: 'text', text: 'x' } });
+        viewer.send({ type: 'watch', tab: 'closed', seq: 1, width: 400, height: 300, scale: 1 });
+        viewer.send({ type: 'open', tab: 'first', url: base });
+        await eventually(() => expect(viewer.errors).toEqual(['Page failed to load']));
+        viewer.send({ type: 'open', tab: 'second', url: base });
+        await eventually(() => expect(viewer.errors).toHaveLength(2));
+        expect(open).toHaveBeenCalledTimes(2);
+        expect(viewer.closed).toBeUndefined();
     });
 
     // Chromium is not installed on every test machine.

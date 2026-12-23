@@ -71,6 +71,9 @@ pub enum StoreId {
     /// Phone pairing: the open windows, `devices.json` and CoC's lines in
     /// `authorized_keys`. Any process reads `devices.json`.
     Pairings,
+    /// Voice dictation: whisper.cpp's downloads and warm server, and the
+    /// learned fixes, `voice/dictation-fixes.json`.
+    Voice,
     /// The main SQLite database.
     Sqlite,
     /// Git operation jobs, `git-ops.json` per repo (`GitOpsStore`).
@@ -81,13 +84,14 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 9] = [
+    pub const ALL: [StoreId; 10] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
         StoreId::Accounts,
         StoreId::TeamsChats,
         StoreId::Pairings,
+        StoreId::Voice,
         StoreId::Sqlite,
         StoreId::GitOps,
         StoreId::Settings,
@@ -102,6 +106,7 @@ impl StoreId {
             StoreId::Accounts => "accounts",
             StoreId::TeamsChats => "teams_chats",
             StoreId::Pairings => "pairings",
+            StoreId::Voice => "voice",
             StoreId::Sqlite => "sqlite",
             StoreId::GitOps => "git_ops",
             StoreId::Settings => "settings",
@@ -268,6 +273,7 @@ mod tests {
                 "accounts",
                 "teams_chats",
                 "pairings",
+                "voice",
                 "sqlite",
                 "git_ops",
                 "settings"

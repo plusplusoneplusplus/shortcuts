@@ -40,14 +40,11 @@ function stored({ status, entry }: NativeQueueOrderItem): Record<string, unknown
     return out;
 }
 
-/** The native order matches the task objects: queued items field for field. */
+/** The native order matches the task objects, field for field. */
 function checkSynced(manager: unknown, observed: OrderState): void {
     const state = (manager as { state: NativeTaskQueueState }).state;
     expect(state.queuedItems().map(stored)).toEqual(observed.queue);
-    // Running tasks are re-read when an admission plans, since the executor
-    // rebinds their process in place; ids and statuses always match.
-    const brief = (item: Record<string, unknown>) => [item.id, item.status];
-    expect(state.runningItems().map(stored).map(brief)).toEqual(observed.running.map(brief));
+    expect(state.runningItems().map(stored)).toEqual(observed.running);
     expect(state.historyStatuses()).toEqual(observed.history);
 }
 
@@ -64,11 +61,11 @@ describe('TaskQueueManager order parity with the pre-port manager', () => {
         });
     }
 
-    it('re-reads a running task the executor rebound before planning an admission', () => {
+    it('plans an admission behind the conversation a running task was amended to', () => {
         const manager = new TaskQueueManager();
         manager.enqueue({ id: 'c1', type: 'chat', priority: 'normal', payload: {}, config: {} });
         const running = manager.markStarted('c1')!;
-        running.processId = 'p1';
+        manager.amendTask(running, { processId: 'p1' });
         manager.enqueue({ id: 'f1', processId: 'p1', type: 'custom', priority: 'normal', payload: {}, config: {} });
         expect(manager.getTask('f1')!.config.processPredecessorId).toBe('c1');
         expect(manager.peek()).toBeUndefined();
