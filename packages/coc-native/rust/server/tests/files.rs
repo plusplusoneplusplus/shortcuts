@@ -359,27 +359,16 @@ async fn refuses_writes_in_nodes_words() {
 async fn leaves_other_roots_and_shapes_to_node() {
     let dirs = dirs();
     let (registry, seen) = front(dirs.data.path(), dirs.repo.path(), true, false).await;
-    {
-        let kind = "ROOT_KIND_ARTIFACTS";
-        let root = json!({ "kind": kind, "id": "r" });
-        for (method, body) in [
-            ("ListFiles", json!({ "root": root })),
-            ("GetFile", json!({ "root": root, "path": "x" })),
-            ("CreateFile", json!({ "root": root, "path": "x" })),
-            ("UpdateFile", json!({ "root": root, "path": "x" })),
-            ("DeleteFile", json!({ "root": root, "path": "x" })),
-            ("SearchFiles", json!({ "root": root, "query": "x", "content": true })),
-        ] {
-            assert_eq!(
-                call(&registry, method, body.clone()).await,
-                Err(Answer::Decline),
-                "{method} {body}"
-            );
-        }
-    }
     let root = json!({ "kind": REPO, "id": "r" });
     let notes = json!({ "kind": "ROOT_KIND_NOTES", "id": "r" });
+    let chat = json!({ "kind": "ROOT_KIND_ARTIFACTS", "name": "c1" });
+    let artifacts = json!({ "kind": "ROOT_KIND_ARTIFACTS", "id": "r" });
     for (method, body) in [
+        // So are the chats that wrote artifacts.
+        ("ListFiles", json!({ "root": chat })),
+        ("GetFile", json!({ "root": chat, "path": "note-1" })),
+        // Node knows whether Kusto is on.
+        ("CreateFile", json!({ "root": artifacts, "format": "kusto" })),
         // The chats of notes are in the chat database, which Node owns here.
         ("ListFiles", json!({ "root": notes, "noteChats": true })),
         ("DeleteFile", json!({ "root": notes, "path": "x" })),
@@ -403,7 +392,8 @@ async fn leaves_other_roots_and_shapes_to_node() {
             "{method} {body}"
         );
     }
-    assert_eq!(events(&seen), []);
+    let changes = events(&seen).into_iter().filter(|(name, _)| name != "data-dir");
+    assert_eq!(changes.collect::<Vec<_>>(), []);
 }
 
 #[tokio::test]
@@ -768,4 +758,28 @@ async fn keeps_task_folders() {
     let none = json!({ "root": { "kind": "ROOT_KIND_TASKS", "id": "nope" } });
     let none = refused(&registry, "ListFiles", none).await;
     assert_eq!(none, (Code::NotFound, "Workspace not found".to_owned()));
+}
+
+#[tokio::test]
+async fn keeps_artifacts() {
+    let dirs = dirs();
+    let (registry, seen) = front_with_chats(&dirs).await;
+    let root = json!({ "kind": "ROOT_KIND_ARTIFACTS", "id": "r" });
+    let create = json!({ "root": root, "name": "My note", "content": "one" });
+    let made = call(&registry, "CreateFile", create).await.unwrap()["file"].clone();
+    assert_eq!((&made["name"], &made["document"]["repoId"]), (&json!("My note"), &json!("r")));
+    let told = events(&seen).pop().unwrap();
+    assert_eq!((told.0.as_str(), &told.1["repoId"]), ("artifact-saved", &json!("r")));
+    let update = |base: &str| json!({ "root": root, "path": made["path"], "updateMask": "content", "content": "two", "baseRevision": base });
+    let saved = call(&registry, "UpdateFile", update("1")).await.unwrap();
+    assert_eq!(saved["file"]["revision"], "2");
+    assert_eq!(events(&seen), [told]);
+    let stale = refused(&registry, "UpdateFile", update("1")).await;
+    assert_eq!(stale, (Code::Aborted, "document changed: now at revision 2".to_owned()));
+    assert_eq!(events(&seen), [], "a refusal is not a change");
+    let first = json!({ "root": root, "path": made["path"], "revision": "1" });
+    assert_eq!(call(&registry, "GetFile", first).await.unwrap()["content"], "one");
+    // No chat has this record here, but the chat may be on another server.
+    let bare = json!({ "root": { "kind": "ROOT_KIND_ARTIFACTS", "name": "c1" }, "path": "note-1" });
+    assert_eq!(call(&registry, "GetFile", bare).await, Err(Answer::Decline));
 }
