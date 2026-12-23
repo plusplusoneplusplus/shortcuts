@@ -1,13 +1,13 @@
 /**
  * What coc-server's language server calls (`rust/server/src/services/language_servers.rs`)
- * ask this process for: where the configuration is, and the sessions, which run here.
+ * ask this process for: where the configuration is, and the sessions while they run here.
  */
 import * as path from 'path';
-import { languageServerHostFacts, type LanguageServerHost } from '@plusplusoneplusplus/coc-native';
+import { languageServerHostFacts } from '@plusplusoneplusplus/coc-native';
 import type { FrontRegistration } from '../front-events';
-import { getActiveLanguageServerHost } from './active';
+import { getActiveLanguageServerHost, type ActiveLanguageServerHost } from './active';
 
-export function languageServersFrontRegistration({ dataDir }: { dataDir: string }, getHost: () => LanguageServerHost | undefined = getActiveLanguageServerHost): FrontRegistration {
+export function languageServersFrontRegistration({ dataDir }: { dataDir: string }, getHost: () => ActiveLanguageServerHost | undefined = getActiveLanguageServerHost): FrontRegistration {
     return {
         events: {
             /** The front saved a repo's configuration. */

@@ -10,8 +10,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-    createNoteSearchScopes, NativeDatabase, newNoteComment, NoteChatBindingStore, noteAttachmentFile, NoteRequestError, type NoteRootRequest,
-    noteSectionPath, normalizeRelativeNotePath, readNoteComments, saveNoteAttachment, writeNoteComments,
+    addNoteComment, createNoteSearchScopes, mutateNoteComment, NativeDatabase, newNoteComment, NoteChatBindingStore, noteAttachmentFile, NoteRequestError, type NoteRootRequest,
+    noteSectionPath, normalizeRelativeNotePath, readNoteComments, saveNoteAttachment,
 } from '../src';
 
 let base: string;
@@ -44,10 +44,24 @@ describe('comments', () => {
         expect(new Date(comment.createdAt).toISOString()).toBe(comment.createdAt);
 
         expect(await readNoteComments(request, 'a.md')).toEqual([]);
-        await writeNoteComments(request, 'a.md', [comment]);
+        await addNoteComment(request, 'a.md', comment);
         expect(await readNoteComments(request, 'a.md')).toEqual([comment]);
         expect(fs.readFileSync(path.join(notes, 'a.md.comments.json'), 'utf8'))
             .toBe(JSON.stringify({ version: 2, comments: [comment] }, null, 2));
+    });
+
+    it('edits one comment', async () => {
+        await addNoteComment(request, 'edit.md', { id: 'c1', comment: 'one' });
+        const edited = await mutateNoteComment(request, 'edit.md', 'c1', { op: 'update', updates: { comment: 'two' } });
+        expect(edited).toMatchObject({ comment: { id: 'c1', comment: 'two' } });
+        expect(await readNoteComments(request, 'edit.md')).toEqual([(edited as { comment: object }).comment]);
+        expect(await mutateNoteComment(request, 'edit.md', 'gone', { op: 'delete' })).toEqual({ error: 'Comment not found', status: 404 });
+    });
+
+    it('keeps every comment added at once', async () => {
+        const ids = Array.from({ length: 20 }, (_, i) => `c${i}`);
+        await Promise.all(ids.map(id => addNoteComment(request, 'busy.md', { id })));
+        expect((await readNoteComments<{ id: string }>(request, 'busy.md')).map(c => c.id).sort()).toEqual([...ids].sort());
     });
 
     it('says what a body is missing', () => {
@@ -57,12 +71,13 @@ describe('comments', () => {
     it('fails with the engine\'s error for a file that is not JSON', async () => {
         fs.writeFileSync(path.join(notes, 'broken.md.comments.json'), '{oops');
         await expect(readNoteComments(request, 'broken.md')).rejects.toThrow(SyntaxError);
+        await expect(addNoteComment(request, 'broken.md', {})).rejects.toThrow(SyntaxError);
     });
 
     it('refuses an unknown root', async () => {
         const nowhere = { ...request, root: 'nope' };
         expect(await refusal(readNoteComments(nowhere, 'a.md'))).toMatchObject({ statusCode: expect.any(Number) });
-        expect(await refusal(writeNoteComments(nowhere, 'a.md', []))).toMatchObject({ statusCode: expect.any(Number) });
+        expect(await refusal(addNoteComment(nowhere, 'a.md', {}))).toMatchObject({ statusCode: expect.any(Number) });
     });
 });
 

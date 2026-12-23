@@ -10,6 +10,7 @@ use bytes::Bytes;
 use coc_api::json::{Kind as ValueKind, Struct};
 use coc_api::v1::{Comment, CommentTarget};
 use coc_api::Message;
+use coc_native_core::canvas::ids::is_valid_canvas_id;
 use coc_native_core::comments::page::is_valid_process_id;
 use coc_native_core::comments::stored::{is_valid_diff_storage_key, is_valid_workspace_id};
 use coc_native_core::comments::JsJson;
@@ -27,12 +28,17 @@ pub fn invalid(message: impl Into<String>) -> Answer {
     ConnectError::new(Code::InvalidArgument, message).into()
 }
 
+/// The param that names a note's root.
+const ROOT: &str = "root";
+
 /// A kind of comment answered here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Page,
     File,
     Diff,
+    Note,
+    Artifact,
 }
 
 impl Kind {
@@ -41,18 +47,23 @@ impl Kind {
             Kind::Page => "page",
             Kind::File => "file",
             Kind::Diff => "diff",
+            Kind::Note => "note",
+            Kind::Artifact => "artifact",
         }
     }
 
     fn of(kind: &str) -> Option<Kind> {
-        [Kind::Page, Kind::File, Kind::Diff].into_iter().find(|known| known.as_str() == kind)
+        [Kind::Page, Kind::File, Kind::Diff, Kind::Note, Kind::Artifact]
+            .into_iter()
+            .find(|known| known.as_str() == kind)
     }
 
     fn is_valid_key(self, key: &str) -> bool {
         match self {
             Kind::Page => is_valid_process_id(key),
-            Kind::File => !key.is_empty(),
+            Kind::File | Kind::Note => !key.is_empty(),
             Kind::Diff => is_valid_diff_storage_key(key),
+            Kind::Artifact => is_valid_canvas_id(key),
         }
     }
 }
@@ -62,7 +73,8 @@ pub struct Target {
     pub ws: String,
     pub kind: Kind,
     pub key: Option<String>,
-    /// What narrows a list of diff comments; the other kinds have none.
+    /// What narrows a list of diff comments, or a note's `root`; the other
+    /// kinds have none.
     params: std::collections::HashMap<String, String>,
 }
 
@@ -77,8 +89,9 @@ impl Target {
             return Err(invalid("target.kind is required"));
         }
         let kind = Kind::of(&target.kind).ok_or(Answer::Decline)?;
-        // Node puts params of these kinds, which take none, in the ids.
-        if kind != Kind::Diff && !target.params.is_empty() {
+        // Node puts params that a kind does not know in the ids.
+        let known = |name: &String| kind == Kind::Diff || (kind == Kind::Note && name == ROOT);
+        if !target.params.keys().all(known) {
             return Err(Answer::Decline);
         }
         let key = Some(target.key).filter(|key| !key.is_empty());
@@ -91,9 +104,15 @@ impl Target {
     }
 
     /// The target of a kind that needs a key.
-    pub fn place(self) -> Result<Place, Answer> {
-        let key = self.key.ok_or_else(|| invalid("Missing required query parameter: key"))?;
-        Ok(Place { ws: self.ws, kind: self.kind, key })
+    pub fn place(&self) -> Result<Place, Answer> {
+        let key = self.key.clone();
+        Ok(self.at(key.ok_or_else(|| invalid("Missing required query parameter: key"))?))
+    }
+
+    /// The target with `key`.
+    pub fn at(&self, key: String) -> Place {
+        let root = if self.kind == Kind::Note { self.param(ROOT) } else { None };
+        Place { ws: self.ws.clone(), kind: self.kind, key, root }
     }
 
     pub fn param(&self, name: &str) -> Option<String> {
@@ -123,6 +142,8 @@ pub struct Place {
     pub ws: String,
     pub kind: Kind,
     pub key: String,
+    /// The notes root a note is in, when the request named one.
+    pub root: Option<String>,
 }
 
 /// The comment, and maybe its reply, an id names.
@@ -142,17 +163,24 @@ impl Named {
             .and_then(|json| serde_json::from_slice::<Vec<serde_json::Value>>(&json).ok())
             .ok_or(Answer::Decline)?;
         let text = |i: usize| parts.get(i).and_then(|part| part.as_str());
-        let no_params = parts.get(3).and_then(|p| p.as_object()).is_some_and(|p| p.is_empty());
+        let params = parts.get(3).and_then(|part| part.as_object()).ok_or(Answer::Decline)?;
+        let root = params.get(ROOT).and_then(|root| root.as_str());
         match (text(0), text(1).and_then(Kind::of), text(2), text(4), text(5)) {
             (Some(ws), Some(kind), Some(key), Some(comment_id), reply_id)
-                if no_params
+                if params.len() == usize::from(root.is_some())
+                    && (root.is_none() || kind == Kind::Note)
                     && !ws.is_empty()
                     && !comment_id.is_empty()
                     && reply_id != Some("")
                     && parts.len() == if reply_id.is_some() { 6 } else { 5 } =>
             {
                 Ok(Named {
-                    place: Place { ws: ws.to_owned(), kind, key: key.to_owned() },
+                    place: Place {
+                        ws: ws.to_owned(),
+                        kind,
+                        key: key.to_owned(),
+                        root: root.map(str::to_owned),
+                    },
                     comment_id: comment_id.to_owned(),
                     reply_id: reply_id.map(str::to_owned),
                 })
@@ -203,20 +231,20 @@ impl WireComment {
     pub fn of(place: &Place, record: &JsJson) -> Result<WireComment, Answer> {
         let JsJson::Obj(fields) = record else { return Err(Answer::Decline) };
         let comment_id = text(record, "id")?;
-        let Place { ws, kind, key } = place;
+        let Place { ws, kind, key, root } = place;
         let project = ws.starts_with("group-");
         let target = CommentTarget {
             repo_id: if project { String::new() } else { ws.clone() },
             project_id: if project { ws.clone() } else { String::new() },
             kind: kind.as_str().to_owned(),
             key: key.clone(),
-            ..Default::default()
+            params: root.iter().map(|root| (ROOT.to_owned(), root.clone())).collect(),
         };
         let id_of = |reply_id: Option<&str>| {
             let mut parts = vec![ws.as_str(), kind.as_str(), key.as_str(), "", &comment_id];
             parts.extend(reply_id);
             let parts = parts.iter().enumerate().map(|(i, part)| match i {
-                3 => JsJson::Obj(Vec::new()),
+                3 => ObjectBuilder::new().set(ROOT, root.as_deref().map(JsJson::string)).build(),
                 _ => JsJson::string(part),
             });
             URL_SAFE_NO_PAD.encode(JsJson::Arr(parts.collect()).stringify())
