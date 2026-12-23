@@ -1,6 +1,7 @@
 import * as http from 'http';
 import type { AddressInfo } from 'net';
 import { afterEach, describe, expect, it } from 'vitest';
+import { internalChannel } from '@plusplusoneplusplus/coc-native';
 import { FRONT_HEADER, clientAddress, isLoopbackAddress, setFrontSecret, takeFrontConfig } from '../../src/server/front';
 import { fromTailnet, installTailnetGate } from '../../src/server/phone-gate';
 import { isLoopbackRequest } from '../../src/server/mcp/mcp-routes';
@@ -33,6 +34,19 @@ describe('takeFrontConfig', () => {
 
     it('ignores an unusable port', () => {
         expect(takeFrontConfig({ COC_FRONT_SECRET: SECRET, COC_FRONT_HOST: 'h', COC_FRONT_PORT: 'x' })).toBeUndefined();
+    });
+
+    it('points the internal channel at the front and removes its port from the environment', async () => {
+        const env: NodeJS.ProcessEnv = { COC_FRONT_SECRET: SECRET, COC_FRONT_HOST: 'h', COC_FRONT_PORT: '4000', COC_FRONT_INTERNAL_PORT: '4999' };
+        takeFrontConfig(env);
+        expect(env).toEqual({ COC_FRONT_HOST: 'h', COC_FRONT_PORT: '4000' });
+        expect(internalChannel().configured).toBe(true);
+
+        takeFrontConfig({ COC_FRONT_INTERNAL_PORT: '4999' });
+        expect(internalChannel().configured).toBe(false);
+        await expect(internalChannel().ping()).rejects.toMatchObject({ code: 'unavailable' });
+        takeFrontConfig({ COC_FRONT_SECRET: SECRET, COC_FRONT_INTERNAL_PORT: 'x' });
+        expect(internalChannel().configured).toBe(false);
     });
 });
 

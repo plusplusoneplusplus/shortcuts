@@ -15,12 +15,19 @@
  * that is the address clients, phones and tunnels use, so the server reports
  * and derives ports from it rather than from its own loopback port.
  *
- * {@link takeFrontConfig} reads the variables and removes the secret from the
- * environment, so the agents, terminals and tools this server starts never
- * inherit it.
+ * The front also serves an internal channel for store calls on its own
+ * loopback port (`COC_FRONT_INTERNAL_PORT`), authenticated with the same
+ * secret; {@link takeFrontConfig} points coc-native's `internalChannel()` at
+ * it. No store is owned by the front yet, so nothing calls it.
+ *
+ * {@link takeFrontConfig} reads the variables and removes the secret and the
+ * internal port from the environment, so the agents, terminals and tools this
+ * server starts never inherit them.
  */
 import * as crypto from 'crypto';
 import type * as http from 'http';
+
+import { configureInternalChannel, INTERNAL_PORT_ENV } from '@plusplusoneplusplus/coc-native';
 
 export const FRONT_HEADER = 'x-coc-front';
 export const FRONT_SECRET_ENV = 'COC_FRONT_SECRET';
@@ -44,10 +51,17 @@ export function takeFrontConfig(env: NodeJS.ProcessEnv = process.env): FrontConf
     const value = env[FRONT_SECRET_ENV];
     delete env[FRONT_SECRET_ENV];
     if (value) {setFrontSecret(value);}
+    const internalPort = Number(env[INTERNAL_PORT_ENV]);
+    delete env[INTERNAL_PORT_ENV];
+    configureInternalChannel(value && isPort(internalPort) ? { port: internalPort, secret: value } : undefined);
     const host = env[FRONT_HOST_ENV];
     const port = Number(env[FRONT_PORT_ENV]);
-    if (!value || !host || !Number.isInteger(port) || port <= 0 || port > 65535) {return undefined;}
+    if (!value || !host || !isPort(port)) {return undefined;}
     return { host, port };
+}
+
+function isPort(port: number): boolean {
+    return Number.isInteger(port) && port > 0 && port <= 65535;
 }
 
 /** Trust `X-Forwarded-For` on requests carrying this secret; undefined trusts none. */

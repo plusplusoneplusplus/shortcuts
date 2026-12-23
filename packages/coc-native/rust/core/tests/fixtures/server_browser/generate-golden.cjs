@@ -1,12 +1,13 @@
 /**
  * Records `golden.json`: what coc's pre-port TypeScript answered for viewer
- * inputs, dialable peers and thread messages from other servers.
+ * inputs, allowed pages, shared sign-ins, dialable peers and thread messages from other servers.
  * `rust/core/tests/server_browser.rs` and `test/server-browser-boundary.test.ts`
  * replay it.
  *
  *   node generate-golden.cjs <bundle>
  *
  * `<bundle>` is a CommonJS bundle of coc's `server/server-browser/tab-input.ts`,
+ * `server-browser.ts`, `server-browser-tab.ts`,
  * `server/peers/peer-links.ts` and `server/peers/thread-messages.ts` from
  * before the port (its parent commit).
  */
@@ -16,7 +17,7 @@ const path = require('node:path');
 
 const old = require(path.resolve(process.argv[2]));
 const plain = value => JSON.parse(JSON.stringify(value));
-const rows = { inputs: [], peers: [], messages: [] };
+const rows = { inputs: [], pages: [], signIns: [], peers: [], messages: [] };
 
 const size = { width: 1001, height: 333 };
 const modifiers = [{}, { shift: true }, { control: true }, { alt: true, primary: true }, { primary: true, shift: true }];
@@ -37,6 +38,34 @@ for (const servers of [
         { serverIdentity: 'a', effectiveUrl: 'u4' }, { serverIdentity: 'd', effectiveUrl: 'u5' }],
 ]) rows.peers.push(plain({ servers, self: 'me', peers: old.dialablePeers(servers, 'me') }));
 
+const urls = [
+    'http://localhost:3000/a', 'https://localhost', 'http://app.localhost/', 'http://127.0.0.1:1', 'http://127.9.9.9', 'http://[::1]:80/', 'http://LOCALHOST/', 'http://0.0.0.0:3000/', 'http://192.168.1.4/',
+    'https://example.test/', 'http://example.test/', 'https://a.b.example.test/x', 'https://example.test.evil.test/', 'https://notexample.test/', 'HTTPS://example.test/', 'https://user:pw@example.test/', 'https:example.test',
+    'https://foo.co.uk/', 'https://bar.foo.co.uk/', 'https://co.uk/', 'https://93.184.216.34/', 'https://localhost.example.test/',
+    'file:///etc/passwd', 'about:blank', 'javascript:alert(1)', 'data:text/html,x', 'ftp://localhost/', 'chrome://version', 'localhost:3000', '', 'nope', ' http://localhost/', 'blob:http://localhost/x', 'view-source:http://localhost',
+];
+const cookie = (domain, extra) => ({ name: 'n', value: 'v', domain, path: '/', secure: true, httpOnly: true, sameSite: 'Lax', ...extra });
+const cookies = [cookie('example.test'), cookie('.example.test', { path: '/p', expires: 5 }), cookie('www.example.test', { sameSite: undefined }), cookie('..example.test'), cookie('other.test'), cookie('foo.co.uk'), cookie('.bar.co.uk'), cookie('localhost'), cookie(''), cookie('93.184.216.34'), cookie('bad host')];
+
+async function pageRules() {
+    for (const url of urls) {
+        for (const sites of [[], ['example.test'], ['foo.co.uk', '93.184.216.34']]) {
+            const policy = new old.PagePolicy();
+            for (const site of sites) policy.sites.add(site);
+            rows.pages.push(plain({ url, sites, allowed: policy.allows(url), refusal: policy.refusal(url) }));
+        }
+        for (const shared of [cookies, [cookies[4]], []]) {
+            // Stands in for the browser: what would be stored, without starting one.
+            const browser = new old.ServerBrowser();
+            let signIn;
+            browser.signIn = async (_chat, _url, site, own) => { signIn = { site, cookies: own.map(old.cookieParam) }; };
+            browser.use = work => work();
+            const error = await browser.openSignedIn('chat', url, shared).then(() => undefined, error => error.message);
+            rows.signIns.push(plain({ url, cookies: shared, signIn, error }));
+        }
+    }
+}
+
 /** Every combination of these fields. */
 const combine = fields => Object.entries(fields).reduce((all, [key, values]) => all.flatMap(one => values.map(value => ({ ...one, [key]: value }))), [{}]);
 
@@ -47,6 +76,7 @@ const payloads = [
 ];
 
 void (async () => {
+    await pageRules();
     for (const payload of payloads) {
         const readable = typeof payload?.content === 'string' && payload.content.trim() && payload.from?.chatId;
         const looked = !readable ? {} : payload.target === 'project' ? { projectChat: [undefined, 'orch'] } : {
