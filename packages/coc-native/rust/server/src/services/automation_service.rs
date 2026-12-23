@@ -40,6 +40,7 @@ use prost_types::Timestamp;
 use serde::Deserialize;
 
 use super::{Answer, Code, ConnectError, Registry};
+use crate::services::ServiceContext;
 use crate::file_store::FileStore;
 use crate::rpc::Upstream;
 
@@ -57,8 +58,10 @@ const CONTEXT_QUERY: &str = "schedule-context";
 const UPDATABLE: [&str; 7] =
     ["name", "triggers", "action", "state", "on_failure_stop", "source", "api_token"];
 
-pub fn register(registry: &mut Registry, node: &Upstream, store: &FileStore) {
-    let service = Service { node: node.clone(), store: store.clone() };
+pub fn register(registry: &mut Registry, context: &ServiceContext) {
+    // lib.rs's `WRITERS` refuses to start this service without its store.
+    let Some(store) = &context.stores.schedules else { return };
+    let service = Service { node: context.node.clone(), store: store.clone() };
     macro_rules! method {
         ($path:expr, $handler:ident) => {
             let service = service.clone();

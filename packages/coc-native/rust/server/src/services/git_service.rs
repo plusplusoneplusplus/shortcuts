@@ -30,14 +30,14 @@ use coc_native_core::server_git::auto_pull_state::date_parse;
 use coc_native_core::server_git::git_reads::{read_checkout, ReadCache, ReadError};
 use coc_native_core::transcripts::json::Json;
 
-use super::{git_run, Answer, Code, ConnectError, Registry};
+use super::{git_run, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::rpc::repo_root;
-use crate::rpc::Upstream;
-use crate::stores::{GitOps, Stores};
+use crate::stores::GitOps;
 
 pub const SERVICE: &str = "GitService";
 
-pub fn register(registry: &mut Registry, stores: &Stores, upstream: &Upstream) {
+pub fn register(registry: &mut Registry, context: &ServiceContext) {
+    let (stores, upstream) = (&context.stores, &context.node);
     let node = upstream.addr;
     git_run::register(registry, stores, upstream);
     if let Some(git_ops) = stores.git_ops.clone() {
