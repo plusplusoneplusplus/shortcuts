@@ -15,10 +15,12 @@ use coc_server::accounts::{self, Providers};
 use coc_server::chat_database::ChatDatabase;
 use coc_server::file_store::FileStore;
 use coc_server::internal::{self, Secret};
+use coc_server::language_servers::LanguageServers;
 use coc_server::pairings::PhonePairings;
 use coc_server::proxy::{self, Readiness};
 use coc_server::remote_servers::RemoteServers;
 use coc_server::rpc::Upstream;
+use coc_server::sandboxes::Sandboxes;
 use coc_server::services::{self, Registry};
 use coc_server::stores::Stores;
 use coc_server::teams_chats::TeamsChats;
@@ -172,6 +174,16 @@ impl Front {
         Self::start_with("SERVER_SERVICE", stores, answers, None).await
     }
 
+    /// The language servers, with Node's answer to `language-server-context`.
+    pub async fn with_language_servers(
+        servers: LanguageServers,
+        context: impl Fn(&str) -> String + Send + Sync + 'static,
+    ) -> Front {
+        let stores = Stores { language_servers: Some(servers), ..Stores::default() };
+        let answers = Answers::from([("language-server-context", NodeAnswer::reply(context))]);
+        Self::start_with("EXTENSION_SERVICE", stores, answers, None).await
+    }
+
     /// The remote servers, with every change going to Node.
     pub async fn with_remote_servers(servers: RemoteServers) -> Front {
         let stores = Stores { remote_servers: Some(servers), ..Stores::default() };
@@ -189,11 +201,15 @@ impl Front {
         let node_down = Arc::new(AtomicBool::new(false));
         let (node, seen) = fake_node(answers, Arc::clone(&node_down)).await;
         let node = Upstream { addr: node, secret: HeaderValue::from_static("s") };
+        let chats = ChatDatabase::default();
+        let sandboxes = Sandboxes::new(chats.clone());
+        sandboxes.connect(node.clone());
         let stores = Stores {
+            sandboxes: Some(sandboxes),
             comments: Some(FileStore::comments()),
             schedules: Some(FileStore::schedules()),
             accounts: Some(FileStore::accounts()),
-            chats: Some(ChatDatabase::default()),
+            chats: Some(chats),
             ..stores
         };
         if let Some(chats) = &stores.teams_chats {
@@ -201,6 +217,9 @@ impl Front {
         }
         if let Some(terminals) = &stores.terminals {
             terminals.connect(&node);
+        }
+        if let Some(servers) = &stores.language_servers {
+            servers.connect(&node);
         }
         if let Some(servers) = &stores.remote_servers {
             servers.connect(&node);

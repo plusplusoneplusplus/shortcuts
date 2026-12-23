@@ -1,40 +1,59 @@
-//! `coc.v1.CommentService` methods answered by this front: those on web page
-//! comments (`kind=page`), the only kind in the `comments` store. Comments on
-//! files, diffs, notes and artifacts are in stores Node owns, and Ask AI and
-//! `ResolveComments` start work in Node, so those requests are declined.
+//! `coc.v1.CommentService` methods answered by this front, but for Ask AI and
+//! `ResolveComments`, which start work in Node:
+//!
+//! - web page comments (`kind=page`), in the `comments` store;
+//! - task file and diff comments (`kind=file`, `kind=diff`), in the chat
+//!   database, so only while this process owns it too
+//!   (`COC_STORE_OWNER_SQLITE=server`);
+//! - note comments (`kind=note`), in the note's `.comments.json`, and artifact
+//!   comments (`kind=artifact`), in the record's folder: files that Node
+//!   changes too, each change under a lock both processes take.
 //!
 //! The Node implementation is coc's `server/rpc/comment-service.ts` over
-//! `server/comments/{comment-ops,page-comments}.ts`; checks run in its order
-//! and with its texts. After a change Node is told (`page-comments-changed`),
-//! which updates the open pages.
-//!
-//! Answers are encoded here rather than through prost: a comment's `data` is
-//! its record in stored key order, which `prost_types::Struct` would sort.
+//! `server/comments/{comment-ops,page-comments}.ts`, `server/tasks/comments/`,
+//! `server/notes/notes-comments-handler.ts` and
+//! `server/canvas/canvas-comments-handler.ts`; checks run in its order and with its texts. After
+//! a change to a page or diff comment Node is told (`page-comments-changed`,
+//! `diff-comment-changed`), which updates the open pages.
 
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use base64::Engine;
 use bytes::Bytes;
 use coc_api::v1::{
-    Comment, CommentTarget, CommentView, CreateCommentRequest, DeleteCommentRequest,
-    DeleteCommentResponse, GetCommentRequest, ListCommentsRequest, UpdateCommentRequest,
+    CommentView, CreateCommentRequest, DeleteCommentRequest, DeleteCommentResponse,
+    GetCommentRequest, ListCommentsRequest, UpdateCommentRequest,
 };
-use coc_api::Message;
 use coc_base::store_owner::StoreId;
-use coc_native_core::comments::ops::{Mutated, Mutation};
-use coc_native_core::comments::page::{is_valid_process_id, parse_update};
+use coc_native_core::canvas::edits::{add_comment, CommentError};
+use coc_native_core::canvas::fsx;
+use coc_native_core::canvas::{js, CanvasStore};
+use coc_native_core::comments::ops::{self, Mutated, Mutation, MutationError};
+use coc_native_core::comments::page::parse_update;
 use coc_native_core::comments::page_store::PageCommentStore;
-use coc_native_core::comments::stored::is_valid_workspace_id;
+use coc_native_core::comments::stored::{
+    diff_comment_key, DiffFilter, StoredComments, StoredKind,
+};
 use coc_native_core::comments::JsJson;
 use coc_native_core::dreams::{iso_from_millis, now_millis};
-use coc_native_core::storage_snapshot::json::{utf16, ObjectBuilder};
-use coc_api::json::{Kind, Struct};
-use prost_types::Timestamp;
+use coc_native_core::notes_files::comments::{
+    change_note_comments, new_comment, read_note_comments, CommentsText,
+};
+use coc_native_core::notes_files::{Failure, RootRequest};
+use coc_native_core::preferences::{read_repo_preferences, ToolPolicy};
+use coc_native_core::sqlite::{Database, Value as SqlValue};
+use coc_native_core::storage_snapshot::json::utf16;
+use coc_native_core::transcripts::json::Json;
+use coc_native_core::storage_snapshot::layout::repo_data_path;
+use coc_native_core::store::workspace::get_workspace_row;
+use serde_json::json;
 
-use super::{failed, Answer, Code, Codec, ConnectError, Registry};
-use crate::services::ServiceContext;
+use super::comment_records::{
+    invalid, struct_json, Fields, Kind, Named, Place, Target, WireComment, OWN_FIELDS,
+};
+use super::file_roots::{strings, PREFERENCE};
+use super::{failed, node_query_failed, Answer, Code, Codec, ConnectError, Registry};
+use crate::chat_database::ChatDatabase;
 use crate::file_store::FileStore;
-use crate::json;
-use crate::rpc::Upstream;
+use crate::rpc::{registered_repo, send_event, Upstream};
+use crate::services::ServiceContext;
 
 pub const SERVICE: &str = "CommentService";
 /// Works only while this process owns these stores; the start checks.
@@ -45,15 +64,14 @@ pub const CREATE: &str = "coc.v1.CommentService/CreateComment";
 pub const UPDATE: &str = "coc.v1.CommentService/UpdateComment";
 pub const DELETE: &str = "coc.v1.CommentService/DeleteComment";
 
-/// Node's `page-comments-changed` event (`server/front-events.ts`).
-const CHANGED_EVENT: &str = "page-comments-changed";
-/// Fields of a comment's record that are not part of `Comment.data`.
-const OWN_FIELDS: [&str; 4] = ["id", "createdAt", "updatedAt", "replies"];
-
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     // The start refuses this service without the stores in `STORES`.
     let Some(store) = &context.stores.comments else { return };
-    let service = Service { node: context.node.clone(), store: store.clone() };
+    let service = Service {
+        node: context.node.clone(),
+        pages: store.clone(),
+        chats: context.stores.chats.clone(),
+    };
     macro_rules! method {
         ($path:expr, $handler:ident) => {
             let service = service.clone();
@@ -70,10 +88,6 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     method!(DELETE, delete);
 }
 
-fn invalid(message: impl Into<String>) -> Answer {
-    ConnectError::new(Code::InvalidArgument, message).into()
-}
-
 /// connect-node's answer for an error that is not a `ConnectError`.
 fn internal() -> Answer {
     ConnectError::new(Code::Internal, "internal error").into()
@@ -82,6 +96,7 @@ fn internal() -> Answer {
 /// An operation's HTTP-style client error as `comment-service.ts` maps it.
 fn refused(status: u16, message: &str) -> Answer {
     let code = match status {
+        403 => Code::PermissionDenied,
         404 => Code::NotFound,
         409 => Code::FailedPrecondition,
         _ => Code::InvalidArgument,
@@ -89,141 +104,354 @@ fn refused(status: u16, message: &str) -> Answer {
     ConnectError::new(code, message).into()
 }
 
-/// One chat's page comments, and for an id the comment and reply it names.
-#[derive(Clone, Debug)]
-struct Target {
-    ws: String,
-    chat: String,
-    comment_id: String,
-    reply_id: Option<String>,
+/// The comments of one kind.
+enum Store {
+    Page(PageCommentStore),
+    /// Task file or diff comments.
+    Stored(StoredComments, Database, String),
+    /// Notes under one root, and the home folder.
+    Notes(RootRequest, String),
+    Artifacts(CanvasStore),
 }
 
-impl Target {
-    /// `target` of a request. The chat may be missing, as `None`.
-    fn of(target: Option<CommentTarget>) -> Result<(String, Option<String>), Answer> {
-        let target = target.unwrap_or_default();
-        let ws = if target.repo_id.is_empty() { target.project_id } else { target.repo_id };
-        if ws.is_empty() {
-            return Err(invalid("target.repo_id or target.project_id is required"));
-        }
-        if target.kind.is_empty() {
-            return Err(invalid("target.kind is required"));
-        }
-        // Page comments take no params; what Node makes of some is its own.
-        if target.kind != "page" || !target.params.is_empty() {
-            return Err(Answer::Decline);
-        }
-        Ok((ws, Some(target.key).filter(|key| !key.is_empty())))
-    }
+type Read<T> = Result<T, Answer>;
 
-    /// A comment or reply id of a page comment: base64url of
-    /// `[ws, kind, key, params, commentId, replyId?]`.
-    fn from_id(id: &str) -> Result<Target, Answer> {
-        let parts = URL_SAFE_NO_PAD
-            .decode(id)
-            .ok()
-            .and_then(|json| serde_json::from_slice::<Vec<serde_json::Value>>(&json).ok())
-            .ok_or(Answer::Decline)?;
-        let text = |i: usize| parts.get(i).and_then(|part| part.as_str());
-        let no_params = parts.get(3).and_then(|p| p.as_object()).is_some_and(|p| p.is_empty());
-        match (text(0), text(1), text(2), text(4), text(5)) {
-            (Some(ws), Some("page"), Some(chat), Some(comment_id), reply_id)
-                if no_params
-                    && !ws.is_empty()
-                    && !comment_id.is_empty()
-                    && reply_id != Some("")
-                    && parts.len() == if reply_id.is_some() { 6 } else { 5 } =>
-            {
-                Ok(Target {
-                    ws: ws.to_owned(),
-                    chat: chat.to_owned(),
-                    comment_id: comment_id.to_owned(),
-                    reply_id: reply_id.map(str::to_owned),
-                })
+fn unread(error: impl std::fmt::Display) -> Answer {
+    failed("reading the comments", error)
+}
+
+fn unsaved(error: impl std::fmt::Display) -> Answer {
+    failed("saving the comment", error)
+}
+
+const NOT_JSON: &str = "the comments file is not JSON";
+
+/// A note request's refusal, or `failure` of its files.
+fn note_failure(error: Failure, failure: fn(String) -> Answer) -> Answer {
+    match error {
+        Failure::Refused(refusal) => refused(refusal.status_code, &refusal.error),
+        Failure::Io(message) => failure(message),
+    }
+}
+
+fn artifact_not_found() -> Answer {
+    refused(404, "Artifact not found")
+}
+
+/// An artifact's comment as the other kinds' JSON.
+fn from_artifact(comment: &Json) -> Read<JsJson> {
+    JsJson::parse(&comment.stringify()).map_err(|_| internal())
+}
+
+/// Say which damaged files the store read past, as Node does.
+fn log_skipped(store: &CanvasStore) {
+    for report in store.take_reports() {
+        eprintln!("[coc-server] skipped a damaged artifact file: {report:?}");
+    }
+}
+
+/// Why an artifact's comments were not changed.
+struct Unchanged(Answer);
+
+impl From<fsx::Failure> for Unchanged {
+    fn from(failure: fsx::Failure) -> Self {
+        Unchanged(unsaved(failure.message))
+    }
+}
+
+impl Store {
+    fn read(&self, place: &Place) -> Read<Vec<JsJson>> {
+        match self {
+            Store::Page(store) => store.read(&place.ws, &place.key).map_err(unread),
+            Store::Stored(store, ..) => store.read(&place.ws, &place.key).map_err(unread),
+            Store::Notes(root, home) => match read_note_comments(root, home, &place.key) {
+                Ok(CommentsText::Comments(comments)) => Ok(comments),
+                Ok(CommentsText::Invalid(_)) => Err(unread(NOT_JSON)),
+                Err(error) => Err(note_failure(error, unread)),
+            },
+            Store::Artifacts(store) => {
+                let comments = store.read_comments(&place.ws, &place.key);
+                log_skipped(store);
+                comments.ok_or_else(artifact_not_found)?.iter().map(from_artifact).collect()
             }
-            _ => Err(Answer::Decline),
         }
     }
 
-    fn check(&self) -> Result<(), Answer> {
-        check(&self.ws, Some(&self.chat))
+    /// A target's comments as a list shows them: those on a task file that
+    /// changed are first moved to where their text is now.
+    fn list(&self, place: &Place) -> Read<Vec<JsJson>> {
+        let comments = self.read(place)?;
+        let (Kind::File, Store::Stored(store, database, data_dir)) = (place.kind, self) else {
+            return Ok(comments);
+        };
+        if comments.is_empty() {
+            return Ok(comments);
+        }
+        let workspace = get_workspace_row(database, &place.ws).map_err(unread)?;
+        let known = workspace.as_ref().and_then(|row| row.get("root_path"));
+        if !matches!(known, Some(SqlValue::Text(root)) if !root.is_empty()) {
+            return Ok(comments);
+        }
+        let file = [data_dir, "repos", &place.ws, "tasks", &place.key];
+        // A file that is gone keeps its comments where they were.
+        let Ok(content) = std::fs::read(file.iter().collect::<std::path::PathBuf>()) else {
+            return Ok(comments);
+        };
+        let content = String::from_utf8_lossy(&content);
+        store.relocated(&place.ws, &place.key, &content, now_millis()).map_err(unsaved)
     }
-}
 
-/// `resolveTarget`'s checks.
-fn check(ws: &str, chat: Option<&str>) -> Result<(), Answer> {
-    if !is_valid_workspace_id(ws) {
-        return Err(invalid("Invalid workspace ID"));
+    /// Create a comment from a request body.
+    fn create(&self, target: &Target, body: &JsJson, id: &str) -> Read<WireComment> {
+        let (ws, key, now) = (&target.ws, target.key.as_deref(), now());
+        let place = |key: &str| target.at(key.to_owned());
+        let (comment, place) = match self {
+            Store::Page(store) => {
+                let created = store.create(ws, key, body, id, &now).map_err(unsaved)?;
+                (created.map_err(|r| refused(r.status, r.message))?, place(key.unwrap_or_default()))
+            }
+            Store::Stored(store, ..) => {
+                // What this front could not answer goes to Node before it is
+                // stored: declining later would store it twice.
+                let mut probe = body.clone();
+                for (field, value) in [("id", id), ("createdAt", &now), ("updatedAt", &now)] {
+                    probe.assign(&utf16(field), JsJson::string(value));
+                }
+                WireComment::of(&place(""), &probe)?;
+                let created =
+                    store.create(ws, key, body, id, &now, now_millis()).map_err(unsaved)?;
+                let (comment, key) =
+                    created.map_err(|r| refused(r.status.unwrap_or(400), &r.message))?;
+                (comment, place(&key))
+            }
+            Store::Notes(root, home) => {
+                let place = target.place()?;
+                let comment = new_comment(body, id, &now).map_err(invalid)?;
+                let added = change_note_comments(root, home, &place.key, |mut comments| {
+                    comments.push(comment.clone());
+                    (Some(comments), ())
+                });
+                added.map_err(|e| note_failure(e, unsaved))?.map_err(|_| unsaved(NOT_JSON))?;
+                (comment, place)
+            }
+            Store::Artifacts(store) => {
+                let place = target.place()?;
+                let body = js::parse(&body.stringify()).ok_or_else(internal)?;
+                let added = add_comment(store, ws, &place.key, &body, &now);
+                log_skipped(store);
+                let comment = added.map_err(|error| match error {
+                    CommentError::Invalid(message) => invalid(message),
+                    CommentError::NotFound => artifact_not_found(),
+                    CommentError::Store(failure) => unsaved(failure.message),
+                })?;
+                (from_artifact(&comment)?, place)
+            }
+        };
+        WireComment::of(&place, &comment).map_err(|_| internal())
     }
-    if chat.is_some_and(|chat| !is_valid_process_id(chat)) {
-        return Err(invalid("Invalid key"));
+
+    fn mutate(&self, at: &Named, mutation: &Mutation) -> Read<Mutated> {
+        let Named { place: Place { ws, key, .. }, comment_id, .. } = at;
+        let done = match self {
+            Store::Page(store) => {
+                store.mutate(ws, key, comment_id, mutation, &now()).map_err(unsaved)?
+            }
+            Store::Stored(store, ..) => {
+                let at = now_millis();
+                store.mutate(ws, key, comment_id, mutation, &now(), at).map_err(unsaved)?
+            }
+            Store::Notes(root, home) => change_note_comments(root, home, key, |comments| {
+                let done = ops::mutate(&comments, comment_id, mutation, &now());
+                (done.as_ref().ok().map(|done| done.comments.clone()), done)
+            })
+            .map_err(|error| note_failure(error, unsaved))?
+            .map_err(|_| unsaved(NOT_JSON))?,
+            Store::Artifacts(store) => {
+                let mut done = Err(MutationError { status: 404, message: "Artifact not found" });
+                let changed = store.update_comments(ws, key, |comments| {
+                    let comments = comments.iter().map(from_artifact).collect::<Read<Vec<_>>>();
+                    let comments = comments.map_err(Unchanged)?;
+                    done = ops::mutate(&comments, comment_id, mutation, &now());
+                    let Ok(done) = &done else { return Ok(None) };
+                    let next = JsJson::Arr(done.comments.clone()).stringify();
+                    js::parse(&next).map(Some).ok_or_else(|| Unchanged(internal()))
+                });
+                log_skipped(store);
+                changed.map_err(|Unchanged(answer)| answer)?;
+                done
+            }
+        };
+        done.map_err(|e| refused(e.status, e.message))
     }
-    Ok(())
 }
 
 #[derive(Clone)]
 struct Service {
     node: Upstream,
-    store: FileStore,
+    pages: FileStore,
+    chats: Option<ChatDatabase>,
 }
 
 impl Service {
-    /// Run `work` on the store, off the async threads. Declines until Node
-    /// has opened the store.
+    /// Run `work` on the comments of the kind, workspace and root of `place`,
+    /// off the async threads. Declines while Node owns them, and until it has
+    /// opened them here.
     async fn with_store<T: Send + 'static>(
         &self,
-        work: impl FnOnce(&PageCommentStore) -> Result<T, Answer> + Send + 'static,
-    ) -> Result<T, Answer> {
-        let store = PageCommentStore::new(self.store.data_dir().ok_or(Answer::Decline)?);
-        tokio::task::spawn_blocking(move || work(&store)).await.unwrap_or(Err(internal()))
-    }
-
-    async fn changed(&self, ws: &str, chat: &str) {
-        let body = serde_json::json!({ "workspaceId": ws, "processId": chat });
-        crate::rpc::send_event(&self.node, CHANGED_EVENT, &body).await;
-    }
-
-    async fn list(&self, codec: Codec, req: ListCommentsRequest) -> Result<Bytes, Answer> {
-        let (ws, chat) = Target::of(req.target)?;
-        for (view, name) in [(CommentView::Counts, "Counts"), (CommentView::Totals, "Totals")] {
-            if req.view == view as i32 {
-                check(&ws, None)?;
-                return Err(invalid(format!("{name} are not available for page comments")));
+        place: &Place,
+        work: impl FnOnce(&Store) -> Read<T> + Send + 'static,
+    ) -> Read<T> {
+        let notes = match place.kind {
+            Kind::Note => Some(self.notes(place).await?),
+            _ => None,
+        };
+        let (service, kind) = (self.clone(), place.kind);
+        let done = tokio::task::spawn_blocking(move || match notes {
+            Some((mut root, home)) => {
+                let file = repo_data_path(&root.data_dir, &root.workspace_id, "preferences.json");
+                let preferences = read_repo_preferences(&file, &ToolPolicy::current());
+                root.additional_roots = Some(strings(preferences.get(PREFERENCE)));
+                work(&Store::Notes(root, home))
             }
+            None => work(&service.open(kind)?),
+        });
+        done.await.unwrap_or_else(|error| Err(failed("reading the comments", error)))
+    }
+
+    /// The notes root `place` names, but for the workspace's added roots, and
+    /// the home folder.
+    async fn notes(&self, place: &Place) -> Read<(RootRequest, String)> {
+        let data_dir = self.pages.data_dir().ok_or(Answer::Decline)?.to_owned();
+        let workspace = registered_repo(self.node.addr, &place.ws, false)
+            .await
+            .map_err(|error| node_query_failed("asking Node for the workspace", error))?
+            .ok_or_else(|| refused(404, "Workspace not found"))?;
+        let home =
+            coc_base::paths::home_dir().and_then(|home| home.into_os_string().into_string().ok());
+        let root = RootRequest {
+            data_dir,
+            workspace_id: workspace.id,
+            workspace_root: Some(workspace.root_path),
+            root: place.root.clone(),
+            additional_roots: None,
+        };
+        Ok((root, home.ok_or_else(|| unread("there is no home folder"))?))
+    }
+
+    fn open(&self, kind: Kind) -> Read<Store> {
+        let data_dir = || self.pages.data_dir().ok_or(Answer::Decline);
+        let stored = match kind {
+            Kind::Page => return Ok(Store::Page(PageCommentStore::new(data_dir()?))),
+            // One for each call: a store does not lock out its own threads.
+            Kind::Artifact => return Ok(Store::Artifacts(CanvasStore::new(data_dir()?))),
+            Kind::Note => return Err(internal()),
+            Kind::File => StoredKind::Task,
+            Kind::Diff => StoredKind::Diff,
+        };
+        let chats = self.chats.as_ref().ok_or(Answer::Decline)?;
+        let (Some(database), Some(data_dir)) = (chats.get(), chats.data_dir()) else {
+            return Err(Answer::Decline);
+        };
+        let store = StoredComments::new(database.clone(), stored).map_err(unread)?;
+        Ok(Store::Stored(store, database, data_dir.to_string_lossy().into_owned()))
+    }
+
+    /// Tell Node about a stored change: `added`, `updated` or `deleted`.
+    async fn changed(&self, place: &Place, action: &str, comment_id: &str) {
+        let Place { ws, kind, key, .. } = place;
+        let (event, body) = match kind {
+            Kind::Page => {
+                ("page-comments-changed", json!({ "workspaceId": ws, "processId": key }))
+            }
+            Kind::Diff => (
+                "diff-comment-changed",
+                json!({ "workspaceId": ws, "storageKey": key, "action": action, "commentId": comment_id }),
+            ),
+            // No page follows these.
+            Kind::File | Kind::Note | Kind::Artifact => return,
+        };
+        send_event(&self.node, event, &body).await;
+    }
+
+    async fn list(&self, codec: Codec, req: ListCommentsRequest) -> Read<Bytes> {
+        let mut target = Target::of(req.target)?;
+        for (view, name) in [(CommentView::Counts, "Counts"), (CommentView::Totals, "Totals")] {
+            if req.view != view as i32 {
+                continue;
+            }
+            target.key = None;
+            target.check()?;
+            let has = match target.kind {
+                Kind::Page | Kind::Note | Kind::Artifact => false,
+                Kind::File => view == CommentView::Counts,
+                Kind::Diff => true,
+            };
+            if !has {
+                let kind = target.kind.as_str();
+                return Err(invalid(format!("{name} are not available for {kind} comments")));
+            }
+            let place = target.at(String::new());
+            let count = move |store: &Store| {
+                let Store::Stored(store, ..) = store else { return Err(internal()) };
+                let statuses = target.list_param("status");
+                if view == CommentView::Totals {
+                    return store
+                        .totals(&target.ws, &target.list_param("commits"), statuses)
+                        .map_err(unread);
+                }
+                let (old_ref, new_ref) = (target.param("oldRef"), target.param("newRef"));
+                let filter = DiffFilter { old_ref, new_ref, statuses };
+                store.counts(&target.ws, &filter).map_err(unread)
+            };
+            let counts = self.with_store(&place, count).await?;
+            return Ok(Fields::new(codec).counts(2, "counts", &counts).end());
         }
-        check(&ws, chat.as_deref())?;
-        let chat = chat.ok_or_else(|| invalid("Missing required query parameter: key"))?;
-        self.with_store(move |store| {
-            let records = store.read(&ws, &chat).map_err(|error| failed("reading the comments", error))?;
-            let comments = records
-                .iter()
-                .map(|r| WireComment::of(&ws, &chat, r))
-                .collect::<Result<Vec<_>, _>>()?;
+        target.check()?;
+        if target.kind != Kind::Diff {
+            target.place()?;
+        }
+        self.with_store(&target.at(String::new()), move |store| {
+            let comments = match (store, target.key.is_some(), target.kind) {
+                (Store::Stored(store, ..), false, Kind::Diff) => {
+                    let (old, new) = (target.param("oldRef"), target.param("newRef"));
+                    let records = store
+                        .list_all(&target.ws, old.as_deref(), new.as_deref())
+                        .map_err(unread)?;
+                    let place = |record| target.at(diff_comment_key(record));
+                    records.iter().map(|r| WireComment::of(&place(r), r)).collect::<Read<Vec<_>>>()?
+                }
+                _ => {
+                    let place = target.place()?;
+                    let records = store.list(&place)?;
+                    records.iter().map(|r| WireComment::of(&place, r)).collect::<Read<Vec<_>>>()?
+                }
+            };
             Ok(Fields::new(codec).list(1, "comments", &comments).end())
         })
         .await
     }
 
-    async fn get(&self, codec: Codec, req: GetCommentRequest) -> Result<Bytes, Answer> {
-        let at = Target::from_id(&req.id)?;
+    async fn get(&self, codec: Codec, req: GetCommentRequest) -> Read<Bytes> {
+        let at = Named::of(&req.id)?;
         at.check()?;
-        self.with_store(move |store| {
-            let records = store
-                .read(&at.ws, &at.chat)
-                .map_err(|error| failed("reading the comments", error))?;
+        let place = at.place.clone();
+        self.with_store(&place, move |store| {
+            let records = store.read(&at.place)?;
             let mut record = find(&records, &at.comment_id)
                 .cloned()
                 .ok_or_else(|| refused(404, "Comment not found"))?;
-            if let Some(image) = store.read_image(&at.ws, &at.chat, &record) {
-                record.assign(&utf16("image"), JsJson::string(&image));
+            if let Store::Page(store) = store {
+                if let Some(image) = store.read_image(&at.place.ws, &at.place.key, &record) {
+                    record.assign(&utf16("image"), JsJson::string(&image));
+                }
             }
-            let comment = WireComment::of(&at.ws, &at.chat, &record)?.or_reply(&at.reply_id)?;
+            let comment = WireComment::of(&at.place, &record)?.or_reply(&at.reply_id)?;
             Ok(Fields::new(codec).message(1, "comment", &comment).end())
         })
         .await
     }
 
-    async fn create(&self, codec: Codec, req: CreateCommentRequest) -> Result<Bytes, Answer> {
+    async fn create(&self, codec: Codec, req: CreateCommentRequest) -> Read<Bytes> {
         // Ask AI runs in Node.
         if req.ask_ai {
             return Err(Answer::Decline);
@@ -231,7 +459,7 @@ impl Service {
         let data = struct_json(req.data.unwrap_or_default());
         let id = uuid::Uuid::new_v4().to_string();
         if !req.parent_id.is_empty() {
-            let at = Target::from_id(&req.parent_id)?;
+            let at = Named::of(&req.parent_id)?;
             if at.reply_id.is_some() {
                 return Err(invalid("a reply cannot have replies"));
             }
@@ -249,29 +477,27 @@ impl Service {
                 .message(2, "parent", &parent)
                 .end());
         }
-        let (ws, chat) = Target::of(req.target)?;
-        check(&ws, chat.as_deref())?;
-        let (at_ws, at_chat) = (ws.clone(), chat.clone().unwrap_or_default());
+        let target = Target::of(req.target)?;
+        target.check()?;
+        if target.kind == Kind::Note {
+            // Node checks these before it looks for the note.
+            target.place()?;
+            new_comment(&data, &id, "").map_err(invalid)?;
+        }
+        let comment_id = id.clone();
         let created = self
-            .with_store(move |store| {
-                let created = store
-                    .create(&ws, chat.as_deref(), &data, &id, &now())
-                    .map_err(|_| internal())?
-                    .map_err(|r| refused(r.status, r.message))?;
-                WireComment::of(&ws, chat.as_deref().unwrap_or_default(), &created)
-                    .map_err(|_| internal())
-            })
+            .with_store(&target.at(String::new()), move |store| store.create(&target, &data, &id))
             .await?;
-        self.changed(&at_ws, &at_chat).await;
+        self.changed(created.place(), "added", &comment_id).await;
         Ok(Fields::new(codec).message(1, "comment", &created).end())
     }
 
-    async fn update(&self, codec: Codec, req: UpdateCommentRequest) -> Result<Bytes, Answer> {
+    async fn update(&self, codec: Codec, req: UpdateCommentRequest) -> Read<Bytes> {
         let comment = req.comment.unwrap_or_default();
         if comment.id.is_empty() {
             return Err(invalid("comment.id is required"));
         }
-        let at = Target::from_id(&comment.id)?;
+        let at = Named::of(&comment.id)?;
         let paths = req.update_mask.unwrap_or_default().paths;
         if paths.is_empty() {
             return Err(invalid("update_mask is required"));
@@ -305,59 +531,57 @@ impl Service {
             body.assign(&utf16(field), data.get(field).cloned().unwrap_or(JsJson::Null));
         }
         at.check()?;
-        let updates = parse_update(&body).map_err(invalid)?;
+        let updates = match at.place.kind {
+            Kind::Page => parse_update(&body).map_err(invalid)?,
+            _ => body,
+        };
         let updated = self.mutate(&at, Mutation::Update { updates }).await?;
         Ok(Fields::new(codec).message(1, "comment", &updated).end())
     }
 
-    async fn delete(&self, codec: Codec, req: DeleteCommentRequest) -> Result<Bytes, Answer> {
-        let at = Target::from_id(&req.id)?;
+    async fn delete(&self, codec: Codec, req: DeleteCommentRequest) -> Read<Bytes> {
+        let at = Named::of(&req.id)?;
         match at.reply_id.clone() {
             Some(reply_id) => {
                 self.mutate(&at, Mutation::DeleteReply { reply_id }).await?;
             }
             None => {
-                self.edit(&at, Mutation::Delete, |_| Ok(())).await?;
+                self.edit(&at, "deleted", Mutation::Delete, |_| Ok(())).await?;
             }
         }
         Ok(super::encode(codec, &DeleteCommentResponse {}))
     }
 
     /// Apply one edit; answers the changed comment.
-    async fn mutate(&self, at: &Target, mutation: Mutation) -> Result<WireComment, Answer> {
-        let (ws, chat) = (at.ws.clone(), at.chat.clone());
-        self.edit(at, mutation, move |done| {
-            WireComment::of(&ws, &chat, done.comment.as_ref().ok_or_else(internal)?)
+    async fn mutate(&self, at: &Named, mutation: Mutation) -> Read<WireComment> {
+        let place = at.place.clone();
+        self.edit(at, "updated", mutation, move |done| {
+            WireComment::of(&place, done.comment.as_ref().ok_or_else(internal)?)
         })
         .await
     }
 
     async fn edit<T: Send + 'static>(
         &self,
-        at: &Target,
+        at: &Named,
+        action: &str,
         mutation: Mutation,
-        answer: impl FnOnce(&Mutated) -> Result<T, Answer> + Send + 'static,
-    ) -> Result<T, Answer> {
+        answer: impl FnOnce(&Mutated) -> Read<T> + Send + 'static,
+    ) -> Read<T> {
         at.check()?;
         let target = at.clone();
         let answer = self
-            .with_store(move |store| {
-                let Target { ws, chat, comment_id, .. } = &target;
+            .with_store(&at.place, move |store| {
                 // A record this front cannot answer goes to Node before it
                 // changes: declining later would apply the edit twice.
-                let records =
-                    store.read(ws, chat).map_err(|error| failed("reading the comments", error))?;
-                if let Some(record) = find(&records, comment_id) {
-                    WireComment::of(ws, chat, record)?;
+                if let Some(record) = find(&store.read(&target.place)?, &target.comment_id) {
+                    WireComment::of(&target.place, record)?;
                 }
-                let done = store
-                    .mutate(ws, chat, comment_id, &mutation, &now())
-                    .map_err(|_| internal())?
-                    .map_err(|e| refused(e.status, e.message))?;
+                let done = store.mutate(&target, &mutation)?;
                 answer(&done).map_err(|_| internal())
             })
             .await?;
-        self.changed(&at.ws, &at.chat).await;
+        self.changed(&at.place, action, &at.comment_id).await;
         Ok(answer)
     }
 }
@@ -368,279 +592,4 @@ fn now() -> String {
 
 fn find<'a>(records: &'a [JsJson], id: &str) -> Option<&'a JsJson> {
     records.iter().find(|r| r.get("id") == Some(&JsJson::string(id)))
-}
-
-/// A request's `data` as JSON, its keys sorted: `json::decode` gives none.
-fn struct_json(mut data: Struct) -> JsJson {
-    fn json(value: coc_api::json::Value) -> JsJson {
-        match value.kind {
-            None | Some(Kind::Null(_)) => JsJson::Null,
-            Some(Kind::Bool(b)) => JsJson::Bool(b),
-            Some(Kind::Number(n)) => JsJson::Num(n),
-            Some(Kind::Text(text)) => JsJson::string(&text),
-            Some(Kind::Struct(fields)) => struct_json(fields),
-            Some(Kind::List(list)) => JsJson::Arr(list.values.into_iter().map(json).collect()),
-        }
-    }
-    data.fields.sort_by(|a, b| a.key.cmp(&b.key));
-    data.fields
-        .into_iter()
-        .fold(ObjectBuilder::new(), |out, entry| {
-            out.set(&entry.key, Some(json(entry.value.unwrap_or_default())))
-        })
-        .build()
-}
-
-/// A `Comment` as `commentFromRecord` (coc-api `comment-ids.ts`) builds it:
-/// the message without `data`, and `data` as stored (`None` for a reply).
-#[derive(Clone, Debug)]
-struct WireComment {
-    message: Comment,
-    data: Option<JsJson>,
-    replies: Vec<WireComment>,
-    reply_id: Option<String>,
-}
-
-impl WireComment {
-    /// Declines a record Node's `String(...)` and `new Date(...)` would read
-    /// in ways of their own; the store writes none.
-    fn of(ws: &str, chat: &str, record: &JsJson) -> Result<WireComment, Answer> {
-        let JsJson::Obj(fields) = record else { return Err(Answer::Decline) };
-        let comment_id = text(record, "id")?;
-        let project = ws.starts_with("group-");
-        let target = CommentTarget {
-            repo_id: if project { String::new() } else { ws.to_owned() },
-            project_id: if project { ws.to_owned() } else { String::new() },
-            kind: "page".to_owned(),
-            key: chat.to_owned(),
-            ..Default::default()
-        };
-        let id_of = |reply_id: Option<&str>| {
-            let mut parts = vec![ws, "page", chat, "", &comment_id];
-            parts.extend(reply_id);
-            let parts = parts.iter().enumerate().map(|(i, part)| match i {
-                3 => JsJson::Obj(Vec::new()),
-                _ => JsJson::string(part),
-            });
-            URL_SAFE_NO_PAD.encode(JsJson::Arr(parts.collect()).stringify())
-        };
-        let id = id_of(None);
-        let replies = match record.get("replies") {
-            None | Some(JsJson::Null) => &[][..],
-            Some(JsJson::Arr(replies)) => replies,
-            Some(_) => return Err(Answer::Decline),
-        };
-        let replies = replies
-            .iter()
-            .map(|reply| {
-                let reply_id = text(reply, "id")?;
-                Ok(WireComment {
-                    message: Comment {
-                        id: id_of(Some(&reply_id)),
-                        parent_id: id.clone(),
-                        target: Some(target.clone()),
-                        author: text(reply, "author")?,
-                        text: text(reply, "text")?,
-                        is_ai: reply.get("isAI") == Some(&JsJson::Bool(true)),
-                        created_at: time(reply, "createdAt")?,
-                        updated_at: time(reply, "updatedAt")?,
-                        ..Default::default()
-                    },
-                    data: None,
-                    replies: Vec::new(),
-                    reply_id: Some(reply_id),
-                })
-            })
-            .collect::<Result<_, Answer>>()?;
-        let data =
-            fields.iter().filter(|(key, _)| !OWN_FIELDS.iter().any(|own| utf16(own) == *key));
-        // As `JSON.stringify` leaves it: no -0, no infinities.
-        let data = JsJson::Obj(data.cloned().collect()).stringify();
-        Ok(WireComment {
-            data: Some(JsJson::parse(&data).map_err(|_| Answer::Decline)?),
-            message: Comment {
-                id,
-                target: Some(target),
-                created_at: time(record, "createdAt")?,
-                updated_at: time(record, "updatedAt")?,
-                ..Default::default()
-            },
-            replies,
-            reply_id: None,
-        })
-    }
-
-    /// The reply an id named, or the comment itself.
-    fn or_reply(&self, reply_id: &Option<String>) -> Result<WireComment, Answer> {
-        if reply_id.is_none() {
-            return Ok(self.clone());
-        }
-        let reply = self.replies.iter().find(|reply| reply.reply_id == *reply_id);
-        reply.cloned().ok_or_else(|| ConnectError::new(Code::NotFound, "reply not found").into())
-    }
-
-    fn encode(&self, codec: Codec) -> Bytes {
-        let Comment { id, parent_id, target, .. } = self.message.clone();
-        let head = Comment { id, parent_id, target, ..Default::default() };
-        let Comment { created_at, updated_at, .. } = self.message;
-        let times = Comment { created_at, updated_at, ..Default::default() };
-        let Comment { author, text, is_ai, .. } = self.message.clone();
-        let tail = Comment { author, text, is_ai, ..Default::default() };
-        let mut out = Fields::new(codec).part(&head);
-        if let Some(data) = &self.data {
-            out = out.field(4, "data", || struct_bytes(data), || data.stringify());
-        }
-        out.part(&times).list(7, "replies", &self.replies).part(&tail).end()
-    }
-}
-
-/// A non-empty string field of a record.
-fn text(record: &JsJson, key: &str) -> Result<String, Answer> {
-    record
-        .get(key)
-        .and_then(JsJson::as_units)
-        .and_then(|units| String::from_utf16(units).ok())
-        .filter(|text| !text.is_empty())
-        .ok_or(Answer::Decline)
-}
-
-/// A time field: an ISO instant, or nothing.
-fn time(record: &JsJson, key: &str) -> Result<Option<Timestamp>, Answer> {
-    let Some(value) = record.get(key) else { return Ok(None) };
-    let units = value.as_units().ok_or(Answer::Decline)?;
-    let text = String::from_utf16(units).map_err(|_| Answer::Decline)?;
-    // `Date.toISOString()`, the only form the store writes.
-    if text.len() != "2026-01-01T00:00:00.000Z".len() || !text.ends_with('Z') {
-        return Err(Answer::Decline);
-    }
-    text.parse().map(Some).map_err(|_| Answer::Decline)
-}
-
-/// A message written field by field, in field number order, in the request's
-/// codec.
-struct Fields {
-    codec: Codec,
-    out: Vec<u8>,
-}
-
-impl Fields {
-    fn new(codec: Codec) -> Self {
-        Fields { codec, out: Vec::new() }
-    }
-
-    /// One length-delimited field.
-    fn field(
-        mut self,
-        number: u32,
-        name: &str,
-        proto: impl FnOnce() -> Vec<u8>,
-        json: impl FnOnce() -> String,
-    ) -> Self {
-        match self.codec {
-            Codec::Proto => put(&mut self.out, number, &proto()),
-            Codec::Json => {
-                self.comma();
-                self.out.extend_from_slice(format!("\"{name}\":").as_bytes());
-                self.out.extend_from_slice(json().as_bytes());
-            }
-        }
-        self
-    }
-
-    fn comma(&mut self) {
-        if !self.out.is_empty() {
-            self.out.push(b',');
-        }
-    }
-
-    /// The set fields of `part`.
-    fn part(mut self, part: &Comment) -> Self {
-        match self.codec {
-            Codec::Proto => part.encode(&mut self.out).expect("a Vec grows"),
-            Codec::Json => {
-                let text = json::encode(part);
-                let fields = &text[1..text.len() - 1];
-                if !fields.is_empty() {
-                    self.comma();
-                    self.out.extend_from_slice(fields.as_bytes());
-                }
-            }
-        }
-        self
-    }
-
-    fn message(self, number: u32, name: &str, comment: &WireComment) -> Self {
-        let bytes = comment.encode(self.codec);
-        self.field(number, name, || bytes.to_vec(), || String::from_utf8_lossy(&bytes).into_owned())
-    }
-
-    fn list(mut self, number: u32, name: &str, comments: &[WireComment]) -> Self {
-        if comments.is_empty() {
-            return self;
-        }
-        let encoded: Vec<Bytes> = comments.iter().map(|c| c.encode(self.codec)).collect();
-        if self.codec == Codec::Proto {
-            encoded.iter().for_each(|bytes| put(&mut self.out, number, bytes));
-            return self;
-        }
-        let items: Vec<_> = encoded.iter().map(|b| String::from_utf8_lossy(b)).collect();
-        self.field(number, name, Vec::new, || format!("[{}]", items.join(",")))
-    }
-
-    fn end(self) -> Bytes {
-        match self.codec {
-            Codec::Proto => Bytes::from(self.out),
-            Codec::Json => Bytes::from([b"{", &self.out[..], b"}"].concat()),
-        }
-    }
-}
-
-/// A length-delimited protobuf field.
-fn put(out: &mut Vec<u8>, number: u32, bytes: &[u8]) {
-    varint(out, u64::from(number << 3 | 2));
-    varint(out, bytes.len() as u64);
-    out.extend_from_slice(bytes);
-}
-
-fn varint(out: &mut Vec<u8>, mut value: u64) {
-    while value >= 0x80 {
-        out.push(value as u8 | 0x80);
-        value >>= 7;
-    }
-    out.push(value as u8);
-}
-
-/// `google.protobuf.Struct` with the object's own key order.
-fn struct_bytes(object: &JsJson) -> Vec<u8> {
-    let mut out = Vec::new();
-    if let JsJson::Obj(fields) = object {
-        for (key, value) in fields {
-            let mut entry = Vec::new();
-            put(&mut entry, 1, String::from_utf16_lossy(key).as_bytes());
-            put(&mut entry, 2, &value_bytes(value));
-            put(&mut out, 1, &entry);
-        }
-    }
-    out
-}
-
-/// `google.protobuf.Value`.
-fn value_bytes(value: &JsJson) -> Vec<u8> {
-    let mut out = Vec::new();
-    match value {
-        JsJson::Null => out.extend([1 << 3, 0]),
-        JsJson::Num(n) => {
-            out.push(2 << 3 | 1);
-            out.extend(n.to_le_bytes());
-        }
-        JsJson::Str(units) => put(&mut out, 3, String::from_utf16_lossy(units).as_bytes()),
-        JsJson::Bool(b) => out.extend([4 << 3, u8::from(*b)]),
-        JsJson::Obj(_) => put(&mut out, 5, &struct_bytes(value)),
-        JsJson::Arr(items) => {
-            let mut list = Vec::new();
-            items.iter().for_each(|item| put(&mut list, 1, &value_bytes(item)));
-            put(&mut out, 6, &list);
-        }
-    }
-    out
 }

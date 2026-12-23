@@ -82,11 +82,6 @@ export class TaskCommentsManager {
         return this.store.read(workspaceId, taskPath);
     }
 
-    /** Replace every comment on a task file. An empty list removes the record. */
-    async writeComments(workspaceId: string, taskPath: string, comments: TaskComment[]): Promise<void> {
-        this.store.write(workspaceId, taskPath, comments);
-    }
-
     async addComment(workspaceId: string, taskPath: string, commentData: Omit<TaskComment, 'id' | 'createdAt' | 'updatedAt'>): Promise<TaskComment> {
         return this.store.add(workspaceId, taskPath, commentData);
     }

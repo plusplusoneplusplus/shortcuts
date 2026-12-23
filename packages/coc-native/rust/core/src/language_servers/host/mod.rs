@@ -23,11 +23,15 @@ mod session;
 mod watched_files;
 
 use std::collections::{BTreeMap, HashMap};
+use std::ffi::OsStr;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::LazyLock;
 use std::thread;
 use std::time::{Duration, Instant};
+
+use coc_base::store_owner::is_rust_switch;
+use serde::Deserialize;
 
 use super::connection::LspEvent;
 use super::runtimes::{EnvView, NativeHost, Probe, RuntimeContext, RuntimeHost};
@@ -54,7 +58,8 @@ fn flavor() -> PathFlavor<'static> {
 }
 
 /// What only the Node process knows about this machine.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct HostFacts {
     /// Node, to run a server that is a JavaScript entry point.
     pub node_path: String,
@@ -134,12 +139,14 @@ impl HostFacts {
     }
 }
 
-/// `env`, or the inherited one, with `added` set; `None` still inherits.
+/// `env`, or the inherited one, with `added` set; `None` still inherits. A
+/// server never sees CoC's own Rust switches.
 fn with_added(
     env: Option<Vec<(String, String)>>,
     added: Vec<(String, String)>,
 ) -> Option<Vec<(String, String)>> {
-    if added.is_empty() {
+    let switches = env.is_none() && std::env::vars_os().any(|(key, _)| is_switch(&key));
+    if added.is_empty() && !switches {
         return env;
     }
     let mut env = env.unwrap_or_else(inherited_env);
@@ -148,8 +155,13 @@ fn with_added(
     Some(env)
 }
 
+fn is_switch(name: &OsStr) -> bool {
+    name.to_str().is_some_and(is_rust_switch)
+}
+
 fn inherited_env() -> Vec<(String, String)> {
     std::env::vars_os()
+        .filter(|(key, _)| !is_switch(key))
         .map(|(key, value)| {
             (key.to_string_lossy().into_owned(), value.to_string_lossy().into_owned())
         })

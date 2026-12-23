@@ -10,7 +10,7 @@ import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './load
 import type * as Bindings from './native-bindings';
 import { answerRequests, callWithHost, callWithHostSync, NativeCallError, type NativeHost } from './native-host';
 
-export { NativeCallError, type NativeHost };
+export { answerRequests, NativeCallError, type NativeHost };
 
 /** The slice of the addon this capability needs. */
 export interface NativeSandboxesAddon {

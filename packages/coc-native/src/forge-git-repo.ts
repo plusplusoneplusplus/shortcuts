@@ -28,7 +28,6 @@ const FUNCTIONS = [
     'forgeGitHistory',
     'forgeGitExecutionPath',
     'forgeGitWorktreeAddArgs',
-    'forgeGitWorktreeRemoveArgs',
     'forgeGitSubmoduleUpdateArgs',
     'forgeGitPullRequest',
     'ForgeGitCancellation',
@@ -218,21 +217,6 @@ export async function addWorktree(
     const target = native.forgeGitExecutionPath(repoRoot, options.path);
     const args = native.forgeGitWorktreeAddArgs(target, options.base, options.detach ? undefined : options.branch);
     await run(args, repoRoot, { timeout: WORKTREE_TIMEOUT });
-}
-
-/**
- * `git worktree remove`. Without `force` git refuses a worktree with
- * uncommitted changes, and that refusal is thrown to the caller.
- */
-export async function removeWorktree(
-    repoRoot: string,
-    worktreePath: string,
-    options: { force?: boolean } = {},
-    run: WorktreeGitRunner = execGitAsync,
-): Promise<void> {
-    const native = loadNativeForgeGitRepo();
-    const target = native.forgeGitExecutionPath(repoRoot, worktreePath);
-    await run(native.forgeGitWorktreeRemoveArgs(target, !!options.force), repoRoot, { timeout: WORKTREE_TIMEOUT });
 }
 
 /** What {@link updateSubmodules} did: skipped (no `.gitmodules`), ran, or ran and failed. */

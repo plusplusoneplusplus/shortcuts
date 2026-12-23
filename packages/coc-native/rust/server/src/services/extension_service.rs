@@ -1,6 +1,8 @@
 //! `coc.v1.ExtensionService` answered by this front: a repo's LLM tool
 //! settings (list, get, and update while this front owns the settings files),
-//! and plugins and marketplaces: list, details, install, update and delete.
+//! plugins and marketplaces (list, details, install, update and delete), the
+//! list of canvas extensions, and a repo's language servers
+//! (`language_servers`).
 //!
 //! The rules are `coc_native_core`'s, which the Node server runs through the
 //! addon; the messages are mapped like coc's `server/rpc/extension-service.ts`
@@ -11,6 +13,9 @@
 //! command change it under one file lock (`plugins::store`). GitHub is read
 //! with the account the accounts resolver picks for the repo. An account that
 //! can't be used fails the request; with no account it is read anonymously.
+//!
+//! Canvas extensions are found by scanning the folders that Node names, which
+//! knows the repos of a group. Opening one runs in Node.
 //!
 //! Left to Node: the other kinds, and sandbox checkouts, which bring their own
 //! plugins.
@@ -24,6 +29,8 @@ use coc_api::v1::{
     ListExtensionsRequest, ListExtensionsResponse, LlmTool, LlmToolParam, LlmToolPolicy,
     UpdateExtensionRequest, UpdateExtensionResponse,
 };
+use coc_native_core::canvas_extensions::discovery::{discover_directory, DiscoveredExtension};
+use coc_native_core::canvas_extensions::{paths::Flavor, Failure};
 use coc_native_core::forge_skills::node_path;
 use coc_native_core::llm_tool_registry::{self, RegistryFlags};
 use coc_native_core::plugins::github::{http_get, HttpAnswer, PluginHost, RepoToken};
@@ -39,11 +46,12 @@ use coc_native_core::providers::util::iso_from_millis;
 use coc_native_core::schedules::js_trim;
 use coc_native_core::storage_snapshot::layout::repo_data_path;
 use coc_native_core::transcripts::json::Json;
+use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::git_run::now_ms;
 use super::git_service::{flag, invalid, items, string, text, time};
-use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{failed, language_servers, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::credentials::{AccountScope, CredentialError, Credentials};
 use crate::rpc::{self, Upstream};
 
@@ -71,6 +79,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     registry.register_unary("coc.v1.ExtensionService/DeleteExtension", move |req| {
         delete_extension(delete_node.clone(), req)
     });
+    language_servers::register(registry, stores.language_servers.as_ref(), node);
 }
 
 // ── What Node knows ─────────────────────────────────────────────────────────
@@ -252,6 +261,9 @@ async fn list_extensions(
             ..Default::default()
         });
     }
+    if req.kinds == [ExtensionKind::CanvasExtension as i32] {
+        return list_canvas_extensions(&node, &req.repo_id).await;
+    }
     let store_kinds = [ExtensionKind::Plugin as i32, ExtensionKind::Marketplace as i32];
     if req.kinds.iter().any(|kind| !store_kinds.contains(kind))
         || is_sandbox(&req.project_id)
@@ -289,6 +301,55 @@ async fn list_extensions(
         extensions,
         auto_update: state.get("settings").is_some_and(|settings| flag(settings, "autoUpdate")),
         auto_detect: context.on("autoDetect"),
+        ..Default::default()
+    })
+}
+
+/// A folder that can hold canvas extensions: a row of Node's
+/// `canvas-extension-folders` answer (coc's
+/// `server/canvas-extensions/front-registration.ts`), which has none while
+/// they are turned off.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CanvasFolder {
+    directory: String,
+    owner_workspace_id: String,
+}
+
+async fn list_canvas_extensions(
+    node: &Upstream,
+    repo_id: &str,
+) -> Result<ListExtensionsResponse, Answer> {
+    const SCAN: &str = "reading the canvas extensions";
+    if repo_id.is_empty() {
+        return Err(invalid("repo_id is required"));
+    }
+    let query = json!({ "repoId": repo_id });
+    let folders: Vec<CanvasFolder> = rpc::query_as(node, "canvas-extension-folders", &query)
+        .await
+        .map_err(|error| node_query_failed("asking Node for the extension folders", error))?;
+    let scan = tokio::task::spawn_blocking(move || {
+        let mut found = Vec::new();
+        for folder in &folders {
+            let owner = &folder.owner_workspace_id;
+            found.extend(discover_directory(Flavor::host(), &folder.directory, owner, None)?);
+        }
+        Ok(found)
+    });
+    let found = scan.await.map_err(|error| failed(SCAN, error))?;
+    let found = found.map_err(|error: Failure| failed(SCAN, error.message))?;
+    let extension = |found: DiscoveredExtension| Extension {
+        id: format!("canvas-extension:{}", found.extension_key),
+        kind: ExtensionKind::CanvasExtension as i32,
+        name: found.name,
+        description: found.description.unwrap_or_default(),
+        installed: true,
+        supported: true,
+        enabled: true,
+        ..Default::default()
+    };
+    Ok(ListExtensionsResponse {
+        extensions: found.into_iter().map(extension).collect(),
         ..Default::default()
     })
 }

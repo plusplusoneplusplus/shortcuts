@@ -31,7 +31,7 @@ use super::chat_service::History;
 use super::watch_chats::Stopped;
 use super::{failed, Answer, Code, ConnectError};
 use crate::chat_messages::values::{is_true, items, number, object, text, Read};
-use crate::chat_messages::json_struct;
+use crate::json::json_struct;
 use crate::chats::Entry;
 use crate::rpc::{self, Lines, RpcError};
 use crate::turn_writes::Line;
@@ -153,7 +153,7 @@ impl WatchedChat {
                 return Ok(Vec::new());
             };
             history = now;
-            if with_live(&mut history.turns, start.get("live")) {
+            if history.with_live(start.get("live")) {
                 break;
             }
         }
@@ -242,28 +242,12 @@ async fn read(chats: &ChatReads, request: &WatchChatRequest) -> Read<Option<Hist
     blocking(move || History::newest(&store.database, &id, &workspace, PAGE_TURNS.into())).await
 }
 
-fn not_found(chat: &str) -> Answer {
+pub fn not_found(chat: &str) -> Answer {
     Answer::Error(ConnectError::new(Code::NotFound, format!("chat {chat} not found")))
 }
 
 fn runs(process: &Js) -> bool {
     matches!(text(process, "status"), "running" | "queued")
-}
-
-/// Puts the reply as Node has it into the stored one, which lags it. `false`
-/// when the two are not of one moment: the reply was saved, or its first text
-/// stored, after Node answered.
-fn with_live(turns: &mut [Js], live: Option<&Js>) -> bool {
-    let streaming = |turn: &&mut Js| text(turn, "role") == "assistant" && is_true(turn, "streaming");
-    match (turns.iter_mut().rev().find(streaming), live) {
-        (Some(turn), Some(live)) => {
-            let fields = ["content", "timeline"].map(|key| (key, live.prop(key)));
-            *turn = turn.spread(fields.into());
-            true
-        }
-        (Some(turn), None) => text(turn, "content").is_empty(),
-        (None, live) => live.is_none(),
-    }
 }
 
 fn activity(kind: &str, data: &Js) -> ChatActivity {
@@ -508,25 +492,5 @@ mod tests {
             let sent = Js::Arr(sent.collect()).to_json();
             assert_eq!(sent, line.prop("sent").to_json(), "{}", event.to_json());
         }
-    }
-
-    #[test]
-    fn the_live_reply_replaces_the_stored_one() {
-        let stored = js(r#"[{"role":"assistant","content":"old","streaming":true,"timeline":[],"turnIndex":1},{"role":"user","content":"steer"}]"#);
-        let Js::Arr(mut turns) = stored else { panic!("a list") };
-        let live = js(r#"{"content":"old new","timeline":[{"type":"content"}]}"#);
-        assert!(with_live(&mut turns, Some(&live)));
-        assert_eq!(
-            turns[0].to_json(),
-            r#"{"role":"assistant","content":"old new","streaming":true,"timeline":[{"type":"content"}],"turnIndex":1}"#
-        );
-        // Text stored after Node said that there was none.
-        assert!(!with_live(&mut turns, None));
-        // The reply was saved after Node sent it.
-        turns[0] = js(r#"{"role":"assistant","content":"old new"}"#);
-        assert!(!with_live(&mut turns, Some(&live)));
-        assert!(with_live(&mut turns, None));
-        turns[0] = js(r#"{"role":"assistant","content":"","streaming":true}"#);
-        assert!(with_live(&mut turns, None));
     }
 }

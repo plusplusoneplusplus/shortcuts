@@ -157,7 +157,7 @@ fn int32(value: f64, what: &str) -> Result<i32, Answer> {
 }
 
 /// `toTokenUsageMessage`.
-fn token_usage_message(usage: &Usage) -> Result<TokenUsage, Answer> {
+pub(super) fn token_usage_message(usage: &Usage) -> Result<TokenUsage, Answer> {
     let whole = |value: f64| int64(value, TOKEN_USAGE);
     Ok(TokenUsage {
         input_tokens: whole(usage.input_tokens)?,

@@ -1,32 +1,45 @@
 //! The task queues when this front owns them (`COC_STORE_OWNER_QUEUE=server`,
 //! which needs the chat database here too).
 //!
-//! Each repository's queue is a [`TaskQueue`]. Node still takes the requests
-//! and runs the tasks: it changes its own copy first and sends every change,
-//! in order, as `queue/apply` (coc's `server/queue/queue-link.ts`). This side
-//! repeats the change, stores it, and decides what starts next.
+//! Each repository's queue is a [`TaskQueue`]. Node still takes the requests:
+//! it changes its own copy first and sends every change, in order, as
+//! `queue/apply` (coc's `server/queue/queue-link.ts`). This side repeats the
+//! change, stores it, decides what starts next, and follows each task to its
+//! end.
 //!
 //! To start a task it asks Node with the query `queue-start`, naming the last
 //! change it knows. Node starts the task only if it made no change since, so a
 //! decision never acts on an old queue, and a task starts at most once. One
 //! question per queue is open at a time. A queue with changes that are not
 //! stored starts nothing: after a crash the database must say what ran.
+//!
+//! A started task holds a slot until its [`Runner`] says how it ended. Then
+//! the task is finished here: its result or error, the wait before another
+//! attempt, the pause after a failure. Those are changes too, so Node makes
+//! them first (`queue-change`, coc's `server/queue/front-queue.ts`).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use coc_base::store_owner::StoreId;
+use coc_native_core::dreams::{iso_from_millis, now_millis};
+use coc_native_core::forge_queue::executor::{failure_plan, task_timeout_ms, FailurePlan};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::store::queue_persistence::QueuePersistence;
 use coc_native_core::task_queue::{default_is_exclusive, Options, TaskQueue};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::Notify;
+use tokio_util::sync::CancellationToken;
 
 use crate::chat_database::ChatDatabase;
+use crate::chat_messages::values::text;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, Upstream};
+use crate::services::chat_delete::chat_of;
+use crate::services::queue_rows::QUEUE_PREFIX;
+use crate::turns::{NodeRunner, Outcome, Runner, Turn};
 
 /// How often timed pauses, freezes and delays are looked at.
 const TICK: Duration = Duration::from_millis(100);
@@ -58,6 +71,23 @@ pub struct Ask {
     /// The task to start or the pause marker to act on; `None` when only a
     /// timed pause or freeze ended, for Node to see it too.
     item: Option<String>,
+    /// The attempt that begins when `item` is a task.
+    run: Option<u64>,
+}
+
+/// Node's answer to `queue-start`.
+#[derive(Default, Deserialize)]
+struct Started {
+    started: bool,
+    /// Why the start could not be stored: the task has then failed.
+    error: Option<String>,
+}
+
+/// One attempt at a task, from the question whether it may start to its end.
+struct Run {
+    task: String,
+    exclusive: bool,
+    cancel: CancellationToken,
 }
 
 /// A repository's queue as [`TaskQueues::read`] shows it.
@@ -78,8 +108,9 @@ struct Queue {
     opens_at: Option<f64>,
     shared_limit: usize,
     exclusive_limit: usize,
-    /// Node's runs that hold a slot, and whether it is the exclusive kind.
-    held: HashMap<u64, bool>,
+    /// The attempts that hold a slot, in the order they started.
+    runs: BTreeMap<u64, Run>,
+    last_run: u64,
     asking: bool,
     refusals: u32,
 }
@@ -90,7 +121,6 @@ impl Queue {
             return Err("the arguments are not a list".into());
         };
         let number = |at: usize| args.get(at).map(Js::to_number).filter(|n| n.is_finite());
-        let run = || number(0).map(|run| run as u64).ok_or("a run number is needed");
         match op.op.as_str() {
             // The queue's options, first of all.
             "open" => {
@@ -109,19 +139,46 @@ impl Queue {
             // A repo's folder moved: the operation's path says where to.
             "moved" => {}
             "stopProcessing" => self.opens_at = None,
-            "takeSlot" => {
-                let id = args.get(1).map(Js::js_string).unwrap_or_default();
-                let exclusive = self.tasks.task(&id).is_none_or(default_is_exclusive);
-                self.held.insert(run()?, exclusive);
-            }
-            "freeSlot" => {
-                self.held.remove(&run()?);
-            }
             name => {
                 self.tasks.apply(name, &args, op.made.as_deref(), op.now)?;
+                if name == "cancelTask" {
+                    let id = args.first().map(Js::js_string).unwrap_or_default();
+                    let stopped = self.runs.values().filter(|run| run.task == id);
+                    stopped.for_each(|run| run.cancel.cancel());
+                }
             }
         }
         Ok(())
+    }
+
+    /// The task of this attempt, while it is still the attempt's: not stopped,
+    /// ended or started again meanwhile.
+    fn task_of(&self, run: u64) -> Option<&Js> {
+        let Run { task, cancel, .. } = self.runs.get(&run)?;
+        let newer = self.runs.range(run + 1..).any(|(_, other)| other.task == *task);
+        let running = self.tasks.running().find(|running| text(running, "id") == task);
+        running.filter(|_| !newer && !cancel.is_cancelled())
+    }
+
+    fn turn(&self, queue: u64, run: u64) -> Option<Turn> {
+        let task = self.task_of(run)?;
+        let (payload, config) = (task.prop("payload"), task.prop("config"));
+        let json = |value: Js| value.stringify().unwrap_or_else(|| "{}".into());
+        let id = text(task, "id").to_owned();
+        Some(Turn {
+            queue,
+            attempt: task.get("retryCount").map_or(0.0, Js::to_number) as u32 + 1,
+            process_id: chat_of(task).unwrap_or_else(|| format!("{QUEUE_PREFIX}{id}")),
+            task_id: id,
+            repo_id: self.repo_id.clone(),
+            root_path: self.root_path.clone(),
+            task_type: text(task, "type").to_owned(),
+            kind: text(&payload, "kind").to_owned(),
+            provider: text(&payload, "provider").to_owned(),
+            timeout_ms: task_timeout_ms(given_number(&config, "timeoutMs")),
+            payload: json(payload),
+            config: json(config),
+        })
     }
 
     fn save(&mut self, store: &mut QueuePersistence) -> Result<(), String> {
@@ -139,6 +196,7 @@ impl Queue {
         self.tasks.sweep(now);
         let ended = !self.tasks.is_saved();
         self.save(store).ok()?;
+        let mut run = None;
         let item = if ended {
             None
         } else {
@@ -148,15 +206,26 @@ impl Queue {
             let item = self.tasks.peek(now)?;
             if item.get("kind").is_none() {
                 let exclusive = default_is_exclusive(item);
-                let running = self.held.values().filter(|held| **held == exclusive).count();
+                let running = self.runs.values().filter(|run| run.exclusive == exclusive).count();
                 if running >= if exclusive { self.exclusive_limit } else { self.shared_limit } {
                     return None;
                 }
+                run = Some(Run {
+                    task: text(item, "id").to_owned(),
+                    exclusive,
+                    cancel: CancellationToken::new(),
+                });
             }
-            Some(item.prop("id").js_string())
+            Some(text(item, "id").to_owned())
         };
         self.asking = true;
-        Some(Ask { queue: id, seen: self.applied, item })
+        // It holds its slot from here, so that a stop finds it at any time.
+        let run = run.map(|run| {
+            self.last_run += 1;
+            self.runs.insert(self.last_run, run);
+            self.last_run
+        });
+        Some(Ask { queue: id, seen: self.applied, item, run })
     }
 }
 
@@ -204,9 +273,11 @@ impl TaskQueues {
         });
     }
 
-    /// Decide what starts from now on, as `node` runs it.
-    pub fn start(&self, node: Upstream) {
-        let queues = self.clone();
+    /// Decide what starts from now on, and have the first of `runners` that
+    /// takes a turn run it, or else `node`.
+    pub fn start(&self, node: Upstream, mut runners: Vec<Arc<dyn Runner>>) {
+        runners.push(Arc::new(NodeRunner { node: node.clone() }));
+        let (queues, runners) = (self.clone(), Arc::new(runners));
         tokio::spawn(async move {
             loop {
                 let _ = tokio::time::timeout(TICK, queues.changed.notified()).await;
@@ -214,19 +285,113 @@ impl TaskQueues {
                 let asks = tokio::task::spawn_blocking(move || scan.asks(epoch_ms())).await;
                 for ask in asks.unwrap_or_default() {
                     let (queues, node) = (queues.clone(), node.clone());
-                    tokio::spawn(async move {
-                        let body =
-                            json!({ "queue": ask.queue, "seen": ask.seen, "item": ask.item });
-                        let answer = rpc::query(&node, "queue-start", &body).await;
-                        let failed = answer.as_ref().err().map(ToString::to_string);
-                        let started = answer.is_ok_and(|answer| answer["started"] == true);
-                        if queues.answered(&ask, started, failed) {
-                            queues.changed.notify_one();
-                        }
-                    });
+                    let runners = Arc::clone(&runners);
+                    tokio::spawn(async move { queues.begin(ask, node, runners).await });
                 }
             }
         });
+    }
+
+    /// Ask Node to start what `ask` names, and follow it to its end.
+    async fn begin(self, ask: Ask, node: Upstream, runners: Arc<Vec<Arc<dyn Runner>>>) {
+        let body = json!({ "queue": ask.queue, "seen": ask.seen, "item": ask.item });
+        let answer = rpc::query_and_wait(&node, "queue-start", &body).await;
+        let answer = answer.and_then(|answer| {
+            serde_json::from_value(answer).map_err(|error| rpc::RpcError::Decode(error.to_string()))
+        });
+        let failed = answer.as_ref().err().map(ToString::to_string);
+        let Started { started, error } = answer.unwrap_or_default();
+        if self.answered(&ask, started, failed) {
+            self.changed.notify_one();
+        }
+        let Some(run) = ask.run.filter(|_| started) else { return };
+        if let Some((turn, cancel)) = self.attempt(ask.queue, run) {
+            let outcome = match (error, runners.iter().find(|runner| runner.takes(&turn))) {
+                (Some(error), _) => Outcome::Failed(error),
+                (None, None) => Outcome::Failed("No runner takes this task".into()),
+                (None, Some(runner)) => {
+                    let (runner, cancel) = (Arc::clone(runner), cancel.clone());
+                    // On its own, so that a runner that breaks has failed too.
+                    let work = tokio::spawn(async move { runner.run(turn, cancel).await });
+                    work.await.unwrap_or_else(|error| Outcome::Failed(error.to_string()))
+                }
+            };
+            if let Err(error) = self.end(&node, ask.queue, run, outcome, cancel).await {
+                eprintln!("[coc-server] task queue: the end of a task was not saved: {error}");
+            }
+        }
+        if let Some(queue) = self.lock().queues.get_mut(&ask.queue) {
+            queue.runs.remove(&run);
+        }
+        self.changed.notify_one();
+    }
+
+    fn attempt(&self, queue: u64, run: u64) -> Option<(Turn, CancellationToken)> {
+        let state = self.lock();
+        let of = state.queues.get(&queue)?;
+        Some((of.turn(queue, run)?, of.runs.get(&run)?.cancel.clone()))
+    }
+
+    /// Finish the task of an attempt, unless it is not the attempt's any more.
+    async fn end(
+        &self,
+        node: &Upstream,
+        queue: u64,
+        run: u64,
+        outcome: Outcome,
+        cancel: CancellationToken,
+    ) -> Result<(), rpc::RpcError> {
+        let task = || self.lock().queues.get(&queue)?.task_of(run).cloned();
+        let Some(at_end) = task() else { return Ok(()) };
+        let id = Js::str(text(&at_end, "id"));
+        let change = |op: &'static str, args: Vec<Js>| async move {
+            let args = Js::Arr(args).stringify();
+            let body = json!({ "queue": queue, "op": op, "args": args });
+            rpc::query_and_wait(node, "queue-change", &body).await.map(drop)
+        };
+        let (error, again) = match outcome {
+            Outcome::Done(result) => {
+                let result = result.as_deref().and_then(Js::parse);
+                let args = [id.clone()].into_iter().chain(result).collect();
+                match change("markCompleted", args).await {
+                    // Refused, such as a result that is too large. The work is done:
+                    // it must neither run for ever nor a second time.
+                    Err(error) if task().is_some() => (error.to_string(), false),
+                    done => return done,
+                }
+            }
+            Outcome::Cancelled => return change("cancelTask", vec![id]).await,
+            Outcome::Failed(error) => (error, true),
+        };
+        let config = at_end.prop("config");
+        let plan = failure_plan(
+            again && config.prop("retryOnFailure").truthy(),
+            given_number(&at_end, "retryCount"),
+            given_number(&config, "retryAttempts"),
+            given_number(&config, "retryDelayMs"),
+        );
+        if let FailurePlan::Retry { delay_ms, .. } = plan {
+            tokio::select! {
+                () = tokio::time::sleep(Duration::from_millis(delay_ms.max(0.0) as u64)) => {}
+                () = cancel.cancelled() => return Ok(()),
+            }
+            return match task() {
+                Some(_) => change("markRetry", vec![id, Js::Bool(true)]).await,
+                None => Ok(()),
+            };
+        }
+        let failed = change("markFailed", vec![id.clone(), Js::str(&*error)]).await;
+        let repo = text(&at_end, "repoId");
+        if config.prop("pauseOnFailure").truthy() && !repo.is_empty() {
+            let name = Some(at_end.prop("displayName")).filter(|name| !name.is_nullish());
+            let reason = Js::obj(vec![
+                ("taskId", id.clone()),
+                ("displayName", name.unwrap_or(id)),
+                ("failedAt", Js::str(iso_from_millis(now_millis()))),
+            ]);
+            change("pauseRepo", vec![Js::str(repo), reason]).await?;
+        }
+        failed
     }
 
     /// Read the queue `only`, or every repository's in the order they were
@@ -291,6 +456,9 @@ impl TaskQueues {
         let mut state = self.lock();
         let Some(queue) = state.queues.get_mut(&ask.queue) else { return false };
         queue.asking = false;
+        if let Some(run) = ask.run.filter(|_| !started) {
+            queue.runs.remove(&run);
+        }
         if started || ask.item.is_none() && failed.is_none() {
             queue.refusals = 0;
             return true;
@@ -324,6 +492,10 @@ impl TaskQueues {
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+fn given_number(value: &Js, key: &str) -> Option<f64> {
+    value.get(key).filter(|number| !number.is_nullish()).map(Js::to_number)
 }
 
 fn epoch_ms() -> f64 {
@@ -384,14 +556,26 @@ mod tests {
         }
 
         /// What Node does with a question.
-        fn start(&mut self, run: u64) -> String {
+        fn start(&mut self) -> String {
             let ask = self.asked(NOW).unwrap();
             assert_eq!(ask.seen, self.seq);
             let id = ask.item.clone().unwrap();
-            self.send("takeSlot", json!([run, id]));
             self.send("markStarted", json!([id]));
             assert!(self.queues.answered(&ask, true, None));
             id
+        }
+
+        fn free(&self, run: u64) {
+            self.queues.lock().queues.get_mut(&1).unwrap().runs.remove(&run).unwrap();
+        }
+
+        /// The attempt as a runner gets it, while the task is still its own.
+        fn turn(&self, run: u64) -> Option<Turn> {
+            self.queues.lock().queues[&1].turn(1, run)
+        }
+
+        fn is_stopped(&self, run: u64) -> bool {
+            self.queues.lock().queues[&1].runs[&run].cancel.is_cancelled()
         }
 
         fn stored(&self) -> Vec<(String, String)> {
@@ -417,8 +601,8 @@ mod tests {
         for (id, mode) in [("a", "ask"), ("b", "ask"), ("c", "ask"), ("x", "autopilot")] {
             node.enqueue(id, mode);
         }
-        assert_eq!(node.start(1), "a");
-        assert_eq!(node.start(2), "b");
+        assert_eq!(node.start(), "a");
+        assert_eq!(node.start(), "b");
         // Both shared slots are taken, and the queue keeps its order.
         assert_eq!(node.asked(NOW), None);
         assert_eq!(
@@ -427,9 +611,35 @@ mod tests {
         );
         node.send("markCompleted", json!(["a", null]));
         assert_eq!(node.asked(NOW), None, "the slot is free only when the run has ended");
-        node.send("freeSlot", json!([1]));
-        assert_eq!(node.start(3), "c");
-        assert_eq!(node.start(4), "x");
+        node.free(1);
+        assert_eq!(node.start(), "c");
+        assert_eq!(node.start(), "x");
+    }
+
+    #[test]
+    fn a_stop_ends_the_attempt_and_a_retry_is_a_new_one() {
+        let mut node = Node::new();
+        let payload = json!({ "kind": "chat", "mode": "ask", "provider": "codex" });
+        let task = json!({ "id": "a", "type": "chat", "priority": "normal", "repoId": "repo",
+            "payload": payload, "config": { "timeoutMs": 5000 } });
+        node.send("enqueue", json!([task]));
+        node.start();
+        let turn = node.turn(1).unwrap();
+        assert_eq!((turn.task_id.as_str(), turn.attempt), ("a", 1));
+        assert_eq!((turn.process_id.as_str(), turn.root_path.as_str()), ("queue_a", "/repo"));
+        assert_eq!((turn.kind.as_str(), turn.provider.as_str()), ("chat", "codex"));
+        assert_eq!(turn.timeout_ms, Some(5000.0));
+        assert_eq!(serde_json::from_str::<Value>(&turn.payload).unwrap(), payload);
+
+        node.send("markRetry", json!(["a", true]));
+        assert_eq!(node.turn(1), None);
+        node.start();
+        assert_eq!(node.turn(2).unwrap().attempt, 2);
+        assert_eq!(node.turn(1), None, "the first attempt can't end the second one");
+
+        node.send("cancelTask", json!(["a"]));
+        assert!(node.is_stopped(2));
+        assert_eq!(node.turn(2), None);
     }
 
     #[test]
@@ -443,7 +653,7 @@ mod tests {
         node.send("cancelTask", json!(["a"]));
         // Node refused, for that change.
         assert!(node.queues.answered(&ask, false, None));
-        assert_eq!(node.start(1), "b");
+        assert_eq!(node.start(), "b");
     }
 
     #[test]
@@ -478,7 +688,7 @@ mod tests {
         // Sent again, it is stored though it was applied before.
         node.queues.apply(&[op]).unwrap();
         assert_eq!(node.stored(), pairs(&[("a", "queued")]));
-        assert_eq!(node.start(1), "a");
+        assert_eq!(node.start(), "a");
     }
 
     #[test]
@@ -522,6 +732,153 @@ mod tests {
         node.queues.answered(&ask, true, None);
         assert_eq!(node.asked(NOW), None);
         node.send("resume", json!([]));
-        assert_eq!(node.start(1), "a");
+        assert_eq!(node.start(), "a");
+    }
+
+    /// Ends the attempts at a task as its `payload.script` says, one after the
+    /// other, or at the stop when that has no more.
+    struct Scripted(Mutex<Vec<Turn>>);
+
+    #[async_trait::async_trait]
+    impl Runner for Scripted {
+        fn takes(&self, turn: &Turn) -> bool {
+            turn.provider == "scripted"
+        }
+
+        async fn run(&self, turn: Turn, cancel: CancellationToken) -> Outcome {
+            let payload: Value = serde_json::from_str(&turn.payload).unwrap();
+            let step = payload["script"][turn.attempt as usize - 1].as_str().map(str::to_owned);
+            self.0.lock().unwrap().push(turn);
+            match step.as_deref() {
+                Some("done") => Outcome::Done(Some(r#"{"text":"hi"}"#.into())),
+                Some("panic") => panic!("the runner broke"),
+                Some(error) => Outcome::Failed(error.into()),
+                None => {
+                    cancel.cancelled().await;
+                    Outcome::Cancelled
+                }
+            }
+        }
+    }
+
+    /// Answers the queue's questions as Node does. Any runner of its own refuses.
+    async fn serve(node: Arc<Mutex<Node>>) -> Upstream {
+        use http_body_util::BodyExt;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            loop {
+                let (stream, _) = listener.accept().await.unwrap();
+                let node = Arc::clone(&node);
+                let service = hyper::service::service_fn(
+                    move |request: hyper::Request<hyper::body::Incoming>| {
+                        let node = Arc::clone(&node);
+                        async move {
+                            let path = request.uri().path().to_owned();
+                            let body = request.into_body().collect().await.unwrap().to_bytes();
+                            let body: Value = serde_json::from_slice(&body).unwrap();
+                            let mut node = node.lock().unwrap();
+                            let result = match path.rsplit('/').next().unwrap() {
+                                "queue-start" if body["seen"] == node.seq => {
+                                    node.send("markStarted", json!([body["item"]]));
+                                    json!({ "started": true })
+                                }
+                                "queue-start" => json!({ "started": false }),
+                                "queue-change" => {
+                                    let args = body["args"].as_str().unwrap();
+                                    let args = serde_json::from_str(args).unwrap();
+                                    node.send(body["op"].as_str().unwrap(), args);
+                                    json!({ "results": [null] })
+                                }
+                                _ => Value::Null,
+                            };
+                            let mut answer = json!({ "result": result });
+                            if result.is_null() {
+                                answer = json!({ "error": "refused" });
+                            }
+                            let status = if result.is_null() { 400 } else { 200 };
+                            let answer =
+                                http_body_util::Full::new(bytes::Bytes::from(answer.to_string()));
+                            hyper::Response::builder().status(status).body(answer)
+                        }
+                    },
+                );
+                let stream = hyper_util::rt::TokioIo::new(stream);
+                tokio::spawn(
+                    hyper::server::conn::http1::Builder::new().serve_connection(stream, service),
+                );
+            }
+        });
+        Upstream { addr, secret: hyper::header::HeaderValue::from_static("secret") }
+    }
+
+    async fn until(check: impl Fn() -> bool) {
+        for _ in 0..500 {
+            if check() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("it did not happen within 5 s");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn follows_each_task_to_its_end() {
+        let node = Arc::new(Mutex::new(Node::new()));
+        let queues = node.lock().unwrap().queues.clone();
+        let runner = Arc::new(Scripted(Mutex::default()));
+        queues.start(serve(Arc::clone(&node)).await, vec![runner.clone()]);
+        let enqueue = |id: &str, provider: &str, script: Value, config: Value| {
+            let payload =
+                json!({ "kind": "chat", "mode": "ask", "provider": provider, "script": script });
+            let task = json!({ "id": id, "type": "chat", "priority": "normal", "repoId": "repo",
+                "payload": payload, "config": config });
+            node.lock().unwrap().send("enqueue", json!([task]));
+        };
+        let field = |id: &str, field: &str| {
+            let state = queues.lock();
+            let task = state.queues[&1].tasks.task(id).unwrap();
+            task.prop(field).stringify().unwrap_or_default()
+        };
+        let ends = |id: &'static str, status: &'static str| {
+            let field = &field;
+            until(move || field(id, "status") == format!("\"{status}\""))
+        };
+
+        let retry = json!({ "retryOnFailure": true, "retryDelayMs": 1 });
+        enqueue("retried", "scripted", json!(["no answer", "done"]), retry);
+        ends("retried", "completed").await;
+        assert_eq!(field("retried", "result"), r#"{"text":"hi"}"#);
+        let attempts: Vec<_> = runner.0.lock().unwrap().iter().map(|turn| turn.attempt).collect();
+        assert_eq!(attempts, [1, 2]);
+
+        // Both slots are free again after a runner that broke, and a stop.
+        enqueue("broken", "scripted", json!(["panic"]), json!({}));
+        ends("broken", "failed").await;
+        for id in ["first", "second"] {
+            enqueue(id, "scripted", json!([]), json!({}));
+        }
+        until(|| runner.0.lock().unwrap().len() == 5).await;
+        for id in ["first", "second"] {
+            node.lock().unwrap().send("cancelTask", json!([id]));
+            ends(id, "cancelled").await;
+        }
+
+        // A stop also ends the wait before another attempt.
+        let retry = json!({ "retryOnFailure": true, "retryDelayMs": 60_000 });
+        enqueue("waiting", "scripted", json!(["no answer"]), retry);
+        until(|| runner.0.lock().unwrap().len() == 6).await;
+        node.lock().unwrap().send("cancelTask", json!(["waiting"]));
+        until(|| queues.lock().queues[&1].runs.is_empty()).await;
+
+        // Node takes what no runner does, and here it refuses.
+        enqueue("node", "other", json!([]), json!({}));
+        ends("node", "failed").await;
+        assert!(field("node", "error").contains("The Node server did not run the task"));
+
+        enqueue("last", "scripted", json!(["no folder"]), json!({ "pauseOnFailure": true }));
+        ends("last", "failed").await;
+        assert_eq!(field("last", "error"), "\"no folder\"");
+        until(|| queues.lock().queues[&1].tasks.state().is_repo_paused("repo")).await;
     }
 }

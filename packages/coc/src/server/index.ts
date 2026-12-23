@@ -23,6 +23,7 @@ import { CanvasExtensionHostRegistry } from './canvas-extensions/host-registry';
 import { releaseOrchestratorWarmClients } from './executors/orchestrator-profile';
 import { listCanvasMcpServers } from './canvas-extensions/mcp-server-list';
 import { createCanvasExtensionOps } from './canvas-extensions/canvas-extension-ops';
+import { handOverLogs } from './logging/front-logs';
 import { getServerLogger } from './logging/server-logger';
 import { startEventLoopWatchdog, trackRequest } from './logging/event-loop-watchdog';
 import { installRequestPhases } from './logging/request-phases';
@@ -88,7 +89,7 @@ import { createWatcherInfrastructure } from './infrastructure/watcher-infrastruc
 import { acquireNativeWatchService, type NativeWatchServiceLike } from './shared/native-watch-service';
 import { ExplorerWatcher } from './repos/explorer-watcher';
 import { createTerminalInfrastructure } from './infrastructure/terminal-infrastructure';
-import { createLanguageServerInfrastructure } from './infrastructure/language-server-infrastructure';
+import { createLanguageServerInfrastructure, type LanguageServerInfrastructure } from './infrastructure/language-server-infrastructure';
 import { HeapMonitor } from './admin/heap-monitor';
 import { coerceChatStyle, setChatStylePromptOverridesProvider } from './executors/chat-style-prompt';
 import { buildRuntimeFeatures } from './config/runtime-config-handler';
@@ -106,7 +107,8 @@ import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
 import { AccountChatsRuntime } from './messaging/account-chats-runtime';
 import { slackNetwork, telegramNetwork } from './messaging/chat-networks';
 import { readCocVersion } from './core/build-metadata';
-import { createFrontTerminalSocket } from './terminal/front-terminals';
+import { createFrontLanguageServers } from './language-servers/front-language-servers';
+import { createFrontSockets } from './shared/front-sockets';
 import { registerRpcServices, type RpcServerContext } from './rpc/register-services';
 import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
 import { PeerChannel } from './peers/peer-channel';
@@ -306,6 +308,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const front = takeFrontConfig();
     // Agents, terminals and sandboxes started from here must not inherit them.
     takeOwnerSwitches();
+    if (storeOwner('logs') === 'server') {handOverLogs();}
     const publicHost = front?.host ?? host;
     const dataDir = options.dataDir ?? path.join(os.homedir(), '.coc');
     const devTunnelProfile = selectDevTunnelProfile({ profile: options.devTunnelProfile });
@@ -379,7 +382,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     let terminalInfra: import('./infrastructure/terminal-infrastructure').TerminalInfrastructure | undefined;
 
     // Forward declaration — language-server infra is created after the HTTP server
-    let languageServerInfra: import('./infrastructure/language-server-infrastructure').LanguageServerInfrastructure | undefined;
+    let languageServerInfra: ReturnType<typeof createFrontLanguageServers> | LanguageServerInfrastructure | undefined;
 
     // Forward declaration — cron infra is created after queue infra
     // One owner for server-side background timers (cron and trigger ticks so far).
@@ -1161,11 +1164,11 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Terminal infrastructure (optional — gated by config + native PTY availability)
     const frontTerminals = storeOwner('terminals') === 'server';
     if (!frontTerminals) {terminalInfra = createTerminalInfrastructure(store, resolvedConfig, dataDir);}
-    const terminalWs = frontTerminals && resolvedConfig.terminal.enabled ? createFrontTerminalSocket() : terminalInfra?.terminalWsServer;
+    const terminalWs = frontTerminals && resolvedConfig.terminal.enabled ? createFrontSockets('terminal') : terminalInfra?.terminalWsServer;
 
     // Language-server infrastructure. Always composed: nothing spawns until a
     // browser attaches a document in a workspace that enabled language support.
-    languageServerInfra = createLanguageServerInfrastructure(store, dataDir, {
+    languageServerInfra = storeOwner('language_servers') === 'server' ? createFrontLanguageServers() : createLanguageServerInfrastructure(store, dataDir, {
         maxSessions: () => runtimeConfigService.config.languageServers.maxSessions,
         maxSessionsPerWorkspace: () => runtimeConfigService.config.languageServers.maxSessionsPerWorkspace,
     });

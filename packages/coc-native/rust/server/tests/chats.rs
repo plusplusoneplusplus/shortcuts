@@ -27,9 +27,8 @@ const LIST: &str = "coc.v1.ChatService/ListMessages";
 fn chat_context(body: &str) -> String {
     let body: Value = serde_json::from_str(body).unwrap();
     let ids = body["chats"].as_array().unwrap().iter().map(|chat| chat["id"].as_str().unwrap());
-    if body["parts"] == "whole" && ids.clone().any(|id| id == "live") {
-        return serde_json::json!({ "result": { "live": true } }).to_string();
-    }
+    let live = (body["parts"] == "whole" && ids.clone().any(|id| id == "live"))
+        .then(|| json!({ "content": "Now", "timeline": [] }).to_string());
     let command = || BackgroundCommand { id: "b".into(), ..Default::default() };
     let chat = |id: &str| Chat {
         id: id.to_owned(),
@@ -39,7 +38,8 @@ fn chat_context(body: &str) -> String {
     };
     let chats = ListChatsResponse { chats: ids.map(chat).collect(), ..Default::default() };
     let chats = BASE64_STANDARD.encode(chats.encode_to_vec());
-    serde_json::json!({ "result": { "chats": chats, "running": ["busy"] } }).to_string()
+    serde_json::json!({ "result": { "chats": chats, "running": ["busy"], "live": live } })
+        .to_string()
 }
 
 /// A front that answers `ChatService`, with Node's [`chat_context`].
@@ -160,7 +160,7 @@ async fn reads_chats_with_the_part_node_knows() {
     let busy = get("busy").await;
     assert_eq!(busy["chat"]["state"], "CHAT_STATE_WORKING");
     assert_eq!(busy["chat"]["backgroundCommands"][0]["id"], "b");
-    assert_eq!(get("live").await, "node", "its newest text is only in Node");
+    assert_eq!(get("live").await["chat"]["title"], "live");
     assert_eq!(get("none").await, "node");
 
     let ids = |answer: &Value| -> Vec<String> {
@@ -292,8 +292,13 @@ async fn changes_a_chat_and_tells_node() {
     assert_eq!(chat["chat"]["title"], "New");
     assert_eq!(events(&front), []);
 
-    // Node makes these changes, so nothing may be written here.
-    assert_eq!(update("live", "title", json!({ "title": "x" })).await, "node");
+    // Also while the chat's reply streams in Node.
+    let live = update("live", "title", json!({ "title": "Live" })).await;
+    assert_eq!(live["chat"]["title"], "Live");
+    let renamed = json!({ "chatId": "live", "change": "renamed" });
+    assert_eq!(events(&front), [("chat-changed".to_owned(), renamed)]);
+
+    // Node makes this change, so nothing may be written here.
     assert_eq!(update("idle", "title,metadata", json!({ "title": "x" })).await, "node");
     let written = node_side.prepare("SELECT id FROM processes WHERE custom_title = 'x'");
     assert!(written.get(&Default::default()).unwrap().is_none());

@@ -8,10 +8,11 @@
 //! The Node child calls back into it over the internal channel (`internal`),
 //! a separate loopback port for store calls, and for the turns this process
 //! runs for it when a provider's `COC_TURN_OWNER_<PROVIDER>` is `server`
-//! (`codex_turns`), and the turns it writes to the chat database it owns
-//! (`turn_writes`).
+//! (`codex_turns`, `acp_turns`), and the turns it writes to the chat
+//! database it owns (`turn_writes`).
 
 pub mod accounts;
+pub mod acp_turns;
 pub mod azure_cli;
 pub mod batch;
 pub mod chat_database;
@@ -24,11 +25,14 @@ pub mod credentials;
 pub mod file_store;
 pub mod internal;
 pub mod json;
+pub mod language_servers;
 pub mod live;
 pub mod pairings;
 pub mod proxy;
 pub mod remote_servers;
 pub mod rpc;
+pub mod sandboxes;
+pub mod server_logs;
 pub mod services;
 pub mod snippets;
 pub mod stores;
@@ -37,6 +41,7 @@ mod task_queues;
 pub mod teams_chats;
 pub mod terminals;
 pub mod turn_writes;
+pub mod turns;
 pub mod voice;
 pub mod websocket;
 
@@ -90,13 +95,17 @@ fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Resul
             }
         }
     }
-    let owner = |store| owners.owner(store);
-    if owner(StoreId::Queue) == StoreOwner::Server && owner(StoreId::Sqlite) == StoreOwner::Node {
-        return Err(format!(
-            "{}=server needs {}=server: the queue is in the chat database",
-            StoreId::Queue.env_var(),
-            StoreId::Sqlite.env_var()
-        ));
+    let in_database = [(StoreId::Queue, "queue is"), (StoreId::Sandboxes, "sandbox records are")];
+    for (store, what) in in_database {
+        if owners.owner(store) == StoreOwner::Server
+            && owners.owner(StoreId::Sqlite) == StoreOwner::Node
+        {
+            return Err(format!(
+                "{}=server needs {}=server: the {what} in the chat database",
+                store.env_var(),
+                StoreId::Sqlite.env_var()
+            ));
+        }
     }
     Ok(())
 }
@@ -108,6 +117,10 @@ fn internal_registry(stores: &Stores) -> Result<internal::Registry, String> {
     let mut registry = stores.channel();
     if let Some(chats) = &stores.chats {
         turn_writes::TurnWrites::new(chats.clone()).register(&mut registry);
+    }
+    if turns.owner(TurnProvider::Acp) == StoreOwner::Server {
+        acp_turns::AcpTurns::default().register(&mut registry);
+        eprintln!("[coc-server] running ACP turns here ({}=server)", TurnProvider::Acp.env_var());
     }
     if turns.owner(TurnProvider::Codex) == StoreOwner::Server {
         codex_turns::CodexTurns::writing_to(stores.chats.clone()).register(&mut registry);
@@ -248,11 +261,17 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         if let Some(chats) = &stores.teams_chats {
                             tokio::spawn(chats.clone().relay(node.clone()));
                         }
+                        if let Some(sandboxes) = &stores.sandboxes {
+                            sandboxes.connect(node.clone());
+                        }
                         if let Some(terminals) = &stores.terminals {
                             terminals.connect(&node);
                         }
+                        if let Some(servers) = &stores.language_servers {
+                            servers.connect(&node);
+                        }
                         if let Some(queue) = &stores.queue {
-                            queue.start(node.clone());
+                            queue.start(node.clone(), Vec::new());
                         }
                         if let Some(servers) = &stores.remote_servers {
                             servers.connect(&node);
@@ -313,6 +332,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
     }
     if let Some(servers) = &stores.remote_servers {
         servers.stop();
+    }
+    if let Some(servers) = &stores.language_servers {
+        servers.stop().await;
     }
     code
 }
@@ -420,6 +442,20 @@ mod tests {
                 check_service_stores(&store_owners(&owned), &service_owners(service)),
                 Ok(())
             );
+        }
+    }
+
+    #[test]
+    fn the_stores_in_the_chat_database_need_it() {
+        let check = |vars: &[(&str, &str)]| {
+            check_service_stores(&store_owners(vars), &ServiceOwners::default())
+        };
+        for store in ["COC_STORE_OWNER_QUEUE", "COC_STORE_OWNER_SANDBOXES"] {
+            let error = check(&[(store, "server")]).unwrap_err();
+            assert!(
+                error.starts_with(&format!("{store}=server needs COC_STORE_OWNER_SQLITE=server"))
+            );
+            assert_eq!(check(&[(store, "server"), ("COC_STORE_OWNER_SQLITE", "server")]), Ok(()));
         }
     }
 
