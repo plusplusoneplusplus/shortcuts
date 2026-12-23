@@ -17,12 +17,16 @@
  */
 import { spawn, spawnSync } from 'child_process';
 import * as fs from 'fs';
+import * as http from 'http';
+import type { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
 import type { DescService } from '@bufbuild/protobuf';
 import type { Client } from '@connectrpc/connect';
 import { createCocClient, createCocTransport, ProjectService, startMockCocServer } from '@plusplusoneplusplus/coc-api';
 import { cocServerBinaryCandidates, InternalChannelClient } from '@plusplusoneplusplus/coc-native';
+import { setFrontSecret } from '../../src/server/front';
+import { createFrontEventHandler, type FrontRegistration } from '../../src/server/front-events';
 import { createExecutionServer } from '../../src/server/index';
 
 export interface ConformanceTarget {
@@ -139,7 +143,7 @@ function findCocServerBinary(): string | undefined {
     return newestFile([...cargo, ...cocServerBinaryCandidates()]);
 }
 
-const COC_ENTRY = path.join(REPO_ROOT, 'packages', 'coc', 'dist', 'index.js');
+export const COC_ENTRY = path.join(REPO_ROOT, 'packages', 'coc', 'dist', 'index.js');
 
 /** The coc-server to test, or an error that says what to build. */
 export function builtCocServer(): string {
@@ -169,6 +173,8 @@ export function rustFrontUnavailable(): string | undefined {
 /** A coc-server whose Node server is this test process, on the internal channel. */
 export interface StandInFront {
     channel: InternalChannelClient;
+    /** Take the events coc-server sends its Node server; until then it sends none. */
+    serveEvents(registrations: readonly FrontRegistration[]): Promise<void>;
     close(): Promise<void>;
 }
 
@@ -185,11 +191,17 @@ setInterval(() => {}, 1000);
     const server = spawn(builtCocServer(), ['--port', '0', '--node', process.execPath, '--entry', entry, '--'], {
         stdio: 'ignore', env: { ...process.env, ...env },
     });
+    let events: http.Server | undefined;
     const close = async () => {
         if (server.exitCode === null && server.signalCode === null) {
             const exited = new Promise(resolve => server.once('exit', resolve));
             server.kill();
             await exited;
+        }
+        if (events) {
+            setFrontSecret(undefined);
+            events.closeAllConnections();
+            events.close();
         }
         fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     };
@@ -200,7 +212,17 @@ setInterval(() => {}, 1000);
         }
         await new Promise(resolve => setTimeout(resolve, 50));
     }
-    return { channel: new InternalChannelClient(JSON.parse(fs.readFileSync(found, 'utf-8'))), close };
+    const config = JSON.parse(fs.readFileSync(found, 'utf-8')) as { port: number; secret: string };
+    const channel = new InternalChannelClient(config);
+    const serveEvents = async (registrations: readonly FrontRegistration[]) => {
+        setFrontSecret(config.secret);
+        const handle = createFrontEventHandler(registrations);
+        // What else coc-server asks is whether its Node server is healthy.
+        events = http.createServer((req, res) => { if (!handle(req, res)) {res.end('{}');} });
+        await new Promise<void>(resolve => events!.listen(0, '127.0.0.1', resolve));
+        await channel.listening((events.address() as AddressInfo).port);
+    };
+    return { channel, serveEvents, close };
 }
 
 export interface RustFront {
@@ -225,20 +247,21 @@ export interface RustFront {
  * its Node child), e.g. `COC_SERVICE_OWNER_<SERVICE>` switches.
  * Set `terminalEnabled` to exercise terminal WebSocket upgrades.
  * `dataDir` starts it on the data a killed one left. `config` adds lines to config.yaml.
+ * `entry` starts another Node entry than packages/coc/dist's.
  */
-export async function startRustFront(host = '127.0.0.1', env: Record<string, string> = {}, terminalEnabled = false, dataDir?: string, config: readonly string[] = []): Promise<RustFront> {
+export async function startRustFront(host = '127.0.0.1', env: Record<string, string> = {}, terminalEnabled = false, dataDir?: string, config: readonly string[] = [], entry = COC_ENTRY): Promise<RustFront> {
     // The front picks the Node server's port, frees it and then spawns the
     // server, so another process can take it in between. Retry that race.
     for (let attempt = 1; ; attempt++) {
         try {
-            return await startRustFrontOnce(host, env, terminalEnabled, dataDir, config);
+            return await startRustFrontOnce(host, env, terminalEnabled, dataDir, config, entry);
         } catch (err) {
             if (attempt >= 3 || !/is already in use/.test(String(err))) {throw err;}
         }
     }
 }
 
-async function startRustFrontOnce(host: string, env: Record<string, string>, terminalEnabled: boolean, keptDataDir: string | undefined, config: readonly string[]): Promise<RustFront> {
+async function startRustFrontOnce(host: string, env: Record<string, string>, terminalEnabled: boolean, keptDataDir: string | undefined, config: readonly string[], entry: string): Promise<RustFront> {
     const binary = builtCocServer();
     const dataDir = keptDataDir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-rust-'));
     if (!keptDataDir) {fs.writeFileSync(path.join(dataDir, 'config.yaml'), [
@@ -251,7 +274,7 @@ async function startRustFrontOnce(host: string, env: Record<string, string>, ter
         '',
     ].join('\n'));}
     const child = spawn(binary, [
-        '--port', '0', '--host', host, '--node', process.execPath, '--entry', COC_ENTRY,
+        '--port', '0', '--host', host, '--node', process.execPath, '--entry', entry,
         '--', '-d', dataDir, '--no-drain', '--no-color',
     ], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env } });
     let output = '';

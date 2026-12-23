@@ -7,6 +7,7 @@
  * `coc-server`'s copy is as new as the answer.
  */
 import type { CreateTaskInput, TaskQueueManager } from '@plusplusoneplusplus/forge';
+import { serverTurns } from '../executors/server-turns';
 import { sdkServiceRegistry } from '../../agents';
 import type { FrontRegistration } from '../front-events';
 import {
@@ -132,6 +133,8 @@ export function queueFrontRegistration({ queueLink: link, queue }: { queueLink: 
             'queue-add': async body => queue?.add(link, body),
             'queue-cancel': async body => queue?.cancel(link, body),
             'queue-change': async body => queue?.change(link, body),
+            'turn-ended': body => serverTurns().ended(body),
+            'turn-event': body => serverTurns().event(body),
         },
         streams: { 'run-task': (body, send) => link.runTask(body, send) },
     } : {};

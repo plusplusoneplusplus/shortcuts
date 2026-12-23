@@ -48,7 +48,7 @@ impl Agent {
 
 struct Server {
     front: Front,
-    _data: tempfile::TempDir,
+    data: tempfile::TempDir,
 }
 
 impl Server {
@@ -64,7 +64,7 @@ impl Server {
         });
         insert_process_json(&database, &chat.to_string(), "[]").unwrap();
         front.node_got();
-        Server { front, _data: data }
+        Server { front, data }
     }
 
     async fn register(&self, turn: &str, tools: Value) -> Agent {
@@ -150,6 +150,48 @@ async fn tools_belong_to_the_running_turn() {
     assert_ne!(agent.post("/list", json!({})).await.0, 200);
     let gone = server.front.store("agent_tools/replace", next).await;
     assert_eq!(gone["error"]["code"], "not_found");
+}
+
+#[tokio::test]
+async fn the_web_is_searched_here_with_the_saved_key() {
+    let server = Server::start().await;
+    let (tavily, asked) = common::node_answering([]).await;
+    let base = format!("http://{}/", tavily.addr);
+    let context = |base: &str| json!({ "timeoutMs": 5000, "baseUrl": base });
+    let search = |base: &str| tool("tavily_web_search", context(base));
+    let agent = server.register("one", json!([search(&base)])).await;
+    let query = || json!({ "query": "zebras" });
+    let answer = agent.call("tavily_web_search", query()).await;
+    assert!(answer.contains("Tavily API key not configured"), "{answer}");
+
+    let providers = json!({ "providers": { "tavily": { "apiKey": "tvly-secret" } } });
+    std::fs::write(server.data.path().join("providers.json"), providers.to_string()).unwrap();
+    let answer = agent.call("tavily_web_search", query()).await;
+    assert!(answer.contains(r#""query":"zebras""#), "{answer}");
+    let (path, body) = asked.lock().unwrap().pop().unwrap();
+    let body: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!((path.as_str(), &body["api_key"]), ("/search", &json!("tvly-secret")));
+
+    // Nobody listens there.
+    let gone = json!({ "id": "r", "turn": "two", "tools": [search("http://127.0.0.1:1")] });
+    server.front.store("agent_tools/replace", gone).await;
+    let answer = agent.call("tavily_web_search", query()).await;
+    assert!(answer.contains("Tavily request error: fetch failed"), "{answer}");
+    assert_eq!(server.node_got(), [] as [&str; 0], "Node is never asked, nor told the key");
+}
+
+#[tokio::test]
+async fn a_slow_web_search_times_out() {
+    let server = Server::start().await;
+    let providers = json!({ "providers": { "tavily": { "apiKey": "k" } } });
+    std::fs::write(server.data.path().join("providers.json"), providers.to_string()).unwrap();
+    // Accepts, never answers.
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", silent.local_addr().unwrap());
+    let context = json!({ "timeoutMs": 100, "baseUrl": base });
+    let agent = server.register("one", json!([tool("tavily_web_search", context)])).await;
+    let answer = agent.call("tavily_web_search", json!({ "query": "q" })).await;
+    assert!(answer.contains("Tavily request timed out after 100ms"), "{answer}");
 }
 
 #[tokio::test]

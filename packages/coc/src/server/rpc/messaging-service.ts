@@ -15,8 +15,7 @@ import { liveQueue } from '../messaging/live-queue';
 import { channelHandlers, type MessagingChannelsDeps } from './messaging-channels';
 import { createMessagingConnectionRpcs, type MessagingConnectionOps } from './messaging-connections';
 import { imagesOf, imageType, mentionsOf, notifySettingsOf, policyOf, required, updatePaths } from './messaging-requests';
-import { withAccount } from './messaging-accounts';
-import type { AccountChatsRuntime } from '../messaging/account-chats-runtime';
+import { withAccount, type AccountChats } from './messaging-accounts';
 
 export type MessagingServiceDeps = Pick<TeamsChatsRuntime,
     'status' | 'refreshStatus' | 'call' | 'isOwn' | 'isMuted' | 'pageToken' | 'cursor' | 'setMuted' | 'setPolicy' | 'viewed' | 'subscribe'
@@ -364,7 +363,7 @@ function teamsChatMethods(deps: MessagingServiceDeps): TeamsChatMethods {
  * `options.accounts` serve every request about their networks.
  */
 export function registerMessagingService(router: ConnectRouter, deps: MessagingServiceDeps | FrontTeamsChats, connections?: MessagingConnectionOps,
-    options: { channels?: MessagingChannelsDeps; accounts?: AccountChatsRuntime[] } = {}): ServiceImpl<typeof MessagingService> {
+    options: { channels?: MessagingChannelsDeps; accounts?: AccountChats[] } = {}): ServiceImpl<typeof MessagingService> {
     const teams: ServiceImpl<typeof MessagingService> = {
         ...createMessagingConnectionRpcs(connections),
         ...(deps instanceof FrontTeamsChats ? deps.methods : { ...channelHandlers(options.channels), ...teamsChatMethods(deps) }),

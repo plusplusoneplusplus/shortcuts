@@ -68,6 +68,9 @@ pub enum StoreId {
     /// The Messages view's Teams chats: the live connection, the local message
     /// store and `messaging/teams-chats.json`.
     TeamsChats,
+    /// The Messages view's Slack and Telegram accounts: their sign-ins and live
+    /// connections, and `messaging/<network>.json` and `<network>-store`.
+    AccountChats,
     /// Phone pairing: the open windows, `devices.json` and CoC's lines in
     /// `authorized_keys`. Any process reads `devices.json`.
     Pairings,
@@ -118,15 +121,20 @@ pub enum StoreId {
     /// The clocks of the pull request watches (CI auto-fix), and what each does
     /// when it is due (`rust/server/src/pr_watches.rs`). Needs `Sqlite` moved too.
     PrWatches,
+    /// What keeps projects tidy on its own: moving repo chats into their project,
+    /// archiving resolved threads, thread reminders
+    /// (`rust/server/src/services/project_upkeep.rs`). Needs `Sqlite` moved too.
+    Projects,
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 25] = [
+    pub const ALL: [StoreId; 27] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
         StoreId::Accounts,
         StoreId::TeamsChats,
+        StoreId::AccountChats,
         StoreId::Pairings,
         StoreId::Voice,
         StoreId::Sandboxes,
@@ -147,6 +155,7 @@ impl StoreId {
         StoreId::Queue,
         StoreId::ChatTimers,
         StoreId::PrWatches,
+        StoreId::Projects,
     ];
 
     /// The id used in the environment, the TS API and channel paths.
@@ -157,6 +166,7 @@ impl StoreId {
             StoreId::Schedules => "schedules",
             StoreId::Accounts => "accounts",
             StoreId::TeamsChats => "teams_chats",
+            StoreId::AccountChats => "account_chats",
             StoreId::Pairings => "pairings",
             StoreId::Voice => "voice",
             StoreId::Sandboxes => "sandboxes",
@@ -177,6 +187,7 @@ impl StoreId {
             StoreId::Queue => "queue",
             StoreId::ChatTimers => "chat_timers",
             StoreId::PrWatches => "pr_watches",
+            StoreId::Projects => "projects",
         }
     }
 
@@ -352,6 +363,7 @@ mod tests {
                 "schedules",
                 "accounts",
                 "teams_chats",
+                "account_chats",
                 "pairings",
                 "voice",
                 "sandboxes",
@@ -371,7 +383,8 @@ mod tests {
                 "settings",
                 "queue",
                 "chat_timers",
-                "pr_watches"
+                "pr_watches",
+                "projects"
             ]
         );
     }
