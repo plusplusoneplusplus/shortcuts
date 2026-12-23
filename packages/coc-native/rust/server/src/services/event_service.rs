@@ -4,9 +4,9 @@
 //! This front owns the whole stream: the checks of the request, the
 //! heartbeats, and the tag on every event. The `changes` subscriptions come
 //! from [`ChangeFeed`] and, when it owns the chat database (`sqlite`), the
-//! `chats` ones from `watch_chats`. The other targets are still made by Node: they run
-//! as one `Watch` between this front and Node, whose events are passed on byte
-//! for byte. When that part breaks, the client's stream ends with an error.
+//! `chats` ones from `watch_chats` and a chat's `activity` from `watch_chat`.
+//! The other targets are still made by Node: they run as one `Watch` between
+//! this front and Node, whose events are passed on byte for byte. When that part breaks, the client's stream ends with an error.
 //!
 //! The Node implementation is `createEventService` in coc-api's `events.ts`
 //! and `watchChanges` in its `change-feed.ts`; both must send the same events
@@ -19,7 +19,7 @@ use std::time::Duration;
 use bytes::Bytes;
 use coc_api::v1::{
     subscription::Target, watch_response::Event, Changed, Subscription, SubscriptionEnded,
-    WatchChatsRequest, WatchRequest, WatchResponse,
+    WatchChatRequest, WatchChatsRequest, WatchRequest, WatchResponse,
 };
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
@@ -30,6 +30,7 @@ use crate::rpc::{self, Upstream};
 use crate::streams::{self, Item};
 
 use super::chat_reads::ChatReads;
+use super::watch_chat::WatchedChat;
 use super::watch_chats::{Stopped, WatchedChats};
 use super::{encode, Answer, Code, Codec, ConnectError, Registry, ServiceContext};
 
@@ -84,6 +85,10 @@ async fn watch(
             (Some(Target::Chats(request)), Some(chats)) => {
                 let sources = sources.clone();
                 running.spawn(async move { watch_chats(&sources, chats, request, events).await });
+            }
+            (Some(Target::Chat(request)), Some(chats)) if request.activity => {
+                let node = sources.node.clone();
+                running.spawn(async move { watch_chat(&node, chats, request, events).await });
             }
             (target, _) => from_node.push(Subscription { id: events.id, target }),
         }
@@ -193,9 +198,7 @@ async fn watch_chats(
     let (mut watched, mut found) = match opened {
         Ok(opened) => opened,
         Err(Stopped::Answer(Answer::Decline)) => {
-            let target = Some(Target::Chats(request));
-            let subscription = Subscription { id: events.id, target };
-            return pass_on(&sources.node, events.codec, vec![subscription], events.send).await;
+            return leave(&sources.node, Target::Chats(request), events).await;
         }
         Err(stopped) => return stop(stopped, &events).await,
     };
@@ -211,6 +214,41 @@ async fn watch_chats(
             Err(stopped) => return stop(stopped, &events).await,
         };
     }
+}
+
+/// The activity of a chat; one this front does not model is Node's.
+async fn watch_chat(
+    node: &Upstream,
+    chats: Arc<ChatReads>,
+    request: WatchChatRequest,
+    events: Tagged,
+) {
+    let (mut watched, sent) = match WatchedChat::open(chats, request.clone()).await {
+        Ok(opened) => opened,
+        Err(Stopped::Answer(Answer::Decline)) => {
+            return leave(node, Target::Chat(request), events).await;
+        }
+        Err(stopped) => return stop(stopped, &events).await,
+    };
+    static FIRST: Once = Once::new();
+    FIRST.call_once(|| eprintln!("[coc-server] first chat activity followed here"));
+    let mut next = Some(sent);
+    while let Some(sent) = next {
+        for activity in sent {
+            events.send(Event::Activity(activity)).await;
+        }
+        next = match watched.next().await {
+            Ok(next) => next,
+            Err(stopped) => return stop(stopped, &events).await,
+        };
+    }
+    events.send(Event::Ended(SubscriptionEnded::default())).await;
+}
+
+/// Leaves a subscription to Node.
+async fn leave(node: &Upstream, target: Target, events: Tagged) {
+    let subscription = Subscription { id: events.id, target: Some(target) };
+    pass_on(node, events.codec, vec![subscription], events.send).await;
 }
 
 async fn stop(stopped: Stopped, events: &Tagged) {
