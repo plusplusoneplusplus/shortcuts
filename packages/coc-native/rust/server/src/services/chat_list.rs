@@ -82,7 +82,7 @@ fn layout_of(database: &Database, scope: &str) -> Read<ChatLayout> {
 }
 
 /// `checkUpdateMask`: the fields a request changes, of those it may.
-fn checked(mask: Option<FieldMask>, updatable: &[&str]) -> Read<Vec<String>> {
+pub(super) fn checked(mask: Option<FieldMask>, updatable: &[&str]) -> Read<Vec<String>> {
     let paths = mask.unwrap_or_default().paths;
     let unknown = paths.iter().map(String::as_str).filter(|path| !updatable.contains(path));
     let unknown: Vec<&str> = unknown.collect();
