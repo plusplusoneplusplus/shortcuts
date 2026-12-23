@@ -1,9 +1,9 @@
 /**
- * Whole Copilot chats that coc-server takes from its own queue and runs
- * (`COC_TURN_OWNER_COPILOT=server` with the queue, the chat database and the
+ * Whole Copilot and Claude chats that coc-server takes from its own queue and runs
+ * (`COC_TURN_OWNER_<PROVIDER>=server` with the queue, the chat database and the
  * agents' tools its own), and the same chats with Node running the turns: the
- * Copilot CLI must be sent the same, and the chat must end up the same.
- * The CLI is coc-native's fake one, found where the real one is installed.
+ * CLI must be sent the same, and the chat must end up the same.
+ * The CLIs are the fake ones of other tests, found where the real ones are installed.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
@@ -17,13 +17,16 @@ import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { COC_ENTRY, rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const FAKE = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/copilot/fake-cli.cjs');
-const why = process.platform === 'win32' ? 'the fake copilot is a script, not an executable, on Windows' : rustFrontUnavailable();
+const FAKE_CLAUDE = path.resolve(__dirname, '../fixtures/claude-remote/fake-claude.cjs');
+const why = process.platform === 'win32' ? 'the fake CLIs are scripts, not executables, on Windows' : rustFrontUnavailable();
 const REPO = 'ws-turns';
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
 
 const until = <T>(check: () => T | Promise<T>) => vi.waitFor(check, { timeout: 20_000, interval: 50 });
 
-/** A server whose Copilot turns are `owner`'s. */
+type Sent = { pid?: number; method?: string; params?: Record<string, unknown> | unknown[] };
+
+/** A server whose chat turns are `owner`'s. */
 class Host {
     dir!: string;
     front!: RustFront;
@@ -47,10 +50,13 @@ class Host {
         fs.writeFileSync(entry, `const path = require('path');
 const join = path.join;
 path.join = (...parts) => parts[2] === '@github' ? join(__dirname, ...parts.slice(1)) : join(...parts);
+const Module = require('module');
+const resolve = Module._resolveFilename;
+Module._resolveFilename = (request, ...rest) => request.startsWith('@anthropic-ai/claude') ? ${JSON.stringify(FAKE_CLAUDE)} : resolve(request, ...rest);
 require(${JSON.stringify(COC_ENTRY)});
 `);
         fs.writeFileSync(path.join(this.dir, 'data/config.yaml'),
-            'defaultProvider: copilot\ndangerousCommandGuard:\n  enabled: true\nterminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\n');
+            'defaultProvider: copilot\nclaude:\n  enabled: true\ndangerousCommandGuard:\n  enabled: true\nterminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\n');
         await this.serve();
         await this.client(ProjectService).createRepo({ id: REPO, rootPath: path.join(this.dir, 'repo'), name: 'turns' });
     }
@@ -61,10 +67,14 @@ require(${JSON.stringify(COC_ENTRY)});
             COC_STORE_OWNER_QUEUE: 'server',
             COC_STORE_OWNER_AGENT_TOOLS: 'server',
             COC_TURN_OWNER_COPILOT: this.owner,
+            COC_TURN_OWNER_CLAUDE: this.owner,
             HOME: path.join(this.dir, 'home'),
             COPILOT_GITHUB_TOKEN: 'fake',
             FAKE_COPILOT_LOG: path.join(this.dir, 'cli.log'),
             FAKE_COPILOT_LAST_LINE: '1',
+            ANTHROPIC_API_KEY: 'fake',
+            FAKE_CLAUDE_LOG: path.join(this.dir, 'claude.log'),
+            FAKE_CLAUDE_LAST_LINE: '1',
         }, false, path.join(this.dir, 'data'), [], path.join(this.dir, 'entry.cjs'));
     }
 
@@ -95,19 +105,34 @@ require(${JSON.stringify(COC_ENTRY)});
     }
 
     /**
-     * What the CLI has been sent, but for looks at its background tasks, which
+     * What the Copilot CLI has been sent, but for looks at its background tasks, which
      * depend on timing. Node may tell it twice to abort.
      */
-    sent(): { method?: string; params?: Record<string, unknown> }[] {
-        const log = path.join(this.dir, 'cli.log');
-        if (!fs.existsSync(log)) {return [];}
-        const all = fs.readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line) as { method?: string });
-        return all.filter(({ method }) => method !== 'session.tasks.list')
+    sent(): Sent[] {
+        return this.log('cli.log').filter(({ method }) => method !== 'session.tasks.list')
             .filter(({ method }, at, kept) => method !== 'session.abort' || kept[at - 1]?.method !== method);
     }
 
-    async create(text: string, mode = ChatMode.UNSPECIFIED): Promise<string> {
-        const { chat } = await this.client(ChatService).createChat({ repoId: REPO, text, mode, title: 'Turns', model: { provider: 'copilot' } });
+    /**
+     * How the Claude CLI was started for turns, and what it was sent in them:
+     * the ones for titles and models have no MCP servers.
+     */
+    claude(): Sent[] {
+        const all = this.log('claude.log');
+        const turns = new Set(all.filter(({ method, params }) => method === 'start' && Object.values(params!).includes('--mcp-config')).map(({ pid }) => pid));
+        return all.filter(({ pid }) => turns.has(pid)).map(({ method, params }) => ({
+            method,
+            params: method === 'start' ? Object.values(params!).map(text => String(text).startsWith('{') ? JSON.parse(String(text)) as unknown : text) : params,
+        }));
+    }
+
+    private log(name: string): Sent[] {
+        const log = path.join(this.dir, name);
+        return fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line) as Sent) : [];
+    }
+
+    async create(text: string, mode = ChatMode.UNSPECIFIED, provider = 'copilot'): Promise<string> {
+        const { chat } = await this.client(ChatService).createChat({ repoId: REPO, text, mode, title: 'Turns', model: { provider } });
         await until(() => expect(this.chat(chat!.id)).toBeDefined());
         return chat!.id;
     }
@@ -156,9 +181,10 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
      */
     async function same<T>(play: (host: Host) => Promise<T>, about = /./): Promise<T> {
         const [node, server] = await Promise.all(hosts.map(async host => {
-            const before = host.sent().length;
+            const [copilot, claude] = [host.sent().length, host.claude().length];
             const seen = await play(host);
-            return host.plain({ seen, sent: host.sent().slice(before).filter(({ method }) => about.test(method ?? '')) });
+            const sent = [...host.sent().slice(copilot), ...host.claude().slice(claude)];
+            return host.plain({ seen, sent: sent.filter(({ method }) => about.test(method ?? '')) });
         }));
         expect(server.sent).toEqual(node.sent);
         expect(server.seen).toEqual(node.seen);
@@ -257,4 +283,62 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         }, /^session\./);
         expect(seen[1][2][1]).toMatch(/^echo: Continue where you left off/);
     }, 90_000);
+
+    describe('Claude', () => {
+        const waiting = (host: Host) => until(() => expect(host.claude().at(-1)?.method).toBe('user'));
+
+        it('answers a first message and goes on with the session', async () => {
+            const seen = await same(async host => {
+                const id = await host.create('stream', ChatMode.UNSPECIFIED, 'claude');
+                await host.settled(id, 'completed', 2);
+                await host.send(id, 'use a tool');
+                await host.settled(id, 'completed', 4);
+                return [words(host, id), host.turns(id).map(turn => turn.timeline)];
+            });
+            expect((seen[0] as unknown[][]).map(turn => turn[1])).toEqual(['stream', 'Hello there', 'use a tool', 'listed']);
+        }, 60_000);
+
+        it('shows the error of a turn that failed', async () => {
+            const seen = await same(async host => {
+                const id = await host.create('please fail', ChatMode.UNSPECIFIED, 'claude');
+                await until(() => expect(host.chat(id).status).toBe('failed'));
+                return host.chat(id).error;
+            });
+            expect(seen).toContain('error_during_execution');
+        }, 60_000);
+
+        it('takes a message into the running turn', async () => {
+            const seen = await same(async host => {
+                const id = await host.create('please wait', ChatMode.UNSPECIFIED, 'claude');
+                await waiting(host);
+                await host.client(ChatService).sendMessage({ chatId: id, text: 'hurry up', workspaceId: REPO, delivery: DeliveryMode.STEER });
+                await host.settled(id, 'completed', 3);
+                return words(host, id);
+            });
+            expect(JSON.stringify(seen)).toContain('steered: hurry up');
+        }, 60_000);
+
+        it('asks before a dangerous command', async () => {
+            const seen = await same(async host => {
+                const id = await host.create('ask danger', ChatMode.ASK, 'claude');
+                const question = await host.question(id);
+                await host.client(ChatService).answerQuestion({ chatId: id, questionId: question.id, answer: 'approve-once' });
+                await host.settled(id, 'completed', 2);
+                return [question, words(host, id)];
+            });
+            expect(JSON.stringify(seen[1])).toContain('allow');
+        }, 60_000);
+
+        it('stops a turn', async () => {
+            await same(async host => {
+                const id = await host.create('please wait', ChatMode.UNSPECIFIED, 'claude');
+                await waiting(host);
+                await host.client(ChatService).stopChat({ id });
+                await host.settled(id, 'cancelled', 2);
+                await host.send(id, 'after the stop');
+                await host.settled(id, 'completed', 4);
+                return words(host, id);
+            });
+        }, 60_000);
+    });
 });
