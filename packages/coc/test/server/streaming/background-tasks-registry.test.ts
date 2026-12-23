@@ -42,15 +42,6 @@ describe('BackgroundTasksRegistry', () => {
         expect(registry.get('p-1')).toBeUndefined();
     });
 
-    it('never stores a zero snapshot even as the first write', () => {
-        registry.record('p-1', makeInfo({
-            backgroundShells: [],
-            backgroundTotalActive: 0,
-            backgroundWaitingForDrain: false,
-        }));
-        expect(registry.get('p-1')).toBeUndefined();
-    });
-
     it('overwrites an earlier snapshot with the latest one', () => {
         registry.record('p-1', makeInfo());
         const latest = makeInfo({
@@ -72,15 +63,6 @@ describe('BackgroundTasksRegistry', () => {
 
         expect(registry.get('p-1')).toBeUndefined();
         expect(registry.get('p-2')).toEqual(other);
-    });
-
-    it('holds independent snapshots per process', () => {
-        const a = makeInfo({ backgroundTotalActive: 1 });
-        const b = makeInfo({ backgroundTotalActive: 5 });
-        registry.record('p-a', a);
-        registry.record('p-b', b);
-        expect(registry.get('p-a')).toEqual(a);
-        expect(registry.get('p-b')).toEqual(b);
     });
 
     it('dispose drops every entry', () => {

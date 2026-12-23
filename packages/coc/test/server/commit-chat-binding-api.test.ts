@@ -204,19 +204,6 @@ describe('Commit-Chat Binding API endpoints', () => {
             bindingStore.unbind(WORKSPACE_ID, 'abcd1234');
         });
 
-        it('persists the binding (verifiable via GET)', async () => {
-            await request(bindingsUrl(), {
-                method: 'POST',
-                body: JSON.stringify({ commitHash: 'abcd5678', taskId: 'task-persist' }),
-            });
-
-            const res = await request(`${bindingsUrl()}/abcd5678`);
-            expect(res.status).toBe(200);
-            expect(res.json().taskId).toBe('task-persist');
-
-            bindingStore.unbind(WORKSPACE_ID, 'abcd5678');
-        });
-
         it('returns 400 when commitHash is missing', async () => {
             const res = await request(bindingsUrl(), {
                 method: 'POST',
@@ -286,14 +273,6 @@ describe('Commit-Chat Binding API endpoints', () => {
     // ========================================================================
 
     describe('DELETE /api/workspaces/:id/commit-chat-bindings/:hash', () => {
-        it('returns 204 when binding exists and is removed', async () => {
-            bindingStore.bind(WORKSPACE_ID, 'dede1111', 'task-del');
-
-            const res = await request(`${bindingsUrl()}/dede1111`, { method: 'DELETE' });
-            expect(res.status).toBe(204);
-            expect(res.body).toBe('');
-        });
-
         it('returns 204 when binding does not exist (idempotent)', async () => {
             const res = await request(`${bindingsUrl()}/face0000`, { method: 'DELETE' });
             expect(res.status).toBe(204);

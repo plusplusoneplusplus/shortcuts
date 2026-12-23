@@ -357,7 +357,8 @@ export interface EnablementContext { projectId?: string; chatId?: string }
  * (so private repos work), pinned to a commit, and kept under
  * `<dataDir>/plugins/`. Nothing is written into ~/.claude, ~/.copilot or
  * ~/.codex: chats get the enabled plugin folders handed to their SDK.
- * Changes run one at a time, downloads included.
+ * Changes run one at a time, downloads included, also across processes
+ * (`plugins/state.lock`).
  */
 export class PluginService {
     private readonly root: string;

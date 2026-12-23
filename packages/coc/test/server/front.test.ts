@@ -21,10 +21,10 @@ function viaFront(client: string, headers: http.IncomingHttpHeaders = {}): http.
 afterEach(() => setFrontSecret(undefined));
 
 describe('takeFrontConfig', () => {
-    it('answers the public address and removes the secret from the environment', () => {
+    it('answers the public address and removes every front variable from the environment', () => {
         const env: NodeJS.ProcessEnv = { COC_FRONT_SECRET: SECRET, COC_FRONT_HOST: '0.0.0.0', COC_FRONT_PORT: '4000', OTHER: 'x' };
         expect(takeFrontConfig(env)).toEqual({ host: '0.0.0.0', port: 4000 });
-        expect(env).toEqual({ COC_FRONT_HOST: '0.0.0.0', COC_FRONT_PORT: '4000', OTHER: 'x' });
+        expect(env).toEqual({ OTHER: 'x' });
         expect(clientAddress(viaFront('192.168.1.9'))).toBe('192.168.1.9');
     });
 
@@ -40,7 +40,7 @@ describe('takeFrontConfig', () => {
     it('points the internal channel at the front and removes its port from the environment', async () => {
         const env: NodeJS.ProcessEnv = { COC_FRONT_SECRET: SECRET, COC_FRONT_HOST: 'h', COC_FRONT_PORT: '4000', COC_FRONT_INTERNAL_PORT: '4999' };
         takeFrontConfig(env);
-        expect(env).toEqual({ COC_FRONT_HOST: 'h', COC_FRONT_PORT: '4000' });
+        expect(env).toEqual({});
         expect(internalChannel().configured).toBe(true);
 
         takeFrontConfig({ COC_FRONT_INTERNAL_PORT: '4999' });
@@ -139,6 +139,8 @@ describe('events and queries from the front', () => {
             'page-comments-changed': event => { events.push(event); },
             'schedule-changed': async event => { await Promise.resolve(); events.push(event); },
             'accounts-changed': event => { events.push(event); },
+            'teams-chats-event': event => { events.push(event); },
+            'teams-region-found': event => { events.push(event); },
         }, {
             'account-context': async ({ root }) => typeof root === 'string' ? { of: root } : undefined,
             'github-token-store': async () => ({}),
@@ -165,7 +167,7 @@ describe('events and queries from the front', () => {
             expect(await send('page-comments-changed', { [FRONT_HEADER]: 'b'.repeat(64) })).toEqual(refused(401, 'unauthenticated'));
             expect(await send('toString', own)).toEqual(refused(404, 'not_found'));
             expect(await send('page-comments-changed', own, { method: 'GET' })).toEqual(refused(405, 'method_not_allowed'));
-            for (const body of ['', 'null', '{}', '{"workspaceId":"w"}', '{"workspaceId":1,"processId":"x"}', `"${'x'.repeat(70_000)}"`]) {
+            for (const body of ['', 'null', '{}', '{"workspaceId":"w"}', '{"workspaceId":1,"processId":"x"}', `"${'x'.repeat(1_100_000)}"`]) {
                 expect(await send('page-comments-changed', own, { method: 'POST', body })).toEqual(refused(400, 'invalid_argument'));
             }
             expect(events).toEqual([]);

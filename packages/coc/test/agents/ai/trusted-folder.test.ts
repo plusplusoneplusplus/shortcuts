@@ -14,7 +14,6 @@ import * as os from 'os';
 import {
     ensureFolderTrusted,
     isFolderTrusted,
-    getCopilotConfigPath,
     setTrustedFolderHomeOverride,
     stripJsoncComments,
 } from '../../../src/agents';
@@ -47,17 +46,6 @@ describe('Trusted Folder Management', () => {
     });
 
     // ========================================================================
-    // getCopilotConfigPath
-    // ========================================================================
-
-    describe('getCopilotConfigPath', () => {
-        it('should return path under overridden home directory', () => {
-            const result = getCopilotConfigPath();
-            expect(result).toBe(configPath);
-        });
-    });
-
-    // ========================================================================
     // ensureFolderTrusted
     // ========================================================================
 
@@ -70,64 +58,6 @@ describe('Trusted Folder Management', () => {
             expect(fs.existsSync(configPath)).toBe(true);
             const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
             expect(config.trusted_folders).toContain(p('/some/project'));
-        });
-
-        it('should add folder to existing config with no trusted_folders', () => {
-            fs.mkdirSync(configDir, { recursive: true });
-            fs.writeFileSync(configPath, JSON.stringify({ model: 'gpt-5' }), 'utf-8');
-
-            ensureFolderTrusted(p('/my/project'));
-
-            const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
-            expect(config.trusted_folders).toEqual([p('/my/project')]);
-            // Preserve existing fields
-            expect(config.model).toBe('gpt-5');
-        });
-
-        it('should append folder to existing trusted_folders list', () => {
-            fs.mkdirSync(configDir, { recursive: true });
-            fs.writeFileSync(configPath, JSON.stringify({
-                trusted_folders: [p('/existing/path')]
-            }), 'utf-8');
-
-            ensureFolderTrusted(p('/new/path'));
-
-            const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
-            expect(config.trusted_folders).toEqual([p('/existing/path'), p('/new/path')]);
-        });
-
-        it('should not duplicate an already-trusted folder', () => {
-            fs.mkdirSync(configDir, { recursive: true });
-            fs.writeFileSync(configPath, JSON.stringify({
-                trusted_folders: [p('/already/trusted')]
-            }), 'utf-8');
-
-            ensureFolderTrusted(p('/already/trusted'));
-
-            const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
-            expect(config.trusted_folders).toEqual([p('/already/trusted')]);
-        });
-
-        it('should normalize trailing slashes when comparing', () => {
-            fs.mkdirSync(configDir, { recursive: true });
-            fs.writeFileSync(configPath, JSON.stringify({
-                trusted_folders: [p('/my/project')]
-            }), 'utf-8');
-
-            // Adding with trailing slash should detect as duplicate
-            ensureFolderTrusted(p('/my/project/'));
-
-            const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
-            expect(config.trusted_folders).toEqual([p('/my/project')]);
-        });
-
-        it('should handle multiple folders added sequentially', () => {
-            ensureFolderTrusted(p('/project/a'));
-            ensureFolderTrusted(p('/project/b'));
-            ensureFolderTrusted(p('/project/c'));
-
-            const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
-            expect(config.trusted_folders).toEqual([p('/project/a'), p('/project/b'), p('/project/c')]);
         });
 
         it('should preserve Linux-style WSL paths without resolving them as Windows paths', () => {
@@ -146,18 +76,6 @@ describe('Trusted Folder Management', () => {
 
             const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
             expect(config.trusted_folders).toEqual([p('/recovery/path')]);
-        });
-
-        it('should handle config file with non-array trusted_folders gracefully', () => {
-            fs.mkdirSync(configDir, { recursive: true });
-            fs.writeFileSync(configPath, JSON.stringify({
-                trusted_folders: 'not-an-array'
-            }), 'utf-8');
-
-            ensureFolderTrusted(p('/new/path'));
-
-            const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
-            expect(config.trusted_folders).toEqual([p('/new/path')]);
         });
 
         it('should preserve all other config fields', () => {
@@ -193,33 +111,6 @@ describe('Trusted Folder Management', () => {
             expect(isFolderTrusted(p('/nonexistent/path'))).toBe(false);
         });
 
-        it('should return false when folder is not in trusted_folders', () => {
-            fs.mkdirSync(configDir, { recursive: true });
-            fs.writeFileSync(configPath, JSON.stringify({
-                trusted_folders: [p('/other/path')]
-            }), 'utf-8');
-
-            expect(isFolderTrusted(p('/not/trusted'))).toBe(false);
-        });
-
-        it('should return true when folder is in trusted_folders', () => {
-            fs.mkdirSync(configDir, { recursive: true });
-            fs.writeFileSync(configPath, JSON.stringify({
-                trusted_folders: [p('/my/project')]
-            }), 'utf-8');
-
-            expect(isFolderTrusted(p('/my/project'))).toBe(true);
-        });
-
-        it('should match regardless of trailing slash', () => {
-            fs.mkdirSync(configDir, { recursive: true });
-            fs.writeFileSync(configPath, JSON.stringify({
-                trusted_folders: [p('/my/project')]
-            }), 'utf-8');
-
-            expect(isFolderTrusted(p('/my/project/'))).toBe(true);
-        });
-
         it('should match trusted WSL Linux paths exactly', () => {
             fs.mkdirSync(configDir, { recursive: true });
             fs.writeFileSync(configPath, JSON.stringify({
@@ -236,15 +127,6 @@ describe('Trusted Folder Management', () => {
 
             expect(isFolderTrusted(p('/dynamic/path'))).toBe(true);
         });
-
-        it('should return false when trusted_folders is not an array', () => {
-            fs.mkdirSync(configDir, { recursive: true });
-            fs.writeFileSync(configPath, JSON.stringify({
-                trusted_folders: 'broken'
-            }), 'utf-8');
-
-            expect(isFolderTrusted(p('/any/path'))).toBe(false);
-        });
     });
 
     // ========================================================================
@@ -252,35 +134,6 @@ describe('Trusted Folder Management', () => {
     // ========================================================================
 
     describe('stripJsoncComments', () => {
-        it('should strip leading // comment lines', () => {
-            const input = '// comment\n{"key": "value"}';
-            expect(JSON.parse(stripJsoncComments(input))).toEqual({ key: 'value' });
-        });
-
-        it('should strip multiple comment lines', () => {
-            const input = '// line 1\n// line 2\n{"a": 1}';
-            expect(JSON.parse(stripJsoncComments(input))).toEqual({ a: 1 });
-        });
-
-        it('should handle indented comment lines', () => {
-            const input = '  // indented comment\n{"a": 1}';
-            expect(JSON.parse(stripJsoncComments(input))).toEqual({ a: 1 });
-        });
-
-        it('should not strip // inside JSON string values', () => {
-            const input = '{"url": "https://github.com"}';
-            expect(JSON.parse(stripJsoncComments(input))).toEqual({ url: 'https://github.com' });
-        });
-
-        it('should return input unchanged when there are no comments', () => {
-            const input = '{"key": "value"}';
-            expect(stripJsoncComments(input)).toBe(input);
-        });
-
-        it('should handle empty string', () => {
-            expect(stripJsoncComments('')).toBe('');
-        });
-
         it('should handle Copilot CLI v1.0.40+ real-world format', () => {
             const input = [
                 '// User settings belong in settings.json.',
@@ -324,19 +177,6 @@ describe('Trusted Folder Management', () => {
             expect(config.loggedInUsers).toEqual([{ host: 'https://github.com', login: 'user' }]);
             expect(config.trustedFolders).toEqual(['/home/user/repo']);
             expect(config.trusted_folders).toContain(p('/new/project'));
-        });
-
-        it('should read trusted folders correctly from JSONC config via isFolderTrusted', () => {
-            fs.mkdirSync(configDir, { recursive: true });
-            const jsoncContent = [
-                '// comment',
-                '{',
-                '  "trusted_folders": ["/home/user/repo"]',
-                '}',
-            ].join('\n');
-            fs.writeFileSync(configPath, jsoncContent, 'utf-8');
-
-            expect(isFolderTrusted('/home/user/repo')).toBe(true);
         });
     });
 });

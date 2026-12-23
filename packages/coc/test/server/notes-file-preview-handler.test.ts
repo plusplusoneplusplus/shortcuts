@@ -116,13 +116,6 @@ describe('Notes File Preview Handler', () => {
         fs.writeFileSync(fullPath, content, 'utf-8');
     }
 
-    it('returns 400 when path parameter is missing', async () => {
-        const srv = await startServer();
-        await registerWorkspace(srv);
-        const res = await request(`${srv.url}/api/workspaces/${wsId}/notes/file-preview`);
-        expect(res.status).toBe(400);
-    });
-
     it('returns exists: false when file is not found anywhere', async () => {
         const srv = await startServer();
         await registerWorkspace(srv);

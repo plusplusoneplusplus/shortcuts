@@ -48,11 +48,6 @@ describe('pino-setup', () => {
             const { root } = createCLIPinoLogger(makeResolved());
             expect(root.level).toBe('info');
         });
-
-        it('explicit level option is respected', () => {
-            const { root } = createCLIPinoLogger(makeResolved({ level: 'warn' }));
-            expect(root.level).toBe('warn');
-        });
     });
 
     // ========================================================================

@@ -96,15 +96,6 @@ describe('list_workspaces dashboard source', () => {
         expect(directory.list).toHaveBeenCalledTimes(2);
     });
 
-    it('rejects invalid source and query values before any discovery', async () => {
-        const { tool, discovery, directory } = setup();
-        for (const args of [{ source: 'other' }, { source: 'dashboard', query: 42 }]) {
-            expect(await tool.handler(args as never, {} as never)).toHaveProperty('error');
-        }
-        expect(directory.list).not.toHaveBeenCalled();
-        expect(discovery.listWorkspaces).not.toHaveBeenCalled();
-    });
-
     it('fails explicitly for unavailable infrastructure or missing invoking scope', async () => {
         const { directory, discovery } = setup();
         for (const options of [

@@ -17,3 +17,8 @@ debug = "line-tables-only"
 [profile.release]
 lto = true
 codegen-units = 1
+
+# messaging-sdk's teams crate depends on auth-sdk by git tag; build it against
+# the auth-sdk submodule so coc-server links one copy of `auth`.
+[patch."https://github.com/plusplusoneplusplus/auth-sdk"]
+auth = { path = "../sdks/auth-sdk" }

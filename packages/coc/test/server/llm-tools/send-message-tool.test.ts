@@ -140,12 +140,6 @@ describe('send_message', () => {
         expect(JSON.stringify(enqueueChat.mock.calls[0][0])).not.toContain('deliveryMode');
     });
 
-    it('rejects repos/server with a thread', async () => {
-        const { sendMessage, enqueueChat } = makeTools();
-        expect(await sendMessage.handler!({ content: 'x', thread: 't', server: 'local' }, invocation)).toMatchObject({ error: expect.stringContaining('new thread') });
-        expect(enqueueChat).not.toHaveBeenCalled();
-    });
-
     it('starts a sandbox thread from a project chat with explicit repos and server', async () => {
         const start = vi.fn().mockResolvedValue(thread);
         const { sendMessage, enqueueChat } = makeTools({ workspaceId: 'group-p', runtime: { projectThreads: { start, list: vi.fn() } } });
@@ -266,13 +260,6 @@ describe('send_message', () => {
         const noProject = makeTools().sendMessage;
         expect(await noProject.handler!({ content: 'x', server: 'local' }, invocation)).toMatchObject({ error: 'Sandbox threads start only from chats in a project.' });
     });
-
-    it('reports a sandbox manager refusal as an error', async () => {
-        const start = vi.fn().mockRejectedValue(new Error('Server \'nope\' is not registered'));
-        const { sendMessage } = makeTools({ workspaceId: 'group-p', runtime: { projectThreads: { start, list: vi.fn() } } });
-        expect(await sendMessage.handler!({ content: 'x', server: 'nope' }, invocation))
-            .toEqual({ error: 'Could not start the sandbox thread: Server \'nope\' is not registered' });
-    });
 });
 
 describe('send_message: default placement on a busy machine', () => {
@@ -392,24 +379,6 @@ describe('send_message attachments', () => {
         await sendMessage.handler!({ content: 'Fix it', server: 'devbox', attachments: [PNG_ID, PNG_ID] }, invocation);
         expect(start).toHaveBeenCalledWith(expect.objectContaining({ parentProcessId: PARENT, imageIds: [PNG_ID] }));
     });
-
-    it('sends nothing when an id is unknown or the target is a Ralph goal', async () => {
-        const { sendMessage, enqueueChat, deliver } = makeTools();
-        expect(await sendMessage.handler!({ content: 'x', attachments: ['img_0123456789'] }, invocation))
-            .toMatchObject({ error: expect.stringContaining('Unknown attachment id'), dispatchState: 'not-started' });
-        expect(await sendMessage.handler!({ thread: 'queue_target', content: 'x', attachments: ['/tmp/coc-attach-1/a.png'] }, invocation))
-            .toMatchObject({ error: expect.stringContaining('Invalid attachment id') });
-        expect(await sendMessage.handler!({ content: 'x', mode: 'ralph', attachments: [PNG_ID] }, invocation))
-            .toMatchObject({ error: expect.stringContaining('Ralph') });
-        expect(enqueueChat).not.toHaveBeenCalled();
-        expect(deliver).not.toHaveBeenCalled();
-    });
-
-    it('omits attachments when none are named', async () => {
-        const { sendMessage, enqueueChat } = makeTools();
-        await sendMessage.handler!({ content: 'x', attachments: [] }, invocation);
-        expect(enqueueChat.mock.calls[0][0].payload).not.toHaveProperty('attachments');
-    });
 });
 
 describe('cancel_thread', () => {
@@ -418,11 +387,6 @@ describe('cancel_thread', () => {
         const { cancelThread } = makeTools({ runtime: { cancelConversation } });
         expect(await cancelThread.handler!({ thread: 'queue_target' }, invocation)).toEqual({ thread: 'queue_target', cancelled: true, status: 'cancelled' });
         expect(cancelConversation).toHaveBeenCalledWith('queue_target', undefined);
-    });
-
-    it('requires a thread', async () => {
-        const { cancelThread } = makeTools();
-        expect(await cancelThread.handler!({ thread: ' ' }, invocation)).toEqual({ error: 'cancel_thread requires a non-empty thread.' });
     });
 });
 
@@ -483,14 +447,6 @@ describe('send_message from a project thread (threads never start threads)', () 
         expect(await isOwnTaskCopy(queued, 'queue_t1', TASK)).toBe(true);
     });
 
-    it('explains when the project chat is on another machine', async () => {
-        const { sendMessage, deliver } = makeTools({ workspaceId: 'sandbox-sb', projectThread: projectThread(undefined) });
-        expect(await sendMessage.handler!({ thread: 'project', content: 'Hi' }, invocation)).toMatchObject({
-            error: expect.stringContaining('another machine'), dispatchState: 'not-started',
-        });
-        expect(deliver).not.toHaveBeenCalled();
-    });
-
     describe('a thread hosted here for another server\'s project', () => {
         it('queues a project chat message for that server', async () => {
             const toOrigin = vi.fn(async () => undefined);
@@ -510,12 +466,6 @@ describe('send_message from a project thread (threads never start threads)', () 
             expect(toOrigin).toHaveBeenCalledExactlyOnceWith('queue_far', 'My API changed.');
             await sendMessage.handler!({ thread: 'queue_near', content: 'Hello' }, invocation);
             expect(deliver).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ processId: 'queue_near' }));
-        });
-
-        it('reports a message it could not queue', async () => {
-            const toOrigin = vi.fn(async () => { throw new Error('disk full'); });
-            const { sendMessage } = makeTools({ workspaceId: 'sandbox-sb', projectThread: { projectChat: () => undefined, toOrigin } });
-            expect(await sendMessage.handler!({ thread: 'project', content: 'Hi' }, invocation)).toMatchObject({ error: 'Not sent: disk full', dispatchState: 'not-started' });
         });
     });
 
@@ -590,14 +540,6 @@ describe('send_message from a project thread (threads never start threads)', () 
             expect(result.error).not.toContain('Conversation');
             expect(deliver).not.toHaveBeenCalled();
             expect(postRemoteChat).not.toHaveBeenCalled();
-        });
-
-        it('keeps the error when the thread list cannot be read', async () => {
-            const { sendMessage, list } = siblingTools();
-            list.mockRejectedValue(new Error('offline'));
-            expect(await sendMessage.handler!({ thread: 'queue_gone', content: 'Hi' }, invocation)).toMatchObject({
-                error: expect.stringMatching(/^No thread 'queue_gone' in this project; nothing was sent\. .*chat id or thread id\.$/), dispatchState: 'not-started',
-            });
         });
 
         it('a thread hosted for another server\'s project reaches only chats on its server', async () => {

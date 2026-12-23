@@ -59,6 +59,9 @@ export function takeFrontConfig(env: NodeJS.ProcessEnv = process.env): FrontConf
     delete env[INTERNAL_PORT_ENV];
     const host = env[FRONT_HOST_ENV];
     const port = Number(env[FRONT_PORT_ENV]);
+    // Read once: agents' shells inherit this environment and have no use for them.
+    delete env[FRONT_HOST_ENV];
+    delete env[FRONT_PORT_ENV];
     if (!value || !host || !isPort(port)) {return undefined;}
     return { host, port };
 }

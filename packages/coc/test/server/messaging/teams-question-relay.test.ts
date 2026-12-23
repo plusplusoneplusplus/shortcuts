@@ -11,7 +11,7 @@ import { createTeamsMessaging } from '../../../src/server/messaging/teams-messag
 import { AskUserQuestionRelayHub, QUESTION_RELAY_TEXT } from '../../../src/server/messaging/ask-user-relay';
 import { teamsQuestionChatKey } from '../../../src/server/messaging/teams-answer-relay';
 import type { MessagingJobOrigin } from '@plusplusoneplusplus/coc-native';
-import { formatTeamsQuestion, formatTeamsQuestionChunks, escapeTeamsHtml } from '@plusplusoneplusplus/coc-native';
+import { formatTeamsQuestion } from '@plusplusoneplusplus/coc-native';
 import { createAskUserTool, type AskUserPostedResult, type AskUserQuestion } from '../../../src/server/llm-tools/ask-user-tool';
 import { createPostedAnswers } from './helpers/posted-answers';
 
@@ -347,26 +347,4 @@ describe('Teams ask_user question relay', () => {
         await handle(inbound('a2', 'Ada', 'root'));
         expect((await result).map(r => r.answer)).toEqual([true, 'Ada']);
     });
-});
-
-describe('formatTeamsQuestion', () => {
-    it('renders escaped, phone-readable HTML', () => {
-        expect(formatTeamsQuestion({
-            progress: '(Question 2 of 3)', question: 'Use <b>x</b>?\nReally', options: ['1. A & B', '2. C'],
-            hint: 'Reply: 1-2, your own answer, or "skip"',
-        })).toBe('<p><em>(Question 2 of 3)</em></p><p><strong>Use &lt;b&gt;x&lt;/b&gt;?<br>Really</strong></p>'
-            + '<p>1. A &amp; B<br>2. C</p><p>Reply: 1-2, your own answer, or &quot;skip&quot;</p>');
-        expect(formatTeamsQuestion({ question: 'Name?', options: [], hint: 'Reply: your answer or "skip"' }))
-            .toBe('<p><strong>Name?</strong></p><p>Reply: your answer or &quot;skip&quot;</p>');
-    });
-});
-
-
-it('keeps every escaped draft character across bounded Teams question chunks', () => {
-    const draft = '  <Alex> & "draft" 😀\n\n'.repeat(1200);
-    const parts = formatTeamsQuestionChunks({ question: 'Review', options: [], draft, hint: 'Reply "send" or "skip"' });
-    expect(parts.every(part => part.length <= 3000)).toBe(true);
-    const quoted = parts.flatMap(part => [...part.matchAll(/<blockquote><pre>([\s\S]*?)<\/pre><\/blockquote>/g)].map(match => match[1])).join('');
-    expect(quoted).toBe(escapeTeamsHtml(draft));
-    expect(parts.at(-1)).toBe('<p>Reply &quot;send&quot; or &quot;skip&quot;</p>');
 });

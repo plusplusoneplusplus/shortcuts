@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use base64::prelude::{Engine, BASE64_STANDARD};
@@ -21,6 +22,7 @@ use coc_server::proxy::{self, Readiness};
 use coc_server::rpc::Upstream;
 use coc_server::services::{self, Registry};
 use coc_server::stores::Stores;
+use coc_server::teams_chats::TeamsChats;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
 use hyper::header::HeaderValue;
@@ -91,7 +93,10 @@ fn pull_request_scope(body: &str, data_dir: &str) -> Value {
     } })
 }
 
-async fn fake_node(answers: HashMap<&'static str, Value>) -> (SocketAddr, Seen) {
+async fn fake_node(
+    answers: HashMap<&'static str, Value>,
+    down: Arc<AtomicBool>,
+) -> (SocketAddr, Seen) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let seen = Seen::default();
@@ -100,6 +105,9 @@ async fn fake_node(answers: HashMap<&'static str, Value>) -> (SocketAddr, Seen) 
     tokio::spawn(async move {
         loop {
             let (stream, _) = listener.accept().await.unwrap();
+            if down.load(Ordering::Relaxed) {
+                continue;
+            }
             let (record, answers) = (Arc::clone(&record), Arc::clone(&answers));
             tokio::spawn(async move {
                 let service = hyper::service::service_fn(move |req: Request<Incoming>| {
@@ -112,6 +120,9 @@ async fn fake_node(answers: HashMap<&'static str, Value>) -> (SocketAddr, Seen) 
                         let answer = match name.and_then(|name| answers.get(name)) {
                             Some(result) => json!({ "result": result }).to_string(),
                             None if name == Some("chat-context") => chat_context(&body),
+                            None if path.contains("/event/") => {
+                                json!({ "result": null }).to_string()
+                            }
                             None if name == Some("sandbox-context") => sandbox_context(&body),
                             None if name == Some("pull-request-scope") => {
                                 let data_dir = answers["data-dir"]["dataDir"].as_str().unwrap();
@@ -136,6 +147,7 @@ pub struct Front {
     public: SocketAddr,
     channel: SocketAddr,
     seen: Seen,
+    node_down: Arc<AtomicBool>,
 }
 
 impl Front {
@@ -152,7 +164,7 @@ impl Front {
         });
         let data_dir = json!({ "dataDir": data_dir });
         let answers = HashMap::from([("schedule-context", schedules), ("data-dir", data_dir)]);
-        Self::start_with(env, None, answers).await
+        Self::start_with(env, Stores::default(), answers, None).await
     }
 
     /// The account methods with these `providers`, and Node's `answers` to queries.
@@ -160,25 +172,37 @@ impl Front {
         providers: Providers,
         answers: HashMap<&'static str, Value>,
     ) -> Front {
-        Self::start_with("SETTING_SERVICE", Some(providers), answers).await
+        Self::start_with("SETTING_SERVICE", Stores::default(), answers, Some(providers)).await
+    }
+
+    /// The Teams chats, answered here and on Node's calls, with their live
+    /// events going to Node.
+    pub async fn with_teams(chats: &TeamsChats) -> Front {
+        let stores = Stores { teams_chats: Some(chats.clone()), ..Stores::default() };
+        Self::start_with("MESSAGING_SERVICE", stores, HashMap::new(), None).await
     }
 
     async fn start_with(
         env: &str,
-        providers: Option<Providers>,
+        stores: Stores,
         answers: HashMap<&'static str, Value>,
+        providers: Option<Providers>,
     ) -> Front {
         let vars = [(format!("COC_SERVICE_OWNER_{env}"), "server".to_owned())];
         let owners = ServiceOwners::from_vars(services::SERVED, vars).unwrap();
-        let (node, seen) = fake_node(answers).await;
+        let node_down = Arc::new(AtomicBool::new(false));
+        let (node, seen) = fake_node(answers, Arc::clone(&node_down)).await;
         let node = Upstream { addr: node, secret: HeaderValue::from_static("s") };
         let stores = Stores {
             comments: Some(FileStore::comments()),
             schedules: Some(FileStore::schedules()),
             accounts: Some(FileStore::accounts()),
             chats: Some(ChatDatabase::default()),
-            ..Stores::default()
+            ..stores
         };
+        if let Some(chats) = &stores.teams_chats {
+            tokio::spawn(chats.clone().relay(node.clone()));
+        }
         let internal = internal::bind_loopback().await.unwrap();
         let channel = internal.local_addr().unwrap();
         let (listening, _) = watch::channel(None);
@@ -194,7 +218,7 @@ impl Front {
         }
         let local = Arc::new(OnceLock::from(registry));
         tokio::spawn(proxy::serve_with(listener, node.secret, ready, local));
-        Front { public, channel, seen }
+        Front { public, channel, seen, node_down }
     }
 
     pub async fn store(&self, op: &str, body: Value) -> Value {
@@ -211,6 +235,11 @@ impl Front {
     pub async fn batch(&self, body: Vec<u8>) -> String {
         let path = "/rpc/coc.v1.ServerService/BatchReads";
         send(self.public, path, "application/connect+json", body).await
+    }
+
+    /// While `down`, Node hangs up on everyone.
+    pub fn set_node_down(&self, down: bool) {
+        self.node_down.store(down, Ordering::Relaxed);
     }
 
     /// What Node got since the last call.

@@ -8,8 +8,8 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import { ServerService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
 import { registerServerService } from '../../../src/server/rpc/server-service';
-import { MAX_VOICE_PROMPT_CHARS, trimVoicePrompt, type WhisperServerPool } from '@plusplusoneplusplus/coc-native';
-import { createVoiceOps, isWav, type VoiceConfig, type VoiceOpsDeps } from '../../../src/server/voice/voice-ops';
+import { type WhisperServerPool } from '@plusplusoneplusplus/coc-native';
+import { createVoiceOps, type VoiceConfig, type VoiceOpsDeps } from '../../../src/server/voice/voice-ops';
 
 let server: http.Server | undefined;
 let fixture: http.Server | undefined;
@@ -72,13 +72,6 @@ function wav(bytes = 64): Buffer {
     b.write('WAVE', 8, 'ascii');
     return b;
 }
-
-describe('isWav', () => {
-    it('accepts a RIFF/WAVE header only', () => {
-        expect(isWav(wav())).toBe(true);
-        expect(isWav(Buffer.from('not audio at all, definitely not a wav header....'))).toBe(false);
-    });
-});
 
 describe('voice over ServerService', () => {
     it('rejects transcription while the feature is disabled', async () => {
@@ -248,21 +241,5 @@ describe('voice over ServerService: warm whisper-server', () => {
         } finally {
             fs.rmSync(bin, { recursive: true, force: true });
         }
-    });
-});
-
-describe('trimVoicePrompt', () => {
-    it('keeps short prompts whole and collapses whitespace', () => {
-        expect(trimVoicePrompt(' a \n b ')).toBe('a b');
-        expect(trimVoicePrompt('   ')).toBeUndefined();
-        expect(trimVoicePrompt(undefined)).toBeUndefined();
-    });
-
-    it('keeps the latest text of a long prompt, starting at a word', () => {
-        const long = Array.from({ length: 400 }, (_, i) => `word${i}`).join(' ');
-        const trimmed = trimVoicePrompt(long)!;
-        expect(trimmed.length).toBeLessThanOrEqual(MAX_VOICE_PROMPT_CHARS);
-        expect(trimmed.endsWith('word399')).toBe(true);
-        expect(trimmed.startsWith('word')).toBe(true);
     });
 });

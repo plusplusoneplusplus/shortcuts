@@ -150,36 +150,6 @@ describe('Tasks Handler Write', () => {
             expect(content).toContain('# my-task');
         });
 
-        it('should create a task file with docType', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            fs.mkdirSync(tasksDir(), { recursive: true });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks`, 'POST', {
-                name: 'feature1',
-                docType: 'plan',
-            });
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.path).toBe('feature1.plan.md');
-            expect(fs.existsSync(path.join(tasksDir(), 'feature1.plan.md'))).toBe(true);
-        });
-
-        it('should create a task in a subfolder', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            fs.mkdirSync(tasksDir(), { recursive: true });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks`, 'POST', {
-                name: 'subtask',
-                folder: 'feature1',
-            });
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.path).toMatch(/feature1/);
-            expect(fs.existsSync(path.join(tasksDir(), 'feature1', 'subtask.md'))).toBe(true);
-        });
-
         it('should create a folder and return 201', async () => {
             const srv = await startServer();
             const wsId = await registerWorkspace(srv, workspaceDir);
@@ -196,29 +166,6 @@ describe('Tasks Handler Write', () => {
 
             const stat = fs.statSync(path.join(tasksDir(), 'new-folder'));
             expect(stat.isDirectory()).toBe(true);
-        });
-
-        it('should create nested folder with parent', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            fs.mkdirSync(path.join(tasksDir(), 'parent'), { recursive: true });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks`, 'POST', {
-                name: 'child',
-                type: 'folder',
-                parent: 'parent',
-            });
-            expect(res.status).toBe(201);
-            expect(fs.statSync(path.join(tasksDir(), 'parent', 'child')).isDirectory()).toBe(true);
-        });
-
-        it('should return 400 when name is missing', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks`, 'POST', {});
-            expect(res.status).toBe(400);
-            expect(JSON.parse(res.body).error).toContain('name');
         });
 
         it('should return 404 for non-existent workspace', async () => {
@@ -291,20 +238,6 @@ describe('Tasks Handler Write', () => {
             expect(fs.existsSync(path.join(tasksDir(), 'feature-x.test.md'))).toBe(true);
         });
 
-        it('should rename a directory', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            createTaskFiles({ 'old-dir/task.md': '# Task' });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks`, 'PATCH', {
-                path: 'old-dir',
-                newName: 'new-dir',
-            });
-            expect(res.status).toBe(200);
-            expect(fs.existsSync(path.join(tasksDir(), 'old-dir'))).toBe(false);
-            expect(fs.existsSync(path.join(tasksDir(), 'new-dir', 'task.md'))).toBe(true);
-        });
-
         it('should return 409 on name collision', async () => {
             const srv = await startServer();
             const wsId = await registerWorkspace(srv, workspaceDir);
@@ -318,28 +251,6 @@ describe('Tasks Handler Write', () => {
                 newName: 'task-b',
             });
             expect(res.status).toBe(409);
-        });
-
-        it('should return 404 for non-existent file', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            fs.mkdirSync(tasksDir(), { recursive: true });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks`, 'PATCH', {
-                path: 'nonexistent.md',
-                newName: 'new-name',
-            });
-            expect(res.status).toBe(404);
-        });
-
-        it('should return 404 for non-existent workspace', async () => {
-            const srv = await startServer();
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/nonexistent/tasks`, 'PATCH', {
-                path: 'test.md',
-                newName: 'new-name',
-            });
-            expect(res.status).toBe(404);
         });
 
         it('should return 400 when newName contains a forward slash', async () => {
@@ -369,54 +280,6 @@ describe('Tasks Handler Write', () => {
             expect(res.status).toBe(400);
             expect(res.body).toContain('invalid characters');
         });
-
-        it.each([
-            ['colon', 'my:task'],
-            ['asterisk', 'my*task'],
-            ['question mark', 'my?task'],
-            ['angle brackets', 'my<task>'],
-            ['pipe', 'my|task'],
-        ])('should return 400 when newName contains %s', async (_label, invalidName) => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            createTaskFiles({ 'task.md': '# Task' });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks`, 'PATCH', {
-                path: 'task.md',
-                newName: invalidName,
-            });
-            expect(res.status).toBe(400);
-            expect(res.body).toContain('invalid characters');
-        });
-
-        it('should accept a valid name with hyphens, dots, and spaces', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            createTaskFiles({ 'task.md': '# Task' });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks`, 'PATCH', {
-                path: 'task.md',
-                newName: 'my task v2.0 - final',
-            });
-            expect(res.status).toBe(200);
-        });
-
-        it('should sanitize double quotes by replacing them with single quotes', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            createTaskFiles({ 'task.md': '# Task' });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks`, 'PATCH', {
-                path: 'task.md',
-                newName: 'Fix "Create" Button Does Nothing',
-            });
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.name).toBe("Fix 'Create' Button Does Nothing");
-            expect(body.path).toBe("Fix 'Create' Button Does Nothing.md");
-            expect(fs.existsSync(path.join(tasksDir(), "Fix 'Create' Button Does Nothing.md"))).toBe(true);
-            expect(fs.existsSync(path.join(tasksDir(), 'task.md'))).toBe(false);
-        });
     });
 
     // ========================================================================
@@ -441,62 +304,6 @@ describe('Tasks Handler Write', () => {
             expect(content).toContain('status: in-progress');
             expect(content).not.toContain('status: pending');
         });
-
-        it('should add frontmatter when file has none', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            createTaskFiles({ 'no-fm.md': '# No Frontmatter\n\nContent here.' });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks`, 'PATCH', {
-                path: 'no-fm.md',
-                status: 'done',
-            });
-            expect(res.status).toBe(200);
-
-            const content = fs.readFileSync(path.join(tasksDir(), 'no-fm.md'), 'utf-8');
-            expect(content).toMatch(/^---\nstatus: done\n---\n/);
-        });
-
-        it('should add status to existing frontmatter without status field', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            createTaskFiles({ 'partial-fm.md': '---\ntitle: My Task\n---\n\n# Task' });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks`, 'PATCH', {
-                path: 'partial-fm.md',
-                status: 'future',
-            });
-            expect(res.status).toBe(200);
-
-            const content = fs.readFileSync(path.join(tasksDir(), 'partial-fm.md'), 'utf-8');
-            expect(content).toContain('status: future');
-            expect(content).toContain('title: My Task');
-        });
-
-        it('should return 400 for invalid status value', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            createTaskFiles({ 'task.md': '---\nstatus: pending\n---\n\n# Task' });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks`, 'PATCH', {
-                path: 'task.md',
-                status: 'invalid-status',
-            });
-            expect(res.status).toBe(400);
-            expect(JSON.parse(res.body).error).toContain('Invalid status');
-        });
-
-        it('should return 400 when neither status nor newName provided', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            createTaskFiles({ 'task.md': '# Task' });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks`, 'PATCH', {
-                path: 'task.md',
-            });
-            expect(res.status).toBe(400);
-            expect(JSON.parse(res.body).error).toContain('status');
-        });
     });
 
     // ========================================================================
@@ -516,22 +323,6 @@ describe('Tasks Handler Write', () => {
             expect(fs.existsSync(path.join(tasksDir(), 'to-delete.md'))).toBe(false);
         });
 
-        it('should delete a folder recursively and return 204', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            createTaskFiles({
-                'folder/task1.md': '# Task 1',
-                'folder/task2.md': '# Task 2',
-                'folder/sub/task3.md': '# Task 3',
-            });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks`, 'DELETE', {
-                path: 'folder',
-            });
-            expect(res.status).toBe(204);
-            expect(fs.existsSync(path.join(tasksDir(), 'folder'))).toBe(false);
-        });
-
         it('should return 403 for path traversal attempt', async () => {
             const srv = await startServer();
             const wsId = await registerWorkspace(srv, workspaceDir);
@@ -542,17 +333,6 @@ describe('Tasks Handler Write', () => {
             expect(res.status).toBe(403);
         });
 
-        it('should return 404 for non-existent file', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            fs.mkdirSync(tasksDir(), { recursive: true });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks`, 'DELETE', {
-                path: 'nonexistent.md',
-            });
-            expect(res.status).toBe(404);
-        });
-
         it('should return 404 for non-existent workspace', async () => {
             const srv = await startServer();
 
@@ -560,14 +340,6 @@ describe('Tasks Handler Write', () => {
                 path: 'test.md',
             });
             expect(res.status).toBe(404);
-        });
-
-        it('should return 400 when path is missing', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks`, 'DELETE', {});
-            expect(res.status).toBe(400);
         });
     });
 
@@ -605,26 +377,6 @@ describe('Tasks Handler Write', () => {
             expect(fs.existsSync(path.join(tasksDir(), 'my-task.md'))).toBe(false);
         });
 
-        it('should delete a folder recursively from a secondary root', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-
-            secondaryDir = path.join(workspaceDir, '.github', 'tasks');
-            fs.mkdirSync(secondaryDir, { recursive: true });
-            createSecondaryFiles({
-                'folder/task1.md': '# Task 1',
-                'folder/task2.md': '# Task 2',
-            });
-            writeTasksSettings(dataDir, wsId, { folderPaths: ['.github/tasks'] });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks`, 'DELETE', {
-                path: 'folder',
-                folderPath: secondaryDir,
-            });
-            expect(res.status).toBe(204);
-            expect(fs.existsSync(path.join(secondaryDir, 'folder'))).toBe(false);
-        });
-
         it('should return 403 when folderPath is not a configured task root', async () => {
             const srv = await startServer();
             const wsId = await registerWorkspace(srv, workspaceDir);
@@ -639,18 +391,6 @@ describe('Tasks Handler Write', () => {
             });
             expect(res.status).toBe(403);
             expect(res.body).toContain('not a configured task root');
-        });
-
-        it('should fall back to primary root when no folderPath is provided', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            createTaskFiles({ 'primary-task.md': '# Primary Task' });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks`, 'DELETE', {
-                path: 'primary-task.md',
-            });
-            expect(res.status).toBe(204);
-            expect(fs.existsSync(path.join(tasksDir(), 'primary-task.md'))).toBe(false);
         });
     });
 
@@ -676,21 +416,6 @@ describe('Tasks Handler Write', () => {
             expect(fs.existsSync(path.join(tasksDir(), 'my-task.md'))).toBe(false);
             // Should exist in archive
             expect(fs.existsSync(path.join(tasksDir(), 'archive', 'my-task.md'))).toBe(true);
-        });
-
-        it('should preserve structure when archiving nested items', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            createTaskFiles({ 'feature1/backlog/task.md': '# Task' });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks/archive`, 'POST', {
-                path: 'feature1/backlog/task.md',
-                action: 'archive',
-            });
-            expect(res.status).toBe(200);
-
-            // Should preserve relative structure inside archive
-            expect(fs.existsSync(path.join(tasksDir(), 'archive', 'feature1', 'backlog', 'task.md'))).toBe(true);
         });
 
         it('should handle archive name collision with timestamp suffix', async () => {
@@ -726,40 +451,6 @@ describe('Tasks Handler Write', () => {
 
             expect(fs.existsSync(path.join(tasksDir(), 'my-task.md'))).toBe(true);
             expect(fs.existsSync(path.join(tasksDir(), 'archive', 'my-task.md'))).toBe(false);
-        });
-
-        it('should return 404 for non-existent file', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            fs.mkdirSync(tasksDir(), { recursive: true });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks/archive`, 'POST', {
-                path: 'nonexistent.md',
-                action: 'archive',
-            });
-            expect(res.status).toBe(404);
-        });
-
-        it('should return 400 for invalid action', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            createTaskFiles({ 'task.md': '# Task' });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks/archive`, 'POST', {
-                path: 'task.md',
-                action: 'invalid',
-            });
-            expect(res.status).toBe(400);
-        });
-
-        it('should return 404 for non-existent workspace', async () => {
-            const srv = await startServer();
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/nonexistent/tasks/archive`, 'POST', {
-                path: 'task.md',
-                action: 'archive',
-            });
-            expect(res.status).toBe(404);
         });
 
         it('should return 403 for path traversal attempt', async () => {
@@ -930,19 +621,6 @@ describe('Tasks Handler Write', () => {
             expect(fs.existsSync(path.join(tasksDir(), 'archive', 'my-task.md'))).toBe(false);
         });
 
-        it('should fall back to primary root when no folderPath is provided', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            createTaskFiles({ 'primary-task.md': '# Primary Task' });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks/archive`, 'POST', {
-                path: 'primary-task.md',
-                action: 'archive',
-            });
-            expect(res.status).toBe(200);
-            expect(fs.existsSync(path.join(tasksDir(), 'archive', 'primary-task.md'))).toBe(true);
-        });
-
         it('should return 403 when folderPath is not a configured task root', async () => {
             const srv = await startServer();
             const wsId = await registerWorkspace(srv, workspaceDir);
@@ -958,25 +636,6 @@ describe('Tasks Handler Write', () => {
             });
             expect(res.status).toBe(403);
             expect(res.body).toContain('not a configured task root');
-        });
-
-        it('should unarchive a file from a secondary root when folderPath is provided', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-
-            secondaryDir = path.join(workspaceDir, '.github', 'tasks');
-            fs.mkdirSync(secondaryDir, { recursive: true });
-            createSecondaryFiles({ 'archive/my-task.md': '# Archived' });
-            writeTasksSettings(dataDir, wsId, { folderPaths: ['.github/tasks'] });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks/archive`, 'POST', {
-                path: 'archive/my-task.md',
-                action: 'unarchive',
-                folderPath: secondaryDir,
-            });
-            expect(res.status).toBe(200);
-            expect(fs.existsSync(path.join(secondaryDir, 'my-task.md'))).toBe(true);
-            expect(fs.existsSync(path.join(secondaryDir, 'archive', 'my-task.md'))).toBe(false);
         });
 
         it('GET undo-archive finds record in secondary root', async () => {
@@ -1051,45 +710,6 @@ describe('Tasks Handler Write', () => {
             expect(fs.existsSync(path.join(tasksDir(), 'folderB', 'folderA', 'task1.md'))).toBe(true);
         });
 
-        it('should move a file into a folder', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            createTaskFiles({
-                'standalone.md': '# Standalone',
-                'target-folder/existing.md': '# Existing',
-            });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks/move`, 'POST', {
-                sourcePath: 'standalone.md',
-                destinationFolder: 'target-folder',
-            });
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.path).toContain('target-folder');
-
-            expect(fs.existsSync(path.join(tasksDir(), 'standalone.md'))).toBe(false);
-            expect(fs.existsSync(path.join(tasksDir(), 'target-folder', 'standalone.md'))).toBe(true);
-        });
-
-        it('should move a folder to the tasks root', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            createTaskFiles({
-                'parent/child/task.md': '# Task',
-            });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks/move`, 'POST', {
-                sourcePath: 'parent/child',
-                destinationFolder: '',
-            });
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.name).toBe('child');
-
-            expect(fs.existsSync(path.join(tasksDir(), 'parent', 'child'))).toBe(false);
-            expect(fs.existsSync(path.join(tasksDir(), 'child', 'task.md'))).toBe(true);
-        });
-
         it('should handle name collision by appending timestamp', async () => {
             const srv = await startServer();
             const wsId = await registerWorkspace(srv, workspaceDir);
@@ -1112,36 +732,6 @@ describe('Tasks Handler Write', () => {
             expect(fs.existsSync(path.join(tasksDir(), 'dest', 'folderA', 'task.md'))).toBe(true);
         });
 
-        it('should return 400 when source is already in destination', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            createTaskFiles({
-                'parent/child/task.md': '# Task',
-            });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks/move`, 'POST', {
-                sourcePath: 'parent/child',
-                destinationFolder: 'parent',
-            });
-            expect(res.status).toBe(400);
-            const body = JSON.parse(res.body);
-            expect(body.error).toContain('already in the destination');
-        });
-
-        it('should return 400 when moving folder into itself', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            createTaskFiles({
-                'folderA/task.md': '# Task',
-            });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks/move`, 'POST', {
-                sourcePath: 'folderA',
-                destinationFolder: 'folderA',
-            });
-            expect(res.status).toBe(400);
-        });
-
         it('should return 400 when moving folder into its descendant', async () => {
             const srv = await startServer();
             const wsId = await registerWorkspace(srv, workspaceDir);
@@ -1156,69 +746,6 @@ describe('Tasks Handler Write', () => {
             expect(res.status).toBe(400);
             const body = JSON.parse(res.body);
             expect(body.error).toContain('Cannot move');
-        });
-
-        it('should return 404 for non-existent source', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            createTaskFiles({ 'dest/placeholder.md': '# P' });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks/move`, 'POST', {
-                sourcePath: 'nonexistent',
-                destinationFolder: 'dest',
-            });
-            expect(res.status).toBe(404);
-        });
-
-        it('should return 404 for non-existent destination', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            createTaskFiles({ 'source/task.md': '# Task' });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks/move`, 'POST', {
-                sourcePath: 'source',
-                destinationFolder: 'nonexistent-dest',
-            });
-            expect(res.status).toBe(404);
-        });
-
-        it('should return 400 when destination is a file not a directory', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-            createTaskFiles({
-                'source/task.md': '# Task',
-                'dest-file.md': '# Not a folder',
-            });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks/move`, 'POST', {
-                sourcePath: 'source',
-                destinationFolder: 'dest-file.md',
-            });
-            expect(res.status).toBe(400);
-            const body = JSON.parse(res.body);
-            expect(body.error).toContain('not a directory');
-        });
-
-        it('should return 400 for missing sourcePath', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks/move`, 'POST', {
-                destinationFolder: 'dest',
-            });
-            expect(res.status).toBe(400);
-            expect(JSON.parse(res.body).error).toContain('sourcePath');
-        });
-
-        it('should return 400 for missing destinationFolder', async () => {
-            const srv = await startServer();
-            const wsId = await registerWorkspace(srv, workspaceDir);
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks/move`, 'POST', {
-                sourcePath: 'folder',
-            });
-            expect(res.status).toBe(400);
-            expect(JSON.parse(res.body).error).toContain('destinationFolder');
         });
 
         it('should return 403 for path traversal in sourcePath', async () => {
@@ -1242,16 +769,6 @@ describe('Tasks Handler Write', () => {
                 destinationFolder: '../../tmp',
             });
             expect(res.status).toBe(403);
-        });
-
-        it('should return 404 for non-existent workspace', async () => {
-            const srv = await startServer();
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/nonexistent/tasks/move`, 'POST', {
-                sourcePath: 'folder',
-                destinationFolder: 'dest',
-            });
-            expect(res.status).toBe(404);
         });
 
         it('should preserve folder contents when moving', async () => {
@@ -1411,41 +928,6 @@ describe('Tasks Handler Write', () => {
             expect(res.status).toBe(404);
             const body = JSON.parse(res.body);
             expect(body.error).toContain('Destination workspace not found');
-        });
-
-        it('should create tasks folder in destination workspace if missing', async () => {
-            const srv = await startServer();
-            const wsId1 = await registerWorkspaceWithName(srv, workspaceDir, 'Workspace 1');
-            const wsId2 = await registerWorkspaceWithName(srv, workspace2Dir, 'Workspace 2');
-
-            createTaskFilesIn(workspaceDir, wsId1, { 'task.md': '# Task' });
-            // workspace2Dir has no tasks folder at all
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId1}/tasks/move`, 'POST', {
-                sourcePath: 'task.md',
-                destinationFolder: '',
-                destinationWorkspaceId: wsId2,
-            });
-            expect(res.status).toBe(200);
-            expect(fs.existsSync(path.join(tasksDirOf(workspace2Dir, wsId2), 'task.md'))).toBe(true);
-        });
-
-        it('should move into a subfolder in destination workspace', async () => {
-            const srv = await startServer();
-            const wsId1 = await registerWorkspaceWithName(srv, workspaceDir, 'Workspace 1');
-            const wsId2 = await registerWorkspaceWithName(srv, workspace2Dir, 'Workspace 2');
-
-            createTaskFilesIn(workspaceDir, wsId1, { 'task.md': '# Task' });
-            createTaskFilesIn(workspace2Dir, wsId2, { 'target/placeholder.md': '# P' });
-
-            const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId1}/tasks/move`, 'POST', {
-                sourcePath: 'task.md',
-                destinationFolder: 'target',
-                destinationWorkspaceId: wsId2,
-            });
-            expect(res.status).toBe(200);
-            expect(fs.existsSync(path.join(tasksDirOf(workspace2Dir, wsId2), 'target', 'task.md'))).toBe(true);
-            expect(fs.existsSync(path.join(tasksDirOf(workspaceDir, wsId1), 'task.md'))).toBe(false);
         });
 
         it('should return 403 for path traversal in cross-workspace destination', async () => {

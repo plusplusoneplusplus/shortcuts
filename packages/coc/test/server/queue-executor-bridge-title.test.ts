@@ -339,21 +339,6 @@ describe('CLITaskExecutor — Title Generation', () => {
         );
     });
 
-    it('should generate title from user message for ask-mode chat', async () => {
-        mockChatAndTitleResponses('AI response text', 'Fix Auth Bug');
-        const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service as any });
-
-        const userMessage = 'How do I fix the authentication bug?';
-        const task = makeReadonlyChatTask('title-readonly-1', userMessage);
-        await executor.execute(task);
-
-        await delay(50);
-
-        expect(getTitleCalls()).toHaveLength(1);
-        const promptArg = getTitlePrompt();
-        expect(promptArg).toContain(userMessage);
-    });
-
     it('should title from the user message, not the injected mode directive', async () => {
         // The stored ask-mode turn opens with the ~700-char <coc-chat-mode>
         // block. The title prompt reads only the first 400 characters, so

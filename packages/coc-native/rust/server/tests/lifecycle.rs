@@ -186,7 +186,7 @@ fn a_bad_service_owner_stops_the_start() {
     let Some(node) = node() else { return };
     for (value, message) in [
         (("COC_SERVICE_OWNER_SETTING_SERVICE", "rust"), "is not a service owner"),
-        (("COC_SERVICE_OWNER_MESSAGING_SERVICE", "server"), "has no handler for that service"),
+        (("COC_SERVICE_OWNER_EVENT_SERVICE", "server"), "has no handler for that service"),
         (("COC_SERVICE_OWNER_COMMENT_SERVICE", "server"), "needs COC_STORE_OWNER_COMMENTS=server"),
         (("COC_STORE_OWNER_COMMENTS", "rust"), "is not a store owner"),
     ] {

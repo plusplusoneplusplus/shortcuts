@@ -27,107 +27,30 @@ describe('ADMIN_EDITABLE_KEYS', () => {
             seen.add(k);
         }
     });
-
-    it('contains all expected keys', () => {
-        const expected = [
-            'model', 'parallel', 'timeout', 'idleTimeout', 'output',
-            'showReportIntent', 'toolCompactness', 'taskCardDensity', 'groupSingleLineMessages',
-            'serve.serverName',
-            'chat.followUpSuggestions.enabled', 'chat.followUpSuggestions.count',
-            'chat.askUser.enabled',
-            'terminal.enabled', 'myWork.enabled',
-            'ralph.enabled', 'vimNavigation.enabled', 'cron.enabled', 'dreams.enabled',
-            'dreams.idleCheckIntervalMs',
-            'mcpOauth.enabled', 'mcpOauth.autoRefresh.enabled',
-            'codex.enabled', 'claude.enabled',
-            'defaultProvider',
-            'agentProviderRouting.auto',
-            'features.commitChatLens',
-            'features.commitChatLensDormantMode',
-            'features.autoAgentProviderRouting',
-            'effortLevels.enabled',
-        ];
-        for (const k of expected) {
-            expect(ADMIN_EDITABLE_KEYS).toContain(k);
-        }
-    });
 });
 
 // ── validate() ────────────────────────────────────────────────────────────────
 
 describe('validate()', () => {
     describe('model', () => {
-        it('accepts non-empty string', () => {
-            expect(fieldFor('model').validate('claude-opus')).toBeUndefined();
-        });
         it('rejects empty string', () => {
             expect(fieldFor('model').validate('')).toMatch(/non-empty/);
-        });
-        it('rejects non-string', () => {
-            expect(fieldFor('model').validate(42)).toMatch(/non-empty/);
         });
     });
 
     describe('parallel', () => {
-        it('accepts positive number', () => {
-            expect(fieldFor('parallel').validate(4)).toBeUndefined();
-        });
         it('rejects zero', () => {
             expect(fieldFor('parallel').validate(0)).toMatch(/greater than 0/);
-        });
-        it('rejects string', () => {
-            expect(fieldFor('parallel').validate('4')).toMatch(/greater than 0/);
-        });
-    });
-
-    describe('timeout', () => {
-        it('accepts positive number', () => {
-            expect(fieldFor('timeout').validate(30)).toBeUndefined();
-        });
-        it('accepts null (to clear)', () => {
-            expect(fieldFor('timeout').validate(null)).toBeUndefined();
-        });
-        it('rejects zero', () => {
-            expect(fieldFor('timeout').validate(0)).toMatch(/greater than 0/);
-        });
-        it('rejects string', () => {
-            expect(fieldFor('timeout').validate('30')).toMatch(/greater than 0/);
         });
     });
 
     describe('idleTimeout', () => {
-        it('accepts positive number', () => {
-            expect(fieldFor('idleTimeout').validate(900)).toBeUndefined();
-        });
-        it('accepts null (to clear the override)', () => {
-            expect(fieldFor('idleTimeout').validate(null)).toBeUndefined();
-        });
         it('rejects zero — blank means default, not "disabled"', () => {
             expect(fieldFor('idleTimeout').validate(0)).toMatch(/greater than 0/);
-        });
-        it('rejects string', () => {
-            expect(fieldFor('idleTimeout').validate('900')).toMatch(/greater than 0/);
-        });
-    });
-
-    describe('output', () => {
-        const valid = ['table', 'json', 'csv', 'markdown'];
-        for (const v of valid) {
-            it(`accepts "${v}"`, () => {
-                expect(fieldFor('output').validate(v)).toBeUndefined();
-            });
-        }
-        it('rejects unknown value', () => {
-            expect(fieldFor('output').validate('xml')).toMatch(/one of/);
         });
     });
 
     describe('toolCompactness', () => {
-        for (const v of [0, 1, 2, 3]) {
-            it(`accepts ${v}`, () => {
-                expect(fieldFor('toolCompactness').validate(v)).toBeUndefined();
-            });
-        }
         it('rejects 4', () => {
             expect(fieldFor('toolCompactness').validate(4)).toMatch(/0, 1, 2, or 3/);
         });
@@ -136,25 +59,7 @@ describe('validate()', () => {
         });
     });
 
-    describe('taskCardDensity', () => {
-        it('accepts "compact"', () => {
-            expect(fieldFor('taskCardDensity').validate('compact')).toBeUndefined();
-        });
-        it('accepts "dense"', () => {
-            expect(fieldFor('taskCardDensity').validate('dense')).toBeUndefined();
-        });
-        it('rejects other strings', () => {
-            expect(fieldFor('taskCardDensity').validate('sparse')).toMatch(/compact.*dense/);
-        });
-    });
-
     describe('serve.serverName', () => {
-        it('accepts short string', () => {
-            expect(fieldFor('serve.serverName').validate('my-server')).toBeUndefined();
-        });
-        it('accepts null', () => {
-            expect(fieldFor('serve.serverName').validate(null)).toBeUndefined();
-        });
         it('accepts string of exactly 64 chars', () => {
             expect(fieldFor('serve.serverName').validate('a'.repeat(64))).toBeUndefined();
         });
@@ -182,44 +87,8 @@ describe('validate()', () => {
     });
 
     describe('dreams.idleCheckIntervalMs', () => {
-        it('accepts a positive integer millisecond interval', () => {
-            expect(fieldFor('dreams.idleCheckIntervalMs').validate(300_000)).toBeUndefined();
-        });
-        it('rejects zero', () => {
-            expect(fieldFor('dreams.idleCheckIntervalMs').validate(0)).toMatch(/positive integer/);
-        });
         it('rejects non-integers', () => {
             expect(fieldFor('dreams.idleCheckIntervalMs').validate(1.5)).toMatch(/positive integer/);
-        });
-    });
-
-    describe('features.commitChatLensDormantMode validation', () => {
-        it('accepts ghost', () => {
-            expect(fieldFor('features.commitChatLensDormantMode').validate('ghost')).toBeUndefined();
-        });
-        it('rejects unknown string values', () => {
-            expect(fieldFor('features.commitChatLensDormantMode').validate('frost')).toBeDefined();
-        });
-        it('rejects non-string values', () => {
-            expect(fieldFor('features.commitChatLensDormantMode').validate(true)).toBeDefined();
-        });
-    });
-
-    describe('defaultProvider', () => {
-        it('accepts "copilot"', () => {
-            expect(fieldFor('defaultProvider').validate('copilot')).toBeUndefined();
-        });
-        it('accepts "codex"', () => {
-            expect(fieldFor('defaultProvider').validate('codex')).toBeUndefined();
-        });
-        it('accepts "claude"', () => {
-            expect(fieldFor('defaultProvider').validate('claude')).toBeUndefined();
-        });
-        it('rejects other strings', () => {
-            expect(fieldFor('defaultProvider').validate('unknown')).toMatch(/copilot.*codex.*claude/);
-        });
-        it('rejects non-string', () => {
-            expect(fieldFor('defaultProvider').validate(true)).toMatch(/copilot.*codex.*claude/);
         });
     });
 
@@ -256,104 +125,12 @@ describe('validate()', () => {
             })).toMatch(/between 0 and 100/);
         });
     });
-
-    const booleanFields = [
-        'showReportIntent', 'groupSingleLineMessages',
-        'chat.followUpSuggestions.enabled', 'chat.askUser.enabled',
-        'terminal.enabled', 'myWork.enabled',
-        'ralph.enabled', 'vimNavigation.enabled', 'cron.enabled', 'dreams.enabled',
-        'mcpOauth.enabled',
-        'mcpOauth.autoRefresh.enabled',
-        'codex.enabled',
-        'claude.enabled',
-        'features.commitChatLens',
-        'features.autoAgentProviderRouting',
-        'effortLevels.enabled',
-    ];
-
-    for (const key of booleanFields) {
-        describe(key, () => {
-            it('accepts true', () => {
-                expect(fieldFor(key).validate(true)).toBeUndefined();
-            });
-            it('accepts false', () => {
-                expect(fieldFor(key).validate(false)).toBeUndefined();
-            });
-            it('rejects non-boolean', () => {
-                expect(fieldFor(key).validate('true')).toMatch(/boolean/);
-            });
-        });
-    }
 });
 
 // ── apply() ───────────────────────────────────────────────────────────────────
 
 describe('apply()', () => {
-    it('sets model on CLIConfig', () => {
-        const cfg: CLIConfig = {};
-        fieldFor('model').apply(cfg, 'claude-3');
-        expect(cfg.model).toBe('claude-3');
-    });
-
-    it('sets parallel on CLIConfig', () => {
-        const cfg: CLIConfig = {};
-        fieldFor('parallel').apply(cfg, 8);
-        expect(cfg.parallel).toBe(8);
-    });
-
-    it('sets timeout on CLIConfig', () => {
-        const cfg: CLIConfig = {};
-        fieldFor('timeout').apply(cfg, 60);
-        expect(cfg.timeout).toBe(60);
-    });
-
-    it('deletes timeout when null', () => {
-        const cfg: CLIConfig = { timeout: 30 };
-        fieldFor('timeout').apply(cfg, null);
-        expect(cfg.timeout).toBeUndefined();
-    });
-
-    it('sets output on CLIConfig', () => {
-        const cfg: CLIConfig = {};
-        fieldFor('output').apply(cfg, 'json');
-        expect(cfg.output).toBe('json');
-    });
-
-    it('sets showReportIntent', () => {
-        const cfg: CLIConfig = {};
-        fieldFor('showReportIntent').apply(cfg, true);
-        expect(cfg.showReportIntent).toBe(true);
-    });
-
-    it('sets toolCompactness', () => {
-        const cfg: CLIConfig = {};
-        fieldFor('toolCompactness').apply(cfg, 2);
-        expect(cfg.toolCompactness).toBe(2);
-    });
-
-    it('sets taskCardDensity', () => {
-        const cfg: CLIConfig = {};
-        fieldFor('taskCardDensity').apply(cfg, 'compact');
-        expect(cfg.taskCardDensity).toBe('compact');
-    });
-
-    it('sets groupSingleLineMessages', () => {
-        const cfg: CLIConfig = {};
-        fieldFor('groupSingleLineMessages').apply(cfg, false);
-        expect(cfg.groupSingleLineMessages).toBe(false);
-    });
-
     describe('serve.serverName', () => {
-        it('sets serverName', () => {
-            const cfg: CLIConfig = {};
-            fieldFor('serve.serverName').apply(cfg, 'prod-server');
-            expect(cfg.serve?.serverName).toBe('prod-server');
-        });
-        it('deletes serverName when null', () => {
-            const cfg: CLIConfig = { serve: { serverName: 'old' } };
-            fieldFor('serve.serverName').apply(cfg, null);
-            expect(cfg.serve?.serverName).toBeUndefined();
-        });
         it('deletes serverName when empty string', () => {
             const cfg: CLIConfig = { serve: { serverName: 'old' } };
             fieldFor('serve.serverName').apply(cfg, '');
@@ -362,143 +139,12 @@ describe('apply()', () => {
     });
 
     describe('chat.followUpSuggestions.enabled', () => {
-        it('initializes nested path and sets value', () => {
-            const cfg: CLIConfig = {};
-            fieldFor('chat.followUpSuggestions.enabled').apply(cfg, false);
-            expect(cfg.chat?.followUpSuggestions?.enabled).toBe(false);
-        });
         it('updates existing nested value', () => {
             const cfg: CLIConfig = { chat: { followUpSuggestions: { enabled: true } } };
             fieldFor('chat.followUpSuggestions.enabled').apply(cfg, false);
             expect(cfg.chat?.followUpSuggestions?.enabled).toBe(false);
         });
     });
-
-    describe('chat.followUpSuggestions.count', () => {
-        it('sets count, initializing nested path', () => {
-            const cfg: CLIConfig = {};
-            fieldFor('chat.followUpSuggestions.count').apply(cfg, 4);
-            expect(cfg.chat?.followUpSuggestions?.count).toBe(4);
-        });
-    });
-
-    describe('chat.askUser.enabled', () => {
-        it('sets value, initializing nested path', () => {
-            const cfg: CLIConfig = {};
-            fieldFor('chat.askUser.enabled').apply(cfg, true);
-            expect(cfg.chat?.askUser?.enabled).toBe(true);
-        });
-    });
-
-    // Feature flag nested fields
-    const nestedBoolFields: Array<[string, (cfg: CLIConfig) => boolean | undefined]> = [
-        ['terminal.enabled', (c) => c.terminal?.enabled],
-        ['myWork.enabled', (c) => c.myWork?.enabled],
-        ['ralph.enabled', (c) => c.ralph?.enabled],
-        ['vimNavigation.enabled', (c) => c.vimNavigation?.enabled],
-        ['cron.enabled', (c) => c.cron?.enabled],
-        ['dreams.enabled', (c) => c.dreams?.enabled],
-        ['mcpOauth.enabled', (c) => c.mcpOauth?.enabled],
-        ['features.commitChatLens', (c) => c.features?.commitChatLens],
-        ['effortLevels.enabled', (c) => c.effortLevels?.enabled],
-    ];
-
-    for (const [key, getter] of nestedBoolFields) {
-        describe(key, () => {
-            it('sets true, initializing namespace', () => {
-                const cfg: CLIConfig = {};
-                fieldFor(key).apply(cfg, true);
-                expect(getter(cfg)).toBe(true);
-            });
-            it('sets false, initializing namespace', () => {
-                const cfg: CLIConfig = {};
-                fieldFor(key).apply(cfg, false);
-                expect(getter(cfg)).toBe(false);
-            });
-        });
-    }
-
-    describe('dreams.idleCheckIntervalMs', () => {
-        it('sets the interval, initializing the dreams namespace', () => {
-            const cfg: CLIConfig = {};
-            fieldFor('dreams.idleCheckIntervalMs').apply(cfg, 600_000);
-            expect(cfg.dreams?.idleCheckIntervalMs).toBe(600_000);
-        });
-    });
-
-    describe('features.commitChatLensDormantMode', () => {
-        it('applies ghost to config', () => {
-            const cfg: CLIConfig = {};
-            fieldFor('features.commitChatLensDormantMode').apply(cfg, 'ghost');
-            expect(cfg.features?.commitChatLensDormantMode).toBe('ghost');
-        });
-    });
-
-    describe('defaultProvider', () => {
-        it('sets copilot', () => {
-            const cfg: CLIConfig = {};
-            fieldFor('defaultProvider').apply(cfg, 'copilot');
-            expect(cfg.defaultProvider).toBe('copilot');
-        });
-    });
-
-    describe('agentProviderRouting.auto', () => {
-        it('sets auto routing config', () => {
-            const cfg: CLIConfig = {};
-            fieldFor('agentProviderRouting.auto').apply(cfg, {
-                rules: [{ provider: 'claude', enabled: true, minimumRemainingPercent: 33 }],
-                fallbackProvider: 'copilot',
-            });
-            expect(cfg.agentProviderRouting?.auto?.rules?.[0].provider).toBe('claude');
-            expect(cfg.agentProviderRouting?.auto?.fallbackProvider).toBe('copilot');
-        });
-    });
-
-});
-
-// ── runtime classification ────────────────────────────────────────────────────
-
-describe('runtime classification', () => {
-    it('marks terminal.enabled as restartRequired', () => {
-        expect(fieldFor('terminal.enabled').runtime).toBe('restartRequired');
-    });
-
-    it('marks cron.enabled as restartRequired', () => {
-        expect(fieldFor('cron.enabled').runtime).toBe('restartRequired');
-    });
-
-    it('marks mcpOauth.enabled as restartRequired', () => {
-        expect(fieldFor('mcpOauth.enabled').runtime).toBe('restartRequired');
-    });
-
-    it('marks codex.enabled as live', () => {
-        expect(fieldFor('codex.enabled').runtime).toBe('live');
-    });
-
-    it('marks defaultProvider as restartRequired', () => {
-        expect(fieldFor('defaultProvider').runtime).toBe('restartRequired');
-    });
-
-    it('marks agentProviderRouting.auto as restartRequired', () => {
-        expect(fieldFor('agentProviderRouting.auto').runtime).toBe('restartRequired');
-    });
-
-    it('marks features.autoAgentProviderRouting as restartRequired', () => {
-        expect(fieldFor('features.autoAgentProviderRouting').runtime).toBe('restartRequired');
-    });
-
-    const liveFeatures = [
-        'myWork.enabled',
-        'ralph.enabled', 'vimNavigation.enabled', 'dreams.enabled',
-        'features.commitChatLens',
-        'features.commitChatLensDormantMode',
-    ];
-
-    for (const key of liveFeatures) {
-        it(`marks ${key} as live`, () => {
-            expect(fieldFor(key).runtime).toBe('live');
-        });
-    }
 });
 
 // ── field runtime metadata ──

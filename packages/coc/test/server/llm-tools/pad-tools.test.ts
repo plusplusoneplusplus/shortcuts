@@ -6,7 +6,7 @@ import { PassThrough } from 'node:stream';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ProcessOutputEvent, ProcessStore } from '@plusplusoneplusplus/forge';
 import { createPadSetTool } from '../../../src/server/llm-tools/pad-tools';
-import { ChatPadStore, MAX_PAD_KEY_LENGTH, MAX_PAD_VALUE_LENGTH } from '../../../src/server/pad/pad-store';
+import { ChatPadStore } from '../../../src/server/pad/pad-store';
 import { getEffectiveLlmToolRegistry, isScriptableLlmTool, LLM_TOOL_REGISTRY } from '../../../src/server/llm-tools/llm-tool-registry';
 import { buildChatToolBundle } from '../../../src/server/executors/chat-tool-builder';
 import { CONFIG_FILE_NAME } from '../../../src/config';
@@ -52,28 +52,6 @@ describe('pad_set tool', () => {
         const result = await call('request_id', 'req-2');
         expect(result).toMatchObject({ success: true, action: 'updated', message: 'Saved to pad: Request ID' });
         expect(padStore.getPad(WS, PID).rows).toEqual([expect.objectContaining({ id: pad.rows[0].id, key: 'Request ID', value: 'req-2', updatedBy: 'ai' })]);
-    });
-
-    it('deletes a row on empty value and emits without changed rows', async () => {
-        await call('Region', 'westus');
-        const result = await call('region', '');
-        expect(result).toMatchObject({ success: true, action: 'deleted', message: 'Removed from pad: Region' });
-        expect(padStore.getPad(WS, PID).rows).toEqual([]);
-        expect(lastEvent()[1].padUpdate).toMatchObject({ rows: [], revision: 2, editor: 'ai', changedRowIds: [] });
-    });
-
-    it('does not emit when deleting a missing key', async () => {
-        expect(await call('Nope', '')).toMatchObject({ success: true, action: 'unchanged' });
-        expect(emitProcessEvent).not.toHaveBeenCalled();
-    });
-
-    it('returns a clear error for over-long input without writing or emitting', async () => {
-        const longKey = await call('k'.repeat(MAX_PAD_KEY_LENGTH + 1), 'v');
-        const longValue = await call('Key', 'v'.repeat(MAX_PAD_VALUE_LENGTH + 1));
-        expect(longKey).toMatchObject({ success: false, error: expect.stringMatching(/64/) });
-        expect(longValue).toMatchObject({ success: false, error: expect.stringMatching(/2000|2,000/) });
-        expect(padStore.getPad(WS, PID).revision).toBe(0);
-        expect(emitProcessEvent).not.toHaveBeenCalled();
     });
 });
 

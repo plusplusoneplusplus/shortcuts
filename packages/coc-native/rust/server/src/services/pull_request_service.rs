@@ -14,7 +14,7 @@ use coc_api::v1::{
     AutoMerge, AutoMergeState, Check, CheckState, ChecksState, CreateReviewCommentRequest,
     CreateReviewCommentResponse, DiffStats, GetCheckLogRequest, GetCheckLogResponse,
     GetPullRequestDiffRequest, GetPullRequestDiffResponse, GetPullRequestRequest,
-    GetPullRequestResponse, ListPullRequestChecksRequest, ListPullRequestChecksResponse,
+    GetPullRequestResponse, ListCommitPullRequestsRequest, ListCommitPullRequestsResponse, ListPullRequestChecksRequest, ListPullRequestChecksResponse,
     ListPullRequestCommitsRequest, ListPullRequestCommitsResponse, ListPullRequestsRequest,
     ListPullRequestsResponse, ListReviewThreadsRequest, ListReviewThreadsResponse,
     ListReviewersRequest, ListReviewersResponse, MergePullRequestRequest, MergePullRequestResponse,
@@ -56,6 +56,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let _ = context.stores.pull_requests.set(actions.clone());
     method(registry, &actions, "ListPullRequests", list);
     method(registry, &actions, "GetPullRequest", get);
+    method(registry, &actions, "ListCommitPullRequests", for_commit);
     method(registry, &actions, "ListPullRequestCommits", commits);
     method(registry, &actions, "ListPullRequestChecks", checks);
     method(registry, &actions, "ListReviewers", reviewers);
@@ -202,6 +203,20 @@ async fn get(
         mark(&viewer, &mut out.reviewers);
     }
     Ok(GetPullRequestResponse { pull_request: Some(out) })
+}
+
+async fn for_commit(
+    actions: Actions,
+    req: ListCommitPullRequestsRequest,
+) -> Result<ListCommitPullRequestsResponse, Answer> {
+    required(&req.repo_id, "repo_id")?;
+    required(&req.sha, "sha")?;
+    if !(7..=64).contains(&req.sha.len()) || !req.sha.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(invalid("sha must be a commit hash"));
+    }
+    let found = actions.for_commit(&req.repo_id, &req.sha).await?;
+    let pull_requests = found.iter().map(|pr| summary(pr, &req.repo_id)).collect();
+    Ok(ListCommitPullRequestsResponse { pull_requests })
 }
 
 async fn commits(

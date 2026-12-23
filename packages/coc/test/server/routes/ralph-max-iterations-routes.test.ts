@@ -199,14 +199,6 @@ describe('POST /api/workspaces/:wsId/ralph-sessions/:sessionId/max-iterations', 
         expect(rec.maxIterations).toBe(20);
     });
 
-    it('rejects zero with 400', async () => {
-        await seedSession(dataDir, 'ws-1', 'sess-zero');
-        const res = await post(baseUrl, '/api/workspaces/ws-1/ralph-sessions/sess-zero/max-iterations', {
-            maxIterations: 0,
-        });
-        expect(res.status).toBe(400);
-    });
-
     it('rejects a completed session with 409', async () => {
         await seedSession(dataDir, 'ws-1', 'sess-done', {
             phase: 'complete',

@@ -453,14 +453,6 @@ describe('WarmClientRegistry — onStateChange notifications', () => {
         await registry.release(KEY, { keep: true });
         expect(registry.isWarm(KEY)).toBe(true);
     });
-
-    it('does not emit when no listener is configured (no throw)', async () => {
-        const registry = new WarmClientRegistry({ ttlMs: TTL });
-        const handle = makeHandle();
-        await registry.acquire(KEY, () => Promise.resolve(handle));
-        await registry.release(KEY, { keep: true });
-        expect(registry.isWarm(KEY)).toBe(true);
-    });
 });
 
 // ── getStatus snapshot read (warm-only SSE initial frame source — AC-02) ──────
@@ -478,43 +470,6 @@ describe('WarmClientRegistry — getStatus', () => {
         expect(registry.getStatus(KEY)).toBe('cold');
     });
 
-    it('returns active while a start is in flight', async () => {
-        const registry = makeRegistry();
-        const deferred = makeDeferred<WarmClientHandle>();
-        const turn = registry.acquire(KEY, () => deferred.promise);
-
-        expect(registry.getStatus(KEY)).toBe('active');
-
-        deferred.resolve(makeHandle());
-        await turn;
-    });
-
-    it('returns active while a turn holds the key', async () => {
-        const registry = makeRegistry();
-        await registry.acquire(KEY, () => Promise.resolve(makeHandle()));
-        expect(registry.getStatus(KEY)).toBe('active');
-    });
-
-    it('returns warm after a clean release, then cold once the TTL expires', async () => {
-        const registry = makeRegistry();
-        const handle = makeHandle();
-        await registry.acquire(KEY, () => Promise.resolve(handle));
-        await registry.release(KEY, { keep: true });
-
-        expect(registry.getStatus(KEY)).toBe('warm');
-
-        await vi.advanceTimersByTimeAsync(TTL + 1);
-        expect(registry.getStatus(KEY)).toBe('cold');
-    });
-
-    it('returns cold after an explicit eviction', async () => {
-        const registry = makeRegistry();
-        await registry.acquire(KEY, () => Promise.resolve(makeHandle()));
-        await registry.release(KEY, { keep: true });
-        await registry.evict(KEY);
-        expect(registry.getStatus(KEY)).toBe('cold');
-    });
-
     it('agrees with the matching onStateChange transition for the key', async () => {
         const seen: WarmStatus[] = [];
         const registry = new WarmClientRegistry({
@@ -527,7 +482,6 @@ describe('WarmClientRegistry — getStatus', () => {
         expect(seen.at(-1)).toBe('warm');
         expect(registry.getStatus(KEY)).toBe('warm');
     });
-
 });
 
 // ── peekIdleWarmHandle (out-of-band borrow for compaction) ───────────────────

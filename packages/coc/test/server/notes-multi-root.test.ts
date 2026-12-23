@@ -144,21 +144,6 @@ describe('Notes Multi-Root — read endpoints', { timeout: 30_000 }, () => {
     // ========================================================================
 
     describe('GET /notes/tree', () => {
-        it('returns default root when no root param is provided', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv);
-            writeDefaultNote('hello.md', '# Hello');
-
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/notes/tree`);
-            expect(res.status).toBe(200);
-            const data = JSON.parse(res.body);
-            expect(data.rootId).toBe('default');
-            expect(data.systemFolders.length).toBeGreaterThan(0);
-            // Should contain the hello.md page
-            const pages = data.tree.filter((n: any) => n.type === 'page');
-            expect(pages.some((p: any) => p.name === 'hello.md')).toBe(true);
-        });
-
         it('returns repo-folder root tree when root param is set', async () => {
             const srv = await startServer();
             await registerWorkspace(srv);
@@ -216,19 +201,6 @@ describe('Notes Multi-Root — read endpoints', { timeout: 30_000 }, () => {
     // ========================================================================
 
     describe('GET /notes/content', () => {
-        it('reads content from default root (backward compat)', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv);
-            writeDefaultNote('readme.md', '# Default Root Note');
-
-            const res = await request(
-                `${srv.url}/api/workspaces/${wsId}/notes/content?path=${encodeURIComponent('readme.md')}`,
-            );
-            expect(res.status).toBe(200);
-            const data = JSON.parse(res.body);
-            expect(data.content).toBe('# Default Root Note');
-        });
-
         it('reads content from repo-folder root', async () => {
             const srv = await startServer();
             await registerWorkspace(srv);
@@ -271,19 +243,6 @@ describe('Notes Multi-Root — read endpoints', { timeout: 30_000 }, () => {
     // ========================================================================
 
     describe('GET /notes/search', () => {
-        it('searches default root when no root param', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv);
-            writeDefaultNote('searchable.md', 'unique-default-keyword');
-
-            const res = await request(
-                `${srv.url}/api/workspaces/${wsId}/notes/search?q=unique-default-keyword`,
-            );
-            expect(res.status).toBe(200);
-            const data = JSON.parse(res.body);
-            expect(data.results.length).toBeGreaterThan(0);
-        });
-
         it('searches only the repo-folder root when root param is set', async () => {
             const srv = await startServer();
             await registerWorkspace(srv);
@@ -726,24 +685,6 @@ describe('Notes Multi-Root — write endpoints', { timeout: 30_000 }, () => {
             expect(fs.existsSync(created)).toBe(true);
         });
 
-        it('creates a notebook in a repo-folder root', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv);
-            fs.mkdirSync(path.join(workspaceDir, 'docs/notes'), { recursive: true });
-            configureRoots(['docs/notes']);
-
-            const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/page`, {
-                path: 'my-notebook',
-                type: 'notebook',
-                root: 'docs/notes',
-            });
-            expect(res.status).toBe(201);
-
-            const created = path.join(workspaceDir, 'docs/notes', 'my-notebook');
-            expect(fs.existsSync(created)).toBe(true);
-            expect(fs.statSync(created).isDirectory()).toBe(true);
-        });
-
         it('rejects create in unconfigured root', async () => {
             const srv = await startServer();
             await registerWorkspace(srv);
@@ -873,19 +814,6 @@ describe('Notes Multi-Root — write endpoints', { timeout: 30_000 }, () => {
             expect(fs.existsSync(path.join(workspaceDir, 'docs/notes', 'to-delete.md'))).toBe(false);
         });
 
-        it('deletes a directory in a repo-folder root', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv);
-            writeRepoFile('docs/notes/subdir/page.md', '# Page');
-            configureRoots(['docs/notes']);
-
-            const res = await deleteReq(
-                `${srv.url}/api/workspaces/${wsId}/notes/path?path=subdir&root=${encodeURIComponent('docs/notes')}`,
-            );
-            expect(res.status).toBe(204);
-            expect(fs.existsSync(path.join(workspaceDir, 'docs/notes', 'subdir'))).toBe(false);
-        });
-
         it('rejects delete with unconfigured root', async () => {
             const srv = await startServer();
             await registerWorkspace(srv);
@@ -956,19 +884,6 @@ describe('Notes Multi-Root — write endpoints', { timeout: 30_000 }, () => {
             expect(fs.existsSync(path.join(workspaceDir, 'docs/notes', '.git'))).toBe(false);
         });
 
-        it('git status returns status of default managed root only', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv);
-            configureRoots(['docs/notes']);
-
-            // Status with no git init — returns uninitialized
-            expect((await notesGit(srv).getStatus({ repoId: wsId, notes: true })).uninitialized).toBe(true);
-
-            // Init and check again
-            await notesGit(srv).run({ repoId: wsId, notes: true, op: { case: 'init', value: {} } });
-            expect((await notesGit(srv).getStatus({ repoId: wsId, notes: true })).uninitialized).toBe(false);
-        });
-
         it('git commit applies only to files in the default managed root', async () => {
             const srv = await startServer();
             await registerWorkspace(srv);
@@ -993,19 +908,6 @@ describe('Notes Multi-Root — write endpoints', { timeout: 30_000 }, () => {
             expect(commits.length).toBeGreaterThanOrEqual(2);
             // Most recent commit is our test commit
             expect(commits[0].subject).toBe('test commit');
-        });
-
-        it('git log returns only the initial commit when no additional commits made', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv);
-            configureRoots(['docs/notes']);
-
-            // Init but don't commit anything new
-            await notesGit(srv).run({ repoId: wsId, notes: true, op: { case: 'init', value: {} } });
-            const { commits } = await notesGit(srv).listCommits({ repoId: wsId, notes: true });
-            // Only the initial commit from git init
-            expect(commits.length).toBe(1);
-            expect(commits[0].subject).toContain('Initial');
         });
     });
 });

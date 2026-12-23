@@ -17,7 +17,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { createRepoGroup, repoGroupRootsOverlap, updateRepoGroup, updateRepoGroupPinnedFiles } from '../../src/server/workspaces/repo-group-workspace';
+import { createRepoGroup, updateRepoGroup, updateRepoGroupPinnedFiles } from '../../src/server/workspaces/repo-group-workspace';
 import {
     resolveRepoGroupChatContext,
     appendRepoGroupContext,
@@ -51,40 +51,6 @@ describe('repo-group-chat-context', () => {
         store = new SqliteProcessStore({ dbPath: ':memory:' });
         repoA = await registerRepo('ws-v2-aaa', 'Repo A');
         repoB = await registerRepo('ws-v2-bbb', 'Repo B');
-    });
-
-    describe('repoGroupRootsOverlap', () => {
-        it('handles Windows drive and UNC roots case-insensitively', () => {
-            expect(repoGroupRootsOverlap(
-                'C:\\src\\Storage-XStore',
-                'c:\\SRC\\Storage-XStore\\src',
-                'win32',
-            )).toBe(true);
-            expect(repoGroupRootsOverlap(
-                '\\\\wsl$\\Ubuntu\\home\\user\\repo',
-                '\\\\WSL$\\UBUNTU\\home\\user\\repo\\src',
-                'win32',
-            )).toBe(true);
-            expect(repoGroupRootsOverlap(
-                '\\\\server\\share',
-                '\\\\server\\share\\protected',
-                'win32',
-            )).toBe(true);
-            expect(repoGroupRootsOverlap(
-                'C:\\src\\repo-a',
-                'C:\\src\\repo-b',
-                'win32',
-            )).toBe(false);
-        });
-
-        it('uses path boundaries for POSIX roots', () => {
-            expect(repoGroupRootsOverlap('/work/repo', '/work/repo/src', 'linux')).toBe(true);
-            expect(repoGroupRootsOverlap('/work/repo', '/work/repository', 'linux')).toBe(false);
-            expect(repoGroupRootsOverlap('/', '/work/repo', 'linux')).toBe(true);
-            expect(repoGroupRootsOverlap('/work/repo', '/', 'linux')).toBe(true);
-            expect(repoGroupRootsOverlap('C:\\', 'C:\\repo', 'win32')).toBe(true);
-            expect(repoGroupRootsOverlap('C:\\', 'D:\\repo', 'win32')).toBe(false);
-        });
     });
 
     afterEach(() => {

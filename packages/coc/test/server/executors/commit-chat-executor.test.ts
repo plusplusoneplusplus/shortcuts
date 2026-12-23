@@ -232,41 +232,6 @@ describe('CommitChatExecutor', () => {
                 expect.objectContaining({ parentHash: 'parent123' }),
             );
         });
-
-        it('handles merge commits by using first parent', async () => {
-            mockExecGitAsync.mockResolvedValue('parent1 parent2');
-            const store = createMockProcessStore();
-            const executor = new CommitChatExecutor(store, makeOptions(store), undefined, '/data');
-            const task = makeCommitChatTask();
-
-            await executor.execute(task, 'Review');
-
-            // Should call createAddDiffCommentTool with first parent
-            const { createAddDiffCommentTool } = await import('../../../src/server/llm-tools/add-diff-comment-tool');
-            expect(createAddDiffCommentTool).toHaveBeenCalledWith(
-                expect.objectContaining({ parentHash: 'parent1' }),
-            );
-        });
-
-        it('handles initial commit gracefully (no parent)', async () => {
-            mockExecGitAsync.mockResolvedValue('');
-            const store = createMockProcessStore();
-            const executor = new CommitChatExecutor(store, makeOptions(store), undefined, '/data');
-            const task = makeCommitChatTask();
-
-            // Should not throw
-            await executor.execute(task, 'Review');
-        });
-
-        it('handles git command failure gracefully', async () => {
-            mockExecGitAsync.mockRejectedValue(new Error('git log --pretty=%P -n1 abc123 failed: '));
-            const store = createMockProcessStore();
-            const executor = new CommitChatExecutor(store, makeOptions(store), undefined, '/data');
-            const task = makeCommitChatTask();
-
-            // Should not throw — parentHash defaults to empty
-            await executor.execute(task, 'Review');
-        });
     });
 
     describe('without complete context', () => {

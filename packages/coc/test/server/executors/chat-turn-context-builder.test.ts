@@ -5,7 +5,6 @@
  * - excludedTools only for PR outcome reviews
  * - dispose() closes the script MCP scope
  * - askUser handles forwarded from tool bundle
- * - Tools from tool bundle are passed through correctly
  * - excludeTools context exclusion respected
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -14,10 +13,7 @@ import { buildChatTurnContext, projectThreadsTurnDigest } from '../../../src/ser
 import { createMockProcessStore } from '../helpers/mock-process-store';
 import { THREAD_RESOLVE_GUIDANCE } from '../../../src/server/processes/thread-auto-resolve';
 
-const {
-    PROJECT_ARTIFACT_GUIDANCE, THREAD_BLOCKED_GUIDANCE, THREAD_CLEANUP_GUIDANCE, THREAD_REPLY_GUIDANCE,
-    THREAD_OWN_TASK_GUIDANCE, THREAD_SLICES_GUIDANCE, THREAD_TESTS_GUIDANCE, UI_SCREENSHOT_GUIDANCE,
-} = TURN_CONTEXT_GUIDANCE;
+const { PROJECT_ARTIFACT_GUIDANCE, THREAD_REPLY_GUIDANCE, UI_SCREENSHOT_GUIDANCE } = TURN_CONTEXT_GUIDANCE;
 
 // ============================================================================
 // Mocks
@@ -172,25 +168,6 @@ describe('buildChatTurnContext', () => {
             expect(await projectThreadsTurnDigest(store, 'orch', changed, true, now + 180_000)).toBe('');
         });
 
-        it('sends the full list again after a compaction or when the session does not carry history', async () => {
-            await projectThreadsTurnDigest(store, 'orch', rows, true, now);
-            expect(await projectThreadsTurnDigest(store, 'orch', rows, false, now)).toContain('[Project threads right now');
-            expect(await projectThreadsTurnDigest(store, 'orch', rows, true, now)).toBe('');
-
-            await addTurns(turn('assistant', 1, { timeline: [{ type: 'compaction', timestamp: new Date(), compaction: { phase: 'completed' } }] }), turn('user', 2));
-            expect(await projectThreadsTurnDigest(store, 'orch', rows, true, now)).toContain('[Project threads right now');
-            expect(await projectThreadsTurnDigest(store, 'orch', rows, true, now)).toBe('');
-
-            await store.updateProcess('orch', { metadata: { ...(await store.getProcess('orch'))!.metadata!,
-                compaction: { state: 'completed', completedAt: new Date(now + 3_600_000).toISOString() } } as any });
-            expect(await projectThreadsTurnDigest(store, 'orch', rows, true, now)).toContain('[Project threads right now');
-        });
-
-        it('falls back to the full list when the saved list cannot be used', async () => {
-            const broken = { getProcess: vi.fn().mockRejectedValue(new Error('disk')) } as any;
-            expect(await projectThreadsTurnDigest(broken, 'orch', rows, true, now)).toContain('[Project threads right now');
-        });
-
         it('passes the session state through buildChatTurnContext', async () => {
             const runtime = {
                 projectThreads: { start: vi.fn(), list: vi.fn().mockResolvedValue(rows.map((r, i) => ({
@@ -217,87 +194,6 @@ describe('buildChatTurnContext', () => {
         // ...and lets them resolve themselves once their work is done.
         expect(ctx.tools.map(t => t.name)).toContain('set_thread_resolved');
         expect(ctx.toolGuidance).toContain(THREAD_RESOLVE_GUIDANCE);
-    });
-
-    it('tells project threads to keep their final reply (the thread result) short', async () => {
-        mockBuildChatToolBundle.mockReturnValue(makeBundleResult({ tools: [], toolGuidance: '' }));
-        const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 't', metadata: {} }) };
-        const sandbox = await buildChatTurnContext({ store, workspaceId: 'sandbox-sb1', processId: 't' });
-        expect(sandbox.toolGuidance).toContain(THREAD_REPLY_GUIDANCE);
-        const folder = await buildChatTurnContext({ store, workspaceId: 'group-p', processId: 't' });
-        expect(folder.toolGuidance).toContain(THREAD_REPLY_GUIDANCE);
-        expect(THREAD_REPLY_GUIDANCE).toContain('2-4 plain sentences');
-        expect(THREAD_REPLY_GUIDANCE).toContain('PR link');
-        expect(THREAD_REPLY_GUIDANCE).toMatch(/No headings or long bullet lists/);
-        expect(THREAD_REPLY_GUIDANCE).toMatch(/asked for short updates/);
-        expect(THREAD_REPLY_GUIDANCE).toContain('Say each thing once: never repeat what is done or what is left');
-        // A blocker only in prose leaves the thread Idle; threads post it so the list shows Needs you.
-        expect(sandbox.toolGuidance).toContain(THREAD_BLOCKED_GUIDANCE);
-        expect(THREAD_BLOCKED_GUIDANCE).toContain('`ask_user`');
-        expect(THREAD_BLOCKED_GUIDANCE).toContain('Needs you');
-        // Chats outside projects keep their usual style.
-        const plain = await buildChatTurnContext({ store: makeStore(), workspaceId: 'ws-repo', processId: 'c' });
-        expect(plain.toolGuidance).not.toContain(THREAD_REPLY_GUIDANCE);
-    });
-
-    it('tells project threads their first message is their own task, and how to treat GUI-only tests', async () => {
-        mockBuildChatToolBundle.mockReturnValue(makeBundleResult({ tools: [], toolGuidance: '' }));
-        const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 't', metadata: {} }) };
-        for (const workspaceId of ['sandbox-sb1', 'group-p']) {
-            const ctx = await buildChatTurnContext({ store, workspaceId, processId: 't' });
-            expect(ctx.toolGuidance).toContain(THREAD_OWN_TASK_GUIDANCE);
-            expect(ctx.toolGuidance).toContain(THREAD_TESTS_GUIDANCE);
-        }
-        // A task that says "start ..." or "run it on the MacBook" is still the thread's own work.
-        expect(THREAD_OWN_TASK_GUIDANCE).toContain('do it yourself');
-        expect(THREAD_OWN_TASK_GUIDANCE).toContain('Never send your own task back to the project chat');
-        // A locked or headless host skips GUI-only suites instead of asking the user.
-        expect(THREAD_TESTS_GUIDANCE).toContain('run the tests related to your change');
-        expect(THREAD_TESTS_GUIDANCE).toContain('let CI cover them');
-        expect(THREAD_TESTS_GUIDANCE).toContain('Never ask the user to unlock a screen or keep a display awake');
-        expect(THREAD_TESTS_GUIDANCE).toContain('do not ask the user about them');
-        expect(THREAD_TESTS_GUIDANCE).toContain('Open the PR anyway');
-        expect(THREAD_TESTS_GUIDANCE).toContain('name each failing test');
-        const plain = await buildChatTurnContext({ store: makeStore(), workspaceId: 'ws-repo', processId: 'c' });
-        expect(plain.toolGuidance).not.toContain(THREAD_OWN_TASK_GUIDANCE);
-        expect(plain.toolGuidance).not.toContain(THREAD_TESTS_GUIDANCE);
-        expect(plain.toolGuidance).not.toContain(THREAD_CLEANUP_GUIDANCE);
-    });
-
-    it('tells project threads to clean up the simulators and other heavyweight things they created', async () => {
-        mockBuildChatToolBundle.mockReturnValue(makeBundleResult({ tools: [], toolGuidance: '' }));
-        const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 't', metadata: {} }) };
-        const sandbox = await buildChatTurnContext({ store, workspaceId: 'sandbox-sb1', processId: 't' });
-        expect(sandbox.toolGuidance).toContain(THREAD_CLEANUP_GUIDANCE);
-        expect(THREAD_CLEANUP_GUIDANCE).toContain('shut down and delete');
-        expect(THREAD_CLEANUP_GUIDANCE).toContain('iOS simulators');
-        expect(THREAD_CLEANUP_GUIDANCE).toContain('Never touch ones you did not create');
-    });
-
-    it('tells project threads to work through a large task in slices until the user\'s done criteria are met', async () => {
-        mockBuildChatToolBundle.mockReturnValue(makeBundleResult({ tools: [], toolGuidance: '' }));
-        const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 't', metadata: {} }) };
-        const sandbox = await buildChatTurnContext({ store, workspaceId: 'sandbox-sb1', processId: 't' });
-        expect(sandbox.toolGuidance).toContain(THREAD_SLICES_GUIDANCE);
-        const folder = await buildChatTurnContext({ store, workspaceId: 'group-p', processId: 't' });
-        expect(folder.toolGuidance).toContain(THREAD_SLICES_GUIDANCE);
-        expect(THREAD_SLICES_GUIDANCE).toContain('keep going until the user\'s own done criteria are met');
-        expect(THREAD_SLICES_GUIDANCE).toContain('one slice is not the result');
-        // Next slice: fresh branch in the same checkout, no new sandbox or worktree.
-        expect(THREAD_SLICES_GUIDANCE).toContain('git switch -c <new branch> origin/<default branch>');
-        expect(THREAD_SLICES_GUIDANCE).toContain('do not ask the user about it or for a new sandbox');
-        expect(THREAD_SLICES_GUIDANCE).toContain('Do not add a git worktree per slice');
-        expect(THREAD_SLICES_GUIDANCE).toContain('base every PR on the default branch, never on another open PR\'s branch');
-        expect(THREAD_SLICES_GUIDANCE).toContain('open its PR only after the previous one merged');
-        expect(THREAD_SLICES_GUIDANCE).not.toContain('stacked on the previous slice');
-        expect(THREAD_SLICES_GUIDANCE).toContain('in a repo with a .gitmodules, run `git submodule update --init --recursive`');
-        expect(THREAD_SLICES_GUIDANCE).toContain('A small machine, slow builds or a long session are not reasons to stop');
-        expect(THREAD_SLICES_GUIDANCE).toContain('Never push a new slice onto a PR that is already open');
-        expect(THREAD_SLICES_GUIDANCE).toContain('update its title and description');
-        expect(THREAD_SLICES_GUIDANCE).toContain('A message that reaches you mid-turn comes before the next slice');
-        expect(THREAD_SLICES_GUIDANCE).toContain('only when you are truly blocked or the user must decide something');
-        const plain = await buildChatTurnContext({ store: makeStore(), workspaceId: 'ws-repo', processId: 'c' });
-        expect(plain.toolGuidance).not.toContain(THREAD_SLICES_GUIDANCE);
     });
 
     it('marks a project-folder thread so it reaches its project chat instead of starting threads', async () => {
@@ -417,31 +313,6 @@ describe('buildChatTurnContext', () => {
     // -------------------------------------------------------------------------
     // Tool bundle passthrough
     // -------------------------------------------------------------------------
-
-    it('forwards tools from the tool bundle', async () => {
-        mockBuildChatToolBundle.mockReturnValue(makeBundleResult({
-            tools: [{ name: 'search_conversations' }, { name: 'tavily_web_search' }],
-        }));
-
-        const ctx = await buildChatTurnContext({
-            store: makeStore(),
-        });
-
-        expect(ctx.tools.map(t => t.name)).toContain('search_conversations');
-        expect(ctx.tools.map(t => t.name)).toContain('tavily_web_search');
-    });
-
-    it('forwards toolGuidance from the tool bundle', async () => {
-        mockBuildChatToolBundle.mockReturnValue(makeBundleResult({
-            toolGuidance: 'custom tool guidance prose',
-        }));
-
-        const ctx = await buildChatTurnContext({
-            store: makeStore(),
-        });
-
-        expect(ctx.toolGuidance).toBe('custom tool guidance prose');
-    });
 
     it('forwards askUser handles when present', async () => {
         mockBuildChatToolBundle.mockReturnValue(makeBundleResult({

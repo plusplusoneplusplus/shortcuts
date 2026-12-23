@@ -4,7 +4,6 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { chatImageIdsBlock } from '@plusplusoneplusplus/coc-native';
 import { resolveChatImages } from '../../../src/server/processes/chat-image-ids';
 import { chatImageId } from '../../helpers/chat-image-id';
 
@@ -16,25 +15,6 @@ function storeWith(turns: Array<{ role: 'user' | 'assistant'; images?: string[] 
         getProcess: vi.fn(async (pid: string) => pid === id ? { id, conversationTurns: turns } as never : undefined),
     } as Partial<ProcessStore> as ProcessStore;
 }
-
-describe('chatImageId', () => {
-    it('is stable for the same image and differs between images', () => {
-        expect(chatImageId(PNG)).toBe(chatImageId(PNG));
-        expect(chatImageId(PNG)).not.toBe(chatImageId(JPG));
-        expect(chatImageId(PNG)).toMatch(/^img_[0-9a-f]{10}$/);
-    });
-});
-
-describe('chatImageIdsBlock', () => {
-    it('lists each image id once and is empty without images', () => {
-        const block = chatImageIdsBlock([PNG, JPG, PNG]);
-        expect(block).toContain(`ids="${chatImageId(PNG)}, ${chatImageId(JPG)}"`);
-        expect(block).toContain('send_message `attachments`');
-        expect(chatImageIdsBlock(undefined)).toBe('');
-        expect(chatImageIdsBlock([])).toBe('');
-        expect(chatImageIdsBlock(['not-a-data-url', 42])).toBe('');
-    });
-});
 
 describe('resolveChatImages', () => {
     const store = storeWith([

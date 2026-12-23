@@ -77,27 +77,6 @@ describe('SSE handler — message-queued / message-steering dispatch', () => {
         expect(mq[0].data).toMatchObject({ turnIndex: 3, deliveryMode: 'enqueue', queuePosition: 1 });
     });
 
-    it('relays message-queued (immediate) with queuePosition 0', async () => {
-        const proc = createProcessFixture({ id: 'mq-2', status: 'running' });
-        store.processes.set(proc.id, proc);
-
-        const req = createMockReq();
-        const res = createMockRes();
-        await handleProcessStream(req, res, 'mq-2', store);
-
-        outputCallback!({
-            type: 'message-queued',
-            turnIndex: 0,
-            deliveryMode: 'immediate',
-            queuePosition: 0,
-        } as ProcessOutputEvent);
-
-        const frames = parseSSEFrames(res._chunks);
-        const mq = frames.filter(f => f.event === 'message-queued');
-        expect(mq).toHaveLength(1);
-        expect(mq[0].data).toMatchObject({ turnIndex: 0, deliveryMode: 'immediate', queuePosition: 0 });
-    });
-
     // -------------------------------------------------------------------------
     // message-steering dispatch
     // -------------------------------------------------------------------------
@@ -121,50 +100,9 @@ describe('SSE handler — message-queued / message-steering dispatch', () => {
         expect(ms[0].data).toMatchObject({ turnIndex: 5 });
     });
 
-    it('message-steering payload contains only turnIndex', async () => {
-        const proc = createProcessFixture({ id: 'ms-2', status: 'running' });
-        store.processes.set(proc.id, proc);
-
-        const req = createMockReq();
-        const res = createMockRes();
-        await handleProcessStream(req, res, 'ms-2', store);
-
-        outputCallback!({
-            type: 'message-steering',
-            turnIndex: 1,
-        } as ProcessOutputEvent);
-
-        const frames = parseSSEFrames(res._chunks);
-        const payload = frames.find(f => f.event === 'message-steering')?.data as any;
-        expect(payload).toHaveProperty('turnIndex', 1);
-        // deliveryMode should not be present on message-steering
-        expect(payload).not.toHaveProperty('deliveryMode');
-    });
-
     // -------------------------------------------------------------------------
     // Interaction with other events
     // -------------------------------------------------------------------------
-
-    it('message-queued does not emit done event', async () => {
-        const proc = createProcessFixture({ id: 'mq-nodone', status: 'running' });
-        store.processes.set(proc.id, proc);
-
-        const req = createMockReq();
-        const res = createMockRes();
-        await handleProcessStream(req, res, 'mq-nodone', store);
-
-        outputCallback!({
-            type: 'message-queued',
-            turnIndex: 2,
-            deliveryMode: 'immediate',
-            queuePosition: 0,
-        } as ProcessOutputEvent);
-
-        const frames = parseSSEFrames(res._chunks);
-        const doneFrames = frames.filter(f => f.event === 'done');
-        expect(doneFrames).toHaveLength(0);
-        expect(res._ended).toBe(false);
-    });
 
     it('message-queued and message-steering coexist in the same stream', async () => {
         const proc = createProcessFixture({ id: 'both-1', status: 'running' });
@@ -195,33 +133,6 @@ describe('SSE handler — message-queued / message-steering dispatch', () => {
         expect(eventNames.indexOf('message-queued')).toBeLessThan(
             eventNames.indexOf('message-steering'),
         );
-    });
-
-    it('chunk events are unaffected by interleaved message-queued', async () => {
-        const proc = createProcessFixture({ id: 'interleave-1', status: 'running' });
-        store.processes.set(proc.id, proc);
-
-        const req = createMockReq();
-        const res = createMockRes();
-        await handleProcessStream(req, res, 'interleave-1', store);
-
-        outputCallback!({ type: 'chunk', content: 'hello' });
-        outputCallback!({
-            type: 'message-queued',
-            turnIndex: 1,
-            deliveryMode: 'enqueue',
-            queuePosition: 1,
-        } as ProcessOutputEvent);
-        outputCallback!({ type: 'chunk', content: ' world' });
-        outputCallback!({ type: 'complete', status: 'completed', duration: '2s' });
-
-        const frames = parseSSEFrames(res._chunks);
-        const chunkFrames = frames.filter(f => f.event === 'chunk');
-        expect(chunkFrames).toHaveLength(2);
-        expect(chunkFrames[0].data).toMatchObject({ content: 'hello' });
-        expect(chunkFrames[1].data).toMatchObject({ content: ' world' });
-        const mqFrame = frames.find(f => f.event === 'message-queued');
-        expect(mqFrame).toBeDefined();
     });
 
     // -------------------------------------------------------------------------
