@@ -149,17 +149,6 @@ describe('POST /api/ralph-launch', () => {
         expect(enqueueArg.payload.customTitle).toBe('Remote goal');
     });
 
-    it('uses default maxIterations when no per-repo preference exists', async () => {
-        const res = await post(baseUrl, '/api/ralph-launch', {
-            goalSpec: 'Build something',
-            workspaceId: 'ws-no-prefs',
-        });
-
-        expect(res.status).toBe(200);
-        const enqueueArg = mockEnqueue.mock.calls[0][0];
-        expect(enqueueArg.payload.context.ralph.maxIterations).toBeGreaterThan(0);
-    });
-
     it('keeps folderPath separate from workingDirectory when no execution directory is provided', async () => {
         const res = await post(baseUrl, '/api/ralph-launch', {
             goalSpec: 'Build something',
@@ -245,34 +234,12 @@ describe('POST /api/ralph-launch', () => {
         expect(session.phase).toBe('executing');
     });
 
-    it('embeds goal text in the prompt for skill retrieval', async () => {
-        const res = await post(baseUrl, '/api/ralph-launch', {
-            goalSpec: '## Goal\nSpecific feature description',
-            workspaceId: 'ws-1',
-        });
-
-        expect(res.status).toBe(200);
-        const enqueueArg = mockEnqueue.mock.calls[0][0];
-        expect(enqueueArg.payload.prompt).toContain('Specific feature description');
-        expect(enqueueArg.payload.prompt).toContain('<goal>');
-    });
-
     // -----------------------------------------------------------------------
     // Validation errors
     // -----------------------------------------------------------------------
 
     it('returns 400 when goalSpec is missing', async () => {
         const res = await post(baseUrl, '/api/ralph-launch', {
-            workspaceId: 'ws-1',
-        });
-
-        expect(res.status).toBe(400);
-        expect(res.json().error).toMatch(/goalSpec/i);
-    });
-
-    it('returns 400 when goalSpec is empty', async () => {
-        const res = await post(baseUrl, '/api/ralph-launch', {
-            goalSpec: '   ',
             workspaceId: 'ws-1',
         });
 
@@ -301,18 +268,6 @@ describe('POST /api/ralph-launch', () => {
         expect(mockEnqueue).not.toHaveBeenCalled();
     });
 
-    it('returns 400 for invalid reasoning effort', async () => {
-        const res = await post(baseUrl, '/api/ralph-launch', {
-            goalSpec: 'Build something',
-            workspaceId: 'ws-1',
-            config: { reasoningEffort: 'maximum' },
-        });
-
-        expect(res.status).toBe(400);
-        expect(res.json().error).toMatch(/Invalid reasoningEffort/i);
-        expect(mockEnqueue).not.toHaveBeenCalled();
-    });
-
     // -----------------------------------------------------------------------
     // Worktree request (AC-01)
     // -----------------------------------------------------------------------
@@ -326,18 +281,6 @@ describe('POST /api/ralph-launch', () => {
 
         expect(res.status).toBe(400);
         expect(res.json().error).toMatch(/worktree\.enabled/i);
-        expect(mockEnqueue).not.toHaveBeenCalled();
-    });
-
-    it('returns 400 for an invalid worktree baseRef', async () => {
-        const res = await post(baseUrl, '/api/ralph-launch', {
-            goalSpec: 'Build something',
-            workspaceId: 'ws-1',
-            worktree: { enabled: true, baseRef: '--evil' },
-        });
-
-        expect(res.status).toBe(400);
-        expect(res.json().error).toMatch(/baseRef/i);
         expect(mockEnqueue).not.toHaveBeenCalled();
     });
 

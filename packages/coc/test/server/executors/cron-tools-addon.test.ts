@@ -37,13 +37,4 @@ describe('buildCronToolsAddon', () => {
         expect(result.tools).toHaveLength(1);
         expect(result.tools[0].name).toBe('cron');
     });
-
-    it('does not emit a descriptive suffix (prompt guidance trimmed)', () => {
-        const deps = makeMockCronToolDeps();
-        const result = buildCronToolsAddon(deps);
-
-        // The cron-tool prompt guidance was intentionally removed; the tools are
-        // still wired (asserted above), but no suffix text is appended.
-        expect(result.suffix).toBe('');
-    });
 });

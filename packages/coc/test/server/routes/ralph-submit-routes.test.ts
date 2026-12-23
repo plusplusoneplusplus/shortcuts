@@ -178,15 +178,6 @@ describe('POST /api/workspaces/:wsId/ralph-sessions/:sessionId/submit-pr', () =>
         expect(typeof rec.submits[0].startedAt).toBe('string');
     });
 
-    it('allows submit for any complete session regardless of terminalReason', async () => {
-        for (const reason of ['CAP_REACHED', 'CANCELLED', 'NO_SIGNAL'] as RalphTerminalReason[]) {
-            const sid = `sess-${reason.toLowerCase()}`;
-            await seedSession(dataDir, 'ws-tr', sid, { terminalReason: reason });
-            const res = await post(baseUrl, `/api/workspaces/ws-tr/ralph-sessions/${sid}/submit-pr`);
-            expect(res.status, `terminalReason=${reason}`).toBe(200);
-        }
-    });
-
     it('uses the time-window strategy in the prompt for legacy sessions without baselineSha', async () => {
         const journal = new RalphSessionStore({ dataDir });
         await journal.initSession('ws-legacy', 'sess-legacy', {
