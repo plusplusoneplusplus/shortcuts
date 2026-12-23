@@ -1,5 +1,5 @@
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { PullRequestChatBindingStore } from '../processes/pull-request-chat-binding-store';
+import { PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import { bareTaskIdForProcess } from '../processes/record-pull-request-binding';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from '../sandboxes/sandbox-service';
 import { sandboxRepoInfoForOrigin } from '../sandboxes/sandbox-pr-repo';

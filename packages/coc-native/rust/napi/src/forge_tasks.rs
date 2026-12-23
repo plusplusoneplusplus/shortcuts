@@ -1,4 +1,4 @@
-use coc_native_core::forge_tasks::{self, FeatureFolderFiles, ScannedTaskFolder, SelectedContext};
+use coc_native_core::forge_tasks::{self, FeatureFolderFiles, SelectedContext};
 use napi::bindgen_prelude::AsyncTask;
 use napi::{Error, Status};
 use napi_derive::napi;
@@ -69,20 +69,6 @@ pub fn forge_tasks_build_system_prompt(
     let existing = existing_folders.unwrap_or_default();
     let auto = auto_tasks_root.as_deref().map(|root| (root, existing.as_slice()));
     forge_tasks::build_plan_generation_system_prompt(&target_path, auto)
-}
-
-/// The active task tree under `tasks_folder` (`getFullTaskHierarchy`).
-#[napi(ts_return_type = "Promise<ScannedTaskFolder>")]
-pub fn forge_tasks_scan_hierarchy(tasks_folder: String) -> AsyncTask<Blocking<ScannedTaskFolder>> {
-    AsyncTask::new(Blocking::new(move || Ok(forge_tasks::scan_task_hierarchy(&tasks_folder))))
-}
-
-/// The `archive` folder node for `archive_dir` (coc's `buildArchiveFolderNode`).
-#[napi(ts_return_type = "Promise<ScannedTaskFolder>")]
-pub fn forge_tasks_scan_archive_folder(
-    archive_dir: String,
-) -> AsyncTask<Blocking<ScannedTaskFolder>> {
-    AsyncTask::new(Blocking::new(move || Ok(forge_tasks::scan_archive_folder(&archive_dir))))
 }
 
 /// The feature folder files for a from-feature prompt. Rejects when a plan or

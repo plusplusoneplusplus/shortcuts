@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { getOrCreateServerIdentity } from '@plusplusoneplusplus/coc-native';
-import { DocumentCollection } from '../storage/document-collection';
+import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 import { parsePullRequestUrl } from '../triggers/pr-status-fetcher';
 
 export const DELEGATED_JOBS_COLLECTION = 'delegated-jobs';

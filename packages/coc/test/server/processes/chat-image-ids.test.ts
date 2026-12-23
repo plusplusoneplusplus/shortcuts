@@ -4,7 +4,9 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { chatImageId, chatImageIdsBlock, resolveChatImages } from '../../../src/server/processes/chat-image-ids';
+import { chatImageIdsBlock } from '@plusplusoneplusplus/coc-native';
+import { resolveChatImages } from '../../../src/server/processes/chat-image-ids';
+import { chatImageId } from '../../helpers/chat-image-id';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
 const JPG = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';

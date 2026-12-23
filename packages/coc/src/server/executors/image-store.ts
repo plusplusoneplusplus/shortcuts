@@ -8,7 +8,7 @@
 
 import { ImageBlobStore } from '@plusplusoneplusplus/coc-native';
 
-export { saveImagesToTempFiles, cleanupTempDir, parseDataUrl, isImageDataUrl } from '../core/image-utils';
+export { saveImagesToTempFiles, cleanupTempDir, parseDataUrl, isImageDataUrl } from '@plusplusoneplusplus/coc-native';
 
 /**
  * Rehydrate externalized images into a payload object.

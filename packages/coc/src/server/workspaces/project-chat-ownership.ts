@@ -21,8 +21,8 @@ import { projectChatOwners, ProjectChatsStore } from '@plusplusoneplusplus/coc-n
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { getRepoDataPath } from '../paths';
 import { CHAT_PADS_DIR_NAME } from '../pad/pad-store';
-import { CHAT_SIDENOTES_DIR_NAME, sidenoteFileName } from '../processes/chat-sidenotes/chat-sidenotes-manager';
-import { noteDocumentsWritten } from '../storage/document-collection';
+import { CHAT_SIDENOTES_DIR_NAME, sidenoteFileName } from '@plusplusoneplusplus/coc-native';
+import { noteDocumentsWritten } from '@plusplusoneplusplus/coc-native';
 import type { CanvasStore } from '../canvas/canvas-store';
 
 export { projectChatOwners };

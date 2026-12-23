@@ -265,6 +265,69 @@ export class FollowUpExecutor extends ChatBaseExecutor {
         options?: FollowUpTurnOptions,
         preparedSandbox?: import('@plusplusoneplusplus/coc-shared/coc').SandboxInfo,
     ): Promise<void> {
+        try {
+            await this.runFollowUp(
+                processId, message, attachments, mode, deliveryMode, images, selectedSkillNames, model,
+                turnSource, reasoningEffort, strictResumeSessionId, options, preparedSandbox,
+            );
+        } catch (error) {
+            await this.settleEarlyFailure(processId, error);
+            throw error;
+        }
+    }
+
+    /**
+     * Failures before the turn's own try block (disabled provider, missing
+     * sign-in, bad model, skill config) leave the chat marked running by the
+     * upstream accept step. Settle it as failed and show the error. A process
+     * the turn already settled as failed/cancelled is left alone.
+     */
+    private async settleEarlyFailure(processId: string, error: unknown): Promise<void> {
+        try {
+            const current = await this.store.getProcess(processId);
+            if (!current || current.status === 'failed' || current.status === 'cancelled') { return; }
+            const failedAt = new Date();
+            if (current.status === 'cancelling') {
+                await this.store.updateProcess(processId, { status: 'cancelled', endTime: failedAt });
+                this.store.emitProcessComplete(processId, 'cancelled', '0ms');
+                return;
+            }
+            const errorMsg = error instanceof Error ? error.message : String(error);
+            await this.store.appendConversationTurn(
+                processId,
+                (turnIndex) => ({
+                    role: 'assistant' as const,
+                    content: `Error: ${errorMsg}`,
+                    timestamp: failedAt,
+                    turnIndex,
+                    timeline: [],
+                }),
+                { additionalUpdates: { status: 'failed', endTime: failedAt, error: errorMsg } },
+            );
+            this.store.emitProcessComplete(processId, 'failed', '0ms');
+        } catch (settleError) {
+            getLogger().warn(
+                LogCategory.AI,
+                `[FollowUp] Failed to settle early failure for ${processId}: ${settleError instanceof Error ? settleError.message : String(settleError)}`,
+            );
+        }
+    }
+
+    private async runFollowUp(
+        processId: string,
+        message: string,
+        attachments: Attachment[] | undefined,
+        mode: ChatMode | string | undefined,
+        deliveryMode: string | undefined,
+        images: string[] | undefined,
+        selectedSkillNames: string[] | undefined,
+        model: string | undefined,
+        turnSource: TurnSource | undefined,
+        reasoningEffort: ReasoningEffort | undefined,
+        strictResumeSessionId: string | undefined,
+        options: FollowUpTurnOptions | undefined,
+        preparedSandbox?: import('@plusplusoneplusplus/coc-shared/coc').SandboxInfo,
+    ): Promise<void> {
         const logger = getLogger();
         const startTime = Date.now();
 

@@ -16,20 +16,25 @@ on:
     - cron: '0 9 * * *'
   workflow_dispatch:
 
-# A new push to a pull request cancels its superseded run. Pushes to main share
-# one group and queue: one runs while only the newest waits, so a burst of
-# merges builds a new Rust key once (concurrent runs each rebuilt it and raced
-# to save it) and the next run restores it. Never cancelled, so main always
-# finishes and saves. Nightly and manual runs are grouped by commit.
+# Each pull request run has a group of its own, and the changes job cancels the
+# pull request's older runs (scripts/ci/cancel-runs.mjs). A shared group with
+# cancel-in-progress held the new run pending until the old one ended, and the
+# old run's gate (if: always()) still waits for a runner after a cancel.
+# Pushes to main share one group and queue: one runs while only the newest
+# waits, so a burst of merges builds a new Rust key once (concurrent runs each
+# rebuilt it and raced to save it) and the next run restores it. Never
+# cancelled, so main always finishes and saves. Nightly and manual runs are
+# grouped by commit.
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || (github.event_name == 'push' && 'main') || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.run_id || (github.event_name == 'push' && 'main') || github.sha }}
+  cancel-in-progress: false
 
 jobs:
   # What this run covers: see scripts/ci/changes.sh.
   changes:
     runs-on: ubuntu-latest
     permissions:
+      actions: write
       contents: read
       pull-requests: read
     outputs:
@@ -42,11 +47,23 @@ jobs:
       monaco_kit: ${{ steps.platforms.outputs.monaco_kit }}
       wsl: ${{ steps.platforms.outputs.wsl }}
       skippable: ${{ steps.platforms.outputs.skippable }}
-      native_others: ${{ steps.platforms.outputs.native_others }}
+      macos: ${{ steps.platforms.outputs.macos }}
+      windows: ${{ steps.platforms.outputs.windows }}
+      coc_test_macos: ${{ steps.platforms.outputs.coc_test_macos }}
     steps:
       - uses: actions/checkout@v5
         with:
           sparse-checkout: scripts/ci
+
+      - name: Cancel this pull request's older runs
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          RUN_ID: ${{ github.run_id }}
+        run: node scripts/ci/cancel-runs.mjs "$PR" "$HEAD_REPO" "$RUN_ID"
 
       - name: Choose the platforms
         id: platforms
@@ -94,7 +111,9 @@ jobs:
           bash "$GITHUB_WORKSPACE/scripts/ci-npm-audit.sh"
 
       # The Rust capabilities ship in the release binaries too.
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1  # = rust-toolchain.toml
 
       - name: Audit the Rust dependency graph
         run: |
@@ -128,7 +147,7 @@ jobs:
       - name: ESLint config and package boundary guard tests
         run: node --test scripts/eslint-config.test.mjs scripts/check-package-boundaries.test.mjs scripts/merge-native-bindings.test.mjs
       - name: Run workflow policy tests
-        run: node --test scripts/release-workflow.test.mjs scripts/ci-npm-audit.test.mjs scripts/workflow-actions.test.mjs scripts/docker-workflow.test.mjs scripts/native-addon-workflow.test.mjs scripts/e2e-cache-workflow.test.mjs scripts/shared-build-workflow.test.mjs scripts/symbol-index-benchmark-workflow.test.mjs scripts/ci/changes.test.mjs scripts/ci/stranded.test.mjs
+        run: node --test scripts/release-workflow.test.mjs scripts/ci-npm-audit.test.mjs scripts/workflow-actions.test.mjs scripts/docker-workflow.test.mjs scripts/native-addon-workflow.test.mjs scripts/e2e-cache-workflow.test.mjs scripts/shared-build-workflow.test.mjs scripts/symbol-index-benchmark-workflow.test.mjs scripts/rust-toolchain-workflow.test.mjs scripts/ci/changes.test.mjs scripts/ci/stranded.test.mjs scripts/ci/cancel-runs.test.mjs
 
   forge-test:
     runs-on: ${{ matrix.os }}
@@ -137,9 +156,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-15, windows-latest]
-        exclude: ${{ fromJSON(needs.native-ready.outputs.exclude) }}
-    steps:
+        os: [ubuntu-latest, windows-latest]
+    steps: &forge-test-steps
       - uses: actions/checkout@v5
         with:
           submodules: recursive
@@ -201,6 +219,17 @@ jobs:
   # Saves node_modules from main, once per OS, for every pull request to
   # restore. Pull requests never save it (see .github/actions/node-deps): their
   # private copies crowded main's native binaries out of the 10 GB cache.
+  forge-test-macos:
+    name: forge-test-macos (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    if: ${{ !cancelled() && needs.coc-native-macos.result == 'success' && github.event_name != 'push' }}
+    needs: [coc-native-macos, changes]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15]
+    steps: *forge-test-steps
+
   node-modules-warm:
     runs-on: ${{ matrix.os }}
     if: github.event_name == 'push'
@@ -227,16 +256,18 @@ jobs:
   # The Rust gate plus the N-API boundary suite on every platform we ship, and
   # the binaries every server-booting job downloads.
   #
-  # macOS and Windows build here; Linux builds in coc-native-linux, which runs
-  # the same steps. They are two jobs so the Linux-only consumers (e2e, the
-  # docker smoke) start as soon as the Linux addon exists instead of waiting
-  # for the slower Windows and macOS builds.
+  # Windows builds here; Linux builds in coc-native-linux and macOS in
+  # coc-native-macos, which run the same steps. They are separate jobs so each
+  # platform's consumers start as soon as their own addon exists: the
+  # Linux-only ones (e2e, the docker smoke) do not wait for Windows, and
+  # nothing on Linux or Windows waits for the macOS runner queue. The ci gate
+  # still requires every leg.
   coc-native:
     runs-on: ${{ matrix.os }}
     needs: [changes]
     # Everything that boots the server waits on this job, so a docs-only pull
-    # request skips them all from here. A draft runs no macOS or Windows leg.
-    if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.native_others == 'true'
+    # request skips them all from here. A draft runs no Windows leg.
+    if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.windows == 'true'
     # CI tests the code, not the shipping codegen: release.yml keeps the fat-LTO
     # profile, which here spent most of the build in a single-threaded link.
     env: &coc-native-env
@@ -245,7 +276,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, windows-latest]
+        os: [windows-latest]
         exclude: ${{ fromJSON(needs.changes.outputs.exclude) }}
     steps: &coc-native-steps
       - uses: actions/checkout@v5
@@ -263,7 +294,9 @@ jobs:
           node-version: 24.x
           package-manager-cache: false
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1  # = rust-toolchain.toml
 
       - name: Compute the native binary cache key
         id: native-key
@@ -452,6 +485,20 @@ jobs:
         container: [ghcr.io/plusplusoneplusplus/shortcuts/ci-node:24-bookworm]
     steps: *coc-native-steps
 
+  # The macOS leg of coc-native, as its own job so the Linux and Windows
+  # consumers (native-ready) never wait on the macOS runner queue. Only the
+  # macOS consumers below wait on it; the ci gate still requires it.
+  coc-native-macos:
+    name: coc-native-macos (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    needs: [changes]
+    if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.macos == 'true'
+    env: *coc-native-env
+    strategy:
+      matrix:
+        os: [macos-15]
+    steps: *coc-native-steps
+
   # coc-native's consumers wait on this instead of on coc-native. GitHub
   # sometimes never finds a macOS runner and cancels the leg after ~15 minutes
   # (see scripts/ci/stranded.mjs); then only macOS drops out, and the Linux and
@@ -520,8 +567,9 @@ jobs:
         with:
           # sdks/addon/ (formatting-checked here) sits beside the SDK submodules.
           submodules: recursive
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.100.1  # = rust-toolchain.toml
           components: rustfmt, clippy
       # Saved from main only (native-rust-warm): pull-request copies no other
       # branch can read.
@@ -563,8 +611,9 @@ jobs:
       - uses: actions/checkout@v5
         with:
           submodules: recursive
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.100.1  # = rust-toolchain.toml
           components: rustfmt, clippy
       - id: rust-cache
         uses: Swatinem/rust-cache@v2
@@ -658,10 +707,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-15, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         exclude: ${{ fromJSON(needs.native-ready.outputs.coc_test_exclude) }}
         shard: [1, 2, 3, 4, 5]
-    steps:
+    steps: &coc-test-steps
       - uses: actions/checkout@v5
         with:
           submodules: recursive
@@ -739,6 +788,19 @@ jobs:
           name: coc-coverage-shard-${{ matrix.shard }}
           path: packages/coc/coverage/coverage-final.json
           retention-days: 1
+
+  coc-test-macos:
+    name: coc-test-macos (${{ matrix.os }}, ${{ matrix.shard }})
+    runs-on: ${{ matrix.os }}
+    if: ${{ !cancelled() && needs.coc-native-macos.result == 'success' && needs.build-shared.result == 'success' && github.event_name != 'push' && needs.changes.outputs.coc_test_macos == 'true' }}
+    needs: [coc-native-macos, build-shared, changes]
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15]
+        shard: [1, 2, 3, 4, 5]
+    steps: *coc-test-steps
 
   coc-coverage:
     runs-on: ubuntu-latest
@@ -840,8 +902,9 @@ jobs:
         with:
           before-install: apt-get install -y --no-install-recommends build-essential
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.100.1  # = rust-toolchain.toml
           components: rust-analyzer
 
       # e2e boots the real server from build-server's output.
@@ -912,8 +975,10 @@ jobs:
       # built `coc serve` above and proxies to it, and the Connect conformance
       # suite runs through it. A debug build is enough and needs no cache: the
       # crate's dependencies are tokio and hyper only.
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         if: runner.os == 'Linux'
+        with:
+          toolchain: 1.100.1  # = rust-toolchain.toml
       - name: Compile the coc-server Rust front
         if: runner.os == 'Linux'
         run: cargo build --locked --manifest-path packages/coc-native/rust/Cargo.toml -p coc-server
@@ -931,9 +996,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-15, windows-latest]
-        exclude: ${{ fromJSON(needs.native-ready.outputs.exclude) }}
-    steps:
+        os: [ubuntu-latest, windows-latest]
+    steps: &coc-desktop-test-steps
       - uses: actions/checkout@v5
         with:
           submodules: recursive
@@ -1022,6 +1086,17 @@ jobs:
   # The server image (Dockerfile + docker/entrypoint.sh): a real linux/amd64
   # build (no push), then health, the loopback-only bind, graceful drain, the
   # same-netns sidecar path, and the CLI.
+  coc-desktop-test-macos:
+    name: coc-desktop-test-macos (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    if: ${{ !cancelled() && needs.coc-native-macos.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
+    needs: [coc-native-macos, changes, build-server]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15]
+    steps: *coc-desktop-test-steps
+
   docker-build-smoke:
     runs-on: ubuntu-latest
     # Linux only, so it waits for the Linux addon alone.
@@ -1149,7 +1224,7 @@ jobs:
   # The single required check.
   ci:
     runs-on: ubuntu-latest
-    needs: [changes, dependency-security, native-rust-checks, lint, forge-test, coc-native-linux, coc-native, native-ready, build-shared, build-server, coc-test, coc-coverage, e2e, coc-serve-smoke, coc-desktop-test, docker-build-smoke, wsl-sandbox-test]
+    needs: [changes, dependency-security, native-rust-checks, lint, forge-test, forge-test-macos, coc-native-linux, coc-native, coc-native-macos, native-ready, build-shared, build-server, coc-test, coc-test-macos, coc-coverage, e2e, coc-serve-smoke, coc-desktop-test, coc-desktop-test-macos, docker-build-smoke, wsl-sandbox-test]
     if: always()
     permissions:
       actions: read

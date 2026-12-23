@@ -9,7 +9,7 @@ import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { isQueueProcessId, toQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { readCommitChatContext } from '@plusplusoneplusplus/coc-native';
 import { badRequest, notFound } from '../errors';
-import { CommitChatBindingStore, type CommitChatBindings } from '../processes/commit-chat-binding-store';
+import { CommitChatBindingStore, type ChatBindings as CommitChatBindings } from '@plusplusoneplusplus/coc-native';
 import { startFreshLensChat } from '../processes/fresh-lens-chat-binding';
 
 const COMMIT_HASH_RE = /^[a-f0-9]{4,40}$/;
@@ -61,7 +61,7 @@ export function createCommitChatOps(deps: { store: ProcessStore; db: NativeDatab
     const { store } = deps;
     const bindings = new CommitChatBindingStore(deps.db);
     return {
-        list: (workspaceId) => bindings.list(workspaceId),
+        list: (workspaceId) => bindings.load(workspaceId),
         get: (workspaceId, hash) => bindings.get(workspaceId, requireCommitHash(hash, 'sha'))?.taskId,
         bind(workspaceId, hash, taskId) {
             requireCommitHash(hash, 'commitHash');

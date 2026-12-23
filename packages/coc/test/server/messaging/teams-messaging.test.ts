@@ -13,7 +13,7 @@ import { TeamsMessagingManager, defaultTeamsChannelName } from '../../../src/ser
 import { TeamsCommandRouter } from '../../../src/server/messaging/teams-command-router';
 import { formatTeamsAnswerChunks, TEAMS_ANSWER_MAX_BYTES } from '@plusplusoneplusplus/coc-native';
 import { getRepoDataPath } from '../../../src/server/paths';
-import { ensureDocumentsTable } from '../../../src/server/storage/document-collection';
+import { ensureDocumentsTable } from '@plusplusoneplusplus/coc-native';
 import { GraphClient, McpClient, TeamsBot } from '@plusplusoneplusplus/coc-native';
 import { McpOauthManager, TeamsOperationError } from '@plusplusoneplusplus/coc-native';
 import { TeamsBindingReleaseError, type TeamsAnswerRelay } from '../../../src/server/messaging/teams-answer-relay';

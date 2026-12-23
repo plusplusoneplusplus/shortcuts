@@ -6,6 +6,7 @@
  */
 
 import { denyAllPermissions, type ISDKService } from '../../agents';
+import { buildDecisionPrompt, buildDecisionRepairPrompt, parseDecisionOutput } from '@plusplusoneplusplus/coc-native';
 import type { DecisionResponse, DecisionUsage } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     DecisionBackendError,
@@ -13,8 +14,6 @@ import {
     type DecisionContext,
     type ValidatedDecisionRequest,
 } from './decision-backend';
-import { buildDecisionPrompt, buildRepairPrompt } from './decision-prompt';
-import { parseDecisionOutput } from './decision-validation';
 
 /** Fixed decision model. Intentionally absent from the user-facing model registry. */
 export const COPILOT_DECISION_MODEL = 'gpt-6-luna';
@@ -73,7 +72,7 @@ export class CopilotDecisionBackend implements DecisionBackend {
                     details: { errors: parsed.errors },
                 });
             }
-            prompt = buildRepairPrompt(request, result.text, parsed.errors);
+            prompt = buildDecisionRepairPrompt(request, result.text, parsed.errors);
         }
         throw new Error('unreachable');
     }
