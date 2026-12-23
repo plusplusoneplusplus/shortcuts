@@ -9,7 +9,7 @@ import { create, toBinary } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { ChatPadSchema, ChatSchema, ListChatsResponseSchema, sandboxRunLocation, serverRunLocation, type Chat, type RunLocation } from '@plusplusoneplusplus/coc-api';
 import { GLOBAL_WORKSPACE_ID } from '@plusplusoneplusplus/coc-native';
-import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import type { LiveStreamingTurn, ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ChatPad as StoredPad } from '../pad/pad-store';
 import type { ChatSettingsOps } from '../processes/chat-settings-ops';
 import type { ChatUpdates } from '../processes/chat-updates';
@@ -106,18 +106,19 @@ export function createChatContext(deps: ChatContextDeps) {
      * The `chat-context` query. `chats` in the answer is a ListChatsResponse
      * (base64) with the asked chats in order, holding only these parts: a
      * list row's, with `parts: 'folder'` its folder too. `parts: 'whole'` asks
-     * for all of them, and refuses (`live`) a chat whose reply is streaming:
-     * its newest text is only here.
+     * for all of them, and for the streaming reply (`live`, as JSON), whose
+     * newest text is only here.
      */
     async function query(body: Record<string, unknown>): Promise<object | undefined> {
         const asked = body.chats as { id: string; workspaceId: string }[];
         if (!Array.isArray(asked) || asked.length > MAX_CHATS || asked.some(c => typeof c?.id !== 'string' || typeof c.workspaceId !== 'string')) {return undefined;}
         const chats: Chat[] = [];
+        let live: LiveStreamingTurn | undefined;
         for (const { id, workspaceId } of asked) {
             const chat = create(ChatSchema, { id, ...row(id, workspaceId) });
             if (body.parts === 'folder') {chat.folderId = folderOf(id, workspaceId);}
             if (body.parts === 'whole') {
-                if (store.getLiveStreamingTurn?.(id)) {return { live: true };}
+                live = store.getLiveStreamingTurn?.(id);
                 Object.assign(chat, await whole(id, workspaceId), { pad: padOf(await deps.chatSettings?.getPad(id)) });
             }
             chats.push(chat);
@@ -128,6 +129,8 @@ export function createChatContext(deps: ChatContextDeps) {
             running: commands.processIds(),
             lastOutput: store.lastOutputTimes?.() ?? {},
             botControl: deps.botControlEnabled?.() === true,
+            // As text, which keeps the order of the fields.
+            ...(live ? { live: JSON.stringify(live) } : {}),
         };
     }
 

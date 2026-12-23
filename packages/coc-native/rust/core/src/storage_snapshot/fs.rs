@@ -72,6 +72,17 @@ pub fn atomic_write_text(file: &str, text: &str) -> Result<(), String> {
     fs::rename(&tmp, file).map_err(|e| node_error(&e, "rename", Some(&tmp), Some(file)))
 }
 
+/// Wait for the changes other processes and threads make under the lock file
+/// `path`; held until dropped.
+pub fn lock_file(path: &str) -> Result<fs::File, String> {
+    let dir = node_path::dirname(path);
+    fs::create_dir_all(&dir).map_err(|e| node_error(&e, "mkdir", Some(&dir), None))?;
+    // Not `append`: Windows refuses to lock a file opened only for that.
+    let file = fs::File::options().create(true).truncate(false).write(true).open(path);
+    let file = file.and_then(|file| file.lock().map(|()| file));
+    file.map_err(|e| node_error(&e, "lock", Some(path), None))
+}
+
 /// `atomicWriteJson(file, value)` where `undefined` (`None`) makes
 /// `writeFileSync` throw after the directory was made.
 pub fn atomic_write_json(file: &str, value: Option<&JsJson>) -> Result<(), String> {

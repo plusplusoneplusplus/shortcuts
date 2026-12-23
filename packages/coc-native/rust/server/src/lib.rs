@@ -29,6 +29,7 @@ pub mod pairings;
 pub mod proxy;
 pub mod remote_servers;
 pub mod rpc;
+pub mod sandboxes;
 pub mod services;
 pub mod snippets;
 pub mod stores;
@@ -89,13 +90,17 @@ fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Resul
             }
         }
     }
-    let owner = |store| owners.owner(store);
-    if owner(StoreId::Queue) == StoreOwner::Server && owner(StoreId::Sqlite) == StoreOwner::Node {
-        return Err(format!(
-            "{}=server needs {}=server: the queue is in the chat database",
-            StoreId::Queue.env_var(),
-            StoreId::Sqlite.env_var()
-        ));
+    let in_database = [(StoreId::Queue, "queue is"), (StoreId::Sandboxes, "sandbox records are")];
+    for (store, what) in in_database {
+        if owners.owner(store) == StoreOwner::Server
+            && owners.owner(StoreId::Sqlite) == StoreOwner::Node
+        {
+            return Err(format!(
+                "{}=server needs {}=server: the {what} in the chat database",
+                store.env_var(),
+                StoreId::Sqlite.env_var()
+            ));
+        }
     }
     Ok(())
 }
@@ -247,6 +252,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                     let services = local.get_or_init(|| {
                         if let Some(chats) = &stores.teams_chats {
                             tokio::spawn(chats.clone().relay(node.clone()));
+                        }
+                        if let Some(sandboxes) = &stores.sandboxes {
+                            sandboxes.connect(node.clone());
                         }
                         if let Some(terminals) = &stores.terminals {
                             terminals.connect(&node);
@@ -420,6 +428,20 @@ mod tests {
                 check_service_stores(&store_owners(&owned), &service_owners(service)),
                 Ok(())
             );
+        }
+    }
+
+    #[test]
+    fn the_stores_in_the_chat_database_need_it() {
+        let check = |vars: &[(&str, &str)]| {
+            check_service_stores(&store_owners(vars), &ServiceOwners::default())
+        };
+        for store in ["COC_STORE_OWNER_QUEUE", "COC_STORE_OWNER_SANDBOXES"] {
+            let error = check(&[(store, "server")]).unwrap_err();
+            assert!(
+                error.starts_with(&format!("{store}=server needs COC_STORE_OWNER_SQLITE=server"))
+            );
+            assert_eq!(check(&[(store, "server"), ("COC_STORE_OWNER_SQLITE", "server")]), Ok(()));
         }
     }
 

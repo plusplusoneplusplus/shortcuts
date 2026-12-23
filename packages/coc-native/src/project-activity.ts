@@ -405,7 +405,7 @@ function withDates(usage: ProjectUsage): ProjectUsage {
 }
 
 /** Dates as epoch ms, the way native code reads them. */
-function withTimes(usage: ProjectUsage): object {
+export function projectUsageWithTimes(usage: ProjectUsage): object {
     return { ...usage, threads: usage.threads.map(t => ({ ...t, startedAt: t.startedAt?.getTime() })) };
 }
 
@@ -424,8 +424,8 @@ export function mergeProjectUsage(input: {
     return withDates(runProjectActivityOp({
         op: 'mergeUsage',
         ...input,
-        local: withTimes(input.local),
-        servers: input.servers.map(server => ({ ...server, usage: server.usage && withTimes(server.usage) })),
+        local: projectUsageWithTimes(input.local),
+        servers: input.servers.map(server => ({ ...server, usage: server.usage && projectUsageWithTimes(server.usage) })),
     }));
 }
 
