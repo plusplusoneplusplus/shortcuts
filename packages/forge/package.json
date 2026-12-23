@@ -28,7 +28,7 @@
   },
   "license": "MIT",
   "peerDependencies": {
-    "@openai/codex-sdk": ">=0.1.0"
+    "@openai/codex-sdk": "^0.179.0"
   },
   "peerDependenciesMeta": {
     "@openai/codex-sdk": {
@@ -47,8 +47,8 @@
   },
   "dependencies": {
     "@plusplusoneplusplus/coc-core": "^0.1.0",
-    "@plusplusoneplusplus/coc-shared": "^0.1.0",
     "@plusplusoneplusplus/coc-native": "^0.1.0",
+    "@plusplusoneplusplus/coc-shared": "^0.1.0",
     "js-yaml": "^4.3.0",
     "pino": "^9.x"
   },
@@ -58,7 +58,7 @@
     "@types/js-yaml": "^4.0.0",
     "@types/node": "^20.0.0",
     "@vitest/coverage-v8": "^4.1.10",
-    "pino-pretty": "^13.x",
+    "pino-pretty": "^13.2.0",
     "typescript": "^5.3.0",
     "vitest": "^4.1.10"
   },
