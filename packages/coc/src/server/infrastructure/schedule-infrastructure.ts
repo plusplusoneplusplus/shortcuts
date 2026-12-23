@@ -11,7 +11,8 @@ import { ProviderFactory } from '@plusplusoneplusplus/coc-native';
 import { getServerLogger } from '../logging/server-logger';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { ScheduleYamlPersistence } from '../schedule/schedule-yaml-persistence';
-import { NativeRepoScheduleOverrideStore, NativeScheduleRunStore } from '@plusplusoneplusplus/coc-native';
+import { NativeRepoScheduleOverrideStore, NativeScheduleRunStore, storeOwner } from '@plusplusoneplusplus/coc-native';
+import { FrontScheduleManager } from '../schedule/front-schedules';
 import { ScheduleManager } from '../schedule/schedule-manager';
 import type {
     RepoScheduleOverrideStore, ScheduleApiTrigger, ScheduleRunRecord, ScheduleRunStore, ScheduleStatus,
@@ -32,7 +33,7 @@ import type { NativeWatchServiceLike } from '../shared/native-watch-service';
 export interface ScheduleInfrastructure {
     scheduleManager: ScheduleManager;
     scheduleRunPersistence: ScheduleRunStore;
-    repoEventPoller: RepoEventPoller;
+    repoEventPoller: Pick<RepoEventPoller, 'status' | 'skips'>;
     /** Close owned resources. Call on server shutdown. */
     dispose: () => void;
 }
@@ -66,14 +67,17 @@ export async function createScheduleInfrastructure(
     const scheduleRunPersistence: ScheduleRunStore = new NativeScheduleRunStore<ScheduleRunRecord>(db);
     const scheduleOverrideStore: RepoScheduleOverrideStore = new NativeRepoScheduleOverrideStore<ScheduleStatus, ScheduleApiTrigger>(dataDir);
     const jobs = scheduler ?? new BackgroundScheduler();
-    const scheduleManager = new ScheduleManager(
+    const parts: ConstructorParameters<typeof ScheduleManager> = [
         schedulePersistence,
         queueFacade,
         scheduleOverrideStore,
         dataDir,
         watchService,
         jobs,
-    );
+    ];
+    const scheduleManager = storeOwner('schedule_runs') === 'server'
+        ? new FrontScheduleManager(parts, dataDir)
+        : new ScheduleManager(...parts);
     await scheduleManager.restore();
     scheduleManager.restoreRunHistory(scheduleRunPersistence);
 
@@ -83,6 +87,17 @@ export async function createScheduleInfrastructure(
         processStore: store,
         queueManager: queueFacade,
     }));
+    scheduleManager.on('change', event => {
+        if (event.type === 'schedule-removed') repoEventStore.removeSchedule(event.repoId, event.scheduleId);
+    });
+    if (scheduleManager instanceof FrontScheduleManager) {
+        // coc-server watches the repos.
+        const repoEventPoller = {
+            status: (repoId: string) => scheduleManager.repoEventStatus(repoId),
+            skips: (repoId: string, scheduleId: string) => repoEventStore.listSkips(repoId, scheduleId),
+        };
+        return { scheduleManager, scheduleRunPersistence, repoEventPoller, dispose: () => {} };
+    }
     const repoEventPoller = new RepoEventPoller({
         scheduler: jobs,
         store: repoEventStore,
@@ -90,9 +105,6 @@ export async function createScheduleInfrastructure(
         fireEvent: (repoId, scheduleId, fire) => scheduleManager.fireEvent(repoId, scheduleId, fire),
         resolveRepo: repoId => resolveRepoSource(scheduleManager.getWorkspacePath(repoId)),
         getToken: (source, repoId) => readRepoToken(dataDir, source, repoId),
-    });
-    scheduleManager.on('change', event => {
-        if (event.type === 'schedule-removed') repoEventStore.removeSchedule(event.repoId, event.scheduleId);
     });
     repoEventPoller.start();
 

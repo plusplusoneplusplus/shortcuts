@@ -14,6 +14,9 @@
 //   background  a reply with a background task still running
 //   child    start a process that ignores SIGTERM, name its pid, then wait
 //   last     a reply, then exit 0
+//   /compact  the PostCompact hooks, a manual boundary and the result; with
+//            `nothing` in the text only the result, as for a short chat, and
+//            with `fail` exit 2
 //   other    `echo: <text>`
 // With FAKE_CLAUDE_LAST_LINE set, only the last line of the text counts, and
 // sessions have the id they were started with. FAKE_CLAUDE_LOG names a file
@@ -80,7 +83,18 @@ async function onUser(message) {
         return;
     }
     state('running');
-    if (text.includes('stream')) {
+    if (text.startsWith('/compact')) {
+        if (text.includes('fail')) process.exit(2);
+        if (!text.includes('nothing')) {
+            for (const id of (hooks.PostCompact || []).flatMap(m => m.hookCallbackIds)) {
+                await ask({ subtype: 'hook_callback', callback_id: id, input: { hook_event_name: 'PostCompact', compact_summary: 'They said hello.' } });
+            }
+            write({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'manual', pre_tokens: 500, post_tokens: 42 } });
+            write({ type: 'user', parent_tool_use_id: null, message: { role: 'user', content: 'This session is being continued: they said hello.' } });
+        }
+        result('');
+        state('idle');
+    } else if (text.includes('stream')) {
         write({ type: 'stream_event', parent_tool_use_id: null, event: { type: 'message_start', message: { id: 'm-1' } } });
         for (const piece of ['Hel', 'lo ', 'there']) {
             write({ type: 'stream_event', parent_tool_use_id: null, event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: piece } } });

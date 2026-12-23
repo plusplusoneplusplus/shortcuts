@@ -9,11 +9,26 @@ use coc_native_core::store::process_ops::insert_process_json;
 use common::{Front, NodeAnswer};
 use serde_json::{json, Value};
 
-/// Node, which runs any tool it is asked for and knows one other operation.
-fn node() -> [(&'static str, NodeAnswer); 2] {
+/// Node, which runs any tool it is asked for, knows one other operation, and
+/// says of a call to approve what its `emoji` stands for.
+fn node() -> [(&'static str, NodeAnswer); 3] {
     let result = json!({ "content": [{ "type": "text", "text": "from Node" }], "isError": false });
     let op = json!(json!({ "error": { "message": "the other server is off" } }).to_string());
-    [("agent-tool-call", result.into()), ("agent-tool-op", op.into())]
+    let approval = NodeAnswer::reply(|body| {
+        let call: Value = serde_json::from_str(body).unwrap();
+        let refusal = json!({ "content": [{ "type": "text", "text": "denied" }], "isError": true });
+        let answer = match call["arguments"]["emoji"].as_str() {
+            Some("👍") => json!({ "allowed": true }),
+            Some("👎") => refusal,
+            _ => json!({ "allowed": "true" }),
+        };
+        json!({ "result": answer }).to_string()
+    });
+    [
+        ("agent-tool-call", result.into()),
+        ("agent-tool-op", op.into()),
+        ("agent-tool-approval", approval),
+    ]
 }
 
 fn tool(name: &str, context: Value) -> Value {
@@ -192,6 +207,37 @@ async fn a_slow_web_search_times_out() {
     let agent = server.register("one", json!([tool("tavily_web_search", context)])).await;
     let answer = agent.call("tavily_web_search", json!({ "query": "q" })).await;
     assert!(answer.contains("Tavily request timed out after 100ms"), "{answer}");
+}
+
+#[tokio::test]
+async fn a_tool_to_approve_runs_here_only_after_a_clear_yes() {
+    let server = Server::start().await;
+    let approved = |name: &str, context: Value| {
+        let mut tool = tool(name, context);
+        tool["approval"] = json!(true);
+        tool
+    };
+    let tools = json!([approved("react", json!({})), approved("ask_user", Value::Null)]);
+    let agent = server.register("one", tools).await;
+    let react = |emoji: &str| agent.call("react", json!({ "emoji": emoji }));
+
+    assert!(!react("👍").await.starts_with("error"));
+    let asked = server.front.node_got();
+    let asked: Value = serde_json::from_str(&asked[0].1).unwrap();
+    assert_eq!((&asked["turn"], &asked["name"]), (&json!("one"), &json!("react")));
+    assert_eq!(asked["arguments"], json!({ "emoji": "👍" }), "what the user is shown is what runs");
+
+    assert_eq!(react("👎").await, "error: denied");
+    let unclear = "error: the CoC server did not say whether the call may run";
+    assert_eq!(react("🎉").await, unclear);
+
+    // Node settles its own tools as it runs them.
+    server.front.node_got();
+    assert_eq!(agent.call("ask_user", json!({})).await, "from Node");
+    assert_eq!(server.node_got(), ["agent-tool-call"]);
+
+    server.front.set_node_down(true);
+    assert!(react("👍").await.starts_with("error: the CoC server did not answer"));
 }
 
 #[tokio::test]

@@ -16,15 +16,13 @@ function child() {
 }
 
 describe('usesRustCli', () => {
-    it('sends only the ported commands, and only when switched on', () => {
-        for (const word of ['skills', 'plugin', 'plugins']) {
-            expect(usesRustCli(argv(word, 'list'), on)).toBe(true);
-            expect(usesRustCli(argv(word, 'list'), {})).toBe(false);
-            expect(usesRustCli(argv(word, 'list'), { COC_CLI_OWNER: 'node' })).toBe(false);
+    it('sends every command but serve, and only when switched on', () => {
+        for (const words of [['skills', 'list'], ['queue', 'list'], ['admin', 'wipe-data'], ['git-credential', 'get'], ['--help'], []]) {
+            expect(usesRustCli(argv(...words), on)).toBe(true);
+            expect(usesRustCli(argv(...words), {})).toBe(false);
+            expect(usesRustCli(argv(...words), { COC_CLI_OWNER: 'node' })).toBe(false);
         }
-        for (const words of [['serve'], ['queue', 'list'], ['admin', 'wipe-data'], ['--help'], []]) {
-            expect(usesRustCli(argv(...words), on)).toBe(false);
-        }
+        expect(usesRustCli(argv('serve', '--port', '1'), on)).toBe(false);
     });
 });
 

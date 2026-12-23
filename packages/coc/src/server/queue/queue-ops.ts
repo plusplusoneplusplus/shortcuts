@@ -12,7 +12,7 @@
 
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { AIProcessStatus, PauseDurationHours, PauseScope, ProcessFilter, QueueStats, QueuedTask, TaskQueueManager } from '@plusplusoneplusplus/forge';
-import { finalizeOrphanedProcess } from '../processes/finalize-orphaned-turn';
+import { endForceFailed } from '../processes/end-force-failed';
 import { countRunningWork, readRunningProcessIds } from '../processes/running-work';
 import { collectDescendantProcessIds } from '../routes/process-subtree';
 import {
@@ -337,16 +337,14 @@ export function createQueueOps(ctx: QueueRouteContext) {
 
         async forceFailRunning(error?: string) {
             const reason = queueOpFailReason(error);
-            const processIds: string[] = [];
+            const tasks: QueuedTask[] = [];
             let count = 0;
             for (const mgr of managers()) {
-                processIds.push(...mgr.getRunning().map(t => t.processId).filter((pid): pid is string => !!pid));
+                tasks.push(...mgr.getRunning());
                 count += mgr.forceFailRunning(reason);
             }
             process.stderr.write(`[Queue] force-fail-running count=${count}\n`);
-            if (store) {
-                for (const pid of processIds) {await finalizeOrphanedProcess(store, pid, reason);}
-            }
+            await Promise.all(tasks.map(task => endForceFailed(bridge, store, task, reason)));
             return { forceFailed: count, stats: getAggregateStats(bridge, state) };
         },
 
@@ -405,10 +403,10 @@ export function createQueueOps(ctx: QueueRouteContext) {
         async forceFail(taskId: string, error?: string) {
             const reason = queueOpFailReason(error);
             const mgr = managerOfTask(taskId);
-            const processId = mgr?.getTask(taskId)?.processId;
-            if (!(mgr?.forceFailTask(taskId, reason) ?? false)) {throw new QueueOpError(404, 'Task not found or not running');}
+            const task = mgr?.getTask(taskId);
+            if (!task || !mgr!.forceFailTask(taskId, reason)) {throw new QueueOpError(404, 'Task not found or not running');}
             process.stderr.write(`[Queue] force-fail task=${taskId}\n`);
-            if (store && processId) {await finalizeOrphanedProcess(store, processId, reason);}
+            await endForceFailed(bridge, store, task, reason);
             return { forceFailed: true, stats: getAggregateStats(bridge, state) };
         },
 

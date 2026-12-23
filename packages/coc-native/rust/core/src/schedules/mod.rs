@@ -27,7 +27,8 @@
 //! - [`rules`]: the stateless operations of the last four, by name.
 //!
 //! The rows live in [`crate::store::cron`] and [`crate::store::schedule_run`].
-//! Timers and the queue enqueue stay in TypeScript.
+//! The clocks and the runs are coc's `schedule-manager.ts`, or coc-server's
+//! `schedule_runs.rs` when it owns them.
 
 pub mod cron_policy;
 pub mod files;

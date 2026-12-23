@@ -157,8 +157,8 @@ async function dirtyFileTab(path = 'src/a.ts') {
 beforeEach(() => {
     vi.clearAllMocks();
     mockExplorerApi.searchFiles.mockResolvedValue({ results: [] });
-    mockExplorerApi.readBlob.mockResolvedValue({ content: 'hello', encoding: 'utf-8', mimeType: 'text/plain' });
-    mockExplorerApi.writeBlob.mockResolvedValue({ success: true });
+    mockExplorerApi.readBlob.mockResolvedValue({ content: 'hello', encoding: 'utf-8', mimeType: 'text/plain', revision: 'r1' });
+    mockExplorerApi.writeBlob.mockResolvedValue({ success: true, revision: 'r2' });
     localStorage.clear();
     clearUnifiedPanelState();
 });
@@ -221,7 +221,8 @@ describe('file view close shortcut focus', () => {
         expect(screen.getByTestId(`unified-panel-tab-${tabId}`)).toBeTruthy();
         fireEvent.click(screen.getByTestId('explorer-close-save-btn'));
         await waitFor(() => expect(screen.queryByTestId(`unified-panel-tab-${tabId}`)).toBeNull());
-        expect(mockExplorerApi.writeBlob).toHaveBeenLastCalledWith(WS, 'AGENTS.md', 'unsaved Markdown');
+        expect(mockExplorerApi.writeBlob).toHaveBeenNthCalledWith(1, WS, 'AGENTS.md', 'unsaved Markdown', undefined, 'r1');
+        expect(mockExplorerApi.writeBlob).toHaveBeenLastCalledWith(WS, 'AGENTS.md', 'unsaved Markdown', undefined, 'r1');
     });
 
     it('targets only the focused workspace and yields to the composer or a collapsed panel', async () => {
@@ -283,7 +284,7 @@ describe('UnifiedRightPanel dirty close guard (AC-05)', () => {
         expect(editor).toHaveValue('edited');
         press();
         fireEvent.click(screen.getByTestId('explorer-close-save-btn'));
-        await waitFor(() => expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith(WS, 'src/a.ts', 'edited'));
+        await waitFor(() => expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith(WS, 'src/a.ts', 'edited', undefined, 'r1'));
         await waitFor(() => expect(screen.queryByTestId(`unified-panel-tab-${tabId}`)).toBeNull());
     });
 
@@ -392,11 +393,16 @@ describe('UnifiedRightPanel dirty close guard (AC-05)', () => {
 
     it('Save writes the buffer, then closes the tab', async () => {
         const { tabId, closeButton } = await dirtyFileTab();
+        fireEvent.click(screen.getByTestId('save-btn'));
+        await waitFor(() => expect(screen.queryByTestId(`unified-panel-tab-dirty-${tabId}`)).toBeNull());
+        expect(mockExplorerApi.writeBlob).toHaveBeenNthCalledWith(1, WS, 'src/a.ts', 'edited', undefined, 'r1');
+        fireEvent.change(screen.getByTestId('mock-monaco-textarea'), { target: { value: 'edited again' } });
+        await waitFor(() => expect(screen.getByTestId(`unified-panel-tab-dirty-${tabId}`)).toBeTruthy());
         fireEvent.click(closeButton);
 
         fireEvent.click(screen.getByTestId('explorer-close-save-btn'));
 
-        await waitFor(() => expect(mockExplorerApi.writeBlob).toHaveBeenCalledWith(WS, 'src/a.ts', 'edited'));
+        await waitFor(() => expect(mockExplorerApi.writeBlob).toHaveBeenNthCalledWith(2, WS, 'src/a.ts', 'edited again', undefined, 'r2'));
         await waitFor(() => expect(screen.queryByTestId(`unified-panel-tab-${tabId}`)).toBeNull());
     });
 
@@ -419,6 +425,8 @@ describe('UnifiedRightPanel dirty close guard (AC-05)', () => {
         fireEvent.click(screen.getByTestId('explorer-close-save-btn'));
         await waitFor(() => expect(screen.queryByTestId(`unified-panel-tab-${tabId}`)).toBeNull());
         expect(mockExplorerApi.writeBlob).toHaveBeenCalledTimes(2);
+        expect(mockExplorerApi.writeBlob).toHaveBeenNthCalledWith(1, WS, 'src/a.ts', 'edited', undefined, 'r1');
+        expect(mockExplorerApi.writeBlob).toHaveBeenNthCalledWith(2, WS, 'src/a.ts', 'edited', undefined, 'r1');
     });
 
     it('closes a clean file tab with no prompt', async () => {

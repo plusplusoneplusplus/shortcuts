@@ -201,7 +201,9 @@ describe('useFileContent', () => {
         let saved: boolean | undefined;
         await act(async () => { saved = await result.current.save(); });
         expect(saved).toBe(false);
-        expect(result.current.error).toBe('disk full');
+        expect(result.current.saveError).toBe('disk full');
+        expect(result.current.error).toBeNull();
+        expect(result.current.displayBlob?.content).toBe('two');
         expect(result.current.isDirty).toBe(true);
     });
 

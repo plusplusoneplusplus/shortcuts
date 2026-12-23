@@ -1,4 +1,10 @@
 {
+    "fileChangedOnDisk": "磁盘上的文件已更改。你的编辑尚未保存。",
+    "seeDiskVersion": "查看磁盘版本",
+    "reloadDiskVersion": "重新加载并放弃我的编辑",
+    "overwriteDiskVersion": "保存并覆盖磁盘版本",
+    "diskVersionIsBinary": "磁盘版本是二进制文件。",
+    "fileRevisionUnavailable": "没有文件修订号，无法安全保存。请重新加载文件或更新服务器。",
     "lastUpdatedNotYet": "上次更新：尚未更新",
     "lastUpdatedUnknown": "上次更新：未知",
     "lastUpdatedDiffSecondsSAgo": "{{diffSeconds}} 秒前更新",

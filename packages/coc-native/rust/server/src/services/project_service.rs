@@ -42,7 +42,7 @@ use coc_native_core::workspaces::server_fs::{discover_repos, has_git_directory};
 use serde_json::json;
 
 use super::project_changes::{invalid, Rules};
-use super::{chat_list, context_changes, environment_changes, failed, node_query_failed, project_changes, project_usage, remote_repos, repo_changes, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{chat_list, context_changes, environment_changes, failed, node_query_failed, open_repos, project_changes, project_usage, remote_repos, repo_changes, Answer, Code, ConnectError, Registry, ServiceContext};
 use super::repo_status::RepoStatus;
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::date_if_set;
@@ -94,6 +94,10 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     remote_repos::register(registry, &context.node, &chats);
     project_changes::register(registry, &context.node, &chats);
     repo_changes::register(registry, &context.node, &chats);
+    // Kept with the git status; Node answers while it keeps that.
+    if let Some(status) = &context.stores.git_status {
+        open_repos::register(registry, status, &chats);
+    }
     context_changes::register(registry, &context.node, &chats);
     chat_list::register(registry, &context.node, &chats);
     environment_changes::register(registry, &context.node, &chats);

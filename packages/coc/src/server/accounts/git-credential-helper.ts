@@ -8,6 +8,7 @@
  *   credential.https://<host>.helper       = !<node> <coc> git-credential --data-dir <dir>
  *   credential.https://<host>.useHttpPath  = true
  *
+ * (with `COC_CLI_OWNER=server`: `!<coc-server> coc -- git-credential ...`)
  * for each host with a connected GitHub account. The environment holds no
  * token: `coc git-credential get` answers Git with the account the resolver
  * picks for that repository when Git asks (repo > project > owner rule > host
@@ -24,7 +25,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { credentialRequestRemote, execGitAsync, gitCredentialHelperEnv, parseCredentialRequest } from '@plusplusoneplusplus/coc-native';
+import { credentialRequestRemote, execGitAsync, findCocServerBinary, gitCredentialHelperEnv, parseCredentialRequest } from '@plusplusoneplusplus/coc-native';
+import { startedWithRustCli } from '../../cli-owner';
 import { getAccountsService } from './accounts-service';
 import { accountContextForRoot } from './git-credentials';
 import { onAccountsChanged } from './accounts-store';
@@ -134,7 +136,7 @@ let applied: string[] = [];
  * read (then it throws once done). Call again after accounts change.
  * Does nothing when the built CoC command line script can't be found (tests, dev runs from source).
  */
-export async function applyAgentGitCredentials(dataDir: string, cli = cocCliPath(), env: NodeJS.ProcessEnv = process.env): Promise<void> {
+export async function applyAgentGitCredentials(dataDir: string, cli = cocCliPath(), env: NodeJS.ProcessEnv = process.env, rustCli = startedWithRustCli()): Promise<void> {
     const hosts = await getAccountsService(dataDir).list().then(
         ({ accounts }) => ({ names: accounts.filter(a => a.provider === 'github').map(a => a.host), error: undefined }),
         (error: unknown) => ({ names: null, error }),
@@ -144,7 +146,10 @@ export async function applyAgentGitCredentials(dataDir: string, cli = cocCliPath
     if (baseEnv.GIT_CONFIG_COUNT === undefined) delete env.GIT_CONFIG_COUNT; else env.GIT_CONFIG_COUNT = baseEnv.GIT_CONFIG_COUNT;
     applied = [];
     if (cli && fs.existsSync(cli)) {
-        const next = gitCredentialHelperEnv(hosts.names, { node: process.execPath, cli, dataDir, electron: Boolean(process.versions.electron) }, baseEnv.GIT_CONFIG_COUNT);
+        // Agents never see the switch, so the command itself says who answers. A missing
+        // binary fails Git with its name; Node doesn't take over.
+        const cocServer = rustCli ? findCocServerBinary(env) ?? 'coc-server' : undefined;
+        const next = gitCredentialHelperEnv(hosts.names, { node: process.execPath, cli, dataDir, electron: Boolean(process.versions.electron), cocServer }, baseEnv.GIT_CONFIG_COUNT);
         for (const [key, value] of Object.entries(next)) {
             env[key] = value;
             if (key !== 'GIT_CONFIG_COUNT') applied.push(key);

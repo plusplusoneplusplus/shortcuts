@@ -21,8 +21,9 @@ import { randomUUID } from 'crypto';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import { conversationExecutionAdmission, processOperationAdmission } from './process-operation-admission';
 import { pendingMessageTask } from './queued-pending-message';
-import { checkCompactable, usageAfterCompaction } from '@plusplusoneplusplus/coc-native';
+import { checkCompactable, usageAfterCompaction, type ChatContextUsage } from '@plusplusoneplusplus/coc-native';
 import { APIError, badRequest, nativeRule, internalError } from '../errors';
+import { serverTurns } from '../executors/server-turns';
 import { type ChatProvider } from '../tasks/task-types';
 import { readActiveProviderSession, turnProviderAttribution } from './active-provider-session';
 
@@ -90,6 +91,39 @@ export async function compactProcess(
     admissions.set(key, pending);
     try { return await pending; }
     finally { if (admissions.get(key) === pending) admissions.delete(key); }
+}
+
+/** Tell open pages the chat's new context usage. Best effort: they also read it with the chat. */
+function emitUsage(store: Pick<ProcessStore, 'emitProcessEvent'>, id: string, usage: ChatContextUsage): void {
+    try {
+        store.emitProcessEvent(id, {
+            type: 'token-usage',
+            ...(usage.tokenLimit != null ? { sessionTokenLimit: usage.tokenLimit } : {}),
+            ...(usage.currentTokens != null ? { sessionCurrentTokens: usage.currentTokens } : {}),
+            ...(usage.systemTokens != null ? { sessionSystemTokens: usage.systemTokens } : {}),
+            ...(usage.toolDefinitionsTokens != null ? { sessionToolTokens: usage.toolDefinitionsTokens } : {}),
+            ...(usage.conversationTokens != null ? { sessionConversationTokens: usage.conversationTokens } : {}),
+        });
+    } catch { /* the stored chat is the durable path */ }
+}
+
+function compactionError(message: string, unsupported: boolean): APIError {
+    return unsupported
+        ? new APIError(422, message, 'COMPACT_UNSUPPORTED')
+        : internalError(`Failed to compact SDK session: ${message}`);
+}
+
+/** coc-server runs the chats of this provider: it compacts this one and stores what comes of it. */
+async function compactInServer(
+    store: Pick<ProcessStore, 'emitProcessEvent'>, proc: AIProcess, instructions?: string,
+): Promise<CompactProcessOutcome> {
+    const done = await serverTurns().compact(proc.id, proc.status, instructions).catch((error: Error) => {
+        throw compactionError(error.message, false);
+    });
+    if ('error' in done) throw compactionError(done.error, done.unsupported);
+    const usage = done.usage ?? undefined;
+    if (usage) emitUsage(store, proc.id, usage);
+    return { result: done.result, tokensBefore: usageNumber(proc.currentTokens), tokensAfter: usage?.currentTokens };
 }
 
 async function admitCompaction(
@@ -172,6 +206,7 @@ async function admitCompaction(
     const instructions = resolveCompactionInstructions(customInstructions);
     const activeBinding = readActiveProviderSession(proc);
     const provider = activeBinding.provider as ChatProvider;
+    if (serverTurns().compacts(provider, proc.workingDirectory)) return compactInServer(store, proc, instructions);
 
     // ── Persist in-progress compacting state (AC-01) ──
     // Mark the process running and record compaction metadata BEFORE the
@@ -228,16 +263,7 @@ async function admitCompaction(
         // compacting window can receive it. Session fields only — no
         // turnIndex, no tokenUsage — so it can never rewrite a turn.
         if (usage) {
-            try {
-                store.emitProcessEvent(id, {
-                    type: 'token-usage',
-                    ...(usage.tokenLimit != null ? { sessionTokenLimit: usage.tokenLimit } : {}),
-                    ...(usage.currentTokens != null ? { sessionCurrentTokens: usage.currentTokens } : {}),
-                    ...(usage.systemTokens != null ? { sessionSystemTokens: usage.systemTokens } : {}),
-                    ...(usage.toolDefinitionsTokens != null ? { sessionToolTokens: usage.toolDefinitionsTokens } : {}),
-                    ...(usage.conversationTokens != null ? { sessionConversationTokens: usage.conversationTokens } : {}),
-                });
-            } catch { /* the store write below is the durable path */ }
+            emitUsage(store, id, usage);
         }
         // Restore the prior terminal status and record the completed
         // result so the UI can drop the in-progress bubble.
@@ -282,10 +308,7 @@ async function admitCompaction(
             ...(instructions ? { customInstructions: instructions } : {}),
             error: err?.message ? String(err.message) : String(err),
         });
-        if (isCompactUnsupportedError(err)) {
-            throw new APIError(422, err?.message || `Compaction is not supported for provider '${provider}'.`, 'COMPACT_UNSUPPORTED');
-        }
-        throw internalError(`Failed to compact SDK session: ${err?.message || err}`);
+        throw compactionError(err?.message || String(err), isCompactUnsupportedError(err));
     }
 }
 
