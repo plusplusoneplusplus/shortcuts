@@ -6,6 +6,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
+import { resolveDataDir, resolveHomePath } from './data-dir';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { validateConfigWithSchema } from './config/schema';
 import { printWarning } from './logger';
@@ -119,7 +120,7 @@ let configFilePathOverride: string | undefined;
 
 /**
  * Point this process at another config file than `~/.coc/config.yaml`.
- * `coc serve --data-dir <dir>` (or `--config <file>`) and the desktop server
+ * `coc serve --data-dir <dir>`, `COC_DATA_DIR`, `--config`, and the desktop server
  * call this once at start-up, so every reader and writer of the config file
  * (runtime config, admin settings, skills, providers) uses the same file and
  * a separate data dir never touches the real `~/.coc/config.yaml`.
@@ -132,6 +133,14 @@ export function setConfigFilePathOverride(configPath: string | undefined): void 
 /** The config file that belongs to a data dir: `<dataDir>/config.yaml`. */
 export function configFilePathForDataDir(dataDir: string): string {
     return path.join(dataDir, CONFIG_FILE_NAME);
+}
+
+/** A selected CLI or environment data directory has its own config file. */
+export function resolveServeConfigPath(options: { config?: unknown; dataDir?: unknown }): string | undefined {
+    if (typeof options.config === 'string' && options.config) return resolveHomePath(options.config);
+    const explicit = typeof options.dataDir === 'string' ? options.dataDir : undefined;
+    if (explicit || process.env.COC_DATA_DIR) return configFilePathForDataDir(resolveDataDir(explicit));
+    return undefined;
 }
 
 /**

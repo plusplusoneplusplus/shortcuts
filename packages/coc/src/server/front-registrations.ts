@@ -12,6 +12,7 @@ import { pageCommentsFrontRegistration } from './comments/front-registration';
 import type { QueueExecutorBridge } from './core/api-handler';
 import type { FrontRegistration } from './front-events';
 import { gitFrontRegistration } from './git/front-registration';
+import { teamsChatsFrontRegistration, type FrontTeamsChats } from './messaging/front-teams-chats';
 import { repoPreferencesFrontRegistration } from './preferences/front-registration';
 import { chatEventsFrontRegistration } from './processes/front-chat-events';
 import { pullRequestFrontRegistration } from './repos/front-registration';
@@ -44,6 +45,8 @@ export interface FrontRegistrationDeps {
     cronEnabled: boolean;
     /** ChatService's parts that the `chat-context` query shares. */
     chats: ChatContextDeps;
+    /** The Teams chats when `coc-server` owns them. */
+    teamsChats: FrontTeamsChats | undefined;
 }
 
 export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistration[] {
@@ -61,6 +64,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         repoPreferencesFrontRegistration(deps),
         sandboxFrontRegistration(deps.sandboxes),
         scheduleFrontRegistration({ dataDir, store, manager }),
+        teamsChatsFrontRegistration(deps),
         workItemFrontRegistration(deps),
     ];
 }

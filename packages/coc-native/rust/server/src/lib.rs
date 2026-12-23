@@ -23,7 +23,9 @@ pub mod json;
 pub mod proxy;
 pub mod rpc;
 pub mod services;
+pub mod snippets;
 pub mod stores;
+pub mod teams_chats;
 
 use std::sync::{Arc, OnceLock};
 
@@ -184,8 +186,12 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                 health_done = true;
                 if let Ok(Some(upstream)) = healthy {
                     let node = Upstream { addr: upstream, secret: secret.clone() };
-                    let services = local
-                        .get_or_init(|| services::Registry::for_owners(&owners, &node, &stores));
+                    let services = local.get_or_init(|| {
+                        if let Some(chats) = &stores.teams_chats {
+                            tokio::spawn(chats.clone().relay(node.clone()));
+                        }
+                        services::Registry::for_owners(&owners, &node, &stores)
+                    });
                     if !services.is_empty() {
                         eprintln!("[coc-server] answering here: {}", services.methods().join(", "));
                         let tally = services.tally();

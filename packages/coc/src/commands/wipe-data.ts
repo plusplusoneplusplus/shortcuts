@@ -4,8 +4,6 @@
  * while preserving system configuration files.
  */
 
-import * as path from 'path';
-import * as os from 'os';
 import * as readline from 'readline';
 import { EXIT_CODES } from '../cli';
 import {
@@ -22,6 +20,7 @@ import {
 import { loadConfigFile, createProcessStore } from '../config';
 import { DataWiper } from '../server/storage/data-wiper';
 import type { WipeResult } from '../server/storage/data-wiper';
+import { resolveDataDir } from '../data-dir';
 
 // ============================================================================
 // Types
@@ -41,13 +40,6 @@ export interface WipeDataCommandOptions {
 // ============================================================================
 // Helpers
 // ============================================================================
-
-function resolveDataDir(input: string): string {
-    if (input.startsWith('~')) {
-        return path.join(os.homedir(), input.slice(1));
-    }
-    return path.resolve(input);
-}
 
 function askQuestion(question: string): Promise<string> {
     const rl = readline.createInterface({
@@ -99,8 +91,9 @@ function printSummary(result: WipeResult, dryRun: boolean): void {
 // ============================================================================
 
 export async function executeWipeData(options: WipeDataCommandOptions): Promise<number> {
-    const dataDir = resolveDataDir(options.dataDir ?? '~/.coc');
+    const dataDir = resolveDataDir(options.dataDir);
 
+    printInfo(`Data directory: ${dataDir}`);
     const fileConfig = loadConfigFile();
     const store = createProcessStore(dataDir, fileConfig?.store?.backend);
     const wiper = new DataWiper(dataDir, store);

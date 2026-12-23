@@ -628,6 +628,14 @@ impl Actions {
         cache.load(&key, None, |_| COMMITS_LIFE, load).await
     }
 
+    /// The pull requests that contain a commit, newest first.
+    pub async fn for_commit(&self, repo_id: &str, sha: &str) -> Outcome<Vec<PullRequest>> {
+        let repo = self.repo(repo_id).await?;
+        let service = self.service(&repo).await?;
+        provider!(service, list_pull_requests_for_commit(&repo.id, sha))
+            .map_err(|error| Failure::from(error).of_provider(false))
+    }
+
     pub async fn reviewers(
         &self,
         repo_id: &str,

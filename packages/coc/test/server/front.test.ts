@@ -139,6 +139,10 @@ describe('events and queries from the front', () => {
             { events: { 'page-comments-changed': { fields: ['workspaceId', 'processId'], handle: event => { events.push(event); } } } },
             { events: { 'schedule-changed': { fields: ['workspaceId', 'scheduleId'], handle: async event => { await Promise.resolve(); events.push(event); } } } },
             { events: { 'accounts-changed': { fields: [], handle: event => { events.push(event); } } } },
+            { events: {
+                'teams-chats-event': { fields: ['event'], handle: event => { events.push(event); } },
+                'teams-region-found': { fields: ['region'], handle: event => { events.push(event); } },
+            } },
             { queries: {
                 'account-context': async ({ root }) => typeof root === 'string' ? { of: root } : undefined,
                 'github-token-store': async () => ({}),
@@ -166,7 +170,7 @@ describe('events and queries from the front', () => {
             expect(await send('page-comments-changed', { [FRONT_HEADER]: 'b'.repeat(64) })).toEqual(refused(401, 'unauthenticated'));
             expect(await send('toString', own)).toEqual(refused(404, 'not_found'));
             expect(await send('page-comments-changed', own, { method: 'GET' })).toEqual(refused(405, 'method_not_allowed'));
-            for (const body of ['', 'null', '{}', '{"workspaceId":"w"}', '{"workspaceId":1,"processId":"x"}', `"${'x'.repeat(70_000)}"`]) {
+            for (const body of ['', 'null', '{}', '{"workspaceId":"w"}', '{"workspaceId":1,"processId":"x"}', `"${'x'.repeat(1_100_000)}"`]) {
                 expect(await send('page-comments-changed', own, { method: 'POST', body })).toEqual(refused(400, 'invalid_argument'));
             }
             expect(events).toEqual([]);

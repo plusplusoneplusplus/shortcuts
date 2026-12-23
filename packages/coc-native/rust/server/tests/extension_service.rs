@@ -43,6 +43,11 @@ async fn front(data_dir: &Path, plugins: bool, settings: bool) -> (Registry, See
                     let context = json!({
                         "dataDir": data_dir, "repoFound": body["repoId"] == "r",
                         "pluginsEnabled": plugins, "toolFlags": { "kustoEnabled": true },
+                        "cwd": data_dir, "home": data_dir,
+                        "tokenStore": {
+                            "namespace": data_dir, "file": format!("{data_dir}/secrets.json"),
+                            "coordinationDirectory": data_dir, "osStore": false,
+                        },
                     });
                     record.lock().unwrap().push((name, body));
                     let answer = json!({ "result": context }).to_string();
@@ -91,7 +96,7 @@ async fn changes_a_repos_llm_tools_and_tells_node() {
 
     // The settings files are Node's to write.
     let (registry, _) = front(dir.path(), true, false).await;
-    assert!(!registry.methods().contains(&"coc.v1.ExtensionService/UpdateExtension"));
+    assert_eq!(call(&registry, "UpdateExtension", update.clone()).await, Err(Answer::Decline));
 
     let (registry, seen) = front(dir.path(), true, true).await;
     assert_eq!(call(&registry, "UpdateExtension", update).await.unwrap(), json!({}));
@@ -121,7 +126,7 @@ async fn changes_a_repos_llm_tools_and_tells_node() {
 }
 
 #[tokio::test]
-async fn reads_the_plugin_store_and_leaves_downloads_to_node() {
+async fn reads_the_plugin_store_and_leaves_sandboxes_to_node() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir(dir.path().join("plugins")).unwrap();
     let source = json!({ "kind": "github", "host": "github.com", "owner": "o", "repo": "m" });
@@ -138,10 +143,17 @@ async fn reads_the_plugin_store_and_leaves_downloads_to_node() {
     let ids: Vec<_> = answer["extensions"].as_array().unwrap().iter().map(|e| &e["id"]).collect();
     assert_eq!(ids, ["plugin:global@coc", "plugin:new@m", "marketplace:m"]);
     for (method, body) in [
-        ("ListExtensions", json!({ "checkUpdates": true })),
         ("ListExtensions", json!({ "projectId": "sandbox-1" })),
         ("ListExtensions", json!({ "kinds": ["EXTENSION_KIND_PLUGIN", "EXTENSION_KIND_SKILL"] })),
-        ("GetExtension", json!({ "id": "plugin:new@m" })),
+        ("InstallExtension", json!({ "kind": "EXTENSION_KIND_SKILL", "source": "o/r" })),
+        ("DeleteExtension", json!({ "id": "skill:x" })),
+        (
+            "UpdateExtension",
+            json!({
+                "extension": { "id": "plugin:global@coc", "projectSetting": "EXTENSION_SETTING_OFF" },
+                "updateMask": "projectSetting", "projectId": "sandbox-1",
+            }),
+        ),
         ("GetExtension", json!({ "id": "skill:x" })),
     ] {
         let answer = call(&registry, method, body.clone()).await;
@@ -153,4 +165,33 @@ async fn reads_the_plugin_store_and_leaves_downloads_to_node() {
         panic!("plugins were listed while they are off")
     };
     assert_eq!(error.code, Code::FailedPrecondition);
+}
+
+/// The error comes before any request to GitHub, with or without other accounts.
+#[tokio::test]
+async fn a_download_never_replaces_the_chosen_account() {
+    let dir = tempfile::tempdir().unwrap();
+    let account = |id: &str, login: &str| {
+        json!({
+            "id": id, "provider": "github", "host": "github.com", "login": login,
+            "source": "oauth",
+            "addedAt": "2026-01-01T00:00:00.000Z",
+        })
+    };
+    let accounts = json!({
+        "version": 1,
+        "accounts": [account("a1", "chosen"), account("a2", "other")],
+        "defaults": { "github.com": "chosen" }, "rules": [], "bindings": [],
+    });
+    std::fs::write(dir.path().join("accounts.json"), accounts.to_string()).unwrap();
+    let (registry, _) = front(dir.path(), true, false).await;
+    for kind in ["EXTENSION_KIND_PLUGIN", "EXTENSION_KIND_MARKETPLACE"] {
+        let request = json!({ "kind": kind, "source": "o/private" });
+        let Err(Answer::Error(error)) = call(&registry, "InstallExtension", request).await else {
+            panic!("installed without the chosen account")
+        };
+        assert_eq!(error.code, Code::FailedPrecondition, "{}", error.message);
+        assert!(error.message.contains("\"chosen\" (its token is missing"), "{}", error.message);
+    }
+    assert!(!dir.path().join("plugins/state.json").exists());
 }
