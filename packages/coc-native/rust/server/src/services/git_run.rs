@@ -13,14 +13,20 @@
 //!
 //! [`pull_unattended`] is the pull of a repo's timer (`auto_pull`).
 //!
-//! Left to Node: notes, clone, and what needs chats, the queue, an AI call,
+//! A clone belongs to no repo yet, so no account is chosen for it: Git signs in
+//! as this computer is set up to.
+//!
+//! Left to Node: notes, and what needs chats, the queue, an AI call,
 //! workspaces or worktrees. A request goes to Node only before anything ran: once an
 //! operation started, its failure is answered here, so it never runs twice.
 
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use coc_api::v1::{run_request::Op, ChangeStage, ResetMode, RevertChange, RunRequest, RunResponse};
+use coc_api::v1::{
+    run_request::Op, ChangeStage, CloneOp, ResetMode, RevertChange, RunRequest, RunResponse,
+};
+use coc_base::workspace::node_path_resolve;
 use coc_native_core::forge_git::branch_service::{self, BranchService};
 use coc_native_core::forge_git::ops_store::GitOpsStore;
 use coc_native_core::forge_git::repo::{ExecOptions, RepoGit};
@@ -32,11 +38,12 @@ use coc_native_core::git_file_history::resolve_working_tree_path;
 use coc_native_core::language_servers::runtimes::npath::NodePath;
 use coc_native_core::providers::util::iso_from_millis;
 use coc_native_core::server_git::git_reads::status_from_char;
+use coc_native_core::server_git::git_rules::clone_name;
 use coc_native_core::server_git::safe_pull::{self, PullResult};
 use coc_native_core::transcripts::json::Json;
 
 use super::git_service::{count, flag, invalid, required, s, string, text};
-use super::{Answer, Code, ConnectError, Registry};
+use super::{failed as failed_to, Answer, Code, ConnectError, Registry};
 use crate::credentials::Credentials;
 use crate::rpc::{repo_root, send_event, Upstream};
 use crate::stores::{GitOps, Stores};
@@ -65,6 +72,9 @@ async fn run(
     let Some(op) = req.op.filter(|op| !req.notes && runs_here(op)) else {
         return Err(Answer::Decline);
     };
+    if let Op::Clone(op) = op {
+        return tokio::spawn(clone(op)).await.map_err(|error| failed_to("the clone", error))?;
+    }
     let jobs = git_ops.and_then(|git_ops| git_ops.store());
     if jobs.is_none() && in_background(&op) {
         return Err(Answer::Decline);
@@ -114,6 +124,29 @@ pub(super) async fn pull_unattended(
     pulled.map(|(result, _)| result)
 }
 
+/// Clone into a folder on this server, with no time limit: only the size of
+/// the repo and the network say how long it may take.
+async fn clone(op: CloneOp) -> Result<RunResponse, Answer> {
+    let (url, name) = (js_trim(&op.url).to_owned(), js_trim(&op.dir_name).to_owned());
+    if url.is_empty() || js_trim(&op.parent_dir).is_empty() {
+        return Err(invalid("url and parent_dir are required"));
+    }
+    let parent = node_path_resolve(cfg!(windows), &op.parent_dir);
+    let safe_directory = safe_directory::entry_for(&parent).await;
+    let done = tokio::task::spawn_blocking(move || {
+        let folder = if name.is_empty() { clone_name(&url).to_owned() } else { name.clone() };
+        let cloned_path = NodePath::new(cfg!(windows), "").join(&[&parent, &folder]);
+        let mut args = vec!["clone".to_owned(), url];
+        args.extend(Some(name).filter(|name| !name.is_empty()));
+        let options = ExecOptions { timeout_ms: 0, ..ExecOptions::exec() };
+        let cloned = RepoGit::open(parent, safe_directory).exec(&args, &options);
+        cloned.map(|_| RunResponse { success: true, cloned_path, ..Default::default() })
+    });
+    let done = done.await.map_err(|error| failed_to("the clone", error))?;
+    // Git's own words reach the person.
+    done.map_err(|error| ConnectError::new(Code::Internal, error.to_string()).into())
+}
+
 fn runs_here(op: &Op) -> bool {
     in_background(op)
         || matches!(
@@ -136,6 +169,7 @@ fn runs_here(op: &Op) -> bool {
                 | Op::CherryPick(_)
                 | Op::Fetch(_)
                 | Op::Push(_)
+                | Op::Clone(_)
         )
 }
 
