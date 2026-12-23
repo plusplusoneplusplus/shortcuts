@@ -606,7 +606,8 @@ impl Resolution {
 impl McpServers {
     pub(super) fn new(context: &ServiceContext) -> Self {
         let stores = &context.stores;
-        Self { node: context.node.clone(), chats: stores.chats.clone(), settings: stores.settings }
+        let settings = stores.settings.is_some();
+        Self { node: context.node.clone(), chats: stores.chats.clone(), settings }
     }
 
     /// Runs `work` on a blocking thread with the repo. Node answers while it

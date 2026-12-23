@@ -9,6 +9,8 @@ use crate::transcripts::js_trim;
 const RESIDUAL_PREFIX: &str = "Reply finished \u{b7} still running: ";
 const SANDBOX_CLOSED: &str = "This thread's sandbox was closed. Start a new thread to continue.";
 const STOPPED_MESSAGE: &str = "This stopped chat cannot be continued because the saved SDK session could not be resumed. Start a new chat manually.";
+/// The error of a turn whose agent never took the message.
+pub const PROMPT_NOT_DELIVERED_REASON: &str = "Your message did not reach the agent: the turn ended before it took the message, also after one automatic retry.";
 const COLORS: &[&str] = &["purple", "green", "amber", "blue", "red", "pink"];
 
 pub fn constants() -> Value {
@@ -31,7 +33,7 @@ pub fn constants() -> Value {
         "SANDBOX_CLOSED_MESSAGE":SANDBOX_CLOSED,
         "STOPPED_CHAT_STRICT_RESUME_FAILED_REASON":"strict-resume-failed",
         "STOPPED_CHAT_STRICT_RESUME_FAILED_MESSAGE":STOPPED_MESSAGE,
-        "PROMPT_NOT_DELIVERED_REASON":"Your message did not reach the agent: the turn ended before it took the message, also after one automatic retry."
+        "PROMPT_NOT_DELIVERED_REASON":PROMPT_NOT_DELIVERED_REASON
     });
     let order = ["chat", "runWorkflow", "runScript", "prClassification", "dreamRun"];
     let valid: Vec<_> = order

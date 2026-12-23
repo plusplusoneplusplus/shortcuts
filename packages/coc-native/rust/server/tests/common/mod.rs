@@ -17,6 +17,7 @@ use coc_server::chat_skills::ChatSkills;
 use coc_server::file_store::FileStore;
 use coc_server::internal::{self, Secret};
 use coc_server::language_servers::LanguageServers;
+use coc_server::live_config::LiveConfig;
 use coc_server::pairings::PhonePairings;
 use coc_server::proxy::{self, Readiness};
 use coc_server::remote_servers::RemoteServers;
@@ -178,7 +179,9 @@ impl Front {
 
     /// The setting methods, with Node's `settings-context`.
     pub async fn with_settings(context: Value) -> Front {
-        let stores = Stores { settings: true, ..Stores::default() };
+        let live = LiveConfig::default();
+        live.open(context["configPath"].as_str().unwrap(), None).unwrap();
+        let stores = Stores { settings: Some(live), ..Stores::default() };
         let answers = Answers::from([("settings-context", context.into())]);
         Self::start_with("SETTING_SERVICE", stores, answers, None).await
     }

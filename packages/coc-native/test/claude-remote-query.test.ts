@@ -1,8 +1,7 @@
 /**
  * `RemoteClaudeQuery` (`src/claude-remote-query.ts`) against a stand-in
  * coc-server: what it sends to open a query, how it reads the query's lines
- * (frames, translated turns, CLI requests, the end), the order of its input
- * and turn operations, and that it fails, never runs anything here, when
+ * (frames, CLI requests, the end), the order of its input, and that it fails, never runs anything here, when
  * coc-server is not there. The real coc-server runs the same queries in coc's
  * `test/conformance/rust-front-claude-turns.conformance.test.ts`.
  */
@@ -65,11 +64,6 @@ const until = async (check: () => boolean) => {
     }
 };
 
-const state = (seq: number, extra: Record<string, unknown> = {}) => ({
-    seq, activeToolCount: 0, backgroundTaskCount: 0, startedToolCount: 0, steerAllowed: true,
-    accepted: true, userMessageEventId: 'p-1', sessionId: 's-2', tokenUsage: null, ...extra,
-});
-
 describe('RemoteClaudeQuery', () => {
     it('opens with plain fields, sends input in order and reads frames to the end', async () => {
         const front = await fakeFront([
@@ -90,7 +84,7 @@ describe('RemoteClaudeQuery', () => {
         await until(() => front.calls.some(call => call.op === 'endInput'));
         const open = front.calls[0]!;
         expect(open.op).toBe('open');
-        expect(open.body).toMatchObject({ launch: LAUNCH, initialize: '{"hooks":{}}', bidirectional: true, translate: false });
+        expect(open.body).toMatchObject({ launch: LAUNCH, initialize: '{"hooks":{}}', bidirectional: true });
         const id = open.body.query;
         expect(front.calls.slice(1).map(call => [call.op, call.body.query, call.body.message])).toEqual([
             ['input', id, JSON.stringify({ type: 'user', message: { role: 'user', content: 'a' }, parent_tool_use_id: null })],
@@ -140,35 +134,6 @@ describe('RemoteClaudeQuery', () => {
             { query: expect.any(String), requestId: '"r1"', result: '{"behavior":"allow","tool":"Bash"}' },
             { query: expect.any(String), requestId: '"r2"', error: 'Unsupported control request subtype: mcp_message' },
         ]);
-        void query.return();
-    });
-
-    it('a turn runs the translations of the frames it reads, and its state as of them', async () => {
-        const front = await fakeFront([{ kind: 'spawned', pid: 1 }], {
-            turnOp: { outputs: [{ kind: 'backgroundTasks', json: '{}' }], state: state(9, { backgroundTaskCount: 0, tokenUsage: '{"x":1}' }) },
-        });
-        const query = new RemoteClaudeQuery({ launch: LAUNCH, initialize: {}, bidirectional: false, prompt: messages('hi'), onRequest: () => ({}), translate: true }, front.channel);
-        const turn = query.beginTurn('p-1', 's-1', false);
-        expect(turn.sessionId).toBe('s-1');
-        expect(turn.accepted).toBe(false);
-        await until(() => front.calls.some(call => call.op === 'turn') && front.calls.some(call => call.op === 'endInput'));
-        // The turn may go before or after the input: coc-server holds frames until a turn is current.
-        expect(front.calls.slice(1).map(call => call.op).sort()).toEqual(['endInput', 'input', 'turn']);
-        expect(front.calls.find(call => call.op === 'turn')!.body).toMatchObject({ turn: turn.id, promptUuid: 'p-1', sessionId: 's-1', live: false });
-        front.send({
-            kind: 'frame', line: '{"type":"assistant"}', turn: turn.id,
-            first: [{ kind: 'sessionId', text: 's-2' }], second: [{ kind: 'chunk', text: 'Hi' }, { kind: 'settle' }],
-            states: [state(1, { backgroundTaskCount: 1 }), state(2, { backgroundTaskCount: 2, startedToolCount: 3 })],
-        });
-        const frame = await query[Symbol.asyncIterator]().next();
-        expect(frame.value).toEqual({ type: 'assistant' });
-        expect(turn.push('{"type":"assistant"}')).toEqual([{ kind: 'sessionId', text: 's-2' }]);
-        expect([turn.backgroundTaskCount, turn.sessionId, turn.hasChunks]).toEqual([1, 's-2', false]);
-        expect(turn.process()).toEqual([{ kind: 'chunk', text: 'Hi' }, { kind: 'settle' }]);
-        expect([turn.backgroundTaskCount, turn.startedToolCount, turn.response]).toEqual([2, 3, 'Hi']);
-        expect(await turn.teardown()).toEqual([{ kind: 'backgroundTasks', json: '{}' }]);
-        expect([turn.backgroundTaskCount, turn.tokenUsage]).toEqual([0, '{"x":1}']);
-        expect(front.calls.find(call => call.op === 'turnOp')!.body).toEqual({ turn: turn.id, op: 'teardown' });
         void query.return();
     });
 

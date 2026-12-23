@@ -1,19 +1,17 @@
 /**
- * `RemoteClaudeQuery`: Claude Code CLI queries, and the turns they carry, run
- * in `coc-server`, the Rust front, for this Node server
- * (`COC_TURN_OWNER_CLAUDE=server`, see `turn-owner.ts`).
+ * `RemoteClaudeQuery`: a Claude Code CLI query run in `coc-server`, the Rust
+ * front, for this Node server (`COC_TURN_OWNER_CLAUDE=server`, see
+ * `turn-owner.ts`). Chat turns run whole in coc-server
+ * (`claude-remote-run.ts`); this carries the rest: model discovery and
+ * `/compact`.
  *
  * It stands where coc's in-process query (`agents/claude-cli/query.ts` on
  * {@link ClaudeCliConnection} and the end-of-run rule of `createClaudeRun`)
  * stands: one query is one CLI process (in coc-server) whose messages arrive
  * in order, whose control requests (`can_use_tool`, `hook_callback`) reach
  * the caller's handler, and whose input stays open until the run ends. The
- * difference is the turn: coc-server also runs the frame translation
- * (`ClaudeTurn`), so {@link RemoteClaudeQuery.beginTurn} gives a
- * {@link RemoteClaudeTurn} that answers `push` / `process` with the actions
- * coc-server computed for each frame the caller read, and keeps the turn's
- * counters as of the frames the caller ran. The operations are
- * `store/claude_turns/*` on the internal channel (`rust/server/src/claude_turns.rs`).
+ * operations are `store/claude_turns/*` on the internal channel
+ * (`rust/server/src/claude_turns.rs`).
  *
  * No fallback: when coc-server cannot be reached, or does not run Claude
  * turns, the query fails with an error that says so; it never runs in Node.
@@ -21,9 +19,10 @@
 
 import { randomUUID } from 'crypto';
 import { internalChannel, type InternalChannelClient } from './internal-channel';
-import type { ClaudeTurnOutput } from './claude-turn';
 
-const AREA = 'claude_turns';
+/** The channel area of queries and turns. */
+export const CLAUDE_TURNS_AREA = 'claude_turns';
+const AREA = CLAUDE_TURNS_AREA;
 /** Control requests wait for the CLI as long as it takes, as in Node. */
 const CONTROL_TIMEOUT_MS = 24 * 60 * 60_000;
 
@@ -51,28 +50,6 @@ export interface RemoteClaudeQueryOptions {
     abortError?: () => Error;
     onProcessSpawned?: (pid: number) => void;
     onRequest: RemoteClaudeRequestHandler;
-    /** Frames belong to turns ({@link RemoteClaudeQuery.beginTurn}). */
-    translate?: boolean;
-}
-
-/** A turn's counters as coc-server last reported them. */
-interface TurnState {
-    seq: number;
-    activeToolCount: number;
-    backgroundTaskCount: number;
-    startedToolCount: number;
-    steerAllowed: boolean;
-    accepted: boolean;
-    userMessageEventId: string | null;
-    sessionId: string;
-    tokenUsage: string | null;
-}
-
-interface Translation {
-    turn: string;
-    first: ClaudeTurnOutput[];
-    second: ClaudeTurnOutput[];
-    states: [TurnState, TurnState];
 }
 
 /** A channel failure, named as one: the query could not run in coc-server. */
@@ -81,111 +58,8 @@ export function claudeChannelError(error: unknown): Error {
     return new Error(`Claude turn could not run in coc-server (COC_TURN_OWNER_CLAUDE=server): ${message}`);
 }
 
-/**
- * One Claude turn whose translation runs in coc-server: the shape of the
- * addon's `NativeClaudeTurn`, but the operations that change the turn
- * outside a frame answer asynchronously.
- */
-export class RemoteClaudeTurn {
-    readonly #id = `turn-${randomUUID()}`;
-    readonly #channel: InternalChannelClient;
-    readonly #pending: Translation[] = [];
-    #current: Translation | undefined;
-    #chunks: string[] = [];
-    #state: TurnState;
-
-    /** @internal Made by {@link RemoteClaudeQuery.beginTurn}. */
-    constructor(channel: InternalChannelClient, sessionId: string) {
-        this.#channel = channel;
-        this.#state = {
-            seq: 0, activeToolCount: 0, backgroundTaskCount: 0, startedToolCount: 0, steerAllowed: true,
-            accepted: false, userMessageEventId: null, sessionId, tokenUsage: null,
-        };
-    }
-
-    get id(): string { return this.#id; }
-    /** The reply so far: the text of the chunks the caller ran. */
-    get response(): string { return this.#chunks.join(''); }
-    get hasChunks(): boolean { return this.#chunks.length > 0; }
-    get startedToolCount(): number { return this.#state.startedToolCount; }
-    get activeToolCount(): number { return this.#state.activeToolCount; }
-    get backgroundTaskCount(): number { return this.#state.backgroundTaskCount; }
-    get accepted(): boolean { return this.#state.accepted; }
-    get userMessageEventId(): string | null { return this.#state.userMessageEventId; }
-    get sessionId(): string { return this.#state.sessionId; }
-    get tokenUsage(): string | null { return this.#state.tokenUsage; }
-
-    /** @internal A frame of this turn the caller is about to read. */
-    queue(translation: Translation): void {
-        this.#pending.push(translation);
-    }
-
-    /** First half of the frame the caller read last. */
-    push(_frameJson: string): ClaudeTurnOutput[] {
-        const translation = this.#pending.shift();
-        this.#current = translation;
-        if (!translation) return [];
-        return this.#ran(translation.first, translation.states[0]);
-    }
-
-    /** Second half of the frame given to `push`. */
-    process(): ClaudeTurnOutput[] {
-        const translation = this.#current;
-        this.#current = undefined;
-        if (!translation) return [];
-        return this.#ran(translation.second, translation.states[1]);
-    }
-
-    steerAllowed(): boolean {
-        return this.#state.steerAllowed;
-    }
-
-    async steerPushed(): Promise<ClaudeTurnOutput[]> {
-        return (await this.#op('steerPushed')) ?? [];
-    }
-
-    async postDrainFired(): Promise<ClaudeTurnOutput[]> {
-        return (await this.#op('postDrainFired')) ?? [];
-    }
-
-    stopBackgroundTasks(): Promise<ClaudeTurnOutput[] | null> {
-        return this.#op('stopBackgroundTasks');
-    }
-
-    /** The turn is over; coc-server forgets it. */
-    async teardown(): Promise<ClaudeTurnOutput[]> {
-        return (await this.#op('teardown')) ?? [];
-    }
-
-    async addContextUsage(contextJson: string): Promise<void> {
-        await this.#op('addContextUsage', { context: contextJson });
-    }
-
-    #ran(outputs: ClaudeTurnOutput[], state: TurnState | undefined): ClaudeTurnOutput[] {
-        if (state) this.#apply(state);
-        for (const output of outputs) {
-            if (output.kind === 'chunk') this.#chunks.push(output.text ?? '');
-        }
-        return outputs;
-    }
-
-    #apply(state: TurnState): void {
-        if (state.seq > this.#state.seq) this.#state = state;
-    }
-
-    async #op(op: string, extra: Record<string, unknown> = {}): Promise<ClaudeTurnOutput[] | null> {
-        const answer = await this.#channel.call<{ outputs: ClaudeTurnOutput[] | null; state: TurnState }>(
-            AREA, 'turnOp', { turn: this.#id, op, ...extra },
-        ).catch(error => { throw claudeChannelError(error); });
-        this.#ran(answer.outputs ?? [], answer.state);
-        return answer.outputs;
-    }
-}
-
 /** A Claude Code CLI query whose process runs in coc-server. */
 export class RemoteClaudeQuery {
-    /** Marks this query for code that handles both kinds. */
-    readonly remote = true;
     readonly #id = `claude-${randomUUID()}`;
     readonly #channel: InternalChannelClient;
     readonly #options: RemoteClaudeQueryOptions;
@@ -193,16 +67,15 @@ export class RemoteClaudeQuery {
     /** Resolves once coc-server took the query (or it failed to start). */
     readonly #opened: Promise<boolean>;
     #markOpened!: (opened: boolean) => void;
-    /** Input, end of input and turns, in order. */
+    /** Input and end of input, in order. */
     #ops: Promise<unknown>;
-    readonly #turns = new Map<string, RemoteClaudeTurn>();
     readonly #inFlight = new Map<string, AbortController>();
 
     readonly initialization: Promise<Record<string, unknown>>;
     #resolveInit!: (value: Record<string, unknown>) => void;
     #rejectInit!: (error: Error) => void;
 
-    readonly #queue: Array<{ message: Record<string, unknown>; translation?: Translation }> = [];
+    readonly #queue: Array<Record<string, unknown>> = [];
     #wake: (() => void) | undefined;
     #finished = false;
     #failure: Error | undefined;
@@ -229,7 +102,6 @@ export class RemoteClaudeQuery {
             launch: options.launch,
             initialize: JSON.stringify(options.initialize),
             bidirectional: options.bidirectional,
-            translate: options.translate === true,
         }, line => this.#line(line as Record<string, unknown>), this.#stream.signal).then(
             () => this.#ended(),
             error => this.#ended(claudeChannelError(error)),
@@ -240,14 +112,6 @@ export class RemoteClaudeQuery {
     /** True once the CLI exited. */
     get closed(): boolean {
         return this.#closed;
-    }
-
-    /** A new turn: the frames read from now on are its own, translated in coc-server. */
-    beginTurn(promptUuid: string, sessionId: string, live: boolean): RemoteClaudeTurn {
-        const turn = new RemoteClaudeTurn(this.#channel, sessionId);
-        this.#turns.set(turn.id, turn);
-        this.#then(() => this.#call('turn', { turn: turn.id, promptUuid, sessionId, live }));
-        return turn;
     }
 
     /** Send a control request (`get_context_usage`, `interrupt`) and resolve its response. */
@@ -283,11 +147,8 @@ export class RemoteClaudeQuery {
 
     async #next(): Promise<IteratorResult<Record<string, unknown>>> {
         for (;;) {
-            const next = this.#queue.shift();
-            if (next) {
-                if (next.translation) this.#turns.get(next.translation.turn)?.queue(next.translation);
-                return { done: false, value: next.message };
-            }
+            const message = this.#queue.shift();
+            if (message) return { done: false, value: message };
             if (this.#failure) return Promise.reject(this.#failure);
             if (this.#finished) return { done: true, value: undefined };
             await new Promise<void>(resolve => (this.#wake = resolve));
@@ -341,21 +202,11 @@ export class RemoteClaudeQuery {
             case 'cancel':
                 this.#inFlight.get(String(line.requestId))?.abort();
                 return;
-            case 'frame': {
-                const message = JSON.parse(String(line.line)) as Record<string, unknown>;
-                const translation = typeof line.turn === 'string'
-                    ? {
-                        turn: line.turn,
-                        first: (line.first ?? []) as ClaudeTurnOutput[],
-                        second: (line.second ?? []) as ClaudeTurnOutput[],
-                        states: line.states as [TurnState, TurnState],
-                    }
-                    : undefined;
+            case 'frame':
                 if (this.#finished || this.#failure) return;
-                this.#queue.push({ message, ...(translation ? { translation } : {}) });
+                this.#queue.push(JSON.parse(String(line.line)) as Record<string, unknown>);
                 this.#wake?.();
                 return;
-            }
             case 'closed': {
                 this.#closed = true;
                 this.#rejectInit(new Error(String(line.reason)));

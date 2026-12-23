@@ -4,7 +4,8 @@
 //! groups in `chat_lookups`, slash commands in `chat_commands`, changes of a
 //! chat's record in `chat_updates`. With the task queues here too (`queue`),
 //! `chat_queue` answers the queue's calls, deletes a chat and stops one that
-//! waits. The Copilot CLI's sessions are in `cli_sessions`.
+//! waits, and `chat_create` makes new ones. The Copilot CLI's sessions are in
+//! `cli_sessions`.
 //! Sending, stopping a turn, live updates and every other method are Node's, and so is
 //! what the database does not have: a chat still waiting in the queue, side notes.
 //!
@@ -35,6 +36,7 @@ use crate::chat_messages::{
     add_file_edits, has_strayed_steer, limit_outputs, number_attachments, pinned_at, turn_index,
     whole_turn, Chat, Read,
 };
+use crate::internal;
 use crate::services::ServiceContext;
 
 pub const SERVICE: &str = "ChatService";
@@ -48,6 +50,7 @@ pub const GET_ATTACHMENT: &str = "coc.v1.ChatService/GetAttachment";
 pub const LIST_RECENT_PROMPTS: &str = "coc.v1.ChatService/ListRecentPrompts";
 pub const LIST_CHAT_GROUPS: &str = "coc.v1.ChatService/ListChatGroups";
 pub const LIST_COMMANDS: &str = "coc.v1.ChatService/ListCommands";
+pub const CREATE_CHAT: &str = "coc.v1.ChatService/CreateChat";
 pub const UPDATE_CHAT: &str = "coc.v1.ChatService/UpdateChat";
 pub const STOP_CHAT: &str = "coc.v1.ChatService/StopChat";
 pub const DELETE_CHAT: &str = "coc.v1.ChatService/DeleteChat";
@@ -82,6 +85,10 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         let changes = Arc::clone(&queue);
         let stops = Arc::clone(&queue);
         let deletes = Arc::clone(&queue);
+        let creates = Arc::clone(&queue);
+        registry.register_unary(CREATE_CHAT, move |request| Arc::clone(&creates).create(request));
+        // Its files travel in it: what the internal channel takes.
+        registry.allow_body(CREATE_CHAT, internal::MAX_BODY as u64);
         registry.register_unary(STOP_CHAT, move |request| Arc::clone(&stops).stop(request));
         registry.register_unary(DELETE_CHAT, move |request| Arc::clone(&deletes).delete(request));
         registry.register_unary(GET_QUEUE, move |request| Arc::clone(&queue).get(request));
