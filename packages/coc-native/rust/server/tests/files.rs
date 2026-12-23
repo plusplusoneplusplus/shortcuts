@@ -12,6 +12,7 @@ use bytes::Bytes;
 use coc_api::v1::{ListReposRequest, ListReposResponse, Repo};
 use coc_api::Message;
 use coc_base::service_owner::ServiceOwners;
+use coc_server::chat_database::ChatDatabase;
 use coc_server::rpc::Upstream;
 use coc_server::services::{self, Answer, Code, Registry};
 use coc_server::stores::Stores;
@@ -29,6 +30,23 @@ type Seen = Arc<Mutex<Vec<(String, Value)>>>;
 /// A Node server that knows repo `r` at `repo` and the virtual workspace `v`;
 /// `broken` makes its `ListRepos` fail.
 async fn front(data_dir: &Path, repo: &Path, settings: bool, broken: bool) -> (Registry, Seen) {
+    front_with(data_dir, repo, Stores { settings, ..Stores::default() }, broken).await
+}
+
+/// [`front`], owning the chat database too.
+async fn front_with_chats(dirs: &Dirs) -> (Registry, Seen) {
+    let chats = ChatDatabase::default();
+    chats.open(dirs.data.path().to_str().unwrap()).unwrap();
+    let stores = Stores { settings: true, chats: Some(chats), ..Stores::default() };
+    front_with(dirs.data.path(), dirs.repo.path(), stores, false).await
+}
+
+async fn front_with(
+    data_dir: &Path,
+    repo: &Path,
+    stores: Stores,
+    broken: bool,
+) -> (Registry, Seen) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let seen = Seen::default();
@@ -91,7 +109,6 @@ async fn front(data_dir: &Path, repo: &Path, settings: bool, broken: bool) -> (R
     let owners = [("COC_SERVICE_OWNER_FILE_SERVICE".to_owned(), "server".to_owned())];
     let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
     let node = Upstream { addr, secret: HeaderValue::from_static("s") };
-    let stores = Stores { settings, ..Stores::default() };
     (Registry::for_owners(&owners, &node, &stores), seen)
 }
 
@@ -335,11 +352,11 @@ async fn refuses_writes_in_nodes_words() {
 async fn leaves_other_roots_and_shapes_to_node() {
     let dirs = dirs();
     let (registry, seen) = front(dirs.data.path(), dirs.repo.path(), true, false).await;
-    for kind in
-        ["ROOT_KIND_NOTES", "ROOT_KIND_PROJECT_FILES", "ROOT_KIND_TASKS", "ROOT_KIND_ARTIFACTS"]
-    {
+    for kind in ["ROOT_KIND_TASKS", "ROOT_KIND_ARTIFACTS"] {
         let root = json!({ "kind": kind, "id": "r" });
         for (method, body) in [
+            ("ListFiles", json!({ "root": root })),
+            ("GetFile", json!({ "root": root, "path": "x" })),
             ("CreateFile", json!({ "root": root, "path": "x" })),
             ("UpdateFile", json!({ "root": root, "path": "x" })),
             ("DeleteFile", json!({ "root": root, "path": "x" })),
@@ -353,7 +370,16 @@ async fn leaves_other_roots_and_shapes_to_node() {
         }
     }
     let root = json!({ "kind": REPO, "id": "r" });
+    let notes = json!({ "kind": "ROOT_KIND_NOTES", "id": "r" });
     for (method, body) in [
+        // The chats of notes are in the chat database, which Node owns here.
+        ("ListFiles", json!({ "root": notes, "noteChats": true })),
+        ("DeleteFile", json!({ "root": notes, "path": "x" })),
+        ("UpdateFile", json!({ "root": notes, "path": "x", "updateMask": "noteChat" })),
+        (
+            "UpdateFile",
+            json!({ "root": notes, "path": "x.md", "updateMask": "content,path", "content": "x", "file": { "path": "y" } }),
+        ),
         // Name search ranks Node's warm index.
         ("SearchFiles", json!({ "root": root, "query": "foo" })),
         (
@@ -619,4 +645,86 @@ async fn keeps_the_notes_roots() {
     assert!(methods.contains(&"coc.v1.FileService/ListRoots"));
     assert!(!methods.contains(&"coc.v1.FileService/CreateRoot"));
     assert!(!methods.contains(&"coc.v1.FileService/DeleteRoot"));
+}
+
+#[tokio::test]
+async fn keeps_notes_and_their_chats() {
+    let dirs = dirs();
+    let (registry, _) = front_with_chats(&dirs).await;
+    let root = json!({ "kind": "ROOT_KIND_NOTES", "id": "r" });
+    let on = |more: Value| {
+        let mut body = json!({ "root": root });
+        body.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        body
+    };
+    let made = call(&registry, "CreateFile", on(json!({ "path": "Book", "isDir": true }))).await;
+    assert_eq!(made.unwrap()["file"]["path"], "Book");
+    let made = on(json!({ "path": "Book/page.md", "content": "a needle\n" }));
+    let made = call(&registry, "CreateFile", made).await.unwrap()["file"].clone();
+    let read = call(&registry, "GetFile", on(json!({ "path": "Book/page.md" }))).await.unwrap();
+    assert_eq!(read["content"], "a needle\n");
+    assert_eq!(read["file"]["revision"], made["revision"]);
+
+    let stale = on(
+        json!({ "path": "Book/page.md", "updateMask": "content", "content": "x", "baseRevision": "1" }),
+    );
+    let stale = refused(&registry, "UpdateFile", stale).await;
+    assert_eq!(stale, (Code::Aborted, "the note changed since it was read".to_owned()));
+
+    let found = on(json!({ "query": "needle", "content": true }));
+    let found = call(&registry, "SearchFiles", found).await.unwrap();
+    assert_eq!(found["results"][0]["path"], "Book/page.md");
+    assert_eq!(found["results"][0]["line"], 1);
+
+    let bind = on(
+        json!({ "path": "Book/page.md", "updateMask": "noteChat", "file": { "noteChat": { "chatId": "c1" } } }),
+    );
+    call(&registry, "UpdateFile", bind).await.unwrap();
+    // Renaming the folder takes the chat along; deleting it forgets it.
+    let rename = on(json!({ "path": "Book", "updateMask": "path", "file": { "path": "Shelf" } }));
+    call(&registry, "UpdateFile", rename).await.unwrap();
+    let bound = call(&registry, "ListFiles", on(json!({ "noteChats": true }))).await.unwrap();
+    assert_eq!(bound["files"][0]["path"], "Shelf/page.md");
+    assert_eq!(bound["files"][0]["noteChat"]["chatId"], "c1");
+    call(&registry, "DeleteFile", on(json!({ "path": "Shelf" }))).await.unwrap();
+    let bound = call(&registry, "ListFiles", on(json!({ "noteChats": true }))).await.unwrap();
+    assert_eq!(bound, json!({}));
+}
+
+#[tokio::test]
+async fn keeps_project_files_and_their_pins() {
+    let dirs = dirs();
+    let folder = dirs.data.path().join("repos/group-p1");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("group.json"), r#"{"name":"P","members":[]}"#).unwrap();
+    let (registry, seen) = front(dirs.data.path(), dirs.repo.path(), true, false).await;
+    let root = json!({ "kind": "ROOT_KIND_PROJECT_FILES", "id": "group-p1" });
+    let create = json!({ "root": root, "path": "a.md", "content": "one" });
+    let made = call(&registry, "CreateFile", create.clone()).await.unwrap();
+    assert_eq!(made["file"]["size"], "3");
+    assert_eq!(refused(&registry, "CreateFile", create).await.0, Code::AlreadyExists);
+    events(&seen);
+
+    let told =
+        ("project-changed".to_owned(), json!({ "projectId": "group-p1", "action": "updated" }));
+    let update = |path: &str, mask: &str, file: Value| json!({ "root": root, "path": path, "updateMask": mask, "file": file });
+    let pinned = update("a.md", "pinned", json!({ "pinned": true }));
+    let pinned = call(&registry, "UpdateFile", pinned).await.unwrap();
+    assert_eq!(pinned["file"]["pinned"], true);
+    assert_eq!(events(&seen), [told.clone()]);
+    // A pin follows a move, and goes with the file.
+    let moved = update("a.md", "path", json!({ "path": "docs/b.md" }));
+    let moved = call(&registry, "UpdateFile", moved).await.unwrap();
+    assert_eq!(
+        (&moved["file"]["path"], &moved["file"]["pinned"]),
+        (&json!("docs/b.md"), &json!(true))
+    );
+    assert_eq!(events(&seen), [told.clone()]);
+    let gone = json!({ "root": root, "path": "docs/b.md" });
+    call(&registry, "DeleteFile", gone.clone()).await.unwrap();
+    assert_eq!(events(&seen), [told]);
+    assert_eq!(refused(&registry, "GetFile", gone).await.0, Code::NotFound);
+    let none = json!({ "root": { "kind": "ROOT_KIND_PROJECT_FILES", "id": "group-no" } });
+    let none = refused(&registry, "ListFiles", none).await;
+    assert_eq!(none, (Code::NotFound, "Project not found: group-no".to_owned()));
 }
