@@ -4,7 +4,7 @@
 //! groups in `chat_lookups`, slash commands in `chat_commands`, changes of a
 //! chat's record in `chat_updates`. With the task queues here too (`queue`),
 //! `chat_queue` answers the queue's calls, deletes a chat and stops one that
-//! waits.
+//! waits. The Copilot CLI's sessions are in `cli_sessions`.
 //! Sending, stopping a turn, live updates and every other method are Node's, and so is
 //! what the database does not have: a chat still waiting in the queue, side notes.
 //!
@@ -27,6 +27,7 @@ use super::chat_lookups;
 use super::queue_rows::QUEUE_PREFIX;
 use super::chat_queue::{is_queue_change, ChatQueue};
 use super::chat_reads::{blocking, ChatReads};
+use super::cli_sessions;
 use super::{failed, Answer, Registry};
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::{is_true, text};
@@ -102,6 +103,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     register_read(registry, &chats, GET_ATTACHMENT, chat_lookups::attachment);
     register_read(registry, &chats, LIST_RECENT_PROMPTS, chat_lookups::recent_prompts);
     register_read(registry, &chats, LIST_CHAT_GROUPS, chat_lookups::groups);
+    cli_sessions::register(registry, &context.node, &chats);
 }
 
 /// A method that only reads the database.
