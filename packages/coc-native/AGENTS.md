@@ -306,6 +306,15 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - When the front is not reachable, a call fails at once with `unavailable`. Never fall back to opening the store in Node.
 - The handler `Registry` starts empty; a store registers its operations there when it moves to `server`.
 
+### Service owners
+
+- Each Connect service has an owner too: `COC_SERVICE_OWNER_<SERVICE>=node|server`, `<SERVICE>` the proto name in upper snake case (`COC_SERVICE_OWNER_SETTING_SERVICE`). `coc-base`'s `service_owner` reads them once when `coc-server` starts; default `node`. A bad value, or `server` for a service with no Rust handler, stops the start (exit 2).
+- For a `server` service, `coc-server` answers the methods in its `services::Registry` (`rust/server/src/services.rs`, keyed `coc.v1.<Service>/<Method>`) and proxies every other method to Node. Only plain unary calls from a loopback peer are answered there: `POST`, `application/json` or `application/proto`, uncompressed, with a `Content-Length` up to 64 KiB, and no `Origin` or a plain loopback one. Everything else goes to Node, whose phone gate and CORS rules decide it. A handler declines a body Node would refuse in its own words, and the buffered request goes to Node.
+- Answers match connect-node's byte for byte: the message in the request's codec, or a `{"code","message"}` JSON error with the Connect status, plus `rpc-handler.ts`'s CORS headers. `coc-api` has no JSON mapping, so each method gives its JSON codec.
+- A method moves only when every store it writes is owned by `server`. Sign-in, pairing, device and token methods stay in Node. Streams and `BatchReads` (it fans out inside Node's router) stay in Node.
+- In Rust now: `SettingService.CheckClaudeProxy` (writes nothing; `claude.baseUrl` rule shared through `coc_base::claude_proxy`). `ServerService.GetServer` stays in Node: most of its fields are live Node state (name, chat count, features and revision, voice, background commands, served methods).
+- Parity: coc's `test/conformance/rust-front-services.conformance.test.ts` sends the same raw requests to a front with the switch on and one with it off (`COC_CONFORMANCE_TARGET=rust-front`). Adding `COC_SERVICE_OWNER_<SERVICE>=server` to a rust-front conformance run checks the whole suite through the switch.
+
 ## Finding binaries
 
 `COC_NATIVE_PATH` and similar overrides come first, then the local build, then `prebuilt/<triple>/`. Inside a packaged app, binaries load from `app.asar.unpacked`.

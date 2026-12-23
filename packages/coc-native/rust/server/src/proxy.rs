@@ -1,5 +1,6 @@
 //! The reverse proxy: every request and WebSocket upgrade on the public port
-//! goes to the Node server on its loopback port, bodies streamed both ways.
+//! goes to the Node server on its loopback port, bodies streamed both ways,
+//! except the Connect calls this front answers itself (`services`).
 
 use std::convert::Infallible;
 use std::net::SocketAddr;
@@ -7,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::Bytes;
-use http_body_util::{combinators::BoxBody, BodyExt, Full};
+use http_body_util::{combinators::BoxBody, BodyExt, Full, Limited};
 use hyper::body::Incoming;
 use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
 use hyper::{Request, Response, StatusCode};
@@ -16,8 +17,16 @@ use hyper_util::rt::{TokioExecutor, TokioIo};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 
+use crate::services;
+
 /// Response body: the upstream's streamed body, or a short local error.
 pub type ProxyBody = BoxBody<Bytes, hyper::Error>;
+/// Request body sent upstream: the client's streamed body, or one buffered
+/// for a local Connect call that went to Node after all.
+type UpstreamBody = BoxBody<Bytes, hyper::Error>;
+
+/// How long a body answered locally may take to arrive.
+const LOCAL_BODY_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Where the upstream is in its start-up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,19 +69,30 @@ pub struct Upstream {
 struct Shared {
     upstream: SocketAddr,
     secret: HeaderValue,
-    client: Client<HttpConnector, Incoming>,
+    client: Client<HttpConnector, UpstreamBody>,
     ready: watch::Receiver<Readiness>,
+    local: services::Registry,
 }
 
 /// Accept connections on `listener` until the task is dropped, proxying each
 /// to `upstream` once `ready` says so.
 pub async fn serve(listener: TcpListener, upstream: Upstream, ready: watch::Receiver<Readiness>) {
+    serve_with(listener, upstream, ready, services::Registry::default()).await
+}
+
+/// [`serve`], answering the Connect methods in `local` here (see `services`).
+pub async fn serve_with(
+    listener: TcpListener,
+    upstream: Upstream,
+    ready: watch::Receiver<Readiness>,
+    local: services::Registry,
+) {
     let mut connector = HttpConnector::new();
     connector.set_nodelay(true);
     let client =
         Client::builder(TokioExecutor::new()).pool_idle_timeout(POOL_IDLE).build(connector);
     let shared =
-        Arc::new(Shared { upstream: upstream.addr, secret: upstream.secret, client, ready });
+        Arc::new(Shared { upstream: upstream.addr, secret: upstream.secret, client, ready, local });
     loop {
         let (stream, peer) = match listener.accept().await {
             Ok(accepted) => accepted,
@@ -114,7 +134,35 @@ async fn handle(shared: &Shared, req: Request<Incoming>, peer: SocketAddr) -> Re
     if is_upgrade(req.headers()) {
         return upgrade(shared, req, peer).await;
     }
-    let (mut parts, body) = req.into_parts();
+    if let Some((handler, codec)) = shared.local.route(req.method(), req.uri(), req.headers(), peer)
+    {
+        let (parts, body) = req.into_parts();
+        let limited = Limited::new(body, services::MAX_BODY as usize);
+        let bytes = match tokio::time::timeout(LOCAL_BODY_TIMEOUT, limited.collect()).await {
+            Ok(Ok(collected)) => collected.to_bytes(),
+            _ => return local_error(StatusCode::BAD_REQUEST, "the request body did not arrive"),
+        };
+        match handler(codec, bytes.clone()).await {
+            services::Answer::Decline => {
+                let body = Full::new(bytes).map_err(|never: Infallible| match never {}).boxed();
+                return forward(shared, parts, body, peer).await;
+            }
+            answer => {
+                return services::respond(answer, codec, parts.headers.get(header::ORIGIN));
+            }
+        }
+    }
+    let (parts, body) = req.into_parts();
+    forward(shared, parts, body.boxed(), peer).await
+}
+
+/// Send one request on to the Node server and pass its answer back.
+async fn forward(
+    shared: &Shared,
+    mut parts: hyper::http::request::Parts,
+    body: UpstreamBody,
+    peer: SocketAddr,
+) -> Response<ProxyBody> {
     let original_host = parts.headers.get(header::HOST).cloned();
     strip_hop_by_hop(&mut parts.headers);
     add_forwarded(&mut parts.headers, peer, original_host, &shared.secret);
