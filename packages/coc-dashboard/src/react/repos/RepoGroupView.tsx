@@ -37,7 +37,7 @@ import { RepoGroupSettingsTab } from './RepoGroupSettingsTab';
 import { WorkspaceSettingsProvider } from '../features/repo-settings/WorkspaceSettingsHost';
 import { WorkspaceSettingsApiProvider } from '../features/repo-settings/workspaceSettingsClient';
 import { useRepoGroupMembers } from './useRepoGroupMembers';
-import { useWorkspaceDock } from '../features/repo-detail/useWorkspaceDock';
+import { useChatClosesPhonePanel, useWorkspaceDock } from '../features/repo-detail/useWorkspaceDock';
 import { setWorkspaceDockExpanded, useWorkspaceDockExpanded, type DockTarget } from '../features/repo-detail/WorkspaceDockToggle';
 import { VirtualWorkspaceMobileTabBar } from '../features/remote-shell/VirtualWorkspaceMobileTabBar';
 import type { VirtualWorkspaceHeaderConfig } from '../features/remote-shell/virtualWorkspaceHeader';
@@ -290,6 +290,7 @@ export function RepoGroupView({ workspaceId, selectionId = workspaceId }: RepoGr
     // fallback, so another workspace's chat cannot claim these tabs. `useQueueOptional` because this read is cosmetic
     // to the group view: with no provider (a focused test host) the panel simply has no chat scope.
     const panelChatId = useQueueOptional()?.state.selectedTaskIdByRepo[selectionId] ?? null;
+    useChatClosesPhonePanel(workspaceId, panelChatId, isMobile);
     // Desktop: a member's Ralph chat opens (or focuses) that session's Ralph tab in the group panel, owned by the
     // member. Remote groups keep the chat only: the tab would resolve the member's raw id against the registry, not
     // the group's server.

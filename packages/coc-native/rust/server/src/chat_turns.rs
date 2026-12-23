@@ -7,7 +7,8 @@
 //! 2. `turn_prompt` writes what the model is told: [`Ask`] and [`Settings`] to
 //!    [`Prompt`].
 //! 3. The provider runs it with [`send_options`], and reports on the way
-//!    ([`Event`]) and at the end ([`Reply`]).
+//!    ([`Event`]) and at the end ([`Reply`]). It gets the three above as one
+//!    [`Prepared`] turn, and [`Links`] to what goes on around it.
 //! 4. `turn_end` handles those: it stores the final turn and the chat's new
 //!    state, and gives the queue its [`crate::turns::Outcome`].
 //!
@@ -15,12 +16,15 @@
 //! nothing is tried again in Node. No turn takes this path yet: each provider's
 //! [`crate::turns::Runner`] will, only while its `COC_TURN_OWNER_…` switch is on.
 
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use serde::Serialize;
 use serde_json::{Map, Value};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
+use crate::turn_guard::Guard;
 use crate::turns::Turn;
 
 /// What starts the turn.
@@ -112,8 +116,16 @@ pub struct Settings {
     pub additional_directories: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub read_only_directories: Vec<String>,
+    /// What the model is told about the project the chat belongs to. The prompt
+    /// carries it when the session does not have it yet.
+    #[serde(skip)]
+    pub project_context: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub attachments: Vec<Value>,
+    /// The folder the attachments were saved in for this turn, to remove at
+    /// its end.
+    #[serde(skip)]
+    pub attachments_dir: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plugin_directories: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -139,6 +151,10 @@ pub struct Settings {
     /// Ask the user before a dangerous command, whatever is allowed.
     #[serde(skip)]
     pub guard_commands: bool,
+    /// Someone wrote the message and can answer. Without anyone, as when a
+    /// timer starts the turn, what would be asked is refused.
+    #[serde(skip)]
+    pub attended: bool,
 }
 
 /// What the model is told. Serialized like [`Settings`].
@@ -162,6 +178,30 @@ pub struct Prompt {
     pub coc_tools: Vec<String>,
 }
 
+/// CoC's own tools, as an MCP server on this computer for the length of the
+/// turn. No `Debug`: the token opens it.
+#[derive(Clone)]
+pub struct CocTools {
+    /// The streamable HTTP endpoint.
+    pub url: String,
+    /// Its bearer token.
+    pub token: String,
+    /// The tools it offers.
+    pub names: Vec<String>,
+    /// Those of them that replace the provider's own tool of the same name.
+    pub overrides: Vec<String>,
+}
+
+/// A turn that is ready to run.
+#[derive(Clone)]
+pub struct Prepared {
+    pub ask: Ask,
+    pub settings: Settings,
+    pub prompt: Prompt,
+    /// `None` when the turn gets none.
+    pub tools: Option<CocTools>,
+}
+
 /// The turn as the providers' `run` operations take it: Node's
 /// `SendMessageOptions`, without its callbacks. `writesTurn` and `processId`
 /// have the provider write the reply into the chat's live turn itself.
@@ -174,6 +214,13 @@ pub fn send_options(ask: &Ask, settings: &Settings, prompt: &Prompt) -> Map<Stri
     options.extend(fields(serde_json::to_value(prompt)));
     options.insert("processId".into(), ask.turn.process_id.clone().into());
     options.insert("writesTurn".into(), true.into());
+    if ask.start != Start::First {
+        let now = ask.payload["deliveryMode"] == "immediate";
+        options.insert("deliveryMode".into(), if now { "immediate" } else { "enqueue" }.into());
+    }
+    if settings.strict_resume {
+        options.insert("strictSessionResume".into(), true.into());
+    }
     if settings.mcp_servers.is_some() {
         options.insert("loadDefaultMcpConfig".into(), false.into());
     }
@@ -203,6 +250,36 @@ pub enum Event {
     Tools(Value),
     /// Node's `McpOAuthRequiredEvent`: a server wants the user to sign in.
     SignIn(Value),
+    /// How the guard settled a dangerous command: `{ruleId, decision,
+    /// fromSessionApproval, timestamp}`, for the chat's audit trail.
+    Guarded(Value),
+}
+
+/// A message the user sent into the running turn.
+pub struct Steer {
+    pub text: String,
+    /// As in [`Settings::attachments`].
+    pub attachments: Vec<Value>,
+    /// Says whether the turn took it; one it did not take waits in the queue.
+    pub taken: oneshot::Sender<bool>,
+}
+
+/// What goes on around a running turn.
+pub struct Links {
+    pub events: mpsc::UnboundedSender<Event>,
+    pub steers: mpsc::UnboundedReceiver<Steer>,
+    /// Fires when the user stops the turn.
+    pub cancel: CancellationToken,
+    /// Asked before every shell command the provider wants permission for.
+    pub guard: Guard,
+    pub mcp_tokens: Arc<dyn McpTokens>,
+}
+
+/// Signs in to the MCP servers whose account CoC keeps (Microsoft Teams).
+#[async_trait]
+pub trait McpTokens: Send + Sync {
+    /// `request` and the answer are those of Node's `onMcpAuthRequest`.
+    async fn answer(&self, request: &Value) -> Result<Value, String>;
 }
 
 /// How a provider's turn ended.
@@ -224,17 +301,10 @@ pub struct Reply {
 /// Runs a prepared turn on one provider.
 #[async_trait]
 pub trait Provider: Send + Sync {
-    /// Run it to its end. `cancel` fires when the user stops the turn; the
-    /// provider ends its work and still replies with what there was. The live
-    /// turn is begun before this and finished after it.
-    async fn run(
-        &self,
-        ask: &Ask,
-        settings: &Settings,
-        prompt: &Prompt,
-        events: mpsc::UnboundedSender<Event>,
-        cancel: CancellationToken,
-    ) -> Reply;
+    /// Run it to its end. When it is stopped, the provider ends its work and
+    /// still replies with what there was. The live turn is begun before this
+    /// and finished after it.
+    async fn run(&self, turn: &Prepared, links: Links) -> Reply;
 }
 
 #[cfg(test)]
@@ -294,6 +364,9 @@ mod tests {
             })
         );
 
+        let mut ask = ask;
+        ask.start = Start::FollowUp;
+        settings.strict_resume = true;
         settings.mcp_servers = Some(Map::new());
         settings.keep_warm = true;
         settings.pin_warm = true;
@@ -302,6 +375,10 @@ mod tests {
         let options = Value::Object(send_options(&ask, &settings, &prompt));
         assert_eq!(options["mcpServers"], json!({}));
         assert_eq!(options["loadDefaultMcpConfig"], false);
+        assert_eq!(options["strictSessionResume"], true);
+        assert_eq!(options["deliveryMode"], "enqueue");
+        ask.payload["deliveryMode"] = "immediate".into();
+        assert_eq!(send_options(&ask, &settings, &prompt)["deliveryMode"], "immediate");
         assert_eq!((&options["warmKey"], &options["pinWarm"]), (&json!("chat"), &json!(true)));
         assert_eq!(options["sessionId"], "s");
         assert_eq!(options["excludedTools"], json!(["store_memory"]));

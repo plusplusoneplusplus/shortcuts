@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use bytes::Bytes;
 use coc_base::service_owner::ServiceOwners;
 use coc_server::accounts::{self, Providers};
+use coc_server::agent_tools::AgentTools;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::chat_skills::ChatSkills;
 use coc_server::file_store::FileStore;
@@ -38,7 +39,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 
 /// The (path, body) of each request the fake Node server got.
-type Seen = Arc<Mutex<Vec<(String, String)>>>;
+pub type Seen = Arc<Mutex<Vec<(String, String)>>>;
 
 /// How the fake Node server answers one query. A test passes the answers it
 /// needs (`Front::start_answering`), so a new query's fake answer lives in the
@@ -113,6 +114,14 @@ async fn fake_node(answers: Answers, down: Arc<AtomicBool>) -> (SocketAddr, Seen
         }
     });
     (addr, seen)
+}
+
+/// Only the fake Node server, with these `answers` to queries.
+pub async fn node_answering(
+    answers: impl IntoIterator<Item = (&'static str, NodeAnswer)>,
+) -> (Upstream, Seen) {
+    let (addr, seen) = fake_node(answers.into_iter().collect(), Arc::default()).await;
+    (Upstream { addr, secret: HeaderValue::from_static("s") }, seen)
 }
 
 pub struct Front {
@@ -210,6 +219,14 @@ impl Front {
         Self::start_with("SERVER_SERVICE", stores, Answers::new(), None).await
     }
 
+    /// The agents' tools, with Node's `answers`.
+    pub async fn with_agent_tools(answers: [(&'static str, NodeAnswer); 2]) -> Front {
+        let chats = ChatDatabase::default();
+        let tools = AgentTools::new(chats.clone());
+        let stores = Stores { chats: Some(chats), agent_tools: Some(tools), ..Stores::default() };
+        Self::start_with("CHAT_SERVICE", stores, answers.into(), None).await
+    }
+
     pub async fn start_with(
         env: &str,
         stores: Stores,
@@ -221,7 +238,7 @@ impl Front {
         let node_down = Arc::new(AtomicBool::new(false));
         let (node, seen) = fake_node(answers, Arc::clone(&node_down)).await;
         let node = Upstream { addr: node, secret: HeaderValue::from_static("s") };
-        let chats = ChatDatabase::default();
+        let chats = stores.chats.clone().unwrap_or_default();
         let sandboxes = Sandboxes::new(chats.clone());
         sandboxes.connect(node.clone());
         let stores = Stores {
@@ -240,6 +257,9 @@ impl Front {
         }
         if let Some(servers) = &stores.language_servers {
             servers.connect(&node);
+        }
+        if let Some(tools) = &stores.agent_tools {
+            tools.connect(&node);
         }
         if let Some(servers) = &stores.remote_servers {
             servers.connect(&node);

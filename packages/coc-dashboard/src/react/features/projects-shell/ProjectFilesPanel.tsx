@@ -49,7 +49,7 @@ const REFRESH_MS = 15_000;
 const PreviewPane = lazy(() => import('../repo-detail/explorer/PreviewPane').then(module => ({ default: module.PreviewPane })));
 
 const SECTION_TITLE = 'text-[12.5px] font-semibold';
-const BUTTON = 'rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:border-[#a0a0a0] disabled:opacity-40 dark:border-[#3c3c3c]';
+const BUTTON = 'tap-target rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:border-[#a0a0a0] disabled:opacity-40 dark:border-[#3c3c3c]';
 const MUTED = 'text-[11.5px] text-[#616161] dark:text-[#a0a0a0]';
 
 function baseName(filePath: string): string {

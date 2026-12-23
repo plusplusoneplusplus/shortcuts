@@ -1144,6 +1144,10 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         queueLink,
         remoteServers: frontRemoteServers,
         onRemoteServerChanged,
+        turns: {
+            aiService: resolvedAiService, defaultProvider: effectiveProvider, resolveAiService: resolveAiServiceForProvider,
+            prepareWorkspace: workspaceId => bridge.prepareChatWorkspace(workspaceId),
+        },
         devices,
         config: () => runtimeConfigService.config,
         cronEnabled: resolvedConfig?.cron?.enabled ?? false,

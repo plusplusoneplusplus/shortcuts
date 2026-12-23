@@ -502,7 +502,7 @@ function DirEntry({
     return (
         <div>
             <button
-                className="flex items-center gap-1 text-[11px] text-[#616161] dark:text-[#999] py-0.5 w-full text-left hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e] rounded"
+                className="tap-target flex items-center gap-1 text-[11px] text-[#616161] dark:text-[#999] py-0.5 w-full text-left hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e] rounded"
                 style={{ paddingLeft: `${depth * 12}px` }}
                 onClick={(e) => {
                     e.stopPropagation();

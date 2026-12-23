@@ -321,15 +321,8 @@ async fn other_file_requests_go_to_node() {
     let (node, seen) = fake_node(vec![folder.repo("r")]).await;
     let addr = front_of(node, &[FILES]).await;
     for (method, body) in [
-        (LIST_FILES, r#"{}"#),
-        (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO"}}"#),
+        // A kind this version of the messages does not have.
         (LIST_FILES, r#"{"root":{"kind":99,"id":"r"}}"#),
-        (GET_FILE, r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"path":"/"}"#),
-        (
-            GET_FILE,
-            r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"path":"a","view":"FILE_VIEW_PREVIEW"}"#,
-        ),
-        (GET_FILE, r#"{"root":{"kind":"ROOT_KIND_SERVER"},"path":"/etc/hosts"}"#),
         ("/rpc/coc.v1.FileService/RunCanvas", r#"{"root":{"kind":"ROOT_KIND_ARTIFACTS"}}"#),
     ] {
         let res = post(addr, method, &[JSON], body.as_bytes().to_vec()).await;
@@ -351,6 +344,14 @@ async fn answered_file_requests_do_not_go_to_node() {
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"noteChats":true}"#),
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"recursive":true}"#),
         (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"path":"/.","recursive":true}"#),
+        (LIST_FILES, "{}"),
+        (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO"}}"#),
+        (GET_FILE, r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"path":"/"}"#),
+        (
+            GET_FILE,
+            r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"path":"a","view":"FILE_VIEW_PREVIEW"}"#,
+        ),
+        (GET_FILE, r#"{"root":{"kind":"ROOT_KIND_SERVER"},"path":"/etc/hosts"}"#),
         ("/rpc/coc.v1.FileService/UpdateFile", r#"{"root":{"kind":"ROOT_KIND_NOTES","id":"r"}}"#),
         ("/rpc/coc.v1.FileService/RevealFile", r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"}}"#),
     ] {

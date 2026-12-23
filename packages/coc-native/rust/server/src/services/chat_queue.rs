@@ -97,7 +97,7 @@ pub(super) fn refuse(code: Code, message: impl Into<String>) -> Answer {
 }
 
 /// A failed check: its status is the one the old REST route sent.
-fn refused(error: OpError) -> Answer {
+pub(super) fn refused(error: OpError) -> Answer {
     let code = match error.status {
         400 => Code::InvalidArgument,
         404 => Code::NotFound,

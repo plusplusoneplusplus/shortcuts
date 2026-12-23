@@ -188,7 +188,7 @@ describe('FloatingDialog', () => {
             );
             const panel = screen.getByTestId('floating-dialog-panel') as HTMLElement;
             expect(panel.style.width).toBe('100vw');
-            expect(panel.style.height).toBe('100vh');
+            expect(panel.style.height).toBe('100%');
             expect(panel.style.top).toBe('0px');
             expect(panel.style.left).toBe('0px');
         });
@@ -213,7 +213,7 @@ describe('FloatingDialog', () => {
             expect(panel.style.maxHeight).toBe('none');
             expect(panel.style.minHeight).toBe('unset');
             expect(panel.style.width).toBe('100vw');
-            expect(panel.style.height).toBe('100vh');
+            expect(panel.style.height).toBe('100%');
         });
 
         it('restores resize handles when isMaximized=false', () => {

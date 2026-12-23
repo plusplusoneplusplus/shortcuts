@@ -123,13 +123,13 @@ export function PhonePairingCard() {
                     </div>
                 ) : (
                     <div className="ar-teams-overview">
-                        <select aria-label={tr('admin.connectOver')} value={mode} onChange={e => setMode(e.target.value as Mode)} data-testid="phone-pairing-mode">
+                        <select className="ar-select" aria-label={tr('admin.connectOver')} value={mode} onChange={e => setMode(e.target.value as Mode)} data-testid="phone-pairing-mode">
                             <option value="PAIRING_MODE_SSH">{tr('admin.ssh')}</option>
                             <option value="PAIRING_MODE_DEV_TUNNEL">{tr('admin.devTunnel')}</option>
                             <option value="PAIRING_MODE_TAILSCALE">{tr('admin.tailscale')}</option>
                         </select>
                         {mode === 'PAIRING_MODE_SSH' && (
-                            <input aria-label={tr('admin.sshHost')} placeholder={tr('admin.publicHostNameOrIp')} value={host}
+                            <input className="ar-input" aria-label={tr('admin.sshHost')} placeholder={tr('admin.publicHostNameOrIp')} value={host}
                                 onChange={e => setHost(e.target.value)} data-testid="phone-pairing-host" />
                         )}
                         <button type="button" className="ar-btn ar-btn-sm" disabled={busy || (mode === 'PAIRING_MODE_SSH' && !host.trim())}

@@ -137,12 +137,12 @@ export function ProjectContextPanel({ project, canEdit, onChanged }: {
                 {canEdit && (
                     <RowMenuButton items={ADD_ITEMS} onSelect={id => setAdding(id as RepoSource | 'folder')} name={tr('projects.addContext')} placement="header"
                         buttonTestId="projects-context-add" menuTestId="projects-context-add-menu" itemTestIdPrefix="projects-context-add-"
-                        trigger={{ content: tr('projects.addContext2'), label: tr('projects.addContext'), className: 'rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:border-[#a0a0a0] dark:border-[#3c3c3c]' }} />
+                        trigger={{ content: tr('projects.addContext2'), label: tr('projects.addContext'), className: 'tap-target rounded-md border border-[#d4d4d4] px-2 py-0.5 text-[12px] hover:border-[#a0a0a0] dark:border-[#3c3c3c]' }} />
                 )}
             </div>
-            {items === null && !error && <div className="text-[12px] text-[#616161]">{tr('common.loading')}</div>}
+            {items === null && !error && <div className="text-[12px] text-[#616161] dark:text-[#a0a0a0]">{tr('common.loading')}</div>}
             {items?.length === 0 && (
-                <div className="rounded-lg border border-dashed border-[#d4d4d4] px-3 py-3 text-[12px] text-[#616161] dark:border-[#3c3c3c]">
+                <div className="rounded-lg border border-dashed border-[#d4d4d4] px-3 py-3 text-[12px] text-[#616161] dark:text-[#a0a0a0] dark:border-[#3c3c3c]">
                     {tr('projects.nothingAddedYetChatsHereRun')}
                 </div>
             )}
@@ -206,7 +206,7 @@ function ContextRow({ item, canEdit, onAction, onUnpin }: { item: ProjectContext
                         <span aria-hidden="true">📌</span>
                         <span className="truncate font-mono">{pin}</span>
                         {canEdit && <button type="button" onClick={() => onUnpin(pin)} data-testid="projects-context-unpin"
-                            className="text-[11px] text-[#616161] hover:text-[#dc2626]">{tr('projects.unpin')}</button>}
+                            className="text-[11px] text-[#616161] dark:text-[#a0a0a0] hover:text-[#dc2626]">{tr('projects.unpin')}</button>}
                     </span>
                 ))}
                 {status && <span data-testid="projects-context-status" className={cn('text-[11px]', failed ? 'text-[#c2410c]' : 'text-[#616161] dark:text-[#a0a0a0]')}>{status}</span>}
@@ -229,7 +229,7 @@ export const MAX_ADO_REPOS_SHOWN = 200;
 function RepoChecklist({ repos, picked, onToggle }: { repos: RemoteRepoSummary[]; picked: ReadonlySet<string>; onToggle: (url: string) => void }) {
     return (
         <div className="max-h-56 overflow-y-auto rounded-md border border-[#e0e0e0] p-1 dark:border-[#3c3c3c]" data-testid="projects-context-repo-list">
-            {repos.length === 0 && <div className="px-2 py-1 text-[12px] text-[#616161]">{tr('projects.noReposFound')}</div>}
+            {repos.length === 0 && <div className="px-2 py-1 text-[12px] text-[#616161] dark:text-[#a0a0a0]">{tr('projects.noReposFound')}</div>}
             {repos.map(repo => (
                 <label key={repo.url} className="flex items-center gap-2 rounded px-2 py-1 text-[13px] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e]">
                     <input type="checkbox" checked={picked.has(repo.url)} onChange={() => onToggle(repo.url)} data-testid="projects-context-repo-option" />
@@ -361,15 +361,15 @@ export function AddRepoDialog({ source, project, onClose, onAdded }: {
                     <input autoFocus={source === 'github'} value={query} onChange={e => setQuery(e.target.value)} placeholder={source === 'github' ? tr('projects.searchOrTypeOwnerRepo') : tr('projects.filter')}
                         className={inputClass} data-testid="projects-context-search" />
                 )}
-                {source === 'github' && (github.value ? <RepoChecklist repos={github.value} picked={picked} onToggle={toggle} /> : !github.error && <div className="text-[12px] text-[#616161]">{tr('common.loading')}</div>)}
+                {source === 'github' && (github.value ? <RepoChecklist repos={github.value} picked={picked} onToggle={toggle} /> : !github.error && <div className="text-[12px] text-[#616161] dark:text-[#a0a0a0]">{tr('common.loading')}</div>)}
                 {source === 'ado' && adoProject && (adoRepos.value ? <>
                     <RepoChecklist repos={adoShown} picked={picked} onToggle={toggle} />
                     {adoMatches.length > adoShown.length && (
-                        <div className="text-[12px] text-[#616161]" data-testid="projects-context-ado-more">
+                        <div className="text-[12px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-context-ado-more">
                             {tr('projects.showingCountOfCount2ReposType', { count: adoShown.length, count2: adoMatches.length })}
                         </div>
                     )}
-                </> : !adoRepos.error && <div className="text-[12px] text-[#616161]">{tr('common.loading')}</div>)}
+                </> : !adoRepos.error && <div className="text-[12px] text-[#616161] dark:text-[#a0a0a0]">{tr('common.loading')}</div>)}
                 <label className="flex items-center gap-2 text-[12.5px]">
                     <input type="checkbox" checked={readOnly} onChange={e => setReadOnly(e.target.checked)} data-testid="projects-context-readonly" />
                     {tr('projects.readOnlyChatsReadItBut')}

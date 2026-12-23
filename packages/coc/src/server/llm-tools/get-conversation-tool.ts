@@ -53,6 +53,7 @@ export function createGetConversationTool(options: GetConversationToolOptions) {
     const { store, workspaceId, directory, remoteThread } = options;
 
     const tool = nativeTool<GetConversationArgs>('get_conversation', {
+        served: true,
         context: () => ({
             can: {
                 process: !!store.getProcess,

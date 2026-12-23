@@ -38,9 +38,9 @@ describe.skipIf(why !== undefined).each([
             });
             expect(res.status).toBe(200);
         };
-        await save({ values: { 'serve.serverName': 'Lab', 'chat.usageLimitAutoRetry': false, 'features.gitCommitLookup': true } });
+        await save({ values: { 'serve.serverName': 'Lab', 'chat.usageLimitAutoRetry': false, 'ralph.enabled': true } });
         const server = await get();
-        expect(server).toMatchObject({ name: 'Lab', configRevision: '1', features: { gitCommitLookupEnabled: true } });
+        expect(server).toMatchObject({ name: 'Lab', configRevision: '1', features: { ralphEnabled: true } });
         expect(server).not.toHaveProperty('usageLimitAutoRetry');
         await save({ removeKeys: ['serve.serverName'] });
         expect((await get()).name).not.toBe('Lab');
