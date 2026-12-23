@@ -37,7 +37,7 @@ const CONTEXT: &str =
 fn chat_context(body: &str) -> String {
     let body: Value = serde_json::from_str(body).unwrap();
     let ids = body["chats"].as_array().unwrap().iter().map(|chat| chat["id"].as_str().unwrap());
-    if body["whole"] == true && ids.clone().any(|id| id == "live") {
+    if body["parts"] == "whole" && ids.clone().any(|id| id == "live") {
         return serde_json::json!({ "result": { "live": true } }).to_string();
     }
     let command = || BackgroundCommand { id: "b".into(), ..Default::default() };
