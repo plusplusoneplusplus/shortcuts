@@ -1,6 +1,6 @@
 //! `devtunnel connect <id>` children for the Dev Tunnel servers.
 //! `remote_connectors::devtunnel` owns the states, the parsing and the texts;
-//! this runs what it asks for. A failure waits for the next connect.
+//! this runs what it asks for, the retries after a failure too.
 
 use std::io::Read;
 use std::process::Stdio;
@@ -229,7 +229,7 @@ impl RemoteServers {
     }
 
     fn apply_tunnel(&self, tunnels: &mut State, effects: Vec<ConnectorEffect>) {
-        for ConnectorEffect { kind, token, generation, delay_ms, id, .. } in effects {
+        for ConnectorEffect { kind, token, generation, delay_ms, id, message, .. } in effects {
             match kind.as_str() {
                 "setTimer" => {
                     let (token, generation) = (token.unwrap_or(0), generation.unwrap_or(0));
@@ -240,16 +240,20 @@ impl RemoteServers {
                         let due = {
                             let mut tunnels = servers.tunnels();
                             tunnels.shell.timers.remove(&token);
-                            tunnels.core.renewal_due(&tunnel, token, generation)
+                            let running = tunnels.shell.running(&tunnel).is_some();
+                            tunnels.core.timer_due(&tunnel, token, generation, running)
                         };
-                        if due {
-                            servers.reconnect_tunnel(&tunnel).await;
+                        match due.as_str() {
+                            "renew" => servers.reconnect_tunnel(&tunnel).await,
+                            "retry" => servers.connect_tunnel(&tunnel).await,
+                            _ => {}
                         }
                     });
                     tunnels.shell.timers.insert(token, timer.abort_handle());
                 }
                 "clearTimer" => tunnels.shell.clear_timer(token),
                 "kill" => tunnels.shell.kill(token),
+                "log" => eprintln!("[coc-server] {}", message.unwrap_or_default()),
                 other => unreachable!("a Dev Tunnel connector effect {other}"),
             }
         }

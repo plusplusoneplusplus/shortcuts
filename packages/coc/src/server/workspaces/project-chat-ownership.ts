@@ -104,13 +104,16 @@ export const PROJECT_CHATS_RECONCILE_MS = 10 * 60 * 1000;
 /**
  * One reconcile at a time: a call while one runs queues a single follow-up,
  * so a burst of project edits costs at most two passes. Errors are logged.
+ * `reconcile` is who does the work.
  */
-export function createProjectChatReconciler(deps: ProjectChatOwnershipDeps): () => Promise<void> {
+export function createProjectChatReconciler(
+    deps: ProjectChatOwnershipDeps, reconcile: () => Promise<ReconcileResult> = () => reconcileProjectChats(deps),
+): () => Promise<void> {
     let running: Promise<void> | null = null;
     let again = false;
     const run = async (): Promise<void> => {
         try {
-            await reconcileProjectChats(deps);
+            await reconcile();
         } catch (err) {
             deps.log?.(`[project-chats] reconcile failed: ${err instanceof Error ? err.message : String(err)}`);
         }

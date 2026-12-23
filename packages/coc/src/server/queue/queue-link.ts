@@ -9,6 +9,8 @@
  * query, naming the last change it had: a decision made before a newer change
  * is refused, and it decides again. The task then runs on the `run-task` stream
  * if no runner in coc-server takes it, and coc-server ends it with `queue-change`.
+ * A chat turn on that stream can have its middle run in coc-server
+ * (`executors/server-turns.ts`).
  *
  * {@link QueueLink.stored} resolves once everything up to now is stored. A
  * task does its work, and an RPC answers, only after that.
@@ -17,6 +19,7 @@ import type { EventEmitter } from 'events';
 import { internalChannel } from '@plusplusoneplusplus/coc-native';
 import { CancellationError } from '@plusplusoneplusplus/coc-core/runtime/cancellation';
 import type { QueueDispatcher, QueueExecutor, QueuedTask, QueueChangeEvent, RepoQueueRegistry, TaskAmendment, TaskQueueManager } from '@plusplusoneplusplus/forge';
+import { serverTurns } from '../executors/server-turns';
 import { getServerLogger } from '../logging/server-logger';
 
 /** Every method that changes a queue ({@link Unlisted} fails the build for a new one). */
@@ -238,7 +241,10 @@ export class QueueLink {
         return { started: true };
     }
 
-    /** The `run-task` stream: run a task that `startNext` started, once, and send how it ended. */
+    /**
+     * The `run-task` stream: run a task that `startNext` started, once, and send how it ended.
+     * A chat turn of one of the `providers` it names is sent back for coc-server to run.
+     */
     runTask(body: Record<string, unknown>, send: (line: unknown) => void): (() => void) | undefined {
         const { manager, executor } = this.queues.get(Number(body.queue)) ?? {};
         const task = manager?.getTask(String(body.task));
@@ -246,7 +252,9 @@ export class QueueLink {
         if (!executor || task?.status !== 'running' || !this.begun.delete(task)) {return undefined;}
         const failed = (error: unknown) => send(error instanceof CancellationError
             ? { outcome: 'cancelled' } : { outcome: 'failed', message: message(error ?? new Error('Unknown error')) });
-        executor.runTask(task).then(
+        const providers = Array.isArray(body.providers) ? body.providers.map(String) : [];
+        const withdraw = serverTurns().offer(task.id, providers, send);
+        executor.runTask(task).finally(withdraw).then(
             ({ success, result, error }) => success ? send({ outcome: 'done', result: JSON.stringify(result) }) : failed(error),
             failed,
         ).catch(failed);

@@ -35,6 +35,7 @@ use crate::remote_servers::RemoteServers;
 use crate::sandboxes::Sandboxes;
 use crate::server_logs::ServerLogs;
 use crate::services::auto_pull::AutoPull;
+use crate::services::project_upkeep::ProjectUpkeep;
 use crate::services::pull_request_actions::Actions;
 use crate::services::repo_status::RepoStatus;
 use crate::task_queues::TaskQueues;
@@ -85,6 +86,7 @@ pub struct Stores {
     pub queue: Option<TaskQueues>,
     pub chat_timers: Option<ChatTimers>,
     pub pr_watches: Option<PrWatches>,
+    pub projects: Option<ProjectUpkeep>,
     /// What the turns run here tell the model; needs the chat database.
     pub turn_prompt: Option<TurnPrompt>,
 }
@@ -97,6 +99,7 @@ impl Stores {
         // `lib.rs` refuses to start with either but not the chat database.
         let sandboxes = chats.clone().filter(|_| owned(StoreId::Sandboxes)).map(Sandboxes::new);
         let queued = chats.clone().filter(|_| owned(StoreId::Queue));
+        let projects = chats.clone().filter(|_| owned(StoreId::Projects));
         let settings = owned(StoreId::Settings).then(LiveConfig::default);
         Self {
             comments: owned(StoreId::Comments).then(FileStore::comments),
@@ -134,6 +137,7 @@ impl Stores {
             sandboxes,
             settings,
             queue: queued.map(TaskQueues::new),
+            projects: projects.map(ProjectUpkeep::new),
         }
     }
 
@@ -238,6 +242,9 @@ impl Stores {
         }
         if let Some(watches) = &self.pr_watches {
             watches.register(&mut registry);
+        }
+        if let Some(projects) = &self.projects {
+            projects.register(&mut registry);
         }
         if let Some(live) = &self.settings {
             live.register(&mut registry, StoreId::Settings.as_str());

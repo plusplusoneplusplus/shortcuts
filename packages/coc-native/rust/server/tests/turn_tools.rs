@@ -4,6 +4,7 @@
 
 mod common;
 
+use coc_native_core::ralph::json::Js;
 use coc_server::agent_tools::AgentTools;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::chat_turns::{Ask, CocTools, Settings};
@@ -17,21 +18,32 @@ use serde_json::{json, Value};
 struct Setup {
     node: Upstream,
     agent: AgentTools,
+    chats: ChatDatabase,
     seen: Seen,
 }
 
 /// Node, which answers `built` for a turn's tools and `decision` to an approval.
 async fn setup(built: Value, decision: Value) -> Setup {
     let result = json!({ "content": [{ "type": "text", "text": "ran" }], "isError": false });
+    // A script's call.
+    let line = |body: &str| {
+        let call: Value = serde_json::from_str(body).unwrap();
+        let text = call["arguments"]["text"].as_str().unwrap_or("nothing").to_owned();
+        let failed = call["name"] == "fail";
+        json!({ "content": [{ "type": "text", "text": text }], "isError": failed }).to_string()
+            + "\n"
+    };
     let (node, seen) = node_answering([
         ("turn-tools", NodeAnswer::from(built)),
         ("turn-approval", decision.into()),
         ("agent-tool-call", result.into()),
+        ("agent-script-call", NodeAnswer::reply(line)),
     ])
     .await;
-    let agent = AgentTools::new(ChatDatabase::default());
+    let chats = ChatDatabase::default();
+    let agent = AgentTools::new(chats.clone());
     agent.connect(&node);
-    Setup { node, agent, seen }
+    Setup { node, agent, chats, seen }
 }
 
 fn built() -> Value {
@@ -96,10 +108,14 @@ impl Setup {
 
 /// The agent calls `ask_user`: what came back, or `None` when it is not let in.
 async fn call(tools: &CocTools) -> Option<String> {
+    call_tool(tools, "ask_user", json!({})).await
+}
+
+async fn call_tool(tools: &CocTools, name: &str, arguments: Value) -> Option<String> {
     let client = reqwest::Client::builder().no_proxy().build().unwrap();
     let body = json!({
         "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-        "params": { "name": "ask_user", "arguments": {} },
+        "params": { "name": name, "arguments": arguments },
     });
     let accept = "application/json, text/event-stream";
     let request = client.post(&tools.url).bearer_auth(&tools.token).header("accept", accept);
@@ -194,4 +210,78 @@ async fn a_turn_may_have_no_tools() {
     let none = json!({ "tools": [], "overrides": [], "told": {} });
     let setup = setup(none, Value::Null).await;
     assert!(setup.open(&settings()).await.unwrap().tools.is_none());
+}
+
+/// [`built`] with `run_tool_script`, whose scripts may call `echo` and `fail`.
+fn built_with_scripts() -> Value {
+    let node = std::env::var("NODE").unwrap_or_else(|_| "node".into());
+    let tool = |name: &str| json!({ "name": name, "description": "", "inputSchema": { "type": "object" } });
+    let mut script = tool("run_tool_script");
+    script["scripts"] = json!({
+        "chat": "chat", "node": node, "env": {}, "tools": [tool("echo"), tool("fail")],
+    });
+    let mut built = built();
+    built["tools"] = json!([script]);
+    built["told"]["names"] = json!(["run_tool_script"]);
+    built
+}
+
+#[tokio::test]
+async fn a_turns_script_runs_here_and_shows_its_calls_on_the_live_turn() {
+    let setup = setup(built_with_scripts(), Value::Null).await;
+    let open = setup.open(&settings()).await.unwrap();
+    let tools = open.tools.clone().unwrap();
+    let live = setup.chats.live_turns().begin("chat");
+    let start = r#"{"type":"tool-start","toolCallId":"s","toolName":"mcp__coc__run_tool_script"}"#;
+    live.tool(&Js::parse(start).unwrap());
+
+    let code = "const said = await tools.echo({ text: 'hi' });
+        let failed; try { await tools.fail({ text: 'no' }); } catch (error) { failed = error.message; }
+        const nested = await tools.run_tool_script({ code: `return (await tools.echo({ text: 'deep' })) + '!'` });
+        return { said, failed, nested: nested.result };";
+    let answer = call_tool(&tools, "run_tool_script", json!({ "code": code })).await.unwrap();
+    assert!(
+        answer.contains(r#"{\"said\":\"hi\",\"failed\":\"no\",\"nested\":\"deep!\"}"#),
+        "{answer}"
+    );
+    assert!(answer.contains(r#""isError":false"#), "{answer}");
+
+    let asked = setup.got("agent-script-call", 3).await;
+    assert_eq!(asked[0]["turn"], setup.got("turn-tools", 1).await[0]["turn"]);
+    let Js::Arr(rows) = live.live().prop("timeline") else { panic!("a list") };
+    let rows: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            let call = row.prop("toolCall");
+            let text = |key: &str| call.prop(key).js_string();
+            (text("name"), text("status"), text("id"), text("parentToolCallId"))
+        })
+        .collect();
+    let of = |name: &str| rows.iter().filter(|row| row.0 == name).collect::<Vec<_>>();
+    let (echo, fail, nested) = (of("echo"), of("fail"), of("run_tool_script"));
+    assert_eq!(asked[0]["id"], echo[0].2, "Node knows the call by its row's id");
+    assert_eq!((echo[0].3.as_str(), fail[1].1.as_str()), ("s", "failed"));
+    assert_eq!((nested[0].3.as_str(), &echo[2].3), ("s", &nested[0].2));
+
+    let empty = call_tool(&tools, "run_tool_script", json!({ "code": " " })).await.unwrap();
+    assert!(empty.contains("needs a non-empty") && empty.contains(r#""isError":true"#), "{empty}");
+}
+
+#[tokio::test]
+async fn a_script_ends_with_its_turn() {
+    let setup = setup(built_with_scripts(), Value::Null).await;
+    // The agent stays, so its endpoint answers after the turn too.
+    let warm = Settings { keep_warm: true, ..settings() };
+    let open = setup.open(&warm).await.unwrap();
+    let tools = open.tools.clone().unwrap();
+    let code = "await tools.echo({}); for (;;) {}";
+    let running =
+        tokio::spawn(
+            async move { call_tool(&tools, "run_tool_script", json!({ "code": code })).await },
+        );
+    setup.got("agent-script-call", 1).await;
+    drop(open);
+    let answer = tokio::time::timeout(std::time::Duration::from_secs(20), running).await;
+    let answer = answer.expect("the script ends").unwrap().unwrap();
+    assert!(answer.contains("The script was aborted"), "{answer}");
 }

@@ -297,7 +297,7 @@ pub(super) fn run_op(
 
 /// `rethrow` in `project-service.ts`: a refused writer names, per repo, the
 /// projects that already write it.
-fn refused(error: GroupError) -> Answer {
+pub(super) fn refused(error: GroupError) -> Answer {
     let (message, details) = match error {
         GroupError::Validation(message) => return invalid(message),
         GroupError::Conflict { message, details, .. } => (message, details),

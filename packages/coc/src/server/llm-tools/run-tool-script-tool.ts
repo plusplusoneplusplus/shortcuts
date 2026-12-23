@@ -18,6 +18,7 @@ import {
     MAX_SCRIPT_DEPTH,
     RUN_TOOL_SCRIPT_TOOL_NAME,
     runToolScript,
+    scriptsServedByCocServer,
     toModelPayload,
     type Tool,
     type ToolEvent,
@@ -86,5 +87,5 @@ export function createRunToolScriptTool(deps: RunToolScriptToolDeps) {
             }
         },
     });
-    return { tool, mcpTools: gatedMcpTools };
+    return { tool: scriptsServedByCocServer(tool, scriptTools), mcpTools: gatedMcpTools };
 }
