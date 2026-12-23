@@ -8,17 +8,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import {
-    parseGenericDataUrl,
-    validateAttachments,
-    saveAttachmentsToTempFiles,
-    buildTextAttachmentContext,
-    hasAttachments,
-    processMessageAttachments,
-    TEXT_EXTERNALIZE_THRESHOLD,
-    MAX_ATTACHMENT_SIZE,
-} from '../../src/server/core/attachment-utils';
-import type { AttachmentPayload } from '../../src/server/core/attachment-utils';
+import { type AttachmentPayload, buildTextAttachmentContext, hasAttachments, MAX_ATTACHMENT_SIZE, parseGenericDataUrl, processMessageAttachments, saveAttachmentsToTempFiles, TEXT_EXTERNALIZE_THRESHOLD, validateAttachments } from '../src/attachments';
 
 // Track temp dirs for cleanup
 const tempDirs: string[] = [];

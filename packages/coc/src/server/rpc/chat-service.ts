@@ -127,7 +127,7 @@ const MODE_NAMES: Record<ChatMode, string | undefined> = {
 const MODES: Record<string, ChatMode> = { ask: ChatMode.ASK, autopilot: ChatMode.AUTOPILOT, ralph: ChatMode.RALPH };
 const modeOf = (value: unknown) => (typeof value === 'string' && MODES[value]) || ChatMode.UNSPECIFIED;
 
-/** The server's limits on files sent with one message (core/attachment-utils). */
+/** The server's limits on files sent with one message (coc-native's attachments). */
 const MAX_ATTACHMENTS = 10;
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 

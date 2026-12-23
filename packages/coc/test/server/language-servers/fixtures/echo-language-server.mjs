@@ -11,6 +11,8 @@
  *   initialize            -> capabilities, plus the received initializationOptions
  *   echo                  -> returns the params unchanged
  *   textDocument/definition -> one location per absolute path in `params.paths`
+ *                            (a `jdt:` URI is kept as it is)
+ *   java/classFileContents -> text naming the class; none for a `Gone` one
  *   locate                -> same, under a non-definition method
  *   getInit               -> the received initialize params plus process.cwd()
  *   getDocument           -> returns the open text for one document URI
@@ -123,6 +125,9 @@ function handle(message) {
         case 'workspace/didChangeWatchedFiles':
             fileChanges.push(...params.changes);
             return;
+        case 'java/classFileContents':
+            send({ jsonrpc: '2.0', id, result: params.uri.includes('Gone') ? '' : `// ${params.uri}` });
+            return;
         case 'getFileChanges':
             send({ jsonrpc: '2.0', id, result: fileChanges });
             return;
@@ -160,7 +165,7 @@ function handle(message) {
                 jsonrpc: '2.0',
                 id,
                 result: (params?.paths ?? []).map((filePath) => ({
-                    uri: pathToFileURL(filePath).href,
+                    uri: filePath.startsWith('jdt:') ? filePath : pathToFileURL(filePath).href,
                     range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } },
                 })),
             });

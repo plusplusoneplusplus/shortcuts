@@ -167,7 +167,7 @@ export interface RuntimeToolInventory {
  * Whether a schema is plain JSON data, checked without running a getter or
  * `toJSON`. Bounded so that a cycle ends; the native limits are the same.
  */
-function isPlainJson(value: unknown, budget = { nodes: 0 }, depth = 0): boolean {
+export function isPlainJson(value: unknown, budget = { nodes: 0 }, depth = 0): boolean {
     if (++budget.nodes > 10_000 || depth > 32) return false;
     if (value === null || typeof value === 'boolean' || typeof value === 'string') return true;
     if (typeof value === 'number') return Number.isFinite(value);

@@ -4,9 +4,29 @@
 //!
 //! Every call runs on the writer connection, so it joins an enclosing
 //! TypeScript `db.transaction`.
+//!
+//! [`Documents::list_cached`] answers from memory until something in this
+//! process writes the table. [`note_written`] is for code that writes it with
+//! its own SQL.
+
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use super::sql::{positional, text, text_column};
 use crate::sqlite::{Database, Result, Value};
+
+/// Bumped by every write to the table in this process.
+static WRITES: AtomicU64 = AtomicU64::new(0);
+
+/// Marks every cached listing stale.
+pub fn note_written() {
+    WRITES.fetch_add(1, Ordering::SeqCst);
+}
+
+/// A workspace's `(id, JSON text)` rows, ordered by id.
+type Rows = Arc<Vec<(String, String)>>;
 
 const CREATE: &str = "CREATE TABLE IF NOT EXISTS documents (
     collection TEXT NOT NULL,
@@ -21,14 +41,16 @@ const CREATE: &str = "CREATE TABLE IF NOT EXISTS documents (
 #[derive(Clone)]
 pub struct Documents {
     database: Database,
-    collection: &'static str,
+    collection: Cow<'static, str>,
+    /// Rows per workspace with the write count they were read at.
+    cache: Arc<Mutex<HashMap<String, (u64, Rows)>>>,
 }
 
 impl Documents {
     /// Creates the table when it is missing.
-    pub fn new(database: Database, collection: &'static str) -> Result<Self> {
+    pub fn new(database: Database, collection: impl Into<Cow<'static, str>>) -> Result<Self> {
         database.exec(CREATE)?;
-        Ok(Self { database, collection })
+        Ok(Self { database, collection: collection.into(), cache: Arc::default() })
     }
 
     /// The record's JSON text.
@@ -38,7 +60,7 @@ impl Documents {
             .prepare(
                 "SELECT json FROM documents WHERE collection = ? AND workspace_id = ? AND id = ?",
             )
-            .get(&positional(vec![text(self.collection), text(workspace_id), text(id)]))?;
+            .get(&positional(vec![text(&self.collection), text(workspace_id), text(id)]))?;
         Ok(row.as_ref().and_then(|row| text_column(row, "json")).map(str::to_owned))
     }
 
@@ -49,7 +71,7 @@ impl Documents {
             .prepare(
                 "SELECT id, json FROM documents WHERE collection = ? AND workspace_id = ? ORDER BY id",
             )
-            .all(&positional(vec![text(self.collection), text(workspace_id)]))?;
+            .all(&positional(vec![text(&self.collection), text(workspace_id)]))?;
         Ok(rows
             .iter()
             .filter_map(|row| {
@@ -58,7 +80,67 @@ impl Documents {
             .collect())
     }
 
+    /// Same as [`Self::list`], from memory when nothing in this process wrote
+    /// the table since the last read.
+    pub fn list_cached(&self, workspace_id: &str) -> Result<Rows> {
+        let writes = WRITES.load(Ordering::SeqCst);
+        let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((read_at, rows)) = cache.get(workspace_id) {
+            if *read_at == writes {
+                return Ok(rows.clone());
+            }
+        }
+        let rows = Arc::new(self.list(workspace_id)?);
+        cache.insert(workspace_id.to_owned(), (writes, rows.clone()));
+        Ok(rows)
+    }
+
+    /// Same as [`Self::get`], from the [`Self::list_cached`] copy.
+    pub fn get_cached(&self, workspace_id: &str, id: &str) -> Result<Option<String>> {
+        let rows = self.list_cached(workspace_id)?;
+        Ok(rows.iter().find(|(key, _)| key == id).map(|(_, json)| json.clone()))
+    }
+
+    /// Every record id in the workspace, in order, without reading the records.
+    pub fn list_ids(&self, workspace_id: &str) -> Result<Vec<String>> {
+        let rows = self
+            .database
+            .prepare(
+                "SELECT id FROM documents WHERE collection = ? AND workspace_id = ? ORDER BY id",
+            )
+            .all(&positional(vec![text(&self.collection), text(workspace_id)]))?;
+        Ok(rows.iter().filter_map(|row| text_column(row, "id")).map(str::to_owned).collect())
+    }
+
+    /// Every workspace that holds at least one record, sorted.
+    pub fn list_workspace_ids(&self) -> Result<Vec<String>> {
+        let rows = self
+            .database
+            .prepare(
+                "SELECT DISTINCT workspace_id FROM documents WHERE collection = ? \
+                 ORDER BY workspace_id",
+            )
+            .all(&positional(vec![text(&self.collection)]))?;
+        Ok(rows
+            .iter()
+            .filter_map(|row| text_column(row, "workspace_id"))
+            .map(str::to_owned)
+            .collect())
+    }
+
+    /// Delete the records of every workspace last written before `cutoff_ms`.
+    /// Returns how many there were.
+    pub fn delete_older_than(&self, cutoff_ms: i64) -> Result<i64> {
+        note_written();
+        let done = self
+            .database
+            .prepare("DELETE FROM documents WHERE collection = ? AND updated_at < ?")
+            .run(&positional(vec![text(&self.collection), Value::Integer(cutoff_ms)]))?;
+        Ok(done.changes as i64)
+    }
+
     pub fn put(&self, workspace_id: &str, id: &str, json: &str, now_ms: i64) -> Result<()> {
+        note_written();
         self.database
             .prepare(
                 "INSERT INTO documents (collection, workspace_id, id, json, updated_at) \
@@ -67,7 +149,7 @@ impl Documents {
                  DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at",
             )
             .run(&positional(vec![
-                text(self.collection),
+                text(&self.collection),
                 text(workspace_id),
                 text(id),
                 text(json),
@@ -78,10 +160,11 @@ impl Documents {
 
     /// Whether a record was removed.
     pub fn delete(&self, workspace_id: &str, id: &str) -> Result<bool> {
+        note_written();
         let done = self
             .database
             .prepare("DELETE FROM documents WHERE collection = ? AND workspace_id = ? AND id = ?")
-            .run(&positional(vec![text(self.collection), text(workspace_id), text(id)]))?;
+            .run(&positional(vec![text(&self.collection), text(workspace_id), text(id)]))?;
         Ok(done.changes > 0)
     }
 }

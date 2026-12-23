@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { RemoteServerStore } from '../../src/server/servers/remote-server-store';
-import { DocumentCollection } from '../../src/server/storage/document-collection';
+import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 import { THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-native';
 import { getServerLogger } from '../../src/server/logging/server-logger';
 
