@@ -246,6 +246,28 @@ export function sandboxFrontRegistration(
                 if (typeof id !== 'string' || typeof repo !== 'string' || !deps.host) {return undefined;}
                 return { copy: await deps.host.copySourceFor(id, repo) };
             },
+            /** What coc-server needs of the server a thread it starts will run on (`frontHost`, as JSON text). */
+            'sandbox-thread-host': async ({ serverId }) => {
+                if (typeof serverId !== 'string') {return undefined;}
+                return deps.threads
+                    ? { threads: true, machine: machineName(), host: JSON.stringify(deps.threads.frontHost(serverId) ?? null) }
+                    : { threads: false };
+            },
+            /** The plugins, skills and MCP servers a thread takes to another server (as JSON text), or why they can't go. */
+            'sandbox-thread-extras': async ({ projectId }) => {
+                if (typeof projectId !== 'string' || !deps.threads) {return undefined;}
+                try {
+                    return { extras: JSON.stringify(await deps.threads.remoteExtras(projectId)) };
+                } catch (error) {
+                    return { error: error instanceof Error ? error.message : String(error) };
+                }
+            },
+            /** Ask its server for the sandbox of a thread coc-server just stored; answers that server's refusal, if any. */
+            'sandbox-thread-ask': async ({ projectId, id }) => {
+                if (typeof projectId !== 'string' || typeof id !== 'string' || !deps.threads) {return undefined;}
+                const refusal = await deps.threads.frontAsk(projectId, id);
+                return refusal ? { status: refusal.status, message: refusal.message } : {};
+            },
             /** What only this process knows of a project's threads (a `FrontThreadListing` as JSON text), for ListSandboxThreads. */
             'sandbox-threads': async ({ projectId }) => {
                 if (typeof projectId !== 'string') {return undefined;}
