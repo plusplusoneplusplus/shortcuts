@@ -437,6 +437,38 @@ describe('remote project chats', () => {
         }]);
     });
 
+    it('tells coc-server what the other servers list, and forgets a thread it removed', async () => {
+        const created = await chats.start(groupId, { content: 'Go' });
+        await settle(created.sandboxId);
+        const listing = await chats.frontListing(groupId);
+        expect(listing).toMatchObject({ origin: `local-identity:${groupId}`, lost: [], links: [{ id: created.id, state: 'started' }] });
+        const { devbox, local: here } = listing.servers;
+        expect(devbox).toMatchObject({ label: 'Devbox', pending: false, sandboxes: [{ id: created.sandboxId }] });
+        // This server makes no sandboxes in this test.
+        expect(here).toBeUndefined();
+        expect(devbox.read).toBeGreaterThan(listing.floors[created.id]);
+
+        // A listing coc-server used is the oldest one that still counts.
+        const seen: string[] = [];
+        (chats as unknown as { options: { onRemoteChat: unknown } }).options.onRemoteChat = (_link: unknown, chat: { processId: string }) => seen.push(chat.processId);
+        linksChanged.mockClear();
+        chats.frontListed(groupId, [
+            { id: created.id, read: devbox.read, chat: { processId: 'queue_task-1', status: 'running' } as never, changed: true, unread: [] },
+            { id: 'rcgone', changed: true, unread: [] },
+        ]);
+        expect(seen).toEqual(['queue_task-1']);
+        expect(linksChanged).toHaveBeenCalledTimes(1);
+        expect((await chats.frontListing(groupId)).floors[created.id]).toBe(devbox.read);
+
+        // The host keeps the chats of a sandbox that still exists; a deleted one's are purged.
+        const purge = vi.spyOn(host, 'remove');
+        await chats.frontRemoved(groupId, created, false);
+        expect(purge).not.toHaveBeenCalled();
+        await chats.frontRemoved(groupId, created, true);
+        expect(purge).toHaveBeenCalledWith(created.sandboxId, expect.objectContaining({ purge: true }));
+        expect(await host.get(created.sandboxId)).toBeDefined();
+    });
+
     it('hands each listing of a remote thread\'s chat to onRemoteChat (for notifications)', async () => {
         const seen: Array<[string, string, string, number | undefined]> = [];
         (chats as unknown as { options: { onRemoteChat: unknown } }).options.onRemoteChat =

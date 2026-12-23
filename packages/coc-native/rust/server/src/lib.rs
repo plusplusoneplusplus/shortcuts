@@ -8,7 +8,7 @@
 //! The Node child calls back into it over the internal channel (`internal`),
 //! a separate loopback port for store calls, and for the turns this process
 //! runs for it when a provider's `COC_TURN_OWNER_<PROVIDER>` is `server`
-//! (`codex_turns`, `acp_turns`, `copilot_turns`).
+//! (`acp_turns`, `claude_turns`, `codex_turns`, `copilot_turns`).
 
 pub mod accounts;
 pub mod acp_turns;
@@ -17,8 +17,10 @@ pub mod batch;
 pub mod canvas_extensions;
 pub mod chat_database;
 mod chat_messages;
+pub mod chat_skills;
 mod chats;
 pub mod child;
+pub mod claude_turns;
 pub mod cli;
 pub mod codex_turns;
 mod copilot_run;
@@ -120,6 +122,13 @@ fn internal_registry(stores: &Stores) -> Result<internal::Registry, String> {
     if turns.owner(TurnProvider::Acp) == StoreOwner::Server {
         acp_turns::AcpTurns::default().register(&mut registry);
         eprintln!("[coc-server] running ACP turns here ({}=server)", TurnProvider::Acp.env_var());
+    }
+    if turns.owner(TurnProvider::Claude) == StoreOwner::Server {
+        claude_turns::ClaudeTurns::default().register(&mut registry);
+        eprintln!(
+            "[coc-server] running Claude turns here ({}=server)",
+            TurnProvider::Claude.env_var()
+        );
     }
     if turns.owner(TurnProvider::Codex) == StoreOwner::Server {
         codex_turns::CodexTurns::default().register(&mut registry);
@@ -275,6 +284,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         }
                         if let Some(servers) = &stores.language_servers {
                             servers.connect(&node);
+                        }
+                        if let Some(skills) = &stores.chat_skills {
+                            skills.connect(&node);
                         }
                         if let Some(queue) = &stores.queue {
                             queue.start(node.clone(), Vec::new());

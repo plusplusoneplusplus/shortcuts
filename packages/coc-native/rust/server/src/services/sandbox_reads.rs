@@ -137,14 +137,7 @@ impl Reads {
         let context = Context::ask(&self.node, &BTreeSet::new()).await?;
         hosting(context.enabled)?;
         let sandboxes = blocking(move || {
-            let mut records = read_records(&store.database)?;
-            records.retain(|record| {
-                let from = record.prop("origin");
-                let (server, project) = (text(&from.prop("server")), text(&from.prop("project")));
-                server == origin
-                    || (!project.is_empty() && format!("{server}:{project}") == origin)
-            });
-            records.sort_by_key(|record| std::cmp::Reverse(text(&record.prop("createdAt"))));
+            let records = store.of_origin(&origin)?;
             let full = |record| sandbox_message(&store.with_chats(record, &context.last_output)?);
             records.iter().map(full).collect::<Result<_, _>>()
         });
@@ -228,6 +221,18 @@ impl Store {
             return Ok(Js::Undef);
         };
         Js::parse(&record).ok_or_else(|| format!("the record of {id} is not JSON"))
+    }
+
+    /// The records made for `origin` (`server` or `server:project`), newest first.
+    pub fn of_origin(&self, origin: &str) -> Result<Vec<Js>, String> {
+        let mut records = read_records(&self.database)?;
+        records.retain(|record| {
+            let from = record.prop("origin");
+            let (server, project) = (text(&from.prop("server")), text(&from.prop("project")));
+            server == origin || (!project.is_empty() && format!("{server}:{project}") == origin)
+        });
+        records.sort_by_key(|record| std::cmp::Reverse(text(&record.prop("createdAt"))));
+        Ok(records)
     }
 
     /// The record with its first chat and its chats, newest reply and

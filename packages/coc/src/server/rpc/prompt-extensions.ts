@@ -1,12 +1,13 @@
 /**
  * Built-in prompts as read-only ExtensionService extensions ("prompt:<id>"):
- * the texts from admin/admin-prompt-catalog.ts.
+ * the texts from coc-native's `executors::prompt_catalog`, which coc-server
+ * lists too.
  */
 
 import { create } from '@bufbuild/protobuf';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { ExtensionKind, ExtensionSchema, PromptSchema, type Extension } from '@plusplusoneplusplus/coc-api';
-import { getBuiltInPrompts, type BuiltInPrompt } from '../admin/admin-prompt-catalog';
+import { executorPromptConstants, type BuiltInPrompt } from '@plusplusoneplusplus/coc-native';
 
 export const promptExtensionId = (id: string) => `prompt:${id}`;
 
@@ -24,11 +25,11 @@ export function promptExtension(p: BuiltInPrompt): Extension {
 }
 
 export function listPromptExtensions(): Extension[] {
-    return Object.values(getBuiltInPrompts()).map(promptExtension);
+    return executorPromptConstants().BUILT_IN_PROMPTS.map(promptExtension);
 }
 
 export function getPromptExtension(id: string): Extension {
-    const prompt = getBuiltInPrompts()[id];
+    const prompt = executorPromptConstants().BUILT_IN_PROMPTS.find(p => p.id === id);
     if (!prompt) {throw new ConnectError(`prompt '${id}' not found`, Code.NotFound);}
     return promptExtension(prompt);
 }

@@ -32,21 +32,28 @@ use coc_native_core::executors::skill_config::{
 use coc_native_core::executors::skill_sources::unified_layers;
 use coc_native_core::forge_skills::bundled::{bundled_skills, perform_installation, Conflict};
 use coc_native_core::forge_skills::installer::install_skills;
-use coc_native_core::forge_skills::node_fs::{ensure_directory, exists, read_dir, read_text, remove_all};
+use coc_native_core::forge_skills::node_fs::{
+    ensure_directory, exists, read_dir, read_text, remove_all,
+};
 use coc_native_core::forge_skills::node_path::{basename, dirname, is_absolute, join, resolve};
 use coc_native_core::forge_skills::remote::NodeRemote;
 use coc_native_core::forge_skills::scanner::{scan_for_skills, DiscoveredSkill};
-use coc_native_core::forge_skills::source::{detect_source, resolve_clawhub_to_github, ParsedSource};
+use coc_native_core::forge_skills::source::{
+    detect_source, resolve_clawhub_to_github, ParsedSource,
+};
 use coc_native_core::plugins::manifest::skill_directories;
 use coc_native_core::plugins::spec::GLOBAL_SKILLS_PLUGIN_ID;
 use coc_native_core::plugins::state::{is_enabled, read_state};
 use coc_native_core::preferences::store::update_preferences;
 use coc_native_core::preferences::Val;
 use coc_native_core::ralph::json::Js;
+use coc_native_core::repo_groups::values::is_group_id;
 use coc_native_core::schedules::js_trim;
 use coc_native_core::settings_files;
 use coc_native_core::skills::inspect::inspect_skill;
-use coc_native_core::skills::lists::{global_skills, workspace_skills, MemberRepo, SkillListRequest};
+use coc_native_core::skills::lists::{
+    global_skills, workspace_skills, MemberRepo, SkillListRequest,
+};
 use coc_native_core::skills::{read_skill_directory, read_skill_folder, SkillEntry};
 use coc_native_core::store::process_ops::update_workspace_json;
 use coc_native_core::transcripts::json::Json;
@@ -56,11 +63,14 @@ use serde_json::{json, Value};
 use super::extension_service::{not_found, setting};
 use super::git_service::{invalid, items, string, text};
 use super::project_service::{string_list, with_database, Known};
-use super::{failed, node_query_failed, Answer};
+use super::{failed, node_query_failed, Answer, Code, ConnectError};
 use crate::chat_database::ChatDatabase;
+use crate::chat_skills::{Picked, Place};
 use crate::rpc::{self, Upstream};
 use crate::stores::Stores;
 
+const CONTEXT_QUERY: &str = "skill-context";
+const ASKING: &str = "asking Node for the skill folders";
 /// Shown only in repos the EnDev tool works for.
 const EN_DEV_SKILL: &str = "EnDev-xDpu";
 /// The largest file of a skill that is read.
@@ -109,6 +119,28 @@ struct Context {
     auto_detect_default_folders: bool,
     /// The repo asked about.
     repo: Option<Repo>,
+    /// For a chat in a sandbox that another server started: what it brought.
+    sandbox_plugins: Option<SandboxPlugins>,
+    /// Why Node could not get those ready.
+    sandbox_plugins_error: Option<String>,
+}
+
+/// The plugins and Global skills of a sandbox, which has none of this server's.
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SandboxPlugins {
+    global_enabled: bool,
+    global_disabled_skills: Vec<String>,
+    global_skills_dir: String,
+    /// Those that are on in the chat.
+    plugins: Vec<SandboxPlugin>,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SandboxPlugin {
+    dir: String,
+    has_skills: bool,
 }
 
 #[derive(Clone, Deserialize)]
@@ -143,6 +175,21 @@ struct Member {
 struct Workspace {
     id: String,
     root_path: String,
+}
+
+/// The folders a chat reads skills from, first to win a name first.
+#[derive(Default)]
+struct FoldersRead {
+    /// All of them, for a provider that reads the folders itself.
+    all: Vec<String>,
+    project: Vec<String>,
+    global: Vec<String>,
+}
+
+struct PutTogether {
+    directories: Vec<String>,
+    /// The skills that lost their name.
+    shadowed: Value,
 }
 
 /// A skill and the folder it was read from.
@@ -256,9 +303,9 @@ impl Context {
     /// `project`: also a sandbox's own project, when the repo is one.
     async fn ask_with(node: &Upstream, repo_id: &str, project: bool) -> Result<Self, Answer> {
         let query = json!({ "repoId": repo_id, "project": project });
-        let context: Self = rpc::query_as(node, "skill-context", &query)
+        let context: Self = rpc::query_as(node, CONTEXT_QUERY, &query)
             .await
-            .map_err(|error| node_query_failed("asking Node for the skill folders", error))?;
+            .map_err(|error| node_query_failed(ASKING, error))?;
         if !repo_id.is_empty() && context.repo.is_none() {
             return Err(not_found(format!("repo {repo_id} not found")));
         }
@@ -354,9 +401,51 @@ impl Context {
         Ok(found)
     }
 
-    /// The folders every repo reads skills from that exist, first to win a
-    /// name first: `global_dirs` of coc's `skill-config-resolver.ts`.
-    fn global_dirs(&self) -> Vec<String> {
+    /// The folders a chat in `folder` reads skills from, that exist: those of
+    /// `resolveSkillConfig` in coc's `skill-config-resolver.ts`.
+    fn folders_read(&self, folder: &str) -> FoldersRead {
+        let host = Host::current();
+        let existing = |mut dirs: Vec<String>| {
+            dirs.retain(|dir| exists(dir));
+            dirs
+        };
+        let mut read = FoldersRead::default();
+        let mut extra = Vec::new();
+        let roots = self.repo.iter().flat_map(|repo| &repo.members);
+        let roots = roots.map(|member| &*member.root_path).chain([folder]);
+        let roots = roots.filter(|root| !root.is_empty());
+        read.project = roots.filter_map(|root| repo_skills(root).ok()).collect();
+        if let Some(repo) = &self.repo {
+            // A project's chat in one of its repos has the project's skills too.
+            if is_group_id(&repo.id) && !repo.root_path.is_empty() && repo.root_path != folder {
+                read.project.extend(repo_skills(&repo.root_path).ok());
+            }
+            read.project.extend(repo.project_skills_dir.clone());
+            for path in &repo.extra_folders {
+                let path = match stands_alone(&host, path) {
+                    true => host.resolve_path_for_host_filesystem(path, &[]),
+                    false if folder.is_empty() => continue,
+                    false => host.resolve_path_for_host_filesystem(folder, &[path]),
+                };
+                extra.extend(path.iter().flat_map(|path| expand_skill_folder_candidates(path)));
+            }
+        }
+        read.project = existing(read.project);
+        let extra = existing(extra);
+        let (global, last) = match &self.sandbox_plugins {
+            Some(sandbox) => (vec![sandbox.global_skills_dir.clone()], Vec::new()),
+            None => (self.chosen_dirs(), self.default_dirs()),
+        };
+        let (global, last) = (existing(global), existing(last));
+        read.all = [&read.project, &global, &extra, &last].into_iter().flatten().cloned().collect();
+        read.project.extend(extra);
+        read.global = global;
+        read.global.extend(last);
+        read
+    }
+
+    /// The Global folder and those the user added to it.
+    fn chosen_dirs(&self) -> Vec<String> {
         let host = Host::current();
         let mut dirs = vec![self.global_dir()];
         for folder in &self.global_extra_folders {
@@ -369,27 +458,13 @@ impl Context {
                 dirs.extend(expand_skill_folder_candidates(&folder));
             }
         }
-        dirs.extend(self.one_drive_dirs());
-        dirs.push(self.bundled_dir.clone());
-        dirs.retain(|dir| exists(dir));
         dirs
     }
 
-    /// The folders only this repo's chats read, that exist.
-    fn project_dirs(&self, repo: &Repo) -> Vec<String> {
-        let host = Host::current();
-        let roots = repo.members.iter().map(|member| &member.root_path);
-        let roots = roots.chain([&repo.root_path]);
-        let mut dirs: Vec<String> = roots.filter_map(|root| repo_skills(root).ok()).collect();
-        dirs.extend(repo.project_skills_dir.clone());
-        for folder in &repo.extra_folders {
-            let folder = match stands_alone(&host, folder) {
-                true => host.resolve_path_for_host_filesystem(folder, &[]),
-                false => host.resolve_path_for_host_filesystem(&repo.root_path, &[folder]),
-            };
-            dirs.extend(folder.iter().flat_map(|folder| expand_skill_folder_candidates(folder)));
-        }
-        dirs.retain(|dir| exists(dir));
+    /// The folders CoC finds by itself, which come after every other.
+    fn default_dirs(&self) -> Vec<String> {
+        let mut dirs = self.one_drive_dirs();
+        dirs.push(self.bundled_dir.clone());
         dirs
     }
 
@@ -397,15 +472,16 @@ impl Context {
     fn global_sources(&self) -> Result<Vec<Found>, Answer> {
         let mut names = HashSet::new();
         let mut all = Vec::new();
-        for dir in self.global_dirs() {
+        let dirs = self.chosen_dirs().into_iter().chain(self.default_dirs());
+        for dir in dirs.filter(|dir| exists(dir)) {
             // A folder can be a skill itself.
             let own = inspect_skill(&dirname(&dir), &basename(&dir));
             let folder = if own.is_some() { dirname(&dir) } else { dir.clone() };
             let skills = match own {
                 Some(skill) => vec![skill],
                 None => {
-                    let entries = read_dir(&dir)
-                        .map_err(|error| failed(&format!("reading {dir}"), error))?;
+                    let entries =
+                        read_dir(&dir).map_err(|error| failed(&format!("reading {dir}"), error))?;
                     let entries = entries.iter().filter(|entry| entry.is_dir);
                     entries.filter_map(|entry| inspect_skill(&dir, &entry.name)).collect()
                 }
@@ -477,33 +553,12 @@ impl Context {
 
     /// The skills that lose their name to another one in the repo's chats.
     fn conflicts(&self, repo: &Repo) -> Result<Vec<SkillConflict>, Answer> {
-        let state = read_state(&join(&[&self.data_dir, "plugins"]));
-        let enablement = state.get("enablement").unwrap_or(&Json::Null);
-        let on = |id: &str| is_enabled(enablement, id, Some(&repo.id), None);
-        let plugins: Vec<_> = items(&state, "plugins")
-            .iter()
-            .filter(|plugin| on(text(plugin, "id")))
-            .map(|plugin| {
-                let components = plugin.get("manifest").and_then(|m| m.get("components"));
-                let has_skills = components.is_some_and(|c| !items(c, "skills").is_empty());
-                (string(plugin, "dir"), has_skills)
-            })
-            .collect();
-        let project_dirs = self.project_dirs(repo);
-        let global_on = on(GLOBAL_SKILLS_PLUGIN_ID);
-        let plugin_dirs = skill_directories(&plugins);
-        let layers = unified_layers(&project_dirs, &plugin_dirs, &self.global_dirs(), global_on);
-        let off = self.off();
-        let disabled: Vec<_> =
-            [&off.repo, &off.global, &repo.project_skills_off].into_iter().flatten().cloned().collect();
-        let found = unified_skills(
-            &self.data_dir,
-            &project_dirs,
-            &layers.plugin_dirs,
-            &layers.global_dirs,
-            &disabled,
-        );
-        let found = found.map_err(|error| failed("resolving the skills", error))?;
+        let place = Place {
+            repo_id: repo.id.clone(),
+            folder: repo.root_path.clone(),
+            chat_id: String::new(),
+        };
+        let found = self.put_together(&place, &self.disabled())?;
         let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
         let shadowed = found.shadowed.as_array().into_iter().flatten().map(|skill| SkillConflict {
             name: text(&skill["name"]),
@@ -511,6 +566,74 @@ impl Context {
             shadowed_by: text(&skill["shadowedBy"]["source"]),
         });
         Ok(shadowed.collect())
+    }
+
+    /// The names that are off in the repo's chats, each once.
+    fn disabled(&self) -> Vec<String> {
+        let off = self.off();
+        let global = match &self.sandbox_plugins {
+            Some(sandbox) => &sandbox.global_disabled_skills,
+            None => &off.global,
+        };
+        let project = self.repo.iter().flat_map(|repo| &repo.project_skills_off);
+        let mut names = HashSet::new();
+        let all = off.repo.iter().chain(global).chain(project);
+        all.filter(|name| names.insert(*name)).cloned().collect()
+    }
+
+    /// The plugins that are on in a chat as (folder, has skills), and whether
+    /// its Global skills are.
+    fn plugins(&self, place: &Place) -> (Vec<(String, bool)>, bool) {
+        if let Some(sandbox) = &self.sandbox_plugins {
+            let plugins = sandbox.plugins.iter();
+            let plugins = plugins.map(|plugin| (plugin.dir.clone(), plugin.has_skills));
+            return (plugins.collect(), sandbox.global_enabled);
+        }
+        let state = read_state(&join(&[&self.data_dir, "plugins"]));
+        let enablement = state.get("enablement").unwrap_or(&Json::Null);
+        let on = |id: &str| is_enabled(enablement, id, Some(&place.repo_id), Some(&place.chat_id));
+        let plugins = items(&state, "plugins").iter().filter(|plugin| on(text(plugin, "id")));
+        let plugins = plugins.map(|plugin| {
+            let components = plugin.get("manifest").and_then(|m| m.get("components"));
+            (string(plugin, "dir"), components.is_some_and(|c| !items(c, "skills").is_empty()))
+        });
+        (plugins.collect(), on(GLOBAL_SKILLS_PLUGIN_ID))
+    }
+
+    /// One folder with the skills of the chat that are on, each name once: the
+    /// repo's before a plugin's before a Global one.
+    fn put_together(&self, place: &Place, disabled: &[String]) -> Result<PutTogether, Answer> {
+        let read = self.folders_read(&place.folder);
+        let (plugins, global_on) = self.plugins(place);
+        let plugin_dirs = skill_directories(&plugins);
+        let layers = unified_layers(&read.project, &plugin_dirs, &read.global, global_on);
+        let found = unified_skills(
+            &self.data_dir,
+            &read.project,
+            &layers.plugin_dirs,
+            &layers.global_dirs,
+            disabled,
+        );
+        let found = found.map_err(|error| failed("resolving the skills", error))?;
+        // Without any skill there is no such folder.
+        let directories = found.staged.map_or(layers.unified_dirs, |folder| vec![folder]);
+        Ok(PutTogether { directories, shadowed: found.shadowed })
+    }
+
+    fn pick(&self, place: &Place) -> Result<Picked, Answer> {
+        if let Some(error) = &self.sandbox_plugins_error {
+            return Err(ConnectError::new(Code::Internal, error.clone()).into());
+        }
+        let disabled_skills = self.disabled();
+        let skill_directories = match (self.plugins_enabled, &self.sandbox_plugins) {
+            (true, _) => self.put_together(place, &disabled_skills)?.directories,
+            (false, None) => self.folders_read(&place.folder).all,
+            (false, Some(_)) => {
+                let message = "Remote sandbox plugins require plugins.enabled on this server";
+                return Err(ConnectError::new(Code::Internal, message).into());
+            }
+        };
+        Ok(Picked { skill_directories, disabled_skills })
     }
 
     /// One skill with its body, from the folder it is read from.
@@ -639,8 +762,9 @@ impl Context {
         let parsed = detect_source(source, Some(root), &self.cwd, &self.home);
         let parsed = parsed.map_err(|error| invalid(&error))?;
         match &*parsed.kind {
-            "clawhub" => resolve_clawhub_to_github(&parsed, &NodeRemote)
-                .map_err(|error| invalid(&error)),
+            "clawhub" => {
+                resolve_clawhub_to_github(&parsed, &NodeRemote).map_err(|error| invalid(&error))
+            }
             _ => Ok(parsed),
         }
     }
@@ -744,6 +868,23 @@ pub(super) async fn list(
     Ok(())
 }
 
+/// The skills the agent of a chat gets.
+pub async fn for_chat(node: &Upstream, place: Place) -> Result<Picked, Answer> {
+    let query = json!({ "repoId": place.repo_id, "project": true, "chatId": place.chat_id });
+    // A sandbox's plugins may have to be downloaded first.
+    let context = rpc::slow_query(node, CONTEXT_QUERY, &query).await;
+    let context = context.map_err(|error| node_query_failed(ASKING, error))?;
+    let context: Context =
+        serde_json::from_value(context).map_err(|error| failed(ASKING, error))?;
+    blocking(move || context.pick(&place)).await
+}
+
+/// The skills of a repo, or the Global ones without its id, and the names turned off.
+pub(super) async fn installed(node: &Upstream, repo_id: &str) -> Result<Vec<Extension>, Answer> {
+    let context = Context::ask(node, repo_id).await?;
+    blocking(move || context.list(false, false)).await
+}
+
 pub(super) async fn get(
     node: &Upstream,
     repo_id: &str,
@@ -802,7 +943,11 @@ impl Skills {
     /// Global ones.
     fn check_owner(&self, repo_id: &str) -> Result<(), Answer> {
         let ours = if repo_id.is_empty() { self.settings } else { self.chats.is_some() };
-        if ours { Ok(()) } else { Err(Answer::Decline) }
+        if ours {
+            Ok(())
+        } else {
+            Err(Answer::Decline)
+        }
     }
 
     async fn changed(&self) {
@@ -877,7 +1022,9 @@ impl Skills {
         }
         let has = |path: &str| paths.iter().any(|named| named == path);
         let (global, repo) = (has("global_setting"), has("repo_setting"));
-        if let Some(path) = paths.iter().find(|p| !["global_setting", "repo_setting"].contains(&&***p)) {
+        if let Some(path) =
+            paths.iter().find(|p| !["global_setting", "repo_setting"].contains(&&***p))
+        {
             return Err(invalid(&format!("cannot update {path} of a skill")));
         }
         if repo && req.repo_id.is_empty() {
@@ -1066,13 +1213,18 @@ impl Skills {
     async fn remove_folder(self, repo_id: String, key: String) -> Result<(), Answer> {
         let context = Context::ask(&self.node, &repo_id).await?;
         let target = blocking(move || {
-            let own = context.repo.as_ref().map_or(&context.global_extra_folders, |repo| &repo.configured);
+            let own = context
+                .repo
+                .as_ref()
+                .map_or(&context.global_extra_folders, |repo| &repo.configured);
             if own.contains(&key) {
                 return Ok(key);
             }
             let folders = context.folders();
-            let mut configured =
-                folders.iter().filter(|f| f["path"] == key).filter_map(|f| f["configured"].as_str());
+            let mut configured = folders
+                .iter()
+                .filter(|f| f["path"] == key)
+                .filter_map(|f| f["configured"].as_str());
             let target = configured.find(|folder| own.iter().any(|own| own == folder));
             let missing = || not_found(format!("{key} is not a configured skill folder here"));
             target.map(str::to_owned).ok_or_else(missing)

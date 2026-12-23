@@ -8,7 +8,6 @@
  * Domains:
  *   - data      → admin-data-ops.ts (stats / wipe / restart, ServerService)
  *                 + admin-data-routes.ts (export / import file transfers)
- *   - prompts   → admin-prompt-catalog.ts
  */
 
 import type { Route } from '../types';
@@ -22,8 +21,6 @@ import type { AdminRouteOptions } from './admin-route-types';
 
 export type { AdminConfigFunctions, AdminRouteOptions } from './admin-route-types';
 export type { AdminDataOps, AdminDataStats } from './admin-data-ops';
-export type { BuiltInPrompt } from './admin-prompt-catalog';
-export { getBuiltInPrompts } from './admin-prompt-catalog';
 
 // ============================================================================
 // Route Registration
