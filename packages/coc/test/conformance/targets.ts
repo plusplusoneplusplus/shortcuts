@@ -147,6 +147,7 @@ export function rustFrontUnavailable(): string | undefined {
 export interface RustFront {
     /** The URL coc-server printed (its bound address). */
     readonly url: string;
+    readonly dataDir: string;
     close(): Promise<void>;
 }
 
@@ -217,6 +218,7 @@ async function startRustFrontOnce(host: string, env: Record<string, string>): Pr
     });
     return {
         url: baseUrl,
+        dataDir,
         async close() {
             // coc-server forwards SIGTERM to the Node child and exits with it.
             closing = true;

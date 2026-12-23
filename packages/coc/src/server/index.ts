@@ -2,6 +2,7 @@ import type { AddressInfo } from 'net';
 import { createPairingPort, createPhoneGateCheck, createTunnelPhonePort, hasTunnelPhones, installTailnetGate, type PairingPort, type TunnelPhonePort } from './phone-gate';
 import { createTailnetListener, type TailnetListener } from './tailnet-listener';
 import { takeFrontConfig } from './front';
+import { createFrontEventHandler } from './front-events';
 import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
 /**
  * Creates and manages an HTTP server for the `coc serve` command.
@@ -121,7 +122,7 @@ import { createKustoClientRuntime } from './kusto/kusto-client-runtime';
 import { getDefaultSkillsToInstall } from './skills/default-skill-selection';
 import { BrowserNavigationApprovals } from './llm-tools/browser-navigation-approval';
 import { ChatPadStore } from './pad/pad-store';
-import { PageCommentStore } from './comments/page-comments';
+import { notifyPageCommentsChanged, PageCommentStore } from './comments/page-comments';
 
 // ============================================================================
 // Close Handler Builder
@@ -1081,11 +1082,14 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         runtimeConfig: runtimeConfigService,
         deps: rpcDeps,
     }));
+    const handleFrontEvent = createFrontEventHandler({
+        'page-comments-changed': ({ workspaceId, processId }) => notifyPageCommentsChanged(dataDir, workspaceId, processId),
+    });
     installRequestPhases();
     const stopWatchdog = startEventLoopWatchdog();
     const server = http.createServer((req, res) => {
         trackRequest(req, res);
-        if (!handleMcp(req, res) && !handleRpc(req, res)) {
+        if (!handleFrontEvent(req, res) && !handleMcp(req, res) && !handleRpc(req, res)) {
             handler(req, res);
         }
     });
@@ -1120,6 +1124,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const browserNavigationApprovals = new BrowserNavigationApprovals(dataDir);
     const chatPadStore = new ChatPadStore(store.getDatabase(), dataDir);
     const pageCommentStore = new PageCommentStore(dataDir);
+    await pageCommentStore.open().catch(error => getServerLogger().warn({ err: error }, 'coc-server did not open the comments store'));
     wsServer = createWebSocketInfrastructure(
         server, store, bridge, registry, scheduleManager,
         terminalInfra?.terminalWsServer,
@@ -1133,7 +1138,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             browserNavigationApprovals.forgetConversation(workspaceId, process.id);
             void serverBrowser.closeChat(serverBrowserChatKey(workspaceId, process.id)).catch(() => {});
             chatPadStore.deletePad(workspaceId, process.id);
-            pageCommentStore.deleteChat(workspaceId, process.id);
+            pageCommentStore.deleteChat(workspaceId, process.id)
+                .catch(error => getServerLogger().warn({ err: error }, 'Could not delete a chat\'s page comments'));
         },
         event => {
             canvasExtensionHosts.onProcessChange(event);

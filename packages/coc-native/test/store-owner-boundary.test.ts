@@ -13,7 +13,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { nativeAddonStatus } from '../src/loader';
 import { assertNodeMayOpenStore, STORE_IDS, storeOwner, storeOwners } from '../src/store-owner';
-import { PageCommentStore } from '../src/comments';
 
 let tmp: string | undefined;
 afterEach(() => {
@@ -35,6 +34,7 @@ const step = async (name, fn) => {
         await step('assert:' + id, () => addon.assertNodeMayOpenStore(id));
     }
     await step('notesIndex', () => addon.buildNotesIndex(process.argv[2]));
+    await step('pageComments', () => addon.pageCommentsCallJson(process.argv[2], 'list', '{"ws":"w","chat":"c"}'));
     await step('storedComments', () => {
         const db = new addon.NativeDatabaseHandle(':memory:');
         try { new addon.NativeStoredCommentsHandle(db, false); } finally { db.close(); }
@@ -65,7 +65,6 @@ describe('store owners', () => {
             expect(storeOwner(id)).toBe('node');
             expect(() => assertNodeMayOpenStore(id)).not.toThrow();
         }
-        expect(() => new PageCommentStore(notesRoot())).not.toThrow();
     });
 
     it('rejects an unknown store id', () => {
@@ -78,7 +77,7 @@ describe('store owners', () => {
             { id: 'notes_index', owner: 'node' }, { id: 'comments', owner: 'node' }, { id: 'sqlite', owner: 'node' },
         ]);
         expect(out).toMatchObject({
-            'assert:notes_index': 'ok', 'assert:comments': 'ok', 'assert:sqlite': 'ok', notesIndex: 'ok', storedComments: 'ok',
+            'assert:notes_index': 'ok', 'assert:comments': 'ok', 'assert:sqlite': 'ok', notesIndex: 'ok', pageComments: 'ok', storedComments: 'ok',
         });
     });
 
@@ -92,9 +91,11 @@ describe('store owners', () => {
 
     it('refuses to open the comments store in Node when coc-server owns it', () => {
         const out = inChild({ COC_STORE_OWNER_COMMENTS: 'server' }, notesRoot());
-        expect(out.storedComments).toMatch(/store `comments` is owned by coc-server \(COC_STORE_OWNER_COMMENTS=server\)/);
         expect(out['assert:comments']).toMatch(/owned by coc-server/);
-        expect(out).toMatchObject({ 'assert:notes_index': 'ok', notesIndex: 'ok', 'assert:sqlite': 'ok' });
+        expect(out.pageComments).toMatch(/store `comments` is owned by coc-server \(COC_STORE_OWNER_COMMENTS=server\)/);
+        // Task and diff comments are in the SQLite database.
+        expect(out).toMatchObject({ 'assert:notes_index': 'ok', notesIndex: 'ok', 'assert:sqlite': 'ok', storedComments: 'ok' });
+        expect(inChild({ COC_STORE_OWNER_SQLITE: 'server' }, tmp!).storedComments).toMatch(/store `sqlite` is owned by coc-server/);
     });
 
     it('fails loudly on a value that is not an owner', () => {

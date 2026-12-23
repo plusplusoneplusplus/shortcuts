@@ -6,7 +6,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import yaml from 'js-yaml';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { validateConfigWithSchema } from './config/schema';
 import { printWarning } from './logger';
@@ -17,7 +16,14 @@ import {
     mergeConfigNamespaces,
 } from './config/namespace-registry';
 import { type CLIConfig, type LoggingConfig, type ResolvedCLIConfig, type ResolvedLoggingConfig } from '@plusplusoneplusplus/coc-shared/coc';
-import { buildSpecDefaults, CONFIG_SPEC, DEFAULT_BUNDLED_SKILLS, TOP_LEVEL_ADMIN_SETTING_KEYS } from '@plusplusoneplusplus/coc-native';
+import {
+    buildSpecDefaults,
+    CONFIG_SPEC,
+    DEFAULT_BUNDLED_SKILLS,
+    dumpYaml,
+    loadYaml,
+    TOP_LEVEL_ADMIN_SETTING_KEYS,
+} from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
 // Constants
@@ -154,7 +160,7 @@ function loadConfigFromPath(filePath: string): CLIConfig | undefined {
     }
     try {
         const content = fs.readFileSync(filePath, 'utf-8');
-        const config = yaml.load(content);
+        const config = loadYaml(content);
         return validateConfig(removeRetiredOpenCodeRouting(config, filePath));
     } catch (error) {
         if (error instanceof Error && error.message.startsWith('Invalid config file:')) {
@@ -210,7 +216,7 @@ export function writeConfigFile(configPath: string, config: CLIConfig): void {
     const dir = path.dirname(configPath);
     fs.mkdirSync(dir, { recursive: true });
     const tmpPath = configPath + '.tmp';
-    fs.writeFileSync(tmpPath, yaml.dump(config, { lineWidth: -1 }), 'utf-8');
+    fs.writeFileSync(tmpPath, dumpYaml(config, { lineWidth: -1 }), 'utf-8');
     fs.renameSync(tmpPath, configPath);
 }
 

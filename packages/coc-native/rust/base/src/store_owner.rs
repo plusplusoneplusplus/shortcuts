@@ -56,7 +56,8 @@ impl fmt::Display for StoreOwner {
 pub enum StoreId {
     /// The in-memory Notes content index (`buildNotesIndex`).
     NotesIndex,
-    /// Page comments under the data dir (`PageCommentStore`).
+    /// Web page comments under the data dir (`PageCommentStore`). Task, diff
+    /// and note comments are elsewhere (task and diff ones in `Sqlite`).
     Comments,
     /// The main SQLite database.
     Sqlite,

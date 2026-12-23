@@ -1568,6 +1568,7 @@ export declare class NativeSshConnectorCore {
   attemptSucceeded(serverId: string, generation: number, now: number): SshOutcome
   attemptFailed(serverId: string, generation: number, message: string, permanent: boolean, now: number): SshOutcome
   scheduleRetry(serverId: string, random: number, now: number): Array<ConnectorEffect>
+  forwardUnhealthy(serverId: string, generation: number, message: string, now: number): SshOutcome
   retryDue(serverId: string, token: number, generation: number, hasPending: boolean): boolean
 }
 
@@ -4489,6 +4490,12 @@ export declare function dreamsPrefilterCandidate(inputJson: string): string
 /** The run and scheduler limits. */
 export declare function dreamsResolveLimits(inputJson: string): string
 
+/**
+ * js-yaml's `dump(value, { lineWidth })` for a value given as JSON text;
+ * `lineWidth` -1 never folds.
+ */
+export declare function dumpYaml(json: string, lineWidth: number): string
+
 /** An earlier resume of the chat. */
 export interface EarlierRestartResume {
   attempt: number
@@ -6220,6 +6227,12 @@ export declare function llmToolSettingsListJson(flagsIn?: LlmToolRegistryFlags |
  * unreadable.
  */
 export declare function loadRepoScheduleOverrides(path: string): string
+
+/**
+ * js-yaml's `load(text)`: `undefined` for an empty text, and its error text
+ * (reason, line, column and snippet) when the text is not one document.
+ */
+export declare function loadYaml(text: string): unknown
 
 /** The local `list topics` reply. */
 export declare function localChatTopicList(topics: Array<NativeChatTopic>, verbose: boolean, prefix: string, now: number): Array<NativeHelpSegment>
@@ -8765,36 +8778,10 @@ export declare function openRepoFiles(root: string, ttlMs?: number | undefined |
 export declare function openTeamsCommandHistory(command: string): NativeTeamsCommandHistory | null
 
 /**
- * Create a page comment from a request body: `{ comment, key }` or
- * `{ error, status }`.
+ * Run one operation of the page comment store (`comments::page_service`) in
+ * this process. Throws when the store belongs to coc-server.
  */
-export declare function pageCommentsCreateJson(dataDir: string, wsId: string, processId: string | undefined | null, bodyJson: string, id: string, now: string): string
-
-/** The chat was deleted: its comment file and screenshots go. */
-export declare function pageCommentsDeleteChat(dataDir: string, wsId: string, processId: string): void
-
-/** Mark sent comments `sent` unless they changed since `prepare`. */
-export declare function pageCommentsMarkSentJson(dataDir: string, wsId: string, processId: string, sentJson: string, now: string): void
-
-/**
- * The open comments to send: `{ content, attachments, sent, count }` or
- * `{ error, status }`. `comment_ids_json` is `null` for every open comment.
- */
-export declare function pageCommentsPrepareSendJson(dataDir: string, wsId: string, processId: string, commentIdsJson?: string | undefined | null): string
-
-/** A comment's screenshot as a PNG data URL; `null` when there is none. */
-export declare function pageCommentsReadImageJson(dataDir: string, wsId: string, processId: string, commentJson: string): string | null
-
-/** A chat's comment file as text; `null` when there is none. */
-export declare function pageCommentsReadText(dataDir: string, wsId: string, processId: string): string | null
-
-export declare function pageCommentsWriteImage(dataDir: string, wsId: string, processId: string, commentId: string, png: Buffer): void
-
-/**
- * Replace a chat's comments (`current` is what `next` was made from);
- * screenshots of comments that are gone are removed.
- */
-export declare function pageCommentsWriteJson(dataDir: string, wsId: string, processId: string, currentJson: string, nextJson: string): void
+export declare function pageCommentsCallJson(dataDir: string, op: string, argsJson: string): string
 
 /**
  * The offset a list RPC's `page_token` names: 0 for the empty token, the

@@ -47,13 +47,13 @@ describe('comments golden (through the wrapper)', () => {
         for (const c of golden.message) expect(formatPageCommentsMessage(c.input)).toBe(c.output);
     });
 
-    it('creates page comments as the TypeScript did', () => {
+    it('creates page comments as the TypeScript did', async () => {
         const store = new PageCommentStore(dataDir);
-        golden.create.forEach((c: any, i: number) => {
+        for (const [i, c] of golden.create.entries()) {
             const key = c.noKey ? undefined : `chat_${i}`;
-            const got = store.create('ws', key, c.body, 'uuid-1', golden.now);
+            const got = await store.create('ws', key, c.body, 'uuid-1', golden.now);
             expect(got, JSON.stringify(c.body)).toEqual('error' in c.output ? { status: 400, ...c.output } : c.output);
-        });
+        }
     });
 
     it('applies comment edits as the TypeScript did', () => {
@@ -72,8 +72,9 @@ describe('comments golden (through the wrapper)', () => {
                 expect(got, JSON.stringify(c)).toEqual({ error: c.error.message, status: c.error.status });
                 continue;
             }
+            // Only a page comment reopens on a reply; the store test below covers it.
             if (c.onReply && c.op === 'addReply' && !got.reply.isAI && ['fixed', 'sent'].includes(got.comment.status)) {
-                got.comments[got.index] = { ...got.comment, status: 'open' };
+                got.comments[got.index].status = 'open';
             }
             expect(got.comments, JSON.stringify(c)).toEqual(c.after);
         }
@@ -96,26 +97,37 @@ describe('comments golden (through the wrapper)', () => {
         expect(enqueued).toEqual(buildCommentResolutionTask(run));
     });
 
-    it('keeps screenshots with their comments and sends open ones once', () => {
+    it('keeps screenshots with their comments and sends open ones once', async () => {
         const store = new PageCommentStore<any>(dataDir);
         const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7]);
-        const created: any = store.create('ws', 'chat', { ...golden.create[0].body, image: `data:image/png;base64,${png.toString('base64')}` });
+        const created: any = await store.create('ws', 'chat', { ...golden.create[0].body, image: `data:image/png;base64,${png.toString('base64')}` });
         expect(created.comment).toMatchObject({ number: 1, hasImage: true });
         const imageFile = path.join(dataDir, 'repos', 'ws', 'page-comments', 'chat', `${created.comment.id}.png`);
         expect(fs.readFileSync(imageFile)).toEqual(png);
-        expect(store.readImage('ws', 'chat', created.comment)).toBe(`data:image/png;base64,${png.toString('base64')}`);
+        expect(await store.readImage('ws', 'chat', created.comment)).toBe(`data:image/png;base64,${png.toString('base64')}`);
 
-        expect(store.prepareSend('ws', 'chat', 'x')).toEqual({ error: 'commentIds must be a list', status: 400 });
-        const prepared: any = store.prepareSend('ws', 'chat', undefined);
+        expect(await store.prepareSend('ws', 'chat', 'x')).toEqual({ error: 'commentIds must be a list', status: 400 });
+        const prepared: any = await store.prepareSend('ws', 'chat', undefined);
         expect(prepared.attachments).toEqual([{ name: 'page-comment-1.png', mimeType: 'image/png', size: png.length, dataUrl: expect.any(String) }]);
-        store.markSent('ws', 'chat', prepared.sent);
-        expect(store.read('ws', 'chat')[0].status).toBe('sent');
-        expect(store.prepareSend('ws', 'chat', undefined)).toEqual({ error: 'No open comments to send', status: 409 });
+        await store.markSent('ws', 'chat', prepared.sent);
+        expect((await store.read('ws', 'chat'))[0].status).toBe('sent');
+        expect(await store.prepareSend('ws', 'chat', undefined)).toEqual({ error: 'No open comments to send', status: 409 });
 
-        store.update('ws', 'chat', () => []);
+        // A user reply reopens a sent comment; the agent's own does not.
+        const id = created.comment.id;
+        const reply = (body: object): Promise<any> => store.mutate('ws', 'chat', id, { op: 'addReply', replyId: 'r', body }, 'later');
+        expect((await reply({ text: 'ai', isAI: true })).comment.status).toBe('sent');
+        expect(await reply({ text: 'no' })).toMatchObject({ comment: { status: 'open', updatedAt: 'later' }, reply: { text: 'no' } });
+        expect((await store.read('ws', 'chat'))[0].status).toBe('open');
+        expect(await store.agentReply('ws', 'chat', { commentId: id, text: ' done ', fixed: true }, 0)).toEqual({ success: true, commentId: id, fixed: true });
+        expect((await store.read('ws', 'chat'))[0]).toMatchObject({ status: 'fixed', updatedAt: '1970-01-01T00:00:00.000Z' });
+        expect(await store.agentReply('ws', 'chat', { commentId: 'x', text: 'y' })).toEqual({ success: false, error: 'No page comment x in this chat' });
+
+        expect(await store.mutate('ws', 'chat', id, { op: 'delete' })).toEqual({});
+        expect(await store.mutate('ws', 'chat', id, { op: 'delete' })).toEqual({ error: 'Comment not found', status: 404 });
         expect(fs.existsSync(imageFile)).toBe(false);
-        store.deleteChat('ws', 'chat');
-        expect(store.read('ws', 'chat')).toEqual([]);
-        expect(() => store.read('ws', '..')).not.toThrow();
+        await store.deleteChat('ws', 'chat');
+        expect(await store.read('ws', 'chat')).toEqual([]);
+        await expect(store.read('ws', '..')).resolves.toEqual([]);
     });
 });

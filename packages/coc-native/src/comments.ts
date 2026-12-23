@@ -16,7 +16,8 @@ import * as crypto from 'crypto';
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 import type { ResolveCommentItem } from './comment-resolution';
-import { assertNodeMayOpenStore } from './store-owner';
+import { internalChannel } from './internal-channel';
+import { storeOwner } from './store-owner';
 
 /** The slice of the addon this capability needs. */
 export interface NativeCommentsAddon {
@@ -24,14 +25,7 @@ export interface NativeCommentsAddon {
     isValidPageCommentProcessId: typeof Bindings.isValidPageCommentProcessId;
     parsePageCommentUpdateJson: typeof Bindings.parsePageCommentUpdateJson;
     formatPageCommentsMessageJson: typeof Bindings.formatPageCommentsMessageJson;
-    pageCommentsReadText: typeof Bindings.pageCommentsReadText;
-    pageCommentsWriteJson: typeof Bindings.pageCommentsWriteJson;
-    pageCommentsWriteImage: typeof Bindings.pageCommentsWriteImage;
-    pageCommentsReadImageJson: typeof Bindings.pageCommentsReadImageJson;
-    pageCommentsDeleteChat: typeof Bindings.pageCommentsDeleteChat;
-    pageCommentsCreateJson: typeof Bindings.pageCommentsCreateJson;
-    pageCommentsPrepareSendJson: typeof Bindings.pageCommentsPrepareSendJson;
-    pageCommentsMarkSentJson: typeof Bindings.pageCommentsMarkSentJson;
+    pageCommentsCallJson: typeof Bindings.pageCommentsCallJson;
     taskCommentResolveItemJson: typeof Bindings.taskCommentResolveItemJson;
     diffCommentResolveItemJson: typeof Bindings.diffCommentResolveItemJson;
     noteCommentResolveItemJson: typeof Bindings.noteCommentResolveItemJson;
@@ -40,8 +34,7 @@ export interface NativeCommentsAddon {
 
 const REQUIRED: Array<keyof NativeCommentsAddon> = [
     'mutateCommentsJson', 'isValidPageCommentProcessId', 'parsePageCommentUpdateJson', 'formatPageCommentsMessageJson',
-    'pageCommentsReadText', 'pageCommentsWriteJson', 'pageCommentsWriteImage', 'pageCommentsReadImageJson',
-    'pageCommentsDeleteChat', 'pageCommentsCreateJson', 'pageCommentsPrepareSendJson', 'pageCommentsMarkSentJson',
+    'pageCommentsCallJson',
     'taskCommentResolveItemJson', 'diffCommentResolveItemJson', 'noteCommentResolveItemJson', 'commentResolutionTaskInputJson',
 ];
 
@@ -137,38 +130,33 @@ export interface PreparedPageCommentSend {
 /**
  * Web page comments in `repos/<workspace>/page-comments/<processId>.json`,
  * screenshots beside it in `<processId>/<commentId>.png`.
+ *
+ * Every operation runs in the process that owns the `comments` store
+ * (`COC_STORE_OWNER_COMMENTS`): here through the addon, or in coc-server over
+ * the internal channel, where it fails with `unavailable` when coc-server is
+ * not there. Each is one step for its owner.
  */
 export class PageCommentStore<C extends { id: string; hasImage?: boolean } = { id: string; hasImage?: boolean }> {
-    /** Throws when the `comments` store is owned by coc-server (`COC_STORE_OWNER_COMMENTS=server`). */
-    constructor(private readonly dataDir: string) {
-        assertNodeMayOpenStore('comments');
+    constructor(private readonly dataDir: string) {}
+
+    /** Tell coc-server, when it owns the store, where it is; it answers CommentService calls itself from then on. */
+    async open(): Promise<void> {
+        if (storeOwner('comments') === 'server') await internalChannel().call('comments', 'open', { dataDir: this.dataDir });
     }
 
-    read(wsId: string, processId: string): C[] {
-        const text = loadNativeComments().pageCommentsReadText(this.dataDir, wsId, processId);
-        return text === null ? [] : JSON.parse(text) as C[];
-    }
-
-    /** Read, change and write as one synchronous step; screenshots go with their comments. */
-    update(wsId: string, processId: string, change: (comments: C[]) => C[] | null): void {
-        const current = this.read(wsId, processId);
-        const next = change(current);
-        if (!next) return;
-        loadNativeComments().pageCommentsWriteJson(this.dataDir, wsId, processId, JSON.stringify(current), JSON.stringify(next));
-    }
-
-    writeImage(wsId: string, processId: string, commentId: string, png: Buffer): void {
-        loadNativeComments().pageCommentsWriteImage(this.dataDir, wsId, processId, commentId, png);
+    read(wsId: string, processId: string): Promise<C[]> {
+        return this.#call('list', { ws: wsId, chat: processId });
     }
 
     /** The screenshot as a data URL; undefined when there is none. */
-    readImage(wsId: string, processId: string, comment: C): string | undefined {
-        return loadNativeComments().pageCommentsReadImageJson(this.dataDir, wsId, processId, JSON.stringify(comment)) ?? undefined;
+    async readImage(wsId: string, processId: string, comment: C): Promise<string | undefined> {
+        if (!comment.hasImage) return undefined;
+        return await this.#call<string | null>('image', { ws: wsId, chat: processId, comment: { id: comment.id, hasImage: true } }) ?? undefined;
     }
 
     /** The chat was deleted. */
-    deleteChat(wsId: string, processId: string): void {
-        loadNativeComments().pageCommentsDeleteChat(this.dataDir, wsId, processId);
+    deleteChat(wsId: string, processId: string): Promise<void> {
+        return this.#call('deleteChat', { ws: wsId, chat: processId });
     }
 
     /**
@@ -176,19 +164,36 @@ export class PageCommentStore<C extends { id: string; hasImage?: boolean } = { i
      * `image`): checked, bounded, numbered after the chat's others. 409 when
      * the chat already has 500.
      */
-    create(wsId: string, processId: string | undefined, body: unknown, id: string = crypto.randomUUID(), now = new Date().toISOString()): { comment: C; key: string } | CommentErrorResult {
-        return JSON.parse(loadNativeComments().pageCommentsCreateJson(this.dataDir, wsId, processId, JSON.stringify(body ?? {}), id, now));
+    create(wsId: string, processId: string | undefined, body: unknown, id: string = crypto.randomUUID(), now = new Date().toISOString()): Promise<{ comment: C; key: string } | CommentErrorResult> {
+        return this.#call('create', { ws: wsId, chat: processId, body: body ?? {}, id, now });
+    }
+
+    /** {@link mutateComments} on one stored comment. A user reply reopens a comment that was sent or marked fixed. */
+    mutate(wsId: string, processId: string, commentId: string, mutation: CommentMutation, now = new Date().toISOString()): Promise<Omit<CommentMutationResult<C>, 'comments' | 'index'> | CommentErrorResult> {
+        return this.#call('mutate', { ws: wsId, chat: processId, commentId, mutation, now });
+    }
+
+    /** The agent's `reply_page_comment` with the model's `args`; answers the tool's result. */
+    agentReply(wsId: string, processId: string, args: unknown, nowMs = Date.now()): Promise<{ success: boolean; [key: string]: unknown }> {
+        return this.#call('agentReply', { ws: wsId, chat: processId, args, nowMs });
     }
 
     /** The open comments to send (`commentIds` when given): message and screenshots. 400/409 when there is nothing to send. */
-    prepareSend(wsId: string, processId: string, commentIds: unknown): PreparedPageCommentSend | CommentErrorResult {
-        const ids = commentIds === undefined ? undefined : JSON.stringify(commentIds);
-        return JSON.parse(loadNativeComments().pageCommentsPrepareSendJson(this.dataDir, wsId, processId, ids));
+    prepareSend(wsId: string, processId: string, commentIds: unknown): Promise<PreparedPageCommentSend | CommentErrorResult> {
+        return this.#call('prepareSend', { ws: wsId, chat: processId, commentIds });
     }
 
     /** Mark sent comments `sent`; one edited or answered since {@link prepareSend} stays open. */
-    markSent(wsId: string, processId: string, sent: PreparedPageCommentSend['sent'], now = new Date().toISOString()): void {
-        loadNativeComments().pageCommentsMarkSentJson(this.dataDir, wsId, processId, JSON.stringify(sent), now);
+    markSent(wsId: string, processId: string, sent: PreparedPageCommentSend['sent'], now = new Date().toISOString()): Promise<void> {
+        return this.#call('markSent', { ws: wsId, chat: processId, sent, now });
+    }
+
+    async #call<T>(op: string, input: Record<string, unknown>): Promise<T> {
+        const args = JSON.stringify(input);
+        const answer = storeOwner('comments') === 'server'
+            ? await internalChannel().call<string>('comments', op, { dataDir: this.dataDir, args })
+            : loadNativeComments().pageCommentsCallJson(this.dataDir, op, args);
+        return JSON.parse(answer) as T;
     }
 }
 

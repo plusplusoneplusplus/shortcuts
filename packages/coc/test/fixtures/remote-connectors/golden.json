@@ -15,6 +15,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    0
@@ -144,6 +148,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    0
@@ -216,6 +224,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    0
@@ -364,6 +376,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    1
@@ -572,6 +588,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    2
@@ -780,6 +800,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    3
@@ -841,6 +865,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    0
@@ -939,6 +967,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    0
@@ -1033,6 +1065,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    1
@@ -1091,6 +1127,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    0
@@ -1171,6 +1211,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    1
@@ -1233,6 +1277,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    2
@@ -1258,6 +1306,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    2
@@ -1385,6 +1437,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    0
@@ -1467,6 +1523,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    1
@@ -1548,6 +1608,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    2
@@ -1619,6 +1683,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    0
@@ -1691,6 +1759,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    1
@@ -1818,6 +1890,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    2
@@ -1875,6 +1951,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    0
@@ -1949,6 +2029,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    1
@@ -2007,6 +2091,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    0
@@ -2047,6 +2135,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    1
@@ -2087,6 +2179,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "new-host"
    ],
    2
@@ -2151,6 +2247,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    0
@@ -2282,6 +2382,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    1
@@ -2428,6 +2532,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    2
@@ -2483,6 +2591,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    0
@@ -2558,6 +2670,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    1
@@ -2610,6 +2726,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    2
@@ -2679,6 +2799,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    3
@@ -2748,6 +2872,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    4
@@ -2834,6 +2962,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    5
@@ -2886,6 +3018,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    6
@@ -2955,6 +3091,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    7
@@ -3041,6 +3181,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    8
@@ -3110,6 +3254,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    9
@@ -3168,6 +3316,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    0
@@ -3212,6 +3364,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    1
@@ -3267,6 +3423,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    2
@@ -3322,6 +3482,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    3
@@ -3377,6 +3541,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    4
@@ -3434,6 +3602,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    0
@@ -3492,6 +3664,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    1
@@ -3544,6 +3720,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    2
@@ -3596,6 +3776,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    3
@@ -3648,6 +3832,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    4
@@ -3700,6 +3888,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    5
@@ -3752,6 +3944,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    6
@@ -3804,6 +4000,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    7
@@ -3856,6 +4056,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    8
@@ -3908,6 +4112,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    9
@@ -3960,6 +4168,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    10
@@ -4012,6 +4224,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    11
@@ -4064,6 +4280,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    12
@@ -4116,6 +4336,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    13
@@ -4168,6 +4392,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    14
@@ -4220,6 +4448,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    15
@@ -4272,6 +4504,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    16
@@ -4324,6 +4560,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    17
@@ -4376,6 +4616,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    18
@@ -4428,6 +4672,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    19
@@ -4480,6 +4728,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    20
@@ -4532,6 +4784,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    21
@@ -4584,6 +4840,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    22
@@ -4636,6 +4896,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    23
@@ -4688,6 +4952,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    24
@@ -4740,6 +5008,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    25
@@ -4792,6 +5064,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    26
@@ -4844,6 +5120,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    27
@@ -4896,6 +5176,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    28
@@ -4948,6 +5232,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    29
@@ -5000,6 +5288,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    30
@@ -5052,6 +5344,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    31
@@ -5104,6 +5400,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    32
@@ -5156,6 +5456,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    33
@@ -5208,6 +5512,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    34
@@ -5260,6 +5568,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    35
@@ -5312,6 +5624,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    36
@@ -5364,6 +5680,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    37
@@ -5416,6 +5736,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    38
@@ -5468,6 +5792,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    39
@@ -5520,6 +5848,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    40
@@ -5572,6 +5904,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    41
@@ -5624,6 +5960,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    42
@@ -5676,6 +6016,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    43
@@ -5728,6 +6072,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    44
@@ -5780,6 +6128,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    45
@@ -5849,6 +6201,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    46
@@ -5900,6 +6256,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "host-a"
    ],
    0
@@ -5920,6 +6280,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "host-b"
    ],
    1
@@ -6025,6 +6389,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    0
@@ -6106,6 +6474,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    0
@@ -6126,6 +6498,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    1
@@ -6334,6 +6710,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    2
@@ -6354,6 +6734,10 @@
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=3",
     "ubuntu-arm"
    ],
    3

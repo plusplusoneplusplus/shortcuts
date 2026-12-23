@@ -25,7 +25,7 @@ afterEach(async () => {
 });
 
 async function heldPort(): Promise<number> {
-    const listener = createServer();
+    const listener = createServer(socket => socket.end());
     listeners.push(listener);
     await new Promise<void>((resolve, reject) => {
         listener.once('error', reject);
@@ -101,6 +101,72 @@ describe('existing SSH forwards', () => {
         expect(connector.getState('remote')?.lastError).toContain('Free the port or choose another local port');
         expect(listeners[0].listening).toBe(true);
         expect(child.killed).toBe(false);
+    });
+
+    it('keeps an adopted tunnel during a five-minute server outage and recovers on its first good probe', async () => {
+        const port = await heldPort();
+        vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+        let observed: string | undefined = 'expected';
+        const child = new FakeChild();
+        const starter = vi.fn(() => {
+            queueMicrotask(() => failForward(child));
+            return child;
+        });
+        const connector = new SshConnector({
+            processStarter: starter, identityProbe: async () => observed,
+            healthChecker: async () => true,
+        });
+        connectors.push(connector);
+        try {
+            await connector.connect(fakeServer(port, 'expected'));
+            observed = undefined;
+            expect(connector.observeAdoptedHealth('remote', undefined)).toBe(true);
+            expect(connector.getState('remote')).toMatchObject({
+                status: 'failed', lastError: "Connected to Remote, but CoC isn't answering there.",
+            });
+            for (let elapsed = 0; elapsed < 300_000; elapsed += 5_000) {
+                await vi.advanceTimersByTimeAsync(5_000);
+                // Let the loopback TCP check finish without advancing its timeout.
+                await new Promise<void>(resolve => setImmediate(resolve));
+            }
+            expect(starter).toHaveBeenCalledTimes(1);
+            expect(connector.getState('remote')?.status).toBe('failed');
+            observed = 'expected';
+            await vi.advanceTimersByTimeAsync(10_000);
+            expect(connector.getState('remote')?.status).toBe('online');
+            expect(connector.getState('remote')?.lastError).toBe('Using an existing SSH tunnel.');
+            expect(starter).toHaveBeenCalledTimes(1);
+            expect(listeners[0].listening).toBe(true);
+        } finally {
+            connector.dispose();
+            vi.useRealTimers();
+        }
+    });
+
+    it('still identifies a real port conflict with fake timers', async () => {
+        const port = await heldPort();
+        vi.useFakeTimers();
+        const starter = vi.fn(() => {
+            const child = new FakeChild();
+            queueMicrotask(() => failForward(child));
+            return child;
+        });
+        const connector = new SshConnector({
+            processStarter: starter, identityProbe: async () => undefined,
+            healthChecker: async () => false, reconnectJitterRatio: 0,
+        });
+        connectors.push(connector);
+        try {
+            await expect(connector.connect(fakeServer(port, 'expected'))).rejects.toThrow(
+                `Local port ${port} is in use and it did not answer as a CoC server. Free the port or choose another local port.`,
+            );
+            await vi.advanceTimersByTimeAsync(300_000);
+            expect(starter.mock.calls.length).toBeLessThan(10);
+            expect(connector.getState('remote')?.lastError).toContain('Free the port or choose another local port.');
+        } finally {
+            connector.dispose();
+            vi.useRealTimers();
+        }
     });
 
     it('does not trust an unrelated healthy endpoint before ssh confirms its forward', async () => {
