@@ -55,12 +55,18 @@ describe('explorerApi clone routing', () => {
         await explorerApi.searchContent(WORKSPACE_ID, 'symbol', {}, ROUTING_REF);
         await explorerApi.replaceContent(WORKSPACE_ID, 'before', 'after', [], {}, ROUTING_REF);
         await explorerApi.readBlob(WORKSPACE_ID, 'src/app.ts', {}, ROUTING_REF);
-        await explorerApi.writeBlob(WORKSPACE_ID, 'src/app.ts', 'content', ROUTING_REF);
+        await explorerApi.writeBlob(WORKSPACE_ID, 'src/app.ts', 'content', ROUTING_REF, 'r1');
         await explorerApi.reveal(WORKSPACE_ID, 'src/app.ts', ROUTING_REF);
         await explorerApi.deleteEntry(WORKSPACE_ID, 'src/app.ts', ROUTING_REF);
 
         expect(mocks.getClient).toHaveBeenCalledTimes(9);
         expect(mocks.getClient.mock.calls.every(([ref]) => ref === ROUTING_REF)).toBe(true);
+        expect(mocks.writeBlob).toHaveBeenCalledWith(WORKSPACE_ID, 'src/app.ts', 'content', 'r1');
+    });
+
+    it('refuses a save without a revision instead of silently making it unconditional', async () => {
+        await expect(explorerApi.writeBlob(WORKSPACE_ID, 'a.ts', 'mine')).rejects.toThrow('Cannot save safely');
+        expect(mocks.writeBlob).not.toHaveBeenCalled();
     });
 
     it('leaves Git metadata folders out of tree listings at every depth', async () => {

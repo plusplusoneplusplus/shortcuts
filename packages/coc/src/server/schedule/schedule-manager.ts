@@ -99,7 +99,7 @@ export class ScheduleManager extends EventEmitter {
     private readonly workspacePaths = new Map<string, string>();
     // Collaborators
     private readonly jobs: BackgroundScheduler;
-    private readonly history = new ScheduleRunHistory();
+    protected readonly history = new ScheduleRunHistory();
     private readonly watcher: RepoScheduleWatcher;
     private readonly executor: ScheduleExecutor;
     // Dependencies
@@ -306,7 +306,7 @@ export class ScheduleManager extends EventEmitter {
         return this.acceptFire(repoId, scheduleId, { ...fire, trigger: 'event' }, this.eventLimiter);
     }
 
-    private async acceptFire(
+    protected async acceptFire(
         repoId: string,
         scheduleId: string,
         fire: ScheduleFire,
@@ -418,7 +418,7 @@ export class ScheduleManager extends EventEmitter {
     // Private — timer management
     // ========================================================================
 
-    private scheduleNextRun(repoId: string, schedule: ScheduleEntry): void {
+    protected scheduleNextRun(repoId: string, schedule: ScheduleEntry): void {
         if (this.disposed || !schedule.cron) return;
 
         const next = nextCronTime(schedule.cron);
@@ -556,7 +556,7 @@ export class ScheduleManager extends EventEmitter {
     }
 
     /** Keep a schedule as it is stored now, and set its timer. */
-    private adopt(repoId: string, schedule: ScheduleEntry): void {
+    protected adopt(repoId: string, schedule: ScheduleEntry): void {
         const maps = schedule.source === 'repo' ? this.repoSchedules : this.schedules;
         let map = maps.get(repoId);
         if (!map) maps.set(repoId, map = new Map());
@@ -566,7 +566,7 @@ export class ScheduleManager extends EventEmitter {
     }
 
     /** Forget a schedule that is gone, and say so. */
-    private drop(repoId: string, scheduleId: string): void {
+    protected drop(repoId: string, scheduleId: string): void {
         this.jobs.cancel(this.jobId(repoId, scheduleId));
         this.forgetFires(repoId, scheduleId);
         this.history.delete(repoId, scheduleId);

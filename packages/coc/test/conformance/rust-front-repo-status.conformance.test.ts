@@ -7,7 +7,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { createClient, type Client } from '@connectrpc/connect';
+import { ConnectError, createClient, type Client } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
 import { toJson } from '@bufbuild/protobuf';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -98,6 +98,25 @@ describe.skipIf(why !== undefined)(`Rust front repo status${why ? ` [skipped: ${
         });
         expect(first.broken).not.toHaveProperty('isGitRepo');
         expect((await same(true)).broken).toEqual({ error: true });
+    });
+
+    it('goes with the same answers about which repos the pages show', async () => {
+        const report = async (clientId: string, repoId: string) => {
+            const answers = await Promise.all(clients.map(client => client.reportActiveRepo({ clientId, repoId }).then(r => r.activeRepoIds, e => ConnectError.from(e).message)));
+            expect(new Set(answers.map(answer => JSON.stringify(answer))).size, JSON.stringify(answers)).toBe(1);
+            return answers[0];
+        };
+        expect(await report('tab-a', ' clean ')).toEqual(['clean']);
+        expect(await report('tab-b', 'unborn')).toEqual(['clean', 'unborn']);
+        expect(await report(' tab-a ', 'broken')).toEqual(['broken', 'unborn']);
+        expect(await report('tab-b', 'no-such-repo')).toBe('[not_found] repo no-such-repo not found');
+        expect(await report(' ', 'clean')).toBe('[invalid_argument] client_id is required');
+        expect(await report('tab-b', '')).toEqual(['broken']);
+        // One that a phone's gate leaves to Node and one of a page count together.
+        const viaNode = createClient(ProjectService, transport(fronts[2]));
+        const phone = await viaNode.reportActiveRepo({ clientId: 'phone', repoId: 'clean' }, { headers: { 'X-Coc-Device': 'phone' } });
+        expect(phone.activeRepoIds).toEqual(['broken', 'clean']);
+        expect((await viaNode.reportActiveRepo({ clientId: 'tab-a', repoId: '' })).activeRepoIds).toEqual(['clean']);
     });
 
     it('is kept until a refresh or a change made through the server', async () => {

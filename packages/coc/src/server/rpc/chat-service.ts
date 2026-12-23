@@ -7,7 +7,7 @@ import type { LaunchChatTerminal } from '../processes/process-resume-handler';
 import type { CopilotCliSessionOps } from '../copilot-cli-sessions';
 import { create, equals, type JsonObject } from '@bufbuild/protobuf';
 import { projectAccessOf, type ProjectAccessApproval } from '@plusplusoneplusplus/coc-native';
-import { answeredQuestionsOf, askUserAnswersOf, withAskUserAnswers, type AskUserAnswerNote } from '../llm-tools/ask-user-answers';
+import { answeredCardsOf, answeredQuestionsOf, askUserAnswersOf, withAskUserAnswers, type AnsweredQuestion, type AskUserAnswerNote } from '../llm-tools/ask-user-answers';
 import { stripInjectedUserBlocks } from '../executors/title-generator';
 import { attachedFileBlocks, chatDisplayTitle, latestChecklist, parseThreadResultPayload, stripAttachedFileBlocks, THREAD_RESULT_PREFIX, threadResultEntries, type AttachedFileBlock } from '@plusplusoneplusplus/coc-native';
 import { timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
@@ -348,7 +348,18 @@ function questionOf(q: PendingAskUserQuestion): Question {
         recommended: q.type === 'select' || q.type === 'multi-select' ? q.recommended ?? -1 : -1,
         allowText: !sensitive && (q.type === 'text' || q.type === 'textarea' || options.length === 0),
         multiple: q.type === 'multi-select',
+        optionDescriptions: q.type === 'select' || q.type === 'multi-select' ? (q.options ?? []).map(o => o.description ?? '') : [],
+        batchId: q.batchId,
         ...projectAccessPart(projectAccessOf(q)),
+    });
+}
+
+/** An answered question, read-only. */
+function answeredQuestionToProto(q: AnsweredQuestion): Question {
+    return create(QuestionSchema, {
+        id: q.questionId, text: q.question, options: q.options, optionDescriptions: q.optionDescriptions, recommended: -1,
+        allowText: q.type !== 'yes-no' && q.type !== 'confirm' && q.type !== 'select' && q.type !== 'multi-select',
+        answer: q.answer, chosen: q.chosen, typed: q.typed, skipped: q.skipped, multiple: q.multiple, batchId: q.batchId ?? '', ...projectAccessPart(q.projectAccess),
     });
 }
 
@@ -569,11 +580,7 @@ export function turnToMessage(
             for (const q of answeredQuestionsOf({ ...call, args: args.get(call.id) ?? call.args })) {
                 if (open.has(q.questionId)) {continue;}
                 open.add(q.questionId);
-                parts.push(create(PartSchema, { id: `question-${q.questionId}`, kind: { case: 'question', value: create(QuestionSchema, {
-                    id: q.questionId, text: q.question, options: q.options, recommended: -1,
-                    allowText: q.type !== 'yes-no' && q.type !== 'confirm' && q.type !== 'select' && q.type !== 'multi-select',
-                    answer: q.answer, multiple: q.multiple, ...projectAccessPart(q.projectAccess),
-                }) } }));
+                parts.push(create(PartSchema, { id: `question-${q.questionId}`, kind: { case: 'question', value: answeredQuestionToProto(q) } }));
             }
         }
     }
@@ -772,6 +779,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         toChat: (entry, process) => {
             const chat = toChat(entry, groupOf(entry.workspaceId), process);
             chat.folderId = deps.chatUpdates?.folderOf(entry.workspaceId, entry.id) ?? '';
+            chat.answeredQuestions = answeredCardsOf(process).map(answeredQuestionToProto);
             return chat;
         },
         toChats: entries => {
@@ -881,6 +889,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         chat.autoCompact = autoCompactOf(process);
         chat.restartResume = restartResumeOf(process);
         chat.checklist = checklistOf(withLiveTurn(process.id, history.page.turns));
+        chat.answeredQuestions = answeredCardsOf(process).map(answeredQuestionToProto);
         return { chat, process };
     }
 

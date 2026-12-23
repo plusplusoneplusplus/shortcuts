@@ -19,7 +19,7 @@ use crate::ralph::json::Js;
 
 pub use file::{change, load, read, ACCOUNTS_FILE};
 pub use gh_cli::{config_dir as gh_config_dir, signed_in as gh_accounts, GhAccount};
-pub use git::header_key;
+pub use git::{credential_remote, credential_request, header_key};
 pub use old_token::old_github_token;
 pub use sign_in::{github_client_id, legacy_github_token, GITHUB_CLIENT_ID_ENV};
 

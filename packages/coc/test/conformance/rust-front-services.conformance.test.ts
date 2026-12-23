@@ -921,7 +921,8 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             }
             // The answers above are compared, not asserted; these pin that the reads worked.
             expect(JSON.parse(text(await compare('content', GET, json, JSON.stringify({ root, path: 'src/b.ts' }))))).toEqual({
-                file: { path: 'src/b.ts', name: 'b.ts', size: '11' }, content: 'export {};\n', mimeType: 'application/typescript',
+                file: { path: 'src/b.ts', name: 'b.ts', size: '11', revision: '8e609bb71c20b858c77f0e9f90bb1319db8477b13f9f965f1a1e18524bf50881' },
+                content: 'export {};\n', mimeType: 'application/typescript',
             });
         }, 60_000);
 

@@ -14,7 +14,6 @@ import type { ReplacePadInput } from '../pad/pad-store';
 import type { ChatActions } from './chat-actions';
 import type { ChatMessageOps } from './chat-message-ops';
 import { PadConflictError, type ChatSettingsOps } from './chat-settings-ops';
-import { SideNoteError, type SideNoteErrorKind, type SideNoteOps } from './chat-sidenotes/side-note-ops';
 import { ChatUpdateError, type ChatUpdates } from './chat-updates';
 import type { AskUserAnswerRequest, TurnActions } from './turn-actions-ops';
 
@@ -25,22 +24,18 @@ export interface FrontChatActDeps {
         chatMessages: Pick<ChatMessageOps, 'retargetNote'>;
         chatSettings: ChatSettingsOps;
         chatUpdates: Pick<ChatUpdates, 'move'>;
-        queue: Pick<QueueOps, 'forceFail' | 'setProvider'>;
-        sideNotes: Pick<SideNoteOps, 'list' | 'delete'>;
+        queue: Pick<QueueOps, 'forceFail' | 'forceFailRunning' | 'setProvider'>;
         turnActions: Pick<TurnActions, 'answerQuestions' | 'rewind'>;
     };
     /** The queues when `coc-server` owns them. */
     queueLink: Pick<QueueLink, 'stored'> | undefined;
 }
 
-const SIDE_NOTE_STATUS: Record<SideNoteErrorKind, number> = { invalid: 400, not_found: 404, limit: 429, unavailable: 503, lookup_failed: 500, failed: 500 };
-
 /** How a refusal reads as a status; undefined for a failure. */
 function refusalOf(error: unknown): { status: number; message: string; code?: string } | undefined {
     if (error instanceof APIError) {return { status: error.statusCode, message: error.message, code: error.code };}
     if (error instanceof QueueOpError || error instanceof ChatUpdateError) {return { status: error.status, message: error.message };}
     if (error instanceof PadConflictError) {return { status: 412, message: error.message };}
-    if (error instanceof SideNoteError) {return { status: SIDE_NOTE_STATUS[error.kind], message: error.message };}
     return undefined;
 }
 
@@ -48,6 +43,8 @@ export function chatActsFrontRegistration({ store, chatActs, queueLink }: FrontC
     const acts: Record<string, (chatId: string, args: Record<string, unknown>) => Promise<unknown>> = {
         'stop': chatId => chatActs.chatSettings.cancel(chatId),
         'force-fail': (_, { task, reason }) => chatActs.queue.forceFail(task as string, reason as string | undefined),
+        /** Of every queue; how many. */
+        'force-fail-running': async (_, { reason }) => (await chatActs.queue.forceFailRunning(reason as string | undefined)).forceFailed,
         'compact': (chatId, { instructions }) => chatActs.chatSettings.compact(chatId, instructions as string),
         'cancel-compaction': chatId => chatActs.chatSettings.cancelCompaction(chatId),
         'resume-restart': chatId => chatActs.chatSettings.resumeRestartNow(chatId),
@@ -55,13 +52,6 @@ export function chatActsFrontRegistration({ store, chatActs, queueLink }: FrontC
         'answer': (chatId, { batch, answers }) => chatActs.turnActions.answerQuestions(chatId, batch as string, answers as AskUserAnswerRequest[]),
         'fork': async chatId => (await chatActs.chatActions.fork(chatId)).id,
         'delete-queued': (chatId, { message }) => chatActs.chatActions.deleteQueued(chatId, message as string),
-        /** Whether the chat has the side note. */
-        'delete-side-note': async (chatId, { workspace, message }) => {
-            const notes = await chatActs.sideNotes.list(workspace as string, chatId);
-            if (!notes.some(note => note.id === message)) {return false;}
-            await chatActs.sideNotes.delete(workspace as string, chatId, message as string);
-            return true;
-        },
         'rewind': (chatId, { turn }) => chatActs.turnActions.rewind(chatId, turn as number),
         'note': (chatId, note) => chatActs.chatMessages.retargetNote(chatId, note),
         /** Answers the id of the copy. */

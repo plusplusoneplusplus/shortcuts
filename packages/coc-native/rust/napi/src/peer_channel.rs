@@ -14,6 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use coc_api::v1::PeerEvent;
+use coc_base::store_owner::StoreId;
 use coc_native_core::peer_channel::{DeadEvent, HandleFuture, Inbound, Options, Peer, PeerChannel};
 use napi::bindgen_prelude::{Buffer, Function};
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
@@ -196,6 +197,10 @@ impl NativePeerChannel {
         on_event: Function<'_, NativePeerInbound, ()>,
         on_given_up: Function<'_, Vec<NativeDeadPeerEvent>, ()>,
     ) -> Result<Self> {
+        // `peer-channel.db` opens in coc-server alone when it keeps the channel.
+        if path.is_some() {
+            crate::store_owner::node_may_open(StoreId::PeerChannel)?;
+        }
         let on_event = on_event
             .build_threadsafe_function::<NativePeerInbound>()
             .callee_handled::<false>()

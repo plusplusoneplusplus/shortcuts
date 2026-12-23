@@ -233,7 +233,7 @@ fn some_calls(calls: &[Js]) -> Js {
     }
 }
 
-fn now_iso() -> Js {
+pub(crate) fn now_iso() -> Js {
     Js::Str(iso_from_millis(now_millis()))
 }
 
@@ -241,7 +241,7 @@ fn js(value: &Value) -> Js {
     Js::from_value(value)
 }
 
-fn to_value(value: &Js) -> Value {
+pub(crate) fn to_value(value: &Js) -> Value {
     value.stringify().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or(Value::Null)
 }
 
@@ -249,15 +249,25 @@ fn opt_str(value: &Option<String>) -> Js {
     Js::opt_str(value.as_deref())
 }
 
-fn text_of(value: &Js) -> Option<String> {
+pub(crate) fn text_of(value: &Js) -> Option<String> {
     match value {
         Js::Str(text) => Some(text.clone()),
         _ => None,
     }
 }
 
+/// The session that continues the chat, as coc's `readActiveProviderSession`.
+pub(crate) fn active_session(head: &Js) -> Result<Js, String> {
+    chat_rules::run(&Js::obj(vec![
+        ("op", Js::str("activeSession")),
+        ("stored", head.prop("activeProviderSession")),
+        ("provider", head.prop("metadata").prop("provider")),
+        ("sessionId", head.prop("sdkSessionId")),
+    ]))
+}
+
 /// Runs a database step off the async threads; a failure names the switch.
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     database: &Database,
     what: &'static str,
     step: impl FnOnce(&Database) -> coc_native_core::sqlite::Result<T> + Send + 'static,
@@ -272,14 +282,14 @@ async fn blocking<T: Send + 'static>(
 
 /// A process update as forge's store sends it: its fields in
 /// [`PROCESS_FIELDS`] order, and the keys, `undefined` ones too.
-fn ordered(mut fields: Vec<(&'static str, Js)>) -> (String, Vec<String>) {
+pub(crate) fn ordered(mut fields: Vec<(&'static str, Js)>) -> (String, Vec<String>) {
     fields.sort_by_key(|(key, _)| PROCESS_FIELDS.iter().position(|known| known == key));
     let keys = fields.iter().map(|(key, _)| (*key).to_owned()).collect();
     (Js::obj(fields).stringify().unwrap_or_else(|| "{}".to_owned()), keys)
 }
 
 /// `{...metadata, ...patch}`.
-fn spread(metadata: &Js, patch: Vec<(&str, Js)>) -> Js {
+pub(crate) fn spread(metadata: &Js, patch: Vec<(&str, Js)>) -> Js {
     match metadata {
         Js::Obj(_) => metadata.spread(patch),
         _ => Js::obj(patch),
@@ -760,12 +770,7 @@ impl Ending {
                 .or_else(|| text_of(&head.prop("type")))
                 .unwrap_or_default()
         };
-        let binding = chat_rules::run(&Js::obj(vec![
-            ("op", Js::str("activeSession")),
-            ("stored", head.prop("activeProviderSession")),
-            ("provider", metadata.prop("provider")),
-            ("sessionId", head.prop("sdkSessionId")),
-        ]))?;
+        let binding = active_session(&head)?;
         let turn_source = match first {
             true => Js::Undef,
             false => match chat_rules::run(&Js::obj(vec![

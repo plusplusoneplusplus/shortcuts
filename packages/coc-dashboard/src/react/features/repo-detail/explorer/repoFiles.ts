@@ -134,12 +134,12 @@ function createRepoFilesFacade(rpc: Client<typeof FileService>) {
 
         async readBlob(repoId: string, path: string, options: Signal = {}) {
             const res = await rpc.getFile({ root: root(repoId), path }, { signal: options.signal });
-            return { content: res.content, encoding: res.binary ? 'base64' as const : 'utf-8' as const, mimeType: res.mimeType };
+            return { content: res.content, encoding: res.binary ? 'base64' as const : 'utf-8' as const, mimeType: res.mimeType, revision: res.file?.revision || undefined };
         },
 
-        async writeBlob(repoId: string, path: string, content: string) {
-            await rpc.updateFile({ root: root(repoId), path, content, updateMask: { paths: ['content'] } });
-            return { success: true };
+        async writeBlob(repoId: string, path: string, content: string, baseRevision: string) {
+            const res = await rpc.updateFile({ root: root(repoId), path, content, baseRevision, updateMask: { paths: ['content'] } });
+            return { success: true, revision: res.file?.revision || undefined };
         },
 
         async deleteEntry(repoId: string, path: string) {
@@ -219,7 +219,8 @@ export function repoFiles(client: Pick<CocClient, 'options'>) {
         searchContent: (repoId: string, query: string, options?: ExplorerContentSearchOptions & Signal): Promise<ExplorerContentSearchResponse> =>
             call(() => repo.searchContent(repoId, query, options)),
         readBlob: (repoId: string, path: string, options?: Signal): Promise<ExplorerBlobResponse> => call(() => repo.readBlob(repoId, path, options)),
-        writeBlob: (repoId: string, path: string, content: string): Promise<{ success: boolean }> => call(() => repo.writeBlob(repoId, path, content)),
+        writeBlob: (repoId: string, path: string, content: string, baseRevision: string): Promise<{ success: boolean; revision?: string }> =>
+            call(() => repo.writeBlob(repoId, path, content, baseRevision)),
         deleteEntry: (repoId: string, path: string): Promise<ExplorerDeleteResponse> => call(() => repo.deleteEntry(repoId, path)),
         replaceContent: (repoId: string, query: string, replacement: string, files: ReplaceFileJson[], options?: ReplaceOptionsJson): Promise<ExplorerContentReplaceResponse> =>
             call(() => repo.replaceContent(repoId, query, replacement, files, options)),

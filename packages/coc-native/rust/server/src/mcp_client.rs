@@ -2,8 +2,9 @@
 //! (`COC_STORE_OWNER_MCP_CLIENT=server`): `coc_native_core::mcp_client` for
 //! Node, one [`McpScope`] per chat turn or script run.
 //!
-//! Node still decides which servers and tools a script may use, and checks
-//! that before it asks. An access token never crosses the channel: this
+//! Node decides which servers and tools a script may use when it opens the
+//! scope. Scripts that run here use the scope directly (`agent_tools/scripts.rs`).
+//! An access token never crosses the channel: this
 //! process reads the Copilot CLI's cache itself. Node's side is coc's
 //! `server/llm-tools/front-mcp-scope.ts`.
 //!
@@ -38,12 +39,14 @@ use crate::internal::{ChannelError, ErrorCode, Lines, Registry};
 /// How often an open scope's stream gets a line, so a Node that went away is
 /// noticed.
 const HEARTBEAT: Duration = Duration::from_secs(10);
+pub(crate) const CLOSED: &str = "MCP scope is closed";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Open {
     scope: String,
     servers: Vec<ServerConfig>,
+    excluded: Vec<String>,
     connect_timeout_ms: u64,
     token_cache: PathBuf,
     complete_results: bool,
@@ -52,6 +55,7 @@ struct Open {
 #[derive(Deserialize)]
 struct ServerConfig {
     name: String,
+    tools: Option<Vec<String>>,
     #[serde(flatten)]
     endpoint: EndpointConfig,
 }
@@ -92,8 +96,7 @@ impl From<ServerConfig> for Server {
                 Endpoint::Sse { url, headers: headers.into_iter().collect() }
             }
         };
-        // Node checked the tool against the turn's filters.
-        Server { name: config.name, endpoint, tools: None }
+        Server { name: config.name, endpoint, tools: config.tools }
     }
 }
 
@@ -161,8 +164,13 @@ impl McpClients {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// An open scope.
+    pub(crate) fn get(&self, id: &str) -> Option<Arc<McpScope>> {
+        self.lock().get(id).cloned()
+    }
+
     fn scope(&self, id: &str) -> Result<Arc<McpScope>, ChannelError> {
-        self.lock().get(id).cloned().ok_or_else(|| invalid("MCP scope is closed"))
+        self.get(id).ok_or_else(|| invalid(CLOSED))
     }
 
     /// Serve Node's calls.
@@ -171,7 +179,7 @@ impl McpClients {
         let clients = self.clone();
         registry.register_stream(store, "open", move |body| {
             let clients = clients.clone();
-            async move { clients.open(read(body)?) }
+            async move { clients.open(body) }
         });
         let clients = self.clone();
         registry.register_stream(store, "list", move |body| {
@@ -213,11 +221,13 @@ impl McpClients {
         });
     }
 
-    fn open(&self, open: Open) -> Result<Lines, ChannelError> {
+    /// Opens a scope for as long as the answer is held.
+    pub fn open(&self, body: Value) -> Result<Lines, ChannelError> {
+        let open: Open = read(body)?;
         let id = open.scope;
         let scope = Arc::new(McpScope::new(ScopeOptions {
             servers: open.servers.into_iter().map(Server::from).collect(),
-            excluded: Vec::new(),
+            excluded: open.excluded,
             connect_timeout: Duration::from_millis(open.connect_timeout_ms),
             token_cache: open.token_cache,
             complete_results: open.complete_results,

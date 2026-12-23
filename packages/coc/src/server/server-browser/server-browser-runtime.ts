@@ -2,6 +2,7 @@ import { isServerBrowserPageAllowed, serverBrowserPageRefusal } from '@pluspluso
 import type { BrowserCommand, BrowserCommandResult, BrowserControlRuntime } from '@plusplusoneplusplus/coc-shared/coc';
 import { runBrowserPageCommand } from '../../browser-control';
 import { assertBrowserInputAllowed } from '../streaming/browser-control-relay';
+import { FrontServerBrowser } from './front-server-browser';
 import type { ServerBrowser } from './server-browser';
 
 export function serverBrowserChatKey(workspaceId: string, processId: string): string {
@@ -18,7 +19,7 @@ export function signedInWindowKey(chatKey: string, secret: string): string {
  * otherwise hands them to the desktop relay. No desktop window has to be open for the former.
  */
 export class ServerBrowserRuntime implements BrowserControlRuntime {
-    constructor(private readonly desktop: BrowserControlRuntime, private readonly browser: ServerBrowser, private readonly useServerBrowser: () => boolean) {}
+    constructor(private readonly desktop: BrowserControlRuntime, private readonly browser: ServerBrowser | FrontServerBrowser, private readonly useServerBrowser: () => boolean) {}
 
     getEnabled(): boolean { return this.desktop.getEnabled(); }
     getGuidance(): string | undefined {
@@ -35,18 +36,20 @@ export class ServerBrowserRuntime implements BrowserControlRuntime {
         if (!this.getEnabled()) throw new Error('Browser control is disabled');
         if (command.action === 'request_human' || command.action === 'paste_html') throw new Error(`${command.action} is not available in the server's browser`);
         signal?.throwIfAborted();
-        return this.browser.use(() => this.run(serverBrowserChatKey(workspaceId, processId), command, selectedTab, signal));
+        const { browser } = this;
+        if (browser instanceof FrontServerBrowser) return browser.execute(workspaceId, processId, command, selectedTab, signal);
+        return browser.use(() => this.run(browser, serverBrowserChatKey(workspaceId, processId), command, selectedTab, signal));
     }
 
-    private async run(chat: string, command: BrowserCommand, selectedTab: string | undefined, signal: AbortSignal | undefined): Promise<BrowserCommandResult> {
-        const tabs = await this.browser.tabs(chat);
+    private async run(browser: ServerBrowser, chat: string, command: BrowserCommand, selectedTab: string | undefined, signal: AbortSignal | undefined): Promise<BrowserCommandResult> {
+        const tabs = await browser.tabs(chat);
         if (command.action === 'tabs') return { tabs: await Promise.all(tabs.map(async tab => ({ id: tab.id, ...await tab.refresh(), engine: 'chromium' as const }))) };
         const target = command.action === 'select' ? command.tab : selectedTab;
         let tab = tabs.find(tab => tab.id === target);
         if (command.action === 'open') {
             // Checked first so a refused address never starts Chromium.
             if (!isServerBrowserPageAllowed(command.url!)) throw new Error(serverBrowserPageRefusal(command.url!));
-            if (command.newTab || !tab) tab = await this.browser.openTab(chat);
+            if (command.newTab || !tab) tab = await browser.openTab(chat);
         }
         if (!tab) throw new Error(target ? 'Browser tab not found; use tabs, select or open' : 'No browser tab selected; use tabs, select or open');
         if (tab.commenting) throw new Error('The user is commenting on this page. Go on without it, or try again later');

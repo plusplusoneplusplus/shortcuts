@@ -62,8 +62,10 @@
 //! One deliberate difference from Node: a stopped turn always fails as
 //! aborted. In Node a frame already waiting could still end it as a success.
 
+mod compact;
 mod prepare;
 mod provider;
+mod question;
 mod turn;
 
 pub use provider::{chat_run, ClaudeProvider};

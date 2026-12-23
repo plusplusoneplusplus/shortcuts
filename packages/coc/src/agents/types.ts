@@ -94,6 +94,27 @@ export function servedByCocServer<TArgs>(tool: Tool<TArgs>, binding: ServedTool)
 /** What {@link servedByCocServer} marked the tool with; nothing once its handler is wrapped. */
 export const servedToolOf = (tool: Tool<any>): ServedTool | undefined => tool.handler && served.get(tool.handler);
 
+/** Settles whether a call may run: nothing when it may, else the refusal. */
+export type ToolApproval = (args: unknown, invocation: ToolInvocation) => Promise<ToolResultObject | undefined>;
+
+const approvals = new WeakMap<NonNullable<Tool<any>['handler']>, ToolApproval>();
+
+/**
+ * Mark `gated`, which is `tool` with a handler that settles `approval` first:
+ * `coc-server` may still run it itself, once it has asked here ({@link approvalOf}).
+ */
+export function heldForApproval(tool: Tool<any>, gated: Tool<any>, approval: ToolApproval): Tool<any> {
+    const handler = gated.handler!;
+    const [binding, callable] = [servedToolOf(tool), scriptToolsOf(tool)];
+    if (binding) {served.set(handler, binding);}
+    if (callable) {scripted.set(handler, callable);}
+    approvals.set(handler, approval);
+    return gated;
+}
+
+/** What {@link heldForApproval} marked the tool with. */
+export const approvalOf = (tool: Tool<any>): ToolApproval | undefined => tool.handler && approvals.get(tool.handler);
+
 /**
  * Local implementation of the SDK's `approveAll` permission handler.
  * The SDK version is `const approveAll = () => ({ kind: "approved" })`.

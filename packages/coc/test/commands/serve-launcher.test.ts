@@ -155,7 +155,9 @@ describe('the launcher process', () => {
             queue.push(...staticImports(file));
         }
         const light = [...seen].map(file => path.relative(SRC, file).split(path.sep).join('/')).sort();
-        expect(light).toEqual(['commands/serve-front.ts', 'commands/serve-launcher.ts', 'exit-codes.ts', 'index.ts', 'logger.ts']);
+        expect(light).toEqual([
+            'cli-owner.ts', 'commands/rust-cli.ts', 'commands/serve-front.ts', 'commands/serve-launcher.ts', 'exit-codes.ts', 'index.ts', 'logger.ts', 'server/core/build-metadata.ts',
+        ]);
 
         // Compile just those, with a stand-in CLI for the helper, and run the
         // entry for real: the helper sends its address over IPC, the "front"
@@ -208,7 +210,7 @@ describe('the launcher process', () => {
         expect(loaded.addons).toEqual([]);
         const modules = loaded.modules.map(file => file.split(path.sep).join('/'));
         const ours = modules.filter(file => file.includes('/coc-serve-launcher-') && file.includes('/dist/')).map(file => file.slice(file.indexOf('/dist/') + 6)).sort();
-        expect(ours).toEqual(['commands/serve-front.js', 'commands/serve-launcher.js', 'exit-codes.js', 'index.js', 'logger.js']);
+        expect(ours).toEqual(light.map(file => file.replace(/\.ts$/, '.js')));
         const native = modules.filter(file => file.includes('/coc-native/')).map(file => file.slice(file.indexOf('/coc-native/') + 12)).sort();
         expect(native).toContain('dist/src/coc-server.js');
         expect(native).not.toContain('dist/src/index.js');
