@@ -8,14 +8,18 @@
 //! a command prints what the TypeScript one prints, on the same stream, and
 //! ends with the same exit code.
 //!
-//! In Rust: `coc skills` and `coc plugin`. The script never sends the others,
-//! and there is no way back to the TypeScript command: one that is not here is
-//! an error.
+//! In Rust: everything but `coc serve`, which the script never sends. There is no
+//! way back to the TypeScript command: one that is not here is an error.
 
+mod admin;
+mod api;
+mod console;
+mod git_credential;
 mod help;
 mod parser;
 mod plugins;
 mod program;
+mod queue;
 mod skills;
 
 use std::io::Write;
@@ -64,6 +68,9 @@ fn dispatch(parsed: &Parsed, place: &Place) -> u8 {
     match parsed.path.as_slice() {
         ["skills", command] => skills::run(command, parsed, &place.bundled_skills),
         ["plugin", command @ ..] => plugins::run(command, parsed),
+        ["queue", command] => queue::run(command, parsed),
+        ["admin", command] => admin::run(command, parsed),
+        ["git-credential"] => git_credential::run(parsed),
         path => {
             err(&format!("Error: coc {} is not in coc-server yet", path.join(" ")));
             1
@@ -119,13 +126,6 @@ fn pad_end(text: &str, width: usize) -> String {
 /// `text.length`.
 fn units(text: &str) -> usize {
     text.encode_utf16().count()
-}
-
-/// An error that left the command: `index.ts` prints it with its error mark.
-fn thrown(message: &str) -> u8 {
-    let mark = if cfg!(windows) { '×' } else { '✗' };
-    err(&format!("\u{1b}[31m{mark}\u{1b}[0m {message}"));
-    1
 }
 
 #[cfg(test)]

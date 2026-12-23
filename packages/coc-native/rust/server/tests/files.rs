@@ -204,7 +204,7 @@ async fn creates_updates_and_deletes_repo_files() {
     );
     assert_eq!(
         created.await.unwrap(),
-        json!({ "file": { "path": "new/c.md", "name": "c.md", "size": "2" } })
+        json!({ "file": { "path": "new/c.md", "name": "c.md", "size": "2", "revision": "4a99557e4033c3539de2eb65472017cad5f9557f7a0625a09f1c3f6e2ba69c4c" } })
     );
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "é");
     assert_eq!(events(&seen), [changed()]);
@@ -212,7 +212,10 @@ async fn creates_updates_and_deletes_repo_files() {
     let update =
         json!({ "root": root, "path": "new/c.md", "updateMask": "content", "content": "two" });
     let updated = call(&registry, "UpdateFile", update).await.unwrap();
-    assert_eq!(updated, json!({ "file": { "path": "new/c.md", "name": "c.md", "size": "3" } }));
+    assert_eq!(
+        updated,
+        json!({ "file": { "path": "new/c.md", "name": "c.md", "size": "3", "revision": "3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3" } })
+    );
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "two");
     assert_eq!(events(&seen), [changed()]);
 
@@ -235,6 +238,105 @@ async fn creates_updates_and_deletes_repo_files() {
     let missing = refused(&registry, "DeleteFile", json!({ "root": root, "path": "new" })).await;
     assert_eq!(missing.0, Code::NotFound);
     assert_eq!(events(&seen), []);
+}
+
+#[tokio::test]
+async fn refuses_stale_or_uncheckable_revisions_without_writing() {
+    let dirs = dirs();
+    let (registry, seen) = front(dirs.data.path(), dirs.repo.path(), false, false).await;
+    let root = json!({ "kind": REPO, "id": "r" });
+    let file = dirs.repo.path().join("a.txt");
+    let read = json!({ "root": root, "path": "a.txt" });
+    std::fs::write(&file, "one").unwrap();
+    let first = call(&registry, "GetFile", read.clone()).await.unwrap();
+    assert_eq!(
+        first["file"]["revision"],
+        "7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed"
+    );
+    std::fs::write(&file, "newer").unwrap();
+    let newer = call(&registry, "GetFile", read.clone()).await.unwrap();
+    assert_ne!(newer["file"]["revision"], first["file"]["revision"]);
+    for revision in [first["file"]["revision"].clone(), json!("stale")] {
+        let req = json!({ "root": root, "path": "a.txt", "content": "mine", "baseRevision": revision, "updateMask": "content" });
+        assert_eq!(refused(&registry, "UpdateFile", req).await.0, Code::Aborted);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "newer");
+        assert!(events(&seen).is_empty());
+    }
+    let req = json!({ "root": root, "path": "a.txt", "content": "two", "baseRevision": newer["file"]["revision"], "updateMask": "content" });
+    let second = call(&registry, "UpdateFile", req).await.unwrap();
+    assert_eq!(events(&seen), [changed()]);
+    assert_eq!(
+        second["file"]["revision"],
+        call(&registry, "GetFile", read.clone()).await.unwrap()["file"]["revision"]
+    );
+    let req = json!({ "root": root, "path": "a.txt", "content": "three", "baseRevision": second["file"]["revision"], "updateMask": "content" });
+    let third = call(&registry, "UpdateFile", req).await.unwrap();
+    assert_ne!(third["file"]["revision"], second["file"]["revision"]);
+    assert_eq!(
+        third["file"]["revision"],
+        call(&registry, "GetFile", read).await.unwrap()["file"]["revision"]
+    );
+    assert_eq!(events(&seen), [changed()]);
+    let left = json!({ "root": root, "path": "a.txt", "content": "left", "baseRevision": third["file"]["revision"], "updateMask": "content" });
+    let right = json!({ "root": root, "path": "a.txt", "content": "right", "baseRevision": third["file"]["revision"], "updateMask": "content" });
+    let (left, right) =
+        tokio::join!(call(&registry, "UpdateFile", left), call(&registry, "UpdateFile", right));
+    let results = [left, right];
+    assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1);
+    assert!(results
+        .iter()
+        .any(|result| matches!(result, Err(Answer::Error(error)) if error.code == Code::Aborted)));
+    assert_eq!(events(&seen), [changed()]);
+    std::fs::remove_file(&file).unwrap();
+    let req = json!({ "root": root, "path": "a.txt", "content": "mine", "baseRevision": third["file"]["revision"], "updateMask": "content" });
+    assert_eq!(refused(&registry, "UpdateFile", req).await.0, Code::Aborted);
+    assert!(!file.exists());
+    assert!(events(&seen).is_empty());
+    let req = json!({ "root": root, "path": "a.txt", "content": "forced", "baseRevision": "", "updateMask": "content" });
+    let forced = call(&registry, "UpdateFile", req).await.unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "forced");
+    assert_eq!(events(&seen), [changed()]);
+    let req = json!({ "root": root, "path": "a.txt", "content": "with\0nul", "baseRevision": forced["file"]["revision"], "updateMask": "content" });
+    let saved = call(&registry, "UpdateFile", req).await.unwrap();
+    let read = call(&registry, "GetFile", json!({ "root": root, "path": "a.txt" })).await.unwrap();
+    assert_eq!(read["binary"], true);
+    assert_eq!(saved["file"]["revision"], read["file"]["revision"]);
+}
+
+#[tokio::test]
+async fn update_and_replace_text_cannot_overwrite_each_other() {
+    let dirs = dirs();
+    let (registry, seen) = front(dirs.data.path(), dirs.repo.path(), false, false).await;
+    let root = json!({ "kind": REPO, "id": "r" });
+    let path = dirs.repo.path().join("a.txt");
+    std::fs::write(&path, "one\n").unwrap();
+    let read = call(&registry, "GetFile", json!({ "root": root, "path": "a.txt" })).await.unwrap();
+    let update = json!({
+        "root": root, "path": "a.txt", "updateMask": "content",
+        "content": "newer\n", "baseRevision": read["file"]["revision"]
+    });
+    let replace = json!({
+        "root": root, "query": "one", "replacement": "mine",
+        "files": [{ "path": "a.txt", "targets": [{
+            "line": 1, "text": "one", "startColumn": 0, "endColumn": 3
+        }]}]
+    });
+
+    let (updated, replaced) = tokio::join!(
+        call(&registry, "UpdateFile", update),
+        call(&registry, "ReplaceText", replace)
+    );
+    let updated = match updated {
+        Ok(_) => true,
+        Err(Answer::Error(error)) if error.code == Code::Aborted => false,
+        other => panic!("unexpected UpdateFile result: {other:?}"),
+    };
+    let replaced = replaced.unwrap();
+    let replaced = replaced["replacedFiles"] == 1;
+    assert_ne!(updated, replaced, "exactly one write must win");
+    let content = std::fs::read_to_string(path).unwrap();
+    assert_eq!(content, if updated { "newer\n" } else { "mine\n" });
+    assert_eq!(events(&seen), [changed()]);
 }
 
 #[tokio::test]
@@ -845,6 +947,14 @@ async fn keeps_notes_and_their_chats() {
     assert_eq!(found["results"][0]["path"], "Book/page.md");
     assert_eq!(found["results"][0]["line"], 1);
 
+    let update = on(json!({
+        "path": "Book/page.md", "updateMask": "content",
+        "content": "updated note\n", "baseRevision": read["file"]["revision"]
+    }));
+    call(&registry, "UpdateFile", update).await.unwrap();
+    let updated = call(&registry, "GetFile", on(json!({ "path": "Book/page.md" }))).await.unwrap();
+    assert_eq!(updated["content"], "updated note\n");
+
     let bind = on(
         json!({ "path": "Book/page.md", "updateMask": "noteChat", "file": { "noteChat": { "chatId": "c1" } } }),
     );
@@ -876,6 +986,22 @@ async fn keeps_project_files_and_their_pins() {
 
     let told =
         ("project-changed".to_owned(), json!({ "projectId": "group-p1", "action": "updated" }));
+    let write = |base: Value| {
+        json!({
+            "root": root, "path": "a.md", "updateMask": "content",
+            "content": "two", "baseRevision": base
+        })
+    };
+    assert_eq!(refused(&registry, "UpdateFile", write(json!("stale"))).await.0, Code::Aborted);
+    let current =
+        call(&registry, "GetFile", json!({ "root": root, "path": "a.md" })).await.unwrap();
+    assert_eq!(current["content"], "one");
+    call(&registry, "UpdateFile", write(current["file"]["revision"].clone())).await.unwrap();
+    let written =
+        call(&registry, "GetFile", json!({ "root": root, "path": "a.md" })).await.unwrap();
+    assert_eq!(written["content"], "two");
+    events(&seen);
+
     let update = |path: &str, mask: &str, file: Value| json!({ "root": root, "path": path, "updateMask": mask, "file": file });
     let pinned = update("a.md", "pinned", json!({ "pinned": true }));
     let pinned = call(&registry, "UpdateFile", pinned).await.unwrap();

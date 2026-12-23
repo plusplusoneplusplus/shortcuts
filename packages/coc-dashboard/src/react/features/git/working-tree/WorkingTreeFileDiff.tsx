@@ -44,6 +44,7 @@ import { useQueue } from '../../../contexts/QueueContext';
 import { useCrossFileNav, type HunkNavigationHandle } from '../hooks/useCrossFileNav';
 import { PreviewPane } from '../../repo-detail/explorer';
 import { explorerApi } from '../../repo-detail/explorer/explorerApi';
+import { FileSaveConflict } from '../../../shared/file-viewer/FileSaveConflict';
 import { repoRelative } from './WorkingTree';
 import { buildDiffContext } from '../../../../comments/diff-context-utils';
 import { copyToClipboard } from '../../../utils/format';
@@ -248,6 +249,9 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
     const [editedText, setEditedText] = useState<string | null>(null);
     const [savedText, setSavedText] = useState<string | null>(null);
     const [saveError, setSaveError] = useState<string | null>(null);
+    const [saveConflict, setSaveConflict] = useState(false);
+    const [isSaving, setIsSaving] = useState(false);
+    const savingRef = useRef(false);
     // A refresh that found the disk file changed under unsaved edits; the banner offers Reload / Keep mine.
     // `keptDiskText` is the disk text the user chose to overwrite, so later refreshes of it stay quiet.
     const [diskChange, setDiskChange] = useState<({ key: string } & LoadedEditorContent) | null>(null);
@@ -259,14 +263,15 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
         setEditedText(null);
         setSavedText(null);
         setSaveError(null);
+        setSaveConflict(false);
         setDiskChange(null);
         setKeptDiskText(null);
     }, [contentKey]);
     const diskText = savedText ?? editorSides?.head.content ?? null;
     const isDirty = editedText !== null && editedText !== diskText;
     const shownModified = currentContent?.status === 'loaded' ? currentContent.content.head.content : null;
-    const saveStateRef = useRef({ editedText, isDirty, diskText, shownModified, contentKey, workspaceId, relativePath, routingRef: attachmentDestinationId === undefined ? undefined : ownerRoute });
-    saveStateRef.current = { editedText, isDirty, diskText, shownModified, contentKey, workspaceId, relativePath, routingRef: attachmentDestinationId === undefined ? undefined : ownerRoute };
+    const saveStateRef = useRef({ editedText, isDirty, diskText, keptDiskText, shownModified, contentKey, workspaceId, relativePath, routingRef: attachmentDestinationId === undefined ? undefined : ownerRoute });
+    saveStateRef.current = { editedText, isDirty, diskText, keptDiskText, shownModified, contentKey, workspaceId, relativePath, routingRef: attachmentDestinationId === undefined ? undefined : ownerRoute };
 
     // Show freshly loaded sides, dropping any edits in the buffer.
     const applyLoadedContent = useCallback((key: string, loaded: LoadedEditorContent) => {
@@ -277,6 +282,7 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
         setEditedText(null);
         setSavedText(null);
         setSaveError(null);
+        setSaveConflict(false);
         setDiskChange(null);
         setKeptDiskText(null);
     }, []);
@@ -306,24 +312,69 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
         && diskChange.diskText !== keptDiskText;
     const onSavedRef = useRef(onSaved);
     onSavedRef.current = onSaved;
-    const handleSaveEdits = useCallback(async (): Promise<boolean> => {
-        const { editedText: text, isDirty: dirty, workspaceId: ws, relativePath: path, routingRef } = saveStateRef.current;
+    const readDisk = useCallback((signal: AbortSignal) => {
+        const { workspaceId: ws, relativePath: path, routingRef } = saveStateRef.current;
+        return explorerApi.readBlob(ws, path, { signal }, routingRef);
+    }, []);
+    const saveEdits = useCallback(async (overwrite = false): Promise<boolean> => {
+        const { editedText: text, isDirty: dirty, workspaceId: ws, relativePath: path, routingRef, contentKey: key, diskText: baseline, keptDiskText: kept } = saveStateRef.current;
         if (!dirty || text === null) return true;
+        if (savingRef.current) return false;
+        savingRef.current = true;
+        setIsSaving(true);
         try {
             if (routingRef && resolveCloneRoute(routingRef).kind === 'unresolved-remote') throw new Error(tr('git.theOwningServerIsUnavailableThe'));
-            if (routingRef === undefined) await explorerApi.writeBlob(ws, path, text);
-            else await explorerApi.writeBlob(ws, path, text, routingRef);
+            let revision = '';
+            if (!overwrite) {
+                // Git's diff sides carry no file revision. Check their disk baseline
+                // against GetFile before using the revision from that same read.
+                const disk = await explorerApi.readBlob(ws, path, {}, routingRef);
+                if (disk.encoding !== 'utf-8' || disk.content !== (kept ?? baseline)) {
+                    throw Object.assign(new Error(tr('shared.fileChangedOnDisk')), { code: 'Aborted' });
+                }
+                if (!disk.revision) throw new Error(tr('shared.fileRevisionUnavailable'));
+                revision = disk.revision;
+            }
+            if (saveStateRef.current.contentKey !== key) return false;
+            await explorerApi.writeBlob(ws, path, text, routingRef, revision);
+            if (saveStateRef.current.contentKey !== key) return false;
             setSavedText(text);
             setSaveError(null);
+            setSaveConflict(false);
             setDiskChange(null);
             setKeptDiskText(null);
             onSavedRef.current?.();
             return true;
         } catch (err) {
-            setSaveError(err instanceof Error && err.message ? err.message : tr('git.failedToSaveFile'));
+            if (saveStateRef.current.contentKey === key) {
+                setSaveError(err instanceof Error && err.message ? err.message : tr('git.failedToSaveFile'));
+                setSaveConflict((err as { code?: string } | null)?.code === 'Aborted');
+            }
             return false;
+        } finally {
+            savingRef.current = false;
+            setIsSaving(false);
         }
     }, []);
+    const handleSaveEdits = useCallback(() => saveEdits(), [saveEdits]);
+    const reloadAfterConflict = useCallback(async () => {
+        if (savingRef.current) return;
+        const { contentKey: key, editedText: text } = saveStateRef.current;
+        savingRef.current = true;
+        setIsSaving(true);
+        try {
+            const loaded = await loadEditorContent();
+            if (saveStateRef.current.contentKey === key && saveStateRef.current.editedText === text) {
+                applyLoadedContent(key, loaded);
+                setEditorGeneration(g => g + 1);
+            }
+        } catch (err) {
+            if (saveStateRef.current.contentKey === key) setSaveError(err instanceof Error ? err.message : String(err));
+        } finally {
+            savingRef.current = false;
+            setIsSaving(false);
+        }
+    }, [loadEditorContent, applyLoadedContent]);
 
     const canSave = editable && editorSides !== null;
     useEffect(() => {
@@ -592,6 +643,13 @@ export function WorkingTreeFileDiff({ workspaceId, attachmentDestinationId, file
             {/* Diff view + sidebar */}
             <div className="flex flex-1 min-h-0">
                 <div ref={scrollContainerRef} className="flex-1 overflow-auto px-1 py-1" data-testid="working-tree-file-diff-section">
+                    {saveConflict && <FileSaveConflict
+                        key={contentKey}
+                        readDisk={readDisk}
+                        busy={isSaving}
+                        onReload={() => void reloadAfterConflict()}
+                        onOverwrite={() => void saveEdits(true)}
+                    />}
                     {saveError && (
                         <div className="px-3 py-1 text-xs text-[#d32f2f] dark:text-[#f48771]" data-testid="working-tree-file-diff-save-error">
                             {tr('git.saveFailedSaveError', { saveError })}
