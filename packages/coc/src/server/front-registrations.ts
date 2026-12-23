@@ -15,6 +15,7 @@ import { type CommentFrontDeps, commentsFrontRegistration } from './comments/fro
 import type { QueueExecutorBridge } from './core/api-handler';
 import { dreamsFrontRegistration } from './dreams/front-registration';
 import { turnFrontRegistration, type FrontTurnDeps } from './executors/front-turns';
+import { turnToolsFrontRegistration, type FrontTurnToolsDeps } from './executors/front-turn-tools';
 import type { FrontRegistration } from './front-events';
 import { gitFrontRegistration } from './git/front-registration';
 import { languageServerContextFrontRegistration } from './language-servers/front-language-servers';
@@ -37,6 +38,7 @@ import { chatContextFrontRegistration } from './rpc/chat-context-front';
 import { pairingFrontRegistration, type DeviceServiceDeps } from './rpc/device-service';
 import { extensionContextFrontRegistration } from './rpc/extension-context';
 import { sandboxFrontRegistration, type SandboxServiceDeps } from './rpc/sandbox-service';
+import { serverInfoFrontRegistration, type ServerInfoFrontDeps } from './rpc/server-info-front';
 import { workItemFrontRegistration } from './rpc/work-item-front';
 import { scheduleFrontRegistration } from './schedule/schedule-context';
 import type { ScheduleManager } from './schedule/schedule-manager';
@@ -71,6 +73,8 @@ export interface FrontRegistrationDeps {
     sandboxes: SandboxServiceDeps;
     /** This server's name, as a thread's run location shows it. */
     machineName: () => string;
+    /** ServerService's parts that the `server-info` query shares. */
+    serverInfo: ServerInfoFrontDeps;
     /** SettingService's parts that saved settings are applied with. */
     settings: Omit<SettingsFrontDeps, 'store'>;
     /** The live config. */
@@ -95,7 +99,7 @@ export interface FrontRegistrationDeps {
     remoteServers: FrontRemoteServers | undefined;
     onRemoteServerChanged: (serverId: string, action: RemoteServerTopologyAction) => void;
     /** What a chat turn that `coc-server` runs needs of this process. */
-    turns: Omit<FrontTurnDeps, 'dataDir' | 'store' | 'config'>;
+    turns: Omit<FrontTurnDeps, 'dataDir' | 'store' | 'config'> & FrontTurnToolsDeps;
     /** The ways in for a phone that pairs. */
     devices: Omit<DeviceServiceDeps, 'dataDir'>;
 }
@@ -130,10 +134,12 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         repoPreferencesFrontRegistration({ ...deps.settings, store }),
         sandboxFrontRegistration(deps.sandboxes, deps.machineName, deps.changes),
         scheduleFrontRegistration({ dataDir, store, manager }),
+        serverInfoFrontRegistration(deps.serverInfo),
         skillsFrontRegistration(deps),
         teamsChatsFrontRegistration(deps),
         terminalFrontRegistration(deps),
         turnFrontRegistration({ ...deps.turns, dataDir, store, config }),
+        turnToolsFrontRegistration(deps.turns),
         voiceFrontRegistration(deps),
         workItemFrontRegistration(deps),
     ];

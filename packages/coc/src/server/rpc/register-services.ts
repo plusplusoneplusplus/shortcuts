@@ -52,7 +52,7 @@ export interface RpcServerContext {
     dataDir: string;
     store: ChatServiceDeps['store'];
     /** Values for ServerService.GetServer. */
-    server: Omit<ServerServiceDeps, 'dataDir' | 'stats'>;
+    server: ServerServiceDeps;
     /** Values for ServerService device pairing. */
     devices: Omit<DeviceServiceDeps, 'dataDir'>;
     canvases: ArtifactFilesDeps['canvases'];
@@ -165,14 +165,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
 
     registerSandboxService(router, deps.sandboxes, ctx.server.getName);
 
-    registerServerService(router, {
-        ...ctx.server,
-        dataDir: ctx.dataDir,
-        stats: deps.stats,
-        terminals: deps.terminals,
-        voice: deps.voice,
-        admin: deps.admin,
-    }, {
+    registerServerService(router, ctx.server, {
         ...createAdminMethods({ admin: deps.admin, watchFrontLogs: storeOwner('logs') === 'server' ? watchFrontLogs : undefined }),
         ...createDeviceMethods({ dataDir: ctx.dataDir, ...ctx.devices }).methods,
         ...createRemoteServerMethods({ remoteServers: deps.remoteServers }),

@@ -148,6 +148,13 @@ export interface ChatTurnContext {
     askUser?: ChatToolBundle['askUser'];
     /** Gated `mcp_list_tools` / `mcp_call` for top-level owner scripts; closed by `dispose`. */
     scriptMcpTools?: ChatToolBundle['scriptMcpTools'];
+    /** What `browserPrompt` and `toolGuidance` are worded from, for a turn whose prompt `coc-server` writes. */
+    parts: {
+        toolGuidance: string;
+        canvasExtensions?: { extensionKey: string; description?: string }[];
+        browserGuidance?: string;
+        projectThreadsDigest: string;
+    };
     /** Dispose all open resources (script MCP clients). Safe to call multiple times. */
     dispose: () => void;
 }
@@ -482,6 +489,10 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         toolGuidance: text.toolGuidance,
         excludedTools,
         orchestrator,
+        parts: {
+            toolGuidance: toolBundle.toolGuidance, canvasExtensions,
+            browserGuidance: input.browserRuntime?.getGuidance?.(), projectThreadsDigest,
+        },
         askUser: toolBundle.askUser,
         scriptMcpTools: toolBundle.scriptMcpTools,
         dispose: () => {

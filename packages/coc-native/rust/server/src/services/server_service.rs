@@ -11,7 +11,8 @@
 //! with Node's `InvalidArgument` text. Every request shape is answered.
 //!
 //! Left to Node, and why:
-//! - `GetServer`: most of its fields are live Node state.
+//! - `GetServer`, unless this process holds the live config (`server_info`,
+//!   `COC_STORE_OWNER_SETTINGS=server`).
 //! - `BatchReads`: split by `batch.rs`, which runs the reads registered here.
 //! - The remote server methods, unless this process owns the connections
 //!   (`remote_servers`, `COC_STORE_OWNER_REMOTE_SERVERS=server`), and always
@@ -30,7 +31,7 @@
 use coc_api::v1::{ListTokenUsageRequest, ListTurnPerformanceRequest};
 
 use super::server_stats::{self, Answered, TurnQuery};
-use super::{failed, Answer, Registry, ServiceContext};
+use super::{failed, server_info, Answer, Registry, ServiceContext};
 use crate::{pairings, remote_servers, server_logs, terminals, voice};
 
 pub const SERVICE: &str = "ServerService";
@@ -38,6 +39,7 @@ pub const LIST_TOKEN_USAGE: &str = "coc.v1.ServerService/ListTokenUsage";
 pub const LIST_TURN_PERFORMANCE: &str = "coc.v1.ServerService/ListTurnPerformance";
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
+    server_info::register(registry, context);
     if let Some(pairings) = &context.stores.pairings {
         pairings::register(registry, &context.node, pairings);
     }

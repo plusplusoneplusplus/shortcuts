@@ -110,6 +110,8 @@ import { readCocVersion } from './core/build-metadata';
 import { createFrontLanguageServers } from './language-servers/front-language-servers';
 import { createFrontSockets } from './shared/front-sockets';
 import { registerRpcServices, type RpcServerContext } from './rpc/register-services';
+import type { ServerServiceDeps } from './rpc/server-service';
+import { servedMethods } from '@plusplusoneplusplus/coc-api';
 import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
 import { PeerChannel } from './peers/peer-channel';
 import { startPeerLinks } from './peers/peer-links';
@@ -1083,24 +1085,31 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             ensure: () => tunnelPhonePort ? tunnelPhonePort.ensure() : Promise.reject(new Error('the server is still starting')),
         } : undefined,
     };
-    const handleRpc = createRpcHandler(router => registerRpcServices(router, {
+    const serverDeps: ServerServiceDeps = {
+        getName: getServerName,
+        version: readCocVersion(),
+        identity: serverIdentity,
+        startedAt: new Date(),
+        usageLimitAutoRetry: () => runtimeConfigService.config.chat?.usageLimitAutoRetry ?? true,
+        configFilePath: () => runtimeConfigService.configPath,
+        dashboardBuild: getDashboardBuildId,
+        chatCount: () => store.getProcessCount(),
+        runtime: () => ({ features: buildRuntimeFeatures(runtimeConfigService.config), revision: runtimeConfigService.revision }),
+        bindAddress: publicHost,
+        dataDir,
+        stats: rpcDeps.stats,
+        terminals: rpcDeps.terminals,
+        voice: rpcDeps.voice,
+        admin: rpcDeps.admin,
+    };
+    let rpcMethods: () => string[] = () => [];
+    const rpcContext: RpcServerContext = {
         dataDir,
         changes: changeFeed,
         files: explorerWatcher,
         peers: peerChannel,
         store,
-        server: {
-            getName: getServerName,
-            version: readCocVersion(),
-            identity: serverIdentity,
-            startedAt: new Date(),
-            usageLimitAutoRetry: () => runtimeConfigService.config.chat?.usageLimitAutoRetry ?? true,
-            configFilePath: () => runtimeConfigService.configPath,
-            dashboardBuild: getDashboardBuildId,
-            chatCount: () => store.getProcessCount(),
-            runtime: () => ({ features: buildRuntimeFeatures(runtimeConfigService.config), revision: runtimeConfigService.revision }),
-            bindAddress: publicHost,
-        },
+        server: serverDeps,
         devices,
         canvases: canvasMutations,
         canvasExtensions: createCanvasExtensionOps({ dataDir, processStore: store, runtime: canvasExtensionRuntime }),
@@ -1114,7 +1123,11 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         autoPullManager,
         runtimeConfig: runtimeConfigService,
         deps: rpcDeps,
-    }), undefined, queueLink && (() => queueLink.stored()));
+    };
+    const handleRpc = createRpcHandler(router => {
+        rpcMethods = () => servedMethods(router);
+        registerRpcServices(router, rpcContext);
+    }, undefined, queueLink && (() => queueLink.stored()));
     const handleFrontEvent = createFrontEventHandler(frontRegistrations({
         dataDir, store, scheduleManager, repoTreeService,
         getWsServer: () => wsServer,
@@ -1124,6 +1137,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         workspaceDirectory: rpcDeps.workspaceDirectory,
         sandboxes: rpcDeps.sandboxes,
         machineName: getServerName,
+        serverInfo: { server: serverDeps, methods: () => rpcMethods() },
         canvases: canvasMutations,
         mcpConfig,
         settings: { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService },
@@ -1134,6 +1148,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         turns: {
             aiService: resolvedAiService, defaultProvider: effectiveProvider, resolveAiService: resolveAiServiceForProvider,
             prepareWorkspace: workspaceId => bridge.prepareChatWorkspace(workspaceId),
+            openTurnTools: request => bridge.openTurnTools(request),
         },
         devices,
         config: () => runtimeConfigService.config,
