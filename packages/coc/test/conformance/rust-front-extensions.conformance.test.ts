@@ -1,8 +1,9 @@
 /**
  * ExtensionService's language server calls and its list of canvas extensions
  * must be the same whoever answers them: coc-server's and Node's answers must
- * match, and so must the files they save. The sessions run in the Node server
- * and are shared by both. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * match, and so must the files they save. The sessions run in one of the two
+ * servers (COC_STORE_OWNER_LANGUAGE_SERVERS) and are shared by both; editors
+ * must see the same wherever they run. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
 import * as os from 'os';
@@ -30,7 +31,10 @@ interface Extensions { extensions?: { id: string }[]; code?: string }
 /** Answers of two restarts differ in when they ran. */
 const untimed = (body: unknown) => JSON.parse(JSON.stringify(body).replace(/"lastAttemptAt":"[^"]+"/g, '"lastAttemptAt":"then"')) as Answer;
 
-describe.skipIf(why !== undefined)(`Rust front extensions${why ? ` [skipped: ${why}]` : ''}`, () => {
+/** What editors saw, by the server that ran the sessions. */
+const seen: Record<string, unknown> = {};
+
+describe.skipIf(why !== undefined).each(['node', 'server'])(`Rust front extensions, language servers in %s${why ? ` [skipped: ${why}]` : ''}`, owner => {
     let front: RustFront;
     let dir: string;
     let home: string;
@@ -94,7 +98,7 @@ printf '#!/bin/sh\\nexec "${process.execPath}" "${ECHO_SERVER}"\\n' > "$root/nod
 chmod +x "$root/node_modules/.bin/yaml-language-server"
 `, { mode: 0o755 });
         front = await startRustFront('127.0.0.1', {
-            COC_SERVICE_OWNER_EXTENSION_SERVICE: 'server', HOME: home, USERPROFILE: home,
+            COC_SERVICE_OWNER_EXTENSION_SERVICE: 'server', COC_STORE_OWNER_LANGUAGE_SERVERS: owner, HOME: home, USERPROFILE: home,
             PATH: `${bin}${path.delimiter}${process.env.PATH}`,
         });
         const projects = createClient(ProjectService, createConnectTransport({ baseUrl: `${front.url}/rpc`, httpVersion: '1.1' }));
@@ -159,7 +163,7 @@ chmod +x "$root/node_modules/.bin/yaml-language-server"
         expect(await same('retryLanguageServer', { sessionId: id })).toMatchObject({ message: 'repo_id is required' });
 
         await one('updateLanguageServers', { repoId, languageServers: { definitions: [fixture()] } }, false);
-        await sessions(all => all.length === 0); // Node stopped it, as the editor opens it again.
+        await sessions(all => all.length === 0); // Stopped, as the editor opens it again.
         await open('b.fixture');
         await sessions(all => all[0]?.status === 'ready');
         expect((await get()).sessions).toMatchObject([{ definitionId: 'fixture', status: 'ready' }]);
@@ -181,8 +185,56 @@ chmod +x "$root/node_modules/.bin/yaml-language-server"
 
         const { body } = await one('installLanguageServer', { repoId, definitionId: 'yaml' }, false);
         expect(body.languageServers!.sessions).toContainEqual(expect.objectContaining({ definitionId: 'yaml', status: 'ready' }));
-        // Node restarts nothing now: the server runs.
+        // Nothing is restarted now: the server runs.
         expect(await one('installLanguageServer', { repoId, definitionId: 'yaml' }, true)).toEqual({ status: 200, body });
+    }, 60_000);
+
+    it('serve editors the same, whichever server lets them in', async () => {
+        await one('updateLanguageServers', { repoId, languageServers: { definitions: [fixture()] } }, false);
+        fs.writeFileSync(path.join(root, 'c.fixture'), 'x\n');
+        /** Sends each message once the one before was answered; answers all that came, without its random parts. */
+        const talk = async (origin: string, query: string, ...messages: [JsonObject, string][]) => {
+            const socket = new WebSocket(`${front.url.replace('http', 'ws')}/ws/language-server?${query}`, { origin });
+            sockets.push(socket);
+            const got: JsonObject[] = [];
+            const closed = new Promise<object>(resolve => { socket.once('close', (code, reason) => resolve({ code, reason: String(reason) })); });
+            socket.on('message', data => { got.push(JSON.parse(String(data))); });
+            await new Promise((resolve, reject) => { socket.once('open', resolve); socket.once('error', reject); });
+            for (const [message, answer] of messages) {
+                const attachmentId = got.find(m => m.type === 'lsp-attached')?.attachmentId;
+                socket.send(JSON.stringify({ attachmentId, ...message }));
+                await expect.poll(() => got.some(m => JSON.stringify(m).includes(answer)), { timeout: 20_000 }).toBe(true);
+            }
+            const end = messages.length ? undefined : await closed;
+            socket.close();
+            const names = new Map<string, string>();
+            const text = JSON.stringify(got.filter(m => m.type !== 'lsp-status' && m.type !== 'lsp-notification'))
+                .replaceAll(repoId, 'repo').replaceAll(path.basename(dir), 'dir').replace(/\b(first|other)\b/g, 'tab')
+                .replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, id => names.get(id) ?? names.set(id, `id${names.size}`).get(id)!)
+                .replace(/"lastAttemptAt":"[^"]+"/g, '"lastAttemptAt":"then"');
+            return { got: JSON.parse(text), end };
+        };
+        const editor = `workspaceId=${encodeURIComponent(repoId)}&editingSessionId=`;
+        // coc-server leaves the second spelling of a loopback origin to Node.
+        const [here, handedOn] = ['http://localhost:3000', 'http://LOCALHOST:3000'];
+        const talks = [];
+        for (const [tab, origin] of Object.entries({ first: here, other: handedOn })) {
+            talks.push([
+                await talk(origin, editor + tab,
+                    [{ type: 'ping' }, 'pong'],
+                    [{ type: 'lsp-attach', requestId: 'r', path: 'c.fixture' }, '"complete":true'],
+                    [{ type: 'lsp-request', id: 'one', method: 'echo', params: { a: ['é'] } }, '"id":"one"'],
+                    [{ type: 'lsp-request', id: 'two', method: 'fail' }, '"id":"two"'],
+                    [{ type: 'lsp-attach', requestId: 'out', path: '../c.fixture' }, '"requestId":"out"']),
+                await talk(origin, 'editingSessionId=x'),
+                await talk(origin, 'workspaceId=none&editingSessionId=x'),
+            ]);
+        }
+        expect(talks[1]).toEqual(talks[0]);
+        expect(JSON.stringify(talks[0])).toContain('"é"');
+        seen[owner] = talks[0];
+        if (seen.node && seen.server) {expect(seen.server).toEqual(seen.node);}
+        await expect(talk('http://evil.example', editor)).rejects.toThrow('403');
     }, 60_000);
 
     it('list canvas extensions', async () => {

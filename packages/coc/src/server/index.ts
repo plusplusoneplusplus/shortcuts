@@ -89,7 +89,7 @@ import { createWatcherInfrastructure } from './infrastructure/watcher-infrastruc
 import { acquireNativeWatchService, type NativeWatchServiceLike } from './shared/native-watch-service';
 import { ExplorerWatcher } from './repos/explorer-watcher';
 import { createTerminalInfrastructure } from './infrastructure/terminal-infrastructure';
-import { createLanguageServerInfrastructure } from './infrastructure/language-server-infrastructure';
+import { createLanguageServerInfrastructure, type LanguageServerInfrastructure } from './infrastructure/language-server-infrastructure';
 import { HeapMonitor } from './admin/heap-monitor';
 import { coerceChatStyle, setChatStylePromptOverridesProvider } from './executors/chat-style-prompt';
 import { buildRuntimeFeatures } from './config/runtime-config-handler';
@@ -107,13 +107,14 @@ import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
 import { AccountChatsRuntime } from './messaging/account-chats-runtime';
 import { slackNetwork, telegramNetwork } from './messaging/chat-networks';
 import { readCocVersion } from './core/build-metadata';
-import { createFrontTerminalSocket } from './terminal/front-terminals';
+import { createFrontLanguageServers } from './language-servers/front-language-servers';
+import { createFrontSockets } from './shared/front-sockets';
 import { registerRpcServices, type RpcServerContext } from './rpc/register-services';
 import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
 import { PeerChannel } from './peers/peer-channel';
 import { startPeerLinks } from './peers/peer-links';
 import { registerPeerRpc } from './peers/peer-rpc';
-import { startSandboxChangeSignals } from './peers/sandbox-changes';
+import { signalSandboxOrigins, startSandboxChangeSignals } from './peers/sandbox-changes';
 import { createNotesFileOps } from './notes/notes-file-ops';
 import { gitInfoCache } from './git/git-info-cache';
 import { NotesGitTimerManager } from './notes/git/notes-git-timer-manager';
@@ -379,7 +380,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     let terminalInfra: import('./infrastructure/terminal-infrastructure').TerminalInfrastructure | undefined;
 
     // Forward declaration — language-server infra is created after the HTTP server
-    let languageServerInfra: import('./infrastructure/language-server-infrastructure').LanguageServerInfrastructure | undefined;
+    let languageServerInfra: ReturnType<typeof createFrontLanguageServers> | LanguageServerInfrastructure | undefined;
 
     // Forward declaration — cron infra is created after queue infra
     // One owner for server-side background timers (cron and trigger ticks so far).
@@ -955,7 +956,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // after the startup capability checks so a failed start never leaves
     // peer-channel.db open (Windows then can't remove the data folder).
     const peerChannel = new PeerChannel(serverIdentity, dataDir);
-    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime, rpc: rpcDeps } = registerAllRoutes(routes, {
+    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
         store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler, changeFeed, peerChannel,
         notesGitTimerManager,
         dataDir, configPath: options.configPath,
@@ -1161,11 +1162,11 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Terminal infrastructure (optional — gated by config + native PTY availability)
     const frontTerminals = storeOwner('terminals') === 'server';
     if (!frontTerminals) {terminalInfra = createTerminalInfrastructure(store, resolvedConfig, dataDir);}
-    const terminalWs = frontTerminals && resolvedConfig.terminal.enabled ? createFrontTerminalSocket() : terminalInfra?.terminalWsServer;
+    const terminalWs = frontTerminals && resolvedConfig.terminal.enabled ? createFrontSockets('terminal') : terminalInfra?.terminalWsServer;
 
     // Language-server infrastructure. Always composed: nothing spawns until a
     // browser attaches a document in a workspace that enabled language support.
-    languageServerInfra = createLanguageServerInfrastructure(store, dataDir, {
+    languageServerInfra = storeOwner('language_servers') === 'server' ? createFrontLanguageServers() : createLanguageServerInfrastructure(store, dataDir, {
         maxSessions: () => runtimeConfigService.config.languageServers.maxSessions,
         maxSessionsPerWorkspace: () => runtimeConfigService.config.languageServers.maxSessionsPerWorkspace,
     });
@@ -1220,6 +1221,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             return record && !record.local ? record.origin?.server : undefined;
         },
     });
+    // With the listeners above in place, tell each server sandboxes here were
+    // made for to read them again: a change from before now is not lost.
+    void sandboxOrigins.then(origins => signalSandboxOrigins(peerChannel, origins));
     // Calls from servers that dial this one run against its own API.
     registerPeerRpc(peerChannel, () => handleRpc.router());
     const stopPeerLinks = startPeerLinks(peerChannel, () => remoteServerRuntime.list(), backgroundScheduler);

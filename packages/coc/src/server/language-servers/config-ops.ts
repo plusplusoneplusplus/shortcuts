@@ -13,9 +13,8 @@ import {
     type LanguageServerConfigResponse,
     type LanguageServerDefinition,
     type LanguageServerDefinitionError,
-    type LanguageServerHost,
 } from '@plusplusoneplusplus/coc-native';
-import { getActiveLanguageServerHost } from './active';
+import { getActiveLanguageServerHost, type ActiveLanguageServerHost } from './active';
 
 export interface LanguageServerConfigPatch {
     definitions?: LanguageServerDefinition[];
@@ -48,7 +47,7 @@ export interface LanguageServerOps {
  */
 export function createLanguageServerOps(
     dataDir: string,
-    getHost: () => LanguageServerHost | undefined = getActiveLanguageServerHost,
+    getHost: () => ActiveLanguageServerHost | undefined = getActiveLanguageServerHost,
 ): LanguageServerOps {
     const get = async (repoId: string): Promise<LanguageServerConfigResponse> =>
         languageServerConfigResponse(dataDir, repoId, await getHost()?.listStates(repoId) ?? []);

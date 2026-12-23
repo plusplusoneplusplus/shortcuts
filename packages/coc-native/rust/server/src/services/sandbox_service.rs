@@ -13,6 +13,10 @@
 //!   (`sandbox_reads`).
 //! - `GetSandbox` with `close_check` and `GetSandboxCapacity`, when this
 //!   process also owns the sandboxes (`COC_STORE_OWNER_SANDBOXES=server`).
+//! - `CreateSandbox`, `UpdateSandbox` and `DeleteSandbox`, on the same
+//!   condition (`sandbox_writes`).
+//! - `CreateSandboxPullRequests` and `ApplySandboxThread`, on the same
+//!   condition (`sandbox_results`).
 //! - `ListSandboxThreads` without a project id (`a project id is required`),
 //!   which Node checks before anything else.
 //!
@@ -23,11 +27,14 @@
 //! last wrote.
 //!
 //! Left to Node, decided from the request and the switches before any work:
-//! - `GetSandbox` with `close_check` and `GetSandboxCapacity` while Node owns
-//!   the sandboxes: they need its engine.
+//! - `GetSandbox` with `close_check`, `GetSandboxCapacity` and the writes above
+//!   while Node owns the sandboxes: they need its engine.
+//! - `CreateSandbox` with a first chat (which starts a turn), an environment,
+//!   or the extensions and plugins of the asking project.
 //! - `ListSandboxThreads` with a project: remote servers' threads come over
 //!   Node's peer connections, with live fields of the local ones.
-//! - Every write (create, update, delete, pull requests, the thread writes).
+//! - `CreateSandboxThread` and `RestartSandboxThread`, which start a turn, and
+//!   `DeleteSandboxThread`: the threads' links have one writer, Node.
 //!
 //! Until Node has opened the chat database every call is left to Node. A
 //! failure here (the database, a damaged record, the query to Node) is an
@@ -41,9 +48,10 @@ use coc_base::store_owner::StoreId;
 use std::collections::{BTreeSet, HashMap};
 
 use coc_api::v1::{
-    GetSandboxCapacityRequest, GetSandboxRequest, ListSandboxThreadsRequest,
+    ApplySandboxThreadRequest, CreateSandboxPullRequestsRequest,
+    CreateSandboxRequest, DeleteSandboxRequest, GetSandboxCapacityRequest, GetSandboxRequest, ListSandboxThreadsRequest,
     ListSandboxThreadsResponse, ListSandboxesRequest, ListSandboxesResponse, Sandbox,
-    SandboxPullRequest,
+    SandboxPullRequest, UpdateSandboxRequest,
 };
 use coc_native_core::llm_tools::{Host, HostFuture, ToolError};
 use coc_native_core::ralph::json::Js;
@@ -71,6 +79,11 @@ pub const SERVICE: &str = "SandboxService";
 pub const STORES: &[StoreId] = &[StoreId::Sqlite];
 pub const LIST_SANDBOXES: &str = "coc.v1.SandboxService/ListSandboxes";
 pub const GET_SANDBOX: &str = "coc.v1.SandboxService/GetSandbox";
+pub const CREATE_SANDBOX: &str = "coc.v1.SandboxService/CreateSandbox";
+pub const UPDATE_SANDBOX: &str = "coc.v1.SandboxService/UpdateSandbox";
+pub const DELETE_SANDBOX: &str = "coc.v1.SandboxService/DeleteSandbox";
+pub const CREATE_PULL_REQUESTS: &str = "coc.v1.SandboxService/CreateSandboxPullRequests";
+pub const APPLY_THREAD: &str = "coc.v1.SandboxService/ApplySandboxThread";
 pub const GET_CAPACITY: &str = "coc.v1.SandboxService/GetSandboxCapacity";
 pub const LIST_SANDBOX_THREADS: &str = "coc.v1.SandboxService/ListSandboxThreads";
 
@@ -103,6 +116,29 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
             reads.get(request).await
         }
     });
+    let writes = reads.clone();
+    registry.register_unary(CREATE_SANDBOX, move |request: CreateSandboxRequest| {
+        writes.clone().create(request)
+    });
+    let writes = reads.clone();
+    registry.register_unary(UPDATE_SANDBOX, move |request: UpdateSandboxRequest| {
+        writes.clone().update(request)
+    });
+    let writes = reads.clone();
+    registry.register_unary(DELETE_SANDBOX, move |request: DeleteSandboxRequest| {
+        writes.clone().delete(request)
+    });
+    let writes = reads.clone();
+    registry.register_unary(
+        CREATE_PULL_REQUESTS,
+        move |request: CreateSandboxPullRequestsRequest| {
+            writes.clone().create_pull_requests(request)
+        },
+    );
+    let writes = reads.clone();
+    registry.register_unary(APPLY_THREAD, move |request: ApplySandboxThreadRequest| {
+        writes.clone().apply_thread(request)
+    });
     registry.register_unary(GET_CAPACITY, move |_: GetSandboxCapacityRequest| {
         let reads = reads.clone();
         async move { reads.capacity().await }
@@ -115,12 +151,12 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     });
 }
 
-fn invalid(message: &str) -> Answer {
+pub fn invalid(message: &str) -> Answer {
     ConnectError::new(Code::InvalidArgument, message).into()
 }
 
 /// `/^[A-Za-z0-9]+$/`, Node's `sandboxId`.
-fn is_sandbox_id(id: &str) -> bool {
+pub fn is_sandbox_id(id: &str) -> bool {
     !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric())
 }
 
@@ -210,7 +246,7 @@ pub fn read_records(database: &Database) -> Result<Vec<Js>, String> {
 }
 
 /// The servers whose label a row shows: those of sandboxes made for another server.
-fn servers_of(records: &[Js]) -> BTreeSet<String> {
+pub fn servers_of(records: &[Js]) -> BTreeSet<String> {
     let remote = records.iter().filter(|record| !record.prop("local").truthy());
     remote.filter_map(|record| match record.prop("origin").prop("server") {
         Js::Str(server) if !server.is_empty() => Some(server),
@@ -220,7 +256,7 @@ fn servers_of(records: &[Js]) -> BTreeSet<String> {
 }
 
 /// `SandboxService.overview()` and `sandboxOverviewMessage`.
-fn overview(
+pub fn overview(
     database: &Database,
     data_dir: &str,
     records: Vec<Js>,

@@ -214,6 +214,15 @@ describe('chat bindings', () => {
         expect((await client().listPullRequestChats({ repoId: 'a', number: 5 })).chats.map(c => c.chatId)).toEqual(['chat-b']);
     });
 
+    it('archives a queued chat, which is stored with its queue prefix', async () => {
+        await store.addProcess({
+            id: 'queue_task-8', type: 'chat', status: 'completed', startTime: new Date(), promptPreview: 'old', fullPrompt: 'old', conversationTurns: [],
+        });
+        await client().updatePullRequestChat({ repoId: 'a', number: 8, chatId: 'queue_task-8' });
+        expect(await client().updatePullRequestChat({ repoId: 'a', number: 8, archiveBoundChat: true })).toMatchObject({ archivedChatId: 'task-8' });
+        expect((await store.getProcess('queue_task-8'))?.archived).toBe(true);
+    });
+
     it('unbinds a binding whose chat is gone and answers no archived chat', async () => {
         await client().updatePullRequestChat({ repoId: 'a', number: 4, chatId: 'missing-chat' });
         expect(await client().updatePullRequestChat({ repoId: 'a', number: 4, archiveBoundChat: true })).toMatchObject({ archivedChatId: '' });

@@ -252,7 +252,7 @@ describe('remote follow-up through the real remote router', () => {
 
         await expect(directory.postRemoteChat!({
             serverId: CONNECTION, workspaceId: WORKSPACE, processId: 'chat-timeout', content: 'Do not send',
-        })).rejects.toMatchObject({ dispatchState: 'not-started', message: expect.stringContaining('timed out at ChatService.GetChat') });
+        })).rejects.toMatchObject({ dispatchState: 'not-started', message: expect.stringContaining('timed out at ChatService.GetChat (no answer in time') });
         expect(sendMessageCalls(calls)).toHaveLength(0);
         expect(await queuedTasks(remote)).toHaveLength(0);
     });
@@ -287,8 +287,9 @@ describe('remote follow-up through the real remote router', () => {
             serverId: CONNECTION, workspaceId: WORKSPACE, processId: 'chat-lost', content: 'Exactly once',
         }).catch(err => err);
 
-        expect(error).toMatchObject({ dispatchState: 'uncertain' });
-        expect(error.message).toContain('Do not send a duplicate follow-up');
+        // Message and state together, so a failure shows why (a verification failure names its cause).
+        expect({ dispatchState: error.dispatchState, message: error.message })
+            .toMatchObject({ dispatchState: 'uncertain', message: expect.stringContaining('Do not send a duplicate follow-up') });
         expect(sendMessageCalls(calls)).toHaveLength(1);
         const tasks = await queuedTasks(remote);
         expect(tasks.map(task => task.payload.prompt)).toEqual(['Exactly once']);
