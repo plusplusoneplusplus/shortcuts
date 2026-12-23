@@ -91,7 +91,7 @@ fn setup() -> Setup {
 impl Setup {
     /// What Node saves when the user has signed in.
     fn sign_in(&self, tenant: &str) -> PathBuf {
-        let options = oauth_options(&self.tokens.data_dir, URL).unwrap();
+        let options = TeamsSignIn::mcp(&self.tokens.data_dir, URL).unwrap().options;
         let folder = options.coordination_dir;
         std::fs::create_dir_all(&folder).unwrap();
         #[cfg(unix)]
@@ -120,7 +120,7 @@ impl Setup {
 #[cfg(unix)]
 #[test]
 fn a_sign_in_has_the_same_name_as_in_node() {
-    let options = oauth_options(Path::new("/data/coc"), &format!("{URL}/")).unwrap();
+    let options = TeamsSignIn::mcp(Path::new("/data/coc"), &format!("{URL}/")).unwrap().options;
     let fingerprint = "aa31a020ed51af59bb302c4811510a415a922e58f89ac2d512d4cf582cc6c6e0";
     assert_eq!(options.namespace, format!("teams-{fingerprint}"));
     assert_eq!(options.target, URL);
@@ -183,7 +183,7 @@ fn an_address_that_is_no_teams_server_is_refused() {
         "https://resource.example/mcp",
         "not an address",
     ] {
-        let refused = oauth_options(Path::new("/data"), url).unwrap_err();
+        let refused = TeamsSignIn::mcp(Path::new("/data"), url).err().unwrap();
         assert_eq!(refused.code, ErrorCode::InvalidConfiguration, "{url}");
     }
 }

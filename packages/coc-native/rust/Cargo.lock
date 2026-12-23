@@ -425,6 +425,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "coc-connector"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "percent-encoding",
+ "serde_json",
+ "url",
+]
+
+[[package]]
 name = "coc-native"
 version = "0.1.0"
 dependencies = [
@@ -505,6 +516,7 @@ dependencies = [
  "coc-api",
  "coc-api-core",
  "coc-base",
+ "coc-connector",
  "coc-native-core",
  "futures-util",
  "getrandom 0.2.17",

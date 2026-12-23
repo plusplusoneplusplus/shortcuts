@@ -10,6 +10,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
 use base64::prelude::{Engine, BASE64_URL_SAFE_NO_PAD};
+use coc_server::teams_chats::channels::StoredGraphTokens;
 use coc_server::teams_chats::client::{Network, TokenSource};
 use coc_server::teams_chats::{Pace, TeamsChats};
 use common::Front;
@@ -62,6 +63,7 @@ impl Setup {
             tokens: sign_in.clone(),
             http: Arc::new(server.clone()),
             live: Arc::new(server),
+            graph: Arc::new(StoredGraphTokens),
         };
         let chats = TeamsChats::new(Some(network), pace);
         let front = Front::with_teams(&chats).await;
@@ -414,7 +416,7 @@ async fn keeps_settings_and_refuses_what_node_must_not_ask() {
             json!({ "dataDir": "/x", "region": "mars", "enabled": true }),
             "invalid_argument",
         ),
-        ("call", json!({ "method": "ListTeams", "request": "{}" }), "not_found"),
+        ("call", json!({ "method": "GetChannelBinding", "request": "{}" }), "not_found"),
         ("call", json!({ "method": "SendTyping", "request": "[" }), "invalid_argument"),
     ];
     for (op, body, code) in refusals {
@@ -422,7 +424,7 @@ async fn keeps_settings_and_refuses_what_node_must_not_ask() {
         assert_eq!(answer["error"]["code"], code, "{op} {answer}");
     }
     // What stays in Node.
-    assert_eq!(setup.rpc("ListTeams", json!({})).await, "node");
+    assert_eq!(setup.rpc("GetChannelBinding", json!({})).await, "node");
 }
 
 #[tokio::test(flavor = "multi_thread")]
