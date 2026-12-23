@@ -50,6 +50,7 @@ pub mod github;
 pub mod image_file;
 pub mod js_schema;
 pub mod js_yaml;
+pub mod js_yaml_load;
 pub mod jsonrpc_stdio;
 pub mod language_servers;
 pub mod live_relays;

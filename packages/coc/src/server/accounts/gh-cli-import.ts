@@ -7,7 +7,7 @@
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
-import * as yaml from 'js-yaml';
+import { loadYaml } from '@plusplusoneplusplus/coc-native';
 
 export interface GhCliAccount {
     host: string;
@@ -26,7 +26,7 @@ export function ghConfigDir(env: NodeJS.ProcessEnv = process.env, platform: Node
 export function parseGhHostsYaml(text: string): GhCliAccount[] {
     let doc: unknown;
     try {
-        doc = yaml.load(text);
+        doc = loadYaml(text);
     } catch {
         return [];
     }

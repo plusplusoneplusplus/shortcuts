@@ -2,15 +2,14 @@
  * Scans <workspaceRoot>/.github/schedules/*.yaml (and *.yml) and turns each
  * file into a ScheduleEntry with source: 'repo'.
  *
- * This is the IO shell: it lists and reads the files and parses the YAML
- * (js-yaml); coc-native's `repoScheduleFromFile` decides what each document
- * means (id `repo:<stem>`, the `on:` block, defaults, the status override).
+ * This is the IO shell: it lists and reads the files; coc-native parses the
+ * YAML, and its `repoScheduleFromFile` decides what each document means (id
+ * `repo:<stem>`, the `on:` block, defaults, the status override).
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
-import * as yaml from 'js-yaml';
-import { repoScheduleFromFile, repoScheduleId } from '@plusplusoneplusplus/coc-native';
+import { loadYaml, repoScheduleFromFile, repoScheduleId } from '@plusplusoneplusplus/coc-native';
 import type { ScheduleEntry, RepoScheduleOverrides } from './schedule-manager-types';
 import { getServerLogger } from '../logging/server-logger';
 
@@ -52,7 +51,7 @@ export async function loadRepoSchedulesAsync(
         const filePath = path.join(scheduleDir, file);
         try {
             const raw = await fs.promises.readFile(filePath, 'utf-8');
-            const parsed = yaml.load(raw);
+            const parsed = loadYaml(raw);
             const override = overrides[repoScheduleId(file)];
             const loaded = repoScheduleFromFile(file, parsed, override?.status);
             if (loaded.kind === 'top-level-triggers') {
