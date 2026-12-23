@@ -179,3 +179,23 @@ async fn the_runs_of_a_schedule_come_from_the_shared_chat_database() {
     );
     assert_eq!(paths(&front), [CONTEXT]);
 }
+
+#[tokio::test]
+async fn dream_cards_are_answered_here_while_node_says_they_are_on() {
+    let answers = [schedule_context(), ("dreams-enabled", json!(true).into())];
+    let on = Front::start_answering("AUTOMATION_SERVICE", answers).await;
+    let dir = tempfile::tempdir().unwrap();
+    let list = json!({ "repoId": "ws" });
+    // Node has the cards until it opened the chat database here.
+    assert_eq!(on.rpc("AutomationService/ListDreamCards", list.clone()).await, "node");
+    on.store("sqlite/open", json!({ "dataDir": dir.path() })).await;
+    // The id that starts a run: ["ws","dreams"].
+    let id = json!({ "automationId": "WyJ3cyIsImRyZWFtcyJd" });
+    assert_eq!(on.rpc("AutomationService/ListDreamCards", list.clone()).await, id);
+
+    // Without a clear answer from Node it is an error, not a guess.
+    let silent = front().await;
+    silent.store("sqlite/open", json!({ "dataDir": dir.path() })).await;
+    let refused = silent.rpc("AutomationService/ListDreamCards", list).await;
+    assert_eq!(refused["code"], "internal");
+}

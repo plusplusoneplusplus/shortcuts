@@ -11,6 +11,7 @@ import { accountsFrontRegistration } from './accounts/front-registration';
 import { canvasExtensionsFrontRegistration } from './canvas-extensions/front-registration';
 import { type CommentFrontDeps, commentsFrontRegistration } from './comments/front-registration';
 import type { QueueExecutorBridge } from './core/api-handler';
+import { dreamsFrontRegistration } from './dreams/front-registration';
 import type { FrontRegistration } from './front-events';
 import { gitFrontRegistration } from './git/front-registration';
 import { languageServerContextFrontRegistration } from './language-servers/front-language-servers';
@@ -99,6 +100,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         chatEventsFrontRegistration(deps),
         commentsFrontRegistration({ dataDir, ...deps.comments }),
         diffCommentsFrontRegistration(deps),
+        dreamsFrontRegistration(deps),
         extensionContextFrontRegistration({ dataDir, store, config, cronEnabled }),
         gitFrontRegistration(deps),
         languageServerContextFrontRegistration(deps),
