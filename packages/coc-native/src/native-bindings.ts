@@ -2262,6 +2262,9 @@ export interface AcceptedAttachment {
   category: 'image' | 'text' | 'binary'
 }
 
+/** Runs one operation (`op` names it; see `accounts::run`). */
+export declare function accountsRun(opJson: string): string
+
 /**
  * How to start the agent. `env` is the whole environment; omitted, the
  * agent inherits this process's.

@@ -1,8 +1,12 @@
 import type { AccessToken, GetTokenOptions, TokenCredential } from '@azure/identity';
 import {
     AuthError,
+    checkKustoCluster,
+    checkKustoIdentity,
+    checkKustoScopes,
     MicrosoftTokenProvider,
     NativeAddonLoadError,
+    type KustoAzureCliIdentity,
     type MicrosoftTokenProviderOptions,
 } from '@plusplusoneplusplus/coc-native';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
@@ -15,63 +19,23 @@ export class KustoCredentialError extends Error {
     override readonly name = 'KustoCredentialError';
 }
 
-export function validateKustoAuthConfig(config: KustoAuthConfig): Required<NonNullable<KustoAuthConfig['azureCli']>> | undefined {
-    const { account, tenant, subscription } = config.azureCli ?? {};
-    if (!account && !tenant && !subscription) return undefined;
-    if (!account || !tenant || !subscription) {
-        throw new KustoCredentialError('Kusto Rust auth: set kusto.azureCli.account, tenant and subscription on the server host.');
-    }
-    const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (account.length > 2048 || account !== account.trim() || !/^(?!-)[A-Za-z0-9._:/@-]+$/.test(account)
-        || tenant.length !== 36 || subscription.length !== 36 || !guid.test(tenant) || !guid.test(subscription)) {
-        throw new KustoCredentialError('Kusto Rust auth: invalid host configuration. Use the exact CLI user.name and tenant/subscription UUIDs.');
-    }
-    return { account, tenant, subscription };
+function checked<T>({ value, error }: { value?: T; error?: string }): T | undefined {
+    if (error !== undefined) throw new KustoCredentialError(error);
+    return value;
+}
+
+export function validateKustoAuthConfig(config: KustoAuthConfig): KustoAzureCliIdentity | undefined {
+    return checked(checkKustoIdentity(config.azureCli));
 }
 
 /** Validate before the SDK fetches metadata or sends credentials. */
 export function validateKustoCluster(clusterUrl: string): string {
-    // Trusted ADX (public/sovereign/MFA), Synapse and Fabric destinations:
-    // arbitrary hosts could supply auth metadata and receive the acquired bearer token.
-    const suffixes = [
-        '.kusto.windows.net', '.kustomfa.windows.net', '.kustodev.windows.net',
-        '.kusto.usgovcloudapi.net', '.kustomfa.usgovcloudapi.net',
-        '.kusto.chinacloudapi.cn', '.kustomfa.chinacloudapi.cn',
-        '.kusto.azuresynapse.net', '.kusto.azuresynapse.azure.cn',
-        '.kusto.data.microsoft.com', '.kusto.fabric.microsoft.com',
-    ];
-    let url: URL;
-    try { url = new URL(clusterUrl); } catch {
-        throw new KustoCredentialError('Kusto Rust auth: invalid cluster URL.');
-    }
-    if (url.protocol !== 'https:' || url.username || url.password || url.port
-        || url.search || url.hash || url.pathname !== '/'
-        || !/^[a-z0-9.-]+$/.test(url.hostname)
-        || !suffixes.some(suffix => url.hostname.endsWith(suffix))) {
-        throw new KustoCredentialError('Kusto Rust auth requires an HTTPS ADX, Synapse or Fabric cluster origin without credentials, paths, query, fragment or custom port.');
-    }
-    return url.origin;
+    return checked(checkKustoCluster(clusterUrl))!;
 }
 
 /** Kusto supplies its metadata audience, not necessarily the cluster origin. */
 export function kustoResourceFromScopes(scopes: string | string[]): string {
-    const list = typeof scopes === 'string' ? [scopes] : scopes;
-    if (!Array.isArray(list) || list.length !== 1 || typeof list[0] !== 'string' || !list[0].endsWith('/.default')) {
-        throw new KustoCredentialError('Kusto Rust auth: expected one SDK audience /.default scope.');
-    }
-    const resource = list[0].slice(0, -'/.default'.length);
-    const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (resource.length === 36 && guid.test(resource)) return resource;
-    let url: URL;
-    try { url = new URL(resource); } catch {
-        throw new KustoCredentialError('Kusto Rust auth: unsupported SDK audience.');
-    }
-    if (url.protocol !== 'https:' || url.username || url.password || url.port || url.search || url.hash
-        || resource.length > 2048 || /\s/.test(resource) || !/^https:\/\/[A-Za-z0-9._:/-]+$/.test(resource)) {
-        throw new KustoCredentialError('Kusto Rust auth: unsupported SDK audience.');
-    }
-    // Keep the metadata resource's spelling/trailing slash: the SDK appends /.default verbatim.
-    return resource;
+    return checked(checkKustoScopes(scopes))!;
 }
 
 /** Native AuthError is already redacted; preserve it rather than translating codes. */
