@@ -155,21 +155,22 @@ export interface RustFront {
  * `coc serve` from packages/coc/dist on a temporary data directory and
  * proxying every call to it. The data directory's config.yaml turns off what
  * the in-process Node target turns off through `fileConfig`. Resolves once it
- * is ready.
+ * is ready. `env` is added to this process's environment for the front (and
+ * its Node child), e.g. `COC_SERVICE_OWNER_<SERVICE>` switches.
  */
-export async function startRustFront(host = '127.0.0.1'): Promise<RustFront> {
+export async function startRustFront(host = '127.0.0.1', env: Record<string, string> = {}): Promise<RustFront> {
     // The front picks the Node server's port, frees it and then spawns the
     // server, so another process can take it in between. Retry that race.
     for (let attempt = 1; ; attempt++) {
         try {
-            return await startRustFrontOnce(host);
+            return await startRustFrontOnce(host, env);
         } catch (err) {
             if (attempt >= 3 || !/is already in use/.test(String(err))) {throw err;}
         }
     }
 }
 
-async function startRustFrontOnce(host: string): Promise<RustFront> {
+async function startRustFrontOnce(host: string, env: Record<string, string>): Promise<RustFront> {
     const binary = findCocServerBinary();
     if (!binary) {throw new Error(`rust-front: ${rustFrontUnavailable()}`);}
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-rust-'));
@@ -184,10 +185,15 @@ async function startRustFrontOnce(host: string): Promise<RustFront> {
     const child = spawn(binary, [
         '--port', '0', '--host', host, '--node', process.execPath, '--entry', COC_ENTRY,
         '--', '-d', dataDir, '--no-drain', '--no-color',
-    ], { stdio: ['ignore', 'pipe', 'pipe'] });
+    ], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env } });
     let output = '';
     let stderr = '';
-    const exited = new Promise<number | null>(resolve => child.once('exit', code => resolve(code)));
+    let closing = false;
+    const exited = new Promise<number | null>(resolve => child.once('exit', (code, signal) => {
+        // A server that dies under a test only shows there as a closed socket.
+        if (!closing) {console.error(`rust-front exited with ${code ?? signal} during the tests:\n${output.slice(-4000)}`);}
+        resolve(code);
+    }));
     const baseUrl = await new Promise<string>((resolve, reject) => {
         let url: string | undefined;
         const timer = setTimeout(() => reject(new Error(`rust-front did not get ready in 60s:\n${output}`)), 60_000);
@@ -213,6 +219,7 @@ async function startRustFrontOnce(host: string): Promise<RustFront> {
         url: baseUrl,
         async close() {
             // coc-server forwards SIGTERM to the Node child and exits with it.
+            closing = true;
             child.kill('SIGTERM');
             const timeout = new Promise<'timeout'>(resolve => setTimeout(() => resolve('timeout'), 15_000));
             if (await Promise.race([exited, timeout]) === 'timeout') {child.kill('SIGKILL');}

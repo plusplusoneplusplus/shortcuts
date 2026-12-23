@@ -968,6 +968,7 @@
     "nameWithNote": "{{name}}（{{note}}）",
     "countMoreLower": "另外 {{count}} 个",
     "countChatsNames_other": "{{count}} 个对话：{{names}}",
+    "whateverNameHoldsUnreadable": "{{name}} 中的任何工作（Git 无法读取，CoC 无法判断其内容）",
     "uncommittedChangesInName": "{{name}} 中未提交的更改",
     "columnSandbox": "沙盒",
     "columnRepos": "仓库",

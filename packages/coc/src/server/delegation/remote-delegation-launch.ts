@@ -1,30 +1,10 @@
-import { z } from 'zod';
 import { toQueueProcessId, type CreateTaskInput } from '@plusplusoneplusplus/forge';
 import type { RemoteDelegationDispatch, RemoteDelegationFindChild } from './remote-delegation-admission';
 import { launchRalphSession } from '../ralph/ralph-launch-service';
 import { type ChatProvider } from '../tasks/task-types';
-import { getRalphContext } from '@plusplusoneplusplus/coc-native';
+import { getRalphContext, parseRemoteDelegationBody } from '@plusplusoneplusplus/coc-native';
 import { prepareTaskForEnqueue } from '../routes/queue-enqueue';
 import { enqueueViaBridge, validateAndParseTask, type QueueRouteContext } from '../routes/queue-shared';
-
-const text = z.string().min(1).refine(value => !!value.trim());
-const aiFields = {
-    provider: z.enum(['copilot', 'claude', 'codex', 'freehand']).optional(),
-    autoProviderRouting: z.boolean().optional(),
-    config: z.object({
-        model: text.max(512).optional(),
-        reasoningEffort: z.enum(['low', 'medium', 'high', 'xhigh']).optional(),
-        effortTier: z.enum(['very-low', 'low', 'medium', 'high']).optional(),
-    }).strict().optional(),
-    title: text.max(80).optional(),
-};
-export const remoteChatLaunchBody = z.object({
-    content: text, mode: z.enum(['ask', 'autopilot']).optional(),
-    priority: z.enum(['high', 'normal', 'low']).optional(), ...aiFields,
-}).strict();
-export const remoteRalphLaunchBody = z.object({
-    goalSpec: text, entryPoint: z.enum(['grill', 'execute']).optional(), ...aiFields,
-}).strict();
 
 /** Only a pre-enqueue domain refusal is definitive. Queue/storage errors remain uncertain. */
 class RemoteLaunchRejectedError extends Error {}
@@ -62,7 +42,7 @@ export function createRemoteDelegationLaunch(options: {
                     return enqueueViaBridge(input, queue.bridge, queue.state, undefined, queue.store);
                 };
                 if (binding.kind === 'launch') {
-                    const body = remoteChatLaunchBody.parse(intent.body);
+                    const body = parseRemoteDelegationBody('launch', intent.body);
                     const task = validateAndParseTask({ type: 'chat', priority: body.priority,
                         displayName: body.title, config: body.config, payload: {
                             kind: 'chat', workspaceId: owner.id, prompt: body.content, mode: body.mode ?? 'ask',
@@ -75,7 +55,7 @@ export function createRemoteDelegationLaunch(options: {
                     await enqueue(task.input!);
                     return { state: 'accepted', child: { processId: toQueueProcessId(executionId) } };
                 }
-                const body = remoteRalphLaunchBody.parse(intent.body);
+                const body = parseRemoteDelegationBody('ralph', intent.body);
                 if (!options.getRalphEnabled()) return { state: 'rejected' };
                 // Reuse native interview/approved execution admission. The private destination
                 // ID owns the session and first task; an origin UUID never becomes a task ID.

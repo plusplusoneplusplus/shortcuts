@@ -6,7 +6,7 @@
 
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { emptyAccountsFile, GitHubTokenError, type AccountsFile, type GitHubTokenStore } from '@plusplusoneplusplus/coc-native';
+import { emptyAccountsFile, GitHubTokenError, type AccountsChange, type AccountsFile, type GitHubTokenStore } from '@plusplusoneplusplus/coc-native';
 import { openGitHubTokenStore } from './github-tokens';
 
 const ACCOUNTS_FILE = 'accounts.json';
@@ -64,10 +64,10 @@ export class AccountsStore {
         return readJson<AccountsFile>(path.join(this.dataDir, ACCOUNTS_FILE)).then(normalize);
     }
 
-    update<T>(change: (file: AccountsFile) => T): Promise<T> {
+    /** Writes the file `change` answers with and gives back its result. */
+    update<T>(change: (file: AccountsFile) => AccountsChange<T>): Promise<T> {
         const run = this.queue.then(async () => {
-            const file = await this.read();
-            const result = change(file);
+            const { file, result } = change(await this.read());
             await writeJsonAtomic(path.join(this.dataDir, ACCOUNTS_FILE), file);
             for (const listener of listeners.get(path.resolve(this.dataDir)) ?? []) {
                 try { listener(); } catch { /* a listener never fails a write */ }

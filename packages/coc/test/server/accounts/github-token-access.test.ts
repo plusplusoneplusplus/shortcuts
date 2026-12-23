@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { AccountsFetch } from '@plusplusoneplusplus/coc-native';
-import { githubRepoOfRemote, githubTokenKind, inspectGitHubToken } from '../../../src/server/accounts/github-token-access';
+import { describeGitHubToken, githubRepoOfRemote, type AccountsFetch } from '@plusplusoneplusplus/coc-native';
+import { inspectGitHubToken } from '../../../src/server/accounts/github-token-access';
 
 const reply = (status: number, body: unknown) => ({ ok: status >= 200 && status < 300, status, headers: { get: () => null }, json: async () => body, text: async () => '' });
 
@@ -91,7 +91,7 @@ describe('push state', () => {
     });
 });
 
-describe('githubRepoOfRemote / githubTokenKind', () => {
+describe('githubRepoOfRemote / token kinds', () => {
     it('reads owner/name from https and scp remotes on the host only', () => {
         expect(githubRepoOfRemote('https://github.com/acme/app.git', 'github.com')).toBe('acme/app');
         expect(githubRepoOfRemote('git@github.com:acme/app', 'github.com')).toBe('acme/app');
@@ -99,6 +99,6 @@ describe('githubRepoOfRemote / githubTokenKind', () => {
         expect(githubRepoOfRemote('not a url', 'github.com')).toBeUndefined();
     });
     it('tells token kinds by prefix', () => {
-        expect(['github_pat_a', 'ghp_a', 'gho_a', 'ghs_a', 'zzz'].map(githubTokenKind)).toEqual(['fine-grained', 'classic', 'oauth', 'app', 'unknown']);
+        expect(['github_pat_a', 'ghp_a', 'gho_a', 'ghs_a', 'zzz'].map(token => describeGitHubToken(token, [], []).tokenKind)).toEqual(['fine-grained', 'classic', 'oauth', 'app', 'unknown']);
     });
 });
