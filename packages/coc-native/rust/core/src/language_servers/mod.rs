@@ -31,6 +31,7 @@ mod selection;
 pub mod session_lifecycle;
 pub mod session_registry;
 pub mod uri_mapping;
+mod zip;
 
 pub use detection::{
     detect_workspace_languages, DetectionCandidate, DETECTION_EXCLUDED_DIRECTORIES,

@@ -1,7 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { downloadInboundImage } from '@plusplusoneplusplus/coc-native';
-import { cleanupTempDir, MAX_IMAGE_BYTES, parseDataUrl } from '../core/image-utils';
+import { downloadInboundImage, cleanupTempDir, MAX_ATTACHMENT_SIZE, parseDataUrl } from '@plusplusoneplusplus/coc-native';
 import { getRepoDataPath } from '../paths';
 import type { Attachment } from '../../agents';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
@@ -113,7 +112,7 @@ export async function assertIncomingImageFiles(
             path.relative(resolvedDataDir, root), path.basename(tempDir));
         if (path.dirname(path.resolve(tempDir)) !== root
             || fs.realpathSync(tempDir) !== realTempDir) throw new Error();
-        let remainingBytes = MAX_IMAGE_BYTES;
+        let remainingBytes = MAX_ATTACHMENT_SIZE;
         const deadline = Date.now() + 30_000;
         for (let index = 0; index < images.length; index++) {
             const image = images[index];

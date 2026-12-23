@@ -39,9 +39,7 @@ import { ExecutorRegistry } from '../executors/executor-registry';
 import { chatPluginSkillDirectories, isGlobalSkillsPluginEnabled, skillDirectoriesForPlugins } from '../plugins';
 import { enabledSandboxPlugins } from '../sandboxes/sandbox-plugins';
 import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
-import { orchestrateRalphIteration } from '../ralph/orchestrate-iteration';
-import { orchestrateFinalCheck } from '../ralph/orchestrate-final-check';
-import { orchestrateSubmitCompletion } from '../ralph/orchestrate-submit';
+import { orchestrateFinalCheck, orchestrateRalphIteration, orchestrateSubmitCompletion } from '../ralph/orchestrate';
 import { getRalphTaskKind } from '../ralph/task-kind';
 import { isAutoProviderRoutingRequested, type AutoProviderRoutingContext } from '../tasks/auto-provider-routing';
 import { createFixedQueueRuntimeConfig } from './queue-runtime-config';
@@ -411,8 +409,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
 
     /**
      * Called by ProcessLifecycleRunner after a ralph-mode task completes.
-     * Delegates to orchestrateRalphIteration (ralph/orchestrate-iteration.ts)
-     * which applies the portable action intents from decideRalphIterationActions.
+     * Delegates to orchestrateRalphIteration (ralph/orchestrate.ts).
      *
      * When the completed task is a final-check task (context.ralph.finalCheck
      * is set), routes to handleFinalCheckCompletion instead.
@@ -451,8 +448,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             currentIteration: ralphCtx?.currentIteration,
             maxIterations: ralphCtx?.maxIterations,
             iterationStartMs: completedTask.startedAt,
-            adapterContext: getScheduleRunContext(payload.context),
-            ralphCtx: ralphCtx as Record<string, unknown> | undefined,
+            ralphCtx,
             deps: {
                 dataDir: this.dataDir,
                 enqueueTask: (t) => qm.enqueue(t as any),
@@ -551,7 +547,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             taskId: completedTask.id,
             processId,
             responseText,
-            deps: { store: new RalphSessionStore({ dataDir: this.dataDir }) },
+            dataDir: this.dataDir,
         }).catch(err => {
             logger.warn(LogCategory.AI, `[Ralph/Submit] orchestrateSubmitCompletion threw: ${err instanceof Error ? err.message : String(err)}`);
         });
@@ -606,7 +602,6 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             processId,
             responseText,
             deps: {
-                store,
                 enqueueTask: (payload) => qm.enqueue(payload as any),
                 broadcastSessionComplete: (params) => this.broadcastRalphSessionComplete(
                     params.workspaceId, params.sessionId, params.processId,
@@ -622,7 +617,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                 existingTaskConfig: completedTask.config as Record<string, unknown>,
                 repoId: completedTask.repoId,
                 extraContext: getRalphCarryForwardContext(payload.context),
-                requestRepairTurn: (_taskId, prompt) => this.enqueueFinalCheckRepairTurn(completedTask, processId, prompt),
+                requestRepairTurn: (prompt) => this.enqueueFinalCheckRepairTurn(completedTask, processId, prompt),
             },
         }).catch(err => {
             logger.warn(LogCategory.AI, `[Ralph/FinalCheck] orchestrateFinalCheck threw: ${err instanceof Error ? err.message : String(err)}`);

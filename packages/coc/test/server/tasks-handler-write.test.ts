@@ -14,7 +14,7 @@ import { createExecutionServer } from '../../src/server/index';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { resolveTaskRoot } from '@plusplusoneplusplus/coc-native';
-import { writeTasksSettings } from '../../src/server/tasks/tasks-handler-utils';
+import { writeTasksSettings } from '../helpers/tasks-settings';
 import { isTasksUrl, tasksRequest } from '../helpers/tasks-rpc-request';
 import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
 
@@ -593,7 +593,7 @@ describe('Tasks Handler Write', () => {
             secondaryDir = path.join(workspaceDir, '.github', 'tasks');
             fs.mkdirSync(secondaryDir, { recursive: true });
             createSecondaryFiles({ 'my-task.md': '# Secondary Task' });
-            await writeTasksSettings(dataDir, wsId, { folderPaths: ['.github/tasks'] });
+            writeTasksSettings(dataDir, wsId, { folderPaths: ['.github/tasks'] });
 
             const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks`, 'DELETE', {
                 path: 'my-task.md',
@@ -615,7 +615,7 @@ describe('Tasks Handler Write', () => {
                 'folder/task1.md': '# Task 1',
                 'folder/task2.md': '# Task 2',
             });
-            await writeTasksSettings(dataDir, wsId, { folderPaths: ['.github/tasks'] });
+            writeTasksSettings(dataDir, wsId, { folderPaths: ['.github/tasks'] });
 
             const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks`, 'DELETE', {
                 path: 'folder',
@@ -911,7 +911,7 @@ describe('Tasks Handler Write', () => {
             secondaryDir = path.join(workspaceDir, '.github', 'tasks');
             fs.mkdirSync(secondaryDir, { recursive: true });
             createSecondaryFiles({ 'my-task.md': '# Secondary Task' });
-            await writeTasksSettings(dataDir, wsId, { folderPaths: ['.github/tasks'] });
+            writeTasksSettings(dataDir, wsId, { folderPaths: ['.github/tasks'] });
 
             const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks/archive`, 'POST', {
                 path: 'my-task.md',
@@ -967,7 +967,7 @@ describe('Tasks Handler Write', () => {
             secondaryDir = path.join(workspaceDir, '.github', 'tasks');
             fs.mkdirSync(secondaryDir, { recursive: true });
             createSecondaryFiles({ 'archive/my-task.md': '# Archived' });
-            await writeTasksSettings(dataDir, wsId, { folderPaths: ['.github/tasks'] });
+            writeTasksSettings(dataDir, wsId, { folderPaths: ['.github/tasks'] });
 
             const res = await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks/archive`, 'POST', {
                 path: 'archive/my-task.md',
@@ -986,7 +986,7 @@ describe('Tasks Handler Write', () => {
             secondaryDir = path.join(workspaceDir, '.github', 'tasks');
             fs.mkdirSync(secondaryDir, { recursive: true });
             createSecondaryFiles({ 'my-task.md': '# Task' });
-            await writeTasksSettings(dataDir, wsId, { folderPaths: ['.github/tasks'] });
+            writeTasksSettings(dataDir, wsId, { folderPaths: ['.github/tasks'] });
 
             // Archive from secondary root
             await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks/archive`, 'POST', {
@@ -1009,7 +1009,7 @@ describe('Tasks Handler Write', () => {
             secondaryDir = path.join(workspaceDir, '.github', 'tasks');
             fs.mkdirSync(secondaryDir, { recursive: true });
             createSecondaryFiles({ 'my-task.md': '# Task' });
-            await writeTasksSettings(dataDir, wsId, { folderPaths: ['.github/tasks'] });
+            writeTasksSettings(dataDir, wsId, { folderPaths: ['.github/tasks'] });
 
             // Archive from secondary root
             await jsonRequest(`${srv.url}/api/workspaces/${wsId}/tasks/archive`, 'POST', {

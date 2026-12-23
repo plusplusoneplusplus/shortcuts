@@ -31,17 +31,17 @@ import { PeerChannel } from '../../../src/server/peers/peer-channel';
 import { registerThreadStart, THREAD_START, type ThreadStartResult } from '../../../src/server/peers/thread-start';
 import type { ThreadRunReport } from '../../../src/server/sandboxes/remote-project-chats';
 import { createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING, threadParentKey } from '../../../src/server/sandboxes/thread-run-reports';
-import { chatImageId } from '../../../src/server/processes/chat-image-ids';
+import { chatImageId } from '../../helpers/chat-image-id';
 import { chatRpcOverRest } from '../../helpers/chat-rpc-over-rest';
 import { registerChatReadTestRoutes } from '../../helpers/chat-read-routes';
 
 /** The host's ChatService reads, answered from its process records by the test read routes. */
 const remoteFetch = chatRpcOverRest((input, init) => fetch(input, init)) as typeof fetch;
-import { DocumentCollection } from '../../../src/server/storage/document-collection';
+import { DocumentCollection, ThreadResolveRequests } from '@plusplusoneplusplus/coc-native';
 import { createSandboxService } from '../../../src/server/rpc/sandbox-service';
 import { sandboxThreadJson, sandboxThreadMessage } from '../../../src/server/sandboxes/sandbox-messages';
 import { sandboxPlugins } from '../../../src/server/sandboxes/sandbox-plugins';
-import { resolveRequestedThreads, ThreadResolveRequests } from '../../../src/server/processes/thread-auto-resolve';
+import { resolveRequestedThreads } from '../../../src/server/processes/thread-auto-resolve';
 import type { SandboxPluginSnapshot } from '@plusplusoneplusplus/coc-shared/coc';
 
 function git(cwd: string, ...args: string[]): string {
@@ -1678,7 +1678,7 @@ describe('remote project chats', () => {
                 await reporting.report();
 
                 const now = Date.now();
-                ThreadResolveRequests.of(hostStore)!.request('queue_task-1', new Date(now - 60_000).toISOString());
+                new ThreadResolveRequests(hostStore.getDatabase()).request('queue_task-1', new Date(now - 60_000).toISOString());
                 const freshPrs = vi.fn(async () => [create(PullRequestSchema, { url: PR, number: 12, state: PullRequestState.MERGED })]);
                 expect(await resolveRequestedThreads({ store: hostStore, pullRequests: freshPrs, now: () => now })).toBe(1);
                 expect(freshPrs).toHaveBeenCalledWith('queue_task-1');

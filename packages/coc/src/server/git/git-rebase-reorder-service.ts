@@ -11,6 +11,7 @@
  */
 
 import type { GitOpStatus } from '@plusplusoneplusplus/coc-native';
+import { buildRebaseReorderPrompt } from '@plusplusoneplusplus/coc-native';
 import { conflict, missingFields } from '../errors';
 import type { GitOperationRunner } from './git-operation-runner';
 
@@ -154,84 +155,4 @@ export class GitRebaseReorderService {
             timer.unref?.();
         }
     }
-}
-
-/**
- * Instructions for the autopilot session that performs the reorder.
- * Platform-specific because the sequence-editor helper differs on Windows.
- */
-export function buildRebaseReorderPrompt(repoRoot: string, commits: string[]): string {
-    const firstCommit = commits[0];
-    const pickLines = commits.map(h => `pick ${h}`).join('\n');
-    const isWindows = process.platform === 'win32';
-
-    return `You are performing a git commit reorder operation in the repository at: ${repoRoot}
-
-## Objective
-Reorder the following commits into this exact sequence (oldest first):
-${commits.map((h, i) => `  ${i + 1}. ${h}`).join('\n')}
-
-## Step-by-step Instructions
-
-### 1. Find the base commit
-Run: \`git rev-parse ${firstCommit}~1\`
-This gives the parent commit to use as the rebase base. Save this value as BASE_COMMIT.
-
-### 2. Prepare the rebase sequence file
-Create a temporary directory (e.g. under the OS temp folder) and write a file named \`todo\` containing:
-\`\`\`
-${pickLines}
-\`\`\`
-
-### 3. Create the sequence editor helper script
-${isWindows ? `On Windows, create a batch script \`seq-editor.cmd\`:
-\`\`\`
-@copy /Y "C:\\path\\to\\todo" %1 >nul
-\`\`\`
-Replace \`C:\\path\\to\\todo\` with the actual absolute path to the todo file.` : `On Unix/Mac, create a shell script \`seq-editor.sh\`:
-\`\`\`
-#!/bin/sh
-cp "/path/to/todo" "$1"
-\`\`\`
-Replace \`/path/to/todo\` with the actual absolute path to the todo file.
-Make it executable: \`chmod +x seq-editor.sh\``}
-
-### 4. Run the interactive rebase
-Execute from the repo root (${repoRoot}):
-${isWindows ? `\`set GIT_SEQUENCE_EDITOR=C:\\path\\to\\seq-editor.cmd && git -C "${repoRoot}" rebase -i BASE_COMMIT\`` : `\`GIT_SEQUENCE_EDITOR=/path/to/seq-editor.sh git -C "${repoRoot}" rebase -i BASE_COMMIT\``}
-Replace BASE_COMMIT with the value from Step 1.
-
-### 5. Check for conflicts
-After the rebase command completes, run:
-\`git -C "${repoRoot}" status\`
-
-Look for output containing "both modified" or "conflict" to detect merge conflicts.
-
-### 6. Handle conflicts
-If conflicts are detected:
-- Run \`git -C "${repoRoot}" diff\` to inspect the conflict markers.
-- **TRIVIAL conflict** (whitespace-only differences, or non-overlapping hunks where both sides add distinct lines):
-  Resolve it automatically: remove conflict markers, keeping both sides' content, then run:
-  \`git -C "${repoRoot}" add .\`
-  \`git -C "${repoRoot}" rebase --continue\`
-  (If prompted for a commit message, accept the default.)
-- **NON-TRIVIAL conflict** (meaningful code changes in the same lines conflict):
-  Abort immediately: \`git -C "${repoRoot}" rebase --abort\`
-  Then verify the repo is clean: \`git -C "${repoRoot}" status\`
-  Report what conflicted and why the rebase was aborted.
-
-### 7. Clean up
-Remove the temporary directory you created in Step 2.
-
-### 8. Report the result
-State clearly one of:
-- ✅ Reorder completed successfully — all ${commits.length} commits reordered.
-- ✅ Trivial conflict resolved — reorder completed after auto-resolution.
-- ❌ Non-trivial conflict detected — rebase aborted, repository restored to original state. (Describe the conflict.)
-
-## Important constraints
-- Work in: ${repoRoot}
-- Always end with the repository in a clean state (no REBASE_HEAD, no staged conflict markers).
-- If \`git rebase --abort\` was run, confirm with \`git status\` that the working tree is clean.
-- Do NOT push any changes — only local commit reordering.`;
 }

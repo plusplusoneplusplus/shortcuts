@@ -7,12 +7,9 @@
 
 import * as yaml from 'js-yaml';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import {
-    getFullTaskHierarchy, readFeatureFolder, scanTaskArchiveFolder,
-    type TaskFolder, type TaskStatus,
-} from '@plusplusoneplusplus/coc-native';
+import { readFeatureFolder, type TaskStatus } from '@plusplusoneplusplus/coc-native';
 
-export const VALID_TASK_STATUSES: readonly TaskStatus[] = ['pending', 'in-progress', 'done', 'future'];
+const VALID_TASK_STATUSES: readonly TaskStatus[] = ['pending', 'in-progress', 'done', 'future'];
 
 /** `status` from a task's frontmatter text; undefined when the YAML or value is invalid. */
 export function parseTaskStatusFrontmatter(frontmatter: string): TaskStatus | undefined {
@@ -26,16 +23,6 @@ export function parseTaskStatusFrontmatter(frontmatter: string): TaskStatus | un
     } catch {
         return undefined;
     }
-}
-
-/** The active task tree under `tasksFolder`, statuses read from frontmatter. */
-export function scanTaskHierarchy(tasksFolder: string): Promise<TaskFolder> {
-    return getFullTaskHierarchy(tasksFolder, parseTaskStatusFrontmatter);
-}
-
-/** The `archive` folder as one navigable node, statuses read from frontmatter. */
-export function scanArchiveFolder(archiveDir: string): Promise<TaskFolder> {
-    return scanTaskArchiveFolder(archiveDir, parseTaskStatusFrontmatter);
 }
 
 /** What a feature folder offers a from-feature prompt. */

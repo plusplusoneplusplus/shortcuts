@@ -1,0 +1,105 @@
+/**
+ * Store owners through the real addon. Owners are read once per process, so
+ * the `server` cases run the addon in a child Node process started with
+ * `COC_STORE_OWNER_<ID>` set; this process sees the defaults (every store in
+ * Node), which is what production runs with until a store moves.
+ */
+
+import { spawnSync } from 'child_process';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { nativeAddonStatus } from '../src/loader';
+import { assertNodeMayOpenStore, STORE_IDS, storeOwner, storeOwners } from '../src/store-owner';
+import { PageCommentStore } from '../src/comments';
+
+let tmp: string | undefined;
+afterEach(() => {
+    if (tmp) {fs.rmSync(tmp, { recursive: true, force: true });}
+    tmp = undefined;
+});
+
+/** What the child saw: each step's outcome, `ok` or the error message. */
+function inChild(env: Record<string, string>, notesRoot: string): Record<string, string> {
+    const script = `
+const addon = require(process.argv[1]);
+const out = {};
+const step = async (name, fn) => {
+    try { await fn(); out[name] = 'ok'; } catch (e) { out[name] = String(e && e.message || e); }
+};
+(async () => {
+    await step('owners', () => { out.ownersList = JSON.stringify(addon.storeOwners()); });
+    for (const id of ['notes_index', 'comments', 'sqlite']) {
+        await step('assert:' + id, () => addon.assertNodeMayOpenStore(id));
+    }
+    await step('notesIndex', () => addon.buildNotesIndex(process.argv[2]));
+    await step('storedComments', () => {
+        const db = new addon.NativeDatabaseHandle(':memory:');
+        try { new addon.NativeStoredCommentsHandle(db, false); } finally { db.close(); }
+    });
+    process.stdout.write(JSON.stringify(out));
+})();`;
+    const childEnv: NodeJS.ProcessEnv = { ...process.env };
+    for (const key of Object.keys(childEnv)) {
+        if (key.startsWith('COC_STORE_OWNER_')) {delete childEnv[key];}
+    }
+    const result = spawnSync(process.execPath, ['-e', script, nativeAddonStatus().binaryPath!, notesRoot], {
+        env: { ...childEnv, ...env }, encoding: 'utf8', timeout: 60_000,
+    });
+    expect(result.status, result.stderr).toBe(0);
+    return JSON.parse(result.stdout);
+}
+
+function notesRoot(): string {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-store-owner-'));
+    fs.writeFileSync(path.join(tmp, 'a.md'), '# hello\n');
+    return fs.realpathSync.native(tmp);
+}
+
+describe('store owners', () => {
+    it('are all node by default, and Node may open every store', () => {
+        expect(storeOwners()).toEqual({ notes_index: 'node', comments: 'node', sqlite: 'node' });
+        for (const id of STORE_IDS) {
+            expect(storeOwner(id)).toBe('node');
+            expect(() => assertNodeMayOpenStore(id)).not.toThrow();
+        }
+        expect(() => new PageCommentStore(notesRoot())).not.toThrow();
+    });
+
+    it('rejects an unknown store id', () => {
+        expect(() => assertNodeMayOpenStore('nope' as never)).toThrow(/unknown store id `nope`/);
+    });
+
+    it('opens every store in Node when the owners are unset', () => {
+        const out = inChild({}, notesRoot());
+        expect(JSON.parse(out.ownersList)).toEqual([
+            { id: 'notes_index', owner: 'node' }, { id: 'comments', owner: 'node' }, { id: 'sqlite', owner: 'node' },
+        ]);
+        expect(out).toMatchObject({
+            'assert:notes_index': 'ok', 'assert:comments': 'ok', 'assert:sqlite': 'ok', notesIndex: 'ok', storedComments: 'ok',
+        });
+    });
+
+    it('refuses to open the notes index in Node when coc-server owns it', () => {
+        const out = inChild({ COC_STORE_OWNER_NOTES_INDEX: 'server' }, notesRoot());
+        expect(JSON.parse(out.ownersList)).toContainEqual({ id: 'notes_index', owner: 'server' });
+        expect(out.notesIndex).toMatch(/store `notes_index` is owned by coc-server \(COC_STORE_OWNER_NOTES_INDEX=server\)/);
+        expect(out['assert:notes_index']).toMatch(/owned by coc-server/);
+        expect(out).toMatchObject({ 'assert:comments': 'ok', storedComments: 'ok' });
+    });
+
+    it('refuses to open the comments store in Node when coc-server owns it', () => {
+        const out = inChild({ COC_STORE_OWNER_COMMENTS: 'server' }, notesRoot());
+        expect(out.storedComments).toMatch(/store `comments` is owned by coc-server \(COC_STORE_OWNER_COMMENTS=server\)/);
+        expect(out['assert:comments']).toMatch(/owned by coc-server/);
+        expect(out).toMatchObject({ 'assert:notes_index': 'ok', notesIndex: 'ok', 'assert:sqlite': 'ok' });
+    });
+
+    it('fails loudly on a value that is not an owner', () => {
+        const out = inChild({ COC_STORE_OWNER_SQLITE: 'sever' }, notesRoot());
+        expect(out.owners).toMatch(/COC_STORE_OWNER_SQLITE="sever" is not a store owner/);
+        expect(out.notesIndex).toMatch(/is not a store owner/);
+    });
+});

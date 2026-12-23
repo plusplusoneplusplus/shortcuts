@@ -17,7 +17,7 @@ import {
     type Message,
     type SendMessageRequest,
 } from '@plusplusoneplusplus/coc-api';
-import type { ChatSideNote } from '../processes/chat-sidenotes/chat-sidenotes-manager';
+import type { ChatSideNote } from '@plusplusoneplusplus/coc-native';
 import { SideNoteError, type SideNoteErrorKind, type SideNoteOps } from '../processes/chat-sidenotes/side-note-ops';
 
 const CODES: Record<SideNoteErrorKind, Code> = {

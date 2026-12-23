@@ -1,8 +1,7 @@
 import { CHAT_STYLE_LABELS, DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
-import { getProcessInfo, type AIProcess, type ProcessStore } from '@plusplusoneplusplus/forge';
+import { getProcessInfo, type ProcessStore } from '@plusplusoneplusplus/forge';
 import { CHAT_STYLE_FOCUS_LINES, resolveChatStylePrompt } from '@plusplusoneplusplus/coc-native';
-import { hasCompactionSince } from '@plusplusoneplusplus/coc-native';
 import type { ChatPayload } from '../tasks/task-types';
 import {
     hasCommitChatContext,
@@ -132,34 +131,6 @@ export interface ChatStyleContext {
 /** Tracks executed style, separately from the selector state written at admission. */
 export function buildChatStyleContext(style: ChatStyle, block: string | undefined, turnIndex: number, throughTurnIndex = turnIndex): ChatStyleContext {
     return { style, block, turnIndex, throughTurnIndex, injectedAt: new Date().toISOString() };
-}
-
-/**
- * Like mode directives, a stable native session needs no repeated block.
- * Restore it after compaction, a history rebuild, a style change or prompt drift.
- * Default always emits nothing, including after compaction.
- */
-export function shouldInjectChatStyle(
-    selected: ChatStyle,
-    block: string | undefined,
-    process: AIProcess | undefined,
-    canResumeSession: boolean,
-): boolean {
-    if (!block || selected === DEFAULT_CHAT_STYLE) return false;
-    if (!canResumeSession) return true;
-    const context = process?.metadata?.chatStyleContext;
-    if (!context || typeof context !== 'object'
-        || !('style' in context) || context.style !== selected
-        || !('block' in context) || context.block !== block
-        || !('turnIndex' in context) || typeof context.turnIndex !== 'number'
-        || !('throughTurnIndex' in context) || typeof context.throughTurnIndex !== 'number'
-        || !('injectedAt' in context) || typeof context.injectedAt !== 'string') return true;
-    const turns = process?.conversationTurns ?? [];
-    const index = turns.findIndex(turn => turn.turnIndex === context.turnIndex);
-    if (index < 0 || turns[index].role !== 'user' || !turns[index].content.startsWith(block)) return true;
-    const throughIndex = turns.findIndex(turn => turn.turnIndex === context.throughTurnIndex);
-    if (throughIndex < index) return true;
-    return hasCompactionSince(turns, throughIndex, context.injectedAt, process?.metadata?.compaction);
 }
 
 /**

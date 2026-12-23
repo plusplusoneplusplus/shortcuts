@@ -1,0 +1,36 @@
+# Cancels a pull request's CI runs when the pull request is merged or closed.
+#
+# Pull requests here are often merged once their build passes, without waiting
+# for the full run; main's full runs cover their code afterwards. Their CI run
+# stays queued, though, and its macOS jobs hold the 5 macOS runners everything
+# else waits for (Dec 23: 31 queued runs belonged to closed pull requests).
+#
+# Each pull request run of ci.yml has its own concurrency group, so this cancels
+# the runs through the API (scripts/ci/cancel-runs.mjs), as ci.yml's changes job
+# does for the runs a new push replaces.
+name: Cancel CI of closed pull requests
+
+on:
+  pull_request:
+    branches: [main]
+    types: [closed]
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  cancel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: scripts/ci
+      - name: Cancel the pull request's CI runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: node scripts/ci/cancel-runs.mjs "$PR" "$HEAD_REPO"
