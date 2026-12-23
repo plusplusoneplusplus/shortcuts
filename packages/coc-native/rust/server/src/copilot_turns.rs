@@ -140,6 +140,54 @@ pub(crate) struct Conn {
 }
 
 impl Conn {
+    /// Start a CLI. Its messages that belong to no run go to `lines`; `Err`
+    /// says why it could not start.
+    pub(crate) async fn spawn(
+        options: CopilotSpawnOptions,
+        lines: mpsc::UnboundedSender<Vec<Value>>,
+    ) -> Result<Self, String> {
+        let routes: Arc<Routes> = Arc::default();
+        let callback_routes = Arc::clone(&routes);
+        let connection = tokio::task::spawn_blocking(move || {
+            CopilotConnection::spawn(&options, move |batch| {
+                let batch =
+                    batch.into_iter().filter_map(|event| route(event, &callback_routes)).collect();
+                let _ = lines.send(batch);
+            })
+        });
+        let connection = connection.await.map_err(|error| error.to_string())??;
+        Ok(Self { connection, routes })
+    }
+
+    pub(crate) fn pid(&self) -> u32 {
+        self.connection.pid()
+    }
+
+    /// Whether the CLI is gone.
+    pub(crate) fn is_closed(&self) -> bool {
+        self.connection.closed_reason().is_some()
+    }
+
+    /// Send a request and wait for its result, as JSON text.
+    pub(crate) async fn call(&self, method: &str, params: &str) -> Result<String, String> {
+        let gone = || self.connection.closed_reason().unwrap_or_else(|| DISPOSED_REASON.into());
+        let answer = self.request(method, params).ok_or_else(gone)?;
+        answer.await.unwrap_or_else(|_| Err(gone()))
+    }
+
+    /// End the CLI's input, so it finishes what it writes and exits.
+    pub(crate) fn end_input(&self) {
+        self.connection.end_input();
+    }
+
+    /// Kill the CLI and fail what still waits for it.
+    pub(crate) async fn dispose(self: Arc<Self>) {
+        self.connection.dispose();
+        self.routes.close(DISPOSED_REASON);
+        // Dropping the last handle waits for the child's threads.
+        let _ = tokio::task::spawn_blocking(move || drop(self)).await;
+    }
+
     /// Send a request for a run; `None` when the CLI is gone.
     pub(crate) fn request(
         &self,
@@ -399,10 +447,7 @@ impl CopilotTurns {
             async move {
                 let removed = turns.remove(text_field(&body, "conn")?);
                 if let Some(conn) = removed {
-                    conn.connection.dispose();
-                    conn.routes.close(DISPOSED_REASON);
-                    // Dropping the last handle waits for the child's threads.
-                    let _ = tokio::task::spawn_blocking(move || drop(conn)).await;
+                    conn.dispose().await;
                 }
                 Ok(json!({}))
             }
@@ -533,27 +578,15 @@ impl CopilotTurns {
             return Err(invalid(format!("connection `{id}` is already open")));
         }
         let (out, lines) = mpsc::channel(LINE_QUEUE);
-        let routes: Arc<Routes> = Arc::default();
         let (events_tx, events) = mpsc::unbounded_channel();
-        let callback_routes = Arc::clone(&routes);
-        let spawned = tokio::task::spawn_blocking(move || {
-            CopilotConnection::spawn(&options, move |batch| {
-                let lines: Vec<Value> =
-                    batch.into_iter().filter_map(|event| route(event, &callback_routes)).collect();
-                let _ = events_tx.send(lines);
-            })
-        })
-        .await
-        .map_err(|error| ChannelError::new(ErrorCode::Internal, error.to_string()))?;
-        let connection = match spawned {
-            Ok(connection) => connection,
+        let conn = match Conn::spawn(options, events_tx).await {
+            Ok(conn) => Arc::new(conn),
             Err(message) => {
                 let _ = out.send(json!({ "kind": "failed", "message": message })).await;
                 return Ok(lines);
             }
         };
-        let pid = connection.pid();
-        let conn = Arc::new(Conn { connection, routes });
+        let pid = conn.pid();
         lock(&self.conns).insert(id.clone(), Arc::clone(&conn));
         drop(conn);
         let _ = out.send(json!({ "kind": "started", "pid": pid })).await;
@@ -563,10 +596,10 @@ impl CopilotTurns {
             // Closed, disposed or Node gone: either way this connection ends.
             if let Some(conn) = turns.remove(&id) {
                 if gone {
-                    conn.connection.dispose();
-                    conn.routes.close(DISPOSED_REASON);
+                    conn.dispose().await;
+                } else {
+                    let _ = tokio::task::spawn_blocking(move || drop(conn)).await;
                 }
-                let _ = tokio::task::spawn_blocking(move || drop(conn)).await;
             }
         });
         Ok(lines)
