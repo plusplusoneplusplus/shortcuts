@@ -22,7 +22,7 @@ use hyper::body::Incoming;
 use hyper::header::HeaderValue;
 use hyper::{Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tokio::sync::watch;
 
 /// The (path, body) of each request the fake Node server got.
@@ -349,8 +349,10 @@ async fn other_file_requests_go_to_node() {
 #[tokio::test]
 async fn a_repo_folder_needs_the_node_server() {
     let body = br#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"}}"#.to_vec();
-    let gone = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap();
-    let addr = front_of(gone, &[FILES]).await;
+    // Bound and never listening: refuses, and no other test can get the port.
+    let gone = TcpSocket::new_v4().unwrap();
+    gone.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let addr = front_of(gone.local_addr().unwrap(), &[FILES]).await;
     let res = post(addr, LIST_FILES, &[JSON], body.clone()).await;
     assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(res.body, r#"{"code":"unavailable","message":"the CoC server is not reachable"}"#);
