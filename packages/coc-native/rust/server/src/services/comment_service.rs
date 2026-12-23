@@ -30,7 +30,7 @@ use prost_types::value::Kind;
 use prost_types::{Struct, Timestamp};
 
 use super::{Answer, Code, Codec, ConnectError, Registry};
-use crate::comments_store::CommentsStore;
+use crate::file_store::FileStore;
 use crate::json;
 use crate::rpc::Upstream;
 
@@ -46,7 +46,7 @@ const CHANGED_EVENT: &str = "page-comments-changed";
 /// Fields of a comment's record that are not part of `Comment.data`.
 const OWN_FIELDS: [&str; 4] = ["id", "createdAt", "updatedAt", "replies"];
 
-pub fn register(registry: &mut Registry, node: &Upstream, store: &CommentsStore) {
+pub fn register(registry: &mut Registry, node: &Upstream, store: &FileStore) {
     let service = Service { node: node.clone(), store: store.clone() };
     macro_rules! method {
         ($path:expr, $handler:ident) => {
@@ -158,7 +158,7 @@ fn check(ws: &str, chat: Option<&str>) -> Result<(), Answer> {
 #[derive(Clone)]
 struct Service {
     node: Upstream,
-    store: CommentsStore,
+    store: FileStore,
 }
 
 impl Service {

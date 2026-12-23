@@ -10,7 +10,7 @@
 
 pub mod child;
 pub mod cli;
-pub mod comments_store;
+pub mod file_store;
 pub mod internal;
 pub mod json;
 pub mod proxy;
@@ -30,20 +30,27 @@ use crate::proxy::Readiness;
 use crate::rpc::Upstream;
 use crate::stores::Stores;
 
-/// The stores this front owns. The comment handlers write the comments store,
-/// so they need it to be one of them.
+/// The service that writes each store of files: its handlers need this front
+/// to own the store.
+const WRITERS: [(StoreId, &str); 2] = [
+    (StoreId::Comments, services::comment_service::SERVICE),
+    (StoreId::Schedules, services::automation_service::SERVICE),
+];
+
+/// The stores this front owns.
 fn stores_for(services: &ServiceOwners) -> Result<Stores, String> {
     let owners = process_store_owners().map_err(|error| error.to_string())?;
-    let stores = Stores::for_owners(owners);
-    let service = services::comment_service::SERVICE;
-    if stores.comments.is_none() && services.owner(service) == StoreOwner::Server {
-        return Err(format!(
-            "{}=server needs {}=server: a service moves after the stores it writes",
-            env_var(service),
-            StoreId::Comments.env_var()
-        ));
+    for (store, service) in WRITERS {
+        if owners.owner(store) == StoreOwner::Node && services.owner(service) == StoreOwner::Server
+        {
+            return Err(format!(
+                "{}=server needs {}=server: a service moves after the stores it writes",
+                env_var(service),
+                store.env_var()
+            ));
+        }
     }
-    Ok(stores)
+    Ok(Stores::for_owners(owners))
 }
 
 /// Run the front until the Node child exits; answers this process's exit code.

@@ -1,11 +1,13 @@
 /**
- * Events from `coc-server`, the Rust front (see `front.ts`): it tells this
- * server what it did, so state that only this process has stays right. The
- * front calls `POST /__coc_internal/v1/event/<name>` (`send_event` in
- * packages/coc-native/rust/server/src/rpc.rs) with a JSON body. Framing and
- * error codes are the internal channel's (`rust/server/src/internal.rs`).
+ * Events and queries from `coc-server`, the Rust front (see `front.ts`). An
+ * event tells this server what the front did, so state that only this process
+ * has stays right; a query asks for something only this process knows. The
+ * front calls `POST /__coc_internal/v1/event/<name>` or `…/query/<name>`
+ * (`send_event` and `query` in packages/coc-native/rust/server/src/rpc.rs)
+ * with a JSON body. Framing and error codes are the internal channel's
+ * (`rust/server/src/internal.rs`).
  *
- * Only the names in {@link EVENTS} exist. A request must come from
+ * Only the names in {@link EVENTS} and {@link FrontQueryHandlers} exist. A request must come from
  * the front itself: a loopback peer with the per-launch secret that the front
  * did not proxy for a client ({@link sentByFront}).
  */
@@ -16,7 +18,7 @@ import { INTERNAL_PROTOCOL_VERSION, type InternalChannelErrorCode } from '@plusp
 import { isLoopbackAddress, sentByFront } from './front';
 import { readJsonBody } from './shared/router';
 
-const PATH_PREFIX = `/__coc_internal/v${INTERNAL_PROTOCOL_VERSION}/event/`;
+const PATH = new RegExp(`^/__coc_internal/v${INTERNAL_PROTOCOL_VERSION}/(event|query)/(.*)$`, 's');
 const MAX_BODY = 64 * 1024;
 
 const STATUS = {
@@ -29,36 +31,54 @@ const EVENTS = {
     'git-changed': ['repoId', 'trigger'],
     /** The front changed a chat's web page comments. */
     'page-comments-changed': ['workspaceId', 'processId'],
+    /** The front added, changed or deleted a schedule. */
+    'schedule-changed': ['workspaceId', 'scheduleId'],
 } as const;
 
 type EventName = keyof typeof EVENTS;
-/** What each event does here. */
-export type FrontEventHandlers = { [Name in EventName]: (event: Record<typeof EVENTS[Name][number], string>) => void };
+/** What each event does here; the front waits until it is done. */
+export type FrontEventHandlers = { [Name in EventName]: (event: Record<typeof EVENTS[Name][number], string>) => void | Promise<void> };
 
-type Outcome = { result: null } | { error: { code: keyof typeof STATUS; message: string } };
+/**
+ * What each query answers, as JSON, from its body; `undefined` refuses the
+ * body.
+ */
+export interface FrontQueryHandlers {
+    /** Schedules' runs, folders and project members (`schedule/schedule-context.ts`). */
+    'schedule-context': (body: Record<string, unknown>) => Promise<object | undefined>;
+}
+
+type Outcome = { result: unknown } | { error: { code: keyof typeof STATUS; message: string } };
 
 const refuse = (code: keyof typeof STATUS, message: string): Outcome => ({ error: { code, message } });
 
-/** Serves the event route; answers whether the request was for it. */
-export function createFrontEventHandler(handlers: FrontEventHandlers): (req: http.IncomingMessage, res: http.ServerResponse) => boolean {
-    const run = async (req: http.IncomingMessage, name: string): Promise<Outcome> => {
-        if (!isLoopbackAddress(req.socket.remoteAddress)) {return refuse('permission_denied', 'loopback peers only');}
-        if (!sentByFront(req)) {return refuse('unauthenticated', 'not sent by coc-server');}
-        if (!Object.keys(EVENTS).includes(name)) {return refuse('not_found', `no event \`${name}\``);}
-        if (req.method !== 'POST') {return refuse('method_not_allowed', 'internal calls are POST');}
-        const body = await readJsonBody<Record<string, unknown> | null>(req, MAX_BODY).catch(() => undefined);
-        const fields: readonly string[] = EVENTS[name as EventName];
+/** Serves both routes; answers whether the request was for them. */
+export function createFrontEventHandler(events: FrontEventHandlers, queries: FrontQueryHandlers): (req: http.IncomingMessage, res: http.ServerResponse) => boolean {
+    const onEvent = async (name: EventName, body: Record<string, unknown> | null | undefined): Promise<Outcome> => {
+        const fields: readonly string[] = EVENTS[name];
         if (fields.some(field => typeof body?.[field] !== 'string' || !body[field])) {
             return refuse('invalid_argument', `${fields.join(' and ')} are required`);
         }
         const event = Object.fromEntries(fields.map(field => [field, body![field]]));
-        (handlers[name as EventName] as (event: Record<string, unknown>) => void)(event);
+        await (events[name] as (event: Record<string, unknown>) => void | Promise<void>)(event);
         return { result: null };
     };
+    const onQuery = async (name: keyof FrontQueryHandlers, body: Record<string, unknown> | null | undefined): Promise<Outcome> => {
+        const result = body && typeof body === 'object' ? await queries[name](body) : undefined;
+        return result === undefined ? refuse('invalid_argument', `not a body of \`${name}\``) : { result };
+    };
+    const run = async (req: http.IncomingMessage, kind: string, name: string): Promise<Outcome> => {
+        if (!isLoopbackAddress(req.socket.remoteAddress)) {return refuse('permission_denied', 'loopback peers only');}
+        if (!sentByFront(req)) {return refuse('unauthenticated', 'not sent by coc-server');}
+        if (!Object.keys(kind === 'event' ? EVENTS : queries).includes(name)) {return refuse('not_found', `no ${kind} \`${name}\``);}
+        if (req.method !== 'POST') {return refuse('method_not_allowed', 'internal calls are POST');}
+        const body = await readJsonBody<Record<string, unknown> | null>(req, MAX_BODY).catch(() => undefined);
+        return kind === 'event' ? onEvent(name as EventName, body) : onQuery(name as keyof FrontQueryHandlers, body);
+    };
     return (req, res) => {
-        const url = req.url ?? '';
-        if (!url.startsWith(PATH_PREFIX)) {return false;}
-        void run(req, url.slice(PATH_PREFIX.length)).catch(() => refuse('internal', 'the event failed')).then(outcome => {
+        const [, kind, name] = PATH.exec(req.url ?? '') ?? [];
+        if (kind === undefined) {return false;}
+        void run(req, kind, name).catch(() => refuse('internal', `the ${kind} failed`)).then(outcome => {
             res.writeHead('error' in outcome ? STATUS[outcome.error.code] : 200, {
                 'content-type': 'application/json', 'x-coc-internal-version': String(INTERNAL_PROTOCOL_VERSION),
             });

@@ -10,13 +10,14 @@ use coc_base::store_owner::{StoreId, StoreOwner, StoreOwners};
 use coc_native_core::forge_git::ops_store::{GitOpsStore, OPERATIONS};
 use serde_json::Value;
 
-use crate::comments_store::CommentsStore;
+use crate::file_store::FileStore;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 
 /// The stores this process opens; `None` for one that stays in Node.
 #[derive(Clone, Default)]
 pub struct Stores {
-    pub comments: Option<CommentsStore>,
+    pub comments: Option<FileStore>,
+    pub schedules: Option<FileStore>,
     pub git_ops: Option<Arc<GitOps>>,
 }
 
@@ -24,7 +25,8 @@ impl Stores {
     pub fn for_owners(owners: &StoreOwners) -> Self {
         let owned = |id| owners.owner(id) == StoreOwner::Server;
         Self {
-            comments: owned(StoreId::Comments).then(CommentsStore::default),
+            comments: owned(StoreId::Comments).then(FileStore::comments),
+            schedules: owned(StoreId::Schedules).then(FileStore::schedules),
             git_ops: owned(StoreId::GitOps).then(Arc::default),
         }
     }
@@ -32,8 +34,8 @@ impl Stores {
     /// The operations Node calls on these stores.
     pub fn channel(&self) -> Registry {
         let mut registry = Registry::default();
-        if let Some(comments) = &self.comments {
-            comments.register(&mut registry);
+        for files in [&self.comments, &self.schedules].into_iter().flatten() {
+            files.register(&mut registry);
         }
         if let Some(git_ops) = &self.git_ops {
             for op in OPERATIONS {

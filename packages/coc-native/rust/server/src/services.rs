@@ -46,6 +46,7 @@ use crate::proxy::ProxyBody;
 use crate::rpc::Upstream;
 use crate::stores::Stores;
 
+pub mod automation_service;
 pub mod comment_service;
 pub mod file_service;
 pub mod git_run;
@@ -63,6 +64,7 @@ pub const COMPRESS_MIN_BYTES: usize = 1024;
 /// entry here (and in [`Registry::for_owners`]) before
 /// `COC_SERVICE_OWNER_<SERVICE>=server` is accepted.
 pub const SERVED: &[&str] = &[
+    automation_service::SERVICE,
     comment_service::SERVICE,
     file_service::SERVICE,
     git_service::SERVICE,
@@ -181,6 +183,11 @@ impl Registry {
     /// or tell it what they changed.
     pub fn for_owners(owners: &ServiceOwners, node: &Upstream, stores: &Stores) -> Self {
         let mut registry = Self::default();
+        if let (StoreOwner::Server, Some(schedules)) =
+            (owners.owner(automation_service::SERVICE), &stores.schedules)
+        {
+            automation_service::register(&mut registry, node, schedules);
+        }
         if let (StoreOwner::Server, Some(comments)) =
             (owners.owner(comment_service::SERVICE), &stores.comments)
         {
