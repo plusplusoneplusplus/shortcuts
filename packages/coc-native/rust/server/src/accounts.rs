@@ -4,9 +4,13 @@
 //!
 //! The Node implementation is coc's `server/rpc/account-settings.ts`. After a
 //! change Node is told (`accounts-changed`): it points agents' Git at the
-//! accounts. It must also see a file become damaged or whole again, so every
-//! method reads the file first and declines then, before it does anything, and
-//! Node words the error. A sign-in unknown here may be one Node started.
+//! accounts. It is told too when a read here finds the file damaged or whole
+//! again. Every method that needs the list reads it first, so a damaged file is
+//! an error before anything is changed.
+//!
+//! Each request runs in its own task, so a client that goes away never leaves a
+//! token without its account. `tests/account_sign_in.rs` covers the methods with
+//! stand-in providers.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -115,17 +119,18 @@ impl Service {
 
     async fn read(&self) -> Result<ListAccountsResponse, Answer> {
         let listed = self.blocking(listed).await?;
-        if self.damaged.swap(listed.is_none(), Ordering::Relaxed) {
-            return Err(Answer::Decline);
+        if self.damaged.swap(listed.is_err(), Ordering::Relaxed) != listed.is_err() {
+            rpc::send_event(&self.node, CHANGED_EVENT, &serde_json::json!({})).await;
         }
-        listed.ok_or(Answer::Decline)
+        listed.map_err(|error| internal(&error))?.ok_or(Answer::Decline)
     }
 
     /// The list after a change here. Declining now would have Node make the
     /// change again.
     async fn read_changed(&self) -> Result<ListAccountsResponse, Answer> {
         let list = self.blocking(listed).await?;
-        list.ok_or_else(|| internal("the accounts can't be read after the change"))
+        list.map_err(|error| internal(&error))?
+            .ok_or_else(|| internal("the accounts can't be read after the change"))
     }
 
     async fn list(&self, req: ListAccountsRequest) -> Result<ListAccountsResponse, Answer> {
@@ -287,8 +292,16 @@ impl Service {
         &self,
         req: GetAccountSignInRequest,
     ) -> Result<GetAccountSignInResponse, Answer> {
-        let sign_in = self.sign_ins.get(&req.id).ok_or(Answer::Decline)?;
+        let sign_in = self.sign_ins.get(&req.id).ok_or_else(|| self.unknown_sign_in())?;
         Ok(GetAccountSignInResponse { sign_in: Some(sign_in) })
+    }
+
+    /// Node has its own sign-ins while it owns the store.
+    fn unknown_sign_in(&self) -> Answer {
+        match self.store.data_dir() {
+            Some(_) => ConnectError::new(Code::NotFound, "Unknown sign-in").into(),
+            None => Answer::Decline,
+        }
     }
 
     async fn delete_sign_in(
@@ -298,7 +311,7 @@ impl Service {
         if self.sign_ins.cancel(&req.id) {
             Ok(DeleteAccountSignInResponse {})
         } else {
-            Err(Answer::Decline)
+            Err(self.unknown_sign_in())
         }
     }
 
@@ -331,7 +344,7 @@ impl Service {
                 "is_default can only be set; make another account the default instead",
             ));
         }
-        // Declines a damaged file before anything is changed.
+        // Refuses a damaged file before anything is changed.
         self.read().await?;
         let changed = self.change("setDefault", vec![("id", Js::str(&account.id))]).await?;
         if !changed.truthy() {
@@ -343,15 +356,19 @@ impl Service {
     }
 }
 
-/// `ListAccounts`' answer from the files, or `None` for one that only Node can
-/// answer: a damaged file, or a value of a type no version wrote.
-fn listed(data_dir: &Path) -> Option<ListAccountsResponse> {
-    let file = accounts::load(data_dir).ok()?;
+/// `ListAccounts`' answer from the files, or the error of a damaged file.
+/// `None`: it holds a value of a type no version wrote, which Node answers.
+fn listed(data_dir: &Path) -> Result<Option<ListAccountsResponse>, String> {
+    let file = accounts::load(data_dir)?;
     let op = Js::obj(vec![("op", Js::str("list")), ("file", file.clone())]);
-    let accounts = accounts::run(&op).ok()?;
+    let accounts = accounts::run(&op)?;
+    Ok(list_message(data_dir, &file, &accounts))
+}
+
+fn list_message(data_dir: &Path, file: &Js, list: &Js) -> Option<ListAccountsResponse> {
     let client_id = std::env::var(accounts::GITHUB_CLIENT_ID_ENV).ok();
     Some(ListAccountsResponse {
-        accounts: each(&accounts, account)?,
+        accounts: each(list, account)?,
         rules: each(&file.prop("rules"), |rule| {
             Some(AccountRule { pattern: string(rule, "pattern")?, login: string(rule, "login")? })
         })?,
@@ -369,7 +386,7 @@ fn listed(data_dir: &Path) -> Option<ListAccountsResponse> {
             })
         })?,
         github_sign_in: accounts::github_client_id(client_id.as_deref()).is_some(),
-        legacy_github_token: accounts::legacy_github_token(data_dir, &file).is_some(),
+        legacy_github_token: accounts::legacy_github_token(data_dir, file).is_some(),
         ..Default::default()
     })
 }

@@ -162,9 +162,10 @@ describe.skipIf(why !== undefined)(`Rust front accounts${why ? ` [skipped: ${why
         }
         await same('listAccounts', {});
         store('{');
+        // Node asks GitHub about the token first; coc-server sends no token while the file is damaged.
         for (const [method, request] of [['createAccount', { githubToken: { token: 'ghp_x', host: 'ghe.invalid' } }], ['listAccounts', { verify: true }], ['deleteAccount', { id: 'pat' }]] as const) {
             const answers = await Promise.all(fronts.map(front => send(front, method, request)));
-            expect(answers.map(answer => [answer[0], answer[6]]), method).toEqual(fronts.map(() => [method === 'createAccount' ? 503 : 500, '{']));
+            expect(answers.map(answer => [answer[0], answer[6]]), method).toEqual(fronts.map((_, i) => [method === 'createAccount' && i < 2 ? 503 : 500, '{']));
         }
         store(undefined);
         await same('listAccounts', {});

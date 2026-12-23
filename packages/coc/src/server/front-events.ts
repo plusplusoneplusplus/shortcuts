@@ -35,6 +35,8 @@ const EVENTS = {
     'schedule-changed': ['workspaceId', 'scheduleId'],
     /** The front changed the connected accounts. */
     'accounts-changed': [],
+    /** The front saved a repo's preferences. */
+    'repo-preferences-changed': ['workspaceId'],
 } as const;
 
 type EventName = keyof typeof EVENTS;
@@ -58,6 +60,8 @@ export interface FrontQueryHandlers {
     'chat-context': (body: Record<string, unknown>) => Promise<object | undefined>;
     /** This server's data directory, which never changes while it runs. */
     'data-dir': () => Promise<{ dataDir: string }>;
+    /** The live settings ExtensionService's handlers go by (`rpc/extension-context.ts`). */
+    'extension-context': (body: Record<string, unknown>) => Promise<object | undefined>;
 }
 
 type Outcome = { result: unknown } | { error: { code: keyof typeof STATUS; message: string } };

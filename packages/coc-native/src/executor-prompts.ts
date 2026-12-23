@@ -22,6 +22,7 @@
 
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
+import type { TurnPerformanceEvent, TurnPerformanceStatus } from './forge-ai';
 
 /** The slice of the addon this capability needs. */
 export interface NativeExecutorPromptsAddon {
@@ -146,6 +147,12 @@ export interface ExecutorPromptConstants {
     DEFAULT_AGENT_INSTRUCTIONS: string;
     GLOBAL_SYSTEM_PROMPT_TAG: string;
     SOURCE_LOCATION_MARKDOWN_LINK_SYSTEM_MESSAGE: string;
+    /** Provider built-in tools a project orchestrator turn must not offer. */
+    ORCHESTRATOR_EXCLUDED_BUILT_IN_TOOLS: readonly string[];
+    /** CoC tools a project orchestrator turn must not offer. */
+    ORCHESTRATOR_EXCLUDED_LLM_TOOLS: readonly string[];
+    /** The guidance a project orchestrator turn carries. */
+    ORCHESTRATOR_GUIDANCE: string;
 }
 
 let constants: ExecutorPromptConstants | undefined;
@@ -787,3 +794,74 @@ export function buildTitlePrompt(firstUserContent: string, firstAssistantContent
 export function cleanGeneratedTitle(text: string): string {
     return loadNativeExecutorPrompts().executorTitleClean(text);
 }
+
+// ============================================================================
+// Plan save exclusions
+// ============================================================================
+
+/** A queued chat payload (first turn), a process's metadata (follow-ups), or both. */
+export interface PlanSaveExclusionInput {
+    payload?: unknown;
+    metadata?: Record<string, unknown> | null;
+}
+
+/** A chat bound to a pull request, a commit or a note: no plan save destination. */
+export function suppressesAutoFolder(input: PlanSaveExclusionInput): boolean {
+    return call<boolean>('suppressesAutoFolder', input.payload, input.metadata) === true;
+}
+
+/** A Ralph chat in its grilling phase, which writes its own output. */
+export function isRalphGrillingContext(input: PlanSaveExclusionInput): boolean {
+    return call<boolean>('isRalphGrillingContext', input.payload, input.metadata) === true;
+}
+
+/** Either exclusion: the turn must not get the plan save destination. */
+export function suppressesPlanSaveGuidance(input: PlanSaveExclusionInput): boolean {
+    return call<boolean>('suppressesPlanSaveGuidance', input.payload, input.metadata) === true;
+}
+
+// ============================================================================
+// Turn performance
+// ============================================================================
+
+/** When a turn was queued, started and first produced output (epoch ms). */
+export interface TurnTiming {
+    startedAt: number;
+    enqueuedAt?: number;
+    firstOutputAt?: number;
+}
+
+/** What a settling turn knows about itself. */
+export interface TurnSettlement {
+    turnIndex: number;
+    status: TurnPerformanceStatus;
+    workspaceId?: string;
+    provider?: string;
+    model?: string;
+    effortTier?: string;
+    mode?: string;
+    kind?: string;
+    tokenUsage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number };
+}
+
+/**
+ * The 0-based ordinal of the assistant reply now settling: finished
+ * assistant turns before it (`streaming` ones are the reply itself).
+ */
+export function computeAssistantResponseOrdinal(
+    turns: readonly { role?: string; streaming?: boolean }[] | undefined,
+): number {
+    const slim = turns?.map(turn => ({ role: turn.role, streaming: turn.streaming }));
+    return call<number>('computeAssistantResponseOrdinal', slim) ?? 0;
+}
+
+/** The performance event a finished turn records; missing data is `null`. */
+export function deriveTurnPerformanceEvent(
+    processId: string,
+    timing: TurnTiming,
+    context: TurnSettlement,
+    endedAt: number,
+): TurnPerformanceEvent {
+    return call<TurnPerformanceEvent>('deriveTurnPerformanceEvent', processId, timing, context, endedAt)!;
+}
+

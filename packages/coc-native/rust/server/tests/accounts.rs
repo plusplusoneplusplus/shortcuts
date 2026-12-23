@@ -83,35 +83,49 @@ async fn the_list_is_answered_here_and_node_hears_of_changes() {
 }
 
 #[tokio::test]
-async fn node_sees_damage_and_repair() {
+async fn an_unknown_sign_in_is_an_error_here() {
+    let dir = tempfile::tempdir().unwrap();
+    let front = start(&dir).await;
+    for method in ["GetAccountSignIn", "DeleteAccountSignIn"] {
+        let refused = front.rpc(&format!("SettingService/{method}"), json!({ "id": "x" })).await;
+        assert_eq!(refused, json!({ "code": "not_found", "message": "Unknown sign-in" }));
+    }
+    assert!(front.node_got().is_empty());
+}
+
+#[tokio::test]
+async fn a_damaged_file_is_an_error_here_and_node_hears_of_damage_and_repair() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("accounts.json");
     let front = start(&dir).await;
-    // Node may have started a sign-in that is unknown here.
-    for method in ["GetAccountSignIn", "DeleteAccountSignIn"] {
-        assert_eq!(
-            front.rpc(&format!("SettingService/{method}"), json!({ "id": "x" })).await,
-            "node"
-        );
-    }
+    let changed = ("/__coc_internal/v1/event/accounts-changed".to_owned(), "{}".to_owned());
 
     std::fs::write(&file, "{").unwrap();
-    assert_eq!(front.rpc("SettingService/ListAccounts", json!({})).await, "node");
-    let update = json!({ "account": { "id": "me", "isDefault": true }, "updateMask": "isDefault" });
-    assert_eq!(front.rpc("SettingService/UpdateAccount", update).await, "node");
-    let add = json!({ "githubToken": { "token": "ghp_x" } });
-    assert_eq!(front.rpc("SettingService/CreateAccount", add).await, "node");
-    for method in ["DeleteAccount", "CheckAccountAccess"] {
-        assert_eq!(
-            front.rpc(&format!("SettingService/{method}"), json!({ "id": "me" })).await,
-            "node"
-        );
+    let requests = [
+        ("ListAccounts", json!({})),
+        ("ListAccounts", json!({ "verify": true })),
+        (
+            "UpdateAccount",
+            json!({ "account": { "id": "me", "isDefault": true }, "updateMask": "isDefault" }),
+        ),
+        ("CreateAccount", json!({ "githubToken": { "token": "ghp_x" } })),
+        ("DeleteAccount", json!({ "id": "me" })),
+        ("CheckAccountAccess", json!({ "id": "me" })),
+    ];
+    for (method, request) in requests {
+        let refused = front.rpc(&format!("SettingService/{method}"), request).await;
+        assert_eq!(refused["code"], "internal", "{method}: {refused}");
+        assert!(refused["message"].as_str().unwrap().contains("is damaged"), "{method}: {refused}");
     }
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "{");
-    // The first read after the repair is Node's too, so it sees it.
+    // Told once, not for every refused call.
+    assert_eq!(front.node_got(), std::slice::from_ref(&changed));
+
     std::fs::remove_file(&file).unwrap();
-    assert_eq!(front.rpc("SettingService/ListAccounts", json!({})).await, "node");
-    assert_eq!(front.rpc("SettingService/ListAccounts", json!({})).await, json!({}));
+    for _ in 0..2 {
+        assert_eq!(front.rpc("SettingService/ListAccounts", json!({})).await, json!({}));
+    }
+    assert_eq!(front.node_got(), [changed]);
 }
 
 /// `SettingService` can be answered here while Node owns the account list:

@@ -15,6 +15,7 @@ import { buildAwaySummary } from './conversation/awaySummary';
 import { CompactionDivider, isCompactionResultTurn } from './conversation/CompactionDivider';
 import { ChatUnreadTurnProvider } from './conversation/tool-calls/ProjectInstructionsLine';
 import { shouldInjectStreamingPlaceholder } from './streaming-placeholder';
+import { PreviousMessageButton } from './conversation/PreviousMessageButton';
 import { useMessageNavigation } from './hooks/useMessageNavigation';
 import { useConversationSearchHighlight } from './hooks/useConversationSearchHighlight';
 import { PendingTaskInfoPanel } from '../../queue/PendingTaskInfoPanel';
@@ -760,6 +761,7 @@ export function ConversationArea({
                     {tr('chat.navModeJKMoveI')}
                 </div>
             )}
+            <PreviousMessageButton scrollRef={scrollRef} scrolledUp={isScrolledUp && !isSelecting} firstTurnIndex={turnsInOrder[0]?.turnIndex} />
             <button
                 data-testid="scroll-to-bottom-btn"
                 className={cn(

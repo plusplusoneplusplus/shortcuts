@@ -13,6 +13,9 @@
 //! (`tool_preferences`), the skill source rules (`skill_sources`), the chat
 //! turn's guidance and thread list decision (`turn_context`) and the process
 //! lifecycle's settlement, token and plan file rules (`process_lifecycle`).
+//! The project orchestrator's tool lists and guidance
+//! (`orchestrator_profile`), which turns never get the plan save destination
+//! (`plan_save`) and a finished turn's performance event (`turn_perf`).
 //!
 //! Inputs arrive as the JSON the TypeScript wrapper
 //! (`packages/coc-native/src/executor-prompts.ts`) writes: a key the
@@ -25,6 +28,8 @@ pub mod chat_style;
 pub mod compaction;
 pub mod continuation;
 pub mod conversation_handoff;
+pub mod orchestrator_profile;
+pub mod plan_save;
 pub mod process_lifecycle;
 pub mod prompt_tags;
 pub mod prompt_text;
@@ -37,6 +42,7 @@ pub mod tool_approval;
 pub mod tool_ledger;
 pub mod tool_preferences;
 pub mod turn_context;
+pub mod turn_perf;
 pub mod turn_policy;
 
 use serde_json::Value as Json;
@@ -154,6 +160,9 @@ pub fn constants() -> Json {
         "DEFAULT_AGENT_INSTRUCTIONS": system_message::DEFAULT_AGENT_INSTRUCTIONS,
         "GLOBAL_SYSTEM_PROMPT_TAG": system_message::GLOBAL_SYSTEM_PROMPT_TAG,
         "SOURCE_LOCATION_MARKDOWN_LINK_SYSTEM_MESSAGE": system_message::source_location_message(),
+        "ORCHESTRATOR_EXCLUDED_BUILT_IN_TOOLS": orchestrator_profile::EXCLUDED_BUILT_IN_TOOLS,
+        "ORCHESTRATOR_EXCLUDED_LLM_TOOLS": orchestrator_profile::EXCLUDED_LLM_TOOLS,
+        "ORCHESTRATOR_GUIDANCE": orchestrator_profile::guidance(),
     })
 }
 
@@ -238,6 +247,22 @@ pub fn call(op: &str, args: &Json) -> Result<Option<Json>, String> {
                 .unwrap_or_default();
             Some(skill_config::effective_skills_json(&candidates))
         }
+        "suppressesAutoFolder" => {
+            Some(Json::Bool(plan_save::suppresses_auto_folder(arg(0), arg(1))))
+        }
+        "isRalphGrillingContext" => Some(Json::Bool(plan_save::is_ralph_grilling(arg(0), arg(1)))),
+        "suppressesPlanSaveGuidance" => {
+            Some(Json::Bool(plan_save::suppresses_plan_save_guidance(arg(0), arg(1))))
+        }
+        "computeAssistantResponseOrdinal" => {
+            Some(Json::from(turn_perf::assistant_response_ordinal(arg(0))))
+        }
+        "deriveTurnPerformanceEvent" => Some(turn_perf::derive_event(
+            &js_string(arg(0)),
+            args.get(1).unwrap_or(&Json::Null),
+            args.get(2).unwrap_or(&Json::Null),
+            arg(3).and_then(Json::as_f64).unwrap_or(f64::NAN),
+        )),
         _ => return Err(format!("unknown executor prompt operation: {op}")),
     };
     Ok(out)
