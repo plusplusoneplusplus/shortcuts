@@ -150,6 +150,28 @@ fn filters_count_list_and_clear_processes() {
 }
 
 #[test]
+fn clears_many_processes_in_short_writes() {
+    let database = open();
+    process::insert_process(&database, &process_row("live", "ws", "running", ""), &[]).unwrap();
+    for index in 0..1100 {
+        let row = process_row(&format!("p{index}"), "ws", "completed", "");
+        process::insert_process(&database, &row, &[]).unwrap();
+    }
+    let completed =
+        ProcessFilter { statuses: Some(vec!["completed".into()]), ..Default::default() };
+    let mut writes = Vec::new();
+    loop {
+        match process::clear_processes(&database, &completed).unwrap() {
+            0 => break,
+            deleted => writes.push(deleted),
+        }
+    }
+    assert!(writes.len() >= 3 && writes.iter().all(|deleted| *deleted <= 500), "{writes:?}");
+    assert_eq!(writes.iter().sum::<u64>(), 1100);
+    assert_eq!(process::get_process_ids(&database, &ProcessFilter::default()).unwrap(), ["live"]);
+}
+
+#[test]
 fn updates_whitelisted_columns_and_moves_the_binding_session() {
     let database = open();
     seed(&database, "p1", 0);

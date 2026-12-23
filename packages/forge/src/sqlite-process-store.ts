@@ -47,6 +47,8 @@ import { checkpointWal, initializeDatabase, type WalCheckpointResult } from './s
 const WAL_WATCH_MS = 5 * 60 * 1000;
 /** compactStoredToolOutput truncates the WAL after this many batches. */
 const CHECKPOINT_EVERY_BATCHES = 20;
+/** Pause between the writes of clearProcesses. */
+const CLEAR_PAUSE_MS = 5;
 import { getLogger } from '@plusplusoneplusplus/coc-core/logger';
 import { computeMessagePreview, PAGE_TURNS, processDatabaseIsJoined } from '@plusplusoneplusplus/coc-native';
 
@@ -379,7 +381,15 @@ export class SqliteProcessStore implements ProcessStore {
     }
 
     async clearProcesses(filter?: ProcessFilter): Promise<number> {
-        const changes = this.native.clearProcesses(nativeProcessFilter(filter));
+        const nativeFilter = nativeProcessFilter(filter);
+        let changes = 0;
+        for (;;) {
+            const cleared = this.native.clearProcesses(nativeFilter);
+            if (cleared === 0) break;
+            changes += cleared;
+            // Lets other work, and a write of another process, in between.
+            await new Promise(resolve => setTimeout(resolve, CLEAR_PAUSE_MS));
+        }
         this.onProcessChange?.({ type: 'processes-cleared' });
         return changes;
     }

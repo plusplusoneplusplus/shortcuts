@@ -7,7 +7,7 @@
 //! store operations can use the bounded read pool without sharing a rusqlite
 //! connection across threads.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -21,6 +21,8 @@ use rusqlite::{Connection, OpenFlags, Row as SqliteRow, Statement as SqliteState
 const SLOW_LOCK: Duration = Duration::from_millis(100);
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+/// How often a held lock is asked for again.
+const LOCK_RETRY: Duration = Duration::from_millis(1);
 /// libuv runs at most four async reads at once; the extra connections keep
 /// one free for the main thread's synchronous reads (see [`Statement::get`]).
 const DEFAULT_READ_POOL_SIZE: usize = 6;
@@ -658,9 +660,26 @@ fn is_plain_read(sql: &str) -> bool {
 }
 
 fn open_connection(path: &Path, flags: OpenFlags) -> Result<Connection> {
-    let connection = Connection::open_with_flags(path, flags)?;
-    connection.busy_timeout(BUSY_TIMEOUT)?;
+    let mut connection = Connection::open_with_flags(path, flags)?;
+    connection.busy_handler(Some(wait_for_lock))?;
     Ok(connection)
+}
+
+/// SQLite's busy handler: asks for a held lock again every [`LOCK_RETRY`] for
+/// [`BUSY_TIMEOUT`]. The one SQLite has asks every 100 ms, so a process that
+/// writes in a row, each time taking the lock again moments after it let go,
+/// kept another process out until that one's write failed.
+fn wait_for_lock(asked: i32) -> bool {
+    thread_local!(static SINCE: Cell<Option<Instant>> = const { Cell::new(None) });
+    let now = Instant::now();
+    if asked == 0 {
+        SINCE.set(Some(now));
+    }
+    if SINCE.get().is_some_and(|since| now - since >= BUSY_TIMEOUT) {
+        return false;
+    }
+    std::thread::sleep(LOCK_RETRY);
+    true
 }
 
 fn bind(statement: &mut SqliteStatement<'_>, parameters: &Parameters) -> Result<()> {
