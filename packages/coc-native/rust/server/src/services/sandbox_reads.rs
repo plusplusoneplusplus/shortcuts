@@ -278,9 +278,12 @@ impl Store {
         Ok(record)
     }
 
+    pub fn first_chats(&self) -> Result<Documents, String> {
+        Documents::new(self.database.clone(), FIRST_CHATS).map_err(|error| error.to_string())
+    }
+
     pub fn first_chat(&self, id: &str) -> Result<Option<Js>, String> {
-        let chats = Documents::new(self.database.clone(), FIRST_CHATS);
-        let chat = chats.and_then(|chats| chats.get(RECORDS_KEY, id));
+        let chat = self.first_chats()?.get(RECORDS_KEY, id);
         let Some(chat) = chat.map_err(|error| error.to_string())? else { return Ok(None) };
         let chat = Js::parse(&chat).ok_or_else(|| format!("the first chat of {id} is not JSON"))?;
         Ok(Some(chat))
