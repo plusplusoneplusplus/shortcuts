@@ -14,35 +14,35 @@ use crate::providers::service::{PullRequestsService, WorkItemsService};
 use crate::providers::types::*;
 use crate::providers::CancellationToken;
 
-struct Req {
+pub(crate) struct Req {
     method: String,
     path: String,
     body: String,
 }
 
 impl Req {
-    fn route(&self) -> String {
+    pub(crate) fn route(&self) -> String {
         format!("{} {}", self.method, self.path.split('?').next().unwrap().replace("%2F", "/"))
     }
 
-    fn body_json(&self) -> Value {
+    pub(crate) fn body_json(&self) -> Value {
         serde_json::from_str(&self.body).unwrap_or(Value::Null)
     }
 }
 
-type Reply = (u16, &'static str, String);
-type Log = Arc<Mutex<Vec<Req>>>;
+pub(crate) type Reply = (u16, &'static str, String);
+pub(crate) type Log = Arc<Mutex<Vec<Req>>>;
 
-fn ok(body: Value) -> Reply {
+pub(crate) fn ok(body: Value) -> Reply {
     (200, "application/json; charset=utf-8", body.to_string())
 }
 
-fn status(code: u16, message: &str) -> Reply {
+pub(crate) fn status(code: u16, message: &str) -> Reply {
     (code, "application/json; charset=utf-8", json!({ "message": message }).to_string())
 }
 
 /// A one-request-per-connection HTTP/1.1 server answering through `handler`.
-fn serve(handler: impl Fn(&Req) -> Reply + Send + Sync + 'static) -> (String, Log) {
+pub(crate) fn serve(handler: impl Fn(&Req) -> Reply + Send + Sync + 'static) -> (String, Log) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let log: Log = Arc::new(Mutex::new(Vec::new()));

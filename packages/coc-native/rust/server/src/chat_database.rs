@@ -66,6 +66,18 @@ impl ChatDatabase {
         Ok(())
     }
 
+    /// `work` in one transaction, which Node's writes can't come between.
+    pub async fn transaction<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Database) -> Result<T, Error> + Send + 'static,
+    ) -> Result<T, String> {
+        let database = self.get().ok_or("the chat database is not open")?;
+        tokio::task::spawn_blocking(move || database.transaction(|| work(&database)))
+            .await
+            .map_err(|error| error.to_string())?
+            .map_err(|error| error.to_string())
+    }
+
     /// Serve `open` on the internal channel.
     pub fn register(&self, registry: &mut Registry) {
         let store = self.clone();

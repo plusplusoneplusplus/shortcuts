@@ -175,6 +175,13 @@ describe('exportAllData', () => {
         expect(validation).toEqual({ valid: true });
     });
 
+    it('is no valid import with an empty entry', async () => {
+        const payload = await exportAllData({ store, dataDir });
+        for (const key of ['processes', 'workspaces', 'queueHistory', 'imageBlobs', 'repoPreferences', 'scheduleHistory']) {
+            expect(validateExportPayload({ ...payload, [key]: [null] })).toEqual({ valid: false, error: `Field "${key}" holds an empty entry` });
+        }
+    });
+
     // ========================================================================
     // Server config
     // ========================================================================

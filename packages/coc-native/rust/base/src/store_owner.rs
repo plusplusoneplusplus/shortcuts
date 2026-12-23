@@ -112,10 +112,16 @@ pub enum StoreId {
     /// The task queues, `queue_*` tables in `Sqlite`, and which task starts
     /// next (`rust/server/src/task_queues.rs`). Needs `Sqlite` moved too.
     Queue,
+    /// The clocks of chats' repeating messages (crons) and wake-ups, and what each
+    /// does when it is due (`rust/server/src/chat_timers.rs`). Needs `Sqlite` moved too.
+    ChatTimers,
+    /// The clocks of the pull request watches (CI auto-fix), and what each does
+    /// when it is due (`rust/server/src/pr_watches.rs`). Needs `Sqlite` moved too.
+    PrWatches,
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 23] = [
+    pub const ALL: [StoreId; 25] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -139,6 +145,8 @@ impl StoreId {
         StoreId::GitOps,
         StoreId::Settings,
         StoreId::Queue,
+        StoreId::ChatTimers,
+        StoreId::PrWatches,
     ];
 
     /// The id used in the environment, the TS API and channel paths.
@@ -167,6 +175,8 @@ impl StoreId {
             StoreId::GitOps => "git_ops",
             StoreId::Settings => "settings",
             StoreId::Queue => "queue",
+            StoreId::ChatTimers => "chat_timers",
+            StoreId::PrWatches => "pr_watches",
         }
     }
 
@@ -359,7 +369,9 @@ mod tests {
                 "sqlite",
                 "git_ops",
                 "settings",
-                "queue"
+                "queue",
+                "chat_timers",
+                "pr_watches"
             ]
         );
     }
