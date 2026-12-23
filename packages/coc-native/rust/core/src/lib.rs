@@ -37,6 +37,7 @@ pub mod forge_skills;
 pub mod forge_tasks;
 pub mod forge_utils;
 pub mod git;
+pub mod git_file_history;
 pub mod github;
 pub mod image_file;
 pub mod js_yaml;

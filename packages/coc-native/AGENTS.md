@@ -50,6 +50,7 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - Paths stay relative to the repo.
 - Commit decoration reads every ref and dominates the cost of a log page. Request it once per page.
 - `forge_git/services.rs` (`WorkingTreeService`, `GitRangeService`) and `forge_git/local_patch.rs` (the local patch loaders) answer one `wt.*`, `range.*` or `patch.*` operation per crossing, with the lines they logged. Their golden is `tests/fixtures/forge_git_services`, recorded from the pre-port TypeScript.
+- `git_file_history` (`src/git-file-history.ts`) is a file's history (`git log --follow`, paged by slicing from HEAD so renames stay tracked), its blame at HEAD (`git blame --porcelain`) and a rename commit's two-path patch, plus `resolveWorkingTreePath` and `toRepoRelative`, the path rules every per-file git read in coc shares. Paths follow Node's `path` for an explicit flavour (`NodePath`); git runs on `execGitAsync`'s route. A 400 rejects with `GitFileRequestError`, which coc's `git-read-ops.ts` turns into its `badRequest`. `rust/core/tests/fixtures/git_file_history/golden.json` pins the TypeScript it replaced: path cases in both flavours (win32 with a drive-letter cwd), parser cases, and scripted repositories with fixed dates (`tests/git_file_history.rs`, `test/git-file-history-boundary.test.ts`).
 
 ### Files
 
