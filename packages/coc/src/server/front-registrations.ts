@@ -15,6 +15,7 @@ import { gitFrontRegistration } from './git/front-registration';
 import { teamsChatsFrontRegistration, type FrontTeamsChats } from './messaging/front-teams-chats';
 import { repoPreferencesFrontRegistration } from './preferences/front-registration';
 import { chatEventsFrontRegistration } from './processes/front-chat-events';
+import { repoFilesFrontRegistration } from './repos/files-front-registration';
 import { pullRequestFrontRegistration } from './repos/front-registration';
 import type { RepoTreeService } from './repos/tree-service';
 import type { ChatContextDeps } from './rpc/chat-context';
@@ -33,7 +34,7 @@ export interface FrontRegistrationDeps {
     dataDir: string;
     store: ProcessStore;
     scheduleManager: ScheduleManager;
-    repoTreeService: Pick<RepoTreeService, 'resolveRepoRecord'>;
+    repoTreeService: Pick<RepoTreeService, 'resolveRepoRecord' | 'refreshFileIndexes'>;
     /** The page sockets; undefined until they are up. */
     getWsServer: () => Pick<ProcessWebSocketServer, 'broadcastGitChanged' | 'broadcastProcessEvent'> | undefined;
     /** The queue's hooks that chat events update. */
@@ -65,6 +66,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         pairingFrontRegistration(deps.devices),
         projectClonesFrontRegistration(deps),
         pullRequestFrontRegistration(deps),
+        repoFilesFrontRegistration(deps),
         repoPreferencesFrontRegistration(deps),
         sandboxFrontRegistration(deps.sandboxes),
         scheduleFrontRegistration({ dataDir, store, manager }),

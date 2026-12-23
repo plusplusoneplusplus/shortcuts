@@ -67,10 +67,24 @@ pub fn update_repo_preferences(
     policy: &ToolPolicy,
     edit: impl FnOnce(&mut Val),
 ) -> Result<(), String> {
-    settings_files::change(file_path, |text| {
+    try_update_repo_preferences(file_path, policy, |preferences| {
+        edit(preferences);
+        Ok::<_, std::convert::Infallible>(())
+    })
+    .map(|changed| changed.unwrap_or_else(|never| match never {}))
+}
+
+/// [`update_repo_preferences`] for an edit that may refuse (the inner `Err`):
+/// then nothing is written, like a change that throws in Node.
+pub fn try_update_repo_preferences<E>(
+    file_path: &str,
+    policy: &ToolPolicy,
+    edit: impl FnOnce(&mut Val) -> Result<(), E>,
+) -> Result<Result<(), E>, String> {
+    settings_files::try_change(file_path, |text| {
         let mut preferences = validated(text.and_then(parse_object), policy);
-        edit(&mut preferences);
-        validate_per_repo_preferences(&preferences, policy).pretty().unwrap_or_default()
+        edit(&mut preferences)?;
+        Ok(validate_per_repo_preferences(&preferences, policy).pretty().unwrap_or_default())
     })
 }
 

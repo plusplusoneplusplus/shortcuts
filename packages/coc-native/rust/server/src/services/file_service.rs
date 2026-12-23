@@ -1,49 +1,82 @@
-//! `coc.v1.FileService` reads answered by this front: `ListFiles` and
-//! `GetFile` on repo roots, and `ListFiles` on the server root (the repo folder
-//! picker).
+//! `coc.v1.FileService` answered by this front, behind
+//! `COC_SERVICE_OWNER_FILE_SERVICE=server`.
+//!
+//! Answered here:
+//! - `ListFiles` and `GetFile` on repo roots, and `ListFiles` on the server
+//!   root (the repo folder picker);
+//! - `SearchFiles` text search on repo roots (below);
+//! - `CreateFile`, `UpdateFile`, `DeleteFile` and `ReplaceText` on repo roots
+//!   (`file_writes`), which also tell Node to walk the repo's file indexes
+//!   again (`repo-files-changed`);
+//! - `ListRoots`, and `CreateRoot` and `DeleteRoot` while this process owns
+//!   the settings files (`file_roots`).
 //!
 //! The file work is `coc_native_core`'s, the code the Node server runs through
 //! the addon, so both processes refuse the same paths. A repo's folder comes
 //! from the Node server on every call (`rpc::registered_repo_root`, not
 //! `rpc::repo_root`: Node's file reads refuse sandbox checkout ids, which
-//! `repo_root` answers): this process opens no CoC store. The Node implementation is `listFiles`/`getFile` in coc's
-//! `server/rpc/file-service.ts`.
+//! `repo_root` answers): this process opens no CoC store but the settings
+//! files. The Node implementation is coc's `server/rpc/file-service.ts`. A
+//! failed question to Node is an error (`node_query_failed`), never Node's turn.
 //!
 //! Declined, so Node answers:
-//! - every other root kind (notes, project files, tasks, artifacts), previews,
-//!   and requests without an id or path, which Node refuses in its own words;
-//! - a whole repo listed recursively: Node keeps that index warm;
+//! - every other root kind (notes, project files, tasks, artifacts, and in
+//!   `SearchFiles` project roots), previews, and `ListFiles`/`GetFile`
+//!   requests without an id or path, which Node refuses in its own words;
+//! - a whole repo listed recursively, and `SearchFiles` by name: both read the
+//!   index Node keeps warm;
+//! - `SearchFiles` with `tracked_only` on a WSL checkout: Node runs its
+//!   `git ls-files` through its WSL adapter;
+//! - `ReplaceText` with a regular expression the matcher refuses: Node words
+//!   the error with its JavaScript engine;
 //! - `GetFile` on the server root: which files may be read depends on Node's
-//!   data folder and workspace list.
+//!   data folder and workspace list;
+//! - `RevealFile` (not registered): it starts the desktop's file manager from
+//!   the Node server's session;
+//! - `RunCanvas` (not registered): it runs Kusto queries with Node's accounts
+//!   and starts Copilot extensions in Node's canvas extension host.
 
 use std::net::SocketAddr;
 
 use coc_api::v1::{
-    BrowseRoot, File, FileView, GetFileRequest, GetFileResponse, ListFilesRequest,
-    ListFilesResponse, RootKind,
+    BrowseRoot, File, FileSearchResult, FileView, GetFileRequest, GetFileResponse,
+    ListFilesRequest, ListFilesResponse, Root, RootKind, SearchFilesRequest, SearchFilesResponse,
+    TextRange,
 };
+use coc_base::workspace::{ExecutionContext, Host};
+use coc_native_core::content_search::{ContentMatch, ContentSearchOptions};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::repo_files::{
-    list_directory, list_files, read_blob, RepoFilesError, TreeEntry,
+    list_directory, list_files, read_blob, search_content, RepoFilesError, TreeEntry,
 };
 use coc_native_core::workspaces::server_fs;
+use serde_json::json;
 
-use super::{Answer, Code, ConnectError, Registry};
+use super::{node_query_failed, Answer, Code, ConnectError, Registry};
+use crate::rpc::{self, Upstream};
 use crate::services::ServiceContext;
-use crate::rpc::{self, RpcError};
 
 pub const SERVICE: &str = "FileService";
 pub const LIST_FILES: &str = "coc.v1.FileService/ListFiles";
 pub const GET_FILE: &str = "coc.v1.FileService/GetFile";
+pub const SEARCH_FILES: &str = "coc.v1.FileService/SearchFiles";
 
 /// Node's `RepoTreeService` cap: entries per folder, or per recursive listing.
 const MAX_ENTRIES: usize = 5000;
 const MAX_DEPTH: i32 = 5;
+/// coc's `CONTENT_SEARCH_MAX_RESULTS`: text search's default and cap.
+const CONTENT_SEARCH_MAX_RESULTS: i32 = 500;
+/// The event that has Node re-walk a repo's file indexes (coc's
+/// `server/front-events.ts`), as its own writes do before they answer.
+const FILES_CHANGED: &str = "repo-files-changed";
 
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let node = context.node.addr;
     registry.register_unary(LIST_FILES, move |req| list(node, req));
     registry.register_unary(GET_FILE, move |req| get(node, req));
+    registry.register_unary(SEARCH_FILES, move |req| search(node, req));
+    super::file_writes::register(registry, context);
+    super::file_roots::register(registry, context);
 }
 
 async fn list(node: SocketAddr, req: ListFilesRequest) -> Result<ListFilesResponse, Answer> {
@@ -118,20 +151,165 @@ async fn repo_folder(node: SocketAddr, id: &str, path: &str) -> Result<String, A
     if id.is_empty() {
         return Err(Answer::Decline);
     }
-    if path.split(['/', '\\']).any(|segment| segment == "..") {
-        let message = "Invalid path: directory traversal not allowed";
-        return Err(ConnectError::new(Code::InvalidArgument, message).into());
+    if traverses(path) {
+        return Err(invalid(TRAVERSAL));
     }
-    match rpc::registered_repo_root(node, id).await {
-        Ok(Some(root)) => Ok(root),
-        Ok(None) => Err(ConnectError::new(Code::NotFound, format!("Unknown repo: {id}")).into()),
-        Err(RpcError::Transport(error)) => {
-            eprintln!("[coc-server] FileService: no repo folder from the Node server: {error}");
-            Err(ConnectError::new(Code::Unavailable, "the CoC server is not reachable").into())
+    repo_root(node, id).await?.ok_or_else(|| unknown_repo(id))
+}
+
+/// Node's refusal of a path with a `..` segment.
+pub(crate) const TRAVERSAL: &str = "Invalid path: directory traversal not allowed";
+
+/// Whether `path` has a `..` segment (Node's `known`).
+pub(crate) fn traverses(path: &str) -> bool {
+    path.split(['/', '\\']).any(|segment| segment == "..")
+}
+
+pub(crate) fn unknown_repo(id: &str) -> Answer {
+    ConnectError::new(Code::NotFound, format!("Unknown repo: {id}")).into()
+}
+
+pub(crate) fn invalid(message: impl Into<String>) -> Answer {
+    ConnectError::new(Code::InvalidArgument, message).into()
+}
+
+/// coc's `required`: an empty field is the caller's mistake.
+pub(crate) fn required<'a>(value: &'a str, name: &str) -> Result<&'a str, Answer> {
+    if value.is_empty() {
+        return Err(invalid(format!("{name} is required")));
+    }
+    Ok(value)
+}
+
+/// The folder of registered repo `id` as Node's `resolveRepoRoot` finds it
+/// now, or `None` when Node's workspace list has no such repo.
+pub(crate) async fn repo_root(node: SocketAddr, id: &str) -> Result<Option<String>, Answer> {
+    rpc::registered_repo_root(node, id)
+        .await
+        .map_err(|error| node_query_failed("asking Node for the repo folder", error))
+}
+
+/// Tell Node that files of repo `id` changed here, and wait until its file
+/// indexes are walked again, as its own writes do before they answer. Run it
+/// on a task of its own with the write, so a client that goes away doesn't
+/// leave Node's search behind.
+pub(crate) async fn files_changed(node: &Upstream, id: &str) {
+    rpc::send_event(node, FILES_CHANGED, &json!({ "repoId": id })).await;
+}
+
+/// What `opsFor` makes of a root in the calls on its files: the repo id of a
+/// repo root, Node's refusal of a root no file call takes, or `Decline` for
+/// the roots Node answers (notes, project files, tasks, artifacts) and, in
+/// `SearchFiles`, project roots.
+pub(crate) fn repo_root_id(root: Option<&Root>, search: bool) -> Result<String, Answer> {
+    let root = root.cloned().unwrap_or_default();
+    match RootKind::try_from(root.kind) {
+        Ok(RootKind::Notes | RootKind::ProjectFiles | RootKind::Tasks | RootKind::Artifacts) => {
+            Err(Answer::Decline)
         }
-        // Node did answer: let it answer the request itself, too.
-        Err(RpcError::Status(..) | RpcError::Decode(_)) => Err(Answer::Decline),
+        Ok(RootKind::Project) if search => Err(Answer::Decline),
+        Ok(RootKind::Server) => {
+            Err(invalid("the server root is read-only: ListFiles and GetFile only"))
+        }
+        kind => {
+            required(&root.id, "root.id")?;
+            match kind {
+                Ok(RootKind::Repo) => Ok(root.id),
+                Ok(RootKind::Project) => {
+                    Err(invalid("project roots are searched only (SearchFiles)"))
+                }
+                _ => Err(invalid("root.kind is required")),
+            }
+        }
     }
+}
+
+/// `SearchFiles` on a repo root, text search only: Node's `search` of
+/// `repoRoot`. A name search ranks the files of Node's warm index, so it is
+/// declined, as is a Git-tracked search of a WSL checkout, whose `git ls-files`
+/// Node runs through its WSL adapter.
+async fn search(node: SocketAddr, req: SearchFilesRequest) -> Result<SearchFilesResponse, Answer> {
+    if !req.content {
+        return Err(Answer::Decline);
+    }
+    let id = repo_root_id(req.root.as_ref(), true)?;
+    let query = required(&req.query, "query")?.to_owned();
+    if traverses(&req.path) {
+        return Err(invalid(TRAVERSAL));
+    }
+    let folder = repo_root(node, &id).await?.ok_or_else(|| unknown_repo(&id))?;
+    if req.tracked_only
+        && matches!(Host::current().resolve_context(Some(&folder)), ExecutionContext::Wsl { .. })
+    {
+        return Err(Answer::Decline);
+    }
+    let limit = if req.limit > 0 { req.limit } else { CONTENT_SEARCH_MAX_RESULTS };
+    let limit = limit.min(CONTENT_SEARCH_MAX_RESULTS);
+    let options = ContentSearchOptions {
+        path: Some(if req.path.is_empty() { ".".to_owned() } else { req.path }),
+        case_sensitive: req.case_sensitive,
+        whole_word: req.whole_word,
+        regex: req.regex,
+        show_ignored: req.show_ignored,
+        include: req.include,
+        exclude: req.exclude,
+        max_results: limit.max(1) as usize,
+        ..ContentSearchOptions::default()
+    };
+    let (tracked, untracked) = (req.tracked_only, req.include_untracked);
+    let found = blocking(move || {
+        search_content(folder.as_ref(), &query, options, tracked, untracked, None)
+            .map_err(repo_error)
+    })
+    .await?;
+    Ok(SearchFilesResponse {
+        results: by_line(found.matches),
+        truncated: found.truncated,
+        ..Default::default()
+    })
+}
+
+/// One result per line with every hit on it; a piece of a multi-line match
+/// stays its own. In the order each line first appears, as Node's `Map`.
+fn by_line(matches: Vec<ContentMatch>) -> Vec<FileSearchResult> {
+    let mut results: Vec<FileSearchResult> = Vec::new();
+    let mut at: std::collections::HashMap<(String, u32, Option<u32>), usize> =
+        std::collections::HashMap::new();
+    for hit in matches {
+        let range = code_point_range(&hit.text, hit.start_column, hit.end_column);
+        let key = (hit.path.clone(), hit.line, hit.group);
+        let index = *at.entry(key).or_insert_with(|| {
+            results.push(FileSearchResult {
+                path: hit.path,
+                line: hit.line as i32,
+                text: hit.text,
+                before: hit.before,
+                after: hit.after,
+                group: hit.group.map(|group| group as i32),
+                ..Default::default()
+            });
+            results.len() - 1
+        });
+        results[index].highlights.push(range);
+    }
+    results
+}
+
+/// coc-api's `codePointRange`: a UTF-16 span of `text` in code points.
+fn code_point_range(text: &str, start: u32, end: u32) -> TextRange {
+    let before = |index: u32| {
+        let (mut units, mut count) = (0u32, 0i32);
+        for c in text.chars() {
+            if units >= index {
+                break;
+            }
+            units += c.len_utf16() as u32;
+            count += 1;
+        }
+        count
+    };
+    let from = before(start);
+    TextRange { start: from, length: before(end) - from }
 }
 
 /// The folder picker: Node's `browseServerFolder`.
@@ -200,7 +378,7 @@ fn items<'a>(value: &'a Js, key: &str) -> &'a [Js] {
 }
 
 /// File work off the async threads.
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, Answer> + Send + 'static,
 ) -> Result<T, Answer> {
     tokio::task::spawn_blocking(work).await.unwrap_or_else(|error| {
@@ -210,7 +388,9 @@ async fn blocking<T: Send + 'static>(
 }
 
 /// Node's `repoCall`: it picks the code from the message.
-fn repo_error(error: RepoFilesError) -> Answer {
+pub(crate) fn repo_error(error: RepoFilesError) -> Answer {
+    // The addon marks it, and `searchContent` strips the mark again.
+    let tracked = matches!(error, RepoFilesError::TrackedUnavailable(_));
     let message = error.to_string();
     let lower = message.to_ascii_lowercase();
     let code = if matches!(error, RepoFilesError::PathTraversal | RepoFilesError::InvalidArg(_))
@@ -218,6 +398,8 @@ fn repo_error(error: RepoFilesError) -> Answer {
         || lower.starts_with("not a file")
     {
         Code::InvalidArgument
+    } else if tracked {
+        Code::FailedPrecondition
     } else if lower.contains("not found") || lower.contains("does not exist") {
         Code::NotFound
     } else {
@@ -226,11 +408,11 @@ fn repo_error(error: RepoFilesError) -> Answer {
     ConnectError::new(code, message).into()
 }
 
-fn clean(path: &str) -> &str {
+pub(crate) fn clean(path: &str) -> &str {
     path.trim_matches('/')
 }
 
-fn file(path: String, size: i64) -> File {
+pub(crate) fn file(path: String, size: i64) -> File {
     let name = path[path.rfind('/').map_or(0, |at| at + 1)..].to_owned();
     File { path, name, size, ..Default::default() }
 }
@@ -289,6 +471,24 @@ mod tests {
             crate::json::encode(&browse_response(&listed)),
             r#"{"files":[{"path":"C:/x","name":"x","isDir":true,"isGitRepo":true}],"rootPath":"C:\\","drives":["C:\\"],"browseRoots":[{"label":"C:\\","path":"C:\\"}]}"#
         );
+    }
+
+    #[test]
+    fn tracked_search_failures_are_a_precondition() {
+        let error = RepoFilesError::TrackedUnavailable("no git".into());
+        let Answer::Error(error) = repo_error(error) else { panic!("not an error") };
+        assert_eq!(error.code, Code::FailedPrecondition);
+        assert_eq!(error.message, "Git-tracked search is unavailable: no git");
+    }
+
+    #[test]
+    fn highlights_count_code_points() {
+        let range = |text, start, end| {
+            let range = code_point_range(text, start, end);
+            (range.start, range.length)
+        };
+        assert_eq!(range("a😀b😀", 3, 6), (2, 2));
+        assert_eq!(range("abc", 1, 9), (1, 2));
     }
 
     #[test]

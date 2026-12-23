@@ -1,0 +1,622 @@
+//! With `COC_SERVICE_OWNER_FILE_SERVICE=server` the front writes and searches
+//! repo files and keeps the notes roots itself; Node only names the repo
+//! folder, the data folder, and hears what changed. That the answers equal
+//! Node's is checked by coc's
+//! `test/conformance/rust-front-files.conformance.test.ts`.
+
+use std::convert::Infallible;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use bytes::Bytes;
+use coc_api::v1::{ListReposRequest, ListReposResponse, Repo};
+use coc_api::Message;
+use coc_base::service_owner::ServiceOwners;
+use coc_server::rpc::Upstream;
+use coc_server::services::{self, Answer, Code, Registry};
+use coc_server::stores::Stores;
+use http_body_util::{BodyExt, Full};
+use hyper::body::Incoming;
+use hyper::header::{HeaderMap, HeaderValue, CONTENT_LENGTH, CONTENT_TYPE};
+use hyper::{Method, Request, Response, StatusCode};
+use hyper_util::rt::TokioIo;
+use serde_json::{json, Value};
+use tokio::net::TcpListener;
+
+/// The internal calls the fake Node server got: name and body.
+type Seen = Arc<Mutex<Vec<(String, Value)>>>;
+
+/// A Node server that knows repo `r` at `repo` and the virtual workspace `v`;
+/// `broken` makes its `ListRepos` fail.
+async fn front(data_dir: &Path, repo: &Path, settings: bool, broken: bool) -> (Registry, Seen) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let seen = Seen::default();
+    let record = seen.clone();
+    let data_dir = data_dir.to_str().unwrap().to_owned();
+    let repos = vec![
+        Repo { id: "r".into(), root_path: repo.to_str().unwrap().into(), ..Default::default() },
+        Repo {
+            id: "v".into(),
+            root_path: repo.to_str().unwrap().into(),
+            r#virtual: true,
+            ..Default::default()
+        },
+    ];
+    tokio::spawn(async move {
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            let (record, data_dir, repos) = (record.clone(), data_dir.clone(), repos.clone());
+            let service = hyper::service::service_fn(move |req: Request<Incoming>| {
+                let (record, data_dir, repos) = (record.clone(), data_dir.clone(), repos.clone());
+                async move {
+                    let path = req.uri().path().to_owned();
+                    let body = req.into_body().collect().await.unwrap().to_bytes();
+                    if path.ends_with("/ListRepos") {
+                        if broken {
+                            let mut res = Response::new(Full::new(Bytes::from("{}")));
+                            *res.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
+                            return Ok::<_, Infallible>(res);
+                        }
+                        let ask = ListReposRequest::decode(body).unwrap();
+                        let repos = repos
+                            .into_iter()
+                            .filter(|repo| ask.ids.contains(&repo.id))
+                            // Only `all` says which ones are virtual.
+                            .map(|repo| Repo { r#virtual: repo.r#virtual && ask.all, ..repo })
+                            .collect();
+                        let answer = ListReposResponse { repos, ..Default::default() };
+                        return Ok(Response::new(Full::new(Bytes::from(answer.encode_to_vec()))));
+                    }
+                    let name = path.rsplit('/').next().unwrap().to_owned();
+                    record
+                        .lock()
+                        .unwrap()
+                        .push((name.clone(), serde_json::from_slice(&body).unwrap()));
+                    let result = if name == "data-dir" {
+                        json!({ "dataDir": data_dir })
+                    } else {
+                        Value::Null
+                    };
+                    let answer = json!({ "result": result }).to_string();
+                    Ok(Response::new(Full::new(Bytes::from(answer))))
+                }
+            });
+            tokio::spawn(
+                hyper::server::conn::http1::Builder::new()
+                    .serve_connection(TokioIo::new(stream), service),
+            );
+        }
+    });
+    let owners = [("COC_SERVICE_OWNER_FILE_SERVICE".to_owned(), "server".to_owned())];
+    let owners = ServiceOwners::from_vars(services::SERVED, owners).unwrap();
+    let node = Upstream { addr, secret: HeaderValue::from_static("s") };
+    let stores = Stores { settings, ..Stores::default() };
+    (Registry::for_owners(&owners, &node, &stores), seen)
+}
+
+async fn call(registry: &Registry, method: &str, body: Value) -> Result<Value, Answer> {
+    let body = body.to_string();
+    let mut headers = HeaderMap::new();
+    headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    headers.insert(CONTENT_LENGTH, HeaderValue::from(body.len()));
+    let uri = format!("/rpc/coc.v1.FileService/{method}").parse().unwrap();
+    let peer = "127.0.0.1:5000".parse().unwrap();
+    let (handler, codec) = registry.route(&Method::POST, &uri, &headers, peer).unwrap();
+    match handler(codec, Bytes::from(body)).await {
+        Answer::Message(bytes) => Ok(serde_json::from_slice(&bytes).unwrap()),
+        other => Err(other),
+    }
+}
+
+/// The error a call answers, as (code, message).
+async fn refused(registry: &Registry, method: &str, body: Value) -> (Code, String) {
+    match call(registry, method, body.clone()).await {
+        Err(Answer::Error(error)) => (error.code, error.message),
+        other => panic!("{method} {body}: {other:?}"),
+    }
+}
+
+fn events(seen: &Seen) -> Vec<(String, Value)> {
+    std::mem::take(&mut *seen.lock().unwrap())
+}
+
+fn changed() -> (String, Value) {
+    ("repo-files-changed".to_owned(), json!({ "repoId": "r" }))
+}
+
+const REPO: &str = "ROOT_KIND_REPO";
+
+struct Dirs {
+    data: tempfile::TempDir,
+    repo: tempfile::TempDir,
+}
+
+fn dirs() -> Dirs {
+    let repo = tempfile::tempdir().unwrap();
+    std::fs::write(repo.path().join("a.txt"), "one\nfoo bar foo\n").unwrap();
+    std::fs::create_dir(repo.path().join("src")).unwrap();
+    std::fs::write(repo.path().join("src/b.ts"), "const foo = 1;\n").unwrap();
+    Dirs { data: tempfile::tempdir().unwrap(), repo }
+}
+
+#[tokio::test]
+async fn by_default_node_answers_every_method() {
+    let owners =
+        ServiceOwners::from_vars(services::SERVED, Vec::<(String, String)>::new()).unwrap();
+    let node =
+        Upstream { addr: "127.0.0.1:1".parse().unwrap(), secret: HeaderValue::from_static("s") };
+    assert!(Registry::for_owners(&owners, &node, &Stores::default()).is_empty());
+    // With the switch on, the actions that need Node's desktop or canvases stay there.
+    let dirs = dirs();
+    let (registry, _) = front(dirs.data.path(), dirs.repo.path(), true, false).await;
+    let methods = registry.methods();
+    for method in ["RevealFile", "RunCanvas"] {
+        assert!(!methods.contains(&format!("coc.v1.FileService/{method}").as_str()), "{method}");
+    }
+}
+
+#[tokio::test]
+async fn creates_updates_and_deletes_repo_files() {
+    let dirs = dirs();
+    let (registry, seen) = front(dirs.data.path(), dirs.repo.path(), false, false).await;
+    let root = json!({ "kind": REPO, "id": "r" });
+    let file = dirs.repo.path().join("new/c.md");
+
+    let created = call(
+        &registry,
+        "CreateFile",
+        json!({ "root": root, "path": "/new/c.md/", "content": "é" }),
+    );
+    assert_eq!(
+        created.await.unwrap(),
+        json!({ "file": { "path": "new/c.md", "name": "c.md", "size": "2" } })
+    );
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "é");
+    assert_eq!(events(&seen), [changed()]);
+
+    let update =
+        json!({ "root": root, "path": "new/c.md", "updateMask": "content", "content": "two" });
+    let updated = call(&registry, "UpdateFile", update).await.unwrap();
+    assert_eq!(updated, json!({ "file": { "path": "new/c.md", "name": "c.md", "size": "3" } }));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "two");
+    assert_eq!(events(&seen), [changed()]);
+
+    // A move is refused after the content is written, as in Node.
+    let both = json!({ "root": root, "path": "new/c.md", "updateMask": "content,path", "content": "3", "file": { "path": "d.md" } });
+    let refusal = refused(&registry, "UpdateFile", both).await;
+    assert_eq!(
+        refusal,
+        (Code::InvalidArgument, "repo files can't be moved here; use GitService".into())
+    );
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "3");
+    assert_eq!(events(&seen), [changed()]);
+
+    assert_eq!(
+        call(&registry, "DeleteFile", json!({ "root": root, "path": "new" })).await.unwrap(),
+        json!({})
+    );
+    assert!(!dirs.repo.path().join("new").exists());
+    assert_eq!(events(&seen), [changed()]);
+    let missing = refused(&registry, "DeleteFile", json!({ "root": root, "path": "new" })).await;
+    assert_eq!(missing.0, Code::NotFound);
+    assert_eq!(events(&seen), []);
+}
+
+#[tokio::test]
+async fn refuses_writes_in_nodes_words() {
+    let dirs = dirs();
+    let (registry, seen) = front(dirs.data.path(), dirs.repo.path(), false, false).await;
+    let root = json!({ "kind": REPO, "id": "r" });
+    let invalid = |message: &str| (Code::InvalidArgument, message.to_owned());
+    for (method, body, expected) in [
+        (
+            "CreateFile",
+            json!({ "root": root, "path": "a.txt" }),
+            (Code::AlreadyExists, "a.txt already exists".to_owned()),
+        ),
+        (
+            "CreateFile",
+            json!({ "root": root, "path": "src" }),
+            (Code::AlreadyExists, "src already exists".to_owned()),
+        ),
+        // Node's `exists` takes a refused path for a taken one.
+        (
+            "CreateFile",
+            json!({ "root": root, "path": "../x" }),
+            (Code::AlreadyExists, "../x already exists".to_owned()),
+        ),
+        (
+            "CreateFile",
+            json!({ "root": root, "path": "x", "isDir": true }),
+            invalid("folders can't be created in a repo root"),
+        ),
+        (
+            "CreateFile",
+            json!({ "root": root, "path": "x", "binary": true }),
+            invalid("repo files are written as text"),
+        ),
+        ("CreateFile", json!({ "root": root, "path": "/" }), invalid("path is required")),
+        (
+            "CreateFile",
+            json!({ "root": { "kind": REPO, "id": "nope" }, "path": "x" }),
+            (Code::NotFound, "Unknown repo: nope".to_owned()),
+        ),
+        (
+            "CreateFile",
+            json!({ "root": { "kind": REPO }, "path": "x" }),
+            invalid("root.id is required"),
+        ),
+        ("CreateFile", json!({ "path": "x" }), invalid("root.id is required")),
+        (
+            "CreateFile",
+            json!({ "root": { "id": "r" }, "path": "x" }),
+            invalid("root.kind is required"),
+        ),
+        (
+            "CreateFile",
+            json!({ "root": { "kind": "ROOT_KIND_SERVER" }, "path": "x" }),
+            invalid("the server root is read-only: ListFiles and GetFile only"),
+        ),
+        (
+            "CreateFile",
+            json!({ "root": { "kind": "ROOT_KIND_PROJECT", "id": "p" }, "path": "x" }),
+            invalid("project roots are searched only (SearchFiles)"),
+        ),
+        ("UpdateFile", json!({ "root": root }), invalid("path is required")),
+        (
+            "UpdateFile",
+            json!({ "root": root, "path": "a.txt" }),
+            invalid("update_mask is required"),
+        ),
+        (
+            "UpdateFile",
+            json!({ "root": root, "updateMask": "order" }),
+            invalid("order is for notes folders"),
+        ),
+        (
+            "UpdateFile",
+            json!({ "root": root, "path": "a.txt", "updateMask": "name,x" }),
+            invalid("can't update name, x"),
+        ),
+        (
+            "UpdateFile",
+            json!({ "root": root, "path": "a.txt", "updateMask": "noteChat" }),
+            invalid("note chats are on notes roots"),
+        ),
+        (
+            "UpdateFile",
+            json!({ "root": root, "path": "a.txt", "updateMask": "noteChat,content" }),
+            invalid("note_chat is updated on its own"),
+        ),
+        (
+            "UpdateFile",
+            json!({ "root": root, "path": "a.txt", "updateMask": "pinned" }),
+            invalid("only project files can be pinned"),
+        ),
+        (
+            "UpdateFile",
+            json!({ "root": root, "path": "a.txt", "updateMask": "path" }),
+            invalid("file.path is required"),
+        ),
+        (
+            "UpdateFile",
+            json!({ "root": root, "path": "../a.txt", "updateMask": "content" }),
+            invalid("Invalid path: directory traversal not allowed"),
+        ),
+        ("DeleteFile", json!({ "root": root }), invalid("path is required")),
+        (
+            "DeleteFile",
+            json!({ "root": { "kind": REPO, "id": "v" }, "path": "a.txt" }),
+            (Code::NotFound, "Unknown or non-physical workspace".to_owned()),
+        ),
+        (
+            "DeleteFile",
+            json!({ "root": root, "path": "../a.txt" }),
+            invalid("Deletion requires a workspace-relative path without traversal"),
+        ),
+    ] {
+        assert_eq!(refused(&registry, method, body.clone()).await, expected, "{method} {body}");
+    }
+    assert_eq!(events(&seen), []);
+    assert_eq!(
+        std::fs::read_to_string(dirs.repo.path().join("a.txt")).unwrap(),
+        "one\nfoo bar foo\n"
+    );
+
+    // An I/O error: a file where a folder should be.
+    let blocked =
+        json!({ "root": root, "path": "a.txt/x", "updateMask": "content", "content": "x" });
+    assert_eq!(refused(&registry, "UpdateFile", blocked).await.0, Code::Internal);
+    assert_eq!(events(&seen), []);
+}
+
+#[tokio::test]
+async fn leaves_other_roots_and_shapes_to_node() {
+    let dirs = dirs();
+    let (registry, seen) = front(dirs.data.path(), dirs.repo.path(), true, false).await;
+    for kind in
+        ["ROOT_KIND_NOTES", "ROOT_KIND_PROJECT_FILES", "ROOT_KIND_TASKS", "ROOT_KIND_ARTIFACTS"]
+    {
+        let root = json!({ "kind": kind, "id": "r" });
+        for (method, body) in [
+            ("CreateFile", json!({ "root": root, "path": "x" })),
+            ("UpdateFile", json!({ "root": root, "path": "x" })),
+            ("DeleteFile", json!({ "root": root, "path": "x" })),
+            ("SearchFiles", json!({ "root": root, "query": "x", "content": true })),
+        ] {
+            assert_eq!(
+                call(&registry, method, body.clone()).await,
+                Err(Answer::Decline),
+                "{method} {body}"
+            );
+        }
+    }
+    let root = json!({ "kind": REPO, "id": "r" });
+    for (method, body) in [
+        // Name search ranks Node's warm index.
+        ("SearchFiles", json!({ "root": root, "query": "foo" })),
+        (
+            "SearchFiles",
+            json!({ "root": { "kind": "ROOT_KIND_PROJECT", "id": "p" }, "query": "x", "content": true }),
+        ),
+        // Only Node's engine words a bad pattern.
+        ("ReplaceText", json!({ "root": root, "query": "(", "regex": true, "files": [] })),
+    ] {
+        assert_eq!(
+            call(&registry, method, body.clone()).await,
+            Err(Answer::Decline),
+            "{method} {body}"
+        );
+    }
+    assert_eq!(events(&seen), []);
+}
+
+#[tokio::test]
+async fn searches_and_replaces_text() {
+    let dirs = dirs();
+    let (registry, seen) = front(dirs.data.path(), dirs.repo.path(), false, false).await;
+    let root = json!({ "kind": REPO, "id": "r" });
+    let found =
+        call(&registry, "SearchFiles", json!({ "root": root, "query": "foo", "content": true }))
+            .await
+            .unwrap();
+    assert_eq!(
+        found,
+        json!({ "results": [
+            { "path": "a.txt", "line": 2, "text": "foo bar foo", "highlights": [{ "length": 3 }], "before": ["one"] },
+            { "path": "src/b.ts", "line": 1, "text": "const foo = 1;", "highlights": [{ "start": 6, "length": 3 }] },
+        ] })
+    );
+    let scoped =
+        json!({ "root": root, "query": "foo", "content": true, "path": "src", "limit": 1 });
+    assert_eq!(
+        call(&registry, "SearchFiles", scoped).await.unwrap()["results"].as_array().unwrap().len(),
+        1
+    );
+    for (body, expected) in [
+        (
+            json!({ "root": root, "content": true }),
+            (Code::InvalidArgument, "query is required".to_owned()),
+        ),
+        (
+            json!({ "root": root, "query": "x", "content": true, "path": "../x" }),
+            (Code::InvalidArgument, "Invalid path: directory traversal not allowed".to_owned()),
+        ),
+        (
+            json!({ "root": { "kind": REPO, "id": "nope" }, "query": "x", "content": true }),
+            (Code::NotFound, "Unknown repo: nope".to_owned()),
+        ),
+        (
+            json!({ "root": root, "query": "(", "regex": true, "content": true }),
+            (Code::InvalidArgument, String::new()),
+        ),
+    ] {
+        let (code, message) = refused(&registry, "SearchFiles", body.clone()).await;
+        assert_eq!(code, expected.0, "{body}");
+        if !expected.1.is_empty() {
+            assert_eq!(message, expected.1, "{body}");
+        }
+    }
+
+    let target = |line: i32, text: &str, start: i32| json!({ "line": line, "text": text, "startColumn": start, "endColumn": start + 3 });
+    let replace = json!({
+        "root": root, "query": "foo", "replacement": "baz",
+        "files": [
+            { "path": "a.txt", "targets": [target(2, "foo bar foo", 0), target(2, "foo bar foo", 8)] },
+            { "path": "src/b.ts", "targets": [target(1, "changed", 6)] },
+            { "path": "gone.txt", "targets": [target(1, "foo", 0)] },
+        ],
+    });
+    let answer = call(&registry, "ReplaceText", replace).await.unwrap();
+    assert_eq!(answer["replacedMatches"], 2);
+    assert_eq!(answer["replacedFiles"], 1);
+    let reasons: Vec<_> = answer["skipped"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| (s["path"].clone(), s["reason"].clone()))
+        .collect();
+    assert_eq!(
+        reasons,
+        [(json!("src/b.ts"), json!("stale")), (json!("gone.txt"), json!("missing"))]
+    );
+    assert_eq!(
+        std::fs::read_to_string(dirs.repo.path().join("a.txt")).unwrap(),
+        "one\nbaz bar baz\n"
+    );
+    assert_eq!(events(&seen), [changed()]);
+
+    // Nothing written, nothing to tell.
+    let stale = json!({ "root": root, "query": "foo", "files": [{ "path": "a.txt", "targets": [target(2, "foo", 0)] }] });
+    assert_eq!(call(&registry, "ReplaceText", stale).await.unwrap()["replacedFiles"], Value::Null);
+    assert_eq!(events(&seen), []);
+    for (body, expected) in [
+        (
+            json!({ "root": { "kind": "ROOT_KIND_NOTES", "id": "r" }, "query": "a" }),
+            (Code::InvalidArgument, "text is replaced in repo roots"),
+        ),
+        (
+            json!({ "root": { "kind": REPO }, "query": "a" }),
+            (Code::InvalidArgument, "root.id is required"),
+        ),
+        (
+            json!({ "root": root, "query": "" }),
+            (Code::InvalidArgument, "Missing required field: query"),
+        ),
+        (
+            json!({ "root": root, "query": "a", "files": [{ "path": "../a", "targets": [target(1, "a", 0)] }] }),
+            (Code::InvalidArgument, "Invalid path: directory traversal not allowed"),
+        ),
+        (
+            json!({ "root": { "kind": REPO, "id": "nope" }, "query": "a" }),
+            (Code::NotFound, "Unknown repo: nope"),
+        ),
+        (
+            json!({ "root": root, "query": "a\nb" }),
+            (Code::InvalidArgument, "Replace does not support multi-line queries"),
+        ),
+    ] {
+        assert_eq!(
+            refused(&registry, "ReplaceText", body.clone()).await,
+            (expected.0, expected.1.to_owned()),
+            "{body}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_failed_question_to_node_is_an_error_not_a_fallback() {
+    let dirs = dirs();
+    let (registry, _) = front(dirs.data.path(), dirs.repo.path(), true, true).await;
+    let root = json!({ "kind": REPO, "id": "r" });
+    for (method, body) in [
+        ("CreateFile", json!({ "root": root, "path": "x" })),
+        ("UpdateFile", json!({ "root": root, "path": "x", "updateMask": "content" })),
+        ("DeleteFile", json!({ "root": root, "path": "x" })),
+        ("SearchFiles", json!({ "root": root, "query": "x", "content": true })),
+        ("ReplaceText", json!({ "root": root, "query": "x" })),
+        ("ListFiles", json!({ "root": root })),
+        ("GetFile", json!({ "root": root, "path": "a.txt" })),
+        ("ListRoots", json!({ "kind": "ROOT_KIND_NOTES", "id": "r" })),
+    ] {
+        let (code, message) = refused(&registry, method, body).await;
+        assert_eq!(code, Code::Internal, "{method}");
+        assert!(message.starts_with("asking Node for the"), "{method}: {message}");
+    }
+    assert!(!dirs.repo.path().join("x").exists());
+}
+
+#[tokio::test]
+async fn keeps_the_notes_roots() {
+    let dirs = dirs();
+    std::fs::create_dir(dirs.repo.path().join("docs")).unwrap();
+    let (registry, seen) = front(dirs.data.path(), dirs.repo.path(), true, false).await;
+    let list = json!({ "kind": "ROOT_KIND_NOTES", "id": "r" });
+    let default = json!({ "root": { "kind": "ROOT_KIND_NOTES", "id": "r" }, "label": "Notes", "isDefault": true });
+    assert_eq!(
+        call(&registry, "ListRoots", list.clone()).await.unwrap(),
+        json!({ "roots": [default], "maxAdditional": 10 })
+    );
+
+    let create = json!({ "kind": "ROOT_KIND_NOTES", "id": "r", "path": "docs/" });
+    let added = json!({ "root": { "kind": "ROOT_KIND_NOTES", "id": "r", "name": "docs" }, "label": "docs" });
+    assert_eq!(
+        call(&registry, "CreateRoot", create.clone()).await.unwrap(),
+        json!({ "root": added })
+    );
+    let preferences = dirs.data.path().join("repos/r/preferences.json");
+    let saved: Value =
+        serde_json::from_str(&std::fs::read_to_string(&preferences).unwrap()).unwrap();
+    assert_eq!(saved["additionalNotesRoots"], json!(["docs"]));
+    let told = ("repo-preferences-changed".to_owned(), json!({ "workspaceId": "r" }));
+    assert_eq!(events(&seen), [("data-dir".to_owned(), json!({})), told.clone()]);
+    assert_eq!(
+        call(&registry, "ListRoots", list.clone()).await.unwrap()["roots"],
+        json!([default, added])
+    );
+
+    let notes = |kind: &str, id: &str, name: &str| json!({ "root": { "kind": kind, "id": id, "name": name } });
+    for (method, body, expected) in [
+        ("CreateRoot", create.clone(), (Code::AlreadyExists, "Root 'docs' is already configured.")),
+        (
+            "CreateRoot",
+            json!({ "kind": "ROOT_KIND_REPO", "id": "r", "path": "x" }),
+            (Code::InvalidArgument, "only notes roots are named"),
+        ),
+        (
+            "CreateRoot",
+            json!({ "kind": "ROOT_KIND_NOTES", "path": "x" }),
+            (Code::InvalidArgument, "id is required"),
+        ),
+        (
+            "CreateRoot",
+            json!({ "kind": "ROOT_KIND_NOTES", "id": "r" }),
+            (Code::InvalidArgument, "path is required"),
+        ),
+        (
+            "CreateRoot",
+            json!({ "kind": "ROOT_KIND_NOTES", "id": "nope", "path": "x" }),
+            (Code::NotFound, "Workspace not found"),
+        ),
+        (
+            "ListRoots",
+            json!({ "kind": "ROOT_KIND_NOTES" }),
+            (Code::InvalidArgument, "id is required"),
+        ),
+        ("ListRoots", json!({ "id": "r" }), (Code::InvalidArgument, "only notes roots are named")),
+        (
+            "DeleteRoot",
+            notes("ROOT_KIND_NOTES", "r", ""),
+            (Code::InvalidArgument, "Cannot remove the default managed root."),
+        ),
+        (
+            "DeleteRoot",
+            notes("ROOT_KIND_NOTES", "r", "default"),
+            (Code::InvalidArgument, "Cannot remove the default managed root."),
+        ),
+        (
+            "DeleteRoot",
+            notes("ROOT_KIND_NOTES", "", "docs"),
+            (Code::InvalidArgument, "root.id is required"),
+        ),
+        (
+            "DeleteRoot",
+            notes("ROOT_KIND_REPO", "r", "docs"),
+            (Code::InvalidArgument, "only notes roots are named"),
+        ),
+        (
+            "DeleteRoot",
+            notes("ROOT_KIND_NOTES", "r", "other"),
+            (Code::NotFound, "Root 'other' is not configured."),
+        ),
+    ] {
+        assert_eq!(
+            refused(&registry, method, body.clone()).await,
+            (expected.0, expected.1.to_owned()),
+            "{method} {body}"
+        );
+    }
+    assert!(!events(&seen).iter().any(|(name, _)| name != "data-dir"), "a refusal is not a change");
+
+    assert_eq!(
+        call(&registry, "DeleteRoot", notes("ROOT_KIND_NOTES", "r", "docs")).await.unwrap(),
+        json!({})
+    );
+    assert_eq!(events(&seen), [told]);
+    assert_eq!(
+        call(&registry, "ListRoots", list.clone()).await.unwrap()["roots"],
+        json!([default])
+    );
+
+    // A damaged preferences file reads as none, as in Node.
+    std::fs::write(&preferences, "{ not json").unwrap();
+    assert_eq!(call(&registry, "ListRoots", list).await.unwrap()["roots"], json!([default]));
+
+    // While Node owns the settings files, it adds and removes roots.
+    let (registry, _) = front(dirs.data.path(), dirs.repo.path(), false, false).await;
+    let methods = registry.methods();
+    assert!(methods.contains(&"coc.v1.FileService/ListRoots"));
+    assert!(!methods.contains(&"coc.v1.FileService/CreateRoot"));
+    assert!(!methods.contains(&"coc.v1.FileService/DeleteRoot"));
+}
