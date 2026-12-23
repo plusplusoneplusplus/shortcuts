@@ -96,6 +96,7 @@ export function createSearchConversationsTool(
     const { getDashboardDiscovery } = opts as SearchConversationsToolOptions;
 
     const tool = nativeTool<SearchConversationsArgs>('search_conversations', {
+        served: true,
         context: () => ({
             workspaceId,
             currentProcessId,
