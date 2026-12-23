@@ -23,6 +23,8 @@ const PATH_PREFIX = `/__coc_internal/v${INTERNAL_PROTOCOL_VERSION}/`;
 const VERSION_HEADER = 'x-coc-internal-version';
 const FRONT_HEADER = 'x-coc-front';
 const DEFAULT_TIMEOUT_MS = 30_000;
+/** Pause before a held call that broke is opened again. */
+const HOLD_AGAIN_MS = 1_000;
 /** Largest answer the client reads. */
 const MAX_RESPONSE_BYTES = 64 * 1024 * 1024;
 
@@ -100,6 +102,44 @@ export class InternalChannelClient {
     /** Tell the front which loopback port this server listens on, so it proxies there. */
     async listening(port: number): Promise<void> {
         await this.#post('listening', { port });
+    }
+
+    /**
+     * Resolves once the front is gone, however it ended. Holds a call open that
+     * the front never answers: the system closes its connection with the
+     * front's process, a killed one included. A connection lost while the front
+     * still answers is opened again. Never keeps this process running. Rejects
+     * when the front does not know the call.
+     */
+    async gone(): Promise<void> {
+        await this.#hold();
+        while (await this.ping().then(() => true, () => false)) {
+            await new Promise(resolve => setTimeout(resolve, HOLD_AGAIN_MS).unref());
+            await this.#hold();
+        }
+    }
+
+    /** Resolves when the connection of a held call ends. */
+    #hold(): Promise<void> {
+        const options = this.#options;
+        if (!options) {return Promise.resolve();}
+        return new Promise((resolve, reject) => {
+            const req = http.request({
+                host: '127.0.0.1',
+                port: options.port,
+                method: 'POST',
+                path: PATH_PREFIX + 'hold',
+                agent: false,
+                headers: { 'content-length': 0, [FRONT_HEADER]: options.secret },
+            }, res => {
+                res.resume();
+                reject(new InternalChannelError('protocol', 'coc-server answered a call it should hold open', res.statusCode));
+            });
+            req.on('socket', socket => { socket.unref(); });
+            req.on('error', () => resolve());
+            req.on('close', () => resolve());
+            req.end();
+        });
     }
 
     /** Run `op` on `store` in the front; resolves its JSON result. */

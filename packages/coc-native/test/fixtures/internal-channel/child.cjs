@@ -15,6 +15,7 @@ const server = http.createServer((req, res) => {
     } else if (req.url === '/front') {
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(JSON.stringify({
+            pid: process.pid,
             secret: process.env.COC_FRONT_SECRET,
             internalPort: Number(process.env.COC_FRONT_INTERNAL_PORT),
         }));
