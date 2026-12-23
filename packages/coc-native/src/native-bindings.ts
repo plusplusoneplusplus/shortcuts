@@ -11776,6 +11776,19 @@ export declare function trimVoicePrompt(prompt?: string | undefined | null, max?
 
 export declare function truncateToLastLines(text: string, maxLines?: number | undefined | null): string
 
+/** One provider and the process that runs its turns (`node` or `server`). */
+export interface TurnOwnerEntry {
+  provider: string
+  owner: string
+}
+
+/**
+ * Every provider's turn owner, read once per process from
+ * `COC_TURN_OWNER_<PROVIDER>`. Throws on a value other than `node` or
+ * `server`, or a switch no provider has.
+ */
+export declare function turnOwners(): Array<TurnOwnerEntry>
+
 /** One metric's distribution; values absent when `n` is 0. */
 export interface TurnPerformanceDistributionOutput {
   p50?: number
