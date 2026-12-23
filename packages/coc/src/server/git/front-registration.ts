@@ -1,4 +1,4 @@
-/** What coc-server's Git operations tell and ask this server (`rust/server/src/services/git_run.rs`, `git_worktrees.rs`, `auto_pull.rs`). */
+/** What coc-server's Git operations tell and ask this server (`rust/server/src/services/git_run.rs`, `git_worktrees.rs`, `auto_pull.rs`, `repo_status.rs`). */
 import { forgetGitReads } from '@plusplusoneplusplus/coc-native';
 import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
@@ -10,7 +10,7 @@ export function gitFrontRegistration({ dataDir, store, config, getWsServer }: {
     /** The live config. */
     config: () => Pick<ResolvedCLIConfig, 'features'>;
     /** The page sockets; undefined until they are up. */
-    getWsServer: () => { broadcastGitChanged(workspaceId: string, trigger: string): void } | undefined;
+    getWsServer: () => { broadcastGitChanged(workspaceId: string, trigger: string): void; broadcastGitInfoRefreshed(workspaceId: string): void } | undefined;
 }): FrontRegistration {
     return {
         events: {
@@ -22,6 +22,8 @@ export function gitFrontRegistration({ dataDir, store, config, getWsServer }: {
                     getWsServer()?.broadcastGitChanged(repoId, trigger);
                 },
             },
+            /** The front read a repo's status again and it differs from what the pages were shown. */
+            'git-info-refreshed': { fields: ['repoId'], handle: ({ repoId }) => getWsServer()?.broadcastGitInfoRefreshed(repoId) },
         },
         queries: {
             /** Every repo's folder, for the automatic pulls. */

@@ -15,6 +15,9 @@ import {
 import { denyAllPermissions } from '../../agents';
 import { readGlobalPreferences, type GlobalPreferences } from '../preferences-handler';
 
+/** How much later the session's own time limit is, so that the model is stopped before its session is left. */
+const STOP_GRACE_MS = 5_000;
+
 export type PromptAutocompleteSurface = 'queue' | 'follow-up';
 export type PromptAutocompleteMode = 'hybrid' | 'ai' | 'history';
 
@@ -96,20 +99,38 @@ export class PromptAutocompleteService {
         if (!aiConfig.enabled) return;
         const warmClient = await this.getOrCreateWarmClient();
         if (!warmClient || !this.options.aiService) return;
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 30_000);
         try {
-            await this.options.aiService.sendMessage({
-                prompt: 'Reply with JSON only: {"completion":null}',
-                model: this.options.model ?? aiConfig.model,
-                timeoutMs: 30_000,
+            await this.askModel('Reply with JSON only: {"completion":null}', aiConfig.model, 30_000);
+        } catch {
+            // Pre-warm is best-effort; failures are silently tolerated.
+        }
+    }
+
+    /** The model's reply; rejects after `limitMs`, while the model is being stopped. */
+    private async askModel(prompt: string, model: string, limitMs: number): Promise<SDKInvocationResult> {
+        const controller = new AbortController();
+        let timeout: NodeJS.Timeout | undefined;
+        const late = new Promise<never>((_, reject) => {
+            timeout = setTimeout(() => {
+                controller.abort();
+                reject(new Error(`No completion after ${limitMs}ms`));
+            }, limitMs);
+        });
+        const ask = async () => {
+            const client = await this.getOrCreateWarmClient();
+            controller.signal.throwIfAborted();
+            return await this.options.aiService!.sendMessage({
+                prompt,
+                model: this.options.model ?? model,
+                timeoutMs: limitMs + STOP_GRACE_MS,
                 signal: controller.signal,
                 loadDefaultMcpConfig: false,
                 onPermissionRequest: denyAllPermissions,
-                client: warmClient as never,
-            });
-        } catch {
-            // Pre-warm is best-effort; failures are silently tolerated.
+                ...(client ? { client: client as never } : {}),
+            }) as SDKInvocationResult;
+        };
+        try {
+            return await Promise.race([ask(), late]);
         } finally {
             clearTimeout(timeout);
         }
@@ -182,26 +203,13 @@ export class PromptAutocompleteService {
         context: PromptAutocompleteContext,
         config: PromptAutocompleteSettings,
     ): Promise<PromptAutocompleteResponse | null> {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), config.timeoutMs);
         try {
-            const warmClient = await this.getOrCreateWarmClient();
-            const result = await this.options.aiService!.sendMessage({
-                prompt: promptCompletionPrompt(prefix, context),
-                model: this.options.model ?? config.model,
-                timeoutMs: config.timeoutMs,
-                signal: controller.signal,
-                loadDefaultMcpConfig: false,
-                onPermissionRequest: denyAllPermissions,
-                ...(warmClient ? { client: warmClient as never } : {}),
-            }) as SDKInvocationResult;
+            const result = await this.askModel(promptCompletionPrompt(prefix, context), config.model, config.timeoutMs);
             if (!result.success || !result.response) return null;
             const completion = readPromptCompletion(result.response, prefix, config.maxCompletionChars);
             return completion ? { completion, source: 'ai' } : null;
         } catch {
             return null;
-        } finally {
-            clearTimeout(timeout);
         }
     }
 
