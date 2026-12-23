@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isHostPath, probeWslDistro, readWslProbe, wslCommand, wslFolder, wslHostPath, wslLinuxPath } from '../../../src/agents/wsl/wsl-distro';
+import { readWslProbe, wslTextToLinux } from '@plusplusoneplusplus/coc-native';
+import { probeWslDistro, wslCommand, wslFolder, wslHostPath, wslLinuxPath } from '../../../src/agents/wsl/wsl-distro';
 
 const READY = 'home=/home/dev\narch=x86_64\nnetwork=nat\ngit=1\ndrives=1\ninterop=1\n';
 
@@ -18,9 +19,11 @@ describe('WSL paths', () => {
     });
 
     it('takes only a whole Windows path as one', () => {
-        expect(isHostPath('C:\\Users\\dev\\file.txt')).toBe(true);
-        expect(isHostPath('\\\\wsl.localhost\\Ubuntu\\home')).toBe(true);
-        for (const text of ['see C:\\Users', 'C:\\one\nC:\\two', 'https://example.test/a', '/home/dev', 'C:']) {expect(isHostPath(text)).toBe(false);}
+        expect(wslTextToLinux('Ubuntu', 'C:\\Users\\dev\\file.txt')).toBe('/mnt/c/Users/dev/file.txt');
+        expect(wslTextToLinux('Ubuntu', '\\\\wsl.localhost\\Ubuntu\\home')).toBe('/home');
+        for (const text of ['see C:\\Users', 'C:\\one\nC:\\two', 'https://example.test/a', '/home/dev', 'C:', '\\\\wsl$\\Debian\\home']) {
+            expect(wslTextToLinux('Ubuntu', text)).toBe(text);
+        }
     });
 });
 

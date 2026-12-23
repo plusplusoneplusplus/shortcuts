@@ -17,7 +17,7 @@ import {
 } from '../../agents';
 import { buildChatTurnContext, type ChatTurnContextInput } from './chat-turn-context-builder';
 import { readApprovalRequiredLlmTools } from '../preferences-handler';
-import { isExtensionScriptTool } from '../canvas-extensions/script-tools';
+import { isExtensionScriptTool } from '@plusplusoneplusplus/coc-native';
 
 /** Host-owned operations use the same owner resolution and policy as scripts. */
 export type OwnerToolOperation =

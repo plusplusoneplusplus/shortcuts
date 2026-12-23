@@ -6,9 +6,7 @@
 //! listed there sort first, everything else falls back to the alphabetical
 //! order the caller established.
 //!
-//! Only the file operations live here. The sorting half (`applyOrder`) stays in
-//! TypeScript, because sibling fallback order is `localeCompare` and
-//! reimplementing ICU collation on this side would drift.
+//! Only the file operations live here; [`super::sorted`] applies the order.
 //!
 //! The written bytes are part of the contract: existing collections are read by
 //! older clients and diffed in git, so the output must stay byte-identical to

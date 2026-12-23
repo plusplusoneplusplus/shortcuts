@@ -13,8 +13,8 @@
 //!   write-back of a union-merge plan.
 //! - The commit messages and the report built from a plan.
 //!
-//! The AI resolver stays in TypeScript: the caller resolves the plan's
-//! `combined` paths and hands the texts to [`write_merge_plan`].
+//! The caller resolves the plan's `combined` paths and hands the texts to
+//! [`write_merge_plan`].
 
 use std::collections::HashMap;
 use std::fs;
@@ -332,6 +332,20 @@ impl ReconcileMarker {
             entries.push(("report".to_owned(), report.to_json()));
         }
         Json::Obj(entries)
+    }
+}
+
+impl ReconcileMarker {
+    /// The merge summary plus where and when it landed, as `SyncStatus`
+    /// reports it; `null` when no merge made this baseline.
+    pub fn status_report(&self) -> Json {
+        let Some(Json::Obj(mut report)) = self.report.as_ref().map(ReconcileSummary::to_json)
+        else {
+            return Json::Null;
+        };
+        report.push(("mergedCommit".to_owned(), Json::Str(self.merged_commit.clone())));
+        report.push(("reconciledAt".to_owned(), Json::Str(self.reconciled_at.clone())));
+        Json::Obj(report)
     }
 }
 

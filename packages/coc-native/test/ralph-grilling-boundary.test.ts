@@ -57,6 +57,10 @@ function subst(text: string, root: string, json: boolean): string {
     return text.split(GOAL).join(e(goalFile(root))).split('<root>').join(e(root));
 }
 
+/** Windows spells `<root>/...` paths with (possibly JSON-escaped) backslashes; only those runs are normalised. */
+const slashRootPaths = (text: string) =>
+    text.replace(/<root>[^"\s',)}\]]*/g, (p) => p.replace(/\\\\/g, '/').replace(/\\/g, '/'));
+
 function scrub(text: string, root: string): string {
     const goal = goalFile(root);
     let out = text.split(esc(goal)).join(GOAL).split(goal).join(GOAL)
@@ -65,7 +69,7 @@ function scrub(text: string, root: string): string {
         // The golden was recorded on POSIX: Windows spells the same paths with
         // backslashes, and prompts spell the root with forward slashes.
         const slashed = root.replace(/\\/g, '/');
-        out = out.split(slashed).join('<root>').replace(/\\\\/g, '/').replace(/\\/g, '/');
+        out = slashRootPaths(out.split(slashed).join('<root>'));
     }
     return out.replace(UUID, '<uuid>');
 }

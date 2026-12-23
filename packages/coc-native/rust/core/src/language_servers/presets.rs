@@ -19,8 +19,8 @@
 //!   install command where one is known, when the host has no copy. JSON, CSS
 //!   and HTML are absent on purpose: Monaco ships its own workers for them.
 //! - C#, Java and Kotlin run one process per workspace from the workspace
-//!   root (csharp-ls finds the solution itself; a JVM per module of a
-//!   multi-module build would not fit any memory budget).
+//!   root (Roslyn and the JVM servers load every project below it; one per
+//!   module of a multi-module build would not fit any memory budget).
 //! - YAML sets `workspaceSymbols: false`: nearly every repository has YAML
 //!   and its server has no symbols worth searching, so Go To All never
 //!   starts it.

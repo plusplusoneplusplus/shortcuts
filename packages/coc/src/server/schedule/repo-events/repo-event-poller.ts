@@ -41,7 +41,7 @@ import {
     type RepoSource,
     type RepoSourceProvider,
 } from './repo-event-source';
-import type { RepoEventStore } from './repo-event-store';
+import type { RepoEventStore } from '@plusplusoneplusplus/coc-native';
 
 export const REPO_EVENT_JOB_ID = 'repo-events:poll';
 export const DEFAULT_REPO_EVENT_POLL_MS = 60_000;
@@ -69,7 +69,7 @@ const SIGN_IN_HINTS: Record<RepoSourceProvider, string> = {
 
 export interface RepoEventPollerDeps {
     scheduler: BackgroundScheduler;
-    store: RepoEventStore;
+    store: RepoEventStore<RepoEventSkip>;
     /** Every schedule in every workspace; the poller picks the active ones with event triggers. */
     listSchedules: () => Array<{ repoId: string; schedule: ScheduleEntry }>;
     fireEvent: (repoId: string, scheduleId: string, fire: ScheduleFire) => Promise<ScheduleFireResult>;

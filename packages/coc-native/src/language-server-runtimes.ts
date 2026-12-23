@@ -120,6 +120,7 @@ function context(deps: LanguageServerRuntimeDeps): Record<string, unknown> {
             programFilesX86: env['ProgramFiles(x86)'],
             gobin: env.GOBIN,
             gopath: env.GOPATH,
+            javaHome: env.JAVA_HOME,
         },
         spawnEnv: deps.env
             ? Object.keys(deps.env)
@@ -205,6 +206,8 @@ export interface PreparedLanguageServerRuntime {
     args: string[];
     initializationOptions?: JsonValue;
     settings?: JsonValue;
+    /** The server reports diagnostics only when asked for them. */
+    pullDiagnostics?: true;
     runtimeLabel: string;
     commandLabel: string;
     notes?: string[];
@@ -571,6 +574,7 @@ export interface InstallCommand {
 export type LanguageServerInstallPlan =
     | { kind: 'unsupported'; message: string }
     | { kind: 'missing-tool'; message: string }
+    | { kind: 'download'; root: string; url: string; sha256: string }
     | { kind: 'run'; root: string; binDir: string; command: InstallCommand };
 
 interface NativeInstallCommand {
@@ -625,6 +629,7 @@ export function planLanguageServerInstall(
 ): LanguageServerInstallPlan {
     const plan = call<
         | { kind: 'unsupported' | 'missing-tool'; message: string }
+        | { kind: 'download'; root: string; url: string; sha256: string }
         | { kind: 'run'; root: string; binDir: string; command: NativeInstallCommand }
     >('installer.plan', { dataDir, definitionId }, deps);
     return plan.kind === 'run' ? { ...plan, command: withEnv(plan.command, deps) } : plan;

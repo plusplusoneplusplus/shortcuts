@@ -166,13 +166,7 @@ export function filterDisabledLlmTools<T extends { name: string }>(
     return tools.filter((_, i) => mask[i]);
 }
 
-/**
- * A structural mirror of each toggleable tool's input-schema `parameters`
- * (property names, types and `required`), keyed by tool name. It only feeds
- * the settings page's summaries; the live schemas stay with each tool, and a
- * drift test in coc compares the two. Tools without an entry render as
- * "parameters unavailable".
- */
+/** Each toggleable tool's input schema, as the model reads it, keyed by tool name; the settings page shows its summary. */
 export function llmToolParameterSchemas(): Record<string, Record<string, unknown>> {
     return (schemas ??= JSON.parse(loadNativeLlmToolRegistry().llmToolParameterSchemasJson()) as Record<string, Record<string, unknown>>);
 }

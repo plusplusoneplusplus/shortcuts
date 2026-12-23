@@ -1,4 +1,5 @@
-import type { CanvasEdit, CanvasRecord } from './canvas-store';
+import type { CanvasSaveInput, CanvasSaveOutcome } from '@plusplusoneplusplus/coc-native';
+import type { CanvasRecord } from './canvas-store';
 import { CanvasStore } from './canvas-store';
 import type { CanvasUpdateNotifier } from './canvas-update-notifier';
 import { runKustoCanvas } from '../kusto/kusto-service';
@@ -6,13 +7,6 @@ import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { OwnerScriptRunner } from '../executors/owner-script-runner';
 import { runOwnerToolScript } from './owner-tool-script-service';
 import { readKustoQueryToolResult } from '../kusto/kusto-query-tool-result';
-
-/** A user save: 200, 404, 409 with the current record, or 400. */
-export type CanvasSaveOutcome =
-    | { kind: 'ok'; canvas: CanvasRecord }
-    | { kind: 'not-found' }
-    | { kind: 'revision-conflict'; currentRevision: number | undefined; canvas: CanvasRecord | null }
-    | { kind: 'invalid'; error: string };
 
 /** A Kusto run: 200, 404, 400, 409, or 500. */
 export type CanvasKustoRunOutcome =
@@ -22,14 +16,7 @@ export type CanvasKustoRunOutcome =
     | { kind: 'revision-conflict'; currentRevision: number; canvas: CanvasRecord | null }
     | { kind: 'persist-failed'; error: string };
 
-export interface CanvasSaveInput {
-    content?: string;
-    edits?: CanvasEdit[];
-    expectedRevision?: number;
-    title?: string;
-}
-
-export interface CanvasKustoCreateInput {
+export interface CanvasCreateInput {
     title: string;
     content: string;
     processId?: string;
@@ -69,26 +56,18 @@ export class CanvasMutationService {
     }
 
     /** Manual Kusto canvas creation (AC-07). Always succeeds or throws. */
-    createKustoCanvas(workspaceId: string, input: CanvasKustoCreateInput): CanvasRecord {
-        const canvas = this.store.createCanvas({
-            workspaceId,
-            type: 'kusto',
-            title: input.title,
-            content: input.content,
-            ...(input.processId ? { processId: input.processId } : {}),
-            editor: 'user',
-        });
-        this.notifier.canvasUpdated(workspaceId, canvas, 'user');
-        return canvas;
+    createKustoCanvas(workspaceId: string, input: CanvasCreateInput): CanvasRecord {
+        return this.createForUser(workspaceId, 'kusto', input);
     }
 
     /** An empty Markdown artifact the user started from the right panel's "+" menu. */
-    createMarkdownArtifact(workspaceId: string, input: { title: string; content: string; processId?: string }): CanvasRecord {
+    createMarkdownArtifact(workspaceId: string, input: CanvasCreateInput): CanvasRecord {
+        return this.createForUser(workspaceId, 'markdown', input);
+    }
+
+    private createForUser(workspaceId: string, type: 'kusto' | 'markdown', input: CanvasCreateInput): CanvasRecord {
         const canvas = this.store.createCanvas({
-            workspaceId,
-            type: 'markdown',
-            title: input.title,
-            content: input.content,
+            workspaceId, type, title: input.title, content: input.content,
             ...(input.processId ? { processId: input.processId } : {}),
             editor: 'user',
         });
@@ -97,34 +76,10 @@ export class CanvasMutationService {
     }
 
     /** A revision-checked user save from the canvas panel. */
-    saveCanvas(workspaceId: string, canvasId: string, input: CanvasSaveInput): CanvasSaveOutcome {
-        const currentType = this.store.getCanvas(workspaceId, canvasId)?.type;
-        if (currentType === 'copilot-extension') return { kind: 'invalid', error: 'Runtime canvas identity is read-only' };
-        if (currentType === 'image' && (input.content !== undefined || input.edits !== undefined)) {
-            return { kind: 'invalid', error: 'Image content is read-only; only the title can change' };
-        }
-        const result = this.store.updateCanvas(workspaceId, canvasId, {
-            content: input.content,
-            edits: input.edits,
-            expectedRevision: input.expectedRevision,
-            title: input.title,
-            editor: 'user',
-        });
-
-        if (!result.ok) {
-            if (result.reason === 'not-found') return { kind: 'not-found' };
-            if (result.reason === 'revision-conflict') {
-                return {
-                    kind: 'revision-conflict',
-                    currentRevision: result.currentRevision,
-                    canvas: this.store.getCanvas(workspaceId, canvasId) ?? null,
-                };
-            }
-            return { kind: 'invalid', error: result.error };
-        }
-
-        this.notifier.canvasUpdated(workspaceId, result.canvas, 'user');
-        return { kind: 'ok', canvas: result.canvas };
+    saveCanvas(workspaceId: string, canvasId: string, input: CanvasSaveInput): CanvasSaveOutcome<CanvasRecord> {
+        const outcome = this.store.saveCanvas(workspaceId, canvasId, input);
+        if (outcome.kind === 'ok') this.notifier.canvasUpdated(workspaceId, outcome.canvas, 'user');
+        return outcome;
     }
 
     /** Run a Kusto canvas's query server-side and persist the result (AC-02). */

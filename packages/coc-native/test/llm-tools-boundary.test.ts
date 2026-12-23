@@ -73,6 +73,6 @@ describe('native LLM tools', () => {
     it('names an unknown tool or host operation', async () => {
         expect(() => llmToolDefinition('nope')).toThrow('no native definition for LLM tool nope');
         await expect(runLlmTool('nope', {})).rejects.toThrow('unknown LLM tool: nope');
-        await expect(runLlmTool('pad_set', {})).rejects.toThrow('LLM tool host has no operation pad.set');
+        await expect(runLlmTool('pad_set', {})).rejects.toThrow('native call host has no operation pad.set');
     });
 });

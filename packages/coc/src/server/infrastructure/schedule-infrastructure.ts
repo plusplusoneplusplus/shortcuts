@@ -17,7 +17,8 @@ import type {
     RepoScheduleOverrideStore, ScheduleApiTrigger, ScheduleRunRecord, ScheduleRunStore, ScheduleStatus,
 } from '../schedule/schedule-manager-types';
 import { BackgroundScheduler } from '../schedule/background-scheduler';
-import { RepoEventStore } from '../schedule/repo-events/repo-event-store';
+import { RepoEventStore } from '@plusplusoneplusplus/coc-native';
+import type { RepoEventSkip } from '@plusplusoneplusplus/coc-shared/coc';
 import { createScheduleItemChats } from '../schedule/schedule-item-chats';
 import { RepoEventPoller, type RepoResolution } from '../schedule/repo-events/repo-event-poller';
 import { parseGitHubRemoteUrl, readGitOriginRemote } from '../git/github-remote';
@@ -75,7 +76,7 @@ export async function createScheduleInfrastructure(
     await scheduleManager.restore();
     scheduleManager.restoreRunHistory(scheduleRunPersistence);
 
-    const repoEventStore = new RepoEventStore(db);
+    const repoEventStore = new RepoEventStore<RepoEventSkip>(db);
     scheduleManager.useItemChats(createScheduleItemChats({
         map: repoEventStore,
         processStore: store,

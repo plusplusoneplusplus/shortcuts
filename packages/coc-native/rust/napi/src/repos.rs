@@ -6,6 +6,7 @@
 //! `JSON.parse` hands callers exactly what the TypeScript stores returned.
 
 use coc_native_core::forge_git::repo::ExecOptions;
+use coc_native_core::ralph::json::Js;
 use coc_native_core::repos::git_info::{
     read_repo_git_info, repo_info, shared_cache, RepoGitInfo, RepoWorkspace,
     REPO_GIT_INFO_TIMEOUT_MS,
@@ -14,6 +15,7 @@ use coc_native_core::repos::pr_review_state::{
     empty_review_progress, recent_opened_validation_json, review_progress_validation_json,
     PrReviewState, RecentOpenedInput, ReviewProgressInput, StateError, StorageScope,
 };
+use coc_native_core::repos::rules;
 use coc_native_core::transcripts::json::Json;
 use napi::bindgen_prelude::{Either, Error, Result, Status};
 use napi_derive::napi;
@@ -274,4 +276,14 @@ pub async fn repo_info_from_workspace(
 #[napi]
 pub fn clear_repo_git_info_cache() {
     shared_cache().clear();
+}
+
+/// Runs one pull request or repo file rule (`op` names it; see
+/// `repos::rules::run`). Values cross as JSON text.
+#[napi]
+pub fn repo_rule_run(op_json: String) -> Result<String> {
+    let op = Js::parse_with_undefined(&op_json)
+        .ok_or_else(|| Error::new(Status::InvalidArg, "invalid operation JSON"))?;
+    let value = rules::run(&op).map_err(Error::from_reason)?;
+    Ok(value.stringify().unwrap_or_else(|| "null".into()))
 }

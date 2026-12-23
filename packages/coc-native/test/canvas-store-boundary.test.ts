@@ -26,7 +26,6 @@ import {
     normalizeCanvasLanguage,
     parseKustoState,
     readVersionMeta,
-    writeCanvasFileAtomic,
     type CanvasCorruptionReport,
 } from '../src/canvas-store';
 
@@ -218,16 +217,23 @@ describe('canvas store capability', () => {
         }
     });
 
-    it('writes single files atomically from strings and buffers', () => {
+    it('refuses a user save and a comment the record does not take', () => {
         const dataDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'canvas-boundary-')));
         try {
-            const file = path.join(dataDir, 'a.json');
-            writeCanvasFileAtomic(file, '{"a":1}');
-            expect(fs.readFileSync(file, 'utf8')).toBe('{"a":1}');
-            writeCanvasFileAtomic(file, Buffer.from([0, 255, 1]));
-            expect([...fs.readFileSync(file)]).toEqual([0, 255, 1]);
-            expect(fs.readdirSync(dataDir)).toEqual(['a.json']);
-            expect(() => writeCanvasFileAtomic(path.join(dataDir, 'missing', 'b'), 'x')).toThrow(/ENOENT/);
+            const store = new CanvasRecordStore(dataDir);
+            const { id } = store.createCanvas({ workspaceId: 'ws', title: 'Doc', content: 'a b' });
+            expect(store.saveCanvas('ws', id, { edits: [{ oldText: 'b', newText: 'c' }], expectedRevision: 1 }))
+                .toMatchObject({ kind: 'ok', canvas: { content: 'a c', revision: 2, lastEditor: 'user' } });
+            expect(store.saveCanvas('ws', id, { content: 'x', expectedRevision: 1 }))
+                .toMatchObject({ kind: 'revision-conflict', currentRevision: 2, canvas: { content: 'a c' } });
+            expect(store.saveCanvas('ws', id, {})).toMatchObject({ kind: 'invalid' });
+            expect(store.saveCanvas('ws', 'missing', { title: 'x' })).toEqual({ kind: 'not-found' });
+
+            const added = store.addComment('ws', id, { selectedText: ' a ', comment: ' why? ' });
+            expect(added).toMatchObject({ ok: true, comment: { selectedText: 'a', comment: 'why?', status: 'open' } });
+            expect(added.ok && store.readComments('ws', id)).toEqual([added.ok && added.comment]);
+            expect(store.addComment('ws', id, { comment: ' ' })).toEqual({ ok: false, reason: 'invalid', error: 'Missing required field: comment' });
+            expect(store.addComment('ws', 'missing', { comment: 'x' })).toEqual({ ok: false, reason: 'not-found' });
         } finally {
             fs.rmSync(dataDir, { recursive: true, force: true });
         }

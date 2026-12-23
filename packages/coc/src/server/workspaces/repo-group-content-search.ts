@@ -11,23 +11,26 @@
  *
  *  - **Fair capping.** The group answer is capped at the same 500 matches one
  *    repo may return, so a single huge repository must not spend the whole
- *    budget before the other members contribute. {@link apportionMatchQuota}
- *    gives every member an equal share, then hands the share nobody could use
+ *    budget before the other members contribute. coc-native's
+ *    {@link planGroupContentSearch} gives every member an equal share, then hands the share nobody could use
  *    back to the members that still have matches waiting.
  *  - **Partial success.** A member that fails, or is stale, is reported by name
  *    rather than failing the query; the members that did answer stay visible.
  */
 
+import { planGroupContentSearch } from '@plusplusoneplusplus/coc-native';
 import type { ExplorerRepoGroupContentSearchMember, ExplorerRepoGroupContentSearchFailure, ExplorerRepoGroupContentSearchResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RepoTreeService } from '../repos/tree-service';
 import { CONTENT_SEARCH_MAX_RESULTS } from '../repos/types';
 import type { ContentMatch, ContentSearchOptions } from '../repos/types';
 import { TrackedContentSearchUnavailableError } from '../repos/tree-service';
 import type { RepoGroupMember } from './repo-group-workspace';
-import { GROUP_SEARCH_CONCURRENCY, groupSearchSummary, mapBounded, partitionGroupMembers } from './repo-group-search';
+import { GROUP_SEARCH_CONCURRENCY, mapBounded, partitionGroupMembers } from './repo-group-search';
 
 /** Cap on matches one group query may return, shared with single-repo search. */
 export const REPO_GROUP_CONTENT_SEARCH_MAX_RESULTS = CONTENT_SEARCH_MAX_RESULTS;
+
+export { apportionMatchQuota } from '@plusplusoneplusplus/coc-native';
 
 /** How many members may be searched at once. */
 export const REPO_GROUP_CONTENT_SEARCH_CONCURRENCY = GROUP_SEARCH_CONCURRENCY;
@@ -47,68 +50,8 @@ export class RepoGroupContentSearchAbortedError extends Error {
     }
 }
 
-/**
- * Split `cap` across members that each want `counts[i]` matches, max-min fair.
- *
- * Every member starts with an equal share of what is left. A member wanting
- * less than its share takes only what it has, and the rest of that share is
- * redistributed to the members still waiting — repeatedly, until the cap is
- * spent or every demand is met. The final indivisible units go one apiece in
- * membership order, so the split is deterministic for a given member order.
- */
-export function apportionMatchQuota(counts: readonly number[], cap: number): number[] {
-    const allocated = counts.map(() => 0);
-    let remaining = Math.max(0, cap);
-    while (remaining > 0) {
-        const waiting = counts.map((_, index) => index).filter(index => allocated[index] < counts[index]);
-        if (waiting.length === 0) break;
-        const share = Math.floor(remaining / waiting.length);
-        if (share === 0) {
-            // Fewer units left than members waiting: one each, in order.
-            for (const index of waiting) {
-                if (remaining === 0) break;
-                allocated[index] += 1;
-                remaining -= 1;
-            }
-            break;
-        }
-        for (const index of waiting) {
-            const take = Math.min(share, counts[index] - allocated[index]);
-            allocated[index] += take;
-            remaining -= take;
-        }
-    }
-    return allocated;
-}
-
-function staleMessage(member: RepoGroupMember): string {
-    return member.staleReason === 'path-missing'
-        ? 'Repository folder is missing'
-        : 'Repository is no longer registered';
-}
-
-/**
- * Strip the member's root out of an error message.
- *
- * Git and the search addon happily quote the directory they were pointed at,
- * and this answer goes to a browser that must never learn where a member lives
- * on disk. The member's display name reads better there anyway.
- */
-function sanitizeMemberMessage(message: string, member: RepoGroupMember): string {
-    const root = member.rootPath;
-    if (!root) return message;
-    const label = member.name ?? member.workspaceId;
-    return message
-        .split(root).join(label)
-        .split(root.split('\\').join('/')).join(label);
-}
-
-interface MemberSearch {
-    matches: ContentMatch[];
-    /** The member's own search hit a cap before the group cap was applied. */
-    selfTruncated: boolean;
-    failure?: RepoGroupContentSearchFailure;
-}
+/** `truncated`: the member's own search hit a cap before the group cap was applied. */
+type MemberSearch = { matches: ContentMatch[]; truncated: boolean } | { error: string; unavailable: boolean };
 
 /**
  * Search every live member of an already-resolved membership list.
@@ -134,80 +77,42 @@ export async function searchRepoGroupContent(input: {
     );
     const concurrency = input.concurrency ?? REPO_GROUP_CONTENT_SEARCH_CONCURRENCY;
 
-    const { live, stale } = partitionGroupMembers(members);
-    const staleFailures = stale.map((member): RepoGroupContentSearchFailure => ({
-        workspaceId: member.workspaceId,
-        ...(member.name !== undefined ? { repoName: member.name } : {}),
-        reason: 'stale',
-        message: staleMessage(member),
-    }));
+    const { live } = partitionGroupMembers(members);
 
     if (live.length > 0 && signal?.aborted) throw new RepoGroupContentSearchAbortedError();
 
     const searches = await mapBounded(live, concurrency, async ({ member }): Promise<MemberSearch> => {
         if (signal?.aborted) {
             // Not a failure to report — the whole answer is discarded below.
-            return { matches: [], selfTruncated: false };
+            return { matches: [], truncated: false };
         }
         try {
             // Every member may offer up to the whole cap; the apportionment
             // below, not the member, decides how much of it is kept.
-            const result = await service.searchContent(member.workspaceId, query, { ...options, limit });
-            return { matches: result.matches, selfTruncated: result.truncated };
+            return await service.searchContent(member.workspaceId, query, { ...options, limit });
         } catch (error) {
             // A bad regex or glob is bad for every member, not a member
             // failure — let it out so the route can answer 400 once.
             if ((error as { code?: unknown } | null)?.code === 'InvalidArg') throw error;
-            const message = sanitizeMemberMessage(
-                error instanceof Error ? error.message : String(error),
-                member,
-            );
             return {
-                matches: [],
-                selfTruncated: false,
-                failure: {
-                    workspaceId: member.workspaceId,
-                    repoName: member.name,
-                    reason: error instanceof TrackedContentSearchUnavailableError ? 'unavailable' : 'error',
-                    message,
-                },
+                error: error instanceof Error ? error.message : String(error),
+                unavailable: error instanceof TrackedContentSearchUnavailableError,
             };
         }
     });
 
     if (live.length > 0 && signal?.aborted) throw new RepoGroupContentSearchAbortedError();
 
-    const quota = apportionMatchQuota(searches.map(search => search.matches.length), limit);
-    const memberResults: RepoGroupContentSearchMemberResult[] = [];
-    const searchFailures: RepoGroupContentSearchFailure[] = [];
-    let totalMatches = 0;
-    let truncated = false;
-    searches.forEach((search, index) => {
-        if (search.failure) {
-            searchFailures.push(search.failure);
-            return;
-        }
-        const kept = search.matches.slice(0, quota[index]);
-        const memberTruncated = search.selfTruncated || kept.length < search.matches.length;
-        if (memberTruncated) truncated = true;
-        totalMatches += kept.length;
-        if (kept.length === 0 && !memberTruncated) return;
-        memberResults.push({
-            workspaceId: live[index].member.workspaceId,
-            repoName: live[index].member.name,
-            matches: kept,
-            totalMatches: search.matches.length,
-            truncated: memberTruncated,
-        });
-    });
-
-    return {
-        ...groupSearchSummary(members.length, live.length, searchFailures.length),
+    const { members: results, ...answer } = planGroupContentSearch({
+        members,
+        searches: searches.map(search => 'error' in search ? search : { matches: search.matches.length, truncated: search.truncated }),
         limit,
-        members: memberResults,
-        // Membership order first, then the members that failed mid-search.
-        failures: [...staleFailures, ...searchFailures],
-        truncated,
-        totalMatches,
+    });
+    return {
+        ...answer,
+        members: results.map(({ index, keep, ...member }) => {
+            const search = searches[index];
+            return { ...member, matches: 'error' in search ? [] : search.matches.slice(0, keep) };
+        }),
     };
 }

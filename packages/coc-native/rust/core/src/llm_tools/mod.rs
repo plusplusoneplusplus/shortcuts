@@ -23,13 +23,15 @@ mod cron;
 mod decisions;
 pub mod definitions;
 mod diffs;
-mod keyed_locks;
+pub(crate) mod keyed_locks;
 mod kusto;
 mod project;
+mod project_repos;
 mod projects;
+mod pull_requests;
 mod send;
 mod system_one;
-mod threads;
+pub(crate) mod threads;
 mod web_search;
 
 use std::future::Future;
@@ -120,7 +122,6 @@ pub async fn run(tool: &str, args: &Js, ctx: &Js, host: &impl Host) -> ToolResul
         "send_to_conversation" => send::send_to_conversation(args, ctx, host).await,
         "cancel_thread" => send::cancel_thread(args, ctx, host).await,
         "chats.taskSpec" => Ok(send::task_spec(args)),
-        "workspaces.resolve" => send::resolve_workspace(args, ctx, host).await,
         "write_artifact" => artifacts::write(args, host).await,
         "read_artifact" => artifacts::read(args, host).await,
         "reply_artifact_comment" => artifacts::reply_comment(args, ctx, host).await,
@@ -144,6 +145,12 @@ pub async fn run(tool: &str, args: &Js, ctx: &Js, host: &impl Host) -> ToolResul
         "browserSites.replace" => browser_sites::replace(args),
         "browserSites.add" => browser_sites::add(args),
         "system_one" => system_one::system_one(args, ctx, host).await,
+        "create_pull_request" => pull_requests::create(args, ctx, host).await,
+        "pullRequests.watchNote" => Ok(Js::Str(pull_requests::watch_note(
+            &args.prop("scope"),
+            args.prop("autoMerge").truthy(),
+        ))),
+        "add_project_repo" => Ok(project_repos::add(args, ctx, host).await),
         "systemOne.resolve" => Ok(system_one::resolve(args, ctx, host).await),
         _ => ask_user::run(tool, args, ctx),
     }
@@ -169,14 +176,14 @@ fn failure(message: impl Into<String>) -> Js {
 }
 
 /// An array's items, none for anything else.
-fn items(value: &Js) -> &[Js] {
+pub(crate) fn items(value: &Js) -> &[Js] {
     match value {
         Js::Arr(items) => items,
         _ => &[],
     }
 }
 
-fn is(value: &Js, text: &str) -> bool {
+pub(crate) fn is(value: &Js, text: &str) -> bool {
     matches!(value, Js::Str(s) if s == text)
 }
 
@@ -191,7 +198,7 @@ fn first_set(values: Vec<Js>) -> Js {
 }
 
 /// `a || b`.
-fn or(a: Js, b: Js) -> Js {
+pub(crate) fn or(a: Js, b: Js) -> Js {
     if a.truthy() {
         a
     } else {
@@ -200,12 +207,12 @@ fn or(a: Js, b: Js) -> Js {
 }
 
 /// `value` when it is truthy; undefined, which results leave out, otherwise.
-fn some(value: Js) -> Js {
+pub(crate) fn some(value: Js) -> Js {
     or(value, Js::Undef)
 }
 
 /// `value` when `condition` holds, else undefined.
-fn when(condition: bool, value: Js) -> Js {
+pub(crate) fn when(condition: bool, value: Js) -> Js {
     if condition {
         value
     } else {
@@ -214,18 +221,18 @@ fn when(condition: bool, value: Js) -> Js {
 }
 
 /// A string field trimmed, `""` for anything else.
-fn trimmed(value: &Js) -> &str {
+pub(crate) fn trimmed(value: &Js) -> &str {
     match value {
         Js::Str(text) => crate::schedules::js_trim(text),
         _ => "",
     }
 }
 
-fn now_ms(ctx: &Js) -> f64 {
+pub(crate) fn now_ms(ctx: &Js) -> f64 {
     ctx.get("nowMs").map_or(f64::NAN, Js::to_number)
 }
 
-fn iso(ms: f64) -> Result<String, ToolError> {
+pub(crate) fn iso(ms: f64) -> Result<String, ToolError> {
     crate::schedules::iso_from_ms(ms).map_err(ToolError::new)
 }
 

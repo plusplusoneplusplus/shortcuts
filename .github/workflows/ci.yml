@@ -436,14 +436,20 @@ jobs:
   coc-native-linux:
     name: coc-native (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    container: ${{ matrix.container }}
+    # node:24-bookworm copied to ghcr.io by ci-images.yml: pulls from
+    # public.ecr.aws and Docker Hub hit anonymous limits on shared runners.
+    container:
+      image: ${{ matrix.container }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
     needs: [changes]
     if: needs.changes.outputs.docs_only != 'true'
     env: *coc-native-env
     strategy:
       matrix:
         os: [ubuntu-latest]
-        container: [public.ecr.aws/docker/library/node:24-bookworm]
+        container: [ghcr.io/plusplusoneplusplus/shortcuts/ci-node:24-bookworm]
     steps: *coc-native-steps
 
   # coc-native's consumers wait on this instead of on coc-native. GitHub
@@ -492,7 +498,13 @@ jobs:
   # them nightly.
   native-rust-checks:
     runs-on: ${{ matrix.os }}
-    container: ${{ matrix.container }}
+    # node:24-bookworm copied to ghcr.io by ci-images.yml: pulls from
+    # public.ecr.aws and Docker Hub hit anonymous limits on shared runners.
+    container:
+      image: ${{ matrix.container }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
     needs: [changes]
     if: github.event_name != 'push' && needs.changes.outputs.rust_changed == 'true'
     strategy:
@@ -502,7 +514,7 @@ jobs:
         exclude: ${{ fromJSON(needs.changes.outputs.exclude) }}
         include:
           - os: ubuntu-latest
-            container: public.ecr.aws/docker/library/node:24-bookworm
+            container: ghcr.io/plusplusoneplusplus/shortcuts/ci-node:24-bookworm
     steps:
       - uses: actions/checkout@v5
         with:
@@ -532,7 +544,13 @@ jobs:
   # after a Cargo.lock or toolchain change.
   native-rust-warm:
     runs-on: ${{ matrix.os }}
-    container: ${{ matrix.container }}
+    # node:24-bookworm copied to ghcr.io by ci-images.yml: pulls from
+    # public.ecr.aws and Docker Hub hit anonymous limits on shared runners.
+    container:
+      image: ${{ matrix.container }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
     if: github.event_name == 'push'
     strategy:
       fail-fast: false
@@ -540,7 +558,7 @@ jobs:
         os: [ubuntu-latest, macos-15, windows-latest]
         include:
           - os: ubuntu-latest
-            container: public.ecr.aws/docker/library/node:24-bookworm
+            container: ghcr.io/plusplusoneplusplus/shortcuts/ci-node:24-bookworm
     steps:
       - uses: actions/checkout@v5
         with:

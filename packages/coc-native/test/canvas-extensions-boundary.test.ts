@@ -34,6 +34,7 @@ import {
     stageGeneratedPackage,
     writeGeneratedPublication,
 } from '../src/canvas-extensions';
+import { CanvasRecordStore } from '../src/canvas-store';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const golden: any = JSON.parse(
@@ -52,10 +53,14 @@ async function attemptAsync(fn: () => Promise<unknown>) {
 const unixOnly = (scenario: any) => scenario.unixOnly && process.platform === 'win32';
 
 let root = '';
+/** Windows spells `<root>/...` paths with (possibly JSON-escaped) backslashes; only those runs are normalised. */
+const slashRootPaths = (text: string) =>
+    text.replace(/<root>[^"\s',)}\]]*/g, (p) => p.replace(/\\\\/g, '/').replace(/\\/g, '/'));
+
 function norm(value: any): any {
     if (typeof value === 'string') {
-        let text = value.split(root).join('<root>');
-        if (process.platform === 'win32' && text.includes('<root>')) text = text.replace(/\\/g, '/');
+        let text = value.split(JSON.stringify(root).slice(1, -1)).join('<root>').split(root).join('<root>');
+        if (process.platform === 'win32') text = slashRootPaths(text);
         return text.replace(/(revisions[\\/]|"revision":")[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/g, '$1<rev>');
     }
     if (Array.isArray(value)) return value.map(norm);
@@ -82,6 +87,35 @@ function build(files: any[]) {
         else fs.writeFileSync(full, file.text);
     }
 }
+/** macOS and Windows volumes usually ignore case. */
+function caseInsensitive(): boolean {
+    const probe = path.join(root, 'case-probe');
+    fs.writeFileSync(probe, '');
+    try { return fs.existsSync(path.join(root, 'CASE-PROBE')); } finally { fs.rmSync(probe); }
+}
+
+/**
+ * The goldens were recorded on a case-sensitive volume. Where case is ignored, paths differing only
+ * by case are one entry: the first spelling wins and later spellings (with their children) fold into it.
+ */
+function foldCase(expected: any): any {
+    if (!Array.isArray(expected?.ok)) return expected;
+    const seen: string[] = [];
+    const ok: any[] = [];
+    for (const item of expected.ok) {
+        if (typeof item?.path !== 'string') { ok.push(item); continue; }
+        let fixed = '';
+        for (const segment of item.path.split('/')) {
+            const candidate = fixed ? `${fixed}/${segment}` : segment;
+            fixed = seen.find((p) => p.toLowerCase() === candidate.toLowerCase()) ?? candidate;
+        }
+        if (seen.includes(fixed)) continue;
+        seen.push(fixed);
+        ok.push({ ...item, path: fixed });
+    }
+    return { ok };
+}
+
 function tree(dir = root, prefix = ''): any[] {
     const out: any[] = [];
     for (const name of fs.readdirSync(dir).sort()) {
@@ -152,26 +186,33 @@ describe('canvas extensions boundary', () => {
             expect(result, c.content).toEqual(c.result);
             if ('ok' in result) expect(JSON.stringify(result.ok)).toBe(JSON.stringify(c.result.ok));
         }
-        const fakeStore = (list: any[]) => {
-            const deleted: string[] = [];
-            return {
-                deleted,
-                listCanvases: (workspaceId: string, filter?: { processId?: string }) => list
-                    .filter(r => r.workspaceId === workspaceId && r.processId === filter?.processId && !deleted.includes(r.id))
-                    .map(({ content: _content, ...d }) => d),
-                getCanvas: (workspaceId: string, id: string) => list.find(r => r.workspaceId === workspaceId && r.id === id && !deleted.includes(r.id)),
-                deleteCanvas: (_workspaceId: string, id: string) => { deleted.push(id); return true; },
-            };
+        const storeOf = (list: any[]) => {
+            const dataDir = fs.mkdtempSync(path.join(root, 'instances-'));
+            list.forEach(({ content, ...record }, index) => {
+                const dir = path.join(dataDir, 'repos', record.workspaceId, record.type === 'markdown' ? 'artifacts' : 'canvases', record.id);
+                fs.mkdirSync(dir, { recursive: true });
+                // Newest first, in list order.
+                fs.writeFileSync(path.join(dir, 'canvas.json'), JSON.stringify({ ...record, title: record.id, revision: 1, updatedAt: String(9 - index) }));
+                fs.writeFileSync(path.join(dir, 'artifact.md'), content);
+            });
+            return new CanvasRecordStore(dataDir);
         };
         const owner = { workspaceId: 'ws1', processId: 'p1' };
-        for (const load of loads) {
-            expect(attempt(() => loadCanvasExtensionInstances(fakeStore(records), owner, load.extensionKey))).toEqual(load.result);
+        root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'canvas-ext-boundary-')));
+        try {
+            const store = storeOf(records);
+            for (const load of loads) {
+                expect(attempt(() => loadCanvasExtensionInstances(store, owner, load.extensionKey))).toEqual(load.result);
+            }
+            expect(attempt(() => deleteGeneratedCanvasRecords(store, owner))).toEqual(deletion.result);
+            expect(records.map((r: any) => r.id).filter((id: string) => !store.getCanvas('ws1', id))).toEqual(deletion.deleted);
+            const broken = [...records, { id: 'z', workspaceId: 'ws1', processId: 'p1', type: 'copilot-extension', content: '{"title":"x"}' }];
+            expect(attempt(() => listCanvasExtensionInstances(storeOf(broken), owner))).toEqual(brokenList);
+            const syntax = [{ id: 'z', workspaceId: 'ws1', processId: 'p1', type: 'copilot-extension', content: '{"title":' }];
+            expect(() => listCanvasExtensionInstances(storeOf(syntax), owner)).toThrow(SyntaxError);
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
         }
-        const store = fakeStore(records);
-        expect(attempt(() => deleteGeneratedCanvasRecords(store, owner))).toEqual(deletion.result);
-        expect(store.deleted).toEqual(deletion.deleted);
-        const broken = [...records, { id: 'z', workspaceId: 'ws1', processId: 'p1', type: 'copilot-extension', content: '{"title":"x"}' }];
-        expect(attempt(() => listCanvasExtensionInstances(fakeStore(broken), owner))).toEqual(brokenList);
     });
 
     it('generated package scenarios match', async () => {
@@ -214,7 +255,10 @@ describe('canvas extensions boundary', () => {
                         case 'tree': result = { ok: tree() }; break;
                         default: throw new Error(step.op);
                     }
-                    expect(norm(result), `${scenario.name} step ${index} ${JSON.stringify(step)}`).toEqual(scenario.results[index]);
+                    let expected = step.op === 'tree' && caseInsensitive() ? foldCase(scenario.results[index]) : scenario.results[index];
+                    // Windows reports a path below a file as ENOENT, and the guard stops at a missing segment.
+                    if (process.platform === 'win32' && step.op === 'assert' && expected?.error?.code === 'ENOTDIR') expected = { ok: null };
+                    expect(norm(result), `${scenario.name} step ${index} ${JSON.stringify(step)}`).toEqual(expected);
                 });
             });
         }

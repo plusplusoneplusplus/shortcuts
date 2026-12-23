@@ -3,7 +3,6 @@
   "violations": {
     "relative-cross-package packages/coc-dashboard/scripts/build.mjs -> ../../monaco-kit/src/workers.ts": 1,
     "relative-cross-package packages/coc-dashboard/test/react/ConversationTurnBubble-script-output.test.tsx -> ../../../coc/src/server/task-strategies/run-script-strategy": 1,
-    "relative-cross-package packages/coc-dashboard/test/react/features/chat/AskUserInline.test.tsx -> ../../../../../coc/src/server/llm-tools/ask-user-tool": 1,
     "relative-cross-package packages/coc-dashboard/test/react/repo-group-chats/queueBackedHierarchy.test.tsx -> ../../../../coc/src/server/routes/queue-shared": 1,
     "relative-cross-package packages/coc-dashboard/test/react/repo-group-chats/queueBackedHierarchy.test.tsx -> ../../../../coc/src/server/workspaces/repo-group-chat-feed": 1,
     "relative-cross-package packages/coc-dashboard/test/react/repo-group-chats/queueBackedSearchRefresh.test.tsx -> ../../../../coc/src/server/routes/queue-shared": 1,

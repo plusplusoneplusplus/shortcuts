@@ -11,7 +11,7 @@ vi.mock('../../src/server/core/one-shot-ai', () => ({
 import { createCommentOps, type CommentKindHandler } from '../../src/server/comments/comment-ops';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerCommentService } from '../../src/server/rpc/comment-service';
-import type { BaseComment } from '../../src/server/tasks/comments/base-comments-manager';
+import type { BaseComment } from '../../src/server/comments/comment-ops';
 
 type C = BaseComment & Record<string, unknown>;
 

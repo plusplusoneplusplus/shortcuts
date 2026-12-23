@@ -18,9 +18,8 @@ import {
     isBinaryBuffer,
     languageFromPath,
     loadWorkingTreeFileContent,
-    resolveWorkingTreePath,
-    toRepoRelative,
 } from '../../src/server/git/working-tree-file-content';
+import { resolveWorkingTreePath, toRepoRelative } from '@plusplusoneplusplus/coc-native';
 import type {
     WorkingTreeContentIO,
     WorkingTreeContentRequest,

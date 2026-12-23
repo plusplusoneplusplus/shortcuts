@@ -2,8 +2,7 @@
 //! [`super::turn`] produces, read into the reply text, CoC tool events and
 //! `ToolCall` records, checklist snapshots and the turn's token usage. Sans
 //! IO: the caller passes the clock, runs the actions in order, and does the
-//! one async step, the file-change diff enrichment (which reads the working
-//! tree), when an [`ExecAction::Enrich`] asks for it.
+//! one async step, adding a file change's diff ([`super::file_diffs`]), when an [`ExecAction::Enrich`] asks for it.
 //!
 //! Ported from `CodexSDKService.runTurn`'s stream loop, `handleCodexToolItem`,
 //! `emitCodexTodoList` and `addCodexUsage` (`codex-sdk-service.ts`).

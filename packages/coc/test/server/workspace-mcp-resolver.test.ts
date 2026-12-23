@@ -110,7 +110,7 @@ describe('anchorStdioServer', () => {
         expect(anchorStdioServer({ command: './bin/mcp', cwd: 'tools' }, root))
             .toEqual({ command: path.join(root, 'tools', 'bin', 'mcp'), cwd: path.join(root, 'tools') });
         const remote = { type: 'http' as const, url: 'https://x.example/mcp' };
-        expect(anchorStdioServer(remote, root)).toBe(remote);
+        expect(anchorStdioServer(remote, root)).toEqual(remote);
     });
 });
 

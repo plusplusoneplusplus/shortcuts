@@ -1,0 +1,540 @@
+//! Whole notes syncs over real git repositories, replayed against what the
+//! TypeScript `SyncEngine` did. `fixtures/sync_run/golden.json` was recorded
+//! by `fixtures/sync_run/generate-golden.cjs`; the step kinds are described
+//! there. Commit ids, times, folders and git's own error texts are replaced
+//! by the same rules on both sides.
+#![cfg(unix)]
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
+use coc_base::workspace::Host;
+use coc_native_core::dreams::now_millis;
+use coc_native_core::forge_git::repo::RepoGit;
+use coc_native_core::forge_git::transport::{ProcessSpawner, Route};
+use coc_native_core::notes_sync::files::{copy_tree, Deletes, DiskCall};
+use coc_native_core::notes_sync::git::MirrorRunner;
+use coc_native_core::notes_sync::run::{run_sync, AiAnswer, LogLevel, SyncHost, SyncJob};
+use coc_native_core::transcripts::json::Json;
+use regex::Regex;
+use serde_json::{json, Map, Value};
+
+const HOST_NAME: &str = "this-device";
+
+fn fixture(name: &str) -> Value {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name);
+    serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
+}
+
+fn git(dir: &Path, args: &[&str]) -> Vec<u8> {
+    let out = Command::new("git").args(args).current_dir(dir).output().unwrap();
+    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    out.stdout
+}
+
+fn git_text(dir: &Path, args: &[&str]) -> String {
+    String::from_utf8(git(dir, args)).unwrap()
+}
+
+fn show(bytes: &[u8]) -> String {
+    match std::str::from_utf8(bytes) {
+        Ok(text) if !text.contains('\0') => text.to_owned(),
+        _ => format!("base64:{}", STANDARD.encode(bytes)),
+    }
+}
+
+fn bytes_of(text: &str) -> Vec<u8> {
+    match text.strip_prefix("base64:") {
+        Some(encoded) => STANDARD.decode(encoded).unwrap(),
+        None => text.as_bytes().to_vec(),
+    }
+}
+
+fn read_folder(dir: &Path, prefix: &str, into: &mut Map<String, Value>) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let entry = entry.unwrap();
+        let name = format!("{prefix}{}", entry.file_name().to_str().unwrap());
+        if entry.file_type().unwrap().is_dir() {
+            read_folder(&entry.path(), &format!("{name}/"), into);
+        } else {
+            into.insert(name, show(&fs::read(entry.path()).unwrap()).into());
+        }
+    }
+}
+
+fn write_files(dir: &Path, files: &Value) {
+    for (name, text) in files.as_object().unwrap() {
+        let target = dir.join(name);
+        match text.as_str() {
+            Some(text) => {
+                fs::create_dir_all(target.parent().unwrap()).unwrap();
+                fs::write(&target, bytes_of(text)).unwrap();
+            }
+            None if target.is_dir() => fs::remove_dir_all(&target).unwrap(),
+            None => {
+                let _ = fs::remove_file(&target);
+            }
+        }
+    }
+}
+
+/// The generator's `normal`.
+struct Normal {
+    root: String,
+    rules: Vec<(Regex, &'static str)>,
+}
+
+impl Normal {
+    fn new(root: &Path) -> Self {
+        let rule = |pattern: &str, with| (Regex::new(pattern).unwrap(), with);
+        Normal {
+            root: root.to_str().unwrap().to_owned(),
+            rules: vec![
+                rule(r"(?s)(git [^\n]*? failed:).*$", "$1"),
+                rule(r"\d{4}-\d\d-\d\dT\d\d[:-]\d\d[:-]\d\d[.-]\d{3}Z", "<time>"),
+                rule(r"\b[0-9a-f]{40}\b", "<sha>"),
+                rule(r"(Reconcile pushed )[0-9a-f]{8}", "$1<sha>"),
+            ],
+        }
+    }
+
+    fn text(&self, text: &str) -> String {
+        let text = text.replace(&self.root, "<root>").replace(HOST_NAME, "<host>");
+        self.rules
+            .iter()
+            .fold(text, |text, (pattern, with)| pattern.replace_all(&text, *with).into_owned())
+    }
+
+    fn value(&self, value: &Value) -> Value {
+        match value {
+            Value::String(s) => self.text(s).into(),
+            Value::Array(items) => items.iter().map(|v| self.value(v)).collect(),
+            Value::Object(map) => {
+                Value::Object(map.iter().map(|(k, v)| (k.clone(), self.value(v))).collect())
+            }
+            other => other.clone(),
+        }
+    }
+}
+
+struct TestHost<'a> {
+    normal: &'a Normal,
+    ai: Option<String>,
+    status: &'a mut Map<String, Value>,
+    logs: Vec<String>,
+    prompts: Vec<Value>,
+}
+
+impl SyncHost for TestHost<'_> {
+    fn log(&mut self, level: LogLevel, message: String) {
+        self.logs.push(format!("{}: {}", level.as_str(), self.normal.text(&message)));
+    }
+
+    fn status(&mut self, changes: Vec<(&'static str, Json)>) {
+        for (key, value) in changes {
+            assert!(self.status.contains_key(key), "unknown status field {key}");
+            self.status.insert(key.into(), serde_json::from_str(&value.stringify()).unwrap());
+        }
+    }
+
+    fn ask_ai(&mut self, prompt: String) -> Option<Result<AiAnswer, String>> {
+        let mode = self.ai.as_deref()?;
+        let asked = &prompt[prompt.find("File: ").unwrap()..];
+        self.prompts.push(json!({
+            "text": self.normal.text(asked),
+            "inProgress": self.status["inProgress"],
+            "reconcileInProgress": self.status["reconcileInProgress"],
+        }));
+        let file = asked["File: ".len()..].lines().next().unwrap();
+        let said = |text: &str| {
+            Ok(AiAnswer { success: true, response: Some(text.to_owned()), error: None })
+        };
+        Some(match mode {
+            "merge" => said(&format!("# merged {file}\n")),
+            "fence" => said("```md\n# fenced\n```"),
+            "markers" => said("<<<<<<< still here"),
+            "blank" => said("  \n"),
+            "refuse" => Ok(AiAnswer { error: Some("quota used up".into()), ..Default::default() }),
+            "silent" => Ok(AiAnswer::default()),
+            "throw" => Err("Error: offline".into()),
+            other => panic!("unknown AI mode {other}"),
+        })
+    }
+
+    fn now_ms(&mut self) -> i64 {
+        now_millis()
+    }
+}
+
+fn sync(job: &SyncJob, host: &mut TestHost<'_>) {
+    let dir = job.sync_repo_dir.to_str().unwrap();
+    let machine = Host::current();
+    let route = Route::from_context(machine.resolve_context(Some(dir)), None);
+    let repo = RepoGit::new(dir, route, &ProcessSpawner, None, machine);
+    run_sync(&mut MirrorRunner::new(&repo), host, job);
+}
+
+fn replay(case: &Value, root: &Path) {
+    let name = case["name"].as_str().unwrap();
+    let remote = root.join("remote.git");
+    let other = root.join("other");
+    let notes = root.join("data/repos/my_work/notes");
+    let mirror = root.join("data/sync/my-work");
+    let lock = root.join("data/sync/my-work.lock");
+    let hook = remote.join("hooks/pre-receive");
+    let normal = Normal::new(root);
+    git(root, &["init", "--bare", "-q", remote.to_str().unwrap()]);
+
+    let mut url = remote.clone();
+    let mut ai = None;
+    let mut status = json!({
+        "inProgress": false, "lastSyncTime": null, "lastError": null, "enabled": false,
+        "reconcileInProgress": false, "reconcileReport": null, "pushPending": false,
+        "lastPushError": null, "lastResolution": null,
+    })
+    .as_object()
+    .unwrap()
+    .clone();
+    let mut expected = case["syncs"].as_array().unwrap().iter();
+
+    for step in case["steps"].as_array().unwrap() {
+        if let Some(files) = step.get("local") {
+            write_files(&notes, files);
+        }
+        if let Some(files) = step.get("remote") {
+            let _ = fs::remove_dir_all(&other);
+            git(root, &["clone", "-q", remote.to_str().unwrap(), other.to_str().unwrap()]);
+            write_files(&other, files);
+            git(&other, &["add", "-A"]);
+            git(&other, &["commit", "-q", "--allow-empty", "-m", "from another device"]);
+            let (hooks, off) = (remote.join("hooks"), remote.join("hooks.off"));
+            fs::rename(&hooks, &off).unwrap();
+            git(&other, &["push", "-q", "origin", "HEAD"]);
+            fs::rename(&off, &hooks).unwrap();
+        }
+        if let Some(mode) = step.get("ai") {
+            ai = mode.as_str().map(str::to_owned);
+        }
+        if let Some(files) = step.get("mirror") {
+            write_files(&mirror, files);
+        }
+        if let Some(files) = step.get("unrelated") {
+            let _ = fs::remove_dir_all(&mirror);
+            fs::create_dir_all(&mirror).unwrap();
+            git(&mirror, &["init", "-q"]);
+            git(&mirror, &["remote", "add", "origin", remote.to_str().unwrap()]);
+            write_files(&mirror, files);
+            git(&mirror, &["add", "-A"]);
+            git(&mirror, &["commit", "-q", "-m", "unrelated"]);
+        }
+        if step.get("baseline").is_some() {
+            let marker = r#"{"version":1,"mergedCommit":"x","reconciledAt":"y"}"#;
+            fs::write(mirror.join(".git/coc-reconciled.json"), marker).unwrap();
+        }
+        match step.get("reject") {
+            Some(Value::Null) => {
+                let _ = fs::remove_file(&hook);
+            }
+            Some(refs) => {
+                let refs = refs.as_str().unwrap();
+                let script = format!(
+                    "#!/bin/sh\nwhile read -r old new ref; do case \"$ref\" in {refs}) exit 1;; esac; done\n"
+                );
+                fs::write(&hook, script).unwrap();
+                fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            None => {}
+        }
+        if let Some(to) = step.get("url") {
+            url = to.as_str().map_or(remote.clone(), |name| root.join(name));
+        }
+        if let Some(name) = step.get("move") {
+            std::os::unix::fs::symlink(&remote, root.join(name.as_str().unwrap())).unwrap();
+        }
+        match step.get("lock") {
+            Some(Value::Null) => {
+                let _ = fs::remove_file(&lock);
+            }
+            Some(holder) => {
+                let holder = match holder.as_str().unwrap() {
+                    "self" => std::process::id().to_string(),
+                    other => other.to_owned(),
+                };
+                fs::create_dir_all(lock.parent().unwrap()).unwrap();
+                fs::write(&lock, holder).unwrap();
+            }
+            None => {}
+        }
+        if step.get("sync").is_none() {
+            continue;
+        }
+
+        let job = SyncJob {
+            sync_repo_dir: mirror.clone(),
+            local_dir: notes.clone(),
+            lock_path: lock.clone(),
+            git_remote: url.to_str().unwrap().to_owned(),
+            hostname: HOST_NAME.into(),
+            push_pending: status["pushPending"].as_bool().unwrap(),
+        };
+        // The generator's engine is rebuilt with each AI mode.
+        let mut host = TestHost {
+            normal: &normal,
+            ai: ai.clone(),
+            status: &mut status,
+            logs: vec![],
+            prompts: vec![],
+        };
+        sync(&job, &mut host);
+        let (logs, prompts) = (host.logs, host.prompts);
+
+        let marker = |name: &str| {
+            fs::read_to_string(mirror.join(".git").join(name))
+                .map_or(Value::Null, |text| normal.text(&text).into())
+        };
+        let has_head = !git(&remote, &["for-each-ref", "refs/heads"]).is_empty();
+        let (mut tree, mut history, mut head) = (Value::Null, vec![], String::new());
+        if has_head {
+            head = git_text(&remote, &["rev-parse", "HEAD"]).trim().to_owned();
+            let mut files = Map::new();
+            for path in git_text(&remote, &["ls-tree", "-r", "--name-only", "-z", "HEAD"])
+                .split('\0')
+                .filter(|p| !p.is_empty())
+            {
+                let blob = git(&remote, &["show", &format!("HEAD:{path}")]);
+                files.insert(path.to_owned(), show(&blob).into());
+            }
+            tree = Value::Object(files);
+            history = git_text(&remote, &["log", "--format=%P%x00%B%x01", "HEAD"])
+                .split('\u{1}')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(|entry| {
+                    let (parents, body) = entry.split_once('\0').unwrap_or(("", entry));
+                    let count = parents.split_whitespace().count();
+                    // A root commit prints an empty parent list.
+                    let body = body.trim_start_matches('\0');
+                    format!("{count} {}", normal.text(body.trim()))
+                })
+                .collect();
+        }
+        let tags: Vec<String> =
+            git_text(&remote, &["tag", "-l"]).lines().map(|t| normal.text(t)).collect();
+        let local = if notes.exists() {
+            let mut files = Map::new();
+            read_folder(&notes, "", &mut files);
+            Value::Object(files)
+        } else {
+            Value::Null
+        };
+        let landed = match &status["reconcileReport"] {
+            Value::Null => Value::Null,
+            report => (report["mergedCommit"].as_str() == Some(&head)).into(),
+        };
+        let actual = json!({
+            "logs": logs,
+            "prompts": prompts,
+            "status": normal.value(&Value::Object(status.clone())),
+            "landed": landed,
+            "local": local,
+            "remote": tree,
+            "history": history,
+            "tags": tags,
+            "baseline": marker("coc-reconciled.json"),
+            "resolution": marker("coc-last-resolution.json"),
+            "locked": lock.exists(),
+        });
+        let expected = expected.next().unwrap();
+        for (field, value) in expected.as_object().unwrap() {
+            assert_eq!(&actual[field], value, "{name}: {field} after {:#}", json!(actual["logs"]));
+        }
+    }
+    assert!(expected.next().is_none());
+}
+
+/// The identity and defaults the golden was recorded with.
+fn git_config(dir: &Path) {
+    let config = dir.join("gitconfig");
+    fs::write(
+        &config,
+        "[user]\nname = Sync Test\nemail = sync-test@example.test\n[init]\ndefaultBranch = main\n\
+         [core]\nautocrlf = false\n[commit]\ngpgsign = false\n[gc]\nauto = 0\n",
+    )
+    .unwrap();
+    std::env::set_var("GIT_CONFIG_GLOBAL", config);
+    std::env::set_var("GIT_CONFIG_NOSYSTEM", "1");
+    std::env::set_var("GIT_TERMINAL_PROMPT", "0");
+}
+
+#[test]
+fn syncs_like_the_typescript_did() {
+    let home = tempfile::tempdir().unwrap();
+    // The process environment is shared, so everything that needs git runs in
+    // this one test.
+    git_config(home.path());
+
+    let golden = fixture("sync_run/golden.json");
+    let cases = golden.as_array().unwrap();
+    assert!(cases.len() >= 60);
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| loop {
+                let index = next.fetch_add(1, Ordering::Relaxed);
+                let Some(case) = cases.get(index) else {
+                    break;
+                };
+                let root = home.path().join(format!("s{index}"));
+                fs::create_dir(&root).unwrap();
+                replay(case, &root.canonicalize().unwrap());
+            });
+        }
+    });
+
+    conflicts_in_names_git_quotes_are_resolved(home.path());
+}
+
+/// Git prints `"My not\303\251.md"` for such a name. The TypeScript took the
+/// quoted text for the path, could not resolve it, and every later sync
+/// failed on the unfinished merge.
+fn conflicts_in_names_git_quotes_are_resolved(home: &Path) {
+    let steps = json!([
+        { "local": { "My noté.md": "one\n" } }, { "sync": true },
+        { "remote": { "My noté.md": "there\n" } }, { "local": { "My noté.md": "here\n" } },
+    ]);
+    let root = home.join("quoted");
+    fs::create_dir(&root).unwrap();
+    let root = root.canonicalize().unwrap();
+    let case = json!({ "name": "quoted", "steps": steps, "syncs": [{}] });
+    replay(&case, &root);
+
+    let normal = Normal::new(&root);
+    let mut status = json!({
+        "inProgress": false, "lastSyncTime": null, "lastError": null, "pushPending": false,
+        "lastPushError": null, "lastResolution": null,
+    })
+    .as_object()
+    .unwrap()
+    .clone();
+    let mut host =
+        TestHost { normal: &normal, ai: None, status: &mut status, logs: vec![], prompts: vec![] };
+    let job = SyncJob {
+        sync_repo_dir: root.join("data/sync/my-work"),
+        local_dir: root.join("data/repos/my_work/notes"),
+        lock_path: root.join("data/sync/my-work.lock"),
+        git_remote: root.join("remote.git").to_str().unwrap().to_owned(),
+        hostname: HOST_NAME.into(),
+        push_pending: false,
+    };
+    sync(&job, &mut host);
+    assert_eq!(status["lastError"], Value::Null);
+    assert_eq!(
+        status["lastResolution"]["files"],
+        json!([{ "path": "My noté.md", "strategy": "simple" }])
+    );
+    let merged = "here\n\nthere\n";
+    assert_eq!(fs::read_to_string(job.local_dir.join("My noté.md")).unwrap(), merged);
+    assert_eq!(git(&root.join("remote.git"), &["show", "HEAD:My noté.md"]), merged.as_bytes());
+}
+
+fn write_tree(dir: &Path, entries: &Value) {
+    fs::create_dir_all(dir).unwrap();
+    let entries = entries.as_array().unwrap();
+    let stamp = |path: &Path, entry: &Value| {
+        if let Some(ms) = entry["mtimeMs"].as_f64() {
+            let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs_f64(ms / 1000.0);
+            let file = fs::File::open(path).unwrap();
+            file.set_times(fs::FileTimes::new().set_accessed(time).set_modified(time)).unwrap();
+        }
+    };
+    for entry in entries {
+        let path = dir.join(entry["name"].as_str().unwrap());
+        if entry["isDir"] == true {
+            match &entry["children"] {
+                Value::Null => write_tree(&path, &json!([])),
+                children => write_tree(&path, children),
+            }
+        } else {
+            let content = entry["content"].as_str().unwrap_or("");
+            fs::write(&path, STANDARD.decode(content).unwrap()).unwrap();
+            stamp(&path, entry);
+        }
+    }
+    // Folder times last: writing a child changes its parent's.
+    for entry in entries.iter().filter(|e| e["isDir"] == true) {
+        stamp(&dir.join(entry["name"].as_str().unwrap()), entry);
+    }
+}
+
+/// The tree pairs the planner's golden verified on a real disk, through the
+/// snapshot, the plan and the copy: the same calls in the same order.
+#[test]
+fn copies_trees_with_the_calls_the_typescript_made() {
+    let home = tempfile::tempdir().unwrap();
+    let probe = home.path().join("probe");
+    fs::write(&probe, "").unwrap();
+    if home.path().join("PROBE").exists() {
+        // Recorded on a case-sensitive disk.
+        return;
+    }
+    let golden = fixture("sync_mirror/golden.json");
+    let mut replayed = 0;
+    for case in golden["mirror"].as_array().unwrap() {
+        if case["diskVerified"] != true {
+            continue;
+        }
+        replayed += 1;
+        let root = home.path().join(format!("c{replayed}"));
+        let (src, dest) = (root.join("src"), root.join("dest"));
+        for (dir, tree) in [(&src, &case["src"]), (&dest, &case["dest"])] {
+            if !tree.is_null() {
+                write_tree(dir, tree);
+            }
+        }
+        let rel = |path: &Path| path.strip_prefix(&root).unwrap().to_str().unwrap().to_owned();
+        let mut log = Vec::new();
+        let ignore: Vec<String> = serde_json::from_value(case["ignore"].clone()).unwrap();
+        let deletes = if case["mirrorDeletes"] == true {
+            Deletes::Mirror { preserve_newer_than_ms: case["preserveNewerThanMs"].as_f64() }
+        } else {
+            Deletes::None
+        };
+        let copied = copy_tree(&src, &dest, &ignore, deletes, &mut |call| {
+            log.push(match call {
+                DiskCall::Mkdir(p) => format!("mkdir {}", rel(p)),
+                DiskCall::RemoveDir(p) => format!("rm {}", rel(p)),
+                DiskCall::Unlink(p) => format!("unlink {}", rel(p)),
+                DiskCall::Copy(a, b) => format!("copy {} -> {}", rel(a), rel(b)),
+                DiskCall::SetTimes(p) => format!("utimes {}", rel(p)),
+            });
+        })
+        .unwrap();
+        assert_eq!(json!(log), case["log"], "{}", case["name"]);
+        assert_eq!(json!(copied), case["copied"], "{}", case["name"]);
+    }
+    assert!(replayed >= 40);
+}
+
+/// The two directions the sync uses, over what `.git` and `.lock` hold.
+#[test]
+fn a_copy_never_touches_ignored_names() {
+    let home = tempfile::tempdir().unwrap();
+    let (notes, repo): (PathBuf, PathBuf) = (home.path().join("notes"), home.path().join("repo"));
+    write_files(&notes, &json!({ "a.md": "a" }));
+    write_files(
+        &repo,
+        &json!({ ".git/HEAD": "ref", ".lock": "1", "sub/.git/x": "y", "b.md": "b" }),
+    );
+    let all = Deletes::Mirror { preserve_newer_than_ms: None };
+    let ignore = coc_native_core::notes_sync::files::ignore_names();
+    copy_tree(&notes, &repo, &ignore, all, &mut |_| {}).unwrap();
+    assert!(repo.join(".git/HEAD").exists() && repo.join(".lock").exists());
+    assert!(!repo.join("b.md").exists());
+    copy_tree(&repo, &notes, &ignore, all, &mut |_| {}).unwrap();
+    assert!(!notes.join(".git").exists() && !notes.join(".lock").exists());
+}
