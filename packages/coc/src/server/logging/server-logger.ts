@@ -107,18 +107,3 @@ export function getServerLogger(): pino.Logger {
     }
     return silentFallback;
 }
-
-/** Create a child logger bound to the HTTP request pipeline. */
-export function createRequestLogger(): pino.Logger {
-    return getServerLogger().child({ component: 'http' });
-}
-
-/** Create a child logger bound to the WebSocket subsystem. */
-export function createWSLogger(): pino.Logger {
-    return getServerLogger().child({ component: 'websocket' });
-}
-
-/** Create a child logger bound to the task queue subsystem. */
-export function createQueueLogger(): pino.Logger {
-    return getServerLogger().child({ component: 'queue' });
-}

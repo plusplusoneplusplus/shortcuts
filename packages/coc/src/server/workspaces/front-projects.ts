@@ -4,14 +4,13 @@
  * process knows before a change.
  */
 
-import { EnvironmentStore } from '../environments/environment-store';
 import type { FrontRegistration } from '../front-events';
 import { gitInfoCache } from '../git/git-info-cache';
 import { disposeLanguageServersForWorkspace } from '../language-servers/active';
 import type { ProjectServiceDeps } from '../rpc/project-service';
 
 export type ProjectFrontDeps = Pick<ProjectServiceDeps,
-    'changes' | 'dataDir' | 'store' | 'exclusiveWriter' | 'remoteServers' | 'onProjectCreated' | 'onProjectChanged' | 'onThreadPinsChanged' | 'onProjectsReordered' | 'onRepoChanged'>;
+    'changes' | 'store' | 'exclusiveWriter' | 'remoteServers' | 'onProjectCreated' | 'onProjectChanged' | 'onThreadPinsChanged' | 'onProjectsReordered' | 'onRepoChanged'>;
 
 type ChangeAction = 'added' | 'updated' | 'removed';
 
@@ -48,11 +47,10 @@ export function projectFrontRegistration(deps: ProjectFrontDeps): FrontRegistrat
         },
         queries: {
             /** What a project change is checked against. */
-            'project-rules': async ({ environmentId }) => typeof environmentId !== 'string' ? undefined : {
+            'project-rules': async () => ({
                 exclusiveWriter: deps.exclusiveWriter?.() === true,
                 serverIds: (deps.remoteServers?.list() ?? []).map(server => server.id),
-                environmentKnown: !environmentId || !!(await new EnvironmentStore(deps.dataDir).get(environmentId)),
-            },
+            }),
         },
     };
 }

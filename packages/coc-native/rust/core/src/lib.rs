@@ -95,6 +95,7 @@ pub mod sandbox_plan;
 pub mod sandbox_quota;
 pub mod sandbox_repo_url;
 pub mod sandboxes;
+pub mod saved_environments;
 pub mod schedules;
 pub mod server_browser;
 pub mod server_git;

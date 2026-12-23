@@ -1552,6 +1552,16 @@ export declare class NativeRepoQueueKeysHandle {
 }
 
 /**
+ * The sandbox manager (`core::sandboxes::engine`) over a host function it
+ * keeps; one per data folder.
+ */
+export declare class NativeSandboxEngine {
+  constructor(dataDir: string, host: (request: string) => Promise<string>)
+  /** Run one operation; answers `{ ok? }` or `{ error: { message, status? } }`. */
+  call(op: string, argsJson: string): Promise<string>
+}
+
+/**
  * Schedule run history over one shared `NativeDatabaseHandle`, trimmed to
  * `maxRuns` (default 100) per repository.
  */
@@ -10796,6 +10806,21 @@ export interface SavedAttachments {
   texts: Array<AttachedTextFile>
   binaries: Array<AttachedBinaryFile>
 }
+
+/**
+ * Runs one change (`op`: `create`, `update` or `remove`) under the lock
+ * `coc-server` takes too. `update_json` holds the fields to set.
+ */
+export declare function savedEnvironmentsChange(dataDir: string, op: string, id: string, updateJson: string): Promise<string>
+
+/** Every saved environment, by name; secrets by name only. */
+export declare function savedEnvironmentsList(dataDir: string): Promise<string>
+
+/**
+ * The variables and secret values of an environment's processes; undefined
+ * when there is no environment.
+ */
+export declare function savedEnvironmentsProcessEnv(dataDir: string, id: string): Promise<string>
 
 /** Images saved to a new temp folder. */
 export interface SavedImages {

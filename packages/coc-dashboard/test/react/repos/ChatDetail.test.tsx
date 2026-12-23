@@ -347,7 +347,6 @@ vi.mock('../../../src/react/features/chat/conversation/ConversationTurnBubble', 
 
 // QueuedBubble — stub
 vi.mock('../../../src/react/features/chat/QueuedBubble', () => ({
-    QueuedBubble: (props: any) => React.createElement('div', { 'data-testid': 'queued-bubble' }, props.msg?.content ?? ''),
     QueuedFollowUps: (props: any) =>
         React.createElement('div', { 'data-testid': 'queued-followups', 'data-count': props.queue?.length ?? 0 },
             ...(props.queue ?? []).map((message: any) => React.createElement('button', {

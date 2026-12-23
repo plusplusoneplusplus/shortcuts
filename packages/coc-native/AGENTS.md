@@ -194,6 +194,7 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 
 ### Task files and file previews
 
+- `sandboxes::engine` (`openSandboxEngine` in `src/sandboxes.ts`) is coc's `SandboxManager` in Rust: making, setting up, closing, parking, restoring, sweeping and prewarming sandboxes, with `local_files.rs` for the ignored files a parked one keeps. Its locks are in its own memory, so a data folder has one engine. Nothing in coc uses it yet: `sandbox-manager.ts` still runs, and `test/server/sandboxes/manager` runs every case on both. Change both until the TypeScript one goes.
 - `task_files` (`src/task-files.ts`) serves a repo's task files. `TaskFiles` holds the tree over every task root (`forge_tasks::scan`), reads, writes with a last-known time, creates, renames, statuses, moves (across repos too), archiving, deletes and the task folder settings. `WorkspacePreviews` finds the file a chat link means (the repo, a project's member repos, sandbox checkouts) and reads its preview.
 - A path is checked again after following links, and a caller may only name a root inside the repo, a trusted folder or a configured task folder. Refusals cross as `refused:<status>\n<message>` and the wrapper throws `TaskOpError`, `TaskConflictError` or `FilePreviewError`.
 - coc keeps the workspace lookups, the tree cache and watcher, the raw file route and YAML: the scan hands over each task's frontmatter and the caller reads its status.
@@ -264,6 +265,7 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 ### Workspace folders
 
 - `workspaces` holds the rest of coc's workspaces folder that is files and text: a project's shared `files/` folder (`project_files`, `src/project-files.ts`, with `createProjectFileOps`), the My Work notes and the virtual workspaces' folders (`my_work`, `src/my-work.ts`), and the repo folder picker, server file reads and repo discovery (`server_fs`, `src/server-folders.ts`). Which server paths may be read is still coc's to decide (`server/workspaces/server-fs.ts`).
+- `saved_environments` (`src/saved-environments.ts`) keeps the named setups projects and sandboxes pick. Secret values have their own file, mode 0600, and only the variables of a started process read them; both servers change the files under the project lock.
 - Operations cross as JSON and answer a value or `{kind, message, code?, status?}`, which `src/workspace-answer.ts` turns back into the error callers check. Project files are synchronous; My Work, the picker, reads and discovery run on the blocking pool.
 - A My Work task id hashes the raw line text, so any edit changes it. `## Synced Aug 12` headings carry no year: the wrapper passes the local day.
 - `rust/core/tests/fixtures/workspaces/golden.json` pins the TypeScript it replaced (`tests/workspaces.rs`, `test/workspaces-boundary.test.ts`).

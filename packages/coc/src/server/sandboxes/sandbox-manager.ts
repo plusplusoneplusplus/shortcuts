@@ -235,7 +235,7 @@ function errorCode(error: unknown): string {
     return 'UNKNOWN';
 }
 
-const defaultRunSetup: SandboxSetupRunner = (command, cwd, env) => wslFolder(cwd) ? runWslSetup(command, cwd, env, SETUP_TIMEOUT_MS) : new Promise(resolve => {
+export const defaultRunSetup: SandboxSetupRunner = (command, cwd, env) => wslFolder(cwd) ? runWslSetup(command, cwd, env, SETUP_TIMEOUT_MS) : new Promise(resolve => {
     let output = '';
     const keep = (chunk: Buffer) => { output = (output + chunk.toString()).slice(-SETUP_OUTPUT_CHARS * 2); };
     const child = spawn(command, [], { shell: true, cwd, env: env ? { ...process.env, ...env } : process.env, windowsHide: true });
@@ -249,7 +249,7 @@ const defaultRunSetup: SandboxSetupRunner = (command, cwd, env) => wslFolder(cwd
     child.on('close', code => { clearTimeout(timer); resolve({ ok: code === 0, output }); });
 });
 
-const defaultGit: SandboxGitRunner = (args, cwd, opts) => execGitAsync(args, cwd, opts?.network
+export const defaultGit: SandboxGitRunner = (args, cwd, opts) => execGitAsync(args, cwd, opts?.network
     ? { timeout: opts.timeout ?? 0, env: { GIT_TERMINAL_PROMPT: '0', ...opts.env } }
     : opts?.timeout !== undefined || opts?.env ? { ...(opts.timeout !== undefined ? { timeout: opts.timeout } : {}), ...(opts.env ? { env: opts.env } : {}) } : undefined);
 
@@ -272,6 +272,9 @@ interface PlannedRepo {
     setupCommand?: string;
     copy?: SandboxCopySource;
 }
+
+/** What {@link SandboxManager} offers its host, whichever process does the work. */
+export type SandboxEngine = Pick<SandboxManager, keyof SandboxManager>;
 
 export class SandboxManager {
     /** The Git runner every sandbox command goes through. */
@@ -846,14 +849,14 @@ export class SandboxManager {
      * removed otherwise. Busy sandboxes stay.
      * A sandbox parked for
      * longer than `parkDays` is removed for good, and shared clones no sandbox
-     * has used for `cacheDays` leave the cache. `include` narrows which
-     * sandboxes are considered. Returns the ids released.
+     * has used for `cacheDays` leave the cache. With `localOnly`, only this
+     * server's own sandboxes are considered. Returns the ids released.
      */
-    async sweepIdle(idleDays: number, include: (sandbox: SandboxInfo) => boolean = () => true): Promise<string[]> {
+    async sweepIdle(idleDays: number, options: { localOnly?: boolean } = {}): Promise<string[]> {
         const now = this.now();
         const released: string[] = [];
         for (const record of this.list()) {
-            if (!include(record)) {continue;}
+            if (options.localOnly && record.local !== true) {continue;}
             if (this.pending.has(record.id) || record.status === 'preparing') {continue;}
             try {
                 if (record.status === 'parked') {
