@@ -88,7 +88,8 @@ describe.skipIf(why !== undefined)(`desktop server through coc-server${why ? ` [
 });
 
 describe.skipIf(why !== undefined)(`coc serve behind a coc-server that is killed${why ? ` [skipped: ${why}]` : ''}`, () => {
-    it('stops by itself', async () => {
+    // The second run has coc-server open the chat database and Node join it.
+    it.each(['node', 'server'])('stops by itself, with a chat database owned by %s', async (owner) => {
         const home = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-killed-'));
         const started = path.join(home, 'started');
         const stopped = path.join(home, 'stopped');
@@ -107,7 +108,7 @@ describe.skipIf(why !== undefined)(`coc serve behind a coc-server that is killed
         `);
         const front = spawn(frontBinary()!, [
             '--port', '0', '--node', process.execPath, '--entry', wrapper, '--', '--data-dir', path.join(home, 'data'),
-        ], { env: { ...process.env, HOME: home, USERPROFILE: home }, stdio: ['ignore', 'ignore', 'pipe'] });
+        ], { env: { ...process.env, HOME: home, USERPROFILE: home, COC_STORE_OWNER_SQLITE: owner }, stdio: ['ignore', 'ignore', 'pipe'] });
         let output = '';
         front.stderr.setEncoding('utf8').on('data', (chunk: string) => { output += chunk; });
         try {

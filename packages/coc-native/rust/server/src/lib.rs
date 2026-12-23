@@ -10,6 +10,7 @@
 
 pub mod accounts;
 pub mod batch;
+pub mod chat_database;
 pub mod child;
 pub mod cli;
 pub mod credentials;

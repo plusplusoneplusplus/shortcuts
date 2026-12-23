@@ -6002,6 +6002,8 @@ export declare function importSnapshotScheduleRuns(database: NativeDatabaseHandl
  * Apply the process database schema and migrations, then stamp the current
  * `user_version`. A database below the supported floor is refused, before
  * anything is written, with a `[sqlite-schema:too-old:<version>]` error.
+ * When coc-server owns the database it has done this: Node then only joins,
+ * and never migrates or checkpoints.
  */
 export declare function initializeProcessDatabase(database: NativeDatabaseHandle): void
 
@@ -9210,6 +9212,9 @@ export interface PreviewRequest {
  * most 500), an image, or a folder's first entries.
  */
 export declare function previewWorkspaceFile(workspace: PreviewRequest, path: string, lines?: number | undefined | null): Promise<NativeFilePreview>
+
+/** Whether a process has the process database at `path` open. */
+export declare function processDatabaseInUse(path: string): boolean
 
 /** Join transported NUL metadata and resolve its comparison parent on a worker. */
 export declare function processGitCommitMetadata(nameStatus: string, numstat: string, parents: string): Promise<GitCommitFiles>

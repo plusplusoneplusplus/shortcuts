@@ -31,7 +31,7 @@
 import * as crypto from 'crypto';
 import type * as http from 'http';
 
-import { configureInternalChannel, internalChannel, INTERNAL_PORT_ENV } from '@plusplusoneplusplus/coc-native';
+import { configureInternalChannel, internalChannel, INTERNAL_PORT_ENV, prepareProcessDatabase } from '@plusplusoneplusplus/coc-native';
 
 export const FRONT_HEADER = 'x-coc-front';
 export const FRONT_SECRET_ENV = 'COC_FRONT_SECRET';
@@ -55,13 +55,27 @@ export function takeFrontConfig(env: NodeJS.ProcessEnv = process.env): FrontConf
     const value = env[FRONT_SECRET_ENV];
     delete env[FRONT_SECRET_ENV];
     if (value) {setFrontSecret(value);}
-    const internalPort = Number(env[INTERNAL_PORT_ENV]);
+    connectInternalChannel(value, env);
     delete env[INTERNAL_PORT_ENV];
-    configureInternalChannel(value && isPort(internalPort) ? { port: internalPort, secret: value } : undefined);
     const host = env[FRONT_HOST_ENV];
     const port = Number(env[FRONT_PORT_ENV]);
     if (!value || !host || !isPort(port)) {return undefined;}
     return { host, port };
+}
+
+function connectInternalChannel(secret: string | undefined, env: NodeJS.ProcessEnv): void {
+    const port = Number(env[INTERNAL_PORT_ENV]);
+    configureInternalChannel(secret && isPort(port) ? { port, secret } : undefined);
+}
+
+/**
+ * Call before the process store in `dataDir` is opened, which is before
+ * {@link takeFrontConfig}: when coc-server owns the chat database, it opens and
+ * upgrades it first. Fails when coc-server owns it and is not there.
+ */
+export async function prepareChatDatabase(dataDir: string, env: NodeJS.ProcessEnv = process.env): Promise<void> {
+    connectInternalChannel(env[FRONT_SECRET_ENV], env);
+    await prepareProcessDatabase(dataDir);
 }
 
 /**

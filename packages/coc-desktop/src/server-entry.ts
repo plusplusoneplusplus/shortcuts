@@ -89,8 +89,9 @@ async function main(): Promise<void> {
 
     // Required lazily so this module stays importable without the coc runtime.
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { createExecutionServer, setupServerLogging } = require('@plusplusoneplusplus/coc/server') as {
+    const { createExecutionServer, prepareChatDatabase, setupServerLogging } = require('@plusplusoneplusplus/coc/server') as {
         createExecutionServer: CreateExecutionServer;
+        prepareChatDatabase: (dataDir: string) => Promise<void>;
         setupServerLogging: SetupServerLogging;
     };
     // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -119,6 +120,7 @@ async function main(): Promise<void> {
         fileConfig,
     });
 
+    await prepareChatDatabase(dataDir);
     const store = createProcessStore(dataDir, fileConfig?.store?.backend);
 
     const server = await createExecutionServer({ port, host, dataDir, devTunnelProfile, store, fileConfig });

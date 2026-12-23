@@ -19,7 +19,7 @@ import {
 import { loadConfigFile, createProcessStore, configFilePathForDataDir } from '../config';
 import { setupServerLogging } from '../server/logging/setup-server-logging';
 import { takeServeLoopPid } from '../server/admin/serve-loop-pid';
-import { onFrontGone } from '../server/front';
+import { onFrontGone, prepareChatDatabase } from '../server/front';
 import type { ServeCommandOptions } from '../server/types';
 import { createDevTunnelRuntime, selectDevTunnelProfile, type DevTunnelProfile } from '@plusplusoneplusplus/coc-native/devtunnel';
 
@@ -70,6 +70,7 @@ export async function executeServe(options: ServeCommandOptions): Promise<number
     try {
         const { createExecutionServer } = await import('../server/index');
 
+        await prepareChatDatabase(dataDir);
         const store = createProcessStore(dataDir, fileConfig?.store?.backend);
 
         const server = await createExecutionServer({

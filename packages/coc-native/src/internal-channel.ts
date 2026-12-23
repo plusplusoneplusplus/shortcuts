@@ -142,21 +142,21 @@ export class InternalChannelClient {
         });
     }
 
-    /** Run `op` on `store` in the front; resolves its JSON result. */
-    call<T = unknown>(store: string, op: string, body: unknown = null): Promise<T> {
+    /** Run `op` on `store` in the front; resolves its JSON result. `timeoutMs` replaces the client's own. */
+    call<T = unknown>(store: string, op: string, body: unknown = null, timeoutMs?: number): Promise<T> {
         if (!NAME.test(store) || !NAME.test(op)) {
             return Promise.reject(new InternalChannelError('invalid_argument', `invalid store or operation name: ${store}/${op}`));
         }
-        return this.#post(`store/${store}/${op}`, body) as Promise<T>;
+        return this.#post(`store/${store}/${op}`, body, timeoutMs) as Promise<T>;
     }
 
-    #post(path: string, body: unknown): Promise<unknown> {
+    #post(path: string, body: unknown, timeout?: number): Promise<unknown> {
         const options = this.#options;
         if (!options) {
             return Promise.reject(new InternalChannelError('unavailable', 'coc-server internal channel is not configured (not running behind coc-server)'));
         }
         const payload = Buffer.from(JSON.stringify(body ?? null));
-        const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+        const timeoutMs = timeout ?? options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
         return new Promise((resolve, reject) => {
             let settled = false;
             const fail = (error: InternalChannelError): void => {
