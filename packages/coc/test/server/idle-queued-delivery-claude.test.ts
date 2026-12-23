@@ -12,7 +12,7 @@ vi.mock('fs', async (importOriginal) => {
 });
 
 import { ClaudeSDKService } from '../../src/agents';
-import type { QueuedTask } from '@plusplusoneplusplus/forge';
+import { applyTaskAmendment, type QueuedTask } from '@plusplusoneplusplus/forge';
 import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';
 import { ProcessMessageDeliveryService } from '../../src/server/processes/process-message-delivery-service';
 import type { QueueExecutorBridge } from '../../src/server/core/api-handler';
@@ -71,7 +71,7 @@ describe('Claude: reply finished, background shell still running', () => {
         store = createMockProcessStore();
         executor = new CLITaskExecutor(store, { aiService: service as any });
         executor.setQueueManager({
-            enqueue: vi.fn(), getTask: vi.fn(() => task), updateTask: vi.fn(), reActivate: vi.fn(), returnToHistory: vi.fn(), markCompleted: vi.fn(),
+            enqueue: vi.fn(), getTask: vi.fn(() => task), updateTask: vi.fn(), amendTask: applyTaskAmendment, reActivate: vi.fn(), returnToHistory: vi.fn(), markCompleted: vi.fn(),
             requeueFromHistory: vi.fn().mockReturnValue(true), getAll: vi.fn(() => []), getTasks: vi.fn(() => []), getHistory: vi.fn(() => []),
             on: vi.fn(), off: vi.fn(),
         } as any);

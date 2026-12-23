@@ -60,6 +60,7 @@ export {
     QueuedTask,
     CreateTaskInput,
     TaskUpdate,
+    TaskAmendment,
 
     // Events
     QueueChangeType,
@@ -99,6 +100,7 @@ export {
 
 export {
     TaskQueueManager,
+    applyTaskAmendment,
     createTaskQueueManager,
 } from './task-queue-manager';
 

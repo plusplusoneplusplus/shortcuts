@@ -12,7 +12,7 @@ import { TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { createMockProcessStore } from './helpers/mock-process-store';
 
 vi.mock('../../src/server/executors/image-store', () => ({
-    rehydrateImagesIfNeeded: vi.fn().mockResolvedValue(undefined),
+    rehydrateImagesIfNeeded: vi.fn().mockResolvedValue({}),
     cleanupTempDir: vi.fn(),
 }));
 vi.mock('../../src/server/processes/output-file-manager', () => ({
@@ -51,7 +51,7 @@ describe('trusted queued bot control at process creation', () => {
         const started = new Promise<void>(resolve => { entered = resolve; });
         let finish!: () => void;
         const preparation = new Promise<void>(resolve => { finish = resolve; });
-        vi.mocked(rehydrateImagesIfNeeded).mockImplementationOnce(async () => { entered(); await preparation; });
+        vi.mocked(rehydrateImagesIfNeeded).mockImplementationOnce(async () => { entered(); await preparation; return {}; });
         const options = makeOptions();
         options.executeByTypeFn = vi.fn(async () => {
             expect((await store.getProcess('queue_initial'))?.metadata).not.toHaveProperty('botControl');
