@@ -3,6 +3,8 @@
 //! tests skip when `node` is missing). Same cases as the TypeScript client's
 //! tests, plus the error paths.
 
+use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::mpsc;
@@ -67,15 +69,48 @@ macro_rules! fake {
 struct Run {
     id: TurnId,
     rx: mpsc::Receiver<TurnOutput>,
+    /// Events read while waiting for an approval.
+    held: RefCell<VecDeque<Json>>,
+    /// Approvals the turn asked, not yet taken by [`Run::approval`].
+    asked: RefCell<VecDeque<Json>>,
 }
 
 impl Run {
-    /// The next event, or the turn's end as `Err`.
+    fn new(id: TurnId, rx: mpsc::Receiver<TurnOutput>) -> Self {
+        Self { id, rx, held: RefCell::default(), asked: RefCell::default() }
+    }
+
+    /// The next event, or the turn's end as `Err`. Approvals are set aside.
     fn next(&self) -> Result<Json, Result<(), String>> {
-        match self.rx.recv_timeout(WAIT).expect("turn output") {
-            TurnOutput::Event(text) => Ok(Json::parse(&text).expect("event json")),
-            TurnOutput::Done => Err(Ok(())),
-            TurnOutput::Error(message) => Err(Err(message)),
+        loop {
+            if let Some(event) = self.held.borrow_mut().pop_front() {
+                return Ok(event);
+            }
+            match self.rx.recv_timeout(WAIT).expect("turn output") {
+                TurnOutput::Event(text) => return Ok(Json::parse(&text).expect("event json")),
+                TurnOutput::Approval(text) => {
+                    self.asked.borrow_mut().push_back(Json::parse(&text).expect("approval json"))
+                }
+                TurnOutput::Done => return Err(Ok(())),
+                TurnOutput::Error(message) => return Err(Err(message)),
+            }
+        }
+    }
+
+    /// Wait for the turn to ask for an approval; the events before it stay
+    /// for [`Run::next`].
+    fn approval(&self) -> Json {
+        loop {
+            if let Some(asked) = self.asked.borrow_mut().pop_front() {
+                return asked;
+            }
+            match self.rx.recv_timeout(WAIT).expect("turn output") {
+                TurnOutput::Event(text) => {
+                    self.held.borrow_mut().push_back(Json::parse(&text).expect("event json"))
+                }
+                TurnOutput::Approval(text) => return Json::parse(&text).expect("approval json"),
+                end => panic!("the turn ended without asking: {end:?}"),
+            }
         }
     }
 
@@ -107,9 +142,20 @@ fn start_with(
     thread: Option<&str>,
     prompt: &str,
 ) -> Run {
+    start_under(client, spawn, thread, prompt, None)
+}
+
+fn start_under(
+    client: &CodexClient,
+    spawn: &CodexAppServerSpawnOptions,
+    thread: Option<&str>,
+    prompt: &str,
+    approval_policy: Option<&str>,
+) -> Run {
     let (tx, rx) = mpsc::channel();
     let options = ThreadOptions {
         working_directory: Some(std::env::temp_dir().to_string_lossy().into_owned()),
+        approval_policy: approval_policy.map(str::to_owned),
         ..Default::default()
     };
     let input = Json::Str(prompt.into()).stringify();
@@ -124,7 +170,7 @@ fn start_with(
             }
         }),
     );
-    Run { id, rx }
+    Run::new(id, rx)
 }
 
 fn run(client: &CodexClient, fake: &Fake, thread: Option<&str>, prompt: &str) -> Vec<Json> {
@@ -340,7 +386,7 @@ fn a_new_thread_takes_its_instructions_and_ephemeral_flag() {
         }
     });
     let id = client.run_turn(fake.spawn.clone(), None, options, r#""one""#.into(), sink);
-    assert_eq!(Run { id, rx }.finish().1, Ok(()));
+    assert_eq!(Run::new(id, rx).finish().1, Ok(()));
     let lines = fake.lines();
     let start = lines.iter().find(|l| l.starts_with("thread/start")).expect("thread/start");
     assert!(start.contains(r#""baseInstructions":"Only text""#), "{start}");
@@ -459,6 +505,85 @@ fn bad_input_fails_the_turn() {
             }
         }),
     );
-    let end = Run { id: 0, rx }.finish().1;
+    let end = Run::new(0, rx).finish().1;
     assert!(end.is_err());
+}
+
+fn approval_id(asked: &Json) -> u64 {
+    match asked.get("approvalId") {
+        Some(Json::Num(id)) => *id as u64,
+        other => panic!("no approval id: {other:?}"),
+    }
+}
+
+/// The text of the turn's last reply.
+fn reply_text(events: &[Json]) -> String {
+    events
+        .iter()
+        .rev()
+        .find(|e| kind(e) == "item.completed" && item_type(e) == "agentMessage")
+        .and_then(|e| e.get("item").and_then(|i| i.get("text")).and_then(Json::as_str))
+        .expect("reply")
+        .to_owned()
+}
+
+#[test]
+fn a_command_waits_for_the_answer_before_it_runs() {
+    let fake = fake!();
+    let client = CodexClient::new(false);
+    let turn = start_under(&client, &fake.spawn, None, "approve it", Some(ASKING_POLICY));
+    let asked = turn.approval();
+    assert_eq!(
+        asked.get("command").and_then(Json::as_str),
+        Some("/bin/bash -lc 'dd if=/dev/zero of=/dev/null count=1'")
+    );
+    let approval = approval_id(&asked);
+    // Nothing runs, and nothing is answered, until the caller decides.
+    thread::sleep(Duration::from_millis(300));
+    assert!(fake.lines().iter().all(|l| !l.starts_with("answer")), "{:?}", fake.lines());
+    client.answer_approval(turn.id, approval, true);
+    let (events, end) = turn.finish();
+    assert_eq!(end, Ok(()));
+    assert_eq!(reply_text(&events), "decision:accept");
+}
+
+#[test]
+fn a_denied_command_is_declined() {
+    let fake = fake!();
+    let client = CodexClient::new(false);
+    let turn = start_under(&client, &fake.spawn, None, "approve it", Some(ASKING_POLICY));
+    let approval = approval_id(&turn.approval());
+    client.answer_approval(turn.id, approval, false);
+    let (events, end) = turn.finish();
+    assert_eq!(end, Ok(()));
+    assert_eq!(reply_text(&events), "decision:decline");
+}
+
+#[test]
+fn file_changes_and_mcp_tool_calls_run_without_a_question() {
+    let fake = fake!();
+    let client = CodexClient::new(false);
+    for (prompt, answer) in
+        [("approve patch", "decision:accept"), ("approve mcp", "action:accept")]
+    {
+        let turn = start_under(&client, &fake.spawn, None, prompt, Some(ASKING_POLICY));
+        let (events, end) = turn.finish();
+        assert_eq!(end, Ok(()), "{prompt}");
+        assert_eq!(reply_text(&events), answer, "{prompt}");
+    }
+}
+
+#[test]
+fn approval_requests_of_a_thread_that_does_not_ask_are_refused() {
+    let fake = fake!();
+    let client = CodexClient::new(false);
+    for policy in [None, Some("never")] {
+        let turn = start_under(&client, &fake.spawn, None, "approve it", policy);
+        let (events, end) = turn.finish();
+        assert_eq!(end, Ok(()));
+        assert_eq!(
+            reply_text(&events),
+            "decision:CoC does not handle this request"
+        );
+    }
 }
