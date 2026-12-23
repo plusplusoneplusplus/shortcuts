@@ -54,7 +54,7 @@ test.describe('Previous message button', () => {
             // Two quick clicks: back past the first reply to the first message.
             await button.click();
             await button.click();
-            await expect.poll(() => page.locator(SCROLLER).evaluate(el => el.scrollTop)).toBeLessThan(5);
+            await expect.poll(() => startOf(page, 0)).toBe(48);
             await expect(button).toBeHidden();
             await expect(page.getByTestId('scroll-to-bottom-btn')).toHaveClass(/visible/);
         } finally {
