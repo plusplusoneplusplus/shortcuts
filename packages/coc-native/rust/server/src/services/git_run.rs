@@ -204,7 +204,7 @@ fn unwrap(answer: &str) -> Result<Json, Answer> {
     answer.get("result").cloned().ok_or_else(failed)
 }
 
-fn now_ms() -> i64 {
+pub(super) fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |now| now.as_millis() as i64)
 }
 
