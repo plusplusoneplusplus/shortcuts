@@ -1,0 +1,897 @@
+[
+  {
+    "name": "plain",
+    "message": "More",
+    "rounds": [
+      {
+        "steps": [
+          {
+            "session": "s1"
+          },
+          {
+            "text": "Hel"
+          },
+          {
+            "text": "lo again"
+          },
+          {
+            "usage": {
+              "tokenLimit": 1000,
+              "currentTokens": 250
+            }
+          }
+        ],
+        "reply": {
+          "success": true,
+          "response": "Hello again",
+          "sessionId": "s1",
+          "effectiveModel": "m2",
+          "tokenUsage": {
+            "inputTokens": 100,
+            "outputTokens": 20,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "totalTokens": 120,
+            "turnCount": 1,
+            "tokenLimit": 1000,
+            "currentTokens": 300
+          }
+        }
+      }
+    ],
+    "expected": {
+      "turn": {
+        "role": "assistant",
+        "content": "Hello again",
+        "timestamp": "<time>",
+        "turnIndex": 3,
+        "timeline": [
+          {
+            "type": "content",
+            "timestamp": "<time>",
+            "content": "Hello again"
+          }
+        ],
+        "tokenUsage": {
+          "inputTokens": 100,
+          "outputTokens": 20,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalTokens": 120,
+          "turnCount": 1,
+          "tokenLimit": 1000,
+          "currentTokens": 300
+        },
+        "model": "m2",
+        "provider": "copilot",
+        "segmentId": "seg-a"
+      },
+      "chat": {
+        "id": "c",
+        "type": "chat",
+        "promptPreview": "Hi",
+        "fullPrompt": "Hi",
+        "status": "completed",
+        "startTime": "<time>",
+        "endTime": "<time>",
+        "result": "Hello again",
+        "metadata": {
+          "type": "chat",
+          "workspaceId": "w",
+          "provider": "copilot",
+          "model": "m2",
+          "mode": "ask"
+        },
+        "sdkSessionId": "s1",
+        "activeProviderSession": {
+          "provider": "copilot",
+          "sessionId": "s1",
+          "segmentId": "seg-a",
+          "firstTurnIndex": 0,
+          "boundAt": "<time>"
+        },
+        "tokenLimit": 1000,
+        "currentTokens": 300,
+        "cumulativeTokenUsage": {
+          "inputTokens": 110,
+          "outputTokens": 25,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalTokens": 135,
+          "turnCount": 2,
+          "tokenLimit": 1000,
+          "currentTokens": 300
+        },
+        "lastEventAt": "<time>"
+      },
+      "performance": [
+        {
+          "id": "c:1",
+          "processId": "c",
+          "turnIndex": 1,
+          "workspaceId": "w",
+          "provider": "copilot",
+          "model": "m2",
+          "effortTier": null,
+          "mode": "ask",
+          "kind": "chat",
+          "enqueuedAt": null,
+          "startedAt": "<time>",
+          "firstOutputAt": "<time>",
+          "endedAt": "<time>",
+          "ttftMs": "<number>",
+          "queueWaitMs": null,
+          "generationMs": "<number>",
+          "wallMs": "<number>",
+          "inputTokens": 100,
+          "outputTokens": 20,
+          "totalTokens": 120,
+          "tpsGeneration": "<number>",
+          "tpsWall": "<number>",
+          "status": "completed"
+        }
+      ]
+    }
+  },
+  {
+    "name": "tools",
+    "message": "More",
+    "rounds": [
+      {
+        "steps": [
+          {
+            "session": "s1"
+          },
+          {
+            "tool": {
+              "type": "tool-start",
+              "toolCallId": "t1",
+              "toolName": "shell",
+              "parameters": {
+                "cmd": "ls"
+              }
+            }
+          },
+          {
+            "tool": {
+              "type": "tool-complete",
+              "toolCallId": "t1",
+              "toolName": "shell",
+              "result": "a.txt"
+            }
+          },
+          {
+            "text": "Listed."
+          }
+        ],
+        "reply": {
+          "success": true,
+          "response": "Listed.",
+          "sessionId": "s1",
+          "effectiveModel": "m2",
+          "tokenUsage": {
+            "inputTokens": 100,
+            "outputTokens": 20,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "totalTokens": 120,
+            "turnCount": 1,
+            "tokenLimit": 1000,
+            "currentTokens": 300
+          },
+          "toolCalls": [
+            {
+              "id": "t1",
+              "name": "shell",
+              "status": "completed",
+              "startTime": "2026-01-01T00:00:00.000Z",
+              "endTime": "2026-01-01T00:00:00.000Z",
+              "args": {
+                "cmd": "ls"
+              },
+              "result": "a.txt"
+            }
+          ]
+        }
+      }
+    ],
+    "expected": {
+      "turn": {
+        "role": "assistant",
+        "content": "Listed.",
+        "timestamp": "<time>",
+        "turnIndex": 3,
+        "toolCalls": [
+          {
+            "id": "t1",
+            "name": "shell",
+            "status": "completed",
+            "startTime": "<time>",
+            "endTime": "<time>",
+            "args": {
+              "cmd": "ls"
+            },
+            "result": "a.txt"
+          }
+        ],
+        "timeline": [
+          {
+            "type": "tool-start",
+            "timestamp": "<time>",
+            "toolCall": {
+              "id": "t1",
+              "name": "shell",
+              "status": "running",
+              "startTime": "<time>",
+              "args": {
+                "cmd": "ls"
+              }
+            }
+          },
+          {
+            "type": "tool-complete",
+            "timestamp": "<time>",
+            "toolCall": {
+              "id": "t1",
+              "name": "shell",
+              "status": "completed",
+              "startTime": "<time>",
+              "endTime": "<time>",
+              "args": {
+                "cmd": "ls"
+              },
+              "result": "a.txt"
+            }
+          },
+          {
+            "type": "content",
+            "timestamp": "<time>",
+            "content": "Listed."
+          }
+        ],
+        "tokenUsage": {
+          "inputTokens": 100,
+          "outputTokens": 20,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalTokens": 120,
+          "turnCount": 1,
+          "tokenLimit": 1000,
+          "currentTokens": 300
+        },
+        "model": "m2",
+        "provider": "copilot",
+        "segmentId": "seg-a"
+      },
+      "chat": {
+        "id": "c",
+        "type": "chat",
+        "promptPreview": "Hi",
+        "fullPrompt": "Hi",
+        "status": "completed",
+        "startTime": "<time>",
+        "endTime": "<time>",
+        "result": "Listed.",
+        "metadata": {
+          "type": "chat",
+          "workspaceId": "w",
+          "provider": "copilot",
+          "model": "m2",
+          "mode": "ask"
+        },
+        "sdkSessionId": "s1",
+        "activeProviderSession": {
+          "provider": "copilot",
+          "sessionId": "s1",
+          "segmentId": "seg-a",
+          "firstTurnIndex": 0,
+          "boundAt": "<time>"
+        },
+        "tokenLimit": 1000,
+        "currentTokens": 300,
+        "cumulativeTokenUsage": {
+          "inputTokens": 110,
+          "outputTokens": 25,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalTokens": 135,
+          "turnCount": 2,
+          "tokenLimit": 1000,
+          "currentTokens": 300
+        },
+        "lastEventAt": "<time>"
+      },
+      "performance": [
+        {
+          "id": "c:1",
+          "processId": "c",
+          "turnIndex": 1,
+          "workspaceId": "w",
+          "provider": "copilot",
+          "model": "m2",
+          "effortTier": null,
+          "mode": "ask",
+          "kind": "chat",
+          "enqueuedAt": null,
+          "startedAt": "<time>",
+          "firstOutputAt": "<time>",
+          "endedAt": "<time>",
+          "ttftMs": "<number>",
+          "queueWaitMs": null,
+          "generationMs": "<number>",
+          "wallMs": "<number>",
+          "inputTokens": 100,
+          "outputTokens": 20,
+          "totalTokens": 120,
+          "tpsGeneration": "<number>",
+          "tpsWall": "<number>",
+          "status": "completed"
+        }
+      ]
+    }
+  },
+  {
+    "name": "failed",
+    "message": "More",
+    "rounds": [
+      {
+        "steps": [
+          {
+            "session": "s1"
+          },
+          {
+            "text": "Part"
+          }
+        ],
+        "reply": {
+          "success": false,
+          "error": "model exploded",
+          "response": "Part"
+        }
+      }
+    ],
+    "expected": {
+      "turn": {
+        "role": "assistant",
+        "content": "Part",
+        "timestamp": "<time>",
+        "turnIndex": 3,
+        "interrupted": true,
+        "interruptionReason": "model exploded",
+        "timeline": [
+          {
+            "type": "content",
+            "timestamp": "<time>",
+            "content": "Part"
+          }
+        ],
+        "provider": "copilot",
+        "segmentId": "seg-a"
+      },
+      "chat": {
+        "id": "c",
+        "type": "chat",
+        "promptPreview": "Hi",
+        "fullPrompt": "Hi",
+        "status": "failed",
+        "startTime": "<time>",
+        "endTime": "<time>",
+        "error": "model exploded",
+        "metadata": {
+          "type": "chat",
+          "workspaceId": "w",
+          "provider": "copilot",
+          "model": "m1",
+          "mode": "ask"
+        },
+        "sdkSessionId": "s1",
+        "activeProviderSession": {
+          "provider": "copilot",
+          "sessionId": "s1",
+          "segmentId": "seg-a",
+          "firstTurnIndex": 0,
+          "boundAt": "<time>"
+        },
+        "cumulativeTokenUsage": {
+          "inputTokens": 10,
+          "outputTokens": 5,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalTokens": 15,
+          "turnCount": 1
+        },
+        "lastEventAt": "<time>"
+      },
+      "performance": [
+        {
+          "id": "c:1",
+          "processId": "c",
+          "turnIndex": 1,
+          "workspaceId": "w",
+          "provider": "copilot",
+          "model": "m1",
+          "effortTier": null,
+          "mode": "ask",
+          "kind": "chat",
+          "enqueuedAt": null,
+          "startedAt": "<time>",
+          "firstOutputAt": "<time>",
+          "endedAt": "<time>",
+          "ttftMs": "<number>",
+          "queueWaitMs": null,
+          "generationMs": "<number>",
+          "wallMs": "<number>",
+          "inputTokens": null,
+          "outputTokens": null,
+          "totalTokens": null,
+          "tpsGeneration": null,
+          "tpsWall": null,
+          "status": "errored"
+        }
+      ]
+    }
+  },
+  {
+    "name": "stopped",
+    "message": "More",
+    "rounds": [
+      {
+        "steps": [
+          {
+            "session": "s1"
+          },
+          {
+            "text": "Working"
+          },
+          {
+            "tool": {
+              "type": "tool-start",
+              "toolCallId": "t1",
+              "toolName": "shell",
+              "parameters": {
+                "cmd": "sleep 60"
+              }
+            }
+          },
+          {
+            "untilStopped": true
+          }
+        ],
+        "reply": {
+          "success": false,
+          "error": "aborted",
+          "response": "Working"
+        }
+      }
+    ],
+    "expected": {
+      "turn": {
+        "role": "assistant",
+        "content": "Working",
+        "timestamp": "<time>",
+        "turnIndex": 3,
+        "interrupted": true,
+        "interruptionReason": "Stopped by user",
+        "timeline": [
+          {
+            "type": "content",
+            "timestamp": "<time>",
+            "content": "Working"
+          },
+          {
+            "type": "tool-start",
+            "timestamp": "<time>",
+            "toolCall": {
+              "id": "t1",
+              "name": "shell",
+              "status": "running",
+              "startTime": "<time>",
+              "args": {
+                "cmd": "sleep 60"
+              }
+            }
+          },
+          {
+            "type": "tool-failed",
+            "timestamp": "<time>",
+            "toolCall": {
+              "id": "t1",
+              "name": "shell",
+              "status": "failed",
+              "startTime": "<time>",
+              "endTime": "<time>",
+              "args": {
+                "cmd": "sleep 60"
+              },
+              "error": "Stopped by user"
+            }
+          }
+        ],
+        "provider": "copilot",
+        "segmentId": "seg-a"
+      },
+      "chat": {
+        "id": "c",
+        "type": "chat",
+        "promptPreview": "Hi",
+        "fullPrompt": "Hi",
+        "status": "cancelled",
+        "startTime": "<time>",
+        "endTime": "<time>",
+        "error": "aborted",
+        "metadata": {
+          "type": "chat",
+          "workspaceId": "w",
+          "provider": "copilot",
+          "model": "m1",
+          "mode": "ask"
+        },
+        "sdkSessionId": "s1",
+        "activeProviderSession": {
+          "provider": "copilot",
+          "sessionId": "s1",
+          "segmentId": "seg-a",
+          "firstTurnIndex": 0,
+          "boundAt": "<time>"
+        },
+        "cumulativeTokenUsage": {
+          "inputTokens": 10,
+          "outputTokens": 5,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalTokens": 15,
+          "turnCount": 1
+        },
+        "lastEventAt": "<time>"
+      },
+      "performance": [
+        {
+          "id": "c:1",
+          "processId": "c",
+          "turnIndex": 1,
+          "workspaceId": "w",
+          "provider": "copilot",
+          "model": "m1",
+          "effortTier": null,
+          "mode": "ask",
+          "kind": "chat",
+          "enqueuedAt": null,
+          "startedAt": "<time>",
+          "firstOutputAt": "<time>",
+          "endedAt": "<time>",
+          "ttftMs": "<number>",
+          "queueWaitMs": null,
+          "generationMs": "<number>",
+          "wallMs": "<number>",
+          "inputTokens": null,
+          "outputTokens": null,
+          "totalTokens": null,
+          "tpsGeneration": null,
+          "tpsWall": null,
+          "status": "cancelled"
+        }
+      ]
+    }
+  },
+  {
+    "name": "steered",
+    "message": "More",
+    "rounds": [
+      {
+        "steps": [
+          {
+            "session": "s1"
+          },
+          {
+            "text": "Before "
+          },
+          {
+            "steer": "st1"
+          },
+          {
+            "text": "after"
+          }
+        ],
+        "reply": {
+          "success": true,
+          "response": "Before after",
+          "sessionId": "s1",
+          "effectiveModel": "m2",
+          "tokenUsage": {
+            "inputTokens": 100,
+            "outputTokens": 20,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "totalTokens": 120,
+            "turnCount": 1,
+            "tokenLimit": 1000,
+            "currentTokens": 300
+          }
+        }
+      }
+    ],
+    "expected": {
+      "turn": {
+        "role": "assistant",
+        "content": "Before after",
+        "timestamp": "<time>",
+        "turnIndex": 3,
+        "timeline": [
+          {
+            "type": "content",
+            "timestamp": "<time>",
+            "content": "Before "
+          },
+          {
+            "type": "steering",
+            "timestamp": "<time>",
+            "steeringId": "st1",
+            "contentOffset": 7,
+            "timelineIndex": 1,
+            "eventOffset": 0
+          },
+          {
+            "type": "content",
+            "timestamp": "<time>",
+            "content": "after"
+          }
+        ],
+        "tokenUsage": {
+          "inputTokens": 100,
+          "outputTokens": 20,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalTokens": 120,
+          "turnCount": 1,
+          "tokenLimit": 1000,
+          "currentTokens": 300
+        },
+        "model": "m2",
+        "provider": "copilot",
+        "segmentId": "seg-a"
+      },
+      "chat": {
+        "id": "c",
+        "type": "chat",
+        "promptPreview": "Hi",
+        "fullPrompt": "Hi",
+        "status": "completed",
+        "startTime": "<time>",
+        "endTime": "<time>",
+        "result": "Before after",
+        "metadata": {
+          "type": "chat",
+          "workspaceId": "w",
+          "provider": "copilot",
+          "model": "m2",
+          "mode": "ask"
+        },
+        "sdkSessionId": "s1",
+        "activeProviderSession": {
+          "provider": "copilot",
+          "sessionId": "s1",
+          "segmentId": "seg-a",
+          "firstTurnIndex": 0,
+          "boundAt": "<time>"
+        },
+        "tokenLimit": 1000,
+        "currentTokens": 300,
+        "cumulativeTokenUsage": {
+          "inputTokens": 110,
+          "outputTokens": 25,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalTokens": 135,
+          "turnCount": 2,
+          "tokenLimit": 1000,
+          "currentTokens": 300
+        },
+        "lastEventAt": "<time>"
+      },
+      "performance": [
+        {
+          "id": "c:1",
+          "processId": "c",
+          "turnIndex": 1,
+          "workspaceId": "w",
+          "provider": "copilot",
+          "model": "m2",
+          "effortTier": null,
+          "mode": "ask",
+          "kind": "chat",
+          "enqueuedAt": null,
+          "startedAt": "<time>",
+          "firstOutputAt": "<time>",
+          "endedAt": "<time>",
+          "ttftMs": "<number>",
+          "queueWaitMs": null,
+          "generationMs": "<number>",
+          "wallMs": "<number>",
+          "inputTokens": 100,
+          "outputTokens": 20,
+          "totalTokens": 120,
+          "tpsGeneration": "<number>",
+          "tpsWall": "<number>",
+          "status": "completed"
+        }
+      ]
+    }
+  },
+  {
+    "name": "goal",
+    "message": "/goal tests pass",
+    "rounds": [
+      {
+        "steps": [
+          {
+            "session": "s1"
+          },
+          {
+            "text": "Fixed one."
+          }
+        ],
+        "reply": {
+          "success": true,
+          "response": "Fixed one.",
+          "sessionId": "s1",
+          "effectiveModel": "m2",
+          "tokenUsage": {
+            "inputTokens": 100,
+            "outputTokens": 20,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "totalTokens": 120,
+            "turnCount": 1,
+            "tokenLimit": 1000,
+            "currentTokens": 300
+          }
+        }
+      },
+      {
+        "steps": [
+          {
+            "text": "All green."
+          }
+        ],
+        "reply": {
+          "success": true,
+          "response": "All green.",
+          "sessionId": "s1",
+          "effectiveModel": "m2",
+          "tokenUsage": {
+            "inputTokens": 100,
+            "outputTokens": 20,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "totalTokens": 120,
+            "turnCount": 1,
+            "tokenLimit": 1000,
+            "currentTokens": 300
+          }
+        }
+      }
+    ],
+    "checks": [
+      "{\"verdict\":\"not_met\",\"reason\":\"one test still fails\"}",
+      "{\"verdict\":\"met\",\"reason\":\"all tests pass\"}"
+    ],
+    "expected": {
+      "turn": {
+        "role": "assistant",
+        "content": "Fixed one.\n\nAll green.",
+        "timestamp": "<time>",
+        "turnIndex": 3,
+        "timeline": [
+          {
+            "type": "content",
+            "timestamp": "<time>",
+            "content": "Fixed one."
+          },
+          {
+            "type": "goal-check",
+            "timestamp": "<time>",
+            "goalCheck": {
+              "id": "goal-1",
+              "round": 1,
+              "phase": "not_met",
+              "reason": "one test still fails"
+            }
+          },
+          {
+            "type": "content",
+            "timestamp": "<time>",
+            "content": "All green."
+          },
+          {
+            "type": "goal-check",
+            "timestamp": "<time>",
+            "goalCheck": {
+              "id": "goal-2",
+              "round": 2,
+              "phase": "met",
+              "reason": "all tests pass"
+            }
+          }
+        ],
+        "tokenUsage": {
+          "inputTokens": 200,
+          "outputTokens": 40,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalTokens": 240,
+          "turnCount": 2,
+          "tokenLimit": 1000,
+          "currentTokens": 300
+        },
+        "model": "m2",
+        "provider": "copilot",
+        "segmentId": "seg-a"
+      },
+      "chat": {
+        "id": "c",
+        "type": "chat",
+        "promptPreview": "Hi",
+        "fullPrompt": "Hi",
+        "status": "completed",
+        "startTime": "<time>",
+        "endTime": "<time>",
+        "result": "Fixed one.\n\nAll green.",
+        "metadata": {
+          "type": "chat",
+          "workspaceId": "w",
+          "provider": "copilot",
+          "model": "m2",
+          "mode": "ask"
+        },
+        "sdkSessionId": "s1",
+        "activeProviderSession": {
+          "provider": "copilot",
+          "sessionId": "s1",
+          "segmentId": "seg-a",
+          "firstTurnIndex": 0,
+          "boundAt": "<time>"
+        },
+        "tokenLimit": 1000,
+        "currentTokens": 300,
+        "cumulativeTokenUsage": {
+          "inputTokens": 210,
+          "outputTokens": 45,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalTokens": 255,
+          "turnCount": 3,
+          "tokenLimit": 1000,
+          "currentTokens": 300
+        },
+        "lastEventAt": "<time>"
+      },
+      "performance": [
+        {
+          "id": "c:1",
+          "processId": "c",
+          "turnIndex": 1,
+          "workspaceId": "w",
+          "provider": "copilot",
+          "model": "m2",
+          "effortTier": null,
+          "mode": "ask",
+          "kind": "chat",
+          "enqueuedAt": null,
+          "startedAt": "<time>",
+          "firstOutputAt": "<time>",
+          "endedAt": "<time>",
+          "ttftMs": "<number>",
+          "queueWaitMs": null,
+          "generationMs": "<number>",
+          "wallMs": "<number>",
+          "inputTokens": 200,
+          "outputTokens": 40,
+          "totalTokens": 240,
+          "tpsGeneration": "<number>",
+          "tpsWall": "<number>",
+          "status": "completed"
+        }
+      ]
+    }
+  }
+]

@@ -190,6 +190,14 @@ impl Provider for ClaudeProvider {
         );
         self.attempt(turn, &mut links).await.0
     }
+
+    async fn leave(&self, chat: &str) {
+        self.runs.close_live(Some(chat), None);
+    }
+
+    async fn stop(&self) {
+        self.runs.close_live(None, None);
+    }
 }
 
 /// A started turn, followed to its end.
