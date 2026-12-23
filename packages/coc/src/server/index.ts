@@ -955,7 +955,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // after the startup capability checks so a failed start never leaves
     // peer-channel.db open (Windows then can't remove the data folder).
     const peerChannel = new PeerChannel(serverIdentity, dataDir);
-    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime, rpc: rpcDeps } = registerAllRoutes(routes, {
+    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, mcpConfig, remoteServerRuntime, rpc: rpcDeps } = registerAllRoutes(routes, {
         store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler, changeFeed, peerChannel,
         notesGitTimerManager,
         dataDir, configPath: options.configPath,
@@ -1120,6 +1120,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         bridge,
         projects: { ...rpcDeps.projects, changes: changeFeed },
         sandboxes: rpcDeps.sandboxes,
+        mcpConfig,
         teamsChats: frontTeamsChats,
         queueLink,
         remoteServers: frontRemoteServers,

@@ -9,7 +9,7 @@ A workspace's servers merge in this order, last wins: global `~/.copilot/mcp-con
 - An unreadable project resolves to no servers rather than an unfiltered set.
 - Enabled plugins can add servers.
 
-`ExtensionService` exposes listing, policy, install and removal. Lists never return secrets (environment values, headers, full arguments); detail returns key names only.
+`ExtensionService` exposes listing, policy, install and removal. An edit refuses a config file that is not valid JSON instead of saving over it. Lists never return secrets (environment values, headers, full arguments); detail returns key names only.
 
 ## Sign-in
 

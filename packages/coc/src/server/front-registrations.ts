@@ -22,6 +22,8 @@ import type { QueueLink } from './queue/queue-link';
 import { repoFilesFrontRegistration } from './repos/files-front-registration';
 import { pullRequestFrontRegistration } from './repos/front-registration';
 import type { RepoTreeService } from './repos/tree-service';
+import type { McpConfigOps } from './routes/mcp-config-ops';
+import { mcpFrontRegistration } from './routes/mcp-front-registration';
 import type { ChangeFeed } from './rpc/change-feed';
 import { changesFrontRegistration } from './rpc/changes-front';
 import type { ChatContextDeps } from './rpc/chat-context';
@@ -66,6 +68,8 @@ export interface FrontRegistrationDeps {
     changes: ChangeFeed;
     /** ChatService's parts that the `chat-context` query shares. */
     chats: ChatContextDeps;
+    /** A repo's MCP servers. */
+    mcpConfig: McpConfigOps;
     /** The Teams chats when `coc-server` owns them. */
     teamsChats: FrontTeamsChats | undefined;
     /** The queues when `coc-server` owns them. */
@@ -91,6 +95,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         extensionContextFrontRegistration({ dataDir, store, config, cronEnabled }),
         gitFrontRegistration(deps),
         languageServersFrontRegistration(deps),
+        mcpFrontRegistration(deps),
         pageCommentsFrontRegistration(deps),
         pairingFrontRegistration(deps.devices),
         projectClonesFrontRegistration(deps),
