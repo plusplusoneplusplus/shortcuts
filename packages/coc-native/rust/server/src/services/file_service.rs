@@ -4,10 +4,11 @@
 //! Answered here:
 //! - `ListFiles` and `GetFile` on repo roots, and `ListFiles` on the server
 //!   root (the repo folder picker);
-//! - `SearchFiles` text search on repo roots (below);
+//! - `ListFiles` of a whole repo, `SearchFiles` on repo and project roots
+//!   (`file_search`);
 //! - `CreateFile`, `UpdateFile`, `DeleteFile` and `ReplaceText` on repo roots
-//!   (`file_writes`), which also tell Node to walk the repo's file indexes
-//!   again (`repo-files-changed`);
+//!   (`file_writes`), which also have this process and Node walk the repo's
+//!   file indexes again (`repo-files-changed`), and `RevealFile`;
 //! - every call on the files of notes roots (`file_notes`) and of a project's
 //!   shared files (`file_projects`) and on a repo's task folders
 //!   (`file_tasks`); what touches the chats bound to notes only
@@ -26,19 +27,14 @@
 //! failed question to Node is an error (`node_query_failed`), never Node's turn.
 //!
 //! Declined, so Node answers:
-//! - project roots in `SearchFiles`; previews;
-//!   and `ListFiles`/`GetFile` requests on repo roots without an id or path,
-//!   which Node refuses in its own words;
-//! - a whole repo listed recursively, and `SearchFiles` by name: both read the
-//!   index Node keeps warm;
+//! - previews, and `ListFiles`/`GetFile` requests on repo roots without an id
+//!   or path, which Node refuses in its own words;
 //! - `SearchFiles` with `tracked_only` on a WSL checkout: Node runs its
 //!   `git ls-files` through its WSL adapter;
 //! - `ReplaceText` with a regular expression the matcher refuses: Node words
 //!   the error with its JavaScript engine;
 //! - `GetFile` on the server root: which files may be read depends on Node's
 //!   data folder and workspace list;
-//! - `RevealFile` (not registered): it starts the desktop's file manager from
-//!   the Node server's session;
 //! - `RunCanvas` (not registered): it runs Kusto queries with Node's accounts
 //!   and starts Copilot extensions in Node's canvas extension host.
 
@@ -62,6 +58,7 @@ use super::file_artifacts::{unsupported, Artifacts};
 use super::file_notes::Notes;
 use super::file_projects::ProjectFiles;
 use super::file_roots::Roots;
+use super::file_search::RepoSearch;
 use super::file_tasks::{no_search, Tasks};
 use super::{node_query_failed, Answer, Code, ConnectError, Registry};
 use crate::rpc::{self, Upstream};
@@ -76,7 +73,7 @@ pub const SEARCH_FILES: &str = "coc.v1.FileService/SearchFiles";
 const MAX_ENTRIES: usize = 5000;
 const MAX_DEPTH: i32 = 5;
 /// coc's `CONTENT_SEARCH_MAX_RESULTS`: text search's default and cap.
-const CONTENT_SEARCH_MAX_RESULTS: i32 = 500;
+pub(super) const CONTENT_SEARCH_MAX_RESULTS: i32 = 500;
 /// The event that has Node re-walk a repo's file indexes (coc's
 /// `server/front-events.ts`), as its own writes do before they answer.
 const FILES_CHANGED: &str = "repo-files-changed";
@@ -93,6 +90,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         project_files: ProjectFiles { roots: roots.clone() },
         tasks: Tasks { node: context.node.clone() },
         artifacts: Artifacts { roots: roots.clone(), chats: context.stores.chats.clone() },
+        repos: RepoSearch::new(roots.clone()),
     };
     let of = files.clone();
     registry.register_unary(LIST_FILES, move |req| list(of.clone(), req));
@@ -112,6 +110,18 @@ pub struct Files {
     pub project_files: ProjectFiles,
     pub tasks: Tasks,
     pub artifacts: Artifacts,
+    pub repos: RepoSearch,
+}
+
+impl Files {
+    /// Files of repo `id` changed here: returns once the file indexes of this
+    /// process and of Node are walked again, as Node's own writes do before
+    /// they answer. Run it on a task of its own with the write, so a client
+    /// that goes away doesn't leave a search behind.
+    pub async fn changed(&self, id: &str) {
+        let repo = json!({ "repoId": id });
+        tokio::join!(rpc::send_event(&self.node, FILES_CHANGED, &repo), self.repos.changed(id),);
+    }
 }
 
 /// What `SearchFiles` looks for on notes and project files.
@@ -145,11 +155,14 @@ async fn list(files: Files, req: ListFilesRequest) -> Result<ListFilesResponse, 
             let path = clean(&req.path).to_owned();
             // Node strips these before it asks whether this is the whole repo.
             let below = path.trim_start_matches(['/', '\\']).to_owned();
-            if req.recursive && matches!(below.as_str(), "" | ".") {
-                return Err(Answer::Decline);
-            }
             let folder = repo_folder(node, &root.id, &path).await?;
             let show_ignored = req.show_ignored;
+            if req.recursive && matches!(below.as_str(), "" | ".") {
+                let (listed, truncated) =
+                    files.repos.files(&root.id, &folder, show_ignored).await?;
+                let files = listed.into_iter().map(|path| file(path, 0)).collect();
+                return Ok(ListFilesResponse { files, truncated, ..Default::default() });
+            }
             if req.recursive {
                 let listed = blocking(move || {
                     list_files(folder.as_ref(), &below, show_ignored, MAX_ENTRIES)
@@ -265,14 +278,6 @@ pub(crate) async fn repo_root(node: SocketAddr, id: &str) -> Result<Option<Strin
         .map_err(|error| node_query_failed("asking Node for the repo folder", error))
 }
 
-/// Tell Node that files of repo `id` changed here, and wait until its file
-/// indexes are walked again, as its own writes do before they answer. Run it
-/// on a task of its own with the write, so a client that goes away doesn't
-/// leave Node's search behind.
-pub(crate) async fn files_changed(node: &Upstream, id: &str) {
-    rpc::send_event(node, FILES_CHANGED, &json!({ "repoId": id })).await;
-}
-
 /// Whether `root` is a repo's task folders, whose calls have rules of their own.
 pub(crate) fn of_tasks(root: Option<&Root>) -> bool {
     root.is_some_and(|root| root.kind == RootKind::Tasks as i32)
@@ -284,12 +289,10 @@ pub(crate) fn of_artifacts(root: Option<&Root>) -> bool {
 }
 
 /// What `opsFor` makes of a root in the calls on its files: its kind and id,
-/// Node's refusal of a root no file call takes, or `Decline` for project
-/// roots in `SearchFiles`.
-pub(crate) fn root_of(root: Option<&Root>, search: bool) -> Result<(RootKind, String), Answer> {
+/// Node's refusal of a root no such call takes.
+pub(crate) fn root_of(root: Option<&Root>) -> Result<(RootKind, String), Answer> {
     let root = root.cloned().unwrap_or_default();
     match RootKind::try_from(root.kind) {
-        Ok(RootKind::Project) if search => Err(Answer::Decline),
         Ok(RootKind::Server) => {
             Err(invalid("the server root is read-only: ListFiles and GetFile only"))
         }
@@ -323,10 +326,8 @@ pub(crate) fn note_path(path: &str) -> &str {
     }
 }
 
-/// `SearchFiles`. On a repo root text search only: Node's `search` of
-/// `repoRoot`. A name search there ranks the files of Node's warm index, so it is
-/// declined, as is a Git-tracked search of a WSL checkout, whose `git ls-files`
-/// Node runs through its WSL adapter.
+/// `SearchFiles`. A Git-tracked text search of a WSL checkout is declined:
+/// Node runs its `git ls-files` through its WSL adapter.
 async fn search(files: Files, req: SearchFilesRequest) -> Result<SearchFilesResponse, Answer> {
     let node = files.node.addr;
     if of_tasks(req.root.as_ref()) {
@@ -335,10 +336,10 @@ async fn search(files: Files, req: SearchFilesRequest) -> Result<SearchFilesResp
     if of_artifacts(req.root.as_ref()) {
         return Err(unsupported("SearchFiles"));
     }
-    let (kind, id) = root_of(req.root.as_ref(), true)?;
-    if kind == RootKind::Repo && !req.content {
-        return Err(Answer::Decline);
+    if req.root.as_ref().is_some_and(|root| root.kind == RootKind::Project as i32) {
+        return files.repos.project(req).await;
     }
+    let (kind, id) = root_of(req.root.as_ref())?;
     let query = required(&req.query, "query")?.to_owned();
     if kind != RootKind::Repo {
         let find = Search { query, path: req.path, content: req.content, limit: req.limit };
@@ -353,25 +354,21 @@ async fn search(files: Files, req: SearchFilesRequest) -> Result<SearchFilesResp
         return Err(invalid(TRAVERSAL));
     }
     let folder = repo_root(node, &id).await?.ok_or_else(|| unknown_repo(&id))?;
-    if req.tracked_only
-        && matches!(Host::current().resolve_context(Some(&folder)), ExecutionContext::Wsl { .. })
-    {
+    if !req.content {
+        return files.repos.names(folder, &id, req).await;
+    }
+    if req.tracked_only && in_wsl(&folder) {
         return Err(Answer::Decline);
     }
     let limit = if req.limit > 0 { req.limit } else { CONTENT_SEARCH_MAX_RESULTS };
     let limit = limit.min(CONTENT_SEARCH_MAX_RESULTS);
-    let options = ContentSearchOptions {
-        path: Some(if req.path.is_empty() { ".".to_owned() } else { req.path }),
-        case_sensitive: req.case_sensitive,
-        whole_word: req.whole_word,
-        regex: req.regex,
-        show_ignored: req.show_ignored,
-        include: req.include,
-        exclude: req.exclude,
-        max_results: limit.max(1) as usize,
-        ..ContentSearchOptions::default()
-    };
     let (tracked, untracked) = (req.tracked_only, req.include_untracked);
+    let path = if req.path.is_empty() { ".".to_owned() } else { req.path.clone() };
+    let options = ContentSearchOptions {
+        path: Some(path),
+        show_ignored: req.show_ignored,
+        ..content_options(req, limit)
+    };
     let found = blocking(move || {
         search_content(folder.as_ref(), &query, options, tracked, untracked, None)
             .map_err(repo_error)
@@ -384,9 +381,27 @@ async fn search(files: Files, req: SearchFilesRequest) -> Result<SearchFilesResp
     })
 }
 
+/// The text search options every root takes.
+pub(super) fn content_options(req: SearchFilesRequest, limit: i32) -> ContentSearchOptions {
+    ContentSearchOptions {
+        case_sensitive: req.case_sensitive,
+        whole_word: req.whole_word,
+        regex: req.regex,
+        include: req.include,
+        exclude: req.exclude,
+        max_results: limit.max(1) as usize,
+        ..ContentSearchOptions::default()
+    }
+}
+
+/// Whether the repo at `folder` is a WSL checkout of this Windows host.
+pub(super) fn in_wsl(folder: &str) -> bool {
+    matches!(Host::current().resolve_context(Some(folder)), ExecutionContext::Wsl { .. })
+}
+
 /// One result per line with every hit on it; a piece of a multi-line match
 /// stays its own. In the order each line first appears, as Node's `Map`.
-fn by_line(matches: Vec<ContentMatch>) -> Vec<FileSearchResult> {
+pub(super) fn by_line(matches: Vec<ContentMatch>) -> Vec<FileSearchResult> {
     let mut results: Vec<FileSearchResult> = Vec::new();
     let mut at: std::collections::HashMap<(String, u32, Option<u32>), usize> =
         std::collections::HashMap::new();
@@ -411,7 +426,7 @@ fn by_line(matches: Vec<ContentMatch>) -> Vec<FileSearchResult> {
 }
 
 /// coc-api's `codePointRange`: a UTF-16 span of `text` in code points.
-fn code_point_range(text: &str, start: u32, end: u32) -> TextRange {
+pub(super) fn code_point_range(text: &str, start: u32, end: u32) -> TextRange {
     let before = |index: u32| {
         let (mut units, mut count) = (0u32, 0i32);
         for c in text.chars() {

@@ -54,7 +54,12 @@ async fn front_with(
     let data_dir = data_dir.to_str().unwrap().to_owned();
     let repo_root = repo.to_str().unwrap().to_owned();
     let repos = vec![
-        Repo { id: "r".into(), root_path: repo.to_str().unwrap().into(), ..Default::default() },
+        Repo {
+            id: "r".into(),
+            name: "Repo".into(),
+            root_path: repo.to_str().unwrap().into(),
+            ..Default::default()
+        },
         Repo {
             id: "v".into(),
             root_path: repo.to_str().unwrap().into(),
@@ -171,13 +176,11 @@ async fn by_default_node_answers_every_method() {
     let node =
         Upstream { addr: "127.0.0.1:1".parse().unwrap(), secret: HeaderValue::from_static("s") };
     assert!(Registry::for_owners(&owners, &node, &Stores::default()).is_empty());
-    // With the switch on, the actions that need Node's desktop or canvases stay there.
+    // With the switch on, the action that needs Node's canvases stays there.
     let dirs = dirs();
     let (registry, _) = front(dirs.data.path(), dirs.repo.path(), true, false).await;
     let methods = registry.methods();
-    for method in ["RevealFile", "RunCanvas"] {
-        assert!(!methods.contains(&format!("coc.v1.FileService/{method}").as_str()), "{method}");
-    }
+    assert!(!methods.contains(&"coc.v1.FileService/RunCanvas"));
 }
 
 #[tokio::test]
@@ -377,12 +380,6 @@ async fn leaves_other_roots_and_shapes_to_node() {
             "UpdateFile",
             json!({ "root": notes, "path": "x.md", "updateMask": "content,path", "content": "x", "file": { "path": "y" } }),
         ),
-        // Name search ranks Node's warm index.
-        ("SearchFiles", json!({ "root": root, "query": "foo" })),
-        (
-            "SearchFiles",
-            json!({ "root": { "kind": "ROOT_KIND_PROJECT", "id": "p" }, "query": "x", "content": true }),
-        ),
         // Only Node's engine words a bad pattern.
         ("ReplaceText", json!({ "root": root, "query": "(", "regex": true, "files": [] })),
     ] {
@@ -519,6 +516,8 @@ async fn a_failed_question_to_node_is_an_error_not_a_fallback() {
         ("UpdateFile", json!({ "root": root, "path": "x", "updateMask": "content" })),
         ("DeleteFile", json!({ "root": root, "path": "x" })),
         ("SearchFiles", json!({ "root": root, "query": "x", "content": true })),
+        ("SearchFiles", json!({ "root": root, "query": "x" })),
+        ("RevealFile", json!({ "root": root, "path": "a.txt" })),
         ("ReplaceText", json!({ "root": root, "query": "x" })),
         ("ListFiles", json!({ "root": root })),
         ("GetFile", json!({ "root": root, "path": "a.txt" })),
@@ -529,6 +528,120 @@ async fn a_failed_question_to_node_is_an_error_not_a_fallback() {
         assert!(message.starts_with("asking Node for the"), "{method}: {message}");
     }
     assert!(!dirs.repo.path().join("x").exists());
+}
+
+#[tokio::test]
+async fn finds_files_by_name_as_they_change() {
+    let dirs = dirs();
+    let (registry, seen) = front(dirs.data.path(), dirs.repo.path(), false, false).await;
+    let root = json!({ "kind": REPO, "id": "r" });
+    let find = |query: &str| json!({ "root": root, "query": query });
+    let found = call(&registry, "SearchFiles", find("b.ts")).await.unwrap();
+    let row = &found["results"][0];
+    assert_eq!((&row["path"], &row["text"]), (&json!("src/b.ts"), &json!("b.ts")));
+    assert_eq!(row["highlights"], json!([{ "start": 4, "length": 4 }]));
+    assert!(row["score"].as_f64().unwrap() > 0.0);
+
+    let paths = async || {
+        let all = json!({ "root": root, "path": "/.", "recursive": true });
+        let listed = call(&registry, "ListFiles", all).await.unwrap();
+        let mut paths: Vec<_> = listed["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|file| file["path"].as_str().unwrap().to_owned())
+            .collect();
+        paths.sort();
+        paths
+    };
+    assert_eq!(paths().await, ["a.txt", "src/b.ts"]);
+    // Every write shows in the very next search and list.
+    let made = json!({ "root": root, "path": "fresh.md", "content": "x" });
+    call(&registry, "CreateFile", made).await.unwrap();
+    assert_eq!(paths().await, ["a.txt", "fresh.md", "src/b.ts"]);
+    let found = call(&registry, "SearchFiles", find("fresh")).await.unwrap();
+    assert_eq!(found["results"][0]["path"], "fresh.md");
+    call(&registry, "DeleteFile", json!({ "root": root, "path": "fresh.md" })).await.unwrap();
+    assert_eq!(call(&registry, "SearchFiles", find("fresh")).await.unwrap(), json!({}));
+    assert_eq!(events(&seen), [changed(), changed()]);
+}
+
+#[tokio::test]
+async fn searches_every_repo_of_a_project() {
+    let dirs = dirs();
+    let id = "group-pair";
+    let folder = dirs.data.path().join("repos").join(id);
+    std::fs::create_dir_all(&folder).unwrap();
+    let saved = json!({ "name": "Pair", "members": ["r", "gone"] });
+    std::fs::write(folder.join("group.json"), saved.to_string()).unwrap();
+    let (registry, _) = front(dirs.data.path(), dirs.repo.path(), false, false).await;
+    let root = json!({ "kind": "ROOT_KIND_PROJECT", "id": id });
+
+    let names = call(&registry, "SearchFiles", json!({ "root": root, "query": "b.ts" })).await;
+    let names = names.unwrap();
+    let row = &names["results"][0];
+    assert_eq!(
+        (&row["path"], &row["repoId"], &row["repoName"]),
+        (&json!("src/b.ts"), &json!("r"), &json!("Repo"))
+    );
+    let counts = |project: &Value| {
+        ["memberCount", "searchableMemberCount", "searchedMemberCount"]
+            .map(|key| project[key].as_i64().unwrap_or(0))
+    };
+    assert_eq!(counts(&names["project"]), [2, 1, 1]);
+
+    let text = json!({ "root": root, "query": "foo", "content": true });
+    let text = call(&registry, "SearchFiles", text).await.unwrap();
+    assert_eq!(text["results"].as_array().unwrap().len(), 2, "one row per line");
+    assert_eq!(text["results"][0]["repoId"], "r");
+    let project = &text["project"];
+    assert_eq!((counts(project), &project["totalMatches"]), ([2, 1, 1], &json!(2)));
+
+    for (body, expected) in [
+        (json!({ "root": root }), (Code::InvalidArgument, "query is required")),
+        (
+            json!({ "root": { "kind": "ROOT_KIND_PROJECT" }, "query": "x" }),
+            (Code::InvalidArgument, "root.id is required"),
+        ),
+        (
+            json!({ "root": { "kind": "ROOT_KIND_PROJECT", "id": "group-none" }, "query": "x" }),
+            (Code::NotFound, "Project not found: group-none"),
+        ),
+    ] {
+        let refusal = refused(&registry, "SearchFiles", body).await;
+        assert_eq!(refusal, (expected.0, expected.1.to_owned()));
+    }
+}
+
+/// What opens is checked by the conformance test, with a made-up file manager.
+#[tokio::test]
+async fn refuses_to_reveal_files_outside_a_repo() {
+    let dirs = dirs();
+    let (registry, _) = front(dirs.data.path(), dirs.repo.path(), false, false).await;
+    let repo = |id: &str| json!({ "kind": REPO, "id": id });
+    for (root, path, expected) in [
+        (
+            json!({ "kind": "ROOT_KIND_NOTES", "id": "r" }),
+            "a.txt",
+            (Code::InvalidArgument, "files are revealed from repo roots"),
+        ),
+        (repo(""), "a.txt", (Code::InvalidArgument, "root.id is required")),
+        (repo("r"), "", (Code::InvalidArgument, "path is required")),
+        (repo("nope"), "a.txt", (Code::NotFound, "Unknown repo: nope")),
+        (
+            repo("r"),
+            "../x",
+            (Code::InvalidArgument, "Invalid path: directory traversal not allowed"),
+        ),
+        (
+            repo("r"),
+            "/etc/passwd",
+            (Code::InvalidArgument, "Invalid path: directory traversal not allowed"),
+        ),
+    ] {
+        let refusal = refused(&registry, "RevealFile", json!({ "root": root, "path": path })).await;
+        assert_eq!(refusal, (expected.0, expected.1.to_owned()), "{root} {path}");
+    }
 }
 
 #[tokio::test]
