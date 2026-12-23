@@ -407,7 +407,8 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                     // stopped, not done: `completed` would report a reply that
                     // was never given.
                     const current = await getProcessInfo(this.store, payload.processId!);
-                    if (current?.status !== 'cancelling' && current?.status !== 'cancelled') {
+                    // A force-failed task keeps the chat's 'failed'.
+                    if (task.status !== 'failed' && current?.status !== 'cancelling' && current?.status !== 'cancelled') {
                         await this.store.updateProcess(payload.processId!, { status: 'cancelled', endTime: new Date() });
                     }
                 } catch (err) {
@@ -968,7 +969,8 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 const writtenTurns = written ? (await this.store.getProcess(processId))?.conversationTurns : undefined;
                 const combinedTurns = appendResult?.allTurns ?? writtenTurns ?? process.conversationTurns ?? initialTurns;
 
-                const finalStatus = currentProc?.status === 'cancelled' ? 'cancelled' : 'completed';
+                // Failed already: the task was force-failed while it ran.
+                const finalStatus = currentProc?.status === 'cancelled' || currentProc?.status === 'failed' ? currentProc.status : 'completed';
                 if (!isTerminalProcessStatus(currentProc?.status)) {
                     this.store.emitProcessComplete(processId, finalStatus, `${duration}ms`);
                 }

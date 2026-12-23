@@ -59,12 +59,13 @@ mod pull_request_opener;
 pub mod remote_servers;
 pub mod rpc;
 pub mod sandboxes;
+pub mod schedule_runs;
 pub mod server_logs;
 pub mod services;
 pub mod snippets;
 pub mod stores;
 pub mod streams;
-mod task_queues;
+pub mod task_queues;
 pub mod teams_chats;
 pub mod teams_mcp_tokens;
 pub mod teams_sign_in;
@@ -110,12 +111,20 @@ fn stores_for(services: &ServiceOwners) -> Result<Stores, String> {
     Ok(Stores::for_owners(owners))
 }
 
-/// Refuses the remote servers without the database their records are in.
+/// Refuses the remote servers without the database their records are in, and
+/// the schedules' runs without the schedules, that database and the queue.
 fn check_stores(owners: &StoreOwners) -> Result<(), String> {
-    let (store, needs) = (StoreId::RemoteServers, StoreId::Sqlite);
-    if owners.owner(store) == StoreOwner::Server && owners.owner(needs) == StoreOwner::Node {
-        let (store, needs) = (store.env_var(), needs.env_var());
-        return Err(format!("{store}=server needs {needs}=server: its records are there"));
+    let needed = [
+        (StoreId::RemoteServers, StoreId::Sqlite, "its records are there"),
+        (StoreId::ScheduleRuns, StoreId::Schedules, "it reads them"),
+        (StoreId::ScheduleRuns, StoreId::Sqlite, "its records are there"),
+        (StoreId::ScheduleRuns, StoreId::Queue, "it hears from there how a run ended"),
+    ];
+    for (store, needs, why) in needed {
+        if owners.owner(store) == StoreOwner::Server && owners.owner(needs) == StoreOwner::Node {
+            let (store, needs) = (store.env_var(), needs.env_var());
+            return Err(format!("{store}=server needs {needs}=server: {why}"));
+        }
     }
     Ok(())
 }
@@ -469,6 +478,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                     }
                     if let Some(watches) = stores.pr_watches.clone() {
                         tokio::spawn(watches.start(node.clone()));
+                    }
+                    if let Some(runs) = stores.schedule_runs.clone() {
+                        tokio::spawn(runs.start(node.clone()));
                     }
                     if let Some(auto_pull) = stores.auto_pull.clone() {
                         tokio::spawn(async move { auto_pull.start(node).await });

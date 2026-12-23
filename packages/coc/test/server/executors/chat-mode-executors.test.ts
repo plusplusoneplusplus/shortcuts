@@ -24,6 +24,9 @@ import { createFixedQueueRuntimeConfig } from '../../../src/server/queue/queue-r
 import { readDangerousCommandAudit } from '../../../src/server/executors/dangerous-command-audit';
 import { ChatExecutor } from '../../../src/server/executors/chat-executor';
 import { AutopilotExecutor } from '../../../src/server/executors/autopilot-executor';
+import { CommitChatExecutor } from '../../../src/server/executors/commit-chat-executor';
+import { NoteChatExecutor } from '../../../src/server/executors/note-chat-executor';
+import { ResolveCommentsExecutor } from '../../../src/server/executors/resolve-comments-executor';
 import { executorPromptConstants } from '@plusplusoneplusplus/coc-native';
 import type { ChatModeAIOptions, ChatModeExecutorOptions } from '../../../src/server/executors/chat-base-executor';
 import type { InFlightTurn } from '../../../src/server/executors/executor-runtime-contracts';
@@ -860,6 +863,31 @@ for (const { label, expectedAgentMode, expectsSystemMessage, makeExecutor, makeT
 // ============================================================================
 // Mode-specific system message content tests
 // ============================================================================
+
+describe('dangerous-command guard of the chats that ask nobody', () => {
+    it.each([
+        ['commit', CommitChatExecutor, 'ask', { commitChat: { commitHash: '' } }, true],
+        ['note', NoteChatExecutor, 'ask', { noteChat: { notePath: 'a.md' } }, true],
+        ['note, in autopilot', NoteChatExecutor, 'autopilot', { noteChat: { notePath: 'a.md' } }, false],
+        ['comments', ResolveCommentsExecutor, 'ask', { resolveComments: { commentIds: [] } }, true],
+    ] as const)('refuses without asking, except where Autopilot allows it: %s', async (_name, Executor, mode, context, guarded) => {
+        const store = createMockProcessStore();
+        sdkMocks.resetAll();
+        sdkMocks.mockIsAvailable.mockResolvedValue({ available: true });
+        sdkMocks.mockSendMessage.mockResolvedValue({ success: true, response: 'ok', sessionId: 's1' });
+        for (const enabled of [true, false]) {
+            const executor = new Executor(store, makeOptions(store, {
+                queueConfig: createFixedQueueRuntimeConfig({ config: { dangerousCommandGuard: { enabled } } }),
+            }));
+            const task = makeChatTask(mode, `task-guard-${enabled}`);
+            task.payload = { ...task.payload, context };
+            await executor.execute(task, 'Hello');
+            const guard = sdkMocks.mockSendMessage.mock.lastCall![0].dangerousCommandGuard;
+            expect(guard?.enabled).toBe(enabled && guarded ? true : undefined);
+            expect(guard?.requestApproval).toBeUndefined();
+        }
+    });
+});
 
 describe('ChatExecutor system message content', () => {
     let store: ReturnType<typeof createMockProcessStore>;

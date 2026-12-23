@@ -19,17 +19,10 @@ import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 import type { Attachment, BackgroundTasksInfo, SendMessageOptions } from '../../agents';
 import { parseGoalCommand } from '../goal/goal-loop';
-import {
-    hasCommitChatContext, hasNoteChatContext, hasResolveCommentsContext, hasResolveDiffCommentsMultiContext,
-    hasTaskGenerationContext, isChatFollowUp, isChatPayload, type ChatPayload, type ChatProvider,
-} from '../tasks/task-types';
+import { isChatPayload, type ChatPayload, type ChatProvider } from '../tasks/task-types';
 import type { McpOAuthRequiredEvent } from './chat-turn-runner';
 
 const AREA = 'chat_turns';
-/** Chats whose first message has an executor of its own. */
-const OWN_FIRST_TURN = [
-    hasTaskGenerationContext, hasResolveCommentsContext, hasResolveDiffCommentsMultiContext, hasCommitChatContext, hasNoteChatContext,
-];
 
 /** The chat as the turn found it, before this turn changed what is stored about it. */
 export interface ServerTurnStart {
@@ -101,16 +94,13 @@ export class ServerTurns {
 
     /**
      * Whether coc-server runs this turn. Left to the executors here: `/goal`,
-     * Ralph, tasks with scripts or actions around them, and the first message
-     * of a task, comment, commit or note chat.
+     * Ralph, and tasks with scripts or actions around them.
      */
     takes(task: QueuedTask, provider: ChatProvider): boolean {
         if (!this.#offers.get(task.id)?.providers.has(provider) || !isChatPayload(task.payload)) {return false;}
         const payload = task.payload as unknown as ChatPayload;
         return payload.mode !== 'ralph'
             && !payload.context?.ralph
-            && (isChatFollowUp(task.payload) || !payload.tools?.includes('resolve-comments')
-                && !OWN_FIRST_TURN.some(has => has(task.payload)))
             && !payload.beforeScript && !payload.afterScript && !payload.postActions?.length
             && parseGoalCommand(payload.prompt ?? '') === undefined;
     }
