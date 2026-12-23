@@ -15,7 +15,8 @@ import { gitFrontRegistration } from './git/front-registration';
 import { teamsChatsFrontRegistration, type FrontTeamsChats } from './messaging/front-teams-chats';
 import { repoPreferencesFrontRegistration } from './preferences/front-registration';
 import { chatEventsFrontRegistration } from './processes/front-chat-events';
-import { queueFrontRegistration, type QueueLink } from './queue/queue-link';
+import { queueFrontRegistration } from './queue/front-queue';
+import type { QueueLink } from './queue/queue-link';
 import { repoFilesFrontRegistration } from './repos/files-front-registration';
 import { pullRequestFrontRegistration } from './repos/front-registration';
 import type { RepoTreeService } from './repos/tree-service';
@@ -82,7 +83,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         projectClonesFrontRegistration(deps),
         projectFrontRegistration(deps.projects),
         pullRequestFrontRegistration(deps),
-        queueFrontRegistration(deps),
+        queueFrontRegistration({ queueLink: deps.queueLink, queue: deps.chats.queue?.front }),
         repoFilesFrontRegistration(deps),
         repoPreferencesFrontRegistration(deps),
         sandboxFrontRegistration(deps.sandboxes),

@@ -186,6 +186,110 @@ export class InternalChannelClient {
         front.end();
     }
 
+    /**
+     * Run a streamed `op` on `store` in the front (`register_stream` in
+     * `internal.rs`): `onLine` gets each JSON line of its answer, in order, as
+     * it arrives; resolves when the answer ends. `signal` closes the call,
+     * which the front takes as the caller going away. No time limit: a stream
+     * may be quiet for long. A front that goes away mid-answer rejects with
+     * `unavailable`.
+     */
+    stream(store: string, op: string, body: unknown, onLine: (line: unknown) => void, signal?: AbortSignal): Promise<void> {
+        if (!NAME.test(store) || !NAME.test(op)) {
+            return Promise.reject(new InternalChannelError('invalid_argument', `invalid store or operation name: ${store}/${op}`));
+        }
+        const options = this.#options;
+        if (!options) {
+            return Promise.reject(new InternalChannelError('unavailable', 'coc-server internal channel is not configured (not running behind coc-server)'));
+        }
+        const payload = Buffer.from(JSON.stringify(body ?? null));
+        return new Promise((resolve, reject) => {
+            let settled = false;
+            const finish = (error?: InternalChannelError): void => {
+                if (settled) {return;}
+                settled = true;
+                signal?.removeEventListener('abort', onAbort);
+                if (error) {reject(error);} else {resolve();}
+            };
+            const req = http.request({
+                host: '127.0.0.1',
+                port: options.port,
+                method: 'POST',
+                path: `${PATH_PREFIX}store/${store}/${op}`,
+                agent: false,
+                headers: {
+                    'content-type': 'application/json',
+                    'content-length': payload.length,
+                    [FRONT_HEADER]: options.secret,
+                },
+            }, res => {
+                const type = String(res.headers['content-type'] ?? '');
+                if (res.statusCode !== 200 || !type.startsWith('application/x-ndjson')) {
+                    const chunks: Buffer[] = [];
+                    res.on('data', (chunk: Buffer) => chunks.push(chunk));
+                    res.on('error', () => finish(new InternalChannelError('unavailable', 'coc-server closed the internal channel mid-answer')));
+                    res.on('end', () => {
+                        try {
+                            decode(res.statusCode ?? 0, res.headers[VERSION_HEADER], Buffer.concat(chunks));
+                            finish(new InternalChannelError('protocol', 'coc-server answered a streamed call with one value', res.statusCode));
+                        } catch (error) {
+                            finish(error as InternalChannelError);
+                        }
+                    });
+                    return;
+                }
+                if (res.headers[VERSION_HEADER] !== String(INTERNAL_PROTOCOL_VERSION)) {
+                    res.resume();
+                    finish(new InternalChannelError('protocol', `coc-server internal channel speaks version ${String(res.headers[VERSION_HEADER])}, not ${INTERNAL_PROTOCOL_VERSION}`, res.statusCode));
+                    req.destroy();
+                    return;
+                }
+                let buffered = '';
+                res.setEncoding('utf8');
+                res.on('data', (chunk: string) => {
+                    if (settled) {return;}
+                    buffered += chunk;
+                    let newline: number;
+                    while ((newline = buffered.indexOf('\n')) !== -1) {
+                        const text = buffered.slice(0, newline);
+                        buffered = buffered.slice(newline + 1);
+                        let line: unknown;
+                        try {
+                            line = JSON.parse(text);
+                        } catch {
+                            finish(new InternalChannelError('protocol', 'coc-server streamed invalid JSON', res.statusCode));
+                            req.destroy();
+                            return;
+                        }
+                        onLine(line);
+                    }
+                });
+                // `aborted` and `close` without `end`: the front went away mid-answer.
+                res.on('error', () => finish(new InternalChannelError('unavailable', 'coc-server closed the internal channel mid-answer')));
+                res.on('close', () => {
+                    if (!res.complete) {finish(new InternalChannelError('unavailable', 'coc-server closed the internal channel mid-answer'));}
+                });
+                res.on('end', () => {
+                    if (buffered.trim() !== '') {
+                        finish(new InternalChannelError('protocol', 'coc-server ended a stream mid-line', res.statusCode));
+                        return;
+                    }
+                    finish();
+                });
+            });
+            const onAbort = (): void => {
+                req.destroy();
+                finish(new InternalChannelError('unavailable', 'the call was cancelled'));
+            };
+            if (signal?.aborted) {onAbort(); return;}
+            signal?.addEventListener('abort', onAbort);
+            req.on('error', (error: NodeJS.ErrnoException) => finish(new InternalChannelError(
+                'unavailable', `coc-server internal channel unreachable (${error.code ?? error.message})`,
+            )));
+            req.end(payload);
+        });
+    }
+
     #post(path: string, body: unknown, timeout?: number): Promise<unknown> {
         const options = this.#options;
         if (!options) {

@@ -10,7 +10,7 @@ import { fromBinary, fromJsonString, toBinary, toJson, toJsonString, type DescMe
 import { ChatService } from '@plusplusoneplusplus/coc-api';
 
 export type ChatMethod = 'listMessages' | 'getChat' | 'listChats' | 'updateChat' | 'updateMessage'
-    | 'searchChats' | 'getAttachment' | 'listRecentPrompts' | 'listChatGroups';
+    | 'searchChats' | 'getAttachment' | 'listRecentPrompts' | 'listChatGroups' | 'getQueue' | 'updateQueue';
 
 interface Answer { status: number; type?: string; body: Buffer; byFront: boolean }
 

@@ -18,7 +18,7 @@ import { registerSandboxRoutes } from '../helpers/sandbox-rest-routes';
 import { SandboxService, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import type { Route } from '../../../src/server/types';
-import { EnvironmentStore } from '../../../src/server/environments/environment-store';
+import { EnvironmentStore } from '@plusplusoneplusplus/coc-native';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
 import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 import { SANDBOX_CLOSED_MESSAGE, type SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
