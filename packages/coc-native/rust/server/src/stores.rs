@@ -23,6 +23,7 @@ use crate::pairings::PhonePairings;
 use crate::services::auto_pull::AutoPull;
 use crate::services::pull_request_actions::Actions;
 use crate::teams_chats::TeamsChats;
+use crate::voice::Voice;
 
 /// The stores this process opens; `None` for one that stays in Node.
 #[derive(Clone, Default)]
@@ -32,6 +33,7 @@ pub struct Stores {
     pub accounts: Option<FileStore>,
     pub teams_chats: Option<TeamsChats>,
     pub pairings: Option<PhonePairings>,
+    pub voice: Option<Voice>,
     pub git_ops: Option<Arc<GitOps>>,
     /// Goes with `git_ops`.
     pub auto_pull: Option<AutoPull>,
@@ -59,6 +61,7 @@ impl Stores {
             pairings: owned(StoreId::Pairings).then(PhonePairings::default),
             auto_pull: git_ops.clone().map(AutoPull::new),
             git_ops,
+            voice: owned(StoreId::Voice).then(Voice::default),
             pull_requests: Arc::default(),
             chats: owned(StoreId::Sqlite).then(ChatDatabase::default),
             settings: owned(StoreId::Settings),
@@ -76,6 +79,9 @@ impl Stores {
         }
         if let Some(pairings) = &self.pairings {
             pairings.register(&mut registry);
+        }
+        if let Some(voice) = &self.voice {
+            voice.register(&mut registry);
         }
         if let Some(git_ops) = &self.git_ops {
             for op in OPERATIONS {

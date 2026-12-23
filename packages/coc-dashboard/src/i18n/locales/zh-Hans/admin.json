@@ -1004,5 +1004,21 @@
     "slackUserToken": "用户令牌",
     "slackUserTokenHint": "安装应用后，在应用的 OAuth & Permissions 页面获取。",
     "slackAppLevelToken": "应用级令牌",
-    "slackAppLevelTokenHint": "在应用的 Basic Information 页面生成，需要 <code>connections:write</code> 权限。"
+    "slackAppLevelTokenHint": "在应用的 Basic Information 页面生成，需要 <code>connections:write</code> 权限。",
+    "readAndAnswerTelegramInMessages": "在“消息”视图中阅读和回复你的 Telegram 聊天。登录信息只保存在这台服务器上，CoC 绝不会将这些聊天交给智能体。",
+    "telegramCreateApp": "登录 my.telegram.org，打开 API development tools 并创建一个应用，以获取 API ID 和 API hash。Telegram 会监测使用非官方应用的账号，并可能限制疑似发送垃圾信息的账号。",
+    "openMyTelegram": "打开 my.telegram.org",
+    "telegramApiId": "API ID",
+    "telegramApiHash": "API hash",
+    "telegramPhone": "手机号码",
+    "telegramPhoneHint": "需包含国家/地区代码。Telegram 会发送登录验证码。",
+    "telegramCode": "登录验证码",
+    "telegramCodeInApp": "Telegram 已将验证码发送到你已登录的应用。",
+    "telegramCodeBySms": "Telegram 已通过短信发送验证码。",
+    "telegramCodeByCall": "Telegram 会来电告知验证码。",
+    "telegramCodeElsewhere": "Telegram 已将验证码发送给你。",
+    "telegramPassword": "两步验证密码",
+    "telegramPasswordHint": "你的提示：{{hint}}",
+    "telegramStartAgain": "重新开始",
+    "telegramSendCode": "发送验证码"
 }

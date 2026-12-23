@@ -53,13 +53,13 @@ export type {
 
 export {
     loadNativeMessaging, loadNativeStore, loadNativeTeams, MessageStore, MessagingError, MessagingSession, MockTeamsServer, NativeTeamsError,
-    startMockSlackServer, TeamsIc3Session, WhatsAppConnector,
+    startMockSlackServer, startMockTelegramServer, TeamsIc3Session, TelegramSignIn, WhatsAppConnector,
 } from '../sdks/messaging-sdk/node/src/index';
 export type {
     ConnectorStatus, ImageDownloadOptions, MessagingConnector, MessagingConnectorOptions, MessagingDelivery,
     MessagingErrorCode, MessagingInboundImage, MockTeamsMessage, MockTeamsRequest, MessagingInboundMessage, MessagingMention, MessagingOutboundMedia,
     MessagingPairingChallenge, MessagingRequestOptions, MessagingSendOptions, MessagingTarget,
-    MessagingSessionEvent, MessagingWhatsAppMetadata, MockSlackServer, NativeTeamsDelivery, NativeTeamsErrorCode, TeamsIc3Account, TeamsIc3Chat,
+    MessagingSessionEvent, MessagingWhatsAppMetadata, MockSlackServer, MockTelegramServer, SessionNotifyPolicy, TelegramSignInStep, NativeTeamsDelivery, NativeTeamsErrorCode, TeamsIc3Account, TeamsIc3Chat,
     TeamsIc3Credential, TeamsIc3CredentialProvider, TeamsIc3Cursor, TeamsIc3LiveEvent, TeamsIc3Message,
     TeamsIc3Notification, TeamsIc3NotifyPolicy, TeamsIc3Page, TeamsIc3Request, TeamsIc3Result,
     TeamsIc3SessionOptions, TeamsIc3WatchOptions, WhatsAppConnectorOptions,

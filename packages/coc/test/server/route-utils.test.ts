@@ -180,6 +180,17 @@ describe('createRoute', () => {
         expect(body).toHaveProperty('error');
     });
 
+    it('returns 400 when a handler cannot decode a path parameter', async () => {
+        const route = createRoute({
+            pattern: '/api/throw',
+            handler: () => { decodeURIComponent('%ZZ'); },
+        });
+        const { res, capture } = fakeRes();
+        await route.handler(fakeReq('/api/throw'), res);
+        expect(capture.statusCode).toBe(400);
+        expect(JSON.parse(capture.body!).error).toBe('Invalid request address');
+    });
+
     it('returns the API error statusCode when the handler throws an APIError', async () => {
         // Dynamically import to get the real APIError class
         const { APIError } = await import('../../src/server/errors');

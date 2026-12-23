@@ -10,7 +10,7 @@
  */
 
 import { NativeQueuePersistence, queueChangeKind, type NativeDatabase, type QueueChangeSnapshot } from '@plusplusoneplusplus/coc-native';
-import { SqliteQueueStore, type TaskQueueManager, type QueueChangeEvent, type QueuedTask, type QueueItem, type PauseMarker } from '@plusplusoneplusplus/forge';
+import { applyTaskAmendment, SqliteQueueStore, type TaskQueueManager, type QueueChangeEvent, type QueuedTask, type QueueItem, type PauseMarker } from '@plusplusoneplusplus/forge';
 import type { MultiRepoQueueRouter } from './multi-repo-queue-router';
 import { parseAutoProviderRoutingContext } from '../tasks/auto-provider-routing';
 
@@ -107,7 +107,7 @@ export class SqliteQueuePersistence {
         for (const group of queuedGroups) {
             for (const item of group.items) {
                 if (!isPauseMarker(item) && item.payload.context !== undefined) {
-                    item.payload.context = parseAutoProviderRoutingContext(item.payload.context);
+                    applyTaskAmendment(item, { payload: { context: parseAutoProviderRoutingContext(item.payload.context) } });
                 }
             }
             if (!group.rootPath) {
@@ -126,7 +126,7 @@ export class SqliteQueuePersistence {
         for (const group of runningGroups) {
             for (const task of group.items) {
                 if (task.payload.context !== undefined) {
-                    task.payload.context = parseAutoProviderRoutingContext(task.payload.context);
+                    applyTaskAmendment(task, { payload: { context: parseAutoProviderRoutingContext(task.payload.context) } });
                 }
             }
             if (!group.rootPath) {

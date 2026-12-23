@@ -83,7 +83,7 @@ macro_rules! methods {
 }
 
 /// Whether a request is about another network, whose chats Node has: coc's
-/// `messaging-slack.ts` sends Node's requests to the right one. Ids of other
+/// `messaging-accounts.ts` sends Node's requests to the right one. Ids of other
 /// networks start with their name and a slash, which no Teams chat id has. The
 /// notification policy is one setting for every network, so a change to it goes
 /// through Node too, which hands on the part about Teams.
