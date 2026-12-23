@@ -344,6 +344,12 @@ function toGitHubSearchError(err: unknown): PrQueryError {
     return nativeError(prQueryErrorFor(err, 'github', 'search'));
 }
 
+/** The fake API a test names (`COC_TEST_GITHUB_API`), on this machine only, as coc-native's `test_api` reads it. */
+function testGitHubApi(): string | undefined {
+    const url = process.env.COC_TEST_GITHUB_API;
+    return url && /^http:\/\/127\.0\.0\.1:\d+$/.test(url) ? url : undefined;
+}
+
 async function createGitHubClient(
     dataDir: string,
     identity: Extract<PrRepositoryIdentity, { provider: 'github' }>,
@@ -366,8 +372,9 @@ async function createGitHubClient(
     if (!token) {
         throw new PrQueryError('credentials-missing', 'GitHub is not signed in on this server (no token in providers.json).');
     }
-    const github = new NativeGitHubRestClient({ token });
-    const adapter = createGitHubPullRequestsAdapter({ token, owner: identity.owner, repo: identity.repo });
+    const baseUrl = testGitHubApi();
+    const github = new NativeGitHubRestClient({ token, baseUrl });
+    const adapter = createGitHubPullRequestsAdapter({ token, owner: identity.owner, repo: identity.repo, baseUrl });
     return {
         async probeRepository() {
             throwIfAborted(signal);
