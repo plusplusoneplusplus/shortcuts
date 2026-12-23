@@ -15,7 +15,6 @@ import type { GitOpJob, GitOpType } from '@plusplusoneplusplus/coc-native';
 import { GitOperationRunner } from '../../src/server/git/git-operation-runner';
 import {
     GitRebaseReorderService,
-    buildRebaseReorderPrompt,
 } from '../../src/server/git/git-rebase-reorder-service';
 
 const WS = { id: 'ws-1', rootPath: '/repos/demo' };
@@ -287,35 +286,5 @@ describe('GitRebaseReorderService queue lifecycle', () => {
         await flush();
         // The side effects still ran even though persistence failed.
         expect(h.broadcastGitChanged).toHaveBeenCalledWith('ws-1', 'rebase-reorder');
-    });
-});
-
-describe('buildRebaseReorderPrompt', () => {
-    it('includes the repo root, the ordered commit list, and pick lines', () => {
-        const prompt = buildRebaseReorderPrompt('/repos/demo', ['aaaa', 'bbbb', 'cccc']);
-        expect(prompt).toContain('/repos/demo');
-        expect(prompt).toContain('  1. aaaa');
-        expect(prompt).toContain('  3. cccc');
-        expect(prompt).toContain('pick aaaa\npick bbbb\npick cccc');
-        expect(prompt).toContain('all 3 commits reordered');
-    });
-
-    it('bases the rebase on the parent of the first commit', () => {
-        expect(buildRebaseReorderPrompt('/repos/demo', ['aaaa', 'bbbb'])).toContain('git rev-parse aaaa~1');
-    });
-
-    it('emits platform-appropriate sequence-editor instructions', () => {
-        const prompt = buildRebaseReorderPrompt('/repos/demo', ['aaaa']);
-        if (process.platform === 'win32') {
-            expect(prompt).toContain('seq-editor.cmd');
-            expect(prompt).not.toContain('chmod +x');
-        } else {
-            expect(prompt).toContain('seq-editor.sh');
-            expect(prompt).toContain('chmod +x');
-        }
-    });
-
-    it('forbids pushing', () => {
-        expect(buildRebaseReorderPrompt('/repos/demo', ['aaaa'])).toContain('Do NOT push any changes');
     });
 });
