@@ -12,7 +12,7 @@ import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { toJson } from '@bufbuild/protobuf';
 import type { Client } from '@connectrpc/connect';
-import { createCocClient, createCocTransport, SandboxSchema, SandboxService, SandboxState } from '@plusplusoneplusplus/coc-api';
+import { createCocClient, createCocTransport, SandboxCloseCheckSchema, SandboxSchema, SandboxService, SandboxState } from '@plusplusoneplusplus/coc-api';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const why = rustFrontUnavailable();
@@ -102,9 +102,12 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
 
         fs.writeFileSync(path.join(repo, '.env'), 'mine');
         fs.writeFileSync(path.join(repo, 'new.txt'), 'work');
+        const closing = async () => plain(toJson(SandboxCloseCheckSchema, (await client.getSandbox({ id: made.id, closeCheck: true })).closeCheck!));
+        seen.closeCheck = await closing();
         seen.busyClose = await refusal(client.deleteSandbox({ id: made.id }));
         seen.parked = plain(toJson(SandboxSchema, (await setState(made.id, SandboxState.PARKED)).sandbox!));
         seen.parkedRead = show(await get(made.id));
+        seen.parkedCheck = await closing();
         seen.parkedFiles = files(made.id);
         seen.restored = plain(toJson(SandboxSchema, (await setState(made.id, SandboxState.READY)).sandbox!));
         seen.restoredFiles = files(made.id);
@@ -114,6 +117,7 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         told.set(failed.id, 'FAILED');
         seen.failed = show(await settled(failed.id));
         seen.noUrl = await refusal(client.createSandbox({ title: 'Bad', repos: [{ url: '/etc' }], origin: { server: 'srv', project: 'p' } }));
+        seen.missingCheck = await refusal(client.getSandbox({ id: 'sbnone', closeCheck: true }));
         seen.missing = await refusal(client.deleteSandbox({ id: 'sbnone' }));
         const { cacheBytes: _cache, largestSandboxes: _scan, freeBytes: _free, hostLoad: _load, ...capacity } = await client.getSandboxCapacity({});
         seen.capacity = plain(JSON.parse(JSON.stringify(capacity, (_key, value) => typeof value === 'bigint' ? 0 : value)));
@@ -126,15 +130,19 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
     }
 
     it('makes, parks, restores and deletes a sandbox as Node does', async () => {
-        const [node, rust] = await Promise.all([
-            transcript({}),
-            transcript({ COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_SANDBOXES: 'server' }),
+        const owner = { COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_SANDBOXES: 'server' };
+        const [node, rust, answered] = await Promise.all([
+            transcript({}), transcript(owner), transcript({ ...owner, COC_SERVICE_OWNER_SANDBOX_SERVICE: 'server' }),
         ]);
         expect(node.readyFiles).toEqual(['app/README.md', 'app/setup.txt']);
         expect(node.parkedFiles).toEqual([]);
         expect(node.restoredFiles).toContain('app/new.txt');
         expect(node.env).toBe('mine');
         expect(node.deleted).toEqual([]);
+        expect(node.closeCheck).toMatchObject({ repos: [{ name: 'app', uncommitted: true }] });
+        expect(node.parkedCheck).toMatchObject({ repos: [{ name: 'app', unpushedCommits: 1 }] });
         expect(rust).toEqual(node);
+        // The same with coc-server answering the calls it can.
+        expect(answered).toEqual(node);
     }, 120_000);
 });

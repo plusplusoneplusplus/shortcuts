@@ -27,7 +27,6 @@ import {
     loadGitHistory,
     pullRequestGit,
     readGitBlob,
-    removeWorktree,
     runRepoGit,
     updateSubmodules,
     worktreeExecutionPath,
@@ -102,7 +101,7 @@ async function callOp(op: string, repoRoot: string, i: any): Promise<unknown> {
         case 'loadGitHistory': return loadGitHistory(repoRoot, i.options, i.rev, i.fixedSearch);
         case 'worktreeExecutionPath': return worktreeExecutionPath(repoRoot, i.path);
         case 'addWorktree': return addWorktree(repoRoot, i.detach ? { path: i.path, base: i.base, detach: true } : { path: i.path, base: i.base, branch: i.branch });
-        case 'removeWorktree': return removeWorktree(repoRoot, i.path, { force: i.force });
+        case 'removeWorktree': return void await execGitAsync(['worktree', 'remove', ...(i.force ? ['--force'] : []), i.path], repoRoot);
         case 'updateSubmodules': return updateSubmodules(repoRoot);
         case 'opsFile': return readFileSync(join(roots.data, 'repos', i.workspace, 'git-ops.json'), 'utf8')
             .replace(/"finishedAt": "[^"]*"/g, '"finishedAt": "<now>"');

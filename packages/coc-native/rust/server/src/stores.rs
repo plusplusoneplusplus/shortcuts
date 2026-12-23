@@ -23,6 +23,7 @@ use crate::language_servers::LanguageServers;
 use crate::pairings::PhonePairings;
 use crate::remote_servers::RemoteServers;
 use crate::sandboxes::Sandboxes;
+use crate::server_logs::ServerLogs;
 use crate::services::auto_pull::AutoPull;
 use crate::services::pull_request_actions::Actions;
 use crate::task_queues::TaskQueues;
@@ -42,6 +43,7 @@ pub struct Stores {
     pub terminals: Option<Terminals>,
     pub language_servers: Option<LanguageServers>,
     pub remote_servers: Option<RemoteServers>,
+    pub logs: Option<ServerLogs>,
     pub git_ops: Option<Arc<GitOps>>,
     /// Goes with `git_ops`.
     pub auto_pull: Option<AutoPull>,
@@ -81,6 +83,7 @@ impl Stores {
             // `check_stores` refuses this one without the database.
             remote_servers: (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
                 .map(|chats| RemoteServers::new(chats, Default::default())),
+            logs: owned(StoreId::Logs).then(ServerLogs::default),
             pull_requests: Arc::default(),
             chats,
             sandboxes,
@@ -112,6 +115,9 @@ impl Stores {
         }
         if let Some(servers) = &self.remote_servers {
             servers.register(&mut registry);
+        }
+        if let Some(logs) = &self.logs {
+            logs.register(&mut registry);
         }
         if let Some(git_ops) = &self.git_ops {
             for op in OPERATIONS {

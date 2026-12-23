@@ -592,7 +592,7 @@ fn decode<Req: Message + Name + Default>(codec: Codec, body: Bytes) -> Option<Re
 }
 
 /// `response` in the request's codec.
-fn encode<Res: Message + Name>(codec: Codec, response: &Res) -> Bytes {
+pub fn encode<Res: Message + Name>(codec: Codec, response: &Res) -> Bytes {
     match codec {
         Codec::Proto => Bytes::from(response.encode_to_vec()),
         Codec::Json => Bytes::from(json::encode(response)),

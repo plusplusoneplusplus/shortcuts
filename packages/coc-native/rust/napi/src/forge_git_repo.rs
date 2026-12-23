@@ -12,7 +12,7 @@ use coc_base::workspace::Host;
 use coc_native_core::forge_git::ops_store::GitOpsStore;
 use coc_native_core::forge_git::pull_request::PullRequestGit;
 use coc_native_core::forge_git::repo::{
-    submodule_update_args, worktree_add_args, worktree_remove_args, ExecOptions, RepoGit,
+    submodule_update_args, worktree_add_args, ExecOptions, RepoGit,
 };
 use coc_native_core::forge_git::safe_directory;
 use coc_native_core::forge_git::transport::{ProcessSpawner, Route};
@@ -185,11 +185,6 @@ pub fn forge_git_worktree_add_args(
     branch: Option<String>,
 ) -> Vec<String> {
     worktree_add_args(&target, &base, branch.as_deref())
-}
-
-#[napi]
-pub fn forge_git_worktree_remove_args(target: String, force: bool) -> Vec<String> {
-    worktree_remove_args(&target, force)
 }
 
 /// `submodule update --init --recursive` when `checkoutPath` has a

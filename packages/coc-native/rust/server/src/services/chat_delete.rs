@@ -37,7 +37,7 @@ struct Cancelled {
 }
 
 /// The chat a task runs in, if it names one.
-fn chat_of(task: &Js) -> Option<String> {
+pub fn chat_of(task: &Js) -> Option<String> {
     let own = task.prop("processId");
     let chat = if own.is_nullish() { task.prop("payload").prop("processId") } else { own };
     (!chat.is_nullish()).then(|| chat.js_string())

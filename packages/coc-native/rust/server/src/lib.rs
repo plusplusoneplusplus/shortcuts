@@ -8,9 +8,10 @@
 //! The Node child calls back into it over the internal channel (`internal`),
 //! a separate loopback port for store calls, and for the turns this process
 //! runs for it when a provider's `COC_TURN_OWNER_<PROVIDER>` is `server`
-//! (`codex_turns`).
+//! (`codex_turns`, `acp_turns`).
 
 pub mod accounts;
+pub mod acp_turns;
 pub mod azure_cli;
 pub mod batch;
 pub mod chat_database;
@@ -30,6 +31,7 @@ pub mod proxy;
 pub mod remote_servers;
 pub mod rpc;
 pub mod sandboxes;
+pub mod server_logs;
 pub mod services;
 pub mod snippets;
 pub mod stores;
@@ -37,6 +39,7 @@ pub mod streams;
 mod task_queues;
 pub mod teams_chats;
 pub mod terminals;
+pub mod turns;
 pub mod voice;
 pub mod websocket;
 
@@ -110,6 +113,10 @@ fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Resul
 fn internal_registry(stores: &Stores) -> Result<internal::Registry, String> {
     let turns = process_turn_owners().map_err(|error| error.to_string())?;
     let mut registry = stores.channel();
+    if turns.owner(TurnProvider::Acp) == StoreOwner::Server {
+        acp_turns::AcpTurns::default().register(&mut registry);
+        eprintln!("[coc-server] running ACP turns here ({}=server)", TurnProvider::Acp.env_var());
+    }
     if turns.owner(TurnProvider::Codex) == StoreOwner::Server {
         codex_turns::CodexTurns::default().register(&mut registry);
         eprintln!(
@@ -259,7 +266,7 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                             servers.connect(&node);
                         }
                         if let Some(queue) = &stores.queue {
-                            queue.start(node.clone());
+                            queue.start(node.clone(), Vec::new());
                         }
                         if let Some(servers) = &stores.remote_servers {
                             servers.connect(&node);

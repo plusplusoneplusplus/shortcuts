@@ -8,7 +8,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { buildCommentAskAIPrompt, enqueueCommentResolution, relocateTaskComments, resolveTaskRoot } from '@plusplusoneplusplus/coc-native';
+import { buildCommentAskAIPrompt, enqueueCommentResolution, resolveTaskRoot } from '@plusplusoneplusplus/coc-native';
 import type { MultiRepoQueueRouter } from '../../queue/multi-repo-queue-router';
 import type { CommentKindHandler } from '../../comments/comment-ops';
 import { TaskCommentsManager, type TaskComment } from './task-comments-manager';
@@ -44,7 +44,7 @@ export function createTaskCommentKind(dataDir: string, bridge: MultiRepoQueueRou
         kind: 'file',
         isValidKey: key => key.length > 0,
         read: t => manager.getComments(t.wsId, t.key),
-        write: (t, comments) => manager.writeComments(t.wsId, t.key, comments),
+        mutate: async (t, id, mutation) => manager.store.mutate(t.wsId, t.key, id, mutation),
 
         async list({ wsId, key: taskPath }) {
             const comments = await manager.getComments(wsId, taskPath);
@@ -57,9 +57,7 @@ export function createTaskCommentKind(dataDir: string, bridge: MultiRepoQueueRou
             } catch {
                 return comments;
             }
-            const moved = relocateTaskComments(content, comments);
-            if (moved) await manager.writeComments(wsId, taskPath, moved);
-            return moved ?? comments;
+            return manager.store.relocated(wsId, taskPath, content);
         },
 
         create: async (wsId, taskPath, _query, body) => manager.store.create(wsId, taskPath, body),
