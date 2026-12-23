@@ -7,7 +7,10 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
 use bytes::Bytes;
-use coc_api::v1::CheckClaudeProxyRequest;
+use coc_api::v1::{
+    CheckClaudeProxyRequest, GetFileRequest, GetFileResponse, ListReposRequest, ListReposResponse,
+    Repo, Root, RootKind,
+};
 use coc_api::Message;
 use coc_base::service_owner::ServiceOwners;
 use coc_server::proxy::{self, Readiness, Upstream};
@@ -24,28 +27,38 @@ use tokio::sync::watch;
 type Seen = Arc<Mutex<Vec<(String, Bytes)>>>;
 
 const CHECK: &str = "/rpc/coc.v1.SettingService/CheckClaudeProxy";
+const LIST_REPOS: &str = "/rpc/coc.v1.ProjectService/ListRepos";
+const LIST_FILES: &str = "/rpc/coc.v1.FileService/ListFiles";
+const GET_FILE: &str = "/rpc/coc.v1.FileService/GetFile";
 
 /// A stand-in Node server: records each path and body it gets and answers
-/// `node:<path>`.
-async fn fake_node() -> (SocketAddr, Seen) {
+/// `node:<path>`, and `ListRepos` with `repos` when there are any.
+async fn fake_node(repos: Vec<Repo>) -> (SocketAddr, Seen) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let seen = Arc::new(Mutex::new(Vec::new()));
     let record = Arc::clone(&seen);
+    let repos = Arc::new(repos);
     tokio::spawn(async move {
         loop {
             let (stream, _) = listener.accept().await.unwrap();
-            let record = Arc::clone(&record);
+            let (record, repos) = (Arc::clone(&record), Arc::clone(&repos));
             tokio::spawn(async move {
                 let service = hyper::service::service_fn(move |req: Request<Incoming>| {
-                    let record = Arc::clone(&record);
+                    let (record, repos) = (Arc::clone(&record), Arc::clone(&repos));
                     async move {
                         let path = req.uri().path().to_owned();
                         let body = req.into_body().collect().await.unwrap().to_bytes();
-                        record.lock().unwrap().push((path.clone(), body));
-                        Ok::<_, Infallible>(Response::new(Full::new(Bytes::from(format!(
-                            "node:{path}"
-                        )))))
+                        record.lock().unwrap().push((path.clone(), body.clone()));
+                        let answer = if path == LIST_REPOS && !repos.is_empty() {
+                            let ids = ListReposRequest::decode(body).unwrap().ids;
+                            let known = repos.iter().filter(|repo| ids.contains(&repo.id));
+                            let repos = known.cloned().collect();
+                            ListReposResponse { repos, ..Default::default() }.encode_to_vec()
+                        } else {
+                            format!("node:{path}").into_bytes()
+                        };
+                        Ok::<_, Infallible>(Response::new(Full::new(Bytes::from(answer))))
                     }
                 });
                 let _ = hyper::server::conn::http1::Builder::new()
@@ -58,12 +71,16 @@ async fn fake_node() -> (SocketAddr, Seen) {
 }
 
 async fn front(owners: &[(&str, &str)]) -> (SocketAddr, Seen) {
+    let (node, seen) = fake_node(Vec::new()).await;
+    (front_of(node, owners).await, seen)
+}
+
+async fn front_of(node: SocketAddr, owners: &[(&str, &str)]) -> SocketAddr {
     let owners = ServiceOwners::from_vars(
         services::SERVED,
         owners.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())),
     )
     .unwrap();
-    let (node, seen) = fake_node().await;
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let (_tx, ready) = watch::channel(Readiness::Ready);
@@ -71,7 +88,7 @@ async fn front(owners: &[(&str, &str)]) -> (SocketAddr, Seen) {
     std::mem::forget(_tx);
     let upstream = Upstream { addr: node, secret: HeaderValue::from_static("s") };
     tokio::spawn(proxy::serve_with(listener, upstream, ready, Registry::for_owners(&owners, node)));
-    (addr, seen)
+    addr
 }
 
 struct Answer {
@@ -150,7 +167,7 @@ async fn a_server_owned_method_is_answered_here() {
 async fn checks_the_proxy_health_address() {
     let (addr, seen) = front(&[SWITCH]).await;
     // The fake Node server stands in for a proxy: it answers 200 on /health.
-    let (proxy, proxy_seen) = fake_node().await;
+    let (proxy, proxy_seen) = fake_node(Vec::new()).await;
     let body = format!(r#"{{"baseUrl":"http://127.0.0.1:{}//"}}"#, proxy.port());
     let res = post(addr, CHECK, &[JSON], body.into_bytes()).await;
     assert_eq!((res.status, res.body.as_str()), (StatusCode::OK, "{}"));
@@ -210,4 +227,130 @@ async fn bodies_over_the_limit_go_to_node_unread() {
     let res = post(addr, CHECK, &[JSON], big.clone().into_bytes()).await;
     assert_eq!(res.body, format!("node:{CHECK}"));
     assert_eq!(seen.lock().unwrap()[0].1.len(), big.len());
+}
+
+const FILES: (&str, &str) = ("COC_SERVICE_OWNER_FILE_SERVICE", "server");
+
+/// A repo folder removed when dropped.
+struct Folder(std::path::PathBuf);
+
+impl Folder {
+    fn new(name: &str) -> Folder {
+        let path = std::env::temp_dir().join(format!("coc-server-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(path.join("src")).unwrap();
+        std::fs::write(path.join("src/a.txt"), "héllo").unwrap();
+        Folder(path)
+    }
+
+    fn repo(&self, id: &str) -> Repo {
+        let root_path = self.0.to_str().unwrap().to_owned();
+        Repo { id: id.to_owned(), root_path, ..Default::default() }
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn paths(seen: &Seen) -> Vec<String> {
+    seen.lock().unwrap().drain(..).map(|(path, _)| path).collect()
+}
+
+#[tokio::test]
+async fn reads_repo_files_in_the_folder_node_names() {
+    let folder = Folder::new("reads");
+    let (node, seen) = fake_node(vec![folder.repo("r")]).await;
+    let addr = front_of(node, &[FILES]).await;
+    let list = |body: &'static str| post(addr, LIST_FILES, &[JSON], body.as_bytes().to_vec());
+
+    let res = list(r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"depth":2}"#).await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert_eq!(
+        res.body,
+        r#"{"files":[{"path":"src","name":"src","isDir":true},{"path":"src/a.txt","name":"a.txt","size":"6"}]}"#
+    );
+    // The folder is asked for on every call.
+    let res =
+        list(r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"path":"/src/","recursive":true}"#)
+            .await;
+    assert_eq!(res.body, r#"{"files":[{"path":"src/a.txt","name":"a.txt"}]}"#);
+    assert_eq!(paths(&seen), [LIST_REPOS, LIST_REPOS]);
+
+    let root = Root { kind: RootKind::Repo as i32, id: "r".into(), name: String::new() };
+    let req = GetFileRequest { root: Some(root), path: "src/a.txt".into(), ..Default::default() };
+    let proto = [("content-type", "application/proto")];
+    let res = post(addr, GET_FILE, &proto, req.encode_to_vec()).await;
+    let res = GetFileResponse::decode(res.body.as_bytes()).unwrap();
+    assert_eq!((res.content.as_str(), res.mime_type.as_str()), ("héllo", "text/plain"));
+    assert_eq!(res.file.unwrap().size, 6);
+
+    let res = list(r#"{"root":{"kind":"ROOT_KIND_REPO","id":"other"}}"#).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
+    assert_eq!(res.body, r#"{"code":"not_found","message":"Unknown repo: other"}"#);
+    assert_eq!(paths(&seen), [LIST_REPOS, LIST_REPOS]);
+}
+
+#[tokio::test]
+async fn refuses_paths_that_leave_the_repo() {
+    let folder = Folder::new("refuses");
+    let (node, seen) = fake_node(vec![folder.repo("r")]).await;
+    let addr = front_of(node, &[FILES]).await;
+    for path in ["..", "../x", "src/../../x", r"src\\..\\a", "/.."] {
+        for method in [LIST_FILES, GET_FILE] {
+            let body =
+                format!(r#"{{"root":{{"kind":"ROOT_KIND_REPO","id":"r"}},"path":"{path}"}}"#);
+            let res = post(addr, method, &[JSON], body.into_bytes()).await;
+            assert_eq!(res.status, StatusCode::BAD_REQUEST, "{method} {path}: {}", res.body);
+            assert!(res.body.contains("directory traversal not allowed"), "{}", res.body);
+        }
+    }
+    assert!(paths(&seen).is_empty(), "refused before the repo is looked up");
+}
+
+#[tokio::test]
+async fn other_file_requests_go_to_node() {
+    let folder = Folder::new("others");
+    let (node, seen) = fake_node(vec![folder.repo("r")]).await;
+    let addr = front_of(node, &[FILES]).await;
+    for (method, body) in [
+        (LIST_FILES, r#"{}"#),
+        (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO"}}"#),
+        (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_NOTES","id":"r"}}"#),
+        (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_PROJECT_FILES","id":"r"}}"#),
+        (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_TASKS","id":"r"}}"#),
+        (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_ARTIFACTS","id":"r"}}"#),
+        (LIST_FILES, r#"{"root":{"kind":99,"id":"r"}}"#),
+        (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"noteChats":true}"#),
+        (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"recursive":true}"#),
+        (LIST_FILES, r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"path":"/.","recursive":true}"#),
+        (GET_FILE, r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"path":"/"}"#),
+        (
+            GET_FILE,
+            r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"},"path":"a","view":"FILE_VIEW_PREVIEW"}"#,
+        ),
+        (GET_FILE, r#"{"root":{"kind":"ROOT_KIND_SERVER"},"path":"/etc/hosts"}"#),
+        ("/rpc/coc.v1.FileService/UpdateFile", r#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"}}"#),
+    ] {
+        let res = post(addr, method, &[JSON], body.as_bytes().to_vec()).await;
+        assert_eq!(res.body, format!("node:{method}"), "{body}");
+        assert_eq!(paths(&seen), [method], "{body}");
+    }
+}
+
+#[tokio::test]
+async fn a_repo_folder_needs_the_node_server() {
+    let body = br#"{"root":{"kind":"ROOT_KIND_REPO","id":"r"}}"#.to_vec();
+    let gone = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap();
+    let addr = front_of(gone, &[FILES]).await;
+    let res = post(addr, LIST_FILES, &[JSON], body.clone()).await;
+    assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(res.body, r#"{"code":"unavailable","message":"the CoC server is not reachable"}"#);
+    // An answer to ListRepos this front cannot read: Node answers the call.
+    let (addr, seen) = front(&[FILES]).await;
+    let res = post(addr, LIST_FILES, &[JSON], body).await;
+    assert_eq!(res.body, format!("node:{LIST_FILES}"));
+    assert_eq!(paths(&seen), [LIST_REPOS, LIST_FILES]);
 }
