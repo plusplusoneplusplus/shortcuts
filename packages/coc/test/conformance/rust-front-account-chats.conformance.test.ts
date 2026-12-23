@@ -4,10 +4,12 @@
  * the Node accounts runs against a coc-server, live events included. Runs with
  * COC_CONFORMANCE_TARGET=rust-front.
  */
-import { describe } from 'vitest';
+import { Code } from '@connectrpc/connect';
+import { createCocClient, createCocTransport, GroupAlerts, MessagingProvider, MessagingService, MessagingState } from '@plusplusoneplusplus/coc-api';
+import { describe, expect, it } from 'vitest';
 import { accountChatsFrontRegistration, FrontAccountChats } from '../../src/server/messaging/front-account-chats';
 import { accountChatsSuite } from '../helpers/account-chats-suite';
-import { rustFrontUnavailable, startFrontBesideStandIn } from './targets';
+import { rustFrontUnavailable, startFrontBesideStandIn, startRustFront } from './targets';
 
 const why = rustFrontUnavailable();
 
@@ -24,4 +26,25 @@ describe.skipIf(why !== undefined)(`Rust front Slack and Telegram accounts${why 
             },
         };
     });
+
+    it('answers a client itself when it has MessagingService too', async () => {
+        const owners = { COC_SERVICE_OWNER_MESSAGING_SERVICE: 'server', COC_STORE_OWNER_TEAMS_CHATS: 'server', COC_STORE_OWNER_ACCOUNT_CHATS: 'server' };
+        const front = await startRustFront('127.0.0.1', { ...owners, COC_SECRET_STORE: 'file' });
+        try {
+            const client = createCocClient(MessagingService, createCocTransport({ baseUrl: front.url }));
+            const update = { updateMask: { paths: ['notify_policy'] }, notifyPolicy: { groups: GroupAlerts.OFF, doNotDisturb: true } };
+            expect(await client.updateConversation(update)).toMatchObject({ notifyPolicy: update.notifyPolicy });
+            for (const [provider, config, refusal] of [
+                [MessagingProvider.SLACK, { token: 'xoxb-bot', appToken: 'xapp-1' }, 'The user token starts with xoxp-'],
+                [MessagingProvider.TELEGRAM, { apiId: 'x', apiHash: 'y', phone: '+15550100' }, 'The API ID is a number'],
+            ] as const) {
+                expect(await client.getMessagingStatus({ provider })).toMatchObject({ state: MessagingState.NOT_CONFIGURED, notifyPolicy: update.notifyPolicy });
+                expect((await client.getMessagingConnection({ provider })).status).toMatchObject({ status: 'not-configured' });
+                await expect(client.listConversations({ provider })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+                await expect(client.updateMessagingConnection({ provider, config })).rejects.toMatchObject({ code: Code.InvalidArgument, rawMessage: refusal });
+            }
+        } finally {
+            await front.close();
+        }
+    }, 60_000);
 });
