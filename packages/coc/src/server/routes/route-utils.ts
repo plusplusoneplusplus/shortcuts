@@ -5,6 +5,7 @@
  */
 
 import * as url from 'url';
+import { respondToRequestError } from '../shared/request-boundary';
 import type { ParsedUrlQuery } from 'querystring';
 import type * as http from 'http';
 import type { Route } from '../types';
@@ -114,7 +115,9 @@ export function createRoute<TQuery = ParsedUrlQuery, TResult = unknown>(
                     sendJSON(res, opts.statusCode ?? 200, result);
                 }
             } catch (err) {
-                if (!res.headersSent) {
+                if (err instanceof URIError || res.headersSent) {
+                    respondToRequestError(req, res, err);
+                } else {
                     handleAPIError(res, err);
                 }
             }

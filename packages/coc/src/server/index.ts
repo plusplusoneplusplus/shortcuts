@@ -5,6 +5,7 @@ import { takeFrontConfig } from './front';
 import { takeOwnerSwitches } from './owner-switches';
 import { createFrontEventHandler } from './front-events';
 import { frontRegistrations } from './front-registrations';
+import { installRequestBoundary } from './shared/request-boundary';
 import { reconcileGeneratedPublications } from './canvas-extensions/generated-publication';
 /**
  * Creates and manages an HTTP server for the `coc serve` command.
@@ -1130,6 +1131,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const phoneGate = createPhoneGateCheck(dataDir);
     installRemoteProxy(server, () => remoteServerRuntime.list());
     installTailnetGate(server, phoneGate);
+    installRequestBoundary(server);
     pairingPort = createPairingPort(server, phoneGate);
     server.on('close', () => { void pairingPort?.close(); });
     // Dev Tunnel phones reach this loopback port through a tunnel port of its own.
