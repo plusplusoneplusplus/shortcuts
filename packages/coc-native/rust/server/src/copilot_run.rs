@@ -15,7 +15,8 @@
 //! (permission prompts behind the dangerous-command guard, ask_user, MCP
 //! sign-in, the tool inventory). It reaches a run through its lines and the
 //! operations documented in [`crate::copilot_turns`]. Every line goes out
-//! through [`Run::emit`].
+//! through [`Run::emit`]; a chat's reply that is written here ([`Writes`])
+//! goes into its live turn at the same moment.
 //!
 //! - `turn`: the session's events, the timers and the todos.
 //! - `auth`: MCP servers that need a sign-in.
@@ -41,11 +42,13 @@ use coc_native_core::copilot::request::{
 use coc_native_core::copilot::session_config;
 use coc_native_core::jsonrpc_stdio::wire::INTERNAL_ERROR;
 use coc_native_core::ralph::json::Js;
+use coc_native_core::sqlite::Database;
 use coc_native_core::terminal_sessions::iso_string;
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, oneshot, Notify};
 
 use crate::copilot_turns::Conn;
+use crate::turn_writes::LiveTurn;
 use auth::AuthRouter;
 use turn::{Ended, State};
 
@@ -72,6 +75,12 @@ enum AskError {
 
 type Answer = Result<Js, String>;
 
+/// The chat whose reply a run writes, and the database it is stored in.
+pub(crate) struct Writes {
+    pub(crate) live: Arc<LiveTurn>,
+    pub(crate) database: Database,
+}
+
 /// One turn in progress.
 pub(crate) struct Run {
     conn: Weak<Conn>,
@@ -79,6 +88,7 @@ pub(crate) struct Run {
     request: Js,
     plan: SessionPlan,
     lines: mpsc::UnboundedSender<Vec<Value>>,
+    writes: Option<Writes>,
     tokio: tokio::runtime::Handle,
     /// The timers' clock.
     clock: Instant,
@@ -133,6 +143,7 @@ impl Run {
         shared: Shared,
         request: Js,
         lines: mpsc::UnboundedSender<Vec<Value>>,
+        writes: Option<Writes>,
     ) -> Arc<Self> {
         let win32 = cfg!(windows);
         Arc::new(Self {
@@ -142,6 +153,7 @@ impl Run {
             auth: AuthRouter::of(&request),
             request,
             lines,
+            writes,
             tokio: tokio::runtime::Handle::current(),
             clock: Instant::now(),
             state: Mutex::default(),
@@ -155,6 +167,22 @@ impl Run {
     /// Tell Node something: the one way out of a run.
     fn emit(&self, line: Value) {
         let _ = self.lines.send(vec![line]);
+    }
+
+    /// Reply text, for Node and for the chat's live turn; its row is stored
+    /// when due. A reply that cannot be stored fails the turn.
+    fn emit_chunk(self: &Arc<Self>, text: &str) {
+        if let Some(writes) = self.writes.as_ref().filter(|writes| writes.live.chunk(text)) {
+            let (live, database) = (Arc::clone(&writes.live), writes.database.clone());
+            let run = Arc::clone(self);
+            self.tokio.spawn(async move {
+                if let Err(message) = live.flush(database, true).await {
+                    run.fail_turn(&message);
+                    let _ = run.soft_abort().await;
+                }
+            });
+        }
+        self.emit(json!({ "kind": "chunk", "text": text }));
     }
 
     fn log(&self, level: &str, message: &str, fields: Value) {
@@ -314,11 +342,14 @@ impl Run {
         if let Some(auth) = &self.auth {
             auth.close();
         }
-        let opened = {
+        let (opened, cancelled) = {
             let mut state = lock(&self.state);
             state.stoppable = false;
-            state.opened
+            (state.opened, state.cancelled)
         };
+        if let Some(writes) = self.writes.as_ref().filter(|_| cancelled) {
+            writes.live.settle_stopped();
+        }
         if opened {
             let _ = self.detach().await;
         }

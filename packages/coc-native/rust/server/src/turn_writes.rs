@@ -46,7 +46,7 @@
 //!
 //! Not here yet: a CoC tool's approval outcome (`approvalOutcome`, set by
 //! Node's approval gate) is not on the live rows and events, only on the
-//! final turn Node builds; `tool-progress` rows (no Codex event makes one).
+//! final turn Node builds.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -266,6 +266,9 @@ impl LiveTurn {
     /// `buildToolEventHandler` records and relays it.
     pub fn tool(&self, event: &Js) {
         let kind = text(event, "type");
+        if kind == "tool-progress" {
+            return self.tool_progress(event);
+        }
         let status = match kind {
             "tool-start" => "running",
             "tool-complete" => "completed",
@@ -309,6 +312,34 @@ impl LiveTurn {
             Js::obj(vec![("type", Js::str(kind)), ("timestamp", at), ("toolCall", Js::obj(call))]);
         state.push(item.clone());
         state.send(Line::Event { event: Js::obj(relayed), item: Some(item) });
+    }
+
+    /// What a running call is doing now, on its newest row, as coc's
+    /// `applyToolProgress`; never a row of its own.
+    fn tool_progress(&self, event: &Js) {
+        let message = text(event, "progressMessage").trim().to_owned();
+        let id = event.prop("toolCallId");
+        let mut state = self.lock();
+        let row =
+            state.timeline.iter_mut().rev().find(|item| item.prop("toolCall").prop("id") == id);
+        let Some(row) = row.filter(|_| !message.is_empty()) else { return };
+        let mut call = row.prop("toolCall");
+        if text(&call, "status") != "running" {
+            return;
+        }
+        call.set("progressMessage", Js::str(message.clone()));
+        row.set("toolCall", call);
+        let mut relayed = vec![
+            ("type", Js::str("tool-progress")),
+            ("toolCallId", id),
+            ("toolName", event.prop("toolName")),
+        ];
+        let parent = event.prop("parentToolCallId");
+        if parent.truthy() {
+            relayed.push(("parentToolCallId", parent));
+        }
+        relayed.push(("progressMessage", Js::str(message)));
+        state.send(Line::Event { event: Js::obj(relayed), item: None });
     }
 
     /// A stopped turn's open tool calls fail, as coc's `settleStoppedTools`.
@@ -661,6 +692,33 @@ mod tests {
         let lines = drain(&mut rx);
         assert_eq!(lines.len(), 1);
         assert!(lines[0].contains(r#"{\"type\":\"chunk\",\"content\":\"x\"}"#), "{}", lines[0]);
+    }
+
+    #[test]
+    fn progress_shows_on_the_running_call_only() {
+        let turn = LiveTurns::default().begin("p");
+        turn.tool(&js(r#"{"type":"tool-start","toolCallId":"a","toolName":"one"}"#));
+        let (_, mut rx) = turn.follow();
+        let progress = |id: &str, message: &str| {
+            turn.tool(&js(&json!({"type": "tool-progress", "toolCallId": id, "toolName": "one", "progressMessage": message}).to_string()));
+        };
+        progress("a", " half way ");
+        progress("a", " ");
+        progress("other", "lost");
+        turn.tool(&js(
+            r#"{"type":"tool-complete","toolCallId":"a","toolName":"one","result":"ok"}"#,
+        ));
+        progress("a", "too late");
+        let lines = drain(&mut rx);
+        assert_eq!(lines.len(), 2);
+        let line: Value = serde_json::from_str(&lines[0]).unwrap();
+        assert_eq!(
+            line,
+            json!({ "event": r#"{"type":"tool-progress","toolCallId":"a","toolName":"one","progressMessage":"half way"}"# })
+        );
+        let Js::Arr(timeline) = turn.follow().0.prop("timeline") else { panic!("a list") };
+        assert_eq!(timeline.len(), 2);
+        assert_eq!(text(&timeline[0].prop("toolCall"), "progressMessage"), "half way");
     }
 
     #[test]

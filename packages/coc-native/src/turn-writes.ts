@@ -1,6 +1,6 @@
 /**
  * Chat turns `coc-server` writes itself (`rust/server/src/turn_writes.rs`):
- * a turn that runs there (`COC_TURN_OWNER_CODEX=server`) in the chat database
+ * a turn that runs there (`COC_TURN_OWNER_<PROVIDER>=server`) in the chat database
  * it owns (`COC_STORE_OWNER_SQLITE=server`). From {@link TurnWrites.begin}
  * until the turn's events end, this Node server writes nothing of that turn:
  *
@@ -32,7 +32,7 @@ const SWITCH = 'COC_STORE_OWNER_SQLITE=server';
  */
 const RELEASE_AFTER_MS = 10_000;
 /** The reply's own events: coc-server makes them from the run. */
-const REPLY_EVENTS = new Set(['chunk', 'tool-start', 'tool-complete', 'tool-failed']);
+const REPLY_EVENTS = new Set(['chunk', 'tool-start', 'tool-progress', 'tool-complete', 'tool-failed']);
 
 /** Whether coc-server writes `provider`'s chat turns: it runs them and owns the chat database. */
 export function serverWritesTurns(provider: TurnProvider): boolean {
@@ -143,6 +143,7 @@ export class TurnWrites {
             if (typeof line.event !== 'string') return;
             const event = JSON.parse(line.event) as { type: string; status?: unknown; duration?: unknown };
             if (typeof line.item === 'string') this.#apply(owned, event, reviveItem(JSON.parse(line.item)));
+            if (event.type === 'tool-progress') this.#progress(owned, event);
             if (event.type === 'complete') bus.complete(processId, String(event.status), String(event.duration));
             else bus.event(processId, event);
         };
@@ -257,6 +258,13 @@ export class TurnWrites {
             // A turn that cannot be released there must still end here.
             if (op === 'release') owned.stream.abort();
         });
+    }
+
+    /** What a running call is doing now, on its newest row. */
+    #progress(owned: Owned, event: { toolCallId?: unknown; progressMessage?: unknown }): void {
+        const row = [...(owned.live?.timeline ?? [])].reverse()
+            .find((item: { toolCall?: { id?: unknown } }) => item.toolCall?.id === event.toolCallId);
+        if (row) row.toolCall = { ...row.toolCall, progressMessage: event.progressMessage };
     }
 
     #reviveLive(live: TurnWritesLive): TurnWritesLive {
