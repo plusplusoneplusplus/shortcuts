@@ -27,6 +27,10 @@ Environment:
                              Answer that service's methods that have a Rust
                              handler here instead of in Node (default node),
                              e.g. COC_SERVICE_OWNER_SETTING_SERVICE=server
+  COC_STORE_OWNER_<STORE>=node|server
+                             Which process opens a store (default node), e.g.
+                             COC_STORE_OWNER_COMMENTS=server; a service moves
+                             after the stores it writes
 ";
 
 #[derive(Debug, PartialEq)]

@@ -48,8 +48,13 @@ tokio = { version = "1", features = ["io-std", "io-util", "macros", "net", "proc
 
 # Gzip for answers connect-node would compress; coc-native-core's zlib.
 zlib-rs = "0.6"
+# Ids of new comments and replies; coc-native-core's version.
+uuid = { version = "1", features = ["v4"] }
 
 [target.'cfg(unix)'.dependencies]
 # `kill(2)` to forward signals to the child's process group, and Linux's
 # `prctl(PR_SET_PDEATHSIG)`.
 libc = "0.2"
+
+[dev-dependencies]
+tempfile = "3"
