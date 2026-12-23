@@ -39,7 +39,7 @@ import { WarmClientEngine } from './warm-client-runner';
 import { getSDKLogger } from './logger';
 import { dynamicImportModule } from './sdk-esm-loader';
 import { execFileAsync } from '@plusplusoneplusplus/coc-core/platform';
-import { CodexAppServerClient, RemoteCodexClient, remoteCodexDebugModels, remoteCompactCodexThread, remoteReadCodexRateLimits, turnOwner, codexRolloutSize, compactCodexThread, readCodexRateLimits, readCodexRolloutModel, readCodexRolloutTailTokens, scanCodexRolloutCompactions, codexCatalogModels, codexCompactResult, codexNormalizeModel, codexRateLimitsQuota, codexTextOnlyConfig, codexTurnInput, codexTurnUsage, createCodexExecTurn, createCodexFileDiffs, planCodexThread, type CodexCompaction, type CodexExecOutput, type RemoteCodexThread } from '@plusplusoneplusplus/coc-native';
+import { CodexAppServerClient, RemoteCodexClient, remoteCodexDebugModels, remoteCompactCodexThread, remoteReadCodexRateLimits, turnOwner, codexRolloutSize, compactCodexThread, readCodexRateLimits, readCodexRolloutModel, readCodexRolloutTailTokens, scanCodexRolloutCompactions, codexCatalogModels, codexCompactResult, codexNormalizeModel, codexRateLimitsQuota, codexTextOnlyConfig, codexTurnInput, codexTurnUsage, createCodexExecTurn, createCodexFileDiffs, planCodexThread, turnWrites, type CodexCompaction, type CodexExecOutput, type RemoteCodexThread } from '@plusplusoneplusplus/coc-native';
 import { layeredMatcher, screenDangerousCommand, type DangerousCommandGuardOptions } from './dangerous-command-guard';
 import { CocToolRuntime } from './llm-tools/coc-tool-runtime';
 import { cocToolBridgeServer } from './llm-tools/bridge-server';
@@ -943,8 +943,13 @@ export class CodexSDKService implements ISDKService {
             const streamed = remote
                 ? undefined
                 : await (thread as CodexThread).runStreamed(turnInput, { signal: abortController.signal, ...approvals });
+            // coc-server writes the chat's reply too: its events reach the
+            // store's bus from there from now on.
+            const writesTurnOf = remote ? options.writesTurnOf : undefined;
+            if (writesTurnOf) await turnWrites().begin(writesTurnOf);
             const remoteOutputs = remote
                 ? (thread as RemoteCodexThread).runTurn(turnInput, {
+                    ...(writesTurnOf ? { writesTurnOf } : {}),
                     signal: abortController.signal,
                     ...approvals,
                     ...(contextWindow !== undefined ? { contextWindow } : {}),
