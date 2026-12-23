@@ -1,14 +1,14 @@
 /**
  * A Claude chat turn must look the same to the executor whoever runs it: the
  * Node server (default), or coc-server with COC_TURN_OWNER_CLAUDE=server,
- * where the Claude Code CLI process, its run rule and the turn's frame
- * translation run. The same scripted turns (`fixtures/claude-remote/
- * fake-claude.cjs`) run through two `ClaudeSDKService`s, one with each owner,
- * and every callback (session ids, streamed text, tool events, inventory,
- * usage, background tasks) and the result must match, for plain, streamed,
- * tool, failed, crashed, stopped, steered and live (pinned) turns. coc-server
- * runs with a stand-in Node child that hands this test process its internal
- * channel. Runs with COC_CONFORMANCE_TARGET=rust-front.
+ * which runs the whole turn: the Claude Code CLI process, its frames, the
+ * timers, Stop, steering and the live session of a pinned chat. The same
+ * scripted turns (`fixtures/claude-remote/fake-claude.cjs`) run through two
+ * `ClaudeSDKService`s, one with each owner, and every callback (session ids,
+ * streamed text, tool events, inventory, usage, background tasks) and the
+ * result must match. coc-server runs with a stand-in Node child that hands
+ * this test process its internal channel. Runs with
+ * COC_CONFORMANCE_TARGET=rust-front.
  */
 import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
@@ -108,6 +108,9 @@ describe.skipIf(why !== undefined)(`Claude turns in coc-server${why ? ` [skipped
         ['a CLI that crashes', { prompt: 'please crash' }],
         ['a resumed session', { prompt: 'again', sessionId: 'sess-fake-1' }],
         ['an idle timeout', { prompt: 'please wait', idleTimeoutMs: 300 }],
+        ['a CLI that never takes the prompt', { prompt: 'deaf' }],
+        ['a permission request nobody handles', { prompt: 'ask first' }],
+        ['a guarded command in ask mode', { prompt: 'ask first', mode: 'ask', dangerousCommandGuard: { enabled: true } } as Partial<SendMessageOptions>],
     ];
     for (const [name, options] of cases) {
         it(`${name} looks the same`, async () => {
@@ -148,6 +151,36 @@ describe.skipIf(why !== undefined)(`Claude turns in coc-server${why ? ` [skipped
         expect(there).toEqual(here);
         expect(there.result.response).toBe('steered: go left');
     }, 30_000);
+
+    it('background tasks ended by the user look the same', async () => {
+        const stop = (svc: ClaudeSDKService) => {
+            const attempt = async (): Promise<void> => {
+                if (!(await svc.stopBackgroundTasks('sess-fake-1'))) { await new Promise(r => setTimeout(r, 20)); return attempt(); }
+            };
+            void attempt();
+        };
+        const [here, there] = await Promise.all([
+            record(node, { prompt: 'background' }, stop),
+            record(server, { prompt: 'background' }, stop),
+        ]);
+        expect(there).toEqual(here);
+        expect(there.result).toMatchObject({ success: true, response: 'started' });
+    }, 30_000);
+
+    it('a pinned chat whose CLI exits between turns looks the same', async () => {
+        const live = { keepWarm: true, pinWarm: true, warmKey: 'chat-exits' } as Partial<SendMessageOptions>;
+        const run = async (svc: ClaudeSDKService) => {
+            const first = await record(svc, { ...live, prompt: 'last' });
+            await new Promise(resolve => setTimeout(resolve, 300));
+            const second = await record(svc, { ...live, prompt: 'second', sessionId: first.result.sessionId });
+            await svc.evictWarm({ warmKey: 'chat-exits' });
+            const third = await record(svc, { ...live, prompt: 'third', sessionId: second.result.sessionId });
+            return [first, second, third].map(turn => turn.result);
+        };
+        const [here, there] = await Promise.all([run(node), run(server)]);
+        expect(there).toEqual(here);
+        expect(there.map(result => result.response)).toEqual(['last words', 'echo: second', 'echo: third']);
+    }, 60_000);
 
     it('a pinned chat\'s live session looks the same across turns', async () => {
         const live = { keepWarm: true, pinWarm: true, warmKey: 'chat-live' } as Partial<SendMessageOptions>;
