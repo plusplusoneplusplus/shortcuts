@@ -462,3 +462,55 @@ export function wslAgentCliPackage(input: { provider: string; arch: string; musl
 } {
     return rule('wsl.cliPackage', input);
 }
+
+// ── Copilot sessions ────────────────────────────────────────────────────────
+
+/**
+ * The `session.create` / `session.resume` params for a config, in the SDK's
+ * field order. Fields the SDK does not send, handlers included, are dropped.
+ */
+export function copilotSessionParams(input: {
+    sessionId: string;
+    config: object;
+    requestPermission: boolean;
+    requestUserInput: boolean;
+}): Record<string, unknown> {
+    return rule('copilot.sessionParams', input);
+}
+
+/** The models of a `models.list` answer; one without capabilities gets empty ones and a 0 context window. */
+export function copilotModels<T>(answer: { models?: T[] }): T[] {
+    return rule('copilot.models', answer);
+}
+
+/** The agent's todos, from the rows of its session database. */
+export function copilotTodos(rows: unknown): Array<{ id?: string; title: string; description?: string; status: string }> {
+    return rule('copilot.todos', { rows });
+}
+
+/** The shells still running in a session's task list, those with a PID. */
+export function copilotRunningShells(tasks: unknown): Array<{ id: string; type: 'shell'; pid: number; description?: string }> {
+    return rule('copilot.runningShells', { tasks });
+}
+
+/** CoC's result of a `history.compact` answer. */
+export function copilotCompactResult(answer: unknown): CompactResult {
+    return rule('copilot.compactResult', { answer });
+}
+
+// ── ACP agents ──────────────────────────────────────────────────────────────
+
+/** A turn's usage after an ACP `usage_update`: its figures over what was known before. */
+export function acpTokenUsage<T extends object>(update: { used?: number; size?: number; cost?: number }, previous: T | undefined): T {
+    return rule('acp.usage', { update: { used: update.used, size: update.size, cost: update.cost }, previous });
+}
+
+/** A turn's usage from Freehand's journal. */
+export function freehandTokenUsage<T extends object>(journal: Bindings.FreehandJournalUsage | undefined): T | undefined {
+    return rule('acp.freehandUsage', { journal });
+}
+
+/** A compaction Freehand ran on its own, as CoC's compaction event. */
+export function freehandCompactionEvent<T extends object>(record: Bindings.FreehandJournalCompaction): T {
+    return rule('acp.freehandCompaction', { ...record });
+}
