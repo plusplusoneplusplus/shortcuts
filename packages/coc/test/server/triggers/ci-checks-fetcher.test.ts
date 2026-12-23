@@ -16,7 +16,7 @@ vi.mock('../../../src/server/repos/pr-routes', () => ({
 import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import { createCiChecksFetcher } from '../../../src/server/triggers/ci-checks-fetcher';
-import { DocumentCollection } from '../../../src/server/storage/document-collection';
+import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 
 describe('createCiChecksFetcher', () => {
     beforeEach(() => {

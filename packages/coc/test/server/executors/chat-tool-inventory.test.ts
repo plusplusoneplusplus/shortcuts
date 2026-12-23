@@ -9,7 +9,7 @@ import { AutopilotExecutor } from '../../../src/server/executors/autopilot-execu
 import { FollowUpExecutor } from '../../../src/server/executors/follow-up-executor';
 import type { ChatModeAIOptions, ChatModeExecutorOptions } from '../../../src/server/executors/chat-base-executor';
 import type { ChatProvider } from '../../../src/server/tasks/task-types';
-import { ConversationToolInventoryStore } from '../../../src/server/storage/conversation-tool-inventory-store';
+import { ConversationToolInventoryStore } from '@plusplusoneplusplus/coc-native';
 import { ProcessWebSocketServer } from '../../../src/server/streaming/websocket';
 import { createMockProcessStore } from '../../helpers/mock-process-store';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';

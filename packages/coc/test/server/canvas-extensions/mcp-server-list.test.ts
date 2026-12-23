@@ -14,7 +14,7 @@ import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createRuntimeToolInventory } from '../../../src/agents';
 import { CanvasExtensionHostRegistry } from '../../../src/server/canvas-extensions/host-registry';
 import { listCanvasMcpServers } from '../../../src/server/canvas-extensions/mcp-server-list';
-import { ConversationToolInventoryStore } from '../../../src/server/storage/conversation-tool-inventory-store';
+import { ConversationToolInventoryStore } from '@plusplusoneplusplus/coc-native';
 import type { DiscoveredCanvasExtension } from '@plusplusoneplusplus/coc-native';
 
 // The repository's own .github/extensions/mcp-server-list, run against a fake Copilot CLI parent and the CoC host.
