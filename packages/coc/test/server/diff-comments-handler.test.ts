@@ -14,7 +14,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
-import { DiffCommentsManager } from '../../src/server/tasks/comments/diff-comments-handler';
+import { createDiffCommentKind, DiffCommentsManager } from '../../src/server/tasks/comments/diff-comments-handler';
+import { createCommentOps, type CommentOps } from '../../src/server/comments/comment-ops';
 import type { DiffCommentContext } from '@plusplusoneplusplus/coc-shared';
 import type { DiffComment } from '@plusplusoneplusplus/coc-shared';
 
@@ -139,10 +140,14 @@ function makeCommentData(
 describe('DiffCommentsManager', () => {
     let tmpDir: string;
     let manager: DiffCommentsManager;
+    let ops: CommentOps;
+    const query = new URLSearchParams();
 
     beforeEach(() => {
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-diff-comments-unit-'));
-        manager = new DiffCommentsManager(sharedTestDatabase(tmpDir));
+        const db = sharedTestDatabase(tmpDir);
+        manager = new DiffCommentsManager(db);
+        ops = createCommentOps([createDiffCommentKind({} as any, { getDatabase: () => db } as any)]);
     });
 
     afterEach(() => {
@@ -273,8 +278,7 @@ describe('DiffCommentsManager', () => {
             const ctx = makeContext();
             const comment = await manager.addComment('ws1', ctx, makeCommentData(ctx));
             const key = manager.hashContext(ctx);
-            const deleted = await manager.deleteComment('ws1', key, comment.id);
-            expect(deleted).toBe(true);
+            await ops.delete('ws1', 'diff', key, query, comment.id);
             const remaining = await manager.getComments('ws1', key);
             expect(remaining).toHaveLength(0);
         });
@@ -282,8 +286,7 @@ describe('DiffCommentsManager', () => {
         it('returns false for unknown ID', async () => {
             const ctx = makeContext();
             const key = manager.hashContext(ctx);
-            const deleted = await manager.deleteComment('ws1', key, 'no-such-id');
-            expect(deleted).toBe(false);
+            await expect(ops.delete('ws1', 'diff', key, query, 'no-such-id')).rejects.toThrow('Comment not found');
         });
     });
 
@@ -295,7 +298,7 @@ describe('DiffCommentsManager', () => {
             const c1 = await manager.addComment('ws1', ctx, makeCommentData(ctx, { comment: 'First' }));
             await manager.addComment('ws1', ctx, makeCommentData(ctx, { comment: 'Second' }));
             const key = manager.hashContext(ctx);
-            const found = await manager.getComment('ws1', key, c1.id);
+            const found = (await ops.get('ws1', 'diff', key, query, c1.id)) as any;
             expect(found).not.toBeNull();
             expect(found!.comment).toBe('First');
         });
@@ -303,8 +306,7 @@ describe('DiffCommentsManager', () => {
         it('returns null for unknown ID', async () => {
             const ctx = makeContext();
             const key = manager.hashContext(ctx);
-            const result = await manager.getComment('ws1', key, 'no-such-id');
-            expect(result).toBeNull();
+            await expect(ops.get('ws1', 'diff', key, query, 'no-such-id')).rejects.toThrow('Comment not found');
         });
     });
 
@@ -315,7 +317,7 @@ describe('DiffCommentsManager', () => {
             const ctx = makeContext();
             const comment = await manager.addComment('ws1', ctx, makeCommentData(ctx));
             const key = manager.hashContext(ctx);
-            const reply = await manager.addReply('ws1', key, comment.id, {
+            const { reply } = await ops.addReply('ws1', 'diff', key, query, comment.id, {
                 author: 'Alice',
                 text: 'LGTM',
             });
@@ -323,25 +325,24 @@ describe('DiffCommentsManager', () => {
             expect(reply!.author).toBe('Alice');
             expect(reply!.text).toBe('LGTM');
             expect(reply!.id).toMatch(/^[0-9a-f]{8}-/);
-            const updated = await manager.getComment('ws1', key, comment.id);
+            const updated = (await ops.get('ws1', 'diff', key, query, comment.id)) as any;
             expect(updated!.replies).toHaveLength(1);
         });
 
         it('returns null for unknown comment ID', async () => {
             const ctx = makeContext();
             const key = manager.hashContext(ctx);
-            const reply = await manager.addReply('ws1', key, 'no-such-id', {
+            await expect(ops.addReply('ws1', 'diff', key, query, 'no-such-id', {
                 author: 'Bob',
                 text: 'Test',
-            });
-            expect(reply).toBeNull();
+            })).rejects.toThrow('Comment not found');
         });
 
         it('marks AI replies', async () => {
             const ctx = makeContext();
             const comment = await manager.addComment('ws1', ctx, makeCommentData(ctx));
             const key = manager.hashContext(ctx);
-            const reply = await manager.addReply('ws1', key, comment.id, {
+            const { reply } = await ops.addReply('ws1', 'diff', key, query, comment.id, {
                 author: 'AI',
                 text: 'Suggestion',
                 isAI: true,
