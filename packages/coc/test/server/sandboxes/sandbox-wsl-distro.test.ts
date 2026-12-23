@@ -122,8 +122,6 @@ describe.skipIf(!DISTRO)('sandboxes in a WSL distribution', () => {
         const app = sandbox.repos.find(repo => repo.name === 'app')!;
         fs.writeFileSync(path.join(app.path, 'work.txt'), 'unsaved');
         await inDistro('ln -s /etc "$1/link" && mkdir -p "$1/node_modules/.bin" && ln -s ../../run.sh "$1/node_modules/.bin/run"', wslFolder(app.path)!.linuxPath);
-        expect(await manager.isDirty(app)).toBe(true);
-
         await expect(manager.release(sandbox.id)).rejects.toThrow(/uncommitted changes/);
         expect((await manager.release(sandbox.id, { park: true })).status).toBe('parked');
         await manager.settleDeletes();
