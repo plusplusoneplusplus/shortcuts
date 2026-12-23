@@ -21,7 +21,11 @@ import {
     claudeCliPackages,
     claudeSystemPromptFields,
     createClaudeRun,
+    RemoteClaudeQuery,
+    RemoteClaudeTurn,
+    turnOwner,
     type ClaudeCliMessage,
+    type InternalChannelClient,
     type NativeClaudeRun,
 } from '@plusplusoneplusplus/coc-native';
 import { claudeProcessEnv } from './base-url';
@@ -141,12 +145,30 @@ export interface ClaudeQuery extends AsyncIterable<Record<string, unknown>> {
     return(value?: unknown): Promise<{ done: true; value: unknown }>;
 }
 
+/** A query whose turns are translated where it runs (coc-server, `COC_TURN_OWNER_CLAUDE=server`). */
+export interface RemoteClaudeCliQuery extends ClaudeQuery {
+    /** A new turn: the frames read from now on are its own. */
+    beginTurn(promptUuid: string, sessionId: string, live: boolean): RemoteClaudeTurn;
+}
+
 /**
  * Start a query. Never throws: a CLI that can't start, exits with an error
- * or is aborted ends the iteration with that error.
+ * or is aborted ends the iteration with that error. With
+ * `COC_TURN_OWNER_CLAUDE=server` the CLI runs in coc-server
+ * ({@link remoteQuery}), never here.
  */
 export function query(params: ClaudeQueryOptions): ClaudeQuery {
-    return new CliQuery(params);
+    return turnOwner('claude') === 'server' ? remoteQuery(params) : new CliQuery(params);
+}
+
+/**
+ * Start a query whose CLI process, run rule and turn translation run in
+ * coc-server. The same options, flags, environment and callbacks as
+ * {@link query} in this process; when coc-server cannot run it, the
+ * iteration fails with an error naming `COC_TURN_OWNER_CLAUDE=server`.
+ */
+export function remoteQuery(params: ClaudeQueryOptions, channel?: () => InternalChannelClient): RemoteClaudeCliQuery {
+    return new RemoteCliQuery(params, channel);
 }
 
 /**
@@ -211,6 +233,68 @@ export function buildClaudeCliEnv(env: Record<string, string | undefined> | unde
     return claudeCliEnv(env ?? claudeProcessEnv(), CLAUDE_AGENT_SDK_VERSION);
 }
 
+/** The `initialize` hooks payload; registers each callback under its id. */
+function hookPayload(
+    hooks: NonNullable<ClaudeQueryOptions['options']>['hooks'],
+    callbacks: Map<string, ClaudeHookCallback>,
+): Record<string, unknown> | undefined {
+    if (!hooks) return undefined;
+    const payload: Record<string, unknown> = {};
+    for (const [event, matchers] of Object.entries(hooks)) {
+        if (!matchers?.length) continue;
+        payload[event] = matchers.map(matcher => ({
+            matcher: matcher.matcher,
+            hookCallbackIds: matcher.hooks.map(callback => {
+                const id = `hook_${callbacks.size}`;
+                callbacks.set(id, callback);
+                return id;
+            }),
+            timeout: matcher.timeout,
+        }));
+    }
+    return payload;
+}
+
+/** Answers the CLI's `can_use_tool` request with the caller's callback. */
+async function answerCanUseTool(
+    canUseTool: ClaudeCanUseTool | undefined,
+    request: Record<string, unknown>,
+    signal: AbortSignal,
+): Promise<Record<string, unknown>> {
+    if (!canUseTool) throw new Error('canUseTool callback is not provided.');
+    const toolUseID = request.tool_use_id as string;
+    const answer = await canUseTool(
+        request.tool_name as string,
+        (request.input ?? {}) as Record<string, unknown>,
+        { signal, toolUseID },
+    );
+    return { ...answer, toolUseID };
+}
+
+/** Answers the CLI's `hook_callback` request with the registered callback. */
+function answerHookCallback(
+    callbacks: Map<string, ClaudeHookCallback>,
+    request: Record<string, unknown>,
+    signal: AbortSignal,
+): Promise<Record<string, unknown>> {
+    const id = request.callback_id as string;
+    const callback = callbacks.get(id);
+    if (!callback) throw new Error(`No hook callback found for ID: ${id}`);
+    return callback(request.input, request.tool_use_id as string | undefined, { signal });
+}
+
+/** The CLI binary to run, or the SDK's error when none is installed. */
+function claudeCommand(options: NonNullable<ClaudeQueryOptions['options']>): string | undefined {
+    const command = options.pathToClaudeCodeExecutable ?? resolveClaudeCodeBinary();
+    if (!command && !options.wsl) {
+        throw new Error(
+            `Native CLI binary for ${process.platform}-${process.arch} not found. Reinstall ${CLAUDE_AGENT_SDK_PACKAGE} ` +
+                'without --omit=optional, or set options.pathToClaudeCodeExecutable.',
+        );
+    }
+    return command;
+}
+
 function abortError(): Error {
     const error = new Error(ABORTED_MESSAGE);
     error.name = 'AbortError';
@@ -250,13 +334,7 @@ class CliQuery implements ClaudeQuery {
 
         let initializeResult: Promise<Record<string, unknown>>;
         try {
-            const command = options.pathToClaudeCodeExecutable ?? resolveClaudeCodeBinary();
-            if (!command && !this.wsl) {
-                throw new Error(
-                    `Native CLI binary for ${process.platform}-${process.arch} not found. Reinstall ${CLAUDE_AGENT_SDK_PACKAGE} ` +
-                        'without --omit=optional, or set options.pathToClaudeCodeExecutable.',
-                );
-            }
+            const command = claudeCommand(options);
             if (this.abortController.signal.aborted) throw abortError();
             const env = buildClaudeCliEnv(options.env);
             const launch = this.wsl?.launch(claudeCliArgs(wslOptions(options, this.wsl)), env);
@@ -274,7 +352,7 @@ class CliQuery implements ClaudeQuery {
             }
             this.wire(cli, options);
             initializeResult = cli.request('initialize', {
-                hooks: this.hookPayload(options.hooks),
+                hooks: hookPayload(options.hooks, this.hookCallbacks),
                 ...claudeSystemPromptFields(options.systemPrompt),
             });
             this.abortController.signal.addEventListener('abort', this.onAbort, { once: true });
@@ -392,41 +470,9 @@ class CliQuery implements ClaudeQuery {
 
     private wire(cli: ClaudeCliConnection, options: NonNullable<ClaudeQueryOptions['options']>): void {
         cli.onMessage((message, line) => this.onMessage(message, line));
-        cli.onRequest('can_use_tool', async (request, signal) => {
-            if (!options.canUseTool) throw new Error('canUseTool callback is not provided.');
-            const toolUseID = request.tool_use_id as string;
-            const answer = await options.canUseTool(
-                request.tool_name as string,
-                (request.input ?? {}) as Record<string, unknown>,
-                { signal, toolUseID },
-            );
-            return { ...answer, toolUseID };
-        });
-        cli.onRequest('hook_callback', (request, signal) => {
-            const id = request.callback_id as string;
-            const callback = this.hookCallbacks.get(id);
-            if (!callback) throw new Error(`No hook callback found for ID: ${id}`);
-            return callback(request.input, request.tool_use_id as string | undefined, { signal });
-        });
+        cli.onRequest('can_use_tool', (request, signal) => answerCanUseTool(options.canUseTool, request, signal));
+        cli.onRequest('hook_callback', (request, signal) => answerHookCallback(this.hookCallbacks, request, signal));
         cli.onClose(reason => this.onExit(reason));
-    }
-
-    private hookPayload(hooks: NonNullable<ClaudeQueryOptions['options']>['hooks']): Record<string, unknown> | undefined {
-        if (!hooks) return undefined;
-        const payload: Record<string, unknown> = {};
-        for (const [event, matchers] of Object.entries(hooks)) {
-            if (!matchers?.length) continue;
-            payload[event] = matchers.map(matcher => ({
-                matcher: matcher.matcher,
-                hookCallbackIds: matcher.hooks.map(callback => {
-                    const id = `hook_${this.hookCallbacks.size}`;
-                    this.hookCallbacks.set(id, callback);
-                    return id;
-                }),
-                timeout: matcher.timeout,
-            }));
-        }
-        return payload;
     }
 
     private async pumpInput(prompt: AsyncIterable<ClaudeStreamingUserMessage>): Promise<void> {
@@ -485,5 +531,99 @@ class CliQuery implements ClaudeQuery {
     private clearRunEndCeiling(): void {
         clearTimeout(this.runEndCeiling);
         this.runEndCeiling = undefined;
+    }
+}
+
+/**
+ * {@link query} with the CLI in coc-server: this side builds the launch and
+ * the `initialize` request exactly as {@link CliQuery} does and answers the
+ * CLI's callbacks; coc-server runs the process, the run rule and, for turns
+ * ({@link RemoteCliQuery.beginTurn}), the frame translation.
+ */
+class RemoteCliQuery implements RemoteClaudeCliQuery {
+    private readonly remote: RemoteClaudeQuery | undefined;
+    private readonly failure: Error | undefined;
+    private readonly hookCallbacks = new Map<string, ClaudeHookCallback>();
+
+    constructor(params: ClaudeQueryOptions, channel?: () => InternalChannelClient) {
+        const options = params.options ?? {};
+        const wsl = options.wsl;
+        const abortController = params.abortController ?? new AbortController();
+        try {
+            const command = claudeCommand(options);
+            if (abortController.signal.aborted) throw abortError();
+            const env = buildClaudeCliEnv(options.env);
+            const launch = wsl?.launch(claudeCliArgs(wslOptions(options, wsl)), env);
+            const initialize = {
+                hooks: hookPayload(options.hooks, this.hookCallbacks),
+                ...claudeSystemPromptFields(options.systemPrompt),
+            };
+            abortController.signal.addEventListener('abort', () => { void wsl?.stop(); }, { once: true });
+            this.remote = new RemoteClaudeQuery({
+                launch: launch
+                    ? { command: launch.command, args: launch.args, ...(launch.env ? { env: launch.env as Record<string, string> } : {}) }
+                    : { command: command!, args: claudeCliArgs(options), ...(options.cwd ? { cwd: options.cwd } : {}), env },
+                initialize: JSON.parse(JSON.stringify(initialize)) as Record<string, unknown>,
+                bidirectional: !!options.canUseTool || Object.keys(options.hooks ?? {}).length > 0,
+                prompt: params.prompt,
+                signal: abortController.signal,
+                abortError,
+                ...(options.onProcessSpawned ? { onProcessSpawned: options.onProcessSpawned } : {}),
+                onRequest: (subtype, request, signal) => {
+                    if (subtype === 'can_use_tool') return answerCanUseTool(options.canUseTool, request, signal);
+                    if (subtype === 'hook_callback') return answerHookCallback(this.hookCallbacks, request, signal);
+                    throw new Error(`Unsupported control request subtype: ${subtype}`);
+                },
+                translate: true,
+            }, channel);
+        } catch (error) {
+            this.failure = error instanceof Error ? error : new Error(String(error));
+        }
+    }
+
+    beginTurn(promptUuid: string, sessionId: string, live: boolean): RemoteClaudeTurn {
+        if (!this.remote) throw this.failure!;
+        return this.remote.beginTurn(promptUuid, sessionId, live);
+    }
+
+    async accountInfo(): Promise<ClaudeAccountInfo> {
+        return ((await this.initialized()).account ?? {}) as ClaudeAccountInfo;
+    }
+
+    async supportedModels(): Promise<Array<{ value?: string; displayName?: string; description?: string }>> {
+        return ((await this.initialized()).models ?? []) as Array<{ value?: string; displayName?: string; description?: string }>;
+    }
+
+    async supportedCommands(): Promise<Array<{ name?: string; aliases?: string[] }>> {
+        return ((await this.initialized()).commands ?? []) as Array<{ name?: string; aliases?: string[] }>;
+    }
+
+    getContextUsage(): Promise<Record<string, unknown>> {
+        return this.control('get_context_usage');
+    }
+
+    async interrupt(): Promise<void> {
+        await this.control('interrupt');
+    }
+
+    [Symbol.asyncIterator](): AsyncIterator<Record<string, unknown>> {
+        if (!this.remote) {
+            const failure = this.failure!;
+            return { next: () => Promise.reject(failure), return: async value => ({ done: true, value }) };
+        }
+        return this.remote[Symbol.asyncIterator]();
+    }
+
+    async return(value?: unknown): Promise<{ done: true; value: unknown }> {
+        if (this.remote) await this.remote.return(value);
+        return { done: true, value };
+    }
+
+    private initialized(): Promise<Record<string, unknown>> {
+        return this.remote ? this.remote.initialization : Promise.reject(this.failure);
+    }
+
+    private control(subtype: string): Promise<Record<string, unknown>> {
+        return this.remote ? this.remote.control(subtype) : Promise.reject(new Error('Query closed before response received'));
     }
 }
