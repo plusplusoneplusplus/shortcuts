@@ -36,6 +36,8 @@ export const PEER_RPC_METHODS: ReadonlySet<string> = new Set([
     '/coc.v1.ChatService/StopChat',
     '/coc.v1.ExtensionService/GetExtension',
     '/coc.v1.ExtensionService/ListExtensions',
+    '/coc.v1.FileService/GetFile',
+    '/coc.v1.FileService/ListFiles',
     '/coc.v1.ProjectService/GetProject',
     '/coc.v1.ProjectService/ListRepos',
     '/coc.v1.SandboxService/GetSandbox',
@@ -44,13 +46,20 @@ export const PEER_RPC_METHODS: ReadonlySet<string> = new Set([
     '/coc.v1.ServerService/GetServer',
 ]);
 
+/** Whether a FileService call reads the artifacts root only (a chat's artifact and canvas records). */
+const artifactsOnly = (body: Record<string, unknown>) =>
+    (body.root as { kind?: unknown } | undefined)?.kind === 'ROOT_KIND_ARTIFACTS';
+
 /**
  * Calls allowed only with some bodies: another server may launch Ralph
  * (`ralph`) through CreateAutomation, but not add schedules or other
- * automations. The body must be JSON so it can be checked.
+ * automations, and may read a chat's artifacts through FileService, but no
+ * other files. The body must be JSON so it can be checked.
  */
 const BODY_RULES: ReadonlyMap<string, (body: Record<string, unknown>) => boolean> = new Map([
     ['/coc.v1.AutomationService/CreateAutomation', body => Object.keys(body).length === 1 && typeof body.ralph === 'object' && body.ralph !== null],
+    ['/coc.v1.FileService/GetFile', artifactsOnly],
+    ['/coc.v1.FileService/ListFiles', artifactsOnly],
 ]);
 
 function bodyAllowed(call: PeerRpcCall): boolean {

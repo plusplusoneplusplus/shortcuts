@@ -1,6 +1,6 @@
 /**
  * Integration tests for AC-01 / AC-05: the provider-config hooks
- * (useModels, useModelConfig, useProviderModels, useProviderReasoningEfforts,
+ * (useModels, useProviderModels, useProviderReasoningEfforts,
  * useProviderEffortTiers) read through the shared staticConfigCache.
  *
  * Verifies that:

@@ -30,6 +30,7 @@ import { sandboxFrontRegistration, type SandboxServiceDeps } from './rpc/sandbox
 import { workItemFrontRegistration } from './rpc/work-item-front';
 import { scheduleFrontRegistration } from './schedule/schedule-context';
 import type { ScheduleManager } from './schedule/schedule-manager';
+import { terminalFrontRegistration } from './terminal/front-terminals';
 import { voiceFrontRegistration } from './voice/front-voice';
 import { projectFrontRegistration, type ProjectFrontDeps } from './workspaces/front-projects';
 import { projectClonesFrontRegistration } from './workspaces/front-registration';
@@ -54,6 +55,8 @@ export interface FrontRegistrationDeps {
     config: () => ResolvedCLIConfig;
     /** Whether crons were on when the server started. */
     cronEnabled: boolean;
+    /** Whether terminals were on when the server started. */
+    terminalsEnabled: boolean;
     /** The change signals of every store and watcher. */
     changes: ChangeFeed;
     /** ChatService's parts that the `chat-context` query shares. */
@@ -88,6 +91,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         sandboxFrontRegistration(deps.sandboxes),
         scheduleFrontRegistration({ dataDir, store, manager }),
         teamsChatsFrontRegistration(deps),
+        terminalFrontRegistration(deps),
         voiceFrontRegistration(deps),
         workItemFrontRegistration(deps),
     ];

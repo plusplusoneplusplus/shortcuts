@@ -61,3 +61,14 @@ export function callWithHostSync<T>(host: NativeHost, call: (toJson: ToJson, hos
         }
     }));
 }
+
+/** The host function for native code that keeps it for longer than one call; its errors cross as messages. */
+export function answerRequests(host: NativeHost): (request: string) => Promise<string> {
+    return async request => {
+        try {
+            return JSON.stringify({ ok: await callOperation(host, request) });
+        } catch (error) {
+            return JSON.stringify({ error: { message: error instanceof Error ? error.message : String(error) } });
+        }
+    };
+}

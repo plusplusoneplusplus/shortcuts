@@ -1,8 +1,4 @@
-import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EnvironmentStore } from '../../src/server/environments/environment-store';
+import { describe, expect, it, vi } from 'vitest';
 import { gitInfoCache } from '../../src/server/git/git-info-cache';
 import { disposeLanguageServersForWorkspace } from '../../src/server/language-servers/active';
 import type { ProjectServiceDeps } from '../../src/server/rpc/project-service';
@@ -11,15 +7,10 @@ import { projectFrontRegistration, type ProjectFrontDeps } from '../../src/serve
 vi.mock('../../src/server/language-servers/active', () => ({ disposeLanguageServersForWorkspace: vi.fn(async () => undefined) }));
 
 describe('project changes made by coc-server', () => {
-    let dataDir: string;
-    beforeEach(() => { dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-front-projects-')); });
-    afterEach(() => { fs.rmSync(dataDir, { recursive: true, force: true }); });
-
     it('run the hooks a change here runs', async () => {
         const calls: unknown[] = [];
         const workspace = { id: 'group-a', name: 'A', rootPath: '/a' };
         const events = projectFrontRegistration({
-            dataDir,
             store: { getWorkspaces: async () => [workspace] },
             onProjectCreated: async ws => { await Promise.resolve(); calls.push(['created', ws]); },
             onProjectChanged: (id, action) => { calls.push([action, id]); },
@@ -39,7 +30,7 @@ describe('project changes made by coc-server', () => {
     it('and to repos run them too, with the state kept here', async () => {
         const invalidate = vi.spyOn(gitInfoCache, 'invalidate');
         const calls: unknown[] = [];
-        const events = projectFrontRegistration({ dataDir, onRepoChanged: (id, action) => { calls.push([action, id]); } } as unknown as ProjectFrontDeps).events!;
+        const events = projectFrontRegistration({ onRepoChanged: (id, action) => { calls.push([action, id]); } } as unknown as ProjectFrontDeps).events!;
         for (const action of ['added', 'updated', 'removed']) {await events['repo-changed'].handle({ repoId: 'ws-a', action });}
         expect(calls).toEqual([['added', 'ws-a'], ['updated', 'ws-a'], ['removed', 'ws-a']]);
         expect(invalidate.mock.calls).toEqual([['ws-a']]);
@@ -47,14 +38,11 @@ describe('project changes made by coc-server', () => {
         invalidate.mockRestore();
     });
 
-    it('are checked against the live settings, servers and saved environments', async () => {
+    it('are checked against the live settings and servers', async () => {
         const exclusiveWriter = vi.fn(() => true);
-        const rules = projectFrontRegistration({ dataDir, exclusiveWriter, remoteServers: { list: () => [{ id: 'mac' }] } as unknown as ProjectServiceDeps['remoteServers'] }).queries!['project-rules'];
-        const { id } = await new EnvironmentStore(dataDir).create({ name: 'Dev' });
-        expect(await rules({ environmentId: id })).toEqual({ exclusiveWriter: true, serverIds: ['mac'], environmentKnown: true });
+        const rules = projectFrontRegistration({ exclusiveWriter, remoteServers: { list: () => [{ id: 'mac' }] } as unknown as ProjectServiceDeps['remoteServers'] }).queries!['project-rules'];
+        expect(await rules({})).toEqual({ exclusiveWriter: true, serverIds: ['mac'] });
         exclusiveWriter.mockReturnValue(false);
-        expect(await rules({ environmentId: 'env_0123456789ab' })).toEqual({ exclusiveWriter: false, serverIds: ['mac'], environmentKnown: false });
-        expect(await rules({ environmentId: '' })).toMatchObject({ environmentKnown: true });
-        expect(await rules({})).toBeUndefined();
+        expect(await rules({})).toEqual({ exclusiveWriter: false, serverIds: ['mac'] });
     });
 });

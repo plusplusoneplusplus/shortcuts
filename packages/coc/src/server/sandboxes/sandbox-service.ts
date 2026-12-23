@@ -42,7 +42,7 @@ import { parseAutoCompactSettings } from '../processes/auto-compact';
 import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 import { PROJECT_INSTRUCTIONS_MAX_LENGTH } from '../workspaces/repo-group-workspace';
 import { createPullRequest, type CreatePullRequestInput, type CreatePullRequestResult } from '../git/create-pull-request-service';
-import { environmentRepoKey, type EnvironmentStore } from '../environments/environment-store';
+import { environmentRepoKey, type EnvironmentStore } from '@plusplusoneplusplus/coc-native';
 import { writeSandboxPrText, type SandboxPrText } from './sandbox-pr-text';
 import { threadRunSummary } from './thread-final-reply';
 import { CanvasStore } from '../canvas/canvas-store';
@@ -124,7 +124,7 @@ export interface SandboxServiceOptions {
      */
     hasScheduledWork?: (processIds: string[]) => boolean | Promise<boolean>;
     /** Whether the sandbox has an open terminal session. */
-    hasOpenTerminal?: (workspaceId: string) => boolean;
+    hasOpenTerminal?: (workspaceId: string) => boolean | Promise<boolean>;
     now?: () => string;
     /** Shuts down and deletes the iOS simulators a closed sandbox's thread made (default: `cleanupSandboxSimulators`, macOS only; tests replace it). */
     cleanupSimulators?: (sandboxId: string) => Promise<unknown>;
@@ -184,7 +184,7 @@ export class SandboxService {
             isAutoBusy: async sandbox => {
                 const processes = await store.getAllProcesses({ workspaceId: sandbox.workspaceId, exclude: ['conversation', 'toolCalls'] });
                 const commands = new Set(backgroundCommandsTracker.processIds());
-                return options.hasOpenTerminal?.(sandbox.workspaceId) === true
+                return await options.hasOpenTerminal?.(sandbox.workspaceId) === true
                     || processes.some(proc => (RUNNING_STATUSES as readonly string[]).includes(proc.status) || commands.has(proc.id));
             },
             lastActivity: async sandbox =>
@@ -784,8 +784,7 @@ export class SandboxService {
      * off, only local sandboxes are considered.
      */
     async sweepIdle(idleDays: number): Promise<string[]> {
-        const hosting = this.options.isEnabled();
-        const released = await this.manager.sweepIdle(idleDays, record => hosting || record.local === true);
+        const released = await this.manager.sweepIdle(idleDays, { localOnly: !this.options.isEnabled() });
         for (const id of released) {
             const record = this.manager.get(id);
             getServerLogger().info({ sandboxId: id, title: record?.title, status: record?.status, idleDays }, 'Released sandbox in hourly upkeep');
