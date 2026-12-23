@@ -106,6 +106,7 @@ import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
 import { AccountChatsRuntime } from './messaging/account-chats-runtime';
 import { slackNetwork, telegramNetwork } from './messaging/chat-networks';
 import { readCocVersion } from './core/build-metadata';
+import { createFrontTerminalSocket } from './terminal/front-terminals';
 import { registerRpcServices, type RpcServerContext } from './rpc/register-services';
 import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
 import { PeerChannel } from './peers/peer-channel';
@@ -1112,6 +1113,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         devices,
         config: () => runtimeConfigService.config,
         cronEnabled: resolvedConfig?.cron?.enabled ?? false,
+        terminalsEnabled: resolvedConfig.terminal.enabled,
         chats: {
             store, machineName: getServerName, pullRequests: rpcDeps.chatPullRequests,
             chatUpdates: rpcDeps.chatUpdates, chatSettings: rpcDeps.chatSettings, queue: rpcDeps.queue,
@@ -1142,7 +1144,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     server.once('close', stopWatchdog);
 
     // Terminal infrastructure (optional — gated by config + native PTY availability)
-    terminalInfra = createTerminalInfrastructure(store, resolvedConfig, dataDir);
+    const frontTerminals = storeOwner('terminals') === 'server';
+    if (!frontTerminals) {terminalInfra = createTerminalInfrastructure(store, resolvedConfig, dataDir);}
+    const terminalWs = frontTerminals && resolvedConfig.terminal.enabled ? createFrontTerminalSocket() : terminalInfra?.terminalWsServer;
 
     // Language-server infrastructure. Always composed: nothing spawns until a
     // browser attaches a document in a workspace that enabled language support.
@@ -1162,7 +1166,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     await getAccountsService(dataDir).store.open().catch(error => getServerLogger().warn({ err: error }, 'coc-server did not open the accounts store'));
     wsServer = createWebSocketInfrastructure(
         server, store, bridge, registry, scheduleManager,
-        terminalInfra?.terminalWsServer,
+        terminalWs,
         languageServerInfra.languageServerWsServer,
         () => runtimeConfigService.config.features.botManagedConversations === true,
         undefined,
@@ -1331,7 +1335,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             notesSearchService, watchService,
             notesSearchPreferencesDispose,
             scheduleManager, scheduleInfraDispose, notesGitTimerManager, autoPullManager, bridge, queuePersistence, wsServer,
-            terminalWsServer: terminalInfra?.terminalWsServer,
+            terminalWsServer: terminalWs,
             rpcWsServer,
             serverBrowser,
             browserStream,

@@ -33,6 +33,8 @@ export interface TerminalOps {
     list(repoId: string): Promise<TerminalSessionInfo[]>;
     delete(repoId: string, sessionId: string): Promise<void>;
     restart(repoId: string, sessionId: string): Promise<TerminalRestart>;
+    /** Whether the repo, registered or not, has any session. */
+    hasAny(repoId: string): Promise<boolean>;
 }
 
 export function createTerminalOps(
@@ -77,6 +79,9 @@ export function createTerminalOps(
                 if (err instanceof TerminalSessionRunningError) throw new TerminalOpError('running', err.message);
                 throw err;
             }
+        },
+        async hasAny(repoId) {
+            return (getTerminalSessionManager()?.getSessionsByWorkspace(repoId).length ?? 0) > 0;
         },
     };
 }

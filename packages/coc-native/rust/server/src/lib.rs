@@ -27,6 +27,7 @@ pub mod services;
 pub mod snippets;
 pub mod stores;
 pub mod teams_chats;
+pub mod terminals;
 pub mod voice;
 
 use std::sync::{Arc, OnceLock};
@@ -192,6 +193,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         if let Some(chats) = &stores.teams_chats {
                             tokio::spawn(chats.clone().relay(node.clone()));
                         }
+                        if let Some(terminals) = &stores.terminals {
+                            terminals.connect(&node);
+                        }
                         services::Registry::for_owners(&owners, &node, &stores)
                     });
                     if !services.is_empty() {
@@ -239,6 +243,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
     }
     if let Some(voice) = &stores.voice {
         voice.stop();
+    }
+    if let Some(terminals) = &stores.terminals {
+        terminals.stop();
     }
     code
 }

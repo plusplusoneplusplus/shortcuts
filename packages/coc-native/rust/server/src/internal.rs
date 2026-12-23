@@ -15,6 +15,8 @@
 //!   this process ends, a kill included, and the child then stops too.
 //! - `POST /__coc_internal/v1/store/<store>/<op>`: a JSON body in, the
 //!   handler's JSON answer out as `{"result": ...}`.
+//! - `GET /__coc_internal/v1/terminal?workspaceId=<repo>`: a WebSocket the child
+//!   has checked, for the terminals this front owns (`terminals`).
 //!
 //! Errors are `{"error":{"code","message"}}` with a matching HTTP status
 //! ([`ErrorCode`]). Every request must come from a loopback peer (else 403)
@@ -43,6 +45,7 @@ use tokio::net::TcpListener;
 use tokio::sync::watch;
 
 use crate::proxy::FRONT_HEADER;
+use crate::terminals::Terminals;
 
 /// The framing version, the first path segment after the prefix.
 pub const PROTOCOL_VERSION: u32 = 1;
@@ -124,6 +127,7 @@ pub type Handler = Arc<dyn Fn(Value) -> HandlerFuture + Send + Sync>;
 #[derive(Clone, Default)]
 pub struct Registry {
     handlers: HashMap<(String, String), Handler>,
+    terminals: Option<Terminals>,
 }
 
 impl Registry {
@@ -139,6 +143,11 @@ impl Registry {
 
     pub fn get(&self, store: &str, op: &str) -> Option<&Handler> {
         self.handlers.get(&(store.to_owned(), op.to_owned()))
+    }
+
+    /// Hand the `terminal` route's WebSockets to `terminals`.
+    pub fn accept_terminals(&mut self, terminals: Terminals) {
+        self.terminals = Some(terminals);
     }
 
     pub fn is_empty(&self) -> bool {
@@ -225,6 +234,7 @@ pub async fn serve(
             });
             let _ = hyper::server::conn::http1::Builder::new()
                 .serve_connection(TokioIo::new(stream), service)
+                .with_upgrades()
                 .await;
         });
     }
@@ -235,6 +245,14 @@ async fn handle(
     req: Request<Incoming>,
     peer: SocketAddr,
 ) -> Response<Full<Bytes>> {
+    if req.uri().path().strip_prefix(PATH_PREFIX) == Some("terminal") {
+        if let Some(terminals) = &shared.registry.terminals {
+            return match authenticate(shared, req.headers(), peer) {
+                Ok(()) => terminals.accept(req),
+                Err(error) => refusal(&error),
+            };
+        }
+    }
     let (parts, body) = req.into_parts();
     let outcome = match check(shared, &parts, peer) {
         Ok(target) => match read_json(body).await {
@@ -253,11 +271,13 @@ async fn handle(
     };
     match outcome {
         Ok(result) => reply(StatusCode::OK, &json!({ "result": result })),
-        Err(error) => reply(
-            error.code.status(),
-            &json!({ "error": { "code": error.code.as_str(), "message": error.message } }),
-        ),
+        Err(error) => refusal(&error),
     }
+}
+
+fn refusal(error: &ChannelError) -> Response<Full<Bytes>> {
+    let body = json!({ "error": { "code": error.code.as_str(), "message": error.message } });
+    reply(error.code.status(), &body)
 }
 
 /// What an accepted request calls.
@@ -268,24 +288,34 @@ enum Target {
     Store(Handler),
 }
 
-/// Every check that needs only the request head: the peer, the secret, the
-/// route, the method and the declared length.
+/// The request is the child's own: the peer and the secret.
+fn authenticate(
+    shared: &Shared,
+    headers: &hyper::HeaderMap,
+    peer: SocketAddr,
+) -> Result<(), ChannelError> {
+    if !is_loopback_peer(&peer) {
+        return Err(ChannelError::new(ErrorCode::PermissionDenied, "loopback peers only"));
+    }
+    let mut presented = headers.get_all(FRONT_HEADER).iter();
+    let authenticated = match (presented.next(), presented.next()) {
+        (Some(value), None) => shared.secret.matches(value.as_bytes()),
+        _ => false,
+    };
+    if !authenticated || headers.contains_key("x-forwarded-for") {
+        return Err(ChannelError::new(ErrorCode::Unauthenticated, "not sent by the Node server"));
+    }
+    Ok(())
+}
+
+/// Every check that needs only the request head: who sent it, the route, the
+/// method and the declared length.
 fn check(
     shared: &Shared,
     parts: &hyper::http::request::Parts,
     peer: SocketAddr,
 ) -> Result<Target, ChannelError> {
-    if !is_loopback_peer(&peer) {
-        return Err(ChannelError::new(ErrorCode::PermissionDenied, "loopback peers only"));
-    }
-    let mut presented = parts.headers.get_all(FRONT_HEADER).iter();
-    let authenticated = match (presented.next(), presented.next()) {
-        (Some(value), None) => shared.secret.matches(value.as_bytes()),
-        _ => false,
-    };
-    if !authenticated || parts.headers.contains_key("x-forwarded-for") {
-        return Err(ChannelError::new(ErrorCode::Unauthenticated, "not sent by the Node server"));
-    }
+    authenticate(shared, &parts.headers, peer)?;
     let route = Route::parse(parts.uri.path())
         .ok_or_else(|| ChannelError::new(ErrorCode::NotFound, "unknown internal path"))?;
     if parts.method != Method::POST {
