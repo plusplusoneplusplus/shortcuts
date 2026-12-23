@@ -68,6 +68,9 @@ pub enum StoreId {
     /// The Messages view's Teams chats: the live connection, the local message
     /// store and `messaging/teams-chats.json`.
     TeamsChats,
+    /// The Messages view's Slack and Telegram accounts: their sign-ins and live
+    /// connections, and `messaging/<network>.json` and `<network>-store`.
+    AccountChats,
     /// Phone pairing: the open windows, `devices.json` and CoC's lines in
     /// `authorized_keys`. Any process reads `devices.json`.
     Pairings,
@@ -115,12 +118,13 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 23] = [
+    pub const ALL: [StoreId; 24] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
         StoreId::Accounts,
         StoreId::TeamsChats,
+        StoreId::AccountChats,
         StoreId::Pairings,
         StoreId::Voice,
         StoreId::Sandboxes,
@@ -149,6 +153,7 @@ impl StoreId {
             StoreId::Schedules => "schedules",
             StoreId::Accounts => "accounts",
             StoreId::TeamsChats => "teams_chats",
+            StoreId::AccountChats => "account_chats",
             StoreId::Pairings => "pairings",
             StoreId::Voice => "voice",
             StoreId::Sandboxes => "sandboxes",
