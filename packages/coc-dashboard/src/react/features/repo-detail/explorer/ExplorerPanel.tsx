@@ -1538,6 +1538,7 @@ export function ExplorerPanel({
     return (
         <div ref={rootRef} className={`flex flex-col lg:flex-row h-full overflow-hidden${isDragging ? ' select-none' : ''}`} data-testid="explorer-panel">
             {fileIdentity.error}
+            {invalidLink && <div role="alert" className="p-3 text-sm text-[#d32f2f]">{tr('layout.invalidLink')}</div>}
             {/* Left aside — file tree (hidden on mobile when previewing a file) */}
             <aside
                 ref={sidebarRef}
@@ -1550,7 +1551,6 @@ export function ExplorerPanel({
                 // column beside the host's tabs it needs a name of its own.
                 aria-label={sidebarMode ? tr('repoDetail.fileTree') : undefined}
             >
-                {invalidLink && <div role="alert" className="p-3 text-sm text-[#d32f2f]">{tr('layout.invalidLink')}</div>}
                 {/* The persisted sidebar width only means something beside an editor; in navigator mode the tree IS
                     the panel and takes the host's full width. */}
                 {!navigatorMode && (
