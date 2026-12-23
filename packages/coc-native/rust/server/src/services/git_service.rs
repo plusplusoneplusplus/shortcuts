@@ -1,6 +1,7 @@
 //! `coc.v1.GitService` reads of a repo answered by this front: `Diff`,
 //! `ListCommits`, `Compare`, `Blame` and `ListBranches`; and `GetOperation`
-//! while this front owns the git operation jobs (`stores::GitOps`).
+//! while this front owns the git operation jobs (`stores::GitOps`), and
+//! `GetCommit` while it owns the chat database, which has a commit's chat.
 //!
 //! Each composes the reads of `coc_native_core::server_git::git_reads`, which
 //! the Node server runs through the addon, and maps them like coc's
@@ -8,7 +9,7 @@
 //! and could not tell this process what to forget.
 //!
 //! Left to Node: a repo's notes, patch export, `GetStatus` (auto-pull state),
-//! `GetCommit` (its chat) and `ListWorktrees`; `Run` is in [`git_run`]. So is a
+//! and `ListWorktrees`; `Run` is in [`git_run`]. So is a
 //! read that fails without a 400 or 404, which Node then runs and words.
 
 use std::net::SocketAddr;
@@ -18,7 +19,7 @@ use std::sync::Arc;
 use coc_api::v1::{
     diff_request::Source, BlameLine, BlameRequest, BlameResponse, Branch, ChangeStage, Commit,
     CompareBase, CompareRequest, CompareResponse, DiffRequest, DiffResponse, DiffSide, FileChange,
-    FileStatus, GetOperationRequest, GetOperationResponse, ListBranchesRequest,
+    FileStatus, GetCommitRequest, GetCommitResponse, GetOperationRequest, GetOperationResponse, ListBranchesRequest,
     ListBranchesResponse, ListCommitsRequest, ListCommitsResponse, Operation,
 };
 use coc_api_core::paging;
@@ -28,9 +29,11 @@ use coc_native_core::forge_utils::js_trim;
 use coc_native_core::language_servers::runtimes::npath::NodePath;
 use coc_native_core::server_git::auto_pull_state::date_parse;
 use coc_native_core::server_git::git_reads::{read_checkout, ReadCache, ReadError};
+use coc_native_core::store::chat_bindings::{BoundTo, ChatBindings};
 use coc_native_core::transcripts::json::Json;
 
 use super::{git_run, Answer, Code, ConnectError, Registry, ServiceContext};
+use crate::chat_database::ChatDatabase;
 use crate::rpc::repo_root;
 use crate::stores::GitOps;
 
@@ -43,6 +46,11 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     if let Some(git_ops) = stores.git_ops.clone() {
         registry.register_unary("coc.v1.GitService/GetOperation", move |req| {
             get_operation(node, Arc::clone(&git_ops), req)
+        });
+    }
+    if let Some(chats) = stores.chats.clone() {
+        registry.register_unary("coc.v1.GitService/GetCommit", move |req| {
+            get_commit(node, chats.clone(), req)
         });
     }
     registry.register_unary("coc.v1.GitService/Diff", move |req| diff(node, req));
@@ -337,6 +345,45 @@ fn repo_relative(root: &str, path: &str) -> String {
         return path.to_owned();
     }
     relative.replace(paths.sep(), "/")
+}
+
+fn is_sha(sha: &str) -> bool {
+    (4..=40).contains(&sha.len()) && sha.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+async fn get_commit(
+    node: SocketAddr,
+    chats: ChatDatabase,
+    req: GetCommitRequest,
+) -> Result<GetCommitResponse, Answer> {
+    if !is_sha(&req.sha) {
+        let message = format!("commit {} not found", req.sha);
+        return Err(ConnectError::new(Code::NotFound, message).into());
+    }
+    let bindings = ChatBindings::new(chats.get().ok_or(Answer::Decline)?, BoundTo::Commit);
+    let repo = Repo::find(node, req.repo_id).await?;
+    let hash = || vec![("hash", s(req.sha.as_str()))];
+    // The commit's own answer decides the error: the files read answers 400,
+    // not 404, for a commit it can't find.
+    let (found, files) = tokio::join!(repo.read("getCommit", hash()), async {
+        if req.skip_files { Ok(Json::Null) } else { repo.read("commitFiles", hash()).await }
+    });
+    let (found, files) = (found?, files?);
+    let full_sha = string(&found, "hash");
+    let chat = tokio::task::spawn_blocking(move || {
+        // A chat can be bound to the short sha it was opened with.
+        for sha in [&full_sha, &req.sha] {
+            if let Some(binding) = bindings.get(&repo.id, sha)? {
+                return Ok(binding.task_id);
+            }
+        }
+        Ok::<_, coc_native_core::sqlite::Error>(String::new())
+    });
+    let chat_id = chat.await.map_err(|_| Answer::Decline)?.map_err(|_| Answer::Decline)?;
+    Ok(GetCommitResponse {
+        commit: Some(Commit { chat_id, ..commit(&found) }),
+        files: items(&files, "files").iter().map(file_change).collect(),
+    })
 }
 
 async fn list_commits(

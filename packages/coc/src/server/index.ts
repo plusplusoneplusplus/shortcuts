@@ -49,7 +49,7 @@ import { warmWslDistroCache } from '@plusplusoneplusplus/coc-native';
 import { getAccountsService } from './accounts/accounts-service';
 import { accountContextForRoot, registerGitNetworkCredentials } from './accounts/git-credentials';
 import { githubTokenStoreOptions } from './accounts/github-tokens';
-import { startAgentGitCredentials } from './accounts/git-credential-helper';
+import { keepGitRootsCurrent, startAgentGitCredentials } from './accounts/git-credential-helper';
 import { disposeAdoTokenResolver, ProviderFactory, ProviderType, warmAdoAccessToken } from '@plusplusoneplusplus/coc-native';
 import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, setClaudeBaseUrl, registerFreehandSDKService } from '../agents';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
@@ -932,6 +932,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const routes: Route[] = [];
     // Change signals for the watch streams and the EventService `changes` target.
     const changeFeed = new ServerChangeFeed();
+    const stopGitRoots = keepGitRootsCurrent(dataDir, store, changeFeed,
+        err => getServerLogger().warn({ err }, 'Could not write the repo folders for the Git credential helper'));
     // Typed events to and from other CoC servers (rust: peer_channel). Opened
     // after the startup capability checks so a failed start never leaves
     // peer-channel.db open (Windows then can't remove the data folder).
@@ -1309,7 +1311,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
                 unsubscribeCanvasExtensionsConfig();
                 return canvasExtensionHosts.dispose();
             },
-            adoDispose: () => { disposeAdoTokenResolver(dataDir); disposeGitNetworkCredentials(); disposeAgentGitCredentials(); },
+            adoDispose: () => { disposeAdoTokenResolver(dataDir); disposeGitNetworkCredentials(); disposeAgentGitCredentials(); stopGitRoots(); },
             staleDetector, outputPruner, heapMonitor, taskWatcher, notesWatcher,
             notesSearchService, watchService,
             notesSearchPreferencesDispose,
@@ -1352,6 +1354,7 @@ export type { ExecutionServerOptions, ExecutionServer, Route, ServerCloseOptions
 export type { ProcessStore } from '@plusplusoneplusplus/forge';
 
 // Runtime Config Service
+export { prepareChatDatabase } from './front';
 export { RuntimeConfigService } from '../config/runtime-config-service';
 export type { RuntimeConfigSnapshot, RuntimeConfigUpdateResult, ConfigChangeEffect, ConfigFieldRuntime, ConfigChangeListener } from '../config/runtime-config-service';
 
