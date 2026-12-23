@@ -568,10 +568,13 @@ pub fn parse_status(value: &str) -> Option<SessionStatus> {
     })
 }
 
+/// rustup's proxy reporting that the component is not there, in the wordings of
+/// its releases so far.
 fn rustup_missing_regex() -> &'static Regex {
     static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
     RE.get_or_init(|| {
-        Regex::new(r"(?i)(?:not installed|does not contain|unknown proxy)").expect("valid regex")
+        Regex::new(r"(?i)(?:not installed|does not contain|unknown (?:proxy|binary))")
+            .expect("valid regex")
     })
 }
 
@@ -659,5 +662,30 @@ mod tests {
             lifecycle.sanitize("bad root D:\\work\\project/x KEY=v"),
             "bad root project/x [environment value]"
         );
+    }
+
+    #[test]
+    fn a_missing_rustup_component_offers_the_install_command() {
+        const COMMAND: &str = "rustup component add rust-analyzer";
+        let failed = |stderr: &str| {
+            let mut lifecycle = SessionLifecycle::new(LifecycleOptions {
+                command: "rust-analyzer".to_owned(),
+                recovery_command: Some(COMMAND.to_owned()),
+                ..Default::default()
+            });
+            lifecycle.handshake_failed(false, Some("closed"), stderr);
+            let recovery = lifecycle.state().get("recoveryCommand").cloned();
+            (lifecycle.status, recovery)
+        };
+        for stderr in [
+            "error: 'rust-analyzer' is not installed for the toolchain 'stable'",
+            "error: Unknown binary 'rust-analyzer' in official toolchain 'stable-x86_64-unknown-linux-gnu'.",
+            "error: Unknown binary 'rust-analyzer.exe' in official toolchain 'stable-x86_64-pc-windows-msvc'.",
+        ] {
+            let (status, recovery) = failed(stderr);
+            assert!(status == SessionStatus::Unavailable, "{stderr}");
+            assert_eq!(recovery, Some(Json::Str(COMMAND.to_owned())), "{stderr}");
+        }
+        assert!(failed("thread 'main' panicked").0 == SessionStatus::Failed);
     }
 }
