@@ -13,13 +13,11 @@
 
 import type { PendingMessage, ProcessStore } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
+import type { TriggerWatches } from '../triggers/trigger-manager';
 import { processOperationAdmission } from './process-operation-admission';
 
-/** The trigger manager's view used here (see `TriggerManager`). */
-export interface StaleRepairJudge {
-    findStaleRepairReason(triggerId: string, deliveryId: string): Promise<string | undefined>;
-    releaseStaleRepair(triggerId: string, deliveryId: string, reason: string): void;
-}
+/** What is used of the watches here. */
+export type StaleRepairJudge = Pick<TriggerWatches, 'findStaleRepairReason' | 'releaseStaleRepair'>;
 
 /** The trigger delivery a buffered message carries, if it is a trigger wake. */
 export function triggerWakeOf(message: Pick<PendingMessage, 'context'>): { triggerId: string; deliveryId: string } | undefined {
@@ -67,7 +65,7 @@ export async function dropStalePrRepairs(
             for (const entry of stale) {
                 if (!current?.pendingMessages?.some(message => message.id === entry.id)) continue;
                 await store.removePendingMessage(processId, entry.id);
-                judge.releaseStaleRepair(entry.triggerId, entry.deliveryId, entry.reason);
+                await judge.releaseStaleRepair(entry.triggerId, entry.deliveryId, entry.reason);
                 dropped += 1;
             }
         });

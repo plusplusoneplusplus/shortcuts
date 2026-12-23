@@ -1151,6 +1151,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         teamsChats: frontTeamsChats,
         queueLink,
         chatTimers: cronInfra?.frontTimers,
+        prWatches: triggerInfra?.frontWatches,
         remoteServers: frontRemoteServers,
         onRemoteServerChanged,
         turns: {
