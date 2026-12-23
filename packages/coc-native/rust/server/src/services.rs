@@ -44,6 +44,7 @@ use zlib_rs::{Deflate, DeflateFlush, Status};
 use crate::json;
 use crate::proxy::ProxyBody;
 
+pub mod file_service;
 pub mod setting_service;
 
 /// The path prefix the Node server mounts its Connect services under.
@@ -56,7 +57,7 @@ pub const COMPRESS_MIN_BYTES: usize = 1024;
 /// The services that have Rust handlers, by proto name. A service needs an
 /// entry here (and in [`Registry::for_owners`]) before
 /// `COC_SERVICE_OWNER_<SERVICE>=server` is accepted.
-pub const SERVED: &[&str] = &[setting_service::SERVICE];
+pub const SERVED: &[&str] = &[file_service::SERVICE, setting_service::SERVICE];
 
 /// The request's (and so the answer's) encoding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -162,11 +163,14 @@ pub struct Registry {
 }
 
 impl Registry {
-    /// The handlers of every service `owners` gives to `server`. `_node` is
+    /// The handlers of every service `owners` gives to `server`. `node` is
     /// the Node server's address, for handlers that ask it for what only its
     /// stores know.
-    pub fn for_owners(owners: &ServiceOwners, _node: SocketAddr) -> Self {
+    pub fn for_owners(owners: &ServiceOwners, node: SocketAddr) -> Self {
         let mut registry = Self::default();
+        if owners.owner(file_service::SERVICE) == StoreOwner::Server {
+            file_service::register(&mut registry, node);
+        }
         if owners.owner(setting_service::SERVICE) == StoreOwner::Server {
             setting_service::register(&mut registry);
         }
