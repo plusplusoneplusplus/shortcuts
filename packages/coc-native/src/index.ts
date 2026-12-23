@@ -91,6 +91,7 @@ export * from './messaging';
 export * from './messaging-commands';
 export * from './messaging-state';
 export * from './my-work';
+export * from './notes-files';
 export * from './notes-fs';
 export * from './notes-git';
 export * from './notes-index';

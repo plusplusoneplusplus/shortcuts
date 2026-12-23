@@ -12,6 +12,7 @@ mod execution_path;
 mod plugins;
 mod pr_record;
 mod pr_text;
+mod project_threads;
 pub mod run_reports;
 mod simulators;
 
@@ -55,7 +56,10 @@ pub async fn run(op: &str, args: &Js, ctx: &Js, host: &impl Host) -> ToolResult 
         "reports.content" => Ok(Js::Str(run_reports::content(args))),
         "reports.batchContent" => Ok(Js::Str(run_reports::batch_content(args))),
         "reports.notice" => Ok(Js::Str(run_reports::notice(args))),
-        _ => Err(ToolError::new(format!("unknown sandbox operation {op}"))),
+        _ => match op.strip_prefix("threads.") {
+            Some(thread) => project_threads::run(thread, args, ctx),
+            None => Err(ToolError::new(format!("unknown sandbox operation {op}"))),
+        },
     }
 }
 

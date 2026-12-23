@@ -3,37 +3,42 @@
  * (`server/comments/comment-ops.ts`). The target key is the note path; an
  * optional `root` query parameter picks a notes root (multi-root notes).
  *
- * Sidecar storage and access control are owned by
- * {@link resolveNoteSidecarPath}: notes under the managed data dir keep a
- * co-located `<path>.md.comments.json`, everything else stores its sidecar in
- * the managed area so the workspace repo stays clean. The sidecar format is in
- * `notes-comments-types.ts` (v1 threads are converted on read, v2 is written).
+ * The comments files, both their versions and who may annotate what are in
+ * coc-native (`notes_files::comments`); the AI side of a comment stays here.
  */
 
-import * as crypto from 'crypto';
-import * as path from 'path';
-import * as fs from 'fs';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import {
+    buildDocumentResolvePrompt, enqueueCommentResolution, newNoteComment, noteCommentResolveItem, NoteRequestError,
+    readNoteComments, type TextAnchor, writeNoteComments,
+} from '@plusplusoneplusplus/coc-native';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
-import { readRepoPreferences } from '../preferences-handler';
-import { noteCommentsFromSidecar, type NoteComment, type NoteCommentsFile } from './notes-comments-types';
-import { buildDocumentResolvePrompt, enqueueCommentResolution, noteCommentResolveItem } from '@plusplusoneplusplus/coc-native';
 import { CommentRequestError, type CommentKindHandler, type CommentTarget } from '../comments/comment-ops';
+import type { BaseComment, BaseReply } from '../tasks/comments/base-comments-manager';
 import { buildAIPrompt, buildEnrichedPrompt, DEFAULT_AI_COMMANDS } from '../tasks/comments/task-comments-ai';
-import { resolveNotesRoot, isRootResolveError } from '@plusplusoneplusplus/coc-native';
-import { resolveNoteSidecarPath } from './notes-sidecar-resolver';
+import { noteRootRequest } from './notes-root-request';
 
-const COMMENTS_SUFFIX = '.comments.json';
-
-/** A comment body must carry actual text, so a scripted client cannot persist an empty comment. */
-function isNonEmptyContent(value: unknown): value is string {
-    return typeof value === 'string' && value.trim().length > 0;
+/** A comment on a note, in the shared comment shape. */
+export interface NoteComment extends BaseComment {
+    /** The anchored text (same as `anchor.quotedText`). */
+    selectedText: string;
+    /** Comment body. */
+    comment: string;
+    status: 'open' | 'resolved';
+    anchor: TextAnchor;
+    /** ISO 8601 timestamp when resolved, if resolved. */
+    resolvedAt?: string;
+    aiResponse?: string;
+    replies?: BaseReply[];
 }
 
-function isTextAnchor(value: unknown): value is NoteComment['anchor'] {
-    const a = value as NoteComment['anchor'] | undefined;
-    return !!a && typeof a === 'object' && typeof a.quotedText === 'string'
-        && typeof a.prefix === 'string' && typeof a.suffix === 'string';
+async function refusalsAsRequestErrors<T>(work: Promise<T>): Promise<T> {
+    try {
+        return await work;
+    } catch (err) {
+        if (err instanceof NoteRequestError) throw new CommentRequestError(err.statusCode, err.message);
+        throw err;
+    }
 }
 
 /**
@@ -47,32 +52,14 @@ export function createNoteCommentKind(dataDir: string, store: ProcessStore, brid
         return ws;
     }
 
-    /** Sidecar path for a target; throws a client error when the root or note is not allowed. */
-    async function sidecarPath({ wsId, key, query }: CommentTarget): Promise<string> {
-        const ws = await findWorkspace(wsId);
-        const prefs = readRepoPreferences(dataDir, ws.id);
-        const root = resolveNotesRoot(dataDir, ws.id, ws.rootPath, query.get('root') ?? undefined, prefs.additionalNotesRoots);
-        if (isRootResolveError(root)) throw new CommentRequestError(root.statusCode, root.error);
-        const resolved = await resolveNoteSidecarPath({ dataDir, workspace: ws, root, notePath: key, suffix: COMMENTS_SUFFIX });
-        if (typeof resolved !== 'string') throw new CommentRequestError(resolved.statusCode, resolved.error);
-        return resolved;
+    async function read({ wsId, key, query }: CommentTarget): Promise<NoteComment[]> {
+        const root = noteRootRequest(dataDir, await findWorkspace(wsId), query.get('root'));
+        return refusalsAsRequestErrors(readNoteComments<NoteComment>(root, key));
     }
 
-    async function read(target: CommentTarget): Promise<NoteComment[]> {
-        const file = await sidecarPath(target);
-        try {
-            return noteCommentsFromSidecar(JSON.parse(await fs.promises.readFile(file, 'utf-8')));
-        } catch (err: any) {
-            if (err.code === 'ENOENT') return [];
-            throw err;
-        }
-    }
-
-    async function write(target: CommentTarget, comments: NoteComment[]): Promise<void> {
-        const file = await sidecarPath(target);
-        const data: NoteCommentsFile = { version: 2, comments };
-        await fs.promises.mkdir(path.dirname(file), { recursive: true });
-        await fs.promises.writeFile(file, JSON.stringify(data, null, 2), 'utf-8');
+    async function write({ wsId, key, query }: CommentTarget, comments: NoteComment[]): Promise<void> {
+        const root = noteRootRequest(dataDir, await findWorkspace(wsId), query.get('root'));
+        await refusalsAsRequestErrors(writeNoteComments(root, key, comments));
     }
 
     return {
@@ -83,21 +70,10 @@ export function createNoteCommentKind(dataDir: string, store: ProcessStore, brid
 
         async create(wsId, notePath, query, body) {
             if (!notePath) return { error: 'Missing required query parameter: key' };
-            if (!isTextAnchor(body.anchor)) return { error: 'Missing or invalid required field: anchor' };
-            if (!isNonEmptyContent(body.comment)) return { error: 'Missing required field: comment' };
+            const comment = newNoteComment<NoteComment>(body);
+            if ('error' in comment) return comment;
             const target = { wsId, key: notePath, query };
-            const comments = await read(target);
-            const now = new Date().toISOString();
-            const comment: NoteComment = {
-                id: crypto.randomUUID(),
-                selectedText: body.anchor.quotedText,
-                comment: body.comment,
-                status: 'open',
-                anchor: { quotedText: body.anchor.quotedText, prefix: body.anchor.prefix, suffix: body.anchor.suffix },
-                createdAt: now,
-                updatedAt: now,
-            };
-            await write(target, [...comments, comment]);
+            await write(target, [...await read(target), comment]);
             return { comment, key: notePath };
         },
 
@@ -111,7 +87,7 @@ export function createNoteCommentKind(dataDir: string, store: ProcessStore, brid
         async resolve(wsId, notePath, query, body) {
             if (!notePath) return { error: 'Missing required query parameter: key' };
             const documentContent: unknown = body.documentContent;
-            if (!isNonEmptyContent(documentContent)) return { error: 'Missing required field: documentContent' };
+            if (typeof documentContent !== 'string' || !documentContent.trim()) return { error: 'Missing required field: documentContent' };
             const all = await read({ wsId, key: notePath, query });
             const targets = typeof body.commentId === 'string'
                 ? all.filter(c => c.id === body.commentId)
