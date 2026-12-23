@@ -10,8 +10,9 @@ vi.mock('@plusplusoneplusplus/coc-native', async original => ({
 
 import { CocToolBridgeServer } from '../../../src/agents/llm-tools/bridge-server';
 import { CocToolRuntime } from '../../../src/agents/llm-tools/coc-tool-runtime';
-import { runServedOperation, runTurnTool } from '../../../src/agents/llm-tools/server-bridge';
-import { defineTool, servedByCocServer, type Tool } from '../../../src/agents/types';
+import { runScriptCall, runServedOperation, runTurnTool, serveRustTurn, serveTurn } from '../../../src/agents/llm-tools/server-bridge';
+import { agentToolsFrontRegistration } from '../../../src/server/llm-tools/front-registration';
+import { defineTool, scriptsServedByCocServer, servedByCocServer, type Tool } from '../../../src/agents/types';
 
 const tool = (name: string) => defineTool(name, { description: name, handler: async () => `${name} ran in Node` });
 const served = (name: string): Tool<unknown> => servedByCocServer(tool(name), {
@@ -54,6 +55,58 @@ describe('tools served by coc-server', () => {
         registration.unregister();
         expect(calls('unregister')).toHaveLength(1);
         expect([bridge.activeCount, bridge.endpoint]).toEqual([0, null]);
+    });
+
+    describe('tool scripts', () => {
+        const inScript = (signals: AbortSignal[] = []) => defineTool('mcp_call', {
+            description: 'only in scripts',
+            handler: (args, { toolCallId, signal }) => new Promise(resolve => {
+                signals.push(signal!);
+                if (args === null || !(args as { wait?: boolean }).wait) resolve(`${toolCallId} ran`);
+            }),
+        });
+        const names = (tools: object[]) => (tools as { name: string }[]).map(({ name }) => name);
+
+        it('run in coc-server for a turn that runs there, with the tools they may call', async () => {
+            const script = scriptsServedByCocServer(tool('run_tool_script'), [served('mine'), inScript()]);
+            const runtime = new CocToolRuntime([served('mine'), script], { sessionId: 's' });
+            const [mine, { scripts }] = serveRustTurn('t', 'chat', runtime) as { scripts?: { tools: object[] } }[];
+            expect(mine.scripts).toBeUndefined();
+            expect(scripts).toMatchObject({ chat: 'chat', node: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } });
+            expect(names(scripts!.tools)).toEqual(['mine', 'mcp_call']);
+            expect(scripts!.tools[0]).toMatchObject({ context: { processId: 'chat' } });
+
+            const signal = new AbortController().signal;
+            expect(await runScriptCall('t', 'id', 'mcp_call', {}, signal)).toMatchObject({ content: [{ text: 'id ran' }] });
+            // Only a script may call it.
+            expect(await runTurnTool('t', 'mcp_call', {})).toMatchObject({ isError: true });
+            runtime.dispose();
+            expect(await runScriptCall('t', 'id', 'mcp_call', {}, signal)).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('turn has ended') }] });
+        });
+
+        it('a call ends with its script', async () => {
+            const signals: AbortSignal[] = [];
+            const script = scriptsServedByCocServer(tool('run_tool_script'), [inScript(signals)]);
+            serveRustTurn('u', 'chat', new CocToolRuntime([script]));
+            const stream = agentToolsFrontRegistration().streams!['agent-script-call'];
+            const lines: unknown[] = [];
+            stream({ turn: 'u', id: '1', name: 'mcp_call', arguments: {} }, line => lines.push(line));
+            await vi.waitFor(() => expect(lines).toEqual([{ content: [{ type: 'text', text: '1 ran' }], isError: false }]));
+            const end = stream({ turn: 'u', id: '2', name: 'mcp_call', arguments: { wait: true } }, line => lines.push(line))!;
+            await vi.waitFor(() => expect(signals).toHaveLength(2));
+            expect(signals[1].aborted).toBe(false);
+            end();
+            expect(signals[1].aborted).toBe(true);
+        });
+
+        it('stay here for a turn that runs here, and when the user has to approve them', () => {
+            const script = scriptsServedByCocServer(tool('run_tool_script'), [inScript()]);
+            const gated = { ...script, handler: async () => 'asked first' };
+            for (const tools of [serveTurn('v', new CocToolRuntime([script])), serveRustTurn('w', 'chat', new CocToolRuntime([gated]))]) {
+                expect(tools).toHaveLength(1);
+                expect(tools[0]).not.toHaveProperty('scripts');
+            }
+        });
     });
 
     it('a turn that ended is told to coc-server and can not be called; the next one takes its place', async () => {

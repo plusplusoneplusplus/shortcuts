@@ -1,7 +1,8 @@
 //! `coc.v1.MessagingService`: the Teams chats and channels of the Messages
 //! view, over [`TeamsChats`]. The Node implementation is coc's
-//! `server/rpc/messaging-service.ts`. Other networks, the connections and the
-//! channel link stay in Node.
+//! `server/rpc/messaging-service.ts`. Requests about another network go to its
+//! account (`messaging_accounts.rs`) when this front owns those, and otherwise
+//! stay in Node, as do the Teams and WhatsApp connections and the channel link.
 //!
 //! The same methods are on the internal channel (`teams_chats/call`) for the
 //! requests that Node gets itself: from phones, in `BatchReads`, or too large
@@ -14,14 +15,14 @@ use coc_api::v1::watch_messages_response::Event;
 use coc_api::v1::{
     ChatAttachment, ChatMention, ChatMessage, Conversation, ConversationChanged, ConversationKind,
     ConversationRead, DeleteChatMessageRequest, DeleteChatMessageResponse, EditChatMessageRequest,
-    EditChatMessageResponse, GetChatImageRequest, GetChatImageResponse, GetMessagingStatusRequest,
+    EditChatMessageResponse, GetChatImageRequest, GetChatImageResponse, GetMessagingConnectionRequest, GetMessagingStatusRequest,
     GetMessagingStatusResponse, GroupAlerts, ListChatMessagesRequest, ListChatMessagesResponse,
     ListChannelPostsRequest, ListConversationsRequest, ListConversationsResponse,
     ListPostRepliesRequest, ListTeamsRequest, MessageDeleted, MessageSearchHit,
     MessagingAccount, MessagingNotification, MessagingProvider, NotifyPolicy, Reconcile,
     SearchMessagesRequest, SearchMessagesResponse, SendChannelMessageRequest, SendChatMessageRequest, SendChatMessageResponse,
     SendTypingRequest, SendTypingResponse, SetReactionRequest, SetReactionResponse, TextRange,
-    Typing, UpdateConversationRequest, UpdateConversationResponse,
+    Typing, UpdateConversationRequest, UpdateConversationResponse, UpdateMessagingConnectionRequest,
 };
 use coc_api::{Message, Name};
 use coc_base::store_owner::StoreId;
@@ -41,8 +42,10 @@ use teams::{
     Author, Chat, ChatId, ChatKind, Mention, MessageBody, MessageDetail, MessageId, UserId,
 };
 
+use super::messaging_accounts;
 use super::messaging_channels::{list_posts, list_replies, list_teams, send_to_channel};
 use super::{Answer, Code, ConnectError, Registry, ServiceContext};
+use crate::account_chats::networks::Network;
 use crate::internal::{self, ChannelError, ErrorCode};
 use crate::json;
 use crate::teams_chats::client::{Failure, Writer, LONG_TIMEOUT, REQUEST_TIMEOUT};
@@ -61,8 +64,8 @@ const STORE_CHATS: usize = 1000;
 const STORE_TOKEN: &str = "store:";
 const SELF_CHAT: &str = "48:notes";
 /// Inline images a send may carry, and the largest one.
-const MAX_IMAGES: usize = 10;
-const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
+pub const MAX_IMAGES: usize = 10;
+pub const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 const MAX_DOWNLOAD: usize = 16 * 1024 * 1024;
 
 pub type Answered<T> = Result<T, ConnectError>;
@@ -88,16 +91,33 @@ macro_rules! methods {
     };
 }
 
-/// Whether a request is about another network, whose chats Node has: coc's
-/// `messaging-accounts.ts` sends Node's requests to the right one. Ids of other
-/// networks start with their name and a slash, which no Teams chat id has. The
-/// notification policy is one setting for every network, so a change to it goes
-/// through Node too, which hands on the part about Teams.
-fn stays_in_node(request: &impl About) -> bool {
+pub(super) use methods;
+
+/// Who answers a request.
+enum Owner {
+    Teams,
+    Account(Network),
+    Node,
+}
+
+/// Whose request it is; coc's `messaging-accounts.ts` has the same rule for
+/// Node's. Ids of other networks start with their name and a slash, which no
+/// Teams chat id has. The notification policy is one setting for every
+/// network, so a change to it goes through Node, which hands it to each.
+fn owner(request: &impl About) -> Owner {
+    let id = request.conversation_id();
+    if request.sets_notify_policy() {
+        return Owner::Node;
+    }
+    if let Some(network) = Network::of_provider(request.provider()).or(Network::of_id(id)) {
+        return Owner::Account(network);
+    }
     let teams = [MessagingProvider::Unspecified as i32, MessagingProvider::Teams as i32];
-    !teams.contains(&request.provider())
-        || request.conversation_id().contains('/')
-        || request.sets_notify_policy()
+    if teams.contains(&request.provider()) && !id.contains('/') {
+        Owner::Teams
+    } else {
+        Owner::Node
+    }
 }
 
 /// What a request is about.
@@ -140,22 +160,18 @@ macro_rules! about_a_team {
 }
 about_a_team! { ListChannelPostsRequest ListPostRepliesRequest SendChannelMessageRequest }
 
-impl About for ListTeamsRequest {
-    fn provider(&self) -> i32 {
-        self.provider
-    }
+macro_rules! about_a_provider {
+    ($($request:ident)*) => {
+        $(impl About for $request {
+            fn provider(&self) -> i32 {
+                self.provider
+            }
+        })*
+    };
 }
-
-impl About for GetMessagingStatusRequest {
-    fn provider(&self) -> i32 {
-        self.provider
-    }
-}
-
-impl About for ListConversationsRequest {
-    fn provider(&self) -> i32 {
-        self.provider
-    }
+about_a_provider! {
+    ListTeamsRequest GetMessagingStatusRequest ListConversationsRequest
+    GetMessagingConnectionRequest UpdateMessagingConnectionRequest
 }
 
 impl About for SearchMessagesRequest {
@@ -182,7 +198,7 @@ impl About for UpdateConversationRequest {
 async fn detached<T: Send + 'static>(
     call: impl Future<Output = Answered<T>> + Send + 'static,
 ) -> Answered<T> {
-    let failed = |_| Err(ConnectError::new(Code::Internal, "Teams request failed"));
+    let failed = |_| Err(ConnectError::new(Code::Internal, "The request failed"));
     tokio::spawn(call).await.unwrap_or_else(failed)
 }
 
@@ -190,18 +206,47 @@ async fn detached<T: Send + 'static>(
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     // lib.rs's `WRITERS` refuses to start this service without its store.
     let Some(chats) = &context.stores.teams_chats else { return };
+    let accounts = &context.stores.account_chats;
     macro_rules! serve {
         ($method:literal, $handler:ident) => {
-            let chats = chats.clone();
+            let (chats, accounts) = (chats.clone(), accounts.clone());
             let path = concat!("coc.v1.MessagingService/", $method);
             registry.register_unary(path, move |request| {
-                let call = (!stays_in_node(&request))
-                    .then(|| detached($handler(chats.clone(), request)));
-                async move { call.ok_or(Answer::Decline)?.await.map_err(Answer::Error) }
+                let (chats, accounts) = (chats.clone(), accounts.clone());
+                async move {
+                    let answer = match (owner(&request), accounts) {
+                        (Owner::Teams, _) => detached($handler(chats, request)).await,
+                        (Owner::Account(network), Some(accounts)) => {
+                            let account = accounts.account(network);
+                            detached(messaging_accounts::$handler(account, request)).await
+                        }
+                        _ => return Err(Answer::Decline),
+                    };
+                    answer.map_err(Answer::Error)
+                }
             });
         };
     }
     methods!(serve);
+    macro_rules! serve_connection {
+        ($method:literal, $handler:ident) => {
+            let accounts = accounts.clone();
+            let path = concat!("coc.v1.MessagingService/", $method);
+            registry.register_unary(path, move |request| {
+                let accounts = accounts.clone();
+                async move {
+                    let (Owner::Account(network), Some(accounts)) = (owner(&request), accounts)
+                    else {
+                        return Err(Answer::Decline);
+                    };
+                    let account = accounts.account(network);
+                    let answer = detached(messaging_accounts::$handler(account, request)).await;
+                    answer.map_err(Answer::Error)
+                }
+            });
+        };
+    }
+    messaging_accounts::connection_methods!(serve_connection);
 }
 
 /// Answer Node's `call`: `{ method, request }`, the request as Connect JSON
@@ -226,7 +271,7 @@ pub fn register_calls(registry: &mut internal::Registry, chats: &TeamsChats) {
     });
 }
 
-async fn call<Req, Res, F>(
+pub async fn call<Req, Res, F>(
     request: &str,
     handler: impl FnOnce(Req) -> F,
 ) -> Result<Value, ChannelError>
@@ -359,25 +404,36 @@ fn stored_message(chat: &str, m: core::Message, is_own: impl Fn(&str) -> bool) -
         text: m.body.text,
         html: m.body.untrusted_html.unwrap_or_default(),
         reply_to_id: m.reply_to.map(|id| id.as_str().to_owned()).unwrap_or_default(),
-        attachments: m
-            .attachments
-            .into_iter()
-            .map(|a| ChatAttachment {
-                id: a.id.unwrap_or_default(),
-                kind: match a.kind {
-                    core::AttachmentKind::Image => "image",
-                    core::AttachmentKind::Video => "video",
-                    core::AttachmentKind::Audio => "audio",
-                    core::AttachmentKind::File => "file",
-                    core::AttachmentKind::Sticker => "sticker",
-                    core::AttachmentKind::Link => "link",
-                }
-                .into(),
-                name: a.name.unwrap_or_default(),
-                link: a.link.unwrap_or_default(),
-            })
-            .collect(),
+        attachments: stored_attachments(m.attachments),
         ..Default::default()
+    }
+}
+
+pub fn stored_attachments(attachments: Vec<core::Attachment>) -> Vec<ChatAttachment> {
+    let attachment = |a: core::Attachment| ChatAttachment {
+        id: a.id.unwrap_or_default(),
+        kind: match a.kind {
+            core::AttachmentKind::Image => "image",
+            core::AttachmentKind::Video => "video",
+            core::AttachmentKind::Audio => "audio",
+            core::AttachmentKind::File => "file",
+            core::AttachmentKind::Sticker => "sticker",
+            core::AttachmentKind::Link => "link",
+        }
+        .into(),
+        name: a.name.unwrap_or_default(),
+        link: a.link.unwrap_or_default(),
+    };
+    attachments.into_iter().map(attachment).collect()
+}
+
+/// Why a message notifies, as the API names it.
+pub fn reason_name(reason: Reason) -> &'static str {
+    match reason {
+        Reason::Direct => "direct",
+        Reason::Mention => "mention",
+        Reason::Reply => "reply",
+        Reason::Group => "group",
     }
 }
 
@@ -412,13 +468,7 @@ pub fn live_event(event: LiveEvent, is_own: impl Fn(&str) -> bool) -> Option<Eve
             title: n.title.unwrap_or_default(),
             sender_name: n.sender.unwrap_or_default(),
             preview: n.preview,
-            reason: match n.reason {
-                Reason::Direct => "direct",
-                Reason::Mention => "mention",
-                Reason::Reply => "reply",
-                Reason::Group => "group",
-            }
-            .into(),
+            reason: reason_name(n.reason).into(),
             unread: n.unread,
             sent_at: n.at.map(time),
         }),
@@ -428,15 +478,15 @@ pub fn live_event(event: LiveEvent, is_own: impl Fn(&str) -> bool) -> Option<Eve
     })
 }
 
-fn notify_policy(settings: &ChatSettings) -> NotifyPolicy {
+pub fn notify_policy(groups: Alerts, do_not_disturb: bool) -> NotifyPolicy {
     NotifyPolicy {
-        groups: match settings.groups {
+        groups: match groups {
             Alerts::All => GroupAlerts::All,
             Alerts::Off => GroupAlerts::Off,
             Alerts::MentionsAndReplies => GroupAlerts::MentionsAndReplies,
         }
         .into(),
-        do_not_disturb: settings.do_not_disturb,
+        do_not_disturb,
     }
 }
 
@@ -454,7 +504,7 @@ async fn get_status(
             display_name: account.display_name.unwrap_or_default(),
             ..Default::default()
         }),
-        notify_policy: Some(notify_policy(&status.settings)),
+        notify_policy: Some(notify_policy(status.settings.groups, status.settings.do_not_disturb)),
         error: status.error,
     })
 }
@@ -676,7 +726,7 @@ async fn send(chats: TeamsChats, req: SendChatMessageRequest) -> Answered<SendCh
 }
 
 /// The image type the bytes start with, or "" when none Teams shows inline.
-fn image_type(data: &[u8]) -> &'static str {
+pub fn image_type(data: &[u8]) -> &'static str {
     match data {
         [0x89, b'P', b'N', b'G', ..] => "image/png",
         [0xff, 0xd8, 0xff, ..] => "image/jpeg",
@@ -801,11 +851,9 @@ async fn search(chats: TeamsChats, req: SearchMessagesRequest) -> Answered<Searc
     Ok(SearchMessagesResponse { hits: hits.collect() })
 }
 
-async fn update(
-    chats: TeamsChats,
-    req: UpdateConversationRequest,
-) -> Answered<UpdateConversationResponse> {
-    let paths = req.update_mask.map(|mask| mask.paths).unwrap_or_default();
+/// The paths of an update, once each has the value it needs.
+pub fn update_paths(req: &UpdateConversationRequest) -> Answered<Vec<String>> {
+    let paths = req.update_mask.as_ref().map(|mask| mask.paths.clone()).unwrap_or_default();
     if paths.is_empty() {
         return Err(invalid("update_mask is required"));
     }
@@ -814,9 +862,8 @@ async fn update(
         return Err(invalid(format!("field {path} can't be updated")));
     }
     let has = |name: &str| paths.iter().any(|path| path == name);
-    let chat = &req.conversation_id;
     if paths.iter().any(|path| path != "notify_policy") {
-        required(chat, "conversation_id")?;
+        required(&req.conversation_id, "conversation_id")?;
     }
     if has("read_message_id") {
         required(&req.read_message_id, "read_message_id")?;
@@ -827,6 +874,15 @@ async fn update(
     if has("notify_policy") && req.notify_policy.is_none() {
         return Err(invalid("notify_policy is required"));
     }
+    Ok(paths)
+}
+
+async fn update(
+    chats: TeamsChats,
+    req: UpdateConversationRequest,
+) -> Answered<UpdateConversationResponse> {
+    let paths = update_paths(&req)?;
+    let chat = &req.conversation_id;
     for path in &paths {
         match path.as_str() {
             "read_message_id" => {
@@ -850,6 +906,9 @@ async fn update(
             }
         }
     }
-    let notify_policy = has("notify_policy").then(|| notify_policy(&chats.status().settings));
+    let notify_policy = paths.iter().any(|path| path == "notify_policy").then(|| {
+        let ChatSettings { groups, do_not_disturb, .. } = chats.status().settings;
+        notify_policy(groups, do_not_disturb)
+    });
     Ok(UpdateConversationResponse { notify_policy })
 }

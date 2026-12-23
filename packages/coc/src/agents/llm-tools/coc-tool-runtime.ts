@@ -107,7 +107,7 @@ export interface CocToolCallOptions {
  */
 export class CocToolRuntime {
     private readonly toolsByName = new Map<string, Tool<any>>();
-    private readonly context: CocToolRuntimeContext;
+    readonly context: CocToolRuntimeContext;
     /** Aborted on dispose, so calls still running when the turn ends are cancelled. */
     private readonly disposeAbort = new AbortController();
     private disposed = false;

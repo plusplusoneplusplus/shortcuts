@@ -23,9 +23,6 @@
 //! Left to Node: the other kinds, and sandbox checkouts, which bring their own
 //! plugins.
 
-use std::collections::HashMap;
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
-
 use coc_api::v1::{
     DeleteExtensionRequest, DeleteExtensionResponse, Extension, ExtensionKind, ExtensionSetting,
     GetExtensionRequest, GetExtensionResponse, InstallExtensionRequest, InstallExtensionResponse,
@@ -36,29 +33,24 @@ use coc_native_core::canvas_extensions::discovery::{discover_directory, Discover
 use coc_native_core::canvas_extensions::{paths::Flavor, Failure};
 use coc_native_core::forge_skills::node_path;
 use coc_native_core::llm_tool_registry::{self, RegistryFlags};
-use coc_native_core::plugins::github::{http_get, HttpAnswer, PluginHost, RepoToken};
 use coc_native_core::plugins::spec::{plugin_source_url, GLOBAL_SKILLS_PLUGIN_ID};
-use coc_native_core::plugins::state::{browse, read_state};
-use coc_native_core::plugins::store::{self, PluginStore};
-use coc_native_core::plugins::{PluginError, PluginErrorKind};
+use coc_native_core::plugins::state::browse;
+use coc_native_core::plugins::PluginErrorKind;
 use coc_native_core::preferences::{
     read_repo_preferences, update_repo_preferences, ToolPolicy, Val,
 };
-use coc_native_core::providers::accounts::AccountContext;
-use coc_native_core::providers::util::iso_from_millis;
 use coc_native_core::schedules::js_trim;
 use coc_native_core::storage_snapshot::layout::repo_data_path;
 use coc_native_core::transcripts::json::Json;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use super::git_run::now_ms;
 use super::git_service::{flag, invalid, items, string, text, time};
 use super::mcp_servers::McpServers;
+use super::plugin_store::Plugins;
 use super::skills::{self, Skills};
 use super::{agent_providers, built_in_prompts, failed, language_servers, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::agent_catalog::AgentCatalog;
-use crate::credentials::{AccountScope, CredentialError, Credentials};
 use crate::rpc::{self, Upstream};
 
 pub const SERVICE: &str = "ExtensionService";
@@ -169,43 +161,13 @@ pub(super) fn not_found(message: String) -> Answer {
     ConnectError::new(Code::NotFound, message).into()
 }
 
-/// The store of a folder, which keeps the previews it read.
-fn store_at(root: &str) -> Arc<PluginStore> {
-    static STORES: LazyLock<Mutex<HashMap<String, Arc<PluginStore>>>> = LazyLock::new(Mutex::default);
-    let mut stores = STORES.lock().unwrap_or_else(PoisonError::into_inner);
-    let store = stores.entry(root.to_owned()).or_insert_with(|| Arc::new(PluginStore::new(root)));
-    Arc::clone(store)
-}
-
-/// The plugin store, and what its operations need to run.
-#[derive(Clone)]
-struct Plugins {
-    root: String,
-    scope: AccountScope,
-    /// Node's working and home directories, for the path of a local plugin.
-    cwd: String,
-    home: String,
-}
-
 impl Plugins {
-    fn state(&self) -> Json {
-        read_state(&self.root)
-    }
-
     /// Run a store operation. It ends even if the client goes away.
     async fn run(&self, op: &'static str, args: Value) -> Result<Json, Answer> {
         let plugins = self.clone();
         let runtime = tokio::runtime::Handle::current();
         let done = tokio::task::spawn_blocking(move || {
-            let args = Json::parse(&args.to_string()).expect("JSON text parses");
-            let host = GitHub { runtime, scope: &plugins.scope };
-            let context = store::Context {
-                host: &host,
-                cwd: &plugins.cwd,
-                home: &plugins.home,
-                now: &iso_from_millis(now_ms()),
-            };
-            store_at(&plugins.root).run(op, &args, &context)
+            plugins.run_here(&runtime, op, &args)
         });
         done.await.map_err(|error| failed("the plugin operation", error))?.map_err(|error| {
             let code = match error.kind {
@@ -229,35 +191,6 @@ impl Plugins {
         named(items(&self.state(), "marketplaces"), name)
             .map(marketplace_extension)
             .ok_or_else(|| not_found(format!("marketplace {name} not found")))
-    }
-}
-
-/// Reads GitHub with the connected account of each repo. A chosen account that
-/// is not signed in is [`PluginErrorKind::Host`].
-struct GitHub<'a> {
-    runtime: tokio::runtime::Handle,
-    scope: &'a AccountScope,
-}
-
-impl PluginHost for GitHub<'_> {
-    fn token(&self, remote_url: &str) -> Result<RepoToken, PluginError> {
-        let context = AccountContext { remote_url: remote_url.to_owned(), ..Default::default() };
-        let credentials = Credentials::default();
-        match self.runtime.block_on(credentials.find(self.scope, &context)) {
-            Ok(None) => Ok(RepoToken::default()),
-            Ok(Some(found)) => Ok(RepoToken {
-                token: Some(found.token.expose().to_owned()),
-                login: Some(found.account.login),
-            }),
-            Err(error @ CredentialError::NotSignedIn { .. }) => {
-                Err(PluginError { kind: PluginErrorKind::Host(0), message: error.to_string() })
-            }
-            Err(error) => Err(PluginError::other(error.to_string())),
-        }
-    }
-
-    fn get(&self, url: &str, headers: &[(&str, String)]) -> Result<HttpAnswer, PluginError> {
-        self.runtime.block_on(http_get(url, headers))
     }
 }
 
