@@ -436,6 +436,21 @@ impl PeerChannel {
         receive(&self.shared, sender, event).await
     }
 
+    /// Whether a call naming `to` is for this server ([`peer_delivery::addressed`]):
+    /// `Err` (with why) when it names another identity, so the caller acts
+    /// on none of it; an empty `to` (a sender from before it) is accepted.
+    pub fn addressed(&self, to: &str) -> Result<(), String> {
+        let me = &self.shared.options.identity;
+        if peer_delivery::addressed(!to.is_empty(), to == me) {
+            Ok(())
+        } else {
+            Err(format!(
+                "this server is {me}, not {to} (another CoC server answers at that address now); \
+                 nothing in the call was applied"
+            ))
+        }
+    }
+
     /// Server side of `Ack`.
     pub fn ack(&self, peer: &str, up_to_seq: i64) -> Result<(), String> {
         self.shared.store.ack(peer, up_to_seq).map(|_| ())
@@ -652,7 +667,7 @@ async fn run(shared: Arc<Shared>, mut commands: mpsc::UnboundedReceiver<Command>
                             let shared = shared.clone();
                             let url = link.url.clone();
                             tokio::spawn(async move {
-                                let answer = tokio::time::timeout(timeout, call(&shared, &url, event)).await
+                                let answer = tokio::time::timeout(timeout, call(&shared, &peer, &url, event)).await
                                     .unwrap_or_else(|_| Err("no answer in time; the event may or may not have been handled".into()));
                                 let _ = reply.send(answer);
                             });
@@ -677,10 +692,16 @@ async fn run(shared: Arc<Shared>, mut commands: mpsc::UnboundedReceiver<Command>
 
 /// One direct Deliver of `event`, retried once with the same id after a
 /// transport failure (the peer answers a repeat from its record).
-async fn call(shared: &Shared, url: &str, event: PeerEvent) -> Result<Option<String>, String> {
+async fn call(
+    shared: &Shared,
+    peer: &str,
+    url: &str,
+    event: PeerEvent,
+) -> Result<Option<String>, String> {
     let req = PeerServiceDeliverRequest {
         from: shared.options.identity.clone(),
         events: vec![event.clone()],
+        to: peer.to_owned(),
     };
     let mut answer = shared.client.deliver(url, &req).await;
     if matches!(answer, Err(CallError::Transport(_))) {
@@ -757,6 +778,7 @@ async fn stream_once(
                 after_seq,
                 epoch,
                 accepts_requests: true,
+                to: peer.to_owned(),
             },
         )
         .await?;
@@ -781,7 +803,14 @@ async fn stream_once(
                 // its repeat is answered from this server's record.
                 let _ = shared
                     .client
-                    .ack(url, &PeerServiceAckRequest { peer: identity.clone(), up_to_seq: seq })
+                    .ack(
+                        url,
+                        &PeerServiceAckRequest {
+                            peer: identity.clone(),
+                            up_to_seq: seq,
+                            to: peer.to_owned(),
+                        },
+                    )
                     .await;
             }
             Some(Item::Request(event)) => {
@@ -807,6 +836,7 @@ async fn stream_once(
                     let req = PeerServiceAnswerRequest {
                         from: shared.options.identity.clone(),
                         result: Some(result),
+                        to: peer.clone(),
                     };
                     if let Err(e) = shared.client.answer(&url, &req).await {
                         eprintln!("[peer-channel] answering {peer} failed: {e}");
@@ -849,6 +879,7 @@ async fn deliver_link(shared: Arc<Shared>, peer: String, url: String, wake: Arc<
                 .iter()
                 .map(|e| to_proto(e, &options.identity, shared.store.epoch()))
                 .collect(),
+            to: peer.clone(),
         };
         let failed = match shared.client.deliver(&url, &req).await {
             Ok(res) => {
@@ -913,6 +944,7 @@ async fn push_data(shared: &Shared, peer: &str, url: &str) -> Result<(), String>
                 id: row.id.clone(),
                 offset,
                 chunk,
+                to: peer.to_owned(),
             };
             let res = match shared.client.put(url, &req).await {
                 Ok(res) => res,
@@ -968,6 +1000,7 @@ async fn fetch_once(shared: &Shared, peer: &str, url: &str) -> Result<(), String
                 peer: shared.options.identity.clone(),
                 id: row.id.clone(),
                 offset: received,
+                to: peer.to_owned(),
             };
             let res = match shared.client.fetch(url, &req).await {
                 Ok(res) => res,
@@ -988,6 +1021,7 @@ async fn fetch_once(shared: &Shared, peer: &str, url: &str) -> Result<(), String
                     peer: shared.options.identity.clone(),
                     id: row.id.clone(),
                     offset: row.size,
+                    to: peer.to_owned(),
                 };
                 let _ = shared.client.fetch(url, &release).await;
                 break;
