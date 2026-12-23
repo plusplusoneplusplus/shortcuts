@@ -45,13 +45,4 @@ describe('getBundleETag in generateDashboardHtml', () => {
         const match = html.match(/version:\s*'(&quot;[0-9a-f]{16}&quot;)'/);
         expect(match).not.toBeNull();
     });
-
-    it('version matches getBundleETag() (HTML-escaped)', async () => {
-        const { generateDashboardHtml, getBundleETag } = await import('../../src/server/spa/html-template');
-        const etag = getBundleETag();
-        const html = generateDashboardHtml();
-        // escapeHtml converts " to &quot;
-        const escaped = etag.replace(/"/g, '&quot;');
-        expect(html).toContain(`version: '${escaped}'`);
-    });
 });

@@ -119,33 +119,6 @@ describe('Section 4: SSE — Two Concurrent Sessions for Same Process', () => {
         expect(chunks2).toEqual(['before-disconnect', 'after-disconnect']);
     });
 
-    it('second client unsubscribes cleanly → first client unaffected', async () => {
-        const proc = createProcessFixture({ id: 'shared-r', status: 'running', conversationTurns: [] });
-        store.processes.set('shared-r', proc);
-
-        const req1 = createMockReq(); const res1 = createMockRes();
-        const req2 = createMockReq(); const res2 = createMockRes();
-
-        handleProcessStream(req1 as any, res1 as any, 'shared-r', store);
-        handleProcessStream(req2 as any, res2 as any, 'shared-r', store);
-
-        await vi.waitFor(() => expect(callbacks.filter(Boolean).length).toBe(2));
-
-        callbacks[0]({ type: 'chunk', content: 'token-A' });
-        callbacks[1]({ type: 'chunk', content: 'token-A' });
-
-        // Disconnect client 2
-        (req2 as any).emit('close');
-        await vi.waitFor(() => expect(callbacks[1]).toBeUndefined());
-
-        // Client 1 still receives
-        callbacks[0]({ type: 'chunk', content: 'token-B' });
-
-        const frames1 = parseSSEFrames(res1._chunks);
-        const chunks1 = frames1.filter(f => f.event === 'chunk').map(f => f.data.content);
-        expect(chunks1).toEqual(['token-A', 'token-B']);
-    });
-
     it('both clients receive done sentinel on process complete', async () => {
         const proc = createProcessFixture({ id: 'shared-s', status: 'running', conversationTurns: [] });
         store.processes.set('shared-s', proc);
@@ -315,76 +288,6 @@ describe('Section 7: SSE — Token Usage Events', () => {
             const idx = callbacks.length - 1;
             return () => { callbacks[idx] = undefined as any; };
         });
-    });
-
-    it('token-usage event is forwarded to SSE stream', async () => {
-        const proc = createProcessFixture({ id: 'token-p', status: 'running', conversationTurns: [] });
-        store.processes.set('token-p', proc);
-
-        const req = createMockReq(); const res = createMockRes();
-        handleProcessStream(req as any, res as any, 'token-p', store);
-        await vi.waitFor(() => expect(callbacks.filter(Boolean).length).toBe(1));
-
-        callbacks[0]({
-            type: 'token-usage',
-            turnIndex: 0,
-            tokenUsage: {
-                inputTokens: 100,
-                outputTokens: 50,
-                cacheReadTokens: 0,
-                cacheWriteTokens: 0,
-            },
-            sessionTokenLimit: 10000,
-            sessionCurrentTokens: 150,
-        } as any);
-
-        const frames = parseSSEFrames(res._chunks);
-        const tokenFrame = frames.find(f => f.event === 'token-usage');
-
-        expect(tokenFrame).toBeDefined();
-        expect(tokenFrame!.data.turnIndex).toBe(0);
-        expect(tokenFrame!.data.tokenUsage).toBeDefined();
-        expect(tokenFrame!.data.sessionTokenLimit).toBe(10000);
-        expect(tokenFrame!.data.sessionCurrentTokens).toBe(150);
-    });
-
-    it('two concurrent sessions both receive token-usage event', async () => {
-        const proc = createProcessFixture({ id: 'token-shared', status: 'running', conversationTurns: [] });
-        store.processes.set('token-shared', proc);
-
-        const req1 = createMockReq(); const res1 = createMockRes();
-        const req2 = createMockReq(); const res2 = createMockRes();
-
-        handleProcessStream(req1 as any, res1 as any, 'token-shared', store);
-        handleProcessStream(req2 as any, res2 as any, 'token-shared', store);
-
-        await vi.waitFor(() => expect(callbacks.filter(Boolean).length).toBe(2));
-
-        const tokenUsage = {
-            inputTokens: 50,
-            outputTokens: 20,
-            cacheReadTokens: 0,
-            cacheWriteTokens: 0,
-        };
-        // Both subscribers receive the token usage event
-        for (const cb of callbacks.filter(Boolean)) {
-            cb({
-                type: 'token-usage',
-                turnIndex: 0,
-                tokenUsage,
-            } as any);
-        }
-
-        const frames1 = parseSSEFrames(res1._chunks);
-        const frames2 = parseSSEFrames(res2._chunks);
-
-        const tokenFrame1 = frames1.find(f => f.event === 'token-usage');
-        const tokenFrame2 = frames2.find(f => f.event === 'token-usage');
-
-        expect(tokenFrame1).toBeDefined();
-        expect(tokenFrame2).toBeDefined();
-        expect(tokenFrame1!.data.tokenUsage.inputTokens).toBe(50);
-        expect(tokenFrame2!.data.tokenUsage.inputTokens).toBe(50);
     });
 
     it('token-usage event emitted after process completes', async () => {

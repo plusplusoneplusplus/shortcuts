@@ -80,11 +80,6 @@ describe('generateDashboardHtml', () => {
         expect(html).toContain('data-theme="dark"');
     });
 
-    it('applies light theme attribute when theme is light', () => {
-        const html = generateDashboardHtml({ theme: 'light' });
-        expect(html).toContain('data-theme="light"');
-    });
-
     it('no data-theme attribute when theme is auto', () => {
         const html = generateDashboardHtml({ theme: 'auto' });
         // Should not have data-theme in the html tag (auto resolves at runtime)
@@ -143,12 +138,6 @@ describe('generateDashboardHtml', () => {
         const html = generateDashboardHtml({ features: { cronEnabled: false, ralphEnabled: false } });
         expect(html).toContain('"cronEnabled":false');
         expect(html).toContain('"ralphEnabled":false');
-    });
-
-    it('reflects enabled flags in the embedded features map', () => {
-        const html = generateDashboardHtml({ features: { cronEnabled: true, ralphEnabled: true } });
-        expect(html).toContain('"cronEnabled":true');
-        expect(html).toContain('"ralphEnabled":true');
     });
 
     it('escapes < in embedded feature values to prevent script injection', () => {

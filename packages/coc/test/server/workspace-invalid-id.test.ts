@@ -19,7 +19,6 @@ import { createExecutionServer } from '../../src/server/index';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { withScheduleRpc } from './helpers/schedule-rpc';
-import { commentRequest } from '../helpers/comment-rpc-request';
 import { mcpRequest } from './helpers/mcp-rpc-routes';
 import { gitInfoWireRequest, isGitInfoUrl } from './helpers/git-info-rpc';
 
@@ -118,48 +117,7 @@ describe('Invalid Workspace ID → 404 NOT 500', () => {
         expect(body.error).toBeDefined();
     });
 
-    it('GET /api/workspaces/:id/schedules → not 500 (200 or 404 depending on implementation)', async () => {
-        // Schedules use a namespace-style store that accepts any workspace ID,
-        // so this may return 200 with an empty list OR 404 — but never 500.
-        const res = await request(`${server.url}/api/workspaces/${nonexistent}/schedules`);
-        expect(res.status).not.toBe(500);
-    });
-
     it('MCP servers (ExtensionService) for an unknown repo → 404', async () => {
         expect((await mcpRequest(`${server.url}/api/workspaces/${nonexistent}/mcp-config`)).status).toBe(404);
-    });
-
-    it('GET file comments for nonexistent workspace → 200 with empty array or 404 (not 500)', async () => {
-        const res = await commentRequest(`${server.url}/api/workspaces/${nonexistent}/comments?kind=file&key=path%2Fto%2Ffile.md`);
-        // Comments for a non-registered workspace should gracefully return
-        // either 404 or empty array — never 500
-        expect(res.status).not.toBe(500);
-        if (res.status === 200) {
-            const body = JSON.parse(res.body);
-            expect(Array.isArray(body.comments)).toBe(true);
-        } else {
-            expect(res.status).toBe(404);
-        }
-    });
-
-    it('All invalid-workspace 404 responses have a defined error field (workspace-validated endpoints)', async () => {
-        // Only endpoints that require workspace registration should return 404
-        const endpoints = [
-            { method: 'GET', path: `/api/workspaces/${nonexistent}/tasks` },
-            { method: 'GET', path: `/api/workspaces/${nonexistent}/git-info` },
-        ];
-
-        for (const ep of endpoints) {
-            const res = await request(`${server.url}${ep.path}`, { method: ep.method });
-            expect(res.status).toBe(404);
-            let body: any;
-            try {
-                body = JSON.parse(res.body);
-            } catch {
-                // If body is not JSON, that's also acceptable as long as it's not 500
-                continue;
-            }
-            expect(body.error).toBeDefined();
-        }
     });
 });

@@ -73,7 +73,6 @@ function writeTestGitConfig(tmpDir: string): string {
     return gitconfig;
 }
 
-
 // ── SyncEngine ───────────────────────────────────────────────────────────────
 
 describe('SyncEngine', () => {

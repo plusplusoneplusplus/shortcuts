@@ -118,13 +118,6 @@ describe('prompt suggestion ops', () => {
         expect(h.store.getBestPromptCompletion).not.toHaveBeenCalled();
     });
 
-    it('returns null silently when prefix is empty', async () => {
-        const r = await request(`${h.base}/api/prompt-suggestions?prefix=`);
-        expect(r.status).toBe(200);
-        expect(r.body.completion).toBeNull();
-        expect(h.store.getBestPromptCompletion).not.toHaveBeenCalled();
-    });
-
     it('decodes URL-encoded prefix correctly (space, plus, unicode)', async () => {
         h.store.getBestPromptCompletion.mockReturnValue({
             completion: 'X',

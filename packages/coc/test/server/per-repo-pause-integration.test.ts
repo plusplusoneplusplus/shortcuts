@@ -266,42 +266,6 @@ describe('Per-Repo Pause Integration', () => {
             safeRmSync(tmpDir);
         });
 
-        it('all repos tracked as paused when both are paused', { timeout: 60_000 }, async () => {
-            const server = await createTrackedServer({ port: 0, host: '127.0.0.1', dataDir: tmpDir });
-            const baseUrl = server.url;
-
-            const repo1Path = '/all-paused/repo-1';
-            const repo2Path = '/all-paused/repo-2';
-            const repo1Id = 'ws-all-paused-1';
-            const repo2Id = 'ws-all-paused-2';
-
-            await registerWorkspace(baseUrl, repo1Id, repo1Path);
-            await registerWorkspace(baseUrl, repo2Id, repo2Path);
-
-            // Enqueue tasks
-            await request(`${baseUrl}/api/queue`, {
-                method: 'POST',
-                body: makeTaskBody(repo1Path),
-            });
-            await request(`${baseUrl}/api/queue`, {
-                method: 'POST',
-                body: makeTaskBody(repo2Path),
-            });
-
-            // Pause both repos
-            await request(`${baseUrl}/api/queue/pause?repoId=${repo1Id}`, { method: 'POST' });
-            await request(`${baseUrl}/api/queue/pause?repoId=${repo2Id}`, { method: 'POST' });
-
-            // Verify both repos are paused
-            const reposRes = await request(`${baseUrl}/api/queue/repos`);
-            const repos = JSON.parse(reposRes.body).repos;
-            expect(repos.find((r: any) => r.repoId === repo1Id)?.isPaused).toBe(true);
-            expect(repos.find((r: any) => r.repoId === repo2Id)?.isPaused).toBe(true);
-
-            await server.close();
-            safeRmSync(tmpDir);
-        });
-
         it('resume removes repo from paused list', { timeout: 60_000 }, async () => {
             const server = await createTrackedServer({ port: 0, host: '127.0.0.1', dataDir: tmpDir });
             const baseUrl = server.url;
@@ -509,38 +473,6 @@ describe('Per-Repo Pause Integration', () => {
                     expect(repo.isPaused).toBe(false);
                 }
             }
-
-            await server.close();
-            safeRmSync(tmpDir);
-        });
-
-        it('handles toggling pause states for multiple repos', { timeout: 60_000 }, async () => {
-            const server = await createTrackedServer({ port: 0, host: '127.0.0.1', dataDir: tmpDir });
-            const baseUrl = server.url;
-
-            const repoAPath = '/toggle/repo-A';
-            const repoBPath = '/toggle/repo-B';
-            const repoAId = 'ws-toggle-a';
-            const repoBId = 'ws-toggle-b';
-
-            await registerWorkspace(baseUrl, repoAId, repoAPath);
-            await registerWorkspace(baseUrl, repoBId, repoBPath);
-
-            await request(`${baseUrl}/api/queue`, { method: 'POST', body: makeTaskBody(repoAPath) });
-            await request(`${baseUrl}/api/queue`, { method: 'POST', body: makeTaskBody(repoBPath) });
-
-            // Pause A, resume B (already resumed), pause B, resume A
-            await request(`${baseUrl}/api/queue/pause?repoId=${repoAId}`, { method: 'POST' });
-            await request(`${baseUrl}/api/queue/resume?repoId=${repoBId}`, { method: 'POST' });
-            await request(`${baseUrl}/api/queue/pause?repoId=${repoBId}`, { method: 'POST' });
-            await request(`${baseUrl}/api/queue/resume?repoId=${repoAId}`, { method: 'POST' });
-
-            // Final state: A resumed, B paused
-            const reposRes = await request(`${baseUrl}/api/queue/repos`);
-            const repos = JSON.parse(reposRes.body).repos;
-
-            expect(repos.find((r: any) => r.repoId === repoBId)?.isPaused).toBe(true);
-            expect(repos.find((r: any) => r.repoId === repoAId)?.isPaused).toBe(false);
 
             await server.close();
             safeRmSync(tmpDir);

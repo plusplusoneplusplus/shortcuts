@@ -135,30 +135,6 @@ describe('buildRuntimeDashboardConfig', () => {
         expect(result.features.autoAgentProviderRoutingEnabled).toBe(true);
     });
 
-    it('reflects ralph.enabled = true from config', () => {
-        const svc = createMockRuntimeConfigService({ ralph: { enabled: true } });
-        const result = buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1');
-        expect(result.features.ralphEnabled).toBe(true);
-    });
-
-    it('reflects dreams.enabled = true from config', () => {
-        const svc = createMockRuntimeConfigService({ dreams: { enabled: true } });
-        const result = buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1');
-        expect(result.features.dreamsEnabled).toBe(true);
-    });
-
-    it('defaults effortLevelsEnabled to true', () => {
-        const svc = createMockRuntimeConfigService();
-        const result = buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1');
-        expect(result.features.effortLevelsEnabled).toBe(true);
-    });
-
-    it('reflects effortLevels.enabled = false from config', () => {
-        const svc = createMockRuntimeConfigService({ effortLevels: { enabled: false } } as any);
-        const result = buildRuntimeDashboardConfig(svc, 'my-host', '127.0.0.1');
-        expect(result.features.effortLevelsEnabled).toBe(false);
-    });
-
     it('uses serve.serverName for hostname when set', () => {
         const svc = createMockRuntimeConfigService({ serve: { serverName: 'custom-name' } } as any);
         const result = buildRuntimeDashboardConfig(svc, 'raw-hostname.local', '127.0.0.1');

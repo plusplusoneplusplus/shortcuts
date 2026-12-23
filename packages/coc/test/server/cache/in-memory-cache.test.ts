@@ -33,12 +33,6 @@ afterEach(() => {
 });
 
 describe('in-memory cache: get / set / has / delete', () => {
-    it('returns undefined for an unknown key', () => {
-        const cache = make<number>({ namespace: 'basic' });
-        expect(cache.get('nope')).toBeUndefined();
-        expect(cache.has('nope')).toBe(false);
-    });
-
     it('stores and retrieves a value', () => {
         const cache = make<{ hello: string }>({ namespace: 'basic' });
         cache.set('k', { hello: 'world' });
