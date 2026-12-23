@@ -415,6 +415,7 @@ dependencies = [
  "libc",
  "prost-reflect",
  "prost-types",
+ "regex",
  "regress",
  "reqwest",
  "serde",
