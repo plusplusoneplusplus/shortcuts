@@ -121,10 +121,13 @@ describe.skipIf(!DISTRO)('sandboxes in a WSL distribution', () => {
         const sandbox = await ready({ repos: [{ url: URL_APP }, { url: URL_LIB }], title: 'Park me' });
         const app = sandbox.repos.find(repo => repo.name === 'app')!;
         fs.writeFileSync(path.join(app.path, 'work.txt'), 'unsaved');
+        // An unreadable checkout counts as unsaved work, so the clean one shows Git really read both.
+        const lib = sandbox.repos.find(repo => repo.name === 'lib')!;
+        expect(await manager.worktreeWork(sandbox, app)).toMatchObject([{ main: true, uncommitted: true }]);
+        expect(await manager.worktreeWork(sandbox, lib)).toMatchObject([{ main: true, uncommitted: false }]);
         await inDistro('ln -s /etc "$1/link" && mkdir -p "$1/node_modules/.bin" && ln -s ../../run.sh "$1/node_modules/.bin/run"', wslFolder(app.path)!.linuxPath);
-        expect(await manager.isDirty(app)).toBe(true);
 
-        await expect(manager.release(sandbox.id)).rejects.toThrow(/uncommitted changes/);
+        await expect(manager.release(sandbox.id)).rejects.toThrow('app has uncommitted changes');
         expect((await manager.release(sandbox.id, { park: true })).status).toBe('parked');
         await manager.settleDeletes();
         expect(fs.existsSync(sandbox.rootPath)).toBe(false);

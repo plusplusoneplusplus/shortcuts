@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockTeamsServer, TeamsIc3Session } from '../src/sdks';
-import type { TeamsIc3SessionOptions } from '../src/sdks';
+import type { TeamsIc3LiveEvent, TeamsIc3SessionOptions } from '../src/sdks';
 import { overrideTeamsNatives } from '../src/teams/seams';
 import { Ic3ChatClient } from '../src/teams/ic3/ic3-chat-client';
 
@@ -99,5 +99,49 @@ describe('Ic3ChatClient against the mock Teams server', () => {
         await expect(chats.readMessages('19:missing@thread.v2')).rejects.toMatchObject({ code: 'rejected' });
         server.signOut();
         await expect(chats.listChats()).rejects.toMatchObject({ code: 'authentication' });
+    });
+
+    it('streams live events, notifies, and resyncs after a dropped connection', async () => {
+        const chat = server.createChat('oneOnOne', undefined, [ann]);
+        const chats = client();
+        const events: TeamsIc3LiveEvent[] = [];
+        const until = async (test: (event: TeamsIc3LiveEvent) => boolean) => {
+            await expect.poll(() => events.some(test), { timeout: 10_000 }).toBe(true);
+            return events.find(test)!;
+        };
+        await chats.watch({}, event => events.push(event));
+        // As the Messages view does: the chat list tells notifications which chats are direct.
+        await chats.listChats();
+        await until(e => e.kind === 'reconcile' && e.reason === 'reconnected');
+        expect(chats.isWatching).toBe(true);
+
+        const hello = server.postAs(ann, chat, '<p>hello</p>');
+        expect(await until(e => e.kind === 'messageAdded')).toMatchObject({ message: { messageId: hello, senderName: 'Ann Lee' } });
+        expect(await until(e => e.kind === 'notify')).toMatchObject({ notification: { chatId: chat, reason: 'direct' }, totalUnread: 1 });
+        server.editAs(ann, chat, hello, '<p>hello again</p>');
+        await until(e => e.kind === 'messageEdited');
+        server.typingAs(ann, chat);
+        expect(await until(e => e.kind === 'typing')).toMatchObject({ chatId: chat, userId: ann });
+        // Read on the phone: the desktop notification goes away.
+        server.readElsewhere(chat, hello);
+        expect(await until(e => e.kind === 'read')).toMatchObject({ chatId: chat, messageId: hello });
+        expect(await until(e => e.kind === 'clear')).toMatchObject({ chatId: chat, totalUnread: 0 });
+        server.deleteAs(ann, chat, hello);
+        expect(await until(e => e.kind === 'messageDeleted')).toMatchObject({ chatId: chat, messageId: hello });
+
+        events.length = 0;
+        server.refuseConnections(1);
+        server.dropConnections();
+        const missed = server.postAs(ann, chat, '<p>while away</p>');
+        await until(e => e.kind === 'reconcile' && e.reason === 'reconnected');
+        expect(events.filter(e => e.kind === 'messageAdded')).toEqual([]);
+        expect((await chats.readMessages(chat)).items.some(m => m.messageId === missed)).toBe(true);
+        const back = server.postAs(ann, chat, '<p>back</p>');
+        expect(await until(e => e.kind === 'messageAdded')).toMatchObject({ message: { messageId: back } });
+
+        chats.unwatch();
+        await until(e => e.kind === 'stopped');
+        expect(chats.isWatching).toBe(false);
+        expect(server.connections()).toBe(0);
     });
 });

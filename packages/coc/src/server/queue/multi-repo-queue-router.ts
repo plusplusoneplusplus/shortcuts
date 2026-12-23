@@ -15,6 +15,7 @@ import { EventEmitter } from 'events';
 import { processOperationAdmission } from '../processes/process-operation-admission';
 import { autoCompactCancelledMetadata } from '../processes/auto-compact';
 import * as path from 'path';
+import { NativeRepoIdPaths } from '@plusplusoneplusplus/coc-native';
 import {
     RepoQueueRegistry,
     QueueExecutor,
@@ -78,11 +79,8 @@ export class MultiRepoQueueRouter extends EventEmitter {
     /** normalized rootPath → { executor, bridge } */
     private readonly bridges: Map<string, RepoBridge> = new Map();
 
-    /** repoId (workspace ID) → normalized rootPath */
-    private readonly repoIdToPath: Map<string, string> = new Map();
-
-    /** normalized rootPath → repoId (workspace ID) */
-    private readonly pathToRepoId: Map<string, string> = new Map();
+    /** repoId (workspace ID) ↔ normalized rootPath. */
+    private readonly repoPaths = new NativeRepoIdPaths();
     private readonly prMergeWatcher?: ImplementPlanPrMergeWatcher;
     private workspacePreparer?: ExecutorRuntimeCapabilities['prepareChatWorkspace'];
 
@@ -238,7 +236,7 @@ export class MultiRepoQueueRouter extends EventEmitter {
         }
 
         // Auto-register repoId → path mapping if known
-        const existingRepoId = this.pathToRepoId.get(normalized);
+        const existingRepoId = this.repoPaths.idAt(normalized);
         if (existingRepoId) {
             this.registerRepoId(existingRepoId, normalized);
         }
@@ -261,7 +259,7 @@ export class MultiRepoQueueRouter extends EventEmitter {
      * Returns undefined if the repoId has not been registered.
      */
     getBridgeByRepoId(repoId: string): QueueExecutorBridge | undefined {
-        const rootPath = this.repoIdToPath.get(repoId);
+        const rootPath = this.repoPaths.pathFor(repoId);
         if (!rootPath) {
             return undefined;
         }
@@ -274,21 +272,16 @@ export class MultiRepoQueueRouter extends EventEmitter {
      * Safe to call multiple times with the same pair.
      */
     registerRepoId(repoId: string, rootPath: string): void {
-        const resolved = path.resolve(rootPath);
-        const previous = this.repoIdToPath.get(repoId);
-        if (previous && previous !== resolved) {
-            this.registry.relocateRepo(previous, resolved);
+        const moved = this.repoPaths.register(repoId, rootPath, ({ previous, next }) => {
+            this.registry.relocateRepo(previous, next);
             const bridge = this.bridges.get(previous);
             if (bridge) {
-                bridge.bridge.rebindWorkingDirectory?.(resolved);
+                bridge.bridge.rebindWorkingDirectory?.(next);
                 this.bridges.delete(previous);
-                this.bridges.set(resolved, bridge);
+                this.bridges.set(next, bridge);
             }
-            this.pathToRepoId.delete(previous);
-        }
-        this.repoIdToPath.set(repoId, resolved);
-        this.pathToRepoId.set(resolved, repoId);
-        if (previous && previous !== resolved) {this.emit('repoPathChanged', repoId, resolved);}
+        });
+        if (moved) {this.emit('repoPathChanged', repoId, moved.next);}
     }
 
     /**
@@ -298,22 +291,7 @@ export class MultiRepoQueueRouter extends EventEmitter {
      * returns that workspace's ID (longest-prefix match wins for nested workspaces).
      */
     getRepoIdForPath(rootPath: string): string {
-        const resolved = path.resolve(rootPath);
-        // 1. Exact match (most common — task workingDirectory IS the workspace root)
-        const exact = this.pathToRepoId.get(resolved);
-        if (exact) return exact;
-        // 2. Prefix match — task workingDirectory is a subdirectory of a registered workspace.
-        // Find the longest matching prefix (most specific workspace wins).
-        let bestId: string | undefined;
-        let bestLen = 0;
-        for (const [wsPath, wsId] of this.pathToRepoId) {
-            if (resolved.startsWith(wsPath + path.sep) && wsPath.length > bestLen) {
-                bestId = wsId;
-                bestLen = wsPath.length;
-            }
-        }
-        if (bestId) return bestId;
-        return resolved; // fallback: path not under any registered workspace
+        return this.repoPaths.idFor(rootPath);
     }
 
     /**
@@ -343,7 +321,7 @@ export class MultiRepoQueueRouter extends EventEmitter {
      * Returns undefined if no manager has been registered for that repoId.
      */
     getManagerByRepoId(repoId: string): TaskQueueManager | undefined {
-        const rootPath = this.repoIdToPath.get(repoId);
+        const rootPath = this.repoPaths.pathFor(repoId);
         if (!rootPath) {
             // Fallback: scan all managers by path-derived repoId
             for (const [path, m] of this.registry.getAllQueues()) {
@@ -820,7 +798,7 @@ export class MultiRepoQueueRouter extends EventEmitter {
 
         const resolveManager = (input: CreateTaskInput): TaskQueueManager => {
             const repoId = (input as any).repoId as string | undefined;
-            const rootPath = (repoId && bridgeRef.repoIdToPath.get(repoId))
+            const rootPath = (repoId && bridgeRef.repoPaths.pathFor(repoId))
                 || ((input.payload as any)?.workingDirectory)
                 || process.cwd();
             bridgeRef.getOrCreateBridge(rootPath);
@@ -1009,8 +987,7 @@ export class MultiRepoQueueRouter extends EventEmitter {
             executor.dispose();
         }
         this.bridges.clear();
-        this.repoIdToPath.clear();
-        this.pathToRepoId.clear();
+        this.repoPaths.clear();
         this.registry.dispose();
         this.removeAllListeners();
     }

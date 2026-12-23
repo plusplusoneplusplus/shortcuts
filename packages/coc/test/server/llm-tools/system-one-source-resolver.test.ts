@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import type { LedgerEntry, ToolCallLedger } from '../../../src/server/executors/tool-call-ledger';
+import type { LedgerEntry, ToolCallLedger } from '@plusplusoneplusplus/coc-native';
 import { callNativeTool } from '../../../src/server/llm-tools/native-tool';
 
 const SYSTEM_ONE_LIMITS = { maxTextBytes: 4 * 1024, maxSourceBytes: 64 * 1024 };

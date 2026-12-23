@@ -1,4 +1,4 @@
-import { BranchService, buildRemoteCloneKey, parseRemoteCloneKey, resolvePathForHostFilesystem, runRemoteServerOp } from '@plusplusoneplusplus/coc-native';
+import { BranchService, buildRemoteCloneKey, parseRemoteCloneKey, parseRemoteDelegationBody, resolvePathForHostFilesystem, runRemoteServerOp } from '@plusplusoneplusplus/coc-native';
 import { stat } from 'node:fs/promises';
 import { Code, ConnectError } from '@connectrpc/connect';
 import type { JsonObject } from '@bufbuild/protobuf';
@@ -7,7 +7,6 @@ import { randomUUID } from 'node:crypto';
 import {
     ChatService, ChatView, MessageView, turnFromProto, httpStatusOf, createCocClient, createCocTransport, ServerService,
 } from '@plusplusoneplusplus/coc-api';
-import { remoteChatLaunchBody, remoteRalphLaunchBody } from '../delegation/remote-delegation-launch';
 
 /** A date, ISO string or epoch ms as a protobuf Timestamp (undefined when missing or invalid). */
 function timestampOf(value: unknown): Timestamp | undefined {
@@ -723,10 +722,10 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
             const path = '/rpc/coc.v1.ChatService/CreateChat';
             let resultDelivery: import('../delegation/remote-delegation-return').UnavailableRemoteResult | undefined;
             if (request.resultOrigin && options.remoteResults) {
-                const launch = request.kind === 'ralph' ? remoteRalphLaunchBody.parse({
+                const launch = request.kind === 'ralph' ? parseRemoteDelegationBody('ralph', {
                     goalSpec: request.body.goalSpec, entryPoint: request.body.entryPoint, title: request.body.title,
                     provider: request.body.provider, autoProviderRouting: request.body.autoProviderRouting, config: request.body.config,
-                }) : remoteChatLaunchBody.parse({
+                }) : parseRemoteDelegationBody('launch', {
                     content: (request.body.payload as Record<string, unknown>)?.prompt,
                     mode: (request.body.payload as Record<string, unknown>)?.mode,
                     priority: request.body.priority, title: request.body.displayName,
