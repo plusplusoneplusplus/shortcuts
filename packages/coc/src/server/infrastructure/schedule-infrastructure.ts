@@ -60,6 +60,8 @@ export async function createScheduleInfrastructure(
     const db = store.getDatabase();
 
     const schedulePersistence = new ScheduleYamlPersistence(dataDir);
+    await schedulePersistence.store.open()
+        .catch(error => getServerLogger().warn({ err: error }, 'coc-server did not open the schedules store'));
     await schedulePersistence.migrateAllFromJson(); // non-destructive, idempotent
     const scheduleRunPersistence: ScheduleRunStore = new NativeScheduleRunStore<ScheduleRunRecord>(db);
     const scheduleOverrideStore: RepoScheduleOverrideStore = new NativeRepoScheduleOverrideStore<ScheduleStatus, ScheduleApiTrigger>(dataDir);

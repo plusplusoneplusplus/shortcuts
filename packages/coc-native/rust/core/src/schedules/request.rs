@@ -95,7 +95,7 @@ fn validate_optional_cron(cron: Option<&Json>) -> Option<String> {
 }
 
 /// `parseRepoEventTriggers(body.events)`: the triggers, or the error.
-fn parse_events(events: Option<&Json>) -> Result<Vec<Json>, String> {
+pub(super) fn parse_events(events: Option<&Json>) -> Result<Vec<Json>, String> {
     let raw = events.map(json_to_value).unwrap_or(Value::Null);
     let parsed = shared_helpers::call("parseRepoEventTriggers", &Value::Array(vec![raw]))?;
     if parsed["ok"] != Value::Bool(true) {

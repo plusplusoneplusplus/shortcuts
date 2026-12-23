@@ -101,20 +101,17 @@ describe('ScheduleManager — repo schedules', () => {
         expect(overrides['repo:daily'].status).toBe('active');
     });
 
-    it('updateSchedule ignores non-status fields for repo schedules', async () => {
+    it('updateSchedule writes a repo schedule\'s fields to its file and keeps its status on this machine', async () => {
         writeScheduleFile(scheduleDir, 'daily.yaml', 'name: Daily\non:\n  schedule: "0 0 * * *"');
         await manager.registerWorkspacePath(REPO_ID, workspaceRoot);
 
-        const original = manager.getSchedule(REPO_ID, 'repo:daily');
-        const updated = await manager.updateSchedule(REPO_ID, 'repo:daily', {
-            name: 'New Name',
-            status: 'paused',
-        } as any);
+        const updated = await manager.updateSchedule(REPO_ID, 'repo:daily', { name: 'New Name', status: 'active' });
 
-        // Status is applied, but name change is ignored
-        expect(updated!.status).toBe('paused');
-        // Name should remain as-is from YAML since updateSchedule skips non-status fields
-        expect(updated!.name).toBe(original!.name);
+        expect(updated).toMatchObject({ name: 'New Name', status: 'active' });
+        expect(manager.getSchedule(REPO_ID, 'repo:daily')).toBe(updated);
+        const file = fs.readFileSync(path.join(scheduleDir, 'daily.yaml'), 'utf-8');
+        expect(file).toContain('name: New Name');
+        expect(file).not.toContain('active');
     });
 
     it('registerWorkspacePath is idempotent', async () => {
@@ -195,5 +192,60 @@ describe('ScheduleManager — repo schedules', () => {
         const schedule = manager.getSchedule(REPO_ID, 'repo:active');
         expect(schedule).toBeDefined();
         expect(schedule!.status).toBe('paused');
+    });
+
+    describe('refreshSchedule, after coc-server changed the files', () => {
+        /** The same change made by another manager on the same files. */
+        async function elsewhere<T>(change: (other: ScheduleManager) => Promise<T>): Promise<T> {
+            const other = new ScheduleManager(new ScheduleYamlPersistence(dataDir), null, new RepoScheduleOverrideStore(dataDir), undefined, new FakeNativeWatchService());
+            try {
+                await other.restore();
+                await other.registerWorkspacePath(REPO_ID, workspaceRoot);
+                return await change(other);
+            } finally {
+                other.dispose();
+            }
+        }
+
+        it('follows a user schedule through its timer', async () => {
+            vi.useFakeTimers();
+            try {
+                const events: string[] = [];
+                manager.on('change', event => { if (event.type !== 'schedule-run-complete' && event.type.startsWith('schedule-')) events.push(`${event.type} ${event.scheduleId}`); });
+                const yearly = '0 0 1 1 *';
+                const { id } = await elsewhere(other => other.addSchedule(REPO_ID, {
+                    name: 'A', target: 'x', cron: yearly, params: {}, onFailure: 'notify', status: 'active',
+                }));
+                await manager.refreshSchedule(REPO_ID, id);
+                await elsewhere(other => other.updateSchedule(REPO_ID, id, { cron: '* * * * *' }));
+                await manager.refreshSchedule(REPO_ID, id);
+                expect(events).toEqual([`schedule-added ${id}`, `schedule-updated ${id}`]);
+
+                await vi.advanceTimersByTimeAsync(61_000);
+                const runs = manager.getRunHistory(REPO_ID, id).length;
+                expect(runs).toBeGreaterThan(0);
+
+                await elsewhere(other => other.updateSchedule(REPO_ID, id, { status: 'paused' }));
+                await manager.refreshSchedule(REPO_ID, id);
+                await vi.advanceTimersByTimeAsync(180_000);
+                expect(manager.getRunHistory(REPO_ID, id)).toHaveLength(runs);
+
+                await elsewhere(other => other.removeSchedule(REPO_ID, id));
+                await manager.refreshSchedule(REPO_ID, id);
+                expect(manager.getSchedules(REPO_ID)).toEqual([]);
+                expect(events.at(-1)).toBe(`schedule-removed ${id}`);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it('follows a schedule that moved to the repo', async () => {
+            const { id } = await manager.addSchedule(REPO_ID, { name: 'Moves', target: 'x', params: {}, onFailure: 'notify', status: 'active' });
+            const moved = await elsewhere(other => other.moveSchedule(REPO_ID, id, 'repo'));
+            await manager.registerWorkspacePath(REPO_ID, workspaceRoot);
+            await manager.refreshSchedule(REPO_ID, id);
+            await manager.refreshSchedule(REPO_ID, moved.id);
+            expect(manager.getSchedules(REPO_ID).map(s => s.id)).toEqual(['repo:moves']);
+        });
     });
 });
