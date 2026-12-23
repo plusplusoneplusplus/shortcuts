@@ -5,7 +5,7 @@
  * here for the ones it cannot run (`agents/llm-tools/server-bridge.ts`).
  */
 import { CocToolRuntime } from '../../agents/llm-tools/coc-tool-runtime';
-import { serveTurn } from '../../agents/llm-tools/server-bridge';
+import { serveRustTurn } from '../../agents/llm-tools/server-bridge';
 import type { FrontRegistration } from '../front-events';
 import type { AskUserApprovalRequest } from '../llm-tools/ask-user-tool';
 import type { OpenTurnTools, TurnToolsRequest } from './chat-base-executor';
@@ -22,7 +22,7 @@ export function turnToolsFrontRegistration(deps: FrontTurnToolsDeps): FrontRegis
         return {
             ...opened, runtime,
             answer: {
-                tools: serveTurn(turn, runtime),
+                tools: serveRustTurn(turn, request.chatId, runtime),
                 overrides: tools.filter(tool => tool.overridesBuiltInTool).map(tool => tool.name),
                 told: {
                     names: tools.map(tool => tool.name),
