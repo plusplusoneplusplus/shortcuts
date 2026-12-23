@@ -162,6 +162,57 @@ export function extractPermissionRequestShellCommand(
     return command;
 }
 
+/** Split a command line the way a POSIX shell would, or `null` when quotes do not close. */
+function splitShellWords(line: string): string[] | null {
+    const words: string[] = [];
+    let word = '';
+    let open = false;
+    for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === "'") {
+            const end = line.indexOf("'", i + 1);
+            if (end < 0) return null;
+            word += line.slice(i + 1, end);
+            open = true;
+            i = end;
+        } else if (ch === '"') {
+            i++;
+            for (; i < line.length && line[i] !== '"'; i++) {
+                if (line[i] === '\\' && i + 1 < line.length && '"\\$`'.includes(line[i + 1])) i++;
+                word += line[i];
+            }
+            if (i >= line.length) return null;
+            open = true;
+        } else if (ch === '\\' && i + 1 < line.length) {
+            word += line[++i];
+            open = true;
+        } else if (/\s/.test(ch)) {
+            if (open) words.push(word);
+            word = '';
+            open = false;
+        } else {
+            word += ch;
+            open = true;
+        }
+    }
+    if (open) words.push(word);
+    return words;
+}
+
+/**
+ * The script inside a `<shell> -c '<script>'` / `-lc` wrapper, or the command
+ * unchanged. Codex reports every command as `/bin/bash -lc '<script>'`; the
+ * rules match at the start of a command, so they must see the script.
+ */
+export function unwrapShellCommand(command: string): string {
+    const words = splitShellWords(command.trim());
+    if (!words || words.length < 3) return command;
+    if (!/^(?:ba|z|da|k|a)?sh$/.test(words[0].split('/').pop() ?? '')) return command;
+    const flag = words[1];
+    if (!/^-[a-z]*c[a-z]*$/.test(flag)) return command;
+    return words[2];
+}
+
 /** The matcher seam, so tests do not need the native addon. */
 export type DangerousCommandMatcher = (command: string) => {
     matched: boolean;

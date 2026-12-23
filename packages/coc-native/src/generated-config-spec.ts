@@ -116,7 +116,7 @@ export const CONFIG_SPEC = {
         }
     },
     "dangerousCommandGuard": {
-        "enabled": setting({ "default": false, "runtime": "live", "runtimeFlag": "dangerousCommandGuardEnabled", "ui": {"badge":"experimental","group":"aiModes","hint":"In ask mode, screen shell commands against a built-in disallow list (rm -rf /, dd, curl | sh, shutdown) and ask you to approve before they run.","label":"Dangerous command guard","order":35,"tab":"ai","testId":"toggle-dangerous-command-guard-enabled"}, "value": {"kind":"boolean"} })
+        "enabled": setting({ "default": false, "runtime": "live", "runtimeFlag": "dangerousCommandGuardEnabled", "ui": {"badge":"experimental","group":"aiModes","hint":"In ask mode, screen shell commands against a built-in disallow list (rm -rf /, dd, curl | sh, shutdown) and ask you to approve before they run. Covers Claude, Copilot and Codex; in Codex, a command that your own Codex rules always allow is not asked.","label":"Dangerous command guard","order":35,"tab":"ai","testId":"toggle-dangerous-command-guard-enabled"}, "value": {"kind":"boolean"} })
     },
     "cron": {
         "enabled": setting({ "absentFallback": false, "default": true, "runtime": "restartRequired", "runtimeFlag": "cronEnabled", "ui": {"advanced":true,"badge":"restart","group":"infrastructure","hint":"Recurring follow-up crons and one-shot scheduleWakeup tool. Toggling requires a server restart to (de)wire infrastructure.","label":"Cron & Wakeups","order":10,"tab":"ai","testId":"toggle-cron-enabled"}, "value": {"kind":"boolean"} })

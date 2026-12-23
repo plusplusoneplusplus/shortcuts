@@ -920,7 +920,7 @@
       "ui": {
         "badge": "experimental",
         "group": "aiModes",
-        "hint": "In ask mode, screen shell commands against a built-in disallow list (rm -rf /, dd, curl | sh, shutdown) and ask you to approve before they run.",
+        "hint": "In ask mode, screen shell commands against a built-in disallow list (rm -rf /, dd, curl | sh, shutdown) and ask you to approve before they run. Covers Claude, Copilot and Codex; in Codex, a command that your own Codex rules always allow is not asked.",
         "label": "Dangerous command guard",
         "order": 35,
         "tab": "ai",

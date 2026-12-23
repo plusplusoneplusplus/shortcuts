@@ -565,6 +565,8 @@ export declare class NativeCodexClient {
   runTurn(spawn: CodexAppServerConnectionOptions, threadId: string | undefined | null, options: CodexClientThreadOptions, inputJson: string, onOutput: (arg: Array<CodexClientTurnOutput>) => void): number
   /** Abort a turn: interrupt it once it runs; it ends `Request aborted`. */
   cancel(turn: number): void
+  /** Answer an `approval` output: run the command (`allow`) or decline it. */
+  answerApproval(turn: number, approval: number, allow: boolean): void
   /** Whether a turn of `threadId` is running. */
   hasActiveTurn(threadId: string): boolean
   /**
@@ -3275,7 +3277,8 @@ export interface CodexClientThreadOptions {
 
 /**
  * One thing a turn produced: `event` (`event` is exec-style event JSON),
- * then `done`, or `error` (`message`, what the turn throws). `done` or
+ * `approval` (`event` is `{"approvalId","command","cwd"}` JSON; answer it
+ * with `answerApproval`), then `done`, or `error` (`message`, what the turn throws). `done` or
  * `error` comes last, once.
  */
 export interface CodexClientTurnOutput {
