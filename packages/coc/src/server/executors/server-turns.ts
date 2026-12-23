@@ -36,6 +36,8 @@ export interface ServerTurnStart {
     processId: string;
     provider: ChatProvider;
     metadata?: object;
+    /** Whether a sign-in an MCP server wants can be shown. */
+    signIns: boolean;
 }
 
 /** How the turn ended. Its reply and the chat's state are stored by then. */
@@ -62,6 +64,8 @@ export class ServerTurnResult {
 
 /** What happens in a turn that this process keeps itself. The rest coc-server stores and publishes. */
 export type ServerTurnEvent =
+    /** Its reply is about to be stored, and it took a message on the way. */
+    | { kind: 'steered' }
     | { kind: 'prepared'; systemPrompt?: string; reasoningEffort?: string }
     | { kind: 'backgroundTasks'; value: BackgroundTasksInfo }
     | { kind: 'tools'; value: Parameters<NonNullable<SendMessageOptions['onToolInventory']>>[0] }
@@ -83,6 +87,8 @@ function isEnd(value: unknown): value is ServerTurnEnd {
 /** The tasks coc-server offered to run, by task id. */
 export class ServerTurns {
     readonly #offers = new Map<string, Offer>();
+    /** Messages on their way into a turn. */
+    readonly #steers = new Set<Promise<unknown>>();
 
     constructor(private readonly channel: () => InternalChannelClient = internalChannel) {}
 
@@ -115,13 +121,13 @@ export class ServerTurns {
         if (!offer || offer.ended) {
             return Promise.resolve({ outcome: 'failed', message: 'coc-server is no longer waiting for this turn.' });
         }
-        const { processId, provider, metadata } = start;
+        const { processId, provider, metadata, signIns } = start;
         const payload = { ...task.payload, provider };
         return new Promise(resolve => {
             offer.onEvent = onEvent;
             offer.ended = resolve;
             // As JSON text, which keeps the keys in this order.
-            offer.send({ turn: { processId, metadata, payload: JSON.stringify(payload), config: JSON.stringify(task.config) } });
+            offer.send({ turn: { processId, metadata, signIns, payload: JSON.stringify(payload), config: JSON.stringify(task.config) } });
         });
     }
 
@@ -129,6 +135,12 @@ export class ServerTurns {
     async event(body: Record<string, unknown>): Promise<Record<string, never> | undefined> {
         const event = body.event as ServerTurnEvent | undefined;
         if (typeof body.task !== 'string' || typeof event?.kind !== 'string') {return undefined;}
+        if (event.kind === 'steered') {
+            await Promise.allSettled(this.#steers);
+            // Whoever sent one stores it as soon as it hears that it was taken.
+            await new Promise(resolve => setTimeout(resolve));
+            return {};
+        }
         this.#offers.get(body.task)?.onEvent?.(event);
         return {};
     }
@@ -147,7 +159,13 @@ export class ServerTurns {
 
     /** Send a message into the chat's running turn; false when it did not take it. */
     async steer(processId: string, steeringId: string | undefined, text: string, attachments: readonly Attachment[] = []): Promise<boolean | SteeringBoundary> {
-        return await this.channel().call(AREA, 'steer', { processId, steeringId, text, attachments }) as boolean | SteeringBoundary;
+        const steer = this.channel().call(AREA, 'steer', { processId, steeringId, text, attachments });
+        this.#steers.add(steer);
+        try {
+            return await steer as boolean | SteeringBoundary;
+        } finally {
+            this.#steers.delete(steer);
+        }
     }
 
     /**
@@ -155,7 +173,7 @@ export class ServerTurns {
      * a turn runs here: two processes must not work on one session.
      */
     async leave(task: QueuedTask, processId: string): Promise<void> {
-        if (this.#offers.has(task.id)) {await this.channel().call(AREA, 'leave', { processId });}
+        if (this.#offers.get(task.id)?.providers.size) {await this.channel().call(AREA, 'leave', { processId });}
     }
 }
 

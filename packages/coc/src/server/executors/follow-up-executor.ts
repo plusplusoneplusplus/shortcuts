@@ -436,7 +436,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
      */
     async runServerTurn(
         task: QueuedTask,
-        { message, ...start }: ServerTurnStart & { message: string },
+        { message, ...start }: Omit<ServerTurnStart, 'signIns'> & { message: string },
     ): Promise<ServerTurnEnd> {
         const { processId, provider } = start;
         const turns = serverTurns();
@@ -461,7 +461,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             // From here the store's events of this chat are the ones coc-server publishes.
             await turnWrites().begin(processId);
             unfollow = this.store.onProcessOutput(processId, event => this.noteServerTurnOutput(processId, event));
-            const end = await turns.run(task, start, event => {
+            const end = await turns.run(task, { ...start, signIns: !!onSignIn }, event => {
                 switch (event.kind) {
                     case 'prepared':
                         this.persistSystemPromptAsync(processId, task.type, event.systemPrompt);

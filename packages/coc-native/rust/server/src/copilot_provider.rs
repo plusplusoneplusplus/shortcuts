@@ -149,9 +149,10 @@ impl CopilotProvider {
         let options = Js::from_value(&options);
         let tools = turn.tools.as_ref().map(coc_tools);
         let mut request = run_request(&options, tools.as_ref(), &self.home);
-        for want in ["Chunks", "Usage", "OauthNotice", "ToolInventory", "BackgroundTasks"] {
+        for want in ["Chunks", "Usage", "ToolInventory", "BackgroundTasks"] {
             request.set(&format!("wants{want}"), Js::Bool(true));
         }
+        request.set("wantsOauthNotice", Js::Bool(turn.settings.sign_ins));
         let managed = managed_servers(&request.prop("mcpServers"));
         if !managed.spread_entries().is_empty() {
             request.set("wantsMcpAuth", Js::Bool(true));
@@ -267,6 +268,14 @@ impl Provider for CopilotProvider {
         }
         cli.release(reply.error.is_none() && !cancel.is_cancelled()).await;
         reply
+    }
+
+    async fn leave(&self, chat: &str) {
+        self.clis.evict(chat).await;
+    }
+
+    async fn stop(&self) {
+        self.clis.stop().await;
     }
 }
 

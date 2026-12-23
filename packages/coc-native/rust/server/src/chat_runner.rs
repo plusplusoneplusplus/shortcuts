@@ -26,19 +26,20 @@
 //!   because Node runs that one.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use coc_native_core::store::process_ops::get_process_json;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, RwLock};
 use tokio_util::sync::CancellationToken;
 
 use crate::agent_tools::AgentTools;
 use crate::chat_database::ChatDatabase;
 use crate::chat_turns::{
-    Ask, Event, Links, McpTokens, Prepared, Provider, Reply, Settings, Start, Steer,
+    Ask, Event, Links, McpTokens, Prepared, Prompt, Provider, Reply, Settings, Steer,
 };
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, Upstream};
@@ -70,7 +71,15 @@ struct Inner {
 struct Running {
     cancel: CancellationToken,
     /// Once the provider has it.
-    steers: Option<mpsc::UnboundedSender<Steer>>,
+    steers: Option<Steers>,
+}
+
+/// The way for messages into the running turn.
+#[derive(Clone)]
+struct Steers {
+    to_provider: mpsc::UnboundedSender<Steer>,
+    /// Read for as long as a message is on its way. Whether one was taken.
+    taking: Arc<RwLock<AtomicBool>>,
 }
 
 /// Takes the chat out of `running` when its task is over.
@@ -123,6 +132,8 @@ struct Begun {
     /// The chat's metadata from before this message, which may have changed the
     /// mode and the model. Not given for a new chat.
     metadata: Option<Value>,
+    /// Whether Node can show a sign-in an MCP server wants.
+    sign_ins: bool,
     /// The task's, as they are now.
     payload: String,
     config: String,
@@ -154,6 +165,13 @@ impl ChatTurns {
         Arc::new(ChatRunner { turns: Arc::clone(&self.0), node })
     }
 
+    /// End what the providers keep running.
+    pub async fn stop(&self) {
+        for (_, provider) in &self.0.providers {
+            provider.stop().await;
+        }
+    }
+
     pub fn register(&self, registry: &mut Registry) {
         let turns = self.clone();
         registry.register(AREA, "stop", move |body| {
@@ -179,6 +197,7 @@ impl ChatTurns {
                 for (_, provider) in &turns.0.providers {
                     provider.leave(chat).await;
                 }
+                turns.0.agent_tools.unregister(chat);
                 Ok(Value::Null)
             }
         });
@@ -192,14 +211,17 @@ impl ChatTurns {
         };
         // Where the message goes in the reply is noted before the provider has
         // it: text can follow at once.
+        let on_its_way = steers.taking.read().await;
         let place = body["steeringId"].as_str().and_then(|id| live.steer(id));
         if body["steeringId"].is_string() && place.is_none() {
             return Ok(false.into());
         }
         let (taken, answer) = oneshot::channel();
         let attachments = body["attachments"].as_array().cloned().unwrap_or_default();
-        let sent = steers.send(Steer { text: text.to_owned(), attachments, taken });
+        let message = Steer { text: text.to_owned(), attachments, taken };
+        let sent = steers.to_provider.send(message);
         let taken = sent.is_ok() && answer.await.unwrap_or(false);
+        on_its_way.fetch_or(taken, Ordering::Relaxed);
         let Some(place) = place else { return Ok(taken.into()) };
         match place.settle(taken) {
             Some(boundary) => {
@@ -263,6 +285,7 @@ impl Runner for ChatRunner {
 impl ChatRunner {
     /// Run a turn. The answer is Node's `ServerTurnEnd`.
     async fn turn(&self, task: &Turn, begun: Begun, stop: &CancellationToken) -> Value {
+        let sign_ins = begun.sign_ins;
         let ask = match self.ask(task, begun).await {
             Ok(ask) => ask,
             // Node says so in the chat.
@@ -270,12 +293,14 @@ impl ChatRunner {
         };
         let end = TurnEnd::begin(&self.turns.chats, &self.node, &ask);
         let settings = match turn_settings::resolve(&self.node, &self.turns.chats, &ask).await {
-            Ok(settings) => settings,
-            Err(message) => return self.finish(end, None, failed(message), stop).await,
+            Ok(settings) => Settings { sign_ins, ..settings },
+            Err(message) => return self.finish(end, None, None, failed(message), stop).await,
         };
         let ready = match self.prepare(&ask, settings.clone()).await {
             Ok(ready) => ready,
-            Err(message) => return self.finish(end, Some(settings), failed(message), stop).await,
+            Err(message) => {
+                return self.finish(end, Some(&settings), None, failed(message), stop).await
+            }
         };
         let Ready { turn, tools } = ready;
         self.tell(
@@ -289,7 +314,7 @@ impl ChatRunner {
         .await;
         let reply = self.provide(&end, &turn, &tools, stop).await;
         drop(tools);
-        self.finish(end, Some(turn.settings), reply, stop).await
+        self.finish(end, Some(&turn.settings), Some(&turn.prompt), reply, stop).await
     }
 
     async fn ask(&self, task: &Turn, begun: Begun) -> Result<Ask, String> {
@@ -330,13 +355,14 @@ impl ChatRunner {
             return failed(format!("coc-server does not run {} turns.", turn.settings.provider));
         };
         let (events, mut reported) = mpsc::unbounded_channel();
-        let (steers, steered) = mpsc::unbounded_channel();
+        let (to_provider, steers) = mpsc::unbounded_channel();
+        let taking = Arc::<RwLock<AtomicBool>>::default();
         if let Some(running) = self.turns.running().get_mut(chat) {
-            running.steers = Some(steers);
+            running.steers = Some(Steers { to_provider, taking: Arc::clone(&taking) });
         }
         let links = Links {
             events: events.clone(),
-            steers: steered,
+            steers,
             cancel: stop.clone(),
             guard: Guard {
                 enabled: turn.settings.guard_commands,
@@ -345,13 +371,13 @@ impl ChatRunner {
                 approver: tools.approver.clone(),
                 events,
             },
-            mcp_tokens: tools.mcp_tokens(),
+            mcp_tokens: Arc::new(NoTokens),
         };
         let mut run = std::pin::pin!(provider.run(turn, links));
         let reply = loop {
             tokio::select! {
                 biased;
-                Some(event) = reported.recv() => self.report(end, &turn.ask.turn, event).await,
+                Some(event) = reported.recv() => self.report(end, turn, event).await,
                 reply = &mut run => break reply,
             }
         };
@@ -359,19 +385,24 @@ impl ChatRunner {
             running.steers = None;
         }
         while let Ok(event) = reported.try_recv() {
-            self.report(end, &turn.ask.turn, event).await;
+            self.report(end, turn, event).await;
+        }
+        // A message the turn took comes before the reply in the chat: Node
+        // answers once it has stored it.
+        if taking.write().await.load(Ordering::Relaxed) {
+            self.tell(&turn.ask.turn, json!({ "kind": "steered" })).await;
         }
         reply
     }
 
-    async fn report(&self, end: &TurnEnd, task: &Turn, event: Event) {
+    async fn report(&self, end: &TurnEnd, turn: &Prepared, event: Event) {
         let (kind, value) = match event {
             Event::BackgroundTasks(tasks) => ("backgroundTasks", tasks),
             Event::Tools(tools) => ("tools", tools),
             Event::SignIn(server) => ("signIn", server),
-            event => return end.event(event).await,
+            event => return end.event(turn, event).await,
         };
-        self.tell(task, json!({ "kind": kind, "value": value })).await;
+        self.tell(&turn.ask.turn, json!({ "kind": kind, "value": value })).await;
     }
 
     /// Tell Node something it keeps. A turn does not fail over it.
@@ -385,18 +416,29 @@ impl ChatRunner {
     async fn finish(
         &self,
         end: TurnEnd,
-        settings: Option<Settings>,
+        settings: Option<&Settings>,
+        prompt: Option<&Prompt>,
         reply: Reply,
         stop: &CancellationToken,
     ) -> Value {
         let (response, session) = (reply.text.clone(), reply.session_id.clone());
-        match end.end(settings.as_ref(), reply, stop.is_cancelled()).await {
+        match end.end(settings, prompt, reply, stop.is_cancelled()).await {
             Outcome::Done(_) => {
                 json!({ "outcome": "done", "response": response, "sessionId": session })
             }
             Outcome::Cancelled => json!({ "outcome": "cancelled", "response": response }),
             Outcome::Failed(message) => json!({ "outcome": "failed", "message": message }),
         }
+    }
+}
+
+/// Signing in to the MCP servers whose account CoC keeps does not work here yet.
+struct NoTokens;
+
+#[async_trait]
+impl McpTokens for NoTokens {
+    async fn answer(&self, _request: &Value) -> Result<Value, String> {
+        Err("coc-server cannot sign in to Microsoft Teams for a chat yet.".into())
     }
 }
 

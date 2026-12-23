@@ -535,6 +535,8 @@ async fn settings(
         .is_nullish();
     let timeout = ask.config["timeoutMs"].as_f64().filter(|_| first);
     Ok(Settings {
+        // The runner's: Node says it with the turn.
+        sign_ins: false,
         provider: provider.to_owned(),
         chat_mode: chat_mode.to_owned(),
         mode: mode.to_owned(),

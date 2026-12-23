@@ -327,6 +327,17 @@ impl CopilotClis {
         }
     }
 
+    /// Stop every parked CLI. One in a turn ends with this process.
+    pub async fn stop(&self) {
+        let keys: Vec<String> = lock(&self.0.warm).starts.keys().cloned().collect();
+        let mut stops = tokio::task::JoinSet::new();
+        for key in keys {
+            let clis = self.clone();
+            stops.spawn(async move { clis.evict(&key).await });
+        }
+        stops.join_all().await;
+    }
+
     /// Wake when the next parked CLI has been idle for long enough.
     fn schedule(&self, warm: &mut Warm) {
         if let Some(timer) = warm.timer.take() {

@@ -31,6 +31,8 @@
 //                         handlePendingPermissionRequest answers a prompt;
 //                         any other `session.*` call -> { success: true }
 //   runtime.shutdown   -> {}
+// With FAKE_COPILOT_LAST_LINE set, only a prompt's last line picks the script:
+// what the user wrote, below what CoC adds.
 // With FAKE_COPILOT_LOG set, every message from the client is appended there
 // as a JSON line (method and params, or the answer to a CLI request).
 'use strict';
@@ -200,7 +202,7 @@ function onSession(id, method, params) {
                 reply(sessionId, `steered: ${params.prompt}`);
                 return;
             }
-            turn(sessionId, params.prompt);
+            turn(sessionId, process.env.FAKE_COPILOT_LAST_LINE ? params.prompt.trimEnd().split('\n').pop() : params.prompt);
             return;
         case 'session.abort':
             write({ jsonrpc: '2.0', id, result: {} });

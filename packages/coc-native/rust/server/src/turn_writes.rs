@@ -477,6 +477,23 @@ impl LiveTurn {
         target
     }
 
+    /// Note where a message sent into the turn goes in the reply, before the
+    /// provider has it. `None` once the reply is final.
+    pub fn steer(self: &Arc<Self>, id: &str) -> Option<Place> {
+        let mut state = self.lock();
+        if state.finalized {
+            return None;
+        }
+        let marker = Js::obj(vec![
+            ("type", Js::str("steering")),
+            ("steeringId", Js::str(id)),
+            ("contentOffset", Js::Num(state.content.encode_utf16().count() as f64)),
+            ("timestamp", now()),
+        ]);
+        state.timeline.push(marker.clone());
+        Some(Place { turn: Arc::clone(self), marker })
+    }
+
     /// A stopped turn's open tool calls fail, as coc's `settleStoppedTools`.
     pub fn settle_stopped(&self) {
         let mut open: Vec<(Js, Js)> = Vec::new();
@@ -659,6 +676,33 @@ impl LiveTurn {
             Ok(Err(error)) => Err(write_failed("store the final turn", error)),
             Err(error) => Err(write_failed("store the final turn", error)),
         }
+    }
+}
+
+/// The place of a steered message in the reply.
+pub struct Place {
+    turn: Arc<LiveTurn>,
+    marker: Js,
+}
+
+impl Place {
+    /// Whether the provider took the message: then Node's `SteeringBoundary`,
+    /// otherwise the note is gone.
+    pub fn settle(self, taken: bool) -> Option<Value> {
+        let mut state = self.turn.lock();
+        let at = state.timeline.iter().position(|item| *item == self.marker)?;
+        if !taken {
+            state.timeline.remove(at);
+            return None;
+        }
+        let kinds = |item: &&Js| !matches!(text(item, "type"), "content" | "steering");
+        let events = state.timeline[..at].iter().filter(kinds).count();
+        let marker = &mut state.timeline[at];
+        marker.set("timelineIndex", Js::Num(at as f64));
+        marker.set("eventOffset", Js::Num(events as f64));
+        let mut boundary: Value = serde_json::from_str(&stringify(marker)).ok()?;
+        boundary.as_object_mut()?.remove("type");
+        Some(boundary)
     }
 }
 
