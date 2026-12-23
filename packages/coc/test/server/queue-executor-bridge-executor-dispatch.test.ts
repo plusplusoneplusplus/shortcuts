@@ -91,6 +91,7 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
     return {
         ...actual,
+        ImageBlobStore: { loadImages: vi.fn().mockResolvedValue([]) },
         resolveSkillSync: vi.fn().mockReturnValue(undefined),
     };
 });
@@ -110,19 +111,6 @@ vi.mock('../../src/server/tasks/task-yaml', async (importOriginal) => ({
 vi.mock('../../src/ai-invoker', function () { return ({
     createCLIAIInvoker: vi.fn().mockReturnValue(vi.fn()),
 }); });
-
-vi.mock('../../src/server/queue/image-blob-store', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../src/server/queue/image-blob-store')>();
-    return {
-        ...actual,
-        ImageBlobStore: {
-            loadImages: vi.fn().mockResolvedValue([]),
-            saveImages: vi.fn(),
-            deleteImages: vi.fn(),
-            getBlobsDir: vi.fn(),
-        },
-    };
-});
 
 // Import AFTER all vi.mock() declarations
 import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';

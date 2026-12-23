@@ -19,7 +19,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { GitChange } from '@plusplusoneplusplus/coc-native';
 import { GitOperationRunner, type GitOperationOutcome } from '../../src/server/git/git-operation-runner';
-import { AUTO_PULL_MESSAGES, hasBlockingChanges, runAutoPullTick } from '../../src/server/git/auto-pull-tick';
+import { AUTO_PULL_MESSAGES, runAutoPullTick } from '../../src/server/git/auto-pull-tick';
 import { readAutoPullState } from '@plusplusoneplusplus/coc-native';
 
 const WS = 'ws-auto-pull';
@@ -99,18 +99,6 @@ async function flush(): Promise<void> {
     await new Promise(resolve => setImmediate(resolve));
     await new Promise(resolve => setImmediate(resolve));
 }
-
-describe('hasBlockingChanges', () => {
-    it('blocks on staged and on unstaged changes', () => {
-        expect(hasBlockingChanges([change('staged', 'a.ts')])).toBe(true);
-        expect(hasBlockingChanges([change('unstaged', 'a.ts')])).toBe(true);
-    });
-
-    it('does not block on untracked files alone, or on an empty tree', () => {
-        expect(hasBlockingChanges([change('untracked', 'scratch.txt')])).toBe(false);
-        expect(hasBlockingChanges([])).toBe(false);
-    });
-});
 
 describe('runAutoPullTick outcomes', () => {
     it('skips when a pull job is already running, without touching the tree', async () => {

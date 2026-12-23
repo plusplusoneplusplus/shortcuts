@@ -1,3 +1,4 @@
+import { runRemoteServerOp } from '@plusplusoneplusplus/coc-native';
 import type { RemoteServerHealth, RemoteServerKind } from './remote-server-types';
 
 const FETCH_TIMEOUT_MS = 5_000;
@@ -12,19 +13,7 @@ interface HealthTarget {
     lastError?: string;
 }
 
-/** ServerService.GetServer's `server` as Connect JSON (int64 is a string). */
-interface ServerJson {
-    name?: unknown;
-    version?: unknown;
-    identity?: unknown;
-    startedAt?: unknown;
-    chatCount?: unknown;
-    commit?: unknown;
-}
-
 const RPC_JSON_HEADERS = { 'Content-Type': 'application/json' };
-
-const text = (v: unknown): string | undefined => typeof v === 'string' && v.trim() ? v : undefined;
 
 /** Outcome of a remote restart request. */
 export interface RemoteRestartResult {
@@ -68,20 +57,11 @@ export async function requestRemoteServerRestart(
     }
 }
 
+/** Asks a remote's ServerService.GetServer how it is; never rejects. */
 export async function checkRemoteServerHealth(target: HealthTarget): Promise<RemoteServerHealth> {
-    const lastChecked = Date.now();
-    if (!target.baseUrl) {
-        return {
-            serverId: target.serverId,
-            kind: target.kind,
-            status: 'offline',
-            tunnelId: target.tunnelId,
-            localPort: target.localPort,
-            publicUrl: target.publicUrl,
-            lastChecked,
-            error: target.lastError ?? 'No effective endpoint is available',
-        };
-    }
+    const report = (answer: { server?: unknown; error?: string }) =>
+        runRemoteServerOp<RemoteServerHealth>({ op: 'healthReport', target, now: Date.now(), ...answer });
+    if (!target.baseUrl) return report({});
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
@@ -93,51 +73,10 @@ export async function checkRemoteServerHealth(target: HealthTarget): Promise<Rem
             signal: controller.signal,
         });
         clearTimeout(timer);
-        if (!res.ok) {
-            return {
-                serverId: target.serverId,
-                kind: target.kind,
-                status: 'offline',
-                effectiveUrl: target.baseUrl,
-                tunnelId: target.tunnelId,
-                localPort: target.localPort,
-                publicUrl: target.publicUrl,
-                lastChecked: Date.now(),
-                error: `HTTP ${res.status}`,
-            };
-        }
-
-        const server = ((await res.json()) as { server?: ServerJson }).server ?? {};
-        const startedAt = typeof server.startedAt === 'string' ? Date.parse(server.startedAt) : NaN;
-        const chatCount = Number(server.chatCount ?? 0);
-        return {
-            serverId: target.serverId,
-            kind: target.kind,
-            status: 'online',
-            serverIdentity: text(server.identity),
-            effectiveUrl: target.baseUrl,
-            version: text(server.version),
-            commit: text(server.commit),
-            serverName: text(server.name),
-            uptime: Number.isFinite(startedAt) ? Math.max(0, Math.floor((Date.now() - startedAt) / 1000)) : undefined,
-            processCount: Number.isFinite(chatCount) ? chatCount : undefined,
-            tunnelId: target.tunnelId,
-            localPort: target.localPort,
-            publicUrl: target.publicUrl,
-            lastChecked: Date.now(),
-        };
+        if (!res.ok) return report({ error: `HTTP ${res.status}` });
+        return report({ server: ((await res.json()) as { server?: unknown }).server });
     } catch (error) {
         clearTimeout(timer);
-        return {
-            serverId: target.serverId,
-            kind: target.kind,
-            status: 'offline',
-            effectiveUrl: target.baseUrl,
-            tunnelId: target.tunnelId,
-            localPort: target.localPort,
-            publicUrl: target.publicUrl,
-            lastChecked: Date.now(),
-            error: error instanceof Error ? error.message : String(error),
-        };
+        return report({ error: error instanceof Error ? error.message : String(error) });
     }
 }

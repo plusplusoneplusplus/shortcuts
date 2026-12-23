@@ -28,7 +28,7 @@
  * fires. That keeps this module stateless and testable.
  */
 
-import { tryMatchDangerousCommand } from '@plusplusoneplusplus/coc-native';
+import { dangerousCommandVerdict, tryMatchDangerousCommand } from '@plusplusoneplusplus/coc-native';
 
 /** What the user (or the host, on their behalf) decided about one command. */
 export type DangerousCommandDecision = 'approve-once' | 'approve-session' | 'deny';
@@ -162,24 +162,6 @@ export function extractPermissionRequestShellCommand(
     return command;
 }
 
-/** What the model is told when a command is blocked. */
-export function buildDangerousCommandDenialMessage(
-    match: DangerousCommandMatch,
-    reason: 'denied' | 'no-approver' | 'error',
-): string {
-    const why =
-        reason === 'denied'
-            ? 'The user denied it.'
-            : reason === 'no-approver'
-              ? 'This turn is not interactive, so there was no one to approve it.'
-              : 'The approval prompt failed, so it was denied.';
-    return (
-        `Blocked by the CoC dangerous-command guard: ${match.description} ` +
-        `(rule ${match.ruleId}, matched \`${match.matchedSegment}\`). ${why} ` +
-        'Do not retry this command — tell the user what you wanted to run and why, and let them decide.'
-    );
-}
-
 /** The matcher seam, so tests do not need the native addon. */
 export type DangerousCommandMatcher = (command: string) => {
     matched: boolean;
@@ -222,48 +204,21 @@ export async function screenDangerousCommand(
         matchedSegment: verdict.matchedSegment ?? command,
     };
 
-    // A rule fired, so from here on every exit reports one audit record. The
-    // sink is best-effort: an audit write must never be the reason a turn dies.
-    const report = (decision: DangerousCommandAuditDecision): void => {
+    let answer: DangerousCommandDecision | 'error' | undefined;
+    if (guard.requestApproval) {
         try {
-            guard.reportDecision?.({ ruleId: match.ruleId, decision, timestamp: new Date().toISOString() });
+            answer = await guard.requestApproval({ ...match, toolName, command }, options.signal);
         } catch {
-            // Ignore — the decision itself still stands.
+            answer = 'error';
         }
-    };
-
-    if (!guard.requestApproval) {
-        report('auto-denied-non-interactive');
-        return {
-            allowed: false,
-            match,
-            decision: 'deny',
-            denialMessage: buildDangerousCommandDenialMessage(match, 'no-approver'),
-        };
     }
-
-    let decision: DangerousCommandDecision;
+    const { result, audit } = dangerousCommandVerdict(match, answer);
+    // Every fired rule leaves one audit record. The sink is best-effort: an
+    // audit write must never be the reason a turn dies.
     try {
-        decision = await guard.requestApproval({ ...match, toolName, command }, options.signal);
+        guard.reportDecision?.({ ruleId: match.ruleId, decision: audit, timestamp: new Date().toISOString() });
     } catch {
-        report('denied');
-        return {
-            allowed: false,
-            match,
-            decision: 'deny',
-            denialMessage: buildDangerousCommandDenialMessage(match, 'error'),
-        };
+        // Ignore — the decision itself still stands.
     }
-
-    if (decision === 'deny') {
-        report('denied');
-        return {
-            allowed: false,
-            match,
-            decision,
-            denialMessage: buildDangerousCommandDenialMessage(match, 'denied'),
-        };
-    }
-    report(decision === 'approve-session' ? 'approved-session' : 'approved-once');
-    return { allowed: true, match, decision };
+    return result;
 }

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AIProcess, ConversationTurn } from '@plusplusoneplusplus/forge';
-import { resolveTeamsReactionOutcome, teamsReactionOutcomeInstructions } from '../../../src/server/messaging/teams-reaction-outcome';
+import { teamsReactionOutcomeInstructions } from '@plusplusoneplusplus/coc-native';
+import { resolveTeamsReactionOutcome } from '../../../src/server/messaging/teams-reaction-outcome';
 
 describe('Teams reaction structured outcomes', () => {
     const job = {

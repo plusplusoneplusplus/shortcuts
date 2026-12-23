@@ -96,7 +96,7 @@ async fn archived_count(ctx: &Js, host: &impl Host) -> Result<f64, ToolError> {
 /// or failed) with no activity after its cutoff, which is its own Resolve mark
 /// (none after a Reopen), else the project's `adoptedAt`.
 /// `{ status, activityAt?, mark?, adoptedAt? }`.
-pub(super) fn is_resolved(state: &Js) -> bool {
+pub(crate) fn is_resolved(state: &Js) -> bool {
     let status = state.prop("status");
     if is(&status, "cancelled") {
         return true;

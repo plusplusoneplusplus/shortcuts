@@ -4,7 +4,7 @@ import { executeImplementPlanWithPrGate } from '../../src/server/queue/implement
 import {
     buildImplementPlanPrSubmitPrompt,
     parseImplementPlanPrSubmitResult,
-} from '../../src/server/queue/implement-plan-pr-submit';
+} from '@plusplusoneplusplus/coc-native';
 import { createMockProcessStore } from '../helpers/mock-process-store';
 
 const BASELINE_SHA = 'a'.repeat(40);

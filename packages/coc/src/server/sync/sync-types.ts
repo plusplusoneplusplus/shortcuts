@@ -1,14 +1,9 @@
 /**
- * Shared types for the notes sync engine and its kernels.
- *
- * Kept in a dependency-free module so the git/mirror/conflict/transaction
- * kernels can share the status and logger contracts without importing each
- * other or the engine facade.
+ * Shared types for the notes sync engine and its scheduler.
  */
 
 import type { AIInvoker } from '@plusplusoneplusplus/forge';
 import type {
-    NativeSyncMergePlan,
     NativeSyncReconcileReport,
     NativeSyncResolutionReport,
 } from '@plusplusoneplusplus/coc-native';
@@ -51,18 +46,6 @@ export interface SyncStatus {
      * idle tick; it is replaced when a newer tick resolves conflicts.
      */
     lastResolution: NativeSyncResolutionReport | null;
-}
-
-/** What the one-time initial reconcile did, for reporting and for tests. */
-export interface ReconcileResult {
-    /** Every path's outcome, plus the counts the status report is built from. */
-    plan: NativeSyncMergePlan;
-    /** SHA of the squashed merge commit, or the remote's HEAD when nothing changed. */
-    mergedCommit: string;
-    /** Tag holding the remote's pre-merge HEAD, or null when nothing was pushed. */
-    backupTag: string | null;
-    /** The same outcome as the status reports it, as persisted on the marker. */
-    report: NativeSyncReconcileReport;
 }
 
 export interface SyncEngineOptions {

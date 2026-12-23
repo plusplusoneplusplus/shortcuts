@@ -9,7 +9,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use coc_native_core::mcp_bridge::{HostRequest, McpBridge, ToolHost, MCP_HEARTBEAT_MS};
+use coc_native_core::mcp_bridge::{stdio, HostRequest, McpBridge, ToolHost, MCP_HEARTBEAT_MS};
 use napi::bindgen_prelude::{Env, Function, Promise, PromiseRaw, Result};
 use napi::{Error, Status};
 use napi_derive::napi;
@@ -95,4 +95,23 @@ impl NativeCocToolBridge {
     pub fn close_all(&self) {
         self.bridge.close_all();
     }
+}
+
+/// Runs this process as the stdio bridge child: MCP on stdin and stdout, tools
+/// on the CoC server at `endpoint`. Resolves once stdin ended and every
+/// message is answered.
+#[napi(ts_return_type = "Promise<void>")]
+pub fn run_coc_tool_stdio_bridge<'env>(
+    env: &'env Env,
+    endpoint: String,
+    token: String,
+) -> Result<PromiseRaw<'env, ()>> {
+    env.spawn_future(async move {
+        let input = std::io::BufReader::new(std::io::stdin());
+        stdio::run(&endpoint, &token, input, std::io::stdout(), |message| {
+            eprintln!("[coc-llm-tools] {message}");
+        })
+        .await;
+        Ok(())
+    })
 }

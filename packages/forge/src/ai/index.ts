@@ -7,7 +7,6 @@
 export {
     AIBackendType,
     AIInvocationResult,
-    DEFAULT_PROMPTS,
     // Shared AI execution types (relocated from map-reduce)
     type PromptItem,
     type AIInvoker,
@@ -20,18 +19,10 @@ export {
 
 // AI Command Types
 export {
-    AICommand,
     AICommandMode,
-    DEFAULT_AI_COMMANDS,
     SerializedAICommand,
     SerializedAIMenuConfig
 } from './command-types';
-
-// Prompt Builder (Pure)
-export {
-    PromptContext,
-    buildPromptFromContext
-} from './prompt-builder';
 
 // Process Types
 export {

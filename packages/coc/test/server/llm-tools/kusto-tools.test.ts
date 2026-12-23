@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { runScriptWithOwnerTools } from '../../../src/server/executors/owner-script-runner';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
-import { isExtensionScriptTool, validateExtensionScriptTools } from '../../../src/server/canvas-extensions/script-tools';
+import { isExtensionScriptTool, validateExtensionScriptTools } from '@plusplusoneplusplus/coc-native';
 import { llmToolParameterSchemas, summarizeToolParameters } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import * as fs from 'fs';

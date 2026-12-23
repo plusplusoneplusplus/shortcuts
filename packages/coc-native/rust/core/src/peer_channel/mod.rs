@@ -21,6 +21,7 @@
 //! on after 24 hours.
 
 pub mod client;
+pub mod routing;
 pub mod store;
 pub mod wire;
 

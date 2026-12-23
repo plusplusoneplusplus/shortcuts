@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BrowserStreamInput } from '@plusplusoneplusplus/coc-shared/coc';
-import { browserInputCall } from '../../../src/server/server-browser/tab-input';
+import { browserInputCall } from '@plusplusoneplusplus/coc-native';
 
 const size = { width: 1000, height: 500 };
 const key = (key: string, extra: Partial<Extract<BrowserStreamInput, { kind: 'key' }>> = {}) =>
