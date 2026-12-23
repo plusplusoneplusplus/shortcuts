@@ -2,6 +2,7 @@ import type { AddressInfo } from 'net';
 import { createPairingPort, createPhoneGateCheck, createTunnelPhonePort, hasTunnelPhones, installTailnetGate, type PairingPort, type TunnelPhonePort } from './phone-gate';
 import { createTailnetListener, type TailnetListener } from './tailnet-listener';
 import { takeFrontConfig } from './front';
+import { takeOwnerSwitches } from './owner-switches';
 import { createFrontEventHandler } from './front-events';
 import { createChatContext } from './rpc/chat-context';
 import { createScheduleContextQuery } from './schedule/schedule-context';
@@ -104,6 +105,7 @@ import { shortenHostname } from '@plusplusoneplusplus/coc-native';
 import { createRpcHandler } from './rpc/rpc-handler';
 import { TeamsChannelsRuntime } from './messaging/teams-channels-runtime';
 import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
+import { SlackChatsRuntime } from './messaging/slack-chats-runtime';
 import { readCocVersion } from './core/build-metadata';
 import { registerRpcServices } from './rpc/register-services';
 import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
@@ -182,6 +184,7 @@ interface CloseHandlerDeps {
     teamsReactions?: { dispose(): Promise<void> };
     teamsChats?: { dispose(): void };
     teamsChannels?: { dispose(): void };
+    slackChats?: { dispose(): void };
     whatsappMessagingManager?: { disconnect(): Promise<void>; disconnectForShutdown?(): Promise<void>; dispose(): void };
     syncEngines?: Map<string, SyncEngine>;
     autoPullManager?: { dispose(): void };
@@ -210,6 +213,7 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         await deps.teamsIc3OwnCommands?.dispose();
         deps.teamsChats?.dispose();
         deps.teamsChannels?.dispose();
+        deps.slackChats?.dispose();
         staleDetector.dispose();
         outputPruner.stopListening();
         deps.heapMonitor.dispose();
@@ -295,6 +299,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Behind the Rust front (front.ts) clients, phones and tunnels reach this
     // server at the front's address, not at the loopback port it listens on.
     const front = takeFrontConfig();
+    // Agents, terminals and sandboxes started from here must not inherit them.
+    takeOwnerSwitches();
     const publicHost = front?.host ?? host;
     const dataDir = options.dataDir ?? path.join(os.homedir(), '.coc');
     const devTunnelProfile = selectDevTunnelProfile({ profile: options.devTunnelProfile });
@@ -1037,6 +1043,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         credential: () => teamsMessagingManager.getMessagingCredential(),
         enabled: teamsMessagesEnabled,
     });
+    const slackChats = new SlackChatsRuntime({ dataDir, baseUrl: options.slackApiUrl });
     const notesFileOps = createNotesFileOps({ store, dataDir, searchService: notesSearchService });
     let tailnet: TailnetListener | undefined;
     let pairingPort: PairingPort | undefined;
@@ -1084,6 +1091,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         scheduleManager,
         teamsChats,
         teamsChannels,
+        slackChats,
         getWsServer: () => wsServer,
         notesGitTimerManager,
         autoPullManager,
@@ -1341,7 +1349,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             backgroundScheduler,
             mcpOauthDispose: mcpOauthInfra?.dispose,
             teamsMessagingManager,
-            teamsIc3OwnCommands, teamsReactions, teamsChats, teamsChannels,
+            teamsIc3OwnCommands, teamsReactions, teamsChats, teamsChannels, slackChats,
             whatsappMessagingManager,
             syncEngines,
             activeWorkspaceBackgroundRefresher,

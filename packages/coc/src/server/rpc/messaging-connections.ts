@@ -1,9 +1,9 @@
 /**
  * MessagingService connection RPCs: the Teams and WhatsApp messaging
- * connections as the Settings page reads and edits them.
+ * connections and the Slack account, as the Settings page reads and edits them.
  *
  * They call the typed connection operations built beside each manager
- * (`messaging/teams-messaging-handler.ts`, `whatsapp-messaging-handler.ts`)
+ * (`messaging/teams-messaging-handler.ts`, `whatsapp-messaging-handler.ts`, `slack-chats-runtime.ts`)
  * and the IC3 own-commands and reactions runtimes' status; an op's
  * {@link APIError} becomes the matching ConnectError.
  */
@@ -13,6 +13,7 @@ import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
     ChannelBindingSchema, MessagingGroupSchema, MessagingProvider, type ChannelBinding, type MessagingService,
 } from '@plusplusoneplusplus/coc-api';
+import type { SlackChatsRuntime } from '../messaging/slack-chats-runtime';
 import type { TeamsMessagingOps } from '../messaging/teams-messaging-handler';
 import type { WhatsAppMessagingOps } from '../messaging/whatsapp-messaging-handler';
 import { toConnectError } from './api-error';
@@ -21,6 +22,7 @@ import { toConnectError } from './api-error';
 export interface MessagingConnectionOps {
     teams?: TeamsMessagingOps;
     whatsapp?: WhatsAppMessagingOps;
+    slack?: Pick<SlackChatsRuntime, 'getStatus' | 'updateConfig' | 'reconnect'>;
     /** IC3 own-commands connectivity status, when that runtime runs. */
     teamsIc3OwnCommandsStatus?: () => unknown;
     /** Teams reactions runtime status, when that runtime runs. */
@@ -52,8 +54,20 @@ function whatsapp(ops: MessagingConnectionOps): WhatsAppMessagingOps {
     return ops.whatsapp;
 }
 
-function provider(value: MessagingProvider): MessagingProvider.TEAMS | MessagingProvider.WHATSAPP {
-    if (value === MessagingProvider.TEAMS || value === MessagingProvider.WHATSAPP) {return value;}
+/** What every connection answers. */
+interface Connection {
+    getStatus(): unknown;
+    updateConfig(config: JsonObject): unknown;
+    reconnect(body: { repair?: boolean }): Promise<{ status: unknown }>;
+}
+
+function connection(ops: MessagingConnectionOps, provider: MessagingProvider): Connection {
+    if (provider === MessagingProvider.TEAMS) {return teams(ops);}
+    if (provider === MessagingProvider.WHATSAPP) {return whatsapp(ops);}
+    if (provider === MessagingProvider.SLACK) {
+        if (!ops.slack) {throw new ConnectError('Slack is unavailable', Code.NotFound);}
+        return ops.slack;
+    }
     throw new ConnectError('provider is required', Code.InvalidArgument);
 }
 
@@ -70,14 +84,10 @@ async function connect<T>(run: () => T | Promise<T>): Promise<T> {
 
 /** Connection RPCs over the messaging connection ops. */
 export function createMessagingConnectionRpcs(ops: MessagingConnectionOps = {}): MessagingConnectionRpcs {
-    const status = (p: MessagingProvider.TEAMS | MessagingProvider.WHATSAPP): unknown =>
-        p === MessagingProvider.TEAMS ? teams(ops).getStatus() : whatsapp(ops).getStatus();
-
     return {
         getMessagingConnection: req => connect(() => {
-            const p = provider(req.provider);
-            const current = struct(status(p));
-            if (p !== MessagingProvider.TEAMS) {return { status: current };}
+            const current = struct(connection(ops, req.provider).getStatus());
+            if (req.provider !== MessagingProvider.TEAMS) {return { status: current };}
             return {
                 status: current,
                 ic3OwnCommands: optional(ops.teamsIc3OwnCommandsStatus),
@@ -86,23 +96,20 @@ export function createMessagingConnectionRpcs(ops: MessagingConnectionOps = {}):
         }),
 
         updateMessagingConnection: req => connect(async () => {
-            const p = provider(req.provider);
+            const target = connection(ops, req.provider);
             const config: JsonObject = req.config ?? {};
             let next: unknown;
             if (Object.keys(config).length > 0) {
-                next = p === MessagingProvider.TEAMS ? await teams(ops).updateConfig(config) : await whatsapp(ops).updateConfig(config);
+                next = await target.updateConfig(config);
             }
             if (req.reconnect) {
-                const answer = p === MessagingProvider.TEAMS
-                    ? await teams(ops).reconnect()
-                    : await whatsapp(ops).reconnect(req.repair ? { repair: true } : {});
-                next = answer.status;
+                next = (await target.reconnect(req.repair ? { repair: true } : {})).status;
             }
             if (next === undefined && Object.keys(config).length === 0) {
                 throw new ConnectError('Provide config fields or reconnect', Code.InvalidArgument);
             }
             // WhatsApp's config write answers { ok }, so read the status after it.
-            if (!next || (next as { ok?: unknown }).ok === true) {next = status(p);}
+            if (!next || (next as { ok?: unknown }).ok === true) {next = target.getStatus();}
             return { status: struct(next) };
         }),
 

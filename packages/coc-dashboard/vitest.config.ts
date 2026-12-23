@@ -21,7 +21,7 @@ const resolveAlias = [
     { find: 'open-color', replacement: path.resolve(__dirname, '../../node_modules/open-color/open-color.js') },
     { find: '@plusplusoneplusplus/coc/agents/testing', replacement: path.resolve(__dirname, '../coc/src/agents/testing/index.ts') },
     { find: /^@plusplusoneplusplus\/coc\/agents$/, replacement: path.resolve(__dirname, '../coc/src/agents/index.ts') },
-    { find: '@plusplusoneplusplus/coc-api', replacement: path.resolve(__dirname, '../coc-api/src/index.ts') },
+    { find: '@plusplusoneplusplus/coc-api/mock', replacement: path.resolve(__dirname, '../coc-api/src/mock/index.ts') },
     { find: '@plusplusoneplusplus/coc-api', replacement: path.resolve(__dirname, '../coc-api/src/index.ts') },
     { find: '@plusplusoneplusplus/monaco-kit/workers', replacement: path.resolve(__dirname, '../monaco-kit/src/workers.ts') },
     { find: '@plusplusoneplusplus/monaco-kit', replacement: path.resolve(__dirname, '../monaco-kit/src/index.ts') },

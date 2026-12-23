@@ -75,7 +75,7 @@ describe('buildAdminNavGroups', () => {
             General: ['Appearance', 'Chat', 'Voice'],
             AI: ['AI providers', 'Models', 'AI behavior', 'System prompts', 'Skills', 'Plugins', 'Dreams'],
             Workspace: ['Code & tools', 'Browser', 'Sandboxes'],
-            Connections: ['Accounts', 'Servers', 'Phones', 'Integrations', 'Teams', 'WhatsApp'],
+            Connections: ['Accounts', 'Servers', 'Phones', 'Integrations', 'Teams', 'Slack', 'WhatsApp'],
             System: ['Usage & costs', 'Server', 'Logs', 'Backup & reset'],
         });
     });

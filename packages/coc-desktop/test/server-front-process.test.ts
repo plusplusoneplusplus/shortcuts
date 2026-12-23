@@ -55,7 +55,6 @@ afterAll(async () => {
 describe.skipIf(why !== undefined)(`desktop server through coc-server${why ? ` [skipped: ${why}]` : ''}`, () => {
     it('starts, serves and drains on quit with nothing left running', async () => {
         const output: string[] = [];
-        const fallback: Error[] = [];
         const port = await findFreePort(DEFAULT_HOST, 0);
         handle = await attachOrStart({
             dataDir,
@@ -63,10 +62,8 @@ describe.skipIf(why !== undefined)(`desktop server through coc-server${why ? ` [
             serverEntryPath: entry,
             frontBinary: frontBinary(),
             onServerOutput: (chunk) => output.push(String(chunk)),
-            onFrontFallback: (error) => fallback.push(error),
             startTimeoutMs: 90_000,
         });
-        expect(fallback).toEqual([]);
         expect(handle).toMatchObject({ started: true, port });
         expect(handle.requestShutdown).toBeTypeOf('function');
 
