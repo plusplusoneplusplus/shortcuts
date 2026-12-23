@@ -13,12 +13,13 @@
 //!    state, and gives the queue its [`crate::turns::Outcome`].
 //!
 //! A step that fails ends the turn with its message, which the user reads;
-//! nothing is tried again in Node. No turn takes this path yet: each provider's
-//! [`crate::turns::Runner`] will, only while its `COC_TURN_OWNER_…` switch is on.
+//! nothing is tried again in Node. [`crate::chat_runner`] takes the turns of the
+//! providers whose `COC_TURN_OWNER_…` switch is on through these steps.
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use coc_native_core::ralph::json::Js;
 use serde::Serialize;
 use serde_json::{Map, Value};
 use tokio::sync::{mpsc, oneshot};
@@ -155,6 +156,9 @@ pub struct Settings {
     /// timer starts the turn, what would be asked is refused.
     #[serde(skip)]
     pub attended: bool,
+    /// Look for MCP servers that want the user to sign in ([`Event::SignIn`]).
+    #[serde(skip)]
+    pub sign_ins: bool,
 }
 
 /// What the model is told. Serialized like [`Settings`].
@@ -311,6 +315,9 @@ pub struct Reply {
     pub usage: Option<Value>,
     /// Copilot's id of the user's message, which a rewind goes back to.
     pub user_message_event_id: Option<String>,
+    /// The turn's tool calls as they are stored, when the provider knows more
+    /// of them than the live turn has: Copilot's say what was permitted.
+    pub tool_calls: Option<Vec<Js>>,
 }
 
 /// Runs a prepared turn on one provider.
@@ -320,6 +327,12 @@ pub trait Provider: Send + Sync {
     /// still replies with what there was. The live turn is begun before this
     /// and finished after it.
     async fn run(&self, turn: &Prepared, links: Links) -> Reply;
+
+    /// End what it keeps running for the chat's next turn, which runs elsewhere.
+    async fn leave(&self, _chat: &str) {}
+
+    /// End everything it keeps running: this process stops.
+    async fn stop(&self) {}
 }
 
 #[cfg(test)]

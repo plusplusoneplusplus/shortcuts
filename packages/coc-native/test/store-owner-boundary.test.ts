@@ -30,7 +30,7 @@ const step = async (name, fn) => {
 };
 (async () => {
     await step('owners', () => { out.ownersList = JSON.stringify(addon.storeOwners()); });
-    for (const id of ['notes_index', 'comments', 'schedules', 'accounts', 'teams_chats', 'account_chats', 'pairings', 'voice', 'sandboxes', 'terminals', 'language_servers', 'page_sockets', 'canvas_extensions', 'mcp_client', 'tool_scripts', 'agent_catalog', 'chat_skills', 'remote_servers', 'agent_tools', 'logs', 'sqlite', 'git_ops', 'settings', 'queue', 'chat_timers']) {
+    for (const id of ['notes_index', 'comments', 'schedules', 'accounts', 'teams_chats', 'account_chats', 'pairings', 'voice', 'sandboxes', 'terminals', 'language_servers', 'page_sockets', 'canvas_extensions', 'mcp_client', 'tool_scripts', 'agent_catalog', 'chat_skills', 'remote_servers', 'agent_tools', 'logs', 'sqlite', 'git_ops', 'settings', 'queue', 'chat_timers', 'pr_watches', 'projects']) {
         await step('assert:' + id, () => addon.assertNodeMayOpenStore(id));
     }
     await step('notesIndex', () => addon.buildNotesIndex(process.argv[2]));
@@ -71,7 +71,7 @@ function notesRoot(): string {
 
 describe('store owners', () => {
     it('are all node by default, and Node may open every store', () => {
-        expect(storeOwners()).toEqual({ notes_index: 'node', comments: 'node', schedules: 'node', accounts: 'node', teams_chats: 'node', account_chats: 'node', pairings: 'node', voice: 'node', sandboxes: 'node', terminals: 'node', language_servers: 'node', page_sockets: 'node', canvas_extensions: 'node', mcp_client: 'node', tool_scripts: 'node', agent_catalog: 'node', chat_skills: 'node', remote_servers: 'node', agent_tools: 'node', logs: 'node', sqlite: 'node', git_ops: 'node', settings: 'node', queue: 'node', chat_timers: 'node' });
+        expect(storeOwners()).toEqual({ notes_index: 'node', comments: 'node', schedules: 'node', accounts: 'node', teams_chats: 'node', account_chats: 'node', pairings: 'node', voice: 'node', sandboxes: 'node', terminals: 'node', language_servers: 'node', page_sockets: 'node', canvas_extensions: 'node', mcp_client: 'node', tool_scripts: 'node', agent_catalog: 'node', chat_skills: 'node', remote_servers: 'node', agent_tools: 'node', logs: 'node', sqlite: 'node', git_ops: 'node', settings: 'node', queue: 'node', chat_timers: 'node', pr_watches: 'node', projects: 'node' });
         for (const id of STORE_IDS) {
             expect(storeOwner(id)).toBe('node');
             expect(() => assertNodeMayOpenStore(id)).not.toThrow();
@@ -86,7 +86,7 @@ describe('store owners', () => {
         const out = inChild({}, notesRoot());
         expect(JSON.parse(out.ownersList)).toEqual([
             { id: 'notes_index', owner: 'node' }, { id: 'comments', owner: 'node' }, { id: 'schedules', owner: 'node' }, { id: 'accounts', owner: 'node' }, { id: 'teams_chats', owner: 'node' }, { id: 'account_chats', owner: 'node' }, { id: 'pairings', owner: 'node' }, { id: 'voice', owner: 'node' }, { id: 'sandboxes', owner: 'node' }, { id: 'terminals', owner: 'node' }, { id: 'language_servers', owner: 'node' }, { id: 'page_sockets', owner: 'node' }, { id: 'canvas_extensions', owner: 'node' }, { id: 'mcp_client', owner: 'node' }, { id: 'tool_scripts', owner: 'node' }, { id: 'agent_catalog', owner: 'node' }, { id: 'chat_skills', owner: 'node' }, { id: 'remote_servers', owner: 'node' }, { id: 'agent_tools', owner: 'node' }, { id: 'logs', owner: 'node' }, { id: 'sqlite', owner: 'node' },
-            { id: 'git_ops', owner: 'node' }, { id: 'settings', owner: 'node' }, { id: 'queue', owner: 'node' }, { id: 'chat_timers', owner: 'node' },
+            { id: 'git_ops', owner: 'node' }, { id: 'settings', owner: 'node' }, { id: 'queue', owner: 'node' }, { id: 'chat_timers', owner: 'node' }, { id: 'pr_watches', owner: 'node' }, { id: 'projects', owner: 'node' },
         ]);
         expect(out).toMatchObject({
             'assert:notes_index': 'ok', 'assert:comments': 'ok', 'assert:schedules': 'ok', 'assert:accounts': 'ok', 'assert:teams_chats': 'ok', 'assert:account_chats': 'ok', 'assert:pairings': 'ok', 'assert:voice': 'ok', 'assert:sandboxes': 'ok', 'assert:terminals': 'ok', 'assert:language_servers': 'ok', 'assert:page_sockets': 'ok', 'assert:canvas_extensions': 'ok', 'assert:mcp_client': 'ok', 'assert:tool_scripts': 'ok', 'assert:agent_catalog': 'ok', 'assert:chat_skills': 'ok', 'assert:remote_servers': 'ok', 'assert:agent_tools': 'ok', 'assert:logs': 'ok', 'assert:sqlite': 'ok', notesIndex: 'ok', pageComments: 'ok', scheduleWrite: 'ok', storedComments: 'ok', gitOps: 'ok', settings: 'ok',

@@ -1,6 +1,7 @@
 /**
  * The Rust switches (`COC_STORE_OWNER_*`, `COC_SERVICE_OWNER_*`,
- * `COC_TURN_OWNER_*`, `COC_SERVE_RUST_FRONT`, `COC_DESKTOP_RUST_FRONT`) belong to this server
+ * `COC_TURN_OWNER_*`, `COC_CLI_OWNER`, `COC_SERVE_RUST_FRONT`,
+ * `COC_DESKTOP_RUST_FRONT`) belong to this server
  * only. {@link takeOwnerSwitches} removes them from the environment once the
  * server has read them, as `takeFrontConfig` does with the front's secret, so
  * agents, terminals, sandboxes and the test servers they start never see
@@ -16,7 +17,7 @@
  */
 import { storeOwners, turnOwners } from '@plusplusoneplusplus/coc-native';
 
-const SWITCH = /^COC_(STORE|SERVICE|TURN)_OWNER_|^COC_(SERVE|DESKTOP)_RUST_FRONT$/i;
+const SWITCH = /^COC_(STORE|SERVICE|TURN)_OWNER_|^COC_CLI_OWNER$|^COC_(SERVE|DESKTOP)_RUST_FRONT$/i;
 
 /** Whether `name` is one of the Rust switches. */
 export function isRustSwitch(name: string): boolean {

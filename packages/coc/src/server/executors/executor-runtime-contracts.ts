@@ -43,7 +43,8 @@ import type { McpOauthManager } from '../mcp-oauth';
 import type { LaunchRalphFn } from '../ralph/ralph-launch-service';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import type { CreateTriggerFn } from '../triggers/create-trigger-service';
-import type { TriggerManager } from '../triggers/trigger-manager';
+import type { TriggerWatches } from '../triggers/trigger-manager';
+import type { ServerTurns } from './server-turns';
 import type { TurnPerformanceRecorder } from './turn-performance-tracker';
 import type { KustoToolsRuntime } from '../kusto/kusto-client-runtime';
 import type { OwnerScriptRunner } from './owner-script-runner';
@@ -75,7 +76,7 @@ export interface CronInfraDeps {
 
 /** Late-bound trigger infrastructure deps (created after the executor registry). */
 export interface TriggerInfraDeps {
-    manager: TriggerManager;
+    manager: TriggerWatches;
     createTrigger?: CreateTriggerFn;
     /** Live `pullRequests.autoRepairProjectThreads`: auto-fix on by default for project threads' PRs. */
     autoRepairProjectThreads?: () => boolean;
@@ -111,6 +112,8 @@ export interface InFlightTurn {
     readonly controller: AbortController;
     /** Session this turn runs in, set as soon as the provider reports it. */
     sessionId?: string;
+    /** Set for a turn that runs in coc-server: a steer goes there. */
+    readonly server?: ServerTurns;
     /** Captures and commits a rendering boundary in the executor owning this turn. */
     steer?: (steeringId: string, dispatch: () => Promise<boolean>) => Promise<SteeringBoundary | false>;
 }

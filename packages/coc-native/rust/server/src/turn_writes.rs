@@ -50,6 +50,8 @@
 //!   `recordLlmToolApproval`): on its running row now, and on its end row and
 //!   event (`approvalOutcome`). → `{stamped}`: the id of the call whose row
 //!   took it, or `null`.
+//! - `nested` `{processId, eventJson}`: a call a tool script made (coc's
+//!   `ToolEvent`), as a row under the script's own.
 //! - `release` `{processId}`: the turn is over; its readers' streams end.
 //!
 //! Every failure to write is an error naming [`SWITCH`]: Node never writes the
@@ -99,6 +101,8 @@ const STOPPED: &str = "Stopped by user";
 const THROTTLE_CHUNKS: u32 = 400;
 const THROTTLE_TIME: Duration = Duration::from_secs(5);
 /// Its completion is a `suggestions` event Node makes, not a tool row.
+/// Runs a script whose own tool calls are rows under it.
+const SCRIPT_TOOL: &str = "run_tool_script";
 const SUGGESTIONS_TOOL: &str = "suggest_follow_ups";
 /// Lines buffered per `follow` stream before it waits for Node.
 const LINE_QUEUE: usize = 1024;
@@ -146,8 +150,15 @@ impl LiveTurns {
         }
     }
 
+    /// `turn` is over: its readers' streams end, and it is dropped unless a
+    /// newer turn replaced it.
+    pub fn end(&self, turn: &Arc<LiveTurn>) {
+        turn.close();
+        self.forget(turn);
+    }
+
     /// Drops `turn` once its events ended, unless a newer turn replaced it.
-    fn forget(&self, turn: &Arc<LiveTurn>) {
+    pub fn forget(&self, turn: &Arc<LiveTurn>) {
         let mut turns = self.lock();
         if turns.get(&turn.process).is_some_and(|current| Arc::ptr_eq(current, turn)) {
             turns.remove(&turn.process);
@@ -180,9 +191,46 @@ struct State {
     row_stored: bool,
     /// How the approval gate settled each gated call, for its end row.
     approvals: HashMap<String, Js>,
+    /// When the first text came (epoch ms), for the turn's performance row.
+    first_output: Option<i64>,
+    /// The follow-ups `suggest_follow_ups` offered, as coc's
+    /// `getPendingSuggestions`.
+    suggestions: Option<Js>,
+    /// The turn index the `suggestions` event names, when this process
+    /// publishes it (a turn that runs here); `None` leaves it to Node.
+    suggestion_turn: Option<f64>,
+    /// Steering markers whose message the provider has not taken yet: not
+    /// part of the reply until it does.
+    pending_steers: Vec<String>,
+    /// The turn takes no more steering (coc's `steeringClosed`).
+    steering_closed: bool,
+    /// The row each script's calls go under, by the id the script gave.
+    scripts: HashMap<String, Js>,
 }
 
 impl State {
+    /// coc's `buildToolEventHandler` for `suggest_follow_ups`: the offered
+    /// follow-ups are kept for the final turn, and published when this
+    /// process publishes the turn's events. A malformed result is ignored.
+    fn suggest(&mut self, event: &Js) {
+        let result = event.prop("result");
+        let result = if result.truthy() { result.js_string() } else { "{}".to_owned() };
+        let Some(parsed) = Js::parse(&result) else { return };
+        let list = match parsed.prop("suggestions") {
+            Js::Arr(list) if !list.is_empty() => Js::Arr(list),
+            _ => return,
+        };
+        self.suggestions = Some(list.clone());
+        if let Some(turn) = self.suggestion_turn {
+            let event = Js::obj(vec![
+                ("type", Js::str("suggestions")),
+                ("suggestions", list),
+                ("turnIndex", Js::Num(turn)),
+            ]);
+            self.send(Line::Event { event, item: None });
+        }
+    }
+
     /// coc's `checkThrottleAndFlush`: whether the row is due a write.
     fn due(&mut self) -> bool {
         self.chunks_since_flush += 1;
@@ -224,16 +272,91 @@ impl State {
         self.timeline.push(item);
     }
 
+    /// coc's `getTimelineBuffer`: the timeline without the steering markers
+    /// whose message is still on its way.
+    fn visible(&self) -> Vec<Js> {
+        if self.pending_steers.is_empty() {
+            return self.timeline.clone();
+        }
+        let pending = |item: &Js| {
+            text(item, "type") == "steering"
+                && self.pending_steers.iter().any(|id| text(item, "steeringId") == id)
+        };
+        self.timeline.iter().filter(|item| !pending(item)).cloned().collect()
+    }
+
     /// coc's `liveStreamingTurn`: nothing once finished or before any output.
     fn live(&self) -> Js {
-        if self.finalized || (self.content.is_empty() && self.timeline.is_empty()) {
+        let timeline = self.visible();
+        if self.finalized || (self.content.is_empty() && timeline.is_empty()) {
             return Js::Null;
         }
-        Js::obj(vec![
-            ("content", Js::str(self.content.clone())),
-            ("timeline", Js::Arr(self.timeline.clone())),
-        ])
+        Js::obj(vec![("content", Js::str(self.content.clone())), ("timeline", Js::Arr(timeline))])
     }
+}
+
+/// Where a steered message sits in the reply while the provider decides
+/// whether it takes it ([`LiveTurn::steer`]). Dropped unsettled, the message
+/// counts as not taken.
+pub struct Place {
+    turn: Option<Arc<LiveTurn>>,
+    id: String,
+}
+
+impl Place {
+    /// The provider's answer: the message's boundary (coc's
+    /// `SteeringBoundary`: `{steeringId, contentOffset, timelineIndex,
+    /// eventOffset, timestamp}`) when it took it, for Node's `steerProcess`
+    /// to answer with; `None`, and no marker left, when it did not, and the
+    /// message waits for its own turn. Node flushes the reply's row after a
+    /// taken message so a reader that loads the chat sees the marker; the
+    /// caller does the same with [`LiveTurn::flush`].
+    pub fn settle(mut self, taken: bool) -> Option<Value> {
+        let turn = self.turn.take()?;
+        turn.settle_steering(&self.id, taken).map(|boundary| to_json(&boundary))
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        if let Some(turn) = self.turn.take() {
+            turn.settle_steering(&self.id, false);
+        }
+    }
+}
+
+fn to_json(value: &Js) -> Value {
+    value.stringify().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or(Value::Null)
+}
+
+/// forge's `mergeConsecutiveContentItems`.
+pub fn merge_content(timeline: Vec<Js>) -> Vec<Js> {
+    let mut merged: Vec<Js> = Vec::with_capacity(timeline.len());
+    let mut open: Option<(Js, String)> = None;
+    let close = |merged: &mut Vec<Js>, open: &mut Option<(Js, String)>| {
+        if let Some((timestamp, content)) = open.take() {
+            merged.push(Js::obj(vec![
+                ("type", Js::str("content")),
+                ("timestamp", timestamp),
+                ("content", Js::Str(content)),
+            ]));
+        }
+    };
+    for item in timeline {
+        if is_content(&item) {
+            let piece = item.prop("content");
+            let piece = if piece.is_nullish() { String::new() } else { piece.js_string() };
+            match &mut open {
+                Some((_, content)) => content.push_str(&piece),
+                None => open = Some((item.prop("timestamp"), piece)),
+            }
+        } else {
+            close(&mut merged, &mut open);
+            merged.push(item);
+        }
+    }
+    close(&mut merged, &mut open);
+    merged
 }
 
 /// The tool call of a timeline item, to change in place.
@@ -272,7 +395,7 @@ fn stringify(value: &Js) -> String {
 }
 
 /// A write failed: the turn fails, naming the switch that put it here.
-fn write_failed(what: &str, error: impl std::fmt::Display) -> String {
+pub fn write_failed(what: &str, error: impl std::fmt::Display) -> String {
     format!("coc-server could not {what} ({SWITCH}): {error}")
 }
 
@@ -327,6 +450,7 @@ impl LiveTurn {
     /// Reply text from the provider; `true` when the row is due a write.
     pub fn chunk(&self, chunk: &str) -> bool {
         let mut state = self.lock();
+        state.first_output.get_or_insert_with(now_millis);
         state.content.push_str(chunk);
         let item = Js::obj(vec![
             ("type", Js::str("content")),
@@ -351,10 +475,11 @@ impl LiveTurn {
             "tool-progress" => return self.progress(event),
             _ => return false,
         };
+        let mut state = self.lock();
         if kind == "tool-complete" && text(event, "toolName") == SUGGESTIONS_TOOL {
+            state.suggest(event);
             return false;
         }
-        let mut state = self.lock();
         // A gated call settles its approval before it ends: the outcome rides
         // on its end row and event.
         let approval = match kind {
@@ -449,22 +574,7 @@ impl LiveTurn {
         };
         let target = match target {
             Some(id) => Some(id),
-            None => {
-                let running: Vec<Js> = state
-                    .timeline
-                    .iter()
-                    .rev()
-                    .map(|item| item.prop("toolCall"))
-                    .filter(|call| {
-                        call.truthy()
-                            && text(call, "status") == "running"
-                            && !call.prop("approvalOutcome").truthy()
-                            && same_tool_name(text(call, "name"), tool_name)
-                    })
-                    .map(|call| call.prop("id"))
-                    .collect();
-                running.into_iter().find(|id| !state.settled(id))
-            }
+            None => Self::running(&state, tool_name, |call| !call.prop("approvalOutcome").truthy()),
         };
         let id = target.clone().or(given)?;
         let Js::Str(key) = id.clone() else { return None };
@@ -475,6 +585,45 @@ impl LiveTurn {
         }
         state.approvals.insert(key, outcome);
         target
+    }
+
+    /// The newest running call of tool `name` that `fits`.
+    fn running(state: &State, name: &str, fits: impl Fn(&Js) -> bool) -> Option<Js> {
+        state
+            .timeline
+            .iter()
+            .rev()
+            .map(|item| item.prop("toolCall"))
+            .filter(|call| {
+                call.truthy()
+                    && text(call, "status") == "running"
+                    && same_tool_name(text(call, "name"), name)
+                    && fits(call)
+            })
+            .map(|call| call.prop("id"))
+            .find(|id| !state.settled(id))
+    }
+
+    /// A call a tool script made, as coc's `buildNestedToolEventHandler` puts
+    /// it on the reply; `true` when the row is due a write. A script reached
+    /// over the MCP bridge gives an id no row has: its calls go under the
+    /// newest running script, the same one for all of them.
+    pub fn nested(&self, event: &Js) -> bool {
+        let mut event = event.clone();
+        if let Js::Str(given) = event.prop("parentToolCallId") {
+            let mut state = self.lock();
+            let known = state.scripts.get(&given).cloned();
+            let parent = known.unwrap_or_else(|| {
+                let own = Js::str(given.clone());
+                match state.latest_call(|call| call.prop("id") == own) {
+                    Some(_) => own,
+                    None => Self::running(&state, SCRIPT_TOOL, |_| true).unwrap_or(own),
+                }
+            });
+            state.scripts.insert(given, parent.clone());
+            event.set("parentToolCallId", parent);
+        }
+        self.tool(&event)
     }
 
     /// A stopped turn's open tool calls fail, as coc's `settleStoppedTools`.
@@ -515,6 +664,150 @@ impl LiveTurn {
             state.followers.clear();
         }
         complete
+    }
+
+    /// This process publishes the turn's events: a `suggestions` event names
+    /// `turn_index` (coc's `computeTurnIndex`).
+    pub fn publish_suggestions(&self, turn_index: f64) {
+        self.lock().suggestion_turn = Some(turn_index);
+    }
+
+    /// When the first text came (epoch ms).
+    pub fn first_output(&self) -> Option<i64> {
+        self.lock().first_output
+    }
+
+    /// The follow-ups the turn offered (coc's `getPendingSuggestions`).
+    pub fn suggestions(&self) -> Option<Js> {
+        self.lock().suggestions.clone()
+    }
+
+    /// The reply's text and its timeline as a final turn stores it (coc's
+    /// `capturePartialTurn`).
+    pub fn reply(&self) -> (String, Vec<Js>) {
+        let state = self.lock();
+        (state.content.clone(), merge_content(state.visible()))
+    }
+
+    /// How many items the timeline has, to read [`LiveTurn::tool_calls`] from.
+    pub fn mark(&self) -> usize {
+        self.lock().timeline.len()
+    }
+
+    /// The tool calls of the timeline from `from` on, each as its newest row
+    /// has it, in the order they started.
+    pub fn tool_calls(&self, from: usize) -> Vec<Js> {
+        let state = self.lock();
+        let mut calls: Vec<Js> = Vec::new();
+        for item in state.timeline.iter().skip(from) {
+            let call = item.prop("toolCall");
+            if !call.truthy() {
+                continue;
+            }
+            let id = call.prop("id");
+            match calls.iter_mut().find(|known| known.prop("id") == id) {
+                Some(known) => *known = call,
+                None => calls.push(call),
+            }
+        }
+        calls
+    }
+
+    /// One timeline item per id, changed in place as it settles, and its
+    /// event: coc's `buildCompactionHandler` (`compaction`, merged) and
+    /// `buildGoalCheckHandler` (`goal-check` / `goalCheck`, replaced).
+    /// `true` when the row is due a write.
+    pub fn keyed(&self, kind: &str, key: &str, value: Js, merge: bool) -> bool {
+        let mut state = self.lock();
+        let id = value.prop("id");
+        let found = state.timeline.iter_mut().find(|item| {
+            text(item, "type") == kind && item.prop(key).truthy() && item.prop(key).prop("id") == id
+        });
+        let value = match found {
+            Some(item) => {
+                let value = match (merge, item.prop(key)) {
+                    (true, Js::Obj(mut fields)) => {
+                        for (name, field) in value.spread_entries() {
+                            match fields.iter_mut().find(|(known, _)| *known == name) {
+                                Some(slot) => slot.1 = field,
+                                None => fields.push((name, field)),
+                            }
+                        }
+                        Js::Obj(fields)
+                    }
+                    _ => value,
+                };
+                item.set(key, value.clone());
+                value
+            }
+            None => {
+                let item = Js::obj(vec![
+                    ("type", Js::str(kind)),
+                    ("timestamp", now()),
+                    (key, value.clone()),
+                ]);
+                state.push(item);
+                value
+            }
+        };
+        let event = Js::obj(vec![("type", Js::str(kind)), (key, value)]);
+        state.send(Line::Event { event, item: None });
+        state.due()
+    }
+
+    /// coc's `steerRunningTurn`, before the provider is asked: the marker of
+    /// steering `id` goes in at the reply's current end, not yet part of the
+    /// reply. `None` once the turn takes no more steering. Settle the
+    /// [`Place`] with the provider's answer.
+    pub fn steer(self: &Arc<Self>, id: &str) -> Option<Place> {
+        let mut state = self.lock();
+        if state.finalized || state.steering_closed {
+            return None;
+        }
+        let offset = state.content.encode_utf16().count() as f64;
+        state.timeline.push(Js::obj(vec![
+            ("type", Js::str("steering")),
+            ("steeringId", Js::str(id)),
+            ("contentOffset", Js::Num(offset)),
+            ("timestamp", now()),
+        ]));
+        state.pending_steers.push(id.to_owned());
+        Some(Place { turn: Some(Arc::clone(self)), id: id.to_owned() })
+    }
+
+    /// The provider answered steering `id`: a message it did not take leaves
+    /// no marker; one it took keeps its marker, which learns where it sits.
+    fn settle_steering(&self, id: &str, taken: bool) -> Option<Js> {
+        let mut state = self.lock();
+        state.pending_steers.retain(|pending| pending != id);
+        let is_marker =
+            |item: &Js| text(item, "type") == "steering" && text(item, "steeringId") == id;
+        let at = state.timeline.iter().position(is_marker)?;
+        if !taken {
+            state.timeline.remove(at);
+            return None;
+        }
+        let merged = merge_content(state.visible());
+        let index = merged.iter().position(is_marker)?;
+        let events = merged[..index]
+            .iter()
+            .filter(|item| !matches!(text(item, "type"), "content" | "steering"))
+            .count();
+        let marker = &mut state.timeline[at];
+        marker.set("timelineIndex", Js::Num(index as f64));
+        marker.set("eventOffset", Js::Num(events as f64));
+        Some(Js::obj(vec![
+            ("steeringId", Js::str(id)),
+            ("contentOffset", marker.prop("contentOffset")),
+            ("timelineIndex", Js::Num(index as f64)),
+            ("eventOffset", Js::Num(events as f64)),
+            ("timestamp", marker.prop("timestamp")),
+        ]))
+    }
+
+    /// The turn takes no more steering (coc's `settleSteering`).
+    pub fn close_steering(&self) {
+        self.lock().steering_closed = true;
     }
 
     /// The reply so far (`null` when there is none) and every line after it,
@@ -586,7 +879,7 @@ impl LiveTurn {
             if state.finalized {
                 return Ok(());
             }
-            (state.content.clone(), stringify(&Js::Arr(state.timeline.clone())))
+            (state.content.clone(), stringify(&Js::Arr(merge_content(state.visible()))))
         };
         let process_id = self.process.clone();
         let stored = tokio::task::spawn_blocking(move || {
@@ -911,6 +1204,21 @@ impl TurnWrites {
             }
         });
         let writes = self.clone();
+        registry.register(AREA, "nested", move |body| {
+            let writes = writes.clone();
+            async move {
+                let turn = writes.turn(&body)?;
+                if turn.nested(&json_field(&body, "eventJson")?) {
+                    let database = Self::database(&writes.chats)
+                        .map_err(|error| ChannelError::new(ErrorCode::Internal, error))?;
+                    turn.flush(database, true)
+                        .await
+                        .map_err(|error| ChannelError::new(ErrorCode::Internal, error))?;
+                }
+                Ok(Value::Null)
+            }
+        });
+        let writes = self.clone();
         registry.register(AREA, "release", move |body| {
             let writes = writes.clone();
             async move {
@@ -935,6 +1243,34 @@ mod tests {
             lines.push(line_value(line).to_string());
         }
         lines
+    }
+
+    #[test]
+    fn a_steered_message_has_its_place_until_the_provider_answers() {
+        let turns = LiveTurns::default();
+        let turn = turns.begin("p");
+        turn.chunk("Before ");
+        let place = turn.steer("st1").expect("a running turn takes steering");
+        assert_eq!(turn.reply().1.len(), 1, "not part of the reply yet");
+        turn.chunk("after");
+        let boundary = place.settle(true).expect("taken");
+        assert_eq!(
+            boundary,
+            json!({
+                "steeringId": "st1", "contentOffset": 7, "timelineIndex": 1, "eventOffset": 0,
+                "timestamp": boundary["timestamp"],
+            })
+        );
+        let kinds: Vec<String> =
+            turn.reply().1.iter().map(|i| text(i, "type").to_owned()).collect();
+        assert_eq!(kinds, ["content", "steering", "content"]);
+
+        // One the provider refused, or nobody settled, leaves no marker.
+        assert_eq!(turn.steer("st2").unwrap().settle(false), None);
+        drop(turn.steer("st3").unwrap());
+        assert_eq!(turn.reply().1.len(), 3);
+        turn.close_steering();
+        assert!(turn.steer("st4").is_none(), "no more steering once it is closed");
     }
 
     #[test]
@@ -981,6 +1317,51 @@ mod tests {
             line["event"],
             r#"{"type":"tool-failed","toolCallId":"b","toolName":"unknown","parameters":{},"error":"Stopped by user"}"#
         );
+    }
+
+    #[test]
+    fn the_calls_of_a_script_go_under_its_row() {
+        let turn = LiveTurns::default().begin("p");
+        let start = |id: &str, tool: &str, parent: &str| {
+            js(&json!({
+                "type": "tool-start", "toolCallId": id, "toolName": tool, "parentToolCallId": parent,
+            })
+            .to_string())
+        };
+        let (_, mut rx) = turn.follow();
+        turn.tool(&start("one", "mcp__coc__run_tool_script", ""));
+        turn.nested(&start("one-1", "mcp_call", "bridge-1"));
+        turn.tool(&start("two", "mcp__coc__run_tool_script", ""));
+        turn.nested(&start("one-2", "mcp_call", "bridge-1"));
+        turn.nested(&start("two-1", "mcp_call", "bridge-2"));
+        turn.nested(&start("one-3", "mcp_call", "one"));
+        turn.tool(&js(
+            r#"{"type":"tool-complete","toolCallId":"one","toolName":"mcp__coc__run_tool_script"}"#,
+        ));
+        turn.tool(&js(
+            r#"{"type":"tool-complete","toolCallId":"two","toolName":"mcp__coc__run_tool_script"}"#,
+        ));
+        turn.nested(&start("late", "mcp_call", "bridge-3"));
+        let parents: Vec<(String, Value)> = drain(&mut rx)
+            .iter()
+            .map(|line| {
+                let line: Value = serde_json::from_str(line).unwrap();
+                let event: Value = serde_json::from_str(line["event"].as_str().unwrap()).unwrap();
+                (
+                    event["toolCallId"].as_str().unwrap().to_owned(),
+                    event["parentToolCallId"].clone(),
+                )
+            })
+            .filter(|(_, parent)| !parent.is_null())
+            .collect();
+        let expected = [
+            ("one-1", "one"),
+            ("one-2", "one"),
+            ("two-1", "two"),
+            ("one-3", "one"),
+            ("late", "bridge-3"),
+        ];
+        assert_eq!(parents, expected.map(|(id, parent)| (id.to_owned(), json!(parent))));
     }
 
     #[test]

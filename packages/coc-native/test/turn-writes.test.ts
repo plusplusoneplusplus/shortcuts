@@ -202,6 +202,38 @@ describe('TurnWrites', () => {
         expect(finishes).toEqual([['', undefined], [heads[0], '{"status":"completed"}'], [heads[1], '{"status":"cancelled"}']]);
     });
 
+    it('sends the calls of a tool script to an owned chat\'s reply', async () => {
+        const front = fake({});
+        const writes = new TurnWrites(front.channel);
+        writes.attach(bus().bus);
+        const event = { type: 'tool-start', toolCallId: 'n', parentToolCallId: 't' };
+        writes.nested('p', event);
+        const begun = writes.begin('p');
+        front.line({ live: null });
+        await begun;
+        writes.nested('p', event);
+        await tick();
+        expect(front.calls.filter(([op]) => op === 'nested')).toEqual([['nested', { processId: 'p', eventJson: JSON.stringify(event) }]]);
+    });
+
+    it('notes on the reply of a turn coc-server runs by itself, in order and past a failure', async () => {
+        const failures: string[] = [];
+        const front = fake({ approval: () => { throw new Error('no turn'); } });
+        const writes = new TurnWrites(front.channel);
+        writes.attach(bus().bus, message => failures.push(message));
+        const notes = writes.noteOn('q');
+        notes.nested({ type: 'tool-start', toolCallId: 'n' });
+        notes.approval({ toolName: 'mcp_call', outcome: 'allow' });
+        notes.nested({ type: 'tool-complete', toolCallId: 'n' });
+        await tick();
+        expect(front.calls).toEqual([
+            ['nested', { processId: 'q', eventJson: '{"type":"tool-start","toolCallId":"n"}' }],
+            ['approval', { processId: 'q', toolName: 'mcp_call', outcome: 'allow' }],
+            ['nested', { processId: 'q', eventJson: '{"type":"tool-complete","toolCallId":"n"}' }],
+        ]);
+        expect(failures).toEqual([expect.stringContaining('did not take approval for q')]);
+    });
+
     it('puts an approval and a tool\'s progress on the reply\'s rows as coc-server did', async () => {
         const front = fake({ approval: { stamped: 't' } });
         const writes = new TurnWrites(front.channel);
