@@ -21,10 +21,10 @@ use coc_api::v1::{CompletePromptRequest, CompletePromptResponse};
 use coc_native_core::chat_tools;
 use coc_native_core::preferences::read_global_preferences;
 use coc_native_core::ralph::json::Js;
+use coc_native_core::storage_snapshot::layout::PREFERENCES_FILE_NAME;
 use coc_native_core::store::prompt_history::{
     autocomplete_context, best_completion, trim_prefix, AutocompleteOptions,
 };
-use coc_native_core::storage_snapshot::layout::PREFERENCES_FILE_NAME;
 use serde::Deserialize;
 use serde_json::json;
 use tokio::sync::mpsc;
@@ -170,7 +170,7 @@ impl PromptCompletion {
         ai: Option<Js>,
         req: &CompletePromptRequest,
     ) -> Option<CompletePromptResponse> {
-        let past = if mode == Mode::Ai { None } else { self.from_history(&req.prefix).await };
+        let past = if mode == Mode::Ai { None } else { self.past_prompt(&req.prefix).await };
         let Some(ai) = ai else { return past };
         let (model, everywhere) = (ai.prop("model"), ai.prop("includeGlobalHistory").truthy());
         let given = |id: &str| Some(id.to_owned()).filter(|id| !id.is_empty());
@@ -226,7 +226,7 @@ impl PromptCompletion {
         Some(answer)
     }
 
-    async fn from_history(&self, prefix: &str) -> Option<CompletePromptResponse> {
+    async fn past_prompt(&self, prefix: &str) -> Option<CompletePromptResponse> {
         let (database, prefix) = (self.0.chats.get()?, prefix.to_owned());
         let best = tokio::task::spawn_blocking(move || {
             best_completion(&database, &prefix, *PREFIX.start() as f64)
