@@ -103,6 +103,8 @@ function failure(error: unknown): Error {
 export class TurnWrites {
     readonly #channel: () => InternalChannelClient;
     readonly #turns = new Map<string, Owned>();
+    /** Begins still waiting for coc-server's live turn. */
+    readonly #starting = new Map<string, Promise<void>>();
     #bus: TurnWritesBus | undefined;
     #log: (message: string) => void = () => undefined;
 
@@ -132,11 +134,30 @@ export class TurnWrites {
     /**
      * Hand `processId`'s turn to coc-server, before it runs: once this
      * resolves, the store's bus carries every event of the turn from there.
+     * A turn that is still running stays as it is: a turn that sends several
+     * messages (`/goal` rounds) is one turn, followed from its first round,
+     * as coc-server's `LiveTurns::begin` keeps an unfinished turn.
      */
     async begin(processId: string): Promise<void> {
         const bus = this.#bus;
         if (!bus) throw new Error(`coc-server cannot write this turn (${SWITCH}): no process store follows it`);
+        const starting = this.#starting.get(processId);
+        if (starting) {
+            await starting.catch(() => undefined);
+            return this.begin(processId);
+        }
         const prior = this.#turns.get(processId);
+        if (prior?.phase === 'running') return;
+        const started = this.#start(bus, processId, prior);
+        this.#starting.set(processId, started);
+        try {
+            await started;
+        } finally {
+            if (this.#starting.get(processId) === started) this.#starting.delete(processId);
+        }
+    }
+
+    async #start(bus: TurnWritesBus, processId: string, prior: Owned | undefined): Promise<void> {
         if (prior) {
             this.release(processId);
             await prior.ended;

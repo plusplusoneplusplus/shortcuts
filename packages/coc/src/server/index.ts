@@ -1124,6 +1124,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         comments: { queues: bridge, sendMessage: rpcDeps.chatMessages.sendMessage },
         projects: { ...rpcDeps.projects, changes: changeFeed },
         sandboxes: rpcDeps.sandboxes,
+        machineName: getServerName,
         mcpConfig,
         settings: { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService },
         teamsChats: frontTeamsChats,
@@ -1471,8 +1472,8 @@ export type { CoCExportPayload, ImportOptions } from './storage/export-import-ty
 export { EXPORT_SCHEMA_VERSION, validateExportPayload } from './storage/export-import-types';
 
 // Admin
-export { registerAdminRoutes, getBuiltInPrompts } from './admin/admin-handler';
-export type { AdminRouteOptions, BuiltInPrompt } from './admin/admin-handler';
+export { registerAdminRoutes } from './admin/admin-handler';
+export type { AdminRouteOptions } from './admin/admin-handler';
 
 // Scheduling
 export { ScheduleYamlPersistence } from './schedule/schedule-yaml-persistence';

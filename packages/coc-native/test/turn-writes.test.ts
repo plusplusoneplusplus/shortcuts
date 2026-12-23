@@ -100,6 +100,54 @@ describe('TurnWrites', () => {
         expect(writes.owns('p')).toBe(false);
     });
 
+    it('keeps one turn across the messages of a running turn (`/goal` rounds)', async () => {
+        const front = fake();
+        const writes = new TurnWrites(front.channel);
+        const { seen, bus: target } = bus();
+        writes.attach(target);
+        const at = '2026-01-01T00:00:00.000Z';
+        const chunk = (text: string) => front.line({ event: JSON.stringify({ type: 'chunk', content: text }), item: JSON.stringify({ type: 'content', timestamp: at, content: text }) });
+
+        const first = writes.begin('p');
+        front.line({ live: null });
+        await first;
+        chunk('Round one. ');
+        // The second round's message: the same turn, still followed from its first round.
+        await writes.begin('p');
+        await tick();
+        expect(front.calls).toEqual([['follow', { processId: 'p', begin: true }]]);
+        expect(writes.owns('p')).toBe(true);
+        chunk('Round two.');
+        expect(writes.live('p')!.content).toBe('Round one. Round two.');
+        expect(writes.live('p')!.timeline.map(item => item.content)).toEqual(['Round one. Round two.']);
+        expect(seen).toEqual([
+            ['p', { type: 'chunk', content: 'Round one. ' }],
+            ['p', { type: 'chunk', content: 'Round two.' }],
+        ]);
+    });
+
+    it('starts a new turn once the earlier one is finished, and lets a begin still waiting finish first', async () => {
+        const front = fake({ finish: { turnIndex: 0, allTurns: '[]' } });
+        const writes = new TurnWrites(front.channel);
+        writes.attach(bus().bus);
+        const first = writes.begin('p');
+        const again = writes.begin('p');
+        front.line({ live: null });
+        await Promise.all([first, again]);
+        expect(front.calls).toEqual([['follow', { processId: 'p', begin: true }]]);
+
+        await writes.finish('p', { role: 'assistant', content: 'a', timestamp: new Date(0), turnIndex: -1 }, undefined);
+        const next = writes.begin('p');
+        await tick();
+        expect(front.calls.at(-1)).toEqual(['release', { processId: 'p' }]);
+        front.end();
+        await tick();
+        expect(front.calls.at(-1)).toEqual(['follow', { processId: 'p', begin: true }]);
+        front.line({ live: null });
+        await next;
+        expect(writes.owns('p')).toBe(true);
+    });
+
     it('stores the final turn there and lets the chat go when the executor does', async () => {
         const front = fake({ finish: { turnIndex: 3, allTurns: '[{"role":"assistant","content":"a","timestamp":"2026-01-01T00:00:00.000Z","turnIndex":3,"timeline":[]}]' } });
         const writes = new TurnWrites(front.channel, 5);
