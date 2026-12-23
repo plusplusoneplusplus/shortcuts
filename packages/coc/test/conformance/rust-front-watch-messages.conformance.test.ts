@@ -39,7 +39,7 @@ describe.skipIf(why)('a chat\'s messages watched in the Rust front', () => {
     beforeAll(async () => {
         dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-messages-')));
         front = await startRustFront('127.0.0.1', {
-            COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_EVENT_SERVICE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server', COC_TURN_OWNER_CODEX: 'server', COC_TURN_CONTROL: control(),
+            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server', COC_SERVICE_OWNER_EVENT_SERVICE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server', COC_TURN_OWNER_CODEX: 'server', COC_TURN_CONTROL: control(),
             NODE_OPTIONS: `--import=${pathToFileURL(path.join(__dirname, 'turn-control.mjs')).href}`,
         });
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
@@ -195,5 +195,31 @@ describe.skipIf(why)('a chat\'s messages watched in the Rust front', () => {
         await nextRead();
         expect(shown(streams[0]).chat).toEqual(shown(streams[1]).chat);
         streams.forEach(s => s.close());
+    }, 60_000);
+
+    it.each([true, false])('watches a stopped chat created by Node=%s with a queued follow-up', async node => {
+        const repoId = node ? 'ws-watch-node-waiting' : 'ws-watch-rust-waiting';
+        const rootPath = path.join(dir, repoId);
+        fs.mkdirSync(rootPath);
+        await createCocClient(ProjectService, createCocTransport({ baseUrl: front.url })).createRepo({ id: repoId, rootPath, name: repoId });
+        await chats().updateQueue({ repoId, controls: { paused: true }, updateMask: { paths: ['paused'] } });
+        const created = await oneAnswer(front.url, 'createChat', { repoId, text: 'First waiting message', mode: 'CHAT_MODE_ASK' }, node);
+        expect(created).toMatchObject({ status: 200, byFront: !node });
+        const id = (created.body as { chat: { id: string } }).chat.id;
+        const sent = await chats().sendMessage({ chatId: id, text: 'Second waiting message' });
+        expect(sent.delivery?.delivery).toBe('queued');
+        const streams = await open('json', { chatId: id, afterMessageId: 'none' });
+        await until('both streams to show the first message', () => streams.every(s => events(s).some(event => event.includes('First waiting message'))));
+        await nextRead();
+        same(streams, 'queued chat and first message');
+        expect(shown(streams[0]).messages).toHaveLength(1);
+        expect(JSON.stringify(shown(streams[0]).chat)).toContain('Second waiting message');
+        streams.forEach(s => s.close());
+
+        const activity = await openBoth(front.url, 'json', { subscriptions: [{ id: 'm', chat: { chatId: id, activity: true } }] });
+        await until('both activity snapshots', () => activity.every(s => events(s).some(event => event.includes('conversation-snapshot'))));
+        expect(events(activity[0])).toEqual(events(activity[1]));
+        expect(events(activity[0]).join()).toContain('First waiting message');
+        activity.forEach(s => s.close());
     }, 60_000);
 });

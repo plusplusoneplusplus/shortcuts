@@ -13,6 +13,7 @@ import { warmStatusBridge, type WarmStatusBridge } from './warm-status-bridge';
 import { backgroundTasksRegistry, type BackgroundTasksRegistry } from './background-tasks-registry';
 import { readActiveProviderSession } from '../processes/active-provider-session';
 import { projectBotControl } from '../processes/bot-control-read-model';
+import { readChatHistory } from '../processes/chat-history-read-model';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChatPad, PadEditor } from '../pad/pad-store';
 
@@ -230,8 +231,11 @@ export async function streamChatActivity(
     // 1. Look up the process — 404 if not found
     const headerOnly = warmOnly && requestedWarmProvider !== undefined;
     let history = headerOnly ? undefined
-        : await store.getProcessHistory(processId, wsId, { limit: PAGE_TURNS, ...(warmOnly ? { light: true } : {}) });
+        : await readChatHistory(store, processId, wsId, { limit: PAGE_TURNS, ...(warmOnly ? { light: true } : {}) });
     let process = headerOnly ? await getProcessInfo(store, processId, wsId) : history?.process;
+    if (process && history?.process.metadata?.initialTurnPending === true && history.page.totalTurns === 1) {
+        process = { ...process, conversationTurns: history.page.turns };
+    }
     if (!process || (wsId !== undefined && process.metadata?.workspaceId !== wsId)) {
         getServerLogger().warn({ processId }, 'SSE: process not found');
         return false;
@@ -249,8 +253,10 @@ export async function streamChatActivity(
     // 3. For running processes, flush buffered content before replay
     if ((process.status === 'running') && store.requestFlush) {
         await store.requestFlush(processId);
-        history = await store.getProcessHistory(processId, wsId, { limit: PAGE_TURNS });
-        const refreshed = history?.process;
+        history = await readChatHistory(store, processId, wsId, { limit: PAGE_TURNS });
+        const refreshed = history?.process.metadata?.initialTurnPending === true && history.page.totalTurns === 1
+            ? { ...history.process, conversationTurns: history.page.turns }
+            : history?.process;
         if (refreshed && (wsId === undefined || refreshed.metadata?.workspaceId === wsId)) {
             process = refreshed;
         } else {
