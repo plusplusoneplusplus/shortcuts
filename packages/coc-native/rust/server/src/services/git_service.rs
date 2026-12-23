@@ -153,14 +153,14 @@ pub(super) fn count(value: &Json, key: &str) -> i32 {
     }
 }
 
-fn items<'a>(value: &'a Json, key: &str) -> &'a [Json] {
+pub(super) fn items<'a>(value: &'a Json, key: &str) -> &'a [Json] {
     value.get(key).and_then(Json::as_array).unwrap_or_default()
 }
 
 // ── Messages ────────────────────────────────────────────────────────────────
 
 /// The time a git date names; none for the relative dates branches carry.
-fn time(date: &str) -> Option<prost_types::Timestamp> {
+pub(super) fn time(date: &str) -> Option<prost_types::Timestamp> {
     let ms = Some(date_parse(date)).filter(|ms| ms.is_finite())? as i64;
     Some(prost_types::Timestamp {
         seconds: ms.div_euclid(1000),
