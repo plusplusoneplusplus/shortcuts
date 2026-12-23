@@ -6,6 +6,7 @@
  * on the same stored data.
  */
 
+import { fetchPeers } from '../../helpers/fetch-peers';
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as http from 'http';
@@ -130,10 +131,10 @@ describe('a thread on another server', () => {
     function openHome(start = (body: CreateSandboxRequest): Promise<SandboxInfo | undefined> =>
         homeChannel.request<ThreadStartResult>('host-id', THREAD_START, body, 5_000).then(startedSandbox)): RemoteProjectChats {
         return lastHome = new RemoteProjectChats({
-            dataDir: path.join(tmp, 'home'), store: homeStore, directory: { startRemoteChat: vi.fn() }, serverIdentity: 'home-id',
+            dataDir: path.join(tmp, 'home'), store: homeStore, serverIdentity: 'home-id',
             remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'devtunnel', url: hop.url, effectiveUrl: hop.url, serverIdentity: 'host-id', addedAt: 0, updatedAt: 0 } as never] },
             peerThreads: { start: (_identity, body) => start(body) },
-            fetchImpl: chatRpcOverRest((input, init) => fetch(input, init)) as typeof fetch,
+            peers: fetchPeers(() => hop.url, chatRpcOverRest((input, init) => fetch(input, init)) as typeof fetch),
             reportRun: async report => { reported.push(report); return { state: 'reported' }; },
             now: () => new Date(now),
         });

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { serverPeers } from '../../helpers/fetch-peers';
 import { renameSync } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -198,8 +199,7 @@ describe('remote Sentinel lifecycle over sender-only fixture HTTP', () => {
         const enqueueChat = vi.fn(async () => { throw new Error('Unexpected local fallback'); });
         const workspaceDirectory = createWorkspaceDirectory({
             store: origin, remoteServers: { list: () => originRemotes }, remoteResults: returns,
-            fetchImpl: chatRpcOverRest((input, init) => fetch(input, init)) as typeof fetch,
-        });
+            fetchImpl: chatRpcOverRest((input, init) => fetch(input, init)) as typeof fetch, peers: serverPeers(() => originRemotes, chatRpcOverRest((input as typeof fetch) });
         const { tool } = createSendToConversationTool({
             store: origin, workspaceId, parentProcessId: parentId, enqueueChat,
             runtime: { serverIdentity: jobs.serverIdentity, workspaceDirectory, getRemoteResultsEnabled: () => enabled },

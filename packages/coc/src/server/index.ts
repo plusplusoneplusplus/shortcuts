@@ -108,6 +108,7 @@ import { registerRpcServices, type RpcServerContext } from './rpc/register-servi
 import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
 import { PeerChannel } from './peers/peer-channel';
 import { startPeerLinks } from './peers/peer-links';
+import { registerPeerRpc } from './peers/peer-rpc';
 import { startSandboxChangeSignals } from './peers/sandbox-changes';
 import { createNotesFileOps } from './notes/notes-file-ops';
 import { gitInfoCache } from './git/git-info-cache';
@@ -1195,6 +1196,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             return record && !record.local ? record.origin?.server : undefined;
         },
     });
+    // Calls from servers that dial this one run against its own API.
+    registerPeerRpc(peerChannel, () => handleRpc.router());
     const stopPeerLinks = startPeerLinks(peerChannel, () => remoteServerRuntime.list(), backgroundScheduler);
     server.on('close', () => { stopSandboxSignals(); stopPeerLinks(); peerChannel.close(); });
     wsServer.browserControl.setEnabledGetter(() => runtimeConfigService.config.browserControl.enabled);
