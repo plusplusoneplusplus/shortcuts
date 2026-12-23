@@ -45,4 +45,16 @@ describe('project changes made by coc-server', () => {
         exclusiveWriter.mockReturnValue(false);
         expect(await rules({})).toEqual({ exclusiveWriter: false, serverIds: ['mac'] });
     });
+
+    it('and repo lists get the git status kept here', async () => {
+        const read = vi.fn(async (id: string) => {
+            if (id === 'broken') {throw new Error('git');}
+            return { data: { branch: 'main', dirty: true, isGitRepo: true, remoteUrl: null }, outcome: 'hit' as const, gitProcessCount: 0, gitDurationMs: 0 };
+        });
+        const status = projectFrontRegistration({ gitInfo: { getOrFetchWithOutcome: read } } as unknown as ProjectFrontDeps).queries!['repo-git-status'];
+        expect(await status({ ids: ['ws-a', 'broken'], refresh: true, trigger: '' })).toEqual({ 'ws-a': { isGitRepo: true, branch: 'main', dirty: true }, broken: { error: true } });
+        expect(read).toHaveBeenCalledWith('ws-a', true, { staleOk: true });
+        expect(await status({ ids: 'ws-a' })).toBeUndefined();
+        expect(await status({ ids: [1] })).toBeUndefined();
+    });
 });
