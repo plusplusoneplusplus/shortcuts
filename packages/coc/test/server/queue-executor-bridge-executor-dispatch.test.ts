@@ -227,7 +227,7 @@ describe('CLITaskExecutor executor dispatch', () => {
 
             expect(result.success).toBe(true);
             expect(mockShellExecute).toHaveBeenCalledOnce();
-            expect(mockShellExecute).toHaveBeenCalledWith(task);
+            expect(mockShellExecute).toHaveBeenCalledWith(task, expect.any(AbortSignal));
         });
 
         it('marks process as failed when ShellExecutor.execute() throws', async () => {
