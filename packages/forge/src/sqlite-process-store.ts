@@ -48,7 +48,7 @@ const WAL_WATCH_MS = 5 * 60 * 1000;
 /** compactStoredToolOutput truncates the WAL after this many batches. */
 const CHECKPOINT_EVERY_BATCHES = 20;
 import { getLogger } from '@plusplusoneplusplus/coc-core/logger';
-import { computeMessagePreview, PAGE_TURNS } from '@plusplusoneplusplus/coc-native';
+import { computeMessagePreview, PAGE_TURNS, processDatabaseIsJoined } from '@plusplusoneplusplus/coc-native';
 
 const logger = getLogger();
 
@@ -183,9 +183,12 @@ export class SqliteProcessStore implements ProcessStore {
         this.dbPath = options.dbPath;
         this.db = new NativeDatabase(options.dbPath);
         initializeDatabase(this.db);
-        this.checkpointWalOnOpen();
-        this.walWatch = setInterval(() => this.watchWal(), WAL_WATCH_MS);
-        this.walWatch.unref?.();
+        // coc-server does the checkpoints of a database it owns.
+        if (!processDatabaseIsJoined()) {
+            this.checkpointWalOnOpen();
+            this.walWatch = setInterval(() => this.watchWal(), WAL_WATCH_MS);
+            this.walWatch.unref?.();
+        }
 
         this.native = new NativeProcessStore(this.db);
         this.repairInjectedPromptPreviews();
