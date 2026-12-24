@@ -10,11 +10,12 @@ use std::path::Path;
 
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::documents::Documents;
-use coc_native_core::store::process_ops::insert_process_json;
+use coc_native_core::store::process_ops::{insert_process_json, register_workspace_json};
 use common::{Front, NodeAnswer};
 use serde_json::{json, Value};
 
 const LIST: &str = "SandboxService/ListSandboxes";
+const REMOVE_PROJECT: &str = "ProjectService/DeleteProject";
 
 fn at(second: u32) -> String {
     format!("2026-01-01T00:00:{second:02}.000Z")
@@ -439,6 +440,10 @@ async fn runs_the_sandbox_engine_on_the_records_of_the_chat_database() {
 
 /// A front that answers the writes, with the engine open and no sandbox limit.
 async fn writing_front(enabled: bool) -> (Front, tempfile::TempDir, Database) {
+    writing_front_of("SANDBOX_SERVICE", enabled).await
+}
+
+async fn writing_front_of(service: &str, enabled: bool) -> (Front, tempfile::TempDir, Database) {
     let checks = json!({
         "idleDays": 7, "diskWarnings": true, "minFreeBytes": 1000, "maxSandboxBytes": 50,
         "hostName": "box",
@@ -450,7 +455,7 @@ async fn writing_front(enabled: bool) -> (Front, tempfile::TempDir, Database) {
         ("sandbox-stop-chats", NodeAnswer::from(json!({}))),
         ("sandbox-purge-chats", NodeAnswer::from(json!({}))),
     ];
-    let (front, data, db) = open_on(Front::start_answering("SANDBOX_SERVICE", answers).await).await;
+    let (front, data, db) = open_on(Front::start_answering(service, answers).await).await;
     engine(&front, data.path(), "ensureReady", json!({ "id": "none" })).await;
     front.node_got();
     (front, data, db)
@@ -677,27 +682,94 @@ async fn while_hosting_is_off_only_this_servers_own_sandboxes_change() {
     assert_eq!(parked["sandbox"]["state"], "SANDBOX_STATE_PARKED", "{parked}");
 }
 
-#[tokio::test]
-async fn opens_a_pull_request_with_the_text_and_account_of_node() {
-    let (front, data, db) = writing_front(true).await;
-    // A checkout with one commit that `main` doesn't have.
-    let repo = data.path().join("sandboxes").join("sb1").join("app");
-    std::fs::create_dir_all(&repo).unwrap();
-    let git = |args: &[&str]| {
+/// The repos of the sandbox `id`: one checkout, a worktree of the shared
+/// clone, with a commit that no remote branch has.
+fn unpushed_checkout(data: &Path, id: &str) -> Value {
+    let sandboxes = data.join("sandboxes");
+    let (from, repo) = (data.join("from"), sandboxes.join(id).join("app"));
+    let clone = sandboxes.join("repos").join("app-2895c947.git");
+    for folder in [&from, &sandboxes.join(id), &sandboxes.join("repos")] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+    let git = |cwd: &Path, args: &[&str]| {
         let mut run = std::process::Command::new("git");
-        run.current_dir(&repo).args(["-c", "user.name=T", "-c", "user.email=t@example.com"]);
+        run.current_dir(cwd).args(["-c", "user.name=T", "-c", "user.email=t@example.com"]);
         let done = run.args(["-c", "commit.gpgsign=false"]).args(args).output().unwrap();
         assert!(done.status.success(), "{args:?}: {done:?}");
         String::from_utf8(done.stdout).unwrap().trim().to_owned()
     };
-    git(&["init", "-q", "-b", "main"]);
-    git(&["commit", "-q", "--allow-empty", "-m", "one"]);
-    let base = git(&["rev-parse", "HEAD"]);
-    git(&["commit", "-q", "--allow-empty", "-m", "two"]);
-    let repos = json!([{
+    git(&from, &["init", "-q", "-b", "main"]);
+    git(&from, &["commit", "-q", "--allow-empty", "-m", "one"]);
+    let base = git(&from, &["rev-parse", "HEAD"]);
+    git(data, &["clone", "-q", "--bare", "from", clone.to_str().unwrap()]);
+    git(&clone, &["update-ref", "refs/remotes/origin/main", &base]);
+    let branch = format!("coc/{id}");
+    git(&clone, &["worktree", "add", "-q", "-b", &branch, repo.to_str().unwrap(), "main"]);
+    git(&repo, &["commit", "-q", "--allow-empty", "-m", "two"]);
+    json!([{
         "name": "app", "url": "https://github.com/o/app", "path": repo, "readOnly": false,
         "baseSha": base,
-    }]);
+    }])
+}
+
+#[tokio::test]
+async fn removing_a_sandbox_with_commits_never_pushed_needs_force() {
+    let (front, data, db) = writing_front(true).await;
+    let repos = unpushed_checkout(data.path(), "sb1");
+    put(&db, "sb1", &on_disk(data.path(), "sb1", json!({ "repos": repos })));
+    let root = data.path().join("sandboxes").join("sb1");
+    let refused = front.rpc(DELETE, json!({ "id": "sb1" })).await;
+    assert_eq!(refused["code"], "failed_precondition", "{refused}");
+    assert_eq!(
+        refused["message"],
+        "The sandbox has 1 commit that was never pushed; discard with force to remove anyway"
+    );
+    assert!(root.exists());
+    assert_eq!(stored(&db, "sb1")["status"], "ready");
+    let removed = front.rpc(DELETE, json!({ "id": "sb1", "force": true })).await;
+    assert_eq!(removed["sandbox"]["id"], "sb1", "{removed}");
+    assert_eq!(stored(&db, "sb1")["status"], "removed");
+    assert!(!root.exists());
+}
+
+#[tokio::test]
+async fn deleting_a_project_removes_its_sandboxes_but_no_work() {
+    let (front, data, db) = writing_front_of("PROJECT_SERVICE", true).await;
+    let data_dir = data.path().to_str().unwrap();
+    let here = coc_native_core::remote_servers::identity::get_or_create(data_dir).unwrap();
+    group(data.path(), "group-one", "One");
+    let project = json!({ "id": "group-one", "name": "One", "rootPath": data_dir });
+    register_workspace_json(&db, &project.to_string()).unwrap();
+    let mine = json!({ "server": here, "project": "group-one" });
+    let repos = unpushed_checkout(data.path(), "sb1");
+    put(&db, "sb1", &on_disk(data.path(), "sb1", json!({ "origin": mine, "repos": repos })));
+    put(&db, "sb2", &on_disk(data.path(), "sb2", json!({ "origin": mine })));
+    let theirs = json!({ "server": "elsewhere", "project": "group-one" });
+    put(&db, "sb3", &on_disk(data.path(), "sb3", json!({ "origin": theirs })));
+    chat(&db, "c1", "sandbox-sb2", json!({ "status": "running" }));
+
+    let refused = front.rpc(REMOVE_PROJECT, json!({ "id": "group-one" })).await;
+    assert_eq!(refused["code"], "failed_precondition", "{refused}");
+    let why = refused["message"].as_str().unwrap();
+    assert!(why.contains("\"Sandbox sb1\" has 1 commit never pushed"), "{why}");
+    assert!(why.contains("\"Sandbox sb2\" has a running chat"), "{why}");
+    assert_eq!(stored(&db, "sb2")["status"], "ready");
+
+    // The work is pushed and the chat is done.
+    db.exec("UPDATE processes SET status = 'completed'").unwrap();
+    put(&db, "sb1", &on_disk(data.path(), "sb1", json!({ "origin": mine })));
+    let deleted = front.rpc(REMOVE_PROJECT, json!({ "id": "group-one" })).await;
+    assert_eq!(deleted, json!({}));
+    let status = |id: &str| stored(&db, id)["status"].clone();
+    assert_eq!([status("sb1"), status("sb2"), status("sb3")], ["removed", "removed", "ready"]);
+    let again = front.rpc(REMOVE_PROJECT, json!({ "id": "group-one" })).await;
+    assert_eq!(again["code"], "not_found");
+}
+
+#[tokio::test]
+async fn opens_a_pull_request_with_the_text_and_account_of_node() {
+    let (front, data, db) = writing_front(true).await;
+    let repos = unpushed_checkout(data.path(), "sb1");
     let fields = json!({ "repos": repos, "unpushedCommits": 9 });
     put(&db, "sb1", &on_disk(data.path(), "sb1", fields.clone()));
 

@@ -20,7 +20,8 @@ const STILL_RUNS: &str = "The background command is still running after Stop.";
 /// (Windows: `taskkill /F` returns first), so it gets this many looks to go.
 const EXIT_LOOKS: usize = 80;
 const EXIT_LOOK: Duration = Duration::from_millis(25);
-const BIRTHS_TIMEOUT: Duration = Duration::from_secs(5);
+/// PowerShell can take many seconds to start on a busy machine.
+const BIRTHS_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The machine, as far as commands need it; tests supply a fake.
 pub trait CommandHost: ProcessHost {

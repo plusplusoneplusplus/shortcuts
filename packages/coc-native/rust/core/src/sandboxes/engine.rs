@@ -904,7 +904,8 @@ impl<H: Host + Send + Sync + 'static> Engine<H> {
     /// With `park`, a ready sandbox that holds work keeps it: uncommitted
     /// changes become a snapshot commit, the folder goes and the branches stay
     /// in the shared clone. Anything else is removed for good, branch
-    /// included; without `force`, uncommitted changes refuse that.
+    /// included; without `force`, uncommitted changes and commits that were
+    /// never pushed refuse that.
     async fn release(&self, id: &str, options: &ReleaseOptions) -> Done<Js> {
         let inner = &self.0;
         let record = inner.record(id).await?.filter(|record| status(record) != "removed");
@@ -937,6 +938,15 @@ impl<H: Host + Send + Sync + 'static> Engine<H> {
         let location = dirname(&root);
         let host = CheckoutHost(&**inner);
         let with_record = Js::obj(vec![("record", record.clone())]);
+        if !options.force && options.park == "never" && (was == "ready" || was == "parked") {
+            let unpushed = inspected(worktrees::unpushed_count(&with_record, &host).await)?;
+            let unpushed = unpushed.to_number();
+            if unpushed > 0.0 {
+                let commits = if unpushed == 1.0 { "commit that was" } else { "commits that were" };
+                let message = format!("The sandbox has {unpushed} {commits} never pushed; discard with force to remove anyway");
+                return Err(refuse(409, message));
+            }
+        }
         let saves_files = was == "ready" && options.park != "never";
         let mut unsaved = was == "ready"
             && options.park == "if-work"
