@@ -8,7 +8,7 @@ import {
     type ReviewComment, type ReviewCommentPosition as ApiReviewCommentPosition,
     type Check, type Person, type PullRequest, type PullRequestCommit, type PullRequestFileSide, type Reviewer, type ReviewThread,
 } from '@plusplusoneplusplus/coc-api';
-import type { ReviewCommentPosition, ReviewEvent as ProviderReviewEvent } from '@plusplusoneplusplus/coc-native';
+import { GitHubRateLimitError, GitHubRequestError, type ReviewCommentPosition, type ReviewEvent as ProviderReviewEvent } from '@plusplusoneplusplus/coc-native';
 import { PullRequestRouteError, type PullRequestActions } from '../repos/pr-routes';
 import { checksState } from './chat-pull-requests';
 import { continuePage, offsetOf, pageSize } from './paging';
@@ -26,6 +26,9 @@ const ROUTE_ERROR_CODES: Record<number, Code> = {
 /** A provider or scope failure as a Connect error, the way the old routes answered it. */
 export function toConnectError(error: unknown): ConnectError {
     if (error instanceof ConnectError) {return error;}
+    if (error instanceof GitHubRateLimitError || (error instanceof GitHubRequestError && error.kind === 'rate-limited')) {
+        return new ConnectError(error.message, Code.ResourceExhausted);
+    }
     const message = error instanceof Error ? error.message : String(error);
     if (error instanceof PullRequestRouteError) {
         const body = (error.body ?? {}) as { error?: string; detected?: string; remoteUrl?: string; host?: string; login?: string };

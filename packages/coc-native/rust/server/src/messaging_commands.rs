@@ -32,6 +32,7 @@ use crate::services::queue_rows::QUEUE_PREFIX;
 
 pub use remotes::RemoteFailure;
 pub use sources::{CompactFailure, OwnSources, Sources};
+pub(crate) use topics::queued_topic;
 
 /// The workspace of chats that belong to no repo.
 const GLOBAL_WORKSPACE: &str = "global-workspace-00";

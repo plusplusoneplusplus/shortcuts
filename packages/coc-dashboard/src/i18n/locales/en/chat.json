@@ -29,6 +29,7 @@
     "noteNote": "Note: {{note}}",
     "recommended": "Recommended",
     "theAiNeedsYourInput": "The AI needs your input",
+    "theAnswerWasNotSent": "The answer was not sent. Try again.",
     "submitting": "Submitting...",
     "submit": "Submit",
     "submitAll": "Submit all",

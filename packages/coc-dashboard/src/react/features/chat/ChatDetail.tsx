@@ -331,6 +331,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const [pendingQueue, setPendingQueue] = useState<QueuedMessage[]>([]);
     const [backgroundTasks, setBackgroundTasks] = useState<import('./hooks/useChatSSE').BackgroundTasksState | null>(null);
     const [pendingAskUserBatch, setPendingAskUserBatch] = useState<import('./hooks/useChatSSE').AskUserBatch | null>(null);
+    // Batches the server accepted an answer for. A read that started before the answer can still list the batch as open.
+    const answeredAskUserBatchesRef = useRef(new Set<string>());
     // Thread / agent-detail / map navigation. In the main inline context this is deep-linked through
     // legacy-compatible `?view=agents` and `?agent=<id>` hash params.
     const hashViewSync = variant === 'inline' && !standalone;
@@ -1232,7 +1234,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             setTurnsAndRef(keepLongerTurns(turnsRef.current, accepted).turns);
         },
         onSendComplete,
-        onAskUserBatch: setPendingAskUserBatch,
+        onAskUserBatch: batch => { if (!answeredAskUserBatchesRef.current.has(batch.batchId)) setPendingAskUserBatch(batch); },
         onAskUserCleared: () => {
             setPendingAskUserBatch(null);
             setProcessDetails((prev: any) => prev?.pendingAskUser ? { ...prev, pendingAskUser: undefined } : prev);
@@ -1300,7 +1302,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     // truth: it persists pendingAskUser when the AI asks and clears it on answer/skip/cancel, so we mirror that state
     // directly.
     useEffect(() => {
-        setPendingAskUserBatch(prev => hydrateAskUserBatch(processDetails?.pendingAskUser, prev));
+        const open = processDetails?.pendingAskUser?.filter((question: { batchId: string }) => !answeredAskUserBatchesRef.current.has(question.batchId));
+        setPendingAskUserBatch(prev => hydrateAskUserBatch(open, prev));
     }, [processDetails?.pendingAskUser]);
 
     // Load task + conversation on mount / taskId change
@@ -2085,6 +2088,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         streamStallMinutes={streamStallMinutes}
                         pendingAskUserBatch={pendingAskUserBatch}
                         onAskUserAnswered={() => {
+                            if (pendingAskUserBatch) answeredAskUserBatchesRef.current.add(pendingAskUserBatch.batchId);
                             // Clear the snapshot too (mirrors the server's clear); otherwise any
                             // later processDetails spread re-hydrates the answered batch.
                             setPendingAskUserBatch(null);

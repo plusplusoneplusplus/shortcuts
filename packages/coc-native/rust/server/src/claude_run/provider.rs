@@ -12,6 +12,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use coc_native_core::agent_rules;
@@ -21,11 +22,13 @@ use coc_native_core::ralph::json::Js;
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
+use tokio::time::timeout;
 
-use super::prepare::{content, in_wsl, ready, Cli, Host, Ready};
+use super::prepare::{content, in_wsl, ready, Asker, Cli, Host, Ready};
 use super::turn::Command;
 use super::{Handle, Runs};
 use crate::chat_turns::{CompactError, Compaction, Event, Links, Prepared, Provider, Reply, Steer};
+use crate::one_shot::Question;
 use crate::rpc::{self, Upstream};
 use crate::turn_guard::Guard;
 use crate::turn_writes;
@@ -198,6 +201,25 @@ impl Provider for ClaudeProvider {
         // Its CLI would go on with the whole history.
         self.runs.close_live(None, Some(&compaction.session_id));
         self.compact_session(compaction).await
+    }
+
+    async fn answer(
+        &self,
+        prompt: &str,
+        model: Option<&str>,
+        limit: Duration,
+    ) -> Result<String, String> {
+        let cli = self.cli("").await?;
+        let question = Question {
+            prompt: prompt.to_owned(),
+            model: model.map(str::to_owned),
+            limit,
+            ..Question::default()
+        };
+        let asker = Asker::Turns(&cli);
+        let answer = timeout(limit, self.runs.ask_with(&asker, &question)).await;
+        let late = |_| Err(format!("Request timed out after {}ms", limit.as_millis()));
+        answer.unwrap_or_else(late).map(|reply| reply.text)
     }
 
     async fn leave(&self, chat: &str) {

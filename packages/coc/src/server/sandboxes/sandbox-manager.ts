@@ -53,7 +53,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { spawn } from 'child_process';
 import { randomBytes } from 'crypto';
-import { addWorktree, NativeCallError, runSandboxOp, execGitAsync, updateSubmodules, worktreeExecutionPath, WORKTREE_TIMEOUT, type UpdateSubmodulesResult, type WorktreeGitRunner } from '@plusplusoneplusplus/coc-native';
+import { addWorktree, NativeCallError, runSandboxOp, execGitAsync, githubRateLimitFromGitError, updateSubmodules, worktreeExecutionPath, WORKTREE_TIMEOUT, type UpdateSubmodulesResult, type WorktreeGitRunner } from '@plusplusoneplusplus/coc-native';
 import type { CreateSandboxRequest, SandboxAvailableRepo, SandboxCapabilities, SandboxHostAuth, SandboxHostLoad, SandboxInfo, SandboxManagerStatus, SandboxRepo, SandboxStartupStep, SandboxStartupStepName } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     nativeSandboxCapacityRules, resolveSandboxLocation, sandboxAdmissionError, sandboxBuildWorktreeBranch,
@@ -1423,7 +1423,7 @@ export class SandboxManager {
             if (wslFolder(clone)) {await configureWslClone(clone, this.git);}
             await fs.promises.writeFile(path.join(clone, CLONE_KEY_FILE), `${sandboxRepoKeyOf(parsed)}\n`);
             await this.git(['fetch', '--quiet', 'origin'], clone, { network: true, ...(env ? { env } : {}) });
-        });
+        }).catch(error => { throw githubRateLimitFromGitError(parsed.url, error) ?? error; });
         return clone;
     }
 

@@ -25,9 +25,11 @@ use crate::claude_run::Runs;
 use crate::codex_turns::CodexTurns;
 use crate::copilot_cli::CopilotCli;
 use crate::copilot_run::{Run, Shared};
+use crate::copilot_turns::Conn;
+use crate::proxy_check::{self, Problem};
 
 /// How long a Copilot turn that should have ended may take to say so.
-const STUCK: Duration = Duration::from_secs(60);
+pub(crate) const STUCK: Duration = Duration::from_secs(60);
 /// The limit of a Copilot question whose caller has a deadline of its own,
 /// which comes first. A longer one makes the turn stream.
 pub(crate) const COPILOT_BACKSTOP: Duration = Duration::from_secs(120);
@@ -40,6 +42,8 @@ pub(crate) struct Question {
     pub mode: Option<&'static str>,
     /// Where Copilot works.
     pub folder: Option<String>,
+    /// Files for Copilot, as `session.send` takes them.
+    pub attachments: Js,
     pub limit: Duration,
 }
 
@@ -103,7 +107,7 @@ impl OneShots {
             Ok(cli) => cli,
             Err(error) => return Some(Err(error)),
         };
-        let answer = self.ask_copilot(&cli, question, mcp_servers, deadline).await;
+        let answer = self.ask_copilot(cli.conn(), question, mcp_servers, deadline).await;
         tokio::spawn(cli.stop());
         answer
     }
@@ -113,7 +117,7 @@ impl OneShots {
     /// ends by the question's limit leaves the model working.
     pub async fn ask_copilot(
         &self,
-        cli: &CopilotCli,
+        cli: &Arc<Conn>,
         question: &Question,
         mcp_servers: Js,
         deadline: Instant,
@@ -126,11 +130,12 @@ impl OneShots {
             ("mode", given(question.mode)),
             ("workingDirectory", given(question.folder.as_deref())),
             ("mcpServers", mcp_servers),
+            ("attachments", question.attachments.clone()),
             ("timeoutMs", limit.clone()),
             ("idleTimeoutMs", limit),
         ]);
         let (lines, mut told) = mpsc::unbounded_channel();
-        let run = Run::new(cli.conn(), self.copilot.clone(), request, lines, None);
+        let run = Run::new(cli, self.copilot.clone(), request, lines, None);
         // It ends the session in the CLI, also when nobody waits any more.
         tokio::spawn(Arc::clone(&run).drive());
         let result = async {
@@ -170,6 +175,9 @@ impl OneShots {
     }
 
     async fn ask_codex(&self, launch: &Launch, question: &Question) -> Result<Reply, String> {
+        if !launch.proxy.is_empty() {
+            proxy_check::check(&launch.proxy).await.map_err(Problem::into_text)?;
+        }
         let spawn = launch.codex();
         let env: Map<String, Value> =
             spawn.env.into_iter().flatten().map(|(key, value)| (key, value.into())).collect();
@@ -218,4 +226,31 @@ async fn global_mcp_servers() -> Js {
         return Js::Undef;
     }
     Js::parse(&Json::Obj(config.servers).stringify()).unwrap_or(Js::Undef)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn codex_is_not_started_when_its_proxy_does_not_answer() {
+        let ask = |proxy: &str| {
+            let launch = Launch {
+                command: "/no/such/codex".into(),
+                proxy: proxy.into(),
+                ..Launch::default()
+            };
+            async move {
+                let limit = Duration::from_secs(20);
+                let question = Question { prompt: "hi".into(), limit, ..Question::default() };
+                OneShots::default().ask("codex", &launch, &question).await.err().unwrap()
+            }
+        };
+        let error = ask("http://127.0.0.1:9").await;
+        assert_eq!(
+            error,
+            "Nothing answered at http://127.0.0.1:9. Check that the proxy is running."
+        );
+        assert!(ask("").await.contains("/no/such/codex"));
+    }
 }

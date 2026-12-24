@@ -131,6 +131,11 @@ impl<T, E> Cache<T, E> {
         self.state().entries.remove(key);
     }
 
+    /// Start a fresh read without dropping the last successful entry.
+    pub fn bypass(&self, key: &str) {
+        self.state().reads.remove(key);
+    }
+
     /// The source has changed: drops the entry, and a read that began before
     /// neither fills it nor answers later callers.
     pub fn invalidate(&self, key: &str) {
@@ -324,7 +329,9 @@ mod tests {
             cache.read_through("k", None, false, |_| LONG, fail()).await,
             Ok(Arc::new(1))
         );
+        cache.bypass("k");
         assert_eq!(cache.read_through("k", None, true, |_| LONG, fail()).await, Err("no".into()));
+        assert_eq!(cache.entry("k").map(|entry| entry.data), Some(Arc::new(1)));
         assert_eq!(cache.read_through("x", None, false, |_| LONG, fail()).await, Err("no".into()));
     }
 

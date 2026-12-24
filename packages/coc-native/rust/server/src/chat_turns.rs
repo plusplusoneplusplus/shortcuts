@@ -17,6 +17,7 @@
 //! providers whose `COC_TURN_OWNER_…` switch is on through these steps.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use coc_native_core::ralph::json::Js;
@@ -140,6 +141,9 @@ pub struct Settings {
     pub infinite_sessions: Value,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub codex_thread_config: Option<Value>,
+    /// The proxy Codex sends its requests to (`codex.baseUrl`); empty for none.
+    #[serde(skip)]
+    pub codex_base_url: String,
     pub timeout_ms: f64,
     pub idle_timeout_ms: f64,
     /// Keep the provider's process for the chat's next turn, and never let it
@@ -236,8 +240,15 @@ pub fn send_options(ask: &Ask, settings: &Settings, prompt: &Prompt) -> Map<Stri
     options.insert("processId".into(), ask.turn.process_id.clone().into());
     options.insert("writesTurn".into(), true.into());
     if ask.start != Start::First {
-        let now = ask.payload["deliveryMode"] == "immediate";
-        options.insert("deliveryMode".into(), if now { "immediate" } else { "enqueue" }.into());
+        match ask.payload.get("deliveryMode") {
+            // A later round of a goal says nothing.
+            Some(Value::Null) => {}
+            mode => {
+                let now = mode.is_some_and(|mode| mode == "immediate");
+                let mode = if now { "immediate" } else { "enqueue" };
+                options.insert("deliveryMode".into(), mode.into());
+            }
+        }
     }
     if settings.strict_resume {
         options.insert("strictSessionResume".into(), true.into());
@@ -361,6 +372,18 @@ pub trait Provider: Send + Sync {
     /// `CompactResult`; one without `success` found nothing to shorten.
     async fn compact(&self, _compaction: &Compaction) -> Result<Js, CompactError> {
         Err(CompactError::Unsupported)
+    }
+
+    /// The model's answer to a question outside any chat, asked in a new
+    /// session without tools and MCP servers, where it may do nothing.
+    /// Dropping the call stops the model.
+    async fn answer(
+        &self,
+        _prompt: &str,
+        _model: Option<&str>,
+        _limit: Duration,
+    ) -> Result<String, String> {
+        Err("This provider answers no questions outside a chat.".to_owned())
     }
 
     /// End what it keeps running for the chat's next turn, which runs elsewhere.

@@ -56,7 +56,7 @@ const CHANGES_INTERVAL: Duration = Duration::from_secs(1);
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let node = context.node.clone();
     let database = context.stores.chats.clone();
-    let chats = database.clone().map(|chats| ChatReads::new(chats, node.clone()));
+    let chats = database.clone().map(|chats| ChatReads::new(chats, node.clone(), None));
     let notifications =
         database.clone().map(|chats| ProjectNotifications::follow(chats, node.clone()));
     let feed = ChangeFeed::follow(node.clone());

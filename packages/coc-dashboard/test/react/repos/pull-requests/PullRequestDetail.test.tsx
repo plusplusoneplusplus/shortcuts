@@ -186,12 +186,12 @@ const rpcPullRequest = (p: any) => ({
     ...(p.mergeability?.state ? { mergeability: `MERGEABILITY_${String(p.mergeability.state).toUpperCase()}` } : {}),
     ...(p.autoMerge?.enabled ? { autoMerge: { state: `AUTO_MERGE_STATE_${String(p.autoMerge.state ?? 'armed').toUpperCase()}`, mergeMethod: p.autoMerge.mergeMethod ?? '', blockedReason: p.autoMerge.blockedReason ?? '' } } : {}),
 });
-const RPC_CODES: Record<number, string> = { 400: 'invalid_argument', 401: 'unauthenticated', 404: 'not_found', 500: 'internal' };
+const RPC_CODES: Record<number, string> = { 400: 'invalid_argument', 401: 'unauthenticated', 404: 'not_found', 429: 'resource_exhausted', 500: 'internal' };
 
 interface DetailFetch {
     pr?: any;
     prError?: { status: number; message: string };
-    threads?: any[];
+    threads?: any[] | 'error';
     diffText?: string;
     commits?: any[] | 'error';
     checks?: any[] | 'error';
@@ -203,7 +203,7 @@ function mockDetailFetch({ pr, prError, threads = [], diffText = '', commits = [
     global.fetch = vi.fn().mockImplementation(function (input: any) {
         const url = String(input);
         const rpcMethod = url.includes('/rpc/coc.v1.PullRequestService') ? url.split('/').pop() : undefined;
-        if (rpcMethod === 'ListReviewThreads') return Promise.resolve(rpcResponse({ threads: threads.map(rpcThread) }));
+        if (rpcMethod === 'ListReviewThreads') return Promise.resolve(threads === 'error' ? failed() : rpcResponse({ threads: threads.map(rpcThread) }));
         if (rpcMethod === 'ListPullRequestCommits') return Promise.resolve(commits === 'error' ? failed() : rpcResponse({ commits: commits.map(rpcCommit) }));
         if (rpcMethod === 'ListPullRequestChecks') return Promise.resolve(checks === 'error' ? failed() : rpcResponse({ checks: checks.map(rpcCheck) }));
         if (rpcMethod === 'GetPullRequest') {
@@ -927,5 +927,43 @@ describe('error state', () => {
         await act(async () => { await renderDetail(); });
         await waitFor(() => expect(screen.getByTestId('error-message')).toBeInTheDocument());
         expect(screen.getByTestId('error-message').textContent).toContain('Internal server error');
+    });
+
+    it('keeps the previous PR visible when refresh is rate limited', async () => {
+        mockFetchDetail(makePr());
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('pr-title')).toBeInTheDocument());
+
+        mockFetchPrError(429, "GitHub's request limit for this account is used up until 11:43 AM.");
+        fireEvent.click(screen.getByTestId('pr-more-actions'));
+        fireEvent.click(screen.getByTestId('pr-refresh'));
+
+        await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent("GitHub's request limit"));
+        expect(screen.getByTestId('pr-title')).toHaveTextContent('Add retry logic for transient failures');
+    });
+
+    it('keeps the previous checks when their refresh fails', async () => {
+        mockFetchDetail(makePr(), [], '', [], [{ id: 'check-1', name: 'build', status: 'success' }]);
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('tab-checks')).toBeInTheDocument());
+        fireEvent.click(screen.getByTestId('tab-checks'));
+        expect(screen.getByTestId('pr-check-row')).toHaveTextContent('build');
+
+        mockDetailFetch({ pr: makePr(), checks: 'error' });
+        fireEvent.click(screen.getByTestId('pr-more-actions'));
+        fireEvent.click(screen.getByTestId('pr-refresh'));
+        await waitFor(() => expect(screen.getByTestId('pr-checks-error')).toBeInTheDocument());
+        expect(screen.getByTestId('pr-check-row')).toHaveTextContent('build');
+    });
+
+    it('keeps the previous threads and shows their refresh error', async () => {
+        mockFetchDetail(makePr(), makeThreads([{}]));
+        await act(async () => { await renderDetail(); });
+        await waitFor(() => expect(screen.getByTestId('threads-tab')).toBeInTheDocument());
+        mockDetailFetch({ pr: makePr(), threads: 'error' });
+        fireEvent.click(screen.getByTestId('pr-more-actions'));
+        fireEvent.click(screen.getByTestId('pr-refresh'));
+        await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('boom'));
+        expect(screen.getByTestId('threads-tab')).toBeInTheDocument();
     });
 });

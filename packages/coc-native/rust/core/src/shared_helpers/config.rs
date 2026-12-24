@@ -268,6 +268,11 @@ fn custom(key: &str, value: &Value, ordered_keys: &Value) -> Option<String> {
             let valid = string(value) && coc_base::claude_proxy::is_valid_base_url(&text(value));
             (!valid).then(|| coc_base::claude_proxy::INVALID_BASE_URL.into())
         }
+        "codex.baseUrl" => {
+            let valid =
+                string(value) && coc_base::claude_proxy::is_valid_codex_base_url(&text(value));
+            (!valid).then(|| coc_base::claude_proxy::INVALID_CODEX_BASE_URL.into())
+        }
         _ => None,
     }
 }
