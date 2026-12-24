@@ -9,7 +9,9 @@ use std::time::Duration;
 
 use coc_base::store_owner::StoreOwners;
 use coc_native_core::ralph::json::Js;
-use coc_native_core::store::process_ops::{insert_process_json, register_workspace_json};
+use coc_native_core::store::process_ops::{
+    get_process_json, insert_process_json, register_workspace_json, update_process_json,
+};
 use coc_server::mcp_sign_ins::Filter;
 use coc_server::messaging::{Apps, Messaging};
 use coc_server::messaging_admission::{Admission, Failed};
@@ -306,6 +308,33 @@ async fn a_message_from_the_group_becomes_a_chat_that_asks_there() {
     server.seen("Which database?").await;
     let calls = server.phone.lock().unwrap().calls.join("\n");
     assert_eq!(calls.matches("Which ").count(), 1, "{calls}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_typed_in_an_app_wakes_the_chat_once() {
+    let server = start(false, "{}").await;
+    server.chat("c1", "w1", "completed");
+    let database = server.stores.chats.as_ref().unwrap().get().unwrap();
+    let card = json!({ "pendingAskUser": [{
+        "questionId": "q", "batchId": "b", "question": "Which?", "type": "text", "detached": true,
+        "turnIndex": 0, "index": 0, "batchSize": 1,
+    }] });
+    update_process_json(&database, "c1", &card.to_string(), &["pendingAskUser".into()]).unwrap();
+    let answers = json!([{ "questionId": "q", "answer": "Both" }]);
+    let input = json!({ "processId": "c1", "batchId": "b", "answers": answers }).to_string();
+    let first = server.ask("messaging-answers", json!({ "input": input })).await;
+    let second = server.ask("messaging-answers", json!({ "input": input })).await;
+    assert_ne!(first, second, "the card is answered once");
+
+    let chat: Value =
+        serde_json::from_str(&get_process_json(&database, "c1").unwrap().unwrap()).unwrap();
+    assert!(chat.get("pendingAskUser").is_none(), "{chat}");
+    assert_eq!(chat["pendingAskUserAnswer"]["answers"][0]["answer"], "Both");
+    let tasks = server.stores.queue.as_ref().unwrap().read(None, |queue| {
+        let tasks = queue.tasks.items().chain(queue.tasks.running());
+        tasks.filter(|task| task.prop("processId").js_string() == "c1").count()
+    });
+    assert_eq!(tasks.iter().sum::<usize>(), 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]

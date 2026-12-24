@@ -15,6 +15,8 @@
 
 mod follow_up;
 
+pub(crate) use follow_up::came_since;
+
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 

@@ -130,6 +130,19 @@ impl TurnAfter {
         After { this: &self.0, node, queue, chat }.drain().await;
     }
 
+    /// Look once more for messages that wait in `chat`, now that its task in
+    /// `queue` is over: one that was sent after the turn had looked, but still
+    /// saw its task running, waits for nobody. For `node` it is
+    /// `takeUpMessages` and `recoverPendingMessages`.
+    pub(crate) async fn take_up(&self, node: &Upstream, queue: u64, chat: &str) {
+        let after = After { this: &self.0, node, queue, chat };
+        if let Err(error) = after.try_take_up().await {
+            eprintln!(
+                "[coc-server] messages that wait in the chat {chat} were not taken up: {error}"
+            );
+        }
+    }
+
     /// A later message of a chat failed before its turn began: the cron or the
     /// watch that sent it hears so.
     pub(crate) async fn never_ran(&self, payload: &Js) {
@@ -523,6 +536,35 @@ impl After<'_> {
         self.drain_held(chat).await
     }
 
+    async fn try_take_up(&self) -> Result<(), String> {
+        let left = |chat: Option<Js>| {
+            // It has something to do, or does not go on by itself.
+            let open = self.open_task(|_| true).is_some();
+            chat.filter(|chat| !open && takes_up(chat))
+        };
+        // A send that saw the task running may be about to store its message.
+        let any = {
+            let _held = self.this.locks.hold(self.chat).await;
+            left(self.read().await?).is_some()
+        };
+        if !any {
+            return Ok(());
+        }
+        self.drop_stale_fixes(None).await;
+        let _held = self.this.locks.hold(self.chat).await;
+        let mut count = usize::MAX;
+        // One that was handed on already is only taken away.
+        while let Some(chat) = left(self.read().await?) {
+            let waits = waiting(&chat).len();
+            if waits >= count {
+                break;
+            }
+            count = waits;
+            self.drain_held(chat).await?;
+        }
+        Ok(())
+    }
+
     /// `drainPendingMessageAdmitted`: the chat's lock is held.
     async fn drain_held(&self, chat: Js) -> Result<(), String> {
         let pending = waiting(&chat);
@@ -887,6 +929,18 @@ fn admits(task: &Js, chat: &str, id: &str, workspace: &Js) -> bool {
     task.prop("processId") == Js::str(chat)
         && task.prop("payload").prop("relayRequestId") == Js::str(id)
         && task.prop("payload").prop("workspaceId") == *workspace
+}
+
+/// Whether messages wait in `chat` that nothing else will give their turn.
+fn takes_up(chat: &Js) -> bool {
+    let asks = match chat.prop("pendingAskUser") {
+        Js::Arr(questions) => questions.iter().any(|asked| !asked.prop("detached").truthy()),
+        _ => false,
+    };
+    matches!(chat.prop("status").js_string().as_str(), "completed" | "failed")
+        && !asks
+        && !chat.prop("pendingAskUserAnswer").truthy()
+        && !waiting(chat).is_empty()
 }
 
 pub(crate) fn is_open(task: &Js) -> bool {
