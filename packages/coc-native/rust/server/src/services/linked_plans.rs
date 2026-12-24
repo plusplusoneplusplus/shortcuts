@@ -173,7 +173,7 @@ impl LinkedPlans {
             Ok(found) => found,
             Err(error) => return vec![error],
         };
-        let open = found.into_iter().filter(|(_, plan)| is_open(plan));
+        let open = found.into_iter().filter(|(_, plan)| is_open(plan) || owes_news(plan));
         let carried = open.map(|(project, plan)| {
             let host = ServerHost {
                 reads: reads.clone(),
@@ -187,7 +187,8 @@ impl LinkedPlans {
             };
             async move {
                 let title = plan.title.clone();
-                let errors = host.carry(plan).await.unwrap_or_else(|error| vec![error]);
+                let mut errors = host.carry(plan).await.unwrap_or_else(|error| vec![error]);
+                errors.extend(host.tell_chat().await.err());
                 errors.into_iter().map(move |error| format!("{title}: {error}")).collect::<Vec<_>>()
             }
         });
@@ -283,6 +284,11 @@ fn is_open(plan: &Plan) -> bool {
     plan.parts.iter().any(|part| !part.merged)
 }
 
+/// Whether its chat has not heard yet how it stands.
+fn owes_news(plan: &Plan) -> bool {
+    plan.chat.is_some() && plan.news() != plan.told
+}
+
 /// This server for the plan `id` of `project`.
 struct ServerHost {
     reads: Reads,
@@ -306,6 +312,22 @@ impl ServerHost {
             plan = now;
         }
         advance(plan, self).await.map(|pass| pass.errors)
+    }
+
+    /// Adds a line to the chat that proposed the plan once every part has
+    /// merged or one is stuck. A chat that works takes it at a later look.
+    async fn tell_chat(&self) -> Result<(), String> {
+        let Some(plan) = self.stored().await?.filter(owes_news) else { return Ok(()) };
+        let (Some(chat), news) = (&plan.chat, plan.news()) else { return Ok(()) };
+        if let Some(news) = &news {
+            // The same until it is noted, so a stop in between adds no second line.
+            let receipt = format!("linked-plan-{}-{}", plan.id, plan.times_told);
+            if !self.delivery.post(&self.reads.node, chat, &receipt, news).await? {
+                return Ok(());
+            }
+        }
+        let (plans, project, id) = (self.plans.clone(), self.project.clone(), self.id.clone());
+        blocking(move || plans.told(&project, &id, news, now_millis())).await
     }
 
     async fn stored(&self) -> Result<Option<Plan>, String> {
@@ -500,7 +522,7 @@ fn first_message(part: &PlanPart, from: &str) -> String {
          each other. Your branch starts from {from}. Open one pull request for your work, against \
          {from}, once it is ready for review. CoC moves it onto newer commits and merges it when \
          its turn comes, so don't merge it, don't turn on auto-merge and don't change its target \
-         branch.",
+         branch. That branch changes later, so don't name it in the description.",
         part.brief
     )
 }

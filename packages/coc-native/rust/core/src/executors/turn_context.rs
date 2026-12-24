@@ -37,6 +37,21 @@ macro_rules! thread_blocked_guidance {
     };
 }
 
+/// Some agents see CoC's tools only by searching for them, so the project chat
+/// has to be told that this one exists. Shown only while the chat has it.
+pub const LINKED_PULL_REQUESTS_GUIDANCE: &str = concat!(
+    "Linked pull requests: when the user asks for linked or stacked pull requests, or a large task splits into pieces that build on each other, ",
+    "call `propose_linked_pull_requests` with the parts (search your tools for it if you don't see it). ",
+    "It posts the card the user starts the work from. A plan in a reply or an artifact starts nothing, so never write one instead."
+);
+
+/// The same for moving a thread to another computer.
+pub const MOVE_THREAD_GUIDANCE: &str = concat!(
+    "Moving a thread: when the user asks to move or continue a thread on another computer, or to bring it back, ",
+    "call `move_thread` (search your tools for it if you don't see it). Do not start a new thread there instead. ",
+    "Never move a thread unless the user asked; suggest it."
+);
+
 /// The thread list shows a thread as Needs you only while it has an open
 /// question or decision card. A blocker written only in the final reply
 /// leaves the thread Idle, so the user never sees it waits on them.
@@ -258,6 +273,12 @@ pub fn turn_text(input: &TurnText<'_>) -> (String, String) {
     if input.orchestrator {
         add(input.orchestrator_guidance);
     }
+    if has("propose_linked_pull_requests") {
+        add(LINKED_PULL_REQUESTS_GUIDANCE);
+    }
+    if has("move_thread") {
+        add(MOVE_THREAD_GUIDANCE);
+    }
     if input.project_chat && has("write_artifact") {
         add(PROJECT_ARTIFACT_GUIDANCE);
     }
@@ -345,6 +366,35 @@ mod tests {
             "\n\nInstalled canvas extensions (use list_canvas_capabilities for canvases and actions):\n- a b: x y\n- c"
         );
         assert_eq!(canvas_catalog(&[]), "");
+    }
+
+    #[test]
+    fn tools_that_can_be_off_are_named_only_when_offered() {
+        let guidance = |tools: &[String]| {
+            turn_text(&TurnText {
+                base_guidance: "base",
+                canvas_extensions: None,
+                orchestrator: true,
+                project_chat: false,
+                project_thread: false,
+                tool_names: tools,
+                orchestrator_guidance: "O",
+                thread_resolve_tool_name: "resolve",
+                thread_resolve_guidance: "R",
+                project_threads_digest: "",
+                browser_prompt: "",
+            })
+            .0
+        };
+        assert_eq!(guidance(&[]), "base\n\nO");
+        assert_eq!(
+            guidance(&["propose_linked_pull_requests".to_owned()]),
+            format!("base\n\nO\n\n{LINKED_PULL_REQUESTS_GUIDANCE}")
+        );
+        assert_eq!(
+            guidance(&["move_thread".to_owned()]),
+            format!("base\n\nO\n\n{MOVE_THREAD_GUIDANCE}")
+        );
     }
 
     #[test]

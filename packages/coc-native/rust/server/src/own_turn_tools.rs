@@ -89,7 +89,7 @@ pub struct OwnTurnTools {
     /// Tells this process's browsers from those of earlier ones.
     browsers: String,
     turns: Mutex<HashMap<String, Turn>>,
-    cards: Cards,
+    pub(crate) cards: Cards,
     projects: Projects,
     pull_requests: PullRequests,
     /// The tools each chat approved for its session.

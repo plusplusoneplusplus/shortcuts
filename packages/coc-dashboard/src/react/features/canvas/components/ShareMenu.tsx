@@ -4,13 +4,13 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ShareAudience, type ListStorageAccountsResponse, type Share, type StorageAccount } from '@plusplusoneplusplus/coc-api';
+import { ShareAudience, StorageLinks, type ListStorageAccountsResponse, type Share, type StorageAccount } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from '../../../api/coc-client';
 import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
 import { sharesRpc, sharingUnavailable } from '../../../api/shares';
 import { useDismiss } from '../../../hooks/ui/useDismiss';
 import { browserCopyText } from '../hooks/useCanvasExport';
-import { tr } from '../../../../i18n';
+import { locale, tr } from '../../../../i18n';
 
 const ACTION = 'px-2 py-1 text-[12px] rounded disabled:opacity-40 disabled:cursor-not-allowed ';
 const PRIMARY = `${ACTION}bg-[#5b4bdb] text-white hover:bg-[#4a3bcc]`;
@@ -90,6 +90,9 @@ export function ShareMenu({ client, documentId, revision }: ShareMenuProps) {
     const chosen = account?.audiences.includes(audience) ? audience : account?.audiences[0];
     const sharedWith = accounts?.find(known => known.id === share?.accountId);
 
+    const canRenew = !!share?.expiresAt || sharedWith?.links === StorageLinks.EXPIRING;
+    const ended = !!share?.expiresAt && Number(share.expiresAt) <= Date.now();
+
     let body: ReactNode;
     if (share) {
         body = <>
@@ -102,12 +105,21 @@ export function ShareMenu({ client, documentId, revision }: ShareMenuProps) {
                 <div className="text-[#848484]" data-testid="share-audience">
                     {audienceLabel(share.audience)}{sharedWith && ` · ${nameOf(sharedWith)}`}
                 </div>
+                {!!share.expiresAt && (
+                    <div className={ended ? '' : 'text-[#848484]'} data-testid="share-end">
+                        {tr(ended ? 'canvas.shareEnded' : 'canvas.shareWorksUntil', { date: new Date(Number(share.expiresAt)).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }) })}
+                    </div>
+                )}
                 {share.isOutOfDate && <div data-testid="share-out-of-date">{tr('canvas.shareOutOfDate')}</div>}
             </> : <div>{tr('canvas.shareHalfway')}</div>}
             <div className="flex gap-1.5">
                 {share.url && share.isOutOfDate && (
                     <button type="button" className={PRIMARY} disabled={busy} data-testid="share-update"
                         onClick={() => void run(async () => (await rpc.updateShare({ documentId })).share)}>{tr('canvas.shareUpdate')}</button>
+                )}
+                {share.url && canRenew && (
+                    <button type="button" className={ended ? PRIMARY : PLAIN} disabled={busy} data-testid="share-renew"
+                        onClick={() => void run(async () => (await rpc.renewShare({ documentId })).share)}>{tr('canvas.shareRenew')}</button>
                 )}
                 <button type="button" className={PLAIN} disabled={busy} data-testid="share-stop"
                     onClick={() => void run(async () => { await rpc.deleteShare({ documentId }); return null; })}>{tr('canvas.shareStop')}</button>
@@ -135,6 +147,7 @@ export function ShareMenu({ client, documentId, revision }: ShareMenuProps) {
                 onChange={event => setAudience(Number(event.target.value))}>
                 {account.audiences.map(who => <option key={who} value={who}>{audienceLabel(who)}</option>)}
             </select>
+            {account.links === StorageLinks.EXPIRING && <div className="text-[#848484]" data-testid="share-will-end">{tr('canvas.shareWillEnd')}</div>}
             <button type="button" className={`${PRIMARY} self-start`} disabled={busy} data-testid="share-create"
                 onClick={() => void run(async () => (await rpc.createShare({ documentId, accountId: account.id, audience: chosen })).share)}>
                 {busy ? tr('canvas.sharing') : tr('canvas.shareCreate')}

@@ -212,11 +212,15 @@ impl Setup {
         self.stores.chats.as_ref().unwrap().live_turns().begin(CHAT)
     }
 
-    /// `None`: no call waits for this card.
     async fn answer(&self, batch: &Value, answer: Value) -> Option<Value> {
         let args = json!({ "batch": batch, "answers": [answer] });
         let body = json!({ "chatId": CHAT, "act": "answer", "args": args });
         self.own.answer("chat-act", &body).await.map(Result::unwrap)
+    }
+
+    /// The status of an answer that no open card takes.
+    async fn refused(&self, batch: &Value, answer: Value) -> Value {
+        self.answer(batch, answer).await.unwrap()["refused"]["status"].clone()
     }
 
     /// The next card on the live turn.
@@ -319,12 +323,11 @@ async fn a_dangerous_command_waits_on_a_card() {
             let id = &card["questionId"];
             // Not an answer to this card, so it still waits.
             let other = json!({ "questionId": "other", "answer": "approve-once" });
-            let refused = server.answer(&card["batchId"], other).await.unwrap();
-            assert_eq!(refused["refused"]["status"], 404, "{refused}");
+            assert_eq!(server.refused(&card["batchId"], other).await, 404);
             let answer = json!({ "questionId": id, "answer": said });
-            assert_eq!(server.answer(&json!("other"), answer.clone()).await, None);
+            assert_eq!(server.refused(&json!("other"), answer.clone()).await, 404);
             assert!(server.answer(&card["batchId"], answer.clone()).await.is_some());
-            assert_eq!(server.answer(&card["batchId"], answer).await, None);
+            assert_eq!(server.refused(&card["batchId"], answer).await, 404);
         };
         let ask = server.ask("turn-approval", json!({ "turn": "t", "request": request }));
         assert_eq!(tokio::join!(ask, user).0, said);
@@ -362,7 +365,7 @@ async fn the_end_of_the_turn_refuses_what_waits() {
             assert!(server.own.hear("turn-tools-ended", &json!({ "turn": "t" })).await);
             assert_eq!(ids(&open_questions(&server)), [json!("p"), both[1].clone()]);
             let late = json!({ "questionId": both[0], "answer": "approve-once" });
-            assert_eq!(server.answer(&first["batchId"], late).await, None);
+            assert_eq!(server.refused(&first["batchId"], late).await, 404);
             assert!(server.own.hear("turn-tools-ended", &json!({ "turn": "next" })).await);
         };
         assert_eq!(tokio::join!(server.ask("turn-approval", approval), meanwhile).0, "deny");

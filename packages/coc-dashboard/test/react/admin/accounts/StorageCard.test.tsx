@@ -5,7 +5,7 @@ import { rpcError, rpcFetch } from '../../../helpers/rpc-fetch';
 
 const mocks = vi.hoisted(() => ({ handlers: {} as Record<string, (body: any) => unknown> }));
 const fetch = rpcFetch(Object.fromEntries(
-    ['ListStorageAccounts', 'CreateStorageSignIn', 'GetStorageSignIn', 'AnswerStorageSignIn', 'DeleteStorageSignIn', 'DeleteStorageAccount']
+    ['ListStorageAccounts', 'CreateStorageSignIn', 'GetStorageSignIn', 'AnswerStorageSignIn', 'DeleteStorageSignIn', 'CreateStorageAccount', 'DeleteStorageAccount']
         .map(method => [`ShareService/${method}`, (body: any) => mocks.handlers[method](body)]),
 ));
 const server = { client: { options: { baseUrl: '', apiBasePath: '/api', fetch } } };
@@ -74,6 +74,50 @@ describe('StorageCard', () => {
         fireEvent.click(screen.getByTestId('sign-in-code-send'));
         await waitFor(() => expect(answered).toBe('good'));
         expect(input.disabled).toBe(true);
+    });
+
+    it('connects a bucket with the fields that its provider has', async () => {
+        const bucket = {
+            id: 's3', name: 'Amazon S3', fields: [
+                { id: 'bucket', name: 'Bucket' }, { id: 'secretAccessKey', name: 'Secret', isSecret: true },
+                { id: 'publicAddress', name: 'Public', isOptional: true }, { id: 'future', name: 'Something new', isLong: true, isOptional: true },
+            ],
+        };
+        let accounts: unknown[] = [];
+        const sent: any[] = [];
+        mocks.handlers = {
+            ListStorageAccounts: () => ({ accounts, providers: [...providers, bucket] }),
+            CreateStorageAccount: body => {
+                sent.push(body);
+                if (sent.length === 1) throw rpcError('permission_denied', 'Anyone can list the files');
+                const account = { id: 's3.drop', providerId: 's3', login: 'drop', links: body.links };
+                accounts = [account];
+                return { account };
+            },
+        };
+        show();
+        fireEvent.click(await screen.findByTestId('storage-connect-s3'));
+        const field = (id: string) => screen.getByTestId(`storage-field-${id}`) as HTMLInputElement;
+        const submit = screen.getByTestId('storage-form-connect') as HTMLButtonElement;
+        expect(submit.disabled).toBe(true);
+        expect(field('secretAccessKey').type).toBe('password');
+        expect(field('future').tagName).toBe('TEXTAREA');
+        expect(screen.getByLabelText('Something new')).toBe(field('future'));
+        expect(screen.queryByTestId('storage-field-publicAddress')).toBeNull();
+        fireEvent.change(field('bucket'), { target: { value: 'drop' } });
+        fireEvent.change(field('secretAccessKey'), { target: { value: 'hidden' } });
+        fireEvent.change(screen.getByTestId('storage-links'), { target: { value: '1' } });
+        expect(field('publicAddress').required).toBe(false);
+        fireEvent.click(submit);
+        expect((await screen.findByTestId('storage-form-error')).textContent).toContain('Anyone can list the files');
+        expect(field('bucket').value).toBe('drop');
+        fireEvent.change(screen.getByTestId('storage-links'), { target: { value: '2' } });
+        fireEvent.click(submit);
+        expect((await screen.findByTestId('storage-row-drop')).textContent).toContain('Amazon S3 · Links work for 7 days');
+        expect(screen.queryByTestId('storage-form')).toBeNull();
+        expect(sent.map(({ links }) => links)).toEqual(['STORAGE_LINKS_PERMANENT', 'STORAGE_LINKS_EXPIRING']);
+        expect(sent[1]).toMatchObject({ providerId: 's3', fields: { bucket: 'drop', secretAccessKey: 'hidden' } });
+        expect(onSuccess).toHaveBeenCalledWith('Added drop');
     });
 
     it('says why a sign-in or a removal failed', async () => {
