@@ -4,7 +4,8 @@
 //! is. Node's words for them are in
 //! coc's `server/preferences/front-registration.ts`, `server/accounts/front-registration.ts`,
 //! `server/rpc/work-item-front.ts`, `server/rpc/server-info-front.ts` and
-//! `server/git/front-registration.ts`.
+//! `server/git/front-registration.ts`. The tools of a chat turn are in
+//! [`crate::own_turn_tools`].
 //!
 //! Some are API calls (`rpc::registered_repos`, `rpc::repo_status`). Only the
 //! form this process asks them in is answered: for the rest a client asks,
@@ -30,6 +31,8 @@ use crate::chat_database::ChatDatabase;
 use crate::credentials::{AccountScope, TokenStoreScope};
 use crate::own_changes::OwnChanges;
 use crate::own_providers::OwnProviders;
+use crate::own_turn_tools::OwnTurnTools;
+use crate::services::chat_context::ChatContext;
 use crate::services::git_service::own_status;
 use crate::services::project_service::{registered_repos, LIST_REPOS};
 use crate::services::{Answer, Handler, Registry};
@@ -66,6 +69,9 @@ pub struct OwnAnswers {
     program: String,
     build: Build,
     git_roots: Option<GitRoots>,
+    turn_tools: OwnTurnTools,
+    /// What Node knows of chats besides their records.
+    chat_context: Option<ChatContext>,
     providers: OwnProviders,
     /// What the live pages hear.
     pub(crate) changes: OwnChanges,
@@ -89,6 +95,8 @@ impl OwnAnswers {
             calls: calls(&stores, &data_dir),
             git_roots: (stores.chats.clone())
                 .map(|chats| GitRoots::new(chats, data_dir.clone().into())),
+            turn_tools: OwnTurnTools::new(stores.clone(), data_dir.clone()),
+            chat_context: ChatContext::new(&stores),
             providers: OwnProviders::new(&stores, data_dir.clone(), dist),
             stores,
             served,
@@ -107,6 +115,7 @@ impl OwnAnswers {
             "server-info" => self.server(body).await,
             // Node does the cloning, so nothing is being cloned.
             "project-clones" => Ok(json!({ "hostname": hostname(), "clones": [] })),
+            "chat-context" => self.chat_context.as_ref()?.answer(body).await,
             "auto-pull-repos" => self.repos(Vec::new()).await.map(|repos| {
                 let repo = |repo: &Repo| json!({ "id": repo.id, "rootPath": repo.root_path });
                 let repos: Vec<Value> = repos.iter().map(repo).collect();
@@ -118,6 +127,11 @@ impl OwnAnswers {
                 let host = body["host"].as_str().unwrap_or_default().to_owned();
                 self.read(move |database| github_repos(database, &host)).await.map(|all| json!(all))
             }
+            "turn-tools" => self.turn_tools.open(body).await,
+            "turn-approval" => Ok(self.turn_tools.approve_command()),
+            "agent-tool-approval" => Ok(self.turn_tools.approve_tool(body)),
+            "agent-tool-op" => Ok(self.turn_tools.operation(body)),
+            "kusto-settings" => self.turn_tools.kusto_settings(),
             "turn-model" => Ok(self.providers.turn_model(body).await),
             "claude-cli" => Ok(self.providers.claude_cli()),
             "wsl-agent" => Ok(self.providers.wsl_agent(body).await),
@@ -134,6 +148,10 @@ impl OwnAnswers {
 
     /// Hear the event `name`; false when only Node can do all it asks for.
     pub async fn hear(&self, name: &str, body: &Value) -> bool {
+        if name == "turn-tools-ended" {
+            self.turn_tools.ended(body);
+            return true;
+        }
         if let ("repo-settings-saved", Some(repo)) = (name, body["workspaceId"].as_str()) {
             if let Some(notes) = &self.stores.notes_sync {
                 notes.changed(repo, body["sync"] == "changed").await;

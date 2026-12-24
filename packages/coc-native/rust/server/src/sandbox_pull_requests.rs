@@ -43,7 +43,8 @@ pub async fn branch_merged(
     Ok(found.as_array().is_some_and(|found| found.iter().any(|pr| pr["status"] == "merged")))
 }
 
-async fn service(
+/// The provider of `pr`, signed in as the account connected for its repo.
+pub async fn service(
     credentials: &Credentials,
     scope: &AccountScope,
     pr: &PrIdentity,

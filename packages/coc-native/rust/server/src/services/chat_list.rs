@@ -57,7 +57,7 @@ pub fn register(registry: &mut Registry, node: &Upstream, chats: &ChatDatabase) 
     change!("UpdateChatList", update);
 }
 
-fn refused(error: LayoutError) -> Answer {
+pub(super) fn refused(error: LayoutError) -> Answer {
     match error {
         LayoutError::Invalid(message) => invalid(message),
         LayoutError::NotFound(message) => ConnectError::new(Code::NotFound, message).into(),

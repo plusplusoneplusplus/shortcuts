@@ -202,7 +202,7 @@ fn turn_ended(tool: &str) -> Value {
 }
 
 /// A tool's value as an MCP `CallToolResult`, as coc's `normalizeToolResult`.
-fn tool_result(value: &Js) -> Value {
+pub(crate) fn tool_result(value: &Js) -> Value {
     match value {
         Js::Undef | Js::Null => text_result("", false),
         Js::Str(text) => text_result(text.as_str(), false),

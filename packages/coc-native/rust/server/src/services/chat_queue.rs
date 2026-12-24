@@ -343,7 +343,7 @@ fn claimed(database: &Database, claim: &BotClaim) -> Read<Option<Js>> {
     }
 }
 
-fn add_bots(database: &Database, rows: &mut [Row]) -> Read<()> {
+pub(super) fn add_bots(database: &Database, rows: &mut [Row]) -> Read<()> {
     for row in rows {
         let Some(claim) = &row.bot else { continue };
         if let Some(bot) = claimed(database, claim)? {

@@ -9,7 +9,8 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TaskQueueManager, type AIProcess, type CreateTaskInput } from '@plusplusoneplusplus/forge';
 import { createMockProcessStore, createProcessFixture } from '../../helpers/mock-process-store';
-import { DelegatedJobStore, type DelegatedJob } from '../../../src/server/delegation/delegated-job-store';
+import { DelegatedJobStore, DELEGATED_JOBS_COLLECTION, type DelegatedJob } from '../../../src/server/delegation/delegated-job-store';
+import { DocumentCollection } from '@plusplusoneplusplus/coc-native';
 import { DelegatedJobResults } from '../../../src/server/delegation/delegated-job-results';
 import { createSendToConversationTool } from '../../../src/server/llm-tools/send-to-conversation-tool';
 import { createSendMessageTools } from '../../../src/server/llm-tools/send-message-tool';
@@ -234,11 +235,89 @@ describe('delegated per-request results', () => {
     describe('startup recovery', () => {
         function register(requestId = 'req-1') {
             return jobs.register({
-                id: `request:${requestId}`, title: 'Follow-up',
+                id: `request:${requestId}`, kind: 'project-message', title: 'Follow-up',
                 parent: { workspaceId: parentWorkspace, processId: parentId },
                 child: { workspaceId: childWorkspace, processId: childId, requestId },
             });
         }
+        function finish(id: string, outcome: 'completed' | 'failed', extra: Record<string, unknown> = {}, workspaceId = childWorkspace) {
+            queue.enqueue({ id, processId: childId, type: 'chat', priority: 'normal', repoId: workspaceId,
+                payload: { kind: 'chat', processId: childId, workspaceId, relayRequestId: 'req-1', ...extra } });
+            queue.markStarted(id);
+            if (outcome === 'completed') queue.markCompleted(id, 'Task answer');
+            else queue.markFailed(id, new Error('provider down'));
+        }
+
+        it('records the result when the request task ends', async () => {
+            register(); results();
+            await child({ status: 'completed', conversationTurns: turns() as any });
+            finish('pending-x', 'completed');
+            await vi.waitFor(() => expect(rows()[0].terminal?.result).toMatchObject({ outcome: 'completed', summary: 'Task answer' }));
+        });
+
+        it('never settles a request from a Ralph step or another workspace', async () => {
+            register(); const service = results();
+            finish('ralph-step', 'completed', { mode: 'ralph', context: { ralph: { sessionId: 'session', currentIteration: 1 } } });
+            finish('foreign', 'completed', {}, 'foreign');
+            await flush(); await flush();
+            expect(rows()[0].terminal).toBeUndefined();
+            service.dispose();
+        });
+
+        it('never settles a message sent to another server from colliding local process and task IDs', async () => {
+            jobs.register({
+                id: 'req-1', kind: 'project-message', title: 'Remote message',
+                parent: { workspaceId: parentWorkspace, processId: parentId },
+                child: { workspaceId: childWorkspace, processId: childId, serverId: 'connection-alias', requestId: 'req-1' },
+                remote: { originServerIdentity: jobs.serverIdentity, serverIdentity: 'remote-owner', requestId: 'req-1', kind: 'follow-up' },
+            });
+            const service = results();
+            await child({ status: 'completed', conversationTurns: turns(
+                { role: 'assistant', content: 'Local answer with colliding IDs', turnIndex: 3, timeline: [] },
+            ) as any });
+            finish('pending-x', 'completed');
+            await flush();
+            await service.restore();
+            expect(rows()[0].terminal).toBeUndefined();
+        });
+
+        it('recovers other workspaces despite a corrupt ledger', async () => {
+            register();
+            await child({ status: 'completed', conversationTurns: turns(
+                { role: 'assistant', content: 'Request answer', turnIndex: 3, timeline: [] },
+            ) as any });
+            const ledgers = new DocumentCollection<unknown>(sharedTestDatabase(dataDir), DELEGATED_JOBS_COLLECTION);
+            ledgers.put('bad-workspace', 'ledger', ['broken']);
+            store.getWorkspaces = vi.fn().mockResolvedValue([{ id: 'bad-workspace' }, { id: parentWorkspace }]);
+            const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+            await results().restore();
+            expect(rows()[0].terminal?.result.summary).toBe('Request answer');
+            expect(log).toHaveBeenCalled();
+            expect(ledgers.get('bad-workspace', 'ledger')).toEqual(['broken']);
+        });
+
+        it('retries a failed result write on recovery', async () => {
+            register(); const service = results();
+            await child({ status: 'completed', conversationTurns: turns(
+                { role: 'assistant', content: 'Retryable answer', turnIndex: 3, timeline: [] },
+            ) as any });
+            const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+            vi.spyOn(jobs, 'recordResult').mockImplementationOnce(() => { throw new Error('disk failure'); });
+            finish('pending-x', 'completed');
+            await vi.waitFor(() => expect(log).toHaveBeenCalled());
+            expect(rows()[0].terminal).toBeUndefined();
+            await service.restore();
+            expect(rows()[0].terminal?.result.summary).toBe('Task answer');
+        });
+
+        it('stops listening for task ends when disposed', async () => {
+            register(); const service = results();
+            service.dispose();
+            for (const event of ['taskCompleted', 'taskFailed', 'taskCancelled']) expect(queue.listenerCount(event)).toBe(0);
+            finish('pending-x', 'completed');
+            await flush();
+            expect(rows()[0].terminal).toBeUndefined();
+        });
         const turns = (...extra: any[]) => [
             { role: 'user', content: 'Earlier', turnIndex: 0, timeline: [] },
             { role: 'assistant', content: 'Earlier answer', turnIndex: 1, timeline: [] },
