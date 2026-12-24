@@ -24,6 +24,8 @@
 //!   a `steeringId` its `SteeringBoundary`.
 //! - `leave` `{processId}`: end what a provider keeps for the chat's next turn,
 //!   because Node runs that one.
+//! - `compact` `{processId, priorStatus, instructions?}`: shorten the history of
+//!   the chat's session ([`crate::compaction`]).
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -48,7 +50,7 @@ use crate::turn_guard::{Approvals, Guard};
 use crate::turn_prompt::TurnPrompt;
 use crate::turn_tools::{self, TurnTools};
 use crate::turns::{Ended, Outcome, Runner, Turn};
-use crate::{turn_settings, turn_writes};
+use crate::{compaction, turn_settings, turn_writes};
 
 const AREA: &str = "chat_turns";
 
@@ -61,7 +63,7 @@ struct Inner {
     agent_tools: AgentTools,
     prompt: TurnPrompt,
     /// Once the Node server is there ([`ChatTurns::runner`]).
-    providers: OnceLock<Providers>,
+    node: OnceLock<(Upstream, Providers)>,
     approvals: Approvals,
     /// By chat.
     running: Mutex<HashMap<String, Running>>,
@@ -108,7 +110,7 @@ impl Inner {
     }
 
     fn providers(&self) -> &[(&'static str, Arc<dyn Provider>)] {
-        self.providers.get().map_or(&[], Vec::as_slice)
+        self.node.get().map_or(&[], |(_, providers)| providers)
     }
 
     fn provider(&self, name: &str) -> Option<&Arc<dyn Provider>> {
@@ -168,7 +170,7 @@ impl ChatTurns {
             chats,
             agent_tools,
             prompt,
-            providers: OnceLock::new(),
+            node: OnceLock::new(),
             approvals: Approvals::default(),
             running: Mutex::default(),
         }))
@@ -176,7 +178,7 @@ impl ChatTurns {
 
     /// What runs the turns of `providers` for the queue.
     pub fn runner(&self, node: Upstream, providers: Providers) -> Arc<dyn Runner> {
-        self.0.providers.get_or_init(|| providers);
+        self.0.node.get_or_init(|| (node.clone(), providers));
         Arc::new(ChatRunner { turns: Arc::clone(&self.0), node })
     }
 
@@ -216,6 +218,22 @@ impl ChatTurns {
                 Ok(Value::Null)
             }
         });
+        let turns = self.clone();
+        registry.register(AREA, "compact", move |body| {
+            let turns = turns.clone();
+            async move { turns.compact(body).await }
+        });
+    }
+
+    async fn compact(&self, body: Value) -> Result<Value, ChannelError> {
+        let request = serde_json::from_value(body)
+            .map_err(|error| ChannelError::new(ErrorCode::InvalidArgument, error.to_string()))?;
+        let failed = |error: String| ChannelError::new(ErrorCode::Internal, error);
+        let (node, _) =
+            self.0.node.get().ok_or_else(|| failed("the Node server is not there yet".into()))?;
+        let database = turn_writes::TurnWrites::database(&self.0.chats).map_err(failed)?;
+        let provider = |name: &str| self.0.provider(name).cloned();
+        compaction::run(&database, node, provider, request).await.map_err(failed)
     }
 
     async fn steer(&self, body: &Value) -> Result<Value, ChannelError> {

@@ -13,7 +13,8 @@ use async_trait::async_trait;
 use coc_native_core::store::process_ops::insert_process_json;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::chat_turns::{
-    Ask, CocTools, Event, Links, McpTokens, Prepared, Prompt, Provider, Reply, Settings, Steer,
+    Ask, CocTools, CompactError, Compaction, Event, Links, McpTokens, Prepared, Prompt, Provider,
+    Reply, Settings, Steer,
 };
 use coc_server::claude_run::{chat_run, ClaudeProvider};
 use coc_server::claude_turns::ClaudeTurns;
@@ -306,4 +307,32 @@ async fn a_pinned_chat_keeps_its_cli_while_nothing_it_started_with_changes() {
     assert_eq!(third.text, "echo: third");
     assert!(events.iter().any(|event| matches!(event, Event::Session(_))), "{events:?}");
     assert_eq!(setup.turns.runs().live_count(), 1);
+}
+
+#[tokio::test]
+async fn a_history_is_shortened_on_a_cli_of_its_own() {
+    let setup = scripted().await;
+    let mut turn = setup.turn("first");
+    turn.settings.keep_warm = true;
+    turn.settings.pin_warm = true;
+    let (reply, _) = setup.reply(turn).await;
+    let compact = |instructions: &str| Compaction {
+        chat: "c".into(),
+        session_id: reply.session_id.clone().unwrap(),
+        working_directory: setup.folder.path().to_str().unwrap().into(),
+        instructions: Some(instructions.into()),
+    };
+    assert_eq!(setup.turns.runs().live_count(), 1);
+    let result = setup.provider.compact(&compact(" keep names ")).await.unwrap();
+    // The open one would go on with the whole history.
+    assert_eq!(setup.turns.runs().live_count(), 0);
+    let result: Value = serde_json::from_str(&result.to_json()).unwrap();
+    assert_eq!((&result["success"], &result["tokensRemoved"]), (&json!(true), &json!(458)));
+    assert_eq!(result["summaryContent"], "They said hello.");
+    assert_eq!(result["contextUsage"]["currentTokens"], 42);
+
+    let nothing = setup.provider.compact(&compact("nothing")).await.unwrap();
+    assert_eq!(nothing.prop("success").to_json(), "false");
+    let failed = setup.provider.compact(&compact("fail")).await.unwrap_err();
+    assert!(matches!(failed, CompactError::Failed(ref why) if !why.is_empty()), "{failed:?}");
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { ActiveWorkspaceTracker } from '../../src/server/dashboard/active-workspace-tracker';
 import { gitInfoCache } from '../../src/server/git/git-info-cache';
 import { disposeLanguageServersForWorkspace } from '../../src/server/language-servers/active';
 import type { ProjectServiceDeps } from '../../src/server/rpc/project-service';
@@ -63,10 +64,14 @@ describe('project changes made by coc-server', () => {
         expect(await queries['chat-pull-request-states']({ chatIds: 'c' })).toBeUndefined();
     });
 
-    it('and the repos the open pages show', async () => {
-        const activeRepos = { getSnapshot: () => ({ activeWorkspaceIds: ['ws-a'] }) } as unknown as ProjectServiceDeps['activeRepos'];
-        expect(await projectFrontRegistration({ activeRepos } as unknown as ProjectFrontDeps).queries!['active-repos']({})).toEqual(['ws-a']);
-        expect(await projectFrontRegistration({} as unknown as ProjectFrontDeps).queries!['active-repos']({})).toEqual([]);
+    it('and the repos the open pages show are taken over, with each change told once', async () => {
+        const activeRepos = new ActiveWorkspaceTracker();
+        const heard: string[][] = [];
+        activeRepos.onChange(({ activeWorkspaceIds }) => { heard.push(activeWorkspaceIds); });
+        const { handle } = projectFrontRegistration({ activeRepos } as unknown as ProjectFrontDeps).events!['open-repos-changed'];
+        for (const repoIds of [['ws-a'], ['ws-a'], []]) {await handle({ repoIds: JSON.stringify(repoIds) });}
+        expect(heard).toEqual([['ws-a'], []]);
+        expect(activeRepos.getSnapshot()).toEqual({ activeWorkspaceIds: [], clients: [] });
     });
 
     it('and repo lists get the git status kept here', async () => {

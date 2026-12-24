@@ -8,11 +8,12 @@
 //! `chat_create` makes new ones, `chat_send` sends a message to one and
 //! `chat_acts` stops, compacts and answers one, and `chat_edits` forks one,
 //! changes the rest of its record and edits or deletes a message.
+//! Side notes are in `chat_side_notes`, asked for with the queues here too.
 //! While this front starts the agents' tools too (`agent_catalog`),
 //! `prompt_completion` suggests how a prompt goes on.
 //! The Copilot CLI's sessions are in `cli_sessions`.
 //! Live updates and every other method are Node's, and so is
-//! what the database does not have: a chat still waiting in the queue, side notes.
+//! what the database does not have: a chat still waiting in the queue.
 //!
 //! The Node implementation is coc's `server/rpc/chat-service.ts` and
 //! `chat-reads.ts`; the mapping of a turn is in `chat_messages`.
@@ -109,6 +110,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         });
     }
     let queue = context.stores.queue.clone();
+    let notes = Arc::clone(&updates);
     let queue = queue.map(|queues| Arc::new(ChatQueue { reads: Arc::clone(&updates), queues, sends: Sends::default() }));
     if let Some(queue) = queue.clone() {
         let changes = Arc::clone(&queue);
@@ -162,7 +164,18 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
             }
         }
     });
-    register_read(registry, &chats, LIST_MESSAGES, list_messages);
+    let database = chats.clone();
+    registry.register_unary(LIST_MESSAGES, move |request: ListMessagesRequest| {
+        let (database, notes) = (database.get(), Arc::clone(&notes));
+        async move {
+            if request.side_notes_only {
+                let messages = notes.side_notes(&request.workspace_id, &request.chat_id).await?;
+                return Ok(ListMessagesResponse { messages, ..Default::default() });
+            }
+            let database = database.ok_or(Answer::Decline)?;
+            blocking(move || list_messages(&database, &request)).await
+        }
+    });
     register_read(registry, &chats, GET_ATTACHMENT, chat_lookups::attachment);
     register_read(registry, &chats, LIST_RECENT_PROMPTS, chat_lookups::recent_prompts);
     register_read(registry, &chats, LIST_CHAT_GROUPS, chat_lookups::groups);
@@ -307,9 +320,6 @@ fn list_messages(
     database: &Database,
     req: &ListMessagesRequest,
 ) -> Result<ListMessagesResponse, Answer> {
-    if req.side_notes_only {
-        return Err(Answer::Decline);
-    }
     if req.pinned_only {
         return pinned_messages(database, req);
     }

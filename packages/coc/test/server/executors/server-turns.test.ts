@@ -4,6 +4,11 @@ import type { InternalChannelClient } from '@plusplusoneplusplus/coc-native';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import { ServerTurnResult, ServerTurns } from '../../../src/server/executors/server-turns';
 
+const owners = vi.hoisted(() => ({ queue: 'node', turns: 'node' }));
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => ({
+    ...await importOriginal<object>(), storeOwner: () => owners.queue, turnOwner: () => owners.turns,
+}));
+
 const task = (payload: object = {}): QueuedTask => ({
     id: 't1', type: 'chat', priority: 'normal', status: 'running', createdAt: 5, config: { model: 'm' },
     payload: { kind: 'chat', mode: 'autopilot', prompt: 'hi', ...payload },
@@ -107,5 +112,22 @@ describe('ServerTurnResult', () => {
     it('is the answer, or throws why there is none', () => {
         expect(new ServerTurnResult({ outcome: 'done', response: 'yes', sessionId: 's' })).toMatchObject({ response: 'yes', sessionId: 's' });
         expect(() => new ServerTurnResult({ outcome: 'failed', message: 'no model' })).toThrow('no model');
+    });
+
+    it.each([
+        ['copilot', 'server', 'server', true],
+        ['claude', 'server', 'server', true],
+        ['codex', 'server', 'server', false],
+        ['copilot', 'node', 'server', false],
+        ['copilot', 'server', 'node', false],
+    ] as const)('compacts a %s chat with the queue in %s and its turns in %s: %s', (provider, queue, turns, expected) => {
+        Object.assign(owners, { queue, turns });
+        expect(setup().turns.compacts(provider, '/repo')).toBe(expected);
+    });
+
+    it('waits for a compaction as long as it takes', async () => {
+        const { call, turns } = setup();
+        await turns.compact('p1', 'completed', 'keep names');
+        expect(call).toHaveBeenCalledWith('chat_turns', 'compact', { processId: 'p1', priorStatus: 'completed', instructions: 'keep names' }, 0);
     });
 });
