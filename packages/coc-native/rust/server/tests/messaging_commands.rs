@@ -2,6 +2,9 @@
 //! gave every command of `fixtures/messaging-commands.json` to Node's
 //! functions and wrote down the reply and what was chosen. No chat app and no
 //! remote server is reached.
+//!
+//! The repo that isn't there has a drive in its path: without one, Windows takes
+//! it for a folder in WSL.
 
 mod common;
 

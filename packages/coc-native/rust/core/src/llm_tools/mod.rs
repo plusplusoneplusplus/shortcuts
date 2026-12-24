@@ -24,7 +24,7 @@ mod decisions;
 pub mod definitions;
 mod diffs;
 pub(crate) mod keyed_locks;
-mod kusto;
+pub mod kusto;
 mod project;
 mod project_repos;
 mod projects;
