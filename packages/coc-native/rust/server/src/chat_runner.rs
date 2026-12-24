@@ -406,15 +406,14 @@ impl ChatRunner {
             Ok(ready) => ready,
             Err(message) => return (Some(settings), None, failed(message)),
         };
-        self.tell(
-            task,
-            json!({
-                "kind": "prepared",
-                "systemPrompt": turn.prompt.system_message.as_ref().map(|message| &message["content"]),
-                "reasoningEffort": turn.settings.reasoning_effort,
-            }),
-        )
-        .await;
+        let mut prepared = json!({
+            "kind": "prepared",
+            "systemPrompt": turn.prompt.system_message.as_ref().map(|message| &message["content"]),
+        });
+        if let Some(effort) = &turn.settings.chat_effort {
+            prepared["chatEffort"] = json!(effort);
+        }
+        self.tell(task, prepared).await;
         let reply = match turn_goal::parse_command(turn.ask.text()) {
             None => self.provide(end, &turn, &tools, stop).await,
             Some(condition) => {

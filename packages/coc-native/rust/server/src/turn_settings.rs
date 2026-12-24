@@ -425,6 +425,9 @@ async fn settings(
     let first = ask.start == Start::First;
     let (payload, chat) = (&ask.payload, &ask.chat);
     let continues = continues(ask)?;
+    let changes_model = continues.left.is_some()
+        || (ask.start == Start::FollowUp
+            && text(payload, "model").is_some_and(|model| chat["metadata"]["model"] != model));
     let repo = if first { payload } else { &chat["metadata"] };
     let repo = text(repo, "workspaceId").unwrap_or(&ask.turn.repo_id);
     let folder = match first {
@@ -503,6 +506,8 @@ async fn settings(
         }
         Start::Answers => None,
     };
+    let chat_effort =
+        text(&chat["metadata"], "reasoningEffort").filter(|_| !first && !changes_model);
     let effort = effort(
         ask,
         &ReasoningInput {
@@ -510,10 +515,17 @@ async fn settings(
             model_id: asked.as_deref(),
             model: info,
             requested_effort: asked_effort,
+            chat_effort,
             lowest_effort: orchestrator,
             models: Some(&context.models),
         },
     )?;
+
+    // A default isn't recorded, and the chat's own stays while the model's
+    // levels aren't known.
+    let chosen = orchestrator || effort.effort.as_deref() == asked_effort.or(chat_effort);
+    let unknown = asked_effort.is_none() && chat_effort.is_some() && info.is_none();
+    let new_chat_effort = (!first && !unknown).then(|| effort.effort.clone().filter(|_| chosen));
 
     if provider == "copilot" && has_images(&sent.files) {
         check_sees_images(node, effort.model.as_deref()).await?;
@@ -564,6 +576,7 @@ async fn settings(
         model: effort.model,
         model_info: info.cloned(),
         reasoning_effort: effort.effort,
+        chat_effort: new_chat_effort,
         context_tier: effort.long_context.then(|| "long_context".to_owned()),
         session_id: continues.session_id,
         strict_resume: continues.strict,

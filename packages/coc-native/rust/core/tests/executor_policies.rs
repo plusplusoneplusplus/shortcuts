@@ -9,7 +9,7 @@ use std::path::Path;
 use coc_native_core::executors::{chat_image, tool_approval, tool_ledger, turn_policy};
 use coc_native_core::forge_skills::node_path;
 use coc_native_core::transcripts::json::Json;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 fn golden() -> Value {
     serde_json::from_str(include_str!("fixtures/executor_policies/golden.json")).unwrap()
@@ -170,6 +170,7 @@ fn turn_reasoning_matches_the_typescript() {
             model_id: input.get("modelId").and_then(Value::as_str),
             model: present("model"),
             requested_effort: input.get("requestedEffort").and_then(Value::as_str),
+            chat_effort: None,
             lowest_effort: input["lowestEffort"] == Value::Bool(true),
             models: present("models"),
         });
@@ -184,6 +185,35 @@ fn turn_reasoning_matches_the_typescript() {
         );
         assert_eq!(out, case["out"].as_str(), "{case}");
     }
+}
+
+#[test]
+fn a_chat_keeps_its_own_effort() {
+    let model = json!({ "id": "m", "supportedReasoningEfforts": ["low", "medium", "high"], "defaultReasoningEffort": "high" });
+    let models = json!({ "providers": { "claude": { "reasoningEfforts": { "m": "medium" } } } });
+    let run = |requested, chat, lowest, models| {
+        let out = turn_policy::resolve_reasoning(&turn_policy::ReasoningInput {
+            provider: "claude",
+            model_id: Some("m"),
+            model: Some(&model),
+            requested_effort: requested,
+            chat_effort: chat,
+            lowest_effort: lowest,
+            models,
+        });
+        let turn_policy::ReasoningOutcome::Selected { selection, warning, .. } = out else {
+            panic!("{out:?}");
+        };
+        (selection.reasoning_effort.unwrap().as_str(), warning.is_some())
+    };
+    let saved = Some(&models);
+    assert_eq!(run(Some("high"), Some("low"), false, saved), ("high", false));
+    assert_eq!(run(None, Some("low"), false, saved), ("low", false));
+    assert_eq!(run(None, None, false, saved), ("medium", false));
+    assert_eq!(run(None, None, false, None), ("high", false));
+    // One the model does not take gives way to the saved default.
+    assert_eq!(run(None, Some("xhigh"), false, saved), ("medium", true));
+    assert_eq!(run(None, Some("high"), true, saved), ("low", false));
 }
 
 #[test]

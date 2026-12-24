@@ -67,7 +67,7 @@ export class ServerTurnResult {
 export type ServerTurnEvent =
     /** Its reply is about to be stored, and it took a message on the way. */
     | { kind: 'steered' }
-    | { kind: 'prepared'; systemPrompt?: string; reasoningEffort?: string }
+    | { kind: 'prepared'; systemPrompt?: string; /** To record on the chat; `null` for none, absent to leave it. */ chatEffort?: string | null }
     | { kind: 'backgroundTasks'; value: BackgroundTasksInfo }
     | { kind: 'tools'; value: Parameters<NonNullable<SendMessageOptions['onToolInventory']>>[0] }
     | { kind: 'signIn'; value: McpOAuthRequiredEvent };

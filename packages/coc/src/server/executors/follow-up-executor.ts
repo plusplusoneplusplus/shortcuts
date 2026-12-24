@@ -201,10 +201,10 @@ export class FollowUpExecutor extends ChatBaseExecutor {
     }
 
     /**
-     * Keep `metadata.reasoningEffort` on the effort this turn actually runs with,
-     * the same way `metadata.model` tracks the latest model. The follow-up
-     * composer restores its effort from it when the chat is reopened, so without
-     * this it fell back to the first turn's effort. Re-reads the process so
+     * Keep `metadata.reasoningEffort` on the effort last chosen for the chat
+     * (none when it runs at a default), the same way `metadata.model` tracks the
+     * latest model. Messages that name no effort run at it, and the follow-up
+     * composer restores its effort from it when the chat is reopened. Re-reads the process so
      * concurrent metadata writes are preserved.
      */
     private async persistTurnReasoningEffort(processId: string, effort: string | undefined): Promise<void> {
@@ -465,7 +465,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 switch (event.kind) {
                     case 'prepared':
                         this.persistSystemPromptAsync(processId, task.type, event.systemPrompt);
-                        if (start.metadata) {void this.persistTurnReasoningEffort(processId, event.reasoningEffort).catch(() => undefined);}
+                        if (start.metadata && event.chatEffort !== undefined) {void this.persistTurnReasoningEffort(processId, event.chatEffort ?? undefined).catch(() => undefined);}
                         break;
                     case 'backgroundTasks': onBackgroundTasks(event.value); break;
                     case 'tools': inventory?.onToolInventory(event.value); break;
@@ -813,6 +813,9 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             // override from the EffortPillSelector; when the resolved model does
             // not support it, drop the effort and continue rather than failing
             // the turn.
+            const chatEffort = continuation.providerChanged || (model && model !== processModel)
+                ? undefined
+                : process.metadata?.reasoningEffort as string | undefined;
             const policy = await resolveChatTurnPolicy({
                 provider: sessionProvider,
                 requestedModel: providerModel.model,
@@ -826,6 +829,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                     );
                 },
                 requestedEffort: reasoningEffort,
+                chatEffort,
                 // Project orchestrators run at a fixed, lowest effort.
                 lowestEffort: chatCtx.orchestrator,
                 getModelMetadata: (modelId) =>
@@ -841,7 +845,10 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                     logger,
                 }),
             });
-            await this.persistTurnReasoningEffort(processId, policy.reasoningEffort).catch((err: unknown) => {
+            // A default isn't recorded, and the chat's own stays while the model's levels aren't known.
+            const chosen = chatCtx.orchestrator || policy.reasoningEffort === (reasoningEffort ?? chatEffort);
+            const unknown = !reasoningEffort && chatEffort && !policy.modelMetadata;
+            if (!unknown) await this.persistTurnReasoningEffort(processId, chosen ? policy.reasoningEffort : undefined).catch((err: unknown) => {
                 logger.debug(LogCategory.AI, `[FollowUp] Failed to record reasoning effort for ${processId}: ${err instanceof Error ? err.message : String(err)}`);
             });
 

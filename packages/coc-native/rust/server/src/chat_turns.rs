@@ -106,6 +106,9 @@ pub struct Settings {
     pub model_info: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reasoning_effort: Option<String>,
+    /// What the chat's own effort becomes (`Some(None)`: it has none);
+    /// `None` leaves it.
+    pub chat_effort: Option<Option<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub context_tier: Option<String>,
     /// The provider's session to resume. `None` starts a new one, and the
