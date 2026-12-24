@@ -460,14 +460,18 @@ async fn a_schedule_s_script_with_no_folder_is_queued_where_the_server_runs() {
 }
 
 #[tokio::test]
-async fn a_schedule_run_that_continues_its_chat_is_refused_clearly() {
+async fn a_schedule_run_that_continues_its_chat_is_queued_as_its_next_message() {
     use coc_native_core::schedules::tasks::follow_up_task;
     let server = Server::new("{}");
     let schedule = r#"{"id":"s1","name":"Item","target":"plans/item.md"}"#;
     let task = follow_up_task(&run_of(schedule), &Js::str("queue_earlier"));
     let answer = schedule_task(&server, &task).await;
-    assert_eq!(answer, json!({ "error": CONTINUES }));
-    assert!(server.queued().is_empty());
+    let id = answer["id"].as_str().unwrap_or_else(|| panic!("{answer}")).to_owned();
+    let kept = server.queues.0.queues.read(None, |q| q.tasks.task(&id).cloned());
+    let kept = kept.into_iter().flatten().next().unwrap();
+    assert_eq!(kept.prop("payload").prop("processId"), Js::str("queue_earlier"));
+    // It goes on with that chat: no new one is made for it.
+    assert!(server.chat(&id).is_none());
 }
 
 #[tokio::test]
