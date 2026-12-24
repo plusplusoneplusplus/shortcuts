@@ -329,9 +329,11 @@ impl Inbound for Chats {
                     json!({ "processId": body["chatId"], "turnIndex": 3, "delivery": "queued" });
                 (200, json!({ "delivery": delivery }))
             }
+            "ListRepos" => {
+                (200, json!({ "repos": [{ "id": "ws1", "name": "far", "isGitRepo": true }] }))
+            }
             "ListChats" => {
                 assert_eq!(body["allWorkspaces"], true);
-                assert_eq!(body["type"], "chat");
                 let detail = |title: &str| {
                     json!({ "workspaceId": body["workspaceId"], "status": "completed",
                     "type": "chat", "promptPreview": "p", "generatedTitle": title })
@@ -655,4 +657,69 @@ async fn chats_on_another_server_are_listed_and_read_over_the_channel() {
     assert_eq!(gone, coc_native_core::ralph::json::Js::Undef);
     let offline = directory.chat_turns("nobody", "ws1", "t1").await.unwrap_err();
     assert_eq!(offline, "Remote server \"nobody\" is offline");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn messaging_lists_the_other_servers_and_their_chats_over_the_channel() {
+    use coc_server::agent_catalog::AgentCatalog;
+    use coc_server::messaging_commands::{OwnSources, RemoteFailure, Sources};
+    use coc_server::task_queues::TaskQueues;
+
+    let server = start().await;
+    let remote = Remote::start("there").await;
+    server.front.store("remote_servers/open", json!({})).await;
+    let address = format!("http://127.0.0.1:{}", remote.port);
+    let input = json!({ "input": { "kind": "url", "label": "Far box", "url": address } });
+    let added = server.front.store("remote_servers/create", input).await;
+    let id = added["result"]["value"]["id"].as_str().unwrap().to_owned();
+    let directory =
+        Directory::new(server.servers.clone(), server.links.clone(), Default::default());
+    let (node, seen) = common::node_answering([]).await;
+    let sources = OwnSources {
+        queues: TaskQueues::new(server.chats.clone()),
+        chats: server.chats.clone(),
+        catalog: AgentCatalog::default(),
+        node,
+        remotes: Some(directory.clone()),
+    };
+    // Not linked yet: listed as away, with nothing to read.
+    let (servers, repos) = sources.remotes().await.unwrap();
+    assert_eq!((servers.len(), servers[0].online, repos.len()), (1, false, 0));
+    assert!(matches!(sources.remote_topics(&id, "ws1").await, Err(RemoteFailure::Offline)));
+
+    let mut options = Options::new("there", None);
+    options.retry_max = Duration::from_millis(200);
+    let other = PeerChannel::open(options, Arc::new(Chats::default())).unwrap();
+    other.set_peers(vec![Peer { identity: "here".into(), url: server.front.url() }]);
+    let mut ready = false;
+    for _ in 0..500 {
+        ready = directory.auto_routing(&id).await == Ok(true);
+        if ready {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(ready);
+    let (servers, repos) = sources.remotes().await.unwrap();
+    let server_row = &servers[0];
+    assert_eq!(
+        (
+            server_row.id.as_str(),
+            server_row.name.as_str(),
+            server_row.kind.as_str(),
+            server_row.online
+        ),
+        (id.as_str(), "Far box", "url", true)
+    );
+    let [repo] = &repos[..] else { panic!("{}", repos.len()) };
+    assert_eq!(
+        (repo.server_id.as_str(), repo.workspace_id.as_str(), repo.name.as_str()),
+        (id.as_str(), "ws1", "far")
+    );
+    let topics = sources.remote_topics(&id, "ws1").await.unwrap_or_else(|_| panic!("no topics"));
+    let ids: Vec<_> = topics.iter().map(|topic| topic.id.as_str()).collect();
+    assert_eq!(ids, ["c1", "c2"]);
+    assert_eq!(topics[0].title.as_deref(), Some("Fix it"));
+    assert_eq!(topics[1].prompt_preview.as_deref(), Some("p"));
+    assert!(seen.lock().unwrap().is_empty(), "Node was asked");
 }

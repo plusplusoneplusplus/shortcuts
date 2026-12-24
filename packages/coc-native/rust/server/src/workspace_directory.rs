@@ -905,4 +905,45 @@ impl Directory {
             ("turns", Js::Arr(turns.map(transcript_turn).collect())),
         ]))
     }
+
+    /// coc's `listRemoteChats`: the latest `limit` chats of `workspace` on
+    /// server `id`, as the messaging topics read them. `Ok(None)`: offline.
+    pub async fn latest_chats(
+        &self,
+        id: &str,
+        workspace: &str,
+        limit: i32,
+    ) -> Result<Option<Vec<Js>>, String> {
+        let Ok((server, _)) = self.online(id) else { return Ok(None) };
+        let asked = ListChatsRequest {
+            all_workspaces: true,
+            include_detail: true,
+            workspace_id: workspace.to_owned(),
+            page_size: limit,
+            ..Default::default()
+        };
+        let Ok(client) = self.client(&server, LIST_WAIT) else { return Ok(None) };
+        let page = match client.call::<ListChatsResponse>(LIST_CHATS, &asked).await {
+            Ok(page) => page,
+            // A refusal is the other server's answer; anything else, that it is away.
+            Err(error) if refused_status(&error).is_some() => return Err(error.message),
+            Err(_) => return Ok(None),
+        };
+        let field = |entry: &Js, key: &'static str| match entry.prop(key) {
+            value @ Js::Str(_) => Some((key, value)),
+            _ => None,
+        };
+        let chats = page.chats.iter().map(summary).filter(|entry| {
+            matches!(entry.prop("id"), Js::Str(_))
+                && entry.prop("workspaceId") == Js::str(workspace)
+        });
+        let keys =
+            ["id", "status", "title", "customTitle", "promptPreview", "lastEventAt", "startTime"];
+        let chats = chats.take(usize::try_from(limit).unwrap_or_default());
+        Ok(Some(
+            chats
+                .map(|entry| Js::obj(keys.iter().filter_map(|key| field(&entry, key)).collect()))
+                .collect(),
+        ))
+    }
 }
