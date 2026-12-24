@@ -354,6 +354,8 @@
 {"op":"host.firstChat","args":{"request":{"content":5,"autoCompact":{"enabled":true,"thresholdTokens":5},"provider":" p "},"autoCompact":{"enabled":true,"thresholdTokens":5}},"error":"firstChat.content is required"},
 {"op":"host.origin","args":{"origin":{"server":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","instructions":" do\n"},"maxInstructions":16000},"result":{"server":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","instructions":" do\n"}},
 {"op":"host.origin","args":{"origin":{"server":" s ","project":""},"maxInstructions":16000},"result":{"server":"s"}},
+{"op":"host.origin","args":{"origin":{"server":"s","project":"p","label":"  Mac  "},"maxInstructions":16000},"result":{"server":"s","project":"p","label":"Mac"}},
+{"op":"host.origin","args":{"origin":{"server":"s","label":"   "},"maxInstructions":16000},"result":{"server":"s"}},
 {"op":"host.origin","args":{"origin":{"server":"","instructions":"  "},"maxInstructions":16000},"error":"origin.server is required when origin is given"},
 {"op":"host.origin","args":{"origin":{"server":" s ","project":"p","instructions":" do\n"},"maxInstructions":16000},"result":{"server":"s","project":"p","instructions":" do\n"}},
 {"op":"host.origin","args":{"origin":{"server":" s ","project":"p","instructions":"  "},"maxInstructions":16000},"result":{"server":"s","project":"p"}},
