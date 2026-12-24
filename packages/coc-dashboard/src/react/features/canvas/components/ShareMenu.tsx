@@ -4,7 +4,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ShareAudience, type Share, type StorageAccount } from '@plusplusoneplusplus/coc-api';
+import { ShareAudience, type ListStorageAccountsResponse, type Share, type StorageAccount } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from '../../../api/coc-client';
 import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
 import { sharesRpc, sharingUnavailable } from '../../../api/shares';
@@ -32,7 +32,8 @@ export function ShareMenu({ client, documentId, revision }: ShareMenuProps) {
     const rpc = useMemo(() => sharesRpc(client), [client]);
     const [available, setAvailable] = useState(false);
     const [share, setShare] = useState<Share | null>(null);
-    const [accounts, setAccounts] = useState<StorageAccount[] | null>(null);
+    const [storage, setStorage] = useState<ListStorageAccountsResponse | null>(null);
+    const accounts = storage?.accounts;
     const [open, setOpen] = useState(false);
     const [accountId, setAccountId] = useState('');
     const [audience, setAudience] = useState(ShareAudience.UNSPECIFIED);
@@ -62,7 +63,7 @@ export function ShareMenu({ client, documentId, revision }: ShareMenuProps) {
     useEffect(() => {
         if (!open) return;
         let live = true;
-        rpc.listStorageAccounts({}).then(answer => { if (live) setAccounts(answer.accounts); }, err => { if (live) fail(err); });
+        rpc.listStorageAccounts({}).then(answer => { if (live) setStorage(answer); }, err => { if (live) fail(err); });
         return () => { live = false; };
     }, [open, rpc, fail]);
 
@@ -80,6 +81,11 @@ export function ShareMenu({ client, documentId, revision }: ShareMenuProps) {
             setBusy(false);
         }
     };
+    /** The login; with its provider where accounts are at several. */
+    const nameOf = (known: StorageAccount) => {
+        if (accounts?.every(other => other.providerId === known.providerId)) return known.login;
+        return `${known.login} · ${storage?.providers.find(provider => provider.id === known.providerId)?.name ?? known.providerId}`;
+    };
     const account = accounts?.find(known => known.id === accountId) ?? accounts?.[0];
     const chosen = account?.audiences.includes(audience) ? audience : account?.audiences[0];
     const sharedWith = accounts?.find(known => known.id === share?.accountId);
@@ -94,7 +100,7 @@ export function ShareMenu({ client, documentId, revision }: ShareMenuProps) {
                         onClick={() => void browserCopyText(share.url).then(() => setCopied(true), fail)}>{copied ? tr('common.copied') : tr('common.copy')}</button>
                 </div>
                 <div className="text-[#848484]" data-testid="share-audience">
-                    {audienceLabel(share.audience)}{sharedWith && ` · ${sharedWith.login}`}
+                    {audienceLabel(share.audience)}{sharedWith && ` · ${nameOf(sharedWith)}`}
                 </div>
                 {share.isOutOfDate && <div data-testid="share-out-of-date">{tr('canvas.shareOutOfDate')}</div>}
             </> : <div>{tr('canvas.shareHalfway')}</div>}
@@ -122,7 +128,7 @@ export function ShareMenu({ client, documentId, revision }: ShareMenuProps) {
             {accounts.length > 1 && (
                 <select className={FIELD} aria-label={tr('canvas.shareAccount')} value={account.id} data-testid="share-account"
                     onChange={event => setAccountId(event.target.value)}>
-                    {accounts.map(known => <option key={known.id} value={known.id}>{known.login}</option>)}
+                    {accounts.map(known => <option key={known.id} value={known.id}>{nameOf(known)}</option>)}
                 </select>
             )}
             <select className={FIELD} aria-label={tr('canvas.shareWho')} value={chosen} data-testid="share-who"

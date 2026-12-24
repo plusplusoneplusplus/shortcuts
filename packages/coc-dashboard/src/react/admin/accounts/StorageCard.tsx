@@ -1,7 +1,7 @@
-/** The OneDrive accounts that artifacts can be shared with; hidden where the server can't share. */
+/** The cloud storage accounts that artifacts can be shared with, of any provider the server offers; hidden where the server can't share. */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { StorageAccount } from '@plusplusoneplusplus/coc-api';
+import type { ListStorageAccountsResponse, StorageAccount } from '@plusplusoneplusplus/coc-api';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { sharesRpc, sharingUnavailable, storageSignIns, type StorageSignInSession } from '../../api/shares';
 import { SettingsCard } from '../SettingsCard';
@@ -9,20 +9,20 @@ import { useAdminServer } from '../adminTarget';
 import { DeviceCodePanel } from './DeviceCodePanel';
 import { tr } from '../../../i18n';
 
-export function OneDriveCard({ onError, onSuccess }: { onError: (msg: string) => void; onSuccess: (msg: string) => void }) {
+export function StorageCard({ onError, onSuccess }: { onError: (msg: string) => void; onSuccess: (msg: string) => void }) {
     const server = useAdminServer();
     const rpc = useMemo(() => sharesRpc(server.client), [server.client]);
     const signIns = useMemo(() => storageSignIns(rpc), [rpc]);
-    const [accounts, setAccounts] = useState<StorageAccount[] | null>(null);
+    const [known, setKnown] = useState<ListStorageAccountsResponse | null>(null);
     const [session, setSession] = useState<StorageSignInSession | null>(null);
     const [busy, setBusy] = useState(false);
     const [removing, setRemoving] = useState('');
 
     const refresh = useCallback(async () => {
         try {
-            setAccounts((await rpc.listStorageAccounts({})).accounts);
+            setKnown(await rpc.listStorageAccounts({}));
         } catch (err) {
-            setAccounts(null);
+            setKnown(null);
             if (!sharingUnavailable(err)) onError(getSpaCocClientErrorMessage(err, tr('admin.couldNotLoadAccounts')));
         }
     }, [rpc, onError]);
@@ -52,33 +52,38 @@ export function OneDriveCard({ onError, onSuccess }: { onError: (msg: string) =>
         await refresh();
     });
 
-    if (!accounts) return null;
+    if (!known) return null;
+    const nameOf = (account: StorageAccount) => known.providers.find(provider => provider.id === account.providerId)?.name ?? account.providerId;
     return (
-        <SettingsCard title={tr('admin.oneDriveAccounts')} description={tr('admin.oneDriveAccountsDescription')} data-testid="accounts-onedrive-card">
-            {accounts.map(account => (
-                <div key={account.id} className="ar-row" data-testid={`onedrive-row-${account.login}`}>
+        <SettingsCard title={tr('admin.storageAccounts')} description={tr('admin.storageAccountsDescription')} data-testid="accounts-storage-card">
+            {known.accounts.map(account => (
+                <div key={account.id} className="ar-row" data-testid={`storage-row-${account.login}`}>
                     <div className="ar-label-block">
                         <div className="ar-name">
                             {account.login}
-                            {account.displayName && account.displayName !== account.login && <span className="ar-muted"> · {account.displayName}</span>}
+                            <span className="ar-muted">
+                                {account.displayName && account.displayName !== account.login && ` · ${account.displayName}`} · {nameOf(account)}
+                            </span>
                         </div>
                     </div>
                     <div className="ar-control" style={{ gap: 6 }}>
                         {removing === account.id
                             ? <>
-                                <button type="button" className="ar-btn ar-btn-sm" disabled={busy} onClick={() => void remove(account)} data-testid="onedrive-remove-confirm">{tr('common.remove')}</button>
+                                <button type="button" className="ar-btn ar-btn-sm" disabled={busy} onClick={() => void remove(account)} data-testid="storage-remove-confirm">{tr('common.remove')}</button>
                                 <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" onClick={() => setRemoving('')}>{tr('admin.keep')}</button>
                             </>
                             : <button type="button" className="ar-btn ar-btn-ghost ar-btn-sm" disabled={busy} onClick={() => setRemoving(account.id)}
-                                aria-label={tr('admin.removeLogin', { login: account.login })} data-testid="onedrive-remove">{tr('common.remove')}</button>}
+                                aria-label={tr('admin.removeLogin', { login: account.login })} data-testid="storage-remove">{tr('common.remove')}</button>}
                     </div>
                 </div>
             ))}
             {session
-                ? <DeviceCodePanel key={session.id} api={signIns} session={session} onDone={connected} onCancel={() => setSession(null)} />
-                : <div className="ar-card-pad">
-                    <button type="button" className="ar-btn ar-btn-primary ar-btn-sm" disabled={busy} data-testid="onedrive-connect"
-                        onClick={() => void run(async () => setSession(await signIns.startOneDrive()))}>{tr('admin.connectOneDrive')}</button>
+                ? <DeviceCodePanel key={session.id} api={signIns} session={session} onDone={connected} onCancel={() => setSession(null)} onError={onError} />
+                : <div className="ar-card-pad" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    {known.providers.map(({ id, name }) => (
+                        <button key={id} type="button" className="ar-btn ar-btn-primary ar-btn-sm" disabled={busy} data-testid={`storage-connect-${id}`}
+                            onClick={() => void run(async () => setSession(await signIns.start(id)))}>{tr('admin.connectName', { name })}</button>
+                    ))}
                 </div>}
         </SettingsCard>
     );

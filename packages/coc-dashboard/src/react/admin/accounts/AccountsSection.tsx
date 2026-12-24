@@ -1,5 +1,5 @@
 /**
- * Settings > Providers > Accounts: the GitHub, Azure DevOps and OneDrive accounts this server can use, the host
+ * Settings > Providers > Accounts: the GitHub, Azure DevOps and cloud storage accounts this server can use, the host
  * defaults, and owner/organization rules.
  */
 
@@ -17,7 +17,7 @@ import {
     type TokenAccessView,
 } from './accountsApi';
 import { DeviceCodePanel } from './DeviceCodePanel';
-import { OneDriveCard } from './OneDriveCard';
+import { StorageCard } from './StorageCard';
 import { groupAccountsByHost, normalizeRulePatternDraft, ruleHost, sourceLabel } from './accountsModel';
 import { tr } from '../../../i18n';
 
@@ -111,7 +111,7 @@ export function AccountsSection({ onError, onSuccess }: AccountsSectionProps) {
                 <AzureAdd api={api} connected={state?.accounts ?? []} onAdded={refresh} onError={onError} onSuccess={onSuccess} />
             </SettingsCard>
 
-            <OneDriveCard onError={onError} onSuccess={onSuccess} />
+            <StorageCard onError={onError} onSuccess={onSuccess} />
 
             {state && (
                 <RulesCard rules={state.rules} accounts={state.accounts}

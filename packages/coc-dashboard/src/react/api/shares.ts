@@ -1,10 +1,10 @@
 /**
  * Artifacts shared through a person's cloud storage, and the accounts for it (ShareService). Only coc-server answers
- * it, and only when it has a Microsoft app to sign in with, so {@link sharingUnavailable} hides sharing everywhere.
+ * it, and only when it offers a storage provider, so {@link sharingUnavailable} hides sharing everywhere.
  */
 
 import { Code, ConnectError, type Client } from '@connectrpc/connect';
-import { ShareService, StorageProvider, StorageSignInState, type StorageAccount, type StorageSignIn } from '@plusplusoneplusplus/coc-api';
+import { ShareService, StorageSignInState, type StorageAccount, type StorageSignIn } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from './coc-client';
 import { createRpcClient, rpcTargetOf } from './rpc';
 
@@ -23,7 +23,7 @@ export function sharingUnavailable(error: unknown): boolean {
 export interface StorageSignInSession {
     id: string;
     status:
-        | { state: 'waiting'; userCode: string; verificationUri: string; expiresAt: number }
+        | { state: 'waiting'; /** Empty: the page shows a code, to enter in CoC. */ userCode: string; verificationUri: string; expiresAt: number }
         | { state: 'done'; account: StorageAccount }
         | { state: 'failed'; error: string };
 }
@@ -38,8 +38,9 @@ function toSession(signIn: StorageSignIn | undefined): StorageSignInSession {
 
 export function storageSignIns(rpc: SharesRpc) {
     return {
-        startOneDrive: async () => toSession((await rpc.createStorageSignIn({ provider: StorageProvider.ONEDRIVE })).signIn),
+        start: async (providerId: string) => toSession((await rpc.createStorageSignIn({ providerId })).signIn),
         getSignIn: async (id: string) => toSession((await rpc.getStorageSignIn({ id })).signIn),
+        answerSignIn: async (id: string, code: string) => { await rpc.answerStorageSignIn({ id, code }); },
         cancelSignIn: async (id: string) => { await rpc.deleteStorageSignIn({ id }); },
     };
 }

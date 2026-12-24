@@ -11,8 +11,8 @@ const fetch = rpcFetch(Object.fromEntries(
 const client = { options: { baseUrl: '', apiBasePath: '/api', fetch } } as unknown as CocClient;
 const ANYONE = 'SHARE_AUDIENCE_ANYONE';
 const ORGANIZATION = 'SHARE_AUDIENCE_ORGANIZATION';
-const home = { id: 'home', login: 'ada@outlook.example', audiences: [ANYONE] };
-const work = { id: 'work', login: 'ada@contoso.example', audiences: [ORGANIZATION, ANYONE] };
+const home = { id: 'home', providerId: 'onedrive', login: 'ada@outlook.example', audiences: [ANYONE] };
+const work = { id: 'work', providerId: 'onedrive', login: 'ada@contoso.example', audiences: [ORGANIZATION, ANYONE] };
 
 describe('ShareMenu', () => {
     let share: Record<string, unknown> | undefined;
@@ -49,6 +49,22 @@ describe('ShareMenu', () => {
         fireEvent.click(screen.getByTestId('share-stop'));
         await screen.findByTestId('share-create');
         expect(text('canvas-panel-share')).toBe('Share');
+    });
+
+    it('names the provider where accounts are at several', async () => {
+        const providers = [{ id: 'onedrive', name: 'OneDrive' }, { id: 'other', name: 'Other Storage' }];
+        const options = async () => {
+            const view = render(menu());
+            fireEvent.click(await screen.findByTestId('canvas-panel-share'));
+            const select = await screen.findByTestId('share-account') as HTMLSelectElement;
+            const found = [...select.options].map(option => option.text);
+            view.unmount();
+            return found;
+        };
+        handlers.ListStorageAccounts = () => ({ accounts: [home, work], providers });
+        expect(await options()).toEqual(['ada@outlook.example', 'ada@contoso.example']);
+        handlers.ListStorageAccounts = () => ({ accounts: [home, { ...work, providerId: 'other' }], providers });
+        expect(await options()).toEqual(['ada@outlook.example · OneDrive', 'ada@contoso.example · Other Storage']);
     });
 
     it('shows an error, and a copy left halfway can be removed', async () => {

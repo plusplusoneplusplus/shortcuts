@@ -9,7 +9,7 @@ use reqwest::{header, Method, RequestBuilder, StatusCode};
 use serde_json::{json, Value};
 
 use super::StorageErrorKind as Kind;
-use super::{Audience, CloudStorage, Link, StorageError, Stored, TokenSource, Upload};
+use super::{Audience, CloudStorage, Link, Owner, StorageError, Stored, TokenSource, Upload};
 
 pub const PROVIDER: &str = "onedrive";
 const GRAPH: &str = "https://graph.microsoft.com/v1.0";
@@ -19,13 +19,6 @@ const TIMEOUT: Duration = Duration::from_secs(180);
 const MAX_TITLE: usize = 120;
 /// File names Windows keeps for devices, which OneDrive refuses.
 const DEVICES: [&str; 4] = ["CON", "PRN", "AUX", "NUL"];
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Owner {
-    /// Their sign-in name, such as an e-mail address.
-    pub login: String,
-    pub name: String,
-}
 
 pub struct OneDrive {
     account: String,
@@ -52,15 +45,6 @@ impl OneDrive {
             .build()
             .map_err(|_| StorageError::new(Kind::Unavailable, "HTTP client unavailable"))?;
         Ok(Self { account: account.into(), tokens, base: base.to_owned(), http })
-    }
-
-    /// Whose account it is.
-    pub async fn owner(&self) -> Stored<Owner> {
-        let path = "/me?$select=displayName,userPrincipalName";
-        let me = self.call(Method::GET, path, |request| request).await?;
-        let login = me["userPrincipalName"].as_str().ok_or_else(unexpected)?;
-        let name = me["displayName"].as_str().unwrap_or_default();
-        Ok(Owner { login: login.to_owned(), name: name.to_owned() })
     }
 
     /// Graph's answer, `Null` when it has none. A refused token is renewed
@@ -106,6 +90,14 @@ impl CloudStorage for OneDrive {
     }
 
     /// Only a work or school account has an organization.
+    async fn owner(&self) -> Stored<Owner> {
+        let path = "/me?$select=displayName,userPrincipalName";
+        let me = self.call(Method::GET, path, |request| request).await?;
+        let login = me["userPrincipalName"].as_str().ok_or_else(unexpected)?;
+        let name = me["displayName"].as_str().unwrap_or_default();
+        Ok(Owner { login: login.to_owned(), name: name.to_owned() })
+    }
+
     async fn audiences(&self) -> Stored<Vec<Audience>> {
         let drive =
             self.call(Method::GET, "/me/drive?$select=driveType", |request| request).await?;

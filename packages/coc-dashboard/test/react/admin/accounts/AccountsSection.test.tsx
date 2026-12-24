@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
     requests: [] as Array<{ method: string; body: any }>,
 }));
 const fetch = rpcFetch({
-    // The OneDrive card, tested on its own, hides itself.
+    // The storage card, tested on its own, hides itself.
     'ShareService/ListStorageAccounts': () => { throw rpcError('unimplemented', 'no'); },
     ...Object.fromEntries(['ListAccounts', 'CreateAccount', 'CheckAccountAccess', 'GetAccountSignIn', 'DeleteAccountSignIn', 'UpdateAccount', 'DeleteAccount', 'UpdateSettings'].map(method => [
         `SettingService/${method}`,

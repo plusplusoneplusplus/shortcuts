@@ -1029,7 +1029,9 @@
     "telegramPasswordHint": "Your hint: {{hint}}",
     "telegramStartAgain": "Start again",
     "telegramSendCode": "Send code",
-    "oneDriveAccounts": "OneDrive accounts",
-    "oneDriveAccountsDescription": "Share artifacts with a link to a copy in your own OneDrive. Personal and work accounts both work.",
-    "connectOneDrive": "Connect OneDrive"
+    "storageAccounts": "Cloud storage accounts",
+    "storageAccountsDescription": "Share artifacts with a link to a copy in your own cloud storage.",
+    "connectName": "Connect {{name}}",
+    "enterTheCodeThatVerificationUriShows": "Sign in at <link>{{verificationUri}}</link>, then enter the code it shows",
+    "signInCode": "Sign-in code"
 }
