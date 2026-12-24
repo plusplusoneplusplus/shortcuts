@@ -200,7 +200,7 @@ impl Messaging {
     }
 
     /// Settles what an earlier run left; the first call counts.
-    async fn restore(&self) -> Result<(), String> {
+    pub(crate) async fn restore(&self) -> Result<(), String> {
         if self.0.past.borrow().is_none() {
             let past = self.open();
             if let Ok(past) = &past {
@@ -360,6 +360,21 @@ impl Messaging {
         past?.call("track", job).await.map_err(|error| error.message)
     }
 
+    pub(crate) fn own_commands_status(&self) -> Value {
+        self.0.own_commands.shown()
+    }
+
+    pub(crate) fn reactions_status(&self) -> Value {
+        self.0.reactions.shown()
+    }
+
+    /// Ask the questions of a turn of this process in the chat app it came
+    /// from too, if any. They wait in their chat.
+    pub(crate) async fn ask(&self, request: Request, questions: Vec<Js>) -> Result<(), String> {
+        self.parts().await?.questions.ask(request, questions, None);
+        Ok(())
+    }
+
     async fn past(&self) -> Result<Past, String> {
         let mut past = self.0.past.subscribe();
         let past = past.wait_for(Option::is_some).await.map_err(|error| error.to_string())?;
@@ -376,8 +391,8 @@ impl Messaging {
 
     async fn call(&self, op: &str, input: &Js) -> Result<Value, ChannelError> {
         match op {
-            "own-commands-status" => return Ok(self.0.own_commands.shown()),
-            "reactions-status" => return Ok(self.0.reactions.shown()),
+            "own-commands-status" => return Ok(self.own_commands_status()),
+            "reactions-status" => return Ok(self.reactions_status()),
             "restore" => self.restore().await.map_err(internal)?,
             "track" | "queue-result" | "reconcile" => {
                 self.past().await.map_err(internal)?.call(op, input).await?;

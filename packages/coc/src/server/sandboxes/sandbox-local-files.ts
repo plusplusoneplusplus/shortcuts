@@ -8,8 +8,36 @@ const generated = new Set(['node_modules', 'target', 'dist', 'build', '.venv', '
 const compiled = new Set(['.node', '.o', '.a', '.so', '.dylib', '.dll', '.exe', '.pdb', '.class', '.pyc', '.tsbuildinfo']);
 const maxFile = 5 * 1024 * 1024;
 const maxTotal = 50 * 1024 * 1024;
+const maxDiagnosticEntries = 10_000;
 type Entry = { path: string; mode: number; link?: string };
 type LocalStat = { kind: 'directory' | 'file' | 'symlink' | 'other'; size: number; mode: number; link?: string };
+
+export class SandboxLocalFilesError extends Error {}
+
+function formatSize(bytes: number, floor = false): string {
+    const unit = bytes >= 1024 * 1024 ? 1024 * 1024 : 1024;
+    const tenths = floor ? Math.floor(bytes * 10 / unit) : Math.floor((bytes * 10 + unit / 2) / unit);
+    return `${Math.floor(tenths / 10)}${tenths % 10 ? `.${tenths % 10}` : ''} ${unit === 1024 ? 'KB' : 'MB'}`;
+}
+
+function totalLimitMessage(groups: Map<string, number>, truncated: boolean): string {
+    const ranked = [...groups].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+    const selected = ranked.length > 1 && ranked[1][1] * 2 >= ranked[0][1] ? ranked.slice(0, 2) : ranked.slice(0, 1);
+    const names = selected.map(([name, size]) => `\`${name}\` (${truncated ? 'at least ' : ''}${formatSize(size, truncated)})`).join(' and ');
+    return `Sandbox kept: ${truncated ? 'among files checked, ' : ''}${names} ${selected.length === 1 ? 'takes' : 'take'} the most space in local files; the total exceeds the ${formatSize(maxTotal)} backup limit. Delete unwanted files or move what you need, then close again.`;
+}
+
+function changed(relative?: string): SandboxLocalFilesError {
+    return new SandboxLocalFilesError(`Sandbox kept: ${relative ? `\`${relative}\` changed` : 'local files changed'} during backup. Close again after changes stop.`);
+}
+
+function localFileError(relative: string, error: unknown, action: 'read' | 'saved'): SandboxLocalFilesError {
+    if (error instanceof SandboxLocalFilesError) {return error;}
+    const failure = error as NodeJS.ErrnoException;
+    const code = typeof failure?.code === 'string' && /^[A-Z0-9_]+$/.test(failure.code) ? failure.code : 'UNKNOWN';
+    const detail = typeof failure?.message === 'string' ? /^([A-Z0-9_]+: [^,]+),/.exec(failure.message)?.[1] : undefined;
+    return new SandboxLocalFilesError(`Sandbox kept: \`${relative || '.'}\` could not be ${action} (${detail ?? code}). Fix the error, then close again.`);
+}
 
 function statInodeChanged(left: fs.Stats, right: fs.Stats): boolean {
     return process.platform !== 'win32' && (left.ino !== right.ino || left.dev !== right.dev);
@@ -168,56 +196,81 @@ export async function saveSandboxLocalFiles(
     const entries: Entry[] = [];
     const seen = new Set<string>();
     let total = 0;
+    const groups = new Map<string, number>();
+    let diagnosticEntries = 0;
+    let truncated = false;
     try {
+        const hold = (relative: string, boundary: string, size: number): boolean => {
+            if (total <= maxTotal && size > maxFile) {
+                const formatted = formatSize(size);
+                const display = formatted === formatSize(maxFile) ? `more than ${formatted}` : formatted;
+                throw new SandboxLocalFilesError(`Sandbox kept: \`${relative}\` exceeds the backup size limit (size ${display}; file limit ${formatSize(maxFile)}). Delete it or move what you need, then close again.`);
+            }
+            const file = pathApi.join(root, relative);
+            const first = pathApi.relative(boundary, file).split(pathApi.sep)[0];
+            const group = pathApi.relative(root, pathApi.join(boundary, first));
+            groups.set(group, (groups.get(group) ?? 0) + size);
+            total += size;
+            return total <= maxTotal;
+        };
         const add = async (file: string, boundary = root): Promise<void> => {
+            if (truncated) {return;}
+            if (total > maxTotal && diagnosticEntries++ >= maxDiagnosticEntries) {truncated = true; return;}
             const relative = pathApi.relative(root, file);
             if (!relative || relative.startsWith(`..${pathApi.sep}`) || relative === '..' || pathApi.isAbsolute(relative)) {throw new Error('Invalid local file path');}
             if (pathApi.relative(boundary, file).split(pathApi.sep).some(part => generated.has(part))) {return;}
             if (seen.has(relative)) {return;}
             seen.add(relative);
-            const stat = await localStat(file, remoteDistro);
-            if (stat.kind === 'directory') {
-                if (generated.has(pathApi.basename(file))) {return;}
-                for (const name of await localReaddir(file, remoteDistro)) {await add(pathApi.join(file, name), boundary);}
-                return;
-            }
-            const target = path.join(stage, 'files', relative);
-            if (stat.kind === 'symlink') {
-                const link = stat.link!;
-                const size = Buffer.byteLength(link);
-                if (size > maxFile || (total += size) > maxTotal) {throw new Error('Local files exceed the backup size limit');}
-                entries.push({ path: relative, mode: 0, link });
-                return;
-            }
-            if (stat.kind !== 'file') {return;}
-            if (compiled.has(path.extname(file).toLowerCase())) {return;}
-            if (isBinary(await localReadPrefix(file, remoteDistro))) {return;}
-            let content: Buffer;
-            let mode = stat.mode;
-            if (remoteDistro) {
-                if (stat.size > maxFile || (total += stat.size) > maxTotal) {throw new Error('Local files exceed the backup size limit');}
-                content = await localReadFile(file, remoteDistro);
-                const after = await localStat(file, remoteDistro);
-                if (after.kind !== 'file' || after.size !== stat.size || after.mode !== stat.mode || content.length !== stat.size) {throw new Error('A local file changed during backup');}
-            } else {
-                const hostStat = await fs.promises.lstat(file);
-                const handle = await fs.promises.open(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
-                try {
-                    const initial = await handle.stat();
-                    const identityChanged = statInodeChanged(hostStat, initial);
-                    if (!initial.isFile() || identityChanged) {throw new Error('A local file changed during backup');}
-                    if (initial.size > maxFile || (total += initial.size) > maxTotal) {throw new Error('Local files exceed the backup size limit');}
-                    content = await handle.readFile();
-                    const final = await handle.stat();
-                    if (content.length !== initial.size || final.size !== initial.size || final.mtimeMs !== initial.mtimeMs) {throw new Error('A local file changed during backup');}
-                    mode = initial.mode & 0o7777;
-                } finally {
-                    await handle.close();
+            let writing = false;
+            try {
+                const stat = await localStat(file, remoteDistro);
+                if (stat.kind === 'directory') {
+                    if (generated.has(pathApi.basename(file))) {return;}
+                    for (const name of await localReaddir(file, remoteDistro)) {await add(pathApi.join(file, name), boundary);}
+                    return;
                 }
+                const target = path.join(stage, 'files', relative);
+                if (stat.kind === 'symlink') {
+                    const link = stat.link!;
+                    const size = Buffer.byteLength(link);
+                    if (!hold(relative, boundary, size)) {return;}
+                    entries.push({ path: relative, mode: 0, link });
+                    return;
+                }
+                if (stat.kind !== 'file') {return;}
+                if (compiled.has(path.extname(file).toLowerCase())) {return;}
+                if (total > maxTotal) {hold(relative, boundary, stat.size); return;}
+                if (isBinary(await localReadPrefix(file, remoteDistro))) {return;}
+                let content: Buffer;
+                let mode = stat.mode;
+                if (remoteDistro) {
+                    if (!hold(relative, boundary, stat.size)) {return;}
+                    content = await localReadFile(file, remoteDistro);
+                    const after = await localStat(file, remoteDistro);
+                    if (after.kind !== 'file' || after.size !== stat.size || after.mode !== stat.mode || content.length !== stat.size) {throw changed(relative);}
+                } else {
+                    const hostStat = await fs.promises.lstat(file);
+                    const handle = await fs.promises.open(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
+                    try {
+                        const initial = await handle.stat();
+                        const identityChanged = statInodeChanged(hostStat, initial);
+                        if (!initial.isFile() || identityChanged) {throw changed(relative);}
+                        if (!hold(relative, boundary, initial.size)) {return;}
+                        content = await handle.readFile();
+                        const final = await handle.stat();
+                        if (content.length !== initial.size || final.size !== initial.size || final.mtimeMs !== initial.mtimeMs) {throw changed(relative);}
+                        mode = initial.mode & 0o7777;
+                    } finally {
+                        await handle.close();
+                    }
+                }
+                writing = true;
+                await fs.promises.mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
+                await fs.promises.writeFile(target, content, { mode: 0o600, flag: 'wx' });
+                entries.push({ path: relative, mode });
+            } catch (error) {
+                throw localFileError(relative, error, writing ? 'saved' : 'read');
             }
-            await fs.promises.mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
-            await fs.promises.writeFile(target, content, { mode: 0o600, flag: 'wx' });
-            entries.push({ path: relative, mode });
         };
         const canonicalTrees = await Promise.all(worktrees.map(async tree => {
             const info = await canonicalPath(tree.dir);
@@ -234,7 +287,10 @@ export async function saveSandboxLocalFiles(
         }
         const treeDirs = presentTrees.map(tree => tree.canonical);
         const outside = async (dir: string): Promise<void> => {
-            for (const name of await localReaddir(dir, remoteDistro)) {
+            let names: string[];
+            try {names = await localReaddir(dir, remoteDistro);} catch (error) {throw localFileError(pathApi.relative(root, dir), error, 'read');}
+            for (const name of names) {
+                if (truncated) {break;}
                 const full = pathApi.join(dir, name);
                 if (treeDirs.includes(full)) {continue;}
                 if (treeDirs.some(tree => tree.startsWith(`${full}${pathApi.sep}`))) {
@@ -245,7 +301,9 @@ export async function saveSandboxLocalFiles(
         };
         await outside(root);
         const check = async (dir: string, canonicalDir: string, snapshot: boolean): Promise<void> => {
-            if (!snapshot && await git(['status', '--porcelain', '--untracked-files=normal'], dir)) {throw new Error('A nested or read-only checkout has unsaved changes');}
+            if (!snapshot && await git(['status', '--porcelain', '--untracked-files=normal'], dir)) {
+                throw new SandboxLocalFilesError(`Sandbox kept: nested or read-only checkout \`${pathApi.relative(root, canonicalDir)}\` has unsaved changes. Save them, then close again.`);
+            }
             const ignored = await git(['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '--no-empty-directory', '-z'], dir);
             for (const name of ignored.split('\0').filter(Boolean)) {await add(pathApi.resolve(canonicalDir, name), canonicalDir);}
             const indexed = await git(['ls-files', '--stage', '-z'], dir);
@@ -268,17 +326,29 @@ export async function saveSandboxLocalFiles(
             }
         };
         for (const tree of presentTrees) {await check(tree.dir, tree.canonical, tree.snapshot);}
+        if (total > maxTotal) {throw new SandboxLocalFilesError(totalLimitMessage(groups, truncated));}
         entries.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
         if (verify) {
-            if (fs.existsSync(destination) !== (entries.length > 0)) {throw new Error('Local files changed during backup');}
+            if (!fs.existsSync(destination) && entries.length) {throw changed(entries[0].path);}
+            if (fs.existsSync(destination) && !entries.length) {
+                const previous: Entry[] = JSON.parse(await fs.promises.readFile(path.join(destination, 'manifest.json'), 'utf8'));
+                throw changed(previous[0]?.path);
+            }
             if (entries.length) {
                 const saved = await fs.promises.readFile(path.join(destination, 'manifest.json'), 'utf8');
-                if (saved !== JSON.stringify(entries)) {throw new Error('Local files changed during backup');}
+                if (saved !== JSON.stringify(entries)) {
+                    const previous: Entry[] = JSON.parse(saved);
+                    const oldByPath = new Map(previous.map(entry => [entry.path, JSON.stringify(entry)]));
+                    const newByPath = new Map(entries.map(entry => [entry.path, JSON.stringify(entry)]));
+                    const different = [...previous, ...entries].find(entry =>
+                        oldByPath.get(entry.path) !== newByPath.get(entry.path));
+                    throw changed(different?.path);
+                }
                 for (const entry of entries) {
                     if (entry.link !== undefined) {continue;}
                     const previous = await fs.promises.readFile(path.join(destination, 'files', entry.path));
                     const current = await fs.promises.readFile(path.join(stage, 'files', entry.path));
-                    if (!previous.equals(current)) {throw new Error('Local files changed during backup');}
+                    if (!previous.equals(current)) {throw changed(entry.path);}
                 }
             }
             if (entries.length) {await fs.promises.rm(stage, { recursive: true, force: true });}
