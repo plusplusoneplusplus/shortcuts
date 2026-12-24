@@ -37,7 +37,7 @@ mod documents;
 mod machines;
 mod messages;
 mod projects;
-mod questions;
+pub(crate) mod questions;
 mod resolved_comments;
 mod scripts;
 mod timers;
