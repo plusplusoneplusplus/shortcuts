@@ -4,7 +4,7 @@
  * throws a RalphOpError carrying the status the old REST route sent.
  */
 
-import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import { createRalphSessionReadOps } from '../routes/ralph-session-ops';
@@ -46,6 +46,8 @@ export function createRalphSessionOps(ctx: RalphSessionOpsContext) {
         ...createRalphStartOps(ctx),
         ...createRalphGrillingApprovalOps(ctx),
         ...createRalphPromoteOps(ctx),
+        /** Queues a task of a session that coc-server built. */
+        enqueueTask: (task: CreateTaskInput): Promise<string> => ctx.bridge.enqueue(task),
     };
 }
 
