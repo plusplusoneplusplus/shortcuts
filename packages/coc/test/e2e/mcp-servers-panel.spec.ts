@@ -444,3 +444,57 @@ test.describe('MCP Servers Panel — Badge', () => {
         await expect(mcpNav).toContainText('1', { timeout: 5_000 });
     });
 });
+
+// ---------------------------------------------------------------------------
+// 8. Narrow panel layout
+// ---------------------------------------------------------------------------
+
+test.describe('MCP Servers Panel — Narrow panel', () => {
+    test('MCP.16 parts of a server row never cover each other in a narrow side panel', async ({ page, serverUrl }) => {
+        await page.setViewportSize({ width: 1500, height: 900 });
+        await routeMcpConfig(page, WS_ID, (route) => route.fulfill({
+            body: JSON.stringify({
+                availableServers: [
+                    { name: 'mine', type: 'http', url: 'https://mcp.example.com/mcp', status: 'auth' },
+                    { name: 'a-server-with-quite-a-long-name', type: 'stdio', description: 'Searches the code of this repo' },
+                ],
+                enabledMcpServers: null,
+            }),
+        }));
+        await setupAndNavigate(page, serverUrl);
+        // Closed and opened again, the panel is a side panel instead of filling the workspace.
+        const panel = page.getByTestId('unified-right-panel');
+        await page.getByTestId('workspace-dock-toggle').first().click();
+        await expect(panel).toHaveAttribute('data-open', 'false');
+        await page.getByTestId('workspace-dock-toggle').first().click();
+        await expect(panel).toHaveAttribute('data-open', 'true');
+        await expect(panel).toHaveAttribute('data-expanded', 'false');
+
+        const list = page.getByTestId('mcp-server-list');
+        await expect(list.locator('.mcp-row-server')).toHaveCount(2);
+        // The panel is narrow while the window is wide, so the layout has to follow the panel.
+        expect((await list.boundingBox())!.width).toBeLessThan(480);
+
+        const problems = await list.evaluate((root) => {
+            const found: string[] = [];
+            const edge = root.getBoundingClientRect();
+            for (const row of root.querySelectorAll('.mcp-row-server')) {
+                const parts = [...row.querySelectorAll('.mcp-chev, .mcp-server-name, .mcp-server-desc, .mcp-auth-btn, .mcp-pill, .mcp-tools-count, .mcp-switch')]
+                    .map(el => ({ name: `${row.getAttribute('data-name')} ${el.className}`, box: el.getBoundingClientRect() }))
+                    .filter(part => part.box.width > 0);
+                parts.forEach((a, i) => {
+                    if (a.box.left < edge.left - 1 || a.box.right > edge.right + 1) { found.push(`${a.name} leaves the list`); }
+                    for (const b of parts.slice(i + 1)) {
+                        const x = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
+                        const y = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
+                        if (x > 1 && y > 1) { found.push(`${a.name} overlaps ${b.name}`); }
+                    }
+                });
+            }
+            return found;
+        });
+        expect(problems).toEqual([]);
+        // A trial click fails when anything covers the button.
+        await page.getByTestId('mcp-auth-mine').click({ trial: true });
+    });
+});
