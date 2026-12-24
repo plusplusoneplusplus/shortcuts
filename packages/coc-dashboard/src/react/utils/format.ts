@@ -15,6 +15,12 @@ export function formatDuration(ms: number | null | undefined): string {
     return s + 's';
 }
 
+/** `YYYY-MM-DD` for the date's local calendar day. */
+export function toLocalISODate(date: Date): string {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 export function formatRelativeTime(dateStr: string | null | undefined): string {
     if (!dateStr) return '';
     const d = new Date(dateStr);

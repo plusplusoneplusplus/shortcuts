@@ -18,7 +18,7 @@ describe('SSH connector core', () => {
         expect(step).toMatchObject({ action: 'start', generation: 0, effects: [] });
         const attempt = core.beginAttempt('srv', false, 0);
         expect(attempt).toEqual({ effectiveUrl: 'http://127.0.0.1:4000', child: 1, command: 'ssh',
-            args: ['-N', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3', 'box'] });
+            args: ['-N', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3', '--', 'box'] });
         const failed = core.attemptFailed('srv', 0, 'down', false, 10);
         expect(failed.effects.map(e => e.kind)).toEqual(['kill', 'retry']);
         const scheduled = core.scheduleRetry('srv', 0.5, 10);

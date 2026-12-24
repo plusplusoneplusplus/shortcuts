@@ -50,7 +50,7 @@ describe('SshConnector', () => {
 
         expect(processStarter).toHaveBeenCalledWith('ssh', [
             '-v', '-N', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=15',
-            '-o', 'ServerAliveCountMax=3', 'ubuntu-arm',
+            '-o', 'ServerAliveCountMax=3', '--', 'ubuntu-arm',
         ]);
         expect(state.status).toBe('online');
         expect(state.effectiveUrl).toBe('http://127.0.0.1:4000');
