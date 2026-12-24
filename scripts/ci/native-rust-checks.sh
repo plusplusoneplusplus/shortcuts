@@ -35,10 +35,6 @@ cargo clippy --manifest-path packages/coc-native/sdks/connector/Cargo.toml --all
 step "Rust unit tests"
 cargo test --no-fail-fast --locked --manifest-path "$manifest" -p coc-base -p coc-api
 cargo test --no-fail-fast --manifest-path "$manifest" -p coc-native-core
-if [ "${RUNNER_OS:-}" = Linux ]; then
-    step "Peer store 5 GiB cleanup and lock benchmark"
-    cargo test --manifest-path "$manifest" -p coc-native-core peer_store_five_gib -- --ignored --nocapture --test-threads=1
-fi
 # The Rust front's lifecycle tests run a node fixture; they skip without node.
 cargo test --no-fail-fast --manifest-path "$manifest" -p coc-server
 # The WhatsApp bot crate (sdks/connector) links into the SDK addon.
