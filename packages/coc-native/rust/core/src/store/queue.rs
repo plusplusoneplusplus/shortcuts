@@ -93,6 +93,33 @@ pub fn get_open_task_row(database: &Database, process_id: &str) -> Result<Option
         .get(&positional(vec![text(process_id), text(task_id.as_deref().unwrap_or(process_id))]))
 }
 
+/// A task that waits or runs.
+pub struct OpenTask {
+    pub running: bool,
+    pub payload: serde_json::Value,
+}
+
+/// The tasks of the chat that wait or run, in the queue's order.
+pub fn open_tasks_of(database: &Database, process_id: &str) -> Result<Vec<OpenTask>> {
+    let task_id = crate::forge_queue::to_task_id(process_id);
+    let rows = database
+        .prepare(
+            "SELECT status, payload FROM queue_tasks
+             WHERE status IN ('queued', 'running')
+               AND (COALESCE(process_id, json_extract(payload, '$.processId')) = ? OR id = ?)
+             ORDER BY queue_position IS NULL, queue_position, created_at",
+        )
+        .all(&positional(vec![text(process_id), text(task_id.as_deref().unwrap_or(process_id))]))?;
+    let task = |row: Row| OpenTask {
+        running: matches!(row.get("status"), Some(Value::Text(status)) if status == "running"),
+        payload: match row.get("payload") {
+            Some(Value::Text(payload)) => serde_json::from_str(payload).unwrap_or_default(),
+            _ => serde_json::Value::Null,
+        },
+    };
+    Ok(rows.into_iter().map(task).collect())
+}
+
 /// Queue rows, optionally of one repo and in the given statuses (none means
 /// any). `tasks_only` leaves out pause markers. Ordered by queue position
 /// (unpositioned last), then creation time.

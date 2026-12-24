@@ -268,13 +268,16 @@ impl Stores {
             }
             _ => None,
         };
-        // What `thread_starts` needs, and the timers and settings of this process.
+        // What `thread_starts` needs, and the messages, running work, timers and
+        // settings of this process.
         let thread_moves = thread_starts.as_ref().and_then(|starts| {
             Some(ThreadMoves::new(thread_moves::Parts {
                 chats: chats.clone()?,
                 sandboxes: sandboxes.clone()?,
                 starts: starts.clone(),
                 timers: chat_timers.clone()?,
+                delivery: chat_delivery.clone()?,
+                running_work: running_work.clone()?,
                 servers: remote_servers.clone()?,
                 links: peer_channel.clone()?,
                 settings: settings.clone()?,

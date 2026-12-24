@@ -11,8 +11,10 @@
 //!
 //! A server does as asked only with sandboxes made for the one that asks.
 //!
-//! Not here yet: a chat in the middle of a turn is waited for, and a message
-//! that reaches the old server during the move keeps the move from ending.
+//! Chats in the middle of a turn are stopped, and told to continue once they
+//! are on the target, or on the source when the move is given up (core's
+//! `halts`). Messages that wait move too, and those that still reach the source
+//! meanwhile are handed over before it closes.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -30,7 +32,11 @@ use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sandboxes::engine::MovingRepo;
 use coc_native_core::sandboxes::local_files::{fits, LocalFile};
+use coc_native_core::processes::waiting_message::{waiting, Kind, Note};
+use coc_native_core::sqlite::{Database, Error as SqliteError};
 use coc_native_core::store::documents::Documents;
+use coc_native_core::store::process_ops::{edit_pending_messages, PendingMessageEdit};
+use coc_native_core::thread_moves::halts::{self, Halts, Late};
 use coc_native_core::thread_moves::parcel::{Homes, Side};
 use coc_native_core::thread_moves::records::{Move, Moves, Phase, Place};
 use coc_native_core::thread_moves::runner::{advance, Failed, Host};
@@ -41,7 +47,6 @@ use serde_json::{json, Value};
 use tokio::sync::{watch, Notify};
 use uuid::Uuid;
 
-use super::linked_plans::works;
 use super::sandbox_first_chats::reason;
 use super::sandbox_messages::text;
 use super::sandbox_reads::Reads;
@@ -52,11 +57,13 @@ use super::sandbox_threads::{parse_link, LOCAL};
 use super::sandbox_writes::{status_is, NotMade};
 use super::{Answer, Code, ConnectError, Registry};
 use crate::chat_database::ChatDatabase;
+use crate::chat_delivery::ChatDelivery;
 use crate::chat_timers::ChatTimers;
 use crate::live_config::LiveConfig;
 use crate::peer_links::PeerLinks;
 use crate::remote_servers::RemoteServers;
 use crate::rpc::{send_event, Upstream};
+use crate::running_work::{update, RunningWork};
 use crate::sandboxes::{EngineHost, Sandboxes};
 
 /// What one server asks another for a move: `{ move, ask }`; the answer is a [`Reply`].
@@ -79,6 +86,8 @@ const ON_ITS_WAY: Duration = Duration::from_secs(30 * 60);
 const NOT_OPEN: &str = "the chat database is not open yet";
 const TURNED_OFF: &str = "Moving threads is turned off there";
 const WORKING: &str = "Its chats are still working";
+/// What a reply that was cut off shows.
+const STOPPED: &str = "Stopped to move to another computer";
 const OLDER: &str = "That computer runs an older CoC. Update it first";
 
 type Done<T> = Result<T, Failed>;
@@ -104,7 +113,7 @@ enum Ask {
     Make { body: String },
     /// Whether the sandbox is ready.
     Ready,
-    /// Lets no chat start any more.
+    /// Lets no chat start any more, and stops those that work.
     Hold { sandbox: String },
     Record { sandbox: String },
     Known { repos: Vec<MovingRepo> },
@@ -121,7 +130,12 @@ enum Ask {
     Unpack { name: String },
     /// Has the chats go on here.
     Continue,
-    Close { sandbox: String },
+    /// The messages that came in after the parcel was made.
+    Late { sandbox: String },
+    /// Gives them to the chats here.
+    Give { late: Vec<Late> },
+    /// `given` are the messages that were given, by id.
+    Close { sandbox: String, given: Vec<String> },
     Release { sandbox: String },
     Discard,
 }
@@ -157,6 +171,8 @@ pub struct Parts {
     pub sandboxes: Sandboxes,
     pub starts: ThreadStarts,
     pub timers: ChatTimers,
+    pub delivery: ChatDelivery,
+    pub running_work: RunningWork,
     pub servers: RemoteServers,
     pub links: PeerLinks,
     pub settings: LiveConfig,
@@ -596,13 +612,33 @@ impl ThreadMoves {
                 }
             }
             Ask::Continue => self.go_on(from, of).await,
-            Ask::Close { sandbox } => self.close(from, of, &sandbox).await,
+            Ask::Late { sandbox } => {
+                self.record(from, &sandbox).await?;
+                let state = self.sides().and_then(|sides| sides.source_state(of));
+                match state.map_err(for_now)? {
+                    Source::Closed => written(Vec::<Late>::new()),
+                    _ => written(self.late(of, &sandbox).await?),
+                }
+            }
+            Ask::Give { late } => {
+                self.record(from, &self.target(of).await?).await?;
+                let node = &self.reads().map_err(for_now)?.node;
+                for Late { chat, messages } in late {
+                    let messages = messages.iter().filter_map(|text| Js::parse(&text.to_string()));
+                    let messages = messages.collect();
+                    let given = self.0.parts.delivery.take_over(node, &chat, messages).await;
+                    given.map_err(for_now)?;
+                }
+                Ok(Value::Null)
+            }
+            Ask::Close { sandbox, given } => self.close(from, of, &sandbox, &given).await,
             Ask::Release { sandbox } => {
                 self.record(from, &sandbox).await?;
                 match self.source_does(of, &sandbox, SourceCommand::Release).await? {
                     Source::Closed => return Err(for_good("The thread has moved")),
-                    _ => self.forget(&sandbox, of).await?,
+                    _ => self.go_on_with(&sandbox, of, false).await?,
                 }
+                self.forget(&sandbox, of).await?;
                 Ok(Value::Null)
             }
             Ask::Discard => self.discard(from, of).await,
@@ -660,40 +696,89 @@ impl ThreadMoves {
         self.record(from, sandbox).await?;
         let sides = self.sides().map_err(for_now)?;
         if !matches!(sides.source_state(of).map_err(for_now)?, Source::Held) {
-            if self.works(sandbox).await? {
-                return Err(for_now(WORKING));
-            }
+            self.unhindered(sandbox).await?;
             let held = self.source_does(of, sandbox, SourceCommand::Hold).await?;
             if !matches!(held, Source::Held) {
                 return Err(for_good("The move was given up"));
             }
             // From here on nothing starts, but something may just have.
-            if self.works(sandbox).await? {
+            if let Err(error) = self.unhindered(sandbox).await {
                 sides.not_held(of).map_err(for_now)?;
-                return Err(for_now(WORKING));
+                return Err(error);
             }
         }
+        self.halt(of, sandbox).await?;
         Ok(Value::Null)
     }
 
-    /// An error unless the sandbox is held and nothing works in it.
+    /// An error unless the sandbox is held; nothing works in it then.
     async fn held(&self, from: Option<&str>, of: &str, sandbox: &str) -> Done<()> {
         self.record(from, sandbox).await?;
         let state = self.sides().and_then(|sides| sides.source_state(of)).map_err(for_now)?;
         if !matches!(state, Source::Held) {
             return Err(for_good("The thread's chats are not held"));
         }
-        match self.works(sandbox).await? {
+        self.halt(of, sandbox).await
+    }
+
+    /// An error while something in the sandbox can neither move nor be stopped.
+    async fn unhindered(&self, sandbox: &str) -> Done<()> {
+        let hinders =
+            self.on_chats(sandbox, halts::hinders);
+        hinders.await?.map_or(Ok(()), |why| Err(for_now(why)))
+    }
+
+    /// Stops what works in the held sandbox, once it is noted what that is.
+    async fn halt(&self, of: &str, sandbox: &str) -> Done<()> {
+        let of = of.to_owned();
+        let stop = self.on_chats(sandbox, move |database, workspace| {
+            Halts::new(database.clone())?.note(workspace, &of)
+        });
+        for chat in stop.await? {
+            self.0.parts.running_work.halt(&chat, STOPPED).await.map_err(for_now)?;
+        }
+        match self.on_chats(sandbox, halts::runs).await? {
             true => Err(for_now(WORKING)),
             false => Ok(()),
         }
     }
 
-    /// Whether a chat of the sandbox works, or has something waiting.
-    async fn works(&self, sandbox: &str) -> Done<bool> {
+    async fn late(&self, of: &str, sandbox: &str) -> Done<Vec<Late>> {
+        let of = of.to_owned();
+        let late = self.on_chats(sandbox, move |database, workspace| {
+            Halts::new(database.clone())?.late(workspace, &of)
+        });
+        late.await
+    }
+
+    /// Runs `work` with the chat database and the sandbox's workspace.
+    async fn on_chats<T: Send + 'static>(
+        &self,
+        sandbox: &str,
+        work: impl FnOnce(&Database, &str) -> Result<T, String> + Send + 'static,
+    ) -> Done<T> {
         let database = self.0.parts.chats.get().ok_or_else(|| for_now(NOT_OPEN))?;
-        let workspace = Js::Str(workspace_of(sandbox));
-        blocking(move || works(&database, &workspace)).await.map_err(for_now)
+        let workspace = workspace_of(sandbox);
+        blocking(move || work(&database, &workspace)).await.map_err(for_now)
+    }
+
+    /// Has the chats go on that the move cut off or that have messages waiting:
+    /// here, where they moved to, or where they stayed.
+    async fn go_on_with(&self, sandbox: &str, of: &str, moved: bool) -> Done<()> {
+        let id = of.to_owned();
+        let chats = self.on_chats(sandbox, move |database, workspace| {
+            Halts::new(database.clone())?.chats(workspace, &id)
+        });
+        let node = &self.reads().map_err(for_now)?.node;
+        for chat in chats.await? {
+            let (workspace, of) = (workspace_of(sandbox), of.to_owned());
+            let messages = move |database: &Database, chat: &Js| {
+                to_go_on(database, chat, &workspace, &of, moved)
+            };
+            let put = self.0.parts.delivery.put_back(node, &chat, messages).await;
+            put.map_err(for_now)?;
+        }
+        Ok(())
     }
 
     async fn go_on(&self, from: Option<&str>, of: &str) -> Done<Value> {
@@ -703,6 +788,7 @@ impl ThreadMoves {
             return Err(for_good("The thread is not here"));
         }
         let chats = self.side()?.adopt(&sandbox, of).await.map_err(for_now)?;
+        self.go_on_with(&sandbox, of, true).await?;
         let workspace = workspace_of(&sandbox);
         self.0.parts.timers.arm_workspace(&workspace).await.map_err(for_now)?;
         let node = &self.reads().map_err(for_now)?.node;
@@ -715,16 +801,35 @@ impl ThreadMoves {
     }
 
     /// Puts the source away, with the files that were left out.
-    async fn close(&self, from: Option<&str>, of: &str, sandbox: &str) -> Done<Value> {
+    async fn close(
+        &self,
+        from: Option<&str>,
+        of: &str,
+        sandbox: &str,
+        given: &[String],
+    ) -> Done<Value> {
         self.record(from, sandbox).await?;
-        if self.works(sandbox).await? {
-            return Err(for_now("A message came in here during the move and still waits"));
+        let state = self.sides().and_then(|sides| sides.source_state(of)).map_err(for_now)?;
+        if !matches!(state, Source::Closed)
+            && ids_of(&self.late(of, sandbox).await?).any(|id| !given.contains(&id))
+        {
+            return Err(for_now("A message just came in on the old computer"));
         }
         if !matches!(
             self.source_does(of, sandbox, SourceCommand::Close).await?,
             Source::Closed
         ) {
             return Err(for_good("The thread's chats are not held"));
+        }
+        // Its chats end: all that waits in them is on the target.
+        let id = of.to_owned();
+        let chats = self.on_chats(sandbox, move |database, workspace| {
+            let halts = Halts::new(database.clone())?;
+            halts.forget(workspace, &id)?;
+            halts.end(workspace)
+        });
+        for chat in chats.await? {
+            self.0.parts.running_work.drop_waiting(&chat).await.map_err(for_now)?;
         }
         let timers = &self.0.parts.timers;
         timers.cancel_workspace(&workspace_of(sandbox)).await.map_err(for_now)?;
@@ -759,6 +864,11 @@ impl ThreadMoves {
     /// Lets go of what the move kept here.
     async fn forget(&self, sandbox: &str, of: &str) -> Done<()> {
         self.side()?.forget(sandbox, of).await.map_err(for_now)?;
+        let id = of.to_owned();
+        let halts = self.on_chats(sandbox, move |database, workspace| {
+            Halts::new(database.clone())?.forget(workspace, &id)
+        });
+        halts.await?;
         let folder = self.parcels(of).map_err(for_now)?;
         match std::fs::remove_dir_all(folder) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(for_now(error)),
@@ -835,6 +945,49 @@ impl ThreadMoves {
 
 fn workspace_of(sandbox: &str) -> String {
     format!("sandbox-{sandbox}")
+}
+
+fn ids_of(late: &[Late]) -> impl Iterator<Item = String> + '_ {
+    let messages = late.iter().flat_map(|late| &late.messages);
+    messages.filter_map(|message| message["id"].as_str().map(str::to_owned))
+}
+
+/// What `chat` has to hear now, once: that it was cut off, then what waited in
+/// it, which nothing on this server has a task for when it `moved` here.
+fn to_go_on(
+    database: &Database,
+    chat: &Js,
+    workspace: &str,
+    of: &str,
+    moved: bool,
+) -> Result<Vec<Js>, SqliteError> {
+    let id = text(&chat.prop("id"));
+    let halted = Halts::new(database.clone()).and_then(|halts| halts.take(workspace, of, &id));
+    let Some(halted) = halted.map_err(SqliteError::InvalidArgument)? else { return Ok(vec![]) };
+    let mut messages = Vec::new();
+    if let Some(text) = halted.message(moved) {
+        let kind = Kind::Chat { mode: None, effort: None };
+        let receipt = format!("{of}-{id}");
+        let note = Note { receipt: &receipt, text: &text, model: None, source: Js::Undef, kind };
+        let mut message = waiting(chat, &note, &iso_from_millis(now_millis()));
+        message.set("queuePriority", Js::str("high"));
+        messages.push(message);
+    }
+    messages.extend(halted.queued.iter().filter_map(|message| Js::parse(&message.to_string())));
+    if !messages.is_empty() {
+        let fields =
+            vec![("status", Js::str("queued")), ("endTime", Js::Undef), ("error", Js::Undef)];
+        update(database, &id, fields)?;
+    }
+    if let (true, Js::Arr(pending)) = (moved, chat.prop("pendingMessages")) {
+        // Behind the others.
+        for message in pending {
+            let gone = text(&message.prop("id"));
+            edit_pending_messages(database, &id, PendingMessageEdit::Remove(&gone))?;
+            messages.push(message);
+        }
+    }
+    Ok(messages)
 }
 
 /// The project's server, which has both ends do their part.
@@ -993,7 +1146,14 @@ impl Host for Home {
     }
 
     async fn close(&self, what: &Move) -> Done<()> {
-        self.ask(what, &what.from, Ask::Close { sandbox: what.from.sandbox.clone() }).await
+        let sandbox = what.from.sandbox.clone();
+        let late = Ask::Late { sandbox: sandbox.clone() };
+        let late: Vec<Late> = self.ask(what, &what.from, late).await?;
+        let given = ids_of(&late).collect();
+        if !late.is_empty() {
+            let _: Value = self.ask(what, &what.to, Ask::Give { late }).await?;
+        }
+        self.ask(what, &what.from, Ask::Close { sandbox, given }).await
     }
 
     async fn release(&self, what: &Move) -> Done<()> {
