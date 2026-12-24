@@ -173,7 +173,7 @@ import { createChatMessageOps, type ChatMessageOps } from '../processes/chat-mes
 import type { WhatsAppConnection } from '../messaging/whatsapp-messaging-manager';
 import type { FrontRegistration } from '../front-events';
 import { FrontMessaging } from '../messaging/front-messaging';
-import { connectWhatsAppBridge, type EnqueueWhatsAppChat } from '../messaging/whatsapp-bridge';
+import { connectWhatsAppBridge, type EnqueueWhatsAppChat, type WhatsAppChatRequest } from '../messaging/whatsapp-bridge';
 import { incomingImageTaskPayload, type PreparedIncomingImages } from '../messaging/incoming-images';
 import type { MessagingChatMode } from '@plusplusoneplusplus/coc-native';
 import type { MessagingCompactor } from '../messaging/messaging-commands';
@@ -1034,6 +1034,15 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             payload: { ...input.payload, ...incomingImageTaskPayload(images) },
         });
     };
+    const enqueueTeamsFollowUp = async ({ workspaceId, text, mode, processId, taskId, images }: Omit<WhatsAppChatRequest, 'taskId'> & { taskId?: string }, admissionHeld = false, requestId = taskId) =>
+        (admissionHeld ? bridge.enqueueAdmitted : bridge.enqueue).call(bridge, {
+            id: taskId, type: 'chat', repoId: workspaceId, processId, priority: 'normal',
+            payload: {
+                kind: 'chat', mode: await resolveMessagingChatMode(processId, mode), processId, prompt: text,
+                workspaceId, relayRequestId: requestId, ...images,
+            },
+            config: {},
+        });
     const compactFromMessaging: MessagingCompactor = (proc, instructions, origin) => compactProcess(store, proc, instructions, bridge,
         origin ? taskId => jobNotices.track({ processId: proc.id, workspaceId: proc.metadata!.workspaceId!, origin, taskId }) : undefined);
     const getMessagingQuota = async () => agentProvidersQuotaCache?.get({ refreshIfStale: true });
@@ -1047,6 +1056,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             threadId: message.replyToMessageId, text: message.text, accountKey, isSelf,
         }),
         dataDir,
+        answeredByFront: !!frontMessaging,
         questionRelay: ownMessaging?.questions,
         jobNotices: ownMessaging?.jobNotices,
         getObservabilityEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.teamsBridgeObservability === true,
@@ -1062,24 +1072,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             const workspaceId = proc.metadata?.workspaceId;
             if (typeof workspaceId !== 'string' || !workspaceId) throw new Error('Teams conversation workspace is unavailable');
             return {
-                taskId: await (admissionHeld ? bridge.enqueueAdmitted : bridge.enqueue).call(bridge, {
-                    id: taskId, type: 'chat', repoId: workspaceId, processId: proc.id, priority: 'normal',
-                    payload: {
-                        kind: 'chat', mode: await resolveMessagingChatMode(proc.id, mode), processId: proc.id, prompt: message,
-                        workspaceId, relayRequestId: requestId, ...incomingImageTaskPayload(images),
-                    },
-                    config: {},
-                }),
+                taskId: await enqueueTeamsFollowUp({ workspaceId, text: message, mode, processId: proc.id, taskId, images: incomingImageTaskPayload(images) }, admissionHeld, requestId),
             };
         },
-        enqueuePendingRelayFollowUp: async (workspaceId, processId, message, requestId, mode, taskId, images) => bridge.enqueue({
-            id: taskId, type: 'chat', repoId: workspaceId, processId, priority: 'normal',
-            payload: {
-                kind: 'chat', mode: await resolveMessagingChatMode(processId, mode), processId, prompt: message,
-                workspaceId, relayRequestId: requestId, ...incomingImageTaskPayload(images),
-            },
-            config: {},
-        }),
+        enqueuePendingRelayFollowUp: (workspaceId, processId, message, requestId, mode, taskId, images) =>
+            enqueueTeamsFollowUp({ workspaceId, text: message, mode, processId, taskId, images: incomingImageTaskPayload(images) }, false, requestId),
         store,
         oauthAvailable: !!opts.mcpOauthManager && typeof (resolvedAiService as { createClient?: unknown }).createClient === 'function',
         oauthManager: opts.mcpOauthManager,
@@ -1560,7 +1557,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             gitWrites: { bridge, getGitWorktreeExecutionEnabled },
             chatActivity: createChatActivityWatch({ store, botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true }),
             messagingFront: frontMessaging?.front({
-                controlsChats, projectOrchestrator, enqueue: { whatsapp: enqueueWhatsAppChat }, getTask: taskId => queueFacade.getTask(taskId),
+                controlsChats, projectOrchestrator, enqueue: { whatsapp: enqueueWhatsAppChat, teams: enqueueTeamsFollowUp }, getTask: taskId => queueFacade.getTask(taskId),
                 answerQuestions: (processId, batchId, answers) => bridge.answerAskUserQuestions(processId, batchId, answers),
             }),
             messagingConnections: {

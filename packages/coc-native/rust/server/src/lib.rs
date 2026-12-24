@@ -150,6 +150,7 @@ fn check_stores(owners: &StoreOwners) -> Result<(), String> {
         (StoreId::Messaging, StoreId::TeamsConnection, "its messages come from there"),
         (StoreId::Messaging, StoreId::Sqlite, "the chats are there"),
         (StoreId::Messaging, StoreId::Queue, "it hears from there when a turn ended"),
+        (StoreId::Messaging, StoreId::Settings, "it follows the settings there"),
         (StoreId::Messaging, StoreId::AgentCatalog, "a command asks it for the quotas"),
     ];
     for (store, needs, why) in needed {
