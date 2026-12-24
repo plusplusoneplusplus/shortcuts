@@ -10,7 +10,7 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use coc_native_core::sqlite::{Database, Row, Value};
+use coc_native_core::sqlite::{Database, Parameters, Row, Value};
 use coc_native_core::store::process::insert_process;
 use coc_native_core::store::schema;
 
@@ -350,7 +350,9 @@ fn runs_without_node_and_says_what_is_missing() {
     let port = front.port();
     front.line("[coc-server] ready, without Node, so these are missing:");
     let left = front.line("[coc-server]   - what these leave to Node: ");
-    assert!(left.contains("COC_STORE_OWNER_SQLITE"), "{left}");
+    assert!(left.contains("COC_STORE_OWNER_QUEUE"), "{left}");
+    // Nobody set this one either: it is coc-server's by default.
+    assert!(!left.contains("COC_STORE_OWNER_SQLITE"), "{left}");
     assert!(!left.contains("COC_SERVICE_OWNER_SETTING_SERVICE"), "{left}");
 
     let (status, body) = get(port, "/api/repos/secret-name");
@@ -744,18 +746,125 @@ fn a_chat_database_it_cannot_move_stops_the_start_with_the_reason_last() {
     let chats = folder.path().join("processes.db");
     let damaged = "not a database. ".repeat(1024);
     std::fs::write(&chats, &damaged).unwrap();
-    let mut front = Front::start_with_env(
-        &node,
-        &["--open-chats", folder.path().to_str().unwrap()],
-        &[],
-        &[("COC_STORE_OWNER_SQLITE", "server")],
-    );
+    let mut front =
+        Front::start_with_env(&node, &["--open-chats", folder.path().to_str().unwrap()], &[], &[]);
     let reason = front.line("[coc-server] CoC can't start: ");
     assert!(reason.contains("Your chats are unchanged"), "{reason}");
     assert_eq!(front.wait().code(), Some(78));
     assert_eq!(front.lines.recv_timeout(WAIT).ok(), None);
     assert_eq!(std::fs::read_to_string(&chats).unwrap(), damaged);
     assert!(!folder.path().join("processes.db.before-rust").exists());
+}
+
+/// The chat database that the desktop app 3.5.91, the last release that kept it
+/// in Node, wrote: chats and queued tasks made through its API, and 40 older
+/// chats with tool calls put into its tables.
+fn release_database(node: &str) -> tempfile::TempDir {
+    let folder = tempfile::tempdir().unwrap();
+    let packed =
+        concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/release-3.5.91.db.gz").to_owned();
+    let unpack = "const [, from, to] = process.argv; const fs = require('fs');\
+                  fs.writeFileSync(to, require('zlib').gunzipSync(fs.readFileSync(from)))";
+    let to = folder.path().join("processes.db");
+    let unpacked = Command::new(node).args(["-e", unpack, &packed]).arg(to).status().unwrap();
+    assert!(unpacked.success());
+    folder
+}
+
+/// Every row of every table, the search index's own ones too.
+fn rows(database: &Path) -> Vec<String> {
+    let database = Database::open(database, false).unwrap();
+    let all = |sql: &str| database.prepare(sql).all(&Parameters::None).unwrap();
+    let tables = all("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name");
+    let mut rows = Vec::new();
+    for table in tables {
+        let Value::Text(name) = &table["name"] else { panic!("a table without a name") };
+        let found = all(&format!("SELECT * FROM \"{name}\""));
+        rows.extend(found.iter().map(|row| format!("{name}: {row:?}")));
+    }
+    database.close().unwrap();
+    rows
+}
+
+fn open_chats(node: &str, folder: &Path, env: &[(&str, &str)]) -> Front {
+    Front::start_with_env(node, &["--open-chats", folder.to_str().unwrap()], &[], env)
+}
+
+const MOVING: &str = "[coc-server] moving the chat database: ";
+
+#[test]
+fn the_last_release_s_chats_move_without_a_switch() {
+    let Some(node) = node() else { return };
+    let folder = release_database(&node);
+    let chats = folder.path().join("processes.db");
+    let before = rows(&chats);
+    assert!(before.len() > 700, "{}", before.len());
+    let start = || {
+        let mut front = open_chats(&node, folder.path(), &[]);
+        let port = front.port();
+        let mut said = Vec::new();
+        loop {
+            let line = front.lines.recv_timeout(WAIT).unwrap();
+            if line.starts_with("[coc-server] ready") {
+                break;
+            }
+            said.push(line);
+        }
+        // The child opens the chats while it gets ready.
+        while !folder.path().join("chat-database-move.json").exists() {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(get(port, "/exit?code=0").0, 200);
+        assert_eq!(front.wait().code(), Some(0));
+        said.extend(front.lines.iter());
+        said.iter().any(|line| line.starts_with(MOVING))
+    };
+    assert!(start(), "the first start moves them");
+    assert_eq!(rows(&chats), before);
+    let backup = folder.path().join("processes.db.before-rust");
+    assert_eq!(rows(&backup), before);
+    assert!(!start(), "a later start does not");
+    assert_eq!(rows(&chats), before);
+}
+
+#[test]
+fn chats_kept_in_node_do_not_move() {
+    let Some(node) = node() else { return };
+    let folder = release_database(&node);
+    let mut front = open_chats(&node, folder.path(), &[("COC_STORE_OWNER_SQLITE", "node")]);
+    // The child gives up when coc-server refuses to open them.
+    assert_eq!(front.wait().code(), Some(1));
+    let files: Vec<_> = std::fs::read_dir(folder.path()).unwrap().collect();
+    assert_eq!(files.len(), 1, "{files:?}");
+}
+
+/// A power cut at any moment of the move: the next start does it again.
+#[test]
+fn a_killed_move_loses_nothing() {
+    let Some(node) = node() else { return };
+    let before = rows(&release_database(&node).path().join("processes.db"));
+    for wait in [0, 1, 2, 4, 8, 16, 32] {
+        let folder = release_database(&node);
+        let mut front = open_chats(&node, folder.path(), &[]);
+        front.line(MOVING);
+        std::thread::sleep(Duration::from_millis(wait));
+        front.child.kill().unwrap();
+        front.child.wait().unwrap();
+        let moved = folder.path().join("chat-database-move.json");
+        let mut front = open_chats(&node, folder.path(), &[]);
+        let port = front.port();
+        front.line("[coc-server] ready");
+        let deadline = Instant::now() + WAIT;
+        while !moved.exists() {
+            assert!(Instant::now() < deadline, "the move was not finished ({wait} ms)");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(get(port, "/exit?code=0").0, 200);
+        assert_eq!(front.wait().code(), Some(0));
+        assert_eq!(rows(&folder.path().join("processes.db")), before, "{wait} ms");
+        assert_eq!(rows(&folder.path().join("processes.db.before-rust")), before, "{wait} ms");
+        assert!(!folder.path().join("processes.db.before-rust.part").exists(), "{wait} ms");
+    }
 }
 
 /// Whether `pid` runs. A dead child of a parent that never reaps it (a

@@ -163,7 +163,9 @@ pub fn repos(args: &Js) -> Js {
         let Some(at) = main else {
             return refusal(400, &format!("The project has no writable repo {want}"));
         };
-        repos[at].request.set("baseRef", named.prop("baseRef"));
+        if named.prop("baseRef").truthy() {
+            repos[at].request.set("baseRef", named.prop("baseRef"));
+        }
     }
     let main = main
         .or_else(|| repos.iter().position(|repo| !repo.request.prop("readOnly").truthy()))

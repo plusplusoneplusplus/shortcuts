@@ -59,7 +59,7 @@ function meaningOf(call: ToolCall): ToolCallMeaning | undefined {
             const summary = done ? call.output.trim() || text(parse(call.inputJson)?.summary) : '';
             return summary ? create(ToolCallMeaningSchema, { summary }) : undefined;
         }
-        case 'request_decision': {
+        case 'request_decision': case 'propose_linked_pull_requests': {
             const decisionId = done ? /"decision_id"\s*:\s*"(dec_\w+)"/.exec(call.output)?.[1] : undefined;
             return decisionId ? create(ToolCallMeaningSchema, { decisionId }) : undefined;
         }
