@@ -1,0 +1,38 @@
+# A trial on one branch only; never merged.
+name: Windows agent turn trial
+on:
+  push:
+    branches: ['claude/windows-turn-trial-b-17981074138903']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: claude/windows-turn-trial-b-17981074138903
+  cancel-in-progress: true
+jobs:
+  trial:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/node-deps
+      # The programs CI built from main 10d0951f04, whose Rust differs only in canvas extensions.
+      - uses: actions/download-artifact@v4
+        with:
+          name: coc-native-windows-latest
+          path: packages/coc-native
+          run-id: 51554548160
+          github-token: ${{ github.token }}
+      - shell: bash
+        run: |
+          (cd packages/coc-native && npx tsc)
+          for p in coc-shared coc-api coc-core forge coc; do npm run build -w packages/$p || exit 1; done
+      - name: Agent turns
+        working-directory: packages/coc
+        shell: bash
+        env:
+          COC_CONFORMANCE_TARGET: rust-front
+        run: |
+          bin=$(ls ../coc-native/coc-server.*.exe)
+          export COC_SERVER_BIN=$(cygpath -wa "$bin")
+          npx vitest run test/conformance/rust-front-chat-turns.conformance.test.ts
