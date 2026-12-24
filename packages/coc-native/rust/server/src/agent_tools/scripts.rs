@@ -168,11 +168,10 @@ impl ToolHost for Calls {
         let chats = &self.tools.0.chats;
         let live = chats.live_turns().get(&self.scripts.chat).filter(|live| !live.finalized());
         let (Some(live), Some(event)) = (live, Js::parse(&event.stringify())) else { return };
-        if live.nested(&event) {
-            if let Ok(database) = TurnWrites::database(chats) {
-                // The next write, or the final turn, stores what this one could not.
-                tokio::spawn(async move { live.flush(database, true).await });
-            }
+        let due = live.nested(&event);
+        if let Ok(database) = TurnWrites::database(chats) {
+            // The next write, or the final turn, stores what this one could not.
+            tokio::spawn(async move { live.store_if(due, database).await });
         }
     }
 }
