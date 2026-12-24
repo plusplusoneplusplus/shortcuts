@@ -112,6 +112,53 @@ describe('Connect RPC: ServerService usage stats', () => {
         expect(result.days.every(day => Object.values(day.byModel).every(usage => (usage.estimatedUsdCost ?? 0) > 0))).toBe(true);
     });
 
+    it('keeps zero-valued residual counts valid and drops floating-point cost noise', async () => {
+        const partial = processWithUsage('partial', 'gpt-5.5', new Date('2026-12-10T12:00:00Z'));
+        partial.cumulativeTokenUsage = {
+            inputTokens: 20, outputTokens: 5, cacheReadTokens: 2, cacheWriteTokens: 0,
+            totalTokens: 25, turnCount: 1,
+        };
+        const exact = processWithUsage('exact', 'gpt-5.5', new Date('2026-12-10T12:00:00Z'));
+        exact.cumulativeTokenUsage = {
+            inputTokens: 30, outputTokens: 2, cacheReadTokens: 0, cacheWriteTokens: 0,
+            totalTokens: 32, cost: 0.1 + 0.2, turnCount: 2,
+            costBreakdown: { inputUsd: 0.1 + 0.2, cachedInputUsd: 0, cacheWriteUsd: 0, outputUsd: 0 },
+        };
+        const turns: StoredTokenUsageTurn[] = [
+            {
+                processId: 'partial', timestamp: '2026-12-11T12:00:00Z',
+                tokenUsage: { inputTokens: 10, outputTokens: 5, cacheReadTokens: 2, cacheWriteTokens: 0, totalTokens: 15, turnCount: 1 },
+            },
+            {
+                processId: 'exact', timestamp: '2026-12-11T12:00:00Z',
+                tokenUsage: {
+                    inputTokens: 10, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 11,
+                    cost: 0.3, turnCount: 1,
+                    costBreakdown: { inputUsd: 0.3, cachedInputUsd: 0, cacheWriteUsd: 0, outputUsd: 0 },
+                },
+            },
+            {
+                processId: 'exact', timestamp: '2026-12-11T12:00:01Z',
+                tokenUsage: {
+                    inputTokens: 20, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 21,
+                    cost: 0, turnCount: 1,
+                    costBreakdown: { inputUsd: 0, cachedInputUsd: 0, cacheWriteUsd: 0, outputUsd: 0 },
+                },
+            },
+        ];
+        const client = await start(createStatsOps(processStore(vi.fn().mockResolvedValue([partial, exact]), turns)));
+        const result = await client.listTokenUsage({});
+
+        expect(result.days.map(day => day.date)).toEqual(['2026-12-11', '2026-12-10']);
+        const residualDay = result.days[1].total!;
+        expect(residualDay.inputTokens).toBe(10n);
+        expect(residualDay.outputTokens).toBe(0n);
+        expect(residualDay.cacheReadTokens).toBe(0n);
+        expect(residualDay.turnCount).toBe(0);
+        expect(result.days.every(({ total }) => total !== undefined && total.inputTokens !== undefined
+            && total.outputTokens !== undefined && total.cacheReadTokens !== undefined && Number.isFinite(total.turnCount))).toBe(true);
+    });
+
     it('passes the viewer time zone through and echoes it', async () => {
         const client = await start(createStatsOps(processStore(vi.fn().mockResolvedValue([processWithUsage('p1', 'm', new Date())]))));
         const res = await client.listTokenUsage({ timeZone: 'America/Los_Angeles' });

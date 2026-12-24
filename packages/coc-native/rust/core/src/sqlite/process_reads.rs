@@ -139,8 +139,7 @@ pub fn get_token_usage_turns(
                 let sql = format!(
                     "SELECT process_id, timestamp, token_usage, model, provider \
                      FROM conversation_turns \
-                     WHERE deleted_at IS NULL AND token_usage IS NOT NULL \
-                       AND process_id IN ({placeholders}) \
+                     WHERE token_usage IS NOT NULL AND process_id IN ({placeholders}) \
                      ORDER BY id"
                 );
                 let parameters = Parameters::Positional(
@@ -152,7 +151,7 @@ pub fn get_token_usage_turns(
             rows = reader.all(
                 "SELECT process_id, timestamp, token_usage, model, provider \
                  FROM conversation_turns \
-                 WHERE deleted_at IS NULL AND token_usage IS NOT NULL \
+                 WHERE token_usage IS NOT NULL \
                  ORDER BY id",
                 &Parameters::None,
             )?;

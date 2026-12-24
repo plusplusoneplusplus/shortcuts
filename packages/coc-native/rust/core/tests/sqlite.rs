@@ -23,7 +23,7 @@ fn database_handles_can_cross_worker_threads() {
 }
 
 #[test]
-fn token_usage_turn_read_selects_only_usage_fields_and_ignores_deleted_turns() {
+fn token_usage_turn_read_selects_only_usage_fields_including_deleted_turns() {
     let database = Database::open(":memory:", false).unwrap();
     coc_native_core::store::schema::initialize(&database).unwrap();
     database
@@ -41,13 +41,15 @@ fn token_usage_turn_read_selects_only_usage_fields_and_ignores_deleted_turns() {
         .unwrap();
 
     let rows = get_token_usage_turns(&database, Some(&["one".to_owned()])).unwrap();
-    assert_eq!(rows.len(), 1);
+    assert_eq!(rows.len(), 2);
     assert_eq!(
         rows[0].keys().map(String::as_str).collect::<Vec<_>>(),
         ["model", "process_id", "provider", "timestamp", "token_usage"]
     );
     assert_eq!(rows[0]["process_id"], Value::Text("one".into()));
     assert_eq!(rows[0]["token_usage"], Value::Text("{\"inputTokens\":3}".into()));
+    assert_eq!(rows[1]["timestamp"], Value::Text("2026-12-12T00:00:00Z".into()));
+    assert_eq!(rows[1]["token_usage"], Value::Text("{\"inputTokens\":4}".into()));
 }
 
 #[test]

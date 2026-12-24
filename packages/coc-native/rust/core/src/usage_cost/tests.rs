@@ -1,4 +1,4 @@
-use crate::agent_contract::{AgentCostSource, PartialTokenUsage};
+use crate::agent_contract::{AgentCostSource, PartialTokenUsage, TokenCostBreakdown};
 use crate::repo_groups::values::date_parse;
 
 use super::*;
@@ -125,6 +125,123 @@ fn usage_is_attributed_to_turn_days_and_models_with_a_start_day_residual() {
         project.total.estimated_usd_cost,
         Some(project.by_model.iter().map(|(_, usage)| usage.estimated_usd_cost.unwrap()).sum())
     );
+}
+
+#[test]
+fn residual_counts_keep_zero_fields_and_ignore_float_cost_rounding() {
+    let start_ms = date_parse("2026-12-10T12:00:00Z");
+    let turn_ms = date_parse("2026-12-11T12:00:00Z");
+    let record = UsageRecord {
+        id: "partial-residual".into(),
+        start_ms,
+        model_key: "gpt-5.5".into(),
+        usage: Some(PartialTokenUsage {
+            input_tokens: Some(20.0),
+            output_tokens: Some(5.0),
+            cache_read_tokens: Some(2.0),
+            cache_write_tokens: Some(0.0),
+            total_tokens: Some(25.0),
+            turn_count: Some(1.0),
+            ..Default::default()
+        }),
+        turns: vec![UsageTurn {
+            timestamp_ms: turn_ms,
+            model_key: "gpt-5.5".into(),
+            usage: PartialTokenUsage {
+                input_tokens: Some(10.0),
+                output_tokens: Some(5.0),
+                cache_read_tokens: Some(2.0),
+                cache_write_tokens: Some(0.0),
+                total_tokens: Some(15.0),
+                turn_count: Some(1.0),
+                ..Default::default()
+            },
+        }],
+    };
+    let stats = aggregate_token_usage_stats(&[record], None, None, turn_ms).unwrap();
+    assert_eq!(
+        stats.entries.iter().map(|day| day.date.as_str()).collect::<Vec<_>>(),
+        ["2026-12-11", "2026-12-10"]
+    );
+    assert_eq!(stats.entries[1].day_total.input_tokens, 10.0);
+    assert_eq!(stats.entries[1].day_total.output_tokens, 0.0);
+    assert_eq!(stats.entries[1].day_total.cache_read_tokens, 0.0);
+    assert_eq!(stats.entries[1].day_total.cache_write_tokens, 0.0);
+    assert_eq!(stats.entries[1].day_total.total_tokens, 10.0);
+    assert_eq!(stats.entries[1].day_total.turn_count, 0.0);
+    assert!(stats.entries.iter().all(|day| day.day_total.input_tokens.is_finite()
+        && day.day_total.output_tokens.is_finite()
+        && day.day_total.cache_read_tokens.is_finite()
+        && day.day_total.cache_write_tokens.is_finite()
+        && day.day_total.total_tokens.is_finite()
+        && day.day_total.turn_count.is_finite()));
+
+    let exact = UsageRecord {
+        id: "exact-total".into(),
+        start_ms,
+        model_key: "gpt-5.5".into(),
+        usage: Some(PartialTokenUsage {
+            input_tokens: Some(30.0),
+            output_tokens: Some(2.0),
+            cache_read_tokens: Some(0.0),
+            cache_write_tokens: Some(0.0),
+            total_tokens: Some(32.0),
+            cost: Some(0.1 + 0.2),
+            turn_count: Some(2.0),
+            cost_breakdown: Some(TokenCostBreakdown {
+                input_usd: 0.1 + 0.2,
+                cached_input_usd: 0.0,
+                cache_write_usd: 0.0,
+                output_usd: 0.0,
+            }),
+            ..Default::default()
+        }),
+        turns: vec![
+            UsageTurn {
+                timestamp_ms: turn_ms,
+                model_key: "gpt-5.5".into(),
+                usage: PartialTokenUsage {
+                    input_tokens: Some(10.0),
+                    output_tokens: Some(1.0),
+                    cache_read_tokens: Some(0.0),
+                    cache_write_tokens: Some(0.0),
+                    total_tokens: Some(11.0),
+                    cost: Some(0.3),
+                    turn_count: Some(1.0),
+                    cost_breakdown: Some(TokenCostBreakdown {
+                        input_usd: 0.3,
+                        cached_input_usd: 0.0,
+                        cache_write_usd: 0.0,
+                        output_usd: 0.0,
+                    }),
+                    ..Default::default()
+                },
+            },
+            UsageTurn {
+                timestamp_ms: turn_ms + 1.0,
+                model_key: "gpt-5.5".into(),
+                usage: PartialTokenUsage {
+                    input_tokens: Some(20.0),
+                    output_tokens: Some(1.0),
+                    cache_read_tokens: Some(0.0),
+                    cache_write_tokens: Some(0.0),
+                    total_tokens: Some(21.0),
+                    cost: Some(0.0),
+                    turn_count: Some(1.0),
+                    cost_breakdown: Some(TokenCostBreakdown {
+                        input_usd: 0.0,
+                        cached_input_usd: 0.0,
+                        cache_write_usd: 0.0,
+                        output_usd: 0.0,
+                    }),
+                    ..Default::default()
+                },
+            },
+        ],
+    };
+    let stats = aggregate_token_usage_stats(&[exact], None, None, turn_ms).unwrap();
+    assert_eq!(stats.entries.len(), 1);
+    assert_eq!(stats.entries[0].date, "2026-12-11");
 }
 
 #[test]

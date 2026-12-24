@@ -304,11 +304,14 @@ pub struct UsageStats {
     pub time_zone: Option<String>,
 }
 
-fn positive_difference(total: Option<f64>, used: f64) -> Option<f64> {
-    total
-        .filter(|value| value.is_finite())
-        .map(|value| (value - used).max(0.0))
-        .filter(|value| *value > 0.0)
+fn nonnegative_difference(total: Option<f64>, used: f64) -> Option<f64> {
+    total.filter(|value| value.is_finite()).map(|value| (value - used).max(0.0))
+}
+
+fn positive_cost_difference(total: Option<f64>, used: f64) -> Option<f64> {
+    let difference = nonnegative_difference(total, used)?;
+    let tolerance = f64::EPSILON * total?.abs().max(used.abs()).max(1.0) * 4.0;
+    (difference > tolerance).then_some(difference)
 }
 
 fn known_sum(turns: &[UsageTurn], get: impl Fn(&PartialTokenUsage) -> Option<f64>) -> f64 {
@@ -340,46 +343,66 @@ fn residual_usage(
         },
     );
     let mut residual = PartialTokenUsage {
-        input_tokens: positive_difference(total_counts.input.some_if_finite(), used_counts.input),
-        output_tokens: positive_difference(
+        input_tokens: nonnegative_difference(
+            total_counts.input.some_if_finite(),
+            used_counts.input,
+        ),
+        output_tokens: nonnegative_difference(
             total_counts.output.some_if_finite(),
             used_counts.output,
         ),
-        cache_read_tokens: positive_difference(
+        cache_read_tokens: nonnegative_difference(
             total_counts.cache_read.some_if_finite(),
             used_counts.cache_read,
         ),
-        cache_write_tokens: positive_difference(
+        cache_write_tokens: nonnegative_difference(
             total_counts.cache_write.some_if_finite(),
             used_counts.cache_write,
         ),
-        total_tokens: positive_difference(total_counts.total.some_if_finite(), used_counts.total),
-        cost: positive_difference(total.cost, known_sum(turns, |u| u.cost)),
-        actual_usd_cost: positive_difference(
+        total_tokens: nonnegative_difference(
+            total_counts.total.some_if_finite(),
+            used_counts.total,
+        ),
+        cost: positive_cost_difference(total.cost, known_sum(turns, |u| u.cost)),
+        actual_usd_cost: positive_cost_difference(
             total.actual_usd_cost,
             known_sum(turns, |u| u.actual_usd_cost),
         ),
-        estimated_usd_cost: positive_difference(
+        estimated_usd_cost: positive_cost_difference(
             total.estimated_usd_cost,
             known_sum(turns, |u| u.estimated_usd_cost),
         ),
-        displayed_usd_cost: positive_difference(
+        displayed_usd_cost: positive_cost_difference(
             total.displayed_usd_cost,
             known_sum(turns, |u| u.displayed_usd_cost),
         ),
-        duration: positive_difference(total.duration, known_sum(turns, |u| u.duration)),
-        turn_count: positive_difference(total.turn_count, known_sum(turns, |u| u.turn_count)),
+        duration: nonnegative_difference(total.duration, known_sum(turns, |u| u.duration)),
+        turn_count: nonnegative_difference(total.turn_count, known_sum(turns, |u| u.turn_count)),
         ..PartialTokenUsage::default()
     };
     if let Some(breakdown) = &total.cost_breakdown {
         let used = |get: fn(&TokenCostBreakdown) -> f64| {
             turns.iter().filter_map(|turn| turn.usage.cost_breakdown.as_ref()).map(get).sum()
         };
+        let cost_difference = |total, used| {
+            let difference = (total - used).max(0.0);
+            let tolerance = f64::EPSILON * total.abs().max(used.abs()).max(1.0) * 4.0;
+            (difference > tolerance).then_some(difference)
+        };
         let rest = TokenCostBreakdown {
-            input_usd: (breakdown.input_usd - used(|b| b.input_usd)).max(0.0),
-            cached_input_usd: (breakdown.cached_input_usd - used(|b| b.cached_input_usd)).max(0.0),
-            cache_write_usd: (breakdown.cache_write_usd - used(|b| b.cache_write_usd)).max(0.0),
-            output_usd: (breakdown.output_usd - used(|b| b.output_usd)).max(0.0),
+            input_usd: cost_difference(breakdown.input_usd, used(|b| b.input_usd)).unwrap_or(0.0),
+            cached_input_usd: cost_difference(
+                breakdown.cached_input_usd,
+                used(|b| b.cached_input_usd),
+            )
+            .unwrap_or(0.0),
+            cache_write_usd: cost_difference(
+                breakdown.cache_write_usd,
+                used(|b| b.cache_write_usd),
+            )
+            .unwrap_or(0.0),
+            output_usd: cost_difference(breakdown.output_usd, used(|b| b.output_usd))
+                .unwrap_or(0.0),
         };
         if rest.input_usd > 0.0
             || rest.cached_input_usd > 0.0
@@ -403,7 +426,8 @@ fn residual_usage(
         residual.turn_count,
     ]
     .into_iter()
-    .any(|value| value.is_some())
+    .flatten()
+    .any(|value| value > 0.0)
         || residual.cost_breakdown.is_some();
     if !has_residual {
         return None;
