@@ -5,8 +5,8 @@
 //! This process keeps the clocks, builds each run's task (`schedules::tasks`),
 //! hears from the task queue how it ended ([`TaskQueues::listen`]) and writes
 //! the run rows. A schedule is read from its file each time it matters: Node
-//! says that a workspace's schedules changed (`schedule_runs/changed`), and
-//! that something other than a clock fires one (`schedule_runs/fire`: by hand,
+//! says that a workspace's schedules changed (`schedule_runs/changed`; without
+//! Node, `own_schedules.rs`), and that something other than a clock fires one (`schedule_runs/fire`: by hand,
 //! its API trigger, a repo event). A schedule runs once at a time, except by
 //! hand: a clock that comes due meanwhile is recorded as missed, and a few
 //! fires wait their turn.
@@ -171,19 +171,26 @@ struct Run {
 impl Run {
     /// As coc's `ScheduleRunRecord`.
     fn json(&self) -> Value {
-        let row = &self.row;
-        let mut run = json!({
-            "id": row.id, "scheduleId": row.schedule_id, "repoId": row.repo_id,
-            "startedAt": row.started_at, "completedAt": row.completed_at, "status": row.status,
-            "trigger": row.trigger, "summary": row.summary, "error": row.error,
-            "durationMs": row.duration_ms, "processId": row.process_id, "taskId": row.task_id,
-            "ralphSessionId": self.session,
-        });
-        if let Some(fields) = run.as_object_mut() {
-            fields.retain(|_, value| !value.is_null());
+        let mut run = run_json(&self.row);
+        if let Some(session) = &self.session {
+            run["ralphSessionId"] = json!(session);
         }
         run
     }
+}
+
+/// A stored run as coc's `ScheduleRunRecord`.
+pub(crate) fn run_json(row: &ScheduleRunRow) -> Value {
+    let mut run = json!({
+        "id": row.id, "scheduleId": row.schedule_id, "repoId": row.repo_id,
+        "startedAt": row.started_at, "completedAt": row.completed_at, "status": row.status,
+        "trigger": row.trigger, "summary": row.summary, "error": row.error,
+        "durationMs": row.duration_ms, "processId": row.process_id, "taskId": row.task_id,
+    });
+    if let Some(fields) = run.as_object_mut() {
+        fields.retain(|_, value| !value.is_null());
+    }
+    run
 }
 
 /// The task of a run, and what is left to do with it.
@@ -274,10 +281,7 @@ impl ScheduleRuns {
                     let root = root_path.filter(|root| !root.is_empty());
                     state.workspaces.insert(workspace_id.clone(), root);
                 }
-                // `start` reads every workspace.
-                if runs.0.node.get().is_some() {
-                    runs.read(&workspace_id).await;
-                }
+                runs.read_again(&workspace_id).await;
                 Ok(Value::Null)
             }
         });
@@ -336,6 +340,50 @@ impl ScheduleRuns {
             }
             self.poll_repo_events().await;
         }
+    }
+
+    /// Keep the clocks of `workspaces`, each with its folder, and of no others.
+    /// For a server without Node, which names them one by one.
+    pub(crate) async fn follow(&self, workspaces: HashMap<String, String>, time_zone: &str) {
+        let (gone, new) = {
+            let mut state = self.state();
+            state.time_zone = time_zone.to_owned();
+            let new = workspaces
+                .into_iter()
+                .map(|(id, root)| (id, Some(root).filter(|root| !root.is_empty())));
+            let new: HashMap<String, Option<String>> = new.collect();
+            let old = std::mem::replace(&mut state.workspaces, new.clone());
+            let gone: Vec<String> =
+                old.keys().filter(|id| !new.contains_key(*id)).cloned().collect();
+            for id in &gone {
+                state.watched.remove(id);
+                state.event_sources.remove(id);
+            }
+            let changed = new.into_iter().filter(|(id, root)| old.get(id) != Some(root));
+            (gone, changed.map(|(id, _)| id).collect::<Vec<_>>())
+        };
+        for id in gone {
+            for fire in self.forget_all_but(&id, &HashSet::new()) {
+                self.settled(fire.over).await;
+            }
+        }
+        for id in new {
+            self.read_again(&id).await;
+        }
+    }
+
+    /// A schedule of `workspace` changed. [`Self::start`] reads every workspace.
+    pub(crate) async fn read_again(&self, workspace: &str) {
+        if self.0.node.get().is_some() {
+            self.read(workspace).await;
+        }
+    }
+
+    /// The schedules of `workspace` with a run in progress.
+    pub(crate) fn running(&self, workspace: &str) -> Vec<String> {
+        let state = self.state();
+        let running = state.running.keys().filter(|key| key.workspace == workspace);
+        running.map(|key| key.schedule.clone()).collect()
     }
 
     /// Look once for new events in the repos of the schedules that wait for them.
@@ -1076,7 +1124,7 @@ fn taken(answer: Value) -> Result<String, String> {
     }
 }
 
-fn js(entry: &Json) -> Js {
+pub(crate) fn js(entry: &Json) -> Js {
     Js::parse(&entry.stringify()).unwrap_or(Js::Undef)
 }
 

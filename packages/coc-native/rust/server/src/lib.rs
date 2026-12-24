@@ -90,6 +90,7 @@ mod own_providers;
 mod own_questions;
 mod own_queues;
 mod own_sandboxes;
+mod own_schedules;
 mod own_skills;
 pub mod own_start;
 mod own_stop;

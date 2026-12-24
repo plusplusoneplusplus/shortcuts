@@ -27,7 +27,7 @@ use coc_native_core::ralph::json::Js;
 use coc_native_core::remote_servers::identity;
 use coc_native_core::sqlite::process_reads::ProcessFilter;
 use coc_native_core::sqlite::Database;
-use coc_native_core::store::process::count_processes;
+use coc_native_core::store::process::{count_processes, get_process_ids};
 use futures_util::future::{BoxFuture, FutureExt};
 use http_body_util::BodyExt;
 use hyper::{Method, StatusCode};
@@ -52,6 +52,7 @@ use crate::own_providers::OwnProviders;
 use crate::own_questions::ChatQuestions;
 use crate::own_queues::{OwnQueues, QueueOptions};
 use crate::own_sandboxes::OwnSandboxes;
+use crate::own_schedules::OwnSchedules;
 use crate::own_skills::OwnSkills;
 use crate::own_turn_tools::OwnTurnTools;
 use crate::restart_recovery::RestartRecovery;
@@ -72,8 +73,7 @@ use crate::without_node::json_answer;
 const API_VERSION: i32 = 55;
 
 /// Notices for which Node does more than tell the pages, and nothing here does.
-const MORE_IN_NODE: [&str; 4] =
-    ["config-saved", "project-changed", "repo-changed", "schedule-changed"];
+const MORE_IN_NODE: [&str; 2] = ["config-saved", "repo-changed"];
 
 /// The time an answer gets to reach its caller before a restart.
 const FLUSH: Duration = Duration::from_millis(200);
@@ -102,6 +102,7 @@ pub struct OwnAnswers {
     providers: Arc<OwnProviders>,
     skills: Option<OwnSkills>,
     sandboxes: Option<OwnSandboxes>,
+    schedules: Option<OwnSchedules>,
     turns: Option<TurnStarts>,
     places: TurnPlaces,
     recovery: Option<RestartRecovery>,
@@ -166,6 +167,7 @@ impl OwnAnswers {
                 changes.clone(),
                 (data_dir.clone(), identity.clone()),
             ),
+            schedules: OwnSchedules::new(&stores, changes.clone()),
             turns: TurnStarts::new(&stores, &data_dir, places.clone()),
             places,
             recovery: RestartRecovery::new(&stores, &data_dir),
@@ -306,6 +308,7 @@ impl OwnAnswers {
                 Ok(json!({ "hostname": hostname(), "clones": self.places.clones.states() }))
             }
             "chat-context" => self.chat_context.as_ref()?.answer(body).await,
+            "schedule-context" => self.schedule_context(body).await?,
             "auto-pull-repos" => self.repos(Vec::new()).await.map(|repos| {
                 let repo = |repo: &Repo| json!({ "id": repo.id, "rootPath": repo.root_path });
                 let repos: Vec<Value> = repos.iter().map(repo).collect();
@@ -646,6 +649,12 @@ impl OwnAnswers {
         if folders {
             self.watch_folders().await;
         }
+        if let ("schedule-changed", Some(schedules)) = (name, &self.schedules) {
+            schedules.changed(body["workspaceId"].as_str().unwrap_or_default()).await;
+        }
+        if name == "project-changed" {
+            self.move_chats(body).await;
+        }
         if let ("chat-changed", "renamed", Some(chat), Some(queues)) = (
             name,
             body["change"].as_str().unwrap_or_default(),
@@ -692,6 +701,12 @@ impl OwnAnswers {
 
     /// Watch the notes and tasks of the repos there are now.
     pub async fn watch_folders(&self) {
+        if let Some(schedules) = &self.schedules {
+            match self.repos(Vec::new()).await {
+                Ok(repos) => schedules.follow(&repos, &time_zone()).await,
+                Err(error) => eprintln!("[Schedule] cannot list the repos: {error}"),
+            }
+        }
         if self.stores.chats.is_some() {
             let ids = async {
                 let repos = self.repos(Vec::new()).await?;
@@ -699,6 +714,48 @@ impl OwnAnswers {
             };
             self.changes.watch(ids).await;
         }
+    }
+
+    /// `schedule-context`; `None` when the schedules are left to Node.
+    async fn schedule_context(&self, body: &Value) -> Option<Result<Value, String>> {
+        let schedules = self.schedules.as_ref()?;
+        Some(match self.repos(Vec::new()).await {
+            Ok(repos) => schedules.context(body, repos, &self.data_dir, time_zone()).await,
+            Err(error) => Err(error),
+        })
+    }
+
+    /// A project came, changed or went: the chats of its repos move into it or
+    /// back, and no agent waits for those of a project that is gone.
+    async fn move_chats(&self, body: &Value) {
+        let project = body["projectId"].as_str().unwrap_or_default().to_owned();
+        let turns = self.ends.as_ref().and_then(|ends| ends.turns.get().cloned());
+        if let (Some(turns), true) = (turns, body["action"] == "removed") {
+            let filter = ProcessFilter { workspace_id: Some(project), ..Default::default() };
+            let chats = self.read(move |database| {
+                get_process_ids(database, &filter).map_err(|error| error.to_string())
+            });
+            match chats.await {
+                Ok(chats) => {
+                    for chat in chats {
+                        turns.close(&chat).await;
+                    }
+                }
+                Err(error) => {
+                    eprintln!("[Projects] cannot end what a project's chats kept: {error}")
+                }
+            }
+        }
+        let Some(projects) = self.stores.projects.clone() else { return };
+        let changes = self.changes.clone();
+        // It can take long, and whoever changed the project waits.
+        tokio::spawn(async move {
+            match projects.reconcile_chats().await {
+                Ok((0, 0)) => {}
+                Ok(_) => _ = changes.tell("chat-list-changed", &Value::Null),
+                Err(_) => eprintln!("[Projects] chats could not be moved into their projects"),
+            }
+        });
     }
 
     /// Tell Git's credential helper which repo each folder is.
