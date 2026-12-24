@@ -70,6 +70,7 @@ pub mod messaging_commands;
 pub mod notes_sync;
 mod one_shot;
 pub mod own_answers;
+mod own_changes;
 pub mod own_start;
 pub mod page_sockets;
 pub mod pairings;

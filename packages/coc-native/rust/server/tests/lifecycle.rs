@@ -128,6 +128,49 @@ fn get_from(ip: IpAddr, port: u16, path: &str) -> (u16, String) {
     (status, body)
 }
 
+/// An open page: the `changes` of `EventService.Watch`.
+struct Page {
+    stream: TcpStream,
+    heard: String,
+}
+
+impl Page {
+    fn watch(port: u16, topics: &[&str]) -> Self {
+        let changes = serde_json::json!({ "id": "c", "changes": { "topics": topics } });
+        let message = serde_json::json!({ "subscriptions": [changes] }).to_string();
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream.set_read_timeout(Some(WAIT)).unwrap();
+        write!(
+            stream,
+            "POST /rpc/coc.v1.EventService/Watch HTTP/1.1\r\nHost: localhost:{port}\r\nContent-Type: application/connect+json\r\nContent-Length: {}\r\n\r\n",
+            message.len() + 5
+        )
+        .unwrap();
+        stream.write_all(&[0]).unwrap();
+        stream.write_all(&u32::try_from(message.len()).unwrap().to_be_bytes()).unwrap();
+        stream.write_all(message.as_bytes()).unwrap();
+        Self { stream, heard: String::new() }
+    }
+
+    /// Waits for `text`, and forgets what came up to it.
+    fn hears(&mut self, text: &str) {
+        let mut buffer = [0; 4096];
+        let started = Instant::now();
+        loop {
+            if let Some(at) = self.heard.find(text) {
+                self.heard.drain(..at + text.len());
+                return;
+            }
+            // Heartbeats come for ever.
+            assert!(started.elapsed() < WAIT, "no {text}: {}", self.heard);
+            let read = self.stream.read(&mut buffer);
+            let read = read.unwrap_or_else(|error| panic!("no {text}: {error}: {}", self.heard));
+            assert!(read > 0, "no {text}: {}", self.heard);
+            self.heard.push_str(&String::from_utf8_lossy(&buffer[..read]));
+        }
+    }
+}
+
 /// A JSON POST with `Connection: close`; answers (status, body).
 fn post_json(ip: IpAddr, port: u16, path: &str, body: &str) -> (u16, String) {
     let mut stream = TcpStream::connect((ip, port)).unwrap();
@@ -394,6 +437,7 @@ fn opens_its_data_folder_without_node() {
             ("COC_SERVICE_OWNER_PROJECT_SERVICE", "server"),
             ("COC_SERVICE_OWNER_FILE_SERVICE", "server"),
             ("COC_SERVICE_OWNER_GIT_SERVICE", "server"),
+            ("COC_SERVICE_OWNER_EVENT_SERVICE", "server"),
         ],
     );
     let port = front.port();
@@ -420,6 +464,9 @@ fn opens_its_data_folder_without_node() {
         ask("SettingService/GetSettings", r#"{"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"}}"#);
     assert_eq!(settings["values"]["serve"]["serverName"], "Lab", "{settings}");
 
+    let mut page = Page::watch(port, &["repos", "notes", "tasks"]);
+    page.hears(r#""synced":true"#);
+
     let folder = dir.path().join("repo");
     let init = Command::new("git").args(["init", "-q"]).arg(&folder).status();
     assert!(init.unwrap().success());
@@ -436,6 +483,19 @@ fn opens_its_data_folder_without_node() {
     let id = repo["id"].as_str().unwrap();
     let address = format!("/api/raw?root=repo&id={id}&download=1&path=a.txt");
     assert_eq!(get(port, &address), (200, "hi".into()));
+
+    // Open pages hear of the repo, and of its notes and tasks when files change.
+    let of_repo = format!(r#""workspaceIds":["{id}"]"#);
+    page.hears(&format!(r#"{{"topic":"repos",{of_repo}}}"#));
+    for (file, changed) in [
+        ("notes/plan.md", format!(r#"{{"topic":"notes",{of_repo}"#)),
+        ("tasks/one.md", format!(r#"{{"topic":"tasks",{of_repo}"#)),
+    ] {
+        let file = data.join("repos").join(id).join(file);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, "text").unwrap();
+        page.hears(&changed);
+    }
 
     // Git's credential helper learns of the repo before the call is answered.
     let roots = std::fs::read_to_string(data.join("accounts-git-roots.json")).unwrap();
@@ -476,8 +536,11 @@ fn opens_its_data_folder_without_node() {
     assert_eq!(health["serverIdentity"], server["identity"]);
 
     // What this server asks itself is not for its clients.
-    let (status, body) = post_json(localhost, port, "/__coc_internal/v1/query/data-dir", "{}");
-    assert_eq!(status, 501, "{body}");
+    for path in ["query/data-dir", "stream/changes"] {
+        let path = format!("/__coc_internal/v1/{path}");
+        let (status, body) = post_json(localhost, port, &path, "{}");
+        assert_eq!(status, 501, "{body}");
+    }
 }
 
 #[test]
