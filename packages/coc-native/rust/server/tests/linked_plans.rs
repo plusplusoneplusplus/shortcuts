@@ -18,6 +18,7 @@ use coc_native_core::sqlite::Database;
 use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process::delete_process;
 use coc_native_core::store::process_ops::{get_process_json, insert_process_json};
+use coc_server::agent_tools::AgentTools;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::chat_delivery::ChatDelivery;
 use coc_server::live_config::LiveConfig;
@@ -367,7 +368,11 @@ async fn carries_a_plan_with_real_sandboxes_and_git() {
         settings: settings.clone(),
         every: EVERY,
     };
+    let parts = (Default::default(), None, Default::default(), Default::default());
+    let tools = AgentTools::new(chats.clone(), parts.0, parts.1, parts.2, parts.3)
+        .with_linked_plans(Some(linked.clone()));
     let stores = Stores {
+        agent_tools: Some(tools),
         chats: Some(chats),
         queue: Some(queue),
         chat_delivery: Some(delivery),
@@ -375,7 +380,7 @@ async fn carries_a_plan_with_real_sandboxes_and_git() {
         remote_servers: Some(servers),
         peer_channel: Some(links),
         thread_starts: Some(starts),
-        linked_plans: Some(linked),
+        linked_plans: Some(linked.clone()),
         ..Stores::default()
     };
     let here = json!({ "label": "This computer", "reachable": true, "origin": "me" });
@@ -451,4 +456,52 @@ async fn carries_a_plan_with_real_sandboxes_and_git() {
     let [retargeted, merge] = &calls[..] else { panic!("{calls:?}") };
     assert_eq!(retargeted, "PATCH pulls/2 {\"base\":\"main\"}");
     assert!(merge.starts_with("PUT pulls/2/merge"), "{merge}");
+
+    // The project chat proposes another one, and the user starts it.
+    assert!(linked.repo(PROJECT, Some("https://github.com/acme/other".into())).await.is_err());
+    let orchestrator = json!({
+        "id": "project-chat", "type": "chat", "status": "completed", "promptPreview": "",
+        "startTime": AT, "metadata": { "type": "chat", "workspaceId": PROJECT },
+    });
+    insert_process_json(&f.database, &orchestrator.to_string(), "[]").unwrap();
+    let context = json!({ "projectId": PROJECT, "processId": "project-chat" });
+    let tool = json!({
+        "name": "propose_linked_pull_requests", "description": "", "inputSchema": {},
+        "context": context,
+    });
+    let turn = json!({ "id": "r", "turn": "t", "tools": [tool] });
+    let agent = front.store("agent_tools/register", turn).await["result"].clone();
+    let parts = json!([
+        { "title": "One", "brief": "Do one" }, { "title": "Two", "brief": "Do two", "builds_on": 1 },
+    ]);
+    let call = json!({
+        "name": "propose_linked_pull_requests", "arguments": { "title": "Next", "parts": parts },
+    });
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let url = format!("{}/call", agent["endpoint"].as_str().unwrap());
+    let sent = client.post(url).bearer_auth(agent["token"].as_str().unwrap());
+    let answer = sent.body(call.to_string()).send().await.unwrap().text().await.unwrap();
+    let answer: Value = serde_json::from_str(&answer).unwrap();
+    let card: Value =
+        serde_json::from_str(answer["content"][0]["text"].as_str().unwrap()).expect("a card");
+    let tap = json!({
+        "tool": "decisions.answer", "args": { "id": card["decision_id"], "chosen": 0 },
+        "context": { "processId": "project-chat" },
+    });
+    let plans = || f.plans.list(PROJECT).unwrap();
+    switch(false);
+    let refused = front.store("agent_tools/run", tap.clone()).await;
+    assert!(refused["result"]["error"].as_str().unwrap().contains("turned off"), "{refused}");
+    assert_eq!(plans().len(), 1);
+    switch(true);
+    front.store("agent_tools/run", tap).await;
+    let started = plans().into_iter().find(|plan| plan.title == "Next").unwrap();
+    assert_eq!((started.repo_url.as_str(), started.main_branch.as_str()), (REPO, "main"));
+
+    let group = json!({
+        "name": "P", "members": [], "remoteRepos": [{ "url": REPO }], "runOn": { "serverId": "far" },
+    });
+    std::fs::write(folder.join("group.json"), group.to_string()).unwrap();
+    let refused = linked.repo(PROJECT, None).await.unwrap_err();
+    assert!(refused.contains("another server"), "{refused}");
 }

@@ -161,7 +161,7 @@ impl Stores {
         let settings = owned(StoreId::Settings).then(LiveConfig::default);
         let schedules = owned(StoreId::Schedules).then(FileStore::schedules);
         let queue = queued.map(TaskQueues::new);
-        // `check_stores` refuses this one without the others.
+        // `unmet_needs` refuses this one without the others.
         let schedule_runs = match (&chats, &schedules, &queue) {
             (Some(chats), Some(files), Some(queue)) if owned(StoreId::ScheduleRuns) => {
                 Some(ScheduleRuns::new(chats.clone(), files.clone(), queue.clone()))
@@ -206,7 +206,7 @@ impl Stores {
         let thread_results = (chats.clone().zip(chat_delivery.clone()))
             .map(|(chats, delivery)| ThreadResults::new(chats, delivery));
         let transforms = owned(StoreId::AgentCatalog).then(Transforms::default);
-        // `check_stores` refuses this one without the agent catalog.
+        // `unmet_needs` refuses this one without the agent catalog.
         let notes_sync =
             transforms.clone().filter(|_| owned(StoreId::NotesSync)).map(NotesSync::new);
         let agent_catalog = owned(StoreId::AgentCatalog).then(AgentCatalog::default);
@@ -228,7 +228,7 @@ impl Stores {
             }
             _ => None,
         };
-        // `check_stores` refuses this one without the database.
+        // `unmet_needs` refuses this one without the database.
         let remote_servers = (chats.clone().filter(|_| owned(StoreId::RemoteServers)))
             .map(|chats| RemoteServers::new(chats, Default::default()));
         let peer_channel = owned(StoreId::PeerChannel).then(PeerLinks::default);
@@ -287,7 +287,7 @@ impl Stores {
             whatsapp,
             pairings: owned(StoreId::Pairings).then(PhonePairings::default),
             phone_ports: owned(StoreId::PhonePorts).then(PhonePorts::default),
-            // `check_stores` refuses this one without the settings.
+            // `unmet_needs` refuses this one without the settings.
             web_pages: settings.clone().filter(|_| owned(StoreId::WebPages)).map(WebPages::new),
             auto_pull: git_ops.clone().map(AutoPull::new),
             git_ops,
@@ -317,6 +317,7 @@ impl Stores {
                     .with_machines(machines)
                     .with_canvas_extensions(canvas_extensions)
                     .with_messages(messages)
+                    .with_linked_plans(linked_plans.clone())
                     .with_browsers(browsers)
             }),
             mcp_client,
