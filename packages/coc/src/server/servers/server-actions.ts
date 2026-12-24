@@ -57,10 +57,3 @@ export function createServerActions(options: ServerActionsOptions): UpdateRemote
         return runRemoteServerOp<RemoteServerActionResult>({ op: 'serverActionResult', server, name, action, runtime, health });
     };
 }
-
-/** Tool description shared by the chat tool and the `/mcp` tool. */
-export const UPDATE_REMOTE_SERVER_DESCRIPTION =
-    'Run an action on this machine\'s link to a remote CoC server. `server` is an id from list_remote_servers (not `local`). '
-    + '`action`: `reconnect` re-establishes the SSH forward or Dev Tunnel connection when the server shows `offline` or `not-connected`, '
-    + 'then checks health once. It never restarts the remote server or touches its threads or sandboxes. '
-    + 'Returns `connection` after the attempt and `error` if it is still not online. At most one action per server every 30s.';

@@ -7,7 +7,9 @@
 //! `schedule_run` own the cron, wakeup and schedule-run rows; `documents`,
 //! `tool_inventory` and `turn_performance` own the generic JSON records, each
 //! chat's latest tool inventory and the per-turn timings; `chat_pads` keeps
-//! each chat's pad in `documents`. All run on the database's writer connection,
+//! each chat's pad in `documents`. `project_chats` moves chats between repos
+//! and projects, `thread_resolves` keeps the threads that asked to be resolved
+//! and `wipe` empties tables. All run on the database's writer connection,
 //! synchronously, so a TypeScript `db.transaction` around them keeps its
 //! atomicity. `tool_output` packs each turn's shared tool args and
 //! results on insert and resolves them on every turn read. `domain` maps rows
@@ -28,6 +30,7 @@ pub mod note_chat;
 pub mod process;
 pub mod process_index;
 pub mod process_ops;
+pub mod project_chats;
 pub mod prompt_history;
 pub mod queue;
 pub mod queue_domain;
@@ -41,8 +44,10 @@ pub(crate) mod search_index;
 mod sql;
 pub mod task_group;
 pub mod task_group_domain;
+pub mod thread_resolves;
 pub mod tool_inventory;
 pub mod tool_output;
 pub mod trigger;
 pub mod turn_performance;
+pub mod wipe;
 pub mod workspace;

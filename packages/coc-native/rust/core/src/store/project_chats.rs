@@ -9,6 +9,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use super::documents;
 use crate::ralph::json::Js;
 use crate::sqlite::process_search::sanitize_fts_query;
 use crate::sqlite::{Database, Parameters, Result, Row, Value};
@@ -19,17 +20,6 @@ const BATCH: usize = 500;
 /// Chats that are not running, queued, stopping or bot-controlled.
 const IDLE: &str = "status NOT IN ('running', 'queued', 'cancelling') \
                     AND json_extract(metadata, '$.botControl') IS NULL";
-
-const CREATE_DOCUMENTS_TABLE: &str = "
-    CREATE TABLE IF NOT EXISTS documents (
-        collection TEXT NOT NULL,
-        workspace_id TEXT NOT NULL,
-        id TEXT NOT NULL,
-        json TEXT NOT NULL,
-        updated_at INTEGER NOT NULL,
-        PRIMARY KEY (collection, workspace_id, id)
-    )
-";
 
 fn values(texts: &[&str]) -> Parameters {
     Parameters::Positional(texts.iter().map(|text| Value::Text((*text).to_owned())).collect())
@@ -146,7 +136,7 @@ impl ProjectChats {
         registered: &HashSet<String>,
         pads: &str,
     ) -> Result<Vec<Move>> {
-        self.database.exec(CREATE_DOCUMENTS_TABLE)?;
+        documents::create_table(&self.database)?;
         let owner: HashMap<&str, &str> =
             owners.iter().map(|(repo, project)| (repo.as_str(), project.as_str())).collect();
         let mut moves = Vec::new();

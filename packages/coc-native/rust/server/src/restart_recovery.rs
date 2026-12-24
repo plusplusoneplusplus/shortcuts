@@ -20,9 +20,9 @@ use coc_native_core::provider_rules::{
     recently_active, resume_change, resume_plan, EarlierResume, ResumeChange, ResumePlan,
 };
 use coc_native_core::ralph::json::Js;
-use coc_native_core::sqlite::{Database, Error as SqliteError, Parameters, Value as SqlValue};
-use coc_native_core::store::cron;
+use coc_native_core::sqlite::{Database, Error as SqliteError};
 use coc_native_core::store::process_ops::{get_turns_json, get_workspaces_json};
+use coc_native_core::store::{cron, process};
 use coc_native_core::transcripts::json::Json;
 use serde_json::{json, Value};
 
@@ -123,10 +123,8 @@ impl RestartRecovery {
     /// but whose task was lost.
     pub async fn hand_over_answers(&self, queues: &OwnQueues) -> Result<(), String> {
         let read = |database: &Database| {
-            let answered = "SELECT id FROM processes
-                WHERE json_extract(metadata, '$.__pendingAskUserAnswer') IS NOT NULL";
             let mut heads = Vec::new();
-            for chat in ids(database, answered)? {
+            for chat in process::chats_with_stored_answer(database)? {
                 heads.extend(head(database, &chat)?.map(|head| (chat, head)));
             }
             Ok(heads)
@@ -292,14 +290,7 @@ impl RestartRecovery {
 
     /// The finished chats that still have a plan.
     async fn with_plans(&self) -> Result<Vec<String>, String> {
-        let read = |database: &Database| {
-            ids(
-                database,
-                "SELECT id FROM processes WHERE status IN ('completed', 'cancelled')
-                    AND json_extract(metadata, '$.restartResume') IS NOT NULL",
-            )
-        };
-        self.plans.chats.transaction(read).await
+        self.plans.chats.transaction(process::chats_with_restart_plan).await
     }
 }
 
@@ -332,8 +323,7 @@ fn can_continue(database: &Database, chat: &str, now: f64) -> Stored<Option<Js>>
 /// Settle every chat that is still marked as running: the ones that failed so,
 /// which can continue, and how many there were.
 fn settle_chats(database: &Database, continued: &HashSet<String>) -> Stored<(Vec<String>, usize)> {
-    let running =
-        ids(database, "SELECT id FROM processes WHERE status IN ('running', 'cancelling')")?;
+    let running = process::chats_marked_running(database)?;
     let mut failed = Vec::new();
     for chat in &running {
         let goes_on = database.transaction(|| settle_chat(database, chat, continued))?;
@@ -383,9 +373,7 @@ fn settle_chat(database: &Database, chat: &str, continued: &HashSet<String>) -> 
 /// Commands that chats left running are only known while the server runs, so
 /// no chat has any now.
 fn drop_status_lines(database: &Database) -> Stored<()> {
-    let with_line = "SELECT id FROM processes WHERE status NOT IN ('running', 'cancelling')
-        AND json_extract(metadata, '$.liveStatus.text') IS NOT NULL";
-    for chat in ids(database, with_line)? {
+    for chat in process::idle_chats_with_status_line(database)? {
         database.transaction(|| write_status_line(database, &chat, &json!([])))?;
     }
     Ok(())
@@ -427,15 +415,6 @@ fn interrupted(database: &Database, intent: &Json) -> Stored<Vec<String>> {
         interrupted.push(chat.to_owned());
     }
     Ok(interrupted)
-}
-
-fn ids(database: &Database, query: &str) -> Stored<Vec<String>> {
-    let rows = database.prepare(query).all(&Parameters::default())?;
-    let id = |row: &coc_native_core::sqlite::Row| match row.get("id") {
-        Some(SqlValue::Text(id)) => Some(id.clone()),
-        _ => None,
-    };
-    Ok(rows.iter().filter_map(id).collect())
 }
 
 #[cfg(test)]
