@@ -125,6 +125,7 @@ import { createCocClient, createCocTransport, ProjectService } from '@pluspluson
 import { resolveRequestedThreads, THREAD_RESOLVE_POLL_MS } from '../processes/thread-auto-resolve';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
 import { queueFirstChatOnce } from '../sandboxes/first-chat';
+import { frontThreadStarts } from '../sandboxes/front-thread-starts';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace, SANDBOX_WORKSPACE_PREFIX, SandboxService } from '../sandboxes/sandbox-service';
 import { createServerList } from '../servers/server-list';
 import { createServerActions } from '../servers/server-actions';
@@ -1204,7 +1205,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             distro: sandboxesConfig()?.wslDistro,
             location: sandboxesConfig()?.location,
         }));
+        // Set when coc-server starts the sandbox threads, here and for other servers.
+        const threadStarts = frontThreadStarts();
         const sandboxService = new SandboxService({
+            starts: threadStarts,
             dataDir,
             store,
             // A sandbox hosted for another server signals it (peers/sandbox-changes.ts).
@@ -1277,7 +1281,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         bridge.setChatWorkspacePreparer(workspaceId => sandboxService.ensureReadyForWorkspace(workspaceId));
         sendToConversationRuntime.startSandboxThread = request => sandboxService.create(request);
         // Other servers start their project threads here over the event channel.
-        if (opts.peerChannel) registerThreadStart(opts.peerChannel, request => sandboxService.create(request));
+        if (opts.peerChannel && !threadStarts) registerThreadStart(opts.peerChannel, request => sandboxService.create(request));
         sendToConversationRuntime.sandboxRepos = { add: (workspaceId, repo) => sandboxService.addRepoForWorkspace(workspaceId, repo) };
         sendToConversationRuntime.updateServer = createServerActions({ remoteServers: remoteServerRuntime });
         const localSandboxClient = createLocalSandboxClient(sandboxRpc);
@@ -1363,6 +1367,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         const peerChannel = opts.peerChannel;
         const remoteProjectChats = new RemoteProjectChats({
             dataDir,
+            starts: threadStarts,
             peerThreads: peerChannel ? {
                 start: async (identity, body) => startedSandbox(await peerChannel.request<ThreadStartResult>(identity, THREAD_START, body, THREAD_START_TIMEOUT_MS)),
             } : undefined,

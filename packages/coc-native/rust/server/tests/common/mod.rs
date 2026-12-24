@@ -297,7 +297,8 @@ impl Front {
         let node = Upstream { addr: node, secret: HeaderValue::from_static("s") };
         let reached = node.clone();
         let chats = stores.chats.clone().unwrap_or_default();
-        let sandboxes = Sandboxes::new(chats.clone());
+        let sandboxes = stores.sandboxes.clone();
+        let sandboxes = sandboxes.unwrap_or_else(|| Sandboxes::new(chats.clone()));
         sandboxes.connect(node.clone());
         let stores = Stores {
             sandboxes: Some(sandboxes),
@@ -333,6 +334,9 @@ impl Front {
         }
         if let Some(links) = &stores.peer_channel {
             links.connect(&node);
+            if let Some(starts) = &stores.thread_starts {
+                links.start_threads(starts);
+            }
         }
         if let Some(skills) = &stores.chat_skills {
             skills.connect(&node);
@@ -348,6 +352,9 @@ impl Front {
         }
         if let Some(runs) = &stores.schedule_runs {
             tokio::spawn(runs.clone().start(node.clone()));
+        }
+        if let Some(starts) = &stores.thread_starts {
+            starts.start(&node);
         }
         if let Some(results) = &stores.thread_results {
             results.start(node.clone());
