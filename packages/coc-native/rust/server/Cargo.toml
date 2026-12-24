@@ -60,6 +60,7 @@ serde_json = "1"
 tokio = { version = "1", features = ["io-std", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
 # auth-sdk's calls take its cancellation token.
 tokio-util = "0.7"
+url = "2"
 
 # The dashboard's streams (`websocket.rs`) and the terminals: messaging-sdk's version,
 # without its client. `futures-util` reads and writes such a socket.

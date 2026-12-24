@@ -143,4 +143,30 @@ describe('a new chat that fails before its conversation is saved', () => {
 
         expect(store.addProcess).not.toHaveBeenCalled();
     });
+
+    it.each([false, true])('settles an admitted chat without losing early messages or settings (history=%s)', async history => {
+        await store.addProcess({
+            id: 'queue_t3', type: 'chat', status: 'queued', startTime: new Date(), promptPreview: 'first', fullPrompt: 'first',
+            customTitle: 'Renamed before starting',
+            metadata: { type: 'chat', queueTaskId: 't3', workspaceId: WORKSPACE_ID, initialTurnPending: true },
+            pendingMessages: [{ id: 'early', content: 'next', createdAt: new Date().toISOString() }],
+            conversationTurns: history ? [{
+                role: 'user', content: 'earlier question', timestamp: new Date(), turnIndex: 0, timeline: [], historical: true,
+            }] : [],
+        });
+        const executor = new CLITaskExecutor(store, {
+            dataDir: DATA_DIR,
+            runtime: { prepareChatWorkspace: async () => { throw new Error('sandbox unavailable'); } },
+        });
+        await expect(executor.execute(newChat('t3'))).rejects.toThrow('sandbox unavailable');
+
+        const saved = await store.getProcess('queue_t3');
+        expect(saved).toMatchObject({
+            status: 'failed', error: 'sandbox unavailable', customTitle: 'Renamed before starting',
+            pendingMessages: [{ id: 'early', content: 'next' }],
+        });
+        expect(saved?.conversationTurns).toHaveLength(history ? 2 : 1);
+        expect(saved?.conversationTurns?.at(-1)).toMatchObject({ role: 'user', content: 'Replace the compat adapters', turnIndex: history ? 1 : 0 });
+        expect(saved?.metadata?.initialTurnPending).toBeUndefined();
+    });
 });

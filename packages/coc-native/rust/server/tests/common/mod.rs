@@ -7,6 +7,9 @@ pub mod graph;
 pub mod microsoft;
 pub mod phone;
 pub mod queue;
+pub mod remote;
+#[allow(dead_code)]
+pub mod teams;
 
 use std::collections::HashMap;
 use std::convert::Infallible;
