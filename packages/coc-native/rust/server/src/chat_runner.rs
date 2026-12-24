@@ -82,11 +82,19 @@ struct Inner {
 /// The providers whose turns run here, by name.
 pub type Providers = Vec<(&'static str, Arc<dyn Provider>)>;
 
+/// How long a stop waits for the turn's end to be stored: scripts that run
+/// after a turn may take longer.
+const STOP_WAIT: Duration = Duration::from_secs(5);
+
 /// How a chat's turn is reached while its task runs.
 struct Running {
     cancel: CancellationToken,
     /// Once the provider has it.
     steers: Option<Steers>,
+    /// Whether the provider was given it.
+    provided: bool,
+    /// Fires once the turn's end is stored.
+    stored: CancellationToken,
 }
 
 /// The way for messages into the running turn.
@@ -115,7 +123,10 @@ impl Inner {
     }
 
     fn hold(&self, chat: &str, cancel: CancellationToken) -> Held<'_> {
-        self.running().insert(chat.to_owned(), Running { cancel, steers: None });
+        self.running().insert(
+            chat.to_owned(),
+            Running { cancel, steers: None, provided: false, stored: CancellationToken::new() },
+        );
         Held { turns: self, chat: chat.to_owned() }
     }
 
@@ -207,8 +218,13 @@ impl ChatTurns {
             let turns = turns.clone();
             async move {
                 let chat = field(&body, "processId")?;
-                if let Some(running) = turns.0.running().get(chat) {
+                let stored = turns.0.running().get(chat).and_then(|running| {
                     running.cancel.cancel();
+                    running.provided.then(|| running.stored.clone())
+                });
+                // What the user sends next comes after the stopped reply.
+                if let Some(stored) = stored {
+                    let _ = tokio::time::timeout(STOP_WAIT, stored.cancelled()).await;
                 }
                 Ok(Value::Null)
             }
@@ -348,7 +364,17 @@ impl Runner for ChatRunner {
         let _held = self.turns.hold(&turn.process_id, stop.clone());
         let nobody = Providers::new();
         let providers = self.turns.node.get().map_or(&nobody, |(_, providers)| providers);
-        run_task(&self.node, &turn, providers, |begun| self.turn(&turn, begun, &stop)).await
+        run_task(&self.node, &turn, providers, |begun| async {
+            let end = self.turn(&turn, begun, &stop).await;
+            if let Some(running) = self.turns.running().get(&turn.process_id) {
+                running.stored.cancel();
+            }
+            for (_, provider) in providers {
+                provider.work_ended(&turn.process_id).await;
+            }
+            end
+        })
+        .await
     }
 }
 
@@ -484,6 +510,7 @@ impl ChatRunner {
         let taking = Arc::<RwLock<AtomicBool>>::default();
         if let Some(running) = self.turns.running().get_mut(chat) {
             running.steers = Some(Steers { to_provider, taking: Arc::clone(&taking) });
+            running.provided = true;
         }
         let links = Links {
             events: events.clone(),

@@ -685,6 +685,22 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         expect(seen.slice(0, 2)).toEqual(['Lost', 'Lost']);
     }, 60_000);
 
+    it.each(['copilot', 'claude', 'codex'])('keeps a message sent right after Stop behind the stopped reply of %s', async provider => {
+        // Node stores it late when the CLI takes long to end.
+        const host = hosts[1];
+        const heard = host.listen(provider);
+        const id = await host.create('please wait', ChatMode.UNSPECIFIED, provider);
+        await until(() => expect(heard()).toContain('please wait'));
+        for (const turns of [4, 6]) {
+            await host.client(ChatService).stopChat({ id });
+            await host.send(id, turns === 4 ? 'please wait' : 'hello');
+            await until(() => expect(host.turns(id)).toHaveLength(turns - 1));
+            if (turns === 4) {await until(() => expect(heard().split('please wait').length).toBeGreaterThan(2));}
+        }
+        await host.settled(id, 'completed', 6);
+        expect(host.turns(id).map(({ role }) => role)).toEqual(['user', 'assistant', 'user', 'assistant', 'user', 'assistant']);
+    }, 60_000);
+
     it('goes on after a restart: a cut-off chat is told to continue, and a finished one resumes its session', async () => {
         const seen = await same(async host => {
             const done = await host.create('hello');
