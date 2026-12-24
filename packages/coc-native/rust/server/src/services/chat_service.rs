@@ -39,7 +39,7 @@ use super::chat_send::Sends;
 use super::cli_sessions;
 use super::{failed, Answer, Registry};
 use crate::chat_database::ChatDatabase;
-use crate::chat_messages::values::{is_true, text};
+use crate::chat_messages::values::{is_true, object, text};
 use crate::chat_messages::{
     add_file_edits, has_strayed_steer, limit_outputs, number_attachments, pinned_at, turn_index,
     whole_turn, Chat, Read,
@@ -263,6 +263,24 @@ impl History {
                 ("totalTurns", Js::Num(total)) => history.total = total as i32,
                 ("historyRevision", Js::Num(revision)) => history.revision = revision as i64,
                 _ => {}
+            }
+        }
+        let pending = object(&history.process, "metadata")
+            .is_some_and(|metadata| is_true(metadata, "initialTurnPending"));
+        if pending && history.total == 0 {
+            if light {
+                // Reread a bounded page with its prompt; execution may have started.
+                return Self::page(database, chat, workspace.unwrap_or(""), limit, before, false);
+            }
+            history.total = 1;
+            if before.is_none_or(|before| before > 0) {
+                history.turns.push(Js::obj(vec![
+                    ("role", Js::str("user")),
+                    ("content", history.process.prop("fullPrompt")),
+                    ("timestamp", history.process.prop("startTime")),
+                    ("turnIndex", Js::Num(0.0)),
+                    ("timeline", Js::Arr(vec![])),
+                ]));
             }
         }
         Ok(Some(history))

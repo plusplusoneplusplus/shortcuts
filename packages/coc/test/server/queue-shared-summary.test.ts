@@ -22,6 +22,12 @@ function makeTask(overrides: Partial<QueuedTask> = {}): QueuedTask {
 }
 
 describe('serializeTaskSummary', () => {
+    it('replaces a split surrogate in a truncated prompt', () => {
+        const prompt = 'Hello 😀'.repeat(40);
+        const payload = serializeTaskSummary(makeTask({ payload: { prompt } })).payload as { prompt: string };
+        expect(payload.prompt).toBe(prompt.slice(0, 198) + '\ufffd…');
+    });
+
     it('projects a queued payload customTitle into canonical list presentation', () => {
         const task = makeTask({
             status: 'queued',
