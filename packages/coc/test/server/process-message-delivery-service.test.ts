@@ -884,7 +884,7 @@ describe('ProcessMessageDeliveryService.deliver', () => {
         const buffered = makeStore();
         const running = { enqueue: vi.fn(), findTaskByProcessId: vi.fn().mockReturnValue({ status: 'running' }) };
         await makeService(buffered, running).deliver(makeProc({ status: 'running' }), makeInput({ relayFrom }));
-        expect(buffered.pending[0]).toMatchObject({ turnSource: relayFrom });
+        expect(buffered.pending[0]).toMatchObject({ relayFrom });
         expect(buffered.pending[0]).not.toHaveProperty('context');
     });
 
