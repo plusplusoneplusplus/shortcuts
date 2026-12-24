@@ -177,7 +177,9 @@ export function buildNative(options = {}) {
     // napi always passes `--target`, so the addon lands in
     // `target/<triple>/<profile>`. Building the other two crates for the same
     // explicit triple shares that directory; a bare `cargo build` would use
-    // `target/<profile>` and compile every dependency a second time.
+    // `target/<profile>` and compile every dependency a second time. The
+    // language server and coc-server share one cargo command (BINARY_CRATES in
+    // build-symbols-lsp.mjs), so the second of the two finds its build fresh.
     const sharedTarget = target ?? (options.hostTriple ?? hostTriple)();
     const helpers = [
         ['symbols-lsp', options.buildSymbolsLsp ?? buildSymbolsLsp],

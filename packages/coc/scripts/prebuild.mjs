@@ -128,7 +128,9 @@ export function writeBuildInfo({
 }
 
 export function runPrebuild() {
-    buildRequiredWorkspacePackages();
+    if (process.env.COC_BUILD_DEPS_ALREADY_BUILT !== '1') {
+        buildRequiredWorkspacePackages();
+    }
     writeBuildInfo();
 }
 

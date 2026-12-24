@@ -126,9 +126,7 @@ describe.skipIf(why !== undefined)(`Answers to question cards without Node${why 
 
     // Last: chats of a project's repo get its context behind their message, which the fake CLI reads.
     it('adds the repo of a project card only when the user allows it', async () => {
-        // It is made; only the notice to the pages still needs Node, so the call fails.
-        await client(ProjectService).createProject({ name: 'Mine', repoIds: [REPO] }).catch(() => undefined);
-        const [project] = sql("SELECT id FROM workspaces WHERE id LIKE 'group-%'") as { id: string }[];
+        const project = (await client(ProjectService).createProject({ name: 'Mine', repoIds: [REPO] })).project!;
         const location = path.join(dir, 'more');
         fs.mkdirSync(location);
         const members = async () => (await client(ProjectService).getProject({ id: project.id })).project!;
