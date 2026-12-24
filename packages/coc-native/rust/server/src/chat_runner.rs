@@ -221,20 +221,24 @@ impl ChatTurns {
         }
     }
 
+    /// Stop the turn of `chat`. Its end is stored by then, unless that takes
+    /// long: what the user sends next comes after the stopped reply.
+    pub(crate) async fn stop_turn(&self, chat: &str) {
+        let stored = self.0.running().get(chat).and_then(|running| {
+            running.cancel.cancel();
+            running.provided.then(|| running.stored.clone())
+        });
+        if let Some(stored) = stored {
+            let _ = tokio::time::timeout(STOP_WAIT, stored.cancelled()).await;
+        }
+    }
+
     pub fn register(&self, registry: &mut Registry) {
         let turns = self.clone();
         registry.register(AREA, "stop", move |body| {
             let turns = turns.clone();
             async move {
-                let chat = field(&body, "processId")?;
-                let stored = turns.0.running().get(chat).and_then(|running| {
-                    running.cancel.cancel();
-                    running.provided.then(|| running.stored.clone())
-                });
-                // What the user sends next comes after the stopped reply.
-                if let Some(stored) = stored {
-                    let _ = tokio::time::timeout(STOP_WAIT, stored.cancelled()).await;
-                }
+                turns.stop_turn(field(&body, "processId")?).await;
                 Ok(Value::Null)
             }
         });

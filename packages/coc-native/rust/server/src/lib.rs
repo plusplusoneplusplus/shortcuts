@@ -74,6 +74,7 @@ mod one_shot;
 pub mod own_answers;
 mod own_cards;
 mod own_changes;
+mod own_chat_ends;
 mod own_messages;
 mod own_projects;
 mod own_providers;
@@ -686,6 +687,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                 health_done = true;
                 if let Ok(Some((upstream, own_answers))) = healthy {
                     let node = Upstream { addr: upstream, secret: secret.clone() };
+                    if let (Some(own), Some(here)) = (&own_answers, &turns_here) {
+                        own.runs_turns(&here.turns);
+                    }
                     let services = local.get_or_init(|| {
                         if let Some(chats) = &stores.teams_chats {
                             tokio::spawn(chats.clone().relay(node.clone()));

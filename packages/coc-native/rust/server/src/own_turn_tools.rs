@@ -48,6 +48,7 @@ use coc_native_core::storage_snapshot::layout::repo_data_path;
 use coc_native_core::store::process_index::next_turn_index;
 use coc_native_core::store::process_ops::{get_process_head_json, get_workspaces_json};
 use coc_native_core::workspace_id::compute_workspace_id;
+use futures_util::future::BoxFuture;
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -101,6 +102,10 @@ pub struct Turn {
     attended: bool,
     turn_index: i64,
 }
+
+/// Stops the chat, if it is in that repo: the answer to `chats.cancel`.
+pub type CancelChat<'a> =
+    dyn Fn(String, Option<String>) -> BoxFuture<'a, Result<Js, String>> + Send + Sync + 'a;
 
 /// A tool as it is offered: its name, and the ids the model may not choose.
 pub type Offered = (&'static str, Value);
@@ -285,11 +290,17 @@ impl OwnTurnTools {
     }
 
     /// `agent-tool-op`: the operations of the tools above that no store answers.
-    pub async fn operation(&self, body: &Value) -> Value {
+    /// `cancel` stops a chat of this server.
+    pub async fn operation(&self, body: &Value, cancel: &CancelChat<'_>) -> Value {
         let tool = body["tool"].as_str().unwrap_or_default();
         let request = Js::parse(body["request"].as_str().unwrap_or_default()).unwrap_or(Js::Undef);
         let op = request.prop("op").js_string();
         let answer = match self.turn(body) {
+            Some(_) if op == "chats.cancel" => {
+                let args = list(request.prop("args"));
+                let text = |at: usize| args.get(at).filter(|arg| arg.truthy()).map(Js::js_string);
+                cancel(text(0).unwrap_or_default(), text(1)).await
+            }
             Some(turn) => {
                 self.answer(&turn, &op, list(request.prop("args"))).await.unwrap_or_else(|| {
                     Err(format!("this CoC server runs without Node, which {op} of {tool} needs"))

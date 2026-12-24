@@ -6,8 +6,7 @@
 //! `prompt-builder.ts` and `send-to-conversation-tool.ts`.
 //!
 //! What they start and send is in [`crate::own_messages`]. Not done here yet, so
-//! a call for it says so: stopping a chat, and images in a message to a chat of
-//! this server.
+//! a call for it says so: a message with images to a chat of this server.
 
 use std::sync::{Arc, OnceLock};
 

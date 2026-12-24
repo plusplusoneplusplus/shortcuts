@@ -330,8 +330,8 @@ async fn a_dangerous_command_waits_on_a_card() {
         assert_eq!(tokio::join!(ask, user).0, said);
     }
     // An act of a chat that is not an answer is for others.
-    let stop = json!({ "chatId": CHAT, "act": "stop", "args": null });
-    assert!(server.own.answer("chat-act", &stop).await.is_none());
+    let compact = json!({ "chatId": CHAT, "act": "compact", "args": {} });
+    assert!(server.own.answer("chat-act", &compact).await.is_none());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -618,11 +618,30 @@ async fn looks_up_what_the_tools_of_projects_ask() {
     // Its repos and projects, for the prompt.
     let entries = server.ask("repo-directory", json!({})).await;
     assert!(entries["entries"].is_array(), "{entries}");
+}
 
-    // Not yet without Node.
-    let stop = server.operation("t", "chats.cancel", json!(["plain"])).await;
-    let error = stop["error"]["message"].as_str().unwrap();
-    assert!(error.contains("runs without Node, which chats.cancel"), "{error}");
+#[tokio::test(flavor = "multi_thread")]
+async fn stops_a_chat() {
+    let server = project().await;
+    server.open("t", &of_project(true, false)).await;
+    let failed = json!({ "ok": {
+        "failed": { "message": "Conversation not found", "code": "NOT_FOUND" },
+    } });
+    for args in [json!(["nobody", null]), json!(["plain", "group-other"])] {
+        assert_eq!(server.operation("t", "chats.cancel", args).await, failed);
+    }
+    let answer = |cancelled: bool| {
+        json!({ "ok": {
+            "processId": "plain", "workspaceId": "group-app", "cancelled": cancelled,
+            "status": "cancelled",
+        } })
+    };
+    let args = json!(["plain", "group-app"]);
+    assert_eq!(server.operation("t", "chats.cancel", args.clone()).await, answer(true));
+    assert_eq!(server.operation("t", "chats.cancel", args).await, answer(false));
+    // By the name its first task would give it.
+    let by_task = server.operation("t", "chats.cancel", json!(["queue_plain"])).await;
+    assert_eq!(by_task, answer(false));
 }
 
 #[tokio::test(flavor = "multi_thread")]
