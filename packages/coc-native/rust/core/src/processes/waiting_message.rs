@@ -6,9 +6,12 @@
 //! receipt, so neither is made twice for one message.
 
 use super::chat_rules::active_session;
+use super::relay_sender::resume_unavailable;
 use crate::devtunnel::js::utf16_prefix;
+use crate::executors::chat_mode::prepend_directive;
 use crate::forge_utils::js_trim;
 use crate::queue_ops::create::chat_mode;
+use crate::queue_ops::message::mode_notice;
 use crate::ralph::json::Js;
 
 /// How much of a message names its task (coc's `slice(0, 60)`).
@@ -41,22 +44,42 @@ pub enum Kind {
     /// What an agent said to the chat with `send_message`. The chat's own mode
     /// and effort when `None`.
     Chat { mode: Option<&'static str>, effort: Option<&'static str> },
+    /// What a project on another server said to the project's chat. A chat that
+    /// was stopped goes on with its own session.
+    Peer,
 }
 
 impl Kind {
     pub fn wakes_stopped(self) -> bool {
-        matches!(self, Self::Timer | Self::Chat { .. })
+        matches!(self, Self::Timer | Self::Chat { .. } | Self::Peer)
     }
 }
 
+fn session(chat: &Js) -> Js {
+    active_session(&Js::obj(vec![
+        ("stored", chat.prop("activeProviderSession")),
+        ("provider", chat.prop("metadata").prop("provider")),
+        ("sessionId", chat.prop("sdkSessionId")),
+    ]))
+}
+
+/// Why `chat` can't take a message of another server, as coc's
+/// `deliverRemoteFollowUpOnce` says it.
+pub fn peer_refusal(chat: &Js) -> Option<&'static str> {
+    let stopped = chat.prop("status") == Js::str("cancelled");
+    let refused = chat.prop("type") != Js::str("chat")
+        || chat.prop("archived").truthy()
+        || chat_mode(&chat.prop("metadata").prop("mode")) == Some("ralph")
+        || resume_unavailable(chat).is_some()
+        || (stopped && !session(chat).prop("sessionId").truthy());
+    refused.then_some("Remote follow-up target is unavailable or changed")
+}
+
 /// `note` as it waits in `chat`: it runs with the chat's provider, in its mode.
+/// Only [`Kind::Peer`] needs the chat's turns, for what it shows of the mode.
 pub fn waiting(chat: &Js, note: &Note, now: &str) -> Js {
     let metadata = chat.prop("metadata");
-    let session = active_session(&Js::obj(vec![
-        ("stored", chat.prop("activeProviderSession")),
-        ("provider", metadata.prop("provider")),
-        ("sessionId", chat.prop("sdkSessionId")),
-    ]));
+    let session = session(chat);
     let fix = note.kind == Kind::Fix;
     let mode = match note.kind {
         Kind::Fix => "autopilot",
@@ -81,8 +104,17 @@ pub fn waiting(chat: &Js, note: &Note, now: &str) -> Js {
     if let Some(model) = note.model {
         message.set("model", Js::str(model));
     }
+    if note.kind == Kind::Peer {
+        let notice = mode_notice(chat, mode, mode);
+        message.set("displayContent", Js::Str(prepend_directive(note.text, notice.as_deref())));
+        if chat.prop("status") == Js::str("cancelled") {
+            message.set("resumeSessionId", session.prop("sessionId"));
+        }
+    }
     if fix {
         message.set("queuePriority", Js::str("high"));
+    }
+    if fix || note.kind == Kind::Peer {
         message.set("respectQueueBarriers", Js::Bool(true));
     }
     message
@@ -227,6 +259,35 @@ mod tests {
         let kind = Kind::Chat { mode: None, effort: None };
         let message = waiting(&chat(), &Note { kind, ..note }, "now");
         assert_eq!(message.prop("mode"), Js::str("autopilot"), "the chat's own");
+    }
+
+    #[test]
+    fn a_message_of_another_server_goes_on_with_a_stopped_chat() {
+        let mut chat = chat();
+        chat.set("type", Js::str("chat"));
+        chat.set("status", Js::str("cancelled"));
+        assert!(peer_refusal(&chat).is_some(), "it has no session to go on with");
+        chat.set("sdkSessionId", Js::str("s"));
+        assert_eq!(peer_refusal(&chat), None);
+        let note =
+            Note { receipt: "r", text: "Hi", model: None, source: Js::Undef, kind: Kind::Peer };
+        let task = task(&chat, &waiting(&chat, &note, "now"), "ws", None);
+        assert_eq!(task.prop("payload").prop("resumeSessionId"), Js::str("s"));
+        assert_eq!(task.prop("priority"), Js::str("normal"));
+        assert_eq!(task.prop("config").to_json(), r#"{"respectQueueBarriers":true}"#);
+        for (key, value) in [
+            ("type", r#""ralph""#),
+            ("archived", "true"),
+            ("metadata", r#"{"mode":"ralph"}"#),
+            (
+                "metadata",
+                r#"{"stoppedChatResume":{"resumable":false,"reason":"strict-resume-failed"}}"#,
+            ),
+        ] {
+            let mut chat = chat.clone();
+            chat.set(key, Js::parse(value).unwrap());
+            assert!(peer_refusal(&chat).is_some(), "{key}: {value}");
+        }
     }
 
     /// What coc's `pendingMessageTask` makes of the same message.

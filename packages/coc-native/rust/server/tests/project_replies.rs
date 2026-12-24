@@ -368,6 +368,29 @@ async fn a_restart_finds_what_ended_and_what_was_lost() {
 }
 
 #[tokio::test]
+async fn a_message_whose_task_was_cut_off_is_not_answered_yet() {
+    let server = start(vec![json!({})], |earlier| {
+        earlier.chat("answers", "beta", "completed", &[]);
+        for id in ["waits", "gone"] {
+            earlier.sent(id, NOW, json!({}));
+        }
+    })
+    .await;
+    for id in ["waits", "gone"] {
+        server.enqueue(id, "answers").await;
+    }
+    let waiting = json!([{ "id": "waits", "relayRequestId": "waits", "content": "?" }]);
+    let cut = format!(
+        "UPDATE processes SET metadata = json_set(metadata, '$.__pendingMessages', json('{waiting}'));
+         UPDATE queue_tasks SET status = 'failed', started_at = 1, error = 'Task interrupted by server restart'"
+    );
+    server.database.exec(&cut).unwrap();
+    server.changed().await;
+    server.until("gone", "queued").await;
+    assert_eq!(server.row("waits").get("terminal"), None);
+}
+
+#[tokio::test]
 async fn this_process_puts_replies_into_chats_that_still_take_them() {
     let context = json!({ "queue": 1, "global": {}, "commands": [], "botControl": false });
     let answers = Answers::from([

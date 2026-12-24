@@ -517,7 +517,7 @@ async fn a_stopped_chat_only_shows_the_result() {
 
 #[tokio::test]
 async fn a_message_whose_task_was_cut_off_gets_it_again() {
-    for stopped in [false, true] {
+    for (stopped, kept) in [(false, false), (true, false), (false, true)] {
         let data = folder(|_| {});
         let first = start(&data, answers(true)).await;
         let node = &first.front.node;
@@ -529,9 +529,18 @@ async fn a_message_whose_task_was_cut_off_gets_it_again() {
         if stopped {
             first.set("status", "cancelled");
         }
+        // Their tasks had started, so Node's start removed them, or kept them
+        // as failed for a request that is still open.
+        if kept {
+            for task in first.asked() {
+                first.queue("enqueue", json!([task])).await;
+            }
+            let cut = "UPDATE queue_tasks SET status = 'failed', started_at = 1, \
+                       error = 'Task interrupted by server restart'";
+            first.database.exec(cut).unwrap();
+        }
         drop(first);
 
-        // Their tasks had started, so Node's start removed them.
         let second = start(&data, answers(true)).await;
         second.until("the tasks", || !second.asked().is_empty()).await;
         second.settle().await;
@@ -542,4 +551,75 @@ async fn a_message_whose_task_was_cut_off_gets_it_again() {
         assert_eq!(ids, left.iter().map(|id| format!("pending-{CHAT}-{id}")).collect());
         assert_eq!(second.waiting().len(), 2);
     }
+}
+
+/// A message of a project on another server, as Node takes it from the channel.
+async fn receive(server: &Server, workspace: &str, receipt: &str) -> Value {
+    let body = json!({
+        "workspaceId": workspace, "chatId": CHAT, "receipt": receipt, "content": "Is it green?",
+    });
+    server.front.store("chat_delivery/receive", body).await
+}
+
+fn received() -> Value {
+    json!({ "result": { "refused": null } })
+}
+
+/// As `answers`, with whether a running turn takes messages.
+fn steers(taken: bool, takes: bool) -> Answers {
+    let mut node = answers(takes);
+    node.insert("message-steer", json!(taken).into());
+    node
+}
+
+#[tokio::test]
+async fn a_message_of_another_server_arrives_once_whatever_a_restart_cuts_off() {
+    let data = folder(|_| {});
+    // It is in the chat, but Node goes away before its task and before the answer.
+    let first = start(&data, steers(false, false)).await;
+    assert_eq!(receive(&first, "ws", "peer:a:1").await, received());
+    assert_eq!(first.waiting().len(), 1);
+    let shown = first.waiting()[0]["displayContent"].as_str().unwrap().to_owned();
+    assert!(shown.ends_with("Is it green?"), "{shown}");
+    drop(first);
+
+    let second = start(&data, steers(false, true)).await;
+    let task = second.asked_for_one().await;
+    assert_eq!(task["payload"]["relayRequestId"], "peer:a:1");
+    assert_eq!(task["config"], json!({ "respectQueueBarriers": true }));
+    second.queue("enqueue", json!([task])).await;
+    assert_eq!(receive(&second, "ws", "peer:a:1").await, received());
+    // The chat takes no new ones now, but has this one.
+    second.database.exec("UPDATE processes SET archived = 1").unwrap();
+    assert_eq!(receive(&second, "ws", "peer:a:1").await, received());
+    second.settle().await;
+    assert_eq!((second.waiting().len(), second.asked().len()), (1, 1));
+}
+
+#[tokio::test]
+async fn a_message_of_another_server_joins_a_running_turn() {
+    let data = folder(|_| {});
+    let server = start(&data, steers(true, true)).await;
+    assert_eq!(receive(&server, "ws", "peer:a:1").await, received());
+    server.settle().await;
+    assert_eq!((server.waiting().len(), server.asked().len()), (0, 0));
+}
+
+#[tokio::test]
+async fn a_chat_that_cannot_take_a_message_of_another_server_says_why() {
+    let data = folder(|_| {});
+    let server = start(&data, steers(true, true)).await;
+    let refused = |why: &str| json!({ "result": { "refused": why } });
+    let elsewhere = receive(&server, "other", "peer:a:1").await;
+    assert_eq!(elsewhere, refused("Remote follow-up owner is unavailable"));
+    server.set("status", "cancelled");
+    let stopped = receive(&server, "ws", "peer:a:1").await;
+    assert_eq!(stopped, refused("Remote follow-up target is unavailable or changed"));
+    server.set("sdk_session_id", "s");
+    assert_eq!(receive(&server, "ws", "peer:a:1").await, received());
+
+    // Without an answer about the running turn, it is received again later.
+    let unsure = start(&data, answers(true)).await;
+    assert_eq!(receive(&unsure, "ws", "peer:a:2").await["error"]["code"], "internal");
+    assert_eq!(unsure.waiting().len(), 0);
 }
