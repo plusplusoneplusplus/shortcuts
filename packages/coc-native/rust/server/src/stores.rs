@@ -29,7 +29,7 @@ use crate::kusto::Kusto;
 use crate::language_servers::LanguageServers;
 use crate::live_config::LiveConfig;
 use crate::mcp_client::McpClients;
-use crate::messaging::Messaging;
+use crate::messaging::{Apps, Messaging};
 use crate::page_sockets::PageSockets;
 use crate::pairings::PhonePairings;
 use crate::peer_links::PeerLinks;
@@ -151,12 +151,15 @@ impl Stores {
         let transforms = owned(StoreId::AgentCatalog).then(Transforms::default);
         let agent_catalog = owned(StoreId::AgentCatalog).then(AgentCatalog::default);
         let whatsapp = owned(StoreId::Whatsapp).then(WhatsAppConnection::default);
-        let messaging = match (&whatsapp, &chats, &queue, &agent_catalog) {
-            (Some(whatsapp), Some(chats), Some(queue), Some(catalog))
+        let teams_connection = (chats.clone().filter(|_| owned(StoreId::TeamsConnection)))
+            .map(|chats| TeamsConnection::new(chats, Network::teams(), Default::default()));
+        let apps = whatsapp.clone().zip(teams_connection.clone()).zip(settings.clone());
+        let messaging = match (apps, &chats, &queue, &agent_catalog) {
+            (Some(((whatsapp, teams), settings)), Some(chats), Some(queue), Some(catalog))
                 if owned(StoreId::Messaging) =>
             {
-                let (whatsapp, chats) = (whatsapp.clone(), chats.clone());
-                Some(Messaging::new(whatsapp, chats, queue.clone(), catalog.clone()))
+                let apps = Apps { whatsapp, teams, settings };
+                Some(Messaging::new(apps, chats.clone(), queue.clone(), catalog.clone()))
             }
             _ => None,
         };
@@ -167,8 +170,7 @@ impl Stores {
             accounts: owned(StoreId::Accounts).then(FileStore::accounts),
             teams_chats: owned(StoreId::TeamsChats).then(TeamsChats::default),
             account_chats: owned(StoreId::AccountChats).then(AccountChats::default),
-            teams_connection: (chats.clone().filter(|_| owned(StoreId::TeamsConnection)))
-                .map(|chats| TeamsConnection::new(chats, Network::teams(), Default::default())),
+            teams_connection,
             whatsapp,
             pairings: owned(StoreId::Pairings).then(PhonePairings::default),
             auto_pull: git_ops.clone().map(AutoPull::new),

@@ -104,6 +104,12 @@ impl LiveConfig {
         self.lock().as_ref().map(|open| open.snapshot.clone())
     }
 
+    /// Whether the feature switch `name` is on now.
+    pub fn feature(&self, name: &str) -> bool {
+        let features = self.lock().as_ref().map(|open| open.snapshot.config.prop("features"));
+        features.is_some_and(|features| features.prop(name) == Js::Bool(true))
+    }
+
     pub fn path(&self) -> Option<String> {
         self.lock().as_ref().map(|open| open.path.clone())
     }

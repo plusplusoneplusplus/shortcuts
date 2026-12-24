@@ -5,8 +5,6 @@
 //! nothing can be selected in the channel.
 //!
 //! Images may come before their instructions; they wait here.
-//!
-//! Not used yet: Node reads the messages.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
