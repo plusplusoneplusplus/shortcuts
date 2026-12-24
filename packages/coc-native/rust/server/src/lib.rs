@@ -197,6 +197,7 @@ fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Resul
         (StoreId::TeamsConnection, "attempts to connect are"),
         (StoreId::Sandboxes, "sandbox records are"),
         (StoreId::AgentTools, "chats agents read are"),
+        (StoreId::CanvasExtensions, "chats that own canvases are"),
         (StoreId::ChatTimers, "crons and wake-ups are"),
         (StoreId::GitStatus, "repos are"),
         (StoreId::McpSignIns, "repos that define MCP servers are"),
@@ -560,6 +561,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         }
                         if let Some(tools) = &stores.agent_tools {
                             tools.connect(&node);
+                        }
+                        if let Some(extensions) = &stores.canvas_extensions {
+                            extensions.connect(&node);
                         }
                         if let Some(status) = &stores.git_status {
                             status.connect(&node);

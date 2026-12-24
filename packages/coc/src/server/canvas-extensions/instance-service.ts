@@ -5,6 +5,7 @@ import type { CanvasRecord, CanvasStore } from '../canvas/canvas-store';
 import { queueCanvasExtensionOperation } from './operation-queue';
 import type { CanvasUpdateNotifier } from '../canvas/canvas-update-notifier';
 import { resolveOwnerCanvasExtensions } from './generated-packages';
+import type { FrontCanvasExtensions } from './front-canvas-extensions';
 import type { CanvasExtensionHostRegistry, CanvasExtensionOwner } from './host-registry';
 import {
     confirmGeneratedPackage, listCanvasExtensionInstances, readCanvasExtensionInstance, resolveCanvasExtensionInstance,
@@ -22,8 +23,11 @@ export interface CanvasExtensionInstanceDeps extends CanvasExtensionOwner {
     notifier: CanvasUpdateNotifier;
 }
 
-export type CanvasExtensionRuntime = Omit<CanvasExtensionInstanceDeps,
-    'workspaceId' | 'processId' | 'dataDir' | 'processStore'>;
+export interface CanvasExtensionRuntime extends Omit<CanvasExtensionInstanceDeps,
+    'workspaceId' | 'processId' | 'dataDir' | 'processStore' | 'hosts'> {
+    /** The extensions this process runs, or those that `coc-server` does. */
+    hosts: CanvasExtensionHostRegistry | FrontCanvasExtensions;
+}
 
 export interface OpenCanvasExtensionArgs {
     canvasId: string;
