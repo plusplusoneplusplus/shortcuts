@@ -149,6 +149,7 @@ export interface FrontRegistrationDeps {
     queueLink: QueueLink | undefined;
     /** The Ralph sessions' queue and listeners. */
     ralphSessions: FrontRalphDeps['ralphSessions'];
+    queueConfig: FrontRalphDeps['queueConfig'];
     /** The crons and wake-ups when `coc-server` owns their timers. */
     chatTimers: FrontChatTimers | undefined;
     /** The pull request watches when `coc-server` owns them. */

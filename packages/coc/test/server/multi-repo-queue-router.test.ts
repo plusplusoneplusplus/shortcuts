@@ -35,6 +35,7 @@ vi.mock('../../src/agents', async (importOriginal) => {
 import { MultiRepoQueueRouter } from '../../src/server/queue/multi-repo-queue-router';
 import * as queueExecutorBridgeMod from '../../src/server/queue/queue-executor-bridge';
 import * as path from 'node:path';
+import { registerQueueRoutes } from '../../src/server/queue/queue-handler';
 
 // ============================================================================
 // Helpers
@@ -57,6 +58,24 @@ function repoId(id: string): string {
 // ============================================================================
 // Tests
 // ============================================================================
+
+describe('a queue made while all are paused', () => {
+    it('is paused too, whoever makes it', async () => {
+        const { bridge, store } = createBridge({ autoStart: false });
+        const state = { globalPaused: false, globalAutopilotPaused: false, globalTaskDelayMinutes: 2, resumeInProgress: new Set<string>() };
+        registerQueueRoutes([], bridge, store, undefined, { state });
+        const make = (folder: string) => {
+            bridge.getOrCreateBridge(folder);
+            return bridge.registry.getQueueForRepo(folder).getStats();
+        };
+        expect(make('/repo')).toMatchObject({ isPaused: false });
+        Object.assign(state, { globalPaused: true, globalAutopilotPaused: true });
+        expect(make('/repo/worktree')).toMatchObject({ isPaused: true, isAutopilotPaused: true });
+        // Its own state from then on.
+        bridge.registry.getQueueForRepo('/repo/worktree').resume();
+        expect(make('/repo/worktree')).toMatchObject({ isPaused: false });
+    });
+});
 
 describe('MultiRepoQueueRouter', () => {
     beforeEach(() => {
