@@ -1,6 +1,6 @@
 // Cancels a pull request's unfinished CI runs.
 //
-// ci.yml gives each pull request run its own concurrency group, so a new push
+// ci.yml gives each pull request commit its own concurrency group, so a new push
 // starts at once instead of waiting for the run it replaces. Before that, the
 // replaced run held the group until its gate job (`ci`, if: always()) had run,
 // and after a cancel that job still waits for a free runner: up to several
