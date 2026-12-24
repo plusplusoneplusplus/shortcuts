@@ -138,7 +138,8 @@
     "discardAndClose": "Discard changes and close",
     "keepOpen": "Keep open",
     "couldNotLoadUi": "Could not load the CoC UI ({{error}}).",
-    "failedToStartServer": "Failed to start the CoC server: {{error}}"
+    "failedToStartServer": "Failed to start the CoC server: {{error}}",
+    "failedToRestartServer": "The CoC server did not start again after a restart. Quit CoC and open it again to retry. {{error}}"
   },
   "report": {
     "title": "Report an Issue",

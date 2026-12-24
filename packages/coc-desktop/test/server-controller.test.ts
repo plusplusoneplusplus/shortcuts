@@ -15,6 +15,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import type { ChildProcess } from 'child_process';
 import {
     attachOrStart,
+    restartOnRequest,
     probeHealth,
     findFreePort,
     formatUrl,
@@ -22,6 +23,7 @@ import {
     forwardChildOutput,
     shouldCaptureChildOutput,
     CLI_DEFAULT_PORT,
+    RESTART_EXIT_CODE,
     DEFAULT_HOST,
 } from '../src/server-controller';
 
@@ -410,6 +412,89 @@ describe('attachOrStart', () => {
         });
         expect(handle.started).toBe(false);
         expect(captured).toEqual([]);
+    });
+});
+
+describe('restartOnRequest', () => {
+    /** A started server whose forks are recorded; each reports `listening` unless `next` says otherwise. */
+    async function started(next: (child: FakeChild, port: number) => void = (child, port) => child.emitListening(port)) {
+        const children: FakeChild[] = [];
+        const envs: NodeJS.ProcessEnv[] = [];
+        const probe = vi.fn(async () => false);
+        const findPort = vi.fn(async () => 4321);
+        const options = {
+            dataDir: '/data', env: { COC_STORE_OWNER_SQLITE: 'server' }, tunnelProfileFile: 'profile.json',
+            deps: {
+                probeHealth: probe, findFreePort: findPort,
+                fork: (_path: string, env: NodeJS.ProcessEnv) => {
+                    const child = new FakeChild();
+                    envs.push(env);
+                    (children.length === 0 ? (c: FakeChild, p: number) => c.emitListening(p) : next)(child, Number(env.COC_DESKTOP_PORT));
+                    children.push(child);
+                    return child as unknown as ChildProcess;
+                },
+            },
+        };
+        const handle = await attachOrStart(options);
+        const hooks = { isQuitting: vi.fn(() => false), onRestarted: vi.fn(), onFailed: vi.fn() };
+        restartOnRequest(handle, options, hooks);
+        return { handle, hooks, children, envs, probe, findPort };
+    }
+    const settle = () => new Promise(resolve => setTimeout(resolve, 20));
+
+    it('starts the server again after exit code 75, every time, with the same environment and port', async () => {
+        const { handle, hooks, children, envs, probe, findPort } = await started();
+        for (const round of [1, 2]) {
+            children[round - 1].emit('exit', RESTART_EXIT_CODE, null);
+            expect(handle.child).toBeUndefined();
+            await vi.waitFor(() => expect(hooks.onRestarted).toHaveBeenCalledTimes(round));
+            expect(handle).toMatchObject({ started: true, port: 4321, url: 'http://127.0.0.1:4321' });
+            expect(handle.child).toBe(children[round]);
+            expect(envs[round]).toEqual(envs[0]);
+        }
+        expect(children).toHaveLength(3);
+        expect(hooks.onFailed).not.toHaveBeenCalled();
+        // Only the first start may attach to another server or pick a port.
+        expect(probe).toHaveBeenCalledTimes(1);
+        expect(findPort).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([[0, null], [1, null], [null, 'SIGKILL']])('leaves a server that ends with code %s, signal %s stopped', async (code, signal) => {
+        const { children, hooks } = await started();
+        children[0].emit('exit', code, signal);
+        await settle();
+        expect(children).toHaveLength(1);
+        expect(hooks.onRestarted).not.toHaveBeenCalled();
+    });
+
+    it('does not start it again while the app quits', async () => {
+        const { children, hooks } = await started();
+        hooks.isQuitting.mockReturnValue(true);
+        children[0].emit('exit', RESTART_EXIT_CODE, null);
+        await settle();
+        expect(children).toHaveLength(1);
+    });
+
+    it('reports a failed start once and does not try again', async () => {
+        const { children, hooks } = await started(child => {
+            setImmediate(() => child.emit('message', { type: 'error', message: 'port 4321 is taken' }));
+        });
+        children[0].emit('exit', RESTART_EXIT_CODE, null);
+        await vi.waitFor(() => expect(hooks.onFailed).toHaveBeenCalledTimes(1));
+        expect(hooks.onFailed.mock.calls[0][0]).toMatchObject({ message: 'port 4321 is taken' });
+        children[1].emit('exit', RESTART_EXIT_CODE, null);
+        await settle();
+        expect(children).toHaveLength(2);
+        expect(hooks.onRestarted).not.toHaveBeenCalled();
+    });
+
+    it('ignores an attached server', () => {
+        const child = new FakeChild();
+        restartOnRequest(
+            { host: DEFAULT_HOST, port: 4000, url: 'http://127.0.0.1:4000', started: false, child: child as unknown as ChildProcess },
+            {}, { isQuitting: () => false, onRestarted: vi.fn(), onFailed: vi.fn() },
+        );
+        expect(child.listenerCount('exit')).toBe(0);
     });
 });
 
