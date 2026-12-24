@@ -22,7 +22,7 @@ const CHAT = toQueueProcessId('task');
 /** The stores whose tools coc-server runs. */
 const OWNED = ['AGENT_TOOLS', 'CHAT_TIMERS', 'COMMENTS', 'PAGE_SOCKETS', 'SERVER_BROWSER'];
 const ALL_ON = {
-    kusto: { enabled: true }, features: { chatPad: true }, browserControl: { serverBrowserEnabled: true },
+    kusto: { enabled: true }, features: { chatPad: true }, browserControl: { serverBrowserEnabled: true, appPreviewEnabled: true },
 };
 const NOTHING_OFF = { disabledLlmTools: [] };
 
@@ -44,6 +44,7 @@ const CASES: Case[] = [
     { name: 'a first message outside any repo', config: ALL_ON, browser: true, payload: { workspaceId: undefined } },
     { name: 'everything on', config: ALL_ON, preferences: NOTHING_OFF, browser: true },
     { name: 'autopilot', mode: 'autopilot', preferences: NOTHING_OFF },
+    { name: 'autopilot with everything on', mode: 'autopilot', config: ALL_ON, preferences: NOTHING_OFF, browser: true },
     {
         name: 'tools turned off and tools that ask', config: ALL_ON, browser: true,
         preferences: {
@@ -100,6 +101,7 @@ async function offered({ config = {}, preferences, browser = false, first = true
         getCronInfra: () => ({}),
         getBrowserControlRuntime: () => ({
             getEnabled: () => browser,
+            getAppPreviewEnabled: () => browser && browserControl.appPreviewEnabled === true,
             getGuidance: () => browserControl.serverBrowserEnabled ? 'the browser on this machine. It opens only pages this machine serves, such as http://localhost:3000.' : undefined,
         }),
         getBrowserToolState: () => browserState,

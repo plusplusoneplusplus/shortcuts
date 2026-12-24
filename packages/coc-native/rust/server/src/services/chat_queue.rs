@@ -43,6 +43,7 @@ use super::queue_rows::{
 };
 use super::{failed, node_query_failed, Answer, Code, ConnectError};
 use crate::json::json_struct;
+use crate::chat_delivery::ChatDelivery;
 use crate::chat_messages::values::{number, object, string, text, timestamp, Read};
 use crate::chats::Entry;
 use crate::rpc::{query_as, send_event};
@@ -93,6 +94,8 @@ pub struct ChatQueue {
     pub reads: Arc<ChatReads>,
     pub queues: TaskQueues,
     pub sends: Sends,
+    /// Gives chats what people send; `None` when Node does, and where nothing is sent.
+    pub delivery: Option<ChatDelivery>,
 }
 
 pub(super) fn refuse(code: Code, message: impl Into<String>) -> Answer {

@@ -110,9 +110,10 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
             async move { completion.complete(&node, request).await }
         });
     }
+    let delivery = context.stores.chat_delivery.clone();
     let queue = context.stores.queue.clone();
     let notes = Arc::clone(&updates);
-    let queue = queue.map(|queues| Arc::new(ChatQueue { reads: Arc::clone(&updates), queues, sends: Sends::default() }));
+    let queue = queue.map(|queues| Arc::new(ChatQueue { reads: Arc::clone(&updates), queues, sends: Sends::default(), delivery: delivery.clone() }));
     let feeds = queue.clone();
     registry.register_unary(LIST_CHATS, move |mut request: ListChatsRequest| {
         let (feeds, reads) = (feeds.clone(), Arc::clone(&reads));

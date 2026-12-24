@@ -24,7 +24,6 @@ use hyper::header::{self, HeaderValue};
 use hyper::service::service_fn;
 use hyper::{Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
-use tokio::io::{AsyncBufRead, AsyncBufReadExt};
 use tokio::net::TcpListener;
 
 use crate::internal;
@@ -38,7 +37,7 @@ const NOT_MOVED: &[&str] = &[
     "opening what phones, the chat apps, sandboxes, terminals and other CoC servers keep, which Node's first calls do",
     "the later messages of a chat, the chats of projects and sandboxes, and tasks that are no chats",
     "CoC's own MCP server at /mcp",
-    "usage limits, what chats that hang or leave commands running need, dreams, sandbox checks",
+    "what chats that hang or leave commands running need, dreams, sandbox checks",
 ];
 
 /// The lines that say what this process misses, for its log.
@@ -254,18 +253,6 @@ fn answered(status: StatusCode, kind: &'static str, body: Bytes) -> Response<Ful
     answer
 }
 
-/// Waits until a parent's control channel asks for a shutdown or ends. The
-/// desktop app writes one JSON message a line (its `server-front.ts`).
-pub async fn asked_to_stop(control: impl AsyncBufRead + Unpin) {
-    let mut lines = control.lines();
-    while let Ok(Some(line)) = lines.next_line().await {
-        let message: serde_json::Value = serde_json::from_str(&line).unwrap_or_default();
-        if message["type"] == "shutdown" {
-            return;
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -274,29 +261,13 @@ mod tests {
     fn names_the_switches_and_options_that_need_node() {
         let vars = |name: &str| (name == "COC_STORE_OWNER_SETTINGS").then(|| "server".to_owned());
         let stores = StoreOwners::from_env(vars).unwrap();
-        let options = ["--mcp".into(), "--no-drain".into()];
+        let options = ["--mcp".into()];
         let lines = missing(&stores, &ServiceOwners::default(), &TurnOwners::default(), &options);
         let switches = lines.iter().find(|line| line.starts_with("what these leave")).unwrap();
         assert!(switches.contains("COC_STORE_OWNER_SQLITE"), "{switches}");
         assert!(switches.contains("COC_SERVICE_OWNER_CHAT_SERVICE"), "{switches}");
         assert!(switches.contains("COC_TURN_OWNER_CLAUDE"), "{switches}");
         assert!(!switches.contains("COC_STORE_OWNER_SETTINGS"), "{switches}");
-        assert_eq!(
-            lines.last().unwrap(),
-            "these options, which only Node reads: --mcp, --no-drain"
-        );
-    }
-
-    #[tokio::test]
-    async fn a_shutdown_message_or_the_end_of_the_channel_stops_it() {
-        asked_to_stop(
-            &b"{\"type\":\"other\"}\nnot json\n{\"type\":\"shutdown\",\"drain\":true}\nrest"[..],
-        )
-        .await;
-        asked_to_stop(&b""[..]).await;
-        let (_open, channel) = tokio::io::duplex(8);
-        let waits = asked_to_stop(tokio::io::BufReader::new(channel));
-        let limit = std::time::Duration::from_millis(50);
-        assert!(tokio::time::timeout(limit, waits).await.is_err());
+        assert_eq!(lines.last().unwrap(), "these options, which only Node reads: --mcp");
     }
 }

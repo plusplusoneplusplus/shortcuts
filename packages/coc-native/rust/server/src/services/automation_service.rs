@@ -86,7 +86,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     let queue = queue.map(|(queues, chats)| {
         let transforms = context.stores.transforms.clone();
         let reads = ChatReads::new(chats, context.node.clone(), transforms);
-        Arc::new(ChatQueue { reads, queues, sends: Sends::default() })
+        Arc::new(ChatQueue { reads, queues, sends: Sends::default(), delivery: None })
     });
     let service = Service {
         ralph: RalphRuns::new(context.node.clone(), store.clone(), queue),
