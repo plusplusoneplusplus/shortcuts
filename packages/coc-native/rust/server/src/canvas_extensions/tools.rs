@@ -52,9 +52,7 @@ impl CanvasExtensions {
         let name = name.to_owned();
         self.detached(move |this, signal| async move {
             let done = this.run_tool(&owner, &name, &args, &signal).await;
-            Ok(done.unwrap_or_else(|error| {
-                failed(failure(&error).stringify().unwrap_or_default())
-            }))
+            Ok(done.unwrap_or_else(|error| failed(failure(&error).stringify().unwrap_or_default())))
         })
         .await
         .unwrap_or_else(|error| failed(error.message))
@@ -105,10 +103,12 @@ impl CanvasExtensions {
             }
             for declared in self.declarations(owner, &extension).await? {
                 let id = format!("{}/{}", extension.key, declared.prop("id").js_string());
-                canvases.push(declared.spread(vec![
-                    ("id", Js::Str(id)),
-                    ("extensionKey", Js::str(&extension.key)),
-                ]));
+                canvases.push(
+                    declared.spread(vec![
+                        ("id", Js::Str(id)),
+                        ("extensionKey", Js::str(&extension.key)),
+                    ]),
+                );
             }
         }
         Ok(Js::obj(vec![("success", Js::Bool(true)), ("canvases", Js::Arr(canvases))]))
@@ -179,7 +179,7 @@ impl CanvasExtensions {
         let key = record.extension_key();
         if self.unpublished(owner).await?.iter().any(|failed| failed == key) {
             return Err(
-                "Publication failed; explicitly reload the canvas before invoking an action".into()
+                "Publication failed; explicitly reload the canvas before invoking an action".into(),
             );
         }
         let extension = self.extension(owner, key).await?;

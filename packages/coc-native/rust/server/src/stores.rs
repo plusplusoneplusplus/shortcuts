@@ -194,8 +194,8 @@ impl Stores {
             .map(|chats| RemoteServers::new(chats, Default::default()));
         let peer_channel = owned(StoreId::PeerChannel).then(PeerLinks::default);
         // `lib.rs` refuses this one without the database, which says whose a chat is.
-        let canvas_extensions = (chats.clone().filter(|_| owned(StoreId::CanvasExtensions)))
-            .map(CanvasExtensions::new);
+        let canvas_extensions =
+            (chats.clone().filter(|_| owned(StoreId::CanvasExtensions))).map(CanvasExtensions::new);
         let machines = Machines {
             sandboxes: sandboxes.clone(),
             servers: remote_servers.clone(),

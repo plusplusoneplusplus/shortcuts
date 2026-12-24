@@ -544,10 +544,8 @@ impl ServerHost<'_> {
         if extension.is_some() || CANVAS_TOOLS.contains(&tool) {
             let extensions = self.tools.0.canvas_extensions.get();
             let extensions = extensions.ok_or_else(|| ToolError::new("no canvases run here"))?;
-            let owner = Owner {
-                workspace_id: context.prop("workspaceId").js_string(),
-                process_id: chat,
-            };
+            let owner =
+                Owner { workspace_id: context.prop("workspaceId").js_string(), process_id: chat };
             return Ok(match extension {
                 Some(key) => extensions.session_tool(owner, &key, tool, args.clone()).await,
                 None => extensions.tool(owner, tool, args.clone()).await,

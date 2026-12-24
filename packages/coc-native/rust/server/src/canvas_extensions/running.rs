@@ -19,8 +19,11 @@ use super::{lock, parsed, Done, Fail};
 const NOT_RUNNING: &str = "Canvas extension is not running";
 
 /// Answers what the extension asks, by method and JSON parameters, with JSON.
-pub type Answers =
-    Arc<dyn Fn(&'static str, String) -> Pin<Box<dyn Future<Output = Done<String>> + Send>> + Send + Sync>;
+pub type Answers = Arc<
+    dyn Fn(&'static str, String) -> Pin<Box<dyn Future<Output = Done<String>> + Send>>
+        + Send
+        + Sync,
+>;
 
 /// What an extension registered when it joined.
 #[derive(Clone, Default)]

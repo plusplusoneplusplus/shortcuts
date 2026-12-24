@@ -91,10 +91,9 @@ impl CanvasExtensions {
     pub(super) async fn resolve(&self, owner: &Owner) -> Done<Vec<Extension>> {
         self.check_enabled()?;
         let query = json!({ "repoId": owner.workspace_id });
-        let folders: Vec<Folder> =
-            rpc::query_as(self.node()?, "canvas-extension-folders", &query)
-                .await
-                .map_err(|error| Fail::from(format!("the CoC server did not answer: {error}")))?;
+        let folders: Vec<Folder> = rpc::query_as(self.node()?, "canvas-extension-folders", &query)
+            .await
+            .map_err(|error| Fail::from(format!("the CoC server did not answer: {error}")))?;
         let (data_dir, owner) = (self.data_dir()?, owner.clone());
         let found = off_thread(move || {
             let mut found = Vec::new();
@@ -130,10 +129,13 @@ impl CanvasExtensions {
     pub(super) async fn unpublished(&self, owner: &Owner) -> Done<Vec<String>> {
         let (data_dir, owner) = (self.data_dir()?, owner.clone());
         let packages = off_thread(move || list_generated_packages(&data_dir, &owner)).await??;
-        let failed = packages.iter().map(to_js).filter(|package| {
-            package.prop("status") != Js::str("committed")
-        });
-        Ok(failed.map(|package| package.prop("extension").prop("extensionKey").js_string()).collect())
+        let failed = packages
+            .iter()
+            .map(to_js)
+            .filter(|package| package.prop("status") != Js::str("committed"));
+        Ok(failed
+            .map(|package| package.prop("extension").prop("extensionKey").js_string())
+            .collect())
     }
 
     /// Tells the open pages of a saved record.
@@ -216,9 +218,8 @@ impl CanvasExtensions {
 
         let (store, of, key) = (self.records()?, owner.clone(), extension.key.clone());
         let (canvas, named) = (canvas_id.clone(), instance_id.clone());
-        let existing = off_thread(move || {
-            resolve_instance(&store, &of, &key, &canvas, named.as_deref())
-        });
+        let existing =
+            off_thread(move || resolve_instance(&store, &of, &key, &canvas, named.as_deref()));
         let existing = existing.await??;
         let saved = existing.as_ref().map_or(Js::Undef, |record| to_js(&record.instance));
         let instance_id = text(&saved, "instanceId")
@@ -285,9 +286,9 @@ impl CanvasExtensions {
         check(signal)?;
         let (store, of, id) = (self.records()?, owner.clone(), record.to_owned());
         let record = off_thread(move || {
-            let canvas = store.get_canvas(&of.workspace_id, &id).filter(|canvas| {
-                to_js(canvas).prop("processId") == Js::str(&of.process_id)
-            });
+            let canvas = store
+                .get_canvas(&of.workspace_id, &id)
+                .filter(|canvas| to_js(canvas).prop("processId") == Js::str(&of.process_id));
             let missing = || Failure::error("Canvas is unavailable in this conversation");
             let canvas = canvas.ok_or_else(missing)?;
             let instance = read_instance(&canvas)?;
@@ -336,9 +337,14 @@ impl CanvasExtensions {
     ) -> Done<Js> {
         check(signal)?;
         let key = target.extension_key().to_owned();
-        let affected: Vec<Record> = self.saved(owner).await?.into_iter().filter(|record| {
-            record.extension_key() == key && (!record.closed() || record.id() == target.id())
-        }).collect();
+        let affected: Vec<Record> = self
+            .saved(owner)
+            .await?
+            .into_iter()
+            .filter(|record| {
+                record.extension_key() == key && (!record.closed() || record.id() == target.id())
+            })
+            .collect();
         let extension = find(self.resolve(owner).await?, &key)?;
         check(signal)?;
         self.reset(owner, &extension).await?;
@@ -484,14 +490,8 @@ impl CanvasExtensions {
         tokio::spawn(watcher);
 
         let source = candidate.prop("sourcePath").js_string();
-        let tried = self.try_out(
-            owner,
-            &listed,
-            &publication,
-            &source,
-            (&extension, &trial),
-            &retired,
-        );
+        let tried =
+            self.try_out(owner, &listed, &publication, &source, (&extension, &trial), &retired);
         let written = match tried.await {
             Ok(titles) => {
                 let publication = Arc::clone(&publication);

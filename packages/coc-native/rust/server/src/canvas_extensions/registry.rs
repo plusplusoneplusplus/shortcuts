@@ -39,8 +39,7 @@ const MAX_IDLE_MS: f64 = 2_147_483_647.0;
 
 const DISABLED: &str = "Canvas extensions are disabled";
 const REMOVING: &str = "Canvas workspace is being removed";
-const NO_CHAT: &str =
-    "Canvas conversation is missing, archived or owned by another workspace";
+const NO_CHAT: &str = "Canvas conversation is missing, archived or owned by another workspace";
 
 /// What the host's calls that Node answers are.
 const CALLBACKS: [&str; 9] = [
@@ -344,9 +343,7 @@ impl CanvasExtensions {
             let head = head.map(|head| parsed(&head));
             Ok((known, head.filter(|head| here(&head.prop("metadata"), "workspaceId"))))
         });
-        read.await?.map_err(|error: SqliteError| {
-            error.to_string().into()
-        })
+        read.await?.map_err(|error: SqliteError| error.to_string().into())
     }
 
     pub(super) fn records(&self) -> Done<Arc<CanvasStore>> {
@@ -402,9 +399,8 @@ impl CanvasExtensions {
         }
         let (store, owner) = (self.records()?, entry.owner.clone());
         let saved = off_thread(move || list_instances(&store, &owner)).await??;
-        let open = saved.iter().filter(|saved| {
-            saved.extension_key() == extension.key && !saved.closed()
-        });
+        let open =
+            saved.iter().filter(|saved| saved.extension_key() == extension.key && !saved.closed());
         Ok(open.map(|saved| super::instance_of(&to_js(&saved.instance))).collect())
     }
 
@@ -492,8 +488,7 @@ impl CanvasExtensions {
     fn answers(&self, entry: &Arc<Entry>, host: String) -> Answers {
         let (extensions, entry) = (self.clone(), Arc::downgrade(entry));
         Arc::new(move |method, params| {
-            let (extensions, entry, host) =
-                (extensions.clone(), Weak::clone(&entry), host.clone());
+            let (extensions, entry, host) = (extensions.clone(), Weak::clone(&entry), host.clone());
             Box::pin(async move {
                 let entry = entry.upgrade().ok_or("Canvas conversation runtime has stopped")?;
                 match method {
@@ -525,7 +520,8 @@ impl CanvasExtensions {
             };
             for declared in host.registered().declarations {
                 let actions = super::list(declared.prop("actions")).into_iter().map(|action| {
-                    let description = Js::Str(super::text(&action, "description").unwrap_or_default());
+                    let description =
+                        Js::Str(super::text(&action, "description").unwrap_or_default());
                     Js::obj(vec![
                         ("name", action.prop("name")),
                         ("description", description),
@@ -579,11 +575,7 @@ impl CanvasExtensions {
     }
 
     /// What the extension declares; starts it only for a file not seen yet.
-    pub(super) async fn declarations(
-        &self,
-        owner: &Owner,
-        extension: &Extension,
-    ) -> Done<Vec<Js>> {
+    pub(super) async fn declarations(&self, owner: &Owner, extension: &Extension) -> Done<Vec<Js>> {
         self.check_owner(owner).await?;
         if let Some((hash, declared)) = self.state().declared.get(&extension.path) {
             if *hash == extension.hash {
@@ -673,8 +665,7 @@ impl CanvasExtensions {
         instance_id: &str,
     ) -> Done<()> {
         // An action whose script this ends must not hold it up.
-        let entry =
-            self.state().entries.get(&(owner.clone(), extension.key.clone())).cloned();
+        let entry = self.state().entries.get(&(owner.clone(), extension.key.clone())).cloned();
         if let Some(entry) = entry.filter(|entry| entry.instance(instance_id).is_ok()) {
             if let Some(host) = entry.host() {
                 host.cancel_scripts();
@@ -768,7 +759,11 @@ impl CanvasExtensions {
         Ok(owners)
     }
 
-    async fn stop_chats(&self, owners: impl IntoIterator<Item = &Owner>, deleted: bool) -> Done<()> {
+    async fn stop_chats(
+        &self,
+        owners: impl IntoIterator<Item = &Owner>,
+        deleted: bool,
+    ) -> Done<()> {
         let stops = owners.into_iter().map(|owner| self.stop_chat(owner, deleted));
         join_all(stops).await.into_iter().collect()
     }
@@ -783,9 +778,7 @@ impl CanvasExtensions {
             let done = match chat {
                 None => self.stop_chat(&owner, true).await,
                 Some(_) if recover => self.reconcile(&owner).await,
-                Some(chat) if chat.prop("archived").truthy() => {
-                    self.stop_chat(&owner, false).await
-                }
+                Some(chat) if chat.prop("archived").truthy() => self.stop_chat(&owner, false).await,
                 Some(_) => Ok(()),
             };
             if let Err(error) = done {
