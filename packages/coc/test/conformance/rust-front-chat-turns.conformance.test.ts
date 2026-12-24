@@ -145,10 +145,11 @@ require(${JSON.stringify(COC_ENTRY)});
         return this.query('SELECT * FROM conversation_turns WHERE process_id = ? ORDER BY turn_index', id);
     }
 
-    /** The last thing the CLI of `provider` was told. */
-    running(provider: string): string {
-        const all = { claude: () => this.claude(), codex: () => [...this.codex().values()].flat() }[provider]?.() ?? this.sent();
-        return JSON.stringify(all.at(-1) ?? '');
+    /** What the CLI of `provider` was told from now on, as text. */
+    listen(provider: string): () => string {
+        const all = { claude: () => this.claude(), codex: () => [...this.codex().values()].flat() }[provider] ?? (() => this.sent());
+        const before = all().length;
+        return () => JSON.stringify(all().slice(before));
     }
 
     chats(): string[] {
@@ -517,13 +518,13 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
 
         it('stops while it is checked', async () => {
             const seen = await same(async host => {
-                const all = () => ({ claude: host.claude(), codex: [...host.codex().values()].flat() })[provider] ?? host.sent();
-                const before = all().length;
+                const told = host.listen(provider);
                 const id = await host.create('/goal be slow', ChatMode.UNSPECIFIED, provider);
-                const sent = () => JSON.stringify(all().slice(before));
-                await until(() => expect(sent()).toContain(GOAL_CHECK));
+                await until(() => expect(told()).toContain(GOAL_CHECK));
                 await host.client(ChatService).stopChat({ id });
                 await host.settled(id, 'cancelled', 2);
+                // The stop frees the queue first; the chat's output is saved a little later.
+                await until(() => expect(host.chat(id).raw_stdout_file_path).toBeTruthy());
                 return [words(host, id), timeline(host, id)];
                 // Node lets the check go on.
             }, /^session\.(create|send)$|^user$|^thread\/|^turn\/start$/);
@@ -603,12 +604,13 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
             ])('ends when the user stops %s', async (_name, goal, chats, prompt, phase) => {
                 await sameRun(async host => {
                     const before = host.chats().length;
+                    const told = host.listen(provider);
                     const session = await start(host, goal);
                     // It has its prompt, so the stop meets a turn that runs.
                     const id = await until(() => {
                         const made = host.chats().slice(before);
                         expect(made).toHaveLength(chats);
-                        expect(host.running(provider)).toContain(prompt);
+                        expect(told()).toContain(prompt);
                         return made.at(-1)!;
                     });
                     await host.client(ChatService).stopChat({ id });
