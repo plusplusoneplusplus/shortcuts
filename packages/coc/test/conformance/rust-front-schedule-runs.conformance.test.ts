@@ -10,7 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { decodeAutomationId } from '@plusplusoneplusplus/coc-api';
-import { NativeDatabase, NativeScheduleRunStore } from '@plusplusoneplusplus/coc-native';
+import { NativeDatabase, NativeRepoScheduleOverrideStore, NativeScheduleRunStore } from '@plusplusoneplusplus/coc-native';
 import type { ScheduleRunRecord } from '../../src/server/schedule/schedule-manager-types';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
@@ -21,6 +21,7 @@ interface Side { owner: string; front: RustFront; root: string }
 
 describe.skipIf(why !== undefined)(`Rust front schedule runs${why ? ` [skipped: ${why}]` : ''}`, () => {
     let sides: Side[] = [];
+    const repoSchedule = 'name: Repo failure\ntarget: exit 3\ntargetType: script\nonFailure: stop\n';
 
     /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
     async function call({ front }: Side, method: string, request: object): Promise<any> {
@@ -39,6 +40,9 @@ describe.skipIf(why !== undefined)(`Rust front schedule runs${why ? ` [skipped: 
                 'const [, , name, ms] = process.argv;',
                 "setTimeout(() => { require('fs').appendFileSync('log.txt', `${name}\\n`); }, Number(ms));",
             ].join('\n'));
+            const schedules = path.join(root, '.github', 'schedules');
+            fs.mkdirSync(schedules, { recursive: true });
+            fs.writeFileSync(path.join(schedules, 'repo-failure.yaml'), repoSchedule);
             const front = await startRustFront('127.0.0.1', {
                 COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_SCHEDULES: 'server', COC_STORE_OWNER_QUEUE: owner, COC_STORE_OWNER_SCHEDULE_RUNS: owner, COC_SERVICE_OWNER_AUTOMATION_SERVICE: owner,
             });
@@ -106,6 +110,29 @@ describe.skipIf(why !== undefined)(`Rust front schedule runs${why ? ` [skipped: 
         });
         expect(seen.rows).toMatchObject([{ status: 'failed' }]);
         expect(seen.error).toBeTruthy();
+    }, 60_000);
+
+    it('stops a failing repo schedule through its local override without changing its file', async () => {
+        const seen = await onBoth(async side => {
+            const { automations } = await call(side, 'ListAutomations', { repoId: REPO });
+            const repo = automations.find((a: { id: string }) => decodeAutomationId(a.id)?.scheduleId === 'repo:repo-failure');
+            expect(repo).toBeDefined();
+            await call(side, 'UpdateAutomation', { automation: { id: repo.id, state: 'AUTOMATION_STATE_ACTIVE' }, updateMask: 'state' });
+            const { run } = await call(side, 'RunAutomation', { id: repo.id });
+            const overrides = new NativeRepoScheduleOverrideStore(side.front.dataDir);
+            await until(() => expect(overrides.load(REPO)['repo:repo-failure']?.status).toBe('stopped'));
+            const { automations: after } = await call(side, 'ListAutomations', { repoId: REPO });
+            return {
+                status: run.status, error: run.error,
+                state: after.find((a: { id: string }) => a.id === repo.id).state,
+                override: overrides.load(REPO)['repo:repo-failure']?.status,
+                file: fs.readFileSync(path.join(side.root, '.github', 'schedules', 'repo-failure.yaml'), 'utf8'),
+            };
+        });
+        expect(seen).toEqual({
+            status: 'AUTOMATION_RUN_STATUS_FAILED', error: 'Exit code 3',
+            state: 'AUTOMATION_STATE_STOPPED', override: 'stopped', file: repoSchedule,
+        });
     }, 60_000);
 
     it.each([false, true])('records exit 3 and stop on failure %s', async stop => {

@@ -312,6 +312,21 @@ describe('ScheduleManager', () => {
             mgr.dispose();
         });
 
+        it('records a script timeout and stops the schedule', async () => {
+            const queue = createDeferredQueueManager();
+            const mgr = new ScheduleManager(persistence, queue as any);
+            const schedule = await mgr.addSchedule(REPO_ID, {
+                name: 'Timed out', target: 'sleep 60', cron: '0 9 * * *', params: {},
+                targetType: 'script', onFailure: 'stop', status: 'active',
+            });
+            const pending = mgr.triggerRun(REPO_ID, schedule.id);
+            queue.fail(await waitForQueuedTask(queue), new Error('Timed out after 60 s'));
+            expect(await pending).toMatchObject({ status: 'failed', error: 'Timed out after 60 s' });
+            expect(mgr.getRunHistory(REPO_ID, schedule.id)[0]).toMatchObject({ status: 'failed', error: 'Timed out after 60 s' });
+            expect(mgr.getSchedule(REPO_ID, schedule.id)?.status).toBe('stopped');
+            mgr.dispose();
+        });
+
         it('keeps a scheduled Ralph run active until the Ralph session completes', async () => {
             const queue = createDeferredQueueManager();
             const mgr = new ScheduleManager(persistence, queue as any, null, dataDir);

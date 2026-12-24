@@ -174,7 +174,7 @@ pub fn load_running_before(database: &Database, time: &str) -> Result<Vec<Schedu
 }
 
 /// Keep a repository's newest `max_runs` runs: running and missed runs always
-/// stay and count toward the limit; the oldest completed and failed runs go.
+/// stay and count toward the limit; the oldest finished runs go.
 pub fn trim_runs(database: &Database, repo_id: &str, max_runs: usize) -> Result<()> {
     // Counting first keeps the usual case, nothing to remove, off the write lock.
     let count = database
