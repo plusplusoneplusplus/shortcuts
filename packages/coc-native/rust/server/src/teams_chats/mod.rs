@@ -145,7 +145,7 @@ impl State {
     }
 }
 
-fn region(name: &str) -> Region {
+pub fn region(name: &str) -> Region {
     match name {
         "emea" => Region::EuropeMiddleEastAfrica,
         "apac" => Region::AsiaPacific,

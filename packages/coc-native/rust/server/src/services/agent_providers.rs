@@ -25,12 +25,14 @@ use coc_native_core::config_file;
 use coc_native_core::forge_utils::js_trim;
 use coc_native_core::provider_rules;
 use coc_native_core::ralph::json::Js;
+use coc_native_core::repos::pr_review_state::date_parse;
 use coc_native_core::settings_files;
 use coc_native_core::shared_models::{get_supported_reasoning_efforts, ReasoningModelMetadata};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::git_service::invalid;
+use super::pull_request_cache::now_ms;
 use super::{failed, node_query_failed, Answer, Code, ConnectError};
 use crate::agent_catalog::{self, AgentCatalog, Asked, Launch, Models};
 use crate::live_config;
@@ -38,6 +40,8 @@ use crate::one_shot::{OneShots, Question};
 use crate::rpc::{self, Upstream};
 
 const PREFIX: &str = "provider:";
+/// How old the usage a chat app shows may be.
+const QUOTA_AGE_MS: f64 = 5.0 * 60.0 * 1000.0;
 const ENABLED_MODELS: &str = "agent_provider.enabled_models";
 const MODEL_EFFORTS: &str = "agent_provider.model_efforts";
 const EFFORT_TIERS: &str = "agent_provider.effort_tiers";
@@ -284,6 +288,22 @@ async fn quota(providers: &Providers, refresh: bool) -> Result<agent_catalog::Qu
     Ok(quota)
 }
 
+/// The usage read last, read again when that is over [`QUOTA_AGE_MS`] ago.
+pub async fn recent_quota(
+    node: &Upstream,
+    catalog: &AgentCatalog,
+) -> Result<agent_catalog::Quota, String> {
+    let recent = |quota: &agent_catalog::Quota| {
+        now_ms() - date_parse(&quota.last_updated) < QUOTA_AGE_MS
+    };
+    let known = catalog.known_quota().filter(recent);
+    if let Some(quota) = known {
+        return Ok(quota);
+    }
+    let read = async { quota(&Providers::ask(node, catalog, false).await?, true).await };
+    read.await.map_err(|answer: Answer| format!("{answer:?}"))
+}
+
 pub async fn get(node: &Upstream, catalog: &AgentCatalog, id: &str) -> Result<Extension, Answer> {
     Providers::ask(node, catalog, false).await?.get(id).await
 }
@@ -389,6 +409,7 @@ pub(crate) async fn query_model(
         model: Some(model.to_owned()).filter(|model| !model.is_empty()),
         mode: Some("interactive"),
         limit: Duration::from_millis(limit as u64),
+        ..Question::default()
     };
     let launch = provider.launch.clone();
     let started = Instant::now();

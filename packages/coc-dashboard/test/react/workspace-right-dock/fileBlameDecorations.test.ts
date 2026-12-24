@@ -4,7 +4,7 @@
  * committed yet" live, hovers carry subject/author/date, and clicking an
  * attributed label or the hover's hash link opens that commit.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import type { IMarkdownString } from 'monaco-editor';
 import {
@@ -216,5 +216,21 @@ describe('attachFileBlameDecorations', () => {
         cleanup();
         expect(fake.collection.clear).toHaveBeenCalled();
         expect(fake.listening).toBe(false);
+    });
+
+    describe('blame day time zones', () => {
+        const originalTz = process.env.TZ;
+        afterEach(() => {
+            if (originalTz === undefined) delete process.env.TZ; else process.env.TZ = originalTz;
+        });
+
+        it.each([
+            ['America/Los_Angeles', '2026-12-24T07:30:00Z'],
+            ['Asia/Shanghai', '2026-12-23T15:30:00Z'],
+        ])('labels a commit made at 23:30 Dec 23 in %s with that day', (tz, iso) => {
+            process.env.TZ = tz;
+            const commit = { ...COMMIT_A, committedAt: timestampFromDate(new Date(iso)) };
+            expect(formatBlameLabel(commit)).toContain('2026-12-23');
+        });
     });
 });

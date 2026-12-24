@@ -3,10 +3,11 @@
  * The model calls this tool to search past AI conversation history using FTS5
  * full-text search. Requires a SQLite-backed ProcessStore.
  *
- * Three modes:
+ * Four modes:
  *   1. Keyword search — FTS5 full-text search with optional AI summarization
  *   2. Recent browse — no query, returns metadata for recent sessions (zero LLM cost)
  *   3. Title lookup — literal displayed-title matching within a workspace
+ *   4. This chat — keyword search of the calling chat's own earlier messages
  *
  * The search itself is native (`rust/core/src/llm_tools/conversations.rs`);
  * this file binds the store and the other servers to it.
@@ -32,6 +33,7 @@ export interface SearchConversationsArgs {
     offset?: number;
     summarize?: boolean;
     include_archived?: boolean;
+    in_this_chat?: boolean;
 }
 
 /**
@@ -59,7 +61,7 @@ export interface SearchConversationsToolOptions {
     store: ProcessStore;
     /** Optional default workspace ID to scope searches. */
     workspaceId?: string;
-    /** Optional process ID to exclude from results (the current session). */
+    /** The current session: left out of the results, and what `in_this_chat` searches. */
     currentProcessId?: string;
     /** Optional summarizer callback for AI-generated session summaries. */
     summarizer?: Summarizer;

@@ -2,11 +2,12 @@
  * `coc` commands answered by coc-server (`rust/server/src/command_line.rs`).
  *
  * `COC_CLI_OWNER=server` turns it on; anything else runs the command here. The
- * entry point (index.ts) sends every command but `serve` on before the CLI
- * loads: same arguments, same terminal, and the exit code comes back.
+ * entry point (index.ts) sends the command on before the CLI loads: same
+ * arguments, same terminal, and the exit code comes back.
  * There is no fallback: without a coc-server binary the command fails.
  *
- * `coc serve` has its own switch, `COC_SERVE_RUST_FRONT` (serve-launcher.ts).
+ * `coc serve` goes there too, but only while `COC_SERVE_RUST_FRONT=1` starts
+ * servers through coc-server (serve-launcher.ts).
  */
 
 import { spawn, type ChildProcess } from 'child_process';
@@ -26,11 +27,32 @@ function bundledSkillsDir(): string {
     return path.join(path.dirname(require.resolve('@plusplusoneplusplus/forge')), '..', 'resources', 'bundled-skills');
 }
 
-/** coc-server's arguments: what this script knows about itself, then the command line. */
-export function rustCliArgs(
-    words: readonly string[],
-    place: { bundledSkills: string; version: string; stdoutColumns?: number; stderrColumns?: number },
-): string[] {
+/** What this script knows about itself. */
+export interface ScriptPlace {
+    bundledSkills: string;
+    version: string;
+    stdoutColumns?: number;
+    stderrColumns?: number;
+}
+
+export function scriptPlace(): ScriptPlace {
+    return {
+        bundledSkills: bundledSkillsDir(),
+        version: readCocVersion(),
+        stdoutColumns: process.stdout.columns,
+        stderrColumns: process.stderr.columns,
+    };
+}
+
+/** What `coc serve` needs besides: the Node server to start, and the file that says it answers. */
+export interface ServePlace {
+    node: string;
+    entry: string;
+    readyFile: string;
+}
+
+/** coc-server's arguments: the script's place, then the command line. */
+export function rustCliArgs(words: readonly string[], place: ScriptPlace, serve?: ServePlace): string[] {
     const columns = (name: string, value: number | undefined) => value ? [name, String(value)] : [];
     return [
         'coc',
@@ -38,6 +60,7 @@ export function rustCliArgs(
         '--coc-version', place.version,
         ...columns('--stdout-columns', place.stdoutColumns),
         ...columns('--stderr-columns', place.stderrColumns),
+        ...(serve ? ['--node', serve.node, '--entry', serve.entry, '--ready-file', serve.readyFile] : []),
         '--', ...words,
     ];
 }
@@ -65,12 +88,7 @@ export function runRustCli(options: RustCliOptions = {}): Promise<number> {
     if (!binary) {
         return Promise.resolve(cannotStart(`${CLI_OWNER_ENV}=server but no coc-server binary was found (or set COC_SERVER_BIN)`));
     }
-    const args = rustCliArgs((options.argv ?? process.argv).slice(2), {
-        bundledSkills: bundledSkillsDir(),
-        version: readCocVersion(),
-        stdoutColumns: process.stdout.columns,
-        stderrColumns: process.stderr.columns,
-    });
+    const args = rustCliArgs((options.argv ?? process.argv).slice(2), scriptPlace());
     return new Promise(resolve => {
         const child = start(binary, args, env);
         // A terminal sends Ctrl+C to coc-server too; this process only waits for it to end.

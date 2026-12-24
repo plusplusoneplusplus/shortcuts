@@ -20,7 +20,7 @@ import * as path from 'path';
 import { projectChatOwners, ProjectChatsStore } from '@plusplusoneplusplus/coc-native';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { getRepoDataPath } from '../paths';
-import { CHAT_PADS_DIR_NAME } from '../pad/pad-store';
+import { CHAT_PADS_DIR_NAME } from '@plusplusoneplusplus/coc-native';
 import { CHAT_SIDENOTES_DIR_NAME, sidenoteFileName } from '@plusplusoneplusplus/coc-native';
 import { noteDocumentsWritten } from '@plusplusoneplusplus/coc-native';
 import type { CanvasStore } from '../canvas/canvas-store';

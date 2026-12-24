@@ -13,6 +13,7 @@ use coc_native_core::transcripts::json::Json;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::file_store::FileStore;
 use coc_server::schedule_runs::ScheduleRuns;
+use coc_server::services::automation_service::automation_id;
 use coc_server::services::pull_request_cache::now_ms;
 use coc_server::stores::Stores;
 use coc_server::task_queues::TaskQueues;
@@ -56,7 +57,7 @@ async fn start(answers: Answers, now: fn() -> f64) -> Server {
         schedule_runs: Some(runs),
         ..Stores::default()
     };
-    let front = Front::start_with("CHAT_SERVICE", stores, answers, None).await;
+    let front = Front::start_with("AUTOMATION_SERVICE", stores, answers, None).await;
     let server = Server { front, chats, got: Mutex::default(), changes: Mutex::default(), data };
     server.queue("open", json!([100])).await;
     server.queue("startProcessing", json!([0, 2, 1])).await;
@@ -387,4 +388,40 @@ async fn runs_on_the_same_item_go_on_in_one_chat() {
     let task = server.tasks().remove(2);
     assert_eq!((&task["processId"], &task["payload"]["processId"]), (&json!(chat), &json!(chat)));
     assert_ne!(task["id"], json!(chat));
+}
+
+#[tokio::test]
+async fn a_person_runs_a_schedule_and_reads_its_events() {
+    let mut answers = answers();
+    let context = json!({ "timeZone": "UTC", "workspaces": [{ "id": "ws", "rootPath": "/repo" }] });
+    answers.insert("schedule-context", context.into());
+    let server = start(answers, now_ms).await;
+    let schedule = server.schedule(json!({})).await;
+    let id = automation_id("ws", &schedule);
+    let run = json!({ "id": id, "text": "only the docs" });
+    let run = server.front.rpc("AutomationService/RunAutomation", run);
+    let work = async {
+        server.until("a task", || !server.tasks().is_empty()).await;
+        let task = server.tasks().remove(0);
+        assert_eq!(task["repoId"], "ws");
+        server.end(&task, "markCompleted", json!([task["id"], null])).await;
+    };
+    let (ran, ()) = tokio::join!(run, work);
+    assert_eq!(ran["automation"]["id"], json!(id), "{ran}");
+    let summary = json!([ran["run"]["trigger"], ran["run"]["status"], ran["run"]["summary"]]);
+    assert_eq!(summary, json!(["manual", "AUTOMATION_RUN_STATUS_SUCCEEDED", "only the docs"]));
+    assert_eq!(server.runs(&schedule).len(), 1);
+
+    let get = json!({ "id": id, "includeEvents": true });
+    let got = server.front.rpc("AutomationService/GetAutomation", get).await;
+    assert_eq!(got["eventSource"], json!({ "state": "idle" }), "{got}");
+    let missing = json!({ "id": automation_id("ws", "sch_none") });
+    let missing = server.front.rpc("AutomationService/RunAutomation", missing).await;
+    assert_eq!(missing["code"], "not_found");
+    let chat = json!({ "id": automation_id("ws", "chat-cron:x") });
+    // Node has the chats' timers here.
+    assert_eq!(server.front.rpc("AutomationService/RunAutomation", chat).await, "node");
+    // Ralph and dreams start in Node.
+    let dreams = json!({ "id": automation_id("ws", "dreams") });
+    assert_eq!(server.front.rpc("AutomationService/RunAutomation", dreams).await, "node");
 }

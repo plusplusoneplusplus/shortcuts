@@ -47,7 +47,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         pairings::register(registry, &context.node, pairings);
     }
     if let Some(voice) = &context.stores.voice {
-        voice::register(registry, &context.node, voice);
+        voice::register(registry, &context.node, voice, context.stores.transforms.clone());
     }
     if let Some(terminals) = &context.stores.terminals {
         terminals::register(registry, terminals);
