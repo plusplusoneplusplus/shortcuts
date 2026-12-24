@@ -41,7 +41,7 @@ use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, Upstream};
 use crate::services::chat_delete::chat_of;
 use crate::services::queue_rows::QUEUE_PREFIX;
-use crate::turns::{NodeRunner, Outcome, Runner, Turn};
+use crate::turns::{Outcome, Runner, Turn};
 
 /// How often timed pauses, freezes and delays are looked at.
 const TICK: Duration = Duration::from_millis(100);
@@ -369,9 +369,8 @@ impl TaskQueues {
     }
 
     /// Decide what starts from now on, and have the first of `runners` that
-    /// takes a turn run it, or else `node`.
-    pub fn start(&self, node: Upstream, mut runners: Vec<Arc<dyn Runner>>) {
-        runners.push(Arc::new(NodeRunner { node: node.clone() }));
+    /// takes a turn run it.
+    pub fn start(&self, node: Upstream, runners: Vec<Arc<dyn Runner>>) {
         let (queues, runners) = (self.clone(), Arc::new(runners));
         tokio::spawn(async move {
             loop {
@@ -1069,7 +1068,9 @@ pub(crate) mod tests {
         let node = Arc::new(Mutex::new(Node::new()));
         let queues = node.lock().unwrap().queues.clone();
         let runner = Arc::new(Scripted(Mutex::default()));
-        queues.start(serve(Arc::clone(&node)).await, vec![runner.clone()]);
+        let upstream = serve(Arc::clone(&node)).await;
+        let of_node = Arc::new(crate::turns::NodeRunner { node: upstream.clone() });
+        queues.start(upstream, vec![runner.clone(), of_node]);
         let enqueue = |id: &str, provider: &str, script: Value, config: Value| {
             let payload =
                 json!({ "kind": "chat", "mode": "ask", "provider": provider, "script": script });

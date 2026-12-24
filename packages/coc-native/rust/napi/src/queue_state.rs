@@ -906,16 +906,21 @@ impl NativeTaskQueueStateHandle {
         Ok(self.inner.skip_queued_task_delay(scope(&scope_name)?, now))
     }
 
-    /// The dependency links for a task joining conversation `processId`.
+    /// The dependency links for the task `taskId` joining conversation `processId`.
     #[napi]
     pub fn plan_queued_admission(
         &self,
         process_id: String,
         has_predecessor_key: bool,
         before_queued: bool,
+        task_id: String,
     ) -> QueueOrderAdmission {
-        let plan =
-            self.inner.plan_queued_admission(&process_id, has_predecessor_key, before_queued);
+        let plan = self.inner.plan_queued_admission(
+            &process_id,
+            has_predecessor_key,
+            before_queued,
+            &task_id,
+        );
         QueueOrderAdmission {
             set_predecessor: plan.set_predecessor,
             predecessor_id: plan.predecessor_id,

@@ -65,7 +65,7 @@ function decide(kind: string, d: Decision): [unknown, unknown] {
         case 'pick':
             return [indexOf(state, state.pickQueued(d.mode as 'peek' | 'dequeue', now)?.key), d.index];
         case 'admission': {
-            const plan = state.planQueuedAdmission(d.processId as string, d.hasPredecessorKey as boolean, d.beforeQueued as boolean);
+            const plan = state.planQueuedAdmission(d.processId as string, d.hasPredecessorKey as boolean, d.beforeQueued as boolean, 'new');
             const answer: Record<string, unknown> = {
                 setPredecessor: plan.setPredecessor,
                 heads: plan.heads.map(key => indexOf(state, key)),
@@ -154,6 +154,6 @@ describe('task queue order', () => {
         expect(state.pickQueued('peek', 0)?.key).toBe(held);
         state.clearQueuedAdmissions();
         expect(state.pickQueued('peek', 0)).toBeUndefined();
-        expect(state.planQueuedAdmission('p', false, true)).toMatchObject({ setPredecessor: true, heads: [held] });
+        expect(state.planQueuedAdmission('p', false, true, 'new')).toMatchObject({ setPredecessor: true, heads: [held] });
     });
 });

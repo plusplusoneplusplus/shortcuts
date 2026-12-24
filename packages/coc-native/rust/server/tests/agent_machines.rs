@@ -294,6 +294,46 @@ impl Inbound for Chats {
                 let off = json!({ "id": "provider:claude", "enabled": true, "agentProvider": { "available": false } });
                 (200, json!({ "extensions": [on, off] }))
             }
+            "CreateChat" if body["task"]["payload"]["prompt"] == "refuse" => {
+                (400, json!({ "code": "invalid_argument", "message": "bad task" }))
+            }
+            "CreateChat" => (200, json!({ "chat": { "id": "queue_t9", "queue": { "id": "t9" } } })),
+            "CreateAutomation" if body["ralph"]["capabilities"].is_object() => {
+                (200, json!({ "ralph": { "capabilities": { "version": 1, "grilling": false } } }))
+            }
+            "CreateAutomation" => {
+                assert_eq!(body["ralph"]["launch"]["repoId"], "ws1");
+                (200, json!({ "ralph": { "chatId": "r1", "sessionId": "s1" } }))
+            }
+            "GetExtension" => {
+                assert_eq!(body["id"], "provider:codex");
+                let tiers = json!({ "high": { "model": "gpt-x", "effort": "high" } });
+                (200, json!({ "extension": { "agentProvider": { "effortTiers": tiers } } }))
+            }
+            "SendMessage" if body["text"] == "lost" => {
+                return Box::pin(async { Err("no answer in time".to_owned()) });
+            }
+            "SendMessage" if body["text"] == "ended" => {
+                let error = json!({ "code": "failed_precondition", "message": "ended" });
+                let body = BASE64_STANDARD.encode(error.to_string());
+                let header = json!({ "coc-http-status": "410" });
+                let answer =
+                    json!({ "status": 400, "header": header, "trailer": {}, "body": body });
+                return Box::pin(async move { Ok(Some(answer.to_string())) });
+            }
+            "SendMessage" => {
+                assert_eq!(body["deliveryOnly"], true);
+                assert!(body["idempotencyKey"].as_str().is_some_and(|key| key.len() == 36));
+                self.0.lock().unwrap().push(format!("sent {}", body["options"]));
+                let delivery =
+                    json!({ "processId": body["chatId"], "turnIndex": 3, "delivery": "queued" });
+                (200, json!({ "delivery": delivery }))
+            }
+            "GetChat" if id == "codex1" => {
+                let detail = json!({ "status": "completed", "activeProviderSession": { "provider": "codex" } });
+                let chat = json!({ "id": id, "metadata": { "workspaceId": body["workspaceId"] }, "detail": detail });
+                (200, json!({ "chat": chat }))
+            }
             "GetChat" if id == "gone" => {
                 (404, json!({ "code": "not_found", "message": "no chat" }))
             }
@@ -386,7 +426,11 @@ async fn chats_on_another_server_are_stopped_and_its_providers_read_over_the_cha
     let gone = directory.cancel_chat(&target("gone")).await.unwrap_err();
     assert_eq!(
         gone,
-        Failed { message: "Remote server rejected the request (HTTP 404).".into(), kind: None }
+        Failed {
+            message: "Remote server rejected the request (HTTP 404).".into(),
+            kind: None,
+            dispatch: None
+        }
     );
     let again = as_json(directory.cancel_chat(&target("c1")).await.unwrap());
     assert_eq!(again["outcome"], "already-finished");
@@ -401,4 +445,104 @@ async fn chats_on_another_server_are_stopped_and_its_providers_read_over_the_cha
         away.js().prop("failed").prop("kind"),
         coc_native_core::ralph::json::Js::str("offline")
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn chats_are_started_and_followed_up_on_another_server_over_the_channel() {
+    let server = start().await;
+    let remote = Remote::start("there").await;
+    server.front.store("remote_servers/open", json!({})).await;
+    let address = format!("http://127.0.0.1:{}", remote.port);
+    let input = json!({ "input": { "kind": "url", "label": "Far box", "url": address } });
+    let added = server.front.store("remote_servers/create", input).await;
+    let id = added["result"]["value"]["id"].as_str().unwrap().to_owned();
+    let directory =
+        Directory::new(server.servers.clone(), server.links.clone(), Default::default());
+    let mut options = Options::new("there", None);
+    options.retry_max = Duration::from_millis(200);
+    let chats = Arc::new(Chats::default());
+    let other = PeerChannel::open(options, chats.clone()).unwrap();
+    other.set_peers(vec![Peer { identity: "here".into(), url: server.front.url() }]);
+    let mut ready = false;
+    for _ in 0..500 {
+        ready = directory.auto_routing(&id).await == Ok(true);
+        if ready {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(ready);
+    let js = |value: Value| coc_native_core::ralph::json::Js::parse(&value.to_string()).unwrap();
+    let as_json = |js: coc_native_core::ralph::json::Js| -> Value {
+        serde_json::from_str(&js.to_json()).unwrap()
+    };
+
+    let task = |prompt: &str| json!({ "serverId": id, "kind": "queue", "body": { "payload": { "prompt": prompt } } });
+    let started = as_json(directory.start_chat(&js(task("hi"))).await.unwrap());
+    assert_eq!(started, json!({ "serverIdentity": "there", "processId": "queue_t9" }));
+    let refused = directory.start_chat(&js(task("refuse"))).await.unwrap_err();
+    assert_eq!(
+        as_json(refused.js()),
+        json!({ "failed": {
+            "message": "Remote server \"Far box\" rejected the request (HTTP 400). The chat was not started.",
+            "dispatchState": "rejected",
+        } })
+    );
+    let nobody =
+        directory.start_chat(&js(json!({ "serverId": "nope", "kind": "queue", "body": {} }))).await;
+    let nobody = nobody.unwrap_err();
+    assert_eq!(nobody.dispatch.as_deref(), Some("not-started"));
+    assert!(nobody.message.ends_with("The chat was not started."), "{}", nobody.message);
+
+    let ralph = json!({ "serverId": id, "kind": "ralph", "body": { "workspaceId": "ws1", "goalSpec": "g" } });
+    let launched = as_json(directory.start_chat(&js(ralph)).await.unwrap());
+    assert_eq!(
+        launched,
+        json!({ "serverIdentity": "there", "processId": "r1", "sessionId": "s1" })
+    );
+    let grill = json!({ "serverId": id, "kind": "ralph", "body": { "workspaceId": "ws1", "entryPoint": "grill" } });
+    let grill = directory.start_chat(&js(grill)).await.unwrap_err();
+    assert_eq!(
+        grill.message,
+        "Remote server \"Far box\" cannot admit native Ralph grilling. No launch was attempted."
+    );
+
+    let post = |chat: &str, content: &str, extra: Value| {
+        let mut asked =
+            json!({ "serverId": id, "workspaceId": "ws1", "processId": chat, "content": content });
+        asked.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        js(asked)
+    };
+    let tier = json!({ "effortTier": "high", "mode": "ask" });
+    let posted = as_json(directory.post_chat(&post("codex1", "more", tier)).await.unwrap());
+    assert_eq!(
+        posted,
+        json!({ "serverIdentity": "there", "processId": "codex1", "turnIndex": 3, "delivery": "queued" })
+    );
+    let sent = chats.0.lock().unwrap().last().cloned().unwrap();
+    let options: Value = serde_json::from_str(sent.strip_prefix("sent ").unwrap()).unwrap();
+    assert_eq!(
+        options,
+        json!({ "mode": "ask", "modeBoundary": true, "model": "gpt-x", "reasoningEffort": "high", "deliveryMode": "immediate" })
+    );
+    // A model the chat's provider can't run is never sent.
+    let wrong =
+        directory.post_chat(&post("codex1", "more", json!({ "model": "claude-opus-4" }))).await;
+    let wrong = wrong.unwrap_err();
+    assert_eq!(wrong.dispatch.as_deref(), Some("not-started"));
+    assert!(wrong.message.contains("Incompatible remote model"), "{}", wrong.message);
+    let gone = directory.post_chat(&post("gone", "more", json!({}))).await.unwrap_err();
+    assert!(
+        gone.message.starts_with("Remote follow-up verification failed at ChatService.GetChat"),
+        "{}",
+        gone.message
+    );
+    let ended = directory.post_chat(&post("codex1", "ended", json!({}))).await.unwrap_err();
+    assert_eq!(
+        ended.message,
+        "Remote server rejected the follow-up (HTTP 410). No follow-up was admitted."
+    );
+    assert_eq!(ended.dispatch.as_deref(), Some("rejected"));
+    let lost = directory.post_chat(&post("codex1", "lost", json!({}))).await.unwrap_err();
+    assert_eq!(lost.dispatch.as_deref(), Some("uncertain"));
 }

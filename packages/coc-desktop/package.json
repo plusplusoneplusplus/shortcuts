@@ -48,6 +48,8 @@
       "**/*.node",
       "**/coc-symbols-lsp*",
       "**/coc/dist/server/spa/client/dist/**",
+      "**/coc/dist/server/core/build-info.js",
+      "**/forge/resources/**",
       "**/coc-native/prebuilt/*/coc-server.*",
       "**/skiff*",
       "**/@esbuild/**",

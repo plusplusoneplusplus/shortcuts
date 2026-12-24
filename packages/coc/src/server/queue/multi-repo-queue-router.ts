@@ -87,6 +87,8 @@ export class MultiRepoQueueRouter extends EventEmitter {
     private readonly repoPaths = new NativeRepoIdPaths();
     private readonly queueLink?: QueueLink;
     private readonly prMergeWatcher?: ImplementPlanPrMergeWatcher;
+    /** Hears of a repo's queue when its first bridge is made. */
+    onQueueCreated?: (manager: TaskQueueManager) => void;
     private workspacePreparer?: ExecutorRuntimeCapabilities['prepareChatWorkspace'];
 
     constructor(
@@ -250,6 +252,7 @@ export class MultiRepoQueueRouter extends EventEmitter {
         if (existingRepoId) {
             this.registerRepoId(existingRepoId, normalized);
         }
+        this.onQueueCreated?.(queueManager);
 
         return bridge;
     }
