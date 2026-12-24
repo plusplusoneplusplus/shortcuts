@@ -27,10 +27,8 @@ pub async fn until_ready<T, E: Display, F: Future<Output = Result<T, E>>>(
                 return Some(answer);
             }
             Err(error) => {
-                if failures == 0 {
-                    eprintln!("{what}: failed: {error}; retrying");
-                }
                 let pause = pauses[failures.min(pauses.len() - 1)];
+                eprintln!("{what}: failed: {error}; retrying in {pause}s");
                 failures = failures.saturating_add(1);
                 tokio::select! {
                     biased;
@@ -78,6 +76,33 @@ mod tests {
         tokio::time::advance(Duration::from_secs(1)).await;
         assert_eq!(task.await.unwrap(), Some(42));
         assert_eq!(attempts.load(Ordering::SeqCst), 3);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn keeps_retrying_at_five_minutes_until_stopped() {
+        let attempts = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&attempts);
+        let stop = CancellationToken::new();
+        let stopped = stop.clone();
+        let task = tokio::spawn(async move {
+            until_ready(&stopped, "test", || {
+                count.fetch_add(1, Ordering::SeqCst);
+                async { Err::<(), _>("busy") }
+            })
+            .await
+        });
+        tokio::task::yield_now().await;
+        assert_eq!(attempts.load(Ordering::SeqCst), 1);
+        for (index, seconds) in [5, 15, 60, 300, 300, 300].into_iter().enumerate() {
+            tokio::time::advance(Duration::from_secs(seconds - 1)).await;
+            tokio::task::yield_now().await;
+            assert_eq!(attempts.load(Ordering::SeqCst), index + 1);
+            tokio::time::advance(Duration::from_secs(1)).await;
+            tokio::task::yield_now().await;
+            assert_eq!(attempts.load(Ordering::SeqCst), index + 2);
+        }
+        stop.cancel();
+        assert_eq!(task.await.unwrap(), None);
     }
 
     #[tokio::test(start_paused = true)]
