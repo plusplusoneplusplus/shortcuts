@@ -117,8 +117,25 @@ pub const THREAD_RESOLVE_GUIDANCE: &str = concat!(
     "or a plan with more PRs to come. If new work arrives after you called it, call it again with resolved: false."
 );
 
+/// Lets the user watch and comment on a page while the agent builds it. Browser
+/// mode (`/browser`) has its own prompt.
+pub const OPEN_PAGE_GUIDANCE: &str = concat!(
+    "Web pages: when you build or change a page that a local dev server shows, open it with `browser` (action open) as soon as it runs, ",
+    "so the user can watch it beside the chat and comment on it. If it is already open in a tab, use that tab. ",
+    "The user may be typing: click or type in the page only when the task needs it. If the browser is not available, go on without it."
+);
+
+/// What the chat of a commit is told of `add_diff_comment`.
+pub const ADD_DIFF_COMMENT_GUIDANCE: &str = concat!(
+    "You have access to the `add_diff_comment` tool. ",
+    "Use it to leave review comments anchored to specific lines in the commit diff. ",
+    "When you identify bugs, issues, suggestions, or noteworthy patterns, call this tool ",
+    "with the file path, line numbers, and your comment. The comment will appear in the ",
+    "diff review panel for the user to browse and manage."
+);
+
 /// The guidance constants by their old export names, in declaration order.
-pub const GUIDANCE: [(&str, &str); 9] = [
+pub const GUIDANCE: [(&str, &str); 11] = [
     ("PROJECT_ARTIFACT_GUIDANCE", PROJECT_ARTIFACT_GUIDANCE),
     ("UI_SCREENSHOT_GUIDANCE", UI_SCREENSHOT_GUIDANCE),
     ("THREAD_BLOCKED_GUIDANCE", THREAD_BLOCKED_GUIDANCE),
@@ -128,6 +145,8 @@ pub const GUIDANCE: [(&str, &str); 9] = [
     ("THREAD_OWN_TASK_GUIDANCE", THREAD_OWN_TASK_GUIDANCE),
     ("THREAD_TESTS_GUIDANCE", THREAD_TESTS_GUIDANCE),
     ("THREAD_RESOLVE_GUIDANCE", THREAD_RESOLVE_GUIDANCE),
+    ("OPEN_PAGE_GUIDANCE", OPEN_PAGE_GUIDANCE),
+    ("ADD_DIFF_COMMENT_GUIDANCE", ADD_DIFF_COMMENT_GUIDANCE),
 ];
 
 /// One installed canvas extension, as the catalog lists it.

@@ -28,6 +28,7 @@ The CoC CLI, server and agent providers. Follow the [root guidance](../../AGENTS
 - Threads cannot start threads. They message the project chat or another thread.
 - Record a delegated job before it runs. The first final result wins, and child output cannot change where it is delivered.
 - A message to a project on another server, and its reply, go over the peer channel (`server/peers/project-messages.ts`). An older server gives an error that says to update it.
+- Only messages between projects are delivered from the job ledger (`isProjectMessage`). Rows of removed features (Sentinel hand-offs, delegated Ralph runs) in older ledgers are left as they are.
 
 ## Tools
 
