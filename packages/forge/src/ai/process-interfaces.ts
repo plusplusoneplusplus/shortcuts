@@ -963,7 +963,7 @@ export interface SerializedAIProcess {
     lastEventAt?: string;
 }
 
-export type ProcessEventType = 'process-added' | 'process-updated' | 'process-removed' | 'processes-cleared';
+export type ProcessEventType = 'process-added' | 'process-updated' | 'process-removed' | 'processes-removed' | 'processes-cleared';
 
 export interface ProcessEvent {
     type: ProcessEventType;
@@ -973,6 +973,8 @@ export interface ProcessEvent {
      * store when a listener needs them.
      */
     process?: AIProcess;
+    /** IDs deleted in one bulk write. */
+    processIds?: string[];
     /** The turn this change added, when it added one (a run's last turn and its end are one change). */
     turn?: ConversationTurn;
 }

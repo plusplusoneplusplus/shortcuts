@@ -4,7 +4,9 @@
  * server for a thread's sandbox until it answers, queueing first messages, and
  * making the sandboxes other servers ask for (`thread.start`). It does so when
  * it owns every store that takes; this process then only plans the threads its
- * own tools start, and shows what changes.
+ * own tools start, and shows what changes. It then also lists the threads' sandboxes
+ * and runs the report pass (`services/sandbox_thread_reports.rs`); this process
+ * tells it when a server pushed a change and hands the runs it finds to the chats.
  */
 import { internalChannel, storeOwner, type InternalChannelClient, type StoreId } from '@plusplusoneplusplus/coc-native';
 
@@ -19,6 +21,10 @@ export interface FrontThreadStarts {
     ask(projectId: string, id: string): Promise<{ status: number; message: string } | undefined>;
     /** The first chat of a sandbox was stored: queue it once the sandbox is prepared. */
     firstChat(sandboxId: string): Promise<void>;
+    /** The server with identity `from` pushed a change of its sandboxes: read it now. */
+    hostChanged(from: string): Promise<void>;
+    /** A thread's run ended: hand it back now. */
+    report(): Promise<void>;
 }
 
 /** Undefined when this process starts the threads. */
@@ -34,5 +40,7 @@ export function frontThreadStarts(
             return status === undefined ? undefined : { status, message: message ?? '' };
         },
         firstChat: async id => { await front.call('sandboxes', 'first-chat', { id }); },
+        hostChanged: async from => { await front.call('sandboxes', 'host-changed', { from }); },
+        report: async () => { await front.call('sandboxes', 'report-threads', {}); },
     };
 }

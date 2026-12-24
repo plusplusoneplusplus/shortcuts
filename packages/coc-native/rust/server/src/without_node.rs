@@ -36,8 +36,8 @@ const NOT_MOVED: &[&str] = &[
     "opening what phones, the chat apps, the queue, sandboxes, terminals and other CoC servers keep, which Node's first calls do",
     "bringing back the chats a restart cut off",
     "CoC's own MCP server at /mcp",
-    "callers that are not on this computer, and calls in encodings only Node reads",
-    "usage limits, what chats that hang or leave commands running need, notes' commits and sync, dreams, sandbox checks",
+    "calls with a compressed body",
+    "usage limits, what chats that hang or leave commands running need, telling pages about changed notes, dreams, sandbox checks",
 ];
 
 /// The lines that say what this process misses, for its log.
@@ -89,7 +89,7 @@ async fn serve(listener: TcpListener, answers: Arc<OwnAnswers>) {
                 Ok::<_, Infallible>(match own_answer(&answers, &req, body).await {
                     Some(answer) => answer,
                     None => {
-                        let what = asked_for(&req);
+                        let what = asked_for(&answers, &req);
                         let news = asked
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
@@ -136,8 +136,13 @@ async fn own_answer(
     }
     let path = path.strip_prefix(internal::PATH_PREFIX)?;
     if let Some(name) = path.strip_prefix("event/") {
+        let body = body.collect().await.map(|body| body.to_bytes()).unwrap_or_default();
+        let body = serde_json::from_slice(&body).unwrap_or_default();
         let answer = serde_json::json!({ "result": null });
-        return answers.hear(name).await.then(|| json_answer(StatusCode::OK, answer.to_string()));
+        return answers
+            .hear(name, &body)
+            .await
+            .then(|| json_answer(StatusCode::OK, answer.to_string()));
     }
     let name = path.strip_prefix("query/")?;
     let body = body.collect().await.map(|body| body.to_bytes()).unwrap_or_default();
@@ -154,7 +159,7 @@ async fn own_answer(
 
 /// The request as the log and the errors name it. A path may hold ids and
 /// file names, so only its first two parts are told.
-fn asked_for(req: &Request<()>) -> String {
+fn asked_for(answers: &OwnAnswers, req: &Request<()>) -> String {
     let path = req.uri().path();
     if let Some(call) = path.strip_prefix(internal::PATH_PREFIX) {
         return match call.split_once('/') {
@@ -163,7 +168,11 @@ fn asked_for(req: &Request<()>) -> String {
         };
     }
     if let Some(method) = path.strip_prefix("/rpc/") {
-        return method.to_owned();
+        // A service here may leave a kind of request to Node.
+        return match answers.serves(method) {
+            true => format!("some kind of request to {method}"),
+            false => method.to_owned(),
+        };
     }
     let known: Vec<&str> = path.split('/').skip(1).take(2).collect();
     format!("{} /{}", req.method(), known.join("/"))

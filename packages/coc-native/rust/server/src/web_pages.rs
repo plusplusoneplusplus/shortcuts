@@ -35,7 +35,7 @@ use crate::internal::{self, ChannelError, ErrorCode};
 use crate::live_config::{LiveConfig, NOT_OPEN};
 use crate::phone_ports::{decoded_path, invalid_address};
 use crate::proxy::{self, ProxyBody};
-use crate::services::{self, server_info, HttpCall, Registry};
+use crate::services::{server_info, Compression, HttpCall, Registry};
 
 /// The route of every address that [`is_page`].
 pub const EVERY_PAGE: &str = "/*";
@@ -428,7 +428,7 @@ async fn text_answer(
         let body = match encoding {
             Some("br") => file.brotli.get_or_try_init(|| brotli(file.body.clone())).await?,
             Some(_) => {
-                let gzip = || async { services::gzipped(file.body.clone()).await.ok_or(()) };
+                let gzip = || async { Compression::Gzip.compress(&file.body).await.ok_or(()) };
                 let failed = |()| "compressing it failed".to_owned();
                 file.gzip.get_or_try_init(gzip).await.map_err(failed)?
             }
@@ -449,7 +449,7 @@ async fn text_answer(
     Ok(res)
 }
 
-async fn brotli(body: Bytes) -> Result<Bytes, String> {
+pub async fn brotli(body: Bytes) -> Result<Bytes, String> {
     blocking(move || {
         let params = brotli::enc::BrotliEncoderParams {
             quality: BROTLI_QUALITY,

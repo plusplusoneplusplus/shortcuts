@@ -37,10 +37,12 @@ const COMPARED = [
 
 interface Answer { status: number; headers: Record<string, string | undefined>; body: string }
 
+const unpack: Record<string, (body: Buffer) => Buffer> = { gzip: gunzipSync, br: brotliDecompressSync };
+
 function post(baseUrl: string, path: string, headers: Record<string, string>, body: Buffer | string): Promise<Answer> {
     const url = new URL(path, baseUrl);
     return new Promise((resolve, reject) => {
-        const req = http.request(url, { method: 'POST', headers: { ...headers, 'content-length': String(Buffer.byteLength(body)) } }, res => {
+        const req = http.request(url, { method: 'POST', headers: 'transfer-encoding' in headers ? headers : { ...headers, 'content-length': String(Buffer.byteLength(body)) } }, res => {
             const chunks: Buffer[] = [];
             res.on('data', (chunk: Buffer) => chunks.push(chunk));
             res.on('end', () => {
@@ -48,8 +50,8 @@ function post(baseUrl: string, path: string, headers: Record<string, string>, bo
                 resolve({
                     status: res.statusCode ?? 0,
                     headers: Object.fromEntries(COMPARED.map(name => [name, res.headers[name] as string | undefined])),
-                    // The two zlibs may pack the same bytes differently.
-                    body: (res.headers['content-encoding'] === 'gzip' ? gunzipSync(body) : body).toString('base64'),
+                    // The two sides may pack the same bytes differently.
+                    body: (unpack[res.headers['content-encoding'] ?? '']?.(body) ?? body).toString('base64'),
                 });
             });
         });
@@ -188,6 +190,8 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
         ['server error', json, `{"baseUrl":"${proxy.url}/broken"}`],
         ['nothing listening', json, '{"baseUrl":"http://127.0.0.1:1"}'],
         ['port out of range', json, '{"baseUrl":"https://localhost:99999"}'],
+        ['unknown length', { ...json, 'transfer-encoding': 'chunked' }, `{"baseUrl":"${proxy.url}"}`],
+        ['long body', json, `{"baseUrl":"${proxy.url}","unknown":"${'x'.repeat(200_000)}"}`],
         ['charset', { 'content-type': 'application/json; charset=utf-8' }, '{}'],
         ['loopback origin', { ...json, origin: 'http://localhost:4000' }, '{}'],
         ['other origin', { ...json, origin: 'http://192.0.2.1:4000' }, '{}'],
@@ -651,6 +655,8 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             ['mixed', {}, mixed],
             ['mixed, gzip', { 'connect-accept-encoding': 'gzip' }, mixed],
             ['mixed, brotli first', { 'connect-accept-encoding': 'br, gzip' }, mixed],
+            ['mixed, a deadline', { 'connect-timeout-ms': '15000' }, mixed],
+            ['wrong deadline', { 'connect-timeout-ms': '15s' }, mixed],
             ['mixed, a page', { origin: 'http://localhost:4000' }, mixed],
             ['ours only', {}, reads([LIST, picker])],
             ['none ours', {}, reads(['coc.v1.ProjectService/ListRepos', '{"ids":["nope"]}'])],

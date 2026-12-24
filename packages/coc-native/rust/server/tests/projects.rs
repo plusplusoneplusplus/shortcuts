@@ -6,13 +6,17 @@
 mod common;
 
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use coc_native_core::chat_tools::side_notes::file_name;
+use coc_native_core::chat_tools::thread_resolve::ThreadResolveRequests;
 use coc_native_core::sqlite::{Database, Value as SqlValue};
-use coc_native_core::store::process_ops::{get_process_head_json, insert_process_json};
+use coc_native_core::store::process_ops::{
+    get_process_head_json, insert_process_json, update_process_json,
+};
 use coc_server::chat_database::ChatDatabase;
 use coc_server::services::project_upkeep::ProjectUpkeep;
+use coc_server::services::thread_resolves::{ReadState, ThreadResolves};
 use common::{node_answering, Front, NodeAnswer, Seen};
 use serde_json::{json, Value};
 
@@ -357,6 +361,136 @@ async fn a_thread_comes_back_when_its_reminder_is_due() {
     assert_eq!(body, json!({ "projectId": "group-a", "threadIds": r#"["due","sandbox:x"]"# }));
 }
 
+#[tokio::test]
+async fn a_thread_that_asked_is_resolved_once_nothing_waits() {
+    let data = tempfile::tempdir().unwrap();
+    let (_, _, node_side) = upkeep(data.path(), json!([])).await;
+    let remote = "UPDATE workspaces SET remote_url = 'git@github.com:Acme/App.git' WHERE id = 'ws'";
+    node_side.exec(remote).unwrap();
+    let requests = ThreadResolveRequests::new(node_side.clone()).unwrap();
+    for (id, status) in [
+        ("none", "completed"),
+        ("queue_merged", "completed"),
+        ("open", "completed"),
+        ("closed", "completed"),
+        ("unread", "completed"),
+        ("elsewhere", "completed"),
+        ("asked", "completed"),
+        ("decide", "completed"),
+        ("running", "running"),
+        ("failed", "failed"),
+    ] {
+        add_chat(&node_side, "group-a", id, status, json!({ "kept": id }));
+        requests.request(id, "2026-10-01T00:00:00.000Z").unwrap();
+    }
+    requests.request("gone", "2026-10-01T00:00:00.000Z").unwrap();
+    add_chat(&node_side, "group-a", "silent", "completed", json!({}));
+    let question =
+        json!([{ "batchId": "b", "questionId": "q", "question": "?", "detached": true }]);
+    let decision = json!([{ "id": "d", "question": "?", "options": [], "state": "open" }]);
+    for (id, field, value) in
+        [("asked", "pendingAskUser", question), ("decide", "decisions", decision)]
+    {
+        let updates = json!({ field: value }).to_string();
+        update_process_json(&node_side, id, &updates, &[field.to_owned()]).unwrap();
+    }
+    for (origin, number, task) in [
+        ("gh_acme_app", 1, "merged"),
+        ("gh_acme_app", 2, "merged"),
+        ("gh_acme_app", 3, "open"),
+        ("gh_acme_app", 4, "open"),
+        ("gh_acme_app", 5, "closed"),
+        ("gh_acme_app", 6, "unread"),
+        ("gh_other_app", 7, "elsewhere"),
+    ] {
+        let row = format!("'{origin}', '{number}', '{task}', '2026-10-0{number}'");
+        let columns = "workspace_id, pr_id, task_id, created_at";
+        let table = "pull_request_chat_bindings";
+        node_side.exec(&format!("INSERT INTO {table} ({columns}) VALUES ({row})")).unwrap();
+    }
+    // What the pull requests are; 6 can't be read.
+    let states =
+        [("1", "merged"), ("2", "closed"), ("3", "merged"), ("4", "draft"), ("5", "closed")];
+    let states = Arc::new(Mutex::new(std::collections::HashMap::from(states)));
+    let looks = Arc::new(Mutex::new(Vec::new()));
+    let read: ReadState = {
+        let (states, looks) = (Arc::clone(&states), Arc::clone(&looks));
+        Arc::new(move |(repo, number)| {
+            assert_eq!(repo, "ws");
+            let state = states.lock().unwrap().get(&*number).map(|state| (*state).to_owned());
+            looks.lock().unwrap().push(number);
+            Box::pin(async move { state.ok_or_else(|| "offline".to_owned()) })
+        })
+    };
+    let looked = || {
+        let mut looked = std::mem::take(&mut *looks.lock().unwrap());
+        looked.sort();
+        looked.join(" ")
+    };
+    let pending = || {
+        let pending = requests.list().unwrap().into_iter().map(|(id, _)| id);
+        let mut pending: Vec<_> = pending.collect();
+        pending.sort();
+        pending.join(" ")
+    };
+    let resolved = || {
+        let chats = column(&node_side, "json_extract(metadata, '$.threadResolution.at')");
+        let resolved = chats.iter().filter(|chat| !chat.ends_with(" null"));
+        resolved.cloned().collect::<Vec<_>>()
+    };
+    let (node, told) = node_answering([]).await;
+    let chats = ChatDatabase::default();
+    chats.open(data.path().to_str().unwrap()).unwrap();
+    let resolves = ThreadResolves::new(chats, read);
+
+    // The turns ended at midnight, less than half a minute ago.
+    let midnight = 1_790_812_800_000;
+    assert_eq!(resolves.run(&node, midnight + 29_000).await.ok(), Some(0));
+    assert_eq!(looked(), "");
+    assert_eq!(pending(), "asked closed decide elsewhere none open queue_merged running unread");
+
+    assert_eq!(resolves.run(&node, midnight + 30_000).await.ok(), Some(3));
+    let at = "2026-10-01T00:00:30.000Z";
+    let done = ["elsewhere", "none", "queue_merged"].map(|id| format!("{id} {at}"));
+    assert_eq!(resolved(), done);
+    assert_eq!(pending(), "asked decide open running unread");
+    // The newest first, and an open one is enough.
+    assert_eq!(looked(), "1 2 4 5 6");
+    let kept = get_process_head_json(&node_side, "none", true).unwrap().unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&kept).unwrap()["metadata"]["kept"], "none");
+    let mut events: Vec<_> = std::mem::take(&mut *told.lock().unwrap())
+        .into_iter()
+        .map(|(path, body)| {
+            assert!(path.ends_with("/event/chat-changed"), "{path}");
+            serde_json::from_str::<Value>(&body).unwrap()["chatId"].take()
+        })
+        .collect();
+    events.sort_by_key(Value::to_string);
+    assert_eq!(events, ["elsewhere", "none", "queue_merged"]);
+
+    // One that merged is not read again.
+    states.lock().unwrap().insert("4", "merged");
+    states.lock().unwrap().insert("6", "open");
+    assert_eq!(resolves.run(&node, midnight + 90_000).await.ok(), Some(1));
+    assert_eq!((looked().as_str(), pending().as_str()), ("3 4 6", "asked decide running unread"));
+    // The user wrote while its pull request was read.
+    let racing = {
+        let requests = requests.clone();
+        let read: ReadState = Arc::new(move |_| {
+            requests.cancel("unread").unwrap();
+            Box::pin(async { Ok("merged".to_owned()) })
+        });
+        let chats = ChatDatabase::default();
+        chats.open(data.path().to_str().unwrap()).unwrap();
+        ThreadResolves::new(chats, read)
+    };
+    assert_eq!(racing.run(&node, midnight + 150_000).await.ok(), Some(0));
+    assert_eq!(resolved().len(), 4);
+    // Two weeks on, what still waits is dropped.
+    assert_eq!(resolves.run(&node, midnight + 15 * 86_400_000).await.ok(), Some(0));
+    assert_eq!(pending(), "");
+}
+
 const NOW: &str = "2026-01-01T00:00:00.000Z";
 
 /// A project whose chat is `main`, and chats `(id, workspace, status)`.
@@ -420,8 +554,18 @@ async fn a_pause_holds_every_queue_before_it_stops_the_running_chats() {
     };
     let stop = |id: &str| ("project-chat".to_owned(), json!({ "chatId": id, "action": "stop" }));
     let got = asked(&front);
-    assert_eq!(got[2..6], [queue("group-a", true), queue("box", true), stop("main"), stop("b")]);
-    assert_eq!(got[6].0, "project-changed");
+    assert_eq!(
+        got[2..7],
+        [
+            queue("group-a", true),
+            queue("box", true),
+            stop("main"),
+            stop("b"),
+            ("project-chat".to_owned(), json!({ "chatId": "main", "action": "close" })),
+        ]
+    );
+    assert_eq!(got[7].0, "project-changed");
+    assert_eq!(got.len(), 8);
 
     let resumed = front.rpc(UPDATE, pause(Value::Null)).await["project"].take();
     assert_eq!((&resumed["pausedAt"], &resumed["pausedChatIds"]), (&Value::Null, &Value::Null));

@@ -106,7 +106,12 @@ impl OwnAnswers {
     }
 
     /// Hear the event `name`; false when only Node can do all it asks for.
-    pub async fn hear(&self, name: &str) -> bool {
+    pub async fn hear(&self, name: &str, body: &Value) -> bool {
+        if let ("repo-settings-saved", Some(repo)) = (name, body["workspaceId"].as_str()) {
+            if let Some(notes) = &self.stores.notes_sync {
+                notes.changed(repo, body["sync"] == "changed").await;
+            }
+        }
         let accounts = name == "accounts-changed";
         if accounts || ["repo-changed", "project-changed"].contains(&name) {
             self.refresh_git_roots().await;
@@ -197,6 +202,13 @@ impl OwnAnswers {
     /// The handler of the API call `method`, when it is answered here.
     pub fn call(&self, method: &str) -> Option<Handler> {
         self.calls.handler(method)
+    }
+
+    /// Whether coc-server answers the API call `method` for its clients.
+    pub fn serves(&self, method: &str) -> bool {
+        let served = self.served.get();
+        served
+            .is_some_and(|calls| calls.handler(method).is_some() || calls.stream(method).is_some())
     }
 
     async fn settings(&self, repo_id: &str) -> Result<Value, String> {

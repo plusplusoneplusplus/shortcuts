@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use regress::Regex;
-use serde_json::Value;
+use serde_json::{json, Value};
 use url::Url;
 
 use super::{normalize_remote_url, strict_decode_segment};
@@ -627,6 +627,31 @@ pub fn collect_plan(turns: &[Vec<Value>]) -> Vec<ToolCallMergePlan> {
         offset += turn.len();
     }
     plans
+}
+
+/// The tool calls of stored turns, each once, with what [`detect`] reads of
+/// them: coc-native's `collectToolCallsFromTurns`.
+pub fn calls_of_turns(turns: &Value) -> Vec<Value> {
+    let list = |value: &Value| value.as_array().cloned().unwrap_or_default();
+    let calls = |turn: &Value| {
+        let timeline = list(&turn["timeline"]).into_iter().map(|item| item["toolCall"].clone());
+        timeline.chain(list(&turn["toolCalls"])).collect()
+    };
+    let turns: Vec<Vec<Value>> = list(turns).iter().map(calls).collect();
+    let plans = collect_plan(&turns);
+    let all: Vec<Value> = turns.into_iter().flatten().collect();
+    let field = |index: u32, key: &str| all[index as usize][key].clone();
+    let merged = plans.iter().map(|plan| {
+        json!({
+            "id": field(plan.sources[0], "id"),
+            "name": field(plan.name, "name"),
+            "toolName": field(plan.tool_name, "toolName"),
+            "args": field(plan.args, "args"),
+            "result": field(plan.result, "result"),
+            "status": field(plan.status, "status"),
+        })
+    });
+    merged.collect()
 }
 
 #[cfg_attr(feature = "napi", napi_derive::napi(object))]

@@ -13,7 +13,7 @@
 //! (`schedule-context`), and after a change it reads the schedule again and
 //! updates the open pages (`schedule-changed`).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -273,12 +273,10 @@ fn event_trigger(event: &Json) -> Result<AutomationTrigger, Answer> {
     Ok(AutomationTrigger { kind: Some(Kind::RepoEvent(trigger)) })
 }
 
-/// A map crosses protobuf in any order, so one with several entries is Node's
-/// to answer: it keeps the order they are stored in.
 fn params(entry: &Json) -> Result<HashMap<String, String>, Answer> {
     match entry.get("params") {
         None | Some(Json::Null) => Ok(HashMap::new()),
-        Some(Json::Obj(fields)) if fields.len() < 2 => fields
+        Some(Json::Obj(fields)) => fields
             .iter()
             .map(|(key, value)| Ok((key.clone(), value.as_str().ok_or(Answer::Decline)?.into())))
             .collect(),
@@ -414,7 +412,9 @@ fn schedule_body(automation: &Automation, paths: Option<&[String]>) -> Json {
     if let Some(action) = automation.action.as_ref().filter(|_| has("action")) {
         let script = action.kind() == AutomationActionKind::Script;
         let per_item = action.chat_policy() == AutomationChatPolicy::OnePerItem;
-        let params = action.params.iter().map(|(key, value)| (key.clone(), string(value)));
+        // They come in no order.
+        let params: BTreeMap<_, _> = action.params.iter().collect();
+        let params = params.into_iter().map(|(key, value)| (key.clone(), string(value)));
         set("target", string(&action.prompt));
         set("targetType", string(if script { "script" } else { "prompt" }));
         set("params", Json::Obj(params.collect()));
@@ -473,14 +473,6 @@ fn check_triggers(automation: &Automation) -> Result<(), Answer> {
         return Err(invalid(format!("unsupported schedule trigger kind: {kind}")));
     }
     Ok(())
-}
-
-/// A request's params come in no order, so several are Node's to store.
-fn check_params(automation: &Automation) -> Result<(), Answer> {
-    match &automation.action {
-        Some(action) if action.params.len() > 1 => Err(Answer::Decline),
-        _ => Ok(()),
-    }
 }
 
 fn check_mask(paths: &[String]) -> Result<(), Answer> {
@@ -803,7 +795,6 @@ impl Service {
         if !is_valid_workspace_id(&workspace) {
             return Err(Answer::Decline);
         }
-        check_params(&wanted)?;
         let (workspace, time_zone) = self.workspace(&workspace).await?;
         let clock = CronClock::in_zone(Some(&time_zone));
         let entry = new_entry(
@@ -843,7 +834,6 @@ impl Service {
         let Found { schedules, workspace, time_zone, mut entry } = self.find(&wanted.id).await?;
         // What this front cannot answer goes to Node before anything changes.
         automation(&workspace, &time_zone, &entry, true)?;
-        check_params(&wanted)?;
 
         let mut id = text(&entry, "id")?.to_owned();
         let has = |path: &str| paths.iter().any(|p| p == path);

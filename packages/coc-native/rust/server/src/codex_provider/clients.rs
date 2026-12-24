@@ -168,6 +168,11 @@ impl CodexClients {
         lock(&self.0.warm).scopes.is_warm(key)
     }
 
+    /// Keys of chats with clients.
+    pub fn warm_keys(&self) -> Vec<String> {
+        lock(&self.0.warm).scopes.keys()
+    }
+
     /// Stop a chat's parked process, if it has one.
     pub async fn evict(&self, key: &str) {
         let start = {
