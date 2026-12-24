@@ -23,8 +23,6 @@ export interface HandOffs {
     settle(): Promise<void>;
     /** A result was recorded in the ledger. */
     onResult(job: DelegatedJob): Promise<void>;
-    /** A Ralph run's session became known. */
-    reconcileExecutionOwner(workspaceId: string, processId: string): Promise<void>;
     dispose(): void;
     /** What `coc-server` asks while it delivers the replies. */
     front: FrontRegistration;
@@ -43,7 +41,7 @@ export function createHandOffs(deps: HandOffDeps, owner: StoreOwner = storeOwner
     const front = repliesFrontRegistration(deps);
     if (owner === 'server') {
         const changed = () => internalChannel().call<void>('project_replies', 'changed', {});
-        return { settle: changed, onResult: changed, reconcileExecutionOwner: async () => {}, dispose: () => {}, front };
+        return { settle: changed, onResult: changed, dispose: () => {}, front };
     }
     const reviews = new DelegatedJobReviews(deps);
     const { getRetainedTask: _, ...resultDeps } = deps;
@@ -51,7 +49,6 @@ export function createHandOffs(deps: HandOffDeps, owner: StoreOwner = storeOwner
     return {
         settle: () => results.restore(),
         onResult: job => reviews.schedule(job),
-        reconcileExecutionOwner: (workspaceId, processId) => results.reconcileExecutionOwner(workspaceId, processId),
         dispose: () => {
             results.dispose();
             reviews.dispose();
