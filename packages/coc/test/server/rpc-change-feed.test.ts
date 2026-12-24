@@ -48,8 +48,7 @@ describe('signalsOfServerMessage', () => {
 
     it('maps the other store events to their topics', () => {
         const topics = (type: string) => signalsOfServerMessage({ type }).topics;
-        expect(signalsOfServerMessage({ type: 'queue-updated', queue: { repoId: 'r1' } } as never).topics).toEqual(['queue']);
-        expect(topics('queue-updated')).toEqual([]);
+        expect(topics('queue-updated')).toEqual(['queue']);
         expect(topics('tasks-changed')).toEqual(['tasks']);
         expect(topics('schedule-run-complete')).toEqual(['schedules']);
         expect(signalsOfServerMessage({ type: 'work-item-removed', itemId: 'w1' } as never)).toEqual({ topics: ['work_items'], ids: ['w1'] });
@@ -70,7 +69,7 @@ describe('signalServerMessage', () => {
         const heard: unknown[] = [];
         feed.listen((topic, workspaceId, ids) => heard.push([topic, workspaceId, ids]));
         signalServerMessage(feed, { type: 'process-added', process: { id: 'p1', workspaceId: 'ws' } } as never);
-        signalServerMessage(feed, { type: 'queue-updated', queue: { repoId: 'r1' } } as never);
+        signalServerMessage(feed, { type: 'queue-updated', repoId: 'r1' } as never);
         signalServerMessage(feed, { type: 'schedule-added', repoId: 'r2' } as never);
         expect(heard).toEqual([
             ['chats', 'ws', ['p1']],

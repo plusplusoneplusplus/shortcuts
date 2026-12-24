@@ -1,5 +1,6 @@
 /** Admin row primitives — shared presentational controls for settings surfaces. */
 
+import { useId, useLayoutEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { highlightSettingsTerms, matchesSettingsTerms, nodeText, useAdminSettingsSearch } from './adminSettingsSearch';
 import { tr } from '../../i18n';
@@ -33,6 +34,29 @@ export function AdminAdvanced({ children, 'data-testid': dataTestId }: { childre
     );
 }
 
+const UNNAMED_FORM_CONTROLS = 'input:not([type="hidden"]), select, textarea';
+
+/** Name form controls that have no label of their own after the row's name element, including ones added later. */
+function useNameRowControls(nameId: string) {
+    const controlRef = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        const root = controlRef.current;
+        if (!root) return;
+        const nameControls = () => {
+            root.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(UNNAMED_FORM_CONTROLS)
+                .forEach(el => {
+                    if (el.hasAttribute('aria-label') || el.hasAttribute('aria-labelledby') || Array.from(el.labels ?? []).some(l => l.textContent?.trim())) return;
+                    el.setAttribute('aria-labelledby', nameId);
+                });
+        };
+        nameControls();
+        const observer = new MutationObserver(nameControls);
+        observer.observe(root, { childList: true, subtree: true });
+        return () => observer.disconnect();
+    }, [nameId]);
+    return controlRef;
+}
+
 export interface AdminRowProps {
     name: ReactNode;
     hint?: ReactNode;
@@ -44,6 +68,8 @@ export interface AdminRowProps {
 export function AdminRow({ name, hint, keywords, children, 'data-testid': dataTestId }: AdminRowProps) {
     // In settings search mode a row hides itself unless it matches every term.
     const { terms, sectionText } = useAdminSettingsSearch();
+    const nameId = useId();
+    const controlRef = useNameRowControls(nameId);
     if (terms.length > 0
         && !matchesSettingsTerms([nodeText(name), nodeText(hint), keywords ?? '', sectionText].join(' '), terms)) {
         return null;
@@ -51,10 +77,10 @@ export function AdminRow({ name, hint, keywords, children, 'data-testid': dataTe
     return (
         <div className="ar-row" data-testid={dataTestId}>
             <div className="ar-label-block">
-                <div className="ar-name">{highlightSettingsTerms(name, terms)}</div>
+                <div className="ar-name" id={nameId}>{highlightSettingsTerms(name, terms)}</div>
                 {hint && <div className="ar-hint">{highlightSettingsTerms(hint, terms)}</div>}
             </div>
-            <div className="ar-control">{children}</div>
+            <div className="ar-control" ref={controlRef}>{children}</div>
         </div>
     );
 }

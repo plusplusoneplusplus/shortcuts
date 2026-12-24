@@ -26,9 +26,10 @@ use crate::codex_turns::CodexTurns;
 use crate::copilot_cli::CopilotCli;
 use crate::copilot_request::configured_servers;
 use crate::copilot_run::{Run, Shared};
+use crate::copilot_turns::Conn;
 
 /// How long a Copilot turn that should have ended may take to say so.
-const STUCK: Duration = Duration::from_secs(60);
+pub(crate) const STUCK: Duration = Duration::from_secs(60);
 /// How long a Copilot turn may go without a sign of life.
 const IDLE: Duration = Duration::from_secs(60 * 60);
 /// The limit of a Copilot question whose caller has a deadline of its own,
@@ -41,6 +42,8 @@ pub(crate) struct Question {
     pub model: Option<String>,
     /// The chat mode it runs in; `None` for a caller that has none.
     pub mode: Option<&'static str>,
+    /// Files for Copilot, as `session.send` takes them.
+    pub attachments: Js,
     pub limit: Duration,
     /// It may use every tool, as nobody is there to allow one. `false` for one
     /// that only answers.
@@ -112,7 +115,7 @@ impl OneShots {
             Ok(cli) => cli,
             Err(error) => return Some(Err(error)),
         };
-        let answer = self.ask_copilot(&cli, question, mcp_servers, deadline).await;
+        let answer = self.ask_copilot(cli.conn(), question, mcp_servers, deadline).await;
         tokio::spawn(cli.stop());
         answer
     }
@@ -122,7 +125,7 @@ impl OneShots {
     /// ends by the question's limit leaves the model working.
     pub async fn ask_copilot(
         &self,
-        cli: &CopilotCli,
+        cli: &Arc<Conn>,
         question: &Question,
         mcp_servers: Js,
         deadline: Instant,
@@ -135,12 +138,13 @@ impl OneShots {
             ("mode", given(question.mode)),
             ("mcpServers", mcp_servers),
             ("workingDirectory", given(question.folder.as_deref())),
+            ("attachments", question.attachments.clone()),
             ("timeoutMs", limit),
             ("idleTimeoutMs", Js::Num(question.limit.min(IDLE).as_millis() as f64)),
         ]);
         let allowed = if question.work { "approve-once" } else { "reject" };
         let (lines, mut told) = mpsc::unbounded_channel();
-        let run = Run::new(cli.conn(), self.copilot.clone(), request, lines, None);
+        let run = Run::new(cli, self.copilot.clone(), request, lines, None);
         // It ends the session in the CLI, also when nobody waits any more.
         tokio::spawn(Arc::clone(&run).drive());
         let result = async {

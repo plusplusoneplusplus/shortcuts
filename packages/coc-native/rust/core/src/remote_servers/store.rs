@@ -54,6 +54,15 @@ fn string_field<'a>(value: &'a Js, name: &str) -> Checked<&'a str> {
     Some(js_trim(text)).filter(|text| !text.is_empty()).ok_or_else(|| format!("{name} is required"))
 }
 
+/// A host alias or `user@host` as `ssh` takes it, never one of its options.
+fn normalize_ssh_host(value: &Js) -> Checked<Js> {
+    let host = string_field(value, "host")?;
+    if host.starts_with('-') {
+        return Err("host must not start with \"-\"".into());
+    }
+    Ok(Js::str(host))
+}
+
 /// An absolute http(s) URL without trailing slashes.
 pub fn normalize_url(value: &Js) -> Checked<String> {
     let Js::Str(text) = value else { return Err("url must be a string".into()) };
@@ -127,7 +136,7 @@ pub fn create_input(value: &Js) -> Checked<Js> {
         }
         Some("ssh") => {
             let label = label()?;
-            let host = Js::str(string_field(&value.prop("host"), "host")?);
+            let host = normalize_ssh_host(&value.prop("host"))?;
             let port = Js::Num(normalize_local_port(&value.prop("localPort"))?);
             Ok(address(label, vec![("host", host), ("localPort", port)]))
         }
@@ -155,7 +164,7 @@ fn update_input(value: &Js) -> Checked<Js> {
         patch.set("tunnelId", Js::Str(normalize_tunnel_id(id)?));
     }
     if let Some(host) = value.get("host") {
-        patch.set("host", Js::str(string_field(host, "host")?));
+        patch.set("host", normalize_ssh_host(host)?);
     }
     if let Some(port) = value.get("localPort") {
         patch.set("localPort", Js::Num(normalize_local_port(port)?));

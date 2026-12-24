@@ -32,6 +32,7 @@ pub mod claude_run;
 pub mod claude_turns;
 pub mod cli;
 pub mod clocks;
+pub mod codex_provider;
 pub mod codex_turns;
 pub mod command_line;
 mod compaction;
@@ -60,6 +61,7 @@ pub mod page_sockets;
 pub mod pairings;
 pub mod peer_links;
 pub mod pr_watches;
+pub mod project_replies;
 pub mod prompt_completion;
 pub mod proxy;
 mod pull_request_lookup;
@@ -107,8 +109,10 @@ use coc_base::turn_owner::{process_turn_owners, TurnProvider};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
+use crate::chat_database::ChatDatabase;
 use crate::chat_runner::{ChatTurns, Providers};
 use crate::child::{FrontEnv, NodeCommand};
+use crate::codex_provider::{CodexLaunch, CodexProvider};
 use crate::copilot_clis::{CliSettings, CopilotClis};
 use crate::copilot_provider::CopilotProvider;
 use crate::proxy::Readiness;
@@ -126,14 +130,15 @@ fn stores_for(services: &ServiceOwners) -> Result<Stores, String> {
     Ok(Stores::for_owners(owners))
 }
 
-/// Refuses the remote servers without the database their records are in, and
-/// the schedules' runs without the schedules, that database and the queue.
+/// Refuses a store without the ones that it needs.
 fn check_stores(owners: &StoreOwners) -> Result<(), String> {
     let needed = [
         (StoreId::RemoteServers, StoreId::Sqlite, "its records are there"),
         (StoreId::ScheduleRuns, StoreId::Schedules, "it reads them"),
         (StoreId::ScheduleRuns, StoreId::Sqlite, "its records are there"),
         (StoreId::ScheduleRuns, StoreId::Queue, "it hears from there how a run ended"),
+        (StoreId::ProjectReplies, StoreId::Sqlite, "its records are there"),
+        (StoreId::ProjectReplies, StoreId::Queue, "it hears from there when a turn ended"),
     ];
     for (store, needs, why) in needed {
         if owners.owner(store) == StoreOwner::Server && owners.owner(needs) == StoreOwner::Node {
@@ -194,13 +199,19 @@ fn chat_turns_here(stores: &Stores, entry: &Path) -> Result<Option<TurnsHere>, S
         return Ok(None);
     };
     let (copilot, claude) = (here(TurnProvider::Copilot), here(TurnProvider::Claude));
-    if !copilot && !claude {
+    let codex = here(TurnProvider::Codex);
+    if !copilot && !claude && !codex {
         return Ok(None);
     }
     let Some(agent_tools) = &stores.agent_tools else {
         return Err(format!(
             "{}=server with {}=server needs {}=server: a turn from this queue gets its tools here",
-            if copilot { TurnProvider::Copilot } else { TurnProvider::Claude }.env_var(),
+            match (copilot, claude) {
+                (true, _) => TurnProvider::Copilot,
+                (_, true) => TurnProvider::Claude,
+                _ => TurnProvider::Codex,
+            }
+            .env_var(),
             StoreId::Queue.env_var(),
             StoreId::AgentTools.env_var()
         ));
@@ -212,6 +223,14 @@ fn chat_turns_here(stores: &Stores, entry: &Path) -> Result<Option<TurnsHere>, S
     } else {
         None
     };
+    let codex = if codex {
+        let launch = CodexLaunch::for_process(entry).ok_or_else(|| {
+            format!("{}=server: the home folder is not known", TurnProvider::Codex.env_var())
+        })?;
+        Some(Arc::new(CodexProvider::new(launch, chats.clone())))
+    } else {
+        None
+    };
     Ok(Some(TurnsHere {
         turns: ChatTurns::new(
             chats.clone(),
@@ -220,6 +239,7 @@ fn chat_turns_here(stores: &Stores, entry: &Path) -> Result<Option<TurnsHere>, S
             stores.shell_scripts.clone(),
         ),
         copilot,
+        codex,
         claude: claude.then(|| claude_turns::ClaudeTurns::writing_to(Some(chats.clone()))),
     }))
 }
@@ -228,6 +248,7 @@ fn chat_turns_here(stores: &Stores, entry: &Path) -> Result<Option<TurnsHere>, S
 struct TurnsHere {
     turns: ChatTurns,
     copilot: Option<Arc<CopilotProvider>>,
+    codex: Option<Arc<CodexProvider>>,
     claude: Option<claude_turns::ClaudeTurns>,
 }
 
@@ -236,6 +257,9 @@ impl TurnsHere {
         let mut providers = Providers::new();
         if let Some(copilot) = &self.copilot {
             providers.push(("copilot", copilot.clone()));
+        }
+        if let Some(codex) = &self.codex {
+            providers.push(("codex", codex.clone()));
         }
         if let Some(claude) = &self.claude {
             providers.push(("claude", Arc::new(claude.provider(node.clone()))));
@@ -295,6 +319,11 @@ fn internal_registry(
     }
     Ok(registry)
 }
+
+/// Before the reason on the last line of a start that only the user can put right.
+const CANNOT_START: &str = "[coc-server] CoC can't start: ";
+/// Its exit code, sysexits' EX_CONFIG: starting again won't help.
+const CANNOT_START_EXIT: i32 = 78;
 
 /// How the server ended.
 pub struct Ended {
@@ -444,7 +473,10 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
     let local = Arc::new(OnceLock::new());
     let proxy =
         tokio::spawn(proxy::serve_with(listener, secret.clone(), ready_rx, Arc::clone(&local)));
-    let health = tokio::spawn(child::wait_healthy(listening, options.ready_timeout));
+    // Moving a large chat database takes minutes.
+    let chats = stores.chats.clone();
+    let moving = move || chats.as_ref().is_some_and(ChatDatabase::is_opening);
+    let health = tokio::spawn(child::wait_healthy(listening, options.ready_timeout, moving));
     tokio::pin!(health);
     let mut health_done = false;
     let mut signals = Signals::new();
@@ -549,6 +581,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     if let Some(runs) = stores.schedule_runs.clone() {
                         tokio::spawn(runs.start(node.clone()));
                     }
+                    if let Some(replies) = stores.project_replies.clone() {
+                        tokio::spawn(replies.start(node.clone()));
+                    }
                     if let Some(auto_pull) = stores.auto_pull.clone() {
                         tokio::spawn(async move { auto_pull.start(node).await });
                     }
@@ -582,6 +617,14 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                 child::forward_signal(&mut node, signal);
             }
         }
+    };
+    // Last, so that whoever started this process shows the reason.
+    let code = match stores.chats.as_ref().and_then(ChatDatabase::failure) {
+        Some(reason) => {
+            eprintln!("{CANNOT_START}{reason}");
+            CANNOT_START_EXIT
+        }
+        None => code,
     };
     proxy.abort();
     internal.abort();

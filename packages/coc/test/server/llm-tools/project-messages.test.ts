@@ -11,7 +11,7 @@ import { parseThreadResultPayload, THREAD_RESULT_PREFIX } from '@plusplusoneplus
 import { createSendMessageTools } from '../../../src/server/llm-tools/send-message-tool';
 import { createListProjectsTool, type ProjectMessagesCapability } from '../../../src/server/llm-tools/project-messages';
 import { createProjectThreadsTool } from '../../../src/server/llm-tools/project-threads-tool';
-import { projectReplyPrompt } from '../../../src/server/delegation/delegated-job-reviews';
+import { projectReplyPrompt } from '@plusplusoneplusplus/coc-native';
 import { RemoteChatAdmissionError, type WorkspaceDirectory } from '../../../src/server/servers/workspace-directory';
 
 const invocation = { sessionId: 's', toolCallId: 'c', toolName: 'send_message', arguments: {} } as never;

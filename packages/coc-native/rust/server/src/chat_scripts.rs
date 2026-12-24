@@ -202,6 +202,7 @@ impl ChatScripts<'_> {
             limit: SKILL_LIMIT,
             work: true,
             folder: self.text("workingDirectory").map(str::to_owned),
+            ..Question::default()
         };
         let (provider, launch) = prompt_completion::agent(self.node).await?;
         Ok(self.models.ask(&provider, &launch, &question).await?.text)

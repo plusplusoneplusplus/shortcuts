@@ -48,7 +48,6 @@ describe('ServerTurns', () => {
     });
 
     it.each([
-        ['a /goal', { prompt: '/goal all tests pass' }],
         ['a Ralph mode chat', { mode: 'ralph' }],
         ['a Ralph session', { context: { ralph: { sessionId: 's' } } }],
         ['a task that is no chat', { kind: 'run-script', script: 'ls' }],

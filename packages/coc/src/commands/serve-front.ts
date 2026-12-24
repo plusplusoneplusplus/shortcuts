@@ -280,6 +280,11 @@ export function waitForFront(options: WaitForFrontOptions): Promise<number> {
                 done(code ?? (signal ? signalExitCode(signal) : 1));
                 return;
             }
+            // It has logged the reason itself.
+            if (code === FRONT_CANNOT_START_EXIT) {
+                done(code);
+                return;
+            }
             done(cannotStart(`exited (${signal ? `signal ${signal}` : `code ${code}`}) before the server was ready`));
         });
     });

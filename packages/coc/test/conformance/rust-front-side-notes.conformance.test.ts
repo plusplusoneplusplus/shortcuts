@@ -3,6 +3,8 @@
  * and deleting side notes, and the answers that are not kept. Compares
  * coc-server's and Node's answers, what each asks the model (made up,
  * `side-note-control.mjs`) and what each stores.
+ * A second front asks the scripted Copilot CLI itself
+ * (COC_STORE_OWNER_AGENT_CATALOG=server), and must tell it the same as Node.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
@@ -159,5 +161,68 @@ describe.skipIf(why !== undefined)(`Rust front side notes${why ? ` [skipped: ${w
         fs.writeFileSync(`${log}.open`, '');
         expect(await reply).toMatchObject({ status: 404, body: { message: 'Side-note not found' }, byFront: true });
         expect((await notes.list(WS, chat)).some(note => note.id === id)).toBe(false);
+    }, 60_000);
+});
+
+const CLI = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/copilot/fake-cli.cjs');
+
+describe.skipIf(why !== undefined).each(['sdk', 'direct'])('Rust front side notes that coc-server asks Copilot for, transport %s', transport => {
+    let front: RustFront;
+    let logs: string;
+    const log = () => path.join(logs, 'log');
+
+    beforeAll(async () => {
+        logs = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-side-notes-'));
+        front = await startRustFront('127.0.0.1', {
+            COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server', COC_SERVICE_OWNER_CHAT_SERVICE: 'server', COC_STORE_OWNER_AGENT_CATALOG: 'server',
+            // Signed in nowhere, so nothing goes to the network.
+            COPILOT_HOME: path.join(logs, 'copilot'),
+            COC_SIDE_NOTE_LOG: log(), COC_SIDE_NOTE_CLI: CLI,
+            NODE_OPTIONS: `--import=${pathToFileURL(path.join(__dirname, 'side-note-control.mjs')).href}`,
+        }, false, undefined, ['copilot:', `  transformTransport: ${transport}`]);
+        fs.mkdirSync(path.join(front.dataDir, 'repos', WS), { recursive: true });
+    }, 180_000);
+    afterAll(async () => {
+        await front?.close();
+        fs.rmSync(logs, { recursive: true, force: true });
+    });
+
+    /** Both servers answer alike and tell the CLI alike; coc-server's answer and what the CLI got. */
+    async function same(quickAsk: string | undefined, request: object): Promise<{ status: number; body: Loose; told: Loose[] }> {
+        fs.writeFileSync(path.join(front.dataDir, 'repos', WS, 'preferences.json'), JSON.stringify(quickAsk ? { defaultModels: { quickAsk } } : {}));
+        const runs: Array<{ status: number; body: Loose; told: Loose[] }> = [];
+        for (const node of [true, false]) {
+            fs.writeFileSync(log(), '');
+            const { status, body, byFront } = await oneAnswer(front.url, 'sendMessage', { workspaceId: WS, ...request }, node);
+            expect(byFront).toBe(!node);
+            const told = fs.readFileSync(log(), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line
+                .replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, 'ID').replace(/coc-images-\w+/g, 'IMAGES')) as Loose)
+                // Each client says hello in its own words, which its own tests cover, and says goodbye when it likes.
+                .filter(({ method }) => ['session.create', 'session.send', 'session.model.switchTo'].includes(method as string));
+            runs.push({ status, body: JSON.parse(JSON.stringify(body).replace(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, 'TIME')) as Loose, told });
+        }
+        expect(runs[1], JSON.stringify(request)).toEqual(runs[0]);
+        return runs[1];
+    }
+    const sent = (told: Loose[]) => told.filter(({ method }) => method === 'session.send').map(({ params }) => params as Loose);
+
+    it.each([undefined, ' gpt-chosen ', 'claude-chosen', 'gone-model'])('asks about text with the repo model %s', async model => {
+        const { status, body, told } = await same(model, { sideNote: { anchor }, text: 'Why?' });
+        if (transport === 'direct') {
+            // Asked once more with the default model, which gets as far as the missing sign-in.
+            expect([status === 200, body.message, told]).toEqual([false, 'Selected Copilot credential could not be read.', []]);
+            return;
+        }
+        expect(sent(told)[0].prompt).toContain('Question: Why?');
+        if (model !== 'gone-model') {
+            expect(status).toBe(200);
+            expect(JSON.stringify(told)).toContain(model?.trim() ?? 'gpt-6-luna');
+        }
+    }, 60_000);
+
+    it.each([undefined, 'gpt-chosen'])('asks about a picture with the repo model %s', async model => {
+        const { status, body, told } = await same(model, { sideNote: { image: PNG }, text: 'What?' });
+        expect([status, body.message.sideNote.usedVision]).toEqual([200, true]);
+        expect(sent(told)[0].attachments).toMatchObject([{ type: 'file', displayName: 'region-0.png' }]);
     }, 60_000);
 });

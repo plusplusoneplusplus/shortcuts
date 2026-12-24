@@ -27,6 +27,14 @@ fn re_flags(pattern: &str, flags: &str) -> Regex {
     Regex::with_flags(pattern, flags).expect("valid forge git regex")
 }
 
+/// Refuse a Git address, remote or branch that git would read as an option.
+pub fn check_git_argument(name: &str, value: &str) -> Result<(), String> {
+    if js_trim(value).starts_with('-') {
+        return Err(format!("{name} must not start with \"-\""));
+    }
+    Ok(())
+}
+
 /// `git version` output to `[major, minor]`: the first `digits.digits` in it.
 pub fn parse_git_version(text: &str) -> Option<[f64; 2]> {
     static VERSION: LazyLock<Regex> = LazyLock::new(|| re(r"(\d+)\.(\d+)"));

@@ -30,6 +30,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use coc_native_core::dreams::now_millis;
@@ -50,6 +51,7 @@ use crate::rpc::{self, Upstream};
 use crate::shell_scripts::ShellScripts;
 use crate::teams_mcp_tokens::TeamsMcpTokens;
 use crate::turn_end::TurnEnd;
+use crate::turn_goal::{self, GoalChecker};
 use crate::turn_guard::{Approvals, Guard};
 use crate::turn_prompt::TurnPrompt;
 use crate::turn_tools::{self, TurnTools};
@@ -283,6 +285,22 @@ impl ChatTurns {
     }
 }
 
+/// Checks a goal with the chat's own provider and model.
+struct ChatModel<'a> {
+    turns: &'a Inner,
+    settings: &'a Settings,
+}
+
+#[async_trait]
+impl GoalChecker for ChatModel<'_> {
+    async fn check(&self, prompt: &str) -> Result<String, String> {
+        let provider = self.turns.provider(&self.settings.provider);
+        let provider = provider.ok_or("the chat's provider does not run here")?;
+        let limit = Duration::from_millis(turn_goal::CHECK_TIMEOUT_MS);
+        provider.answer(prompt, self.settings.model.as_deref(), limit).await
+    }
+}
+
 struct ChatRunner {
     turns: Arc<Inner>,
     node: Upstream,
@@ -397,7 +415,17 @@ impl ChatRunner {
             }),
         )
         .await;
-        let reply = self.provide(end, &turn, &tools, stop).await;
+        let reply = match turn_goal::parse_command(turn.ask.text()) {
+            None => self.provide(end, &turn, &tools, stop).await,
+            Some(condition) => {
+                let checker = ChatModel { turns: &self.turns, settings: &turn.settings };
+                let tools = &tools;
+                end.goal(&turn, &condition, &checker, stop, |round| async move {
+                    self.provide(end, &round, tools, stop).await
+                })
+                .await
+            }
+        };
         if reply.error.is_none() && !stop.is_cancelled() {
             tools.answered();
         }

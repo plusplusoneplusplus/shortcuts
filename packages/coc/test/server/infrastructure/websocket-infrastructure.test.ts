@@ -46,11 +46,8 @@ function makeRegistry(): any {
         getStats: vi.fn().mockReturnValue({ queued: 0, running: 0, total: 0, isPaused: false, isDraining: false }),
         getQueued: vi.fn().mockReturnValue([]),
         getRunning: vi.fn().mockReturnValue([]),
-        getHistory: vi.fn().mockReturnValue([]),
-        getRepoGate: vi.fn().mockReturnValue(undefined),
     };
     return {
-        getQueueForRepo: vi.fn().mockReturnValue(mockManager),
         getAllQueues: vi.fn().mockReturnValue(new Map()),
         _mockManager: mockManager,
     };
@@ -204,109 +201,26 @@ describe('createWebSocketInfrastructure', () => {
     });
 
     describe('queue change wiring', () => {
-        it.each(['queued', 'running'] as const)('preserves a resumed conversation identity in %s snapshots', status => {
-            const ws = createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager);
-            const broadcast = vi.spyOn(ws, 'broadcastProcessEvent');
-            const task = { id: 'follow-up-job', repoId: 'r1', type: 'chat', status,
-                processId: 'queue_existing-chat', payload: { processId: 'queue_existing-chat' } };
-            registry._mockManager[status === 'queued' ? 'getQueued' : 'getRunning'].mockReturnValue([task]);
-            bridge.emit('queueChange', { repoPath: '/repo', repoId: 'r1', type: 'updated' });
-            const message = broadcast.mock.calls[0][0] as any;
-            expect(message.queue[status][0].processId).toBe('queue_existing-chat');
-        });
-
-        it('broadcasts queue-updated when bridge emits queueChange', () => {
+        it('signals the changed repo, without what is in its queue', () => {
             const ws = createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager);
             const broadcast = vi.spyOn(ws, 'broadcastProcessEvent');
 
-            bridge.emit('queueChange', { repoPath: '/repo', repoId: 'r1', type: 'enqueued' });
+            bridge.emit('queueChange', { repoPath: '/repo', repoId: 'repo-123', type: 'enqueued', taskId: 't1' });
 
-            // Expect 2 broadcasts: per-repo + aggregate
-            expect(broadcast).toHaveBeenCalledTimes(2);
-            const types = broadcast.mock.calls.map((c) => (c[0] as any).type);
-            expect(types).toEqual(['queue-updated', 'queue-updated']);
+            expect(broadcast.mock.calls).toEqual([[{ type: 'queue-updated', repoId: 'repo-123' }]]);
         });
 
-        it('per-repo broadcast includes repoId', () => {
-            const ws = createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager);
-            const broadcast = vi.spyOn(ws, 'broadcastProcessEvent');
+        it('logs the totals of every queue', () => {
+            const stats = { queued: 2, running: 1, total: 3, isPaused: false, isDraining: false };
+            registry._mockManager.getStats.mockReturnValue(stats);
+            registry.getAllQueues.mockReturnValue(new Map([['/a', registry._mockManager], ['/b', registry._mockManager]]));
+            createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager);
+            const log = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
 
-            bridge.emit('queueChange', { repoPath: '/repo', repoId: 'repo-123', type: 'enqueued' });
+            bridge.emit('queueChange', { repoPath: '/a', repoId: 'r1', type: 'enqueued', taskId: 't1' });
 
-            const perRepo = broadcast.mock.calls[0][0] as any;
-            expect(perRepo.queue.repoId).toBe('repo-123');
-        });
-
-        it('aggregate broadcast has no repoId', () => {
-            const ws = createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager);
-            const broadcast = vi.spyOn(ws, 'broadcastProcessEvent');
-
-            bridge.emit('queueChange', { repoPath: '/repo', repoId: 'r1', type: 'enqueued' });
-
-            const aggregate = broadcast.mock.calls[1][0] as any;
-            expect(aggregate.queue.repoId).toBeUndefined();
-        });
-
-        it('per-repo and aggregate broadcasts carry frozen and frozenUntil', () => {
-            // Regression: mapQueued is a field whitelist. When it dropped the
-            // freeze fields the SPA lost the frozen badge (and its Unfreeze
-            // menu item) on the very next queue change.
-            const frozenUntil = Date.now() + 3_600_000;
-            const frozenTask = {
-                id: 'frozen-1', repoId: 'r1', status: 'queued',
-                frozen: true, frozenUntil, payload: { prompt: 'hold me' },
-            };
-            registry._mockManager.getQueued.mockReturnValue([frozenTask]);
-            registry.getAllQueues.mockReturnValue(new Map([['r1', registry._mockManager]]));
-
-            const ws = createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager);
-            const broadcast = vi.spyOn(ws, 'broadcastProcessEvent');
-
-            bridge.emit('queueChange', { repoPath: '/repo', repoId: 'r1', type: 'frozen' });
-
-            for (const call of broadcast.mock.calls) {
-                const queued = (call[0] as any).queue.queued;
-                expect(queued).toHaveLength(1);
-                expect(queued[0].frozen).toBe(true);
-                expect(queued[0].frozenUntil).toBe(frozenUntil);
-            }
-        });
-
-        it('queue broadcasts include payload.provider for chat tasks', () => {
-            registry._mockManager.getQueued.mockReturnValue([
-                {
-                    id: 'q-provider',
-                    repoId: 'repo-1',
-                    type: 'chat',
-                    priority: 1,
-                    status: 'queued',
-                    displayName: 'Provider task',
-                    createdAt: '2026-01-01',
-                    payload: {
-                        kind: 'chat',
-                        mode: 'ask',
-                        provider: 'codex',
-                        planFilePath: '/data/repos/abc/tasks/provider/task.md',
-                    },
-                },
-            ]);
-
-            const ws = createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager);
-            const broadcast = vi.spyOn(ws, 'broadcastProcessEvent');
-
-            bridge.emit('queueChange', { repoPath: '/repo', repoId: 'repo-1', type: 'enqueued' });
-
-            const perRepo = broadcast.mock.calls[0][0] as any;
-            expect(perRepo.queue.queued[0].payload.provider).toBe('codex');
-        });
-
-        it('does not call getHistory on managers', () => {
-            const ws = createWebSocketInfrastructure(server, store, bridge, registry, scheduleManager);
-            vi.spyOn(ws, 'broadcastProcessEvent');
-
-            bridge.emit('queueChange', { repoPath: '/repo', repoId: 'r1', type: 'enqueued' });
-
-            expect(registry._mockManager.getHistory).not.toHaveBeenCalled();
+            expect(log).toHaveBeenCalledWith('[Queue] enqueued task=t1 — queued=4 running=2 ws_clients=0\n');
+            log.mockRestore();
         });
     });
 

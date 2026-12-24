@@ -13,7 +13,7 @@ import type { EditorView } from '@tiptap/pm/view';
 import { RichEditor } from '@plusplusoneplusplus/tiptap-react/editor';
 import { CodeBlock, codeLowlight } from '@plusplusoneplusplus/tiptap-react/code-block';
 import { ResizableImage } from '@plusplusoneplusplus/tiptap-react/image';
-import { MermaidBlock } from '@plusplusoneplusplus/tiptap-react/mermaid';
+import { MermaidBlock } from './extensions/mermaidBlock';
 import { MathInline, MathDisplay } from '@plusplusoneplusplus/tiptap-react/math';
 import { MapBlock } from '@plusplusoneplusplus/tiptap-embeds/map';
 import { PdfBlock } from './extensions/pdfBlock';

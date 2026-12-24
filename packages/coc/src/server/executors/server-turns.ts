@@ -21,7 +21,6 @@ import { internalChannel, resolveWorkspaceExecutionContext, storeOwner, turnOwne
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 import type { Attachment, BackgroundTasksInfo, CompactResult, SendMessageOptions } from '../../agents';
-import { parseGoalCommand } from '../goal/goal-loop';
 import { isChatPayload, type ChatPayload, type ChatProvider } from '../tasks/task-types';
 import type { McpOAuthRequiredEvent } from './chat-turn-runner';
 
@@ -103,14 +102,13 @@ export class ServerTurns {
 
     /**
      * Whether coc-server runs this turn, with the scripts and actions the task
-     * has around it. Left to the executors here: `/goal` and Ralph.
+     * has around it. Left to the executors here: Ralph.
      */
     takes(task: QueuedTask, provider: ChatProvider): boolean {
         if (!this.#offers.get(task.id)?.providers.has(provider) || !isChatPayload(task.payload)) {return false;}
         const payload = task.payload as unknown as ChatPayload;
         return payload.mode !== 'ralph'
-            && !payload.context?.ralph
-            && parseGoalCommand(payload.prompt ?? '') === undefined;
+            && !payload.context?.ralph;
     }
 
     /** Have coc-server run the turn, to its end. */
