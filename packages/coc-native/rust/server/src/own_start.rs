@@ -85,6 +85,7 @@ pub async fn open(
     (host, port): (String, u16),
     served: Arc<OnceLock<Registry>>,
 ) -> Result<OwnAnswers, String> {
+    let entry = coc_base::paths::real_entry(&entry);
     let live = stores.settings.clone();
     let (with_accounts, tokens_of) = (stores.accounts.is_some(), home.data_dir.clone());
     let pasted = tokens_of.clone();
@@ -138,8 +139,7 @@ fn open_all(
         git_ops.open_in(folder).map_err(|error| error.message)?;
     }
     if let Some(pages) = &stores.web_pages {
-        let entry = coc_base::paths::real_entry(entry);
-        pages.open(data_dir.clone(), dashboard(&entry), host)?;
+        pages.open(data_dir.clone(), dashboard(entry), host)?;
     }
     eprintln!("[coc-server] data folder: {shown}");
     Ok(())

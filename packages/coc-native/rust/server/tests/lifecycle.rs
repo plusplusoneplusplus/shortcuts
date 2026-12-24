@@ -323,12 +323,13 @@ fn runs_without_node_and_says_what_is_missing() {
 #[test]
 fn opens_its_data_folder_without_node() {
     let dir = tempfile::tempdir().unwrap();
-    let dist = dir.path().join("coc").join("dist");
+    let lib = dir.path().join("lib");
+    let dist = lib.join("coc").join("dist");
     let dashboard = dist.join("server").join("spa").join("client").join("dist");
     std::fs::create_dir_all(&dashboard).unwrap();
     std::fs::write(dashboard.join("bundle.js"), "let page;").unwrap();
     std::fs::write(dashboard.join("bundle.css"), "body {}").unwrap();
-    let modules = dir.path().join("node_modules").join("@plusplusoneplusplus");
+    let modules = lib.join("node_modules").join("@plusplusoneplusplus");
     let shipped = modules.join("forge").join("resources").join("bundled-skills").join("grill-me");
     std::fs::create_dir_all(&shipped).unwrap();
     std::fs::write(shipped.join("SKILL.md"), "---\nname: grill-me\n---\n").unwrap();
@@ -344,7 +345,18 @@ fn opens_its_data_folder_without_node() {
     let pasted = std::fs::File::create(&old_paste).unwrap();
     pasted.set_modified(std::time::SystemTime::now() - day).unwrap();
     drop(pasted);
-    let entry = dist.join("index.js");
+    let script = dist.join("index.js");
+    std::fs::write(&script, "").unwrap();
+    // An installed `coc` is a link to it.
+    #[cfg(unix)]
+    let entry = {
+        let link = dir.path().join("bin").join("coc");
+        std::fs::create_dir(link.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&script, &link).unwrap();
+        link
+    };
+    #[cfg(not(unix))]
+    let entry = script;
     let front = Front::start_with_env(
         "no-such-node",
         &["--data-dir", data.to_str().unwrap()],
