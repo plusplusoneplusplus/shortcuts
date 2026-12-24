@@ -423,10 +423,19 @@ async fn this_process_puts_replies_into_chats_that_still_take_them() {
 
     server.until("m4", "delivered").await;
     server.changed().await;
-    let asked = server.asked("query/queue-change");
-    assert_eq!(asked.len(), 1, "{asked:?}");
-    let task: Value = serde_json::from_str(asked[0]["args"].as_str().unwrap()).unwrap();
-    assert_eq!(task[0]["id"], format!("pending-asks-{receipt}"));
+    // The pass that the delivery makes once at its start may ask for the task
+    // too, since this Node stores none; the task's id makes them one.
+    let tasks = || {
+        let asked = server.asked("query/queue-change");
+        assert!(!asked.is_empty() && asked.iter().all(|asked| asked["op"] == "enqueue"));
+        let id = |asked: &Value| {
+            let args: Value = serde_json::from_str(asked["args"].as_str().unwrap()).unwrap();
+            args[0]["id"].as_str().unwrap().to_owned()
+        };
+        asked.iter().map(id).collect::<std::collections::BTreeSet<_>>()
+    };
+    let once = std::collections::BTreeSet::from([format!("pending-asks-{receipt}")]);
+    assert_eq!(tasks(), once);
     assert_eq!(server.asked("query/project-reply-deliver").len(), 0);
 
     // Somebody takes it out of the chat: it does not come again.
@@ -434,7 +443,7 @@ async fn this_process_puts_replies_into_chats_that_still_take_them() {
     server.database.exec(gone).unwrap();
     server.changed().await;
     assert_eq!(why(server.until("m1", "failed").await), "Follow-up cancelled");
-    assert_eq!(server.asked("query/queue-change").len(), 1);
+    assert_eq!(tasks(), once);
 }
 
 /// Every state that a stop can leave between the steps of a reply's way: this

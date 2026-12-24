@@ -52,6 +52,14 @@ describe('pull request watches kept by coc-server', () => {
         ]);
     });
 
+    it('names a turn that ended, whose result does not depend on the answer', async () => {
+        const { call, watches } = setUp();
+        await watches.turnEnded('chat', true);
+        expect(call).toHaveBeenCalledWith('pr_watches', 'turn_ended', { chatId: 'chat', autoFix: true });
+        call.mockRejectedValueOnce(new Error('the database is busy'));
+        await watches.turnEnded('chat', false);
+    });
+
     it('says why a repair by hand did not start', async () => {
         const { call, watches } = setUp();
         call.mockResolvedValueOnce({ error: null });

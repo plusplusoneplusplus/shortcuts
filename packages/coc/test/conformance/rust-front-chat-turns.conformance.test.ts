@@ -1074,9 +1074,10 @@ describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`messages c
         });
         await host.serve();
         await host.settled(id, 'completed', 6);
-        expect(said(id)).toEqual(['hello', 'cron says', 'wake soon']);
-        expect(host.turns(id).filter(({ role }) => role === 'user').map(turn => JSON.parse(String(turn.turn_source ?? 'null')) as unknown))
-            .toEqual([null, { source: 'cron', cronId: 'look' }, { source: 'wakeup', wakeupId: 'soon' }]);
+        // Both are due when the server took more than two seconds to start, and then either may come first.
+        const turns = host.turns(id).filter(({ role }) => role === 'user').map(turn => [String(turn.content), JSON.parse(String(turn.turn_source ?? 'null')) as unknown]);
+        expect(turns.sort(([a], [b]) => String(a).localeCompare(String(b))))
+            .toEqual([['cron says', { source: 'cron', cronId: 'look' }], ['hello', null], ['wake soon', { source: 'wakeup', wakeupId: 'soon' }]]);
         await until(() => {
             expect(host.query('SELECT tick_count, consecutive_failures FROM crons')).toEqual([{ tick_count: 1, consecutive_failures: 0 }]);
             expect(host.query('SELECT status FROM wakeups')).toEqual([{ status: 'fired' }]);
