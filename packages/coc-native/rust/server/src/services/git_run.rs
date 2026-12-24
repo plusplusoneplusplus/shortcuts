@@ -18,6 +18,9 @@
 //!
 //! Removing a worktree is `git_worktrees`', and a commit's chat `commit_chats`'.
 //!
+//! Switching a branch asks the chat database whether a chat runs in the repo;
+//! without that database or the jobs here it is Node's.
+//!
 //! Left to Node: notes, and what needs the queue, an AI call or
 //! workspaces. A request goes to Node only before anything ran: once an
 //! operation started, its failure is answered here, so it never runs twice.
@@ -42,6 +45,9 @@ use coc_native_core::providers::util::iso_from_millis;
 use coc_native_core::server_git::git_reads::status_from_char;
 use coc_native_core::server_git::git_rules::{clone_args, clone_name};
 use coc_native_core::server_git::safe_pull::{self, PullResult};
+use coc_native_core::sqlite::process_reads::ProcessFilter;
+use coc_native_core::sqlite::Database;
+use coc_native_core::store::process::count_processes;
 use coc_native_core::transcripts::json::Json;
 
 use super::git_notes::Notes;
@@ -118,9 +124,19 @@ async fn run(
     if jobs.is_none() && in_background(&op) {
         return Err(Answer::Decline);
     }
+    let database = chats.and_then(|chats| chats.get());
+    // Its answer depends on the jobs and the chats that run.
+    if matches!(op, Op::BranchSwitch(_)) && (jobs.is_none() || database.is_none()) {
+        return Err(Answer::Decline);
+    }
     let root = repo_root(node.addr, &req.repo_id).await?;
     let safe_directory = safe_directory::entry_for(&root).await;
     let repo = Repo { id: req.repo_id, root, safe_directory, node, jobs, credentials };
+    if let (Op::BranchSwitch(name), Some(database)) = (&op, database) {
+        let name = name.clone();
+        let switch = async move { repo.switch_branch(&name, database).await };
+        return tokio::spawn(switch).await.map_err(|_| failed())?;
+    }
     // On its own task: a client that goes away must not leave a change
     // unreported or a job unsettled.
     tokio::spawn(async move { repo.run(op).await }).await.map_err(|_| failed())?
@@ -199,6 +215,7 @@ fn runs_here(op: &Op) -> bool {
                 | Op::Commit(_)
                 | Op::Amend(_)
                 | Op::BranchCreate(_)
+                | Op::BranchSwitch(_)
                 | Op::BranchRename(_)
                 | Op::BranchDelete(_)
                 | Op::Merge(_)
@@ -670,6 +687,42 @@ impl Repo {
     ) -> Result<RunResponse, Answer> {
         let result = self.branch(op, input(fields)).await?;
         self.changed(trigger).await;
+        Ok(outcome(&result))
+    }
+
+    /// Switch to a local branch, unless work runs here or a change could be lost.
+    async fn switch_branch(&self, name: &str, chats: Database) -> Result<RunResponse, Answer> {
+        let refuse = |why: &str| Err(ConnectError::new(Code::FailedPrecondition, why).into());
+        let name = s(required(name, "branch_switch")?);
+        let id = self.id.clone();
+        let jobs = self.job_store(move |jobs, _| Ok(jobs.get_running(&id, None).len())).await?;
+        let of_repo = ProcessFilter {
+            workspace_id: Some(self.id.clone()),
+            statuses: Some(["queued", "running", "cancelling"].map(str::to_owned).to_vec()),
+            ..Default::default()
+        };
+        let chats = tokio::task::spawn_blocking(move || count_processes(&chats, &of_repo)).await;
+        let chats = chats.map_err(|_| failed())?;
+        if jobs > 0 || chats.map_err(|error| failed_to("reading the running chats", error))? > 0 {
+            return refuse("Cannot switch branches while workspace work is active");
+        }
+        let state = self.branch("getRepoState", input(vec![])).await?;
+        if text(&state, "operation") != "none" || !strings(&state, "conflictFiles").is_empty() {
+            return refuse(
+                "Resolve the current Git operation or conflicts before switching branches",
+            );
+        }
+        let status = self.branch("getRepositoryStatus", input(vec![])).await?;
+        if status == Json::Null {
+            return refuse("Cannot read repository status; branch was not switched");
+        }
+        if flag(&status, "dirty") {
+            return refuse("Commit or stash your changes before switching branches");
+        }
+        let result = self.branch("switchBranch", input(vec![("branchName", name)])).await?;
+        if succeeded(&result) {
+            self.changed("branch-switch").await;
+        }
         Ok(outcome(&result))
     }
 
