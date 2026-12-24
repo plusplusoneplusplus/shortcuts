@@ -242,7 +242,7 @@ async fn header_for(
     if host != "dev.azure.com" && !host.ends_with(".visualstudio.com") {
         return Ok(None);
     }
-    let token = credentials.active_ado_token(&scope.data_dir).await?;
+    let token = credentials.ado_token(&scope.data_dir, None).await?;
     Ok(Some(format!("Authorization: Bearer {}", token.expose())))
 }
 

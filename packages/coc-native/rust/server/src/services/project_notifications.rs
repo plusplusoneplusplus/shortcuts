@@ -90,8 +90,7 @@ impl ProjectNotifications {
             loop {
                 let error = following.receive(&node, &mut seen).await;
                 let _ = following.sent.send(None);
-                eprintln!("[coc-server] the chat changes from the Node server ended: {error}");
-                tokio::time::sleep(RECONNECT_DELAY).await;
+                rpc::before_reconnect("the chat changes", &error, RECONNECT_DELAY).await;
             }
         });
         notifications

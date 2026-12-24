@@ -77,7 +77,7 @@ impl CopilotCli {
         let command = launch.command.clone();
         let options = CopilotSpawnOptions { command, args, cwd: None, env: Some(env) };
         let (ended, closed) = watch::channel(false);
-        let conn = Conn::start(options, move |lines| {
+        let conn = Conn::start(options, None, move |lines| {
             for line in &lines {
                 if line["kind"] == "closed" {
                     let _ = ended.send(true);

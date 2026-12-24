@@ -17,6 +17,7 @@
 //   account.getQuota   -> a plan's usage; with FAKE_COPILOT_QUOTA=fail an error
 //   account.getCurrentAuth -> { authInfo } of the type FAKE_COPILOT_AUTH, or null;
 //                         an error with FAKE_COPILOT_AUTH=fail
+//   account.getAllUsers -> two accounts; the signed-in one has FAKE_COPILOT_TOKEN
 //
 // Sessions, for scripted chat turns (coc's Copilot turn parity test):
 //   session.create / session.resume -> { sessionId, workspacePath }; resuming
@@ -56,6 +57,7 @@ function write(message) {
     process.stdout.write(body);
 }
 
+const account = { host: 'https://github.com', login: 'someone' };
 const waiting = new Map();
 let buffer = Buffer.alloc(0);
 let serverIds = 1;
@@ -382,11 +384,17 @@ function onMessage(message) {
                 chat: { isUnlimitedEntitlement: true, entitlementRequests: 0, usedRequests: 0, remainingPercentage: 100 },
             } } });
             break;
+        case 'account.getAllUsers':
+            write({ jsonrpc: '2.0', id, result: [
+                { authInfo: { type: 'user', host: account.host, login: 'other' }, token: 'gho_other' },
+                { authInfo: { type: 'user', ...account }, token: process.env.FAKE_COPILOT_TOKEN },
+            ] });
+            break;
         case 'account.getCurrentAuth':
             if (process.env.FAKE_COPILOT_AUTH === 'fail') {
                 write({ jsonrpc: '2.0', id, error: { code: -32000, message: 'no auth' } });
             } else {
-                write({ jsonrpc: '2.0', id, result: { authInfo: process.env.FAKE_COPILOT_AUTH ? { type: process.env.FAKE_COPILOT_AUTH } : null } });
+                write({ jsonrpc: '2.0', id, result: { authInfo: process.env.FAKE_COPILOT_AUTH ? { type: process.env.FAKE_COPILOT_AUTH, ...account } : null } });
             }
             break;
         case 'fail':

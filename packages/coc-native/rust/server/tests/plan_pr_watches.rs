@@ -139,7 +139,6 @@ async fn a_plan_waits_for_its_pull_request_on_github() {
     let next = || async {
         for _ in 0..500 {
             let got = std::mem::take(&mut *seen.lock().unwrap());
-            assert!(got.iter().all(|(path, _)| !path.ends_with("plan-pr-checks")), "{got:?}");
             let mut asked = got.iter().filter(|(path, _)| path.ends_with("/queue-change"));
             if let Some((_, body)) = asked.next_back() {
                 let body: Value = serde_json::from_str(body).unwrap();

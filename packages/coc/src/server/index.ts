@@ -1,6 +1,7 @@
 import type { AddressInfo } from 'net';
 import { createPairingPort, createPhoneGateCheck, createTunnelPhonePort, hasTunnelPhones, installTailnetGate, type PairingPort, type TunnelPhonePort } from './phone-gate';
 import { createTailnetListener, type TailnetListener } from './tailnet-listener';
+import { frontPhonePorts, openFrontPhonePorts } from './front-phone-ports';
 import { takeFrontConfig } from './front';
 import { takeOwnerSwitches } from './owner-switches';
 import { createFrontEventHandler } from './front-events';
@@ -19,7 +20,8 @@ import * as http from 'http';
 import * as path from 'path';
 import * as os from 'os';
 import * as fs from 'fs';
-import { CanvasExtensionHostRegistry } from './canvas-extensions/host-registry';
+import { FrontCanvasExtensions } from './canvas-extensions/front-canvas-extensions';
+import { CanvasExtensionHostRegistry, type CanvasExtensionRegistryOptions } from './canvas-extensions/host-registry';
 import { releaseOrchestratorWarmClients } from './executors/orchestrator-profile';
 import { listCanvasMcpServers } from './canvas-extensions/mcp-server-list';
 import { createCanvasExtensionOps } from './canvas-extensions/canvas-extension-ops';
@@ -29,7 +31,7 @@ import { startEventLoopWatchdog, trackRequest } from './logging/event-loop-watch
 import { installRequestPhases } from './logging/request-phases';
 import { builtinRoutes, createRequestHandler } from './router';
 import { createRpcWebSocketServer } from './rpc/rpc-websocket';
-import { getOrCreateServerIdentity, internalChannel, serverWritesTurns, storeOwner, turnWrites } from '@plusplusoneplusplus/coc-native';
+import { asarUnpackedPath, getOrCreateServerIdentity, internalChannel, serverWritesTurns, storeOwner, turnWrites } from '@plusplusoneplusplus/coc-native';
 import { registerAllRoutes } from './routes/index';
 import { ProcessWebSocketServer, toProcessSummary } from './streaming/websocket';
 import { generateDashboardHtml } from './spa';
@@ -121,7 +123,7 @@ import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
 import { FrontPeerChannel } from './peers/front-peer-channel';
 import { PeerChannel } from './peers/peer-channel';
 import { startPeerLinks } from './peers/peer-links';
-import { registerPeerRpc } from './peers/peer-rpc';
+import { peerRpcRunner, registerPeerRpc } from './peers/peer-rpc';
 import { signalSandboxOrigins, startSandboxChangeSignals } from './peers/sandbox-changes';
 import { createNotesFileOps } from './notes/notes-file-ops';
 import { gitInfoCache } from './git/git-info-cache';
@@ -543,16 +545,22 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const unsubscribeKustoConfig = runtimeConfigService.onChange(() => kustoRuntime.syncConfig());
     const extensionCanvasStore = new CanvasStore(dataDir);
     for (const workspace of await store.getWorkspaces()) extensionCanvasStore.listCanvases(workspace.id);
-    const canvasExtensionHosts = new CanvasExtensionHostRegistry({
+    const canvasNotifier = createCanvasUpdateNotifier({ processStore: store, getWsServer: () => wsServer });
+    const canvasExtensionDeps = {
         getOwnerScriptRunner: () => bridge.runOwnerScript,
         listMcpServers: owner => listCanvasMcpServers({ store, dataDir, workspaceId: owner.workspaceId }),
-        deleteGeneratedRecords: owner => { deleteGeneratedCanvasRecords(extensionCanvasStore, owner); },
-        loadInstances: (owner, key) => loadCanvasExtensionInstances(extensionCanvasStore, owner, key),
-        listExtensions: owner => resolveOwnerCanvasExtensions({ ...owner, dataDir, store, config: runtimeConfigService.config }),
         config: () => runtimeConfigService.config, store, dataDir,
         log: message => getServerLogger().warn(message),
         send: (...args) => canvasExtensionCallbacks.send(...args),
         ephemeralQuery: (...args) => canvasExtensionCallbacks.ephemeralQuery(...args),
+    } satisfies Partial<CanvasExtensionRegistryOptions>;
+    const frontCanvasExtensions = storeOwner('canvas_extensions') === 'server'
+        ? new FrontCanvasExtensions({ ...canvasExtensionDeps, canvasStore: extensionCanvasStore, notifier: canvasNotifier }) : undefined;
+    const canvasExtensionHosts = frontCanvasExtensions ?? new CanvasExtensionHostRegistry({
+        ...canvasExtensionDeps,
+        deleteGeneratedRecords: owner => { deleteGeneratedCanvasRecords(extensionCanvasStore, owner); },
+        loadInstances: (owner, key) => loadCanvasExtensionInstances(extensionCanvasStore, owner, key),
+        listExtensions: owner => resolveOwnerCanvasExtensions({ ...owner, dataDir, store, config: runtimeConfigService.config }),
     });
     const unsubscribeCanvasExtensionsConfig = runtimeConfigService.onChange(() => {
         void canvasExtensionHosts.syncConfig().catch(error => getServerLogger().warn({ error }, 'Canvas extension cleanup failed'));
@@ -561,16 +569,17 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         config: () => runtimeConfigService.config,
         hosts: canvasExtensionHosts,
         canvasStore: extensionCanvasStore,
-        notifier: createCanvasUpdateNotifier({ processStore: store, getWsServer: () => wsServer }),
+        notifier: canvasNotifier,
     };
 
     // Reconcile durable owners before exposing routes; never start extension code during recovery.
-    for (const owner of await listSessionWorkspaceOwners(dataDir)) {
+    if (canvasExtensionHosts instanceof FrontCanvasExtensions) {await canvasExtensionHosts.start();}
+    else for (const owner of await listSessionWorkspaceOwners(dataDir)) {
         const conversation = await store.getProcess(owner.processId, owner.workspaceId);
         if (!conversation || conversation.metadata?.workspaceId !== owner.workspaceId) {
             await canvasExtensionHosts.stopConversation(owner, true);
         } else {
-            try { reconcileGeneratedPublications({ ...canvasExtensionRuntime, ...owner, dataDir, processStore: store }); }
+            try { reconcileGeneratedPublications({ ...canvasExtensionRuntime, hosts: canvasExtensionHosts, ...owner, dataDir, processStore: store }); }
             catch (error) { getServerLogger().warn({ error, ...owner }, 'Generated canvas recovery failed; retained for retry'); }
         }
     }
@@ -1088,6 +1097,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     let pairingPort: PairingPort | undefined;
     let tunnelPhonePort: TunnelPhonePort | undefined;
     const useDedicatedPhonePort = resolvedConfig.serve.devTunnelPhonePortEnabled !== false;
+    const phonePorts = storeOwner('phone_ports') === 'server' ? frontPhonePorts() : undefined;
     runtimeConfigService.onChange(() => changeFeed.notify('config'));
     // Open file explorers watch their repo through the EventService `files` target.
     const explorerWatcher = new ExplorerWatcher(workspaceId => repoTreeService.resolveRepoRoot(workspaceId), undefined, watchService);
@@ -1097,12 +1107,12 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         getPort: () => front?.port ?? (Number(new URL(localBaseUrl).port) || port),
         getServer: () => ({ name: runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname), identity: serverIdentity }),
         scheduler: backgroundScheduler,
-        tailnet: { ensureListening: () => tailnet ? tailnet.ensureListening() : Promise.reject(new Error('the server is still starting')) },
-        pairingPort: {
+        tailnet: phonePorts?.tailnet ?? { ensureListening: () => tailnet ? tailnet.ensureListening() : Promise.reject(new Error('the server is still starting')) },
+        pairingPort: phonePorts?.pairingPort ?? {
             ensure: () => pairingPort ? pairingPort.ensure() : Promise.reject(new Error('the server is still starting')),
             close: () => pairingPort?.close() ?? Promise.resolve(),
         },
-        tunnelPhonePort: useDedicatedPhonePort ? {
+        tunnelPhonePort: useDedicatedPhonePort ? phonePorts?.tunnelPhonePort ?? {
             ensure: () => tunnelPhonePort ? tunnelPhonePort.ensure() : Promise.reject(new Error('the server is still starting')),
         } : undefined,
     };
@@ -1183,6 +1193,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         ralphSessions: rpcDeps.ralphSessions,
         chatTimers: cronInfra?.frontTimers,
         prWatches: triggerInfra?.frontWatches,
+        frontCanvasExtensions,
         serverBrowser: serverBrowser instanceof FrontServerBrowser ? serverBrowser : undefined,
         remoteServers: frontRemoteServers,
         peerChannel: frontPeerChannel,
@@ -1213,14 +1224,17 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     });
     // Phones: tailnet peers pass auth-sdk's phone gate before any handler, also on a
     // wildcard bind; SSH one-time keys reach only the CreateDevice-only pairing port.
+    // While coc-server owns the ports it has checked them, and this checks tailnet peers again.
     const phoneGate = createPhoneGateCheck(dataDir);
     installRemoteProxy(server, () => remoteServerRuntime.list());
     installTailnetGate(server, phoneGate);
     installRequestBoundary(server);
-    pairingPort = createPairingPort(server, phoneGate);
-    server.on('close', () => { void pairingPort?.close(); });
+    if (!phonePorts) {
+        pairingPort = createPairingPort(server, phoneGate);
+        server.on('close', () => { void pairingPort?.close(); });
+    }
     // Dev Tunnel phones reach this loopback port through a tunnel port of its own.
-    if (useDedicatedPhonePort) {
+    if (useDedicatedPhonePort && !phonePorts) {
         tunnelPhonePort = createTunnelPhonePort(server, phoneGate, dataDir, () => front?.port ?? (server.address() as AddressInfo).port);
         server.on('close', () => { void tunnelPhonePort?.close(); });
     }
@@ -1294,7 +1308,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // made for to read them again: a change from before now is not lost.
     void sandboxOrigins.then(origins => signalSandboxOrigins(peerChannel, origins));
     // Calls from servers that dial this one run against its own API.
-    registerPeerRpc(peerChannel, () => handleRpc.router());
+    // With coc-server keeping the channel, it checks each call and leaves
+    // those it does not answer itself to this server's router.
+    if (frontPeerChannel) {frontPeerChannel.answerCalls(peerRpcRunner(() => handleRpc.router()));} else {registerPeerRpc(peerChannel, () => handleRpc.router());}
     const stopPeerLinks = startPeerLinks(peerChannel, () => remoteServerRuntime.list(), backgroundScheduler);
     server.on('close', () => { stopSandboxSignals(); stopPeerLinks(); peerChannel.close(); });
     wsServer.browserControl.setEnabledGetter(() => runtimeConfigService.config.browserControl.enabled);
@@ -1317,12 +1333,18 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     }
 
     await new Promise<void>((resolve, reject) => { server.on('error', reject); server.listen(port, host, resolve); });
+    if (phonePorts) {await openFrontPhonePorts({ dataDir, host: publicHost, port: front?.port ?? port, tunnelPort: useDedicatedPhonePort });}
+    if (storeOwner('web_pages') === 'server') {
+        await internalChannel().call('web_pages', 'open', { dataDir, dist: asarUnpackedPath(DASHBOARD_DIST_DIR), host: publicHost });
+    }
     if (front) {await internalChannel().listening((server.address() as AddressInfo).port);}
     if (tunnelPhonePort && hasTunnelPhones(dataDir)) {
         tunnelPhonePort.ensure().catch(err => process.stderr.write(`[devices] Dev Tunnel phone port: ${err instanceof Error ? err.message : String(err)}\n`));
     }
-    tailnet = createTailnetListener({ main: server, dataDir, host: publicHost, gate: phoneGate, getPort: () => front?.port ?? (server.address() as AddressInfo).port, scheduler: backgroundScheduler });
-    server.on('close', () => { void tailnet?.close(); });
+    if (!phonePorts) {
+        tailnet = createTailnetListener({ main: server, dataDir, host: publicHost, gate: phoneGate, getPort: () => front?.port ?? (server.address() as AddressInfo).port, scheduler: backgroundScheduler });
+        server.on('close', () => { void tailnet?.close(); });
+    }
     void teamsMessagingManager.readStatus().then(({ enabled }) => enabled ? teamsMessagingManager.connect() : undefined).catch(err => {
         process.stderr.write(`[TeamsMessaging] startup connection failed: ${err instanceof Error ? err.message : String(err)}\n`);
     });

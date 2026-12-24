@@ -26,11 +26,15 @@ function installedVersion(name: string): string {
     return (runtimeRequire(`${name}/package.json`) as { version: string }).version;
 }
 
-/** The Linux package for `provider`, at the version this server's own CLI has. */
-export function wslCliPackage(provider: WslAgentProvider, distro: Pick<WslDistro, 'arch' | 'musl'>, versionOf: (name: string) => string = installedVersion): CliPackage {
-    const version = provider === 'claude' ? CLAUDE_AGENT_SDK_VERSION
+/** The version of this server's own CLI for `provider`, which the one in WSL has too. */
+export function wslCliVersion(provider: WslAgentProvider, versionOf: (name: string) => string = installedVersion): string {
+    return provider === 'claude' ? CLAUDE_AGENT_SDK_VERSION
         : versionOf(provider === 'codex' ? '@openai/codex' : `@github/copilot-sdk-${process.platform}-${process.arch}`);
-    return wslAgentCliPackage({ provider, arch: distro.arch, musl: distro.musl, version });
+}
+
+/** The Linux package for `provider`, at the version this server's own CLI has. */
+export function wslCliPackage(provider: WslAgentProvider, distro: Pick<WslDistro, 'arch' | 'musl'>, versionOf?: (name: string) => string): CliPackage {
+    return wslAgentCliPackage({ provider, arch: distro.arch, musl: distro.musl, version: wslCliVersion(provider, versionOf) });
 }
 
 /** Download a package's tarball, checked against the registry's hash. */

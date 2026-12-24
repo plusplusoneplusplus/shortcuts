@@ -22,8 +22,7 @@ mod native_scheduler;
 pub mod notification_scheduler;
 #[cfg(feature = "napi")]
 mod request;
-#[cfg(feature = "napi")]
-mod trouter_rules;
+pub mod trouter_rules;
 #[cfg(feature = "napi")]
 mod whatsapp_bot;
 

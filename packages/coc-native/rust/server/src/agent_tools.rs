@@ -13,8 +13,13 @@
 //! database holds is read and written here, pull requests are opened and looked
 //! up here, the web is searched here ([`web_search`]), and Kusto is asked here
 //! ([`crate::kusto`]). Projects ([`projects`]), artifacts and comments ([`documents`])
-//! are read and changed here too. The chat's timers and pull request watches are set here when
-//! this process owns them ([`Timers`]). The few operations
+//! are read and changed here too, and a turn that runs here has its comments
+//! marked resolved here ([`resolved_comments`]). The chat's timers and pull request watches are set here when
+//! this process owns them ([`Timers`]), and so are the sandboxes and other
+//! servers asked and changed ([`machines`]) and the messages chats send each
+//! other ([`Messages`]). The canvas tools and those that canvas extensions bring
+//! run in [`crate::canvas_extensions`], and `browser` drives the browsers this
+//! process has ([`Browsers`]). The few operations
 //! only Node can answer (another server's chats, the dashboard, a chat's pull
 //! request links) are asked of it one by one (`agent-tool-op`). Every other tool runs whole in Node
 //! (`agent-tool-call`). A tool the user has to approve runs here only once Node,
@@ -26,8 +31,12 @@
 //!
 //! Nothing here logs what a call carries.
 
+mod browser;
 mod documents;
+mod machines;
+mod messages;
 mod projects;
+mod resolved_comments;
 mod scripts;
 mod timers;
 mod web_search;
@@ -39,6 +48,7 @@ use coc_base::store_owner::StoreId;
 use coc_base::CancellationToken;
 use coc_native_core::agent_rules;
 use coc_native_core::canvas::{js, CanvasStore};
+use coc_native_core::canvas_extensions::Owner;
 use coc_native_core::dreams::now_millis;
 use coc_native_core::llm_tools::kusto::ROW_SAMPLE;
 use coc_native_core::llm_tools::{self, Host, HostFuture, ToolError, ToolResult};
@@ -56,6 +66,7 @@ use coc_native_core::transcripts::json::Json;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use crate::canvas_extensions::{CanvasExtensions, TOOLS as CANVAS_TOOLS};
 use crate::chat_database::ChatDatabase;
 use crate::decisions;
 use crate::internal::{ChannelError, ErrorCode, Registry};
@@ -66,14 +77,23 @@ use crate::pull_request_opener::{remote_url, Opener};
 use crate::rpc::{self, Upstream};
 use crate::transforms::Transforms;
 
+pub use browser::Browsers;
+pub use machines::Machines;
+pub use messages::Messages;
+use resolved_comments::Resolving;
 pub use timers::Timers;
 
 /// What Node may run here by name (`run`).
-const SHARED: [&str; 3] =
-    ["decisions.answer", "decisions.postAuthRefusal", "decisions.clearAuthRefusal"];
+const SHARED: [&str; 4] = [
+    "browser.forget",
+    "decisions.answer",
+    "decisions.postAuthRefusal",
+    "decisions.clearAuthRefusal",
+];
 /// The tools whose work is given up when their turn ends, so that a stopped
 /// turn keeps no late result.
-const END_WITH_TURN: [&str; 3] = ["kusto_query", "execute_kusto_query", "execute_kusto_command"];
+const END_WITH_TURN: [&str; 4] =
+    ["browser", "kusto_query", "execute_kusto_query", "execute_kusto_command"];
 /// SQLite's code for a query it cannot parse.
 const SQLITE_ERROR: i32 = 1;
 
@@ -94,6 +114,15 @@ pub struct Tool {
     /// Set for a `run_tool_script` whose scripts run here.
     #[serde(default)]
     pub scripts: Option<scripts::Scripts>,
+}
+
+impl Tool {
+    /// Those of [`END_WITH_TURN`], and the ones that run in canvas extensions.
+    fn ends_with_turn(&self) -> bool {
+        let name = self.name.as_str();
+        let extension = self.context.as_ref().is_some_and(|own| own["canvasExtension"].is_string());
+        END_WITH_TURN.contains(&name) || CANVAS_TOOLS.contains(&name) || extension
+    }
 }
 
 /// The tools a registration offers now. One turn after another uses it when the
@@ -140,8 +169,14 @@ struct Inner {
     transforms: Option<Transforms>,
     kusto: Kusto,
     timers: Timers,
+    machines: OnceLock<Machines>,
+    canvas_extensions: OnceLock<CanvasExtensions>,
+    messages: OnceLock<Messages>,
+    browsers: OnceLock<Browsers>,
     node: OnceLock<Upstream>,
     registrations: Mutex<HashMap<String, Registration>>,
+    /// The comments the turns that run here are resolving, by turn.
+    resolving: Mutex<HashMap<String, Resolving>>,
 }
 
 #[derive(Clone)]
@@ -200,9 +235,44 @@ impl AgentTools {
             transforms,
             kusto,
             timers,
+            machines: OnceLock::new(),
+            canvas_extensions: OnceLock::new(),
+            messages: OnceLock::new(),
+            browsers: OnceLock::new(),
             node: OnceLock::new(),
             registrations: Mutex::default(),
+            resolving: Mutex::default(),
         }))
+    }
+
+    /// The sandboxes and servers whose tools run here; without them Node answers
+    /// for those.
+    pub fn with_machines(self, machines: Machines) -> Self {
+        let _ = self.0.machines.set(machines);
+        self
+    }
+
+    /// The canvas extensions whose tools run here; without them Node runs
+    /// those.
+    pub fn with_canvas_extensions(self, extensions: Option<CanvasExtensions>) -> Self {
+        if let Some(extensions) = extensions {
+            let _ = self.0.canvas_extensions.set(extensions);
+        }
+        self
+    }
+
+    /// Send the chats' messages with what this process owns.
+    pub fn with_messages(self, messages: Messages) -> Self {
+        let _ = self.0.messages.set(messages);
+        self
+    }
+
+    /// The browsers of the `browser` tool; without them Node runs it.
+    pub fn with_browsers(self, browsers: Option<Browsers>) -> Self {
+        if let Some(browsers) = browsers {
+            let _ = self.0.browsers.set(browsers);
+        }
+        self
     }
 
     /// The Node server that runs the other tools.
@@ -312,7 +382,7 @@ impl AgentTools {
                             Ok(()) => self.run_script(&turn, scripts, &arguments, &stop).await,
                             Err(refusal) => refusal,
                         },
-                        None if END_WITH_TURN.contains(&tool.name.as_str()) => tokio::select! {
+                        None if tool.ends_with_turn() => tokio::select! {
                             answer = self.call(&turn, &tool, None, &arguments) => answer,
                             () = stop.cancelled() => turn_ended(&name),
                         },
@@ -480,12 +550,36 @@ impl ServerHost<'_> {
         if context.get("nowMs").is_none() {
             context.set("nowMs", Js::Num(now_millis() as f64));
         }
+        // The context is the turn's; what a tool keeps by its call is not.
+        if context.get("toolCallId").is_none() {
+            context.set("toolCallId", Js::Str(uuid::Uuid::new_v4().to_string()));
+        }
         let chat = context.prop("processId").js_string();
         if tool == "reply_page_comment" {
             return self.tools.reply_page_comment(args, &context).await;
         }
-        let host =
-            BoundHost { host: self, chat, context: &context, shown_project: Mutex::default() };
+        let extension = text(&context, "canvasExtension");
+        if extension.is_some() || CANVAS_TOOLS.contains(&tool) {
+            let extensions = self.tools.0.canvas_extensions.get();
+            let extensions = extensions.ok_or_else(|| ToolError::new("no canvases run here"))?;
+            let owner =
+                Owner { workspace_id: context.prop("workspaceId").js_string(), process_id: chat };
+            return Ok(match extension {
+                Some(key) => extensions.session_tool(owner, &key, tool, args.clone()).await,
+                None => extensions.tool(owner, tool, args.clone()).await,
+            });
+        }
+        // As the model saw the page when it made the call, however long that waits.
+        let takeovers = (self.tools.0.browsers.get().filter(|_| tool == "browser"))
+            .map(|browsers| browsers.desktop.takeovers(&context));
+        let host = BoundHost {
+            host: self,
+            takeovers,
+            chat,
+            context: &context,
+            shown_project: Mutex::default(),
+            images: Mutex::default(),
+        };
         llm_tools::run(tool, args, &context, &host).await
     }
 
@@ -504,8 +598,12 @@ struct BoundHost<'a> {
     host: &'a ServerHost<'a>,
     chat: String,
     context: &'a Js,
+    /// How often the user had taken the browser over when a `browser` call came.
+    takeovers: Option<f64>,
     /// The other project that `project_threads` was asked for.
     shown_project: Mutex<Option<String>>,
+    /// The ids of the images this call sends along.
+    images: Mutex<Js>,
 }
 
 async fn off_thread<T: Send + 'static>(
@@ -705,6 +803,15 @@ impl BoundHost<'_> {
         if let Some(answer) = self.document_answer(op, &args).await {
             return answer;
         }
+        if let Some(answer) = self.machine_answer(op, &args).await {
+            return answer;
+        }
+        if let Some(answer) = self.message_answer(op, &args).await {
+            return answer;
+        }
+        if let Some(answer) = self.browser_answer(op, &args).await {
+            return answer;
+        }
         let tools = self.host.tools;
         let mut args = args.into_iter();
         let mut next = || args.next().unwrap_or(Js::Undef);
@@ -760,20 +867,8 @@ impl BoundHost<'_> {
                 tools.database(move |database| workspace_name(database, &id)).await
             }
             "git.remoteUrl" => remote_url(next().js_string()).await.map(Js::Str),
-            "pullRequests.create" => {
-                let input = next();
-                match tools.0.pull_requests.create(tools.node()?, input.clone()).await? {
-                    Some(answer) => Ok(answer),
-                    None => self.host.node(op, vec![input]).await,
-                }
-            }
-            "pullRequests.query" => {
-                let asked = next();
-                match tools.0.lookup.query(tools.node()?, &asked).await? {
-                    Some(answer) => Ok(Js::Str(answer)),
-                    None => self.host.node(op, vec![asked]).await,
-                }
-            }
+            "pullRequests.create" => tools.0.pull_requests.create(tools.node()?, next()).await,
+            "pullRequests.query" => tools.0.lookup.query(tools.node()?, &next()).await.map(Js::Str),
             "tavily.apiKey" => match tools.0.chats.data_dir() {
                 Some(data_dir) => Ok(web_search::api_key(&data_dir).await),
                 None => Err(database_closed()),

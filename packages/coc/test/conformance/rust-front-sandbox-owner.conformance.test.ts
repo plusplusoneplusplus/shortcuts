@@ -352,7 +352,10 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         seen.noBrief = await refusal(client.restartSandboxThread({ projectId: 'group-p', id: one!.id }));
 
         // Sandboxes another server asks for with a first chat; its queue is paused too.
-        for (const { sandboxId } of [...stored(), { sandboxId: two2!.sandboxId }]) {await client.deleteSandbox({ id: sandboxId, force: true });}
+        for (const { id, sandboxId } of [...stored(), { id: two2!.id, sandboxId: two2!.sandboxId }]) {
+            await chatApi.stopChat({ id: `queue_first-${id}` });
+            await client.deleteSandbox({ id: sandboxId, force: true });
+        }
         const autoCompact = { enabled: true, thresholdTokens: 90_000n };
         const ask = (requestId: string, firstChat: object, repo: object = {}) => client.createSandbox({
             title: requestId, requestId, repos: [{ url: URL_APP, ...repo }], origin: { server: 'srv', project: 'p' }, firstChat,
@@ -391,6 +394,14 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         const plainChat = (await ask('plain', { content: 'Go', effortTier: 'low', attachmentsJson: '{' })).sandbox!;
         told.set(plainChat.id, 'PLAIN');
         seen.firstChatPlain = await firstChatOf(plainChat.id);
+        const chatId = `queue_first-${plainChat.id}`;
+        const process = links.prepare('SELECT workspace_id, status FROM processes WHERE id = ?').get(chatId);
+        expect(process).toEqual({ workspace_id: plainChat.workspaceId, status: 'queued' });
+        await chatApi.sendMessage({ chatId, text: 'Next message' });
+        expect((await chatApi.getChat({ id: chatId })).chat?.queued.map(message => message.text)).toEqual(['Next message']);
+        expect(await refusal(client.deleteSandbox({ id: plainChat.id, force: true })))
+            .toEqual([Code.FailedPrecondition, 'A chat in this sandbox is still running']);
+        await chatApi.stopChat({ id: chatId });
         await client.deleteSandbox({ id: plainChat.id, force: true });
         const broken = (await ask('broken', { content: 'Go' }, { baseRef: 'nowhere' })).sandbox!;
         told.set(broken.id, 'BROKEN');
@@ -401,8 +412,10 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
 
     it('makes, parks, restores and deletes a sandbox as Node does', async () => {
         const owner = { COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_SANDBOXES: 'server' };
-        const [node, rust, answered] = await Promise.all([
-            transcript({}), transcript(owner), transcript({ ...owner, COC_STORE_OWNER_QUEUE: 'server', COC_SERVICE_OWNER_SANDBOX_SERVICE: 'server' }),
+        const answering = { ...owner, COC_STORE_OWNER_QUEUE: 'server', COC_SERVICE_OWNER_SANDBOX_SERVICE: 'server' };
+        const [node, rust, answered, starting] = await Promise.all([
+            transcript({}), transcript(owner), transcript(answering),
+            transcript({ ...answering, COC_STORE_OWNER_REMOTE_SERVERS: 'server', COC_STORE_OWNER_PEER_CHANNEL: 'server' }),
         ]);
         expect(node.readyFiles).toEqual(['app/README.md', 'app/setup.txt']);
         expect(node.parkedFiles).toEqual([]);
@@ -446,5 +459,7 @@ describe.skipIf(why !== undefined)(`Rust front owning the sandboxes${why ? ` [sk
         expect(node.leftThreads).toEqual([]);
         // The same with coc-server answering the calls it can.
         expect(answered).toEqual(node);
+        // And with it starting the threads too.
+        expect(starting).toEqual(node);
     }, 120_000);
 });

@@ -39,7 +39,9 @@ use tokio::sync::{mpsc, oneshot, Notify};
 
 use crate::internal::{self, ChannelError, ErrorCode};
 use crate::json;
+use crate::peer_rpc;
 use crate::rpc::{self, RpcError, Upstream};
+use crate::services::sandbox_thread_asks::{ThreadStarts, THREAD_START};
 use crate::services::{encode, Answer, Code, ConnectError, Registry};
 use crate::streams::{self, Item};
 
@@ -85,6 +87,10 @@ struct Inner {
     wakes: Mutex<HashMap<String, Arc<Notify>>>,
     answers: Mutex<HashMap<String, Waiting>>,
     heartbeat: OnceLock<Duration>,
+    /// The methods this front answers, for `rpc.call` (`peer_rpc`).
+    calls: OnceLock<Registry>,
+    /// Starts the threads other servers ask for, when that is done here.
+    starts: OnceLock<ThreadStarts>,
 }
 
 /// This process's end of the event channel.
@@ -124,6 +130,29 @@ fn node_error(error: RpcError) -> String {
     format!("the Node server did not run the handler: {error}")
 }
 
+/// Runs an `rpc.call` here: checked by `peer_rpc`, then answered by this
+/// front's handler or Node's router.
+fn serve_call(inner: &Inner, sender: &str, dialed_in: bool, payload: String) -> HandleFuture {
+    let call = match peer_rpc::check(sender, dialed_in, &payload) {
+        Ok(call) => call,
+        Err(why) => return Box::pin(async move { Err(why) }),
+    };
+    let (node, runtime) = (inner.node.get().cloned(), inner.runtime.get().cloned());
+    let local = inner.calls.get().cloned();
+    let from = sender.to_owned();
+    Box::pin(async move {
+        let (Some(node), Some(runtime)) = (node, runtime) else {
+            return Err("the Node server is not connected yet".into());
+        };
+        let ran =
+            runtime.spawn(async move { peer_rpc::run(&from, call, local.as_ref(), &node).await });
+        match ran.await {
+            Ok(answer) => answer.map(Some),
+            Err(_) => Err("the call went away".into()),
+        }
+    })
+}
+
 /// Runs received events with Node's handlers: `peer-event` answers
 /// `{result}` (the JSON text, or null) or `{failed}` with the handler's error.
 struct ToNode(Weak<Inner>);
@@ -134,6 +163,18 @@ impl Inbound for ToNode {
             return Box::pin(async { Err("the event channel is closed".into()) });
         };
         let dialed_in = lock(&inner.dialed_in).contains(&dialed_key(sender, &event.id));
+        if event.r#type == peer_rpc::EVENT {
+            return serve_call(&inner, sender, dialed_in, event.payload_json);
+        }
+        let starts = inner.starts.get().filter(|_| event.r#type == THREAD_START).cloned();
+        if let (Some(starts), Some(runtime)) = (starts, inner.runtime.get().cloned()) {
+            let from = sender.to_owned();
+            return Box::pin(async move {
+                let started =
+                    runtime.spawn(async move { starts.receive(&from, &event.payload_json).await });
+                started.await.unwrap_or_else(|_| Err("the thread start went away".into()))
+            });
+        }
         let body = json!({
             "sender": sender,
             "dialedIn": dialed_in,
@@ -265,6 +306,16 @@ impl PeerLinks {
     /// The Node server whose handlers run the received events.
     pub fn connect(&self, node: &Upstream) {
         let _ = self.inner.node.set(node.clone());
+    }
+
+    /// The methods this front answers itself, for calls from other servers.
+    pub fn answer_calls(&self, registry: &Registry) {
+        let _ = self.inner.calls.set(registry.clone());
+    }
+
+    /// Has `thread.start` answered here instead of by Node.
+    pub fn start_threads(&self, starts: &ThreadStarts) {
+        let _ = self.inner.starts.set(starts.clone());
     }
 
     /// Stops the links and lets go of the database.

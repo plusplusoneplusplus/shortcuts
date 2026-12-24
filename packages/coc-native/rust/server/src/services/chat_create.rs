@@ -35,6 +35,7 @@ use serde_json::{json, Value};
 use super::chat_queue::{head, refuse, refused, ChatQueue};
 use super::chat_reads::blocking;
 use super::chat_updates::save;
+use super::project_service::items;
 use super::queue_rows::{first_task, queue_task, whole, QUEUE_PREFIX};
 use super::{failed, node_query_failed, Answer, Code};
 use crate::chat_messages::values::{slice, string, text, timestamp, Read};
@@ -255,7 +256,7 @@ impl ChatQueue {
         let task = self.add_task(chat_task(&req, project.as_ref())?, None).await?;
         let id = format!("{QUEUE_PREFIX}{task}");
         let chat = match self.reads.light(id.clone()).await? {
-            Some(light) => light.chat,
+            Some(light) => Chat { pad: None, ..light.chat },
             None => starting_chat(id.clone(), &req, project.as_ref()),
         };
         Ok(CreateChatResponse { chat: Some(chat), message: Some(first_message(&id, req)) })
@@ -404,7 +405,7 @@ impl ChatQueue {
     /// `once`: the id the task gets. Nothing is queued when there is a task or
     /// a chat of that id already, so a caller that can't tell whether it got
     /// this far asks again with the same one.
-    pub(super) async fn add_task(&self, spec: Js, once: Option<&str>) -> Read<String> {
+    pub(crate) async fn add_task(&self, spec: Js, once: Option<&str>) -> Read<String> {
         if let Some(id) = once {
             if self.is_known(id).await? {
                 return Ok(id.to_owned());
@@ -417,7 +418,9 @@ impl ChatQueue {
         }
     }
 
-    /// Whether a queue has the task, or its chat is stored.
+    /// Whether a queue has the task, or had it: its chat is stored. The chat is
+    /// stored before its task, so one that waits and never ran is not known: the
+    /// servers stopped in between.
     async fn is_known(&self, task: &str) -> Read<bool> {
         // Waits for the changes made so far.
         self.context("", false).await?;
@@ -426,7 +429,15 @@ impl ChatQueue {
         }
         let database = self.reads.store()?.database;
         let id = format!("{QUEUE_PREFIX}{task}");
-        blocking(move || Ok(head(&database, &id)?.is_some())).await
+        blocking(move || {
+            let chat = get_process_json(&database, &id);
+            let chat = chat.map_err(|error| failed("reading a chat", error))?;
+            let Some(chat) = chat.as_deref().and_then(Js::parse) else { return Ok(false) };
+            let turns = chat.prop("conversationTurns");
+            let answered = items(&turns).iter().any(|turn| turn.prop("role") == Js::str("assistant"));
+            Ok(answered || chat.prop("status") != Js::str("queued"))
+        })
+        .await
     }
 
     async fn add_new_task(&self, spec: Js, id: Option<&str>) -> Read<String> {

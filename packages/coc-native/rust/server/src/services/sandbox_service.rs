@@ -71,6 +71,7 @@ use super::chat_reads::ChatReads;
 use super::chat_send::Sends;
 use super::sandbox_messages::{bytes, chat_message, items, startup, state, text, time};
 use super::sandbox_reads::Reads;
+use super::sandbox_thread_asks::ThreadStarts;
 use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::chat_database::ChatDatabase;
 use crate::internal;
@@ -102,7 +103,9 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     // lib.rs's `WRITERS` refuses to start this service without its store.
     let Some(chats) = context.stores.chats.clone() else { return };
     let node = context.node.clone();
-    let reads = Reads::new(chats.clone(), node.clone(), context.stores.sandboxes.clone());
+    let mut reads = Reads::new(chats.clone(), node.clone(), context.stores.sandboxes.clone());
+    reads.starts = context.stores.thread_starts.clone();
+    reads.prepared = reads.starts.as_ref().map(ThreadStarts::prepared);
     let of_origin = reads.clone();
     registry.register_unary(LIST_SANDBOXES, move |request: ListSandboxesRequest| {
         let (chats, node, reads) = (chats.clone(), node.clone(), of_origin.clone());
@@ -229,7 +232,7 @@ impl Context {
     }
 }
 
-async fn list_sandboxes(
+pub async fn list_sandboxes(
     chats: ChatDatabase,
     node: Upstream,
 ) -> Result<ListSandboxesResponse, Answer> {

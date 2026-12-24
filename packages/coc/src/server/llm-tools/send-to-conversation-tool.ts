@@ -194,6 +194,8 @@ export interface SendToConversationRuntimeOptions {
     projectMembership?: Pick<import('../workspaces/repo-group-handler').RepoGroupMembership, 'addMember' | 'addFolder' | 'addRepo'>;
     /** This machine and the registered remotes with sandbox capacity; powers `list_remote_servers`. */
     listServers?: () => Promise<import('../servers/server-list').ServerListRow[]>;
+    /** This server's name in {@link listServers}. */
+    localServerName?: string;
     /** Runs an action (`reconnect`) on this machine's link to a remote; powers `update_remote_server`. */
     updateServer?: import('../servers/server-actions').UpdateRemoteServer;
     /** Lists, closes or deletes sandboxes on this server or a remote; powers `manage_sandbox`. */
@@ -355,7 +357,13 @@ export function sendBinding(options: SendToConversationToolOptions): NativeToolB
     const { store, workspaceId, parentProcessId, enqueueChat, sendMessage, launchRalph, projectThread, runtime } = options;
     const directory = runtime?.workspaceDirectory ?? createWorkspaceDirectory({ store });
     const threads = runtime?.projectThreads;
+    const readImages = async (ids: string[]): Promise<AttachmentPayload[]> => {
+        const found = await resolveChatImages(store, parentProcessId, ids);
+        if ('error' in found) {throw new Error(found.error);}
+        return found.attachments;
+    };
     return {
+        served: true,
         context: invocation => ({
             workspaceId,
             parentProcessId,
@@ -428,10 +436,14 @@ export function sendBinding(options: SendToConversationToolOptions): NativeToolB
                 return tier && { ...tier, resolved: resolution!.model, coerced: resolution!.coerced };
             },
         },
-        // The images of one call stay here; only their number crosses.
+        // The images of one call stay here; only their number crosses. coc-server
+        // asks one operation at a time, so it names them again (`ids`).
         invocationHost: () => {
             let images: AttachmentPayload[] = [];
-            const withImages = () => images.length > 0 ? { attachments: images } : {};
+            const withImages = async (ids?: string[] | null) => {
+                const found = ids?.length ? await readImages(ids) : images;
+                return found.length > 0 ? { attachments: found } : {};
+            };
             return {
                 'chats.images': async (ids: string[]) => {
                     const found = await resolveChatImages(store, parentProcessId, ids);
@@ -439,18 +451,18 @@ export function sendBinding(options: SendToConversationToolOptions): NativeToolB
                     images = found.attachments;
                     return { count: images.length };
                 },
-                'chats.post': input => sendMessage!({ ...input, ...withImages() }),
-                'chats.start': async (spec, requestId?: string) => {
+                'chats.post': async (input, ids) => sendMessage!({ ...input, ...await withImages(ids) }),
+                'chats.start': async (spec, requestId?: string | null, ids?: string[] | null) => {
                     const { valid, input, error } = validateAndParseTask(spec);
                     if (!valid || !input) return { error: error ?? 'Failed to build the new conversation task.' };
                     if (requestId) input.id = requestId;
                     // Decoded into the new chat's own uploads when it is enqueued.
-                    Object.assign(input.payload as object, withImages());
+                    Object.assign(input.payload as object, await withImages(ids));
                     return { taskId: await enqueueChat(input) };
                 },
-                'directory.postChat': input => orFailed(() => directory.postRemoteChat!({ ...input, ...withImages() })),
-                'directory.startChat': input => orFailed(() => directory.startRemoteChat(
-                    input.body.payload ? { ...input, body: { ...input.body, payload: { ...input.body.payload, ...withImages() } } } : input)),
+                'directory.postChat': (input, ids) => orFailed(async () => directory.postRemoteChat!({ ...input, ...await withImages(ids) })),
+                'directory.startChat': (input, ids) => orFailed(async () => directory.startRemoteChat(
+                    input.body.payload ? { ...input, body: { ...input.body, payload: { ...input.body.payload, ...await withImages(ids) } } } : input)),
             };
         },
     };

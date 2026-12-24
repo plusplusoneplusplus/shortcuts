@@ -20,6 +20,14 @@
 //! drops a fix that is out of date by its turn.
 //! [`ChatDelivery::post`] adds a line that no agent answers.
 //!
+//! What an agent says to a chat is accepted once it is stored
+//! ([`ChatDelivery::accept`]): nobody sends it again, so this process sees to
+//! its task.
+//!
+//! A task that was cut off right after its start, before the message became
+//! the turn, does not run again. So each start gives every message that still
+//! waits in its chat its task ([`ChatDelivery::start`]), whoever sent it.
+//!
 //! What changes a chat's messages or its work does so with the chat's lock
 //! ([`ChatLocks`]). Both processes take it: Node's `ProcessOperationAdmission`
 //! holds `chat_delivery/lock`, a stream whose first line says that the lock is
@@ -32,10 +40,11 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use coc_base::store_owner::StoreId;
 use coc_native_core::dreams::{iso_from_millis, now_millis};
-use coc_native_core::processes::waiting_message::{self, Note};
+use coc_native_core::processes::waiting_message::{self, Kind, Note};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::{Database, Error, Parameters, Row, Value as SqlValue};
 use coc_native_core::store::conversation::{claim_turn_index, touch_process};
@@ -58,6 +67,9 @@ use crate::task_queues::TaskQueues;
 const COLLECTION: &str = "chat-message-receipts";
 /// How long a receipt is kept: longer than a sender goes on asking.
 const KEEP_MS: i64 = 30 * 24 * 60 * 60 * 1000;
+/// How long to wait after a message could not get its task; doubled each time.
+const FIRST_RETRY: Duration = Duration::from_secs(1);
+const LAST_RETRY: Duration = Duration::from_secs(60);
 /// Why a message without a turn failed, as Node's `executeFollowUp` says it.
 pub(crate) const CANCELLED: &str = "Follow-up cancelled";
 /// Why a chat gets no fix or reply, as Node's `deliverOnce` says it.
@@ -207,6 +219,55 @@ impl ChatDelivery {
         })
     }
 
+    /// Take what an agent says to a chat. Once this answers, the message is in
+    /// the chat, once, and gets its turn, whatever is restarted meanwhile. The
+    /// inner error is why the chat does not get it.
+    pub async fn accept(
+        &self,
+        node: &Upstream,
+        message: &Message<'_>,
+    ) -> Result<Result<(), String>, String> {
+        if let Err(refused) = self.store(node, message).await? {
+            return Ok(Err(refused));
+        }
+        let (chat, receipt) = (message.chat.to_owned(), message.note.receipt.to_owned());
+        match self.admit(node, message).await {
+            Ok(Place::NoChat) => return Ok(Err(no_chat(&chat))),
+            Ok(_) => {}
+            Err(error) => {
+                eprintln!("[coc-server] a message of chat {chat} has to wait: {error}");
+                tokio::spawn(
+                    self.clone().pay(node.clone(), Waiting { chat, receipt, wakes: true }),
+                );
+            }
+        }
+        Ok(Ok(()))
+    }
+
+    /// See to the messages a restart left without a task.
+    pub async fn start(self, node: Upstream) {
+        match self.chats.transaction(left_waiting).await {
+            Ok(left) => {
+                for message in left {
+                    tokio::spawn(self.clone().pay(node.clone(), message));
+                }
+            }
+            Err(error) => eprintln!("[coc-server] reading the messages of chats failed: {error}"),
+        }
+    }
+
+    /// Give a stored message its task, however long that takes.
+    async fn pay(self, node: Upstream, Waiting { chat, receipt, wakes }: Waiting) {
+        let kind = if wakes { Kind::Chat { mode: None, effort: None } } else { Kind::Reply };
+        let note = Note { receipt: &receipt, text: "", model: None, source: Js::Undef, kind };
+        let message = Message { chat: &chat, note, name: None };
+        let mut wait = FIRST_RETRY;
+        while self.admit(&node, &message).await.is_err() {
+            tokio::time::sleep(wait).await;
+            wait = (wait * 2).min(LAST_RETRY);
+        }
+    }
+
     /// Give the stored `message` its task, if a restart left it without.
     pub async fn hand_on(&self, node: &Upstream, message: &Message<'_>) -> Result<(), String> {
         self.admit(node, message).await.map(drop)
@@ -299,7 +360,11 @@ impl ChatDelivery {
             let note = Note { receipt: &receipt, text: &text, model, source, kind };
             let waiting = waiting_message::waiting(&head, &note, &iso_from_millis(now)).to_json();
             edit_pending_messages(database, &chat, PendingMessageEdit::Append(&waiting))?;
-            receipts.put(&workspace, &receipt, &json!({ "chatId": chat }).to_string(), now)?;
+            let mut stored = json!({ "chatId": chat });
+            if matches!(kind, Kind::Chat { .. }) {
+                stored["wakes"] = true.into();
+            }
+            receipts.put(&workspace, &receipt, &stored.to_string(), now)?;
             Ok(Ok(true))
         });
         Ok(match stored.await? {
@@ -400,6 +465,38 @@ fn waiting_messages(chat: &Js) -> Vec<Js> {
         Js::Arr(messages) => messages,
         _ => Vec::new(),
     }
+}
+
+/// A message in a chat, by its receipt.
+struct Waiting {
+    chat: String,
+    receipt: String,
+    /// Whether it gets its turn in a chat that was stopped, too.
+    wakes: bool,
+}
+
+/// The messages with a receipt that wait in their chats, in the chats' order.
+fn left_waiting(database: &Database) -> Result<Vec<Waiting>, Error> {
+    let receipts = Documents::new(database.clone(), COLLECTION)?;
+    let mut chats: HashMap<String, HashMap<String, bool>> = HashMap::new();
+    for workspace in receipts.list_workspace_ids()? {
+        for (receipt, json) in receipts.list(&workspace)? {
+            let stored = Js::parse(&json).unwrap_or(Js::Undef);
+            let chat = chats.entry(stored.prop("chatId").js_string()).or_default();
+            chat.insert(receipt, stored.prop("wakes").truthy());
+        }
+    }
+    let mut left = Vec::new();
+    for (chat, receipts) in chats {
+        let Some(head) = head(database, &chat)? else { continue };
+        for message in waiting_messages(&head) {
+            let receipt = message.prop("id").js_string();
+            if let Some(&wakes) = receipts.get(&receipt) {
+                left.push(Waiting { chat: chat.clone(), receipt, wakes });
+            }
+        }
+    }
+    Ok(left)
 }
 
 fn has_task(database: &Database, id: &str) -> Result<bool, Error> {
