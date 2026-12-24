@@ -155,6 +155,23 @@ fn resumed_session(chat: &Js, session: &Js) -> Result<Option<Js>, Refusal> {
     Ok(Some(id))
 }
 
+/// Why `chat` can't go on in `mode` (`ask` or `autopilot`), as another chat
+/// asks: coc's `validateFollowUpModeBoundary`.
+pub fn mode_refusal(chat: &Js, mode: &str) -> Option<&'static str> {
+    let (metadata, payload) = (chat.prop("metadata"), chat.prop("payload"));
+    let current = chat_mode(&metadata.prop("mode")).unwrap_or("ask");
+    let is_object = |value: Js| matches!(value, Js::Obj(_));
+    let ralph = current == "ralph"
+        || is_object(payload.prop("context").prop("ralph"))
+        || is_object(metadata.prop("ralph"));
+    if ralph && mode != current {
+        return Some("Cannot change the mode of a Ralph conversation through send_message.");
+    }
+    let readonly = metadata.prop("orchestrator") == Js::Bool(true)
+        || payload.prop("readonly") == Js::Bool(true);
+    (mode == "autopilot" && readonly).then_some("This conversation must remain read-only.")
+}
+
 /// The mode notice shown above the message, when its turn will carry one.
 fn mode_notice(chat: &Js, mode: &str, previous: &str) -> Option<String> {
     let turn = |turn: &Js| {

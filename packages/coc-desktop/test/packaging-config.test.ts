@@ -205,6 +205,11 @@ describe('electron-builder packaging config', () => {
             expect((config.asarUnpack ?? []).some((glob) => path.matchesGlob('node_modules/@plusplusoneplusplus/coc/dist/coc-server.js', glob))).toBe(false);
         });
 
+        it('unpacks the dashboard, which coc-server reads from disk', () => {
+            const script = 'node_modules/@plusplusoneplusplus/coc/dist/server/spa/client/dist/bundle.js';
+            expect((buildConfig().asarUnpack ?? []).some((glob) => path.matchesGlob(script, glob))).toBe(true);
+        });
+
         it('declares coc-native as a production dependency of the server package', () => {
             const cocPkg = JSON.parse(
                 fs.readFileSync(path.resolve(__dirname, '../../coc/package.json'), 'utf8'),
