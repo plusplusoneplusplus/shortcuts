@@ -310,7 +310,8 @@ export function ToolCallView({
                                     )}
                                 </>
                             ) : (
-                                model.metric.text
+                                // A cut output counts only what was sent: "at least".
+                                <>{full.mayBeCut ? '≥ ' : ''}{model.metric.text}</>
                             )}
                         </span>
                     )}

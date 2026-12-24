@@ -1194,7 +1194,7 @@
     "loadingFullOutput": "Loading the full output…",
     "fullOutputFailed": "Could not load the full output.",
     "fullOutputRetry": "Try again",
-    "responseSizeAtLeast": "at least {size}",
+    "responseSizeAtLeast": "at least {{size}}",
     "showAvailableCommandOutput": "Show available command output",
     "query": "Query",
     "toolResultImage": "Tool result image",

@@ -1181,7 +1181,7 @@
     "loadingFullOutput": "正在加载完整输出…",
     "fullOutputFailed": "无法加载完整输出。",
     "fullOutputRetry": "重试",
-    "responseSizeAtLeast": "至少 {size}",
+    "responseSizeAtLeast": "至少 {{size}}",
     "showAvailableCommandOutput": "显示可用的命令输出",
     "query": "查询",
     "toolResultImage": "工具结果图片",

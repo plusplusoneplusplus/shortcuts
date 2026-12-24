@@ -32,7 +32,7 @@ describe('tool output read when a call opens', () => {
         const read = vi.fn();
         setup(read);
         expect(read).not.toHaveBeenCalled();
-        expect(screen.getByTestId('tool-call-response-size').textContent).toMatch(/at least/);
+        expect(screen.getByTestId('tool-call-response-size').textContent).toMatch(/^at least [\d.]+ \w+$/);
     });
 
     it('reads the turn once on open, shows a loading state, then the whole size', async () => {
