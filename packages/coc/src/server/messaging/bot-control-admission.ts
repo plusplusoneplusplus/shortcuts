@@ -30,7 +30,7 @@ export async function admitBotControlledFollowUp<T>(
         try {
             await store.updateProcess(processId, {
                 metadata: { ...process.metadata, botControl: claimed },
-            });
+            }, process.metadata);
             return await admit(true);
         } catch (admissionError) {
             try {
@@ -49,7 +49,7 @@ export async function admitBotControlledFollowUp<T>(
                     // A committed claim can fail at its observer before enqueue; compensate only that claim.
                     const metadata = { ...current.metadata };
                     delete metadata.botControl;
-                    await store.updateProcess(processId, { metadata });
+                    await store.updateProcess(processId, { metadata }, current.metadata);
                 }
             } catch (rollbackError) {
                 throw Object.assign(
@@ -118,7 +118,7 @@ export async function releaseBotControlledConversation(
                 const metadata = { ...process.metadata };
                 delete metadata.botControl;
                 processWriteAttempted = true;
-                await store.updateProcess(processId, { metadata });
+                await store.updateProcess(processId, { metadata }, process.metadata);
             }
             await removeBinding();
         } catch (error) {
@@ -132,7 +132,7 @@ export async function releaseBotControlledConversation(
                         throw new Error('Bot control release rollback target changed');
                     }
                     if (current.metadata.botControl === undefined) {
-                        await store.updateProcess(processId, { metadata: { ...current.metadata, botControl: prior } });
+                        await store.updateProcess(processId, { metadata: { ...current.metadata, botControl: prior } }, current.metadata);
                     } else {
                         const existing = validateBotControlMetadata({ ...current.metadata.botControl, externalThreadUrl: undefined });
                         if (existing.controllerKey !== prior?.controllerKey

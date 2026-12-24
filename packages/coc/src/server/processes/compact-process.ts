@@ -162,6 +162,7 @@ async function admitCompaction(
             }
             const taskId = randomUUID();
             const instructions = resolveCompactionInstructions(customInstructions) ?? customInstructions;
+            let queued = current.metadata;
             try {
                 await (bridge.enqueueAdmitted ?? bridge.enqueue).call(bridge, {
                     id: taskId, processId: current.id, type: 'chat', priority: 'normal',
@@ -171,13 +172,14 @@ async function admitCompaction(
                     config: { retryOnFailure: false, retryAttempts: 0, pauseOnFailure: false, timeoutMs: 0, cancelRunning: false },
                     displayName: 'Compact conversation',
                 });
-                await fullStore.updateProcess(current.id, { metadata: {
+                queued = {
                     ...current.metadata, type: current.metadata?.type ?? 'chat',
                     compaction: { state: 'queued', taskId, priorStatus: current.status,
                         startedAt: new Date().toISOString(), ...(instructions ? { customInstructions: instructions } : {}) },
                     ...(auto && current.metadata?.autoCompact
                         ? { autoCompact: { ...(current.metadata.autoCompact as object), taskId } } : {}),
-                } });
+                };
+                await fullStore.updateProcess(current.id, { metadata: queued }, current.metadata);
                 // Buffered work follows an automatic boundary, retaining its
                 // original receipt/order ahead of messages admitted afterwards.
                 if (auto) for (const message of current.pendingMessages ?? []) {
@@ -187,7 +189,7 @@ async function admitCompaction(
                 await onQueued?.(taskId);
             } catch (error) {
                 bridge.cancelQueuedTask?.(taskId);
-                await fullStore.updateProcess(current.id, { metadata: current.metadata }).catch(() => {});
+                await fullStore.updateProcess(current.id, { metadata: current.metadata }, queued).catch(() => {});
                 throw error;
             }
             return { taskId, result: { state: 'queued', taskId } };
@@ -218,13 +220,13 @@ async function admitCompaction(
     // above), so it is the correct state to restore on settle.
     const priorStatus = proc.status;
     const startedAt = new Date().toISOString();
-    // Both stores REPLACE `metadata` on update rather than deep-merging,
+    // The store writes the metadata fields that changed and does not merge inside them,
     // so spread the existing metadata wholesale and only own `compaction`.
     const baseMeta = (proc.metadata ?? { type: proc.type ?? 'chat' }) as GenericProcessMetadata;
     const writeCompaction = async (status: AIProcessStatus, compaction: ProcessCompactionState, fields?: Partial<AIProcess>) => {
         const current = 'getProcess' in store ? await (store as ProcessStore).getProcess(id) : undefined;
         return store.updateProcess(id, { status, metadata: { ...(current?.metadata ?? baseMeta),
-            compaction: { ...(baseMeta.compaction?.taskId && ['queued', 'running'].includes(baseMeta.compaction.state) ? { taskId: baseMeta.compaction.taskId } : {}), ...compaction } }, ...(fields ?? {}) });
+            compaction: { ...(baseMeta.compaction?.taskId && ['queued', 'running'].includes(baseMeta.compaction.state) ? { taskId: baseMeta.compaction.taskId } : {}), ...compaction } }, ...(fields ?? {}) }, current?.metadata ?? baseMeta);
     };
 
     await writeCompaction('running', {
@@ -321,7 +323,7 @@ export async function cancelQueuedCompaction(store: ProcessStore, proc: AIProces
         if (!bridge.cancelQueuedTask?.(compaction.taskId)) return false;
         await store.updateProcess(proc.id, { metadata: { ...current.metadata!, compaction: {
             ...compaction, state: 'cancelled', completedAt: new Date().toISOString(),
-        } } });
+        } } }, current.metadata);
         return true;
     });
 }

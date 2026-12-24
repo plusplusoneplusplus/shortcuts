@@ -706,12 +706,13 @@ export class NativeProcessStore {
 
     /**
      * Apply a partial process update. Metadata fields merge into the stored
-     * envelope; a bare `sdkSessionId` also moves the active binding. False
-     * when there was nothing to write.
+     * envelope; a bare `sdkSessionId` also moves the active binding. With
+     * `madeFrom`, the metadata that new `metadata` was made from, only what
+     * differs between the two is written. False when there was nothing to write.
      */
-    public updateDomainProcess(id: string, updates: object): boolean {
+    public updateDomainProcess(id: string, updates: object, madeFrom?: object): boolean {
         const fields = pick(updates, PROCESS_FIELDS);
-        return withSqliteError(() => this.handle.updateProcessJson(id, JSON.stringify(fields), Object.keys(fields)));
+        return withSqliteError(() => this.handle.updateProcessJson(id, JSON.stringify(fields), Object.keys(fields), madeFrom && JSON.stringify(madeFrom)));
     }
 
     public getDomainWorkspaces(): NativeDomainObject[] {

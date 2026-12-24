@@ -172,7 +172,7 @@ describe('queue and history bot control read boundary', () => {
         await addProcess(`queue_${task.id}`, 'teams', 'ws-first', { status: 'running' });
         expect((await read('/api/queue')).running[0].botControl).toEqual(presentation('teams'));
         const proc = await store.getProcess(`queue_${task.id}`);
-        await store.updateProcess(proc!.id, { metadata: { type: 'chat', workspaceId: 'ws-first', provider: 'codex' } });
+        await store.updateProcess(proc!.id, { metadata: { type: 'chat', workspaceId: 'ws-first', provider: 'codex' } }, proc!.metadata);
         expect((await read('/api/queue')).running[0]).not.toHaveProperty('botControl');
         expect((await read(`/api/queue/${task.id}`)).task).not.toHaveProperty('botControl');
         expect(task.botControl).toBeDefined();
@@ -186,7 +186,7 @@ describe('queue and history bot control read boundary', () => {
             expect((await read(`/api/queue/${task.id}`)).task.botControl).toEqual(presentation('teams'));
         }
         const proc = await store.getProcess('topic');
-        await store.updateProcess('topic', { metadata: { type: 'chat', workspaceId: 'ws-first' } });
+        await store.updateProcess('topic', { metadata: { type: 'chat', workspaceId: 'ws-first' } }, proc!.metadata);
         expect((await read(`/api/queue/${automated.id}`)).task).not.toHaveProperty('botControl');
         expect(proc?.metadata?.botControl).toEqual(createBotControlMetadata('teams'));
     });
@@ -197,7 +197,8 @@ describe('queue and history bot control read boundary', () => {
         await addProcess(`queue_${task.id}`, 'whatsapp');
         expect((await read('/api/queue/history')).history).toHaveLength(1);
         expect((await read('/api/queue/history')).history[0].botControl).toEqual(presentation('whatsapp'));
-        await store.updateProcess(`queue_${task.id}`, { metadata: { type: 'chat', workspaceId: 'ws-first' } });
+        const proc = await store.getProcess(`queue_${task.id}`);
+        await store.updateProcess(proc!.id, { metadata: { type: 'chat', workspaceId: 'ws-first' } }, proc!.metadata);
         expect((await read('/api/queue/history')).history[0]).not.toHaveProperty('botControl');
     });
 

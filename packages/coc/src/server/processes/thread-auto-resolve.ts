@@ -122,7 +122,7 @@ export async function resolveRequestedThreads(deps: ResolveRequestedThreadsDeps)
             // The user may have answered, reopened or resolved while the PRs were read.
             if (!requests.cancel(processId) || verdict === 'drop' || !proc) continue;
             const threadResolution = { resolved: true, at: new Date(now()).toISOString() };
-            await deps.store.updateProcess(processId, { metadata: { ...(proc.metadata ?? {}), threadResolution } as AIProcess['metadata'] });
+            await deps.store.updateProcess(processId, { metadata: { ...(proc.metadata ?? {}), threadResolution } as AIProcess['metadata'] }, proc.metadata);
             resolved += 1;
             getLogger().info(LogCategory.AI, `[ThreadAutoResolve] Resolved ${processId}`);
         } catch (err) {
