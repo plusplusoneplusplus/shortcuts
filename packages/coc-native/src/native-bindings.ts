@@ -6110,7 +6110,6 @@ export declare function importSnapshotScheduleRuns(database: NativeDatabaseHandl
  */
 export declare function initializeProcessDatabase(database: NativeDatabaseHandle): void
 
-/** What the dashboard shows about an expression: see `NativeCronReport`. Never throws. */
 export declare function inspectCronExpression(expr: string, afterMs: number, timeZone: string): NativeCronReport
 
 /**
@@ -7180,7 +7179,7 @@ export interface NativeCronEntry {
 
 /**
  * What the dashboard shows about `expr`: `error` is why it never runs, when it
- * does not; `description` the expression in words; `nextMs` the first run
+ * is refused (`stillRuns`: it runs anyway, as saved); `description` the expression in words; `nextMs` the first run
  * after `afterMs` in `timeZone`. Never throws, so a schedule saved before the
  * check existed still reads.
  */
@@ -12064,6 +12063,7 @@ export declare function validateCreateTriggerBodyJson(bodyJson: string): string 
 /**
  * Throw when `expr` would never run (`Invalid cron expression: Hour must be
  * 0 to 23`); return otherwise. The check every writer of an expression shares.
+ * `timeZone` is the zone the schedule runs in (the machine's when absent).
  */
 export declare function validateCronExpression(expr: string, timeZone?: string | undefined | null): void
 
