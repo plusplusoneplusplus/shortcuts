@@ -60,6 +60,7 @@ pub mod page_sockets;
 pub mod pairings;
 pub mod peer_links;
 pub mod pr_watches;
+pub mod project_replies;
 pub mod prompt_completion;
 pub mod proxy;
 mod pull_request_lookup;
@@ -106,6 +107,7 @@ use coc_base::turn_owner::{process_turn_owners, TurnProvider};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
+use crate::chat_database::ChatDatabase;
 use crate::chat_runner::{ChatTurns, Providers};
 use crate::child::{FrontEnv, NodeCommand};
 use crate::copilot_clis::{CliSettings, CopilotClis};
@@ -125,14 +127,15 @@ fn stores_for(services: &ServiceOwners) -> Result<Stores, String> {
     Ok(Stores::for_owners(owners))
 }
 
-/// Refuses the remote servers without the database their records are in, and
-/// the schedules' runs without the schedules, that database and the queue.
+/// Refuses a store without the ones that it needs.
 fn check_stores(owners: &StoreOwners) -> Result<(), String> {
     let needed = [
         (StoreId::RemoteServers, StoreId::Sqlite, "its records are there"),
         (StoreId::ScheduleRuns, StoreId::Schedules, "it reads them"),
         (StoreId::ScheduleRuns, StoreId::Sqlite, "its records are there"),
         (StoreId::ScheduleRuns, StoreId::Queue, "it hears from there how a run ended"),
+        (StoreId::ProjectReplies, StoreId::Sqlite, "its records are there"),
+        (StoreId::ProjectReplies, StoreId::Queue, "it hears from there when a turn ended"),
     ];
     for (store, needs, why) in needed {
         if owners.owner(store) == StoreOwner::Server && owners.owner(needs) == StoreOwner::Node {
@@ -291,6 +294,11 @@ fn internal_registry(
     Ok(registry)
 }
 
+/// Before the reason on the last line of a start that only the user can put right.
+const CANNOT_START: &str = "[coc-server] CoC can't start: ";
+/// Its exit code, sysexits' EX_CONFIG: starting again won't help.
+const CANNOT_START_EXIT: i32 = 78;
+
 /// How the server ended.
 pub struct Ended {
     /// This process's exit code.
@@ -439,7 +447,10 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
     let local = Arc::new(OnceLock::new());
     let proxy =
         tokio::spawn(proxy::serve_with(listener, secret.clone(), ready_rx, Arc::clone(&local)));
-    let health = tokio::spawn(child::wait_healthy(listening, options.ready_timeout));
+    // Moving a large chat database takes minutes.
+    let chats = stores.chats.clone();
+    let moving = move || chats.as_ref().is_some_and(ChatDatabase::is_opening);
+    let health = tokio::spawn(child::wait_healthy(listening, options.ready_timeout, moving));
     tokio::pin!(health);
     let mut health_done = false;
     let mut signals = Signals::new();
@@ -544,6 +555,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                     if let Some(runs) = stores.schedule_runs.clone() {
                         tokio::spawn(runs.start(node.clone()));
                     }
+                    if let Some(replies) = stores.project_replies.clone() {
+                        tokio::spawn(replies.start(node.clone()));
+                    }
                     if let Some(auto_pull) = stores.auto_pull.clone() {
                         tokio::spawn(async move { auto_pull.start(node).await });
                     }
@@ -577,6 +591,14 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                 child::forward_signal(&mut node, signal);
             }
         }
+    };
+    // Last, so that whoever started this process shows the reason.
+    let code = match stores.chats.as_ref().and_then(ChatDatabase::failure) {
+        Some(reason) => {
+            eprintln!("{CANNOT_START}{reason}");
+            CANNOT_START_EXIT
+        }
+        None => code,
     };
     proxy.abort();
     internal.abort();

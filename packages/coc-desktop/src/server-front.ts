@@ -57,6 +57,41 @@ export function frontArgs(options: { host: string; port: number; node: string; e
     ];
 }
 
+/** coc-server's own start limit does not count the time it moves a chat database. */
+export const DATABASE_MOVE_LIMIT_MS = 15 * 60_000;
+
+const MOVING_LINE = '[coc-server] moving the chat database: ';
+const REASON_LINE = "[coc-server] CoC can't start: ";
+
+/**
+ * Read what coc-server says about its start: `onMoving` once when it moves the
+ * chat database, which can take minutes. The function it answers gives the
+ * reason it stopped for, once its output has ended; undefined when it gave none.
+ */
+export function readFrontStart(output: NodeJS.ReadableStream | null | undefined, onMoving?: () => void): () => Promise<string | undefined> {
+    if (!output) { return () => Promise.resolve(undefined); }
+    let buffered = '';
+    let moving = false;
+    let reason: string | undefined;
+    output.on('data', (chunk: string | Buffer) => {
+        const lines = (buffered + chunk.toString()).split(/\r?\n/);
+        buffered = lines.pop() ?? '';
+        for (const line of lines) {
+            if (line.startsWith(REASON_LINE)) { reason = line.slice(REASON_LINE.length); }
+            if (!moving && line.startsWith(MOVING_LINE)) {
+                moving = true;
+                onMoving?.();
+            }
+        }
+    });
+    const ended = new Promise<void>(resolve => output.once('end', resolve));
+    return async () => {
+        // A program it started may hold the output open.
+        await Promise.race([ended, new Promise(resolve => setTimeout(resolve, 500).unref())]);
+        return reason;
+    };
+}
+
 /** How long the server behind the front may take to close once its stdin ends. */
 export const PARENT_GONE_EXIT_MS = 3_000;
 

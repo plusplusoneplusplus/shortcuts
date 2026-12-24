@@ -973,7 +973,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const frontPeerChannel = storeOwner('peer_channel') === 'server' ? new FrontPeerChannel(serverIdentity, dataDir) : undefined;
     await frontPeerChannel?.open();
     const peerChannel = frontPeerChannel ?? new PeerChannel(serverIdentity, dataDir);
-    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, mcpConfig, projectUpkeep, remoteServerRuntime, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
+    const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, handOffs, mcpConfig, projectUpkeep, remoteServerRuntime, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
         store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler, changeFeed, peerChannel,
         notesGitTimerManager,
         dataDir, configPath: options.configPath,
@@ -1155,6 +1155,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         completionAi: resolvedAiService,
         projects: { ...rpcDeps.projects, changes: changeFeed },
         projectUpkeep: projectUpkeep.front,
+        projectReplies: handOffs.front,
         workspaceDirectory: rpcDeps.workspaceDirectory,
         compactFromMessaging: rpcDeps.compactFromMessaging,
         chatActs: rpcDeps,

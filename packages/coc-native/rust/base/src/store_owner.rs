@@ -98,6 +98,9 @@ pub enum StoreId {
     CanvasExtensions,
     /// `run_tool_script`'s connections to a turn's MCP servers.
     McpClient,
+    /// The sign-ins to MCP servers that wait for somebody, in memory
+    /// (`rust/server/src/mcp_sign_ins.rs`). Needs `Sqlite` moved too.
+    McpSignIns,
     /// The running scripts of `run_tool_script`.
     ToolScripts,
     /// The models and plan usage the agents' command line tools report.
@@ -142,13 +145,14 @@ pub enum StoreId {
     /// The server-to-server event channel: `peer-channel.db` with its shared
     /// data, the links to the peers this server dials, and `PeerService`.
     PeerChannel,
-    /// The sign-ins to MCP servers that wait for somebody, in memory
-    /// (`rust/server/src/mcp_sign_ins.rs`). Needs `Sqlite` moved too.
-    McpSignIns,
+    /// What brings the replies to messages between projects back to the chat that
+    /// asked (`rust/server/src/project_replies.rs`). Needs `Sqlite` and `Queue`
+    /// moved too.
+    ProjectReplies,
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 34] = [
+    pub const ALL: [StoreId; 35] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -166,6 +170,7 @@ impl StoreId {
         StoreId::ServerBrowser,
         StoreId::CanvasExtensions,
         StoreId::McpClient,
+        StoreId::McpSignIns,
         StoreId::ToolScripts,
         StoreId::AgentCatalog,
         StoreId::ChatSkills,
@@ -182,7 +187,7 @@ impl StoreId {
         StoreId::ScheduleRuns,
         StoreId::Projects,
         StoreId::PeerChannel,
-        StoreId::McpSignIns,
+        StoreId::ProjectReplies,
     ];
 
     /// The id used in the environment, the TS API and channel paths.
@@ -205,6 +210,7 @@ impl StoreId {
             StoreId::ServerBrowser => "server_browser",
             StoreId::CanvasExtensions => "canvas_extensions",
             StoreId::McpClient => "mcp_client",
+            StoreId::McpSignIns => "mcp_sign_ins",
             StoreId::ToolScripts => "tool_scripts",
             StoreId::AgentCatalog => "agent_catalog",
             StoreId::ChatSkills => "chat_skills",
@@ -221,7 +227,7 @@ impl StoreId {
             StoreId::ScheduleRuns => "schedule_runs",
             StoreId::Projects => "projects",
             StoreId::PeerChannel => "peer_channel",
-            StoreId::McpSignIns => "mcp_sign_ins",
+            StoreId::ProjectReplies => "project_replies",
         }
     }
 
@@ -409,6 +415,7 @@ mod tests {
                 "server_browser",
                 "canvas_extensions",
                 "mcp_client",
+                "mcp_sign_ins",
                 "tool_scripts",
                 "agent_catalog",
                 "chat_skills",
@@ -425,7 +432,7 @@ mod tests {
                 "schedule_runs",
                 "projects",
                 "peer_channel",
-                "mcp_sign_ins"
+                "project_replies"
             ]
         );
     }

@@ -8,10 +8,9 @@
  * queues, by coc-server, which also decides what starts (`QueueLink`).
  */
 
-import { storeOwner } from '@plusplusoneplusplus/coc-native';
+import { delegatedReviewReceipt, storeOwner } from '@plusplusoneplusplus/coc-native';
 import { RepoQueueRegistry } from '@plusplusoneplusplus/forge';
 import { DelegatedJobStore } from '../delegation/delegated-job-store';
-import { delegatedReviewReceipt } from '../delegation/delegated-job-reviews';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import { QueueLink } from '../queue/queue-link';

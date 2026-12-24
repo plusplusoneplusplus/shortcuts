@@ -82,6 +82,12 @@ export class DataWiper {
                 } catch {
                     result.errors.push('Failed to delete private sandbox local files');
                 }
+                try {
+                    // The chats as they were before coc-server took the database over.
+                    await fs.promises.rm(path.join(this.dataDir, 'processes.db.before-rust'), { force: true });
+                } catch {
+                    result.errors.push('Failed to delete the chat database backup');
+                }
             } finally { if (typeof release === 'function') release(); }
         }
 

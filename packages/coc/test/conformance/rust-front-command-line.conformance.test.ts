@@ -421,7 +421,7 @@ describe.skipIf(why !== undefined)(`Rust front command line${why ? ` [skipped: $
             everywhere('data/config.yaml', 'store:\n  backend: file\nagentProviderRouting:\n  auto:\n    fallbackProvider: opencode\n');
             for (const file of [
                 'preferences.json', 'skills/a/SKILL.md', 'repos/ws/preferences.json', 'repos/ws/git-ops.json', 'repos/ws/queues.json', 'repos/ws/schedules/a.yaml', 'repos/ws/notes/kept.md',
-                'sandbox-local-files/a/b', 'blobs/t.images.json',
+                'sandbox-local-files/a/b', 'blobs/t.images.json', 'processes.db.before-rust',
             ]) {everywhere(`data/${file}`, 'id: a');}
             const wipe = (more = '', extra?: Extra) => same(`admin wipe-data -d ../data ${more}`, extra);
             expect((await wipe('--dry-run')).stderr).toContain('Would delete');
