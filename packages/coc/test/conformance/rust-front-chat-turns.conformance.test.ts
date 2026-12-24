@@ -967,7 +967,8 @@ describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`messages c
                 nextTickAt: new Date(Date.now() - 1000).toISOString(), tickCount: 0, consecutiveFailures: 0, expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
                 pausedReason: null, prompt: 'cron says', model: null, workspaceId: REPO,
             });
-            wakeups.insert(wakeup('soon', id, 2_000));
+            // Due after a slow start too: what is overdue at the start has no order.
+            wakeups.insert(wakeup('soon', id, 10_000));
         });
         await host.serve();
         await host.settled(id, 'completed', 6);

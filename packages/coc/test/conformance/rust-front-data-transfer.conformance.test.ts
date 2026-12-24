@@ -332,7 +332,8 @@ describe.skipIf(why !== undefined)(`Rust front export and import${why ? ` [skipp
             const own = await startRustFront('127.0.0.1', { COC_SERVICE_OWNER_SERVER_SERVICE: 'server' });
             try {
                 const started = path.join(dir, 'started');
-                const script = `"${process.execPath}" -e "require('fs').writeFileSync(process.argv[1], ''); setInterval(() => {}, 1000)" "${started}"`;
+                // Neither server stops it at a restart: it ends once its folder is gone.
+                const script = `"${process.execPath}" -e "const fs = require('fs'); fs.writeFileSync(process.argv[1], ''); setInterval(() => fs.existsSync(process.argv[1]) || process.exit(), 100)" "${started}"`;
                 const task = await fetch(`${own.url}/rpc/coc.v1.ChatService/CreateChat`, {
                     method: 'POST', headers: { 'content-type': 'application/json' },
                     body: JSON.stringify({ task: { repoId: 'repo-a', workingDirectory: dir, type: 'run-script', displayName: 'Long', payload: { kind: 'run-script', script } } }),
