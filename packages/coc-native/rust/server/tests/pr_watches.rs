@@ -7,13 +7,18 @@ mod common;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use coc_native_core::ralph::json::Js;
 use coc_native_core::sandbox_manager::date_parse;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::trigger::{self, TriggerRecord};
+use coc_native_core::triggers::evaluator::{
+    evaluate_ci_failure, CiEvaluationStep, CiFailedJob, CiFailureLogs, CiRunRef,
+};
 use coc_server::chat_database::ChatDatabase;
 use coc_server::pr_watches::PrWatches;
 use coc_server::services::pull_request_cache::now_ms;
 use coc_server::stores::Stores;
+use coc_server::watch_checks::{evaluation_input, outcome_json};
 use common::{node_answering, Answers, Front, NodeAnswer};
 use serde_json::{json, Value};
 
@@ -31,6 +36,18 @@ fn open() -> (tempfile::TempDir, ChatDatabase, Database) {
     let database = chats.get().unwrap();
     trigger::ensure_table(&database).unwrap();
     (data, chats, database)
+}
+
+/// An Azure DevOps repo without a connected account: only Node may read its
+/// pull requests, so what they say is each test's answer to `pr-watch-evaluate`.
+fn read_by_node() -> (&'static str, NodeAnswer) {
+    let none = std::env::temp_dir().join("coc-no-accounts");
+    let scope = json!({
+        "dataDir": none, "localPath": "", "storageOriginId": "o",
+        "tokenStore": { "namespace": "n", "file": none, "coordinationDirectory": none, "osStore": false },
+        "context": { "remoteUrl": "https://dev.azure.com/org/project/_git/repo", "repoId": "ws" },
+    });
+    ("pr-watch-repo", json!({ "repoId": "ws", "scope": scope }).into())
 }
 
 fn text(value: &Value) -> Option<String> {
@@ -128,6 +145,7 @@ async fn every_recorded_look_leaves_the_same_rows() {
     let note =
         |name: &'static str| scripted(&now, move |scenario| json!(scenario["deps"][name] == true));
     let (node, seen) = node_answering([
+        read_by_node(),
         (
             "pr-watch-evaluate",
             scripted(&now, move |scenario| {
@@ -291,7 +309,8 @@ impl Server {
 }
 
 fn unreadable() -> Answers {
-    Answers::from([("pr-watch-evaluate", json!({ "error": "not signed in" }).into())])
+    let refused = json!({ "error": "not signed in" });
+    Answers::from([read_by_node(), ("pr-watch-evaluate", refused.into())])
 }
 
 #[tokio::test]
@@ -355,4 +374,59 @@ async fn answers_a_repair_by_hand_and_the_end_of_a_fix() {
     let released = server.row("fixing");
     assert!(!released.in_flight);
     assert!(released.event.contains("outdated fix request: the PR is merged"));
+}
+
+/// What coc's `ci-evaluation-golden.test.ts` recorded: pull requests judged by
+/// coc-native's `evaluateCiFailure`, with the logs and re-runs it asked for.
+#[test]
+fn judges_a_pull_request_as_node_does() {
+    let fixture = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../coc/test/server/triggers/fixtures/ci-evaluation-golden.json"
+    );
+    let recorded = std::fs::read_to_string(fixture).unwrap();
+    let Some(Js::Arr(recorded)) = Js::parse(&recorded) else { panic!("{recorded}") };
+    assert!(recorded.len() > 10);
+    for case in recorded {
+        let name = case.prop("name").js_string();
+        let (watch, snapshot) = (case.prop("trigger"), case.prop("snapshot"));
+        let (manual, now) = (case.prop("manualCi").truthy(), case.prop("now").to_number());
+        let mut input = evaluation_input(&watch, &snapshot, manual, now);
+        let outcome = loop {
+            match evaluate_ci_failure(&input) {
+                CiEvaluationStep::Outcome(outcome) => break *outcome,
+                CiEvaluationStep::FetchLogs(_) => input.logs = Some(logs(&case.prop("logs"))),
+                CiEvaluationStep::Rerun(runs) => {
+                    input.reruns = Some(vec![case.prop("rerun").truthy(); runs.len()]);
+                }
+            }
+        };
+        let judged = outcome_json(&watch.prop("event"), &input.snapshot, outcome);
+        assert_eq!(judged.stringify(), case.prop("outcome").stringify(), "{name}");
+    }
+}
+
+fn logs(logs: &Js) -> Option<CiFailureLogs> {
+    let jobs = match logs.prop("jobs") {
+        Js::Arr(jobs) => jobs,
+        _ => return None,
+    };
+    let text = |of: &Js, key: &str| of.get(key).map(Js::js_string);
+    let job = |job: &Js| {
+        let run = job.prop("run");
+        CiFailedJob {
+            name: job.prop("name").js_string(),
+            job_id: text(job, "jobId"),
+            run: CiRunRef {
+                host: run.prop("host").js_string(),
+                owner: run.prop("owner").js_string(),
+                repo: run.prop("repo").js_string(),
+                run_id: run.prop("runId").js_string(),
+                attempt: run.get("attempt").map(Js::to_number),
+                completed: run.get("completed").map(Js::truthy),
+            },
+            infra_reason: text(job, "infraReason"),
+        }
+    };
+    Some(CiFailureLogs { excerpt: text(logs, "excerpt"), jobs: jobs.iter().map(job).collect() })
 }

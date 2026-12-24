@@ -18,7 +18,7 @@ import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { storeOwner } from '@plusplusoneplusplus/coc-native';
 import { createTrigger, type CreateTriggerFn } from '../triggers/create-trigger-service';
 import { TriggerStore } from '../triggers/trigger-store';
-import { FrontPrWatches } from '../triggers/front-pr-watches';
+import { FrontPrWatches, type FrontPrWatchesDeps } from '../triggers/front-pr-watches';
 import { TriggerManager } from '../triggers/trigger-manager';
 import type { TriggerEventEmit, TriggerManagerDeps, TriggerWatches } from '../triggers/trigger-manager';
 import { CiFailureEvaluator } from '../triggers/ci-failure-evaluator';
@@ -67,6 +67,8 @@ export interface TriggerInfrastructureOptions {
      * passes the headless server-side checks fetcher (`createCiChecksFetcher`).
      */
     ciChecksFetcher: CiChecksFetcher;
+    /** The repo of a watch, for coc-server when it reads the pull requests itself. */
+    ciRepoScope?: FrontPrWatchesDeps['repoScope'];
     /**
      * Optional fetcher for a truncated failing-check log excerpt injected into
      * the fix prompt (AC-02). Production wiring passes `createCiLogFetcher`; when
@@ -148,7 +150,7 @@ export async function createTriggerInfrastructure(
         },
         ...(now ? { now } : {}),
     };
-    const frontWatches = storeOwner('pr_watches') === 'server' ? new FrontPrWatches(watchDeps) : undefined;
+    const frontWatches = storeOwner('pr_watches') === 'server' ? new FrontPrWatches({ ...watchDeps, repoScope: options.ciRepoScope }) : undefined;
     const triggerManager: TriggerWatches = frontWatches ?? new TriggerManager({ ...watchDeps, scheduler });
     // A completed persisted turn can outlive its in-memory completion callback.
     // Do not retain a phantom PR writer or re-deliver an already admitted repair.

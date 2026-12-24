@@ -292,32 +292,40 @@ export interface FetchOriginPullRequestChecksHeadlessOptions {
     service?: RepoTreeService;
 }
 
-export async function fetchOriginPullRequestChecksHeadless(
-    options: FetchOriginPullRequestChecksHeadlessOptions,
-): Promise<OriginPullRequestChecksSnapshot> {
-    let repoId: string;
-    let repo: RepoInfo;
+export type HeadlessPullRequestRepoOptions = Omit<FetchOriginPullRequestChecksHeadlessOptions, 'prId'>;
+
+async function headlessPullRequestRepo(options: HeadlessPullRequestRepoOptions): Promise<{ repoId: string; repo: RepoInfo }> {
     if (options.repo) {
         const repoOrigin = resolveCanonicalOriginId({ remoteUrl: options.repo.remoteUrl, workspaceId: options.repo.id });
         if (repoOrigin !== options.originId) {
             throw new PullRequestRouteError(400, `Repo ${options.repo.name} resolves to origin ${repoOrigin}, not ${options.originId}`);
         }
-        repo = options.repo;
-        repoId = repo.id;
-    } else {
-        const svc = options.service ?? new RepoTreeService(options.dataDir, undefined, options.store);
-        const scope = await resolveOriginPrRepoScopeForWorkspace(
-            options.workspaceId,
-            options.repoId,
-            options.originId,
-            svc,
-            options.store,
-        );
-        if (!scope.ok) {
-            throw new PullRequestRouteError(scope.status, scope.message);
-        }
-        ({ repoId, repo } = scope.value);
+        return { repoId: options.repo.id, repo: options.repo };
     }
+    const svc = options.service ?? new RepoTreeService(options.dataDir, undefined, options.store);
+    const scope = await resolveOriginPrRepoScopeForWorkspace(
+        options.workspaceId,
+        options.repoId,
+        options.originId,
+        svc,
+        options.store,
+    );
+    if (!scope.ok) {
+        throw new PullRequestRouteError(scope.status, scope.message);
+    }
+    return scope.value;
+}
+
+/** The repo a headless checks read is about, as coc-server needs it to read the pull request itself. */
+export async function headlessPullRequestScope(options: HeadlessPullRequestRepoOptions) {
+    const { repoId, repo } = await headlessPullRequestRepo(options);
+    return { repoId, scope: await pullRequestScope(options.dataDir, options.repo ? undefined : options.store, { ...repo, id: repoId }) };
+}
+
+export async function fetchOriginPullRequestChecksHeadless(
+    options: FetchOriginPullRequestChecksHeadlessOptions,
+): Promise<OriginPullRequestChecksSnapshot> {
+    const { repoId, repo } = await headlessPullRequestRepo(options);
     const front = internalChannel();
     if (front.configured) {
         const scope = await pullRequestScope(options.dataDir, options.repo ? undefined : options.store, { ...repo, id: repoId });
