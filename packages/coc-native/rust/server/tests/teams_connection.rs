@@ -6,16 +6,19 @@ mod common;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use auth::Account;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process_ops::{insert_process_json, register_workspace_json};
 use coc_server::chat_database::ChatDatabase;
 use coc_server::stores::Stores;
 use coc_server::teams_answers::{SendFailure, Target, TeamsChannel};
+use coc_server::teams_chats::client::Network;
 use coc_server::teams_connection::{Pace, TeamsConnection};
 use coc_server::teams_sign_in::TeamsSignIn;
 use common::graph::{
     network, page, post, sign_in, Graph, AFTER, BEFORE, CHANNELS, ME, POSTS, SEND, TEAMS, TENANT,
 };
+use common::microsoft::Microsoft;
 use common::{Answers, Front, NodeAnswer};
 use serde_json::{json, Value};
 
@@ -27,12 +30,15 @@ struct Node {
     parts: Value,
     /// Why it can't take a message.
     refuses: Option<String>,
+    /// What it answers when Admin signs in.
+    sign_in: Value,
     found: Vec<Value>,
     messages: Vec<Value>,
 }
 
 struct Setup {
     graph: Arc<Graph>,
+    microsoft: Arc<Microsoft>,
     node: Arc<Mutex<Node>>,
     front: Front,
     dir: tempfile::TempDir,
@@ -43,7 +49,8 @@ struct Setup {
 impl Setup {
     /// Signed in, with a team and a channel, and nothing in it.
     async fn new() -> Setup {
-        let graph = Graph::with_channel();
+        let (graph, microsoft) = (Graph::with_channel(), Microsoft::new());
+        let network = Network { sign_in: Some(microsoft.dependencies()), ..network(&graph) };
         let node = Arc::new(Mutex::new(Node {
             threads: json!({ "readReplies": false, "observe": true, "roots": [] }),
             ..Node::default()
@@ -53,7 +60,7 @@ impl Setup {
         chats.open(dir.path().to_str().unwrap()).unwrap();
         let short = Duration::from_millis(20);
         let pace = Pace { active: short, idle: short, idle_after: short };
-        let connection = TeamsConnection::new(chats.clone(), Some(network(&graph)), pace);
+        let connection = TeamsConnection::new(chats.clone(), Some(network), pace);
         let stores = Stores {
             chats: Some(chats.clone()),
             teams_connection: Some(connection.clone()),
@@ -76,6 +83,7 @@ impl Setup {
                 }),
             ),
             ("teams-connection-parts", answer(|node, _| node.parts.clone())),
+            ("teams-connection-sign-in", answer(|node, _| node.sign_in.clone())),
             ("teams-connection-connect", answer(|_, _| json!({ "error": "no answers" }))),
             ("teams-channel-known", answer(|node, _| node.known.clone())),
             (
@@ -87,7 +95,7 @@ impl Setup {
             ),
         ]);
         let front = Front::start_with("MESSAGING_SERVICE", stores, answers, None).await;
-        let setup = Setup { graph, node, front, dir, connection, chats };
+        let setup = Setup { graph, microsoft, node, front, dir, connection, chats };
         setup.sign_in(ME);
         setup.call("configure", json!({ "dataDir": setup.dir.path(), "hostname": "host" })).await;
         setup.call("update", json!({ "tenantId": TENANT, "enabled": true })).await;
@@ -520,4 +528,93 @@ async fn admin_binds_the_channel_to_a_chat() {
     let gone = |database: &Database| database.exec("UPDATE processes SET status = 'failed'");
     setup.chats.transaction(gone).await.unwrap();
     assert_eq!(get().await, json!({ "binding": chat("d", "d"), "unavailable": true }));
+}
+
+impl Setup {
+    /// Nobody is signed in.
+    fn sign_out(&self) {
+        std::fs::remove_dir_all(self.dir.path().join("teams-auth")).unwrap();
+    }
+
+    fn stored(&self) -> usize {
+        self.microsoft.store.0.lock().unwrap().len()
+    }
+
+    /// How the sign-in `id` ended.
+    async fn done(&self, id: &Value) -> Value {
+        self.call("sign-in-done", json!({ "id": id })).await["value"]["code"].take()
+    }
+}
+
+#[tokio::test]
+async fn signs_in_with_the_browser() {
+    let setup = Setup::new().await;
+    setup.sign_out();
+    assert_eq!(setup.shown().await["authStatus"], "required");
+    let begun = setup.call("sign-in", json!({})).await["value"].take();
+    let address = begun["authorizationUrl"].as_str().unwrap();
+    assert!(address.starts_with("https://login.microsoftonline.com/"), "{address}");
+    setup.microsoft.sign_in(address, ME).await;
+    assert_eq!(setup.done(&begun["id"]).await, Value::Null);
+    assert_eq!(setup.stored(), 1);
+    let sign_in = TeamsSignIn::messaging(setup.dir.path(), TENANT, None).unwrap();
+    assert_eq!(sign_in.account().unwrap(), Account { id: ME.into(), tenant: TENANT.into() });
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = std::fs::metadata(&sign_in.options.coordination_dir).unwrap();
+        assert_eq!(folder.permissions().mode() & 0o777, 0o700);
+    }
+    assert_eq!(setup.shown().await["authStatus"], "authenticated");
+    assert_eq!(setup.connect().await["value"], Value::Null);
+
+    // Another account can't take its place.
+    let begun = setup.call("sign-in", json!({})).await["value"].take();
+    let other = "33333333-3333-4333-8333-333333333333";
+    setup.microsoft.sign_in(begun["authorizationUrl"].as_str().unwrap(), other).await;
+    assert_eq!(setup.done(&begun["id"]).await, "AccountMismatch");
+    assert_eq!((sign_in.account().unwrap().id, setup.stored()), (ME.into(), 1));
+}
+
+#[tokio::test]
+async fn a_sign_in_ends_when_it_is_cancelled_or_replaced() {
+    let setup = Setup::new().await;
+    setup.sign_out();
+    let first = setup.call("sign-in", json!({})).await["value"]["id"].take();
+    let second = setup.call("sign-in", json!({})).await["value"]["id"].take();
+    assert_eq!(setup.done(&first).await, "Cancelled");
+    // One that is over does not end the next.
+    setup.call("cancel-sign-in", json!({ "id": first })).await;
+    let (ended, ()) = tokio::join!(setup.done(&second), async {
+        setup.call("cancel-sign-in", json!({ "id": second })).await;
+    });
+    assert_eq!(ended, "Cancelled");
+    // It belongs to the connection.
+    let third = setup.call("sign-in", json!({})).await["value"]["id"].take();
+    setup.call("disconnect", json!({})).await;
+    assert_eq!(setup.done(&third).await, "Cancelled");
+    assert_eq!((setup.stored(), &setup.shown().await["authStatus"]), (0, &json!("required")));
+
+    setup.call("update", json!({ "tenantId": "" })).await;
+    let refused = setup.call("sign-in", json!({})).await["error"].take();
+    assert_eq!(refused["kind"], "invalid");
+}
+
+#[tokio::test]
+async fn admin_starts_a_sign_in_through_node() {
+    let setup = Setup::new().await;
+    let teams = json!({ "provider": "MESSAGING_PROVIDER_TEAMS" });
+    let sign_in = json!({ "requestId": "r", "authorizationUrl": "https://login" });
+    setup.node.lock().unwrap().sign_in = json!({ "signIn": sign_in });
+    let started = setup.ask("StartMessagingSignIn", teams.clone()).await;
+    assert_eq!(started, json!({ "signIn": sign_in }));
+    for (kind, code) in
+        [("unavailable", "not_found"), ("invalid", "invalid_argument"), ("failed", "internal")]
+    {
+        setup.node.lock().unwrap().sign_in = json!({ "error": "why", "kind": kind });
+        let refused = setup.ask("StartMessagingSignIn", teams.clone()).await;
+        assert_eq!((&refused["code"], &refused["message"]), (&json!(code), &json!("why")));
+    }
+    let other = json!({ "provider": "MESSAGING_PROVIDER_WHATSAPP" });
+    assert_eq!(setup.ask("StartMessagingSignIn", other).await["code"], "invalid_argument");
 }

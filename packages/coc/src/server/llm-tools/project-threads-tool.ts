@@ -119,12 +119,15 @@ export interface ProjectThreadsArgs {
 function threadsBinding(deps: ProjectThreadsDeps): NativeToolBinding {
     const { projectId, orchestratorProcessId, store, threads } = deps;
     return {
+        served: true,
         context: () => ({ projectId, orchestratorProcessId, can: { summaries: !!store.getProcessSummaries } }),
         host: {
             'chats.summaries': filter => store.getProcessSummaries!(filter),
             'chats.children': async parentProcessId => (await store.getAllProcesses({ parentProcessId, limit: 200 }))
                 .map(({ id, status, startTime, promptPreview, customTitle, title, archived }) => ({ id, status, startTime, promptPreview, parentProcessId, customTitle, title, archived })),
             'threads.list': id => threads.list(id),
+            // For `coc-server`, when the chat of `projects.other` has no record yet.
+            'projects.orchestrator': async id => (await deps.otherProject?.(id))?.orchestratorProcessId,
         },
         invocationHost: () => {
             let { readMarks } = deps;

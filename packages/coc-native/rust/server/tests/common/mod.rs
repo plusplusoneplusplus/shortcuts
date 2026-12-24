@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 pub mod graph;
+pub mod microsoft;
 pub mod phone;
 
 use std::collections::HashMap;
@@ -147,6 +148,8 @@ pub struct Front {
     channel: SocketAddr,
     seen: Seen,
     node_down: Arc<AtomicBool>,
+    /// The stand-in Node, as this front reaches it.
+    pub node: Upstream,
 }
 
 impl Front {
@@ -288,6 +291,7 @@ impl Front {
         let node_down = Arc::new(AtomicBool::new(false));
         let (node, seen) = fake_node(answers, Arc::clone(&node_down)).await;
         let node = Upstream { addr: node, secret: HeaderValue::from_static("s") };
+        let reached = node.clone();
         let chats = stores.chats.clone().unwrap_or_default();
         let sandboxes = Sandboxes::new(chats.clone());
         sandboxes.connect(node.clone());
@@ -359,7 +363,7 @@ impl Front {
         }
         let local = Arc::new(OnceLock::from(registry));
         tokio::spawn(proxy::serve_with(listener, node.secret, ready, local));
-        Front { public, channel, seen, node_down }
+        Front { public, channel, seen, node_down, node: reached }
     }
 
     pub async fn store(&self, op: &str, body: Value) -> Value {

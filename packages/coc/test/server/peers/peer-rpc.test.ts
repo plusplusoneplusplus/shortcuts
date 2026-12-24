@@ -121,6 +121,23 @@ describe('rpc.call between two servers', () => {
             await expect(file({ root: kind ? { kind, id: 'r' } : undefined, path: 'secret' })).rejects.toThrow(/cannot be called from another server/);
         }
         await expect(file({ root: { kind: 'ROOT_KIND_ARTIFACTS', name: 'c1' }, path: 'a1' })).rejects.toThrow(/no handler registered/);
+        // UpdateSandbox only puts one away: it is not brought back and gets no repos.
+        const sandbox = (body: unknown) => home.request('remote-id', PEER_RPC, {
+            path: '/coc.v1.SandboxService/UpdateSandbox',
+            header: { 'content-type': 'application/json', 'connect-protocol-version': '1' },
+            body: Buffer.from(JSON.stringify(body)).toString('base64'),
+        });
+        for (const body of [
+            { sandbox: { id: 's1', state: 'SANDBOX_STATE_READY' }, updateMask: 'state' },
+            { sandbox: { id: 's1', repos: ['app'] }, updateMask: 'repos' },
+            { sandbox: { id: 's1', state: 'SANDBOX_STATE_PARKED', repos: ['app'] }, updateMask: 'state,repos' },
+            { sandbox: { id: 's1', state: 'SANDBOX_STATE_PARKED' } },
+        ]) {
+            await expect(sandbox(body)).rejects.toThrow(/cannot be called from another server/);
+        }
+        await expect(sandbox({ sandbox: { id: 's1', state: 'SANDBOX_STATE_PARKED' }, updateMask: 'state', stopChats: true })).rejects.toThrow(/no handler registered/);
+        // A server that does not take a call yet is one to update.
+        await expect(peerRequestJson(home, 'remote-id', '/coc.v1.ChatService/DeleteChat', {}, 5_000, 'Devbox')).rejects.toThrow(/Update CoC on Devbox/);
     });
 
     it('refuses a call sent back up a connection the receiver opened', async () => {

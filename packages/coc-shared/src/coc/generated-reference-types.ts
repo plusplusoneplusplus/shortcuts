@@ -94,9 +94,9 @@ export interface RalphContext {
   sessionId?: string
   loopIndex?: number
   phase?: 'grilling' | 'executing' | 'complete'
-humanInput?: {iteration:number;answeredAt:string;answers:Array<{question:string;answer:string|string[]}>;note?:string}
-finalCheck?: {kind:'goal-gap-check';checkIndex:number;sourceIteration:number;loopIndex:number}
-submit?: {kind:'submit-pr';submitIndex:number}
+  humanInput?: {iteration:number;answeredAt:string;answers:Array<{question:string;answer:string|string[]}>;note?:string}
+  finalCheck?: {kind:'goal-gap-check';checkIndex:number;sourceIteration:number;loopIndex:number}
+  submit?: {kind:'submit-pr';submitIndex:number}
 }
 
 export interface ThreadResultReport {
@@ -106,10 +106,10 @@ export interface ThreadResultReport {
   summary: string
   reason?: string
   askBatchId?: string
-thread: {serverIdentity?:string;workspaceId:string;processId?:string;threadId:string;server?:string}
-branch?: string
-pullRequests?: Array<{name:string;url:string;state?:string;known?:boolean}>
-links: Array<string>
+  thread: {serverIdentity?:string;workspaceId:string;processId?:string;threadId:string;server?:string}
+  branch?: string
+  pullRequests?: Array<{name:string;url:string;state?:string;known?:boolean}>
+  links: Array<string>
 }
 
 export interface ThreadResultBatch {

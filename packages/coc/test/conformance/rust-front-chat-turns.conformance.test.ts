@@ -6,6 +6,7 @@
  * The CLIs are the fake ones of other tests, found where the real ones are installed.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
+import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -14,7 +15,14 @@ import { fromJson, toJson, type JsonObject } from '@bufbuild/protobuf';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
 import { AutomationService, ChatMode, ChatService, CommentService, CompactChatResponseSchema, DeliveryMode, EventService, ProjectService, WatchRequestSchema, WatchResponseSchema } from '@plusplusoneplusplus/coc-api';
-import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import { NativeCronStore, NativeDatabase, NativeWakeupStore, PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
+import type { CronEntry } from '../../src/server/cron/cron-types';
+import type { WakeupEntry } from '../../src/server/cron/wakeup-types';
+import { bareTaskIdForProcess } from '../../src/server/processes/record-pull-request-binding';
+import { TriggerStore } from '../../src/server/triggers/trigger-store';
+import type { Trigger } from '../../src/server/triggers/trigger-types';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
+import { GITHUB_TOKEN, startFakeGitHub } from '../helpers/fake-github';
 import { COC_ENTRY, rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const FAKE = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/copilot/fake-cli.cjs');
@@ -43,7 +51,8 @@ class Host {
     dir!: string;
     front!: RustFront;
 
-    constructor(readonly owner: 'server' | 'node') {}
+    /** `extra` is added to the environment. */
+    constructor(readonly owner: 'server' | 'node', private readonly extra: Record<string, string> = {}) {}
 
     async restart(): Promise<void> {
         await this.front.kill();
@@ -81,12 +90,13 @@ Module._resolveFilename = (request, ...rest) => request.startsWith('@anthropic-a
 require(${JSON.stringify(COC_ENTRY)});
 `);
         fs.writeFileSync(path.join(this.dir, 'data/config.yaml'),
-            'defaultProvider: copilot\nclaude:\n  enabled: true\ncodex:\n  enabled: true\ndangerousCommandGuard:\n  enabled: true\nterminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\n');
+            'defaultProvider: copilot\nclaude:\n  enabled: true\ncodex:\n  enabled: true\ndangerousCommandGuard:\n  enabled: true\nterminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\ncron:\n  enabled: true\n');
         await this.serve();
         await this.client(ProjectService).createRepo({ id: REPO, rootPath: path.join(this.dir, 'repo'), name: 'turns' });
     }
 
-    private async serve(): Promise<void> {
+    /** Start the servers, once they are not running. */
+    async serve(): Promise<void> {
         this.front = await startRustFront('127.0.0.1', {
             COC_STORE_OWNER_SQLITE: 'server',
             COC_STORE_OWNER_QUEUE: 'server',
@@ -105,6 +115,7 @@ require(${JSON.stringify(COC_ENTRY)});
             FAKE_CLAUDE_LAST_LINE: '1',
             FAKE_LOG_PARAMS: '1',
             FAKE_CODEX_LAST_LINE: '1',
+            ...this.extra,
         }, false, path.join(this.dir, 'data'), [], path.join(this.dir, 'entry.cjs'));
     }
 
@@ -156,16 +167,21 @@ require(${JSON.stringify(COC_ENTRY)});
 
     /**
      * What the Copilot CLI has been sent, but for looks at its background tasks, which
-     * depend on timing. Node may tell it twice to abort a turn, also after it detached.
+     * depend on timing. Node may tell it twice to abort a turn (its run's own abort and
+     * `abortTurn`'s), the second one at any time before the next prompt: only the first
+     * of a session's aborts since its last prompt is kept.
      */
     sent(): Sent[] {
-        let aborted = false;
-        return this.log('cli.log').filter(({ method }) => {
-            const again = aborted && method === 'session.abort';
-            if (method === 'session.abort') {aborted = true;}
-            if (method === 'session.send') {aborted = false;}
-            return !again && method !== 'session.tasks.list';
-        });
+        const aborted = new Set<unknown>();
+        return this.log('cli.log').filter(({ method }) => method !== 'session.tasks.list')
+            .filter(({ method, params }) => {
+                const session = (params as { sessionId?: unknown } | undefined)?.sessionId;
+                if (method === 'session.send') {aborted.delete(session);}
+                if (method !== 'session.abort') {return true;}
+                if (aborted.has(session)) {return false;}
+                aborted.add(session);
+                return true;
+            });
     }
 
     /**
@@ -918,4 +934,150 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
             });
         }, 60_000);
     });
+});
+
+describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`messages coc-server sends itself, turns by %s${why ? ` [skipped: ${why}]` : ''}`, owner => {
+    const host = new Host(owner, { COC_STORE_OWNER_CHAT_TIMERS: 'server', COC_STORE_OWNER_CHAT_DELIVERY: 'server' });
+
+    beforeAll(() => host.start(), 180_000);
+    afterAll(() => host.close());
+
+    /** Rows for the server to find at its next start. */
+    function timers(add: (crons: NativeCronStore<CronEntry>, wakeups: NativeWakeupStore<WakeupEntry>) => void): void {
+        const db = new NativeDatabase(path.join(host.dir, 'data/processes.db'));
+        try {
+            add(new NativeCronStore<CronEntry>(db), new NativeWakeupStore<WakeupEntry>(db));
+        } finally {
+            db.close();
+        }
+    }
+    const wakeup = (id: string, processId: string, due: number): WakeupEntry => ({
+        id, processId, prompt: `wake ${id}`, model: null, status: 'pending', createdAt: new Date().toISOString(),
+        firesAt: new Date(Date.now() + due).toISOString(), firedAt: null, failureReason: null, workspaceId: REPO,
+    });
+    const said = (id: string) => host.turns(id).filter(({ role }) => role === 'user').map(({ content }) => String(content));
+
+    it('runs a cron and a wake-up as turns of their chat', async () => {
+        const id = await host.create('hello');
+        await host.settled(id, 'completed', 2);
+        await host.front.kill();
+        timers((crons, wakeups) => {
+            crons.insert({
+                id: 'look', processId: id, description: 'Look', intervalMs: 3_600_000, status: 'active', createdAt: new Date().toISOString(), lastTickAt: null,
+                nextTickAt: new Date(Date.now() - 1000).toISOString(), tickCount: 0, consecutiveFailures: 0, expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+                pausedReason: null, prompt: 'cron says', model: null, workspaceId: REPO,
+            });
+            wakeups.insert(wakeup('soon', id, 2_000));
+        });
+        await host.serve();
+        await host.settled(id, 'completed', 6);
+        expect(said(id)).toEqual(['hello', 'cron says', 'wake soon']);
+        expect(host.turns(id).filter(({ role }) => role === 'user').map(turn => JSON.parse(String(turn.turn_source ?? 'null')) as unknown))
+            .toEqual([null, { source: 'cron', cronId: 'look' }, { source: 'wakeup', wakeupId: 'soon' }]);
+        await until(() => {
+            expect(host.query('SELECT tick_count, consecutive_failures FROM crons')).toEqual([{ tick_count: 1, consecutive_failures: 0 }]);
+            expect(host.query('SELECT status FROM wakeups')).toEqual([{ status: 'fired' }]);
+        });
+        expect(host.query("SELECT display_name FROM queue_tasks WHERE display_name LIKE '[Cron]%'")).toEqual([{ display_name: '[Cron] Look' }]);
+    }, 60_000);
+
+    it('delivers each message once however often the servers are killed', async () => {
+        const chats: string[] = [];
+        for (let n = 0; n < 3; n++) {
+            const id = await host.create(`chat ${n}`);
+            await host.settled(id, 'completed', 2);
+            chats.push(id);
+        }
+        await host.front.kill();
+        const names = chats.map((_, n) => [`first${n}`, `second${n}`]);
+        timers((_, wakeups) => chats.forEach((id, n) => names[n].forEach(name => wakeups.insert(wakeup(name, id, 0)))));
+        // Longer and longer, so that each kill finds the messages further on their way.
+        const steps = new Set<string>();
+        for (const ms of [0, 20, 40, 80, 120, 200, 400, 800]) {
+            await host.serve();
+            await new Promise(resolve => setTimeout(resolve, ms));
+            await host.front.kill();
+            const [{ n }] = host.query("SELECT COUNT(*) AS n FROM queue_tasks WHERE id LIKE 'pending-%'");
+            steps.add(`${String(n)} tasks, ${chats.flatMap(said).length - chats.length} turns`);
+        }
+        await host.serve();
+        await until(() => expect(host.query("SELECT id FROM wakeups WHERE status = 'pending'")).toEqual([]));
+        await until(() => expect(host.query("SELECT id FROM queue_tasks WHERE status IN ('queued', 'running')")).toEqual([]));
+        for (const [n, id] of chats.entries()) {
+            // A turn that was cut off goes on with a message of its own.
+            const messages = said(id).slice(1).filter(text => !text.startsWith('Continue where you left off'));
+            expect(messages.sort(), [...steps].join('; ')).toEqual(names[n].map(name => `wake ${name}`));
+            expect(JSON.parse(String(host.chat(id).metadata)).__pendingMessages ?? []).toEqual([]);
+        }
+        expect(steps.size).toBeGreaterThan(1);
+    }, 180_000);
+});
+
+describe.skipIf(why !== undefined)(`pull request fixes${why ? ` [skipped: ${why}]` : ''}`, () => {
+    /** A chat whose pull request fails, watched by coc-server; `sender` sends it the fix. */
+    async function fixed(sender: 'node' | 'server', kills: readonly number[]) {
+        const github = await startFakeGitHub([{ number: 4, title: 'Change', head: '4'.repeat(40), base: 'f'.repeat(40), diff: '', createdAt: '2026-03-01T00:00:00Z', ci: 'broken' }]);
+        const host = new Host('server', { COC_STORE_OWNER_PR_WATCHES: 'server', COC_STORE_OWNER_CHAT_DELIVERY: sender, COC_TEST_GITHUB_API: github.url });
+        try {
+            await host.start();
+            const id = await host.create('hello');
+            await host.settled(id, 'completed', 2);
+            await host.front.kill();
+            const remoteUrl = 'https://github.com/acme/app.git';
+            const cwd = path.join(host.dir, 'repo');
+            execFileSync('git', ['init', '-q'], { cwd });
+            execFileSync('git', ['remote', 'add', 'origin', remoteUrl], { cwd });
+            fs.writeFileSync(path.join(host.dir, 'data/providers.json'), JSON.stringify({ providers: { github: { token: GITHUB_TOKEN } } }));
+            const originId = resolveCanonicalOriginId({ remoteUrl, workspaceId: REPO });
+            const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+            const db = new NativeDatabase(path.join(host.dir, 'data/processes.db'));
+            try {
+                new PullRequestChatBindingStore(db).bind(originId, '4', bareTaskIdForProcess(id));
+                new TriggerStore(db).insert({
+                    id: 'watch', workspaceId: REPO, processId: id, status: 'active', inFlight: false, createdAt: at(0), expiresAt: at(86_400_000), lastTickAt: null, nextTickAt: at(-1000), revision: 1,
+                    event: { type: 'condition-monitor', monitor: 'ci-failure', originId, prId: '4', pollIntervalMs: 3_600_000, lastSeenChecks: {} },
+                    action: { type: 'send-message', processId: id, prompt: 'Fix it', mode: 'autopilot' },
+                } as Trigger);
+            } finally {
+                db.close();
+            }
+            for (const ms of kills) {
+                await host.serve();
+                await new Promise(resolve => setTimeout(resolve, ms));
+                await host.front.kill();
+            }
+            await host.serve();
+            const watch = () => host.query('SELECT in_flight, event FROM triggers')[0];
+            await until(() => {
+                // One whose turn was cut off counts as failed.
+                expect(String(watch().event)).toMatch(/Repair (completed|failed)/);
+                expect(host.query("SELECT id FROM queue_tasks WHERE status IN ('queued', 'running')")).toEqual([]);
+            });
+            const names = (value: unknown) => JSON.parse(JSON.stringify(value).replaceAll(id, 'CHAT').replace(UUID, 'UUID').replace(/20\d\d-\d\d-\d\dT[\d:.]+Z/g, 'TIME')) as Record<string, unknown>;
+            const event = names(JSON.parse(String(watch().event)));
+            return {
+                inFlight: watch().in_flight,
+                event,
+                said: host.turns(id).filter(({ role }) => role === 'user').map(({ content, turn_source: source, relay_request_id: receipt }) =>
+                    names({ content, source: JSON.parse(String(source ?? 'null')) as unknown, receipt })),
+                tasks: host.query("SELECT priority, status FROM queue_tasks WHERE json_extract(payload, '$.context.triggerId') = 'watch'"),
+            };
+        } finally {
+            await host.close();
+            await github.close();
+        }
+    }
+
+    it('come the same from coc-server and from Node', async () => {
+        const [node, server] = await Promise.all([fixed('node', []), fixed('server', [])]);
+        expect(server).toEqual(node);
+        expect(server.said).toHaveLength(2);
+        expect(server.said[1]).toMatchObject({ content: expect.stringContaining('CI for PR #4 is failing'), source: { source: 'trigger', triggerId: 'watch' } });
+        expect(server.tasks).toEqual([{ priority: 'high', status: 'completed' }]);
+    }, 120_000);
+
+    it('come once however often the servers are killed', async () => {
+        const { said } = await fixed('server', [50, 200, 400, 600, 900]);
+        expect(said.filter(({ source }) => source !== null)).toHaveLength(1);
+    }, 180_000);
 });

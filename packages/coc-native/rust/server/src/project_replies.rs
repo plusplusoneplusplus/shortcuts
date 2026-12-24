@@ -12,9 +12,10 @@
 //! next, and a reply has a fixed receipt, so a restart never sends it twice.
 //!
 //! Node still writes rows too (new messages, results from other servers), so
-//! every change here reads and writes the ledger in one transaction. Node puts
-//! the reply into the chat (`project-reply-deliver`) and hands a result to the
-//! channel between servers (`project-reply-send`).
+//! every change here reads and writes the ledger in one transaction. The reply
+//! goes into the chat through [`ChatDelivery`], or through Node
+//! (`project-reply-deliver`) while Node sends the chats their messages. Node
+//! hands a result to the channel between servers (`project-reply-send`).
 //!
 //! The ledger also has old rows of features that are gone; they stay as they are.
 
@@ -29,6 +30,7 @@ use coc_native_core::delegation::replies::{
 };
 use coc_native_core::delegation::{self, Refusal};
 use coc_native_core::dreams::{iso_from_millis, now_millis};
+use coc_native_core::processes::waiting_message::{Kind, Note};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::remote_servers::identity;
 use coc_native_core::sqlite::{Database, Error};
@@ -41,6 +43,7 @@ use serde_json::{json, Value};
 use tokio::sync::Notify;
 
 use crate::chat_database::ChatDatabase;
+use crate::chat_delivery::{ChatDelivery, Message};
 use crate::internal::Registry;
 use crate::rpc::{self, Upstream};
 use crate::task_queues::TaskQueues;
@@ -56,6 +59,8 @@ const REASON_MAX: usize = 2_000;
 pub struct ProjectReplies {
     chats: ChatDatabase,
     queues: TaskQueues,
+    /// `None` while Node sends the chats their messages.
+    delivery: Option<ChatDelivery>,
     changed: Arc<Notify>,
     /// When this process started. A message from before it with no trace is lost.
     since: String,
@@ -72,8 +77,8 @@ enum Step {
     Deliver { content: String, notice: bool },
 }
 
-/// What Node did with a reply.
-#[derive(Deserialize)]
+/// What became of a reply that was to go to its chat.
+#[derive(Default, Deserialize)]
 struct Delivered {
     /// The chat is busy: a notice waits until it is not.
     #[serde(default)]
@@ -83,9 +88,9 @@ struct Delivered {
 }
 
 impl ProjectReplies {
-    pub fn new(chats: ChatDatabase, queues: TaskQueues) -> Self {
+    pub fn new(chats: ChatDatabase, queues: TaskQueues, delivery: Option<ChatDelivery>) -> Self {
         let since = iso_from_millis(now_millis());
-        Self { chats, queues, changed: Arc::default(), since, taken: Arc::default() }
+        Self { chats, queues, delivery, changed: Arc::default(), since, taken: Arc::default() }
     }
 
     /// The call Node makes.
@@ -188,15 +193,7 @@ impl ProjectReplies {
                 vec![queued, delivered]
             }
             Step::Deliver { content, notice } => {
-                let body = json!({
-                    "workspaceId": workspace,
-                    "chatId": job.prop("parent").prop("processId").js_string(),
-                    "receipt": &name, "content": content, "notice": notice,
-                });
-                let answer = rpc::query_and_wait(node, "project-reply-deliver", &body)
-                    .await
-                    .map_err(|error| error.to_string())?;
-                match serde_json::from_value(answer).map_err(|error| error.to_string())? {
+                match self.deliver(node, &job, &name, &content, notice).await? {
                     Delivered { rejected: Some(reason), .. } => {
                         let reason: String = reason.chars().take(REASON_MAX).collect();
                         vec![Js::obj(vec![
@@ -207,7 +204,9 @@ impl ProjectReplies {
                     Delivered { deferred: true, .. } => return Ok(()),
                     _ if notice => vec![queued, delivered],
                     _ => {
-                        taken().insert(name);
+                        if self.delivery.is_none() {
+                            taken().insert(name);
+                        }
                         vec![queued]
                     }
                 }
@@ -217,6 +216,45 @@ impl ProjectReplies {
             next.into_iter().try_for_each(|next| ledger.deliver(&id, next))
         })
         .await
+    }
+
+    /// Put the reply of `job`, or the notice that it was cancelled, into the
+    /// chat that asked, once per `receipt`.
+    async fn deliver(
+        &self,
+        node: &Upstream,
+        job: &Js,
+        receipt: &str,
+        content: &str,
+        notice: bool,
+    ) -> Result<Delivered, String> {
+        let parent = job.prop("parent");
+        let (chat, workspace) =
+            (parent.prop("processId").js_string(), parent.prop("workspaceId").js_string());
+        let Some(delivery) = &self.delivery else {
+            let body = json!({
+                "workspaceId": workspace, "chatId": chat,
+                "receipt": receipt, "content": content, "notice": notice,
+            });
+            let answer = rpc::query_and_wait(node, "project-reply-deliver", &body).await;
+            let answer = answer.map_err(|error| error.to_string())?;
+            return serde_json::from_value(answer).map_err(|error| error.to_string());
+        };
+        let rejected = |why: String| Delivered { rejected: Some(why), ..Delivered::default() };
+        let known = self.ledger(&workspace, move |ledger| ledger.chat(&parent)).await?;
+        if known.is_none() {
+            let what = if notice { "Notice" } else { "Review" };
+            let why = format!("{what} parent is unavailable in its originating workspace");
+            return Ok(rejected(why));
+        }
+        if notice {
+            let there = delivery.post(node, &chat, receipt, content).await?;
+            return Ok(Delivered { deferred: !there, ..Delivered::default() });
+        }
+        let note =
+            Note { receipt, text: content, model: None, source: Js::Undef, kind: Kind::Reply };
+        let sent = delivery.hand_over(node, &Message { chat: &chat, note, name: None }).await?;
+        Ok(sent.map_or_else(rejected, |()| Delivered::default()))
     }
 
     /// `work` on a workspace's ledger, in one transaction.

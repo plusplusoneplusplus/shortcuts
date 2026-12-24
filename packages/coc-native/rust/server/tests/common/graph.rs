@@ -106,6 +106,7 @@ impl TokenSource for Tokens {
 
 pub fn network(graph: &Arc<Graph>) -> Network {
     Network {
+        sign_in: None,
         tokens: Arc::new(Tokens),
         http: graph.clone(),
         live: Arc::new(MockTeamsServer::new("me", "Me")),

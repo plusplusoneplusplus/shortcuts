@@ -40,6 +40,8 @@ pub(super) struct State {
     pub(super) cancelled: bool,
     /// A cancel aborts the session itself.
     pub(super) stoppable: bool,
+    /// The abort a cancel started; the session is detached after it.
+    pub(super) abort: Option<tokio::task::JoinHandle<()>>,
     /// Report `mcp.oauth_required` to Node.
     pub(super) notify_oauth: bool,
     pub(super) next_ask: u64,
@@ -121,6 +123,11 @@ impl Run {
             let mut state = lock(&self.state);
             if state.detached {
                 return Err(format!("Copilot session {} is disconnected", state.session_id));
+            }
+            // A stop that came during set-up has aborted the session already:
+            // a prompt sent now would start work nobody stops.
+            if state.cancelled {
+                return Err(super::ABORTED.into());
             }
             state.records.restart();
             let mut timers = TurnTimers::new(TurnTimersConfig {

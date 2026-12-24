@@ -14,6 +14,7 @@ use coc_native_core::sqlite::Database;
 use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process_ops::insert_process_json;
 use coc_server::chat_database::ChatDatabase;
+use coc_server::chat_delivery::ChatDelivery;
 use coc_server::project_replies::ProjectReplies;
 use coc_server::services::pull_request_cache::now_ms;
 use coc_server::stores::Stores;
@@ -49,12 +50,15 @@ fn answering(replies: Vec<Value>) -> Answers {
 
 /// A front on `data`, where `before` wrote what an earlier run left.
 async fn start(replies: Vec<Value>, before: impl Fn(&Server)) -> Server {
+    start_with(answering(replies), false, before).await
+}
+
+async fn start_with(answers: Answers, delivers: bool, before: impl Fn(&Server)) -> Server {
     let data = tempfile::tempdir().unwrap();
     let chats = ChatDatabase::default();
     chats.open(data.path().to_str().unwrap()).unwrap();
     let database = Database::open(data.path().join("processes.db"), false).unwrap();
     let queue = TaskQueues::new(chats.clone());
-    let answers = answering(replies);
     let server = |front| Server {
         front,
         database: database.clone(),
@@ -65,8 +69,10 @@ async fn start(replies: Vec<Value>, before: impl Fn(&Server)) -> Server {
     // Only what `before` needs: the front it starts with has no replies.
     let earlier = server(Front::start("CHAT_SERVICE").await);
     before(&earlier);
+    let delivery = delivers.then(|| ChatDelivery::new(chats.clone(), queue.clone()));
     let stores = Stores {
-        project_replies: Some(ProjectReplies::new(chats.clone(), queue.clone())),
+        chat_delivery: delivery.clone(),
+        project_replies: Some(ProjectReplies::new(chats.clone(), queue.clone(), delivery.clone())),
         chats: Some(chats),
         queue: Some(queue),
         ..Stores::default()
@@ -359,4 +365,51 @@ async fn a_restart_finds_what_ended_and_what_was_lost() {
     assert_eq!(server.row("new").get("terminal"), None);
     assert_eq!(server.row("old").get("terminal"), None);
     assert_eq!(server.asked("query/project-reply-deliver").len(), 1);
+}
+
+#[tokio::test]
+async fn this_process_puts_replies_into_chats_that_still_take_them() {
+    let context = json!({ "queue": 1, "global": {}, "commands": [], "botControl": false });
+    let answers = Answers::from([
+        ("queue-context", context.into()),
+        ("queue-change", json!({ "results": ["id"] }).into()),
+    ]);
+    let server = start_with(answers, true, |_| {}).await;
+    server.chat("asks", "alpha", "completed", &[]);
+    server.chat("quit", "alpha", "cancelled", &[]);
+    let turns = [("user", "1", "m1"), ("assistant", "one", "")];
+    server.chat("answers", "beta", "completed", &turns);
+    server.sent("m1", NOW, json!({}));
+    let to = |chat: &str| json!({ "parent": { "workspaceId": "alpha", "processId": chat } });
+    for (id, chat) in [("m2", "quit"), ("m3", "gone")] {
+        server.sent(id, NOW, to(chat));
+        server.enqueue(id, "answers").await;
+        server.queue("markFailed", json!([id, "no"])).await;
+    }
+    server.sent("m4", NOW, json!({}));
+    server.enqueue("m4", "answers").await;
+    server.queue("cancelTask", json!(["m4"])).await;
+    server.changed().await;
+
+    let row = server.until("m1", "queued").await;
+    let receipt = row["terminal"]["delivery"]["receiptId"].as_str().unwrap();
+    let why = |row: Value| row["terminal"]["delivery"]["reason"].clone();
+    assert_eq!(why(server.until("m2", "failed").await), "Review parent has been stopped");
+    let gone = "Review parent is unavailable in its originating workspace";
+    assert_eq!(why(server.until("m3", "failed").await), gone);
+
+    server.until("m4", "delivered").await;
+    server.changed().await;
+    let asked = server.asked("query/queue-change");
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    let task: Value = serde_json::from_str(asked[0]["args"].as_str().unwrap()).unwrap();
+    assert_eq!(task[0]["id"], format!("pending-asks-{receipt}"));
+    assert_eq!(server.asked("query/project-reply-deliver").len(), 0);
+
+    // Somebody takes it out of the chat: it does not come again.
+    let gone = "UPDATE processes SET metadata = json_remove(metadata, '$.__pendingMessages')";
+    server.database.exec(gone).unwrap();
+    server.changed().await;
+    assert_eq!(why(server.until("m1", "failed").await), "Follow-up cancelled");
+    assert_eq!(server.asked("query/queue-change").len(), 1);
 }
