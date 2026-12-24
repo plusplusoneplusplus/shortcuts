@@ -216,6 +216,87 @@ describe('page-local Watch owner', () => {
         }));
     });
 
+    it('resets the timeout only after a fully synced stream delivers for a minute', async () => {
+        listen({ case: 'chat', value: { chatId: 'slow', activity: true } });
+        await flush();
+        for (const [index, limit] of [WATCH_RESPONSE_TIMEOUT_MS, WATCH_RESPONSE_TIMEOUT_MS * 2].entries()) {
+            streams[index].push({ heartbeat: true });
+            await flush();
+            await vi.advanceTimersByTimeAsync(limit);
+            expect(streams[index].signal.aborted).toBe(true);
+            await vi.advanceTimersByTimeAsync(3_000);
+        }
+        const healthy = streams[2];
+        healthy.push({ heartbeat: true });
+        await flush();
+        for (let i = 0; i < 5; i++) {
+            await vi.advanceTimersByTimeAsync(15_000);
+            healthy.push({ heartbeat: true });
+            await flush();
+        }
+        // Heartbeats without the initial snapshot must not reset the timeout.
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(healthy.signal.aborted).toBe(false);
+        healthy.push({ subscriptionId: 'chat', activity: { kind: 'conversation-snapshot', data: {} } });
+        await flush();
+        for (let i = 0; i < 4; i++) {
+            await vi.advanceTimersByTimeAsync(15_000);
+            healthy.push({ heartbeat: true });
+            await flush();
+        }
+        await vi.advanceTimersByTimeAsync(WATCH_RESPONSE_TIMEOUT_MS - 1);
+        expect(healthy.signal.aborted).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(healthy.signal.aborted).toBe(true);
+    });
+
+    it('caps the response timeout at eight times the base', async () => {
+        listen({ case: 'chat', value: { chatId: 'slow', activity: true } });
+        await flush();
+        for (const [index, factor] of [1, 2, 4, 8].entries()) {
+            streams[index].push({ heartbeat: true });
+            await flush();
+            await vi.advanceTimersByTimeAsync(WATCH_RESPONSE_TIMEOUT_MS * factor);
+            expect(streams[index].signal.aborted).toBe(true);
+            await vi.advanceTimersByTimeAsync(3_000);
+        }
+        streams[4].push({ heartbeat: true });
+        await flush();
+        await vi.advanceTimersByTimeAsync(WATCH_RESPONSE_TIMEOUT_MS * 8 - 1);
+        expect(streams[4].signal.aborted).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(streams[4].signal.aborted).toBe(true);
+    });
+
+    it('waits for every subscription to sync before starting the healthy minute', async () => {
+        listen({ case: 'changes', value: {} });
+        listen({ case: 'files', value: { repoId: 'ws' } });
+        await flush();
+        streams[0].push({ heartbeat: true });
+        await flush();
+        await vi.advanceTimersByTimeAsync(WATCH_RESPONSE_TIMEOUT_MS);
+        await vi.advanceTimersByTimeAsync(3_000);
+        const stream = streams[1];
+        stream.push({ subscriptionId: 'changes', synced: true });
+        await flush();
+        for (let i = 0; i < 4; i++) {
+            await vi.advanceTimersByTimeAsync(15_000);
+            stream.push({ heartbeat: true });
+            await flush();
+        }
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(stream.signal.aborted).toBe(false);
+        stream.push({ subscriptionId: 'files', synced: true });
+        await flush();
+        for (let i = 0; i < 4; i++) {
+            await vi.advanceTimersByTimeAsync(15_000);
+            stream.push({ heartbeat: true });
+            await flush();
+        }
+        await vi.advanceTimersByTimeAsync(WATCH_RESPONSE_TIMEOUT_MS);
+        expect(stream.signal.aborted).toBe(true);
+    });
+
     it('reconnects a frozen stream after a missed Watch heartbeat', async () => {
         const changes = listen({ case: 'changes', value: {} });
         await flush();

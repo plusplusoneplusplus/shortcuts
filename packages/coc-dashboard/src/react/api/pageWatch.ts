@@ -24,6 +24,8 @@ interface Attempt {
     slots: Slot[];
     seamless: Set<Slot>;
     ready: Set<Slot>;
+    synced: Set<Slot>;
+    syncedAt?: number;
     startedAt: number;
     lastResponseAt?: number;
 }
@@ -33,7 +35,8 @@ export const WATCH_FIRST_RESPONSE_TIMEOUT_MS = 90_000;
 /** EventService.Watch heartbeats arrive every 15 s, with 10 s allowed for a missed one. */
 export const WATCH_RESPONSE_TIMEOUT_MS = 25_000;
 const WATCH_FRESH_MS = 20_000;
-const MAX_TIMEOUT_MS = 2_147_483_647;
+const WATCH_HEALTHY_MS = 60_000;
+const MAX_TIMEOUT_EXPONENT = 3;
 /**
  * How long a replaced stream stays open for its `changes` subscription. The server holds back a topic's signal for up
  * to a second after sending one (CHANGES_MIN_INTERVAL_MS), so a change made just before the handoff may still be on
@@ -191,7 +194,7 @@ class PageWatch {
     private async connect(slots: Slot[]): Promise<void> {
         const attempt: Attempt = { abort: new AbortController(), slots,
             seamless: new Set(slots.filter(slot => slot.source && !slot.source.abort.signal.aborted)),
-            ready: new Set(), startedAt: Date.now() };
+            ready: new Set(), synced: new Set(), startedAt: Date.now() };
         this.pending = attempt;
         const { abort } = attempt;
         const ids = new Map(slots.map(slot => [slot.id, slot]));
@@ -209,6 +212,19 @@ class PageWatch {
                 this.retryMs = 3_000;
                 this.failures = 0;
                 const slot = ids.get(response.subscriptionId);
+                if (slot && subscriptionSynced(slot, response.event)) attempt.synced.add(slot);
+                if (response.event.case === 'heartbeat') {
+                    for (const current of slots) {
+                        if (current.target.case === 'notifications' || current.target.case === 'messages') {
+                            attempt.synced.add(current);
+                        }
+                    }
+                }
+                if ((this.current === attempt || this.pending === attempt)
+                    && slots.every(current => ![...this.slots.values()].includes(current) || attempt.synced.has(current))) {
+                    attempt.syncedAt ??= attempt.lastResponseAt;
+                    if (attempt.lastResponseAt - attempt.syncedAt >= WATCH_HEALTHY_MS) this.timeouts = 0;
+                }
                 for (const current of slot ? [slot] : response.event.case === 'heartbeat' ? slots : []) {
                     if (![...this.slots.values()].includes(current) || (suspended && current.target.case !== 'notifications')) continue;
                     if (!attempt.ready.has(current)) {
@@ -267,7 +283,7 @@ class PageWatch {
             if (!abort.signal.aborted) throw new Error('Watch response ended');
         } catch (error) {
             if (abort.signal.aborted) return;
-            if (error instanceof WatchTimeoutError) this.timeouts++;
+            if (error instanceof WatchTimeoutError) this.timeouts = Math.min(this.timeouts + 1, MAX_TIMEOUT_EXPONENT);
             if (this.pending === attempt) this.pending = undefined;
             if (this.current === attempt) this.current = undefined;
             for (const slot of slots) if (slot.source === attempt || !slot.source) {
@@ -296,8 +312,16 @@ class PageWatch {
 
     private timeoutMs(base: number): number {
         // A heartbeat can precede a large snapshot, so it must not reset the longer limit after a timeout.
-        return Math.min(base * 2 ** this.timeouts, MAX_TIMEOUT_MS);
+        return base * 2 ** this.timeouts;
     }
+}
+
+function subscriptionSynced(slot: Slot, event: Event): boolean {
+    if (event.case === 'ended' || event.case === 'synced') return true;
+    if (slot.target.case !== 'chat') return false;
+    if (!slot.target.value.activity) return event.case === 'chat';
+    const initial = slot.target.value.warmOnly ? 'warm_status' : 'conversation-snapshot';
+    return event.case === 'activity' && event.value.kind === initial;
 }
 
 /** Page-local list and chat lanes per exact server/fetch scope. Handoffs briefly overlap. */
