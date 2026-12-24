@@ -28,6 +28,7 @@ use coc_native_core::store::process::delete_process;
 use coc_native_core::store::process_ops::{
     get_process_head_json, get_workspaces_json, insert_process_json, message_preview,
 };
+use coc_native_core::store::queue_persistence::RestartPolicy;
 use serde_json::{json, Map, Value};
 
 use crate::chat_database::ChatDatabase;
@@ -44,10 +45,26 @@ use crate::task_queues::TaskQueues;
 /// How many tasks of a repo run at once: those that may share it, and the others.
 const SHARED: f64 = 5.0;
 const EXCLUSIVE: f64 = 1.0;
-/// The finished tasks a queue keeps, unless the settings say otherwise.
-pub const HISTORY: f64 = 100.0;
 const PROMPT_PREVIEW: usize = 200;
 const WIN32: bool = cfg!(windows);
+
+/// How the queues are kept, over a restart too.
+#[derive(Clone)]
+pub struct QueueOptions {
+    /// The finished tasks a queue keeps.
+    pub history: f64,
+    /// What becomes of the tasks that a restart cut off.
+    pub restart_policy: RestartPolicy,
+    /// How long the queues that were brought back wait (ms).
+    pub restart_delay: f64,
+}
+
+impl Default for QueueOptions {
+    fn default() -> Self {
+        let restart_policy = RestartPolicy::RequeueIfRetriable;
+        Self { history: 100.0, restart_policy, restart_delay: 0.0 }
+    }
+}
 
 /// Why a query fails, or `Ok(None)` for a body that is no such query.
 type Answer = Result<Option<Value>, String>;
@@ -61,7 +78,7 @@ struct Inner {
     settings: LiveConfig,
     running_work: Option<RunningWork>,
     data_dir: String,
-    history: f64,
+    options: QueueOptions,
     /// Held while a queue is found or made and changed, so a repo has one.
     state: Mutex<State>,
 }
@@ -73,6 +90,8 @@ struct State {
     loaded: bool,
     /// The folder of each queue, whose id is its place here, from 1.
     folders: Vec<String>,
+    /// The queues that were brought back and start nothing yet.
+    restored: Vec<u64>,
     /// The settings of all queues together (coc's `QueueGlobalState`).
     global: Map<String, Value>,
 }
@@ -84,16 +103,15 @@ struct Workspace {
 }
 
 impl OwnQueues {
-    /// `None` unless this process owns the queues. `history`: the finished
-    /// tasks a queue keeps.
-    pub fn new(stores: &Stores, data_dir: &str, history: f64) -> Option<Self> {
+    /// `None` unless this process owns the queues.
+    pub fn new(stores: &Stores, data_dir: &str, options: QueueOptions) -> Option<Self> {
         Some(Self(Arc::new(Inner {
             queues: stores.queue.clone()?,
             chats: stores.chats.clone()?,
             settings: stores.settings.clone()?,
             running_work: stores.running_work.clone(),
             data_dir: data_dir.to_owned(),
-            history,
+            options,
             state: Mutex::default(),
         })))
     }
@@ -192,15 +210,29 @@ impl Inner {
 
     /// The queue of the folder `root`, made when there is none.
     fn queue_at(&self, state: &mut State, root: &str) -> Result<u64, String> {
+        let before = state.folders.len();
+        let queue = self.queue_in(state, root)?;
+        if state.folders.len() > before {
+            self.start_processing(queue, 0.0)?;
+        }
+        Ok(queue)
+    }
+
+    /// Let `queue` start tasks in `delay` ms.
+    fn start_processing(&self, queue: u64, delay: f64) -> Result<(), String> {
+        let limits = [delay, SHARED, EXCLUSIVE].map(Js::Num);
+        self.queues.make(queue, "startProcessing", &limits).map(drop)
+    }
+
+    /// [`Self::queue_at`], but one that is made doesn't start tasks yet.
+    fn queue_in(&self, state: &mut State, root: &str) -> Result<u64, String> {
         let folder = resolve(WIN32, &cwd(), root);
         if let Some(at) = state.folders.iter().position(|known| *known == folder) {
             return self.place(state, at);
         }
         state.folders.push(folder);
         let made = self.place(state, state.folders.len() - 1).and_then(|queue| {
-            self.queues.make(queue, "open", &[Js::Num(self.history)])?;
-            let limits = [Js::Num(0.0), Js::Num(SHARED), Js::Num(EXCLUSIVE)];
-            self.queues.make(queue, "startProcessing", &limits)?;
+            self.queues.make(queue, "open", &[Js::Num(self.options.history)])?;
             Ok(queue)
         });
         if made.is_err() {
@@ -599,5 +631,6 @@ fn project_of(task: &Js) -> Option<String> {
     string(&payload, "workspaceId").filter(|id| asked && is_group_id(id)).map(str::to_owned)
 }
 
+mod restore;
 #[cfg(test)]
 mod tests;

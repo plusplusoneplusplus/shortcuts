@@ -1,7 +1,8 @@
+use coc_native_core::queue_scheduler::DelayScope;
 use coc_native_core::repo_groups::file::read as read_group;
 use coc_native_core::repo_groups::ops;
 use coc_native_core::store::process_ops::{
-    get_process_json, register_workspace_json, update_process_json,
+    append_turn, get_process_json, register_workspace_json, update_process_json,
 };
 
 use super::*;
@@ -32,13 +33,43 @@ impl Server {
             settings,
             running_work: None,
             data_dir,
-            history: HISTORY,
+            options: QueueOptions::default(),
             state: Mutex::default(),
         }));
         let server = Self { queues, directory };
         server.register("repo", &folder("repo"));
         server.register(GLOBAL_WORKSPACE, &folder("global"));
         server
+    }
+
+    /// The same data after a restart.
+    fn restarted(self, options: QueueOptions) -> Self {
+        let Self { queues, directory } = self;
+        let (settings, data_dir) = (queues.0.settings.clone(), queues.0.data_dir.clone());
+        drop(queues);
+        let chats = ChatDatabase::default();
+        chats.open(&data_dir).unwrap();
+        let queues = OwnQueues(Arc::new(Inner {
+            queues: TaskQueues::new(chats.clone()),
+            chats,
+            settings,
+            running_work: None,
+            data_dir,
+            options,
+            state: Mutex::default(),
+        }));
+        queues.restore().unwrap();
+        Self { queues, directory }
+    }
+
+    async fn change(&self, op: &str, args: Value) {
+        let args = args.to_string();
+        self.ask("queue-change", json!({ "queue": 1, "op": op, "args": args })).await;
+    }
+
+    fn task(&self, id: &str) -> Js {
+        let task = self.queues.0.queues.read(Some(1), |queue| queue.tasks.task(id).cloned());
+        task.into_iter().flatten().next().unwrap_or(Js::Undef)
     }
 
     fn database(&self) -> Database {
@@ -169,6 +200,74 @@ async fn a_task_sent_again_is_queued_once() {
     let body = json!({ "queue": 1, "op": "enqueue", "args": args });
     assert_eq!(server.ask("queue-change", body).await, json!({ "results": ["pending-a"] }));
     assert_eq!(server.queued()[0].3, ["pending-a"]);
+}
+
+#[tokio::test]
+async fn queues_come_back_after_a_restart() {
+    let server = Server::new("{}");
+    let mut ids = Vec::new();
+    for prompt in ["begun", "ran", "done", "a", "b"] {
+        ids.push(server.add(chat_task(json!({ "prompt": prompt }))).await);
+    }
+    let [begun, ran, done, a, b] = ids.try_into().unwrap();
+    server.change("markStarted", json!([done])).await;
+    server.change("markCompleted", json!([done])).await;
+    server.change("markStarted", json!([ran])).await;
+    server.change("markStarted", json!([begun])).await;
+    let turn = json!({ "role": "user", "content": "begun", "timeline": [], "timestamp": "" });
+    let chat = format!("queue_{begun}");
+    append_turn(&server.database(), &chat, Js::from_value(&turn), "").unwrap();
+    let metadata = json!({ "metadata": { "queueTaskId": begun } }).to_string();
+    update_process_json(&server.database(), &chat, &metadata, &["metadata".into()]).unwrap();
+    server.change("setTaskDelayMinutes", json!(["autopilot", 5])).await;
+    server.change("pauseRepo", json!(["repo", { "taskId": "x", "displayName": "X" }])).await;
+
+    let options = QueueOptions { restart_policy: RestartPolicy::Requeue, ..Default::default() };
+    let server = server.restarted(options);
+    let (_, repo, root, mut waiting) = server.queued().remove(0);
+    assert_eq!((repo, root), ("repo".into(), folder("repo")));
+    // What ran goes first.
+    waiting[..2].sort();
+    assert_eq!(waiting, [begun.clone(), ran.clone(), a, b]);
+    // One goes on after its first message, the other never got that far.
+    let of = |id: &str, key: &str| server.task(id).prop("payload").prop(key);
+    assert_eq!(of(&begun, "processId"), Js::Str(chat));
+    assert_eq!(of(&begun, "historyCutoffTurnIndex"), Js::Num(0.0));
+    assert_eq!(of(&ran, "processId"), Js::Undef);
+    let task = server.task(&ran);
+    assert_eq!((text(&task, "status"), text(&task, "priority")), ("queued", "high"));
+    assert_eq!(text(&task, "processId"), format!("queue_{ran}"));
+    assert_eq!(server.task(&done), Js::Undef);
+    let state = server.queues.0.queues.read(Some(1), |queue| {
+        let state = queue.tasks.state();
+        (state.is_repo_paused("repo"), state.task_delay_minutes(DelayScope::Autopilot))
+    });
+    assert_eq!(state, [(true, Some(5.0))]);
+    let stored = server.database().prepare("SELECT id FROM queue_tasks").all(&Default::default());
+    assert_eq!(stored.unwrap().len(), 4);
+
+    // It starts nothing before it is told to.
+    let start = |seen: u64| json!({ "queue": 1, "seen": seen, "item": ran });
+    // Made, two settings, what waited and the two that ran.
+    assert_eq!(server.ask("queue-start", start(6)).await, json!({ "started": false }));
+    server.queues.begin().await.unwrap();
+    let started = server.ask("queue-start", start(7)).await;
+    assert_eq!(started, json!({ "started": true }));
+}
+
+#[tokio::test]
+async fn a_task_cut_off_ends_when_it_may_not_run_again() {
+    let server = Server::new("{}");
+    let script = json!({
+        "type": "run-script", "priority": "low", "config": {},
+        "payload": { "kind": "run-script", "script": "true", "workingDirectory": folder("repo") },
+    });
+    let id = server.add(script).await;
+    server.change("markStarted", json!([id])).await;
+    let server = server.restarted(QueueOptions::default());
+    assert_eq!(server.queued()[0].3, Vec::<String>::new());
+    let stored = server.database().prepare("SELECT id FROM queue_tasks").all(&Default::default());
+    assert!(stored.unwrap().is_empty());
 }
 
 #[tokio::test]

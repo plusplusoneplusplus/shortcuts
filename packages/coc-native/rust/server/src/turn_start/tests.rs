@@ -2,7 +2,7 @@ use coc_native_core::store::process_ops::register_workspace_json;
 use coc_native_core::store::tool_inventory::read_inventory;
 
 use super::*;
-use crate::own_queues::OwnQueues;
+use crate::own_queues::{OwnQueues, QueueOptions};
 
 struct Server {
     turns: TurnStarts,
@@ -36,7 +36,7 @@ impl Server {
         };
         Self {
             turns: TurnStarts::new(&stores, &data_dir).unwrap(),
-            queues: OwnQueues::new(&stores, &data_dir, 100.0).unwrap(),
+            queues: OwnQueues::new(&stores, &data_dir, QueueOptions::default()).unwrap(),
             _directory: directory,
         }
     }

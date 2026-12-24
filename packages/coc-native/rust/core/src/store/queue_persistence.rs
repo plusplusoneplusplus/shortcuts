@@ -467,7 +467,7 @@ impl QueuePersistence {
             let Some(retained) = retained else {
                 return Ok(RunningRestore::NeedRetention);
             };
-            !retained && !self.process_exists(&queue_process_id)?
+            !retained && !self.has_begun(&queue_process_id)?
         } else {
             false
         };
@@ -531,16 +531,19 @@ impl QueuePersistence {
                     "SELECT turn_index FROM conversation_turns WHERE process_id = ? AND role = 'user' ORDER BY turn_index LIMIT 1",
                 )
                 .get(&positional(vec![text(&queue_process_id)]))?;
-            let Some(first_user) = first_user else {
-                return Err(Error::InvalidArgument(
-                    "Restart chat origin turn is unavailable".into(),
-                ));
+            cutoff = match first_user {
+                Some(first_user) => Some(match first_user.get("turn_index") {
+                    Some(Value::Integer(n)) => *n as f64,
+                    Some(Value::Real(n)) => *n,
+                    _ => f64::NAN,
+                }),
+                None if self.has_begun(&queue_process_id)? => {
+                    return Err(Error::InvalidArgument(
+                        "Restart chat origin turn is unavailable".into(),
+                    ));
+                }
+                None => None,
             };
-            cutoff = Some(match first_user.get("turn_index") {
-                Some(Value::Integer(n)) => *n as f64,
-                Some(Value::Real(n)) => *n,
-                _ => f64::NAN,
-            });
         }
         Ok(RunningRestore::Requeue {
             chat: true,
@@ -549,10 +552,15 @@ impl QueuePersistence {
         })
     }
 
-    fn process_exists(&self, process_id: &str) -> Result<bool> {
+    /// Whether the chat got as far as its first message. A new chat is stored
+    /// when it is queued, and is marked until then.
+    fn has_begun(&self, process_id: &str) -> Result<bool> {
         Ok(self
             .database
-            .prepare("SELECT 1 FROM processes WHERE id = ?")
+            .prepare(
+                "SELECT 1 FROM processes WHERE id = ?
+                    AND json_extract(metadata, '$.initialTurnPending') IS NOT 1",
+            )
             .get(&positional(vec![text(process_id)]))?
             .is_some())
     }

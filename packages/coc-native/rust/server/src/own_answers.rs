@@ -33,7 +33,7 @@ use crate::chat_database::ChatDatabase;
 use crate::credentials::{AccountScope, TokenStoreScope};
 use crate::own_changes::OwnChanges;
 use crate::own_providers::OwnProviders;
-use crate::own_queues::OwnQueues;
+use crate::own_queues::{OwnQueues, QueueOptions};
 use crate::own_skills::OwnSkills;
 use crate::own_turn_tools::OwnTurnTools;
 use crate::services::chat_context::ChatContext;
@@ -88,14 +88,14 @@ pub struct OwnAnswers {
 
 impl OwnAnswers {
     /// `dist` is the coc package's `dist`, which says which build it is;
-    /// `queue_history` how many finished tasks a queue keeps.
+    /// `queues` how the queues are kept.
     pub fn new(
         stores: Stores,
         served: Arc<OnceLock<Registry>>,
         (data_dir, config_file): (String, String),
         host: String,
         dist: &Path,
-        queue_history: f64,
+        queues: QueueOptions,
     ) -> Result<Self, String> {
         Ok(Self {
             identity: identity::get_or_create(&data_dir)?,
@@ -106,7 +106,7 @@ impl OwnAnswers {
             calls: calls(&stores, &data_dir),
             git_roots: (stores.chats.clone())
                 .map(|chats| GitRoots::new(chats, data_dir.clone().into())),
-            queues: OwnQueues::new(&stores, &data_dir, queue_history),
+            queues: OwnQueues::new(&stores, &data_dir, queues),
             turn_tools: OwnTurnTools::new(stores.clone(), data_dir.clone()),
             chat_context: ChatContext::new(&stores),
             providers: OwnProviders::new(&stores, data_dir.clone(), dist),
@@ -120,6 +120,21 @@ impl OwnAnswers {
             config_file,
             host,
         })
+    }
+
+    /// Bring back what the last run left. The queues start nothing before
+    /// [`Self::begin`].
+    pub fn restore(&self) -> Result<(), String> {
+        self.queues.as_ref().map_or(Ok(()), OwnQueues::restore)
+    }
+
+    /// Go on with what was brought back, now that this server is ready.
+    pub async fn begin(&self) {
+        if let Some(queues) = &self.queues {
+            if let Err(error) = queues.begin().await {
+                eprintln!("[Queue] the queues of the last run do not start: {error}");
+            }
+        }
     }
 
     /// The answer to the query `name`; `None` for one that only Node knows.

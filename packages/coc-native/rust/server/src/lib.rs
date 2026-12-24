@@ -803,7 +803,8 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                             eprintln!("[coc-server] cannot write {}: {error}", file.display());
                         }
                     }
-                    if options.without_node {
+                    if let Some(answers) = &own_answers {
+                        answers.begin().await;
                         eprintln!("[coc-server] ready, without Node, so these are missing:");
                         for line in missing(&left) {
                             eprintln!("[coc-server]   - {line}");
