@@ -116,9 +116,9 @@ async fn a_sandbox_in_use_is_busy_and_one_that_cannot_be_read_is_an_error() {
 
     // A command that an ended chat left running keeps it from closing on its own.
     let work = server.stores.running_work.as_ref().unwrap();
-    work.left("done", &json!([{ "id": "1", "command": "npm start" }]));
-    let left = work.chats();
-    assert_eq!(left, ["done"]);
+    let this = json!([{ "id": "1", "command": "npm start", "pid": std::process::id() }]);
+    work.left("done", &this);
+    assert_eq!(work.chats(), ["done"]);
     assert_eq!(ask("isBusy").await, json!({ "ok": false }));
     assert_eq!(ask("isAutoBusy").await, json!({ "ok": true }));
 
