@@ -1612,6 +1612,7 @@ describe('ChatDetail', () => {
             t.refresh();
             await t.release(t.heldReads);
             expect(screen.getByTestId('ask-user-inline')).toBeTruthy();
+            expect(screen.getByTestId('ask-user-submit-error')).toHaveTextContent('refused');
         });
     });
 
