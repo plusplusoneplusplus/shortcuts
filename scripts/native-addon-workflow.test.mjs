@@ -526,7 +526,11 @@ git() {
     if [[ "\${HIDE_STATUS:-}" == 1 && "$3" == status ]]; then return 0; fi
     command git "$@"
 }
-npm() { echo "$*" >> "$CALLS"; if [[ "\${INTERRUPT_BUILD:-}" == 1 ]]; then kill -KILL $$; fi; }
+npm() {
+    echo "$*" >> "$CALLS"
+    if [[ "\${INTERRUPT_BUILD:-}" == 1 ]]; then kill -KILL $$; fi
+    if [[ "\${FAIL_BUILD:-}" == 1 ]]; then return 42; fi
+}
 ${extra}
 build_coc
 `,
@@ -569,6 +573,12 @@ build_coc
 
         const interrupted = run('FORCE_BUILD=true', { HIDE_STATUS: '1', TEST_NODE_VERSION: 'v2', INTERRUPT_BUILD: '1' });
         assert.equal(interrupted.signal, 'SIGKILL', interrupted.stdout + interrupted.stderr);
+        assert.match(build('', { HIDE_STATUS: '1', TEST_NODE_VERSION: 'v2' }), /Build succeeded/);
+        assert.match(build('', { HIDE_STATUS: '1', TEST_NODE_VERSION: 'v2' }), /Build is current/);
+
+        const failed = run('FORCE_BUILD=true', { HIDE_STATUS: '1', TEST_NODE_VERSION: 'v2', FAIL_BUILD: '1' });
+        assert.notEqual(failed.status, 0, failed.stdout + failed.stderr);
+        assert.ok(!existsSync(join(repo, '.cache', 'coc-serve-loop-build')));
         assert.match(build('', { HIDE_STATUS: '1', TEST_NODE_VERSION: 'v2' }), /Build succeeded/);
         assert.match(build('', { HIDE_STATUS: '1', TEST_NODE_VERSION: 'v2' }), /Build is current/);
 
