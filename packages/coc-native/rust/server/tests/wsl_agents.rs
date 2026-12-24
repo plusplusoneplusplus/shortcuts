@@ -316,6 +316,11 @@ impl Distro {
         stat.is_ok_and(|stat| !stat.contains(") Z "))
     }
 
+    /// Waits until it is gone: a killed process may take a moment to end.
+    async fn left_ends(&self, name: &str) {
+        self.until("what the CLI started ends", || !self.left_runs(name)).await;
+    }
+
     async fn until(&self, what: &str, done: impl Fn() -> bool) {
         let wait = async {
             while !done() {
@@ -388,7 +393,7 @@ async fn stop_ends_the_agent_and_what_it_started() {
     cancel.cancel();
     let reply = tokio::time::timeout(WAIT, run).await.expect("the turn ends").unwrap();
     assert!(reply.error.is_some());
-    assert!(!distro.left_runs("claude"));
+    distro.left_ends("claude").await;
 
     let codex = distro.codex();
     let (cancel, run) = distro.start(codex, distro.turn("codex", "wait"));
@@ -396,7 +401,7 @@ async fn stop_ends_the_agent_and_what_it_started() {
     cancel.cancel();
     let reply = tokio::time::timeout(WAIT, run).await.expect("the turn ends").unwrap();
     assert!(reply.error.is_some());
-    assert!(!distro.left_runs("codex"));
+    distro.left_ends("codex").await;
 }
 
 #[tokio::test]
@@ -418,7 +423,7 @@ async fn codex_runs_a_turn_there() {
     assert!(log.contains("tool-bridge") && log.contains("enabled_tools"), "{log}");
     assert!(log.contains("Be kind.") && log.contains("WSL distribution"), "{log}");
     assert!(log.contains(image.to_str().unwrap()), "{log}");
-    assert!(!distro.left_runs("codex"), "its process ended with the turn");
+    distro.left_ends("codex").await;
 
     let mut turn = distro.turn("codex", "hello");
     let missing = format!(r"{}\missing.png", distro.folder());
@@ -460,7 +465,7 @@ async fn copilot_runs_a_turn_there_signed_in_as_here() {
         .collect();
     assert_eq!(allowed, ["/mnt/c/more".to_owned(), app.join("docs").display().to_string()]);
     assert_eq!(params("session.send")["attachments"][0]["path"], "/mnt/c/notes.txt");
-    assert!(!distro.left_runs("copilot"), "its CLI ended with the turn");
+    distro.left_ends("copilot").await;
 
     // A token of the environment goes along by itself.
     let distro = Distro::with_env(node.clone(), &[("GH_TOKEN", "gho_given")]).await;
