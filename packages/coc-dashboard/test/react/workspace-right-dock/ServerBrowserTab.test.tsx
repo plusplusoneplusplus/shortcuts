@@ -6,16 +6,16 @@ import { BROWSER_STREAM_OFF, type BrowserStreamClientMessage, type BrowserStream
 import { BrowserTab } from '../../../src/react/features/repo-detail/unified-right-panel/ServerBrowserTab';
 import { UnifiedPanelHostProvider } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
 import { useServerBrowserChat } from '../../../src/react/features/repo-detail/unified-right-panel/useServerBrowserChat';
-import { closeServerBrowserPage } from '../../../src/react/features/repo-detail/unified-right-panel/serverBrowser';
+import { bindServerBrowserPage, closeServerBrowserPage, shownServerBrowserChat } from '../../../src/react/features/repo-detail/unified-right-panel/serverBrowser';
 import { readUnifiedPanelState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
 import { subscribeWorkspaceDockReveal } from '../../../src/react/features/repo-detail/WorkspaceDockToggle';
 
-const mocks = vi.hoisted(() => ({ enabled: undefined as boolean | undefined, signIns: false, serverKind: 'ssh', shareSignIn: vi.fn() }));
+const mocks = vi.hoisted(() => ({ enabled: undefined as boolean | undefined, signIns: false, apps: false, serverKind: 'ssh', shareSignIn: vi.fn() }));
 const api = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), resolve: vi.fn() }));
 vi.mock('../../../src/react/api/comments', () => ({ commentsApi: () => api }));
 vi.mock('../../../src/react/api/runtimeConfig', async importOriginal => ({
     ...await importOriginal<typeof import('../../../src/react/api/runtimeConfig')>(),
-    fetchRuntimeConfig: () => mocks.enabled === undefined ? new Promise(() => {}) : Promise.resolve({ features: { browserControlEnabled: true, serverBrowserEnabled: mocks.enabled, browserShareSignInEnabled: mocks.signIns } }),
+    fetchRuntimeConfig: () => mocks.enabled === undefined ? new Promise(() => {}) : Promise.resolve({ features: { browserControlEnabled: true, serverBrowserEnabled: mocks.enabled, browserShareSignInEnabled: mocks.signIns, browserAppPreviewEnabled: mocks.apps } }),
 }));
 vi.mock('../../../src/react/api/serverChanges', () => ({ subscribeServerChanges: () => () => {}, subscribeServerConnected: () => () => {} }));
 vi.mock('../../../src/react/repos/cloneRouting', async importOriginal => ({
@@ -88,6 +88,7 @@ beforeEach(() => {
     localStorage.clear();
     mocks.enabled = true;
     mocks.signIns = false;
+    mocks.apps = false;
     mocks.serverKind = 'ssh';
     FakeSocket.all = [];
     viewId = `view-${++view}`;
@@ -311,6 +312,60 @@ describe('sharing a sign-in', () => {
 });
 
 describe('useServerBrowserChat', () => {
+    it('runs the chat\'s app from its tab and shows its page and output', async () => {
+        mocks.apps = true;
+        viewId = 'app:p';
+        bindServerBrowserPage(viewId, { workspaceId: 'ws', routingRef: 'remote:srv:ws', processId: 'p' });
+        render(ui(<Tab viewId={viewId} />));
+        const ws = await tabSocket();
+        await waitFor(() => expect(shownServerBrowserChat('scope')?.apps).toBe(true));
+        ws.receive({ type: 'tabs', tabs: [], comments: true, apps: true });
+        expect(ws.sent).toEqual([{ type: 'app', action: 'show', tab: viewId }]);
+        const command = () => screen.getByLabelText('Command that starts the app') as HTMLInputElement;
+        expect(screen.getByText(/gets a free port/)).toBeInTheDocument();
+        expect(screen.getByText('Run')).toBeDisabled();
+        ws.receive({ type: 'app', status: 'stopped', command: 'npm start' });
+        expect(command().value).toBe('npm start');
+        fireEvent.change(command(), { target: { value: ' npm run dev ' } });
+        fireEvent.submit(screen.getByTestId('app-preview-bar'));
+        expect(ws.sent.at(-1)).toEqual({ type: 'app', action: 'start', tab: viewId, command: 'npm run dev' });
+
+        // The output shows until the page is there.
+        ws.receive({ type: 'app', status: 'starting', command: 'npm run dev' });
+        ws.receive({ type: 'appOutput', text: 'one ', more: false });
+        ws.receive({ type: 'appOutput', text: 'two', more: true });
+        expect(screen.getByTestId('app-preview-output')).toHaveTextContent('one two');
+        ws.receive({ type: 'tabs', tabs: [page(viewId)], comments: true, apps: true });
+        expect(screen.queryByTestId('server-browser-view')).toBeNull();
+        ws.receive({ type: 'app', status: 'running', command: 'npm run dev', url: 'http://localhost:3000/' });
+        expect(screen.getByTestId('server-browser-view')).toBeInTheDocument();
+        expect(screen.queryByTestId('app-preview-output')).toBeNull();
+        expect(onPageState).toHaveBeenLastCalledWith('tab', { url: 'http://localhost:3000/', title: 'App' });
+        expect(ws.sent.filter(message => message.type === 'open')).toEqual([]);
+        fireEvent.click(screen.getByText('Output'));
+        expect(screen.getByTestId('app-preview-output')).toHaveTextContent('one two');
+
+        fireEvent.click(screen.getByText('Restart'));
+        expect(ws.sent.at(-1)).toEqual({ type: 'app', action: 'start', tab: viewId });
+        fireEvent.click(screen.getByText('Stop'));
+        expect(ws.sent.at(-1)).toEqual({ type: 'app', action: 'stop' });
+        ws.receive({ type: 'app', status: 'failed', command: 'npm run dev', error: 'The app ended: exit status: 1' });
+        expect(screen.getByRole('alert')).toHaveTextContent('The app ended: exit status: 1');
+        expect(screen.queryByTestId('server-browser-view')).toBeNull();
+    });
+
+    it('opens the page of an app that already runs, and says when the server runs no apps', async () => {
+        viewId = 'app:p';
+        bindServerBrowserPage(viewId, { workspaceId: 'ws', routingRef: 'remote:srv:ws', processId: 'p' });
+        render(ui(<Tab viewId={viewId} />));
+        const ws = await tabSocket();
+        ws.receive({ type: 'tabs', tabs: [] });
+        expect(screen.getByRole('status')).toHaveTextContent("can't run apps");
+        ws.receive({ type: 'tabs', tabs: [], apps: true });
+        ws.receive({ type: 'app', status: 'running', command: 'npm start', url: 'http://localhost:3000/' });
+        expect(ws.sent.at(-1)).toEqual({ type: 'open', tab: viewId, url: 'http://localhost:3000/' });
+    });
+
     it('shows pages the agent opens, quietly when they were already open', async () => {
         const [old, fresh] = [`old-${viewId}`, `new-${viewId}`];
         const reveal = vi.fn();

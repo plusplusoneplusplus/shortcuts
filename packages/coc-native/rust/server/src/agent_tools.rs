@@ -37,7 +37,7 @@ mod documents;
 mod machines;
 mod messages;
 mod projects;
-mod questions;
+pub(crate) mod questions;
 mod resolved_comments;
 mod scripts;
 mod timers;
@@ -94,8 +94,8 @@ const SHARED: [&str; 4] = [
 ];
 /// The tools whose work is given up when their turn ends, so that a stopped
 /// turn keeps no late result.
-const END_WITH_TURN: [&str; 4] =
-    ["browser", "kusto_query", "execute_kusto_query", "execute_kusto_command"];
+const END_WITH_TURN: [&str; 5] =
+    ["app_preview", "browser", "kusto_query", "execute_kusto_query", "execute_kusto_command"];
 /// SQLite's code for a query it cannot parse.
 const SQLITE_ERROR: i32 = 1;
 
@@ -134,13 +134,13 @@ struct Offered {
     /// Names the turn to Node. `None` between turns.
     turn: Option<String>,
     tools: Vec<Tool>,
-    /// Ends the turn's scripts.
+    /// Ends the turn's scripts and the calls that end with it.
     stop: CancellationToken,
 }
 
 impl Offered {
-    fn new(turn: &str, tools: Vec<Tool>) -> Self {
-        Self { turn: Some(turn.to_owned()), tools, stop: CancellationToken::new() }
+    fn new(turn: &str, tools: Vec<Tool>, stop: CancellationToken) -> Self {
+        Self { turn: Some(turn.to_owned()), tools, stop }
     }
 }
 
@@ -202,7 +202,7 @@ fn turn_ended(tool: &str) -> Value {
 }
 
 /// A tool's value as an MCP `CallToolResult`, as coc's `normalizeToolResult`.
-fn tool_result(value: &Js) -> Value {
+pub(crate) fn tool_result(value: &Js) -> Value {
     match value {
         Js::Undef | Js::Null => text_result("", false),
         Js::Str(text) => text_result(text.as_str(), false),
@@ -290,7 +290,11 @@ impl AgentTools {
         turn: &str,
         tools: Vec<Tool>,
     ) -> std::io::Result<BridgeRegistration> {
-        let offered = Arc::new(Mutex::new(Offered::new(turn, tools)));
+        self.serve(id, Offered::new(turn, tools, CancellationToken::new()))
+    }
+
+    fn serve(&self, id: &str, offered: Offered) -> std::io::Result<BridgeRegistration> {
+        let offered = Arc::new(Mutex::new(offered));
         let (this, held) = (self.clone(), Arc::clone(&offered));
         let host: ToolHost = Arc::new(move |request| {
             let (this, offered) = (this.clone(), Arc::clone(&held));
@@ -309,7 +313,7 @@ impl AgentTools {
     pub fn replace(&self, id: &str, turn: &str, tools: Vec<Tool>) -> bool {
         let registrations = lock(&self.0.registrations);
         let Some(registration) = registrations.get(id) else { return false };
-        *lock(&registration.offered) = Offered::new(turn, tools);
+        *lock(&registration.offered) = Offered::new(turn, tools, CancellationToken::new());
         true
     }
 
@@ -345,18 +349,21 @@ impl AgentTools {
     }
 
     /// Offer a turn's `tools` to the chat's agent, under the address and token
-    /// it already has when its process stayed ([`Self::end`]).
+    /// it already has when its process stayed ([`Self::end`]). `stop` fires when
+    /// the user stops the turn, whose agent may take a while longer to end.
     pub fn offer(
         &self,
         chat: &str,
         turn: &str,
         tools: Vec<Tool>,
+        stop: &CancellationToken,
     ) -> std::io::Result<BridgeRegistration> {
-        let known = lock(&self.0.registrations).get(chat).map(|known| known.bridge.clone());
-        match known {
-            Some(known) if self.replace(chat, turn, tools.clone()) => Ok(known),
-            _ => self.register(chat, turn, tools),
+        let offered = Offered::new(turn, tools, stop.child_token());
+        if let Some(known) = lock(&self.0.registrations).get(chat) {
+            *lock(&known.offered) = offered;
+            return Ok(known.bridge.clone());
         }
+        self.serve(chat, offered)
     }
 
     async fn answer(&self, offered: &Mutex<Offered>, request: HostRequest) -> Value {
@@ -559,6 +566,11 @@ impl ServerHost<'_> {
         let chat = context.prop("processId").js_string();
         if tool == "reply_page_comment" {
             return self.tools.reply_page_comment(args, &context).await;
+        }
+        if tool == "app_preview" {
+            let browsers = self.tools.0.browsers.get();
+            let browsers = browsers.ok_or_else(|| ToolError::new("no browser runs here"))?;
+            return browsers.server.app(&context, args).await.map_err(ToolError::new);
         }
         let extension = text(&context, "canvasExtension");
         if extension.is_some() || CANVAS_TOOLS.contains(&tool) {

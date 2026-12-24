@@ -26,7 +26,7 @@ import { formatCocAddress, isCocAddressText, parseCocAddress, type CocAddress } 
 import { tr } from '../../../../i18n';
 
 /** The non-search entries the menu offers. */
-export type OpenMenuActionId = 'terminal' | 'git' | 'work-items' | 'pull-requests' | 'coc-pull-requests' | 'explorer' | 'notes' | 'settings' | 'browser' | 'canvas' | 'extensions' | 'changes';
+export type OpenMenuActionId = 'terminal' | 'git' | 'work-items' | 'pull-requests' | 'coc-pull-requests' | 'explorer' | 'notes' | 'settings' | 'browser' | 'app' | 'canvas' | 'extensions' | 'changes';
 
 export type WorkResourceKind = 'work-items' | 'pull-requests';
 
@@ -131,6 +131,8 @@ export interface OpenMenuActionsInput {
      * omitted rather than disabled: with the feature off or nothing installed there is nothing to drill into.
      */
     extensionsAvailable?: boolean;
+    /** The server of the chat on screen can run the app it works on. Gates the App entry, which is omitted otherwise. */
+    appAvailable?: boolean;
 }
 
 /**
@@ -169,6 +171,7 @@ export function openMenuActions(input: OpenMenuActionsInput): OpenMenuAction[] {
     // A blank browser tab. It belongs to the target's concrete workspace (its site-session identity) but loads
     // nothing from the repo, so availability does not gate it.
     actions.push({ id: 'browser', label: tr('repoDetail.browser') });
+    if (input.appAvailable) actions.push({ id: 'app', label: tr('repoDetail.app') });
     actions.push({
         id: 'canvas',
         label: tr('repoDetail.newArtifact'),

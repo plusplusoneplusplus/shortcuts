@@ -286,6 +286,31 @@ async fn update_passes_title_and_description() {
 }
 
 #[tokio::test]
+async fn update_changes_the_target_branch_or_says_it_was_kept() {
+    let f = fixture();
+    let mut moved = pr_json(42);
+    moved["targetRefName"] = json!("refs/heads/feat/below");
+    let mut kept = pr_json(42);
+    kept["targetRefName"] = json!("refs/heads/main");
+    f.route("git.updatePullRequest", vec![ok(moved), ok(kept)]);
+    let a = adapter(&f);
+    let update =
+        UpdatePullRequestInput { target_branch: Some("feat/below".into()), ..Default::default() };
+    let pr = a.update_pull_request("repo-id", &id(42), &update).await.unwrap();
+    assert_eq!(pr.target_branch, "feat/below");
+    assert_eq!(
+        f.call("git.updatePullRequest").body,
+        json!({ "targetRefName": "refs/heads/feat/below" })
+    );
+    let error = a.update_pull_request("repo-id", &id(42), &update).await.unwrap_err();
+    assert_eq!(
+        error.message(),
+        "Azure DevOps kept PR #42 pointed at main instead of feat/below. Check that pull request \
+         retargeting is turned on for the organization"
+    );
+}
+
+#[tokio::test]
 async fn file_bytes_use_a_rooted_path_and_the_repo_override() {
     let f = fixture();
     f.route(

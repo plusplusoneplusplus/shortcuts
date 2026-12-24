@@ -295,12 +295,19 @@ async fn get_create_update_pull_request() {
         )
         .await
         .unwrap();
+    let retarget =
+        UpdatePullRequestInput { target_branch: Some("feat/below".into()), ..Default::default() };
+    service.update_pull_request("o/r", &Id::Num(7), &retarget).await.unwrap();
     let log = log.lock().unwrap();
     assert_eq!(log[0].route(), "GET /repos/o/r/pulls/7");
     assert_eq!(log[1].body, r#"{"title":"T","head":"feat","base":"main","draft":true}"#);
     assert_eq!(
         (log[2].route().as_str(), log[2].body.as_str()),
         ("PATCH /repos/o/r/pulls/7", r#"{"title":"New"}"#)
+    );
+    assert_eq!(
+        (log[3].route().as_str(), log[3].body.as_str()),
+        ("PATCH /repos/o/r/pulls/7", r#"{"base":"feat/below"}"#)
     );
 }
 

@@ -280,14 +280,20 @@ fn workspace_of(chat: &Js) -> String {
 /// The project a chat belongs to: the one whose folder it runs in, or the one
 /// its sandbox on this server was made for.
 fn project_of(database: &Database, data_dir: &str, chat: &Js) -> Read<Option<Js>> {
-    let workspace = workspace_of(chat);
-    if workspace.is_empty() || is_group_id(&workspace) {
-        return Ok(read_project(data_dir, &workspace));
+    let project = owning_project(database, &workspace_of(chat));
+    Ok(read_project(data_dir, &project.map_err(|error| failed(WHAT, error))?))
+}
+
+/// The id of the project that `workspace` is, or that its sandbox on this server
+/// was made for; empty when there is none.
+pub(crate) fn owning_project(database: &Database, workspace: &str) -> Result<String, String> {
+    if workspace.is_empty() || is_group_id(workspace) {
+        return Ok(workspace.to_owned());
     }
-    let records = read_records(database).map_err(|error| failed(WHAT, error))?;
+    let records = read_records(database)?;
     let record = records.iter().find(|record| text(record, "workspaceId") == workspace);
     let own = record.filter(|record| record.prop("local").truthy());
-    Ok(own.and_then(|record| read_project(data_dir, &text(&record.prop("origin"), "project"))))
+    Ok(own.map(|record| text(&record.prop("origin"), "project")).unwrap_or_default())
 }
 
 /// A project as the rules take it.

@@ -225,9 +225,12 @@ impl Store {
             return Ok(false);
         }
         let stopping = self.stopping.clone();
-        conn.progress_handler(1_000, Some(move || stopping.load(Ordering::Relaxed)));
+        conn.progress_handler(1_000, Some(move || stopping.load(Ordering::Relaxed)))
+            .map_err(|e| format!("failed to install index progress handler: {e}"))?;
         let result = conn.execute_batch(EXPIRY_INDEXES);
-        conn.progress_handler(0, None::<fn() -> bool>);
+        conn.progress_handler(0, None::<fn() -> bool>).map_err(|e| {
+            format!("failed to remove index progress handler: {e}; index build result: {result:?}")
+        })?;
         match result {
             Ok(()) => {
                 self.indexed.store(true, Ordering::Relaxed);

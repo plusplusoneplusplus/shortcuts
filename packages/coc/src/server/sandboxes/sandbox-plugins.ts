@@ -20,7 +20,13 @@ export function parseSandboxPluginSnapshotJson(json: string): SandboxPluginSnaps
     if (Buffer.byteLength(json) > SANDBOX_PLUGIN_SNAPSHOT_MAX_BYTES) {
         throw new Error('Sandbox plugin snapshot exceeds the 4 MB limit');
     }
-    return parseSandboxPluginSnapshot(JSON.parse(json));
+    let snapshot: unknown;
+    try {
+        snapshot = JSON.parse(json);
+    } catch {
+        throw new Error('it is not JSON');
+    }
+    return parseSandboxPluginSnapshot(snapshot);
 }
 
 /** Save the first request's snapshot; retries must not replace its policy. */

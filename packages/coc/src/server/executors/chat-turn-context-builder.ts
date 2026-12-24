@@ -110,6 +110,8 @@ export interface ChatTurnContextInput {
      * turns and omit it in ask mode so read-only chats never see the tool.
      */
     createPullRequest?: CreatePullRequestToolDeps;
+    /** Offers `app_preview`; write-capable turns only. */
+    appPreview?: boolean;
     /** Additional tool names to exclude beyond workspace preferences. */
     excludeTools?: string[];
     /** Told how each approval-gated LLM tool call was settled (timeline badge). */
@@ -335,6 +337,7 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
         browserState: input.browserState,
         browserSignal: input.browserSignal,
         createPullRequest: input.createPullRequest,
+        appPreview: input.appPreview,
         excludeTools: orchestrator ? [...(input.excludeTools ?? []), ...orchestratorExcludedLlmTools()] : input.excludeTools,
         onLlmToolApprovalDecision: input.onLlmToolApprovalDecision,
         includeToolScripting: orchestrator ? false : input.includeToolScripting,

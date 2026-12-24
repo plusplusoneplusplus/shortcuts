@@ -430,10 +430,11 @@ fn a_scripts_description_lists_what_it_can_call() {
     assert!(called.contains("see their tools and tools.mcp_call({ server, tool, args }) to call"));
 }
 
-/// Tools that coc runs itself: scripts and MCP servers through JavaScript
+/// Tools that coc or coc-server runs itself: the app of a chat, scripts and MCP servers through JavaScript
 /// engines and clients, canvas extensions through its extension hosts, and pull
 /// request queries through `server/git`.
-const RUN_BY_COC: [&str; 8] = [
+const RUN_BY_COC: [&str; 9] = [
+    "app_preview",
     "query_pull_request",
     "run_tool_script",
     "mcp_list_tools",

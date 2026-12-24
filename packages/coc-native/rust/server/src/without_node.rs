@@ -35,10 +35,10 @@ use crate::streams;
 /// What no switch moves: the work of the Node server that has no Rust yet.
 /// Whoever moves one takes its line out.
 const NOT_MOVED: &[&str] = &[
-    "opening what phones, the chat apps, the queue, sandboxes, terminals and other CoC servers keep, which Node's first calls do",
-    "bringing back the chats a restart cut off",
+    "opening what phones, the chat apps, sandboxes, terminals and other CoC servers keep, which Node's first calls do",
+    "the later messages of a chat, the chats of projects and sandboxes, and tasks that are no chats",
     "CoC's own MCP server at /mcp",
-    "usage limits, what chats that hang or leave commands running need, dreams, sandbox checks",
+    "what chats that hang or leave commands running need, dreams, sandbox checks",
 ];
 
 /// The lines that say what this process misses, for its log.
@@ -87,25 +87,15 @@ async fn serve(listener: TcpListener, answers: Arc<OwnAnswers>) {
             let service = service_fn(|req: Request<Incoming>| async {
                 let (parts, body) = req.into_parts();
                 let req = Request::from_parts(parts, ());
-                if let Some(stream) = own_stream(&answers, &req) {
-                    return Ok::<_, Infallible>(stream);
+                if let Some(name) = own_stream(&req) {
+                    if let Some(stream) = answer_stream(&answers, name, body).await {
+                        return Ok::<_, Infallible>(stream);
+                    }
+                    return Ok(refuse(&asked, &answers, &req).map(BodyExt::boxed_unsync));
                 }
                 let answer = match own_answer(&answers, &req, body).await {
                     Some(answer) => answer,
-                    None => {
-                        let what = asked_for(&answers, &req);
-                        let news = asked
-                            .lock()
-                            .unwrap_or_else(PoisonError::into_inner)
-                            .insert(what.clone());
-                        if news {
-                            eprintln!("[coc-server] missing without Node: {what}");
-                        }
-                        refusal(
-                            &req,
-                            &format!("this CoC server runs without Node, which {what} still needs"),
-                        )
-                    }
+                    None => refuse(&asked, &answers, &req),
                 };
                 Ok(answer.map(BodyExt::boxed_unsync))
             });
@@ -116,21 +106,50 @@ async fn serve(listener: TcpListener, answers: Arc<OwnAnswers>) {
     }
 }
 
-/// The stream of changes, a line of JSON for those that belong together (coc's
-/// `rpc/changes-front.ts`). It ends for a reader that falls behind, which then
-/// knows that it missed some.
-fn own_stream(
+/// Refuse what this process can't answer, and name it in the log once.
+fn refuse(
+    asked: &Mutex<BTreeSet<String>>,
     answers: &OwnAnswers,
     req: &Request<()>,
-) -> Option<Response<UnsyncBoxBody<Bytes, Infallible>>> {
-    let name = req.uri().path().strip_prefix(internal::PATH_PREFIX)?;
-    if name != "stream/changes" || req.headers().contains_key("x-forwarded-for") {
-        return None;
+) -> Response<Full<Bytes>> {
+    let what = asked_for(answers, req);
+    let news = asked.lock().unwrap_or_else(PoisonError::into_inner).insert(what.clone());
+    if news {
+        eprintln!("[coc-server] missing without Node: {what}");
     }
-    let lines = stream::unfold(answers.changes.follow(), |mut changes| async move {
+    refusal(req, &format!("this CoC server runs without Node, which {what} still needs"))
+}
+
+/// The name of a stream this process has. Only this process may follow it, as
+/// for [`own_answer`].
+fn own_stream(req: &Request<()>) -> Option<&str> {
+    let name = req.uri().path().strip_prefix(internal::PATH_PREFIX)?.strip_prefix("stream/")?;
+    let own = matches!(name, "changes" | "run-task");
+    (own && !req.headers().contains_key("x-forwarded-for")).then_some(name)
+}
+
+/// A stream of JSON lines.
+async fn answer_stream(
+    answers: &Arc<OwnAnswers>,
+    name: &str,
+    body: Incoming,
+) -> Option<Response<UnsyncBoxBody<Bytes, Infallible>>> {
+    let line = |value: serde_json::Value| Ok(Frame::data((value.to_string() + "\n").into()));
+    if name == "run-task" {
+        let body = body.collect().await.map(|body| body.to_bytes()).unwrap_or_default();
+        let body = serde_json::from_slice(&body).unwrap_or_default();
+        let lines = answers.run_task(body)?;
+        let lines = stream::unfold(lines, move |mut lines| async move {
+            Some((line(lines.recv().await?), lines))
+        });
+        return Some(Response::new(StreamBody::new(lines).boxed_unsync()));
+    }
+    // The changes, a line for those that belong together (coc's
+    // `rpc/changes-front.ts`). It ends for a reader that falls behind, which
+    // then knows that it missed some.
+    let lines = stream::unfold(answers.changes.follow(), move |mut changes| async move {
         let signals = changes.recv().await.ok()?;
-        let line = serde_json::json!(*signals).to_string() + "\n";
-        Some((Ok(Frame::data(line.into())), changes))
+        Some((line(serde_json::json!(*signals)), changes))
     });
     Some(Response::new(StreamBody::new(lines).boxed_unsync()))
 }

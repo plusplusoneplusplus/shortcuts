@@ -423,6 +423,8 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
             const side = { status: answer.status, codes: ['coc-http-status', 'coc-error-code'].map(name => answer.headers.get(name)), body: await answer.json(), chat: stored, task };
             sides.push(alike(repo, JSON.parse(JSON.stringify(side, (key, value) => {
                 if (key === 'id' && /^[0-9a-f]{12}$/.test(value)) {return 'row';}
+                // How coc-server's own delivery knows a message again.
+                if (key === 'deferredMessage' || (key === 'relayRequestId' && String(value).startsWith('pending:'))) {return undefined;}
                 return typeof value === 'string' ? value.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, 'uuid').replace(/coc-(attach|images)-\w+/g, 'FOLDER') : value;
             }))));
         }

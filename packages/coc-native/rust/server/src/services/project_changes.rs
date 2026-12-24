@@ -7,6 +7,8 @@
 //! (`server/workspaces/front-projects.ts`). Pausing and resuming (`paused_at`)
 //! is in `project_pause`.
 
+use std::path::PathBuf;
+
 use coc_api::v1::{
     CreateProjectRequest, CreateProjectResponse, DeleteProjectRequest, DeleteProjectResponse,
     ModelChoice, Project, ProjectNotificationSettings, Repo, RepoAccess,
@@ -19,7 +21,9 @@ use coc_native_core::repo_groups::{lock::lock, ops, order, GroupError};
 use coc_native_core::saved_environments;
 use coc_native_core::schedules::iso_from_ms;
 use coc_native_core::sqlite::Database;
-use coc_native_core::store::process_ops::{register_workspace_json, update_workspace_json};
+use coc_native_core::store::process_ops::{
+    get_process_head_json, register_workspace_json, update_workspace_json,
+};
 use coc_native_core::store::workspace::remove_workspace;
 use serde::Deserialize;
 use serde_json::json;
@@ -283,6 +287,34 @@ fn change(
     let mut input = vec![("exclusiveWriter", Js::Bool(rules.exclusive_writer))];
     input.extend(more);
     run_op(known, op, id, input)
+}
+
+/// Record `chat` as the orchestrator of `project`, unless that has a live one:
+/// a stored chat, or one that is `queued`.
+pub(crate) fn claim_orchestrator(
+    database: &Database,
+    data_dir: PathBuf,
+    project: String,
+    chat: &str,
+    queued: impl Fn(&str) -> bool,
+) -> Result<(), String> {
+    let claim = || {
+        let _held = lock(&data_dir.to_string_lossy()).map_err(refused)?;
+        let known = Known::read(database, data_dir.clone())?;
+        let current = known.group(&project).map(|group| text(&group, "orchestratorProcessId"));
+        if let Some(other) = current.filter(|other| !other.is_empty() && other != chat) {
+            let stored = get_process_head_json(database, &other, false)
+                .map_err(|error| failed("reading the project's chat", error))?;
+            if queued(&other) || stored.is_some() {
+                return Ok(());
+            }
+        }
+        run_op(&known, "claimOrchestrator", &project, vec![("processId", Js::str(chat))]).map(drop)
+    };
+    claim().map_err(|answer| match answer {
+        Answer::Error(error) => error.message,
+        _ => "the project can't be changed".into(),
+    })
 }
 
 /// One of `repo_groups`'s operations on a project, stamped now.

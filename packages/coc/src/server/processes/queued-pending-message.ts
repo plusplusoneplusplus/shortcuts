@@ -8,7 +8,7 @@ export function pendingMessageTask(proc: AIProcess, message: PendingMessage): Cr
         type: 'chat',
         priority: message.queuePriority ?? 'normal',
         payload: {
-            kind: 'chat', processId: proc.id, prompt: message.content,
+            kind: 'chat', processId: proc.id, prompt: message.prompt ?? message.content,
             workingDirectory: proc.workingDirectory, workspaceId: proc.metadata?.workspaceId,
             deferredMessage: message,
             ...(message.resumeSessionId ? { resumeSessionId: message.resumeSessionId } : {}),

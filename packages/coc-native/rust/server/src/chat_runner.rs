@@ -407,7 +407,7 @@ impl ChatRunner {
             Ok(settings) => Settings { sign_ins, ..settings },
             Err(message) => return (None, None, failed(message)),
         };
-        let Ready { turn, tools } = match self.prepare(ask, settings.clone()).await {
+        let Ready { turn, tools } = match self.prepare(ask, settings.clone(), stop).await {
             Ok(ready) => ready,
             Err(message) => return (Some(settings), None, failed(message)),
         };
@@ -453,9 +453,14 @@ impl ChatRunner {
         Ok(ask)
     }
 
-    async fn prepare(&self, ask: &Ask, settings: Settings) -> Result<Ready, String> {
+    async fn prepare(
+        &self,
+        ask: &Ask,
+        settings: Settings,
+        stop: &CancellationToken,
+    ) -> Result<Ready, String> {
         let agent_tools = &self.turns.agent_tools;
-        let tools = turn_tools::open(&self.node, agent_tools, ask, &settings).await?;
+        let tools = turn_tools::open(&self.node, agent_tools, ask, &settings, stop).await?;
         let mut prompt = self.turns.prompt.prompt(ask, &settings, &tools.told).await?;
         prompt.coc_tools.clone_from(&tools.told.names);
         let turn = Prepared { ask: ask.clone(), settings, prompt, tools: tools.tools.clone() };

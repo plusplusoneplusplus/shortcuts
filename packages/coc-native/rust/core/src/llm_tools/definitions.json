@@ -228,6 +228,29 @@
       ]
     }
   },
+  "app_preview": {
+    "description": "Runs the app this chat works on, in the chat's folder, and shows its page to the user beside the chat. start runs a shell command (again if it already runs), waits until the app answers, and returns its url and the browser tab that shows it. Then check your work there with the browser tool (select that tab). output returns the state and the last output; stop ends the app. The app gets a free port in the PORT variable; write {port} in the command when it takes the port as an option, as in: npm run dev -- --port {port}",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "start",
+            "stop",
+            "output"
+          ]
+        },
+        "command": {
+          "type": "string",
+          "description": "Shell command that starts the app and keeps running. Leave it out to use the one that last worked in this repository."
+        }
+      },
+      "required": [
+        "action"
+      ]
+    }
+  },
   "reply_page_comment": {
     "description": "Reply to a comment the user pinned to a web page in CoC's browser; the reply shows under the comment. Set fixed once the change it asked for is made. Only the user resolves comments.",
     "parameters": {

@@ -69,9 +69,8 @@ export class DelegatedJobStore {
         jobId: string,
         result: DelegatedJobResult,
         initialDelivery: Extract<DelegatedJobDelivery, { state: 'pending' | 'failed' }> = { state: 'pending' },
-        boundary?: 'grill',
     ): boolean {
-        return this.change(workspaceId, ledger => recordDelegatedResult(ledger, { jobId, result, delivery: initialDelivery, boundary }));
+        return this.change(workspaceId, ledger => recordDelegatedResult(ledger, { jobId, result, delivery: initialDelivery }));
     }
 
     /** Conditional transitions prevent stale workers from reopening settled results. */
@@ -80,9 +79,8 @@ export class DelegatedJobStore {
         jobId: string,
         expected: DelegatedJobDelivery['state'],
         next: DelegatedJobDelivery,
-        boundary?: 'grill',
     ): boolean {
-        return this.change(workspaceId, ledger => moveDelegatedDelivery(ledger, { jobId, expected, next, boundary }));
+        return this.change(workspaceId, ledger => moveDelegatedDelivery(ledger, { jobId, expected, next }));
     }
 
     private ledger(workspaceId: string): DelegatedJobLedger {
@@ -99,7 +97,13 @@ export class DelegatedJobStore {
     }
 }
 
-/** Reuse result delivery without consuming the whole execution-session receipt. */
-export function grillingResultJob(job: DelegatedJob): DelegatedJob | undefined {
-    return job.grilling ? { ...job, boundary: 'grill', terminal: job.grilling } : undefined;
+/**
+ * Whether the row is a message between projects, the only kind of job a ledger
+ * gets now. Older ledgers also hold rows of removed features (Sentinel
+ * hand-offs, delegated Ralph runs and their grilling milestones, Sentinel's
+ * remote delegations); result delivery leaves those as they are, as `coc-server`
+ * does (`is_message`).
+ */
+export function isProjectMessage(job: DelegatedJob): boolean {
+    return job.kind === 'project-message' && !!job.child.requestId && !job.child.sessionId;
 }

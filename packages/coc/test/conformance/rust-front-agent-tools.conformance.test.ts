@@ -228,13 +228,14 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         await new Promise<void>(resolve => site.listen(0, '127.0.0.1', resolve));
         const { port } = site.address() as AddressInfo;
         try {
-            const serverBrowser = async (on: boolean) => {
+            const configure = async (values: Record<string, boolean>) => {
                 const response = await fetch(`${front.url}/rpc/coc.v1.SettingService/UpdateSettings`, {
                     method: 'POST', headers: { 'content-type': 'application/json' },
-                    body: JSON.stringify({ scope: { kind: 'SETTING_SCOPE_KIND_SERVER' }, values: { 'browserControl.serverBrowserEnabled': on } }),
+                    body: JSON.stringify({ scope: { kind: 'SETTING_SCOPE_KIND_SERVER' }, values }),
                 });
                 expect(response.status).toBe(200);
             };
+            const serverBrowser = (on: boolean) => configure({ 'browserControl.serverBrowserEnabled': on });
             await serverBrowser(true);
             const opened = (await call('browser', { action: 'open', url: `http://127.0.0.1:${port}/` })).text;
             expect(opened).toContain('Buy');
@@ -245,6 +246,17 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
             expect((await call('browser', { action: 'open', url: 'https://example.com/' })).isError).toBe(true);
             await call('browser', { action: 'request_human' });
             await call('browser', { action: 'select', tab: 'none' });
+            if (owner === 'server') {
+                fs.writeFileSync(path.join(dir, 'app.js'), "require('http').createServer((_, response) => response.setHeader('content-type', 'text/html').end('<title>App</title><button>Go</button>')).listen(process.env.PORT)");
+                await configure({ 'browserControl.appPreviewEnabled': true });
+                const app = JSON.parse((await call('app_preview', { action: 'start', command: `node "${path.join(dir, 'app.js')}"` })).text);
+                expect(app).toMatchObject({ status: 'running', url: expect.stringContaining('http://localhost:') });
+                expect((await call('browser', { action: 'select', tab: app.tab })).text).toContain('Go');
+                expect(JSON.parse((await call('app_preview', { action: 'stop' })).text).status).toBe('stopped');
+                await configure({ 'browserControl.appPreviewEnabled': false });
+                // Node runs no apps to compare these with.
+                answered.get(owner)!.splice(-3);
+            }
             await serverBrowser(false);
             expect((await call('browser', { action: 'tabs' })).text).toContain('No CoC desktop window is open');
         } finally {

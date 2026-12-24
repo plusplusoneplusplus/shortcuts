@@ -1,0 +1,2245 @@
+[
+ {
+  "name": "the first message of a chat",
+  "config": {},
+  "browser": false,
+  "request": {
+   "chatId": "queue_task",
+   "taskId": "task",
+   "first": true,
+   "provider": "copilot",
+   "mode": "ask",
+   "sessionCarriesHistory": false,
+   "payload": {
+    "kind": "chat",
+    "mode": "ask",
+    "prompt": "Hi",
+    "workspaceId": "ws"
+   }
+  },
+  "answer": {
+   "tools": [
+    {
+     "name": "suggest_follow_ups",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "search_conversations",
+     "context": {
+      "workspaceId": "ws",
+      "currentProcessId": "queue_task",
+      "can": {
+       "search": true,
+       "recent": true,
+       "summaries": true,
+       "turns": true,
+       "process": true,
+       "summarize": false,
+       "remoteSummaries": false
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "get_conversation",
+     "context": {
+      "can": {
+       "process": true,
+       "turns": true,
+       "remoteThread": false,
+       "remoteTurns": false
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "ask_user",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "react",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "update_checklist",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "scheduleWakeup",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "cron",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "write_artifact",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "save_artifact_file",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_artifact",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_canvas",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_artifact_comment",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_page_comment",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "query_pull_request",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "run_tool_script",
+     "approval": false
+    }
+   ],
+   "overrides": [
+    "ask_user"
+   ],
+   "guidance": ""
+  }
+ },
+ {
+  "name": "a first message outside any repo",
+  "config": {
+   "kusto": {
+    "enabled": true
+   },
+   "features": {
+    "chatPad": true
+   },
+   "browserControl": {
+    "serverBrowserEnabled": true,
+    "appPreviewEnabled": true
+   }
+  },
+  "browser": true,
+  "request": {
+   "chatId": "queue_task",
+   "taskId": "task",
+   "first": true,
+   "provider": "copilot",
+   "mode": "ask",
+   "sessionCarriesHistory": false,
+   "payload": {
+    "kind": "chat",
+    "mode": "ask",
+    "prompt": "Hi"
+   }
+  },
+  "answer": {
+   "tools": [
+    {
+     "name": "suggest_follow_ups",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "search_conversations",
+     "context": {
+      "currentProcessId": "queue_task",
+      "can": {
+       "search": true,
+       "recent": true,
+       "summaries": true,
+       "turns": true,
+       "process": true,
+       "summarize": false,
+       "remoteSummaries": false
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "get_conversation",
+     "context": {
+      "can": {
+       "process": true,
+       "turns": true,
+       "remoteThread": false,
+       "remoteTurns": false
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "ask_user",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "react",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "update_checklist",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "scheduleWakeup",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "cron",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "run_tool_script",
+     "approval": false
+    }
+   ],
+   "overrides": [
+    "ask_user"
+   ],
+   "guidance": "",
+   "browserGuidance": "the browser on this machine. It opens only pages this machine serves, such as http://localhost:3000."
+  }
+ },
+ {
+  "name": "everything on",
+  "config": {
+   "kusto": {
+    "enabled": true
+   },
+   "features": {
+    "chatPad": true
+   },
+   "browserControl": {
+    "serverBrowserEnabled": true,
+    "appPreviewEnabled": true
+   }
+  },
+  "preferences": {
+   "disabledLlmTools": []
+  },
+  "browser": true,
+  "request": {
+   "chatId": "queue_task",
+   "taskId": "task",
+   "first": true,
+   "provider": "copilot",
+   "mode": "ask",
+   "sessionCarriesHistory": false,
+   "payload": {
+    "kind": "chat",
+    "mode": "ask",
+    "prompt": "Hi",
+    "workspaceId": "ws"
+   }
+  },
+  "answer": {
+   "tools": [
+    {
+     "name": "browser",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task",
+      "browserKey": [
+       "server",
+       "ws",
+       "queue_task"
+      ],
+      "turnId": "turn"
+     },
+     "approval": false
+    },
+    {
+     "name": "suggest_follow_ups",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "search_conversations",
+     "context": {
+      "workspaceId": "ws",
+      "currentProcessId": "queue_task",
+      "can": {
+       "search": true,
+       "recent": true,
+       "summaries": true,
+       "turns": true,
+       "process": true,
+       "summarize": false,
+       "remoteSummaries": false
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "get_conversation",
+     "context": {
+      "can": {
+       "process": true,
+       "turns": true,
+       "remoteThread": false,
+       "remoteTurns": false
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "ask_user",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "react",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "update_checklist",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "tavily_web_search",
+     "context": {
+      "timeoutMs": 30000,
+      "baseUrl": "https://api.tavily.com"
+     },
+     "approval": false
+    },
+    {
+     "name": "scheduleWakeup",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "cron",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "write_artifact",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "save_artifact_file",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_artifact",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_canvas",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_artifact_comment",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_page_comment",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "kusto_query",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "execute_kusto_query",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "execute_kusto_command",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": true
+    },
+    {
+     "name": "query_pull_request",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "pad_set",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "run_tool_script",
+     "approval": false
+    }
+   ],
+   "overrides": [
+    "ask_user"
+   ],
+   "guidance": "\n\nWeb pages: when you build or change a page that a local dev server shows, open it with `browser` (action open) as soon as it runs, so the user can watch it beside the chat and comment on it. If it is already open in a tab, use that tab. The user may be typing: click or type in the page only when the task needs it. If the browser is not available, go on without it.\n\n<web_search_tool>\nYou have access to the `tavily_web_search` tool. Use it proactively when the user asks about recent events, version-specific behavior, newly released libraries/APIs, ongoing incidents, or anything likely past your knowledge cutoff.\n</web_search_tool>",
+   "browserGuidance": "the browser on this machine. It opens only pages this machine serves, such as http://localhost:3000."
+  }
+ },
+ {
+  "name": "autopilot",
+  "config": {},
+  "preferences": {
+   "disabledLlmTools": []
+  },
+  "browser": false,
+  "request": {
+   "chatId": "queue_task",
+   "taskId": "task",
+   "first": true,
+   "provider": "copilot",
+   "mode": "autopilot",
+   "sessionCarriesHistory": false,
+   "payload": {
+    "kind": "chat",
+    "mode": "autopilot",
+    "prompt": "Hi",
+    "workspaceId": "ws"
+   }
+  },
+  "answer": {
+   "tools": [
+    {
+     "name": "suggest_follow_ups",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "search_conversations",
+     "context": {
+      "workspaceId": "ws",
+      "currentProcessId": "queue_task",
+      "can": {
+       "search": true,
+       "recent": true,
+       "summaries": true,
+       "turns": true,
+       "process": true,
+       "summarize": false,
+       "remoteSummaries": false
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "get_conversation",
+     "context": {
+      "can": {
+       "process": true,
+       "turns": true,
+       "remoteThread": false,
+       "remoteTurns": false
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "ask_user",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "react",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "update_checklist",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "tavily_web_search",
+     "context": {
+      "timeoutMs": 30000,
+      "baseUrl": "https://api.tavily.com"
+     },
+     "approval": false
+    },
+    {
+     "name": "scheduleWakeup",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "cron",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "write_artifact",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "save_artifact_file",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_artifact",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_canvas",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_artifact_comment",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_page_comment",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "query_pull_request",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "create_pull_request",
+     "context": {
+      "workspaceId": "ws",
+      "workingDirectory": "$DIR",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "run_tool_script",
+     "approval": false
+    }
+   ],
+   "overrides": [
+    "ask_user"
+   ],
+   "guidance": "\n\n<web_search_tool>\nYou have access to the `tavily_web_search` tool. Use it proactively when the user asks about recent events, version-specific behavior, newly released libraries/APIs, ongoing incidents, or anything likely past your knowledge cutoff.\n</web_search_tool>"
+  }
+ },
+ {
+  "name": "autopilot with everything on",
+  "config": {
+   "kusto": {
+    "enabled": true
+   },
+   "features": {
+    "chatPad": true
+   },
+   "browserControl": {
+    "serverBrowserEnabled": true,
+    "appPreviewEnabled": true
+   }
+  },
+  "preferences": {
+   "disabledLlmTools": []
+  },
+  "browser": true,
+  "request": {
+   "chatId": "queue_task",
+   "taskId": "task",
+   "first": true,
+   "provider": "copilot",
+   "mode": "autopilot",
+   "sessionCarriesHistory": false,
+   "payload": {
+    "kind": "chat",
+    "mode": "autopilot",
+    "prompt": "Hi",
+    "workspaceId": "ws"
+   }
+  },
+  "answer": {
+   "tools": [
+    {
+     "name": "browser",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task",
+      "browserKey": [
+       "server",
+       "ws",
+       "queue_task"
+      ],
+      "turnId": "turn"
+     },
+     "approval": false
+    },
+    {
+     "name": "app_preview",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "suggest_follow_ups",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "search_conversations",
+     "context": {
+      "workspaceId": "ws",
+      "currentProcessId": "queue_task",
+      "can": {
+       "search": true,
+       "recent": true,
+       "summaries": true,
+       "turns": true,
+       "process": true,
+       "summarize": false,
+       "remoteSummaries": false
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "get_conversation",
+     "context": {
+      "can": {
+       "process": true,
+       "turns": true,
+       "remoteThread": false,
+       "remoteTurns": false
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "ask_user",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "react",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "update_checklist",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "tavily_web_search",
+     "context": {
+      "timeoutMs": 30000,
+      "baseUrl": "https://api.tavily.com"
+     },
+     "approval": false
+    },
+    {
+     "name": "scheduleWakeup",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "cron",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "write_artifact",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "save_artifact_file",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_artifact",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_canvas",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_artifact_comment",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_page_comment",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "kusto_query",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "execute_kusto_query",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "execute_kusto_command",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": true
+    },
+    {
+     "name": "query_pull_request",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "pad_set",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "create_pull_request",
+     "context": {
+      "workspaceId": "ws",
+      "workingDirectory": "$DIR",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "run_tool_script",
+     "approval": false
+    }
+   ],
+   "overrides": [
+    "ask_user"
+   ],
+   "guidance": "\n\nWeb pages: when you build or change a page that a local dev server shows, open it with `browser` (action open) as soon as it runs, so the user can watch it beside the chat and comment on it. If it is already open in a tab, use that tab. The user may be typing: click or type in the page only when the task needs it. If the browser is not available, go on without it.\n\nApp preview: when you change an app with a web page, start it with `app_preview` instead of a shell command. The user then sees it beside the chat, and it stops with the chat. Click through what you changed with `browser` before you call it done.\n\n<web_search_tool>\nYou have access to the `tavily_web_search` tool. Use it proactively when the user asks about recent events, version-specific behavior, newly released libraries/APIs, ongoing incidents, or anything likely past your knowledge cutoff.\n</web_search_tool>",
+   "browserGuidance": "the browser on this machine. It opens only pages this machine serves, such as http://localhost:3000."
+  }
+ },
+ {
+  "name": "tools turned off and tools that ask",
+  "config": {
+   "kusto": {
+    "enabled": true
+   },
+   "features": {
+    "chatPad": true
+   },
+   "browserControl": {
+    "serverBrowserEnabled": true,
+    "appPreviewEnabled": true
+   }
+  },
+  "preferences": {
+   "disabledLlmTools": [
+    "read_canvas",
+    "search_conversations",
+    "cron",
+    "ask_user"
+   ],
+   "approvalRequiredLlmTools": [
+    "get_conversation",
+    "react",
+    "write_artifact",
+    "cron"
+   ]
+  },
+  "browser": true,
+  "request": {
+   "chatId": "queue_task",
+   "taskId": "task",
+   "first": true,
+   "provider": "copilot",
+   "mode": "ask",
+   "sessionCarriesHistory": false,
+   "payload": {
+    "kind": "chat",
+    "mode": "ask",
+    "prompt": "Hi",
+    "workspaceId": "ws"
+   }
+  },
+  "answer": {
+   "tools": [
+    {
+     "name": "browser",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task",
+      "browserKey": [
+       "server",
+       "ws",
+       "queue_task"
+      ],
+      "turnId": "turn"
+     },
+     "approval": false
+    },
+    {
+     "name": "suggest_follow_ups",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "get_conversation",
+     "context": {
+      "can": {
+       "process": true,
+       "turns": true,
+       "remoteThread": false,
+       "remoteTurns": false
+      }
+     },
+     "approval": true
+    },
+    {
+     "name": "react",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "update_checklist",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "tavily_web_search",
+     "context": {
+      "timeoutMs": 30000,
+      "baseUrl": "https://api.tavily.com"
+     },
+     "approval": false
+    },
+    {
+     "name": "scheduleWakeup",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "write_artifact",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": true
+    },
+    {
+     "name": "save_artifact_file",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_artifact",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_artifact_comment",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_page_comment",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "kusto_query",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "execute_kusto_query",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "execute_kusto_command",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": true
+    },
+    {
+     "name": "query_pull_request",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "pad_set",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "run_tool_script",
+     "approval": false
+    }
+   ],
+   "overrides": [],
+   "guidance": "\n\nWeb pages: when you build or change a page that a local dev server shows, open it with `browser` (action open) as soon as it runs, so the user can watch it beside the chat and comment on it. If it is already open in a tab, use that tab. The user may be typing: click or type in the page only when the task needs it. If the browser is not available, go on without it.\n\n<web_search_tool>\nYou have access to the `tavily_web_search` tool. Use it proactively when the user asks about recent events, version-specific behavior, newly released libraries/APIs, ongoing incidents, or anything likely past your knowledge cutoff.\n</web_search_tool>",
+   "browserGuidance": "the browser on this machine. It opens only pages this machine serves, such as http://localhost:3000."
+  }
+ },
+ {
+  "name": "no questions, follow-ups or guidance to open pages",
+  "config": {
+   "chat": {
+    "askUser": {
+     "enabled": false
+    },
+    "followUpSuggestions": {
+     "enabled": false
+    }
+   },
+   "browserControl": {
+    "openPagesEnabled": false
+   }
+  },
+  "browser": true,
+  "request": {
+   "chatId": "queue_task",
+   "taskId": "task",
+   "first": true,
+   "provider": "copilot",
+   "mode": "ask",
+   "sessionCarriesHistory": false,
+   "payload": {
+    "kind": "chat",
+    "mode": "ask",
+    "prompt": "Hi",
+    "workspaceId": "ws"
+   }
+  },
+  "answer": {
+   "tools": [
+    {
+     "name": "browser",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task",
+      "browserKey": [
+       "server",
+       "ws",
+       "queue_task"
+      ],
+      "turnId": "turn"
+     },
+     "approval": false
+    },
+    {
+     "name": "search_conversations",
+     "context": {
+      "workspaceId": "ws",
+      "currentProcessId": "queue_task",
+      "can": {
+       "search": true,
+       "recent": true,
+       "summaries": true,
+       "turns": true,
+       "process": true,
+       "summarize": false,
+       "remoteSummaries": false
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "get_conversation",
+     "context": {
+      "can": {
+       "process": true,
+       "turns": true,
+       "remoteThread": false,
+       "remoteTurns": false
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "react",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "update_checklist",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "scheduleWakeup",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "cron",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "write_artifact",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "save_artifact_file",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_artifact",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_canvas",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_artifact_comment",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_page_comment",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "query_pull_request",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "run_tool_script",
+     "approval": false
+    }
+   ],
+   "overrides": [],
+   "guidance": ""
+  }
+ },
+ {
+  "name": "a later message",
+  "config": {
+   "kusto": {
+    "enabled": true
+   },
+   "features": {
+    "chatPad": true
+   },
+   "browserControl": {
+    "serverBrowserEnabled": true,
+    "appPreviewEnabled": true
+   }
+  },
+  "preferences": {
+   "disabledLlmTools": []
+  },
+  "browser": true,
+  "request": {
+   "chatId": "queue_task",
+   "taskId": "task",
+   "first": false,
+   "provider": "copilot",
+   "mode": "ask",
+   "sessionCarriesHistory": false,
+   "payload": {
+    "kind": "chat",
+    "mode": "ask",
+    "prompt": "Hi",
+    "workspaceId": "ws"
+   }
+  },
+  "answer": {
+   "tools": [
+    {
+     "name": "browser",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task",
+      "browserKey": [
+       "server",
+       "ws",
+       "queue_task"
+      ],
+      "turnId": "turn"
+     },
+     "approval": false
+    },
+    {
+     "name": "suggest_follow_ups",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "search_conversations",
+     "context": {
+      "workspaceId": "ws",
+      "currentProcessId": "queue_task",
+      "can": {
+       "search": true,
+       "recent": true,
+       "summaries": true,
+       "turns": true,
+       "process": true,
+       "summarize": false,
+       "remoteSummaries": false
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "get_conversation",
+     "context": {
+      "can": {
+       "process": true,
+       "turns": true,
+       "remoteThread": false,
+       "remoteTurns": false
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "ask_user",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "react",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "update_checklist",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "tavily_web_search",
+     "context": {
+      "timeoutMs": 30000,
+      "baseUrl": "https://api.tavily.com"
+     },
+     "approval": false
+    },
+    {
+     "name": "scheduleWakeup",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "cron",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "write_artifact",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "save_artifact_file",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_artifact",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_canvas",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_artifact_comment",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_page_comment",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "kusto_query",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "execute_kusto_query",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "execute_kusto_command",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": true
+    },
+    {
+     "name": "query_pull_request",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "pad_set",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "run_tool_script",
+     "approval": false
+    }
+   ],
+   "overrides": [
+    "ask_user"
+   ],
+   "guidance": "\n\nWeb pages: when you build or change a page that a local dev server shows, open it with `browser` (action open) as soon as it runs, so the user can watch it beside the chat and comment on it. If it is already open in a tab, use that tab. The user may be typing: click or type in the page only when the task needs it. If the browser is not available, go on without it.\n\n<web_search_tool>\nYou have access to the `tavily_web_search` tool. Use it proactively when the user asks about recent events, version-specific behavior, newly released libraries/APIs, ongoing incidents, or anything likely past your knowledge cutoff.\n</web_search_tool>",
+   "browserGuidance": "the browser on this machine. It opens only pages this machine serves, such as http://localhost:3000."
+  }
+ },
+ {
+  "name": "a later message for a video of a page",
+  "config": {},
+  "browser": true,
+  "request": {
+   "chatId": "queue_task",
+   "taskId": "task",
+   "first": false,
+   "provider": "copilot",
+   "mode": "ask",
+   "sessionCarriesHistory": false,
+   "payload": {
+    "kind": "chat",
+    "mode": "ask",
+    "prompt": "Hi",
+    "workspaceId": "ws",
+    "context": {
+     "browserDemo": {
+      "inputAllowed": false
+     }
+    }
+   }
+  },
+  "answer": {
+   "tools": [
+    {
+     "name": "browser",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task",
+      "browserKey": [
+       "server",
+       "ws",
+       "queue_task"
+      ],
+      "turnId": "turn",
+      "inputAllowed": false
+     },
+     "approval": false
+    },
+    {
+     "name": "suggest_follow_ups",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "search_conversations",
+     "context": {
+      "workspaceId": "ws",
+      "currentProcessId": "queue_task",
+      "can": {
+       "search": true,
+       "recent": true,
+       "summaries": true,
+       "turns": true,
+       "process": true,
+       "summarize": false,
+       "remoteSummaries": false
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "get_conversation",
+     "context": {
+      "can": {
+       "process": true,
+       "turns": true,
+       "remoteThread": false,
+       "remoteTurns": false
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "ask_user",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "react",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "update_checklist",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "scheduleWakeup",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "cron",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "write_artifact",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "save_artifact_file",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_artifact",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_canvas",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_artifact_comment",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_page_comment",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "query_pull_request",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "run_tool_script",
+     "approval": false
+    }
+   ],
+   "overrides": [
+    "ask_user"
+   ],
+   "guidance": ""
+  }
+ },
+ {
+  "name": "Ralph",
+  "config": {
+   "kusto": {
+    "enabled": true
+   },
+   "features": {
+    "chatPad": true
+   },
+   "browserControl": {
+    "serverBrowserEnabled": true,
+    "appPreviewEnabled": true
+   }
+  },
+  "preferences": {
+   "disabledLlmTools": []
+  },
+  "browser": true,
+  "request": {
+   "chatId": "queue_task",
+   "taskId": "task",
+   "first": true,
+   "provider": "copilot",
+   "mode": "ralph",
+   "sessionCarriesHistory": false,
+   "payload": {
+    "kind": "chat",
+    "mode": "ralph",
+    "prompt": "Hi",
+    "workspaceId": "ws",
+    "context": {
+     "ralph": {
+      "phase": "executing",
+      "sessionId": "s",
+      "currentIteration": 1,
+      "maxIterations": 2
+     }
+    }
+   }
+  },
+  "answer": {
+   "tools": [
+    {
+     "name": "browser",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task",
+      "browserKey": [
+       "server",
+       "ws",
+       "queue_task"
+      ],
+      "turnId": "turn"
+     },
+     "approval": false
+    },
+    {
+     "name": "suggest_follow_ups",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "search_conversations",
+     "context": {
+      "workspaceId": "ws",
+      "currentProcessId": "queue_task",
+      "can": {
+       "search": true,
+       "recent": true,
+       "summaries": true,
+       "turns": true,
+       "process": true,
+       "summarize": false,
+       "remoteSummaries": false
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "get_conversation",
+     "context": {
+      "can": {
+       "process": true,
+       "turns": true,
+       "remoteThread": false,
+       "remoteTurns": false
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "tavily_web_search",
+     "context": {
+      "timeoutMs": 30000,
+      "baseUrl": "https://api.tavily.com"
+     },
+     "approval": false
+    },
+    {
+     "name": "scheduleWakeup",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "cron",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "write_artifact",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "save_artifact_file",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_artifact",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_canvas",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_artifact_comment",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_page_comment",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "kusto_query",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "execute_kusto_query",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "execute_kusto_command",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": true
+    },
+    {
+     "name": "query_pull_request",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "pad_set",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "create_pull_request",
+     "context": {
+      "workspaceId": "ws",
+      "workingDirectory": "$DIR",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "run_tool_script",
+     "approval": false
+    }
+   ],
+   "overrides": [],
+   "guidance": "\n\nWeb pages: when you build or change a page that a local dev server shows, open it with `browser` (action open) as soon as it runs, so the user can watch it beside the chat and comment on it. If it is already open in a tab, use that tab. The user may be typing: click or type in the page only when the task needs it. If the browser is not available, go on without it.\n\n<web_search_tool>\nYou have access to the `tavily_web_search` tool. Use it proactively when the user asks about recent events, version-specific behavior, newly released libraries/APIs, ongoing incidents, or anything likely past your knowledge cutoff.\n</web_search_tool>",
+   "browserGuidance": "the browser on this machine. It opens only pages this machine serves, such as http://localhost:3000."
+  }
+ },
+ {
+  "name": "a task file",
+  "config": {},
+  "browser": false,
+  "request": {
+   "chatId": "queue_task",
+   "taskId": "task",
+   "first": true,
+   "provider": "copilot",
+   "mode": "ask",
+   "sessionCarriesHistory": false,
+   "payload": {
+    "kind": "chat",
+    "mode": "ask",
+    "prompt": "Hi",
+    "workspaceId": "ws",
+    "context": {
+     "taskGeneration": {
+      "targetFolder": ""
+     }
+    }
+   }
+  },
+  "answer": {
+   "tools": [],
+   "overrides": [],
+   "guidance": ""
+  }
+ },
+ {
+  "name": "a task file with the browser on",
+  "config": {
+   "kusto": {
+    "enabled": true
+   },
+   "features": {
+    "chatPad": true
+   },
+   "browserControl": {
+    "serverBrowserEnabled": true,
+    "appPreviewEnabled": true
+   }
+  },
+  "browser": true,
+  "request": {
+   "chatId": "queue_task",
+   "taskId": "task",
+   "first": true,
+   "provider": "copilot",
+   "mode": "ask",
+   "sessionCarriesHistory": false,
+   "payload": {
+    "kind": "chat",
+    "mode": "ask",
+    "prompt": "Hi",
+    "workspaceId": "ws",
+    "context": {
+     "taskGeneration": {
+      "targetFolder": ""
+     }
+    }
+   }
+  },
+  "answer": {
+   "tools": [
+    {
+     "name": "browser",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task",
+      "browserKey": [
+       "server",
+       "ws",
+       "queue_task"
+      ],
+      "turnId": "turn"
+     },
+     "approval": false
+    },
+    {
+     "name": "query_pull_request",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "pad_set",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    }
+   ],
+   "overrides": [],
+   "guidance": "",
+   "browserGuidance": "the browser on this machine. It opens only pages this machine serves, such as http://localhost:3000."
+  }
+ },
+ {
+  "name": "comments to resolve",
+  "config": {},
+  "browser": false,
+  "request": {
+   "chatId": "queue_task",
+   "taskId": "task",
+   "first": true,
+   "provider": "copilot",
+   "mode": "ask",
+   "sessionCarriesHistory": false,
+   "payload": {
+    "kind": "chat",
+    "mode": "ask",
+    "prompt": "Hi",
+    "workspaceId": "ws",
+    "context": {
+     "resolveComments": {
+      "wsId": "ws",
+      "filePath": "plan.md",
+      "commentIds": [
+       "1"
+      ]
+     }
+    }
+   }
+  },
+  "answer": {
+   "tools": [
+    {
+     "name": "resolve_comment",
+     "context": {},
+     "approval": false
+    }
+   ],
+   "overrides": [],
+   "guidance": ""
+  }
+ },
+ {
+  "name": "a commit",
+  "config": {},
+  "preferences": {
+   "disabledLlmTools": []
+  },
+  "browser": false,
+  "request": {
+   "chatId": "queue_task",
+   "taskId": "task",
+   "first": true,
+   "provider": "copilot",
+   "mode": "ask",
+   "sessionCarriesHistory": false,
+   "payload": {
+    "kind": "chat",
+    "mode": "ask",
+    "prompt": "Hi",
+    "workspaceId": "ws",
+    "context": {
+     "commitChat": {
+      "commitHash": "abc"
+     }
+    }
+   }
+  },
+  "answer": {
+   "tools": [
+    {
+     "name": "add_diff_comment",
+     "context": {
+      "workspaceId": "ws",
+      "commitHash": "abc",
+      "parentHash": "",
+      "workingDirectory": "$DIR"
+     },
+     "approval": false
+    },
+    {
+     "name": "suggest_follow_ups",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "search_conversations",
+     "context": {
+      "workspaceId": "ws",
+      "currentProcessId": "queue_task",
+      "can": {
+       "search": true,
+       "recent": true,
+       "summaries": true,
+       "turns": true,
+       "process": true,
+       "summarize": false,
+       "remoteSummaries": false
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "get_conversation",
+     "context": {
+      "can": {
+       "process": true,
+       "turns": true,
+       "remoteThread": false,
+       "remoteTurns": false
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "tavily_web_search",
+     "context": {
+      "timeoutMs": 30000,
+      "baseUrl": "https://api.tavily.com"
+     },
+     "approval": false
+    }
+   ],
+   "overrides": [],
+   "guidance": "\n\nYou have access to the `add_diff_comment` tool. Use it to leave review comments anchored to specific lines in the commit diff. When you identify bugs, issues, suggestions, or noteworthy patterns, call this tool with the file path, line numbers, and your comment. The comment will appear in the diff review panel for the user to browse and manage.\n\n<web_search_tool>\nYou have access to the `tavily_web_search` tool. Use it proactively when the user asks about recent events, version-specific behavior, newly released libraries/APIs, ongoing incidents, or anything likely past your knowledge cutoff.\n</web_search_tool>"
+  }
+ },
+ {
+  "name": "a commit with the browser on",
+  "config": {},
+  "browser": true,
+  "request": {
+   "chatId": "queue_task",
+   "taskId": "task",
+   "first": true,
+   "provider": "copilot",
+   "mode": "ask",
+   "sessionCarriesHistory": false,
+   "payload": {
+    "kind": "chat",
+    "mode": "ask",
+    "prompt": "Hi",
+    "workspaceId": "ws",
+    "context": {
+     "commitChat": {
+      "commitHash": "abc"
+     }
+    }
+   }
+  },
+  "answer": {
+   "tools": [
+    {
+     "name": "add_diff_comment",
+     "context": {
+      "workspaceId": "ws",
+      "commitHash": "abc",
+      "parentHash": "",
+      "workingDirectory": "$DIR"
+     },
+     "approval": false
+    },
+    {
+     "name": "suggest_follow_ups",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "search_conversations",
+     "context": {
+      "workspaceId": "ws",
+      "currentProcessId": "queue_task",
+      "can": {
+       "search": true,
+       "recent": true,
+       "summaries": true,
+       "turns": true,
+       "process": true,
+       "summarize": false,
+       "remoteSummaries": false
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "get_conversation",
+     "context": {
+      "can": {
+       "process": true,
+       "turns": true,
+       "remoteThread": false,
+       "remoteTurns": false
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "browser",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task",
+      "browserKey": [
+       "server",
+       "ws",
+       "queue_task"
+      ],
+      "turnId": "turn"
+     },
+     "approval": false
+    },
+    {
+     "name": "query_pull_request",
+     "context": {},
+     "approval": false
+    }
+   ],
+   "overrides": [],
+   "guidance": "\n\nYou have access to the `add_diff_comment` tool. Use it to leave review comments anchored to specific lines in the commit diff. When you identify bugs, issues, suggestions, or noteworthy patterns, call this tool with the file path, line numbers, and your comment. The comment will appear in the diff review panel for the user to browse and manage."
+  }
+ },
+ {
+  "name": "a note",
+  "config": {},
+  "preferences": {
+   "disabledLlmTools": [],
+   "approvalRequiredLlmTools": [
+    "get_conversation",
+    "query_pull_request"
+   ]
+  },
+  "browser": true,
+  "request": {
+   "chatId": "queue_task",
+   "taskId": "task",
+   "first": true,
+   "provider": "copilot",
+   "mode": "ask",
+   "sessionCarriesHistory": false,
+   "payload": {
+    "kind": "chat",
+    "mode": "ask",
+    "prompt": "Hi",
+    "workspaceId": "ws",
+    "context": {
+     "noteChat": {
+      "notePath": "a.md",
+      "noteTitle": "A"
+     }
+    }
+   }
+  },
+  "answer": {
+   "tools": [
+    {
+     "name": "suggest_follow_ups",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "search_conversations",
+     "context": {
+      "workspaceId": "ws",
+      "currentProcessId": "queue_task",
+      "can": {
+       "search": true,
+       "recent": true,
+       "summaries": true,
+       "turns": true,
+       "process": true,
+       "summarize": false,
+       "remoteSummaries": false
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "get_conversation",
+     "context": {
+      "can": {
+       "process": true,
+       "turns": true,
+       "remoteThread": false,
+       "remoteTurns": false
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "tavily_web_search",
+     "context": {
+      "timeoutMs": 30000,
+      "baseUrl": "https://api.tavily.com"
+     },
+     "approval": false
+    },
+    {
+     "name": "browser",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task",
+      "browserKey": [
+       "server",
+       "ws",
+       "queue_task"
+      ],
+      "turnId": "turn"
+     },
+     "approval": false
+    },
+    {
+     "name": "query_pull_request",
+     "context": {},
+     "approval": true
+    }
+   ],
+   "overrides": [],
+   "guidance": "\n\n<web_search_tool>\nYou have access to the `tavily_web_search` tool. Use it proactively when the user asks about recent events, version-specific behavior, newly released libraries/APIs, ongoing incidents, or anything likely past your knowledge cutoff.\n</web_search_tool>"
+  }
+ }
+]
