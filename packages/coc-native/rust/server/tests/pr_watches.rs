@@ -4,17 +4,28 @@
 
 mod common;
 
+use std::convert::Infallible;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use bytes::Bytes;
+use coc_native_core::ralph::json::Js;
 use coc_native_core::sandbox_manager::date_parse;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::trigger::{self, TriggerRecord};
+use coc_native_core::triggers::evaluator::{
+    evaluate_ci_failure, CiEvaluationStep, CiFailedJob, CiFailureLogs, CiRunRef,
+};
 use coc_server::chat_database::ChatDatabase;
 use coc_server::pr_watches::PrWatches;
 use coc_server::services::pull_request_cache::now_ms;
 use coc_server::stores::Stores;
+use coc_server::watch_checks::{evaluation_input, outcome_json};
 use common::{node_answering, Answers, Front, NodeAnswer};
+use http_body_util::Full;
+use hyper::body::Incoming;
+use hyper::{Request, Response};
+use hyper_util::rt::TokioIo;
 use serde_json::{json, Value};
 
 /// 2026-01-01T00:00:00.000Z, when every recorded look happened.
@@ -31,6 +42,18 @@ fn open() -> (tempfile::TempDir, ChatDatabase, Database) {
     let database = chats.get().unwrap();
     trigger::ensure_table(&database).unwrap();
     (data, chats, database)
+}
+
+/// An Azure DevOps repo without a connected account: only Node may read its
+/// pull requests, so what they say is each test's answer to `pr-watch-evaluate`.
+fn read_by_node() -> (&'static str, NodeAnswer) {
+    let none = std::env::temp_dir().join("coc-no-accounts");
+    let scope = json!({
+        "dataDir": none, "localPath": "", "storageOriginId": "o",
+        "tokenStore": { "namespace": "n", "file": none, "coordinationDirectory": none, "osStore": false },
+        "context": { "remoteUrl": "https://dev.azure.com/org/project/_git/repo", "repoId": "ws" },
+    });
+    ("pr-watch-repo", json!({ "repoId": "ws", "scope": scope }).into())
 }
 
 fn text(value: &Value) -> Option<String> {
@@ -128,6 +151,7 @@ async fn every_recorded_look_leaves_the_same_rows() {
     let note =
         |name: &'static str| scripted(&now, move |scenario| json!(scenario["deps"][name] == true));
     let (node, seen) = node_answering([
+        read_by_node(),
         (
             "pr-watch-evaluate",
             scripted(&now, move |scenario| {
@@ -291,7 +315,8 @@ impl Server {
 }
 
 fn unreadable() -> Answers {
-    Answers::from([("pr-watch-evaluate", json!({ "error": "not signed in" }).into())])
+    let refused = json!({ "error": "not signed in" });
+    Answers::from([read_by_node(), ("pr-watch-evaluate", refused.into())])
 }
 
 #[tokio::test]
@@ -355,4 +380,147 @@ async fn answers_a_repair_by_hand_and_the_end_of_a_fix() {
     let released = server.row("fixing");
     assert!(!released.in_flight);
     assert!(released.event.contains("outdated fix request: the PR is merged"));
+}
+
+/// What coc's `ci-evaluation-golden.test.ts` recorded: pull requests judged by
+/// coc-native's `evaluateCiFailure`, with the logs and re-runs it asked for.
+#[test]
+fn judges_a_pull_request_as_node_does() {
+    let fixture = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../coc/test/server/triggers/fixtures/ci-evaluation-golden.json"
+    );
+    let recorded = std::fs::read_to_string(fixture).unwrap();
+    let Some(Js::Arr(recorded)) = Js::parse(&recorded) else { panic!("{recorded}") };
+    assert!(recorded.len() > 10);
+    for case in recorded {
+        let name = case.prop("name").js_string();
+        let (watch, snapshot) = (case.prop("trigger"), case.prop("snapshot"));
+        let (manual, now) = (case.prop("manualCi").truthy(), case.prop("now").to_number());
+        let mut input = evaluation_input(&watch, &snapshot, manual, now);
+        let outcome = loop {
+            match evaluate_ci_failure(&input) {
+                CiEvaluationStep::Outcome(outcome) => break *outcome,
+                CiEvaluationStep::FetchLogs(_) => input.logs = Some(logs(&case.prop("logs"))),
+                CiEvaluationStep::Rerun(runs) => {
+                    input.reruns = Some(vec![case.prop("rerun").truthy(); runs.len()]);
+                }
+            }
+        };
+        let judged = outcome_json(&watch.prop("event"), &input.snapshot, outcome);
+        assert_eq!(judged.stringify(), case.prop("outcome").stringify(), "{name}");
+    }
+}
+
+fn logs(logs: &Js) -> Option<CiFailureLogs> {
+    let jobs = match logs.prop("jobs") {
+        Js::Arr(jobs) => jobs,
+        _ => return None,
+    };
+    let text = |of: &Js, key: &str| of.get(key).map(Js::js_string);
+    let job = |job: &Js| {
+        let run = job.prop("run");
+        CiFailedJob {
+            name: job.prop("name").js_string(),
+            job_id: text(job, "jobId"),
+            run: CiRunRef {
+                host: run.prop("host").js_string(),
+                owner: run.prop("owner").js_string(),
+                repo: run.prop("repo").js_string(),
+                run_id: run.prop("runId").js_string(),
+                attempt: run.get("attempt").map(Js::to_number),
+                completed: run.get("completed").map(Js::truthy),
+            },
+            infra_reason: text(job, "infraReason"),
+        }
+    };
+    Some(CiFailureLogs { excerpt: text(logs, "excerpt"), jobs: jobs.iter().map(job).collect() })
+}
+
+/// A GitHub with one open pull request whose build failed, and what it was
+/// asked for.
+async fn github() -> (String, Arc<Mutex<Vec<String>>>) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let calls = Arc::<Mutex<Vec<String>>>::default();
+    let record = Arc::clone(&calls);
+    tokio::spawn(async move {
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            let record = Arc::clone(&record);
+            let service = hyper::service::service_fn(move |req: Request<Incoming>| {
+                assert!(req.headers()["authorization"].to_str().unwrap().ends_with(" fake-token"));
+                let path = req.uri().path().to_owned();
+                let link = "https://github.com/acme/app/actions/runs/7/job/70";
+                let job = json!({
+                    "id": 70, "name": "build", "status": "completed", "conclusion": "failure",
+                    "details_url": link, "html_url": link, "run_attempt": 1, "steps": [],
+                });
+                let body = match path.trim_start_matches("/repos/acme/app") {
+                    "/pulls/7" => json!({
+                        "id": 1, "number": 7, "title": "Seven", "state": "open", "mergeable": true,
+                        "user": { "id": 1, "login": "me" }, "html_url": "https://github.com/acme/app/pull/7",
+                        "head": { "sha": "bbb", "ref": "topic" }, "base": { "sha": "aaa", "ref": "main" },
+                        "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z",
+                    })
+                    .to_string(),
+                    "/commits/bbb/check-runs" => {
+                        json!({ "total_count": 1, "check_runs": [job] }).to_string()
+                    }
+                    "/commits/bbb/status" => json!({ "statuses": [] }).to_string(),
+                    "/actions/runs/7/jobs" => json!({ "jobs": [job] }).to_string(),
+                    "/actions/jobs/70/logs" => "npm error code ECONNRESET".to_owned(),
+                    _ => "{}".to_owned(),
+                };
+                record.lock().unwrap().push(format!("{} {path}", req.method()));
+                async move {
+                    let response = Response::builder().header("content-type", "application/json");
+                    Ok::<_, Infallible>(response.body(Full::new(Bytes::from(body))).unwrap())
+                }
+            });
+            tokio::spawn(async move {
+                let io = TokioIo::new(stream);
+                let _ =
+                    hyper::server::conn::http1::Builder::new().serve_connection(io, service).await;
+            });
+        }
+    });
+    (url, calls)
+}
+
+#[tokio::test]
+async fn reads_the_pull_request_here_and_runs_jobs_the_network_broke_again() {
+    let (url, calls) = github().await;
+    std::env::set_var("COC_TEST_GITHUB_API", url);
+    let data = tempfile::tempdir().unwrap();
+    let providers = json!({ "providers": { "github": { "token": "fake-token" } } }).to_string();
+    std::fs::write(data.path().join("providers.json"), providers).unwrap();
+    let scope = json!({
+        "dataDir": data.path(), "localPath": "", "storageOriginId": "o",
+        "tokenStore": {
+            "namespace": "test", "file": data.path().join("tokens.json"),
+            "coordinationDirectory": data.path(), "osStore": false,
+        },
+        "context": { "remoteUrl": "https://github.com/acme/app.git", "repoId": "ws" },
+    });
+    let repo = json!({ "repoId": "ws", "scope": scope });
+    let answers = Answers::from([("pr-watch-repo", repo.into())]);
+    let server = Server::start(answers, &[watch("7", 0.0, json!({}))]).await;
+    for _ in 0..500 {
+        if server.row("7").last_tick_at.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let event = server.row("7").event;
+    assert!(event.contains("Re-ran 1 job"), "{event}");
+    let rerun = "POST /repos/acme/app/actions/runs/7/rerun-failed-jobs".to_owned();
+    assert!(calls.lock().unwrap().contains(&rerun));
+    // Node only names the repo, never reads the pull request.
+    assert_eq!(server.looked_at(), Vec::<String>::new());
+    let asked: Vec<Value> = (server.got.lock().unwrap().iter())
+        .filter(|(path, _)| path.contains("/query/"))
+        .map(|(_, body)| serde_json::from_str(body).unwrap())
+        .collect();
+    assert_eq!(asked, [json!({ "workspaceId": "ws", "originId": "o" })]);
 }

@@ -4,8 +4,9 @@
  *
  * Here the rows are still added and changed, and each change is then named to
  * coc-server, which reads the row and sets the clock. When a watch is due it
- * asks this process to read the pull request, decides, and asks it to reach
- * the watch's chat. Watches and outcomes travel as JSON text, so their keys
+ * asks this process for the repo, reads the pull request, decides, and asks
+ * this process to reach the watch's chat. A repo whose sign-in only this
+ * process has is read here. Watches and outcomes travel as JSON text, so their keys
  * stay in the order they are stored in.
  */
 import { internalChannel, type InternalChannelClient } from '@plusplusoneplusplus/coc-native';
@@ -17,7 +18,10 @@ import type { Trigger, TriggerChangeEvent } from './trigger-types';
 /** A repair by hand reads the pull request and its failed jobs' logs first. */
 const REPAIR_NOW_TIMEOUT_MS = 10 * 60_000;
 
-export type FrontPrWatchesDeps = Omit<TriggerManagerDeps, 'scheduler' | 'now'>;
+export interface FrontPrWatchesDeps extends Omit<TriggerManagerDeps, 'scheduler' | 'now'> {
+    /** The repo of a watch and the account to read it with, never a token. */
+    repoScope?: (watch: { workspaceId: string; originId: string }) => Promise<{ repoId: string; scope: object }>;
+}
 
 export class FrontPrWatches implements TriggerWatches {
     constructor(
@@ -55,6 +59,11 @@ export class FrontPrWatches implements TriggerWatches {
     async repairNow(id: string): Promise<void> {
         const { error } = await this.channel.call<{ error: string | null }>('pr_watches', 'repair_now', { id }, REPAIR_NOW_TIMEOUT_MS);
         if (error) {throw new Error(error);}
+    }
+
+    async repo(workspaceId: string, originId: string): Promise<object> {
+        if (!this.deps.repoScope) {throw new Error('no repo is known for the pull request watches');}
+        return this.deps.repoScope({ workspaceId, originId });
     }
 
     /** Read a watch's pull request and judge it. */
@@ -124,6 +133,8 @@ export function prWatchesFrontRegistration({ prWatches }: { prWatches: FrontPrWa
             'pr-watch-changed': { fields: ['type', 'id'], handle: ({ type, id }) => watches().changed(type, id) },
         },
         queries: {
+            'pr-watch-repo': async ({ workspaceId, originId }) =>
+                typeof workspaceId === 'string' && typeof originId === 'string' ? answer(() => watches().repo(workspaceId, originId)) : undefined,
             'pr-watch-evaluate': async body => {
                 const trigger = watchOf(body);
                 return trigger && answer(async () => ({ outcome: await watches().evaluate(trigger, body.manualCi === true) }));

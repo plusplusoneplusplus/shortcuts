@@ -97,6 +97,7 @@ pub mod turn_tools;
 pub mod turn_writes;
 pub mod turns;
 pub mod voice;
+pub mod watch_checks;
 pub mod websocket;
 pub mod whatsapp_answers;
 pub mod whatsapp_connection;
