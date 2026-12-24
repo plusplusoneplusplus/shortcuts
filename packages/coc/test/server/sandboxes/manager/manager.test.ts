@@ -547,10 +547,26 @@ describe.each(ENGINES)('SandboxManager (%s)', (engine, openManager) => {
         fs.writeFileSync(path.join(repo, '.gitignore'), 'local.db\n');
         fs.writeFileSync(path.join(repo, 'local.db'), '');
         fs.truncateSync(path.join(repo, 'local.db'), 60 * 1024 * 1024);
-        await expect(manager.release(sandbox.id, { park: 'always', automatic: true })).rejects.toThrow('size limit');
+        const message = `Sandbox kept: \`${path.join('app', 'local.db')}\` exceeds the backup size limit (size 62914560 bytes; file limit 5242880 bytes). Delete it or move what you need, then close again.`;
+        await expect(manager.release(sandbox.id, { park: 'always', automatic: true })).rejects.toThrow(message);
         expect(manager.get(sandbox.id)?.status).toBe('ready');
-        expect(manager.get(sandbox.id)?.error).toMatch(/size limit/);
+        expect(manager.get(sandbox.id)?.error).toBe(message);
         expect(fs.statSync(path.join(repo, 'local.db')).size).toBe(60 * 1024 * 1024);
+    });
+
+    it('closes after an oversized folder outside the checkout is removed', async () => {
+        const sandbox = await ready();
+        const folder = path.join(sandbox.rootPath, 'extra-copy');
+        fs.mkdirSync(folder);
+        const file = path.join(folder, 'large.txt');
+        fs.writeFileSync(file, '');
+        fs.truncateSync(file, 6 * 1024 * 1024);
+        const message = `Sandbox kept: \`${path.join('extra-copy', 'large.txt')}\` exceeds the backup size limit (size 6291456 bytes; file limit 5242880 bytes). Delete it or move what you need, then close again.`;
+        await expect(manager.release(sandbox.id, { park: true })).rejects.toThrow(message);
+        expect(manager.get(sandbox.id)?.error).toBe(message);
+        expect(fs.existsSync(file)).toBe(true);
+        fs.rmSync(folder, { recursive: true });
+        await expect(manager.release(sandbox.id, { park: true })).resolves.toMatchObject({ status: 'removed' });
     });
 
     it('keeps a sandbox when ignored files exceed the total limit', async () => {
@@ -562,9 +578,50 @@ describe.each(ENGINES)('SandboxManager (%s)', (engine, openManager) => {
             fs.writeFileSync(file, '');
             fs.truncateSync(file, 5 * 1024 * 1024);
         }
-        await expect(manager.release(sandbox.id, { park: 'always' })).rejects.toThrow('size limit');
+        const message = `Sandbox kept: local files exceed the backup size limit at \`${path.join('app', 'local-9.db')}\` (file 5242880 bytes; total 57671680 bytes; limit 52428800 bytes). Delete unwanted files or move what you need, then close again.`;
+        await expect(manager.release(sandbox.id, { park: 'always' })).rejects.toThrow(message);
         expect(manager.get(sandbox.id)?.status).toBe('ready');
         expect(fs.existsSync(path.join(repo, 'local-10.db'))).toBe(true);
+    });
+
+    it.runIf(process.platform !== 'win32' && (!process.getuid || process.getuid() !== 0))('names an unreadable local file and its real error', async () => {
+        const sandbox = await ready();
+        const file = path.join(sandbox.rootPath, 'private.txt');
+        fs.writeFileSync(file, 'secret', { mode: 0 });
+        try {
+            const message = 'Sandbox kept: `private.txt` could not be read (EACCES: permission denied). Fix the error, then close again.';
+            await expect(manager.release(sandbox.id, { park: true })).rejects.toThrow(message);
+            expect(manager.get(sandbox.id)?.error).toBe(message);
+            expect(fs.existsSync(file)).toBe(true);
+        } finally {fs.chmodSync(file, 0o600);}
+    });
+
+    it('names a changed local file during backup verification', async () => {
+        const sandbox = await ready();
+        const file = path.join(sandbox.repos[0].path, '.env');
+        fs.writeFileSync(path.join(sandbox.repos[0].path, '.gitignore'), '.env\n');
+        fs.writeFileSync(file, 'before');
+        const original = manager.git.bind(manager);
+        let scans = 0;
+        vi.spyOn(manager, 'git').mockImplementation(async (args, cwd) => {
+            if (args.includes('--ignored') && ++scans === 2) {fs.writeFileSync(file, 'after!');}
+            return original(args, cwd);
+        });
+        const message = `Sandbox kept: \`${path.join('app', '.env')}\` changed during backup. Close again after changes stop.`;
+        await expect(manager.release(sandbox.id, { park: 'always' })).rejects.toThrow(message);
+        expect(manager.get(sandbox.id)?.error).toBe(message);
+        expect(fs.readFileSync(file, 'utf8')).toBe('after!');
+    });
+
+    it('names a nested checkout with unsaved changes', async () => {
+        addSubmodule(path.join(tmp, 'lib.git'));
+        const sandbox = await ready();
+        const nested = path.join(sandbox.repos[0].path, 'vendor', 'lib');
+        fs.writeFileSync(path.join(nested, 'dirty.txt'), 'unsaved');
+        const message = `Sandbox kept: nested or read-only checkout \`${path.join('app', 'vendor', 'lib')}\` has unsaved changes. Save them, then close again.`;
+        await expect(manager.release(sandbox.id, { park: 'always' })).rejects.toThrow(message);
+        expect(manager.get(sandbox.id)?.error).toBe(message);
+        expect(fs.existsSync(path.join(nested, 'dirty.txt'))).toBe(true);
     });
 
     it('keeps the original sandbox if the private copy fails', async () => {

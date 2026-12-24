@@ -8,7 +8,7 @@
 //! compiled files and binaries are left out; more than 5 MB in one file or
 //! 50 MB in all is refused, so nothing is dropped silently.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{self, ErrorKind, Read, Write};
 use std::path::Path;
@@ -33,10 +33,29 @@ const COMPILED: [&str; 11] = [
 ];
 const MAX_FILE: u64 = 5 * 1024 * 1024;
 const MAX_TOTAL: u64 = 50 * 1024 * 1024;
-const TOO_BIG: &str = "Local files exceed the backup size limit";
-const CHANGED: &str = "Local files changed during backup";
-const FILE_CHANGED: &str = "A local file changed during backup";
 const SEP: char = std::path::MAIN_SEPARATOR;
+
+fn changed(path: Option<&str>) -> String {
+    let subject =
+        path.map_or_else(|| "local files changed".to_owned(), |path| format!("`{path}` changed"));
+    format!("Sandbox kept: {subject} during backup. Close again after changes stop.")
+}
+
+fn read_error(path: &str, error: &str) -> String {
+    if error.starts_with("Sandbox kept: ") {
+        return error.to_owned();
+    }
+    let detail = error.split_once(", ").map(|(detail, _)| detail).unwrap_or("UNKNOWN");
+    let detail = if detail.split_once(": ").is_some_and(|(code, _)| {
+        code.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+    }) {
+        detail
+    } else {
+        "UNKNOWN"
+    };
+    let path = if path.is_empty() { "." } else { path };
+    format!("Sandbox kept: `{path}` could not be read ({detail}). Fix the error, then close again.")
+}
 
 /// Runs git with arguments in a folder and answers its output as is.
 pub type RunGit<'a> = &'a dyn Fn(&[&str], &str) -> Result<String, String>;
@@ -47,7 +66,7 @@ pub struct Tree {
     pub snapshot: bool,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 struct Entry {
     path: String,
     mode: u32,
@@ -291,10 +310,13 @@ struct Stage<'a> {
 }
 
 impl Stage<'_> {
-    fn hold(&mut self, size: u64) -> Result<(), String> {
+    fn hold(&mut self, path: &str, size: u64) -> Result<(), String> {
+        if size > MAX_FILE {
+            return Err(format!("Sandbox kept: `{path}` exceeds the backup size limit (size {size} bytes; file limit {MAX_FILE} bytes). Delete it or move what you need, then close again."));
+        }
         self.total += size;
-        if size > MAX_FILE || self.total > MAX_TOTAL {
-            return Err(TOO_BIG.into());
+        if self.total > MAX_TOTAL {
+            return Err(format!("Sandbox kept: local files exceed the backup size limit at `{path}` (file {size} bytes; total {} bytes; limit {MAX_TOTAL} bytes). Delete unwanted files or move what you need, then close again.", self.total));
         }
         Ok(())
     }
@@ -312,6 +334,10 @@ impl Stage<'_> {
         if !self.seen.insert(path.clone()) {
             return Ok(());
         }
+        self.add_one(file, boundary, &path).map_err(|error| read_error(&path, &error))
+    }
+
+    fn add_one(&mut self, file: &str, boundary: &str, path: &str) -> Result<(), String> {
         match stat(file)? {
             Kind::Directory => {
                 if !is_generated(&basename(file)) {
@@ -322,52 +348,52 @@ impl Stage<'_> {
                 return Ok(());
             }
             Kind::Symlink(link) => {
-                self.hold(link.len() as u64)?;
-                self.entries.push(Entry { path, mode: 0, link: Some(link) });
+                self.hold(path, link.len() as u64)?;
+                self.entries.push(Entry { path: path.to_owned(), mode: 0, link: Some(link) });
                 return Ok(());
             }
             Kind::Other => return Ok(()),
             Kind::File(_) if is_compiled(file) => return Ok(()),
             Kind::File(_) => {}
         }
-        let Some((content, mode)) = self.read(file)? else { return Ok(()) };
+        let Some((content, mode)) = self.read(file, path)? else { return Ok(()) };
         let target = join(&[self.dir, "files", &path]);
         make_dirs(&dirname(&target))?;
         write_new(&target, &content)?;
-        self.entries.push(Entry { path, mode, link: None });
+        self.entries.push(Entry { path: path.to_owned(), mode, link: None });
         Ok(())
     }
 
     /// A file's content and mode, nothing for a binary; one that changes
     /// while it is read is refused.
-    fn read(&mut self, file: &str) -> Result<Option<(Vec<u8>, u32)>, String> {
+    fn read(&mut self, file: &str, path: &str) -> Result<Option<(Vec<u8>, u32)>, String> {
         let failed = |e: io::Error| node_error(&e, "open", Some(file), None);
         let before = fs::symlink_metadata(file).map_err(failed)?;
         let mut handle = open_no_follow(file).map_err(failed)?;
         let initial = handle.metadata().map_err(failed)?;
         if !initial.is_file() || !same_inode(&before, &initial) {
-            return Err(FILE_CHANGED.into());
+            return Err(changed(Some(path)));
         }
         let mut content = Vec::new();
         (&mut handle).take(4).read_to_end(&mut content).map_err(failed)?;
         if is_binary(&content) {
             return Ok(None);
         }
-        self.hold(initial.len())?;
+        self.hold(path, initial.len())?;
         (&mut handle).take(MAX_FILE + 1).read_to_end(&mut content).map_err(failed)?;
         let last = handle.metadata().map_err(failed)?;
         if content.len() as u64 != initial.len()
             || last.len() != initial.len()
             || last.modified().ok() != initial.modified().ok()
         {
-            return Err(FILE_CHANGED.into());
+            return Err(changed(Some(path)));
         }
         Ok(Some((content, mode_of(&initial))))
     }
 
     /// Everything in the sandbox folder that is in none of its checkouts.
     fn outside(&mut self, dir: &str, trees: &[String]) -> Result<(), String> {
-        for name in names(dir)? {
+        for name in names(dir).map_err(|error| read_error(&relative("", self.root, dir), &error))? {
             let full = join(&[dir, &name]);
             if trees.contains(&full) {
                 continue;
@@ -390,7 +416,8 @@ impl Stage<'_> {
     fn checkout(&mut self, dir: &str, real: &str, snapshot: bool) -> Result<(), String> {
         let status = ["status", "--porcelain", "--untracked-files=normal"];
         if !snapshot && !(self.git)(&status, dir)?.is_empty() {
-            return Err("A nested or read-only checkout has unsaved changes".into());
+            let path = relative("", self.root, real);
+            return Err(format!("Sandbox kept: nested or read-only checkout `{path}` has unsaved changes. Save them, then close again."));
         }
         #[rustfmt::skip]
         let ignored = [
@@ -493,19 +520,30 @@ pub fn save(
 
 /// Whether the backup is byte for byte what the stage holds.
 fn unchanged(destination: &str, stage: &str, entries: &[Entry]) -> Result<(), String> {
-    if exists(destination) == entries.is_empty() {
-        return Err(CHANGED.into());
+    if !exists(destination) && !entries.is_empty() {
+        return Err(changed(Some(&entries[0].path)));
+    }
+    if exists(destination) && entries.is_empty() {
+        return Err(changed(read_manifest(destination)?.first().map(|entry| entry.path.as_str())));
     }
     if entries.is_empty() {
         return Ok(());
     }
     if read(&join(&[destination, "manifest.json"]))? != manifest(entries).as_bytes() {
-        return Err(CHANGED.into());
+        let previous = read_manifest(destination)?;
+        let old_by_path: HashMap<_, _> =
+            previous.iter().map(|entry| (entry.path.as_str(), entry)).collect();
+        let new_by_path: HashMap<_, _> =
+            entries.iter().map(|entry| (entry.path.as_str(), entry)).collect();
+        let different = previous.iter().chain(entries).find(|entry| {
+            old_by_path.get(entry.path.as_str()) != new_by_path.get(entry.path.as_str())
+        });
+        return Err(changed(different.map(|entry| entry.path.as_str())));
     }
     for entry in entries.iter().filter(|entry| entry.link.is_none()) {
         let copy = |dir: &str| read(&join(&[dir, "files", &entry.path]));
         if copy(destination)? != copy(stage)? {
-            return Err(CHANGED.into());
+            return Err(changed(Some(&entry.path)));
         }
     }
     Ok(())
@@ -698,7 +736,7 @@ mod tests {
         assert!(list.starts_with(r#"[{"path":"app"#), "{list}");
 
         fs::write(join(&[&sandbox.root, "app", ".env"]), "changed").unwrap();
-        assert_eq!(sandbox.save(&["app"], true), Err(CHANGED.to_owned()));
+        assert_eq!(sandbox.save(&["app"], true), Err(changed(Some(&join(&["app", ".env"])))));
 
         fs::remove_dir_all(&sandbox.root).unwrap();
         make_dirs(&sandbox.root).unwrap();
@@ -734,6 +772,52 @@ mod tests {
         fs::write(join(&[&sandbox.root, "tool"]), b"\x7fELF...").unwrap();
         assert_eq!(sandbox.save(&["app"], false), Ok(0));
         assert!(!exists(&join(&[&sandbox.data(), "sandbox-local-files", ID])));
+    }
+
+    #[test]
+    fn reports_file_and_total_limits_with_relative_paths() {
+        let sandbox = Fixture::new();
+        let file = join(&[&sandbox.root, "large.txt"]);
+        fs::File::create(&file).unwrap().set_len(MAX_FILE + 1).unwrap();
+        assert_eq!(
+            sandbox.save(&["app"], false),
+            Err(format!("Sandbox kept: `large.txt` exceeds the backup size limit (size {} bytes; file limit {MAX_FILE} bytes). Delete it or move what you need, then close again.", MAX_FILE + 1))
+        );
+        fs::remove_file(file).unwrap();
+        for i in 0..11 {
+            fs::File::create(join(&[&sandbox.root, &format!("file-{i:02}")]))
+                .unwrap()
+                .set_len(MAX_FILE)
+                .unwrap();
+        }
+        assert_eq!(
+            sandbox.save(&["app"], false),
+            Err(format!("Sandbox kept: local files exceed the backup size limit at `file-10` (file {MAX_FILE} bytes; total {} bytes; limit {MAX_TOTAL} bytes). Delete unwanted files or move what you need, then close again.", MAX_FILE * 11))
+        );
+    }
+
+    #[test]
+    fn reports_changed_and_nested_checkout_paths() {
+        let sandbox = Fixture::new();
+        assert_eq!(sandbox.save(&["app"], false), Ok(1));
+        fs::write(join(&[&sandbox.root, "app", ".env"]), "changed").unwrap();
+        assert_eq!(sandbox.save(&["app"], true), Err(changed(Some(&join(&["app", ".env"])))));
+        let trees = [Tree { dir: join(&[&sandbox.root, "app"]), snapshot: false }];
+        let git = |args: &[&str], _: &str| {
+            Ok(if args[0] == "status" { "dirty".into() } else { String::new() })
+        };
+        assert_eq!(
+            save(&sandbox.data(), ID, &sandbox.root, &trees, &git, false),
+            Err("Sandbox kept: nested or read-only checkout `app` has unsaved changes. Save them, then close again.".to_owned())
+        );
+    }
+
+    #[test]
+    fn reports_read_errors_without_absolute_paths() {
+        assert_eq!(
+            read_error("private.txt", "EACCES: permission denied, open '/tmp/private.txt'"),
+            "Sandbox kept: `private.txt` could not be read (EACCES: permission denied). Fix the error, then close again."
+        );
     }
 
     #[test]

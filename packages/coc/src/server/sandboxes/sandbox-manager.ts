@@ -67,7 +67,7 @@ import {
 import type { NativeHost, ParsedRepoUrl, PrepareSlotCounts, SandboxPlannedRepo, SandboxSpare as WarmSpare, SandboxUpkeepRecord } from '@plusplusoneplusplus/coc-native';
 import { configureWslClone, copyTree, diskFreeBytes, removeTree, runWslSetup, withWslCredentialHelper } from './sandbox-wsl';
 import { wslFolder } from '../../agents';
-import { hasSandboxLocalFileConflicts, removeAllSandboxLocalFiles, removeSandboxLocalFiles, restoreSandboxLocalFiles, savedPathOverlaps, savedSandboxLocalPaths, saveSandboxLocalFiles } from './sandbox-local-files';
+import { hasSandboxLocalFileConflicts, removeAllSandboxLocalFiles, removeSandboxLocalFiles, restoreSandboxLocalFiles, savedPathOverlaps, savedSandboxLocalPaths, saveSandboxLocalFiles, SandboxLocalFilesError } from './sandbox-local-files';
 import { getServerLogger } from '../logging/server-logger';
 
 /**
@@ -604,12 +604,12 @@ export class SandboxManager {
                 savedFiles = (await saveSandboxLocalFiles(this.options.dataDir, record, worktrees, this.git)) > 0;
                 hasUnsavedWork ||= savedFiles || hasSandboxLocalFileConflicts(this.options.dataDir, record.id);
             } catch (error) {
-                getServerLogger().warn({ step: 'save-local-files', code: errorCode(error) }, 'Could not save sandbox local files');
+                const message = error instanceof SandboxLocalFilesError ? error.message : 'Sandbox kept: local files could not be saved. Check the server log, then close again.';
+                getServerLogger().warn({ step: 'save-local-files', code: errorCode(error), reason: error instanceof SandboxLocalFilesError ? message : String(error) }, 'Could not save sandbox local files');
                 if (options.automatic) {
                     const activity = await this.options.activity.lastActivity(record).catch(() => Number.POSITIVE_INFINITY);
                     this.localFileRetry.set(id, { until: Date.parse(this.now()) + 60 * 60 * 1000, activity });
                 }
-                const message = 'Sandbox kept: local files could not be saved or exceed the backup size limit.';
                 this.save({ ...record, error: message });
                 throw new SandboxError(409, message);
             }
@@ -650,12 +650,12 @@ export class SandboxManager {
                     try {
                         await saveSandboxLocalFiles(this.options.dataDir, record, worktrees, this.git, true);
                     } catch (error) {
-                        getServerLogger().warn({ step: 'verify-local-files', code: errorCode(error) }, 'Could not verify sandbox local files');
+                        const message = error instanceof SandboxLocalFilesError ? error.message : 'Sandbox kept: local files could not be saved. Check the server log, then close again.';
+                        getServerLogger().warn({ step: 'verify-local-files', code: errorCode(error), reason: error instanceof SandboxLocalFilesError ? message : String(error) }, 'Could not verify sandbox local files');
                         if (options.automatic) {
                             const activity = await this.options.activity.lastActivity(record).catch(() => Number.POSITIVE_INFINITY);
                             this.localFileRetry.set(id, { until: Date.parse(this.now()) + 60 * 60 * 1000, activity });
                         }
-                        const message = 'Sandbox kept: local files changed or could not be saved.';
                         this.save({ ...record, error: message });
                         throw new SandboxError(409, message);
                     }
