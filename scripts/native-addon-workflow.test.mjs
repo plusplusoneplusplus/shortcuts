@@ -548,32 +548,35 @@ build_coc
         writeFileSync(join(repo, 'source'), 'source 1\n');
         git('add', '.');
         git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-qm', 'initial');
-        assert.match(build(), /Build succeeded/);
+        assert.match(build(), /Rebuilding: no successful build mark/);
         assert.equal(callCount(), 4);
         assert.match(build(), /Build is current/);
         assert.equal(callCount(), 4);
 
         git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--allow-empty', '-qm', 'next');
-        assert.match(build(), /Build succeeded/);
+        assert.match(build(), /Rebuilding: new commit [a-f0-9]{40}/);
         writeFileSync(join(repo, 'source'), 'dirty\n');
-        assert.match(build(), /Build succeeded/);
+        assert.match(build(), /Rebuilding: working tree has changed files/);
         git('restore', 'source');
         assert.match(build(), /Build succeeded/);
 
         writeFileSync(join(repo, 'untracked'), 'new\n');
-        assert.match(build(), /Build succeeded/);
+        writeFileSync(join(repo, 'untracked-two'), 'new\n');
+        assert.match(build(), /Rebuilding: 2 untracked files \(first: untracked\)/);
+        assert.match(build(), /Rebuilding: 2 untracked files \(first: untracked\)/);
         rmSync(join(repo, 'untracked'));
+        rmSync(join(repo, 'untracked-two'));
         assert.match(build(), /Build succeeded/);
 
         writeFileSync(join(repo, 'package-lock.json'), 'lock 2\n');
-        assert.match(build('', { HIDE_STATUS: '1' }), /Build succeeded/);
+        assert.match(build('', { HIDE_STATUS: '1' }), /Rebuilding: lockfile changed/);
         assert.match(build('', { HIDE_STATUS: '1' }), /Build is current/);
-        assert.match(build('', { HIDE_STATUS: '1', TEST_NODE_VERSION: 'v2' }), /Build succeeded/);
+        assert.match(build('', { HIDE_STATUS: '1', TEST_NODE_VERSION: 'v2' }), /Rebuilding: Node version changed/);
         assert.match(build('FORCE_BUILD=true', { HIDE_STATUS: '1', TEST_NODE_VERSION: 'v2' }), /Build succeeded/);
 
         const interrupted = run('FORCE_BUILD=true', { HIDE_STATUS: '1', TEST_NODE_VERSION: 'v2', INTERRUPT_BUILD: '1' });
         assert.equal(interrupted.signal, 'SIGKILL', interrupted.stdout + interrupted.stderr);
-        assert.match(build('', { HIDE_STATUS: '1', TEST_NODE_VERSION: 'v2' }), /Build succeeded/);
+        assert.match(build('', { HIDE_STATUS: '1', TEST_NODE_VERSION: 'v2' }), /Rebuilding: no successful build mark/);
         assert.match(build('', { HIDE_STATUS: '1', TEST_NODE_VERSION: 'v2' }), /Build is current/);
 
         const failed = run('FORCE_BUILD=true', { HIDE_STATUS: '1', TEST_NODE_VERSION: 'v2', FAIL_BUILD: '1' });

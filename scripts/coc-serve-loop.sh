@@ -197,6 +197,36 @@ build_is_current() {
     build_outputs_exist
 }
 
+rebuild_reason() {
+    local marker status untracked snapshot saved
+    if ${FORCE_BUILD:-false}; then
+        echo "forced by --force-build"
+    elif [[ -e "$(native_stage_dir)" || -e "$REPO_ROOT/packages/coc-native/.native-prebuilt-pending" ]]; then
+        echo "native update is waiting"
+    elif ! status="$(git -C "$REPO_ROOT" status --porcelain --untracked-files=all --ignore-submodules=none)"; then
+        echo "could not check working tree"
+    elif [[ -n "$status" ]]; then
+        untracked="$(printf '%s\n' "$status" | awk '/^\?\? / { if (!count) first = substr($0, 4); count++ } END { if (count) printf "%d untracked file%s (first: %.160s)", count, (count == 1 ? "" : "s"), first }')"
+        if [[ -n "$untracked" ]]; then
+            echo "$untracked"
+        else
+            echo "working tree has changed files"
+        fi
+    elif ! marker="$(build_marker)" || [[ ! -f "$marker" ]]; then
+        echo "no successful build mark"
+    elif ! snapshot="$(build_snapshot)" || ! saved="$(cat "$marker")"; then
+        echo "could not verify the last build"
+    elif [[ "${snapshot%%$'\n'*}" != "${saved%%$'\n'*}" ]]; then
+        echo "new commit ${snapshot%%$'\n'*}"
+    elif [[ "$(printf '%s\n' "$snapshot" | sed -n '2p')" != "$(printf '%s\n' "$saved" | sed -n '2p')" ]]; then
+        echo "lockfile changed"
+    elif [[ "$(printf '%s\n' "$snapshot" | sed -n '3p')" != "$(printf '%s\n' "$saved" | sed -n '3p')" ]]; then
+        echo "Node version changed"
+    else
+        echo "build outputs are missing, stale, or cannot be verified"
+    fi
+}
+
 invalidate_build_marker() {
     local marker
     marker="$(build_marker)" || return 0
@@ -427,6 +457,7 @@ build_coc() {
         popd > /dev/null
         return 0
     fi
+    echo "Rebuilding: $(rebuild_reason)"
     invalidate_build_marker || { unlock_native_stage; popd > /dev/null; return 1; }
     snapshot="$(build_snapshot)" || snapshot=""
     if [[ -e "$stage/.prebuilt-commit" ]]; then
