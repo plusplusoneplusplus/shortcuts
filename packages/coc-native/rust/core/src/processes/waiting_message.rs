@@ -47,6 +47,9 @@ pub enum Kind {
     /// What a project on another server said to the project's chat. A chat that
     /// was stopped goes on with its own session.
     Peer,
+    /// What a canvas extension of the chat said to it. It never wakes a chat
+    /// that was stopped.
+    Canvas,
 }
 
 impl Kind {
