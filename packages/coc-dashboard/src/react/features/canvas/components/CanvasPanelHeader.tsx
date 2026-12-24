@@ -34,6 +34,8 @@ export interface CanvasPanelHeaderProps {
     kustoEnabled: boolean;
     creatingKusto: boolean;
     onCreateKusto: () => void;
+    /** The Share button; omitted where the record can't be shared. */
+    share?: ReactNode;
     onPopOut?: () => void;
     onReloadExtension?: () => void;
     reloadExtensionDisabled?: boolean;
@@ -47,7 +49,7 @@ export interface CanvasPanelHeaderProps {
 export function CanvasPanelHeader({
     canvas, canvasId, title, kind, availableCanvases, onSelectCanvas, titleAccessory, versions, exporter,
     saveState, statusLabel, mode, onModeChange, kustoEnabled, creatingKusto, onCreateKusto,
-    onPopOut, onReloadExtension, reloadExtensionDisabled, comments, isFullscreen, onToggleFullscreen, onClose,
+    onPopOut, onReloadExtension, reloadExtensionDisabled, comments, share, isFullscreen, onToggleFullscreen, onClose,
 }: CanvasPanelHeaderProps) {
     const [titleSwitcherOpen, setTitleSwitcherOpen] = useState(false);
     const titleSwitcherButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -242,6 +244,7 @@ export function CanvasPanelHeader({
                     )}
                 </div>
             )}
+            {!viewingVersion && share}
             {/* Kusto-only: creating a query from a markdown/extension/excalidraw
                 canvas is unrelated to what the user is looking at. */}
             {kustoEnabled && kind.isKusto && (

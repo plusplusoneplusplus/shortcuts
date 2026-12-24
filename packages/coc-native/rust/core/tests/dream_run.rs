@@ -2,6 +2,9 @@
 //! runs from `fixtures/dream_run/golden.json`, and the chat selections and
 //! analyses of `fixtures/dreams/golden.json`.
 
+#[path = "support/chat_database.rs"]
+mod chat_database;
+
 use std::collections::{HashMap, VecDeque};
 
 use coc_native_core::dreams::run::{
@@ -166,7 +169,7 @@ fn job(task: &Json) -> Json {
 fn runs_match_typescript() {
     let golden = Json::parse(include_str!("fixtures/dream_run/golden.json")).unwrap();
     for scenario in golden.as_array().unwrap() {
-        let database = Database::open(":memory:", false).unwrap();
+        let database = chat_database::open();
         let store = DreamStore::new(database.clone()).unwrap();
         let mut host = Script::new(list(scenario, "chats"));
         host.database = Some(database.clone());

@@ -1837,6 +1837,16 @@
       "key": "features.moveThreads",
       "default": false,
       "runtime": "live",
+      "runtimeFlag": "moveThreadsEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "sandboxes",
+        "hint": "A project thread's menu can move it to another CoC server, with its chats, code changes and ignored files such as .env. The other server must have this on too, and host sandboxes for other servers.",
+        "label": "Move threads between computers",
+        "order": 25,
+        "tab": "sandboxes",
+        "testId": "toggle-move-threads-enabled"
+      },
       "value": {
         "kind": "boolean"
       },

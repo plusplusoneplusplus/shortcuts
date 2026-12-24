@@ -400,3 +400,34 @@ fn a_background_move_reports_and_can_be_cancelled() {
     let now = ended();
     assert_eq!((now.folder, now.current_move, now.artifacts), (folder, None, 63));
 }
+
+#[test]
+fn a_moved_thread_takes_its_artifacts_from_one_chosen_folder_to_another() {
+    let (from, to) = (World::new(), World::new());
+    from.go(Some(&from.folder("chosen"))).unwrap();
+    from.create(SANDBOX, "query", "kusto");
+    from.save(SANDBOX, "report", "second").unwrap();
+    let there = to.folder("chosen");
+    to.go(Some(&there)).unwrap();
+    to.store.delete_canvas(SANDBOX, "report").unwrap();
+
+    let packed = from.folder("packed");
+    from.store.pack_records(SANDBOX, &packed).unwrap();
+    let away = to.root.join("away");
+    fs::rename(&there, &away).unwrap();
+    assert_eq!(code(&to.store.check_place(SANDBOX).unwrap_err()), FOLDER_MISSING);
+    let refused = to.store.unpack_records(&packed, SANDBOX).unwrap_err();
+    assert_eq!(code(&refused), FOLDER_MISSING);
+    fs::rename(&away, &there).unwrap();
+
+    // The second time there is nothing left to move.
+    for _ in 0..2 {
+        to.store.unpack_records(&packed, SANDBOX).unwrap();
+        assert_eq!(to.content(SANDBOX, "report"), "second");
+        assert_eq!(to.content(SANDBOX, "query"), "first");
+    }
+    assert_eq!(to.store.list_versions(SANDBOX, "report").unwrap().len(), 2);
+    assert!(Path::new(&there).join(SANDBOX).join("report/artifact.md").is_file());
+    assert_eq!(from.content(SANDBOX, "report"), "second");
+    assert_eq!(to.content(PROJECT, "plan"), "second");
+}

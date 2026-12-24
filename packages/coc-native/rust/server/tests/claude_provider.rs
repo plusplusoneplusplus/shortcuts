@@ -318,6 +318,7 @@ async fn a_history_is_shortened_on_a_cli_of_its_own() {
         session_id: reply.session_id.clone().unwrap(),
         working_directory: setup.folder.path().to_str().unwrap().into(),
         instructions: Some(instructions.into()),
+        codex_base_url: String::new(),
     };
     assert_eq!(setup.turns.runs().live_count(), 1);
     let result = setup.provider.compact(&compact(" keep names ")).await.unwrap();

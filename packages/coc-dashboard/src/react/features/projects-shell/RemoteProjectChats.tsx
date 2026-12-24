@@ -10,7 +10,7 @@ import type { ChatHeaderMetadata } from '../chat/conversation/ChatMetadataButton
 import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { LOCAL_SANDBOX_SERVER_ID, type RemoteServer } from '@plusplusoneplusplus/coc-shared/coc';
 import {
-    SandboxApplyOutcome, SandboxPullRequestOutcome, SandboxPullRequestState, SandboxState, SandboxThreadState,
+    SandboxApplyOutcome, SandboxPullRequestOutcome, SandboxPullRequestState, SandboxState, SandboxThreadState, ThreadMoveState,
     type RepoSandboxSetup, type SandboxApplyResult, type SandboxCloseCheck, type SandboxPullRequestResult, type SandboxThread,
 } from '@plusplusoneplusplus/coc-api';
 import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
@@ -34,6 +34,7 @@ import { getRemoteServerEntry, useRemoteServerEntry } from '../remote-shell/remo
 import { RunLocationIcon, sandboxRunLocation } from './RunLocationIcon';
 import { PrLinkChip } from '../../shared/link-chips/PrLinkChip';
 import { SandboxCloseConfirmDialog, closeCheckFromListing, closeCheckNeedsConfirm } from './SandboxCloseConfirm';
+import { MoveThreadDialog, ThreadMoveBar, useThreadMove } from './ThreadMove';
 import { useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Dialog, cn } from '../../ui';
@@ -684,7 +685,7 @@ function useCompactRow(slot: HTMLElement | null | undefined): boolean {
  * Results show as one line below: it fades on its own when nothing needs the user, and stays until dismissed when
  * something does.
  */
-function SandboxActions({ project, chat, onChanged, header, slot }: { project: ShellProject; chat: SandboxThread; onChanged: () => void; header: ReactNode; slot?: HTMLElement | null }) {
+function SandboxActions({ project, chat, onChanged, onMove, header, slot }: { project: ShellProject; chat: SandboxThread; onChanged: () => void; onMove?: () => void; header: ReactNode; slot?: HTMLElement | null }) {
     const compact = useCompactRow(slot);
     const [busy, setBusy] = useState<'pr' | 'apply' | 'close' | 'add' | null>(null);
     const [summary, setSummary] = useState<(SandboxResultSummary & { kind: 'pr' | 'apply' | 'add' }) | null>(null);
@@ -780,6 +781,7 @@ function SandboxActions({ project, chat, onChanged, header, slot }: { project: S
         ] : []),
         ...chat.availableRepos.map(name => ({ label: tr('projects.addName', { name }), testId: `projects-sandbox-add-${name}`, title: tr('projects.checkOutNameInThisSandbox', { name }), onSelect: () => void addRepo(name) })),
         ...(isLocalSandboxChat(chat) ? [{ label: tr('projects.applyToMyFolders'), testId: 'projects-sandbox-apply', title: tr('projects.squashThisChatsCommitsIntoYour'), onSelect: () => void apply() }] : []),
+        ...(onMove ? [{ label: tr('projects.moveToAnotherComputer'), testId: 'projects-sandbox-move', onSelect: onMove }] : []),
         { label: tr('projects.resolveAndCloseSandbox'), testId: 'projects-sandbox-close', title: tr('projects.resolveThisChatAndRemoveThe'), onSelect: () => void requestClose() },
     ];
     const status = busy === 'apply' ? tr('projects.applying') : busy === 'close' ? tr('projects.closing') : busy === 'add' ? tr('projects.addingRepo') : null;
@@ -882,6 +884,10 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
     };
     const { chats, error, reload } = useRemoteProjectChats(project.workspaceId, project.baseUrl);
     const chat = chats?.find(c => c.id === linkId) ?? null;
+    // Create PRs, Apply, Move and Remove act through this server: only for its own projects.
+    const owned = !project.baseUrl;
+    const moving = useThreadMove(project.workspaceId, owned ? chat : null, reload);
+    const [choosing, setChoosing] = useState(false);
     const [forgetError, setForgetError] = useState<string | null>(null);
     if (chats === null && !error) return <div className="p-6 text-[13px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-remote-chat-view">{tr('common.loading')}</div>;
     if (!chat) {
@@ -918,12 +924,11 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
     };
     const route = sandboxChatRoute(project, chat);
     const reachable = route !== null;
-    // Create PRs, Apply and Remove act through this server: only for its own projects.
-    const owned = !project.baseUrl;
     const shownId = processId || chat.chatId;
     const workspaceClosed = chat.sandboxState === SandboxState.PARKED;
     const canShow = chat.state === SandboxThreadState.STARTED && shownId && reachable && !(chat.chatLost && !processId);
-    const showActions = owned && !chat.chatLost && chat.state === SandboxThreadState.STARTED && chat.online && reachable && chat.sandboxState === SandboxState.READY;
+    const showActions = owned && !chat.chatLost && chat.state === SandboxThreadState.STARTED && chat.online && reachable && chat.sandboxState === SandboxState.READY
+        && (!moving.move || moving.move.state === ThreadMoveState.FAILED);
     const where = (
         <>
             <RunLocationIcon location={sandboxRunLocation(project, chat)} size={14} focusable testId="projects-remote-chat-location" />
@@ -938,7 +943,7 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="projects-remote-chat-view">
             {showActions
-                ? <SandboxActions project={project} chat={chat} onChanged={reload} header={where} slot={slot} />
+                ? <SandboxActions project={project} chat={chat} onChanged={reload} onMove={moving.enabled ? () => setChoosing(true) : undefined} header={where} slot={slot} />
                 : slot
                 ? canForget && createPortal(
                     <>
@@ -958,6 +963,8 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, h
                         )}
                     </div>
                 )}
+            {moving.move && <ThreadMoveBar key={moving.move.id} projectId={project.workspaceId} move={moving.move} onChanged={() => void moving.reload()} />}
+            {choosing && <MoveThreadDialog projectId={project.workspaceId} thread={chat} onClose={() => setChoosing(false)} onStarted={() => void moving.reload()} />}
             {owned && chat.state === SandboxThreadState.STARTED && chat.online && reachable && chat.sandboxState === SandboxState.PARKED && <RestoreSandbox chat={chat} onChanged={reload} />}
             {note && <div role="status" data-testid="projects-remote-note" className="flex-none border-b border-[#e0e0e0] bg-[#f7f7f7] px-4 py-1.5 text-[12px] text-[#616161] dark:border-[#2b2b2b] dark:bg-[#1f1f1f] dark:text-[#a0a0a0]"><SkillErrorLink message={note} /></div>}
             {owned && chat.chatLost && !chat.brief && chat.title && (

@@ -50,6 +50,25 @@ const settings = (owner?: SettingsOwner) => createRpcClient(SettingService, targ
 const USER = { kind: SettingScopeKind.USER };
 const workspace = (id: string) => ({ kind: SettingScopeKind.WORKSPACE, id });
 
+export interface PromptAutocompleteStatus {
+    model?: string;
+    error?: string;
+}
+
+/** Live diagnostics, read only by the typing-suggestion settings. */
+export function getPromptAutocompleteStatus(owner?: SettingsOwner): Promise<PromptAutocompleteStatus> {
+    return call(async () => {
+        const key = 'promptAutocomplete.status';
+        const response = await settings(owner).getSettings({ scope: { kind: SettingScopeKind.SERVER }, keys: [key] });
+        const status = toObject(response.values)[key];
+        if (!status || typeof status !== 'object' || Array.isArray(status)) {return {};}
+        return {
+            ...(typeof status.model === 'string' ? { model: status.model } : {}),
+            ...(typeof status.error === 'string' ? { error: status.error } : {}),
+        };
+    });
+}
+
 // ── User (global) preferences ───────────────────────────────────────────
 
 export function getUserPreferences(owner?: SettingsOwner): Promise<GlobalPreferences> {

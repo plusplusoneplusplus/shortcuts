@@ -603,6 +603,10 @@ fn inspected<T>(result: Result<T, ToolError>) -> Done<T> {
 }
 
 impl<H: Host + Send + Sync + 'static> Engine<H> {
+    pub fn data_dir(&self) -> &str {
+        &self.0.data_dir
+    }
+
     pub fn new(data_dir: String, host: H) -> Self {
         Engine(Arc::new(Inner {
             host,

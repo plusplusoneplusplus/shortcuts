@@ -43,7 +43,7 @@
 //! `server/sandboxes/sandbox-service.ts`.
 
 use coc_base::store_owner::StoreId;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use coc_api::v1::{
@@ -63,6 +63,7 @@ use coc_native_core::sqlite::process_reads::ProcessFilter;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process_ops::get_all_processes_json;
+use coc_native_core::thread_moves::halts::cut_off;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -72,7 +73,9 @@ use super::chat_send::Sends;
 use super::sandbox_messages::{bytes, chat_message, items, startup, state, text, time};
 use super::sandbox_reads::Reads;
 use super::sandbox_thread_asks::ThreadStarts;
-use super::{failed, node_query_failed, Answer, Code, ConnectError, Registry, ServiceContext};
+use super::{
+    failed, node_query_failed, thread_moves, Answer, Code, ConnectError, Registry, ServiceContext,
+};
 use crate::rpc::{query, Upstream};
 use crate::sandboxes::{COLLECTION, RECORDS_KEY};
 
@@ -168,6 +171,9 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     registry.register_unary(DELETE_SANDBOX_THREAD, move |request: DeleteSandboxThreadRequest| {
         threads.clone().delete_thread(request)
     });
+    if let Some(moves) = &context.stores.thread_moves {
+        thread_moves::register(registry, moves);
+    }
     registry.register_unary(GET_CAPACITY, move |_: GetSandboxCapacityRequest| {
         let reads = reads.clone();
         async move { reads.capacity().await }
@@ -366,7 +372,20 @@ pub fn chat_facts(database: &Database, workspace: &Js) -> Result<Js, String> {
     let Some(Js::Arr(processes)) = Js::parse(&text) else {
         return Err("the stored chats are not a JSON list".into());
     };
-    Ok(Js::Arr(processes.iter().map(chat_fact).collect()))
+    let halted = match &workspace {
+        Js::Str(id) => cut_off(database, id)?,
+        _ => HashSet::new(),
+    };
+    let facts = processes.iter().map(|process| {
+        let mut fact = chat_fact(process);
+        // It goes on by itself, wherever the move ends.
+        if halted.contains(&process.prop("id").js_string()) {
+            fact.set("status", Js::str("queued"));
+            fact.set("endTime", Js::Undef);
+        }
+        fact
+    });
+    Ok(Js::Arr(facts.collect()))
 }
 
 /// `chatFact(reviveProcess(process))`, as JSON gets it: the times as

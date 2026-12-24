@@ -1,6 +1,9 @@
 //! Workspace rows, the workspace id rename and storage counts of
 //! `store::workspace`.
 
+#[path = "support/chat_database.rs"]
+mod chat_database;
+
 use coc_native_core::sqlite::{Database, Error, Parameters, Row, Value};
 use coc_native_core::store::{process, schema, workspace};
 
@@ -9,7 +12,7 @@ fn text(value: &str) -> Value {
 }
 
 fn open() -> Database {
-    let database = Database::open(":memory:", false).unwrap();
+    let database = chat_database::open();
     schema::initialize(&database).unwrap();
     database
 }
