@@ -5,8 +5,6 @@
 //! An end is saved before it is told, so a bridge that is not connected, or a
 //! restart, only delays it. A notice whose fate is unknown is never sent
 //! again.
-//!
-//! Not used yet: Node tells.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -212,6 +210,25 @@ impl JobNotices {
         })
     }
 
+    /// [`track`](Self::track) for a job that runs already: it may have ended
+    /// before this call came.
+    pub async fn track_running(
+        &self,
+        owner: &Owner,
+        origin: &Origin,
+        task_id: Option<&str>,
+    ) -> Result<(), String> {
+        self.track(owner, origin, task_id)?;
+        let found = self.job_of(&owner.workspace_id, |job| {
+            job.text("processId") == owner.chat_id && job.task().as_deref() == task_id
+        })?;
+        if let Some((key, _)) = found {
+            self.catch_up(key).await?;
+            self.post_soon(key);
+        }
+        Ok(())
+    }
+
     /// Owes a job's result, worded by its parent. Saved when this returns.
     pub fn queue_result(&self, result: &JobResult) -> Result<(), String> {
         if self.ledger().queue_result(result)? {
@@ -229,13 +246,19 @@ impl JobNotices {
     /// Reads the jobs of every workspace, takes up what ended while this
     /// server did not run, and posts what is owed.
     pub async fn restore(&self) -> Result<(), String> {
+        self.settle_past().await?;
+        self.reconcile(None).await
+    }
+
+    /// The first half of [`restore`](Self::restore): nothing is posted.
+    pub async fn settle_past(&self) -> Result<(), String> {
         for workspace in self.workspace_ids().await? {
             let jobs = self.ledger().jobs(Some(&workspace))?;
             for (key, _) in jobs {
                 self.recover(key).await?;
             }
         }
-        self.reconcile(None).await
+        Ok(())
     }
 
     async fn recover(&self, key: JobKey) -> Result<(), String> {
@@ -246,6 +269,12 @@ impl JobNotices {
                 job.settle();
             })?;
         }
+        self.catch_up(key).await
+    }
+
+    /// Owes the end of a job that nobody was told of here.
+    async fn catch_up(&self, key: JobKey) -> Result<(), String> {
+        let Some(job) = self.ledger().get(key).cloned() else { return Ok(()) };
         let known = match job.task() {
             Some(task) => job.knows(&task),
             None => job.has_history(),

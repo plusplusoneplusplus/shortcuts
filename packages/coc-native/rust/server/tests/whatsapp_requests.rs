@@ -19,7 +19,7 @@ use coc_server::messaging_channel::{MessagingChannel, SendFailure};
 use coc_server::messaging_commands::Request;
 use coc_server::question_relay::{AskingChats, QuestionRelay};
 use coc_server::whatsapp_answers::requests::{
-    ChatRequest, CommandReplies, Message, RequestQueue, WhatsAppRequests,
+    ChatRequest, CommandReplies, Message, NotAdded, RequestQueue, WhatsAppRequests,
 };
 use coc_server::whatsapp_answers::{Chats, WhatsAppAnswers};
 use futures_util::future::join_all;
@@ -217,15 +217,15 @@ impl AskingChats for Shared {
 
 #[async_trait]
 impl RequestQueue for Shared {
-    fn controls_chats(&self) -> bool {
-        self.world().get("controls").truthy()
+    async fn controls_chats(&self) -> Result<bool, String> {
+        Ok(self.world().get("controls").truthy())
     }
 
     async fn project_chat(&self, workspace_id: &str) -> Result<Option<String>, String> {
         Ok(some(&self.world().get("projects").prop(workspace_id)))
     }
 
-    async fn add(&self, request: &ChatRequest) -> Result<(), String> {
+    async fn add(&self, request: &ChatRequest) -> Result<(), NotAdded> {
         let ChatRequest { id, workspace_id, chat_id, text, mode, .. } = request;
         let mode = mode.as_ref().map_or(Js::Null, Js::str);
         let asked = [Js::str(workspace_id), Js::str(text), mode, Js::str(chat_id), Js::str(id)];
@@ -262,7 +262,8 @@ impl RequestQueue for Shared {
         if fail.is_empty() {
             Ok(())
         } else {
-            Err(fail)
+            // This one always knows whether it did.
+            Err(NotAdded::Refused("refused".into()))
         }
     }
 }
@@ -472,7 +473,7 @@ impl Bridge {
                     one => vec![one.clone()],
                 };
                 let messages: Vec<_> = messages.iter().map(|one| self.message(one)).collect();
-                let handled = messages.iter().map(|message| self.router.handle(message, &stop));
+                let handled = messages.into_iter().map(|one| self.router.handle(one, stop.clone()));
                 let handled = join_all(handled).await.into_iter();
                 let told = |handled: Result<(), String>| match handled {
                     Ok(()) => Js::str("ok"),

@@ -126,7 +126,16 @@ function isAutoCompactionTask(task: QueuedTask): boolean {
     return task.payload?.kind === 'compact' && task.payload.trigger === 'auto';
 }
 
-export class MessagingJobNotices {
+/** What the rest of the server calls, whoever tells the notices. */
+export interface JobNoticeCalls {
+    restore(): Promise<void>;
+    track(job: Parameters<MessagingJobNotices['track']>[0]): void | Promise<void>;
+    /** Saved once this is over. */
+    queueResult(job: Parameters<MessagingJobNotices['queueResult']>[0]): void | Promise<void>;
+    reconcile(): Promise<void>;
+}
+
+export class MessagingJobNotices implements JobNoticeCalls {
     private readonly transports = new Map<MessagingPlatform, JobNoticeTransport>();
     private readonly jobs = new Map<string, NoticeJob[]>();
     private readonly active = new Map<NoticeJob, Promise<void>>();

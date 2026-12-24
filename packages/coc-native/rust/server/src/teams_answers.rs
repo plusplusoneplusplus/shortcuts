@@ -7,8 +7,6 @@
 //! and after it is sent. A part whose fate is unknown is never sent again; one
 //! that Teams refused is tried again later, a few times.
 //!
-//! Not used yet: Node answers until it no longer reads the receipts itself.
-//!
 //! [`teams_delivery`]: coc_native_core::messaging::teams_delivery
 
 pub mod bindings;

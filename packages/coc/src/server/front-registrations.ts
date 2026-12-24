@@ -41,7 +41,9 @@ import { chatTerminalFrontRegistration, type ResumeProvider } from './processes/
 import { sideNotesFrontRegistration } from './processes/chat-sidenotes/front-side-notes';
 import { promptCompletionFrontRegistration } from './processes/prompt-completion-front';
 import { queueFrontRegistration } from './queue/front-queue';
+import { createImplementPlanPrMergeStatusFetcher } from './queue/implement-plan-pr-merge-watcher';
 import type { QueueLink } from './queue/queue-link';
+import { ralphFrontRegistration, type FrontRalphDeps } from './ralph/front-ralph';
 import { repoFilesFrontRegistration } from './repos/files-front-registration';
 import { pullRequestFrontRegistration } from './repos/front-registration';
 import type { RepoTreeService } from './repos/tree-service';
@@ -55,6 +57,7 @@ import { pairingFrontRegistration, type DeviceServiceDeps } from './rpc/device-s
 import { extensionContextFrontRegistration } from './rpc/extension-context';
 import type { ProviderExtensionDeps } from './rpc/provider-extensions';
 import { sandboxFrontRegistration, type SandboxServiceDeps } from './rpc/sandbox-service';
+import type { MessagingConnectionOps } from './rpc/messaging-connections';
 import { serverInfoFrontRegistration, type ServerInfoFrontDeps } from './rpc/server-info-front';
 import { workItemFrontRegistration } from './rpc/work-item-front';
 import { scheduleRunsFrontRegistration } from './schedule/front-schedules';
@@ -98,6 +101,8 @@ export interface FrontRegistrationDeps {
     projectUpkeep: FrontRegistration;
     /** What coc-server asks while it brings back the replies to messages between projects. */
     projectReplies: FrontRegistration;
+    /** What coc-server asks while it answers the chat apps; undefined while this server does. */
+    messaging: FrontRegistration | undefined;
     /** The repos of this server and of the ones it is connected to. */
     workspaceDirectory: ProjectClonesFrontDeps['workspaceDirectory'] & MessagingCommandsFrontDeps['workspaceDirectory'];
     /** Compacts a chat for somebody in a chat app. */
@@ -132,10 +137,14 @@ export interface FrontRegistrationDeps {
     teamsChats: FrontTeamsChats | undefined;
     /** The Teams channel bridge when `coc-server` owns it. */
     teamsConnection: FrontTeamsConnection | undefined;
+    /** The messaging connections as Admin shows them. */
+    messagingConnections: MessagingConnectionOps;
     /** The WhatsApp connection when `coc-server` owns it. */
     whatsapp: FrontWhatsApp | undefined;
     /** The queues when `coc-server` owns them. */
     queueLink: QueueLink | undefined;
+    /** The Ralph sessions' queue and listeners. */
+    ralphSessions: FrontRalphDeps['ralphSessions'];
     /** The crons and wake-ups when `coc-server` owns their timers. */
     chatTimers: FrontChatTimers | undefined;
     /** The pull request watches when `coc-server` owns them. */
@@ -188,6 +197,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         languageServersFrontRegistration(deps),
         mcpFrontRegistration(deps),
         messagingCommandsFrontRegistration(deps),
+        deps.messaging ?? {},
         pageSocketsFrontRegistration(deps),
         pairingFrontRegistration(deps.devices),
         peerChannelFrontRegistration(deps),
@@ -198,7 +208,8 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         promptCompletionFrontRegistration(deps),
         prWatchesFrontRegistration(deps),
         pullRequestFrontRegistration(deps),
-        queueFrontRegistration({ queueLink: deps.queueLink, queue: deps.chats.queue?.front }),
+        queueFrontRegistration({ queueLink: deps.queueLink, queue: deps.chats.queue?.front, planPullRequest: createImplementPlanPrMergeStatusFetcher(dataDir, store) }),
+        ralphFrontRegistration(deps),
         remoteServersFrontRegistration(deps),
         repoFilesFrontRegistration(deps),
         repoPreferencesFrontRegistration({ ...deps.settings, store }),

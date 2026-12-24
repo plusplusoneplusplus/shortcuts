@@ -7,8 +7,9 @@
 //!
 //! Node names the data directory once (`configure`), which connects the saved
 //! accounts, and says when its first viewer comes and its last one leaves
-//! (`watch`). Live events go back to it in order ([`AccountChats::relay`]),
-//! because browsers' streams end in Node. Node also hands on the
+//! (`watch`). Live events go back to it in order ([`AccountChats::relay`]) for
+//! the streams that end there; a stream that this front makes itself follows
+//! them with [`AccountChats::follow`]. Node also hands on the
 //! `MessagingService` requests that end there (`call`). The methods are in
 //! `services/messaging_accounts.rs`.
 //!
@@ -40,6 +41,7 @@ use messaging_core::{ErrorCode as Failed, MessagingError};
 use messaging_session::{ChatSession, SessionEvent, SessionOptions};
 use messaging_store::{SqliteStore, StoreHost};
 use serde_json::{json, Map, Value};
+use tokio::sync::broadcast::{self, error::RecvError};
 use tokio::sync::mpsc;
 
 use crate::internal::{ChannelError, ErrorCode, Registry};
@@ -54,6 +56,8 @@ pub mod networks;
 /// First delay before a failed start is tried again; doubles up to `MAX_RETRY`.
 const RETRY: Duration = Duration::from_secs(5);
 const MAX_RETRY: Duration = Duration::from_secs(5 * 60);
+/// Live events a slow viewer may fall behind by before it is told to read again.
+const WAITING_EVENTS: usize = 512;
 /// A sign-in the person walked away from ends after this long.
 const SIGN_IN: Duration = Duration::from_secs(10 * 60);
 
@@ -144,11 +148,13 @@ impl Settings {
     }
 }
 
-/// The way to Node, shared by the accounts.
+/// The way to Node and to the streams made here, shared by the accounts.
 struct Hub {
     told: mpsc::UnboundedSender<WatchMessagesResponse>,
     untold: Mutex<Option<mpsc::UnboundedReceiver<WatchMessagesResponse>>>,
+    /// Node has viewers.
     viewers: AtomicBool,
+    live: broadcast::Sender<WatchMessagesResponse>,
     /// By the network's place in [`Network::ALL`].
     unread: [AtomicU32; Network::ALL.len()],
 }
@@ -160,9 +166,12 @@ impl Hub {
     }
 
     fn emit(&self, event: Event) {
+        let event = self.response(event);
         if self.viewers.load(Ordering::Relaxed) {
-            let _ = self.told.send(self.response(event));
+            let _ = self.told.send(event.clone());
         }
+        // An error means that no stream is made here now.
+        let _ = self.live.send(event);
     }
 }
 
@@ -216,6 +225,7 @@ impl Default for AccountChats {
             told,
             untold: Mutex::new(Some(untold)),
             viewers: AtomicBool::new(false),
+            live: broadcast::Sender::new(WAITING_EVENTS),
             unread: Default::default(),
         });
         let account = |network| {
@@ -307,6 +317,19 @@ impl AccountChats {
         self.accounts.iter().map(event).collect()
     }
 
+    /// The states, then that what came before must be read again.
+    fn missed(&self, reason: &str) -> Vec<WatchMessagesResponse> {
+        let reconcile = Event::Reconcile(Reconcile { reason: reason.into() });
+        let mut events = self.states();
+        events.push(self.hub.response(reconcile));
+        events
+    }
+
+    /// Follows the live events.
+    pub fn follow(&self) -> WatchedAccounts {
+        WatchedAccounts { chats: self.clone(), events: self.hub.live.subscribe() }
+    }
+
     /// Hands Node the live events, one after the other, for as long as this
     /// process runs. When Node misses one, it gets the states and a "read
     /// again" instead of what had queued up. Runs once.
@@ -318,13 +341,34 @@ impl AccountChats {
             while !taken {
                 tokio::time::sleep(Duration::from_secs(1)).await;
                 while untold.try_recv().is_ok() {}
-                let reconcile = Event::Reconcile(Reconcile { reason: "overflow".into() });
-                let mut missed = self.states();
-                missed.push(self.hub.response(reconcile));
                 taken = true;
-                for event in &missed {
+                for event in &self.missed("overflow") {
                     taken = taken && tell(&node, event).await;
                 }
+            }
+        }
+    }
+}
+
+/// One stream's live events.
+pub struct WatchedAccounts {
+    chats: AccountChats,
+    events: broadcast::Receiver<WatchMessagesResponse>,
+}
+
+impl WatchedAccounts {
+    /// What a new viewer sees first.
+    pub fn first(&self) -> Vec<WatchMessagesResponse> {
+        self.chats.states()
+    }
+
+    pub async fn next(&mut self) -> Vec<WatchMessagesResponse> {
+        match self.events.recv().await {
+            Ok(event) => vec![event],
+            // `Closed` can't be: `chats` holds the sender.
+            Err(RecvError::Lagged(_) | RecvError::Closed) => {
+                self.events = self.chats.hub.live.subscribe();
+                self.chats.missed("synced")
             }
         }
     }

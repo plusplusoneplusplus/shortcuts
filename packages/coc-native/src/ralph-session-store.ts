@@ -133,6 +133,12 @@ export class RalphSessionStore {
         return value;
     }
 
+    /** Tells this process's listener of a change that another process saved. */
+    async announceChange(workspaceId: string, sessionId: string): Promise<void> {
+        const record = await this.readSessionRecord(workspaceId, sessionId);
+        if (record) notifySessionChanged(this.options.dataDir, record);
+    }
+
     private paths(workspaceId: string, sessionId: string): Bindings.RalphSessionPaths {
         return loadNativeRalphSessionStore().ralphSessionPaths(this.options.dataDir, workspaceId, sessionId);
     }

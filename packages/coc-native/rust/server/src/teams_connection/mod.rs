@@ -5,11 +5,11 @@
 //! `messaging/teams-messaging-manager.ts`. It must not be made for a store
 //! owned here; `FrontTeamsConnection` takes its place in Node.
 //!
-//! Node still answers the messages. A poll here asks it for the threads it
-//! has (`teams-channel-threads`, `teams-channel-known`) and hands it each new
-//! message (`teams-channel-message`), one after the other; a message it can't
-//! take comes again with the next poll. Node sends, reacts and loads images
-//! through the operations below. Signing in is Node's too: only the account
+//! A poll hands each new message to the [`ChannelReader`], one after the other;
+//! a message that it can't take comes again with the next poll. That is
+//! [`crate::messaging`] when this front owns that store, and Node otherwise
+//! (`teams-channel-threads`, `teams-channel-known`, `teams-channel-message`),
+//! which sends, reacts and loads images through the operations below. Signing in is Node's too: only the account
 //! file and the stored credential are read here ([`crate::teams_sign_in`]).
 //!
 //! Every answer, message and `teams-connection-status` event has the status,
@@ -31,7 +31,10 @@ use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use coc_base::store_owner::StoreId;
 use coc_connector::notification_scheduler::{Begin, Hints, Machine, Scan};
+use coc_native_core::messaging::incoming_images::Image;
+use coc_native_core::messaging::teams_state::ChannelIdentity;
 use coc_native_core::providers::token::resolve_path;
+use messaging_connector::ImageDownloadOptions;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use teams::ic3::ReactionKey;
@@ -41,15 +44,19 @@ use tokio::sync::{mpsc, watch, Notify};
 use tokio::time::Instant;
 
 use crate::chat_database::ChatDatabase;
+use crate::incoming_images::{DownloadFailure, IncomingImage};
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, Upstream};
+use crate::teams_answers::bindings::ChannelBindings;
+use crate::teams_answers::requests::RequestConnection;
 use crate::teams_answers::{SendFailure as NotDelivered, Target, TeamsChannel};
 use crate::teams_chats::client::{ChatClient, Network, REQUEST_TIMEOUT};
 use crate::teams_chats::region;
 use crate::teams_sign_in::TeamsSignIn;
 use graph::{Failure, Graph, Message, Purpose, SendFailure};
 use history::{now_ms, History};
-use reader::{Known, Reader, Threads, Verdict};
+pub use reader::{Known, Threads};
+use reader::{Reader, Verdict};
 use settings::Settings;
 
 pub mod graph;
@@ -63,7 +70,7 @@ const POLL_TIMEOUT: Duration = Duration::from_secs(300);
 const MAX_BACKOFF: Duration = Duration::from_secs(300);
 /// How often a change of the live notifications is looked for.
 const NOTIFICATION_CHECK: Duration = Duration::from_secs(5);
-const MAX_IMAGE: u64 = 10 * 1024 * 1024;
+const MAX_IMAGE: usize = 10 * 1024 * 1024;
 
 /// How often the channel is polled; tests shorten it.
 #[derive(Clone, Copy, Debug)]
@@ -81,6 +88,44 @@ impl Default for Pace {
     }
 }
 
+/// Takes the messages of the channel in place of Node.
+#[async_trait]
+pub trait ChannelReader: Send + Sync {
+    /// What to read now, after noting the posts `found`.
+    async fn threads(&self, channel: &Target, found: &[Message]) -> Result<Threads, String>;
+
+    /// What is known of each message; only replies are.
+    fn known(&self, channel: &Target, messages: &[Message]) -> Vec<Option<Known>>;
+
+    /// Handles a new message; one that fails comes again.
+    async fn received(&self, channel: &Target, message: NewMessage) -> Result<(), String>;
+
+    /// The connection, or the attempt to make one, ended.
+    fn ended(&self);
+}
+
+/// A message, with images that can be loaded while its connection lasts.
+pub struct NewMessage {
+    pub message: Message,
+    pub images: Vec<Arc<dyn IncomingImage>>,
+}
+
+struct MessageImage {
+    bridge: TeamsConnection,
+    connection: u64,
+    url: Option<String>,
+}
+
+#[async_trait]
+impl IncomingImage for MessageImage {
+    async fn download(&self, options: ImageDownloadOptions) -> Result<Image, DownloadFailure> {
+        let url = self.url.as_deref().ok_or(DownloadFailure::Unsupported)?;
+        let of = json!({ "connection": self.connection });
+        let (mime_type, bytes) = self.bridge.load_image(&of, url, options.max_bytes).await?;
+        Ok(Image { mime_type, bytes })
+    }
+}
+
 #[derive(Clone)]
 pub struct TeamsConnection(Arc<Shared>);
 
@@ -88,7 +133,11 @@ struct Shared {
     network: Option<Network>,
     pace: Pace,
     history: History,
+    chats: ChatDatabase,
+    bindings: OnceLock<Arc<ChannelBindings>>,
     node: OnceLock<Upstream>,
+    /// Who takes the messages; Node without one.
+    reader: OnceLock<Arc<dyn ChannelReader>>,
     state: Mutex<State>,
     /// The latest status, for Node.
     status: watch::Sender<Value>,
@@ -125,13 +174,23 @@ struct Live {
 }
 
 /// Why an operation failed.
-enum Refused {
+pub enum Refused {
     /// The request itself is wrong.
     Invalid(String),
     Failed(String),
     /// There is no connection to send it with.
     NotSent,
     Send(SendFailure),
+}
+
+impl Refused {
+    pub fn message(self) -> String {
+        match self {
+            Self::Invalid(message) | Self::Failed(message) => message,
+            Self::NotSent => "Teams channel is unavailable".into(),
+            Self::Send(failure) => failure.message,
+        }
+    }
 }
 
 impl From<SendFailure> for Refused {
@@ -155,8 +214,11 @@ impl TeamsConnection {
         Self(Arc::new(Shared {
             network,
             pace,
-            history: History::new(chats),
+            history: History::new(chats.clone()),
+            chats,
+            bindings: OnceLock::new(),
             node: OnceLock::new(),
+            reader: OnceLock::new(),
             state: Mutex::new(State {
                 data_dir: None,
                 settings: Settings::read(&PathBuf::new(), "").settings,
@@ -305,6 +367,33 @@ impl TeamsConnection {
         })
     }
 
+    /// The status as Admin shows it.
+    pub fn shown(&self) -> Value {
+        self.status(&self.state())["shown"].take()
+    }
+
+    /// The channel as the connected account sees it, while the bridge is on.
+    pub fn identity(&self) -> Option<ChannelIdentity> {
+        let state = self.state();
+        let Target { team, channel } = Self::channel(&state)?;
+        let account_key = account_key(&state.live.as_ref()?.graph.account);
+        Some(ChannelIdentity { account_key, team_id: team, channel_id: channel })
+    }
+
+    /// The chats that channels are bound to, once the chat database is open.
+    pub fn bindings(&self) -> Result<Arc<ChannelBindings>, String> {
+        let data_dir = self.0.chats.data_dir().ok_or("the chat database is not open")?;
+        let data_dir = data_dir.to_str().ok_or("the data directory's name is not Unicode")?;
+        let make = || Arc::new(ChannelBindings::new(data_dir, Arc::new(self.0.chats.clone())));
+        Ok(self.0.bindings.get_or_init(make).clone())
+    }
+
+    /// From now on `reader` takes the messages and Node hears of none. The
+    /// first caller counts.
+    pub fn read_by(&self, reader: Arc<dyn ChannelReader>) {
+        let _ = self.0.reader.set(reader);
+    }
+
     /// Node is told of every change made since the last call.
     fn publish(&self, state: &mut State) {
         state.revision += 1;
@@ -343,6 +432,14 @@ impl TeamsConnection {
     /// The answer has the status, with the sign-in as it is now.
     async fn read_status(&self, _: Value) -> Done {
         Ok(Value::Null)
+    }
+
+    /// Saves the settings in `patch`, for Admin.
+    pub async fn change(&self, patch: Value) -> Result<(), Refused> {
+        if self.state().data_dir.is_none() {
+            return Err(Refused::Failed("the Teams settings are not read yet".into()));
+        }
+        self.update(patch).await.map(drop)
     }
 
     async fn update(&self, patch: Value) -> Done {
@@ -389,6 +486,9 @@ impl TeamsConnection {
         state.notifications = (idle_notifications(&state.settings), None);
         if let Some(attempt) = state.attempt.take() {
             self.0.history.finish(&attempt, result, category);
+        }
+        if let Some(reader) = self.0.reader.get() {
+            reader.ended();
         }
     }
 
@@ -620,20 +720,26 @@ impl TeamsConnection {
 
     /// An image of a message, by the address that came with it.
     async fn image(&self, body: Value) -> Done {
-        let max_bytes = body["maxBytes"].as_u64().unwrap_or(MAX_IMAGE).min(MAX_IMAGE);
-        let Ok((live, stop)) = self.current(&body) else {
-            return Ok(json!({ "code": "cancelled" }));
-        };
+        let max_bytes = body["maxBytes"].as_u64().map_or(MAX_IMAGE, |max| max as usize);
         let url = body["url"].as_str().unwrap_or_default();
-        let image = tokio::select! {
-            biased;
-            _ = stop.cancelled() => return Ok(json!({ "code": "cancelled" })),
-            image = live.graph.image(url, max_bytes as usize) => image,
-        };
-        Ok(match image {
+        Ok(match self.load_image(&body, url, max_bytes).await {
             Ok((kind, bytes)) => json!({ "mimeType": kind, "data": STANDARD.encode(bytes) }),
             Err(failure) => json!({ "code": failure.code() }),
         })
+    }
+
+    async fn load_image(
+        &self,
+        of: &Value,
+        url: &str,
+        max_bytes: usize,
+    ) -> Result<(String, Vec<u8>), DownloadFailure> {
+        let (live, stop) = self.current(of).map_err(|_| DownloadFailure::Cancelled)?;
+        tokio::select! {
+            biased;
+            _ = stop.cancelled() => Err(DownloadFailure::Cancelled),
+            image = live.graph.image(url, max_bytes.min(MAX_IMAGE)) => image,
+        }
     }
 
     /// Records what Node's handler did with a message.
@@ -644,10 +750,15 @@ impl TeamsConnection {
         Ok(Value::Null)
     }
 
+    /// The attempts, newest first; `None` when they can't be read.
+    pub async fn attempt_history(&self) -> Option<Value> {
+        serde_json::from_str(&self.0.history.list().await?).ok()
+    }
+
     async fn attempts(&self, _: Value) -> Done {
-        let attempts = self.0.history.list().await;
-        let attempts = attempts.and_then(|text| serde_json::from_str(&text).ok());
-        attempts.ok_or_else(|| Refused::Failed("Teams connection history is unavailable".into()))
+        self.attempt_history()
+            .await
+            .ok_or_else(|| Refused::Failed("Teams connection history is unavailable".into()))
     }
 
     // The live notifications.
@@ -725,6 +836,10 @@ struct Work {
 
 impl reader::Node for Work {
     async fn threads(&self, found: &[Message]) -> Result<Threads, Failure> {
+        if let Some(reader) = self.bridge.0.reader.get() {
+            let threads = reader.threads(&self.channel(), found).await;
+            return threads.map_err(|error| Failure::from(&*error));
+        }
         let body =
             json!({ "teamId": self.live.team, "channelId": self.live.channel, "found": found });
         let answer = self.bridge.query("teams-channel-threads", &body).await?;
@@ -742,6 +857,10 @@ struct Polls {
 }
 
 impl Work {
+    fn channel(&self) -> Target {
+        Target { team: self.live.team.clone(), channel: self.live.channel.clone() }
+    }
+
     async fn run(self, trouter: bool, region_name: Option<&'static str>, network: Network) {
         let mut polls = Polls {
             reader: Reader::new(&self.live.team, &self.live.channel),
@@ -969,6 +1088,9 @@ impl Work {
         if !threads.read_replies || !replies {
             return Ok(vec![None; messages.len()]);
         }
+        if let Some(reader) = self.bridge.0.reader.get() {
+            return Ok(reader.known(&self.channel(), messages));
+        }
         let body = json!({ "teamId": self.live.team, "messages": messages });
         let known = self.bridge.query("teams-channel-known", &body).await?;
         let known = serde_json::from_value(known).ok();
@@ -978,6 +1100,20 @@ impl Work {
     }
 
     async fn hand_over(&self, message: &Message) -> Result<(), Failure> {
+        if let Some(reader) = self.bridge.0.reader.get().cloned() {
+            let image = |url: &Option<String>| -> Arc<dyn IncomingImage> {
+                let (bridge, connection) = (self.bridge.clone(), self.connection);
+                Arc::new(MessageImage { bridge, connection, url: url.clone() })
+            };
+            let images = message.images.iter().map(image).collect();
+            let new = NewMessage { message: message.clone(), images };
+            let channel = self.channel();
+            // This work ends with the connection; a message is handled to its
+            // end.
+            let handled = tokio::spawn(async move { reader.received(&channel, new).await });
+            let done = handled.await.unwrap_or_else(|error| Err(error.to_string()));
+            return done.map_err(|error| Failure::from(&*error));
+        }
         let status = {
             let state = self.bridge.state();
             self.bridge.status(&state)
@@ -994,6 +1130,39 @@ impl Work {
 /// Between 0 and 1, so servers that were throttled together don't come back together.
 fn jitter() -> f64 {
     uuid::Uuid::new_v4().as_u128() as f64 / u128::MAX as f64
+}
+
+#[async_trait]
+impl RequestConnection for TeamsConnection {
+    fn identity(&self) -> Option<ChannelIdentity> {
+        TeamsConnection::identity(self)
+    }
+
+    fn is_own_account(&self, sender_id: &str) -> bool {
+        let state = self.state();
+        let live = state.live.as_ref();
+        live.is_some_and(|live| live.graph.account.id.eq_ignore_ascii_case(sender_id))
+    }
+
+    async fn react(&self, message_id: &str) -> Result<(), String> {
+        let body = {
+            let state = self.state();
+            let live = state.live.as_ref().ok_or("Teams channel is unavailable")?;
+            let (channel, connection) = (&live.channel, state.connection);
+            json!({ "channelId": channel, "messageId": message_id, "connection": connection })
+        };
+        TeamsConnection::react(self, body).await.map(drop).map_err(Refused::message)
+    }
+
+    fn event(&self, kind: &'static str) {
+        let attempt = {
+            let state = self.state();
+            state.attempt.clone().filter(|_| state.observe)
+        };
+        if let Some(attempt) = attempt {
+            self.0.history.event(&attempt, kind, None);
+        }
+    }
 }
 
 #[async_trait]

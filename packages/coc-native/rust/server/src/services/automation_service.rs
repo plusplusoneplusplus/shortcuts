@@ -3,9 +3,9 @@
 //! `schedules` store, and a schedule's runs and the dream cards
 //! (`dream_cards`) when this front owns the chat database (`sqlite`). Running
 //! a schedule by hand and its repo events need `schedule_runs` too, and a
-//! chat's own automations their timers (`chat_automations`). Ralph sessions,
-//! dream runs, new pull request watches and prompt refinement live in Node, so
-//! requests for those are declined.
+//! chat's own automations their timers (`chat_automations`). `ralph_runs` has
+//! the Ralph sessions. Starting one, dream runs, new pull request watches and
+//! prompt refinement live in Node, so requests for those are declined.
 //!
 //! The Node implementation is coc's `server/rpc/automation-service.ts` over
 //! `server/schedule/schedule-manager.ts`; checks run in its order and with
@@ -15,6 +15,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Arc;
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
@@ -49,6 +50,10 @@ use prost_types::Timestamp;
 use serde::Deserialize;
 
 use super::chat_automations::{instant, is_chat_key, ChatAutomations};
+use super::chat_queue::ChatQueue;
+use super::chat_reads::ChatReads;
+use super::chat_send::Sends;
+use super::ralph_runs::{self, RalphRuns};
 use super::{dream_cards, failed, node_query_failed, Answer, Code, ConnectError, Registry};
 use crate::services::ServiceContext;
 use crate::chat_database::ChatDatabase;
@@ -77,7 +82,14 @@ const UPDATABLE: [&str; 7] =
 pub fn register(registry: &mut Registry, context: &ServiceContext) {
     // The start refuses this service without the stores in `STORES`.
     let Some(store) = &context.stores.schedules else { return };
+    let queue = context.stores.queue.clone().zip(context.stores.chats.clone());
+    let queue = queue.map(|(queues, chats)| {
+        let transforms = context.stores.transforms.clone();
+        let reads = ChatReads::new(chats, context.node.clone(), transforms);
+        Arc::new(ChatQueue { reads, queues, sends: Sends::default() })
+    });
     let service = Service {
+        ralph: RalphRuns::new(context.node.clone(), store.clone(), queue),
         node: context.node.clone(),
         store: store.clone(),
         chats: context.stores.chats.clone(),
@@ -98,9 +110,7 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     method!(CREATE, create);
     method!(UPDATE, update);
     method!(DELETE, delete);
-    if service.runs.is_some() {
-        method!(RUN, run);
-    }
+    method!(RUN, run);
     if let Some(chats) = &service.chats {
         dream_cards::register(registry, &context.node, chats);
         method!(LIST_RUNS, list_runs);
@@ -501,6 +511,14 @@ struct Service {
     runs: Option<ScheduleRuns>,
     /// `None` while Node owns the chats' timers.
     chat_automations: Option<ChatAutomations>,
+    ralph: RalphRuns,
+}
+
+/// The repo and Ralph session an automation id names.
+fn ralph_session(id: &str) -> Option<(String, String)> {
+    let (repo, key) = decode_id(id).filter(|(repo, _)| !repo.is_empty())?;
+    let session = ralph_runs::session_of(&key)?.to_owned();
+    Some((repo, session))
 }
 
 impl Service {
@@ -566,7 +584,9 @@ impl Service {
 
     async fn list(&self, req: ListAutomationsRequest) -> Result<ListAutomationsResponse, Answer> {
         if req.ralph {
-            return Err(Answer::Decline);
+            let ListAutomationsRequest { repo_id, repo_ids, awaiting_input_only, .. } = req;
+            let automations = self.ralph.list(repo_id, repo_ids, awaiting_input_only).await?;
+            return Ok(ListAutomationsResponse { automations });
         }
         let chats = match &self.chat_automations {
             _ if !req.include_chats && req.chat_id.is_empty() => None,
@@ -627,6 +647,10 @@ impl Service {
     }
 
     async fn get(&self, req: GetAutomationRequest) -> Result<GetAutomationResponse, Answer> {
+        if let Some((repo, session)) = ralph_session(&req.id) {
+            let automation = Some(self.ralph.get(&repo, &session).await?);
+            return Ok(GetAutomationResponse { automation, ..Default::default() });
+        }
         if let Some((chats, workspace, key)) = self.chat_automation(&req.id)? {
             let automation = Some(chats.get(&workspace, &key, &req.id).await?);
             return Ok(GetAutomationResponse { automation, ..Default::default() });
@@ -676,11 +700,22 @@ impl Service {
         Ok(GetAutomationResponse { automation, event_source: Some(event_source), skipped_events })
     }
 
-    /// Run a schedule now; answers when the run has ended.
+    /// Run a schedule now, which answers when the run has ended, or act on a
+    /// Ralph session.
     async fn run(&self, req: RunAutomationRequest) -> Result<RunAutomationResponse, Answer> {
+        if let Some((repo, session)) = ralph_session(&req.id) {
+            let (automation, done) = self.ralph.act(&repo, &session, req.ralph_action).await?;
+            return Ok(RunAutomationResponse {
+                automation: Some(automation),
+                ralph: Some(done),
+                ..Default::default()
+            });
+        }
+        if req.ralph_action.is_some() {
+            return Err(invalid("ralph actions need a Ralph session id"));
+        }
         let runs = self.runs.as_ref().ok_or(Answer::Decline)?;
-        let dreams = decode_id(&req.id).is_some_and(|(_, key)| key == dream_cards::AUTOMATION_KEY);
-        if req.ralph_action.is_some() || dreams {
+        if decode_id(&req.id).is_some_and(|(_, key)| key == dream_cards::AUTOMATION_KEY) {
             return Err(Answer::Decline);
         }
         if self.chat_automation(&req.id)?.is_some() {
@@ -717,7 +752,8 @@ impl Service {
         &self,
         req: ListAutomationRunsRequest,
     ) -> Result<ListAutomationRunsResponse, Answer> {
-        if decode_id(&req.id).is_some_and(|(_, key)| is_chat_key(&key)) {
+        let of_chat = decode_id(&req.id).is_some_and(|(_, key)| is_chat_key(&key));
+        if of_chat || ralph_session(&req.id).is_some() {
             return Ok(ListAutomationRunsResponse::default());
         }
         let database = self.chats.as_ref().and_then(ChatDatabase::get).ok_or(Answer::Decline)?;
@@ -741,10 +777,15 @@ impl Service {
         if req.project_id.is_empty() == req.repo_id.is_empty() {
             return Err(invalid("set exactly one of project_id and repo_id"));
         }
-        let wanted = req.automation.ok_or_else(|| invalid("automation is required"))?;
-        if !req.chat_id.is_empty() {
-            return Err(Answer::Decline);
+        if req.automation.is_none() {
+            return Err(invalid("automation is required"));
         }
+        if !req.chat_id.is_empty() {
+            let chats = self.chat_automations.as_ref().ok_or(Answer::Decline)?;
+            let automation = Some(chats.create(req).await?);
+            return Ok(CreateAutomationResponse { automation, ..Default::default() });
+        }
+        let wanted = req.automation.unwrap_or_default();
         if req.run_once {
             return Err(invalid("run_once needs chat_id"));
         }
@@ -775,6 +816,9 @@ impl Service {
     ) -> Result<UpdateAutomationResponse, Answer> {
         let wanted = req.automation.filter(|automation| !automation.id.is_empty());
         let wanted = wanted.ok_or_else(|| invalid("automation.id is required"))?;
+        if ralph_session(&wanted.id).is_some() {
+            return Err(invalid("a Ralph session changes through RunAutomation ralph actions"));
+        }
         let paths = req.update_mask.unwrap_or_default().paths;
         if let Some((chats, workspace, key)) = self.chat_automation(&wanted.id)? {
             check_mask(&paths)?;
@@ -865,6 +909,10 @@ impl Service {
         &self,
         req: DeleteAutomationRequest,
     ) -> Result<DeleteAutomationResponse, Answer> {
+        if ralph_session(&req.id).is_some() {
+            let why = "a Ralph session can't be deleted; stop it with RunAutomation ralph_stop";
+            return Err(invalid(why));
+        }
         if let Some((chats, workspace, key)) = self.chat_automation(&req.id)? {
             chats.remove(&workspace, &key, &req.id).await?;
             return Ok(DeleteAutomationResponse {});

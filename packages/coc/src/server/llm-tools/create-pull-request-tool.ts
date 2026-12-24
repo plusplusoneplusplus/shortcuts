@@ -126,6 +126,8 @@ function host(deps: CreatePullRequestToolDeps): LlmToolHost {
         'authRefusal.clear': () => clearAuthRefusal(marked(), processId).catch(warn('could not clear the auth-refusal mark')),
         'triggers.available': () => !!deps.getCreateTrigger?.(),
         'triggers.create': (event: Trigger['event']) => deps.getCreateTrigger!()!(workspaceId, { processId, event }, true),
+        // The live setting, for coc-server when it owns the watches.
+        'triggers.autoArmOn': () => deps.autoRepairProjectThreads?.() ?? true,
         'triggers.autoArm': async (originId: string, prId: string) => {
             const armed = await autoArmPrRepair({
                 getDatabase: store.getDatabase?.bind(store),
