@@ -897,7 +897,7 @@ timeout: 300
                     "linkedPullRequests": false,
                     "mcpServer": true,
                     "moveThreads": false,
-                    "projectsShell": false,
+                    "projectsShell": true,
                     "repoGroupAggregatedChats": false,
                     "repoGroupExclusiveWriter": false,
                     "sensitiveInput": false,

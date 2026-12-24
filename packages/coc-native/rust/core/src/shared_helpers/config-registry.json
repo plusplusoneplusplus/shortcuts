@@ -2057,7 +2057,7 @@
     },
     {
       "key": "features.projectsShell",
-      "default": false,
+      "default": true,
       "runtime": "live",
       "runtimeFlag": "projectsShellEnabled",
       "ui": {
