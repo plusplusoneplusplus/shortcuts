@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.unmock('../../../src/react/api/rpc');
-import { watchPageEvents, HIDDEN_WATCH_GRACE_MS, CHANGES_HANDOFF_DRAIN_MS, nextWatchRetryMs } from '../../../src/react/api/pageWatch';
+import { watchPageEvents, HIDDEN_WATCH_GRACE_MS, WATCH_FIRST_RESPONSE_TIMEOUT_MS, WATCH_RESPONSE_TIMEOUT_MS, CHANGES_HANDOFF_DRAIN_MS, nextWatchRetryMs } from '../../../src/react/api/pageWatch';
 import { remoteServerStateForApiBase, requestRemoteWatchRetry, resetRemoteConnectionStoreForTests, setRemoteServerStatuses } from '../../../src/react/features/remote-shell/remoteConnectionStatus';
 import { fakeWatchStream, type FakeWatchStream } from '../../helpers/watch-stream';
 
@@ -138,17 +138,195 @@ describe('page-local Watch owner', () => {
         expect(files.events).toHaveLength(1);
     });
 
-    it('does not reconnect for a short hidden interval', async () => {
-        listen({ case: 'changes', value: {} });
+    it('keeps a fresh stream when visible again or online', async () => {
+        const changes = listen({ case: 'changes', value: {} });
+        await flush();
+        streams[0].push({ heartbeat: true });
+        streams[0].push({ subscriptionId: 'changes', synced: true });
         await flush();
         vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
         document.dispatchEvent(new Event('visibilitychange'));
-        await vi.advanceTimersByTimeAsync(10_000);
+        await vi.advanceTimersByTimeAsync(5_000);
         vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
         document.dispatchEvent(new Event('visibilitychange'));
-        await vi.advanceTimersByTimeAsync(30_000);
+        window.dispatchEvent(new Event('online'));
+        await flush();
+        expect(streams).toHaveLength(1);
+        expect(changes.disconnect).not.toHaveBeenCalled();
+        expect(streams[0].signal.aborted).toBe(false);
+    });
+
+    it.each(['visible', 'online'])('reconnects a stale stream on %s after the clock advances', async trigger => {
+        const changes = listen({ case: 'changes', value: {} });
+        await flush();
+        streams[0].push({ heartbeat: true });
+        streams[0].push({ subscriptionId: 'changes', synced: true });
+        await flush();
+        // A sleeping laptop advances the clock without running the heartbeat timers.
+        vi.setSystemTime(Date.now() + 40_000);
+        if (trigger === 'visible') document.dispatchEvent(new Event('visibilitychange'));
+        else window.dispatchEvent(new Event('online'));
+        await flush();
+        expect(streams).toHaveLength(2);
+        expect(streams[0].signal.aborted).toBe(true);
+        streams[1].push({ heartbeat: true });
+        streams[1].push({ subscriptionId: 'changes', synced: true });
+        await flush();
+        expect(changes.events.filter((event: any) => event.case === 'synced')).toHaveLength(2);
+    });
+
+    it('allows a first chat snapshot to arrive after sixty seconds', async () => {
+        const chat = listen({ case: 'chat', value: { chatId: 'slow', activity: true } });
+        await flush();
+        await vi.advanceTimersByTimeAsync(60_000);
+        window.dispatchEvent(new Event('online'));
+        await flush();
         expect(streams).toHaveLength(1);
         expect(streams[0].signal.aborted).toBe(false);
+        streams[0].push({ subscriptionId: 'chat', activity: { kind: 'conversation-snapshot', data: { revision: 1 } } });
+        await flush();
+        expect(chat.events).toContainEqual(expect.objectContaining({
+            case: 'activity', value: expect.objectContaining({ kind: 'conversation-snapshot' }),
+        }));
+    });
+
+    it('increases both first and later response limits after timeouts, including after an initial heartbeat', async () => {
+        const chat = listen({ case: 'chat', value: { chatId: 'slow', activity: true } });
+        await flush();
+        await vi.advanceTimersByTimeAsync(WATCH_FIRST_RESPONSE_TIMEOUT_MS);
+        expect(streams[0].signal.aborted).toBe(true);
+        await vi.advanceTimersByTimeAsync(3_000);
+        expect(streams).toHaveLength(2);
+        await vi.advanceTimersByTimeAsync(120_000);
+        expect(streams[1].signal.aborted).toBe(false);
+        streams[1].push({ heartbeat: true });
+        await flush();
+        await vi.advanceTimersByTimeAsync(WATCH_RESPONSE_TIMEOUT_MS * 2);
+        expect(streams[1].signal.aborted).toBe(true);
+        await vi.advanceTimersByTimeAsync(3_000);
+        expect(streams).toHaveLength(3);
+        streams[2].push({ heartbeat: true });
+        await flush();
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(streams[2].signal.aborted).toBe(false);
+        streams[2].push({ subscriptionId: 'chat', activity: { kind: 'conversation-snapshot', data: { revision: 2 } } });
+        await flush();
+        expect(chat.events).toContainEqual(expect.objectContaining({
+            case: 'activity', value: expect.objectContaining({ kind: 'conversation-snapshot' }),
+        }));
+    });
+
+    it('resets the timeout only after a fully synced stream delivers for a minute', async () => {
+        listen({ case: 'chat', value: { chatId: 'slow', activity: true } });
+        await flush();
+        for (const [index, limit] of [WATCH_RESPONSE_TIMEOUT_MS, WATCH_RESPONSE_TIMEOUT_MS * 2].entries()) {
+            streams[index].push({ heartbeat: true });
+            await flush();
+            await vi.advanceTimersByTimeAsync(limit);
+            expect(streams[index].signal.aborted).toBe(true);
+            await vi.advanceTimersByTimeAsync(3_000);
+        }
+        const healthy = streams[2];
+        healthy.push({ heartbeat: true });
+        await flush();
+        for (let i = 0; i < 5; i++) {
+            await vi.advanceTimersByTimeAsync(15_000);
+            healthy.push({ heartbeat: true });
+            await flush();
+        }
+        // Heartbeats without the initial snapshot must not reset the timeout.
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(healthy.signal.aborted).toBe(false);
+        healthy.push({ subscriptionId: 'chat', activity: { kind: 'conversation-snapshot', data: {} } });
+        await flush();
+        for (let i = 0; i < 4; i++) {
+            await vi.advanceTimersByTimeAsync(15_000);
+            healthy.push({ heartbeat: true });
+            await flush();
+        }
+        await vi.advanceTimersByTimeAsync(WATCH_RESPONSE_TIMEOUT_MS - 1);
+        expect(healthy.signal.aborted).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(healthy.signal.aborted).toBe(true);
+    });
+
+    it('caps the response timeout at eight times the base', async () => {
+        listen({ case: 'chat', value: { chatId: 'slow', activity: true } });
+        await flush();
+        for (const [index, factor] of [1, 2, 4, 8].entries()) {
+            streams[index].push({ heartbeat: true });
+            await flush();
+            await vi.advanceTimersByTimeAsync(WATCH_RESPONSE_TIMEOUT_MS * factor);
+            expect(streams[index].signal.aborted).toBe(true);
+            await vi.advanceTimersByTimeAsync(3_000);
+        }
+        streams[4].push({ heartbeat: true });
+        await flush();
+        await vi.advanceTimersByTimeAsync(WATCH_RESPONSE_TIMEOUT_MS * 8 - 1);
+        expect(streams[4].signal.aborted).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(streams[4].signal.aborted).toBe(true);
+    });
+
+    it('waits for every subscription to sync before starting the healthy minute', async () => {
+        listen({ case: 'changes', value: {} });
+        listen({ case: 'files', value: { repoId: 'ws' } });
+        await flush();
+        streams[0].push({ heartbeat: true });
+        await flush();
+        await vi.advanceTimersByTimeAsync(WATCH_RESPONSE_TIMEOUT_MS);
+        await vi.advanceTimersByTimeAsync(3_000);
+        const stream = streams[1];
+        stream.push({ subscriptionId: 'changes', synced: true });
+        await flush();
+        for (let i = 0; i < 4; i++) {
+            await vi.advanceTimersByTimeAsync(15_000);
+            stream.push({ heartbeat: true });
+            await flush();
+        }
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(stream.signal.aborted).toBe(false);
+        stream.push({ subscriptionId: 'files', synced: true });
+        await flush();
+        for (let i = 0; i < 4; i++) {
+            await vi.advanceTimersByTimeAsync(15_000);
+            stream.push({ heartbeat: true });
+            await flush();
+        }
+        await vi.advanceTimersByTimeAsync(WATCH_RESPONSE_TIMEOUT_MS);
+        expect(stream.signal.aborted).toBe(true);
+    });
+
+    it('reconnects a frozen stream after a missed Watch heartbeat', async () => {
+        const changes = listen({ case: 'changes', value: {} });
+        await flush();
+        streams[0].push({ heartbeat: true });
+        streams[0].push({ subscriptionId: 'changes', synced: true });
+        await flush();
+
+        await vi.advanceTimersByTimeAsync(WATCH_RESPONSE_TIMEOUT_MS);
+        await flush();
+        expect(changes.disconnect).toHaveBeenCalledWith(expect.objectContaining({ message: 'Watch response timed out' }));
+        expect(streams[0].signal.aborted).toBe(true);
+
+        await vi.advanceTimersByTimeAsync(3_000);
+        await flush();
+        expect(streams).toHaveLength(2);
+        streams[1].push({ heartbeat: true });
+        streams[1].push({ subscriptionId: 'changes', synced: true });
+        await flush();
+    });
+
+    it('retries immediately on online while waiting', async () => {
+        listen({ case: 'changes', value: {} });
+        await flush();
+        streams[0].push({ heartbeat: true });
+        streams[0].end();
+        await flush();
+        window.dispatchEvent(new Event('online'));
+        await flush();
+        expect(streams).toHaveLength(2);
+        expect(streams[0].signal.aborted).toBe(true);
     });
 
     it('isolates a failed server and cancels its retry with its last subscriber', async () => {
@@ -161,7 +339,12 @@ describe('page-local Watch owner', () => {
         expect(streams[0].signal.aborted).toBe(false);
         expect(bad.disconnect).toHaveBeenCalledTimes(1);
         bad.abort.abort();
-        await vi.advanceTimersByTimeAsync(30_000);
+        await vi.advanceTimersByTimeAsync(15_000);
+        streams[0].push({ heartbeat: true });
+        await flush();
+        await vi.advanceTimersByTimeAsync(15_000);
+        streams[0].push({ heartbeat: true });
+        await flush();
         expect(streams).toHaveLength(2);
     });
 
