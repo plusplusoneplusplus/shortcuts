@@ -1,12 +1,16 @@
 //! Graph backend rules: which actions it supports, how HTTP statuses map to
 //! failures, and how channel message HTML becomes plain text.
 
+#[cfg(feature = "napi")]
 use crate::action_policy::teams_validate_action;
+#[cfg(feature = "napi")]
 use napi_derive::napi;
+#[cfg(feature = "napi")]
 use serde_json::Value;
 
 /// Whether the Graph backend can run the action. The TypeScript owner already
 /// holds the connection id; a failed validation means unsupported here.
+#[cfg(feature = "napi")]
 #[napi]
 pub fn graph_action_supported(action_json: String, connection_id: String) -> bool {
     if teams_validate_action(action_json.clone(), connection_id.clone()).is_some() {
@@ -50,14 +54,14 @@ pub fn graph_action_supported(action_json: String, connection_id: String) -> boo
     }
 }
 
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeGraphFailure {
     pub code: String,
     pub outcome: String,
 }
 
 /// The failure code and delivery outcome for a Graph HTTP status.
-#[napi]
+#[cfg_attr(feature = "napi", napi)]
 pub fn graph_http_failure(status: u32) -> NativeGraphFailure {
     let code = match status {
         401 => "authentication",
@@ -112,7 +116,7 @@ fn line_break_end(chars: &[char], i: usize) -> Option<usize> {
 }
 
 /// Line breaks for `<br>` and closing block tags, then every remaining tag removed.
-#[napi]
+#[cfg_attr(feature = "napi", napi)]
 pub fn graph_html_to_text(html: String) -> String {
     let chars: Vec<char> = html.chars().collect();
     let mut broken = String::with_capacity(html.len());
@@ -148,7 +152,7 @@ pub fn graph_html_to_text(html: String) -> String {
     text
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "napi"))]
 mod tests {
     use super::*;
 

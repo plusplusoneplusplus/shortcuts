@@ -104,6 +104,7 @@ import { shortenHostname } from '@plusplusoneplusplus/coc-native';
 import { createRpcHandler } from './rpc/rpc-handler';
 import { TeamsChannelsRuntime } from './messaging/teams-channels-runtime';
 import { FrontTeamsChats } from './messaging/front-teams-chats';
+import { FrontTeamsConnection } from './messaging/front-teams-connection';
 import { FrontWhatsApp } from './messaging/front-whatsapp';
 import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
 import { AccountChatsRuntime } from './messaging/account-chats-runtime';
@@ -1164,6 +1165,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         settings: { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService },
         accountChats: frontAccountChats,
         teamsChats: frontTeamsChats,
+        teamsConnection: teamsMessagingManager instanceof FrontTeamsConnection ? teamsMessagingManager : undefined,
         whatsapp: whatsappMessagingManager instanceof FrontWhatsApp ? whatsappMessagingManager : undefined,
         queueLink,
         chatTimers: cronInfra?.frontTimers,
@@ -1308,11 +1310,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     }
     tailnet = createTailnetListener({ main: server, dataDir, host: publicHost, gate: phoneGate, getPort: () => front?.port ?? (server.address() as AddressInfo).port, scheduler: backgroundScheduler });
     server.on('close', () => { void tailnet?.close(); });
-    if (teamsMessagingManager.getStatus().enabled) {
-        void teamsMessagingManager.connect().catch(err => {
-            process.stderr.write(`[TeamsMessaging] startup connection failed: ${err instanceof Error ? err.message : String(err)}\n`);
-        });
-    }
+    void teamsMessagingManager.readStatus().then(({ enabled }) => enabled ? teamsMessagingManager.connect() : undefined).catch(err => {
+        process.stderr.write(`[TeamsMessaging] startup connection failed: ${err instanceof Error ? err.message : String(err)}\n`);
+    });
     if (whatsappMessagingManager.getStatus().enabled) {
         void whatsappMessagingManager.connect().catch(err => {
             process.stderr.write(`[WhatsAppMessaging] startup connection failed: ${err instanceof Error ? err.message : String(err)}\n`);

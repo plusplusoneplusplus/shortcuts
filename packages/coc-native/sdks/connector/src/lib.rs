@@ -9,11 +9,9 @@
 mod action_policy;
 #[cfg(feature = "napi")]
 mod azure_cli;
-#[cfg(feature = "napi")]
-mod credentials;
+pub mod credentials;
 pub mod graph_images;
-#[cfg(feature = "napi")]
-mod graph_policy;
+pub mod graph_policy;
 pub mod graph_request;
 #[cfg(feature = "napi")]
 mod ic3_client;
@@ -22,7 +20,8 @@ mod ic3_policy;
 #[cfg(feature = "napi")]
 mod mcp_policy;
 #[cfg(feature = "napi")]
-mod notification_scheduler;
+mod native_scheduler;
+pub mod notification_scheduler;
 #[cfg(feature = "napi")]
 mod request;
 #[cfg(feature = "napi")]

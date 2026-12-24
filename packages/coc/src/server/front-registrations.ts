@@ -28,6 +28,7 @@ import { languageServersFrontRegistration } from './language-servers/front-regis
 import { agentToolsFrontRegistration } from './llm-tools/front-registration';
 import { accountChatsFrontRegistration, type FrontAccountChats } from './messaging/front-account-chats';
 import { teamsChatsFrontRegistration, type FrontTeamsChats } from './messaging/front-teams-chats';
+import { teamsConnectionFrontRegistration, type FrontTeamsConnection } from './messaging/front-teams-connection';
 import { whatsappFrontRegistration, type FrontWhatsApp } from './messaging/front-whatsapp';
 import { repoPreferencesFrontRegistration, type SettingsFrontDeps } from './preferences/front-registration';
 import { chatActsFrontRegistration, type FrontChatActDeps } from './processes/front-chat-acts';
@@ -121,6 +122,8 @@ export interface FrontRegistrationDeps {
     accountChats: FrontAccountChats | undefined;
     /** The Teams chats when `coc-server` owns them. */
     teamsChats: FrontTeamsChats | undefined;
+    /** The Teams channel bridge when `coc-server` owns it. */
+    teamsConnection: FrontTeamsConnection | undefined;
     /** The WhatsApp connection when `coc-server` owns it. */
     whatsapp: FrontWhatsApp | undefined;
     /** The queues when `coc-server` owns them. */
@@ -191,6 +194,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         sideNotesFrontRegistration(),
         skillsFrontRegistration(deps),
         teamsChatsFrontRegistration(deps),
+        teamsConnectionFrontRegistration(deps),
         terminalFrontRegistration(deps),
         turnFrontRegistration({ ...deps.turns, dataDir, store, config }),
         turnToolsFrontRegistration(deps.turns),

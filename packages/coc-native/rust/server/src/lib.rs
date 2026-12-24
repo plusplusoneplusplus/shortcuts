@@ -74,6 +74,7 @@ pub mod stores;
 pub mod streams;
 pub mod task_queues;
 pub mod teams_chats;
+pub mod teams_connection;
 pub mod teams_mcp_tokens;
 pub mod teams_sign_in;
 pub mod terminals;
@@ -155,6 +156,7 @@ fn check_service_stores(owners: &StoreOwners, services: &ServiceOwners) -> Resul
     }
     let in_database = [
         (StoreId::Queue, "queue is"),
+        (StoreId::TeamsConnection, "attempts to connect are"),
         (StoreId::Sandboxes, "sandbox records are"),
         (StoreId::AgentTools, "chats agents read are"),
         (StoreId::ChatTimers, "crons and wake-ups are"),
@@ -421,6 +423,9 @@ pub async fn run(options: cli::Options, entry: std::path::PathBuf) -> i32 {
                         }
                         if let Some(chats) = &stores.account_chats {
                             tokio::spawn(chats.clone().relay(node.clone()));
+                        }
+                        if let Some(connection) = &stores.teams_connection {
+                            tokio::spawn(connection.clone().relay(node.clone()));
                         }
                         if let Some(whatsapp) = &stores.whatsapp {
                             tokio::spawn(whatsapp.clone().relay(node.clone()));

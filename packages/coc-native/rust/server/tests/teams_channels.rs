@@ -61,8 +61,13 @@ struct Tokens;
 
 #[async_trait]
 impl GraphTokens for Tokens {
-    async fn token(&self, _: &TeamsSignIn, account: &auth::Account, new: bool) -> Option<String> {
-        Some(format!("{}{}", if new { "new-" } else { "" }, &account.id[35..]))
+    async fn token(
+        &self,
+        _: &TeamsSignIn,
+        account: &auth::Account,
+        new: bool,
+    ) -> Result<String, auth::AuthError> {
+        Ok(format!("{}{}", if new { "new-" } else { "" }, &account.id[35..]))
     }
 }
 

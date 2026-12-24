@@ -273,6 +273,9 @@ impl Front {
         if let Some(chats) = &stores.teams_chats {
             tokio::spawn(chats.clone().relay(node.clone()));
         }
+        if let Some(connection) = &stores.teams_connection {
+            tokio::spawn(connection.clone().relay(node.clone()));
+        }
         if let Some(whatsapp) = &stores.whatsapp {
             tokio::spawn(whatsapp.clone().relay(node.clone()));
         }
