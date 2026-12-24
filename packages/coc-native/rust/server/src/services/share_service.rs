@@ -7,20 +7,24 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use coc_api::v1::{
-    AnswerStorageSignInRequest, AnswerStorageSignInResponse,
-    CreateShareRequest, CreateShareResponse, CreateStorageSignInRequest,
+    AnswerStorageSignInRequest, AnswerStorageSignInResponse, CreateShareRequest,
+    CreateShareResponse, CreateStorageAccountRequest, CreateStorageAccountResponse,
+    CreateStorageSignInRequest,
     CreateStorageSignInResponse, DeleteShareRequest, DeleteShareResponse,
     DeleteStorageAccountRequest, DeleteStorageAccountResponse, DeleteStorageSignInRequest,
     DeleteStorageSignInResponse, GetStorageSignInRequest, GetStorageSignInResponse,
     ListSharesRequest, ListSharesResponse, ListStorageAccountsRequest,
-    ListStorageAccountsResponse, Share, ShareAudience, StorageAccount, StorageProvider,
-    StorageSignIn, StorageSignInState, UpdateShareRequest, UpdateShareResponse,
+    ListStorageAccountsResponse, RenewShareRequest, RenewShareResponse, Share, ShareAudience,
+    StorageAccount, StorageField, StorageLinks, StorageProvider, StorageSignIn,
+    StorageSignInState, UpdateShareRequest, UpdateShareResponse,
 };
 use coc_native_core::canvas::file::{artifact_file, ArtifactFile};
 use coc_native_core::canvas::ids::is_valid_canvas_id;
 use coc_native_core::canvas::CanvasStore;
 use coc_native_core::cloud_storage::shares::{self, ShareError, Shares};
-use coc_native_core::cloud_storage::{Audience, Storage, StorageError, StorageErrorKind};
+use coc_native_core::cloud_storage::{
+    Audience, CloudStorage, Storage, StorageError, StorageErrorKind,
+};
 use coc_native_core::transcripts::json::Json;
 use tokio::sync::OnceCell;
 
@@ -28,8 +32,9 @@ use super::file_artifacts::{document, document_id, unusable};
 use super::file_roots::Roots;
 use super::file_service::{blocking, required};
 use super::{Answer, Code, ConnectError, Registry, ServiceContext};
+use crate::markdown_page;
 use crate::server_browser::pdf;
-use crate::storage_accounts::provider::{Provider, StorageApp};
+use crate::storage_accounts::provider::{Connects, Field, Provider, StorageApp};
 use crate::storage_accounts::{self as accounts, SignInState, StorageAccounts};
 
 /// Registers nothing on a server where no storage can be connected; Node then
@@ -57,10 +62,12 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         "GetStorageSignIn" => get_sign_in,
         "AnswerStorageSignIn" => answer_sign_in,
         "DeleteStorageSignIn" => delete_sign_in,
+        "CreateStorageAccount" => create_account,
         "DeleteStorageAccount" => delete_account,
         "ListShares" => list_shares,
         "CreateShare" => create_share,
         "UpdateShare" => update_share,
+        "RenewShare" => renew_share,
         "DeleteShare" => delete_share,
     }
 }
@@ -109,7 +116,7 @@ fn refused(error: ShareError) -> Answer {
         ShareError::Storage(error) => return storage_refused(error),
         ShareError::AlreadyShared => Code::AlreadyExists,
         ShareError::NotShared => Code::NotFound,
-        ShareError::OtherAccount => Code::FailedPrecondition,
+        ShareError::OtherAccount | ShareError::StaysValid => Code::FailedPrecondition,
         ShareError::NotShareable => Code::InvalidArgument,
         ShareError::List(_) => Code::Internal,
     };
@@ -124,13 +131,34 @@ fn audience_of(audience: Audience) -> ShareAudience {
 }
 
 fn account_of(account: accounts::StorageAccount) -> StorageAccount {
+    let links =
+        if account.links_expire { StorageLinks::Expiring } else { StorageLinks::Permanent };
     StorageAccount {
         id: account.id,
         provider_id: account.provider,
         login: account.login,
         display_name: account.name,
         audiences: account.audiences.into_iter().map(|who| audience_of(who).into()).collect(),
+        links: links.into(),
     }
+}
+
+fn field_of(field: &Field) -> StorageField {
+    StorageField {
+        id: field.id.to_owned(),
+        name: field.name.to_owned(),
+        is_secret: field.is_secret,
+        is_optional: field.is_optional,
+        is_long: field.is_long,
+    }
+}
+
+fn provider<'a>(
+    accounts: &'a StorageAccounts,
+    id: &str,
+) -> Result<&'a Arc<dyn Provider>, Answer> {
+    let found = accounts.providers().iter().find(|provider| provider.id() == id);
+    found.ok_or_else(|| refuse(Code::InvalidArgument, "Unknown storage provider"))
 }
 
 fn sign_in_of(id: String, provider: &str, state: SignInState) -> StorageSignIn {
@@ -157,12 +185,14 @@ fn sign_in_of(id: String, provider: &str, state: SignInState) -> StorageSignIn {
 /// `record` is the artifact as it is now, if it is still there.
 fn share_of(share: shares::Share, record: Option<&Json>) -> Share {
     let audience = share.link.as_ref().map(|link| audience_of(link.audience));
+    let end = share.link.as_ref().and_then(|link| link.expires_at);
     Share {
         document_id: document_id(&share.workspace_id, &share.artifact_id),
         is_out_of_date: record.is_none_or(|record| share.is_out_of_date(record)),
         account_id: share.account,
         url: share.link.map(|link| link.url).unwrap_or_default(),
         audience: audience.unwrap_or_default().into(),
+        expires_at: end.map_or(0, |end| i64::try_from(end).unwrap_or(i64::MAX)),
     }
 }
 
@@ -179,14 +209,21 @@ fn gone(id: &str) -> Answer {
 }
 
 /// The file that people get to see. Storage providers show the source of a web
-/// page instead of the page, so an HTML artifact is shared as a PDF.
-async fn shown(record: &Json) -> Result<ArtifactFile<'_>, Answer> {
+/// page instead of the page, and many that of Markdown, so those are shared as a
+/// PDF.
+async fn shown<'a>(
+    record: &'a Json,
+    storage: &dyn CloudStorage,
+) -> Result<ArtifactFile<'a>, Answer> {
     let file = artifact_file(record).ok_or_else(|| refused(ShareError::NotShareable))?;
-    if file.kind != "html" {
-        return Ok(file);
-    }
-    let bytes = pdf::print(&String::from_utf8_lossy(&file.bytes)).await.map_err(|error| {
-        let message = format!("The page can't be turned into a PDF to share: {error}");
+    let content = String::from_utf8_lossy(&file.bytes);
+    let page = match file.kind {
+        "html" => content.into_owned(),
+        "markdown" if !storage.shows_markdown() => markdown_page::page(&content),
+        _ => return Ok(file),
+    };
+    let bytes = pdf::print(&page).await.map_err(|error| {
+        let message = format!("The artifact can't be turned into a PDF to share: {error}");
         refuse(Code::FailedPrecondition, message)
     })?;
     Ok(ArtifactFile { content_type: "application/pdf", extension: "pdf", bytes, ..file })
@@ -212,6 +249,10 @@ impl Sharing {
         let provider_of = |provider: &Arc<dyn Provider>| StorageProvider {
             id: provider.id().to_owned(),
             name: provider.name().to_owned(),
+            fields: match provider.connects() {
+                Connects::Form(form) => form.fields().iter().map(field_of).collect(),
+                Connects::SignIn(_) => Vec::new(),
+            },
         };
         Ok(ListStorageAccountsResponse {
             accounts: known.list().map_err(failed)?.into_iter().map(account_of).collect(),
@@ -224,13 +265,36 @@ impl Sharing {
         request: CreateStorageSignInRequest,
     ) -> Result<CreateStorageSignInResponse, Answer> {
         let accounts = &self.open().await?.accounts;
-        let mut providers = accounts.providers().iter();
-        let provider = providers.find(|provider| provider.id() == request.provider_id);
-        let provider = provider
-            .ok_or_else(|| refuse(Code::InvalidArgument, "Unknown storage provider"))?;
-        let id = accounts.start_sign_in(provider).await;
+        let provider = provider(accounts, &request.provider_id)?;
+        let Connects::SignIn(page) = provider.connects() else {
+            let message = format!("{} is connected with a key", provider.name());
+            return Err(refuse(Code::InvalidArgument, message));
+        };
+        let id = accounts.start_sign_in(provider, page).await;
         let id = id.map_err(|error| refuse(Code::Unavailable, error))?;
         Ok(CreateStorageSignInResponse { sign_in: Some(self.sign_in(id).await?) })
+    }
+
+    async fn create_account(
+        self,
+        request: CreateStorageAccountRequest,
+    ) -> Result<CreateStorageAccountResponse, Answer> {
+        let accounts = &self.open().await?.accounts;
+        let provider = provider(accounts, &request.provider_id)?;
+        let Connects::Form(form) = provider.connects() else {
+            let message = format!("{} is connected by signing in", provider.name());
+            return Err(refuse(Code::InvalidArgument, message));
+        };
+        let links_expire = match request.links() {
+            StorageLinks::Expiring => true,
+            StorageLinks::Permanent => false,
+            StorageLinks::Unspecified => {
+                return Err(refuse(Code::InvalidArgument, "links is required"));
+            }
+        };
+        let account = accounts.create(provider.as_ref(), form, &request.fields, links_expire);
+        let account = account.await.map_err(storage_refused)?;
+        Ok(CreateStorageAccountResponse { account: Some(account_of(account)) })
     }
 
     async fn sign_in(&self, id: String) -> Result<StorageSignIn, Answer> {
@@ -334,7 +398,7 @@ impl Sharing {
         let account = accounts.find(account).map_err(failed)?.ok_or_else(|| {
             refuse(Code::FailedPrecondition, "The storage account isn't connected. Connect it again.")
         })?;
-        let storage = accounts.storage(&account).map_err(storage_refused)?;
+        let storage = accounts.storage(&account).await.map_err(storage_refused)?;
         Ok((account, storage))
     }
 
@@ -359,7 +423,7 @@ impl Sharing {
             refuse(Code::InvalidArgument, "This account can't share with the people you chose")
         })?;
         let record = self.record(&workspace, &id).await?;
-        let file = shown(&record).await?;
+        let file = shown(&record, storage.as_ref()).await?;
         let shares = &self.open().await?.shares;
         let share = shares.share(storage.as_ref(), &workspace, &record, file, audience).await;
         let share = share_of(share.map_err(refused)?, Some(&record));
@@ -373,11 +437,25 @@ impl Sharing {
         let (workspace, id) = artifact(&request.document_id)?;
         let storage = self.shared_with(&workspace, &id).await?;
         let record = self.record(&workspace, &id).await?;
-        let file = shown(&record).await?;
+        let file = shown(&record, storage.as_ref()).await?;
         let shares = &self.open().await?.shares;
         let share = shares.update(storage.as_ref(), &workspace, &record, file).await;
         let share = share_of(share.map_err(refused)?, Some(&record));
         Ok(UpdateShareResponse { share: Some(share) })
+    }
+
+    async fn renew_share(self, request: RenewShareRequest) -> Result<RenewShareResponse, Answer> {
+        let (workspace, id) = artifact(&request.document_id)?;
+        let storage = self.shared_with(&workspace, &id).await?;
+        let opened = self.open().await?;
+        let share = opened.shares.renew(storage.as_ref(), &workspace, &id).await;
+        let share = share.map_err(refused)?;
+        let data_dir = opened.data_dir.to_string_lossy().into_owned();
+        let share = blocking(move || {
+            let record = CanvasStore::new(&data_dir).get_canvas(&workspace, &id);
+            Ok(share_of(share, record.ok().flatten().as_ref()))
+        });
+        Ok(RenewShareResponse { share: Some(share.await?) })
     }
 
     async fn delete_share(

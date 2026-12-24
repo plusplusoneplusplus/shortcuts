@@ -47,8 +47,8 @@ use super::sandbox_results::THREADS;
 use super::sandbox_service::{blocking, GET_SANDBOX};
 use super::sandbox_thread_reports::{self as reports, ThreadReports};
 use super::sandbox_threads::{parse_link, write, LOCAL};
-use super::sandbox_writes::{refusal, Asked, NotMade};
-use super::{Answer, Code};
+use super::sandbox_writes::{detached, refusal, Asked, NotMade};
+use super::{failed, Answer, Code};
 use crate::chat_database::ChatDatabase;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::peer_links::PeerLinks;
@@ -601,6 +601,18 @@ impl ThreadStarts {
             Err(NotMade { answer, status: None }) => return Err(reason(answer)),
         };
         Ok(answer.stringify())
+    }
+
+    /// Make a sandbox of this server for an agent's tool, and keep its first
+    /// chat: the sandbox's record with the chat in it.
+    pub(crate) async fn make_for_agent(&self, request: Js) -> Result<Js, String> {
+        let starts = self.clone();
+        let made = detached(async move {
+            let ready = starts.ready().map_err(|error| failed("making the sandbox", error))?;
+            let made = ready.reads.make(asked(&request, None)?, Some(ready.queue.clone()));
+            made.await.map_err(|not_made| not_made.answer)
+        });
+        made.await.map_err(reason)
     }
 
     /// One look at every thread that is not started yet.

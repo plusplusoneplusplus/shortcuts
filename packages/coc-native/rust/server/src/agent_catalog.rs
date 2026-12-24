@@ -57,7 +57,7 @@ const CLAUDE_EXIT_GRACE: Duration = Duration::from_secs(5);
 const CLAUDE_USAGE_URL: &str = "https://api.anthropic.com/api/oauth/usage";
 
 /// How a provider's tool starts, or why it can't.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Launch {
     pub command: String,

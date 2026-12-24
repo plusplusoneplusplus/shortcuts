@@ -24,7 +24,7 @@ use coc_native_core::store::workspace::remove_workspace;
 use coc_native_core::workspace_id::compute_workspace_id;
 use serde_json::json;
 
-use super::project_service::{full_repo, text, with_database, Known, WslHost};
+use super::project_service::{CREATE_REPO, full_repo, text, with_database, Known, WslHost};
 use super::{failed, Answer, Code, ConnectError, Registry};
 use crate::chat_database::ChatDatabase;
 use crate::chats::GLOBAL_WORKSPACE;
@@ -33,7 +33,7 @@ use crate::rpc::{self, Upstream};
 pub fn register(registry: &mut Registry, node: &Upstream, chats: &ChatDatabase) {
     let changes = Changes { node: node.clone(), chats: chats.clone() };
     let of = changes.clone();
-    registry.register_unary("coc.v1.ProjectService/CreateRepo", move |req| of.clone().create(req));
+    registry.register_unary(CREATE_REPO, move |req| of.clone().create(req));
     let of = changes.clone();
     registry.register_unary("coc.v1.ProjectService/UpdateRepo", move |req| of.clone().update(req));
     registry

@@ -27,7 +27,7 @@ use serde_json::Value;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
-use super::provider::{Asked, Provider, SignedIn, StorageApp, Waiting};
+use super::provider::{Asked, Connects, Provider, SignInPage, SignedIn, StorageApp, Waiting};
 use crate::credentials::uses_os_store;
 use crate::teams_sign_in::browser::make_private;
 
@@ -152,22 +152,11 @@ impl Provider for Microsoft {
         "OneDrive"
     }
 
-    async fn sign_in(&self) -> Result<Asked, String> {
-        let failed = |error: AuthError| sign_in_failed(&error);
-        let (options, known) = (self.options.clone(), self.dependencies.clone());
-        // Any account may sign in.
-        let flow = MicrosoftOAuthSignIn::with_dependencies(options, None, TIME_LIMIT, known)
-            .map_err(failed)?;
-        let asked = flow.begin_device().await.map_err(failed)?;
-        Ok(Asked {
-            page: self.app.page(asked.verification_uri.unwrap_or_default()),
-            user_code: asked.user_code,
-            expires_at: asked.expires_at,
-            waiting: Box::new(Flow(flow)),
-        })
+    fn connects(&self) -> Connects<'_> {
+        Connects::SignIn(self)
     }
 
-    fn storage(&self, id: &str, credential: &Value) -> Stored<Storage> {
+    async fn storage(&self, id: &str, credential: &Value) -> Stored<Storage> {
         let tokens = account_of(credential).and_then(|account| self.tokens(account));
         let tokens = Arc::new(Tokens(tokens.map_err(|error| refused(&error))?));
         Ok(Arc::new(match &self.app.mock {
@@ -182,6 +171,24 @@ impl Provider for Microsoft {
             tokens.delete_credentials(&CancellationToken::new()).await
         };
         forget.await.map_err(|error| format!("Can't sign out ({:?})", error.code))
+    }
+}
+
+#[async_trait]
+impl SignInPage for Microsoft {
+    async fn sign_in(&self) -> Result<Asked, String> {
+        let failed = |error: AuthError| sign_in_failed(&error);
+        let (options, known) = (self.options.clone(), self.dependencies.clone());
+        // Any account may sign in.
+        let flow = MicrosoftOAuthSignIn::with_dependencies(options, None, TIME_LIMIT, known)
+            .map_err(failed)?;
+        let asked = flow.begin_device().await.map_err(failed)?;
+        Ok(Asked {
+            page: self.app.page(asked.verification_uri.unwrap_or_default()),
+            user_code: asked.user_code,
+            expires_at: asked.expires_at,
+            waiting: Box::new(Flow(flow)),
+        })
     }
 }
 

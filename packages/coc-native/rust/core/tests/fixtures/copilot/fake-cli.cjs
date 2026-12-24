@@ -46,7 +46,7 @@
 //                         any other `session.*` call -> { success: true }
 //   runtime.shutdown   -> {}
 // With FAKE_COPILOT_LAST_LINE set, only a prompt's last line picks the script:
-// what the user wrote, below what CoC adds.
+// what the user wrote, below what CoC adds and above a project's context.
 // With FAKE_COPILOT_LOG set, every message from the client is appended there
 // as a JSON line (method and params, or the answer to a CLI request), with
 // the process as `cli` when FAKE_COPILOT_LOG_CLI is set. A CLI that CoC starts
@@ -323,7 +323,7 @@ function onSession(id, method, params) {
                 return;
             }
             turn(sessionId, loopReply(params.prompt)
-                ?? (process.env.FAKE_COPILOT_LAST_LINE ? withoutGoal(params.prompt.trimEnd().split('\n').pop()) : params.prompt));
+                ?? (process.env.FAKE_COPILOT_LAST_LINE ? withoutGoal(params.prompt.split('\n\n<repo_group_context>')[0].trimEnd().split('\n').pop()) : params.prompt));
             return;
         case 'session.abort':
             write({ jsonrpc: '2.0', id, result: {} });

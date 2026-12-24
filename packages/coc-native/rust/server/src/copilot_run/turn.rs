@@ -19,7 +19,7 @@ use coc_native_core::ralph::json::Js;
 use coc_native_core::transcripts::json::Json;
 use coc_native_core::{agent_rules, transcripts::json::field_str};
 use serde_json::{json, Value};
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, watch};
 
 use super::{lock, now_ms, number, render, Run};
 
@@ -74,6 +74,8 @@ struct Turn {
     usage: Option<(f64, String)>,
     last_todos: String,
     todo_snapshots: u32,
+    /// Closes once the CLI has the prompt.
+    prompted: watch::Receiver<()>,
     end: oneshot::Sender<Result<Ended, String>>,
 }
 
@@ -119,6 +121,7 @@ impl Run {
         let streaming = self.streams();
         let timeout_ms = number(&self.request.prop("timeoutMs"));
         let (end, mut ended) = oneshot::channel();
+        let (sending, prompted) = watch::channel(());
         {
             let mut state = lock(&self.state);
             if state.detached {
@@ -149,11 +152,13 @@ impl Run {
                 usage: None,
                 last_todos: String::new(),
                 todo_snapshots: 0,
+                prompted,
                 end,
             });
         }
         let run = Arc::clone(self);
         self.tokio.spawn(async move {
+            let _sending = sending;
             let mut message = vec![
                 ("prompt", run.request.prop("prompt")),
                 ("attachments", run.request.prop("attachments")),
@@ -187,6 +192,11 @@ impl Run {
     /// Send a message into the running turn. `false`: no turn takes it any
     /// more, so the caller queues it.
     pub(crate) async fn steer(self: &Arc<Self>, message: &Js) -> bool {
+        let prompted = lock(&self.state).turn.as_ref().map(|turn| turn.prompted.clone());
+        let Some(mut prompted) = prompted else { return false };
+        // Ahead of the prompt it would be a turn of its own, whose end is taken
+        // for this one's.
+        let _ = prompted.changed().await;
         let taken = match &mut lock(&self.state).turn {
             Some(Turn { reader: Reader::Streaming(turn), .. }) => turn.steer_started(),
             _ => false,

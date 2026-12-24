@@ -31,6 +31,7 @@ use crate::own_queues::OwnQueues;
 use crate::queue_place::SANDBOX_PREFIX;
 use crate::running_work::{end_reply, head, update, write_status_line};
 use crate::stores::Stores;
+use crate::turn_start::came_since;
 
 const ORPHANED: &str = "Process orphaned by server restart";
 /// The plans to continue a chat.
@@ -57,6 +58,35 @@ struct CutOff {
     /// The list on disk of what the restart cut off, which goes once the chats
     /// have a plan.
     intent: Option<String>,
+}
+
+/// The turn that hands `chat` (its record is `head`) the answers stored with it
+/// (coc's `buildAskUserResumeTaskInput`).
+pub(crate) fn answers_task(chat: &str, head: &Js) -> Js {
+    let mut payload = Js::obj(vec![
+        ("kind", Js::str("chat")),
+        ("processId", Js::str(chat)),
+        // The turn makes its message from the stored answers.
+        ("prompt", Js::str("")),
+        ("mode", Js::str("ask")),
+        ("context", Js::obj(vec![("askUserResume", Js::Bool(true))])),
+    ]);
+    for (key, value) in [
+        ("workingDirectory", head.prop("workingDirectory")),
+        ("workspaceId", head.prop("metadata").prop("workspaceId")),
+    ] {
+        if value.truthy() {
+            payload.set(key, value);
+        }
+    }
+    Js::obj(vec![
+        ("processId", Js::str(chat)),
+        ("type", Js::str("chat")),
+        ("priority", Js::str("normal")),
+        ("payload", payload),
+        ("config", Js::obj(vec![])),
+        ("displayName", Js::str("Answer received")),
+    ])
 }
 
 impl RestartRecovery {
@@ -131,34 +161,11 @@ impl RestartRecovery {
         };
         let queued = queues.continued(true);
         for (chat, head) in self.plans.chats.transaction(read).await? {
-            if queued.contains(&chat) {
+            // A turn that was cut off goes on with the answers it was given.
+            if queued.contains(&chat) && !came_since(&head.prop("pendingAskUserAnswer")).truthy() {
                 continue;
             }
-            let mut payload = Js::obj(vec![
-                ("kind", Js::str("chat")),
-                ("processId", Js::str(&*chat)),
-                // The turn makes its message from the stored answer.
-                ("prompt", Js::str("")),
-                ("mode", Js::str("ask")),
-                ("context", Js::obj(vec![("askUserResume", Js::Bool(true))])),
-            ]);
-            for (key, value) in [
-                ("workingDirectory", head.prop("workingDirectory")),
-                ("workspaceId", head.prop("metadata").prop("workspaceId")),
-            ] {
-                if value.truthy() {
-                    payload.set(key, value);
-                }
-            }
-            let task = Js::obj(vec![
-                ("processId", Js::str(&*chat)),
-                ("type", Js::str("chat")),
-                ("priority", Js::str("normal")),
-                ("payload", payload),
-                ("config", Js::obj(vec![])),
-                ("displayName", Js::str("Answer received")),
-            ]);
-            queues.add(task).await??;
+            queues.add(answers_task(&chat, &head)).await??;
         }
         Ok(())
     }

@@ -1,6 +1,7 @@
 /**
  * Changes to chats on a coc-server without a Node server (`COC_SERVER_WITHOUT_NODE`): a copy, a move,
- * settings, the pad, a note, the provider of a waiting chat, a decision card and a message taken back.
+ * settings, the pad, a note, the provider of a waiting chat, a decision card, a message taken back and
+ * one sent as a turn ends.
  * `rust-front-queue-calls` compares the same calls with Node's. The CLIs are the fake ones of other
  * tests. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
@@ -128,6 +129,17 @@ describe.skipIf(why !== undefined)(`Changes to chats without Node${why ? ` [skip
         expect((await chats().getChat({ id })).chat!.state).toBe(ChatState.IDLE);
         expect(log()).not.toContain('not this');
     }, 60_000);
+
+    it('answers a message that is sent just as the turn before it ends', async () => {
+        await Promise.all(Array.from({ length: 3 }, async () => {
+            for (let n = 0; n < 12; n++) {
+                const id = await create('hello');
+                await vi.waitFor(() => expect(sql('SELECT status FROM processes WHERE id = ?', id)[0]?.status).toBe('completed'), { timeout: 20_000, interval: 2 });
+                await chats().sendMessage({ chatId: id, workspaceId: REPO, text: `late ${n}` });
+                await until(() => expect(words(id).slice(2)).toEqual([`late ${n}`, `echo: late ${n}`]));
+            }
+        }));
+    }, 90_000);
 
     it('tells the running chat which option of its card was picked', async () => {
         const id = await running();

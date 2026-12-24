@@ -18,6 +18,9 @@ service ShareService {
   rpc AnswerStorageSignIn(AnswerStorageSignInRequest) returns (AnswerStorageSignInResponse);
   // Cancels it.
   rpc DeleteStorageSignIn(DeleteStorageSignInRequest) returns (DeleteStorageSignInResponse);
+  // Connects a provider with `fields`, once a test file could be shared there.
+  // An account that is connected already gets the new answers.
+  rpc CreateStorageAccount(CreateStorageAccountRequest) returns (CreateStorageAccountResponse);
   // Signs out. FAILED_PRECONDITION while artifacts are shared with the account.
   rpc DeleteStorageAccount(DeleteStorageAccountRequest) returns (DeleteStorageAccountResponse);
 
@@ -26,6 +29,9 @@ service ShareService {
   rpc CreateShare(CreateShareRequest) returns (CreateShareResponse);
   // Makes the shared copy show the artifact as it is now. The link stays.
   rpc UpdateShare(UpdateShareRequest) returns (UpdateShareResponse);
+  // Makes a new link for an account whose links end; the old one works until its
+  // end. FAILED_PRECONDITION for a link that doesn't end.
+  rpc RenewShare(RenewShareRequest) returns (RenewShareResponse);
   // Removes the link and the copy. After a failure it can be called again.
   rpc DeleteShare(DeleteShareRequest) returns (DeleteShareResponse);
 }
@@ -35,6 +41,29 @@ message StorageProvider {
   string id = 1;
   // What to call it, such as "OneDrive".
   string name = 2;
+  // What CreateStorageAccount needs. Empty: people sign in instead, with
+  // CreateStorageSignIn.
+  repeated StorageField fields = 3;
+}
+
+message StorageField {
+  // Such as "bucket".
+  string id = 1;
+  string name = 2;
+  // A password: it isn't shown, and the server never answers it.
+  bool is_secret = 3;
+  bool is_optional = 4;
+  // The text of a file.
+  bool is_long = 5;
+}
+
+// How long an account's links work.
+enum StorageLinks {
+  STORAGE_LINKS_UNSPECIFIED = 0;
+  // Until sharing is stopped.
+  STORAGE_LINKS_PERMANENT = 1;
+  // For 7 days. RenewShare makes a new one.
+  STORAGE_LINKS_EXPIRING = 2;
 }
 
 // Who can open a link. Every link only shows the file.
@@ -54,6 +83,7 @@ message StorageAccount {
   string display_name = 4;
   // Who its links can be for; the first one is the default.
   repeated ShareAudience audiences = 5;
+  StorageLinks links = 6;
 }
 
 enum StorageSignInState {
@@ -92,13 +122,15 @@ message Share {
   ShareAudience audience = 4;
   // The artifact changed or is gone since the copy was made.
   bool is_out_of_date = 5;
+  // Milliseconds since the epoch. 0: the link doesn't end by itself.
+  int64 expires_at = 6;
 }
 
 message ListStorageAccountsRequest {}
 
 message ListStorageAccountsResponse {
   repeated StorageAccount accounts = 1;
-  // The ones that can be signed in to on this server.
+  // The ones that can be connected on this server.
   repeated StorageProvider providers = 2;
 }
 
@@ -131,6 +163,17 @@ message DeleteStorageSignInRequest {
 
 message DeleteStorageSignInResponse {}
 
+message CreateStorageAccountRequest {
+  string provider_id = 1;
+  // By the id of the provider's field.
+  map<string, string> fields = 2;
+  StorageLinks links = 3;
+}
+
+message CreateStorageAccountResponse {
+  StorageAccount account = 1;
+}
+
 message DeleteStorageAccountRequest {
   string id = 1;
 }
@@ -162,6 +205,14 @@ message UpdateShareRequest {
 }
 
 message UpdateShareResponse {
+  Share share = 1;
+}
+
+message RenewShareRequest {
+  string document_id = 1;
+}
+
+message RenewShareResponse {
   Share share = 1;
 }
 

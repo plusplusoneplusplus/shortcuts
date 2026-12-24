@@ -3,8 +3,6 @@
 //! calls are answered in this process. An id `remote:<server>:<id>` leads to
 //! another CoC server, which is asked over the event channel only
 //! ([`PeerClient`]) and whose ids are given back in the same form.
-//!
-//! Threads in a sandbox are refused: what starts them is still Node's.
 
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -26,6 +24,7 @@ use tokio::time::Instant;
 
 use crate::agent_tools::AgentTools;
 use crate::json::{decode, encode, json_struct, struct_json};
+use crate::own_projects::Projects;
 use crate::peer_rpc_client::{CallError, PeerClient};
 use crate::services::chat_service::{
     CREATE_CHAT, GET_CHAT, LIST_CHATS, LIST_MESSAGES, SEARCH_CHATS, SEND_MESSAGE, STOP_CHAT,
@@ -49,6 +48,8 @@ pub struct ChatTools {
     /// Has the tools for the machines threads run on.
     pub agent_tools: Option<AgentTools>,
     pub remotes: Option<Directory>,
+    /// Starts the threads that run in sandboxes.
+    pub projects: Option<Projects>,
 }
 
 /// A server whose API a tool calls.
@@ -415,10 +416,7 @@ impl ChatTools {
             return Err("server applies with project only.".into());
         }
         if project || sandbox {
-            return Err(
-                "this CoC server runs without Node, which starting a thread in a sandbox still needs"
-                    .into(),
-            );
+            return self.start_in_sandbox(args).await;
         }
         let prompt = args.prop("content").js_string();
         if prompt.trim().is_empty() {
@@ -465,6 +463,48 @@ impl ChatTools {
             None => chat.id,
         };
         Ok(Js::obj(vec![("thread", target.shown(&id)), ("status", status)]))
+    }
+
+    /// A new thread in a sandbox, of a project or on its own.
+    async fn start_in_sandbox(&self, args: &Js) -> Done<Js> {
+        let projects = self.projects.as_ref().ok_or("This server does not host sandboxes.")?;
+        let mode = Js::Str(text(args, "mode").unwrap_or("autopilot".to_owned()));
+        let mut chat = vec![("mode", mode)];
+        let settings =
+            ["autoCompact", "content", "provider", "model", "effortTier", "reasoningEffort"];
+        chat.extend(settings.map(|key| (key, args.prop(key))));
+        let (project, repos, title) =
+            (args.prop("project"), args.prop("repos"), args.prop("title"));
+        if project == Js::Undef {
+            let request = compact(vec![
+                ("repos", repos),
+                ("title", title),
+                ("requestId", args.prop("requestId")),
+                ("firstChat", compact(chat)),
+            ]);
+            return Ok(Js::obj(vec![("sandbox", projects.start_in_sandbox(request).await?)]));
+        }
+        let id = project.js_string();
+        let server = args.prop("server");
+        let group = projects.project(&id).await?;
+        let placed = group.prop("runOn").truthy() || repos.truthy() || server.truthy();
+        if !group.truthy() || !placed {
+            return Err(format!(
+                "Project '{id}' runs its chats in its folder; start the thread with its workspaceId instead."
+            ));
+        }
+        chat.extend([
+            ("projectId", project),
+            ("title", title),
+            ("repos", repos),
+            ("serverId", server),
+        ]);
+        let thread = projects.start_thread(&compact(chat)).await?;
+        Ok(compact(vec![
+            ("threadId", thread.prop("id")),
+            ("state", thread.prop("state")),
+            ("thread", thread.prop("processId")),
+        ]))
     }
 
     async fn chats(&self, args: &Js) -> Done<Js> {

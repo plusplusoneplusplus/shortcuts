@@ -180,5 +180,9 @@
     "shareConnect": "连接云存储",
     "shareAccount": "账户",
     "shareWho": "谁可以打开",
-    "shareFailed": "共享失败"
+    "shareFailed": "共享失败",
+    "shareWorksUntil": "有效期至 {{date}}",
+    "shareEnded": "此链接已于 {{date}} 失效",
+    "shareRenew": "新链接",
+    "shareWillEnd": "链接 7 天内有效，您可以随时创建新链接。"
 }
