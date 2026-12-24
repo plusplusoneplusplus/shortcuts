@@ -185,6 +185,17 @@ describe('launch and handshake', () => {
         expect(FakeConnection.instances[1].disposed).toBe(false);
     });
 
+    it('starts a new process for a new session after the old one exits', async () => {
+        const { client, conn } = await started();
+        const old = await client.createSession({});
+        conn.close('CLI server exited with code 3');
+        expect(() => old.on(vi.fn())).toThrow('Session is disconnected');
+        await Promise.all([client.createSession({}), client.createSession({})]);
+        expect(FakeConnection.instances).toHaveLength(2);
+        expect(FakeConnection.instances[1].methods()).toEqual(['connect', 'session.create', 'session.create']);
+        await client.stop();
+    });
+
     it('refuses a missing working directory with a readable error and spawns nothing', async () => {
         const missing = path.join(tmpdir(), 'coc-missing-' + process.pid, 'gone');
         const client = new CopilotCliClient({ command: '/bin/copilot', cwd: missing });

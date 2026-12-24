@@ -5,6 +5,7 @@ vi.unmock('../../../src/react/api/settings');
 
 import {
     getServerConfig,
+    getPromptAutocompleteStatus,
     getUserPreferences,
     getWorkspaceSettings,
     patchUserPreferences,
@@ -35,6 +36,14 @@ function owner(handlers: Record<string, Handler>, baseUrl = 'https://m.test') {
 }
 
 describe('settings api (SettingService)', () => {
+    it('reads suggestion diagnostics from the owning server without changing preferences', async () => {
+        const status = { model: 'retired-model', error: 'Model "retired-model" is not available.' };
+        const { client, calls } = owner({ GetSettings: () => ({ values: { 'promptAutocomplete.status': status } }) });
+        expect(await getPromptAutocompleteStatus(client)).toEqual(status);
+        expect(calls[0].body).toEqual({ scope: { kind: 'SETTING_SCOPE_KIND_SERVER' }, keys: ['promptAutocomplete.status'] });
+        expect(calls[0].url).toBe('https://m.test/rpc/coc.v1.SettingService/GetSettings');
+    });
+
     it('reads user preferences from the USER scope on the owner\'s server', async () => {
         const { client, calls } = owner({ GetSettings: () => ({ values: { theme: 'dark', dismissedTips: ['a'] } }) });
         expect(await getUserPreferences(client)).toEqual({ theme: 'dark', dismissedTips: ['a'] });

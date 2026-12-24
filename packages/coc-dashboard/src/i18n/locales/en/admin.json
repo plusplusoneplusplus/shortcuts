@@ -819,6 +819,7 @@
     "showGrayAutocompleteTextInThe": "Show gray autocomplete text in the message box.",
     "useAiForTypingSuggestions": "Use AI for typing suggestions",
     "writeTheSuggestionsWithAiFrom": "Write the suggestions with AI from your past messages in this workspace.",
+    "typingSuggestionModel": "Model: {{model}}",
     "marketplaces": "Marketplaces",
     "ownerRepoGitHubUrlOrFolder": "owner/repo, GitHub URL or folder",
     "marketplaceSource": "Marketplace source",
@@ -1028,5 +1029,10 @@
     "telegramPassword": "Two-step verification password",
     "telegramPasswordHint": "Your hint: {{hint}}",
     "telegramStartAgain": "Start again",
-    "telegramSendCode": "Send code"
+    "telegramSendCode": "Send code",
+    "storageAccounts": "Cloud storage accounts",
+    "storageAccountsDescription": "Share artifacts with a link to a copy in your own cloud storage.",
+    "connectName": "Connect {{name}}",
+    "enterTheCodeThatVerificationUriShows": "Sign in at <link>{{verificationUri}}</link>, then enter the code it shows",
+    "signInCode": "Sign-in code"
 }

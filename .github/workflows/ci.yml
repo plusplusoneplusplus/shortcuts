@@ -551,6 +551,18 @@ jobs:
     # native-rust-warm must match: rust-cache keys on CARGO_* variables.
     env: &rust-checks-env
       CARGO_PROFILE_DEV_DEBUG: '0'
+    services:
+      # The chat database's tests run on it too. No service where the image is
+      # empty (macOS, Windows).
+      postgres:
+        image: ${{ matrix.postgres }}
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+        env:
+          # No password: only this job can reach it.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 15
     strategy:
       fail-fast: false
       matrix:
@@ -559,6 +571,7 @@ jobs:
         include:
           - os: ubuntu-latest
             container: ghcr.io/plusplusoneplusplus/shortcuts/ci-node:24-bookworm
+            postgres: ghcr.io/plusplusoneplusplus/shortcuts/ci-postgres:16-alpine
     steps:
       - uses: actions/checkout@v5
         with:
@@ -579,6 +592,8 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Rust formatting, lint and crate suites
         shell: bash
+        env:
+          COC_TEST_POSTGRES: ${{ matrix.postgres && 'postgres://postgres@postgres/postgres?sslmode=disable' || '' }}
         run: bash scripts/ci/native-rust-checks.sh
 
   # Saves native-rust-checks' compiled dependencies from main. That job skips
@@ -1001,6 +1016,7 @@ jobs:
       - uses: ./.github/actions/native-artifact
         with:
           os: ${{ matrix.os }}
+          executables: 'coc-server.*'
 
       # stdin stays open through the pipe from sleep (Windows readline would
       # otherwise read 'close' and shut down).

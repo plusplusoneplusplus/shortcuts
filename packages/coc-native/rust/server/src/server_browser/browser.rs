@@ -71,6 +71,7 @@ pub struct Browser {
     launch: Queue<()>,
     /// Hears the key of a window whose tabs opened, closed or changed.
     changed: mpsc::UnboundedSender<String>,
+    offline: bool,
 }
 
 /// Holds the idle countdown.
@@ -100,11 +101,21 @@ fn find() -> Result<String, String> {
 
 impl Browser {
     pub fn new(changed: mpsc::UnboundedSender<String>) -> Arc<Self> {
+        Self::make(changed, false)
+    }
+
+    /// One whose pages reach nothing, not even this machine.
+    pub fn offline(changed: mpsc::UnboundedSender<String>) -> Arc<Self> {
+        Self::make(changed, true)
+    }
+
+    fn make(changed: mpsc::UnboundedSender<String>, offline: bool) -> Arc<Self> {
         Arc::new_cyclic(|this| Self {
             this: this.clone(),
             state: Mutex::default(),
             launch: Queue::default(),
             changed,
+            offline,
         })
     }
 
@@ -186,7 +197,13 @@ impl Browser {
         let chromium = self.running().await?;
         let cell = Arc::clone(self.state().asked.entry(key.to_owned()).or_default());
         let window = cell.get_or_try_init(|| async {
-            let private = js!({ "disposeOnDetach": true });
+            // Chromium's own offline mode leaves out pop-ups and frames, so
+            // everything goes to a proxy that can't exist.
+            let private = js!({
+                "disposeOnDetach": true,
+                "proxyServer": self.offline.then_some("http://offline.invalid:1"),
+                "proxyBypassList": self.offline.then_some("<-loopback>"),
+            });
             let made = chromium.send("Target.createBrowserContext", &private, None).await?;
             let context = made.prop("browserContextId").js_string();
             let deny = js!({ "behavior": "deny", "browserContextId": context });

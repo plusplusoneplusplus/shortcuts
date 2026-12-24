@@ -257,7 +257,26 @@ fn merged_section(sandbox: &Js) -> Option<String> {
     ))
 }
 
-/// A sandbox thread's chat: the repos it can still add, its project's
+/// Where the thread was before it moved to this computer. What its session
+/// remembers of that place no longer holds.
+fn moved_section(sandbox: &Js) -> Option<String> {
+    let from = sandbox.prop("movedFrom");
+    from.truthy().then(|| {
+        format!(
+            "This thread moved here from another computer ({}) and works on this one ({}) now. \
+             Its files came along, uncommitted changes and Git-ignored files included, unless the \
+             user left one out: what was in `{}` is in `{}`. Nothing else of that computer is \
+             here: programs that ran there, files outside that folder and installed tools. \
+             Dependencies and build output may need to be installed or built again.",
+            from.prop("os").js_string(),
+            std::env::consts::OS,
+            from.prop("rootPath").js_string(),
+            sandbox.prop("rootPath").js_string(),
+        )
+    })
+}
+
+/// A sandbox thread's chat: whether it moved here, the repos it can still add, its project's
 /// instructions (live when this server made the sandbox for its own project,
 /// else the copy sent with the create request) and, when the sandbox is local,
 /// the project files folder. `undefined` when there is nothing to tell.
@@ -268,7 +287,8 @@ pub fn sandbox(data_dir: &str, sandbox: &Js) -> Js {
     let project_id = if local { project_id.js_string() } else { String::new() };
     let project = read(data_dir, &project_id, false);
 
-    let mut sections: Vec<String> = available_section(sandbox).into_iter().collect();
+    let mut sections: Vec<String> =
+        moved_section(sandbox).into_iter().chain(available_section(sandbox)).collect();
     if array(sandbox.prop("repos")).iter().any(|repo| !repo.prop("readOnly").truthy()) {
         sections.push(SANDBOX_PULL_REQUESTS.to_owned());
     }
@@ -287,4 +307,19 @@ pub fn sandbox(data_dir: &str, sandbox: &Js) -> Js {
         return Js::Undef;
     }
     context(sections, strings(writable), Js::Arr(Vec::new()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_thread_that_moved_is_told_its_old_and_new_folder() {
+        let stayed = Js::parse(r#"{"rootPath":"/b/new"}"#).unwrap();
+        assert_eq!(moved_section(&stayed), None);
+        let moved = r#"{"rootPath":"/b/new","movedFrom":{"rootPath":"/a/old","os":"macos"}}"#;
+        let said = moved_section(&Js::parse(moved).unwrap()).unwrap();
+        assert!(said.contains("another computer (macos)"), "{said}");
+        assert!(said.contains("in `/a/old` is in `/b/new`"), "{said}");
+    }
 }

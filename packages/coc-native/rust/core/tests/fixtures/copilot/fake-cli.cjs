@@ -39,6 +39,8 @@
 //                         (`broken`: failed)
 //   session.history.compact -> what it removed; an error when the
 //                         instructions say `fail`
+//   session.history.truncate -> how many events went; an error for the event
+//                         `gone`
 //   session.tasks.list -> the shells a turn started; session.permissions.
 //                         handlePendingPermissionRequest answers a prompt;
 //                         any other `session.*` call -> { success: true }
@@ -113,6 +115,10 @@ function completePrompt(session, sessionId, prompt) {
     if (typed.endsWith('crash now')) process.exit(3);
     if (typed.endsWith('please wait')) {
         session.waiting = true;
+        return;
+    }
+    if (typed.endsWith('no suggestion')) {
+        reply(sessionId, '{"completion":null}');
         return;
     }
     if (completion === undefined) {
@@ -264,6 +270,10 @@ function onSession(id, method, params) {
     switch (method) {
         case 'session.create':
         case 'session.resume':
+            if (params.model && params.model === process.env.FAKE_COPILOT_UNAVAILABLE_MODEL) {
+                write({ jsonrpc: '2.0', id, error: { code: -32602, message: `Model "${params.model}" is not available.` } });
+                return;
+            }
             if (method === 'session.resume' && sessionId === 'missing') {
                 write({ jsonrpc: '2.0', id, error: { code: -32002, message: 'Session not found: missing' } });
                 return;
@@ -292,6 +302,10 @@ function onSession(id, method, params) {
             write({ jsonrpc: '2.0', id, result: { success: true } });
             return;
         case 'session.model.switchTo':
+            if (params.modelId && params.modelId === process.env.FAKE_COPILOT_UNAVAILABLE_MODEL) {
+                write({ jsonrpc: '2.0', id, error: { code: -32602, message: `Model "${params.modelId}" is not available.` } });
+                return;
+            }
             if (session) session.model = params.modelId;
             write({ jsonrpc: '2.0', id, result: {} });
             return;
@@ -304,6 +318,9 @@ function onSession(id, method, params) {
                 success: true, tokensRemoved: 900, messagesRemoved: 1, summaryContent: 'They said hello.',
                 contextWindow: { tokenLimit: 1000, currentTokens: 100, messagesLength: 1, systemTokens: 30, conversationTokens: 60, toolDefinitionsTokens: 10 },
             } });
+            return;
+        case 'session.history.truncate':
+            write({ jsonrpc: '2.0', id, ...(params.eventId === 'gone' ? { error: { code: -32000, message: 'Event not found: gone' } } : { result: { eventsRemoved: 2 } }) });
             return;
         case 'session.plan.readSqlTodos':
             write({ jsonrpc: '2.0', id, result: { rows: [{ id: '1', title: 'Look', status: 'done' }, { id: '2', title: 'Leap', status: 'pending' }] } });

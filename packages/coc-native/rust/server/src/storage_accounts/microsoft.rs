@@ -1,4 +1,4 @@
-//! Microsoft's side of a OneDrive account: which app signs in, where its
+//! OneDrive, and Microsoft's side of its accounts: which app signs in, where its
 //! credentials are, and where Microsoft is. auth-sdk does the sign-in and
 //! renews the tokens.
 //!
@@ -19,10 +19,15 @@ use auth::{
     Account, AppSecretStore, AppSecretStoreOptions, AuthError, CredentialStore, ErrorCode, Refresh,
     Secret, SystemClock,
 };
-use coc_native_core::cloud_storage::onedrive::OneDrive;
-use coc_native_core::cloud_storage::{StorageError, StorageErrorKind, Stored, TokenSource};
+use coc_native_core::cloud_storage::onedrive::{self, OneDrive};
+use coc_native_core::cloud_storage::{
+    Storage, StorageError, StorageErrorKind, Stored, TokenSource,
+};
+use serde_json::Value;
+use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
+use super::provider::{Asked, Provider, SignedIn, StorageApp, Waiting};
 use crate::credentials::uses_os_store;
 use crate::teams_sign_in::browser::make_private;
 
@@ -56,12 +61,8 @@ impl App {
         Self { client_id: MOCK_CLIENT.to_owned(), mock: Some(address) }
     }
 
-    pub fn is_mock(&self) -> bool {
-        self.mock.is_some()
-    }
-
     /// Where the person can open a page of Microsoft's login host.
-    pub fn page(&self, url: String) -> String {
+    fn page(&self, url: String) -> String {
         match &self.mock {
             Some(address) => url.replacen(LOGIN, address, 1),
             None => url,
@@ -69,16 +70,29 @@ impl App {
     }
 }
 
+#[async_trait]
+impl StorageApp for App {
+    fn is_mock(&self) -> bool {
+        self.mock.is_some()
+    }
+
+    async fn open(&self, folder: &Path) -> Result<Arc<dyn Provider>, String> {
+        let opened = Microsoft::open(self.clone(), folder).await;
+        let opened = opened
+            .map_err(|error| format!("Can't keep storage accounts here ({:?})", error.code))?;
+        Ok(Arc::new(opened))
+    }
+}
+
 /// The sign-ins of one data folder.
-pub struct Microsoft {
-    pub app: App,
+struct Microsoft {
+    app: App,
     options: OAuthOptions,
     dependencies: Arc<Dependencies>,
 }
 
 impl Microsoft {
-    /// `folder` keeps the secrets that the system's store doesn't.
-    pub async fn open(app: App, folder: &Path) -> Result<Self, AuthError> {
+    async fn open(app: App, folder: &Path) -> Result<Self, AuthError> {
         let locks = folder.join("auth").join("onedrive");
         make_private(&locks).await?;
         let secrets = AppSecretStore::new(AppSecretStoreOptions {
@@ -116,34 +130,90 @@ impl Microsoft {
         Ok(Self { app, options, dependencies })
     }
 
-    /// Any account may sign in.
-    pub fn sign_in(&self) -> Result<MicrosoftOAuthSignIn, AuthError> {
-        let (options, known) = (self.options.clone(), self.dependencies.clone());
-        MicrosoftOAuthSignIn::with_dependencies(options, None, TIME_LIMIT, known)
-    }
-
     fn tokens(&self, account: Account) -> Result<MicrosoftTokenProvider, AuthError> {
         let source = MicrosoftTokenSource::OAuth { options: self.options.clone(), account };
         let provider = ProviderOptions::new(source, Refresh::Auto);
         MicrosoftTokenProvider::with_dependencies(provider, self.dependencies.clone())
     }
+}
 
-    /// The OneDrive of a signed-in account, which CoC calls `id`.
-    pub fn drive(&self, id: &str, account: Account) -> Stored<OneDrive> {
-        let tokens = Arc::new(Tokens(self.tokens(account).map_err(|error| refused(&error))?));
-        match &self.app.mock {
-            Some(address) => OneDrive::at(&format!("{address}/v1.0"), id, tokens),
-            None => OneDrive::new(id, tokens),
-        }
+/// The account in a stored credential: Microsoft's names for it.
+fn account_of(credential: &Value) -> Result<Account, AuthError> {
+    serde_json::from_value(credential.clone()).map_err(|_| AuthError::new(ErrorCode::StorageFailed))
+}
+
+#[async_trait]
+impl Provider for Microsoft {
+    fn id(&self) -> &'static str {
+        onedrive::PROVIDER
     }
 
-    pub async fn forget(&self, account: Account) -> Result<(), AuthError> {
-        self.tokens(account)?.delete_credentials(&CancellationToken::new()).await
+    fn name(&self) -> &'static str {
+        "OneDrive"
+    }
+
+    async fn sign_in(&self) -> Result<Asked, String> {
+        let failed = |error: AuthError| sign_in_failed(&error);
+        let (options, known) = (self.options.clone(), self.dependencies.clone());
+        // Any account may sign in.
+        let flow = MicrosoftOAuthSignIn::with_dependencies(options, None, TIME_LIMIT, known)
+            .map_err(failed)?;
+        let asked = flow.begin_device().await.map_err(failed)?;
+        Ok(Asked {
+            page: self.app.page(asked.verification_uri.unwrap_or_default()),
+            user_code: asked.user_code,
+            expires_at: asked.expires_at,
+            waiting: Box::new(Flow(flow)),
+        })
+    }
+
+    fn storage(&self, id: &str, credential: &Value) -> Stored<Storage> {
+        let tokens = account_of(credential).and_then(|account| self.tokens(account));
+        let tokens = Arc::new(Tokens(tokens.map_err(|error| refused(&error))?));
+        Ok(Arc::new(match &self.app.mock {
+            Some(address) => OneDrive::at(&format!("{address}/v1.0"), id, tokens),
+            None => OneDrive::new(id, tokens),
+        }?))
+    }
+
+    async fn forget(&self, credential: &Value) -> Result<(), String> {
+        let forget = async {
+            let tokens = self.tokens(account_of(credential)?)?;
+            tokens.delete_credentials(&CancellationToken::new()).await
+        };
+        forget.await.map_err(|error| format!("Can't sign out ({:?})", error.code))
+    }
+}
+
+/// The person enters the code at Microsoft, so none is entered in CoC.
+struct Flow(MicrosoftOAuthSignIn);
+
+#[async_trait]
+impl Waiting for Flow {
+    async fn finish(
+        self: Box<Self>,
+        _: oneshot::Receiver<String>,
+        cancel: &CancellationToken,
+    ) -> Result<SignedIn, String> {
+        let waiting = self.0.wait();
+        tokio::pin!(waiting);
+        // Awaited to its end also when cancelled: it may just have stored the
+        // credential.
+        let signed_in = tokio::select! {
+            signed_in = &mut waiting => signed_in,
+            () = cancel.cancelled() => {
+                self.0.cancel();
+                waiting.await
+            }
+        };
+        let account = signed_in.map_err(|error| sign_in_failed(&error))?.account;
+        let credential = serde_json::to_value(&account).map_err(|error| error.to_string())?;
+        Ok(SignedIn { id: format!("{}.{}", account.tenant, account.id), credential })
     }
 }
 
 /// What the person reads when a sign-in ended without an account.
-pub fn sign_in_failed(error: &AuthError) -> String {
+fn sign_in_failed(error: &AuthError) -> String {
     match error.code {
         ErrorCode::AccessDenied => "Microsoft or your organization declined the sign-in".into(),
         ErrorCode::TokenExpired | ErrorCode::TimedOut => "The code expired. Start again.".into(),

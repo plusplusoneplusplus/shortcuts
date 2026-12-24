@@ -38,9 +38,11 @@ describe.skipIf(why !== undefined)(`Messages into running turns without Node${wh
     const change = (id: string, fields: object) => sql('UPDATE processes SET metadata = ? WHERE id = ?', JSON.stringify({ ...metadata(id), ...fields }), id);
     const waits = (id: string) => (metadata(id).__pendingMessages ?? []) as { content: string; createdAt: string }[];
     const ended = (id: string) => until(() => expect(sql('SELECT status FROM processes WHERE id = ?', id)[0]?.status).toBe('completed'));
+    /** What the agent got, without the requests for a chat's title, which quote it. */
     const log = (provider: string) => {
         const file = path.join(dir, provider === 'claude' ? 'claude.log' : 'cli.log');
-        return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+        const lines = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n') : [];
+        return lines.filter(line => !line.includes('Summarise the following conversation as a short title')).join('\n');
     };
     const send = (chatId: string, text: string, delivery = DeliveryMode.STEER, idempotencyKey = '') =>
         client(ChatService).sendMessage({ chatId, workspaceId: REPO, text, delivery, idempotencyKey });

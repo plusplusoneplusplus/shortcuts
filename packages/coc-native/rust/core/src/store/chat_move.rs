@@ -10,26 +10,28 @@ use std::io::{BufRead, Write};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value as Json};
 
-use super::sql::{insert_sql, integer, named, positional, text};
+use super::sql::{insert_sql, named, positional, text};
 use crate::sqlite::{Database, Error, Result, Row, Value};
 
 struct Table {
     name: &'static str,
     /// The column that names the chat.
     chat: &'static str,
+    /// The column that names the row.
+    key: &'static str,
     /// Holds a number of this database's own, given again on the other side.
     own: Option<&'static str>,
 }
 
 /// In the order they are stored: the others refer to the first.
 const TABLES: [Table; 7] = [
-    Table { name: "processes", chat: "id", own: None },
-    Table { name: "process_results", chat: "process_id", own: None },
-    Table { name: "conversation_turns", chat: "process_id", own: Some("id") },
-    Table { name: "conversation_tool_inventory", chat: "process_id", own: None },
-    Table { name: "crons", chat: "process_id", own: None },
-    Table { name: "wakeups", chat: "process_id", own: None },
-    Table { name: "thread_resolve_requests", chat: "process_id", own: None },
+    Table { name: "processes", chat: "id", key: "id", own: None },
+    Table { name: "process_results", chat: "process_id", key: "process_id", own: None },
+    Table { name: "conversation_turns", chat: "process_id", key: "id", own: Some("id") },
+    Table { name: "conversation_tool_inventory", chat: "process_id", key: "process_id", own: None },
+    Table { name: "crons", chat: "process_id", key: "id", own: None },
+    Table { name: "wakeups", chat: "process_id", key: "id", own: None },
+    Table { name: "thread_resolve_requests", chat: "process_id", key: "process_id", own: None },
 ];
 
 /// Columns with JSON that names the chat's folder or workspace.
@@ -56,7 +58,7 @@ fn failed(what: impl std::fmt::Display) -> Error {
 
 /// The chats stored under `workspace`, oldest first.
 pub fn chats_of(database: &Database, workspace: &str) -> Result<Vec<String>> {
-    let sql = "SELECT id FROM processes WHERE workspace_id = ? ORDER BY rowid";
+    let sql = "SELECT id FROM processes WHERE workspace_id = ? ORDER BY start_time, id";
     let rows = database.prepare(sql).all(&positional(vec![text(workspace)]))?;
     let id = |row: Row| match row.get("id") {
         Some(Value::Text(id)) => Ok(id.clone()),
@@ -73,12 +75,12 @@ pub fn write(database: &Database, id: &str, out: &mut impl Write) -> Result<()> 
             if !database.has_table(table.name)? {
                 continue;
             }
-            let Table { name, chat, .. } = table;
-            let listed = format!("SELECT rowid AS at FROM {name} WHERE {chat} = ? ORDER BY rowid");
-            let one = database.prepare(format!("SELECT * FROM {name} WHERE rowid = ?"));
+            let Table { name, chat, key, .. } = table;
+            let listed = format!("SELECT {key} FROM {name} WHERE {chat} = ? ORDER BY {key}");
+            let one = database.prepare(format!("SELECT * FROM {name} WHERE {key} = ?"));
             for at in database.prepare(listed).all(&positional(vec![text(id)]))? {
-                let at = Value::Integer(integer(&at, "at").unwrap_or_default());
-                let Some(mut row) = one.get(&positional(vec![at]))? else { continue };
+                let at = at.into_values().collect();
+                let Some(mut row) = one.get(&positional(at))? else { continue };
                 if let Some(own) = table.own {
                     row.remove(own);
                 }
@@ -144,7 +146,7 @@ fn store(database: &Database, id: &str, rename: &Rename, from: impl BufRead) -> 
         found |= index == 0;
         rename.apply(&mut row);
         let names: Vec<&str> = row.keys().map(String::as_str).collect();
-        database.prepare(insert_sql("INSERT", table.name, &names)).run(&named(&names, &row))?;
+        database.prepare(insert_sql(table.name, &names)).run(&named(&names, &row))?;
     }
     match found {
         true => Ok(()),
@@ -292,7 +294,7 @@ mod tests {
         check(&to, "c1", &rename(), &packed[..]).unwrap();
         assert_eq!(all(&to, "SELECT id FROM processes").len(), 1);
         // The second time it replaces the first.
-        assert_eq!(chats_of(&from, "ws-a").unwrap(), ["other", "c1"]);
+        assert_eq!(chats_of(&from, "ws-a").unwrap(), ["c1", "other"]);
         for _ in 0..2 {
             read(&to, "c1", &rename(), &packed[..]).unwrap();
         }

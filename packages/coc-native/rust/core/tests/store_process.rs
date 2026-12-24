@@ -2,6 +2,9 @@
 //! forge's `SqliteProcessStore` suites cover the same behavior end to end
 //! through the addon.
 
+#[path = "support/chat_database.rs"]
+mod chat_database;
+
 use coc_native_core::sqlite::process_reads::ProcessFilter;
 use coc_native_core::sqlite::{Database, Error, Row, Value};
 use coc_native_core::store::process;
@@ -12,7 +15,7 @@ fn text(value: &str) -> Value {
 }
 
 fn open() -> Database {
-    let database = Database::open(":memory:", false).unwrap();
+    let database = chat_database::open();
     schema::initialize(&database).unwrap();
     database
 }

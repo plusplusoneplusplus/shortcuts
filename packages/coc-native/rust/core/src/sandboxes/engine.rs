@@ -107,6 +107,15 @@ fn refuse(status: u16, message: impl Into<String>) -> Refusal {
     Refusal { status: Some(status), message: message.into() }
 }
 
+fn local_file_message(error: &str) -> String {
+    if error.starts_with("Sandbox kept: ") {
+        error.to_owned()
+    } else {
+        "Sandbox kept: local files could not be saved. Check the server log, then close again."
+            .to_owned()
+    }
+}
+
 fn not_found(id: &str) -> Refusal {
     refuse(404, format!("Sandbox \"{id}\" not found"))
 }
@@ -603,6 +612,10 @@ fn inspected<T>(result: Result<T, ToolError>) -> Done<T> {
 }
 
 impl<H: Host + Send + Sync + 'static> Engine<H> {
+    pub fn data_dir(&self) -> &str {
+        &self.0.data_dir
+    }
+
     pub fn new(data_dir: String, host: H) -> Self {
         Engine(Arc::new(Inner {
             host,
@@ -975,9 +988,18 @@ impl<H: Host + Send + Sync + 'static> Engine<H> {
                     unsaved |= saved || local_files::has_conflicts(&inner.data_dir, id)?;
                 }
                 Err(error) => {
-                    let message = "Sandbox kept: local files could not be saved or exceed the backup size limit.";
-                    inner.warn("save-local-files", &error.message).await;
-                    return Err(inner.keep_for_later(&record, options, message).await?);
+                    let message = local_file_message(&error.message);
+                    inner
+                        .warn(
+                            "save-local-files",
+                            if error.message.starts_with("Sandbox kept: ") {
+                                &message
+                            } else {
+                                &error.message
+                            },
+                        )
+                        .await;
+                    return Err(inner.keep_for_later(&record, options, &message).await?);
                 }
             }
         }
@@ -1091,9 +1113,18 @@ impl<H: Host + Send + Sync + 'static> Engine<H> {
         }
         if status(record) == "ready" && options.park != "never" {
             if let Err(error) = self.save_local_files(record, trees, true).await {
-                let message = "Sandbox kept: local files changed or could not be saved.";
-                inner.warn("verify-local-files", &error.message).await;
-                return Err(inner.keep_for_later(record, options, message).await?);
+                let message = local_file_message(&error.message);
+                inner
+                    .warn(
+                        "verify-local-files",
+                        if error.message.starts_with("Sandbox kept: ") {
+                            &message
+                        } else {
+                            &error.message
+                        },
+                    )
+                    .await;
+                return Err(inner.keep_for_later(record, options, &message).await?);
             }
         }
         if status(record) == "ready" && options.park == "never" && !options.force {

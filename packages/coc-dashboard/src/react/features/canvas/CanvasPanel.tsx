@@ -12,7 +12,7 @@
  */
 
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
-import type { File } from '@plusplusoneplusplus/coc-api';
+import { DocumentKind, type File } from '@plusplusoneplusplus/coc-api';
 import { canvasIdOf, canvasTypeOf, chatIdOf, revisionOf, type CanvasDoc } from './canvasRecords';
 import { useCocClient, useUnresolvedRemoteServer } from '../../repos/cloneRouting';
 import { RemoteServerPending } from './components/RemoteServerPending';
@@ -28,6 +28,7 @@ import { useCanvasSelection } from './hooks/useCanvasSelection';
 import { useCanvasExport } from './hooks/useCanvasExport';
 import { useCreateKustoCanvas } from './hooks/useCreateKustoCanvas';
 import { CanvasPanelHeader } from './components/CanvasPanelHeader';
+import { ShareMenu } from './components/ShareMenu';
 import { CanvasPanelBanners } from './components/CanvasPanelBanners';
 import { CanvasSelectionToolbar } from './components/CanvasSelectionToolbar';
 import { CanvasBodyRenderer } from './components/CanvasBodyRenderer';
@@ -265,6 +266,8 @@ function CanvasPanelBody({
                 onReloadExtension={isCopilotExtension ? extensionReload?.run : undefined}
                 reloadExtensionDisabled={extensionReload?.disabled}
                 onPopOut={onPopOut}
+                share={canvas?.document?.kind === DocumentKind.ARTIFACT
+                    ? <ShareMenu key={canvas.path} client={client} documentId={canvas.path} revision={canvas.revision} /> : undefined}
                 comments={commentsEnabled ? {
                     open: commentsOpen,
                     unresolved: comments.comments.filter(c => c.status !== 'resolved').length,

@@ -22,6 +22,7 @@ use serde_json::json;
 use super::settings::{invalid, value_of, Context, Values};
 use super::{failed, Answer, Code, ConnectError};
 use crate::accounts::Service as Accounts;
+use crate::prompt_completion::PromptCompletion;
 
 const PROVIDERS_FILE: &str = "providers.json";
 const BINDINGS: &str = "accounts.bindings.";
@@ -29,6 +30,7 @@ const BINDINGS: &str = "accounts.bindings.";
 /// Where one key is kept.
 #[derive(Clone, Copy, PartialEq)]
 enum Key<'a> {
+    PromptAutocompleteStatus,
     AdoOrgUrl,
     /// Write-only.
     Tavily,
@@ -44,6 +46,7 @@ enum Key<'a> {
 
 fn named(key: &str) -> Option<Key<'_>> {
     Some(match key {
+        "promptAutocomplete.status" => Key::PromptAutocompleteStatus,
         "integrations.adoOrgUrl" => Key::AdoOrgUrl,
         "integrations.tavilyApiKey" => Key::Tavily,
         "integrations.hasTavilyApiKey" => Key::HasTavily,
@@ -71,11 +74,17 @@ fn find<'a>(scope: &SettingScope, key: &'a str) -> Option<Key<'a>> {
 pub struct SettingKeys {
     /// The account settings, while this process owns them.
     accounts: Option<Accounts>,
+    completion: Option<PromptCompletion>,
 }
 
 impl SettingKeys {
     pub fn new(accounts: Option<Accounts>) -> Self {
-        SettingKeys { accounts }
+        SettingKeys { accounts, completion: None }
+    }
+
+    pub fn with_completion(mut self, completion: Option<PromptCompletion>) -> Self {
+        self.completion = completion;
+        self
     }
 
     /// Whether `key` is one of these at this scope.
@@ -101,6 +110,10 @@ impl SettingKeys {
         for name in keys {
             let Some(key) = find(scope, name) else { continue };
             let value = match key {
+                Key::PromptAutocompleteStatus => {
+                    let completion = self.completion.as_ref().ok_or(Answer::Decline)?;
+                    Some(completion.served_status().await?.ok_or(Answer::Decline)?)
+                }
                 Key::AdoOrgUrl => {
                     let url = providers(&context.data_dir).prop("ado").prop("orgUrl");
                     Some(if url.is_nullish() { Js::str("") } else { url })
@@ -153,7 +166,7 @@ impl SettingKeys {
             .collect();
         let read_only: Vec<&str> = found
             .iter()
-            .filter(|(_, key, _)| *key == Key::HasTavily)
+            .filter(|(_, key, _)| matches!(key, Key::HasTavily | Key::PromptAutocompleteStatus))
             .map(|(name, ..)| *name)
             .collect();
         if !read_only.is_empty() {
@@ -180,7 +193,7 @@ impl SettingKeys {
         match key {
             Key::AdoOrgUrl => save_provider(context, "ado", "orgUrl", name, value),
             Key::Tavily => save_provider(context, "tavily", "apiKey", name, value),
-            Key::HasTavily => Ok(()),
+            Key::HasTavily | Key::PromptAutocompleteStatus => Ok(()),
             Key::ApprovedSites => {
                 let sites = match value {
                     None => Js::Undef,
