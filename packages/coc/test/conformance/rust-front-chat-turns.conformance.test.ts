@@ -748,7 +748,7 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
             });
             /** As {@link same}, with the tasks that were queued and how the chat list groups the chats. */
             const sameRun = <T>(play: (host: Host) => Promise<T>, sent: RegExp) => same(async host => {
-                const tasks = () => host.query('SELECT id, type, status, payload, config, error FROM queue_tasks ORDER BY rowid');
+                const tasks = () => host.query('SELECT id, type, status, payload, config, error FROM queue_tasks ORDER BY created_at, id');
                 const groups = () => host.query('SELECT group_id, type, title, status, hidden, extra, completed_at IS NOT NULL AS ended FROM task_groups ORDER BY rowid');
                 const known = new Set([...tasks(), ...groups()].map(({ id, group_id }) => id ?? group_id));
                 const seen = await play(host);

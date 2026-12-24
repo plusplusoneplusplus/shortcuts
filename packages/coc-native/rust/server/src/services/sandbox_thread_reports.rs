@@ -1380,6 +1380,7 @@ pub fn sandbox_json(sandbox: &Sandbox) -> Js {
             ("server", Js::str(&origin.server)),
             ("project", some(&origin.project)),
             ("instructions", some(&origin.instructions)),
+            ("label", some(&origin.label)),
         ])
     });
     let first_chat = sandbox.first_chat.as_ref().map_or(Js::Undef, |chat| {

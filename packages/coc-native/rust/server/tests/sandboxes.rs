@@ -126,14 +126,17 @@ async fn lists_the_overview_from_the_chat_database() {
         "sb2",
         &record(
             "sb2",
-            json!({ "origin": { "server": "srv-a", "project": "p1" }, "repos": repos, "startup": startup, "available": [{ "name": "lib", "url": "l" }] }),
+            json!({ "origin": { "server": "srv-a", "project": "p1", "label": "Old name" }, "repos": repos, "startup": startup, "available": [{ "name": "lib", "url": "l" }] }),
         ),
     );
     put(&db, "sb3", &record("sb3", json!({ "status": "removed" })));
     put(
         &db,
         "sb4",
-        &record("sb4", json!({ "status": "parked", "parkedAt": at(5), "updatedAt": at(40) })),
+        &record(
+            "sb4",
+            json!({ "status": "parked", "parkedAt": at(5), "updatedAt": at(40), "origin": { "server": "srv-b", "label": "Mac" } }),
+        ),
     );
     chat(
         &db,
@@ -157,10 +160,13 @@ async fn lists_the_overview_from_the_chat_database() {
     let (parked, remote, local) = (&sandboxes[0], &sandboxes[1], &sandboxes[2]);
     assert_eq!(parked["state"], "SANDBOX_STATE_PARKED");
     assert_eq!(parked["parkedAt"], "2026-01-01T00:00:05Z");
+    // A server this one saved no label for goes by the name it gave.
+    assert_eq!(parked["serverLabel"], "Mac");
     assert_eq!(local["projectName"], "Mine");
     assert_eq!(local["local"], true);
     assert_eq!(local["sizeBytes"], "10");
     assert_eq!(remote["serverId"], "srv-a");
+    // The label saved here comes first.
     assert_eq!(remote["serverLabel"], "Laptop");
     assert_eq!(remote["projectId"], "p1");
     // This process owns the sandboxes and has not measured them: not Node's numbers.
@@ -184,7 +190,7 @@ async fn lists_the_overview_from_the_chat_database() {
     assert_eq!(second["parentChatId"], "c1");
     let asked = front.node_got();
     assert_eq!(asked.len(), 1);
-    assert_eq!(asked[0].1, r#"{"servers":["srv-a"]}"#);
+    assert_eq!(asked[0].1, r#"{"servers":["srv-a","srv-b"]}"#);
 }
 
 const CREATE: &str = "SandboxService/CreateSandbox";
@@ -1046,7 +1052,7 @@ async fn a_thread_on_another_server_takes_its_files_skills_and_first_message_alo
             "repos": [{ "url": "https://github.com/o/app" }],
             "available": [{ "url": "https://github.com/o/lib", "readOnly": true }],
             "title": "Do it",
-            "origin": { "server": "me", "project": "group-p1", "instructions": "Be kind" },
+            "origin": { "server": "me", "project": "group-p1", "instructions": "Be kind", "label": "Desk" },
             "projectExtensions": { "mcpOff": ["m"] },
             "pluginSnapshot": { "globalEnabled": true },
             "firstChat": {

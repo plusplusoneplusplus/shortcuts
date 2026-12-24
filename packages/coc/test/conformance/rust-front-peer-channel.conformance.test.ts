@@ -86,6 +86,9 @@ describe.skipIf(why !== undefined)(`Rust front event channel${why ? ` [skipped: 
         const [result] = (read as { ok: { results: { accepted: boolean; resultJson: unknown }[] } }).ok.results;
         expect(result.accepted).toBe(true);
         expect(result.resultJson).toMatchObject({ status: 200, body: { server: { identity: '<identity>' } } });
+        // Another server never learns this one's paths.
+        const { server } = (result.resultJson as { body: { server: Record<string, unknown> } }).body;
+        expect([server.dataDir, server.configFilePath]).toEqual([undefined, undefined]);
 
         await same(side => settled(side.peers.deliver({ from: 'peer-x', to: 'another-server', events: [rpcCall('elsewhere', 'ServerService/GetServer', {})] })));
         await same(side => settled(side.peers.deliver({ from: 'peer-x', to: side.identity, events: [rpcCall('forbidden', 'ChatService/DeleteChat', { chatId: 'x' })] })));
