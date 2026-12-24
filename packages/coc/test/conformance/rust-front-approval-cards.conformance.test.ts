@@ -3,7 +3,8 @@
  * (`COC_SERVER_WITHOUT_NODE`), from the first message to the stored reply: a
  * dangerous command of the agent and a CoC tool that the repo's settings make
  * wait for a yes. Nothing runs before it, nor after a no, nor when the agent
- * dies while the card is open. The Copilot CLI is the fake one of other
+ * dies or the chat is stopped while the card is open. Also how a turn that
+ * runs is stopped or marked failed there. The Copilot CLI is the fake one of other
  * tests. Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
@@ -44,6 +45,9 @@ describe.skipIf(why !== undefined)(`Approval cards without Node${why ? ` [skippe
     const allowed = () => log().split('\n')
         .filter(line => line.includes('handlePendingPermissionRequest'));
     const ended = (id: string, status: string) => until(() => expect(query('SELECT status FROM processes WHERE id = ?', id)[0]?.status).toBe(status));
+
+    /** Once no task waits or runs. */
+    const idle = () => until(() => expect(query("SELECT id FROM queue_tasks WHERE status IN ('queued', 'running') AND id != ?", '')).toEqual([]));
 
     async function agentDies(id: string) {
         process.kill(Number(fs.readFileSync(path.join(dir, 'cli.pid'), 'utf8')), 'SIGKILL');
@@ -109,6 +113,35 @@ describe.skipIf(why !== undefined)(`Approval cards without Node${why ? ` [skippe
         expect(await pending(chat.id)).toEqual([]);
         await expect(chat.answer('approve-once')).rejects.toThrow();
         expect(allowed().slice(before).join()).not.toContain('approve');
+    }, 60_000);
+
+    it('a dangerous command of a chat that is stopped meanwhile', async () => {
+        const before = allowed().length;
+        const chat = await waiting('ask permission: rm -rf /');
+        const { chat: stopped, restoredMessages } = await client(ChatService).stopChat({ id: chat.id });
+        expect(stopped!.pendingQuestions).toEqual([]);
+        expect(restoredMessages).toEqual([]);
+        expect(query('SELECT status FROM processes WHERE id = ?', chat.id)[0].status).toBe('cancelled');
+        await expect(chat.answer('approve-once')).rejects.toThrow();
+        await idle();
+        expect(await pending(chat.id)).toEqual([]);
+        expect(allowed().slice(before).join()).not.toContain('approve');
+    }, 60_000);
+
+    it.each([[false, 'cancelled'], [true, 'failed']])('a turn that is ended while it runs (as failed: %s)', async (forceFail, status) => {
+        const { chat } = await client(ChatService).createChat({ repoId: REPO, text: 'please wait', mode: ChatMode.ASK, title: 'Waits', model: { provider: 'copilot' } });
+        const id = chat!.id;
+        await until(() => expect(log()).toMatch(/session\.send.*please wait/));
+        await client(ChatService).stopChat({ id, forceFail, reason: forceFail ? 'It hangs' : '' });
+        const [stored] = query('SELECT status, error FROM processes WHERE id = ?', id);
+        expect(stored).toEqual({ status, error: forceFail ? 'It hangs' : null });
+        await idle();
+        expect(query('SELECT status FROM queue_tasks WHERE id = ?', id.replace('queue_', ''))).toEqual([{ status }]);
+        // The end of its turn changes nothing any more, and the queue goes on.
+        const next = await client(ChatService).createChat({ repoId: REPO, text: 'hello', mode: ChatMode.AUTOPILOT, title: 'Next', model: { provider: 'copilot' } });
+        await ended(next.chat!.id, 'completed');
+        expect(query('SELECT status, error FROM processes WHERE id = ?', id)).toEqual([stored]);
+        if (!forceFail) {await expect(client(ChatService).stopChat({ id })).resolves.toMatchObject({ restoredMessages: [] });}
     }, 60_000);
 
     it.each(['approve-once', 'deny', undefined])('a tool that needs a yes: %s', async answer => {

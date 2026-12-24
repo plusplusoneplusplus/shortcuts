@@ -14,7 +14,7 @@ pub mod onedrive;
 pub mod shares;
 
 #[cfg(test)]
-mod fake_onedrive;
+mod mocked;
 
 /// Who can open a link. Every link only shows the file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

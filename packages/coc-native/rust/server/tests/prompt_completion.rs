@@ -160,7 +160,9 @@ async fn settings_keep_a_model_failure_that_the_catalog_did_not_predict() {
     assert_eq!(server.found("ai").await, pair("", ""));
     let status = server.status().await;
     assert_eq!(status["model"], "fake-large");
-    assert!(status["error"].as_str().unwrap().contains("not available"));
+    let error = status["error"].as_str().unwrap();
+    assert!(error.contains("fake-large"), "{error}");
+    assert!(error.contains("not available"), "{error}");
     assert_eq!(server.internal_status().await, json!({ "status": status }));
 }
 

@@ -300,6 +300,10 @@ function onSession(id, method, params) {
             write({ jsonrpc: '2.0', id, result: { success: true } });
             return;
         case 'session.model.switchTo':
+            if (params.modelId && params.modelId === process.env.FAKE_COPILOT_UNAVAILABLE_MODEL) {
+                write({ jsonrpc: '2.0', id, error: { code: -32602, message: `Model "${params.modelId}" is not available.` } });
+                return;
+            }
             if (session) session.model = params.modelId;
             write({ jsonrpc: '2.0', id, result: {} });
             return;

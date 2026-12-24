@@ -50,6 +50,7 @@ import { applyMockProjectGroupMask, mockCreateProjectRepos } from './mock-projec
 import { createMockAdmin, defaultMockLogs } from './mock-admin';
 import { createMockSettingService, defaultMockSettingDefinitions } from './mock-settings';
 import { SettingService } from '../gen/coc/v1/setting_pb';
+import { ShareService } from '../gen/coc/v1/share_pb';
 import { CommentService } from '../gen/coc/v1/comment_pb';
 import { createMockCommentService } from './mock-comments';
 import { createMockRemoteServers, defaultMockRemoteServers } from './mock-remote-servers';
@@ -59,6 +60,7 @@ import { createMockVoice } from './mock-voice';
 import { createMockProjectContext, defaultMockContext } from './mock-project-context';
 import { createMockRepos, mockDiscoverRepos } from './mock-repos';
 import { createMockChatList, mockUnreadCount } from './mock-chat-list';
+import { createMockShareService } from './mock-shares';
 import { createMockSideNotes } from './mock-side-notes';
 import { QueueSchema, QueueStatsSchema } from '../gen/coc/v1/queue_pb';
 import type { Timestamp } from '@bufbuild/protobuf/wkt';
@@ -1187,6 +1189,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(SandboxService, sandboxes);
         router.service(ServerService, { ...server, ...(({ dataStats: _, ...methods }) => methods)(admin), ...remoteServers, ...device });
         router.service(SettingService, notifyOnWrites(settings, changes, ['config']));
+        router.service(ShareService, createMockShareService());
         router.service(WorkItemService, notifyOnWrites(workItems, changes, ['work_items']));
     };
 
@@ -1204,6 +1207,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         SandboxService,
         ServerService,
         SettingService,
+        ShareService,
         WorkItemService,
     ] };
 }
