@@ -47,6 +47,7 @@ use crate::clocks::Clocks;
 use crate::internal::{argument, ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, RpcError, Upstream};
 use crate::services::pull_request_cache::now_ms;
+use crate::timer_lane::{Handover, Lane, Place};
 
 /// How long ended wake-ups are kept (coc's `WAKEUP_RETENTION_MS`).
 const WAKEUP_RETENTION_MS: f64 = 7.0 * 24.0 * 60.0 * 60.0 * 1000.0;
@@ -68,6 +69,8 @@ struct Shared {
     /// Set once Node is healthy and has chat timers on; no clock runs before.
     node: OnceLock<Upstream>,
     clocks: Clocks<Timer>,
+    /// Due timers hand their messages over earliest due first.
+    lane: Arc<Lane>,
     state: Mutex<State>,
 }
 
@@ -122,6 +125,7 @@ impl ChatTimers {
             delivery,
             node: OnceLock::new(),
             clocks: Clocks::new(now_ms),
+            lane: Arc::default(),
             state: Mutex::default(),
         }))
     }
@@ -165,7 +169,7 @@ impl ChatTimers {
                 }
                 let Now { id, note } = argument(body)?;
                 // The turn can take hours.
-                tokio::spawn(timers.fire(id, note));
+                tokio::spawn(timers.fire(id, note, None));
                 Ok(Value::Null)
             }
         });
@@ -358,19 +362,32 @@ impl ChatTimers {
     fn arm_wakeup(&self, wakeup: &WakeupRecord) {
         if wakeup.status == "pending" {
             let now = now_ms();
-            let due = now + wakeup_delay_ms(date_parse(&wakeup.fires_at), now);
-            self.arm(Timer::Wakeup(wakeup.id.clone()), due);
+            let fires_at = date_parse(&wakeup.fires_at);
+            let due = now + wakeup_delay_ms(fires_at, now);
+            // An overdue one goes by when it was due, like a cron.
+            let since = if fires_at.is_nan() { due } else { fires_at.min(due) };
+            self.arm_since(Timer::Wakeup(wakeup.id.clone()), due, since);
         }
     }
 
     fn arm(&self, timer: Timer, due_ms: f64) {
-        self.0.clocks.set(timer.clone(), due_ms, self.clone().due(timer));
+        self.arm_since(timer, due_ms, due_ms);
     }
 
-    async fn due(self, timer: Timer) {
+    /// Fire `timer` at `due_ms`, in the lane as one due since `since_ms`.
+    fn arm_since(&self, timer: Timer, due_ms: f64, since_ms: f64) {
+        // One that is due already takes its place now, before any of those set
+        // with it can go: they all go at once, and must go in due order.
+        let place = (due_ms <= now_ms()).then(|| self.0.lane.join(since_ms));
+        self.0.clocks.set(timer.clone(), due_ms, self.clone().due(timer, since_ms, place));
+    }
+
+    async fn due(self, timer: Timer, since_ms: f64, place: Option<Place>) {
+        let place = place.unwrap_or_else(|| self.0.lane.join(since_ms));
+        let handover = place.first().await;
         match timer {
-            Timer::Cron(id) => self.tick(id).await,
-            Timer::Wakeup(id) => self.fire(id, None).await,
+            Timer::Cron(id) => self.tick(id, handover).await,
+            Timer::Wakeup(id) => self.fire(id, None, Some(handover)).await,
         }
     }
 
@@ -378,7 +395,8 @@ impl ChatTimers {
     // Crons
     // ------------------------------------------------------------------
 
-    async fn tick(self, id: String) {
+    /// `handover` is let go once Node or the chat has the message.
+    async fn tick(self, id: String, handover: Handover) {
         let Some(node) = self.0.node.get() else { return };
         let (timers, cron_id) = (self.clone(), id.clone());
         let tick =
@@ -408,7 +426,7 @@ impl ChatTimers {
                 },
                 name: Some(&format!("[Cron] {what}")),
             };
-            let sent = delivery.send(node, &message).await;
+            let sent = delivery.send_then(node, &message, || handover.done()).await;
             let done = match sent {
                 // Someone who takes the message back is not a failure.
                 Ok(outcome) => {
@@ -424,7 +442,9 @@ impl ChatTimers {
             }
             return;
         }
-        if let Err(error) = rpc::slow_query(node, "cron-fire", &json!({ "id": id })).await {
+        let fired = rpc::slow_query(node, "cron-fire", &json!({ "id": id })).await;
+        drop(handover);
+        if let Err(error) = fired {
             eprintln!("[coc-server] cron {id} could not send its message: {error}");
             if let Err(error) = self.cron_done(id.clone(), false).await {
                 eprintln!("[coc-server] cron {id} could not record that: {error}");
@@ -506,7 +526,9 @@ impl ChatTimers {
 
     /// Send a wake-up's message, after `note` when it comes early, and record
     /// how its turn ended.
-    async fn fire(self, id: String, note: Option<String>) {
+    /// `handover`, of a wake-up that came due, is let go once Node or the chat
+    /// has the message.
+    async fn fire(self, id: String, note: Option<String>, handover: Option<Handover>) {
         let Some(node) = self.0.node.get() else { return };
         {
             let clocks = &self.0.clocks;
@@ -515,7 +537,7 @@ impl ChatTimers {
             }
             clocks.clear(&Timer::Wakeup(id.clone()));
         }
-        let fired = self.fire_once(node, &id, note).await;
+        let fired = self.fire_once(node, &id, note, handover).await;
         self.state().firing.remove(&id);
         match fired {
             Ok(Some(event)) => tell(node, event, &id).await,
@@ -535,7 +557,13 @@ impl ChatTimers {
         node: &Upstream,
         id: &str,
         note: Option<String>,
+        handover: Option<Handover>,
     ) -> Result<Option<&'static str>, String> {
+        let handed_over = || {
+            if let Some(handover) = &handover {
+                handover.done();
+            }
+        };
         let wakeup_id = id.to_owned();
         let still_wanted = self.0.chats.transaction(move |database| {
             let waiting = cron::get_wakeup(database, &wakeup_id)?.filter(|w| w.status == "pending");
@@ -567,7 +595,7 @@ impl ChatTimers {
                 },
                 name: None,
             };
-            delivery.send(node, &message).await?.failure()
+            delivery.send_then(node, &message, handed_over).await?.failure()
         } else {
             let body = json!({ "id": id, "note": note });
             match rpc::query_and_wait(node, "wakeup-fire", &body).await {
