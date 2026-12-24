@@ -12,8 +12,11 @@
 //!
 //! Node still queues what somebody asks for (`messaging-request`), because it
 //! knows a chat's settings and lets one thing at a time happen to a chat. It
-//! calls here for the questions of its turns and for the jobs it starts; those
-//! calls wait until what an earlier run left is settled.
+//! calls here for the questions of its turns and for the jobs it starts.
+//!
+//! This starts in two steps, because Node's start waits for the first: Node
+//! calls `restore` once it has the chats and the queue, which settles what an
+//! earlier run left ([`Past`]). The rest needs Node to be up ([`Parts`]).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -52,9 +55,20 @@ struct Shared {
     chats: ChatDatabase,
     queues: TaskQueues,
     catalog: AgentCatalog,
+    answered: mpsc::UnboundedSender<()>,
     feeds: Mutex<Option<Feeds>>,
-    /// Set once what an earlier run left is settled, or it could not start.
-    started: watch::Sender<Option<Result<Parts, String>>>,
+    /// Set once what an earlier run left is settled, or that failed.
+    past: watch::Sender<Option<Result<Past, String>>>,
+    /// Set once Node is up too.
+    started: watch::Sender<Option<Parts>>,
+}
+
+/// What is saved: the requests that wait for their answer, and the jobs whose
+/// end is still to be told.
+#[derive(Clone)]
+struct Past {
+    answers: WhatsAppAnswers,
+    notices: JobNotices,
 }
 
 /// What happens elsewhere, from the moment this was made.
@@ -62,15 +76,16 @@ struct Feeds {
     tasks: mpsc::UnboundedReceiver<TaskEvent>,
     ended: mpsc::UnboundedReceiver<Ended>,
     whatsapp: mpsc::UnboundedReceiver<Inbound>,
+    /// Tries to send an answer that are over.
+    answered: mpsc::UnboundedReceiver<()>,
 }
 
 #[derive(Clone)]
 struct Parts {
+    past: Past,
     node: Upstream,
-    answers: WhatsAppAnswers,
     requests: WhatsAppRequests,
     questions: QuestionRelay,
-    notices: JobNotices,
     /// The questions that Node's turns wait for, by the name Node gave them.
     held: Arc<Mutex<HashMap<String, Held>>>,
 }
@@ -99,8 +114,16 @@ fn log(what: &str, done: Result<(), String>) {
 }
 
 /// The calls Node makes.
-const OPERATIONS: [&str; 7] =
-    ["track", "queue-result", "reconcile", "origin", "ask", "question-settled", "turn-ended"];
+const OPERATIONS: [&str; 8] = [
+    "restore",
+    "track",
+    "queue-result",
+    "reconcile",
+    "origin",
+    "ask",
+    "question-settled",
+    "turn-ended",
+];
 
 impl Messaging {
     pub fn new(
@@ -109,56 +132,81 @@ impl Messaging {
         queues: TaskQueues,
         catalog: AgentCatalog,
     ) -> Self {
-        let feeds =
-            Feeds { tasks: queues.follow(), ended: queues.listen(), whatsapp: whatsapp.hear() };
-        let (feeds, started) = (Mutex::new(Some(feeds)), watch::Sender::new(None));
-        Self(Arc::new(Shared { whatsapp, chats, queues, catalog, feeds, started }))
+        let (answered, tries) = mpsc::unbounded_channel();
+        let feeds = Feeds {
+            tasks: queues.follow(),
+            ended: queues.listen(),
+            whatsapp: whatsapp.hear(),
+            answered: tries,
+        };
+        let (past, started) = (watch::Sender::new(None), watch::Sender::new(None));
+        let feeds = Mutex::new(Some(feeds));
+        let shared = Shared { whatsapp, chats, queues, catalog, answered, feeds, past, started };
+        Self(Arc::new(shared))
     }
 
-    /// Settles what an earlier run left, then follows the chat apps and the
-    /// tasks. Node must be up.
+    /// Settles what an earlier run left; the first call counts.
+    async fn restore(&self) -> Result<(), String> {
+        if self.0.past.borrow().is_none() {
+            let past = self.open();
+            if let Ok(past) = &past {
+                log("Could not restore answers", past.answers.restore().await);
+                // Before anything new is sent: a notice cut off while it was
+                // sent is never sent again.
+                log("Could not restore notices", past.notices.settle_past().await);
+            }
+            self.0.past.send_replace(Some(past));
+        }
+        self.past().await.map(drop)
+    }
+
+    fn open(&self) -> Result<Past, String> {
+        let Shared { whatsapp, chats, queues, answered, .. } = &*self.0;
+        let data_dir = self.data_dir()?;
+        let own = Arc::new(OwnChats { chats: chats.clone(), queues: queues.clone() });
+        let (receipts, channel) = (Receipts::open(&data_dir)?, Arc::new(whatsapp.clone()));
+        let answers = WhatsAppAnswers::new(receipts, channel, own.clone(), answered.clone());
+        let transports: Vec<Arc<dyn NoticeTransport>> = vec![Arc::new(answers.clone())];
+        let notices = JobNotices::new(&data_dir, transports, own);
+        Ok(Past { answers, notices })
+    }
+
+    fn data_dir(&self) -> Result<String, String> {
+        let data_dir = self.0.chats.data_dir().ok_or("the chat database is not open")?;
+        Ok(data_dir.to_string_lossy().into_owned())
+    }
+
+    /// Follows the chat apps and the tasks. Node must be up.
     pub async fn start(self, node: Upstream) {
         let Some(feeds) = lock(&self.0.feeds).take() else { return };
-        let (settled, answers_settled) = mpsc::unbounded_channel();
-        let parts = match self.open(node, settled) {
+        let parts = match self.past().await.and_then(|past| self.connect(past, node)) {
             Ok(parts) => parts,
-            Err(error) => {
-                eprintln!("[messaging] Could not start: {error}");
-                self.0.started.send_replace(Some(Err(error)));
-                return;
-            }
+            Err(error) => return eprintln!("[messaging] Could not start: {error}"),
         };
-        log("Could not restore answers", parts.answers.restore().await);
-        // Before anything new is sent: a notice cut off while it was sent is
-        // never sent again.
-        log("Could not restore notices", parts.notices.restore().await);
-        self.0.started.send_replace(Some(Ok(parts.clone())));
-        tokio::spawn(parts.answers.clone().follow(feeds.ended));
-        tokio::spawn(parts.clone().follow_answers(answers_settled));
-        tokio::spawn(parts.clone().follow_tasks(feeds.tasks));
+        self.0.started.send_replace(Some(parts.clone()));
+        let Past { answers, notices } = parts.past.clone();
+        tokio::spawn(answers.follow(feeds.ended));
+        tokio::spawn(parts.past.clone().follow_answers(feeds.answered));
+        tokio::spawn(parts.past.clone().follow_tasks(feeds.tasks));
+        tokio::spawn(async move {
+            log("Could not reconcile notices", notices.reconcile(None).await);
+        });
         parts.follow_whatsapp(feeds.whatsapp).await;
     }
 
-    fn open(&self, node: Upstream, settled: mpsc::UnboundedSender<()>) -> Result<Parts, String> {
-        let Shared { whatsapp, chats, queues, catalog, .. } = &*self.0;
-        let (chats, queues) = (chats.clone(), queues.clone());
-        let data_dir = chats.data_dir().ok_or("the chat database is not open")?;
-        let data_dir = data_dir.to_string_lossy().into_owned();
-        let own = Arc::new(OwnChats { chats: chats.clone(), queues: queues.clone() });
-        let asks = Arc::new(NodeChats { node: node.clone(), chats: own.clone() });
-        let receipts = Receipts::open(&data_dir)?;
-        let channel = Arc::new(whatsapp.clone());
-        let answers = WhatsAppAnswers::new(receipts, channel, own.clone(), settled);
+    fn connect(&self, past: Past, node: Upstream) -> Result<Parts, String> {
+        let Shared { chats, queues, catalog, .. } = &*self.0;
+        let (chats, queues, catalog) = (chats.clone(), queues.clone(), catalog.clone());
+        let own = OwnChats { chats: chats.clone(), queues: queues.clone() };
+        let asks = Arc::new(NodeChats { node: node.clone(), chats: own });
+        let answers = past.answers.clone();
         let transports: Vec<Arc<dyn QuestionTransport>> = vec![Arc::new(answers.clone())];
         let questions = QuestionRelay::new(transports, asks.clone());
-        let transports: Vec<Arc<dyn NoticeTransport>> = vec![Arc::new(answers.clone())];
-        let notices = JobNotices::new(&data_dir, transports, own);
-        let catalog = catalog.clone();
         let sources = OwnSources { chats, queues, catalog, node: node.clone() };
         let commands = Arc::new(Commands::new(Arc::new(sources)));
         let requests =
-            WhatsAppRequests::new(&data_dir, answers.clone(), questions.clone(), commands, asks);
-        Ok(Parts { node, answers, requests, questions, notices, held: Arc::default() })
+            WhatsAppRequests::new(&self.data_dir()?, answers, questions.clone(), commands, asks);
+        Ok(Parts { past, node, requests, questions, held: Arc::default() })
     }
 
     pub fn register(&self, registry: &mut Registry) {
@@ -170,17 +218,35 @@ impl Messaging {
                     // JSON text, because it may hold half a surrogate pair.
                     let input = body["input"].as_str().and_then(Js::parse);
                     let input = input.ok_or_else(|| invalid("input is required"))?;
-                    let parts = messaging.parts().await.map_err(internal)?;
-                    parts.call(op, &input).await
+                    messaging.call(op, &input).await
                 }
             });
         }
     }
 
+    async fn past(&self) -> Result<Past, String> {
+        let mut past = self.0.past.subscribe();
+        let past = past.wait_for(Option::is_some).await.map_err(|error| error.to_string())?;
+        past.clone().unwrap_or_else(|| Err("messaging was not restored".into()))
+    }
+
     async fn parts(&self) -> Result<Parts, String> {
+        // Its failure is why the rest never starts.
+        self.past().await?;
         let mut started = self.0.started.subscribe();
-        let ready = started.wait_for(Option::is_some).await.map_err(|error| error.to_string())?;
-        ready.clone().unwrap_or_else(|| Err("messaging did not start".into()))
+        let parts = started.wait_for(Option::is_some).await.map_err(|error| error.to_string())?;
+        parts.clone().ok_or_else(|| "messaging did not start".into())
+    }
+
+    async fn call(&self, op: &str, input: &Js) -> Result<Value, ChannelError> {
+        match op {
+            "restore" => self.restore().await.map_err(internal)?,
+            "track" | "queue-result" | "reconcile" => {
+                self.past().await.map_err(internal)?.call(op, input).await?;
+            }
+            _ => return Ok(self.parts().await.map_err(internal)?.call(op, input)),
+        }
+        Ok(Value::Null)
     }
 }
 
@@ -205,8 +271,8 @@ fn request(input: &Js) -> Request {
     }
 }
 
-impl Parts {
-    async fn call(&self, op: &str, input: &Js) -> Result<Value, ChannelError> {
+impl Past {
+    async fn call(&self, op: &str, input: &Js) -> Result<(), ChannelError> {
         match op {
             "track" => {
                 let origin = Origin::from_js(&input.prop("origin"));
@@ -231,12 +297,39 @@ impl Parts {
                 };
                 self.notices.queue_result(&result).map_err(internal)?;
             }
-            "reconcile" => self.notices.reconcile(None).await.map_err(internal)?,
+            _ => self.notices.reconcile(None).await.map_err(internal)?,
+        }
+        Ok(())
+    }
+
+    /// A notice may wait for the answer it follows.
+    async fn follow_answers(self, mut settled: mpsc::UnboundedReceiver<()>) {
+        while settled.recv().await.is_some() {
+            while settled.try_recv().is_ok() {}
+            log("Could not reconcile notices", self.notices.reconcile(Some("whatsapp")).await);
+        }
+    }
+
+    async fn follow_tasks(self, mut tasks: mpsc::UnboundedReceiver<TaskEvent>) {
+        while let Some(event) = tasks.recv().await {
+            let done = match &event {
+                TaskEvent::Added(task) => self.notices.added(task).await,
+                TaskEvent::Started(task) => self.notices.started(task).await,
+                TaskEvent::Ended(task) => self.notices.ended(task),
+            };
+            log("Could not follow a job", done);
+        }
+    }
+}
+
+impl Parts {
+    fn call(&self, op: &str, input: &Js) -> Value {
+        match op {
             "origin" => {
                 let origin = self.questions.origin(&request(input));
-                return Ok(origin.map_or(Value::Null, |origin| json!(origin.to_js().to_json())));
+                return origin.map_or(Value::Null, |origin| json!(origin.to_js().to_json()));
             }
-            "ask" => return Ok(self.ask(input).into()),
+            "ask" => return self.ask(input).into(),
             "question-settled" => {
                 if let Some(held) = lock(&self.held).get(text(input, "held")) {
                     held.turn.end(text(input, "questionId"));
@@ -250,7 +343,7 @@ impl Parts {
                 }
             }
         }
-        Ok(Value::Null)
+        Value::Null
     }
 
     /// Whether a bridge started the turn and asks its questions.
@@ -276,25 +369,6 @@ impl Parts {
         batch.is_some()
     }
 
-    /// A notice may wait for the answer it follows.
-    async fn follow_answers(self, mut settled: mpsc::UnboundedReceiver<()>) {
-        while settled.recv().await.is_some() {
-            while settled.try_recv().is_ok() {}
-            log("Could not reconcile notices", self.notices.reconcile(Some("whatsapp")).await);
-        }
-    }
-
-    async fn follow_tasks(self, mut tasks: mpsc::UnboundedReceiver<TaskEvent>) {
-        while let Some(event) = tasks.recv().await {
-            let done = match &event {
-                TaskEvent::Added(task) => self.notices.added(task).await,
-                TaskEvent::Started(task) => self.notices.started(task).await,
-                TaskEvent::Ended(task) => self.notices.ended(task),
-            };
-            log("Could not follow a job", done);
-        }
-    }
-
     async fn follow_whatsapp(self, mut inbound: mpsc::UnboundedReceiver<Inbound>) {
         while let Some(event) = inbound.recv().await {
             match event {
@@ -308,7 +382,7 @@ impl Parts {
                 Inbound::Message(message, stop) => {
                     // Its place among the others is that of this call.
                     let handled = self.requests.handle(message, stop);
-                    let answers = self.answers.clone();
+                    let answers = self.past.answers.clone();
                     tokio::spawn(async move {
                         let done = match answers.restore().await {
                             Ok(()) => handled.await,
@@ -322,9 +396,10 @@ impl Parts {
     }
 
     async fn connected(&self) -> Result<(), String> {
-        self.answers.restore().await?;
-        self.answers.reconnected().await?;
-        self.notices.reconcile(Some("whatsapp")).await
+        let Past { answers, notices } = &self.past;
+        answers.restore().await?;
+        answers.reconnected().await?;
+        notices.reconcile(Some("whatsapp")).await
     }
 }
 
@@ -385,7 +460,7 @@ impl HeldQuestions for HeldTurn {
 /// Node's side of the chats: it queues requests and hands in answers.
 struct NodeChats {
     node: Upstream,
-    chats: Arc<OwnChats>,
+    chats: OwnChats,
 }
 
 impl NodeChats {

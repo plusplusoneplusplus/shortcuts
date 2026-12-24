@@ -246,13 +246,19 @@ impl JobNotices {
     /// Reads the jobs of every workspace, takes up what ended while this
     /// server did not run, and posts what is owed.
     pub async fn restore(&self) -> Result<(), String> {
+        self.settle_past().await?;
+        self.reconcile(None).await
+    }
+
+    /// The first half of [`restore`](Self::restore): nothing is posted.
+    pub async fn settle_past(&self) -> Result<(), String> {
         for workspace in self.workspace_ids().await? {
             let jobs = self.ledger().jobs(Some(&workspace))?;
             for (key, _) in jobs {
                 self.recover(key).await?;
             }
         }
-        self.reconcile(None).await
+        Ok(())
     }
 
     async fn recover(&self, key: JobKey) -> Result<(), String> {

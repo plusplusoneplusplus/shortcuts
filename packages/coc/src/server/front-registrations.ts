@@ -98,6 +98,8 @@ export interface FrontRegistrationDeps {
     projectUpkeep: FrontRegistration;
     /** What coc-server asks while it brings back the replies to messages between projects. */
     projectReplies: FrontRegistration;
+    /** What coc-server asks while it answers the chat apps; undefined while this server does. */
+    messaging: FrontRegistration | undefined;
     /** The repos of this server and of the ones it is connected to. */
     workspaceDirectory: ProjectClonesFrontDeps['workspaceDirectory'] & MessagingCommandsFrontDeps['workspaceDirectory'];
     /** Compacts a chat for somebody in a chat app. */
@@ -188,6 +190,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         languageServersFrontRegistration(deps),
         mcpFrontRegistration(deps),
         messagingCommandsFrontRegistration(deps),
+        deps.messaging ?? {},
         pageSocketsFrontRegistration(deps),
         pairingFrontRegistration(deps.devices),
         peerChannelFrontRegistration(deps),
