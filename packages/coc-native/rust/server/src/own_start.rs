@@ -12,8 +12,10 @@ use std::sync::{Arc, OnceLock};
 use coc_native_core::ralph::json::Js;
 
 use crate::command_line;
+use crate::live_config::Snapshot;
 use crate::own_answers::OwnAnswers;
 use crate::services::Registry;
+use crate::start_chores;
 use crate::stores::Stores;
 
 /// Where the built dashboard is in the coc package.
@@ -52,13 +54,24 @@ pub async fn open(
     (host, port): (String, u16),
     served: Arc<OnceLock<Registry>>,
 ) -> Result<OwnAnswers, String> {
+    let live = stores.settings.clone();
+    let (folder, dist) = (home.data_dir.clone(), coc_dist(&entry));
     let work = move || {
         open_all(&stores, &home, &entry, &host, port)?;
         let Home { data_dir, config_file, .. } = home;
+        start_chores::workspaces(&stores, &data_dir)?;
         let place = (data_dir.to_string_lossy().into_owned(), config_file);
         OwnAnswers::new(stores, served, place, host, &coc_dist(&entry))
     };
-    tokio::task::spawn_blocking(work).await.map_err(|error| error.to_string())?
+    let opened = tokio::task::spawn_blocking(work).await.map_err(|error| error.to_string())??;
+    if let Some(live) = live {
+        if let Some(Snapshot { config, .. }) = live.snapshot() {
+            let folder = folder.clone();
+            tokio::task::spawn_blocking(move || start_chores::skills(&config, &folder, &dist));
+        }
+        tokio::spawn(start_chores::my_work_notes(live, folder));
+    }
+    Ok(opened)
 }
 
 fn open_all(

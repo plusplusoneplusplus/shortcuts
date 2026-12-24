@@ -5,7 +5,7 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, TcpStream, UdpSocket};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -328,6 +328,10 @@ fn opens_its_data_folder_without_node() {
     std::fs::create_dir_all(&dashboard).unwrap();
     std::fs::write(dashboard.join("bundle.js"), "let page;").unwrap();
     std::fs::write(dashboard.join("bundle.css"), "body {}").unwrap();
+    let modules = dir.path().join("node_modules").join("@plusplusoneplusplus");
+    let shipped = modules.join("forge").join("resources").join("bundled-skills").join("grill-me");
+    std::fs::create_dir_all(&shipped).unwrap();
+    std::fs::write(shipped.join("SKILL.md"), "---\nname: grill-me\n---\n").unwrap();
     let data = dir.path().join("data");
     std::fs::create_dir(&data).unwrap();
     std::fs::write(data.join("config.yaml"), "serve:\n  serverName: Lab\n").unwrap();
@@ -387,6 +391,27 @@ fn opens_its_data_folder_without_node() {
     let (status, health) = get(port, "/api/health");
     assert_eq!(status, 200, "{health}");
     let health: serde_json::Value = serde_json::from_str(&health).unwrap();
+    // The workspaces that are there without a repo, and the skills CoC ships.
+    let all = ask("ProjectService/ListRepos", r#"{"all":true}"#);
+    let ids: Vec<_> = all["repos"].as_array().unwrap().iter().map(|repo| &repo["id"]).collect();
+    for id in ["global-workspace-00", "my_work"] {
+        assert!(ids.contains(&&serde_json::Value::from(id)), "{ids:?}");
+    }
+    assert!(data.join("global-workspace").is_dir());
+    assert!(!data.join("repos").join("my_work").join("notes").exists(), "My Work is off");
+    let appears = |file: &Path| {
+        let started = Instant::now();
+        while !file.is_file() {
+            assert!(started.elapsed() < Duration::from_secs(20), "no {}", file.display());
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    appears(&data.join("skills").join("grill-me").join("SKILL.md"));
+    let turn_on =
+        r#"{"scope":{"kind":"SETTING_SCOPE_KIND_SERVER"},"values":{"myWork.enabled":true}}"#;
+    ask("SettingService/UpdateSettings", turn_on);
+    appears(&data.join("repos").join("my_work").join("notes").join("Action Items.md"));
+
     assert_eq!((&health["status"], &health["processCount"]), (&"ok".into(), &0.into()));
     assert_eq!(health["serverIdentity"], server["identity"]);
 

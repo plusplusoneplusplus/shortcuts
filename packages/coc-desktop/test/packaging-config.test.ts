@@ -84,6 +84,17 @@ describe('electron-builder packaging config', () => {
         }
     });
 
+    it('unpacks what programs outside the archive read of forge and coc', () => {
+        const unpack = buildConfig().asarUnpack ?? [];
+        for (const file of [
+            'node_modules/@plusplusoneplusplus/forge/resources/bundled-skills/grill-me/SKILL.md',
+            'node_modules/@plusplusoneplusplus/forge/resources/my-work-skills/x/SKILL.md',
+            'node_modules/@plusplusoneplusplus/coc/dist/server/core/build-info.js',
+        ]) {
+            expect(unpack.some((glob) => path.matchesGlob(file, glob)), file).toBe(true);
+        }
+    });
+
     it('ships a single macOS dmg (no duplicate zip artifact)', () => {
         expect(buildConfig().mac?.target).toEqual(['dmg']);
     });
