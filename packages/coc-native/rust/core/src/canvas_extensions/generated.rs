@@ -245,7 +245,7 @@ pub fn write_generated_publication(
 
 /// Node's JavaScript `realpathSync`: canonical path, or the `lstat` error of
 /// the first component that is missing.
-fn realpath(path: &str) -> Result<String, Failure> {
+pub fn realpath(path: &str) -> Result<String, Failure> {
     match fs::canonicalize(path) {
         Ok(real) => {
             let text = real.to_string_lossy().into_owned();
