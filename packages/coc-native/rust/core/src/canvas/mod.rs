@@ -12,6 +12,7 @@
 
 pub mod edits;
 pub mod excalidraw;
+pub mod file;
 pub mod folder_moves;
 pub mod fsx;
 pub mod ids;

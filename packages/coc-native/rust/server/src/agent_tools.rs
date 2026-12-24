@@ -475,6 +475,13 @@ impl AgentTools {
             .map_err(|error| ToolError::new(error.to_string()))
     }
 
+    /// Every repo and project of this server and the registered ones, as the
+    /// tools list them.
+    pub(crate) async fn directory(&self) -> ToolResult {
+        let (host, context) = (ServerHost { tools: self, node_turn: None }, Js::obj(Vec::new()));
+        host.bound(&context).answer("directory.list", Vec::new()).await
+    }
+
     /// The operations Node calls.
     pub fn register_channel(&self, registry: &mut Registry) {
         let store = StoreId::AgentTools.as_str();
@@ -586,15 +593,19 @@ impl ServerHost<'_> {
         // As the model saw the page when it made the call, however long that waits.
         let takeovers = (self.tools.0.browsers.get().filter(|_| tool == "browser"))
             .map(|browsers| browsers.desktop.takeovers(&context));
-        let host = BoundHost {
+        let host = BoundHost { takeovers, ..self.bound(&context) };
+        llm_tools::run(tool, args, &context, &host).await
+    }
+
+    fn bound<'a>(&'a self, context: &'a Js) -> BoundHost<'a> {
+        BoundHost {
             host: self,
-            takeovers,
-            chat,
-            context: &context,
+            chat: context.prop("processId").js_string(),
+            context,
+            takeovers: None,
             shown_project: Mutex::default(),
             images: Mutex::default(),
-        };
-        llm_tools::run(tool, args, &context, &host).await
+        }
     }
 
     async fn node(&self, op: &str, args: Vec<Js>) -> ToolResult {
@@ -723,7 +734,7 @@ fn recent(database: &Database, filter: &Js) -> Result<Js, SqliteError> {
     recent_json(database, &filter).map(|json| parsed(&json))
 }
 
-fn summaries(database: &Database, filter: &Js) -> Result<Js, SqliteError> {
+pub(crate) fn summaries(database: &Database, filter: &Js) -> Result<Js, SqliteError> {
     let filter = ProcessFilter {
         workspace_id: workspace(filter),
         process_type: text(filter, "type"),

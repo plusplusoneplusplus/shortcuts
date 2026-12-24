@@ -346,6 +346,20 @@ impl Messaging {
         }
     }
 
+    /// The chat app that the turn `request` of `chat` came from, if any.
+    pub(crate) fn origin(&self, chat: &str, request: &str) -> Option<Js> {
+        let of = Request { chat_id: chat.into(), request_id: request.into(), origin: None };
+        let started = self.0.started.borrow();
+        Some(started.as_ref()?.questions.origin(&of)?.to_js())
+    }
+
+    /// Tell the chat app that a job came from when its chat is done
+    /// (`{ processId, workspaceId, origin }`).
+    pub(crate) async fn track(&self, job: &Js) -> Result<(), String> {
+        let past = self.0.past.borrow().clone().ok_or("messaging has not started")?;
+        past?.call("track", job).await.map_err(|error| error.message)
+    }
+
     async fn past(&self) -> Result<Past, String> {
         let mut past = self.0.past.subscribe();
         let past = past.wait_for(Option::is_some).await.map_err(|error| error.to_string())?;
