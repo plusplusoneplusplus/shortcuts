@@ -89,6 +89,8 @@ pub enum StoreId {
     /// The dashboard's live connections (`/ws`) and the requests sent to one open
     /// window over them (`core::live_relays`).
     PageSockets,
+    /// The server's own Chromium, its pages and who watches them (`/ws/browser`).
+    ServerBrowser,
     /// The running canvas extensions.
     CanvasExtensions,
     /// `run_tool_script`'s connections to a turn's MCP servers.
@@ -127,14 +129,20 @@ pub enum StoreId {
     /// The clocks of the pull request watches (CI auto-fix), and what each does
     /// when it is due (`rust/server/src/pr_watches.rs`). Needs `Sqlite` moved too.
     PrWatches,
+    /// What starts the schedules, and their runs (`rust/server/src/schedule_runs.rs`).
+    /// Needs `Schedules`, `Sqlite` and `Queue` moved too.
+    ScheduleRuns,
     /// What keeps projects tidy on its own: moving repo chats into their project,
     /// archiving resolved threads, thread reminders
     /// (`rust/server/src/services/project_upkeep.rs`). Needs `Sqlite` moved too.
     Projects,
+    /// The server-to-server event channel: `peer-channel.db` with its shared
+    /// data, the links to the peers this server dials, and `PeerService`.
+    PeerChannel,
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 29] = [
+    pub const ALL: [StoreId; 32] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -148,6 +156,7 @@ impl StoreId {
         StoreId::Terminals,
         StoreId::LanguageServers,
         StoreId::PageSockets,
+        StoreId::ServerBrowser,
         StoreId::CanvasExtensions,
         StoreId::McpClient,
         StoreId::ToolScripts,
@@ -163,7 +172,9 @@ impl StoreId {
         StoreId::Queue,
         StoreId::ChatTimers,
         StoreId::PrWatches,
+        StoreId::ScheduleRuns,
         StoreId::Projects,
+        StoreId::PeerChannel,
     ];
 
     /// The id used in the environment, the TS API and channel paths.
@@ -182,6 +193,7 @@ impl StoreId {
             StoreId::Terminals => "terminals",
             StoreId::LanguageServers => "language_servers",
             StoreId::PageSockets => "page_sockets",
+            StoreId::ServerBrowser => "server_browser",
             StoreId::CanvasExtensions => "canvas_extensions",
             StoreId::McpClient => "mcp_client",
             StoreId::ToolScripts => "tool_scripts",
@@ -197,7 +209,9 @@ impl StoreId {
             StoreId::Queue => "queue",
             StoreId::ChatTimers => "chat_timers",
             StoreId::PrWatches => "pr_watches",
+            StoreId::ScheduleRuns => "schedule_runs",
             StoreId::Projects => "projects",
+            StoreId::PeerChannel => "peer_channel",
         }
     }
 
@@ -381,6 +395,7 @@ mod tests {
                 "terminals",
                 "language_servers",
                 "page_sockets",
+                "server_browser",
                 "canvas_extensions",
                 "mcp_client",
                 "tool_scripts",
@@ -396,7 +411,9 @@ mod tests {
                 "queue",
                 "chat_timers",
                 "pr_watches",
-                "projects"
+                "schedule_runs",
+                "projects",
+                "peer_channel"
             ]
         );
     }

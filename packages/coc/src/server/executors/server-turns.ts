@@ -13,23 +13,19 @@
  *
  * Whether coc-server runs the turn is settled before it starts
  * ({@link ServerTurns.takes}). A turn it has begun is never run here instead.
+ *
+ * It also compacts the chats of those providers ({@link ServerTurns.compact}),
+ * whether they were asked to in the queue or not.
  */
-import { internalChannel, type InternalChannelClient } from '@plusplusoneplusplus/coc-native';
+import { internalChannel, resolveWorkspaceExecutionContext, storeOwner, turnOwner, type ChatContextUsage, type InternalChannelClient } from '@plusplusoneplusplus/coc-native';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
-import type { Attachment, BackgroundTasksInfo, SendMessageOptions } from '../../agents';
+import type { Attachment, BackgroundTasksInfo, CompactResult, SendMessageOptions } from '../../agents';
 import { parseGoalCommand } from '../goal/goal-loop';
-import {
-    hasCommitChatContext, hasNoteChatContext, hasResolveCommentsContext, hasResolveDiffCommentsMultiContext,
-    hasTaskGenerationContext, isChatFollowUp, isChatPayload, type ChatPayload, type ChatProvider,
-} from '../tasks/task-types';
+import { isChatPayload, type ChatPayload, type ChatProvider } from '../tasks/task-types';
 import type { McpOAuthRequiredEvent } from './chat-turn-runner';
 
 const AREA = 'chat_turns';
-/** Chats whose first message has an executor of its own. */
-const OWN_FIRST_TURN = [
-    hasTaskGenerationContext, hasResolveCommentsContext, hasResolveDiffCommentsMultiContext, hasCommitChatContext, hasNoteChatContext,
-];
 
 /** The chat as the turn found it, before this turn changed what is stored about it. */
 export interface ServerTurnStart {
@@ -49,6 +45,12 @@ export interface ServerTurnEnd {
     response?: string;
     sessionId?: string;
 }
+
+/** What a compaction by coc-server came to. The chat's state is stored by then. */
+export type ServerCompaction =
+    /** `usage` is the chat's new context usage, when it is known. */
+    | { result: CompactResult; usage: ChatContextUsage | null }
+    | { error: string; unsupported: boolean };
 
 /** The result of a new chat's turn that ran in coc-server: the lifecycle has nothing left to store. */
 export class ServerTurnResult {
@@ -101,16 +103,13 @@ export class ServerTurns {
 
     /**
      * Whether coc-server runs this turn. Left to the executors here: `/goal`,
-     * Ralph, tasks with scripts or actions around them, and the first message
-     * of a task, comment, commit or note chat.
+     * Ralph, and tasks with scripts or actions around them.
      */
     takes(task: QueuedTask, provider: ChatProvider): boolean {
         if (!this.#offers.get(task.id)?.providers.has(provider) || !isChatPayload(task.payload)) {return false;}
         const payload = task.payload as unknown as ChatPayload;
         return payload.mode !== 'ralph'
             && !payload.context?.ralph
-            && (isChatFollowUp(task.payload) || !payload.tools?.includes('resolve-comments')
-                && !OWN_FIRST_TURN.some(has => has(task.payload)))
             && !payload.beforeScript && !payload.afterScript && !payload.postActions?.length
             && parseGoalCommand(payload.prompt ?? '') === undefined;
     }
@@ -167,6 +166,20 @@ export class ServerTurns {
         } finally {
             this.#steers.delete(steer);
         }
+    }
+
+    /** Whether coc-server compacts a chat of `provider` in `folder`: it does when it runs such chats from its queue. */
+    compacts(provider: ChatProvider, folder: string | undefined): boolean {
+        return (provider === 'copilot' || provider === 'claude')
+            && storeOwner('queue') === 'server' && turnOwner(provider) === 'server'
+            // It starts no agent in a WSL distribution.
+            && resolveWorkspaceExecutionContext(folder).kind !== 'wsl';
+    }
+
+    /** Have coc-server compact an idle chat, whose status is `priorStatus` again afterwards. */
+    compact(processId: string, priorStatus: string, instructions?: string): Promise<ServerCompaction> {
+        // As long as the provider takes.
+        return this.channel().call(AREA, 'compact', { processId, priorStatus, instructions }, 0);
     }
 
     /**

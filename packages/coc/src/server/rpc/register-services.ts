@@ -32,6 +32,7 @@ import { accountChatsOf, withAccountEvents } from './messaging-accounts';
 import { FrontAccountChats } from '../messaging/front-account-chats';
 import type { AccountChatsRuntime } from '../messaging/account-chats-runtime';
 import { registerPeerService } from './peer-service';
+import { FrontPeerChannel, registerFrontPeerService } from '../peers/front-peer-channel';
 import type { PeerChannel } from '../peers/peer-channel';
 import { registerProjectService, watchProjectNotifications } from './project-service';
 import { registerPullRequestService } from './pull-request-service';
@@ -71,7 +72,7 @@ export interface RpcServerContext {
     /** Change signals for the watch streams and the `changes` target; without it they re-list on a timer. */
     changes?: ChangeFeed;
     /** The server-to-server event channel; absent leaves PeerService unimplemented. */
-    peers?: PeerChannel;
+    peers?: PeerChannel | FrontPeerChannel;
     /** Repo file watching for the `files` Watch target; absent leaves it unimplemented. */
     files?: Pick<ExplorerWatcher, 'acquire' | 'release' | 'listen'>;
     deps: RpcRouteDeps;
@@ -159,7 +160,8 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
     registerMessagingService(router, ctx.teamsChats, { ...deps.messagingConnections, ...connections },
         { channels: ctx.teamsChannels, accounts: accountChats });
 
-    if (ctx.peers) registerPeerService(router, ctx.peers);
+    if (ctx.peers instanceof FrontPeerChannel) registerFrontPeerService(router);
+    else if (ctx.peers) registerPeerService(router, ctx.peers);
 
     const projectRpc = registerProjectService(router, { ...deps.projects, changes: ctx.changes, tasks: deps.tasks });
 

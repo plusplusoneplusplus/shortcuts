@@ -127,8 +127,8 @@ describe('Explorer tab routing', () => {
     });
 
     it('writes a remote clone blob to the remote server (write action)', async () => {
-        await explorerApi.writeBlob(REMOTE_WS, 'a.txt', 'hi');
-        expect(clientFor(REMOTE_URL).explorer.writeBlob).toHaveBeenCalledWith(REMOTE_WS, 'a.txt', 'hi');
+        await explorerApi.writeBlob(REMOTE_WS, 'a.txt', 'hi', undefined, 'r1');
+        expect(clientFor(REMOTE_URL).explorer.writeBlob).toHaveBeenCalledWith(REMOTE_WS, 'a.txt', 'hi', 'r1');
         expect(LOCAL.explorer.writeBlob).not.toHaveBeenCalled();
     });
 

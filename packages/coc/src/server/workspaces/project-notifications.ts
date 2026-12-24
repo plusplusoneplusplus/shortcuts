@@ -14,6 +14,10 @@
  * decides what notifies (`project_activity/notifications.rs`). Listeners (EventService "notifications" subscriptions)
  * get events from this server only; desktop and browser clients decide
  * whether to show them (only while CoC is not in front).
+ *
+ * When coc-server serves EventService and owns the chat database it makes the
+ * notifications itself (`rust/server/src/services/project_notifications.rs`)
+ * from what `front` passes on.
  */
 
 import type { AIProcess } from '@plusplusoneplusplus/forge';
@@ -21,6 +25,7 @@ import {
     effectiveNotificationSwitches, projectChatNotification, ProjectChatWatcher, projectReminderNotification, remoteThreadNotification,
     type NotifiedProject, type ProjectChatNotification,
 } from '@plusplusoneplusplus/coc-native';
+import type { FrontRegistration } from '../front-events';
 import type { RepoGroupFile } from './repo-group-workspace';
 
 export { effectiveNotificationSwitches as effectiveSwitches };
@@ -71,6 +76,8 @@ export interface ProjectNotifier {
     onRemindersDue(projectId: string, threadIds: string[]): void;
     /** Listen for notifications; returns the unsubscribe. */
     subscribe(listener: (event: ProjectNotificationEvent) => void): () => void;
+    /** Everything fed here, for coc-server. */
+    front: FrontRegistration;
 }
 
 function workspaceOf(p: AIProcess): string | undefined {
@@ -89,6 +96,9 @@ function chatOf(p: AIProcess) {
 export function createProjectNotifier(deps: ProjectNotifierDeps): ProjectNotifier {
     const watcher = new ProjectChatWatcher();
     const listeners = new Set<(event: ProjectNotificationEvent) => void>();
+    /** coc-server's open streams. */
+    const feeds = new Set<(line: unknown) => void>();
+    const feed = (line: object) => { for (const pass of feeds) {pass(line);} };
     const now = deps.now ?? (() => new Date());
 
     const send = (event: ProjectNotificationEvent) => {
@@ -107,12 +117,14 @@ export function createProjectNotifier(deps: ProjectNotifierDeps): ProjectNotifie
 
     return {
         onProcessChanged(process) {
-            const changed = watcher.changed({
+            const state = {
                 id: process.id,
                 status: process.status,
                 asks: process.pendingAskUser?.length ?? 0,
                 openDecisionIds: (process.decisions ?? []).filter(d => d.state === 'open').map(d => d.id),
-            });
+            };
+            feed({ kind: 'chat', ...state });
+            const changed = watcher.changed(state);
             if (!changed || listeners.size === 0) return;
             const project = deps.resolveProject(workspaceOf(process));
             if (!project) return;
@@ -130,6 +142,7 @@ export function createProjectNotifier(deps: ProjectNotifierDeps): ProjectNotifie
         },
 
         onRemoteThreadChat(chat) {
+            feed({ kind: 'remote', chat });
             const change = watcher.remoteChanged(chat);
             if (!change || listeners.size === 0) return;
             const project = deps.resolveProject(chat.projectId);
@@ -139,6 +152,7 @@ export function createProjectNotifier(deps: ProjectNotifierDeps): ProjectNotifie
         },
 
         onRemindersDue(projectId, threadIds) {
+            feed({ kind: 'reminders', projectId, threadIds });
             if (listeners.size === 0 || !deps.getProcess) return;
             void (async () => {
                 for (const threadId of threadIds) {
@@ -156,6 +170,16 @@ export function createProjectNotifier(deps: ProjectNotifierDeps): ProjectNotifie
         subscribe(listener) {
             listeners.add(listener);
             return () => { listeners.delete(listener); };
+        },
+
+        front: {
+            streams: {
+                /** How each chat that was written now stands, each listing of a remote thread's chat, and the threads back from a reminder. */
+                'project-chat-changes': (_body, pass) => {
+                    feeds.add(pass);
+                    return () => { feeds.delete(pass); };
+                },
+            },
         },
     };
 }

@@ -49,7 +49,7 @@ describe('createCleanupInfrastructure', () => {
         // no unhandled rejection propagates.
         const queueFacade = makeQueueFacade();
         expect(() =>
-            createCleanupInfrastructure(store, path.join(tmpDir, 'nonexistent'), queueFacade, new BackgroundScheduler()),
+            createCleanupInfrastructure(store, path.join(tmpDir, 'nonexistent'), queueFacade, new BackgroundScheduler(), { stopTaskWork: () => undefined }),
         ).not.toThrow();
 
         // Allow the micro-task queue to flush

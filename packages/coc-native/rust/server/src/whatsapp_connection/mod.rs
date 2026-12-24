@@ -38,6 +38,7 @@ use whatsapp::{
     WhatsAppBackend, WhatsAppConnector, WhatsAppError, WhatsAppGroup,
 };
 
+use crate::incoming_images::DownloadFailure;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, Upstream};
 
@@ -408,6 +409,19 @@ impl WhatsAppConnection {
         self.state().config.enabled
     }
 
+    /// Whether it is connected and has a group to write to.
+    pub fn is_ready(&self) -> bool {
+        let state = self.state();
+        state.config.enabled
+            && state.status == ConnectorStatus::Connected
+            && state.group().is_ok_and(|group| !group.is_empty())
+    }
+
+    /// The group it writes to.
+    pub fn group(&self) -> Option<String> {
+        self.state().config.group_jid.clone()
+    }
+
     /// Whether the last connection failed.
     pub fn has_error(&self) -> bool {
         self.state().error.is_some()
@@ -596,14 +610,7 @@ impl WhatsAppConnection {
         };
         let timeout = timeout.min(MAX_IMAGE_WAIT);
         let options = ImageDownloadOptions { max_bytes, timeout, cancellation };
-        image.download(options).await.map_err(|error| match error.code {
-            Kind::SizeLimit => "size-limit",
-            Kind::Unsupported => "unsupported",
-            Kind::Timeout => "timeout",
-            Kind::Cancelled => "cancelled",
-            Kind::Permission => "access-denied",
-            _ => "download",
-        })
+        image.download(options).await.map_err(|error| DownloadFailure::from(error).code())
     }
 
     /// A message for Node, unless it says nothing or where it was said is unclear.

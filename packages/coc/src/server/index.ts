@@ -64,6 +64,7 @@ import { clearStaleBackgroundCommandStatus, watchBackgroundCommandStatus } from 
 import { backgroundCommandsTracker } from './streaming/background-tasks-registry';
 import { ServerBrowser } from './server-browser/server-browser';
 import { BrowserStreamServer } from './server-browser/browser-stream-server';
+import { FrontServerBrowser } from './server-browser/front-server-browser';
 import { ServerBrowserRuntime, serverBrowserChatKey } from './server-browser/server-browser-runtime';
 import { classifyRestartIntent, clearRestartIntent, mergeRestartCandidates, recordRestartIntent, recordStartupRecovery } from '@plusplusoneplusplus/coc-native';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from './sandboxes/sandbox-service';
@@ -116,6 +117,7 @@ import { registerRpcServices, type RpcServerContext } from './rpc/register-servi
 import type { ServerServiceDeps } from './rpc/server-service';
 import { servedMethods } from '@plusplusoneplusplus/coc-api';
 import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
+import { FrontPeerChannel } from './peers/front-peer-channel';
 import { PeerChannel } from './peers/peer-channel';
 import { startPeerLinks } from './peers/peer-links';
 import { registerPeerRpc } from './peers/peer-rpc';
@@ -413,8 +415,12 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // store + queue bridge live) after the queue infra is created; the late-bound
     // getter passed to createQueueInfrastructure reads this once routes register.
     let sendMessageCapability: import('./llm-tools/send-to-conversation-tool').SendMessageFn | undefined;
-    const serverBrowser = new ServerBrowser();
     const useServerBrowser = () => runtimeConfigService.config.browserControl.serverBrowserEnabled === true;
+    const serverBrowserEnabled = () => useServerBrowser() && wsServer.browserControl.getEnabled();
+    const shareSignInEnabled = () => runtimeConfigService.config.browserControl.shareSignInEnabled === true;
+    const serverBrowser = storeOwner('server_browser') === 'server'
+        ? new FrontServerBrowser(() => ({ enabled: serverBrowserEnabled(), sharing: shareSignInEnabled() }))
+        : new ServerBrowser();
     let getBrowserRuntime: (() => import('@plusplusoneplusplus/coc-shared/coc').BrowserControlRuntime | undefined) | undefined;
     let browserState: import('./llm-tools/browser-tools').BrowserToolStateStore | undefined;
     let sendToConversationRuntime: import('./llm-tools/send-to-conversation-tool').SendToConversationRuntimeOptions | undefined;
@@ -927,7 +933,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     }
 
     const aiInvoker = createCLIAIInvoker({ approvePermissions: true, aiService: resolvedAiService });
-    cleanupInfra = createCleanupInfrastructure(store, dataDir, queueFacade, backgroundScheduler);
+    cleanupInfra = createCleanupInfrastructure(store, dataDir, queueFacade, backgroundScheduler, bridge);
     const { outputPruner, staleDetector } = cleanupInfra;
     const notesGitTimerManager = new NotesGitTimerManager();
     const onRemoteServerChanged = (serverId: string, action: RemoteServerTopologyAction) => wsServer?.broadcastProcessEvent({
@@ -962,7 +968,10 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Typed events to and from other CoC servers (rust: peer_channel). Opened
     // after the startup capability checks so a failed start never leaves
     // peer-channel.db open (Windows then can't remove the data folder).
-    const peerChannel = new PeerChannel(serverIdentity, dataDir);
+    // With COC_STORE_OWNER_PEER_CHANNEL=server, coc-server keeps it and runs PeerService.
+    const frontPeerChannel = storeOwner('peer_channel') === 'server' ? new FrontPeerChannel(serverIdentity, dataDir) : undefined;
+    await frontPeerChannel?.open();
+    const peerChannel = frontPeerChannel ?? new PeerChannel(serverIdentity, dataDir);
     const { teamsMessagingManager, whatsappMessagingManager, autoPullManager, agentProvidersQuotaCache, quotaPauseWatcher, activeWorkspaceBackgroundRefresher, dreamIdleScheduler, repoTreeService, startupReady, teamsIc3OwnCommands, teamsReactions, canvasMutations, mcpConfig, projectUpkeep, remoteServerRuntime, rpc: rpcDeps, sandboxOrigins } = registerAllRoutes(routes, {
         store, bridge, queueFacade, scheduleManager, repoEventPoller, backgroundScheduler, changeFeed, peerChannel,
         notesGitTimerManager,
@@ -1159,7 +1168,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         queueLink,
         chatTimers: cronInfra?.frontTimers,
         prWatches: triggerInfra?.frontWatches,
+        serverBrowser: serverBrowser instanceof FrontServerBrowser ? serverBrowser : undefined,
         remoteServers: frontRemoteServers,
+        peerChannel: frontPeerChannel,
         onRemoteServerChanged,
         turns: {
             aiService: resolvedAiService, defaultProvider: effectiveProvider, resolveAiService: resolveAiServiceForProvider,
@@ -1214,8 +1225,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
 
     // Page streams (EventService.Watch) over WebSockets, outside the browser's 6 HTTP connections.
     const rpcWsServer = createRpcWebSocketServer(() => handleRpc.router());
-    const browserStream = new BrowserStreamServer(store, serverBrowser, () => useServerBrowser() && wsServer.browserControl.getEnabled(),
-        () => runtimeConfigService.config.browserControl.shareSignInEnabled === true);
+    const browserStream = serverBrowser instanceof FrontServerBrowser ? serverBrowser
+        : new BrowserStreamServer(store, serverBrowser, serverBrowserEnabled, shareSignInEnabled);
     const browserNavigationApprovals = new BrowserNavigationApprovals(dataDir);
     const chatPadStore = new ChatPadStore(store.getDatabase(), dataDir);
     const pageCommentStore = new PageCommentStore(dataDir);
@@ -1232,7 +1243,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             if (typeof workspaceId !== 'string') return;
             browserState?.delete(workspaceId, process.id);
             wsServer.browserControl.forgetConversation(workspaceId, process.id);
-            void serverBrowser.closeChat(serverBrowserChatKey(workspaceId, process.id)).catch(() => {});
+            void (serverBrowser instanceof FrontServerBrowser ? serverBrowser.closeChat(workspaceId, process.id)
+                : serverBrowser.closeChat(serverBrowserChatKey(workspaceId, process.id))).catch(() => {});
             chatPadStore.deletePad(workspaceId, process.id);
             pageCommentStore.deleteChat(workspaceId, process.id)
                 .catch(error => getServerLogger().warn({ err: error }, 'Could not delete a chat\'s page comments'));
@@ -1277,7 +1289,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     wsServer.browserControl.setNavigationApprovals(browserNavigationApprovals);
     runtimeConfigService.onChange(() => {
         wsServer.browserControl.syncPolicies();
-        if (!useServerBrowser() || !wsServer.browserControl.getEnabled()) void serverBrowser.stop();
+        if (serverBrowser instanceof ServerBrowser && !serverBrowserEnabled()) void serverBrowser.stop();
         browserStream.syncEnabled();
     });
     const { taskWatcher, notesWatcher } =
@@ -1398,7 +1410,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             scheduleManager, scheduleInfraDispose, notesGitTimerManager, autoPullManager, bridge, queuePersistence, queueLink, wsServer,
             terminalWsServer: terminalWs,
             rpcWsServer,
-            serverBrowser,
+            serverBrowser: serverBrowser instanceof ServerBrowser ? serverBrowser : undefined,
             browserStream,
             terminalSessionManager: terminalInfra?.terminalSessionManager,
             languageServerInfra,

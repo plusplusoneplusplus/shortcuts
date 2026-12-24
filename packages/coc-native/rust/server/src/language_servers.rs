@@ -27,13 +27,12 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use tokio::sync::mpsc::{self, UnboundedSender};
 use tokio::sync::oneshot;
-use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::internal::{self, ChannelError, ErrorCode};
 use crate::rpc::{self, RpcError, Upstream};
 use crate::services::Registry;
-use crate::websocket::{self, Socket, SocketHandler, HEARTBEAT};
+use crate::websocket::{self, closing, Socket, SocketHandler, HEARTBEAT};
 
 /// The path of an editor's live connection.
 const SOCKET_PATH: &str = "/ws/language-server";
@@ -196,7 +195,7 @@ impl LanguageServers {
             let mut state = self.0.state();
             state.stopped = true;
             for (_, client) in state.clients.drain() {
-                let _ = client.send(close(1001, "Server shutting down"));
+                let _ = client.send(closing(1001, "Server shutting down"));
             }
         }
         if tokio::time::timeout(STOP_TIMEOUT, self.call(HostCall::Dispose)).await.is_err() {
@@ -237,7 +236,7 @@ impl LanguageServers {
             Err((code, message, reason)) => {
                 let error = json!({ "type": "lsp-error", "message": message });
                 let _ = socket.send(Message::text(error.to_string())).await;
-                let _ = socket.send(close(code, reason)).await;
+                let _ = socket.send(closing(code, reason)).await;
                 return;
             }
         };
@@ -284,7 +283,7 @@ impl LanguageServers {
                                 Ok(context) => context.limits(),
                                 Err(error) => {
                                     eprintln!("[coc-server] asking Node for the language server limits: {error}");
-                                    let _ = send.send(close(1011, "Internal server error"));
+                                    let _ = send.send(closing(1011, "Internal server error"));
                                     break;
                                 }
                             }
@@ -344,8 +343,4 @@ impl LanguageServers {
     pub fn accept(&self, registry: &mut Registry) {
         registry.accept_sockets(SOCKET_PATH, self.sockets());
     }
-}
-
-fn close(code: u16, reason: &'static str) -> Message {
-    Message::Close(Some(CloseFrame { code: code.into(), reason: reason.into() }))
 }

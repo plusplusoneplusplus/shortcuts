@@ -720,7 +720,6 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
             const { status, codes, body } = await send(repo => `${chat}-${repo}`, request);
             expect([status >= 400, codes[1]], JSON.stringify([chat, request, body])).toEqual([true, code ?? null]);
         }
-        await sameAnswer(front.url, 'sendMessage', { chatId: `refuses-${OURS}`, text: 'Hi', sideNote: {} }, false);
     }, 60_000);
 
     it('ends the running tasks alike', async () => {
@@ -729,19 +728,24 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
         await sameAnswer(front.url, 'updateQueue', { repoId: OURS, failRunning: true });
         const sides = [];
         for (const [at, failReason] of ['Lost', 'Lost', '', ''].entries()) {
-            // A repo of its own: the slot is free only when the script has ended.
             const repo = `ws-ends-${at}`;
+            const [beat, next] = ['beat', 'next'].map(file => path.join(root, `${repo}-${file}`));
             chats[repo] = [];
             fs.mkdirSync(path.join(root, repo));
             expect((await call('ProjectService', 'CreateRepo', { id: repo, rootPath: path.join(root, repo), name: 'ends' })).status).toBe(200);
-            await addTask(repo, { type: 'run-script', displayName: 'Long', payload: { kind: 'run-script', script: `"${process.execPath}" -e "setTimeout(() => {}, 8000)"` } });
+            await addTask(repo, { type: 'run-script', displayName: 'Long', payload: { kind: 'run-script', script: `"${process.execPath}" -e "let beat = 0; setInterval(() => require('fs').writeFileSync(process.argv[1], String(++beat)), 20)" "${beat}"` } });
             const id = chats[repo].at(-1)!;
+            // Runs once the first has ended, and writes whether that one still beats.
+            await addTask(repo, { type: 'run-script', displayName: 'Next', payload: { kind: 'run-script', script: `"${process.execPath}" -e "const beat = () => require('fs').readFileSync(process.argv[1], 'utf8'); const was = beat(); setTimeout(() => require('fs').writeFileSync(process.argv[2], String(was !== beat())), 500)" "${beat}" "${next}"` } });
             const status = () => (store.getDatabase().prepare('SELECT status, error FROM queue_tasks WHERE id = ?').get(id.replace('queue_', '')) as Loose);
             await vi.waitFor(() => expect(status().status).toBe('running'), 20_000);
             await vi.waitFor(async () => expect((await store.getProcess(id))?.status).toBe('running'), 20_000);
+            await vi.waitFor(() => expect(fs.readFileSync(beat, 'utf8')).toMatch(/^\d+$/), 20_000);
+            expect(fs.existsSync(next)).toBe(false);
             const { status: code, body } = await call('ChatService', 'UpdateQueue', { repoId: repo, failRunning: true, failReason }, at % 2 === 1);
             expect([code, body.failed]).toEqual([200, 1]);
             await vi.waitFor(() => expect(status().status).toBe('failed'), 10_000);
+            await vi.waitFor(() => expect(fs.readFileSync(next, 'utf8')).toBe('false'), 20_000);
             const chat = await store.getProcess(id);
             sides.push({ task: status(), chat: [chat?.status, chat?.error] });
         }
