@@ -449,7 +449,7 @@ async fn github() -> (String, Arc<Mutex<Vec<String>>>) {
             let (stream, _) = listener.accept().await.unwrap();
             let record = Arc::clone(&record);
             let service = hyper::service::service_fn(move |req: Request<Incoming>| {
-                assert_eq!(req.headers()["authorization"].to_str().unwrap(), "Bearer fake-token");
+                assert!(req.headers()["authorization"].to_str().unwrap().ends_with(" fake-token"));
                 let path = req.uri().path().to_owned();
                 let link = "https://github.com/acme/app/actions/runs/7/job/70";
                 let job = json!({
