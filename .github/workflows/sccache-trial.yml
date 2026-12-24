@@ -1,0 +1,63 @@
+# Scratch trial, never merged: does sccache cut coc-native's Rust release build?
+name: sccache trial
+on:
+  push:
+    branches: ['claude/exp-sccache-trial*']
+permissions:
+  actions: read
+  contents: read
+env:
+  CARGO_PROFILE_RELEASE_LTO: 'false'
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+jobs:
+  build:
+    name: ${{ matrix.os }} ${{ matrix.mode }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        mode: [baseline, sccache]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            packages/coc-native/rust
+            packages/coc-native/sdks/addon
+          shared-key: coc-native-release
+          save-if: false
+      - if: matrix.mode == 'sccache'
+        uses: mozilla-actions/sccache-action@v0.0.9
+      - if: matrix.mode == 'sccache'
+        shell: bash
+        run: |
+          echo "SCCACHE_GHA_ENABLED=true" >> "$GITHUB_ENV"
+          echo "RUSTC_WRAPPER=sccache" >> "$GITHUB_ENV"
+      - name: Cache usage before
+        shell: bash
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh api repos/${{ github.repository }}/actions/cache/usage || true
+      - name: Build addon crate, language server and coc-server (release)
+        shell: bash
+        run: |
+          t=$(rustc -vV | sed -n 's/^host: //p')
+          start=$(date +%s)
+          cargo build --locked --release --manifest-path packages/coc-native/rust/Cargo.toml -p coc-native --target "$t"
+          mid=$(date +%s)
+          cargo build --locked --release --manifest-path packages/coc-native/rust/Cargo.toml -p coc-symbols-lsp -p coc-server --target "$t"
+          end=$(date +%s)
+          echo "::notice::addon $((mid-start)) s, binaries $((end-mid)) s, total $((end-start)) s"
+      - if: matrix.mode == 'sccache'
+        shell: bash
+        run: sccache --show-stats
+      - name: Cache usage after
+        if: always()
+        shell: bash
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh api repos/${{ github.repository }}/actions/cache/usage || true
