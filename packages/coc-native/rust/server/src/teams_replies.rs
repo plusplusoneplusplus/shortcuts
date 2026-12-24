@@ -147,6 +147,12 @@ impl SourceChat {
         write.await
     }
 
+    /// [`react`](Self::react), while the account can still read the chat.
+    pub async fn mark(&self, message_id: &str, reaction: &str) -> Result<(), Failure> {
+        self.verify().await.map_err(|(failure, _)| failure)?;
+        self.react(message_id, reaction).await
+    }
+
     /// Shows the writer that their request was seen.
     pub async fn acknowledge(&self, message_id: &str) -> Result<(), Failure> {
         let mut attempt = 0;
@@ -309,8 +315,7 @@ impl Compliance {
         match self.check(chat, trigger, at, parts).await {
             Ok(()) => chat.send_all(parts, root).await.map_err(NotSent::Failed),
             Err(NotSent::Blocked { .. }) => {
-                let crossed = chat.verify().await.is_ok()
-                    && chat.react(&trigger.message_id, "crossmark").await.is_ok();
+                let crossed = chat.mark(&trigger.message_id, "crossmark").await.is_ok();
                 Err(NotSent::Blocked { crossed })
             }
             unchecked => unchecked,

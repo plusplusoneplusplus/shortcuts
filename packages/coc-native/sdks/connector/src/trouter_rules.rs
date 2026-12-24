@@ -4,7 +4,7 @@
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use chrono::DateTime;
-use napi::bindgen_prelude::Error;
+#[cfg(feature = "napi")]
 use napi_derive::napi;
 use percent_encoding::percent_decode_str;
 use serde_json::{Map, Value};
@@ -12,17 +12,16 @@ use url::Url;
 
 const MAX_FRAME: usize = 256 * 1024;
 
-fn fail<T>(message: &str) -> Result<T, Error> {
-    Err(Error::from_reason(message))
+fn fail<T>(message: &str) -> Result<T, String> {
+    Err(message.into())
 }
 
 /// JSON text is parsed first; anything but an object reads as empty.
-fn object(value: Option<&Value>) -> Result<Map<String, Value>, Error> {
+fn object(value: Option<&Value>) -> Result<Map<String, Value>, String> {
     let parsed;
     let value = match value {
         Some(Value::String(text)) => {
-            parsed = serde_json::from_str::<Value>(text)
-                .map_err(|e| Error::from_reason(e.to_string()))?;
+            parsed = serde_json::from_str::<Value>(text).map_err(|e| e.to_string())?;
             Some(&parsed)
         }
         other => other,
@@ -43,7 +42,7 @@ fn text(values: &[Option<&Value>]) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn conversation(value: &str) -> Result<String, Error> {
+fn conversation(value: &str) -> Result<String, String> {
     let bytes = value.as_bytes();
     let malformed = bytes.iter().enumerate().any(|(i, b)| {
         *b == b'%'
@@ -55,7 +54,7 @@ fn conversation(value: &str) -> Result<String, Error> {
     }
     let decoded = percent_decode_str(value)
         .decode_utf8()
-        .map_err(|_| Error::from_reason("URI malformed"))?
+        .map_err(|_| "URI malformed".to_string())?
         .into_owned();
     let inner = decoded.split("/conversations/").nth(1).unwrap_or(&decoded);
     let cut = ["/messages/", ";messageid=", "?", "#"]
@@ -75,14 +74,14 @@ fn is_guid(value: &str) -> bool {
             .all(|(len, g)| g.len() == *len && g.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeTrouterAccount {
     pub tenant_id: String,
     pub object_id: String,
 }
 
 /// Tenant and object identity of a reader token; `None` unless both are GUIDs.
-#[napi]
+#[cfg_attr(feature = "napi", napi)]
 pub fn trouter_account(token: String) -> Option<NativeTrouterAccount> {
     let payload = URL_SAFE_NO_PAD.decode(token.split('.').nth(1)?).ok()?;
     let claims = object(Some(&Value::String(String::from_utf8(payload).ok()?))).ok()?;
@@ -94,7 +93,7 @@ pub fn trouter_account(token: String) -> Option<NativeTrouterAccount> {
     })
 }
 
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeTrouterMessage {
     /// `message` for a new message, `update` for a reaction update.
     pub kind: String,
@@ -105,7 +104,7 @@ pub struct NativeTrouterMessage {
     pub event_time_json: Option<String>,
 }
 
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeTrouterFrame {
     pub send: Vec<String>,
     pub registration_path: Option<String>,
@@ -128,8 +127,7 @@ fn valid_source_chat(id: &str) -> bool {
 }
 
 /// Reads one frame. Errors mean the connection must be dropped.
-#[napi]
-pub fn trouter_parse_frame(raw: String) -> Result<NativeTrouterFrame, Error> {
+pub fn parse_frame(raw: &str) -> Result<NativeTrouterFrame, String> {
     if raw.len() > MAX_FRAME {
         return fail("Trouter frame exceeds limit");
     }
@@ -173,7 +171,7 @@ pub fn trouter_parse_frame(raw: String) -> Result<NativeTrouterFrame, Error> {
                         return fail("Invalid Trouter registration path");
                     };
                     let url = Url::parse(&path)
-                        .map_err(|_| Error::from_reason("Invalid Trouter registration path"))?;
+                        .map_err(|_| "Invalid Trouter registration path".to_string())?;
                     if !matches!(url.scheme(), "https" | "wss")
                         || !url.username().is_empty()
                         || url.password().is_some()
@@ -192,7 +190,14 @@ pub fn trouter_parse_frame(raw: String) -> Result<NativeTrouterFrame, Error> {
     Ok(frame)
 }
 
-fn read_request(payload: Option<&str>, frame: &mut NativeTrouterFrame) -> Result<(), Error> {
+/// [`parse_frame`] for the TypeScript client.
+#[cfg(feature = "napi")]
+#[napi]
+pub fn trouter_parse_frame(raw: String) -> Result<NativeTrouterFrame, napi::Error> {
+    parse_frame(&raw).map_err(napi::Error::from_reason)
+}
+
+fn read_request(payload: Option<&str>, frame: &mut NativeTrouterFrame) -> Result<(), String> {
     let request = object(Some(&Value::String(payload.unwrap_or("").into())))?;
     let id = match request.get("id") {
         Some(id @ (Value::String(_) | Value::Number(_))) => id.to_string(),
@@ -273,7 +278,7 @@ fn read_request(payload: Option<&str>, frame: &mut NativeTrouterFrame) -> Result
 }
 
 /// The safe text of a failure code.
-#[napi]
+#[cfg_attr(feature = "napi", napi)]
 pub fn trouter_failure_message(code: String) -> String {
     match code.as_str() {
         "credentials" => "IC3 credential unavailable or invalid; verify Azure CLI sign-in and reader account identity",
@@ -291,7 +296,7 @@ pub fn trouter_failure_message(code: String) -> String {
     .into()
 }
 
-#[napi(object)]
+#[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeRegistrarFailure {
     pub code: String,
     pub retry_after_ms: f64,
@@ -299,7 +304,7 @@ pub struct NativeRegistrarFailure {
 
 /// Failure of a registrar reply. Only a throttle (429) with a readable
 /// Retry-After asks the next attempt to wait.
-#[napi]
+#[cfg_attr(feature = "napi", napi)]
 pub fn trouter_registrar_failure(
     status: u32,
     retry_after: Option<String>,
@@ -340,7 +345,7 @@ pub fn trouter_registrar_failure(
 
 /// Reconnect delay: exponential with a 30s cap and jitter in `[0.5, 1)`,
 /// never below the registrar's Retry-After. `jitter` is in `[0, 1)`.
-#[napi]
+#[cfg_attr(feature = "napi", napi)]
 pub fn trouter_retry_delay_ms(failures: u32, retry_after_ms: f64, jitter: f64) -> f64 {
     let cap = (500.0 * 2f64.powi(failures.min(8) as i32)).min(30_000.0);
     retry_after_ms.max((cap * (0.5 + jitter * 0.5)).round())
@@ -351,7 +356,7 @@ mod tests {
     use super::*;
 
     fn parse(raw: &str) -> NativeTrouterFrame {
-        trouter_parse_frame(raw.into()).unwrap()
+        parse_frame(raw).unwrap()
     }
 
     fn message_frame(body: &str) -> String {

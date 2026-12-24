@@ -184,6 +184,7 @@ import type { createAutoCompactionOrigins } from '../messaging/auto-compaction-o
 import { AskUserQuestionRelayHub, type AskUserQuestionRelay } from '../messaging/ask-user-relay';
 import { createTeamsIc3OwnCommandLaunch } from '../messaging/teams-ic3-own-command-launch';
 import { createTeamsIc3OwnCommandsRuntime } from '../messaging/teams-ic3-own-commands-runtime';
+import { resolveTeamsReactionDispatcher } from '../messaging/teams-reaction-dispatcher';
 import { createTeamsReactionLaunch } from '../messaging/teams-reaction-launch';
 import { createTeamsReactionExecution } from '../messaging/teams-reaction-execution';
 import { createTeamsReactionRuntime } from '../messaging/teams-reaction-runtime';
@@ -1098,16 +1099,15 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         config: opts.runtimeConfigService, teams: teamsMessagingManager, store, queue: queueFacade, decisionService,
         launch: launchTeamsOwnCommand,
     }) : undefined;
-    const teamsReactions = opts.runtimeConfigService && (() => {
+    const reactionConfig = () => opts.runtimeConfigService?.config ?? {};
+    const launchTeamsReaction = createTeamsReactionLaunch({
+        bridge, store, dataDir, state: queueGlobalState, globalWorkspaceRootPath,
+        getDefaultProvider: concreteDefaultProvider, resolveDefaultProvider, isAutoProviderRoutingActive,
+        getEffortTiersForProvider, validateProvider: validateSendToConversationProvider,
+    }, dataDir, reactionConfig);
+    const teamsReactions = opts.runtimeConfigService && !frontMessaging ? (() => {
         const config = opts.runtimeConfigService!;
-        const execution = createTeamsReactionExecution({
-            queue: queueFacade,
-            launch: createTeamsReactionLaunch({
-                bridge, store, dataDir, state: queueGlobalState, globalWorkspaceRootPath,
-                getDefaultProvider: concreteDefaultProvider, resolveDefaultProvider, isAutoProviderRoutingActive,
-                getEffortTiersForProvider, validateProvider: validateSendToConversationProvider,
-            }, dataDir, () => config.config),
-        });
+        const execution = createTeamsReactionExecution({ queue: queueFacade, launch: launchTeamsReaction });
         const runtime = createTeamsReactionRuntime({
             config, teams: teamsMessagingManager, store, dataDir, execution, decisionService,
             onResult: async (job, source, signal) => {
@@ -1126,7 +1126,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 return disposal ??= runtime.dispose().finally(() => execution.dispose());
             },
         };
-    })();
+    })() : undefined;
     const { manager: whatsappMessagingManager, ops: whatsappMessagingOps } = createWhatsAppMessaging({ dataDir });
     const enqueueWhatsAppChat: EnqueueWhatsAppChat = async ({ workspaceId, text, mode, processId, taskId, botControl, images }, admissionHeld = false) => {
         const followUp = processId !== toQueueProcessId(taskId);
@@ -1561,14 +1561,16 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             messagingFront: frontMessaging?.front({
                 controlsChats, projectOrchestrator, enqueue: { whatsapp: enqueueWhatsAppChat, teams: enqueueTeamsFollowUp }, getTask: taskId => queueFacade.getTask(taskId),
                 answerQuestions: (processId, batchId, answers) => bridge.answerAskUserQuestions(processId, batchId, answers),
-                launchTeamsOwnCommand,
+                launchTeamsOwnCommand, launchTeamsReaction,
+                teamsReactionDispatcher: () => resolveTeamsReactionDispatcher(store, dataDir, reactionConfig(), new AbortController().signal),
             }),
             messagingConnections: {
                 teams: teamsMessagingOps,
                 whatsapp: whatsappMessagingOps,
                 teamsIc3OwnCommandsStatus: frontMessaging ? () => frontMessaging.ownCommandsStatus()
                     : teamsIc3OwnCommands ? () => teamsIc3OwnCommands.getStatus() : undefined,
-                teamsReactionsStatus: teamsReactions ? () => teamsReactions.getStatus() : undefined,
+                teamsReactionsStatus: frontMessaging ? () => frontMessaging.reactionsStatus()
+                    : teamsReactions ? () => teamsReactions.getStatus() : undefined,
             },
             compactFromMessaging,
             workspaceDirectory,
