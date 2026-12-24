@@ -174,6 +174,19 @@ describe('QuickSwitcher', () => {
         expect(screen.queryByText('Stale reply')).toBeNull();
     });
 
+    it('sends a trailing space and shows the matching response', async () => {
+        search.mockResolvedValue({ results: [
+            { processId: 'content', workspaceId: 'ws-b', processTitle: 'Whole word', snippet: 'needle', startTime: '', promptPreview: '' },
+        ] });
+        render(<QuickSwitcher />);
+        pressCtrlK();
+        fireEvent.change(screen.getByRole('combobox'), { target: { value: 'needle ' } });
+        await waitFor(() => expect(search).toHaveBeenCalledWith(
+            { q: 'needle ', limit: 60 }, expect.anything(),
+        ));
+        await waitFor(() => expect(screen.getByText('Whole word')).toBeTruthy());
+    });
+
     it('filters categories, handles empty navigation, and restores focus on Escape', async () => {
         const trigger = document.createElement('button');
         document.body.appendChild(trigger);

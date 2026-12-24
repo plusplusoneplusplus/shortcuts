@@ -461,7 +461,7 @@ fn process_search_uses_pooled_reads_and_rejects_unsupported_versions() {
         sanitize_fts_query("\u{FEFF} search\u{00A0}\u{2028}rust\u{FEFF} "),
         "\"search\" \"rust\""
     );
-    assert_eq!(sanitize_fts_query("search\u{0085}rust"), "\"search\u{0085}rust\"");
+    assert_eq!(sanitize_fts_query("search\u{0085}rust"), "\"search\u{0085}rust\"*");
     let filter =
         SearchFilter { workspace_id: Some("ws-a".into()), limit: 50, ..SearchFilter::default() };
     let page = search_conversations(&database, "search*", &filter).unwrap();
@@ -486,6 +486,67 @@ fn process_search_uses_pooled_reads_and_rejects_unsupported_versions() {
         search_conversations(&database, "search", &filter),
         Err(Error::UnsupportedVersion(49))
     ));
+}
+
+#[test]
+fn process_search_prefixes_only_the_final_unquoted_word() {
+    for (input, expected) in [
+        ("diagnost", "\"diagnost\"*"),
+        ("alpha diagnost", "\"alpha\" \"diagnost\"*"),
+        ("\"alpha diagnost\"", "\"alpha diagnost\""),
+        ("\"alpha diagnost", "\"alpha\" \"diagnost\""),
+        ("diagnost ", "\"diagnost\""),
+        ("di", "\"di\""),
+        ("dia", "\"dia\""),
+        ("COC_STORE_OWNER_SQL", "\"COC_STORE_OWNER_SQL\""),
+        ("COC_STORE_OWNER_SQLI", "\"COC_STORE_OWNER_SQLI\"*"),
+        ("node.jav", "\"node.jav\""),
+        ("node.java", "\"node.java\"*"),
+        ("some-wo", "\"some-wo\""),
+        ("some-wor", "\"some-wor\""),
+        ("some-word", "\"some-word\"*"),
+    ] {
+        assert_eq!(sanitize_fts_query(input), expected, "{input:?}");
+    }
+
+    let database = Database::open(":memory:", false).unwrap();
+    database.exec("
+        PRAGMA user_version=48;
+        CREATE TABLE processes (id TEXT PRIMARY KEY, archived INTEGER, workspace_id TEXT, status TEXT,
+          type TEXT, last_event_at TEXT, title TEXT, prompt_preview TEXT, start_time TEXT);
+        CREATE TABLE conversation_turns (id INTEGER PRIMARY KEY, process_id TEXT, turn_index INTEGER,
+          role TEXT, content TEXT, interrupted INTEGER, timestamp TEXT, deleted_at TEXT);
+        CREATE VIRTUAL TABLE conversation_search USING fts5(content);
+        INSERT INTO processes VALUES ('chat', 0, 'ws', 'completed', 'chat', '2026', NULL, NULL, '2026');
+        INSERT INTO conversation_turns VALUES
+          (1, 'chat', 0, 'user', 'alpha diagnostics diagnostic', 0, '2026', NULL),
+          (2, 'chat', 1, 'user', 'alpha diagnost', 0, '2026', NULL),
+          (3, 'chat', 2, 'user', 'COC_STORE_OWNER_SQLITE node.javascript some-word', 0, '2026', NULL);
+        INSERT INTO conversation_search(rowid, content)
+          SELECT id, content FROM conversation_turns;
+    ").unwrap();
+    let filter = SearchFilter { limit: 10, ..SearchFilter::default() };
+    let find = |query| search_conversations(&database, query, &filter).unwrap();
+    let page = find("alpha diagnost");
+    assert_eq!(page.total, 2);
+    assert_eq!(page.results.iter().map(|hit| hit.turn_index).collect::<Vec<_>>(), [1, 0]);
+    assert!(page.results[1].snippet.contains("<mark>diagnostics</mark>"));
+    for (offset, expected) in [(0, Some(1)), (1, Some(0)), (2, None)] {
+        let filter = SearchFilter { limit: 1, offset, ..SearchFilter::default() };
+        let page = search_conversations(&database, "alpha diagnost", &filter).unwrap();
+        assert_eq!(page.total, 2);
+        assert_eq!(page.results.first().map(|hit| hit.turn_index), expected);
+    }
+    assert_eq!(find("alpha diagnost ").total, 1);
+    assert_eq!(find("\"alpha diagnost\"").total, 1);
+    assert_eq!(find("di").total, 0);
+    assert_eq!(find("dia").total, 0);
+    assert_eq!(find("COC_STORE_OWNER_SQL").total, 0);
+    assert_eq!(find("COC_STORE_OWNER_SQLI").total, 1);
+    assert_eq!(find("node.jav").total, 0);
+    assert_eq!(find("node.java").total, 1);
+    assert_eq!(find("some-wor").total, 0);
+    assert_eq!(find("some-word").total, 1);
 }
 
 #[test]
