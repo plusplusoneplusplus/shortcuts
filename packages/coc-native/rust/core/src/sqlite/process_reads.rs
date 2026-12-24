@@ -2,9 +2,9 @@
 
 use std::collections::HashMap;
 
-use rusqlite::{params_from_iter, types::ValueRef, Connection, Row as SqliteRow};
-
-use super::{check_process_schema, query, Database, Error, Parameters, Result, Row, Value};
+use super::{
+    check_process_schema, Database, Error, Parameters, Reader, Result, Row, RowRef, Value, ValueRef,
+};
 use crate::store::tool_output;
 
 const TURN_QUERY: &str =
@@ -95,36 +95,27 @@ pub(crate) fn where_clause(filter: &ProcessFilter, activity_time: bool) -> (Stri
     (sql, values)
 }
 
-fn load_turns(connection: &Connection, process_id: &str) -> Result<Vec<Row>> {
-    let rows = query(
-        connection,
-        TURN_QUERY,
-        &Parameters::Positional(vec![Value::Text(process_id.to_owned())]),
-    )?;
-    Ok(tool_output::unpack_turn_rows(rows))
-}
-
 pub fn get_conversation_turns(database: &Database, process_id: &str) -> Result<Vec<Row>> {
-    database.with_read_connection(|connection| {
-        check_process_schema(connection)?;
-        load_turns(connection, process_id)
+    database.read(|reader| {
+        check_process_schema(reader.schema_version()?)?;
+        let chat = Parameters::Positional(vec![Value::Text(process_id.to_owned())]);
+        Ok(tool_output::unpack_turn_rows(reader.all(TURN_QUERY, &chat)?))
     })
 }
 
 pub fn get_conversation_turns_json(database: &Database, process_id: &str) -> Result<String> {
-    database.with_read_connection(|connection| {
-        check_process_schema(connection)?;
-        let parameters = [Value::Text(process_id.to_owned())];
-        let mut statement = connection.prepare(TURN_QUERY)?;
-        let columns = json_columns(&statement);
-        let mut cursor = statement.query(params_from_iter(&parameters))?;
+    database.read(|reader| {
+        check_process_schema(reader.schema_version()?)?;
+        let chat = Parameters::Positional(vec![Value::Text(process_id.to_owned())]);
+        let mut columns = None;
         let mut output = vec![b'['];
-        while let Some(row) = cursor.next()? {
+        reader.each(TURN_QUERY, &chat, |row| {
+            let columns = columns.get_or_insert_with(|| json_columns(row.columns()));
             if output.len() > 1 {
                 output.push(b',');
             }
-            append_turn_json_row(&mut output, row, &columns)?;
-        }
+            append_turn_json_row(&mut output, row, columns)
+        })?;
         output.push(b']');
         Ok(String::from_utf8(output).expect("SQLite JSON rows are UTF-8"))
     })
@@ -180,7 +171,7 @@ fn process_query(filter: &ProcessFilter) -> (String, Vec<Value>) {
 fn process_id(row: &Row, column: &str) -> Result<String> {
     match row.get(column) {
         Some(Value::Text(id)) => Ok(id.clone()),
-        _ => Err(Error::Sqlite(rusqlite::Error::InvalidColumnName(column.into()))),
+        _ => Err(Error::InvalidColumn(column.into())),
     }
 }
 
@@ -196,10 +187,10 @@ pub fn get_all_processes(
     database: &Database,
     filter: &ProcessFilter,
 ) -> Result<Vec<ProcessWithTurns>> {
-    database.with_read_connection(|connection| {
-        check_process_schema(connection)?;
+    database.read(|reader| {
+        check_process_schema(reader.schema_version()?)?;
         let (sql, values) = process_query(filter);
-        let rows = query(connection, &sql, &Parameters::Positional(values))?;
+        let rows = reader.all(&sql, &Parameters::Positional(values))?;
         if filter.exclude_conversation {
             return Ok(rows
                 .into_iter()
@@ -213,9 +204,7 @@ pub fn get_all_processes(
                 .iter()
                 .map(|row| process_id(row, "id").map(Value::Text))
                 .collect::<Result<Vec<_>>>()?;
-            for mut turn in
-                query(connection, &turn_batch_query(&ids), &Parameters::Positional(ids))?
-            {
+            for mut turn in reader.all(&turn_batch_query(&ids), &Parameters::Positional(ids))? {
                 tool_output::unpack_turn_row(&mut turn);
                 let id = process_id(&turn, "process_id")?;
                 turns_by_process.entry(id).or_default().push(turn);
@@ -231,7 +220,7 @@ pub fn get_all_processes(
     })
 }
 
-fn write_json_value(output: &mut Vec<u8>, value: ValueRef<'_>, column_index: usize) -> Result<()> {
+fn write_json_value(output: &mut Vec<u8>, value: ValueRef<'_>) {
     match value {
         ValueRef::Null => output.extend_from_slice(b"null"),
         ValueRef::Integer(value) => {
@@ -253,9 +242,7 @@ fn write_json_value(output: &mut Vec<u8>, value: ValueRef<'_>, column_index: usi
             output.extend_from_slice(br#""}"#);
         }
         ValueRef::Text(value) => {
-            let text = std::str::from_utf8(value)
-                .map_err(|error| rusqlite::Error::Utf8Error(column_index, error))?;
-            serde_json::to_writer(output, text).expect("SQLite text serializes");
+            serde_json::to_writer(output, value).expect("SQLite text serializes");
         }
         ValueRef::Blob(bytes) => {
             output.extend_from_slice(br#"{"$sqliteBlob":"#);
@@ -263,22 +250,10 @@ fn write_json_value(output: &mut Vec<u8>, value: ValueRef<'_>, column_index: usi
             output.push(b'}');
         }
     }
-    Ok(())
 }
 
-fn json_row_id(row: &SqliteRow<'_>, column: &str) -> Result<String> {
-    match row.get::<_, rusqlite::types::Value>(column)? {
-        rusqlite::types::Value::Text(id) => Ok(id),
-        _ => Err(Error::Sqlite(rusqlite::Error::InvalidColumnName(column.into()))),
-    }
-}
-
-fn json_columns(statement: &rusqlite::Statement<'_>) -> Vec<(usize, String)> {
-    let mut columns: Vec<(usize, String)> = statement
-        .column_names()
-        .enumerate()
-        .map(|(index, name)| (index, name.to_owned()))
-        .collect();
+fn json_columns(names: &[String]) -> Vec<(usize, String)> {
+    let mut columns: Vec<(usize, String)> = names.iter().cloned().enumerate().collect();
     columns.sort_unstable_by(|left, right| left.1.cmp(&right.1));
     for (_, name) in &mut columns {
         *name = format!("{}:", serde_json::to_string(name).expect("SQLite column names serialize"));
@@ -288,7 +263,7 @@ fn json_columns(statement: &rusqlite::Statement<'_>) -> Vec<(usize, String)> {
 
 fn append_json_row(
     output: &mut Vec<u8>,
-    row: &SqliteRow<'_>,
+    row: &RowRef<'_>,
     columns: &[(usize, String)],
 ) -> Result<()> {
     output.push(b'{');
@@ -297,7 +272,7 @@ fn append_json_row(
             output.push(b',');
         }
         output.extend_from_slice(name.as_bytes());
-        write_json_value(output, row.get_ref(*column_index)?, *column_index)?;
+        write_json_value(output, row.value(*column_index)?);
     }
     output.push(b'}');
     Ok(())
@@ -305,26 +280,24 @@ fn append_json_row(
 
 /// The text of a column found by its [`json_columns`] name, if any.
 fn text_column_ref<'r>(
-    row: &'r SqliteRow<'_>,
+    row: &RowRef<'r>,
     columns: &[(usize, String)],
     name: &str,
 ) -> Result<Option<(usize, &'r str)>> {
     let Some((index, _)) = columns.iter().find(|(_, column)| column == name) else {
         return Ok(None);
     };
-    match row.get_ref(*index)? {
-        ValueRef::Text(bytes) => std::str::from_utf8(bytes)
-            .map(|text| Some((*index, text)))
-            .map_err(|error| rusqlite::Error::Utf8Error(*index, error).into()),
-        _ => Ok(None),
-    }
+    Ok(match row.value(*index)? {
+        ValueRef::Text(text) => Some((*index, text)),
+        _ => None,
+    })
 }
 
 /// [`append_json_row`] for a `conversation_turns` row, with the tool args and
 /// results its packed columns share resolved ([`tool_output`]).
 fn append_turn_json_row(
     output: &mut Vec<u8>,
-    row: &SqliteRow<'_>,
+    row: &RowRef<'_>,
     columns: &[(usize, String)],
 ) -> Result<()> {
     let tool_calls = text_column_ref(row, columns, "\"tool_calls\":")?;
@@ -349,54 +322,54 @@ fn append_turn_json_row(
         output.extend_from_slice(name.as_bytes());
         match replacement(*column_index) {
             Some(text) => serde_json::to_writer(&mut *output, text).expect("text serializes"),
-            None => write_json_value(output, row.get_ref(*column_index)?, *column_index)?,
+            None => write_json_value(output, row.value(*column_index)?),
         }
     }
     output.push(b'}');
     Ok(())
 }
 
-fn query_json_rows<Key>(
-    connection: &Connection,
+/// Each row as JSON, with the text of its `key` column.
+fn query_json_rows(
+    reader: &Reader<'_>,
     sql: &str,
-    parameters: &[Value],
-    key: impl Fn(&SqliteRow<'_>) -> Result<Key>,
-) -> Result<Vec<(Key, String)>> {
-    let mut statement = connection.prepare(sql)?;
-    let columns = json_columns(&statement);
-    let mut cursor = statement.query(params_from_iter(parameters))?;
+    parameters: &Parameters,
+    key: &str,
+) -> Result<Vec<(String, String)>> {
+    let mut columns = None;
     let mut rows = Vec::new();
-    while let Some(row) = cursor.next()? {
-        let id = key(row)?;
+    reader.each(sql, parameters, |row| {
+        let columns = columns.get_or_insert_with(|| json_columns(row.columns()));
         let mut json = Vec::new();
-        append_json_row(&mut json, row, &columns)?;
-        rows.push((id, String::from_utf8(json).expect("SQLite JSON rows are UTF-8")));
-    }
+        append_json_row(&mut json, row, columns)?;
+        let json = String::from_utf8(json).expect("SQLite JSON rows are UTF-8");
+        rows.push((row.text(key)?.to_owned(), json));
+        Ok(())
+    })?;
     Ok(rows)
 }
 
 pub fn get_all_processes_json(database: &Database, filter: &ProcessFilter) -> Result<String> {
-    database.with_read_connection(|connection| {
-        check_process_schema(connection)?;
+    database.read(|reader| {
+        check_process_schema(reader.schema_version()?)?;
         let (sql, values) = process_query(filter);
-        let processes = query_json_rows(connection, &sql, &values, |row| json_row_id(row, "id"))?;
+        let processes = query_json_rows(reader, &sql, &Parameters::Positional(values), "id")?;
         let mut turns_by_process: HashMap<String, Vec<u8>> = HashMap::new();
         if !filter.exclude_conversation {
             for chunk in processes.chunks(500) {
                 let ids = chunk.iter().map(|(id, _)| Value::Text(id.clone())).collect::<Vec<_>>();
                 let sql = turn_batch_query(&ids);
-                let mut statement = connection.prepare(&sql)?;
-                let columns = json_columns(&statement);
-                let mut cursor = statement.query(params_from_iter(&ids))?;
-                while let Some(row) = cursor.next()? {
+                let mut columns = None;
+                reader.each(&sql, &Parameters::Positional(ids), |row| {
+                    let columns = columns.get_or_insert_with(|| json_columns(row.columns()));
                     let turns = turns_by_process
-                        .entry(json_row_id(row, "process_id")?)
+                        .entry(row.text("process_id")?.to_owned())
                         .or_insert_with(|| vec![b'[']);
                     if turns.len() > 1 {
                         turns.push(b',');
                     }
-                    append_turn_json_row(turns, row, &columns)?;
-                }
+                    append_turn_json_row(turns, row, columns)
+                })?;
             }
         }
         let mut output = vec![b'['];
@@ -422,20 +395,12 @@ pub fn get_all_processes_json(database: &Database, filter: &ProcessFilter) -> Re
     })
 }
 
-fn with_summary_page<T>(
-    database: &Database,
-    filter: &ProcessFilter,
-    read: impl FnOnce(&Connection, &str, &[Value]) -> Result<T>,
-) -> Result<(i64, T)> {
-    database.with_read_connection(|connection| {
-        check_process_schema(connection)?;
-        let snapshot = connection.unchecked_transaction()?;
+pub fn get_process_summaries(database: &Database, filter: &ProcessFilter) -> Result<SummaryPage> {
+    database.read(|reader| {
+        check_process_schema(reader.schema_version()?)?;
         let (where_clause, mut values) = where_clause(filter, true);
-        let total = snapshot.query_row(
-            &format!("SELECT COUNT(*) FROM processes {where_clause}"),
-            params_from_iter(&values),
-            |row| row.get(0),
-        )?;
+        let count = format!("SELECT COUNT(*) FROM processes {where_clause}");
+        let matching = Parameters::Positional(values.clone());
         // Pick the page first, then compute the per-row columns for it alone.
         // Sorting the full SELECT made SQLite evaluate the correlated
         // last-reply and folder subqueries (and the metadata JSON) for every
@@ -472,17 +437,12 @@ fn with_summary_page<T>(
               ORDER BY m.linked_at DESC, m.id DESC LIMIT 1) AS folder_id \
              FROM ({page}) processes ORDER BY last_event_at DESC"
         );
-        let rows = read(&snapshot, &sql, &values)?;
-        snapshot.commit()?;
-        Ok((total, rows))
+        // The count and the page must agree.
+        reader.snapshot(|| {
+            let total = reader.integer(&count, &matching)?;
+            Ok(SummaryPage { rows: reader.all(&sql, &Parameters::Positional(values))?, total })
+        })
     })
-}
-
-pub fn get_process_summaries(database: &Database, filter: &ProcessFilter) -> Result<SummaryPage> {
-    let (total, rows) = with_summary_page(database, filter, |connection, sql, values| {
-        query(connection, sql, &Parameters::Positional(values.to_vec()))
-    })?;
-    Ok(SummaryPage { rows, total })
 }
 
 fn recent_query(filter: &RecentFilter) -> (String, Vec<Value>) {
@@ -523,9 +483,9 @@ fn recent_query(filter: &RecentFilter) -> (String, Vec<Value>) {
 }
 
 pub fn list_recent_processes(database: &Database, filter: &RecentFilter) -> Result<Vec<Row>> {
-    database.with_read_connection(|connection| {
-        check_process_schema(connection)?;
+    database.read(|reader| {
+        check_process_schema(reader.schema_version()?)?;
         let (sql, values) = recent_query(filter);
-        query(connection, &sql, &Parameters::Positional(values))
+        reader.all(&sql, &Parameters::Positional(values))
     })
 }

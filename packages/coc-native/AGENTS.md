@@ -40,7 +40,7 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 ## Rules
 
 - `src/index.ts` has one `export * from './<module>';` line per wrapper module, sorted by path. Add yours at its sorted place; list names only to rename or to settle a name clash. The startup stub test in coc copies every export from the real binary, so a new capability needs no change there.
-- SQL for the chat database belongs in `rust/core/src/store` (or `sqlite`), behind a named function; `tests/store_boundary.rs` refuses it elsewhere.
+- SQL for the chat database belongs in `rust/core/src/store` (or `sqlite`), behind a named function. Only `sqlite` uses the `rusqlite` library; use `Database::read` for several reads on one connection. `tests/store_boundary.rs` checks both.
 - A capability has one owner. Do not keep a TypeScript copy or fallback; missing exports fail visibly.
 - To add one: a module in `rust/core/src`, a binding in `rust/napi/src` registered in `lib.rs`, a wrapper in `src/`, and tests for both sides. Keep Node types out of `core` except behind the `napi` feature.
 - `src/native-bindings.ts` and `src/generated-*.ts` are generated and committed. CI fails on drift.
