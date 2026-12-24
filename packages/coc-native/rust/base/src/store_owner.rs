@@ -83,6 +83,9 @@ pub enum StoreId {
     /// The ports phones come in through and the gate that checks them
     /// (`rust/server/src/phone_ports.rs`), with `tailnet.json` and `tunnel-phone.json`.
     PhonePorts,
+    /// The dashboard's page, scripts and other files, and the icon
+    /// (`rust/server/src/web_pages.rs`). Any process reads the files.
+    WebPages,
     /// Voice dictation: whisper.cpp's downloads and warm server, and the
     /// learned fixes, `voice/dictation-fixes.json`.
     Voice,
@@ -165,7 +168,7 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 38] = [
+    pub const ALL: [StoreId; 39] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -176,6 +179,7 @@ impl StoreId {
         StoreId::Whatsapp,
         StoreId::Pairings,
         StoreId::PhonePorts,
+        StoreId::WebPages,
         StoreId::Voice,
         StoreId::Sandboxes,
         StoreId::Terminals,
@@ -219,6 +223,7 @@ impl StoreId {
             StoreId::Whatsapp => "whatsapp",
             StoreId::Pairings => "pairings",
             StoreId::PhonePorts => "phone_ports",
+            StoreId::WebPages => "web_pages",
             StoreId::Voice => "voice",
             StoreId::Sandboxes => "sandboxes",
             StoreId::Terminals => "terminals",
@@ -427,6 +432,7 @@ mod tests {
                 "whatsapp",
                 "pairings",
                 "phone_ports",
+                "web_pages",
                 "voice",
                 "sandboxes",
                 "terminals",
