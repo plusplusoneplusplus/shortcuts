@@ -25,9 +25,10 @@ use crate::claude_run::Runs;
 use crate::codex_turns::CodexTurns;
 use crate::copilot_cli::CopilotCli;
 use crate::copilot_run::{Run, Shared};
+use crate::copilot_turns::Conn;
 
 /// How long a Copilot turn that should have ended may take to say so.
-const STUCK: Duration = Duration::from_secs(60);
+pub(crate) const STUCK: Duration = Duration::from_secs(60);
 /// The limit of a Copilot question whose caller has a deadline of its own,
 /// which comes first. A longer one makes the turn stream.
 pub(crate) const COPILOT_BACKSTOP: Duration = Duration::from_secs(120);
@@ -40,6 +41,8 @@ pub(crate) struct Question {
     pub mode: Option<&'static str>,
     /// Where Copilot works.
     pub folder: Option<String>,
+    /// Files for Copilot, as `session.send` takes them.
+    pub attachments: Js,
     pub limit: Duration,
 }
 
@@ -103,7 +106,7 @@ impl OneShots {
             Ok(cli) => cli,
             Err(error) => return Some(Err(error)),
         };
-        let answer = self.ask_copilot(&cli, question, mcp_servers, deadline).await;
+        let answer = self.ask_copilot(cli.conn(), question, mcp_servers, deadline).await;
         tokio::spawn(cli.stop());
         answer
     }
@@ -113,7 +116,7 @@ impl OneShots {
     /// ends by the question's limit leaves the model working.
     pub async fn ask_copilot(
         &self,
-        cli: &CopilotCli,
+        cli: &Arc<Conn>,
         question: &Question,
         mcp_servers: Js,
         deadline: Instant,
@@ -126,11 +129,12 @@ impl OneShots {
             ("mode", given(question.mode)),
             ("workingDirectory", given(question.folder.as_deref())),
             ("mcpServers", mcp_servers),
+            ("attachments", question.attachments.clone()),
             ("timeoutMs", limit.clone()),
             ("idleTimeoutMs", limit),
         ]);
         let (lines, mut told) = mpsc::unbounded_channel();
-        let run = Run::new(cli.conn(), self.copilot.clone(), request, lines, None);
+        let run = Run::new(cli, self.copilot.clone(), request, lines, None);
         // It ends the session in the CLI, also when nobody waits any more.
         tokio::spawn(Arc::clone(&run).drive());
         let result = async {

@@ -40,6 +40,7 @@ use crate::chat_database::ChatDatabase;
 use crate::chat_messages::Read;
 use crate::chats::{Entry, Listed, Workspace, GLOBAL_WORKSPACE};
 use crate::rpc::{query_within, Upstream, SLOW_QUERY_TIMEOUT};
+use crate::transforms::Transforms;
 
 const CONTEXT_QUERY: &str = "chat-context";
 /// Chats asked for at once; Node takes 500, and a body of 64 KiB.
@@ -158,6 +159,8 @@ pub struct Light {
 pub struct ChatReads {
     pub chats: ChatDatabase,
     pub node: Upstream,
+    /// Asks the model for side notes; `None` when Node starts the agents' tools.
+    pub transforms: Option<Transforms>,
     /// Kept between lists: reading one takes a chat's last turns.
     pub previews: ReplyPreviews,
 }
@@ -199,8 +202,12 @@ pub async fn blocking<T: Send + 'static>(
 }
 
 impl ChatReads {
-    pub fn new(chats: ChatDatabase, node: Upstream) -> Arc<Self> {
-        Arc::new(Self { chats, node, previews: ReplyPreviews::default() })
+    pub fn new(
+        chats: ChatDatabase,
+        node: Upstream,
+        transforms: Option<Transforms>,
+    ) -> Arc<Self> {
+        Arc::new(Self { chats, node, transforms, previews: ReplyPreviews::default() })
     }
 
     pub fn store(&self) -> Read<Store> {

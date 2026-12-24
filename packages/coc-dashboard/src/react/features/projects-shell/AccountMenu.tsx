@@ -28,6 +28,7 @@ import {
 import { useRunningVersion } from '../../hooks/useRunningVersion';
 import { getHostname } from '../../utils/config';
 import { useDismiss } from '../../hooks/ui/useDismiss';
+import { useMenuKeyboard } from '../../hooks/ui/useMenuKeyboard';
 import { tr } from '../../../i18n';
 
 /** One provider's line in the menu's Usage section. */
@@ -120,8 +121,11 @@ export function AccountMenuView(props: AccountMenuViewProps) {
     const { machineName, version, commit, versionError, desktopVersion, desktopVersionError, wsStatus, quota, quotaLoading, theme, onSelectTheme, onOpenSettings, onNavigate } = props;
     const [open, setOpen] = useState(false);
     const rootRef = useRef<HTMLDivElement>(null);
+    const menuRef = useRef<HTMLDivElement>(null);
+    const toggleRef = useRef<HTMLButtonElement>(null);
 
-    useDismiss(open, [rootRef], () => setOpen(false));
+    useDismiss(open, [rootRef], () => setOpen(false), { returnFocusTo: toggleRef });
+    useMenuKeyboard(open, menuRef);
 
     const ws = wsStatusConfig[wsStatus];
     const rows = useMemo(() => buildUsageRows(quota), [quota]);
@@ -133,12 +137,12 @@ export function AccountMenuView(props: AccountMenuViewProps) {
     const versionLabel = version ? tr('projects.coCServerVVersion', { version }) : versionError ? tr('projects.serverVersionUnavailable') : tr('projects.coCServer');
     const versionTitle = [commit ? `${versionLabel} (${commit.slice(0, 7)})` : versionLabel,
         desktopVersion ? tr('projects.desktopAppVDesktopVersion', { desktopVersion }) : desktopVersionError ? tr('projects.desktopAppVersionUnavailable') : null].filter(Boolean).join(' · ');
-    const act = (fn: () => void) => () => { setOpen(false); fn(); };
+    const act = (fn: () => void) => () => { setOpen(false); toggleRef.current?.focus(); fn(); };
 
     return (
         <div ref={rootRef} className="relative flex flex-none items-center gap-1 border-t border-[#e0e0e0] p-1.5 dark:border-[#2b2b2b]" data-testid="projects-account">
             {open && (
-                <div role="menu" aria-label={tr('projects.machineMenu')} data-testid="projects-account-menu"
+                <div ref={menuRef} role="menu" aria-label={tr('projects.machineMenu')} data-testid="projects-account-menu"
                     className={cn(MENU, 'absolute bottom-full left-1.5 right-1.5 z-[1001] mb-1 max-h-[80vh] overflow-y-auto')}>
                     <div className="flex items-center gap-1.5 px-2 py-1">
                         <span className="min-w-0 truncate text-[13px] font-semibold">{machineName}</span>
@@ -217,7 +221,7 @@ export function AccountMenuView(props: AccountMenuViewProps) {
                     </div>
                 </div>
             )}
-            <button type="button" aria-haspopup="menu" aria-expanded={open} data-testid="projects-account-toggle"
+            <button ref={toggleRef} type="button" aria-haspopup="menu" aria-expanded={open} data-testid="projects-account-toggle"
                 title={`${machineName} · ${versionTitle} · ${ws.label}`}
                 onClick={() => setOpen(o => !o)}
                 className={cn('flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e]', open && 'bg-[#e4e4e4] dark:bg-[#2a2d2e]')}>

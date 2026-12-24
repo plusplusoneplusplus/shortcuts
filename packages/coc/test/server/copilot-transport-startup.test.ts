@@ -9,6 +9,7 @@ describe('Admin Copilot transport at server startup', () => {
     it('tells coc-server the transport it started with, and how the CLI starts', async () => {
         const direct = new CopilotSDKService({ transformTransport: 'direct' });
         expect(await direct.transformLaunch()).toEqual({ transport: 'direct' });
+        expect((await direct.transformLaunch(true)).transport).toBe('sdk');
         direct.dispose();
         const sdk = new CopilotSDKService({ transformTransport: 'sdk' });
         const launch = vi.spyOn(sdk, 'catalogLaunch').mockResolvedValue({ command: 'copilot', args: [], set: {}, unset: [] });

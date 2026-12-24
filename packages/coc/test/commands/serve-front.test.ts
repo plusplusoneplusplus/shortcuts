@@ -151,6 +151,17 @@ describe('serveThroughFront', () => {
         expect(process.listeners('SIGINT').length).toBe(0);
     });
 
+    it('adds nothing to the reason of a front that says itself why it cannot start', async () => {
+        const front = fakeFront();
+        const log = vi.fn();
+        const done = serveThroughFront({ ...base, log, isReady: async () => false, spawnFront: () => front });
+        front.emit('spawn');
+        await settle();
+        front.emit('exit', FRONT_CANNOT_START_EXIT, null);
+        await expect(done).resolves.toBe(FRONT_CANNOT_START_EXIT);
+        expect(log.mock.calls.map(c => c[0]).join('\n')).not.toContain("can't start");
+    });
+
     it('exits with its own code, and says why last, when the front ends before the server is ready', async () => {
         const front = fakeFront();
         const log = vi.fn();

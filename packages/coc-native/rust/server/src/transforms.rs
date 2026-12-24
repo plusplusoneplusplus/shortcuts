@@ -8,6 +8,7 @@
 //! `direct` sends the text to Copilot's own endpoint
 //! ([`coc_native_core::copilot_http`]) with the account the CLI is signed in to.
 //! That token is read here and stays here. Neither way falls back to the other.
+//! A picture always goes to the CLI, because the endpoint takes only text.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -104,6 +105,18 @@ impl From<DirectError> for Failure {
     }
 }
 
+fn failed(error: String) -> Failure {
+    Failure::Failed { error, code: None, request: None, sent: None }
+}
+
+/// The way to ask; `cli` for a question that only the CLI takes.
+async fn transport(node: &Upstream, cli: bool, deadline: Instant) -> Result<Transport, Failure> {
+    timeout_at(deadline, rpc::query_as(node, QUERY, &json!({ "cli": cli })))
+        .await
+        .map_err(|_| Failure::TimedOut)?
+        .map_err(|error| failed(format!("the CoC server did not say how to ask Copilot: {error}")))
+}
+
 fn unavailable(error: DirectError) -> Failure {
     Failure::Unavailable { code: name(error.code), error: Some(error.message) }
 }
@@ -129,46 +142,59 @@ impl Transforms {
         asked: Transform,
     ) -> Result<Transformed, Failure> {
         let deadline = Instant::now() + asked.limit;
-        let nothing = json!({});
-        let transport = timeout_at(deadline, rpc::query_as(node, QUERY, &nothing))
-            .await
-            .map_err(|_| Failure::TimedOut)?;
-        match transport {
-            Ok(Transport::Sdk { launch }) => self.with_cli(&launch, asked, deadline).await,
-            Ok(Transport::Direct) => timeout_at(deadline, self.with_endpoint(asked))
+        match transport(node, false, deadline).await? {
+            Transport::Sdk { launch } => {
+                let question = Question {
+                    prompt: asked.prompt,
+                    model: Some(asked.model),
+                    folder: asked.folder,
+                    ..Question::default()
+                };
+                self.with_cli(&launch, question, deadline).await
+            }
+            Transport::Direct => timeout_at(deadline, self.with_endpoint(asked))
                 .await
                 .unwrap_or(Err(Failure::TimedOut)),
-            Err(error) => Err(Failure::Failed {
-                error: format!("the CoC server did not say how to ask Copilot: {error}"),
-                code: None,
-                request: None,
-                sent: None,
-            }),
         }
+    }
+
+    /// The answer about the picture in the file `path`, of the CLI's own model
+    /// without a `model`.
+    pub(crate) async fn run_with_picture(
+        &self,
+        node: &Upstream,
+        prompt: String,
+        model: Option<String>,
+        path: &str,
+        limit: Duration,
+    ) -> Result<Transformed, Failure> {
+        let deadline = Instant::now() + limit;
+        let Transport::Sdk { launch } = transport(node, true, deadline).await? else {
+            return Err(failed("the CoC server did not say how to start Copilot".to_owned()));
+        };
+        let picture = Js::obj(vec![
+            ("type", Js::str("file")),
+            ("path", Js::str(path)),
+            ("displayName", Js::str("region-0.png")),
+        ]);
+        let attachments = Js::Arr(vec![picture]);
+        let question = Question { prompt, model, attachments, ..Question::default() };
+        self.with_cli(&launch, question, deadline).await
     }
 
     async fn with_cli(
         &self,
         launch: &Launch,
-        asked: Transform,
+        question: Question,
         deadline: Instant,
     ) -> Result<Transformed, Failure> {
         if let Some(error) = &launch.error {
             return Err(Failure::Unavailable { error: Some(error.clone()), code: None });
         }
-        let question = Question {
-            prompt: asked.prompt,
-            model: Some(asked.model),
-            folder: asked.folder,
-            limit: COPILOT_BACKSTOP,
-            ..Question::default()
-        };
+        let question = Question { limit: COPILOT_BACKSTOP, ..question };
         let reply = self.shots.ask_new_copilot(launch, &question, Js::Undef, deadline).await;
-        let reply = reply.ok_or(Failure::TimedOut)?.map_err(|error| Failure::Failed {
-            error: if error.is_empty() { "AI transform failed".to_owned() } else { error },
-            code: None,
-            request: None,
-            sent: None,
+        let reply = reply.ok_or(Failure::TimedOut)?.map_err(|error| {
+            failed(if error.is_empty() { "AI transform failed".to_owned() } else { error })
         })?;
         Ok(Transformed { text: reply.text, model: reply.model, usage: reply.usage })
     }

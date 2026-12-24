@@ -89,6 +89,8 @@ pub enum Error {
     NotUpgraded(i64),
     /// The database predates [`crate::store::schema::MIN_SUPPORTED_SCHEMA_VERSION`].
     SchemaTooOld(i64),
+    /// An upgrade changed how many rows this table has; it was rolled back.
+    RowsChanged(&'static str),
     /// A caller passed a column or value the typed store does not accept.
     InvalidArgument(String),
 }
@@ -120,11 +122,15 @@ impl std::fmt::Display for Error {
                 formatter,
                 "process database schema v{version} is older than the oldest supported schema"
             ),
+            Self::RowsChanged(table) => {
+                write!(formatter, "the upgrade changed the number of rows in {table}")
+            }
             Self::InvalidArgument(message) => formatter.write_str(message),
         }
     }
 }
 
+mod backup;
 pub mod process_reads;
 pub mod process_search;
 pub mod process_writes;

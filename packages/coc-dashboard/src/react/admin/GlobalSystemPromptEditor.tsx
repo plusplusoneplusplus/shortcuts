@@ -128,6 +128,7 @@ export function GlobalSystemPromptEditor({ onError }: GlobalSystemPromptEditorPr
                 onChange={e => setValue(e.target.value)}
                 placeholder={tr('admin.eGAlwaysCiteFilePaths')}
                 disabled={saving}
+                aria-label={tr('admin.globalSystemPrompt2')}
                 data-testid="global-system-prompt-input"
                 style={{ fontFamily: 'monospace', fontSize: '12px', resize: 'vertical' }}
             />
