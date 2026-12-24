@@ -21,12 +21,15 @@ const written = new Map();
 const STEPS = {
     /** A turn that streams its reply, stored only when a reader asks for it. */
     start(id) {
-        const turn = { content: '', timeline: [] };
+        const turn = { content: '', timeline: [], stored: Promise.resolve() };
         turns.set(id, turn);
-        const live = () => turn.content || turn.timeline.length ? structuredClone(turn) : undefined;
-        store.registerFlushHandler(id, async () => {
-            if (live()) {await store.upsertStreamingTurn(id, turn.content, true, live().timeline);}
-        }, live);
+        const live = () => turn.content || turn.timeline.length ? structuredClone({ content: turn.content, timeline: turn.timeline }) : undefined;
+        // One write at a time and none after the final one, as an executor does:
+        // a late write would add the unfinished reply again behind the finished one.
+        store.registerFlushHandler(id, () => turn.stored = turn.stored.then(async () => {
+            const now = turns.get(id) === turn && live();
+            if (now) {await store.upsertStreamingTurn(id, now.content, true, now.timeline);}
+        }), live);
     },
     say(id, text) {
         const turn = turns.get(id);
@@ -67,10 +70,11 @@ const STEPS = {
         await run.done;
     },
     async finish(id, status) {
-        const { content, timeline } = turns.get(id) ?? store.getLiveStreamingTurn(id);
+        const { content, timeline, stored } = turns.get(id) ?? store.getLiveStreamingTurn(id);
+        turns.delete(id);
+        await stored;
         await store.appendConversationTurn(id, turnIndex => ({ role: 'assistant', content, timeline, timestamp: new Date(), turnIndex }), { filterStreaming: true });
         store.unregisterFlushHandler(id);
-        turns.delete(id);
         written.delete(id);
         await store.updateProcess(id, { status, endTime: new Date(), result: content });
         store.emitProcessComplete(id, status, '1s');

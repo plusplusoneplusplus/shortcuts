@@ -7,6 +7,7 @@ use std::net::SocketAddr;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
+use auth::pairing::gate::Door;
 use bytes::Bytes;
 use http_body_util::{combinators::BoxBody, BodyExt, Full, Limited};
 use hyper::body::{Body, Incoming};
@@ -16,7 +17,9 @@ use hyper_util::client::legacy::{connect::HttpConnector, Client};
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
+use tokio_util::sync::CancellationToken;
 
+use crate::phone_ports::Gate;
 use crate::rpc::Upstream;
 use crate::{batch, services, streams, websocket};
 
@@ -66,6 +69,8 @@ struct Shared {
     client: Client<HttpConnector, UpstreamBody>,
     ready: watch::Receiver<Readiness>,
     local: Arc<OnceLock<services::Registry>>,
+    /// `None` while Node has the phones' ports.
+    gate: Option<Gate>,
 }
 
 /// Accept connections on `listener` until the task is dropped, proxying each
@@ -74,41 +79,83 @@ pub async fn serve(listener: TcpListener, secret: HeaderValue, ready: watch::Rec
     serve_with(listener, secret, ready, Arc::default()).await
 }
 
-/// [`serve`], answering the Connect methods in `local` here (see `services`).
-/// `local` is set before `ready` names the upstream.
+/// [`serve`], answering the Connect methods in `local` here ([`Front::new`]).
 pub async fn serve_with(
     listener: TcpListener,
     secret: HeaderValue,
     ready: watch::Receiver<Readiness>,
     local: Arc<OnceLock<services::Registry>>,
 ) {
-    let mut connector = HttpConnector::new();
-    connector.set_nodelay(true);
-    let client =
-        Client::builder(TokioExecutor::new()).pool_idle_timeout(POOL_IDLE).build(connector);
-    let shared = Arc::new(Shared { secret, client, ready, local });
-    loop {
-        let (stream, peer) = match listener.accept().await {
-            Ok(accepted) => accepted,
-            Err(error) => {
-                // EMFILE and friends: back off instead of spinning.
-                eprintln!("[coc-server] accept failed: {error}");
-                tokio::time::sleep(Duration::from_millis(50)).await;
-                continue;
-            }
-        };
-        let _ = stream.set_nodelay(true);
-        let shared = Arc::clone(&shared);
-        tokio::spawn(async move {
-            let service = hyper::service::service_fn(move |req| {
-                let shared = Arc::clone(&shared);
-                async move { Ok::<_, Infallible>(handle(&shared, req, peer).await) }
+    let front = Front::new(secret, ready, local, None);
+    front.serve(listener, None, CancellationToken::new(), Duration::ZERO).await
+}
+
+/// What answers requests, whichever port they come through.
+#[derive(Clone)]
+pub struct Front(Arc<Shared>);
+
+impl Front {
+    /// Answers the Connect methods in `local` here (see `services`) and passes
+    /// the rest on. `local` is set before `ready` names the upstream. `gate`
+    /// checks the phones, unless Node has their ports.
+    pub fn new(
+        secret: HeaderValue,
+        ready: watch::Receiver<Readiness>,
+        local: Arc<OnceLock<services::Registry>>,
+        gate: Option<Gate>,
+    ) -> Self {
+        let mut connector = HttpConnector::new();
+        connector.set_nodelay(true);
+        let client =
+            Client::builder(TokioExecutor::new()).pool_idle_timeout(POOL_IDLE).build(connector);
+        Self(Arc::new(Shared { secret, client, ready, local, gate }))
+    }
+
+    /// Accept connections on `listener` until `closed`, or until the task is
+    /// dropped. Connections then have `grace` to finish the request they are
+    /// at. `door` is the phones' port that this is; `None` for the public one.
+    pub async fn serve(
+        self,
+        listener: TcpListener,
+        door: Option<Door>,
+        closed: CancellationToken,
+        grace: Duration,
+    ) {
+        loop {
+            let accepted = tokio::select! {
+                biased;
+                () = closed.cancelled() => return,
+                accepted = listener.accept() => accepted,
+            };
+            let (stream, peer) = match accepted {
+                Ok(accepted) => accepted,
+                Err(error) => {
+                    // EMFILE and friends: back off instead of spinning.
+                    eprintln!("[coc-server] accept failed: {error}");
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                    continue;
+                }
+            };
+            let _ = stream.set_nodelay(true);
+            let shared = Arc::clone(&self.0);
+            let closed = closed.clone();
+            tokio::spawn(async move {
+                let service = hyper::service::service_fn(move |req| {
+                    let shared = Arc::clone(&shared);
+                    async move { Ok::<_, Infallible>(handle(&shared, req, peer, door).await) }
+                });
+                let connection = hyper::server::conn::http1::Builder::new()
+                    .serve_connection(TokioIo::new(stream), service)
+                    .with_upgrades();
+                tokio::pin!(connection);
+                tokio::select! {
+                    _ = connection.as_mut() => return,
+                    () = closed.cancelled() => {}
+                }
+                connection.as_mut().graceful_shutdown();
+                let _ = tokio::time::timeout(grace, connection).await;
             });
-            let _ = hyper::server::conn::http1::Builder::new()
-                .serve_connection(TokioIo::new(stream), service)
-                .with_upgrades()
-                .await;
-        });
+        }
     }
 }
 
@@ -116,6 +163,7 @@ async fn handle(
     shared: &Arc<Shared>,
     req: Request<Incoming>,
     peer: SocketAddr,
+    door: Option<Door>,
 ) -> Response<ProxyBody> {
     let upstream = match wait_ready(shared.ready.clone()).await {
         Readiness::Ready(upstream) => upstream,
@@ -131,7 +179,14 @@ async fn handle(
             return local_error(StatusCode::SERVICE_UNAVAILABLE, "the CoC server failed to start");
         }
     };
-    if is_upgrade(req.headers()) {
+    let upgrades = is_upgrade(req.headers());
+    if let Some(gate) = &shared.gate {
+        if let Some(refusal) = gate.refusal(door, peer, req.uri(), req.headers(), upgrades) {
+            drain_refused(req).await;
+            return refusal;
+        }
+    }
+    if upgrades {
         let local = shared.local.get();
         let here = local.and_then(|l| l.socket(req.uri(), req.headers(), peer).cloned());
         if let Some(accept) = here {
@@ -356,7 +411,8 @@ fn is_upgrade(headers: &HeaderMap) -> bool {
 }
 
 /// Drop hop-by-hop headers, including any the `Connection` header names.
-/// `Upgrade` is one too; the upgrade path puts it back.
+/// `Upgrade` is one too; the upgrade path puts it back. What marks a phone's
+/// request stays: Node allows more to a request without it.
 pub fn strip_hop_by_hop(headers: &mut HeaderMap) {
     let named: Vec<HeaderName> = headers
         .get_all(header::CONNECTION)
@@ -364,6 +420,7 @@ pub fn strip_hop_by_hop(headers: &mut HeaderMap) {
         .filter_map(|value| value.to_str().ok())
         .flat_map(|value| value.split(','))
         .filter_map(|token| HeaderName::from_bytes(token.trim().as_bytes()).ok())
+        .filter(|name| !services::PHONE_HEADERS.contains(&name.as_str()))
         .collect();
     for name in named {
         headers.remove(name);
@@ -431,6 +488,10 @@ fn upstream_uri(upstream: SocketAddr, uri: &hyper::Uri) -> Result<hyper::Uri, hy
 
 pub fn empty() -> ProxyBody {
     Full::new(Bytes::new()).map_err(|never: Infallible| match never {}).boxed()
+}
+
+pub fn text(body: &'static str) -> ProxyBody {
+    full(Bytes::from_static(body.as_bytes()))
 }
 
 fn local_error(status: StatusCode, message: &str) -> Response<ProxyBody> {
