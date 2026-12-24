@@ -163,7 +163,7 @@ fn upgrading_from_v46_reindexes_pr_auto_fix_turns() {
 
     schema::initialize(&database).unwrap();
 
-    assert_eq!(schema::schema_version(&database).unwrap(), schema::SCHEMA_VERSION);
+    assert_eq!(database.schema_version().unwrap(), schema::SCHEMA_VERSION);
     assert_eq!(search(&database, "authorized"), vec![1]);
     assert_eq!(indexed(&database)[0], Value::Text("Auto-fix: merge conflict on #1623".into()));
 

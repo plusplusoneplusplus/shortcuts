@@ -15,6 +15,15 @@ on:
   schedule:
     - cron: '0 9 * * *'
   workflow_dispatch:
+    inputs:
+      # Off: a run without the macOS legs, to see the Linux and Windows results
+      # of a commit without taking the five macOS runners. Its gate is named
+      # ci-without-macos (see the ci job), so it never stands in for the
+      # required `ci` check of a pull request with the same head commit.
+      macos:
+        description: Run the macOS legs
+        type: boolean
+        default: true
 
 # Each pull request commit has a group of its own, and the changes job cancels
 # the pull request's runs for older commits (scripts/ci/cancel-runs.mjs). A
@@ -29,9 +38,9 @@ on:
 # waits, so a burst of merges builds a new Rust key once (concurrent runs each
 # rebuilt it and raced to save it) and the next run restores it. Never
 # cancelled, so main always finishes and saves. Nightly and manual runs are
-# grouped by commit.
+# grouped by commit, a manual run without macOS in a group of its own.
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && format('{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha) || (github.event_name == 'push' && 'main') || github.sha }}
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && format('{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha) || (github.event_name == 'push' && 'main') || (github.event_name == 'workflow_dispatch' && !inputs.macos && format('{0}-without-macos', github.sha)) || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -44,7 +53,7 @@ jobs:
       pull-requests: read
     outputs:
       exclude: ${{ steps.platforms.outputs.exclude }}
-      coc_test_exclude: ${{ steps.platforms.outputs.coc_test_exclude }}
+      coc_test_windows: ${{ steps.platforms.outputs.coc_test_windows }}
       docs_only: ${{ steps.platforms.outputs.docs_only }}
       deps_changed: ${{ steps.platforms.outputs.deps_changed }}
       full: ${{ steps.platforms.outputs.full }}
@@ -78,6 +87,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           PR: ${{ github.event.pull_request.number }}
           DRAFT: ${{ github.event.pull_request.draft }}
+          MACOS: ${{ inputs.macos }}
         run: |
           set -euo pipefail
           if [ "$EVENT" = pull_request ]; then
@@ -154,14 +164,18 @@ jobs:
       - name: Run workflow policy tests
         run: node --test scripts/release-workflow.test.mjs scripts/ci-npm-audit.test.mjs scripts/workflow-actions.test.mjs scripts/docker-workflow.test.mjs scripts/native-addon-workflow.test.mjs scripts/e2e-cache-workflow.test.mjs scripts/shared-build-workflow.test.mjs scripts/symbol-index-benchmark-workflow.test.mjs scripts/rust-toolchain-workflow.test.mjs scripts/ci/changes.test.mjs scripts/ci/stranded.test.mjs scripts/ci/cancel-runs.test.mjs
 
+  # Each OS's consumers of coc-native wait only for that OS's addon: the Linux
+  # jobs for coc-native-linux, the -windows twins for coc-native, the -macos
+  # twins for coc-native-macos. Same steps (YAML anchors), so a red Windows
+  # addon no longer hides every Linux result. The ci gate still needs them all.
   forge-test:
     runs-on: ${{ matrix.os }}
-    if: ${{ !cancelled() && needs.native-ready.result == 'success' && github.event_name != 'push' }}
-    needs: [native-ready, changes]
+    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && github.event_name != 'push' }}
+    needs: [coc-native-linux, changes]
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest]
     steps: &forge-test-steps
       - uses: actions/checkout@v5
         with:
@@ -221,9 +235,17 @@ jobs:
           path: packages/forge/coverage/
           retention-days: 14
 
-  # Saves node_modules from main, once per OS, for every pull request to
-  # restore. Pull requests never save it (see .github/actions/node-deps): their
-  # private copies crowded main's native binaries out of the 10 GB cache.
+  forge-test-windows:
+    name: forge-test-windows (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    if: ${{ !cancelled() && needs.coc-native.result == 'success' && github.event_name != 'push' }}
+    needs: [coc-native, changes]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+    steps: *forge-test-steps
+
   forge-test-macos:
     name: forge-test-macos (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -235,6 +257,9 @@ jobs:
         os: [macos-15]
     steps: *forge-test-steps
 
+  # Saves node_modules from main, once per OS, for every pull request to
+  # restore. Pull requests never save it (see .github/actions/node-deps): their
+  # private copies crowded main's native binaries out of the 10 GB cache.
   node-modules-warm:
     runs-on: ${{ matrix.os }}
     if: github.event_name == 'push'
@@ -492,7 +517,7 @@ jobs:
     steps: *coc-native-steps
 
   # The macOS leg of coc-native, as its own job so the Linux and Windows
-  # consumers (native-ready) never wait on the macOS runner queue. Only the
+  # consumers never wait on the macOS runner queue. Only the
   # macOS consumers below wait on it; the ci gate still requires it.
   coc-native-macos:
     name: coc-native-macos (${{ matrix.os }})
@@ -504,46 +529,6 @@ jobs:
       matrix:
         os: [macos-15]
     steps: *coc-native-steps
-
-  # coc-native's consumers wait on this instead of on coc-native. GitHub
-  # sometimes never finds a macOS runner and cancels the leg after ~15 minutes
-  # (see scripts/ci/stranded.mjs); then only macOS drops out, and the Linux and
-  # Windows suites still run. Any other coc-native failure stops them.
-  native-ready:
-    runs-on: ubuntu-latest
-    needs: [changes, coc-native-linux, coc-native]
-    if: ${{ !cancelled() && github.event_name != 'push' && needs.changes.result == 'success' && needs.coc-native-linux.result != 'skipped' }}
-    permissions:
-      actions: read
-      contents: read
-    outputs:
-      exclude: ${{ steps.excludes.outputs.exclude }}
-      coc_test_exclude: ${{ steps.excludes.outputs.coc_test_exclude }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          sparse-checkout: scripts/ci
-      - name: Drop a stranded macOS leg
-        id: excludes
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          LINUX: ${{ needs.coc-native-linux.result }}
-          NATIVE: ${{ needs.coc-native.result }}
-          EXCLUDE: ${{ needs.changes.outputs.exclude }}
-          COC_TEST_EXCLUDE: ${{ needs.changes.outputs.coc_test_exclude }}
-        run: |
-          set -euo pipefail
-          if [ "$LINUX" != success ]; then
-            echo "coc-native (ubuntu-latest) failed; its consumers cannot run." >&2
-            exit 1
-          fi
-          jobs="$RUNNER_TEMP/jobs.json"
-          # Skipped: this run builds no macOS or Windows leg (a draft).
-          if [ "$NATIVE" = success ] || [ "$NATIVE" = skipped ]; then : > "$jobs"; else
-            gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" --jq '.jobs[]' > "$jobs"
-          fi
-          node scripts/ci/stranded.mjs native "$jobs" "$EXCLUDE" "$COC_TEST_EXCLUDE" | tee -a "$GITHUB_OUTPUT"
 
   # The Rust formatting, lint and crate suites. Nothing downstream needs their
   # output, so they run beside coc-native instead of ahead of the addon build.
@@ -714,14 +699,13 @@ jobs:
 
   coc-test:
     runs-on: ${{ matrix.os }}
-    if: ${{ !cancelled() && needs.native-ready.result == 'success' && needs.build-shared.result == 'success' && github.event_name != 'push' }}
-    needs: [native-ready, build-shared, changes]
+    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && needs.build-shared.result == 'success' && github.event_name != 'push' }}
+    needs: [coc-native-linux, build-shared, changes]
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        exclude: ${{ fromJSON(needs.native-ready.outputs.coc_test_exclude) }}
+        os: [ubuntu-latest]
         shard: [1, 2, 3, 4, 5]
     steps: &coc-test-steps
       - uses: actions/checkout@v5
@@ -805,6 +789,19 @@ jobs:
           path: packages/coc/coverage/coverage-final.json
           retention-days: 1
 
+  coc-test-windows:
+    name: coc-test-windows (${{ matrix.os }}, ${{ matrix.shard }})
+    runs-on: ${{ matrix.os }}
+    if: ${{ !cancelled() && needs.coc-native.result == 'success' && needs.build-shared.result == 'success' && github.event_name != 'push' && needs.changes.outputs.coc_test_windows == 'true' }}
+    needs: [coc-native, build-shared, changes]
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+        shard: [1, 2, 3, 4, 5]
+    steps: *coc-test-steps
+
   coc-test-macos:
     name: coc-test-macos (${{ matrix.os }}, ${{ matrix.shard }})
     runs-on: ${{ matrix.os }}
@@ -820,8 +817,6 @@ jobs:
 
   coc-coverage:
     runs-on: ubuntu-latest
-    # A stranded macOS coc-native leg is an ancestor of coc-test; without
-    # this guard the implicit success() would skip coverage and fail the gate.
     if: ${{ !cancelled() && needs.coc-test.result == 'success' }}
     needs: [coc-test]
     steps:
@@ -953,8 +948,8 @@ jobs:
   # The other jobs turn on only what a test is about. Nightly, or by hand.
   everything-in-rust:
     runs-on: ubuntu-latest
-    if: ${{ !cancelled() && needs.native-ready.result == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
-    needs: [native-ready, build-server]
+    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    needs: [coc-native-linux, build-server]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -983,14 +978,14 @@ jobs:
 
   coc-serve-smoke:
     runs-on: ${{ matrix.os }}
-    if: ${{ !cancelled() && needs.native-ready.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
-    needs: [native-ready, changes, build-server]
+    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
+    needs: [coc-native-linux, changes, build-server]
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-    steps:
+        os: [ubuntu-latest]
+    steps: &coc-serve-smoke-steps
       - uses: actions/checkout@v5
         with:
           submodules: recursive
@@ -1052,14 +1047,26 @@ jobs:
           export COC_SERVER_BIN
           npx vitest run test/conformance/rust-front-services.conformance.test.ts test/conformance/rust-front-chat-turns.conformance.test.ts test/conformance/rust-front-chat-timers.conformance.test.ts test/conformance/rust-front-pr-watches.conformance.test.ts test/conformance/rust-front-opened-pull-requests.conformance.test.ts test/conformance/rust-front-schedule-runs.conformance.test.ts test/conformance/rust-front-pull-requests.conformance.test.ts test/conformance/rust-front-projects.conformance.test.ts test/conformance/rust-front-repo-status.conformance.test.ts test/conformance/rust-front-remote-repos.conformance.test.ts test/conformance/rust-front-project-changes.conformance.test.ts test/conformance/rust-front-project-replies.conformance.test.ts test/conformance/rust-front-project-messages.conformance.test.ts test/conformance/rust-front-repo-changes.conformance.test.ts test/conformance/rust-front-chat-list-layout.conformance.test.ts test/conformance/rust-front-saved-environments.conformance.test.ts test/conformance/rust-front-terminals.conformance.test.ts test/conformance/rust-front-voice.conformance.test.ts test/conformance/rust-front-remote-servers.conformance.test.ts test/conformance/rust-front-devices.conformance.test.ts test/conformance/rust-front-mcp-servers.conformance.test.ts test/conformance/rust-front-dream-cards.conformance.test.ts test/conformance/rust-front-cli-sessions.conformance.test.ts test/conformance/rust-front-chat-programs.conformance.test.ts test/conformance/rust-front-settings.conformance.test.ts test/conformance/rust-front-server-info.conformance.test.ts
 
-  coc-desktop-test:
+  coc-serve-smoke-windows:
+    name: coc-serve-smoke-windows (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    if: ${{ !cancelled() && needs.native-ready.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
-    needs: [native-ready, changes, build-server]
+    if: ${{ !cancelled() && needs.coc-native.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
+    needs: [coc-native, changes, build-server]
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [windows-latest]
+    steps: *coc-serve-smoke-steps
+
+  coc-desktop-test:
+    runs-on: ${{ matrix.os }}
+    if: ${{ !cancelled() && needs.coc-native-linux.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
+    needs: [coc-native-linux, changes, build-server]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
     steps: &coc-desktop-test-steps
       - uses: actions/checkout@v5
         with:
@@ -1149,6 +1156,17 @@ jobs:
   # The server image (Dockerfile + docker/entrypoint.sh): a real linux/amd64
   # build (no push), then health, the loopback-only bind, graceful drain, the
   # same-netns sidecar path, and the CLI.
+  coc-desktop-test-windows:
+    name: coc-desktop-test-windows (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    if: ${{ !cancelled() && needs.coc-native.result == 'success' && github.event_name != 'push' && needs.changes.outputs.full == 'true' }}
+    needs: [coc-native, changes, build-server]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+    steps: *coc-desktop-test-steps
+
   coc-desktop-test-macos:
     name: coc-desktop-test-macos (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -1243,8 +1261,8 @@ jobs:
   # The suites skip themselves where COC_WSL_DISTRO is not set.
   wsl-sandbox-test:
     runs-on: windows-latest
-    if: ${{ !cancelled() && needs.native-ready.result == 'success' && github.event_name != 'push' && needs.changes.outputs.wsl == 'true' }}
-    needs: [native-ready, changes]
+    if: ${{ !cancelled() && needs.coc-native.result == 'success' && github.event_name != 'push' && needs.changes.outputs.wsl == 'true' }}
+    needs: [coc-native, changes]
     timeout-minutes: 30
     env:
       COC_WSL_DISTRO: Ubuntu-24.04
@@ -1284,10 +1302,14 @@ jobs:
           COC_LLM_TOOLS_BRIDGE_PATH: ${{ github.workspace }}\packages\coc\dist\agents\llm-tools\bridge.js
         run: npx vitest run test/server/sandboxes/sandbox-wsl-distro.test.ts test/agents/wsl/wsl-agent-distro.test.ts test/agents/wsl/wsl-agent-turns.test.ts
 
-  # The single required check.
+  # The single required check. A manual run without macOS names its gate
+  # ci-without-macos: its checks attach to the commit, and a check named `ci`
+  # would pass the required check of a pull request with the same head commit
+  # without the macOS legs.
   ci:
+    name: ${{ github.event_name == 'workflow_dispatch' && !inputs.macos && 'ci-without-macos' || 'ci' }}
     runs-on: ubuntu-latest
-    needs: [changes, dependency-security, native-rust-checks, lint, forge-test, forge-test-macos, coc-native-linux, coc-native, coc-native-macos, native-ready, build-shared, build-server, coc-test, coc-test-macos, coc-coverage, e2e, coc-serve-smoke, coc-desktop-test, coc-desktop-test-macos, docker-build-smoke, wsl-sandbox-test]
+    needs: [changes, dependency-security, native-rust-checks, lint, forge-test, forge-test-windows, forge-test-macos, coc-native-linux, coc-native, coc-native-macos, build-shared, build-server, coc-test, coc-test-windows, coc-test-macos, coc-coverage, e2e, coc-serve-smoke, coc-serve-smoke-windows, coc-desktop-test, coc-desktop-test-windows, coc-desktop-test-macos, docker-build-smoke, wsl-sandbox-test]
     if: always()
     permissions:
       actions: read

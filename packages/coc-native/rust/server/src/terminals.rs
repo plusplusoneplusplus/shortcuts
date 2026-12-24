@@ -309,11 +309,16 @@ impl Terminals {
     async fn has_any(&self, repo: String) -> Result<bool, Refusal> {
         let context = self.context(&repo).await?;
         let terminals = self.clone();
-        let has_any = move || {
-            context.enabled && !terminals.state().registry(&context).by_workspace(&repo).is_empty()
-        };
+        let has_any = move || context.enabled && terminals.any_of(&context.data_dir, &repo);
         let done = tokio::task::spawn_blocking(has_any).await;
         done.map_err(|error| Refusal::Failed(error.to_string()))
+    }
+
+    /// Whether the repo has any session, for a caller that knows that
+    /// terminals are on.
+    pub(crate) fn any_of(&self, data_dir: &str, repo: &str) -> bool {
+        let context = Context { enabled: true, data_dir: data_dir.to_owned(), root_path: None };
+        !self.state().registry(&context).by_workspace(repo).is_empty()
     }
 
     /// Starts a shell in `cwd`; answers the new session's id.

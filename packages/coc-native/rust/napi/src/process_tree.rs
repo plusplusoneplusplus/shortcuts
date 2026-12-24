@@ -7,6 +7,7 @@
 use std::time::Duration;
 
 use coc_native_core::process_tree::{self, ProcessRow, Snapshot, SystemHost, DEFAULT_GRACE};
+use coc_native_core::processes::background_commands::CommandHost;
 use napi::{Error, Result};
 use napi_derive::napi;
 
@@ -82,4 +83,13 @@ pub async fn terminate_process_tree(
     let grace = grace_ms.map_or(DEFAULT_GRACE, |ms| Duration::from_millis(u64::from(ms)));
     let result = blocking(move || process_tree::terminate(&snapshot, grace, &SystemHost)).await?;
     Ok(ProcessTreeTermination { signalled: result.signalled, survivors: result.survivors })
+}
+
+/// When a running process started, as text to compare; null when it is gone or
+/// does not let itself be read. A recycled PID has another start.
+#[napi]
+pub async fn process_started_at(pid: u32) -> Result<Option<String>> {
+    let births = blocking(move || SystemHost.births(&[pid])).await?;
+    let mut births = births.map_err(|error| Error::from_reason(error.to_string()))?;
+    Ok(births.remove(&pid))
 }

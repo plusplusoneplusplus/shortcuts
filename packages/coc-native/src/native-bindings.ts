@@ -8876,6 +8876,12 @@ export declare function processResultText(json: string): string
  */
 export declare function processSchemaInfo(): NativeProcessSchemaInfo
 
+/**
+ * When a running process started, as text to compare; null when it is gone or
+ * does not let itself be read. A recycled PID has another start.
+ */
+export declare function processStartedAt(pid: number): Promise<string | null>
+
 /** One process as listed. */
 export interface ProcessTreeRow {
   pid: number
