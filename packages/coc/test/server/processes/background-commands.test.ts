@@ -179,7 +179,10 @@ describe('BackgroundCommandsTracker', () => {
 
     describe('Stop after a detached command outlives its turn', () => {
         it('ends only this chat\'s identical command and leaves both finished replies intact', async () => {
-            const args = ['-e', 'setTimeout(() => {}, 30000)'];
+            // Both run until the test ends them: Stop lists processes several times, and
+            // on a busy Windows runner that took over 30 s, long enough for a command
+            // that ended on its own timer to be gone before the test looked at it.
+            const args = ['-e', 'setInterval(() => {}, 60000)'];
             const first = spawn(process.execPath, args, { detached: true, stdio: 'ignore' });
             const second = spawn(process.execPath, args, { detached: true, stdio: 'ignore' });
             const firstExit = once(first, 'exit');
