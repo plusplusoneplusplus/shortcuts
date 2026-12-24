@@ -52,16 +52,21 @@ fn database_file(place: &Place) -> String {
     join(&[&place.data_dir, "processes.db"])
 }
 
-/// Open the chat database, made and upgraded first when that is due.
-fn open(place: &Place, console: Console) -> Result<Database, String> {
+/// Open the chat database, made and upgraded first when that is due. With
+/// `keep`, coc-server's own database is backed up before an upgrade.
+fn open(place: &Place, console: Console, keep: bool) -> Result<Database, String> {
     if place.read_again(console)?.prop("store").prop("backend") == Js::str("file") {
         console.warning("store.backend: file is unsupported; using the SQLite process store.");
     }
-    let database = chat_database::open_and_upgrade(Path::new(&database_file(place)));
-    let database = database.map_err(|error| match error {
-        Error::SchemaTooOld(version) => chat_database::too_old(version),
-        error => error.to_string(),
-    })?;
+    let file = database_file(place);
+    let file = Path::new(&file);
+    let database = match keep && chat_database::moved(file) {
+        true => chat_database::open_backed_up(file)?,
+        false => chat_database::open_and_upgrade(file).map_err(|error| match error {
+            Error::SchemaTooOld(version) => chat_database::too_old(version),
+            error => error.to_string(),
+        })?,
+    };
     // Only what the chat list shows; it is tried again at the next start.
     let _ = repair_injected_prompt_previews(&database);
     Ok(database)
@@ -71,7 +76,7 @@ fn open(place: &Place, console: Console) -> Result<Database, String> {
 
 fn wipe_data(place: &Place, parsed: &Parsed, console: Console) -> Result<u8, String> {
     console.info(&format!("Data directory: {}", place.data_dir));
-    let database = open(place, console)?;
+    let database = open(place, console, false)?;
     let done = wipe(&database, &place.data_dir, parsed, console);
     let _ = database.close();
     Ok(done.unwrap_or_else(|error| {
@@ -208,7 +213,7 @@ fn compact_db(place: &Place, parsed: &Parsed, console: Console) -> Result<u8, St
 
     let batch_size = parsed.text("batch-size").map_or(BATCH_SIZE, |text| parse_int(text) as i64);
     let copy = format!("{file}.vacuum-tmp");
-    let database = open(place, console)?;
+    let database = open(place, console, true)?;
     let done = compact(&database, batch_size.max(1), console).and_then(|()| {
         if vacuum {
             swap_in(&database, &file, &copy, console)
