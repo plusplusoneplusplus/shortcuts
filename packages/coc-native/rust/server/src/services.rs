@@ -249,12 +249,21 @@ pub fn failed_unknown(what: &str, error: impl std::fmt::Display) -> Answer {
 }
 
 /// A query to the Node server over the internal channel that failed:
-/// `Unavailable` when Node did not answer, otherwise [`failed`].
+/// `Unavailable` when Node could not be reached, or its answer took too long,
+/// otherwise [`failed`].
 pub fn node_query_failed(what: &str, error: crate::rpc::RpcError) -> Answer {
     match error {
         crate::rpc::RpcError::Transport(error) => {
             eprintln!("[coc-server] {what}: the Node server is not reachable: {error}");
             ConnectError::new(Code::Unavailable, "the CoC server is not reachable").into()
+        }
+        crate::rpc::RpcError::Timeout(limit) => {
+            eprintln!("[coc-server] {what}: the Node server took too long ({limit:?})");
+            ConnectError::new(
+                Code::Unavailable,
+                "the CoC server is busy and took too long to respond",
+            )
+            .into()
         }
         error => failed(what, error),
     }

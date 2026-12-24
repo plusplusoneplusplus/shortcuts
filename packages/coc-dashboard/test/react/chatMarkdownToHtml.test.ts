@@ -277,6 +277,8 @@ describe('chatMarkdownToHtml', () => {
 
 describe('MarkdownView mermaid integration', () => {
     it('initializes mermaid containers rendered by chatMarkdownToHtml', async () => {
+        // jsdom has no matchMedia, which the loader asks when the page names no theme.
+        document.documentElement.setAttribute('data-theme', 'light');
         const run = vi.fn().mockResolvedValue(undefined);
         (globalThis as any).mermaid = {
             initialize: vi.fn(),

@@ -59,10 +59,12 @@ use coc_native_core::skills::effective::find_effective_skills_folder;
 use serde_json::{json, Map, Value};
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
+use tokio::time::timeout;
 
 use crate::chat_database::ChatDatabase;
 use crate::chat_turns::{CocTools, Event, Links, Prepared, Provider, Reply, Settings, Steer};
 use crate::codex_turns::{start_turn, Out, TurnHandle, TurnStart};
+use crate::one_shot::{OneShots, Question};
 use crate::proxy_check::{self, Problem};
 use crate::turn_guard::Guard;
 use crate::turn_writes;
@@ -199,6 +201,7 @@ pub struct CodexProvider {
     launch: Arc<CodexLaunch>,
     clients: CodexClients,
     chats: ChatDatabase,
+    questions: OneShots,
 }
 
 /// The thread config of CoC's tools (Node's `threadConfig`).
@@ -465,7 +468,12 @@ impl CodexProvider {
     pub fn new(launch: CodexLaunch, chats: ChatDatabase) -> Self {
         let ttl = launch.number("COC_WARM_CLIENT_TTL_MS", clients::DEFAULT_TTL_MS);
         let pinned = launch.number("COC_PINNED_WARM_MAX", clients::DEFAULT_PINNED_MAX);
-        Self { launch: Arc::new(launch), clients: CodexClients::new(ttl, pinned), chats }
+        Self {
+            launch: Arc::new(launch),
+            clients: CodexClients::new(ttl, pinned),
+            chats,
+            questions: OneShots::default(),
+        }
     }
 
     /// The warm processes (tests).
@@ -654,6 +662,24 @@ fn turn_usage(usage: Value, current: f64, limit: Option<f64>) -> Value {
 impl Provider for CodexProvider {
     async fn run(&self, turn: &Prepared, links: Links) -> Reply {
         self.turn(turn, links).await
+    }
+
+    async fn answer(
+        &self,
+        prompt: &str,
+        settings: &Settings,
+        limit: Duration,
+    ) -> Result<String, String> {
+        let question = Question {
+            prompt: prompt.to_owned(),
+            model: settings.model.clone(),
+            limit,
+            ..Question::default()
+        };
+        let proxy = settings.codex_base_url.as_str();
+        let answer = self.questions.ask_codex(self.launch.spawn(proxy, None)?, proxy, &question);
+        let late = |_| Err(format!("Request timed out after {}ms", limit.as_millis()));
+        timeout(limit, answer).await.unwrap_or_else(late).map(|reply| reply.text)
     }
 
     async fn leave(&self, chat: &str) {

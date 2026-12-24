@@ -149,10 +149,16 @@ pub enum StoreId {
     /// asked (`rust/server/src/project_replies.rs`). Needs `Sqlite` and `Queue`
     /// moved too.
     ProjectReplies,
+    /// What the chat apps do with messages: commands, requests, answers,
+    /// questions and job notices, for WhatsApp and Teams at once, since they
+    /// share a file (`rust/server/src/messaging.rs`). Needs `Whatsapp`,
+    /// `TeamsConnection`, `Sqlite`, `Queue` and `AgentCatalog` moved too. Not
+    /// ready for a server that uses Teams: only WhatsApp is there yet.
+    Messaging,
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 35] = [
+    pub const ALL: [StoreId; 36] = [
         StoreId::NotesIndex,
         StoreId::Comments,
         StoreId::Schedules,
@@ -188,6 +194,7 @@ impl StoreId {
         StoreId::Projects,
         StoreId::PeerChannel,
         StoreId::ProjectReplies,
+        StoreId::Messaging,
     ];
 
     /// The id used in the environment, the TS API and channel paths.
@@ -228,6 +235,7 @@ impl StoreId {
             StoreId::Projects => "projects",
             StoreId::PeerChannel => "peer_channel",
             StoreId::ProjectReplies => "project_replies",
+            StoreId::Messaging => "messaging",
         }
     }
 
@@ -432,7 +440,8 @@ mod tests {
                 "schedule_runs",
                 "projects",
                 "peer_channel",
-                "project_replies"
+                "project_replies",
+                "messaging"
             ]
         );
     }

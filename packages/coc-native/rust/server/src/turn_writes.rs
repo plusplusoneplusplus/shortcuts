@@ -189,6 +189,8 @@ struct State {
     last_flush: Option<Instant>,
     /// The reply's row is in the database.
     row_stored: bool,
+    /// What comes before the turn still runs: there is no reply to store.
+    waiting: bool,
     /// How the approval gate settled each gated call, for its end row.
     approvals: HashMap<String, Js>,
     /// When the first text came (epoch ms), for the turn's performance row.
@@ -843,7 +845,7 @@ impl LiveTurn {
 
     /// [`LiveTurn::follow`] right after the reply's row is stored as it stands
     /// (as Node's `chat-activity`, which flushes the turn before it reads,
-    /// even one with no output yet).
+    /// even one with no output yet, but not one whose turn has not begun).
     pub async fn flushed_follow(
         &self,
         database: Database,
@@ -865,6 +867,11 @@ impl LiveTurn {
         Ok(())
     }
 
+    /// Whether the turn itself waits for what comes before it.
+    pub fn set_waiting(&self, waiting: bool) {
+        self.lock().waiting = waiting;
+    }
+
     /// Store the reply's row as it stands, as coc's `flushConversationTurn`;
     /// nothing once the final turn is stored.
     pub async fn flush(&self, database: Database, streaming: bool) -> Result<(), String> {
@@ -876,7 +883,7 @@ impl LiveTurn {
     async fn write_row(&self, database: Database, streaming: bool) -> Result<(), String> {
         let (content, timeline) = {
             let state = self.lock();
-            if state.finalized {
+            if state.finalized || state.waiting {
                 return Ok(());
             }
             (state.content.clone(), stringify(&Js::Arr(merge_content(state.visible()))))
