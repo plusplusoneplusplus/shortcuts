@@ -17,9 +17,7 @@ function createMockRuntimeConfigService(overrides: Partial<ResolvedCLIConfig> = 
         parallel: 1,
         timeout: 30,
         output: 'table',
-        showReportIntent: false,
         toolCompactness: 1,
-        taskCardDensity: 'compact',
         groupSingleLineMessages: false,
         chat: { followUpSuggestions: { enabled: false, count: 3 }, askUser: { enabled: false } },
         serve: { serverName: undefined },
@@ -31,7 +29,7 @@ function createMockRuntimeConfigService(overrides: Partial<ResolvedCLIConfig> = 
         vimNavigation: { enabled: false },
         cron: { enabled: false },
         mcpOauth: { enabled: false },
-        features: { gitCommitLookup: false, commitChatLens: false },
+        features: { gitCommitLookup: false },
         defaultModels: {},
         ...overrides,
     } as unknown as ResolvedCLIConfig;
@@ -84,7 +82,6 @@ describe('buildRuntimeDashboardConfig', () => {
         expect(result.features).not.toHaveProperty('focusedDiffEnabled');
         expect(result.features).not.toHaveProperty('gitCrossCloneCherryPickEnabled');
         expect(result.features).not.toHaveProperty('sessionContextAttachmentsEnabled');
-        expect(result.features.commitChatLensEnabled).toBe(false);
         expect(result.features.autoAgentProviderRoutingEnabled).toBe(false);
         expect(result.features).not.toHaveProperty('ralphMultiAgentGrillEnabled');
         expect(result.features.codexEnabled).toBe(false);
@@ -183,36 +180,6 @@ describe('AC-01 effortLevels.enabled live opt-out end-to-end', () => {
 
             // Field is classified as live (no restart required)
             const effect = updateResult.effects.find((e: { field: string }) => e.field === 'effortLevels.enabled');
-            expect(effect).toBeDefined();
-            expect(effect!.runtime).toBe('live');
-        } finally {
-            fs.rmSync(tmpDir, { recursive: true, force: true });
-        }
-    });
-});
-
-describe('commit chat lens feature flag', () => {
-    it('features.commitChatLens defaults enabled and updates through runtime config service', async () => {
-        const fs = await import('fs');
-        const path = await import('path');
-        const os = await import('os');
-        const { RuntimeConfigService } = await import('../../../src/config/runtime-config-service');
-
-        const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-commit-chat-lens-'));
-        try {
-            const configPath = path.join(tmpDir, 'config.yaml');
-            const svc = new RuntimeConfigService({ configPath });
-
-            const before = buildRuntimeDashboardConfig(svc, 'test-host', '127.0.0.1');
-            expect(before.features.commitChatLensEnabled).toBe(true);
-
-            const updateResult = await svc.updateConfig({ 'features.commitChatLens': false });
-            expect(updateResult.config.features.commitChatLens).toBe(false);
-
-            const after = buildRuntimeDashboardConfig(svc, 'test-host', '127.0.0.1');
-            expect(after.features.commitChatLensEnabled).toBe(false);
-
-            const effect = updateResult.effects.find(e => e.field === 'features.commitChatLens');
             expect(effect).toBeDefined();
             expect(effect!.runtime).toBe('live');
         } finally {

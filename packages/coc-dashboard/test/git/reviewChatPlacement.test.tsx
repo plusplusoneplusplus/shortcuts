@@ -30,16 +30,14 @@ beforeEach(() => {
     (window as any).__DASHBOARD_CONFIG__ = {
         apiBasePath: '/api',
         wsPath: '/ws',
-        commitChatLensEnabled: true,
     };
 });
 
 describe('review chat placement storage', () => {
-    it('resolves lens only when the feature is enabled, desktop, and unpinned', () => {
-        expect(resolveReviewChatPresentation({ lensEnabled: false, isDesktop: true, pinned: false })).toBe('side-panel');
-        expect(resolveReviewChatPresentation({ lensEnabled: true, isDesktop: false, pinned: false })).toBe('side-panel');
-        expect(resolveReviewChatPresentation({ lensEnabled: true, isDesktop: true, pinned: true })).toBe('side-panel');
-        expect(resolveReviewChatPresentation({ lensEnabled: true, isDesktop: true, pinned: false })).toBe('lens');
+    it('resolves lens only on desktop and unpinned', () => {
+        expect(resolveReviewChatPresentation({ isDesktop: false, pinned: false })).toBe('side-panel');
+        expect(resolveReviewChatPresentation({ isDesktop: true, pinned: true })).toBe('side-panel');
+        expect(resolveReviewChatPresentation({ isDesktop: true, pinned: false })).toBe('lens');
     });
 
     it('scopes open state by review target and workspace', () => {
@@ -657,60 +655,6 @@ describe('ReviewChatPlacementFrame dormancy during a drag', () => {
 
         expect(lens).toHaveAttribute('data-focused', 'false');
     });
-
-    it('aims at the full card instead of the compact pill while a drag is in flight', () => {
-        (window as any).__DASHBOARD_CONFIG__ = {
-            apiBasePath: '/api',
-            wsPath: '/ws',
-            commitChatLensEnabled: true,
-            commitChatLensDormantMode: 'pill',
-        };
-        _resetRuntimeConfig();
-        stubRects({ 'commit-chat-lens-card': CARD_RECT, 'commit-chat-lens-dormant-pill': PILL_RECT });
-        const { lens } = renderLens();
-
-        goDormant();
-        expect(lens).toHaveAttribute('data-focused', 'false');
-
-        // Inside the card but nowhere near the pill: the mouse hit test misses.
-        act(() => {
-            vi.advanceTimersByTime(50);
-            fireEvent.mouseMove(window, { clientX: 520, clientY: 420 });
-        });
-        expect(lens).toHaveAttribute('data-focused', 'false');
-
-        // The same coordinates during a drag wake it, because the drag forces
-        // the card to be the hit target.
-        vi.advanceTimersByTime(50);
-        dispatchDrag('dragover', { clientX: 520, clientY: 420, types: [SESSION_MIME] });
-        expect(lens).toHaveAttribute('data-focused', 'true');
-    });
-
-    it('does not collapse a ghost to the pill mid-drag', () => {
-        (window as any).__DASHBOARD_CONFIG__ = {
-            apiBasePath: '/api',
-            wsPath: '/ws',
-            commitChatLensEnabled: true,
-            commitChatLensDormantMode: 'ghost-then-pill',
-        };
-        _resetRuntimeConfig();
-        stubRects({ 'commit-chat-lens-card': CARD_RECT, 'commit-chat-lens-dormant-pill': PILL_RECT });
-        const { lens } = renderLens();
-
-        goDormant();
-        expect(lens).toHaveAttribute('data-focused', 'false');
-
-        // Drag starts far from the lens, then the 15s ghost→pill timer fires.
-        vi.advanceTimersByTime(50);
-        dispatchDrag('dragover', { clientX: 5, clientY: 5, types: [SESSION_MIME] });
-        act(() => { vi.advanceTimersByTime(16000); });
-
-        expect(screen.getByTestId('commit-chat-lens-dormant-pill').style.opacity).toBe('0');
-
-        vi.advanceTimersByTime(50);
-        dispatchDrag('dragover', { clientX: 600, clientY: 500, types: [SESSION_MIME] });
-        expect(lens).toHaveAttribute('data-focused', 'true');
-    });
 });
 
 describe('useReviewChatPresentation minimize state', () => {
@@ -737,6 +681,21 @@ describe('useReviewChatPresentation minimize state', () => {
         expect(readReviewChatMinimized(target)).toBe(false);
     });
 
+    it('ignores minimize while pinned to the side panel', () => {
+        const target: ReviewChatTarget = { type: 'commit', workspaceId: 'ws-a', commitHash: 'abc123' };
+        writeReviewChatOpen(target, true);
+        pinReviewChat(target);
+
+        const { result } = renderHook(() => useReviewChatPresentation({ target }));
+
+        expect(result.current.presentation).toBe('side-panel');
+
+        act(() => result.current.minimizeChat());
+
+        expect(result.current.isMinimized).toBe(false);
+        expect(readReviewChatMinimized(target)).toBe(false);
+    });
+
     it('clears minimized state when the chat is closed or pinned', () => {
         const target: ReviewChatTarget = { type: 'commit', workspaceId: 'ws-a', commitHash: 'abc123' };
         writeReviewChatOpen(target, true);
@@ -757,103 +716,5 @@ describe('useReviewChatPresentation minimize state', () => {
         expect(result.current.presentation).toBe('side-panel');
         expect(result.current.isMinimized).toBe(false);
         expect(readReviewChatMinimized(target)).toBe(false);
-    });
-
-    it('ignores minimized state outside lens presentation', () => {
-        const target: ReviewChatTarget = { type: 'commit', workspaceId: 'ws-a', commitHash: 'abc123' };
-        (window as any).__DASHBOARD_CONFIG__ = {
-            apiBasePath: '/api',
-            wsPath: '/ws',
-            commitChatLensEnabled: false,
-        };
-
-        const { result } = renderHook(() => useReviewChatPresentation({ target }));
-
-        expect(result.current.presentation).toBe('side-panel');
-
-        act(() => result.current.minimizeChat());
-
-        expect(result.current.isMinimized).toBe(false);
-        expect(readReviewChatMinimized(target)).toBe(false);
-    });
-
-    it('uses the legacy notes open key when Lens is disabled', () => {
-        (window as any).__DASHBOARD_CONFIG__ = {
-            apiBasePath: '/api',
-            wsPath: '/ws',
-            commitChatLensEnabled: false,
-        };
-        const target: ReviewChatTarget = { type: 'notes', workspaceId: 'ws-a' };
-        const legacyOpenStorageKey = 'coc-notes-chat-panel-open-ws-a';
-        localStorage.setItem(legacyOpenStorageKey, 'true');
-
-        const { result } = renderHook(() => useReviewChatPresentation({
-            target,
-            legacyOpenStorageKey,
-        }));
-
-        expect(result.current.chatOpen).toBe(true);
-        expect(result.current.presentation).toBe('side-panel');
-
-        act(() => result.current.closeChat());
-
-        expect(result.current.chatOpen).toBe(false);
-        expect(localStorage.getItem(legacyOpenStorageKey)).toBe('false');
-        expect(readReviewChatOpen(target)).toBe(false);
-    });
-
-    it('recomputes notes presentation when the Lens runtime config changes', () => {
-        (window as any).__DASHBOARD_CONFIG__ = {
-            apiBasePath: '/api',
-            wsPath: '/ws',
-            commitChatLensEnabled: false,
-        };
-        const target: ReviewChatTarget = { type: 'notes', workspaceId: 'ws-a' };
-        const legacyOpenStorageKey = 'coc-notes-chat-panel-open-ws-a';
-        localStorage.setItem(legacyOpenStorageKey, 'true');
-
-        const { result } = renderHook(() => useReviewChatPresentation({
-            target,
-            legacyOpenStorageKey,
-        }));
-
-        expect(result.current.chatOpen).toBe(true);
-        expect(result.current.presentation).toBe('side-panel');
-
-        act(() => {
-            applyRuntimeConfigPatch({ commitChatLensEnabled: true });
-        });
-
-        expect(result.current.chatOpen).toBe(false);
-        expect(result.current.presentation).toBe('lens');
-
-        act(() => result.current.toggleChat());
-
-        expect(result.current.chatOpen).toBe(true);
-        expect(readReviewChatOpen(target)).toBe(true);
-    });
-
-    it('listens to config update events from other dashboard writers', () => {
-        (window as any).__DASHBOARD_CONFIG__ = {
-            apiBasePath: '/api',
-            wsPath: '/ws',
-            commitChatLensEnabled: true,
-        };
-        const target: ReviewChatTarget = { type: 'notes', workspaceId: 'ws-a' };
-
-        const { result } = renderHook(() => useReviewChatPresentation({ target }));
-        expect(result.current.presentation).toBe('lens');
-
-        act(() => {
-            (window as any).__DASHBOARD_CONFIG__ = {
-                apiBasePath: '/api',
-                wsPath: '/ws',
-                commitChatLensEnabled: false,
-            };
-            _resetRuntimeConfig();
-            window.dispatchEvent(new CustomEvent(DASHBOARD_CONFIG_UPDATED_EVENT));
-        });
-
-        expect(result.current.presentation).toBe('side-panel');
     });
 });

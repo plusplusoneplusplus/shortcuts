@@ -84,7 +84,7 @@ describe('resolveNoteChatBinding — declared Notes scope (AC-04)', () => {
 
     it('returns null when there is no noteChat context', () => {
         expect(resolveNoteChatBinding(chatInput(undefined))).toBeNull();
-        expect(resolveNoteChatBinding(chatInput({ lensChat: { inherited: true } }))).toBeNull();
+        expect(resolveNoteChatBinding(chatInput({ other: { inherited: true } }))).toBeNull();
     });
 
     it('returns null when the workspaceId is missing or non-string', () => {

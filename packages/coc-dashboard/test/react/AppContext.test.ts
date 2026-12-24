@@ -17,7 +17,7 @@ vi.mock('../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({ preferences: mocks.preferences }),
 }));
 
-import { appReducer, SIDEBAR_KEY, REPO_TAB_STATE_KEY, REPO_ROUTE_STATE_KEY, LAST_CLONE_BY_REMOTE_KEY, REPO_GROUP_GIT_MEMBER_STATE_KEY, getInitialSidebarCollapsed, getInitialRepoTabState, getInitialRepoRouteState, getInitialLastCloneByRemote, getInitialRepoGroupGitMemberState, type AppContextState, type AppAction } from '../../src/react/contexts/AppContext';
+import { appReducer, REPO_TAB_STATE_KEY, REPO_ROUTE_STATE_KEY, LAST_CLONE_BY_REMOTE_KEY, REPO_GROUP_GIT_MEMBER_STATE_KEY, getInitialRepoTabState, getInitialRepoRouteState, getInitialLastCloneByRemote, getInitialRepoGroupGitMemberState, type AppContextState, type AppAction } from '../../src/react/contexts/AppContext';
 
 function makeState(overrides: Partial<AppContextState> = {}): AppContextState {
     return {
@@ -33,7 +33,6 @@ function makeState(overrides: Partial<AppContextState> = {}): AppContextState {
         selectedRepoId: null,
         lastWorkspaceRepoId: null,
         activeRepoSubTab: 'chats',
-        reposSidebarCollapsed: false,
         conversationCache: {},
         wsStatus: 'closed',
         activeSkillsSubTab: 'installed',
@@ -813,79 +812,6 @@ describe('AppContext reducer', () => {
         it('returns an empty map when localStorage.getItem throws', () => {
             vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied'); });
             expect(getInitialLastCloneByRemote()).toEqual({});
-        });
-    });
-
-    describe('repos sidebar', () => {
-        beforeEach(() => {
-            localStorage.clear();
-            mocks.preferences.patchGlobal.mockReset().mockResolvedValue({});
-        });
-        afterEach(() => {
-            vi.restoreAllMocks();
-        });
-
-        it('TOGGLE_REPOS_SIDEBAR collapses when currently expanded', () => {
-            const state = makeState({ reposSidebarCollapsed: false });
-            const result = appReducer(state, { type: 'TOGGLE_REPOS_SIDEBAR' });
-            expect(result.reposSidebarCollapsed).toBe(true);
-        });
-
-        it('TOGGLE_REPOS_SIDEBAR expands when currently collapsed', () => {
-            const state = makeState({ reposSidebarCollapsed: true });
-            const result = appReducer(state, { type: 'TOGGLE_REPOS_SIDEBAR' });
-            expect(result.reposSidebarCollapsed).toBe(false);
-        });
-
-        it('TOGGLE_REPOS_SIDEBAR persists to localStorage', () => {
-            const state = makeState({ reposSidebarCollapsed: false });
-            appReducer(state, { type: 'TOGGLE_REPOS_SIDEBAR' });
-            expect(localStorage.getItem(SIDEBAR_KEY)).toBe('true');
-
-            const state2 = makeState({ reposSidebarCollapsed: true });
-            appReducer(state2, { type: 'TOGGLE_REPOS_SIDEBAR' });
-            expect(localStorage.getItem(SIDEBAR_KEY)).toBe('false');
-        });
-
-        it('TOGGLE_REPOS_SIDEBAR patches preferences via cocClient', () => {
-            const state = makeState({ reposSidebarCollapsed: false });
-            appReducer(state, { type: 'TOGGLE_REPOS_SIDEBAR' });
-            expect(mocks.preferences.patchGlobal).toHaveBeenCalledWith(
-                expect.objectContaining({ reposSidebarCollapsed: true }),
-            );
-        });
-
-        it('SET_REPOS_SIDEBAR_COLLAPSED sets value', () => {
-            const state = makeState({ reposSidebarCollapsed: false });
-            const result = appReducer(state, { type: 'SET_REPOS_SIDEBAR_COLLAPSED', value: true });
-            expect(result.reposSidebarCollapsed).toBe(true);
-        });
-
-        it('SET_REPOS_SIDEBAR_COLLAPSED returns same reference if unchanged', () => {
-            const state = makeState({ reposSidebarCollapsed: true });
-            const result = appReducer(state, { type: 'SET_REPOS_SIDEBAR_COLLAPSED', value: true });
-            expect(result).toBe(state);
-        });
-    });
-
-    // ── getInitialSidebarCollapsed ──────────────────────────────────
-    describe('getInitialSidebarCollapsed', () => {
-        beforeEach(() => {
-            localStorage.clear();
-        });
-
-        it('returns false when localStorage is empty', () => {
-            expect(getInitialSidebarCollapsed()).toBe(false);
-        });
-
-        it('returns true when localStorage has "true"', () => {
-            localStorage.setItem(SIDEBAR_KEY, 'true');
-            expect(getInitialSidebarCollapsed()).toBe(true);
-        });
-
-        it('returns false when localStorage has "false"', () => {
-            localStorage.setItem(SIDEBAR_KEY, 'false');
-            expect(getInitialSidebarCollapsed()).toBe(false);
         });
     });
 

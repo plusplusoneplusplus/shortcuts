@@ -4,14 +4,8 @@ import { useCocClient } from '../../../repos/cloneRouting';
 import { notesFiles } from '../notesFiles';
 import { createNoteChat } from '../noteChats';
 import type { AttachmentPayload } from '../../../types/attachments';
-import { isCommitChatLensEnabled } from '../../../utils/config';
 import { isQueueProcessId, toQueueProcessId } from '../../../utils/queue-process-id';
 import { chatMessages } from '../../../api/chatMessages';
-
-const INHERITED_LENS_CHAT_MODE = {
-    inherited: true,
-    source: 'features.commitChatLens',
-} as const;
 
 /** Whether the chat is scoped to the current note, its folder, or the whole workspace. */
 export type ChatScope = 'per-note' | 'per-section' | 'per-workspace';
@@ -329,7 +323,6 @@ export function useNotesChat(opts: UseNotesChatOptions): UseNotesChatReturn {
                 ...(aiSelection?.autoProviderRouting ? { autoProviderRouting: true } : {}),
                 ...(aiSelection?.workingDirectory ? { workingDirectory: aiSelection.workingDirectory } : {}),
                 ...(aiSelection?.context ? { context: aiSelection.context } : {}),
-                ...(isCommitChatLensEnabled() ? { lensChat: INHERITED_LENS_CHAT_MODE } : {}),
             });
             const newTaskId = res.task.id;
 

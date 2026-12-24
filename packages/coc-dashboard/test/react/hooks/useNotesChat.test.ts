@@ -38,7 +38,6 @@ vi.mock('../../../src/react/repos/cloneRouting', () => ({
 }));
 
 vi.mock('../../../src/react/utils/config', () => ({
-    isCommitChatLensEnabled: () => false,
 }));
 
 describe('useNotesChat', () => {

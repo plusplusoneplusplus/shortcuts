@@ -1,15 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, DragEvent as ReactDragEvent, KeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import type { ReviewChatPresentation } from '../commits/commitChatPlacement';
-import { getCommitChatLensDormantMode } from '../../../utils/config';
 import { SESSION_CONTEXT_DRAG_MIME } from '../../chat/sessionContextDrag';
 import {
     dataTransferHasSessionContext,
     readSessionContextDragPayload,
 } from '../../chat/sessionContextDrop';
 import { tr } from '../../../../i18n';
-
-export type LensDormantMode = 'ghost' | 'pill' | 'ghost-then-pill';
 
 export interface ReviewChatPlacementFrameProps {
     title: string;
@@ -40,16 +37,10 @@ const LENS_MARGIN_PX = 16;
 const MIN_LENS_WIDTH_PX = 320;
 const MIN_LENS_HEIGHT_PX = 320;
 const DORMANT_DELAY_MS = 600;
-/**
- * In 'ghost-then-pill' mode, how long the lens stays in the faded ghost sub-state (after losing focus) before
- * auto-collapsing to the compact pill. Fixed by design — not user-configurable.
- */
-const GHOST_TO_PILL_DELAY_MS = 15000;
 const DORMANT_TRANSITION_MS = 500;
 const DORMANT_GHOST_OPACITY = 0.18;
 const DORMANT_GHOST_SCALE = 0.94;
 const HIT_PAD_PX = 12;
-const HIT_PAD_PILL_PX = 8;
 export const LENS_SIZE_STORAGE_KEY = 'coc.commitChatLens.size';
 
 function readPersistedLensSize(): { width: number; height: number } | null {
@@ -115,9 +106,8 @@ function distanceToRect(cx: number, cy: number, rect: DOMRect): number {
 /**
  * Manages lens focus via document-level mousemove hit-testing.
  *
- * mouseenter/leave is unreliable when child elements toggle pointerEvents (ghost mode) or when the hit-target changes
- * shape (pill collapse). Instead, we continuously check cursor distance to the active hit-rect (card when focused,
- * pill when dormant in pill mode) on every mousemove.
+ * mouseenter/leave is unreliable when child elements toggle pointerEvents (the dormant, faded card).
+ * Instead, we continuously check cursor distance to the card on every mousemove.
  *
  * `dragover` feeds the same hit test: during an HTML5 drag no `mousemove` fires, so without it a lens that ghosted
  * while the user grabbed a row in the far-left chat list would still be `pointer-events: none` when the drop lands,
@@ -126,32 +116,17 @@ function distanceToRect(cx: number, cy: number, rect: DOMRect): number {
  */
 function useLensDormantState(
     cardRef: React.RefObject<HTMLElement | null>,
-    pillRef: React.RefObject<HTMLElement | null>,
     isLens: boolean,
     isExplicitlyMinimized: boolean,
 ) {
     const [focused, setFocused] = useState(true);
     const focusedRef = useRef(true);
-    // In 'ghost-then-pill' mode, tracks whether the ghost has auto-collapsed to
-    // the compact pill. Always false in 'ghost'/'pill' modes.
-    const [collapsed, setCollapsed] = useState(false);
-    const collapsedRef = useRef(false);
     const dormantTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const ghostToPillTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    // True between the first session-context `dragover` and the matching `dragend`/`drop`.
-    const dragInFlightRef = useRef(false);
-    const dormantMode = isLens ? getCommitChatLensDormantMode() : 'ghost';
 
     const setFocusedSync = useCallback((v: boolean) => {
         if (focusedRef.current === v) return;
         focusedRef.current = v;
         setFocused(v);
-    }, []);
-
-    const setCollapsedSync = useCallback((v: boolean) => {
-        if (collapsedRef.current === v) return;
-        collapsedRef.current = v;
-        setCollapsed(v);
     }, []);
 
     const clearDormantTimer = useCallback(() => {
@@ -161,54 +136,24 @@ function useLensDormantState(
         }
     }, []);
 
-    const clearGhostToPillTimer = useCallback(() => {
-        if (ghostToPillTimerRef.current) {
-            clearTimeout(ghostToPillTimerRef.current);
-            ghostToPillTimerRef.current = null;
-        }
-    }, []);
-
     useEffect(() => {
         if (!isLens || isExplicitlyMinimized) {
             clearDormantTimer();
-            clearGhostToPillTimer();
-            setCollapsedSync(false);
             setFocusedSync(true);
             return;
         }
 
         const tick = (cx: number, cy: number) => {
-            // The active hit target is the compact pill only once the lens is actually collapsed to it: always in
-            // 'pill' dormant, or in 'ghost-then-pill' after the 15s ghost timer has fired.
-            const isPill = !dragInFlightRef.current
-                && ((dormantMode === 'pill' && !focusedRef.current)
-                    || (dormantMode === 'ghost-then-pill' && collapsedRef.current));
-            const hitEl = isPill ? pillRef.current : cardRef.current;
-            if (!hitEl) return;
-
-            const pad = isPill ? HIT_PAD_PILL_PX : HIT_PAD_PX;
-            const rect = hitEl.getBoundingClientRect();
-            const d = distanceToRect(cx, cy, rect);
-            const inside = d <= pad;
+            if (!cardRef.current) return;
+            const inside = distanceToRect(cx, cy, cardRef.current.getBoundingClientRect()) <= HIT_PAD_PX;
 
             if (inside) {
                 clearDormantTimer();
-                clearGhostToPillTimer();
-                setCollapsedSync(false);
                 setFocusedSync(true);
             } else if (focusedRef.current && !dormantTimerRef.current) {
                 dormantTimerRef.current = setTimeout(() => {
                     dormantTimerRef.current = null;
                     setFocusedSync(false);
-                    // Ghost-then-pill: start the fixed countdown from ghost to
-                    // the collapsed pill once the ghost sub-state is entered.
-                    if (dormantMode === 'ghost-then-pill' && !ghostToPillTimerRef.current) {
-                        ghostToPillTimerRef.current = setTimeout(() => {
-                            ghostToPillTimerRef.current = null;
-                            if (dragInFlightRef.current) return;
-                            setCollapsedSync(true);
-                        }, GHOST_TO_PILL_DELAY_MS);
-                    }
                 }, DORMANT_DELAY_MS);
             }
         };
@@ -227,29 +172,20 @@ function useLensDormantState(
             // Breadth is deliberate: waking the lens for a Ralph or pointer drag
             // costs nothing, missing a wake loses the drop.
             if (!dataTransferHasSessionContext(e.dataTransfer)) return;
-            dragInFlightRef.current = true;
             throttledTick(e.clientX, e.clientY);
         };
 
-        const onDragEnd = () => { dragInFlightRef.current = false; };
-
         window.addEventListener('mousemove', onMove);
         window.addEventListener('dragover', onDragOver);
-        window.addEventListener('dragend', onDragEnd);
-        window.addEventListener('drop', onDragEnd);
 
         return () => {
             window.removeEventListener('mousemove', onMove);
             window.removeEventListener('dragover', onDragOver);
-            window.removeEventListener('dragend', onDragEnd);
-            window.removeEventListener('drop', onDragEnd);
-            dragInFlightRef.current = false;
             clearDormantTimer();
-            clearGhostToPillTimer();
         };
-    }, [isLens, isExplicitlyMinimized, dormantMode, clearDormantTimer, clearGhostToPillTimer, setFocusedSync, setCollapsedSync, cardRef, pillRef]);
+    }, [isLens, isExplicitlyMinimized, clearDormantTimer, setFocusedSync, cardRef]);
 
-    return { focused, dormantMode, collapsed };
+    return focused;
 }
 
 export function ReviewChatPlacementFrame({
@@ -269,7 +205,6 @@ export function ReviewChatPlacementFrame({
     dropWorkspaceId,
 }: ReviewChatPlacementFrameProps) {
     const cardRef = useRef<HTMLDivElement | null>(null);
-    const pillRef = useRef<HTMLDivElement | null>(null);
     const [lensSize, setLensSize] = useState<{ width: number; height: number } | null>(() =>
         readPersistedLensSize(),
     );
@@ -279,8 +214,7 @@ export function ReviewChatPlacementFrame({
     const placementTestId = isLens ? 'lens' : 'side-panel';
     const explicitlyMinimized = isLens && isMinimized && !!onRestore;
 
-    const { focused, dormantMode, collapsed } =
-        useLensDormantState(cardRef, pillRef, isLens, explicitlyMinimized);
+    const focused = useLensDormantState(cardRef, isLens, explicitlyMinimized);
 
     // A drag cancelled over the frame (Escape, or a drop the browser refuses)
     // fires no dragleave, so the overlay would otherwise stay up.
@@ -291,9 +225,8 @@ export function ReviewChatPlacementFrame({
         return () => window.removeEventListener('dragend', clear);
     }, [onDropExistingChat]);
 
-    // When the lens re-expands from a dormant (hover-collapsed) pill back to its focused card — e.g. the user hovers
-    // the collapsed pill — move keyboard focus into the composer input so they can type immediately without an extra
-    // click. Only fires on the dormant→focused transition; the lens mounts focused, so this never steals focus on
+    // When the faded lens comes back into focus (the user hovers it), move keyboard focus into the composer input so
+    // they can type immediately without an extra click. Only fires on the dormant→focused transition; the lens mounts focused, so this never steals focus on
     // first render or for side panels.
     const prevFocusedRef = useRef(focused);
     useEffect(() => {
@@ -301,7 +234,7 @@ export function ReviewChatPlacementFrame({
         prevFocusedRef.current = focused;
         if (!isLens || explicitlyMinimized || !focused || wasFocused) return;
         // The card body stays mounted while dormant, so its composer input (a textarea or the contenteditable
-        // RichTextInput) is already in the DOM; inert/pointer-events-none were shed in this same render before the
+        // RichTextInput) is already in the DOM; pointer-events-none was shed in this same render before the
         // effect runs, so focusing it now succeeds.
         const input = cardRef.current?.querySelector<HTMLElement>(
             'textarea:not([disabled]), [contenteditable="true"]',
@@ -309,15 +242,7 @@ export function ReviewChatPlacementFrame({
         input?.focus();
     }, [focused, isLens, explicitlyMinimized]);
 
-    // 'ghost-then-pill' renders as ghost until the 15s timer collapses it (then
-    // as pill); 'ghost'/'pill' map straight to their single dormant visual.
-    const usePillHitTarget = dormantMode === 'pill'
-        || (dormantMode === 'ghost-then-pill' && collapsed);
-    const dormant = isLens && !focused && !explicitlyMinimized;
-    const isDormantPill = dormant && usePillHitTarget;
-    const isDormantGhost = dormant && !usePillHitTarget;
-    // The pill element must be in the DOM whenever it can become the hit target.
-    const pillEnabled = dormantMode === 'pill' || dormantMode === 'ghost-then-pill';
+    const isDormant = isLens && !focused && !explicitlyMinimized;
 
     const rootClassName = isLens
         ? 'absolute bottom-4 right-4 z-30 flex flex-col overflow-visible'
@@ -330,7 +255,7 @@ export function ReviewChatPlacementFrame({
             maxWidth: 'calc(100vw - 2rem)',
             maxHeight: 'calc(100vh - 2rem)',
             transformOrigin: 'bottom right',
-            pointerEvents: isDormantPill ? 'none' : 'auto',
+            pointerEvents: 'auto',
             ...(lensSize
                 ? {
                     width: `${lensSize.width}px`,
@@ -346,39 +271,17 @@ export function ReviewChatPlacementFrame({
         }
         : undefined;
 
-    const cardStyle: CSSProperties = isDormantGhost
+    const cardStyle: CSSProperties = isDormant
         ? {
             opacity: DORMANT_GHOST_OPACITY,
             transform: `scale(${DORMANT_GHOST_SCALE}) translateY(10px)`,
             pointerEvents: 'none',
             transition: cardTransition,
         }
-        : isDormantPill
-            ? {
-                opacity: 0,
-                transform: 'scale(0.5) translateY(20px)',
-                pointerEvents: 'none',
-                userSelect: 'none',
-                transition: cardTransition,
-            }
-            : {
-                opacity: 1,
-                transform: 'scale(1) translateY(0)',
-                pointerEvents: 'auto',
-                transition: cardTransition,
-            };
-
-    const pillStyle: CSSProperties = isDormantPill
-        ? {
-            opacity: 1,
-            transform: 'scale(1)',
-            pointerEvents: 'auto',
-            transition: cardTransition,
-        }
         : {
-            opacity: 0,
-            transform: 'scale(0.6) translateY(8px)',
-            pointerEvents: 'none',
+            opacity: 1,
+            transform: 'scale(1) translateY(0)',
+            pointerEvents: 'auto',
             transition: cardTransition,
         };
 
@@ -505,7 +408,6 @@ export function ReviewChatPlacementFrame({
         <div
             className={rootClassName}
             data-testid={`${testIdPrefix}-${placementTestId}`}
-            data-dormant-mode={isLens ? dormantMode : undefined}
             data-focused={isLens ? String(focused) : undefined}
             style={lensOuterStyle}
             onDragOver={onDropExistingChat ? handleDragOver : undefined}
@@ -524,34 +426,6 @@ export function ReviewChatPlacementFrame({
                 </div>
             )}
 
-            {/* Dormant pill — positioned at the bottom-right of the outer container */}
-            {isLens && pillEnabled && (
-                <div
-                    ref={pillRef}
-                    className="absolute bottom-0 right-0 z-10 flex max-w-[320px] cursor-pointer items-center gap-2.5 rounded-full border border-[#d0d7de] bg-[#f8f8f8] px-3.5 py-2 shadow-2xl hover:bg-white dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:hover:bg-[#252526]"
-                    style={{
-                        ...pillStyle,
-                        transformOrigin: 'bottom right',
-                    }}
-                    data-testid={`${testIdPrefix}-lens-dormant-pill`}
-                >
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#1e1e1e] font-mono text-[10px] font-semibold text-white dark:bg-[#cccccc] dark:text-[#1e1e1e]">
-                        C
-                    </span>
-                    <span className="flex min-w-0 flex-col gap-px">
-                        <span className="flex items-center gap-1.5 text-[10.5px] font-medium text-[#848484]">
-                            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#5b4bdb] shadow-[0_0_0_3px_rgba(91,75,219,0.15)]" />
-                            💬 {title}
-                        </span>
-                        {identifier && (
-                            <span className="truncate font-mono text-[11px] text-[#1e1e1e] dark:text-[#cccccc]">
-                                {identifier}
-                            </span>
-                        )}
-                    </span>
-                </div>
-            )}
-
             {/* Main card */}
             <div
                 ref={cardRef}
@@ -559,9 +433,7 @@ export function ReviewChatPlacementFrame({
                     ? 'flex h-full w-full flex-col overflow-hidden rounded-lg border border-[#d0d7de] bg-[#f8f8f8] shadow-2xl dark:border-[#3c3c3c] dark:bg-[#1e1e1e]'
                     : 'flex h-full w-full flex-col overflow-hidden'}
                 style={isLens ? cardStyle : undefined}
-                aria-hidden={isDormantPill || undefined}
                 data-testid={isLens ? `${testIdPrefix}-lens-card` : undefined}
-                {...(isDormantPill ? { inert: '' } : {})}
             >
                 {isLens && (
                     <button

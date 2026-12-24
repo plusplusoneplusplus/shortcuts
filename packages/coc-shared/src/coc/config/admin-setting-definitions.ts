@@ -73,7 +73,7 @@ export interface FeatureGroupSpec {
 export const FEATURE_CARD_GROUPS: readonly FeatureGroupSpec[] = [
     { id: 'dashboard', heading: 'My Work', testId: 'feature-group-dashboard' },
     { id: 'uiGeneral', heading: 'Layout', testId: 'feature-group-ui-general' },
-    { id: 'uiChat', heading: 'Chat list & review chat', testId: 'feature-group-ui-chat' },
+    { id: 'uiChat', heading: 'Chat list', testId: 'feature-group-ui-chat' },
     { id: 'devTools', heading: 'Pull requests & terminal', testId: 'feature-group-dev-tools' },
     { id: 'aiModes', heading: 'Agent behavior', testId: 'feature-group-ai-modes' },
     { id: 'review', heading: 'Artifacts & AI tools', testId: 'feature-group-review' },

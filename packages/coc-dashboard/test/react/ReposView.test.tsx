@@ -75,14 +75,6 @@ function Wrap({ children }: { children: ReactNode }) {
     );
 }
 
-function CollapseReposSidebarOnMount() {
-    const { dispatch } = useApp();
-    useEffect(() => {
-        dispatch({ type: 'TOGGLE_REPOS_SIDEBAR' });
-    }, [dispatch]);
-    return null;
-}
-
 function makeRepo(overrides: Partial<RepoData> & { workspace: any }): RepoData {
     return {
         gitInfo: { branch: 'main', dirty: false, isGitRepo: true },
@@ -794,20 +786,6 @@ describe('ReposView', () => {
         // No sidebar in new layout
         expect(screen.queryByTestId('repos-sidebar')).toBeNull();
         expect(screen.queryByTestId('mini-repos-sidebar')).toBeNull();
-    });
-
-    it('shows empty detail pane prompt when collapsed state is set (sidebar is still gone)', async () => {
-        render(
-            <Wrap>
-                <CollapseReposSidebarOnMount />
-                <ReposView />
-            </Wrap>
-        );
-        await vi.waitFor(() => {
-            expect(screen.getByText(/Select a repository/)).toBeDefined();
-        });
-        // Still no sidebar after toggle
-        expect(screen.queryByTestId('repos-sidebar')).toBeNull();
     });
 });
 

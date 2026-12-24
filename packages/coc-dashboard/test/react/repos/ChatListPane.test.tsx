@@ -113,7 +113,7 @@ vi.mock('../../../src/react/contexts/ChatPreferencesContext', () => ({
 }));
 
 // ── Display settings ──
-let mockDisplaySettings = { taskCardDensity: 'normal' as string, showReportIntent: false };
+let mockDisplaySettings = {};
 let mockSessionContextAttachmentsEnabled = false;
 vi.mock('../../../src/react/hooks/preferences/useDisplaySettings', () => ({
     useDisplaySettings: () => mockDisplaySettings,
@@ -304,7 +304,7 @@ describe('ChatListPane', () => {
         vi.clearAllMocks();
         mockPinnedChatIds = new Set();
         mockArchivedChatIds = new Set();
-        mockDisplaySettings = { taskCardDensity: 'normal', showReportIntent: false };
+        mockDisplaySettings = {};
         mockSessionContextAttachmentsEnabled = false;
         mockDesktopShell = false;
         mockGetDraft.mockReturnValue(null);
@@ -1875,7 +1875,7 @@ describe('ChatListPane', () => {
         }
 
         function renderGrouped(extra: Partial<any> = {}) {
-            mockDisplaySettings = { taskCardDensity: 'normal', showReportIntent: false } as any;
+            mockDisplaySettings = {} as any;
             return renderPane({ history: makeGroupedHistory(), ...extra });
         }
 

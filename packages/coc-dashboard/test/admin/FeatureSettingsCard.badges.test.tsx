@@ -92,7 +92,7 @@ describe('resolveFeatureBadge', () => {
     });
 
     it('returns undefined when the setting has no badge or no ui spec', () => {
-        const noBadge = def('features.commitChatLensDormantMode');
+        const noBadge = def('vimNavigation.enabled');
         expect(noBadge.ui?.badge).toBeUndefined();
         expect(resolveFeatureBadge(noBadge)).toBeUndefined();
         expect(resolveFeatureBadge({ ...noBadge, ui: undefined })).toBeUndefined();

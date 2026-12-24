@@ -14,7 +14,7 @@ import type { ClientConversationTurn } from '../../src/react/types/dashboard';
 // Controllable toolCompactness
 let mockToolCompactness: 0 | 1 | 2 | 3 = 0;
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ showReportIntent: false, toolCompactness: mockToolCompactness }),
+    useDisplaySettings: () => ({ toolCompactness: mockToolCompactness }),
 }));
 
 vi.mock('../../src/react/shared/MarkdownView', () => ({
