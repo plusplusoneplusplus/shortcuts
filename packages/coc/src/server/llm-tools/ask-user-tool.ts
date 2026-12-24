@@ -21,6 +21,8 @@ import { parseSensitiveInputReceipt, validateAskUserAnswers } from './ask-user-a
 import { callNativeToolSync, nativeTool } from './native-tool';
 import type { ProjectAccessApproval } from '@plusplusoneplusplus/coc-native';
 import { PROJECT_ACCESS_OPTIONS, projectAccessQuestion } from '@plusplusoneplusplus/coc-native';
+import type { PendingAskUserQuestion } from '@plusplusoneplusplus/forge';
+import { servedByCocServer } from '../../agents/types';
 import type { AskUserCloseRequest, AskUserCloseResult } from './ask-user-close';
 export { parseSensitiveInputReceipt, type SensitiveInputReceipt, type SensitiveInputReceiptInput, type SensitiveInputSink };
 
@@ -219,6 +221,16 @@ export interface AskUserToolDeps {
      * When omitted, a `close` call is refused.
      */
     closeQuestions?: (requests: AskUserCloseRequest[]) => Promise<AskUserCloseResult>;
+    /**
+     * Set when `coc-server` may run the tool (`rust/server/src/agent_tools/questions.rs`):
+     * it keeps the posted cards of `processId`, and this server shows what changed.
+     */
+    served?: {
+        processId: string;
+        posted: (questions: AskUserSSEPayload[]) => void | Promise<void>;
+        /** The questions that are still open, if any. */
+        closed: (remaining: PendingAskUserQuestion[] | undefined) => void;
+    };
 }
 
 /** What a call does, decided natively (`rust/core/src/llm_tools/ask_user.rs`). */
@@ -330,18 +342,18 @@ export function createAskUserTool(deps: AskUserToolDeps) {
         return Promise.all(responses);
     }
 
+    /** What the turn allows right now. */
+    const turnNow = () => ({
+        canClose: Boolean(deps.closeQuestions),
+        sensitive: isSensitiveInputEnabled(),
+        interactive: deps.isInteractive?.() !== false,
+        turnIndex: deps.computeTurnIndex(),
+    });
     const tool = {
         ...nativeTool<AskUserArgs>('ask_user', { options: { sensitive: isSensitiveInputEnabled() } }),
         overridesBuiltInTool: true,
         handler: async (args: AskUserArgs): Promise<AskUserResponse[] | AskUserPostedResult | AskUserCloseResult> => {
-            const plan = callNativeToolSync<AskUserPlan>('ask_user', args, {
-                context: () => ({
-                    canClose: Boolean(deps.closeQuestions),
-                    sensitive: isSensitiveInputEnabled(),
-                    interactive: deps.isInteractive?.() !== false,
-                    turnIndex: deps.computeTurnIndex(),
-                }),
-            });
+            const plan = callNativeToolSync<AskUserPlan>('askUser.plan', args, { context: turnNow });
             if (plan.close) return deps.closeQuestions!(plan.close);
             if (!plan.payloads) {
                 deps.onUnavailable?.(args.questions!.length);
@@ -352,6 +364,18 @@ export function createAskUserTool(deps: AskUserToolDeps) {
             return plan.result;
         },
     };
+    const { served } = deps;
+    if (served) {
+        servedByCocServer(tool, {
+            context: () => ({ processId: served.processId }),
+            host: () => ({
+                'askUser.turn': turnNow,
+                'askUser.wait': emitAndWait,
+                'askUser.posted': served.posted,
+                'askUser.closed': (remaining: PendingAskUserQuestion[] | null) => served.closed(remaining ?? undefined),
+            }),
+        });
+    }
 
     /**
      * Pose an approval prompt (dangerous command or gated LLM tool) and wait

@@ -13,7 +13,8 @@
 //! database holds is read and written here, pull requests are opened and looked
 //! up here, the web is searched here ([`web_search`]), and Kusto is asked here
 //! ([`crate::kusto`]). Projects ([`projects`]), artifacts and comments ([`documents`])
-//! are read and changed here too, and a turn that runs here has its comments
+//! are read and changed here too, the question cards of a chat are kept here
+//! ([`questions`]), and a turn that runs here has its comments
 //! marked resolved here ([`resolved_comments`]). The chat's timers and pull request watches are set here when
 //! this process owns them ([`Timers`]), and so are the sandboxes and other
 //! servers asked and changed ([`machines`]) and the messages chats send each
@@ -33,6 +34,7 @@ mod documents;
 mod machines;
 mod messages;
 mod projects;
+mod questions;
 mod resolved_comments;
 mod scripts;
 mod timers;
@@ -749,6 +751,9 @@ impl BoundHost<'_> {
             return answer;
         }
         if let Some(answer) = self.message_answer(op, &args).await {
+            return answer;
+        }
+        if let Some(answer) = self.question_answer(op, &args).await {
             return answer;
         }
         let tools = self.host.tools;
