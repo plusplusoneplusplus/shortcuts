@@ -1,6 +1,6 @@
 //! The notification scheduler for Node: owns the timer and awaits the host's scan.
 
-use crate::notification_scheduler::{Begin, Hints, Machine, Scan};
+use crate::notification_scheduler::{Begin, Machine, Scan};
 use napi::{
     bindgen_prelude::{Function, Promise},
     threadsafe_function::ThreadsafeFunction,

@@ -8,7 +8,7 @@
  * diagrams (tiptap-react) go through it too.
  */
 
-const MERMAID_CDN = 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js';
+export const MERMAID_CDN = 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js';
 
 export interface MermaidRuntime {
     initialize(config: Record<string, unknown>): void;
@@ -20,7 +20,7 @@ export function getMermaidRuntime(): MermaidRuntime | undefined {
 }
 
 /** `data-theme` on `<html>` wins; otherwise follow the OS color scheme. */
-function isDarkTheme(): boolean {
+export function isDarkTheme(): boolean {
     const theme = document.documentElement.getAttribute('data-theme');
     if (theme === 'dark') {return true;}
     if (theme === 'light') {return false;}

@@ -182,3 +182,13 @@ export function moveDelegatedDelivery(
 ): DelegatedJobStep<boolean> {
     return run({ op: 'jobs.delivery', ...ledger, ...input });
 }
+
+/** What a job's result is delivered under: the same result is delivered once. */
+export function delegatedReviewReceipt(job: DelegatedJob): string {
+    return run({ op: 'replies.receipt', job });
+}
+
+/** The reply to a cross-project message, in the thread-result shape the dashboard shows as "Result from ‹project›". */
+export function projectReplyPrompt(job: DelegatedJob, localServerIdentity: string): string {
+    return run({ op: 'replies.prompt', job, serverIdentity: localServerIdentity });
+}

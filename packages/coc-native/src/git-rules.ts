@@ -51,6 +51,11 @@ export function checkCommitHash(value: unknown, field: string): void {
     run({ op: 'commitHash', value, field });
 }
 
+/** The arguments of a `git clone`; throws a `RuleError` for an address git would read as an option. */
+export function gitCloneArgs(url: string, dirName = ''): string[] {
+    return run({ op: 'cloneArgs', url, dirName });
+}
+
 /** The folder name git derives from a clone URL. */
 export function cloneDirectoryName(url: string): string {
     return run({ op: 'cloneName', url });
