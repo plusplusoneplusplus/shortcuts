@@ -102,13 +102,12 @@ describe.skipIf(why !== undefined)(`Rust front command line${why ? ` [skipped: $
     });
 
     describe('coc serve through coc-server', () => {
-        const env = { COC_SERVE_RUST_FRONT: '1' };
         const CANNOT_START = /coc serve: coc-server can't start: /;
         let sides: Side[];
         beforeAll(() => { sides = [new Side('node'), new Side('server')]; });
         afterAll(() => { sides.forEach(side => side.remove()); });
         const everywhere = (file: string, text: string) => sides.forEach(side => side.write(file, text));
-        const both = (...words: string[]) => Promise.all(sides.map(side => side.coc(['serve', ...words], { env })));
+        const both = (...words: string[]) => Promise.all(sides.map(side => side.coc(['serve', ...words])));
 
         it('answers help and mistakes alike, and starts nothing', async () => {
             everywhere('broken.yaml', 'serve: [');
@@ -139,7 +138,7 @@ describe.skipIf(why !== undefined)(`Rust front command line${why ? ` [skipped: $
             const done = await Promise.all(sides.map(async side => {
                 const port = await freePort();
                 side.write('chosen/config.yaml', `serve:\n  host: 0.0.0.0\n  port: ${port}\n`);
-                const child = spawn(process.execPath, [COC, 'serve', '--no-open', '--data-dir', '../chosen'], { cwd: path.join(side.root, 'work'), env: side.env(env) });
+                const child = spawn(process.execPath, [COC, 'serve', '--no-open', '--data-dir', '../chosen'], { cwd: path.join(side.root, 'work'), env: side.env({}) });
                 let printed = '';
                 child.stdout.on('data', chunk => { printed += String(chunk); });
                 child.stderr.on('data', chunk => { printed += String(chunk); });
