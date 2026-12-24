@@ -51,7 +51,7 @@ pub fn run(op: &Js) -> Result<Js, String> {
         "serverActionResult" => actions::result(op),
         "sandboxRequest" => sandboxes::request(op)?,
         "sandboxRow" => sandboxes::row(&op.prop("sandbox")),
-        "sandboxBlockers" => sandboxes::blockers(&op.prop("closeCheck")),
+        "sandboxDeleteRefusal" => sandboxes::delete_refusal(&op.prop("closeCheck")),
         other => return Err(format!("unknown remote server operation {other}")),
     })
 }

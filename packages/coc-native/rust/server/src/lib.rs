@@ -64,6 +64,7 @@ mod one_shot;
 pub mod page_sockets;
 pub mod pairings;
 pub mod peer_links;
+pub mod peer_rpc_client;
 pub mod plan_pr_watches;
 pub mod pr_watches;
 pub mod project_replies;
