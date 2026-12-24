@@ -8,9 +8,10 @@
 //!   `repoId`;
 //! - has a sandbox chat's checkout ready (`prepareChatWorkspace`: the sandbox
 //!   service's `ensureReadyForWorkspace`, which restores and checks the
-//!   checkout and may refuse, for example when the sandbox is closed). Only
-//!   Node can do that, so it is asked (`queue-workspace`, answered by
-//!   `server/queue/front-queue.ts`); the answer has the sandbox and Node's
+//!   checkout and may refuse, for example when the sandbox is closed). Node
+//!   does that, so it is asked (`queue-workspace`, answered by
+//!   `server/queue/front-queue.ts`, and without Node by
+//!   [`crate::turn_folder`]); the answer has the sandbox and Node's
 //!   working directory. The preparer only ever has a sandbox for a
 //!   `sandbox-` workspace, so Node is not asked for any other;
 //! - then a sandbox task runs in its sandbox: its `workingDirectory` and

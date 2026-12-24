@@ -1,6 +1,9 @@
 //! Replays `fixtures/repos/golden.json` (what coc's TypeScript review progress
 //! and "Recently opened" stores answered) against `repos::pr_review_state`.
 
+#[path = "support/chat_database.rs"]
+mod chat_database;
+
 use coc_native_core::repos::pr_review_state::{
     empty_review_progress, recent_opened_validation_json, review_progress_validation_json,
     PrReviewState, RecentOpenedInput, ReviewProgressInput, StorageScope, MAX_FILES_PER_SET,
@@ -150,7 +153,7 @@ fn run_op(state: &PrReviewState, db: &Database, op: &Json, now: f64) -> Result<S
             .map(parsed_list)
             .map_err(err),
         "raw" => {
-            db.prepare("INSERT OR REPLACE INTO documents (collection, workspace_id, id, json, updated_at) VALUES (?, ?, ?, ?, ?)")
+            db.prepare("INSERT INTO documents (collection, workspace_id, id, json, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (collection, workspace_id, id) DO UPDATE SET json = excluded.json")
                 .run(&Parameters::Positional(vec![
                     Value::Text(str_of(op, "collection").into()),
                     Value::Text(ws().into()),
@@ -170,7 +173,7 @@ fn store_scenarios_match() {
     let g = golden();
     for scenario in arr(g.get("scenarios")) {
         let name = str_of(scenario, "name");
-        let db = Database::open(":memory:", false).unwrap();
+        let db = chat_database::open();
         let state = PrReviewState::new(db.clone()).unwrap();
         let mut now = 0.0;
         for (index, op) in arr(scenario.get("ops")).iter().enumerate() {

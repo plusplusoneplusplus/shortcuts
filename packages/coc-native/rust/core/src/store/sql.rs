@@ -29,11 +29,25 @@ pub(super) fn named(columns: &[&str], row: &Row) -> Parameters {
     )
 }
 
-/// `INSERT INTO table (a, b) VALUES (@a, @b)`, with an optional verb prefix
-/// such as `INSERT OR REPLACE`.
-pub(super) fn insert_sql(verb: &str, table: &str, columns: &[&str]) -> String {
+/// `INSERT INTO table (a, b) VALUES (@a, @b)`.
+pub(super) fn insert_sql(table: &str, columns: &[&str]) -> String {
     let values = columns.iter().map(|column| format!("@{column}")).collect::<Vec<_>>();
-    format!("{verb} INTO {table} ({}) VALUES ({})", columns.join(", "), values.join(", "))
+    format!("INSERT INTO {table} ({}) VALUES ({})", columns.join(", "), values.join(", "))
+}
+
+/// [`insert_sql`] that replaces the listed columns of a row with the same `key`.
+pub(super) fn upsert_sql(table: &str, columns: &[&str], key: &[&str]) -> String {
+    let updates: Vec<String> = columns
+        .iter()
+        .filter(|column| !key.contains(column))
+        .map(|column| format!("{column} = excluded.{column}"))
+        .collect();
+    format!(
+        "{} ON CONFLICT ({}) DO UPDATE SET {}",
+        insert_sql(table, columns),
+        key.join(", "),
+        updates.join(", ")
+    )
 }
 
 pub(super) fn integer(row: &Row, column: &str) -> Option<i64> {

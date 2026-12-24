@@ -14,7 +14,7 @@ use serde_json::Value as JsonValue;
 use super::domain;
 use super::process;
 use super::raw_json::{array, js_string_of, parse_raw, write_js_units, Writer};
-use super::sql::{integer, positional, text, text_column, truthy};
+use super::sql::{integer, placeholders, positional, text, text_column, truthy};
 use crate::forge_utils::{final_reply, preview::compute_reply_preview};
 use crate::repos::pr_review_state::date_parse;
 use crate::schedules::{iso_from_ms, js_trim};
@@ -50,13 +50,31 @@ pub fn heads_sql(status_count: usize) -> String {
     )
 }
 
+/// [`heads_sql`] for Postgres.
+fn postgres_heads_sql(status_count: usize) -> String {
+    let statuses = if status_count == 0 {
+        String::new()
+    } else {
+        format!(" AND status IN ({})", placeholders(status_count))
+    };
+    format!(
+        "SELECT json_agg(json_build_array(id, type, status, archived, pinned_at, start_time, end_time, last_event_at, \
+            (known AND json_type(metadata, '$.dreamStep') IS NOT NULL)::int, \
+            (known AND (COALESCE(json_array_length(metadata, '$.__pendingAskUser'), 0) > 0 \
+                OR json_type(metadata, '$.threadResolution') IS NOT NULL))::int))::text AS heads \
+        FROM (SELECT *, COALESCE(json_valid(metadata), false) AS known FROM processes \
+            WHERE workspace_id = ?{statuses}) AS chats"
+    )
+}
+
 /// A workspace's chats as `[id, type, status, archived, pinnedAt, startTime,
 /// endTime, lastEventAt, hasDreamStep, hasOpenMarks]` rows; all statuses when
 /// `statuses` is empty.
 pub fn heads_json(database: &Database, workspace_id: &str, statuses: &[String]) -> Result<String> {
     let mut values = vec![text(workspace_id)];
     values.extend(statuses.iter().map(|status| text(status)));
-    let row = database.prepare(heads_sql(statuses.len())).get(&positional(values))?;
+    let sql = if database.is_postgres() { postgres_heads_sql } else { heads_sql };
+    let row = database.prepare(sql(statuses.len())).get(&positional(values))?;
     Ok(row.as_ref().and_then(|row| text_column(row, "heads")).unwrap_or("[]").to_owned())
 }
 
@@ -327,8 +345,8 @@ pub fn final_reply_preview(
 fn streaming_turn_size(database: &Database, id: &str) -> String {
     let size = database.read(|reader| {
         reader.all(
-            "SELECT length(CAST(content AS BLOB)) AS content, \
-             length(CAST(timeline AS BLOB)) AS timeline \
+            "SELECT octet_length(content) AS content, \
+             octet_length(timeline) AS timeline \
              FROM conversation_turns WHERE process_id = ? AND role = 'assistant' \
              ORDER BY turn_index DESC LIMIT 1",
             &positional(vec![text(id)]),
