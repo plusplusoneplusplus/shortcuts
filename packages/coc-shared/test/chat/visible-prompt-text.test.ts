@@ -94,8 +94,9 @@ describe('attached file blocks', () => {
     it('keeps the markup out of visible text and titles', () => {
         expect(visiblePromptText(prompt)).toBe('Summarize');
         expect(visiblePromptText(block('name="only.txt"', 'body'))).toBe('');
-        expect(chatDisplayTitle({ promptPreview: prompt })).toBe('Summarize');
-        expect(chatDisplayTitle({ promptPreview: block('name="only.txt"', 'body') })).toBe('only.txt');
+        expect(chatDisplayTitle({ promptPreview: prompt })).toBe(prompt);
+        const typed = block('name="only.txt"', 'body');
+        expect(chatDisplayTitle({ promptPreview: typed })).toBe(typed);
     });
 
     it('drops a block a preview cut short', () => {

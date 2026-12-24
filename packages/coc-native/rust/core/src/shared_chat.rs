@@ -176,14 +176,16 @@ pub fn attached_file_blocks(text: &[u16]) -> Vec<AttachedFileBlock> {
 }
 
 pub fn chat_display_title(custom_title: &[u16], title: &[u16], prompt_preview: &[u16]) -> Vec<u16> {
-    for candidate in
-        [trim(custom_title).to_vec(), trim(title).to_vec(), visible_prompt_text(prompt_preview)]
-    {
+    for candidate in [
+        trim(custom_title).to_vec(),
+        trim(title).to_vec(),
+        trim(without_injected_prompt_blocks(prompt_preview)).to_vec(),
+    ] {
         if !candidate.is_empty() {
             return candidate;
         }
     }
-    attached_file_blocks(prompt_preview).into_iter().next().map_or_else(Vec::new, |f| f.name)
+    Vec::new()
 }
 
 pub fn build_prompt_preview(text: &[u16]) -> Vec<u16> {

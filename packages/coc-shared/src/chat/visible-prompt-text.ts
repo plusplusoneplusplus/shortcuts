@@ -101,9 +101,7 @@ export function stripAttachedFileBlocks(text: string): string {
 export function chatDisplayTitle(source: ChatTitleSource | null | undefined): string {
     return source?.customTitle?.trim()
         || source?.title?.trim()
-        || visiblePromptText(source?.promptPreview)
-        // A message with only files: the first file's name.
-        || attachedFileBlocks(source?.promptPreview)[0]?.name
+        || withoutInjectedPromptBlocks(source?.promptPreview).trim()
         || '';
 }
 

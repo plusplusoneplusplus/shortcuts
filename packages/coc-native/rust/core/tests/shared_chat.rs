@@ -18,6 +18,12 @@ fn prompt_visibility_strips_only_leading_instructions_and_trailing_files() {
 }
 
 #[test]
+fn chat_title_keeps_typed_attachment_markup_in_preview() {
+    let typed = text("<attached_file name=\"note.txt\">\nbody\n</attached_file>");
+    assert_eq!(chat_display_title(&[], &[], &typed), typed);
+}
+
+#[test]
 fn previews_and_frames_preserve_unpaired_utf16_surrogates() {
     let mut input = vec![97; 76];
     input.extend([0xd83d, 0xde00]);
