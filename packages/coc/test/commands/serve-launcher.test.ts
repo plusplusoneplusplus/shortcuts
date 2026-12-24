@@ -130,6 +130,53 @@ describe('runServeLauncher', () => {
     });
 });
 
+describe('coc serve with COC_CLI_OWNER=server', () => {
+    const argv = ['node', '/opt/coc/dist/index.js', 'serve', '--port', '5000', '--help'];
+    const env = { COC_SERVE_RUST_FRONT: '1', COC_CLI_OWNER: 'server', COC_SERVER_BIN: process.execPath };
+    /** Start it with a coc-server that ends as `end` says. */
+    const launch = (end: (front: ChildProcess, readyFile: string) => void | Promise<void>) => {
+        const front = new EventEmitter() as ChildProcess;
+        const spawnHelper = vi.fn(fakeHelper);
+        const spawnFront = vi.fn((_binary: string, args: string[]) => {
+            setImmediate(() => { front.emit('spawn'); void end(front, args[args.indexOf('--ready-file') + 1]); });
+            return front;
+        });
+        return { code: runServeLauncher({ argv, env, spawnHelper, spawnFront }), spawnFront, spawnHelper };
+    };
+
+    it('hands the words as they are to coc-server, without the helper, and answers its exit code', async () => {
+        const { code, spawnFront, spawnHelper } = launch(front => { front.emit('exit', 1, null); });
+        await expect(code).resolves.toBe(1);
+        expect(spawnHelper).not.toHaveBeenCalled();
+        const [binary, args] = spawnFront.mock.calls[0];
+        expect(binary).toBe(process.execPath);
+        expect(args.slice(args.indexOf('--node'), args.indexOf('--node') + 4)).toEqual(['--node', process.execPath, '--entry', argv[1]]);
+        expect(args.slice(args.indexOf('--'))).toEqual(['--', 'serve', '--port', '5000', '--help']);
+    });
+
+    it('says that it started once the ready file is there, and leaves no file behind', async () => {
+        const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+        let file = '';
+        const { code } = launch(async (front, readyFile) => {
+            file = readyFile;
+            fs.writeFileSync(readyFile, '');
+            await vi.waitFor(() => expect(stderr).toHaveBeenCalled(), 5_000);
+            front.emit('exit', 75, null);
+        });
+        await expect(code).resolves.toBe(75);
+        expect(stderr.mock.calls.map(call => String(call[0]))).toEqual([`coc serve: started through coc-server (${process.execPath})\n`]);
+        expect(fs.existsSync(path.dirname(file))).toBe(false);
+        stderr.mockRestore();
+    });
+
+    it('ends with 78 when the system stops coc-server before it is ready', async () => {
+        const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+        await expect(launch(front => { front.emit('exit', null, 'SIGKILL'); }).code).resolves.toBe(78);
+        expect(String(stderr.mock.calls[0][0])).toContain('exited (signal SIGKILL) before the server was ready');
+        stderr.mockRestore();
+    });
+});
+
 /** The files `file` imports at load time (not `import type`, not `await import(...)`), inside src/. */
 function staticImports(file: string): string[] {
     const text = fs.readFileSync(file, 'utf8');
