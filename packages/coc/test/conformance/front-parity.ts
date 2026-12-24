@@ -55,7 +55,9 @@ export async function sameServiceAnswer<T = Record<string, unknown>>(baseUrl: st
     const asked = `${method} ${JSON.stringify(request)}`;
     let answer: Answer | undefined;
     for (const proto of [true, false]) {
-        const [ours, node] = await Promise.all([post(baseUrl, service, method, request, { proto }), post(baseUrl, service, method, request, { proto, node: true })]);
+        // Not at the same time: two Git operations in one repo would meet at its lock.
+        const ours = await post(baseUrl, service, method, request, { proto });
+        const node = await post(baseUrl, service, method, request, { proto, node: true });
         const content = (body: Buffer) => {
             if (except) {
                 const { [except]: own, ...rest } = (proto ? toJson(output, fromBinary(output, body)) : JSON.parse(body.toString())) as Record<string, unknown>;
