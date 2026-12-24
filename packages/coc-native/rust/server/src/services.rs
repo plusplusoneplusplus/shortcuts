@@ -425,6 +425,7 @@ impl Registry {
         }
         schedule_fires::register(&mut registry, &context);
         share_service::register(&mut registry, &context);
+        project_config::register(&mut registry, &context);
         if let Some(pages) = &stores.web_pages {
             pages.serve(&mut registry);
         }
@@ -1071,7 +1072,12 @@ mod tests {
         };
         let stores = Stores::default();
         let registry = Registry::for_owners(&owners, &node, &stores);
-        let methods = [setting_service::CHECK_CLAUDE_PROXY, setting_service::GET_SETTINGS];
+        let methods = [
+            "coc.v1.ProjectService/ExportProject",
+            "coc.v1.ProjectService/ImportProject",
+            setting_service::CHECK_CLAUDE_PROXY,
+            setting_service::GET_SETTINGS,
+        ];
         assert_eq!(registry.methods(), methods);
         let uri: hyper::Uri = "/rpc/coc.v1.SettingService/CheckClaudeProxy".parse().unwrap();
         let mut headers = HeaderMap::new();

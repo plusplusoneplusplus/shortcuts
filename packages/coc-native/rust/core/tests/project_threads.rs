@@ -294,7 +294,10 @@ fn a_thread_can_start_from_a_branch_of_one_of_the_projects_repos() {
             "request": { "mainRepo": { "url": url, "baseRef": "topic" } },
             "content": "Do it",
             "group": {
-                "members": ["a"], "sandboxSetup": { "a": { "command": "npm ci" } },
+                "members": ["a"],
+                "sandboxSetup": {
+                    "a": { "command": "npm ci" }, "repo:github.com/acme/lib": { "command": "make" },
+                },
                 "remoteRepos": [
                     { "url": "https://github.com/acme/lib" },
                     { "url": "https://github.com/acme/docs", "readOnly": true },
@@ -311,7 +314,10 @@ fn a_thread_can_start_from_a_branch_of_one_of_the_projects_repos() {
     assert_eq!(app["checkout"], json!([own]), "with the project's own setup");
     let lib = start("https://github.com/acme/lib.git");
     let lib = &lib["checkout"][0];
-    assert_eq!(lib, &json!({ "url": "https://github.com/acme/lib", "baseRef": "topic" }));
+    let own = json!({
+        "url": "https://github.com/acme/lib", "baseRef": "topic", "setupCommand": "make",
+    });
+    assert_eq!(lib, &own, "with its setup, though it has no checkout here");
     for other in ["https://github.com/acme/docs", "https://github.com/acme/none"] {
         assert_eq!(start(other)["refusal"]["status"], 400, "{other}");
     }

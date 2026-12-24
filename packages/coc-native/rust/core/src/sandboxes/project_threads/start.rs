@@ -6,6 +6,7 @@ use super::LOCAL_SERVER;
 use crate::devtunnel::js::utf16_prefix;
 use crate::llm_tools::{is, items, some, trimmed, when, ToolError};
 use crate::ralph::json::Js;
+use crate::repo_groups::context::unlinked_id;
 use crate::sandbox_manager::key_of;
 use crate::sandbox_repo_url::parse;
 
@@ -137,7 +138,14 @@ pub fn repos(args: &Js) -> Js {
         // Repos the project names by URL with no checkout on this computer:
         // the sandbox clones them itself.
         let by_url = items(&remotes).iter().filter(|entry| !entry.prop("workspaceId").truthy());
-        repos.extend(by_url.map(|entry| Repo::by_url(entry, "branch")));
+        repos.extend(by_url.map(|entry| {
+            let mut repo = Repo::by_url(entry, "branch");
+            let setup = unlinked_id(entry).map_or(Js::Undef, |id| setups.prop(&id));
+            if let Js::Str(command) = some(setup.prop("command")) {
+                repo.request.set("setupCommand", Js::Str(command));
+            }
+            repo
+        }));
     }
     if repos.is_empty() {
         return if folders.is_empty() {
