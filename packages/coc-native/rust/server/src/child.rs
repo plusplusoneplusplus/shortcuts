@@ -15,6 +15,8 @@ use tokio::net::TcpStream;
 use tokio::process::{Child, Command};
 use tokio::sync::watch;
 
+use crate::serve_loop;
+
 const HEALTH_POLL: Duration = Duration::from_millis(100);
 const HEALTH_ATTEMPT: Duration = Duration::from_secs(2);
 
@@ -43,7 +45,7 @@ pub struct FrontEnv {
 /// Start `node <entry> serve -p 0 -H 127.0.0.1 --no-open <extra...>` with
 /// inherited stdio. The child binds a free port itself and names it on the
 /// internal channel, so no other server can be mistaken for it. It gets `front` in `COC_FRONT_SECRET`, `COC_FRONT_HOST`,
-/// `COC_FRONT_PORT` and `COC_FRONT_INTERNAL_PORT`. On Unix the child leads its own process group so a
+/// `COC_FRONT_PORT` and `COC_FRONT_INTERNAL_PORT`, and the serve loop's pid. On Unix the child leads its own process group so a
 /// terminal Ctrl+C reaches it once, through this process, and not twice (Node
 /// treats a second SIGINT as "force shutdown"). On Linux it also gets SIGTERM
 /// when this process dies, which also covers its start-up; on every system the
@@ -63,6 +65,9 @@ pub fn spawn(command: &NodeCommand, front: &FrontEnv) -> io::Result<Child> {
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit())
         .kill_on_drop(true);
+    if let Some(pid) = serve_loop::pid() {
+        cmd.env(serve_loop::PID_ENV, pid.to_string());
+    }
     #[cfg(unix)]
     cmd.process_group(0);
     #[cfg(target_os = "linux")]

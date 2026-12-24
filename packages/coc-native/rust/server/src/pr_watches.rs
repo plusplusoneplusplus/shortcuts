@@ -14,8 +14,11 @@
 //! `pr-watch-notify`). Node adds a note to a turn that runs (`pr-watch-steer`)
 //! and wakes the chat once the pull request is settled (`pr-watch-settled`). It
 //! tells the open pages (the `pr-watch-changed` event) and says when a fix
-//! ended (`pr_watches/done`). The three operations that can find the watch
-//! changed or the fix failed answer `{"error"}` when they did.
+//! ended (`pr_watches/done`). It also says when a chat's turn ended
+//! (`pr_watches/turn_ended`): the pull requests the chat opened are then bound
+//! to it, and those of a project's thread are watched, each once. The three
+//! operations that can find the watch changed or the fix failed answer
+//! `{"error"}` when they did.
 //!
 //! A watch goes to Node as JSON text: its keys stay in the order they are
 //! stored in.
@@ -29,10 +32,11 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use coc_base::store_owner::StoreId;
 use coc_native_core::forge_queue::{to_queue_process_id, to_task_id};
+use coc_native_core::processes::relay_sender::is_orchestrator;
 use coc_native_core::processes::waiting_message::{Kind, Note};
 use coc_native_core::ralph::json::Js;
+use coc_native_core::repo_groups::values::is_group_id;
 use coc_native_core::sandbox_manager::date_parse;
-use coc_native_core::schedules::iso_from_ms;
 use coc_native_core::sqlite::{Database, Error};
 use coc_native_core::store::chat_bindings::{BoundTo, ChatBindings};
 use coc_native_core::store::process_ops::get_process_head_json;
@@ -53,6 +57,7 @@ use crate::chat_delivery::{ChatDelivery, Message};
 use crate::clocks::Clocks;
 use crate::internal::{argument, ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, RpcError, Upstream};
+use crate::services::opened_pull_requests::{self, Opened};
 use crate::services::pull_request_cache::now_ms;
 use crate::services::sandbox_reads::{rule, sandbox_record};
 use crate::watch_checks::{NotRead, WatchChecks};
@@ -146,6 +151,18 @@ pub enum NotCreated {
     Failed(String),
 }
 
+impl NotCreated {
+    fn text(self) -> String {
+        match self {
+            Self::UnknownChat => "its chat is not stored here".to_owned(),
+            Self::Invalid(why) | Self::Conflict(why) | Self::Failed(why) => why,
+        }
+    }
+}
+
+/// A watch, and what to tell the pages when a row was written.
+type Made = (Watch, Option<&'static str>);
+
 enum CreateError {
     Refused(NotCreated),
     Database(Error),
@@ -236,6 +253,22 @@ impl PrWatches {
             async move {
                 let id = argument::<Call>(body)?.id;
                 Ok(json!({ "error": watches.tick(id, true).await.err() }))
+            }
+        });
+        let watches = self.clone();
+        registry.register(store, "turn_ended", move |body| {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Ended {
+                chat_id: String,
+                /// The setting `pullRequests.autoRepairProjectThreads`.
+                auto_fix: bool,
+            }
+            let watches = watches.clone();
+            async move {
+                let Ended { chat_id, auto_fix } = argument(body)?;
+                let ended = watches.turn_ended(chat_id, auto_fix).await;
+                ended.map(|()| Value::Null).map_err(failed)
             }
         });
         let watches = self.clone();
@@ -332,20 +365,30 @@ impl PrWatches {
         watch: bool,
     ) -> Result<Js, NotCreated> {
         let now = (self.0.now)();
-        let created = self.0.chats.transaction(move |database| {
-            match create(database, &workspace, &request, watch, now) {
-                Ok(created) => Ok(Ok(created)),
-                Err(CreateError::Refused(why)) => Ok(Err(why)),
-                Err(CreateError::Database(error)) => Err(error),
-            }
+        let made =
+            self.add(move |database| create(database, &workspace, &request, watch, now).map(Some));
+        Ok(made.await?.expect("a watch or why not"))
+    }
+
+    /// `write` a watch in one transaction, then set its clock and tell the pages.
+    async fn add(
+        &self,
+        write: impl FnOnce(&Database) -> Result<Option<Made>, CreateError> + Send + 'static,
+    ) -> Result<Option<Js>, NotCreated> {
+        let made = self.0.chats.transaction(move |database| match write(database) {
+            Ok(made) => Ok(Ok(made)),
+            Err(CreateError::Refused(why)) => Ok(Err(why)),
+            Err(CreateError::Database(error)) => Err(error),
         });
-        let (watch, event) = created.await.map_err(NotCreated::Failed)??;
+        let Some((watch, event)) = made.await.map_err(NotCreated::Failed)?? else {
+            return Ok(None);
+        };
         if let Some(event) = event {
             let id = watch.0.prop("id").js_string();
             self.changed(id.clone()).await;
             self.tell(event, &id).await;
         }
-        Ok(watch.0)
+        Ok(Some(watch.0))
     }
 
     /// Watch the pull request a project thread opened, conflicts included, unless
@@ -357,29 +400,55 @@ impl PrWatches {
         origin: String,
         pr: String,
     ) -> Result<Option<Js>, NotCreated> {
-        let task = to_task_id(&chat).unwrap_or_else(|| chat.clone());
-        let key = [origin.clone(), pr.clone(), task];
-        let [asked_origin, asked_pr, asked_task] = key.clone();
-        let known = self.0.chats.transaction(move |database| {
-            trigger::ensure_auto_repair_table(database)?;
-            trigger::auto_repair_armed(database, &asked_origin, &asked_pr, &asked_task)
-        });
-        if known.await.map_err(NotCreated::Failed)? {
-            return Ok(None);
-        }
         let event = json!({
             "type": "condition-monitor", "monitor": "ci-failure",
             "originId": origin, "prId": pr, "repairScope": "ci-and-conflicts",
         });
         let request = json!({ "processId": chat, "event": event });
-        let watch = self.create(workspace, request, true).await?;
-        let at = iso_from_ms((self.0.now)()).map_err(NotCreated::Failed)?;
-        let [origin, pr, task] = key;
-        let recorded = self.0.chats.transaction(move |database| {
-            trigger::record_auto_repair(database, &origin, &pr, &task, &at)
+        let task = to_task_id(&chat).unwrap_or(chat);
+        let now = (self.0.now)();
+        // The watch and the note that it was made are one write: a restart in
+        // between would turn a watch on again that a person turned off.
+        let made = self.add(move |database| {
+            trigger::ensure_auto_repair_table(database)?;
+            if trigger::auto_repair_armed(database, &origin, &pr, &task)? {
+                return Ok(None);
+            }
+            let made = create(database, &workspace, &request, true, now)?;
+            trigger::record_auto_repair(database, &origin, &pr, &task, &iso(now)?)?;
+            Ok(Some(made))
         });
-        recorded.await.map_err(NotCreated::Failed)?;
-        Ok(Some(watch))
+        made.await
+    }
+
+    /// Bind the pull requests a chat opened to it, once its turn has ended, and
+    /// with `fix` watch those of a project's thread, unless it is the chat that
+    /// leads the project. Every turn's end looks at the whole chat, so what a
+    /// restart cut off is made up for by the next.
+    async fn turn_ended(&self, chat: String, fix: bool) -> Result<(), String> {
+        let id = chat.clone();
+        let facts = self.0.chats.transaction(move |database| {
+            let head = get_process_head_json(database, &id, true)?;
+            let leads =
+                head.as_deref().and_then(Js::parse).is_some_and(|chat| is_orchestrator(&chat));
+            Ok((workspace_of_chat(database, &id)?, leads))
+        });
+        let (Some(workspace), leads) = facts.await? else { return Ok(()) };
+        let opened =
+            opened_pull_requests::bind(&self.0.chats, workspace.clone(), chat.clone()).await?;
+        let of_project = is_group_id(&workspace) || workspace.starts_with(SANDBOX_PREFIX);
+        if opened.is_empty() || !fix || !of_project || leads {
+            return Ok(());
+        }
+        let mut failed = Ok(());
+        for Opened { origin, number } in opened {
+            let made = self.create_once(workspace.clone(), chat.clone(), origin, number.clone());
+            // One that can't be watched must not hold up the others.
+            if let Err(why) = made.await {
+                failed = Err(format!("pull request {number} is not watched: {}", why.text()));
+            }
+        }
+        failed
     }
 
     /// Send the chat one fix for the pull request's failed checks now, without
@@ -783,7 +852,7 @@ fn create(
     request: &Value,
     watch: bool,
     now: f64,
-) -> Result<(Watch, Option<&'static str>), CreateError> {
+) -> Result<Made, CreateError> {
     if let Some(why) = validate_create_trigger_body(request) {
         return Err(NotCreated::Invalid(why).into());
     }

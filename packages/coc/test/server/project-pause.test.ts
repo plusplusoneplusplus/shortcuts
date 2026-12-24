@@ -96,6 +96,14 @@ describe('project pause', () => {
         expect(readRepoGroup(tmpDir, groupId)?.pausedChats).toEqual(['b']);
     });
 
+    it('closes the idle project chat when paused', async () => {
+        const file = readRepoGroup(tmpDir, groupId)!;
+        fs.writeFileSync(path.join(tmpDir, 'repos', groupId, 'group.json'), JSON.stringify({ ...file, orchestratorProcessId: 'orch' }));
+        const deps = fakeDeps({});
+        await createProjectPauseOps(deps).pause(groupId);
+        expect(deps.calls).toEqual([`pause ${groupId}`, 'pause sandbox-1', 'warm orch']);
+    });
+
     it('re-applies queue pauses only for paused projects', async () => {
         const deps = fakeDeps({});
         const ops = createProjectPauseOps(deps);

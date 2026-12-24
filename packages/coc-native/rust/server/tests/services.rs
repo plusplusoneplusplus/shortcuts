@@ -190,6 +190,19 @@ async fn checks_the_proxy_health_address() {
     assert!(seen.lock().unwrap().is_empty());
 }
 
+/// The page's browser keeps the answer from it, as with Node's.
+#[tokio::test]
+async fn pages_of_other_machines_may_not_read_the_answer() {
+    let (addr, seen) = front(&[SWITCH]).await;
+    for origin in ["http://192.168.1.10:4000", "null"] {
+        let res = post(addr, CHECK, &[JSON, ("origin", origin)], b"{}".to_vec()).await;
+        assert!(res.body.contains("Enter the proxy address first"), "{}", res.body);
+        assert!(!res.headers.contains_key("access-control-allow-origin"), "{origin}");
+        assert!(!res.headers.contains_key("access-control-allow-credentials"), "{origin}");
+    }
+    assert!(seen.lock().unwrap().is_empty());
+}
+
 /// A request: path, headers, body.
 type Case<'a> = (&'a str, Vec<(&'a str, &'a str)>, &'a [u8]);
 
@@ -205,8 +218,6 @@ async fn other_calls_still_reach_node() {
         (CHECK, vec![("content-type", "text/plain")], b"{}"),
         (CHECK, vec![JSON, ("content-encoding", "gzip")], b"{}"),
         (CHECK, vec![JSON, ("connect-content-encoding", "gzip")], b"{}"),
-        (CHECK, vec![JSON, ("origin", "http://192.168.1.10:4000")], b"{}"),
-        (CHECK, vec![JSON, ("origin", "null")], b"{}"),
         // Bodies whose error Node words itself.
         (CHECK, vec![JSON], br#"{"baseUrl":5}"#),
         (CHECK, vec![JSON], b"[]"),

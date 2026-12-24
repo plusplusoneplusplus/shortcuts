@@ -33,6 +33,16 @@ pub fn is_orchestrator(chat: &Js) -> bool {
     chat.prop("metadata").prop("orchestrator") == Js::Bool(true)
 }
 
+/// Why a chat that was stopped can't go on, as coc's
+/// `getStoppedChatResumeUnavailableMessage`.
+pub fn resume_unavailable(chat: &Js) -> Option<String> {
+    let resume = chat.prop("metadata").prop("stoppedChatResume").stringify().unwrap_or_default();
+    let resume: Value = serde_json::from_str(&resume).unwrap_or_default();
+    let asked = json!([{ "metadata": { "stoppedChatResume": resume } }]);
+    let unavailable = shared_runtime::call("getStoppedChatResumeUnavailableMessage", &asked);
+    unavailable.unwrap_or_default().as_str().map(str::to_owned)
+}
+
 /// What the tools read about a chat, as coc's `chatFacts`.
 pub fn facts(chat: Option<Js>) -> Js {
     let Some(chat) = chat else { return Js::Undef };
@@ -42,11 +52,6 @@ pub fn facts(chat: Option<Js>) -> Js {
         ("provider", metadata.prop("provider")),
         ("sessionId", chat.prop("sdkSessionId")),
     ]));
-    let resume = metadata.prop("stoppedChatResume").stringify().unwrap_or_default();
-    let resume: Value = serde_json::from_str(&resume).unwrap_or_default();
-    let asked = json!([{ "metadata": { "stoppedChatResume": resume } }]);
-    let unavailable = shared_runtime::call("getStoppedChatResumeUnavailableMessage", &asked);
-    let unavailable = unavailable.unwrap_or_default();
     Js::obj(vec![
         ("id", chat.prop("id")),
         ("status", chat.prop("status")),
@@ -57,7 +62,7 @@ pub fn facts(chat: Option<Js>) -> Js {
         ("orchestrator", Js::Bool(is_orchestrator(&chat))),
         ("title", title(&chat)),
         ("sessionId", session.prop("sessionId")),
-        ("resumeUnavailable", Js::opt_str(unavailable.as_str())),
+        ("resumeUnavailable", Js::opt_str(resume_unavailable(&chat).as_deref())),
     ])
 }
 

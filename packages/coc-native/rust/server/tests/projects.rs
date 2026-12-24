@@ -420,8 +420,18 @@ async fn a_pause_holds_every_queue_before_it_stops_the_running_chats() {
     };
     let stop = |id: &str| ("project-chat".to_owned(), json!({ "chatId": id, "action": "stop" }));
     let got = asked(&front);
-    assert_eq!(got[2..6], [queue("group-a", true), queue("box", true), stop("main"), stop("b")]);
-    assert_eq!(got[6].0, "project-changed");
+    assert_eq!(
+        got[2..7],
+        [
+            queue("group-a", true),
+            queue("box", true),
+            stop("main"),
+            stop("b"),
+            ("project-chat".to_owned(), json!({ "chatId": "main", "action": "close" })),
+        ]
+    );
+    assert_eq!(got[7].0, "project-changed");
+    assert_eq!(got.len(), 8);
 
     let resumed = front.rpc(UPDATE, pause(Value::Null)).await["project"].take();
     assert_eq!((&resumed["pausedAt"], &resumed["pausedChatIds"]), (&Value::Null, &Value::Null));

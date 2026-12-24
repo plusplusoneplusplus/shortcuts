@@ -10,7 +10,6 @@
 //! another method runs on the Node server and is passed on.
 
 use std::future::Future;
-use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -32,7 +31,7 @@ use tokio_tungstenite::WebSocketStream;
 
 use crate::proxy::ProxyBody;
 use crate::rpc::{self, Upstream};
-use crate::services::{self, Code, Codec, Registry};
+use crate::services::{from_phone, Caller, Code, Codec, Registry};
 use crate::streams::{self, Item, Items};
 
 const PATH: &str = "/ws/rpc";
@@ -101,7 +100,7 @@ pub fn query(uri: &hyper::Uri, name: &str) -> Option<String> {
 
 /// Whether an upgrade request opens a socket this front serves. Node gets
 /// every other one, also one it would refuse.
-pub fn is_ours(local: &Registry, req: &Request<Incoming>, peer: SocketAddr) -> bool {
+pub fn is_ours(local: &Registry, req: &Request<Incoming>, caller: Caller) -> bool {
     let headers = req.headers();
     let is = |name: HeaderName, wanted: &str| {
         headers
@@ -112,7 +111,7 @@ pub fn is_ours(local: &Registry, req: &Request<Incoming>, peer: SocketAddr) -> b
         && req.method() == hyper::Method::GET
         && req.uri().path() == PATH
         && req.uri().query().is_none()
-        && services::is_local(headers, peer)
+        && caller.may_open(headers)
         && is(header::UPGRADE, "websocket")
         && is(header::SEC_WEBSOCKET_VERSION, "13")
         && headers.contains_key(header::SEC_WEBSOCKET_KEY)
@@ -121,17 +120,18 @@ pub fn is_ours(local: &Registry, req: &Request<Incoming>, peer: SocketAddr) -> b
 
 /// Open the socket and serve its one call.
 pub fn accept(local: Registry, node: Upstream, req: Request<Incoming>) -> Response<ProxyBody> {
-    open(req, move |socket| async move { serve(socket, &local, node).await })
+    let phone = from_phone(req.headers());
+    open(req, move |socket| async move { serve(socket, &local, node, phone).await })
         .map(|body| body.map_err(|never| match never {}).boxed())
 }
 
-async fn serve(mut socket: Socket, local: &Registry, node: Upstream) {
+async fn serve(mut socket: Socket, local: &Registry, node: Upstream, from_phone: bool) {
     let first = match tokio::time::timeout(FIRST_MESSAGE_TIMEOUT, message(&mut socket)).await {
         Ok(Some(first)) => first,
         Ok(None) => return,
         Err(_) => return close(&mut socket, CloseCode::Policy, "no call named").await,
     };
-    let mut items = match call(&first, local, node) {
+    let mut items = match call(&first, local, node, from_phone) {
         Ok(items) => items,
         Err(refusal) => return finish(&mut socket, &refusal).await,
     };
@@ -165,7 +165,7 @@ async fn message(socket: &mut Socket) -> Option<Bytes> {
 }
 
 /// Start the call that a socket's first message names, or say why not.
-fn call(first: &[u8], local: &Registry, node: Upstream) -> Result<Items, Bytes> {
+fn call(first: &[u8], local: &Registry, node: Upstream, from_phone: bool) -> Result<Items, Bytes> {
     let Ok(call) = serde_json::from_slice::<Value>(first) else {
         return Err(streams::end(Code::InvalidArgument, "the first message must be JSON"));
     };
@@ -180,7 +180,7 @@ fn call(first: &[u8], local: &Registry, node: Upstream) -> Result<Items, Bytes> 
         request => request.to_string().into(),
     };
     let here = local.stream(method).and_then(|handler| handler(Codec::Json, request.clone()));
-    Ok(here.unwrap_or_else(|| rpc::server_stream(node, method, Codec::Json, request)))
+    Ok(here.unwrap_or_else(|| rpc::server_stream(node, method, Codec::Json, request, from_phone)))
 }
 
 fn text(kind: char, json: &[u8]) -> Message {

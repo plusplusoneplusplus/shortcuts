@@ -13,6 +13,7 @@
 
 use std::pin::Pin;
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 use bytes::{BufMut, Bytes, BytesMut};
 use http_body_util::{combinators::BoxBody, BodyExt};
@@ -20,6 +21,7 @@ use hyper::body::{Body, Frame};
 use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
 use hyper::Response;
 use tokio::sync::mpsc;
+use tokio::time::Instant;
 
 use crate::proxy::ProxyBody;
 use crate::services::{self, Code, Codec, Compression, ConnectError};
@@ -65,6 +67,25 @@ pub fn broken() -> Bytes {
     end(Code::Internal, "the stream failed")
 }
 
+/// How long the client waits for the whole stream; an error for a header that
+/// Node refuses.
+pub(crate) fn timeout(headers: &HeaderMap) -> Result<Option<Duration>, ()> {
+    let Some(value) = headers.get("connect-timeout-ms") else { return Ok(None) };
+    let digits = value.to_str().map_err(|_| ())?;
+    if !(1..=10).contains(&digits.len()) || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(());
+    }
+    digits.parse().map(|ms| Some(Duration::from_millis(ms))).map_err(|_| ())
+}
+
+/// Resolves at `until`, if there is such a time.
+async fn passed(until: Option<Instant>) {
+    match until {
+        Some(until) => tokio::time::sleep_until(until).await,
+        None => std::future::pending().await,
+    }
+}
+
 /// The codec of a Connect stream this front may answer, from its headers. The
 /// caller has checked what every plain call needs.
 pub fn codec_of(headers: &HeaderMap) -> Option<Codec> {
@@ -74,9 +95,7 @@ pub fn codec_of(headers: &HeaderMap) -> Option<Codec> {
         _ => return None,
     };
     let plain = headers.get("connect-protocol-version").is_none_or(|version| version == "1")
-        // Node keeps the deadline.
-        && !headers.contains_key("connect-timeout-ms")
-        && Compression::accepted(headers, &ACCEPT)? != Compression::Brotli;
+        && timeout(headers).is_ok();
     plain.then_some(codec)
 }
 
@@ -98,11 +117,15 @@ pub fn only_message(body: &Bytes) -> Option<Bytes> {
 /// `items` as the HTTP answer to `request`.
 pub fn respond(mut items: Items, codec: Codec, request: &HeaderMap) -> Response<ProxyBody> {
     let (out, res) = Out::open(content_type(codec), request);
+    let timeout = timeout(request).ok().flatten();
+    let until = timeout.map(|timeout| Instant::now() + timeout);
     tokio::spawn(async move {
         loop {
             let item = tokio::select! {
                 item = items.recv() => item,
                 () = out.closed() => return,
+                // Node's streams end as if they were done.
+                () = passed(until) => Some(Item::End(Bytes::from_static(b"{}"))),
             };
             match item {
                 Some(Item::Message(message)) => out.message(0, message).await,
@@ -161,31 +184,28 @@ impl Envelopes {
 /// Where a streamed answer goes.
 pub struct Out {
     send: mpsc::Sender<Bytes>,
-    gzip: bool,
+    compression: Compression,
 }
 
 impl Out {
-    /// A streamed answer to `request`, and where its messages go. The caller
-    /// has left clients that would get Brotli to Node.
+    /// A streamed answer to `request`, and where its messages go.
     pub fn open(content_type: &'static str, request: &HeaderMap) -> (Out, Response<ProxyBody>) {
-        let gzip = Compression::accepted(request, &ACCEPT) == Some(Compression::Gzip);
+        let compression = Compression::accepted(request, &ACCEPT);
         let (send, receive) = mpsc::channel(16);
         let mut res = Response::new(Stream(receive).boxed());
         let headers = res.headers_mut();
         services::add_cors(headers, request);
         headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
-        if gzip {
-            headers.insert(ENCODING, HeaderValue::from_static("gzip"));
+        if let Some(name) = compression.name() {
+            headers.insert(ENCODING, HeaderValue::from_static(name));
         }
-        (Out { send, gzip }, res)
+        (Out { send, compression }, res)
     }
 
     pub async fn message(&self, mut flags: u8, mut message: Bytes) {
-        if self.gzip && message.len() >= services::COMPRESS_MIN_BYTES {
-            // On failure it goes out as it is, which the flags say.
-            if let Some(gzipped) = services::gzipped(message.clone()).await {
-                (flags, message) = (flags | COMPRESSED, gzipped);
-            }
+        // The flags say whether it is.
+        if let Some(compressed) = self.compression.compress(&message).await {
+            (flags, message) = (flags | COMPRESSED, compressed);
         }
         let mut out = BytesMut::new();
         put_envelope(&mut out, flags, &message);
@@ -251,8 +271,20 @@ mod tests {
         assert_eq!(envelope(&body), Some((END_STREAM, &broken()[..], &[][..])));
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn a_stream_ends_when_its_client_stops_waiting() {
+        let (_open, items) = mpsc::channel(1);
+        let mut request = HeaderMap::new();
+        request.insert("connect-timeout-ms", HeaderValue::from_static("5000"));
+        let started = Instant::now();
+        let body = respond(items, Codec::Json, &request).into_body();
+        let body = body.collect().await.unwrap().to_bytes();
+        assert_eq!(envelope(&body), Some((END_STREAM, &b"{}"[..], &[][..])));
+        assert_eq!(started.elapsed(), Duration::from_secs(5));
+    }
+
     #[test]
-    fn streams_with_a_deadline_or_brotli_are_left_to_node() {
+    fn only_streams_that_node_would_answer_are_taken() {
         let of = |pairs: &[(&'static str, &'static str)]| {
             let headers = pairs.iter().map(|(name, value)| {
                 (HeaderName::from_static(name), HeaderValue::from_static(value))
@@ -262,9 +294,10 @@ mod tests {
         let json = ("content-type", "application/connect+json");
         assert_eq!(of(&[json]), Some(Codec::Json));
         assert_eq!(of(&[("content-type", "application/connect+proto")]), Some(Codec::Proto));
-        assert_eq!(of(&[json, ("connect-accept-encoding", "gzip, br")]), Some(Codec::Json));
-        assert_eq!(of(&[json, ("connect-accept-encoding", "br")]), None);
-        assert_eq!(of(&[json, ("connect-timeout-ms", "5")]), None);
+        assert_eq!(of(&[json, ("connect-timeout-ms", "5")]), Some(Codec::Json));
+        for wrong in ["", "5s", "-1", "12345678901"] {
+            assert_eq!(of(&[json, ("connect-timeout-ms", wrong)]), None, "{wrong:?}");
+        }
         assert_eq!(of(&[json, ("connect-protocol-version", "2")]), None);
         assert_eq!(of(&[("content-type", "application/json")]), None);
     }

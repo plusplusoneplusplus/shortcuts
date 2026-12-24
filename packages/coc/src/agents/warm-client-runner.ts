@@ -115,6 +115,11 @@ export class WarmClientEngine {
         return warmKey ? this.registry.getStatus(makeWarmKey(this.provider, warmKey)) : 'cold';
     }
 
+    keys(): string[] {
+        const prefix = makeWarmKey(this.provider);
+        return this.registry.keys().filter(key => key.startsWith(prefix)).map(key => key.slice(prefix.length));
+    }
+
     subscribe(listener: WarmStateChangeListener): () => void {
         return this.status.subscribe(listener);
     }

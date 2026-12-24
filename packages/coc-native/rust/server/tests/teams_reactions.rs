@@ -116,6 +116,7 @@ async fn start(allowed: bool) -> Server {
         teams: bridge.clone(),
         settings: settings.clone(),
         transforms: Default::default(),
+        locks: None,
     };
     let messaging = Messaging::new(apps, chats.clone(), queues.clone(), AgentCatalog::default());
     let stores = Stores {

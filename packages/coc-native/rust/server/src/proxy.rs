@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use auth::pairing::gate::Door;
 use bytes::Bytes;
-use http_body_util::{combinators::BoxBody, BodyExt, Full, Limited};
+use http_body_util::{combinators::BoxBody, BodyExt, Full, LengthLimitError, Limited};
 use hyper::body::{Body, Incoming};
 use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
 use hyper::{Request, Response, StatusCode};
@@ -21,6 +21,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::phone_ports::Gate;
 use crate::rpc::Upstream;
+use crate::services::Caller;
 use crate::{batch, services, streams, websocket};
 
 /// Response body: the upstream's streamed body, or a short local error.
@@ -31,6 +32,8 @@ type UpstreamBody = BoxBody<Bytes, hyper::Error>;
 
 /// How long a body answered locally may take to arrive.
 const LOCAL_BODY_TIMEOUT: Duration = Duration::from_secs(30);
+/// The bytes a second that a long body may take at most.
+const SLOWEST_BODY: u64 = 64 * 1024;
 
 /// Where the upstream is in its start-up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -186,14 +189,15 @@ async fn handle(
             return refusal;
         }
     }
+    let caller = Caller { peer, gated: shared.gate.is_some() };
     if upgrades {
         let local = shared.local.get();
-        let here = local.and_then(|l| l.socket(req.uri(), req.headers(), peer).cloned());
+        let here = local.and_then(|l| l.socket(req.uri(), req.headers(), caller).cloned());
         if let Some(accept) = here {
             return accept(req).map(|body| body.map_err(|never| match never {}).boxed());
         }
         if let Some(local) =
-            shared.local.get().filter(|local| websocket::is_ours(local, &req, peer))
+            shared.local.get().filter(|local| websocket::is_ours(local, &req, caller))
         {
             let node = Upstream { addr: upstream, secret: shared.secret.clone() };
             return websocket::accept(local.clone(), node, req);
@@ -203,7 +207,7 @@ async fn handle(
     let preflight = shared
         .local
         .get()
-        .and_then(|local| local.preflight(req.method(), req.uri(), req.headers(), peer));
+        .and_then(|local| local.preflight(req.method(), req.uri(), req.headers(), caller));
     if let Some(answer) = preflight {
         drain_refused(req).await;
         return answer;
@@ -211,11 +215,12 @@ async fn handle(
     let here = shared
         .local
         .get()
-        .and_then(|local| local.http(req.method(), req.uri(), req.headers(), peer));
+        .and_then(|local| local.http(req.method(), req.uri(), req.headers(), caller));
     if let Some(handler) = here {
         let (parts, body) = req.into_parts();
-        let Some(body) = read_local(body).await else {
-            return local_error(StatusCode::BAD_REQUEST, "the request body did not arrive");
+        let body = match read_local(body).await {
+            Ok(body) => body,
+            Err(refusal) => return refusal,
         };
         let path = parts.uri.path().to_owned();
         let query = parts.uri.query().map(str::to_owned);
@@ -227,11 +232,12 @@ async fn handle(
     let here = shared
         .local
         .get()
-        .and_then(|local| local.route(req.method(), req.uri(), req.headers(), peer));
+        .and_then(|local| local.route(req.method(), req.uri(), req.headers(), caller));
     if let Some((handler, codec)) = here {
         let (parts, body) = req.into_parts();
-        let Some(bytes) = read_local(body).await else {
-            return local_error(StatusCode::BAD_REQUEST, "the request body did not arrive");
+        let bytes = match read_local(body).await {
+            Ok(bytes) => bytes,
+            Err(refusal) => return refusal,
         };
         match handler(codec, bytes.clone()).await {
             services::Answer::Decline => {
@@ -245,11 +251,12 @@ async fn handle(
     let stream = shared
         .local
         .get()
-        .and_then(|local| local.route_stream(req.method(), req.uri(), req.headers(), peer));
+        .and_then(|local| local.route_stream(req.method(), req.uri(), req.headers(), caller));
     if let Some((handler, codec)) = stream {
         let (parts, body) = req.into_parts();
-        let Some(bytes) = read_local(body).await else {
-            return local_error(StatusCode::BAD_REQUEST, "the request body did not arrive");
+        let bytes = match read_local(body).await {
+            Ok(bytes) => bytes,
+            Err(refusal) => return refusal,
         };
         return match streams::only_message(&bytes).and_then(|message| handler(codec, message)) {
             Some(items) => streams::respond(items, codec, &parts.headers),
@@ -259,15 +266,16 @@ async fn handle(
     let may_split = shared
         .local
         .get()
-        .filter(|local| local.may_split(req.method(), req.uri(), req.headers(), peer));
+        .filter(|local| local.may_split(req.method(), req.uri(), req.headers(), caller));
     let (parts, body) = req.into_parts();
     let Some(local) = may_split else {
         return forward(shared, upstream, parts, body.boxed(), peer).await;
     };
-    let Some(bytes) = read_local(body).await else {
-        return local_error(StatusCode::BAD_REQUEST, "the request body did not arrive");
+    let bytes = match read_local(body).await {
+        Ok(bytes) => bytes,
+        Err(refusal) => return refusal,
     };
-    let Some(split) = batch::split(local, &bytes) else {
+    let Some(split) = batch::split(local, &parts.headers, &bytes) else {
         return forward(shared, upstream, parts, full(bytes), peer).await;
     };
     let shared = Arc::clone(shared);
@@ -277,15 +285,19 @@ async fn handle(
     })
 }
 
-/// The body of a call that may be answered here; `None` when it did not
-/// arrive whole. Its declared length, more than which hyper never reads, was
-/// checked before; a long one (a recording) gets more time.
-async fn read_local(body: Incoming) -> Option<Bytes> {
-    let length = body.size_hint().upper().unwrap_or_default();
-    let timeout = LOCAL_BODY_TIMEOUT + Duration::from_secs(length / services::MAX_BODY);
-    match tokio::time::timeout(timeout, body.collect()).await {
-        Ok(Ok(collected)) => Some(collected.to_bytes()),
-        _ => None,
+/// The body of a call that may be answered here, or the answer when it did not
+/// arrive whole. A length it declares was checked before; a long one (a
+/// recording) gets more time.
+async fn read_local(body: Incoming) -> Result<Bytes, Response<ProxyBody>> {
+    let limit = services::MAX_BODY;
+    let length = body.size_hint().upper().unwrap_or(limit);
+    let timeout = LOCAL_BODY_TIMEOUT + Duration::from_secs(length / SLOWEST_BODY);
+    match tokio::time::timeout(timeout, Limited::new(body, limit as usize).collect()).await {
+        Ok(Ok(collected)) => Ok(collected.to_bytes()),
+        Ok(Err(error)) if error.is::<LengthLimitError>() => {
+            Err(local_error(StatusCode::PAYLOAD_TOO_LARGE, "the request body is too large"))
+        }
+        _ => Err(local_error(StatusCode::BAD_REQUEST, "the request body did not arrive")),
     }
 }
 

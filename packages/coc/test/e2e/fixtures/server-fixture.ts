@@ -61,7 +61,7 @@ export interface ServerFixture {
  * cannot delay startup on a slow CDN. The package includes PowerShell support.
  * Lazy mermaid/d3 scripts pass through; other CDN requests get an empty stub.
  */
-async function patchApiResponses(page: Page): Promise<void> {
+export async function patchApiResponses(page: Page): Promise<void> {
     await page.route('**://cdnjs.cloudflare.com/**', async route => {
         const url = route.request().url();
         if (/highlight\.min\.js/.test(url)) {
@@ -171,12 +171,16 @@ export const test = base.extend<ServerFixture & { _context: ServerContext }>({
         });
 
         if (front) {Object.defineProperty(server, 'url', { value: front.url });}
+        // The page's server is coc-server when there is one, so closing the
+        // server closes both. A test may have closed it before the teardown does.
+        const close = server.close;
+        let closed: Promise<void> | undefined;
+        server.close = () => closed ??= close().then(() => front?.close());
         const unregisterSeedStore = registerSeedStore(server.url, store);
         await use({ server, mockAI, tmpDir });
 
         unregisterSeedStore();
         await server.close();
-        await front?.close();
         // Allow Windows to release file handles before cleanup
         await new Promise(r => setTimeout(r, process.platform === 'win32' ? 500 : 0));
         safeRmSync(tmpDir);

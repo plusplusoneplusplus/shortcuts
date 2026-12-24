@@ -716,6 +716,15 @@ impl Provider for CodexProvider {
         self.clients.evict(chat).await;
     }
 
+    async fn leave_many(&self, chats: &[&str]) {
+        let wanted: std::collections::HashSet<&str> = chats.iter().copied().collect();
+        for key in self.clients.warm_keys() {
+            if wanted.contains(key.as_str()) {
+                self.clients.evict(&key).await;
+            }
+        }
+    }
+
     async fn stop(&self) {
         self.clients.stop().await;
     }

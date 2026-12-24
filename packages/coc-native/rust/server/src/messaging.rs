@@ -8,9 +8,10 @@
 //! [`teams_answers`](crate::teams_answers). One [`QuestionRelay`] and one
 //! [`JobNotices`] serve them all, since they share the saved notices.
 //!
-//! Node still queues what somebody asks for (`messaging-request`), because it
-//! knows a chat's settings and lets one thing at a time happen to a chat. It
-//! calls here for the questions of its turns and for the jobs it starts.
+//! What somebody asks for is queued here when this process owns
+//! `chat_delivery` too ([`crate::messaging_admission`]), and else by Node
+//! (`messaging-request`), which then lets one thing at a time happen to a
+//! chat. Node calls here for the questions of its turns and the jobs it starts.
 //!
 //! This starts in two steps, because Node's start waits for the first: Node
 //! calls `restore` once it has the chats and the queue, which settles what an
@@ -31,10 +32,12 @@ use tokio::sync::{mpsc, watch};
 
 use crate::agent_catalog::AgentCatalog;
 use crate::chat_database::ChatDatabase;
+use crate::chat_delivery::ChatLocks;
 use crate::chat_messages::values::text;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::job_notices::{JobChats, JobNotices, NoticeTransport, Owner};
 use crate::live_config::LiveConfig;
+use crate::messaging_admission::Admission;
 use crate::messaging_commands::{Commands, OwnSources};
 use crate::project_replies;
 use crate::question_relay::{
@@ -68,6 +71,9 @@ pub struct Apps {
     pub settings: LiveConfig,
     /// For the decisions about what may be sent.
     pub transforms: Transforms,
+    /// The chats' locks Node shares, when this process owns `chat_delivery`
+    /// too: requests are then queued here ([`Admission`]), else by Node.
+    pub locks: Option<ChatLocks>,
 }
 
 struct Shared {
@@ -262,7 +268,8 @@ impl Messaging {
         let (chats, queues, catalog) = (chats.clone(), queues.clone(), catalog.clone());
         let asks = |source| {
             let chats = OwnChats { chats: chats.clone(), queues: queues.clone() };
-            Arc::new(NodeChats { source, node: node.clone(), chats })
+            let admission = admission(apps, &chats, &node);
+            Arc::new(NodeChats { source, node: node.clone(), chats, admission })
         };
         let (of_whatsapp, of_teams) = (asks("whatsapp"), asks("teams"));
         let transports: Vec<Arc<dyn QuestionTransport>> =
@@ -690,6 +697,18 @@ struct NodeChats {
     source: &'static str,
     node: Upstream,
     chats: OwnChats,
+    /// Queues requests here in place of Node.
+    admission: Option<Admission>,
+}
+
+fn admission(apps: &Apps, chats: &OwnChats, node: &Upstream) -> Option<Admission> {
+    apps.locks.clone().map(|locks| Admission {
+        chats: chats.chats.clone(),
+        queues: chats.queues.clone(),
+        locks,
+        settings: apps.settings.clone(),
+        node: node.clone(),
+    })
 }
 
 impl NodeChats {
@@ -713,6 +732,9 @@ impl RequestQueue for NodeChats {
     }
 
     async fn add(&self, request: &ChatRequest) -> Result<(), NotAdded> {
+        if let Some(admission) = &self.admission {
+            return admission.admit(self.source, request).await;
+        }
         let input = Js::obj(vec![
             ("kind", Js::str("admit")),
             ("source", Js::str(self.source)),

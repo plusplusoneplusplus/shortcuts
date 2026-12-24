@@ -282,9 +282,7 @@ enum Host {
 impl Host {
     async fn list(&self) -> Result<ListSandboxesResponse, ToolError> {
         match self {
-            Host::Here(reads) => {
-                list_sandboxes(reads.chats.clone(), reads.node.clone()).await.map_err(refused)
-            }
+            Host::Here(reads) => list_sandboxes(reads.clone()).await.map_err(refused),
             Host::There(server) => {
                 Ok(server.call(LIST_SANDBOXES, &ListSandboxesRequest::default()).await?)
             }

@@ -10,7 +10,7 @@ import { internalChannel, type InternalChannelClient } from '@plusplusoneplusplu
 
 import type { FrontRegistration } from '../front-events';
 import { getServerLogger } from '../logging/server-logger';
-import { LIST_HEALTH_REFRESH_MS, RemoteServerActionError, type RemoteServerRestartOutcome, type RemoteServerRuntimeApi } from './remote-server-runtime-service';
+import { RemoteServerActionError, type RemoteServerRestartOutcome, type RemoteServerRuntimeApi } from './remote-server-runtime-service';
 import type { RemoteServer, RemoteServerHealth, RemoteServerRuntime, RemoteServerWithRuntime } from './remote-server-types';
 import type { RemoteServerTopologyAction } from './remote-servers';
 
@@ -21,6 +21,9 @@ const STATUS: Record<Exclude<Refusal, 'not_found'>, number> = { invalid: 400, un
 
 /** Reaching a remote takes an SSH sign-in, its health and a retry of both. */
 const CALL_TIMEOUT_MS = 2 * 60_000;
+
+/** Between two lists that ask for probes. `coc-server` decides which are due, so a server that went away shows soon. */
+const ASK_EVERY_MS = 1_000;
 
 export class FrontRemoteServers implements RemoteServerRuntimeApi {
     private servers: RemoteServerWithRuntime[] = [];
@@ -40,7 +43,7 @@ export class FrontRemoteServers implements RemoteServerRuntimeApi {
 
     list(): RemoteServerWithRuntime[] {
         const now = Date.now();
-        if (now - this.askedAt >= LIST_HEALTH_REFRESH_MS) {
+        if (now - this.askedAt >= ASK_EVERY_MS) {
             this.askedAt = now;
             // Starts probes there; what they find comes as an event.
             this.call('list').catch(error => {

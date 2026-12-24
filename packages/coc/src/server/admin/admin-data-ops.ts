@@ -27,7 +27,7 @@ export interface AdminDataOps {
     restart(): void;
     /** Broadcasts an admin data event to every WebSocket client. */
     broadcast(event: Record<string, unknown>): void;
-    /** What an import that `coc-server` runs needs done here (`import-front.ts`). */
+    /** What an import or wipe that `coc-server` runs needs done here (`admin-front.ts`). */
     readonly importSteps: {
         /** Closes the canvases, which stay closed until the returned function is called. */
         closeCanvases(): Promise<(() => void) | undefined>;
