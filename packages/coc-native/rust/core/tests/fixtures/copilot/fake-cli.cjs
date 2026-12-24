@@ -39,18 +39,52 @@
 //                         (`broken`: failed)
 //   session.history.compact -> what it removed; an error when the
 //                         instructions say `fail`
+//   session.history.truncate -> how many events went; an error for the event
+//                         `gone`
 //   session.tasks.list -> the shells a turn started; session.permissions.
 //                         handlePendingPermissionRequest answers a prompt;
 //                         any other `session.*` call -> { success: true }
 //   runtime.shutdown   -> {}
 // With FAKE_COPILOT_LAST_LINE set, only a prompt's last line picks the script:
-// what the user wrote, below what CoC adds.
+// what the user wrote, below what CoC adds and above a project's context.
 // With FAKE_COPILOT_LOG set, every message from the client is appended there
 // as a JSON line (method and params, or the answer to a CLI request), with
-// the process as `cli` when FAKE_COPILOT_LOG_CLI is set.
+// the process as `cli` when FAKE_COPILOT_LOG_CLI is set. A CLI that CoC starts
+// only to name a chat (its first prompt asks for a short title) is answered
+// but left out of the log, so what a chat's own CLIs were told stays as it was:
+// its lines are held until it sends something else, or for a second.
 'use strict';
 
 const { loopReply, withoutGoal } = require('../loop-replies.cjs');
+
+/** The start of the prompt CoC names a chat with (coc-native `title_prompt`). */
+const TITLE_PROMPT = 'Summarise the following ';
+/** `held` until this CLI shows whether it only names a chat, then `on` or `off`. */
+let logging = 'held';
+let held = [];
+let heldTimer;
+
+function log(entry) {
+    if (!process.env.FAKE_COPILOT_LOG || logging === 'off') return;
+    if (process.env.FAKE_COPILOT_LOG_CLI) {entry.cli = `${process.pid} ${performance.timeOrigin}`;}
+    const line = JSON.stringify(entry) + '\n';
+    if (logging === 'on') {
+        require('fs').appendFileSync(process.env.FAKE_COPILOT_LOG, line);
+        return;
+    }
+    held.push(line);
+    if (!heldTimer) heldTimer = setTimeout(() => settle(false), 1000);
+}
+
+/** Log what was held, unless this CLI only names a chat. */
+function settle(names) {
+    if (logging !== 'held') return;
+    clearTimeout(heldTimer);
+    logging = names ? 'off' : 'on';
+    if (!names && held.length > 0) require('fs').appendFileSync(process.env.FAKE_COPILOT_LOG, held.join(''));
+    held = [];
+}
+process.on('exit', () => settle(false));
 
 function write(message) {
     const body = Buffer.from(JSON.stringify(message), 'utf8');
@@ -115,6 +149,10 @@ function completePrompt(session, sessionId, prompt) {
         session.waiting = true;
         return;
     }
+    if (typed.endsWith('no suggestion')) {
+        reply(sessionId, '{"completion":null}');
+        return;
+    }
     if (completion === undefined) {
         reply(sessionId, 'Sure, here is more.');
         return;
@@ -147,6 +185,14 @@ function turn(sessionId, prompt) {
         reply(sessionId, 'listed: a b');
         return;
     }
+    if (prompt === 'write a plan') {
+        event(sessionId, 'assistant.turn_start', { turnId: '0' });
+        event(sessionId, 'tool.execution_start', { toolCallId: 't-5', toolName: 'create', arguments: { path: '/notes/fix.plan.md', file_text: '# Plan' } });
+        event(sessionId, 'tool.execution_complete', { toolCallId: 't-5', success: true, result: { content: 'Created' } });
+        event(sessionId, 'assistant.turn_end', { turnId: '0' });
+        reply(sessionId, 'planned');
+        return;
+    }
     if (prompt === 'ask permission' || prompt.startsWith('ask permission: ')) {
         const command = prompt.slice('ask permission: '.length) || 'touch x';
         event(sessionId, 'assistant.turn_start', { turnId: '0' });
@@ -171,7 +217,7 @@ function turn(sessionId, prompt) {
             const child = require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', detached: true });
             child.unref();
             if (process.env.FAKE_COPILOT_LOG) {
-                require('fs').appendFileSync(process.env.FAKE_COPILOT_LOG, JSON.stringify({ shell: { pid: child.pid } }) + '\n');
+                log({ shell: { pid: child.pid } });
             }
             session.shells.push({ id: `shell-${child.pid}`, type: 'shell', status: 'running', pid: child.pid, command: 'sleep 60' });
         }
@@ -264,6 +310,10 @@ function onSession(id, method, params) {
     switch (method) {
         case 'session.create':
         case 'session.resume':
+            if (params.model && params.model === process.env.FAKE_COPILOT_UNAVAILABLE_MODEL) {
+                write({ jsonrpc: '2.0', id, error: { code: -32602, message: `Model "${params.model}" is not available.` } });
+                return;
+            }
             if (method === 'session.resume' && sessionId === 'missing') {
                 write({ jsonrpc: '2.0', id, error: { code: -32002, message: 'Session not found: missing' } });
                 return;
@@ -281,7 +331,7 @@ function onSession(id, method, params) {
                 return;
             }
             turn(sessionId, loopReply(params.prompt)
-                ?? (process.env.FAKE_COPILOT_LAST_LINE ? withoutGoal(params.prompt.trimEnd().split('\n').pop()) : params.prompt));
+                ?? (process.env.FAKE_COPILOT_LAST_LINE ? withoutGoal(params.prompt.split('\n\n<repo_group_context>')[0].trimEnd().split('\n').pop()) : params.prompt));
             return;
         case 'session.abort':
             write({ jsonrpc: '2.0', id, result: {} });
@@ -292,6 +342,10 @@ function onSession(id, method, params) {
             write({ jsonrpc: '2.0', id, result: { success: true } });
             return;
         case 'session.model.switchTo':
+            if (params.modelId && params.modelId === process.env.FAKE_COPILOT_UNAVAILABLE_MODEL) {
+                write({ jsonrpc: '2.0', id, error: { code: -32602, message: `Model "${params.modelId}" is not available.` } });
+                return;
+            }
             if (session) session.model = params.modelId;
             write({ jsonrpc: '2.0', id, result: {} });
             return;
@@ -304,6 +358,9 @@ function onSession(id, method, params) {
                 success: true, tokensRemoved: 900, messagesRemoved: 1, summaryContent: 'They said hello.',
                 contextWindow: { tokenLimit: 1000, currentTokens: 100, messagesLength: 1, systemTokens: 30, conversationTokens: 60, toolDefinitionsTokens: 10 },
             } });
+            return;
+        case 'session.history.truncate':
+            write({ jsonrpc: '2.0', id, ...(params.eventId === 'gone' ? { error: { code: -32000, message: 'Event not found: gone' } } : { result: { eventsRemoved: 2 } }) });
             return;
         case 'session.plan.readSqlTodos':
             write({ jsonrpc: '2.0', id, result: { rows: [{ id: '1', title: 'Look', status: 'done' }, { id: '2', title: 'Leap', status: 'pending' }] } });
@@ -351,13 +408,14 @@ function onSession(id, method, params) {
 }
 
 function onMessage(message) {
-    if (process.env.FAKE_COPILOT_LOG) {
-        const entry = message.method === undefined
-            ? { answer: message.result ?? message.error }
-            : { method: message.method, params: message.params };
-        if (process.env.FAKE_COPILOT_LOG_CLI) {entry.cli = `${process.pid} ${performance.timeOrigin}`;}
-        require('fs').appendFileSync(process.env.FAKE_COPILOT_LOG, JSON.stringify(entry) + '\n');
+    if (message.method === 'session.send') {
+        settle(String(message.params?.prompt ?? '').startsWith(TITLE_PROMPT));
+    } else if (message.method !== 'connect' && message.method !== 'session.create') {
+        settle(false);
     }
+    log(message.method === undefined
+        ? { answer: message.result ?? message.error }
+        : { method: message.method, params: message.params });
     if (message.method === undefined) {
         const reply = waiting.get(message.id);
         if (reply) {

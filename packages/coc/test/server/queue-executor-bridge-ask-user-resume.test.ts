@@ -422,6 +422,42 @@ describe('resumePendingAskUser — resume + deliver', () => {
         expect(proc.pendingAskUserAnswer).toBeUndefined();
     });
 
+    it('keeps an answer that comes in while the first one is being worked on, for the next turn', async () => {
+        const id = 'proc-second-answer';
+        seedProcess(store, {
+            id,
+            status: 'completed',
+            sdkSessionId: 'sess-1',
+            workingDirectory: '/work',
+            pendingAskUserAnswer: { ...durable, answers: [durable.answers[0]] },
+            pendingAskUser: [pendingQuestion({ questionId: 'q9', batchId: 'batch-9', question: 'Which port?', detached: true })],
+            conversationTurns: [
+                { role: 'user', content: 'start', timestamp: new Date(), turnIndex: 0, timeline: [] },
+            ],
+        });
+        const qm = new TaskQueueManager({ maxQueueSize: 100 });
+        const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service, followUpSuggestions: { enabled: false, count: 3 } });
+        executor.setQueueManager(qm);
+        const prompts: string[] = [];
+        sdkMocks.mockSendMessage.mockImplementation(async (opts: any) => {
+            prompts.push(opts.prompt);
+            if (prompts.length === 1) {
+                expect(await executor.answerAskUserQuestions(id, 'batch-9', [{ questionId: 'q9', answer: '8080' }])).toBe(true);
+            }
+            return { success: true, response: 'ok', sessionId: 'sess-1' };
+        });
+
+        await executor.resumePendingAskUser(id);
+        expect(store.processes.get(id)?.pendingAskUserAnswer?.answers.map(a => a.answer)).toEqual(['8080']);
+
+        await executor.resumePendingAskUser(id);
+        expect(prompts).toHaveLength(2);
+        expect(prompts[0]).toContain('postgres');
+        expect(prompts[1]).toContain('8080');
+        expect(prompts[1]).not.toContain('postgres');
+        expect(store.processes.get(id)?.pendingAskUserAnswer).toBeUndefined();
+    });
+
     it("keeps the chat's own mode on the resume turn", async () => {
         const id = 'proc-resume-mode';
         sdkMocks.mockSendMessage.mockResolvedValue({ success: true, response: 'ok', sessionId: 'sess-1' });

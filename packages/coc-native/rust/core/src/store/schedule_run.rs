@@ -174,7 +174,7 @@ pub fn load_running_before(database: &Database, time: &str) -> Result<Vec<Schedu
 }
 
 /// Keep a repository's newest `max_runs` runs: running and missed runs always
-/// stay and count toward the limit; the oldest completed and failed runs go.
+/// stay and count toward the limit; the oldest finished runs go.
 pub fn trim_runs(database: &Database, repo_id: &str, max_runs: usize) -> Result<()> {
     // Counting first keeps the usual case, nothing to remove, off the write lock.
     let count = database
@@ -194,7 +194,7 @@ pub fn trim_runs(database: &Database, repo_id: &str, max_runs: usize) -> Result<
         let keep = max_runs.saturating_sub(protected.count());
         let remove: Vec<&ScheduleRunRow> = runs
             .iter()
-            .filter(|run| run.status == "completed" || run.status == "failed")
+            .filter(|run| matches!(run.status.as_str(), "completed" | "failed" | "cancelled"))
             .skip(keep)
             .collect();
         let statement = database.prepare("DELETE FROM schedule_runs WHERE id = ?");
@@ -268,8 +268,12 @@ pub fn import_snapshot_runs(database: &Database, repo_id: &str, runs: &[Json]) -
         return Ok(());
     }
     let statement = database.prepare(
-        "INSERT OR REPLACE INTO schedule_runs (id, schedule_id, repo_id, started_at, completed_at, status, trigger, summary, error, duration_ms, process_id, task_id)
-            VALUES (@id, @scheduleId, @repoId, @startedAt, @completedAt, @status, @trigger, @summary, @error, @durationMs, @processId, @taskId)",
+        "INSERT INTO schedule_runs (id, schedule_id, repo_id, started_at, completed_at, status, trigger, summary, error, duration_ms, process_id, task_id)
+            VALUES (@id, @scheduleId, @repoId, @startedAt, @completedAt, @status, @trigger, @summary, @error, @durationMs, @processId, @taskId)
+            ON CONFLICT (id) DO UPDATE SET schedule_id = excluded.schedule_id, repo_id = excluded.repo_id,
+                started_at = excluded.started_at, completed_at = excluded.completed_at, status = excluded.status,
+                trigger = excluded.trigger, summary = excluded.summary, error = excluded.error,
+                duration_ms = excluded.duration_ms, process_id = excluded.process_id, task_id = excluded.task_id",
     );
     database.transaction(|| {
         for run in runs {

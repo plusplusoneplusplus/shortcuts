@@ -377,6 +377,24 @@ struct First {
     task_rules: Option<String>,
 }
 
+/// In a chat's stored answers: how many of them its running turn was given.
+pub(crate) const GIVEN: &str = "given";
+
+/// The message that goes on with a chat whose questions got their answers
+/// (`record`) after its turn had ended. Answers that came since the turn was
+/// given its own are not in it.
+pub(crate) fn answers_text(mut record: Js) -> Result<String, String> {
+    if let (Js::Arr(mut answers), Js::Num(given)) = (record.prop("answers"), record.prop(GIVEN)) {
+        answers.truncate(given as usize);
+        record.set("answers", Js::Arr(answers));
+    }
+    let record = Js::obj(vec![("record", record)]);
+    match run_ready("askUser.resumeMessage", &record, &Js::Undef, &NoHost) {
+        Some(Ok(Js::Str(text))) => Ok(text),
+        _ => Err("The answers to the chat's questions are gone.".to_owned()),
+    }
+}
+
 impl Message {
     fn of(ask: &Ask) -> Result<Self, String> {
         let payload = Some(&ask.payload);
@@ -395,12 +413,7 @@ impl Message {
             Start::FollowUp => Message::Later { text: ask.text().to_owned() },
             Start::Answers => {
                 let record = Js::from_value(&ask.chat["pendingAskUserAnswer"]);
-                let record = Js::obj(vec![("record", record)]);
-                let text = run_ready("askUser.resumeMessage", &record, &Js::Undef, &NoHost);
-                match text {
-                    Some(Ok(Js::Str(text))) => Message::Later { text },
-                    _ => return Err("The answers to the chat's questions are gone.".to_owned()),
-                }
+                Message::Later { text: answers_text(record)? }
             }
         })
     }

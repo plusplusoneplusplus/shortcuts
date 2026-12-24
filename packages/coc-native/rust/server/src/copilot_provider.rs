@@ -19,9 +19,9 @@ use tokio::time::Instant;
 use crate::chat_database::ChatDatabase;
 use crate::chat_turns::{
     send_options, CocTools, CompactError, Compaction, Event, Links, McpTokens, Prepared, Provider,
-    Reply, Steer,
+    Reply, Rewind, Steer,
 };
-use crate::copilot_clis::{CliRequest, CopilotClis};
+use crate::copilot_clis::{CliLease, CliRequest, CopilotClis};
 use crate::copilot_request::{self, cli_request, run_request};
 use crate::copilot_run::{Run, Shared, Writes};
 use crate::copilot_turns::Conn;
@@ -218,14 +218,19 @@ fn move_to_wsl(request: &mut Js, wsl: &WslAgent) -> Result<(), String> {
     Ok(())
 }
 
-/// Shorten the session's history on `conn`. What the CLI asks meanwhile is
-/// refused: nobody follows the session.
-async fn compact(conn: &Conn, compaction: &Compaction) -> Result<Js, String> {
+/// Ask `method` with `params` about `session` on `conn`. What the CLI asks
+/// meanwhile is refused: nobody follows the session.
+async fn on_session(
+    conn: &Conn,
+    session: &str,
+    method: &'static str,
+    params: Vec<(&str, Js)>,
+) -> Result<Js, String> {
     let call = |method: &'static str, params: Js| async move {
         let answer = conn.call(method, &params.stringify().unwrap_or_default()).await?;
         Ok::<Js, String>(Js::parse(&answer).unwrap_or(Js::Undef))
     };
-    let id = || ("sessionId", Js::str(&compaction.session_id));
+    let id = || ("sessionId", Js::str(session));
     let resume = vec![
         id(),
         ("config", Js::obj(Vec::new())),
@@ -234,22 +239,36 @@ async fn compact(conn: &Conn, compaction: &Compaction) -> Result<Js, String> {
     ];
     let resume = agent_rules::run("copilot.sessionParams", &Js::obj(resume))?;
     let resumed = call("session.resume", resume).await?.prop("sessionId");
-    if resumed != Js::str(&compaction.session_id) {
+    if resumed != Js::str(session) {
         return Err("Copilot did not go on with the chat's session.".to_owned());
     }
-    let instructions = Js::opt_str(compaction.instructions.as_deref());
-    let request = Js::obj(vec![id(), ("customInstructions", instructions)]);
-    let answer = call("session.history.compact", request).await;
+    let answer = call(method, Js::obj(vec![id()]).spread(params)).await;
     if let Err(error) = call("session.detach", Js::obj(vec![id()])).await {
-        eprintln!("[coc-server] Copilot did not let go of a compacted session: {error}");
+        eprintln!("[coc-server] Copilot did not let go of a session: {error}");
     }
-    agent_rules::run("copilot.compactResult", &Js::obj(vec![("answer", answer?)]))
+    answer
+}
+
+/// Shorten the session's history on `conn`.
+async fn compact(conn: &Conn, compaction: &Compaction) -> Result<Js, String> {
+    let instructions = Js::opt_str(compaction.instructions.as_deref());
+    let params = vec![("customInstructions", instructions)];
+    let session = &compaction.session_id;
+    let answer = on_session(conn, session, "session.history.compact", params).await?;
+    agent_rules::run("copilot.compactResult", &Js::obj(vec![("answer", answer)]))
 }
 
 impl CopilotProvider {
     pub fn new(clis: CopilotClis, chats: ChatDatabase, home: PathBuf, wsl: WslAgents) -> Self {
         let (shared, questions) = (Shared::default(), OneShots::default());
         Self { clis, chats, home, shared, questions, wsl }
+    }
+
+    /// A CLI in `folder` for one job alone.
+    async fn cli_in(&self, folder: &str) -> Result<CliLease, String> {
+        let wsl = self.wsl.find("copilot", folder).await?;
+        let working_directory = Some(folder.to_owned());
+        self.clis.acquire(&CliRequest { working_directory, wsl, ..CliRequest::default() }).await
     }
 
     /// The turn's request, and the CLI it asks for.
@@ -404,17 +423,23 @@ impl Provider for CopilotProvider {
         // The chat's own CLI if it still runs, else one for this alone.
         let cli = match self.clis.parked(&compaction.chat) {
             Some(cli) => cli,
-            None => {
-                let folder = compaction.working_directory.clone();
-                let wsl = self.wsl.find("copilot", &folder).await?;
-                let request =
-                    CliRequest { working_directory: Some(folder), wsl, ..CliRequest::default() };
-                self.clis.acquire(&request).await?
-            }
+            None => self.cli_in(&compaction.working_directory).await?,
         };
         let compacted = compact(cli.conn(), compaction).await;
         cli.release(compacted.is_ok()).await;
         Ok(compacted?)
+    }
+
+    async fn rewind(&self, rewind: &Rewind) -> Result<Option<String>, CompactError> {
+        // Its CLI would go on with the whole history.
+        self.leave(&rewind.chat).await;
+        let cli = self.cli_in(&rewind.working_directory).await?;
+        let params = vec![("eventId", Js::str(&*rewind.event_id))];
+        let session = &rewind.session_id;
+        let done = on_session(cli.conn(), session, "session.history.truncate", params).await;
+        cli.release(false).await;
+        done?;
+        Ok(None)
     }
 
     async fn answer(&self, question: Question, _codex_base_url: &str) -> Result<Answer, String> {

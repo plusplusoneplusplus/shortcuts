@@ -233,6 +233,36 @@ impl ChatDelivery {
         });
     }
 
+    /// [`Self::receive`] for a message that came over the event channel, in
+    /// this process (`own_peers`).
+    pub(crate) async fn receive_from_peer(
+        &self,
+        workspace: &str,
+        chat: &str,
+        receipt: &str,
+        content: &str,
+    ) -> Result<Result<(), String>, String> {
+        let message = FromPeer {
+            workspace_id: workspace.to_owned(),
+            chat_id: chat.to_owned(),
+            receipt: receipt.to_owned(),
+            content: content.to_owned(),
+        };
+        self.receive(message).await
+    }
+
+    /// Whether `chat` was given the message with `receipt`; false for a chat
+    /// that is not there.
+    pub(crate) async fn knows(&self, chat: &str, receipt: &str) -> Result<bool, String> {
+        let (chat, receipt) = (chat.to_owned(), receipt.to_owned());
+        self.chats
+            .transaction(move |database| match head(database, &chat)? {
+                Some(head) => is_known(database, &head, &receipt),
+                None => Ok(false),
+            })
+            .await
+    }
+
     /// Take a message of a project on another server: it joins the chat's
     /// running turn if that can take it, and gets a turn of its own otherwise. The inner error is why the chat never takes it. An
     /// error leaves open how far it got: receive it again.
@@ -392,6 +422,66 @@ impl ChatDelivery {
     /// Give the stored `message` its task, if a restart left it without.
     pub async fn hand_on(&self, node: &Upstream, message: &Message<'_>) -> Result<(), String> {
         self.admit(node, message).await.map(drop)
+    }
+
+    /// Add to `chat` the messages that `messages` gives for it, in one step with
+    /// what that changes itself, and see that each gets its turn. The caller
+    /// gives a message once.
+    pub async fn put_back(
+        &self,
+        node: &Upstream,
+        chat: &str,
+        messages: impl FnOnce(&Database, &Js) -> Result<Vec<Js>, Error> + Send + 'static,
+    ) -> Result<(), String> {
+        let last = {
+            let _held = self.locks.hold(chat).await;
+            let chat = chat.to_owned();
+            let put = self.chats.transaction(move |database| {
+                let Some(before) = head(database, &chat)? else { return Ok(None) };
+                let messages = messages(database, &before)?;
+                let Some(now) = head(database, &chat)? else { return Ok(None) };
+                let (receipts, wakes) =
+                    (Documents::new(database.clone(), COLLECTION)?, !is_stopped(&now));
+                let stored = json!({ "chatId": chat, "wakes": wakes }).to_string();
+                for message in &messages {
+                    edit_pending_messages(
+                        database,
+                        &chat,
+                        PendingMessageEdit::Append(&message.to_json()),
+                    )?;
+                    let receipt = message.prop("id").js_string();
+                    receipts.put(&workspace(&now), &receipt, &stored, now_millis())?;
+                }
+                let last = messages.last().map(|message| message.prop("id").js_string());
+                Ok(last.map(|receipt| Waiting { chat, receipt, wakes }))
+            });
+            put.await?
+        };
+        tell_changed(node, chat).await;
+        if let Some(last) = last {
+            tokio::spawn(self.clone().pay(node.clone(), last));
+        }
+        Ok(())
+    }
+
+    /// [`Self::put_back`] of messages that came from another server; one the
+    /// chat has already changes nothing.
+    pub async fn take_over(
+        &self,
+        node: &Upstream,
+        chat: &str,
+        messages: Vec<Js>,
+    ) -> Result<(), String> {
+        let new = |database: &Database, chat: &Js| {
+            let mut new = Vec::new();
+            for message in messages {
+                if !is_known(database, chat, &message.prop("id").js_string())? {
+                    new.push(message);
+                }
+            }
+            Ok(new)
+        };
+        self.put_back(node, chat, new).await
     }
 
     /// Add a line of the server's own to a chat, once per `receipt`, that the

@@ -17,8 +17,12 @@ import {
     SandboxRepoSchema,
     SandboxThreadSchema,
     SandboxThreadState,
+    ThreadLocalFileSchema,
+    ThreadMoveSchema,
+    ThreadMoveState,
     type Sandbox,
     type SandboxThread,
+    type ThreadMove,
 } from '../gen/coc/v1/sandbox_pb';
 import { sandboxRunLocation } from '../run-location';
 import { MOCK_MACHINE } from './fixtures';
@@ -54,6 +58,12 @@ export function createMockSandboxService(
     threads: SandboxThread[] = [],
     admit: MockApiCore['sandboxAdmission'] = typescriptMockCore.sandboxAdmission,
 ): ServiceImpl<typeof SandboxService> {
+    const moves: { projectId: string; move: ThreadMove }[] = [];
+    const findThread = (projectId: string, id: string) => {
+        const found = threads.find(t => t.projectId === projectId && t.id === id);
+        if (!found) {throw new ConnectError(`thread ${id} not found`, Code.NotFound);}
+        return found;
+    };
     const find = (id: string) => {
         if (!/^[A-Za-z0-9-]+$/.test(id)) {throw new ConnectError('a sandbox id is required', Code.InvalidArgument);}
         const found = sandboxes.find(s => s.id === id);
@@ -66,7 +76,11 @@ export function createMockSandboxService(
             sandboxes: [...sandboxes]
                 .filter(s => !req.origin || s.origin?.server === req.origin || `${s.origin?.server}:${s.origin?.project}` === req.origin)
                 .sort((a, b) => Number((b.activityAt?.seconds ?? 0n) - (a.activityAt?.seconds ?? 0n)))
-                .map(s => clone(SandboxSchema, s)),
+                .map(s => {
+                    const listed = clone(SandboxSchema, s);
+                    if (listed.origin) {listed.origin.instructions = '';}
+                    return listed;
+                }),
         }),
         getSandboxCapacity: () => {
             const count = (state: SandboxState) => sandboxes.filter(s => s.state === state).length;
@@ -195,8 +209,7 @@ export function createMockSandboxService(
             return { thread: clone(SandboxThreadSchema, t) };
         },
         applySandboxThread: (req) => {
-            const t = threads.find(x => x.projectId === req.projectId && x.id === req.id);
-            if (!t) {throw new ConnectError(`thread ${req.id} not found`, Code.NotFound);}
+            const t = findThread(req.projectId, req.id);
             if (t.serverId !== 'local') {throw new ConnectError('only sandboxes on this computer can be applied', Code.InvalidArgument);}
             return { results: [create(SandboxApplyResultSchema, { repo: 'repo', outcome: SandboxApplyOutcome.NO_CHANGES })] };
         },
@@ -204,6 +217,25 @@ export function createMockSandboxService(
             const at = threads.findIndex(x => x.projectId === req.projectId && x.id === req.id);
             if (at < 0) {throw new ConnectError(`thread ${req.id} not found`, Code.NotFound);}
             threads.splice(at, 1);
+            return {};
+        },
+        listThreadLocalFiles: (req) => {
+            findThread(req.projectId, req.threadId);
+            return { files: [
+                create(ThreadLocalFileSchema, { path: 'app/.env', sizeBytes: BigInt(180) }),
+                create(ThreadLocalFileSchema, { path: 'app/data.db', sizeBytes: BigInt(80_000_000), tooBig: true }),
+            ] };
+        },
+        createThreadMove: (req) => {
+            const t = findThread(req.projectId, req.threadId);
+            const move = create(ThreadMoveSchema, { id: `move${nextId++}`, sandboxId: t.sandboxId, serverId: req.serverId, state: ThreadMoveState.PREPARING });
+            moves.push({ projectId: req.projectId, move });
+            return { move: clone(ThreadMoveSchema, move) };
+        },
+        listThreadMoves: (req) => ({ moves: moves.filter(m => m.projectId === req.projectId).map(m => clone(ThreadMoveSchema, m.move)), enabled: true }),
+        deleteThreadMove: (req) => {
+            const at = moves.findIndex(m => m.projectId === req.projectId && m.move.id === req.id);
+            if (at >= 0) {moves.splice(at, 1);}
             return {};
         },
     };

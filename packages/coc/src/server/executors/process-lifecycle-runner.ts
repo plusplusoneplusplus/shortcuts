@@ -32,6 +32,7 @@ import type {
 import {
     asPlanFilePath,
     finishedTurnTokenUpdates,
+    forgeQueueTaskTimeout,
     followUpFailureError,
     isTerminalProcessStatus,
     processResultText,
@@ -201,7 +202,8 @@ export interface LifecycleRunnerOptions {
 /**
  * coc-server does what follows a turn it ran (`rust/server/src/turn_after.rs`):
  * the automatic compaction, the messages that waited, the plan file and the
- * cron or watch that sent the message, and the chat's title.
+ * cron or watch that sent the message, the chat's title, and binding the pull
+ * requests the chat opened.
  */
 function afterTurnInServer(taskId: string): boolean {
     return storeOwner('turn_after') === 'server' && serverTurns().hasRun(taskId);
@@ -613,7 +615,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 return { success: false, error: error instanceof Error ? error : new Error(errorMsg), durationMs: duration };
             } finally {
                 cleanupChatAttachmentTempDir(imageTempDir, followUpPayload.attachments, followUpPayload.images);
-                await this.lookForPullRequestsInFront(followUpPayload.processId!);
+                if (!afterTurnInServer(task.id)) await this.lookForPullRequestsInFront(followUpPayload.processId!);
             }
         }
 
@@ -935,8 +937,20 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 ?? mergeConsecutiveContentItems(this.getTimelineBuffer(processId) || []);
 
             // A reply the user stopped is kept with a "Stopped" marker.
+            const processStatus = (await getProcessInfo(this.store, processId))?.status;
             const userStopped = opts.cancelledTasks.has(task.id)
-                || (await getProcessInfo(this.store, processId))?.status === 'cancelling';
+                || processStatus === 'cancelling' || processStatus === 'cancelled';
+            const scriptFailure = isRunScriptPayload(task.payload as Record<string, unknown>)
+                && result && typeof result === 'object' && 'success' in result && result.success === false
+                ? result as import('./shell-executor').ShellExecutionResult
+                : undefined;
+            const scriptError = scriptFailure
+                ? scriptFailure.timedOut
+                    ? `Timed out after ${(forgeQueueTaskTimeout(task.config.timeoutMs) ?? scriptFailure.durationMs) / 1000} s`
+                    : scriptFailure.result.exitCode === null
+                        ? 'Script terminated'
+                        : `Exit code ${scriptFailure.result.exitCode}`
+                : undefined;
 
             try {
                 const tokenUsage = (result as any)?.tokenUsage;
@@ -967,7 +981,9 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                         filterStreaming: true,
                         additionalUpdates: (current) => {
                             // A stop requested while executing finalizes as cancelled.
-                            const status = settledTurnStatus('success', current.status, opts.cancelledTasks.has(task.id));
+                            const status = scriptError
+                                ? settledTurnStatus('failure', current.status, opts.cancelledTasks.has(task.id))
+                                : settledTurnStatus('success', current.status, opts.cancelledTasks.has(task.id));
                             if (!status) return {};
                             const tokenUpdates = finishedTurnTokenUpdates(current, tokenUsage);
                             const baseMetadata = {
@@ -980,6 +996,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                             return {
                                 status,
                                 endTime: new Date(),
+                                ...(status === 'failed' && scriptError ? { error: scriptError } : {}),
                                 ...(status === 'completed' ? clearStaleRestartError(current.error) : {}),
                                 result: processResultText(result),
                                 ...(sessionId ? { sdkSessionId: sessionId } : {}),
@@ -1092,6 +1109,10 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 logger.error(LogCategory.AI, `[QueueExecutor] Failed to persist conversation turn for ${processId} — turn may be lost: ${err instanceof Error ? err.message : String(err)}`);
             }
 
+            if (scriptError && !userStopped) {
+                amendTask(opts, task, { result });
+                return { success: false, result, error: new Error(scriptError), durationMs: Date.now() - startTime };
+            }
             return { success: true, result, durationMs: Date.now() - startTime };
         } catch (error) {
             const errorMsg = error instanceof Error ? error.message : String(error);
@@ -1207,7 +1228,9 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             const buffer = this.getOutputBuffer(processId);
             this.cleanupSession(processId);
             this.store.unregisterFlushHandler?.(processId);
-            await this.persistOutput(processId, buffer, (task.payload as any)?.workspaceId);
+            // coc-server keeps no raw output file of a turn it ran: nothing reads it.
+            const afterHere = afterTurnInServer(task.id);
+            if (!afterHere) await this.persistOutput(processId, buffer, (task.payload as any)?.workspaceId);
 
             const prWorkspaceId = (task.payload as any)?.workspaceId as string | undefined;
             // A sandbox chat's PRs also go on its sandbox, whose host tracks
@@ -1222,7 +1245,7 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             // that opens a PR and is never opened would stay unbound. Runs on
             // every exit path — a chat that opened a PR and then crashed still
             // opened a PR. Self-swallowing; never fails the task.
-            if (!await this.lookForPullRequestsInFront(processId)) {
+            if (!afterHere && !await this.lookForPullRequestsInFront(processId)) {
                 const boundPrs = await bindDetectedPullRequestTargetsForProcess(
                     this.store,
                     processId,

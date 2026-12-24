@@ -13,7 +13,7 @@
  * termination signals, and exits with the front's code, so the serve loop's
  * restart code (75) passes through unchanged.
  *
- * `COC_SERVE_RUST_FRONT=1` turns it on; anything else starts Node directly.
+ * `COC_SERVE_RUST_FRONT=0` starts Node directly instead.
  * There is no fallback to Node: a missing binary, or a front that ends before
  * the server answers on its port (a cut-off file, one built for another
  * processor, a child that never got healthy), ends `coc serve` with
@@ -25,13 +25,21 @@
  */
 
 import { spawn, type ChildProcess } from 'child_process';
-import * as http from 'http';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 // The subpath, not the package index: the index loads the native addon, which
 // the launcher never needs (see serve-launcher.ts).
 import { findCocServerBinary } from '@plusplusoneplusplus/coc-native/coc-server';
+import { openBrowser } from './open-browser';
 
-/** `1` starts `coc serve` through coc-server; anything else starts Node directly. */
+/** `0` starts `coc serve` in Node directly; anything else starts it through coc-server. */
 export const SERVE_RUST_FRONT_ENV = 'COC_SERVE_RUST_FRONT';
+
+/** Whether `coc serve` starts through coc-server; the server behind it has {@link BEHIND_FRONT_ENV} too. */
+export function servesThroughFront(env: NodeJS.ProcessEnv): boolean {
+    return env[SERVE_RUST_FRONT_ENV]?.trim() !== '0';
+}
 
 /** Set by coc-server on the server it starts, so that server never starts another front. */
 export const BEHIND_FRONT_ENV = 'COC_FRONT_SECRET';
@@ -51,7 +59,7 @@ export const SERVE_LOOP_PID_VIA_FRONT_ENV = 'COC_SERVE_LOOP_PID_VIA_FRONT';
  */
 export const FRONT_CANNOT_START_EXIT = 78;
 
-const STOP_HINT = 'Rebuild it on this machine (`npm run build:native -w packages/coc-native`), or remove COC_SERVE_RUST_FRONT and every COC_STORE_OWNER_* / COC_SERVICE_OWNER_* switch to serve without it.';
+const STOP_HINT = 'Rebuild it on this machine (`npm run build:native -w packages/coc-native`), or serve without it: set COC_SERVE_RUST_FRONT=0 and remove every COC_STORE_OWNER_* / COC_SERVICE_OWNER_* switch.';
 
 /** The last line `coc serve` logs before it exits with {@link FRONT_CANNOT_START_EXIT}. */
 export function cannotStartLine(reason: string): string {
@@ -78,15 +86,15 @@ export function serveStart(
     log: (line: string) => void = line => process.stderr.write(`${line}\n`),
 ): undefined | { binary: string } | { exitCode: number } {
     if (env[BEHIND_FRONT_ENV]) {return undefined;}
-    if (env[SERVE_RUST_FRONT_ENV] !== '1') {
+    if (!servesThroughFront(env)) {
         const owned = serverOwnedSwitches(env);
         if (owned.length === 0) {return undefined;}
-        log(cannotStartLine(`${owned.join(', ')} need coc-server, but COC_SERVE_RUST_FRONT is not 1`));
+        log(cannotStartLine(`${owned.join(', ')} need coc-server, but COC_SERVE_RUST_FRONT is 0`));
         return { exitCode: FRONT_CANNOT_START_EXIT };
     }
     const binary = find();
     if (binary) {return { binary };}
-    log(cannotStartLine('COC_SERVE_RUST_FRONT=1 but no coc-server binary was found (or set COC_SERVER_BIN)'));
+    log(cannotStartLine('no coc-server binary was found (or set COC_SERVER_BIN)'));
     return { exitCode: FRONT_CANNOT_START_EXIT };
 }
 
@@ -96,7 +104,7 @@ const FRONT_OWNED_FLAGS = new Set(['-p', '--port', '-H', '--host']);
 /**
  * The `serve` arguments to hand to the child: everything after `serve`
  * except the address (the front listens there instead) and `--no-open`
- * (the child always gets it; nothing opens a browser behind the front yet).
+ * (the child always gets it; the launcher opens the page).
  */
 export function childServeArgs(argv: readonly string[]): string[] {
     const start = argv.indexOf('serve');
@@ -115,12 +123,13 @@ export function childServeArgs(argv: readonly string[]): string[] {
 }
 
 /** coc-server's arguments to serve on host:port, running this CLI's own entry with this Node. */
-export function serveFrontArgs(options: { host: string; port: number; node: string; entry: string; serveArgs: readonly string[] }): string[] {
+export function serveFrontArgs(options: { host: string; port: number; node: string; entry: string; readyFile: string; serveArgs: readonly string[] }): string[] {
     return [
         '--port', String(options.port),
         '--host', options.host,
         '--node', options.node,
         '--entry', options.entry,
+        '--ready-file', options.readyFile,
         ...(options.serveArgs.length ? ['--', ...options.serveArgs] : []),
     ];
 }
@@ -149,23 +158,12 @@ export function signalExitCode(signal: NodeJS.Signals): number {
     return 128 + (numbers[signal] ?? 0);
 }
 
-/** The address to probe for readiness: a wildcard bind answers on loopback. */
-export function probeHost(host: string): string {
-    if (host === '0.0.0.0' || host === '') {return '127.0.0.1';}
-    if (host === '::' || host === '[::]') {return '::1';}
-    return host;
-}
-
-/** One `GET /api/health` on host:port; true on a 2xx answer. */
-export function healthAnswers(host: string, port: number, timeoutMs = 1_000): Promise<boolean> {
-    return new Promise(resolve => {
-        const req = http.get({ host: probeHost(host), port, path: '/api/health', timeout: timeoutMs }, res => {
-            res.resume();
-            resolve((res.statusCode ?? 0) >= 200 && (res.statusCode ?? 0) < 300);
-        });
-        req.on('timeout', () => { req.destroy(); resolve(false); });
-        req.on('error', () => resolve(false));
-    });
+/** The dashboard's page for an address coc-server listens on (`host:port`). */
+export function pageUrl(address: string): string {
+    const colon = address.lastIndexOf(':');
+    const host = address.slice(0, colon);
+    const local = ['127.0.0.1', '0.0.0.0', '[::]'].includes(host);
+    return `http://${local ? 'localhost' : host}${address.slice(colon)}`;
 }
 
 export interface ServeThroughFrontOptions {
@@ -179,10 +177,10 @@ export interface ServeThroughFrontOptions {
     /** Start the front (tests). */
     spawnFront?: (binary: string, args: string[], env: NodeJS.ProcessEnv) => ChildProcess;
     log?: (line: string) => void;
-    /** Whether the server answers on its port yet (tests). */
-    isReady?: () => Promise<boolean>;
-    /** Between readiness probes. */
+    /** Between looks for the ready file. */
     probeEveryMs?: number;
+    /** Show the page (tests). */
+    openPage?: (url: string) => void;
 }
 
 /**
@@ -193,32 +191,43 @@ export interface ServeThroughFrontOptions {
  */
 export function serveThroughFront(options: ServeThroughFrontOptions): Promise<number> {
     const argv = options.argv ?? process.argv;
-    const args = serveFrontArgs({
-        host: options.host,
-        port: options.port,
-        node: options.node ?? process.execPath,
-        entry: options.entry ?? argv[1],
-        serveArgs: childServeArgs(argv),
-    });
     return waitForFront({
         ...options,
-        args,
+        argv,
+        args: readyFile => serveFrontArgs({
+            host: options.host,
+            port: options.port,
+            node: options.node ?? process.execPath,
+            entry: options.entry ?? argv[1],
+            readyFile,
+            serveArgs: childServeArgs(argv),
+        }),
         env: options.env ?? process.env,
-        isReady: options.isReady ?? (() => healthAnswers(options.host, options.port)),
     });
 }
 
-export interface WaitForFrontOptions extends Pick<ServeThroughFrontOptions, 'binary' | 'spawnFront' | 'log' | 'probeEveryMs'> {
-    args: string[];
+export interface WaitForFrontOptions extends Pick<ServeThroughFrontOptions, 'binary' | 'spawnFront' | 'log' | 'probeEveryMs' | 'openPage'> {
+    /** The command line; `--no-open` keeps the page closed. */
+    argv: readonly string[];
+    /** coc-server's arguments, with the file it writes its address to once the server answers. */
+    args: (readyFile: string) => string[];
     env: NodeJS.ProcessEnv;
-    isReady: () => Promise<boolean>;
     /** coc-server says itself why it could not start, so its exit code is the answer. */
     explainsItself?: boolean;
 }
 
 /** Start coc-server with `args`, pass signals on, and answer the exit code of `coc serve`. */
-export function waitForFront(options: WaitForFrontOptions): Promise<number> {
-    const { args, isReady } = options;
+export async function waitForFront(options: WaitForFrontOptions): Promise<number> {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-serve-'));
+    try {
+        return await waitWithReadyFile(options, path.join(folder, 'ready'));
+    } finally {
+        fs.rmSync(folder, { recursive: true, force: true });
+    }
+}
+
+function waitWithReadyFile(options: WaitForFrontOptions, readyFile: string): Promise<number> {
+    const args = options.args(readyFile);
     const env = serveFrontEnv(options.env, process.ppid);
     const log = options.log ?? (line => process.stderr.write(`${line}\n`));
     const probeEveryMs = options.probeEveryMs ?? 250;
@@ -260,10 +269,11 @@ export function waitForFront(options: WaitForFrontOptions): Promise<number> {
         };
         const probe = async () => {
             while (!ended && !ready) {
-                if (await isReady()) {
-                    if (ended) {return;}
+                const address = readAddress(readyFile);
+                if (address) {
                     ready = true;
                     log(`coc serve: started through coc-server (${options.binary})`);
+                    if (!options.argv.includes('--no-open')) {(options.openPage ?? openBrowser)(pageUrl(address));}
                     return;
                 }
                 await new Promise(r => setTimeout(r, probeEveryMs));
@@ -290,4 +300,14 @@ export function waitForFront(options: WaitForFrontOptions): Promise<number> {
             done(cannotStart(`exited (${signal ? `signal ${signal}` : `code ${code}`}) before the server was ready`));
         });
     });
+}
+
+/** The address coc-server wrote once the server answered; undefined until its line is whole. */
+function readAddress(readyFile: string): string | undefined {
+    try {
+        const text = fs.readFileSync(readyFile, 'utf8');
+        return text.endsWith('\n') ? text.trim() : undefined;
+    } catch {
+        return undefined;
+    }
 }

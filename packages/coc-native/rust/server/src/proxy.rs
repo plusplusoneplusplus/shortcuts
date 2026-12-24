@@ -22,7 +22,7 @@ use tokio_util::sync::CancellationToken;
 use crate::phone_ports::Gate;
 use crate::rpc::Upstream;
 use crate::services::{Caller, Route};
-use crate::{batch, calls, services, streams, websocket};
+use crate::{batch, calls, services, streams, web_pages, websocket};
 
 /// Response body: the upstream's streamed body, or a short local error.
 pub type ProxyBody = BoxBody<Bytes, hyper::Error>;
@@ -224,9 +224,13 @@ async fn handle(
         };
         let path = parts.uri.path().to_owned();
         let query = parts.uri.query().map(str::to_owned);
-        let call = services::HttpCall { path, query, headers: parts.headers.clone(), body };
-        let mut res = handler(call).await;
-        services::add_http_cors(res.headers_mut(), &parts.headers);
+        // Only programs may read this one's answers, no web page.
+        let for_pages = path != web_pages::MCP;
+        let headers = parts.headers.clone();
+        let mut res = handler(services::HttpCall { peer, path, query, headers, body }).await;
+        if for_pages {
+            services::add_http_cors(res.headers_mut(), &parts.headers);
+        }
         return res;
     }
     let here = shared
@@ -249,7 +253,13 @@ async fn handle(
         };
         return match answer {
             services::Answer::Decline => forward(shared, upstream, parts, full(bytes), peer).await,
-            answer => services::respond(answer, codec, &parts.headers).await,
+            answer => {
+                let mut res = services::respond(answer, codec, &parts.headers).await;
+                for &(name, value) in services::method_headers(parts.uri.path()) {
+                    res.headers_mut().insert(name, hyper::header::HeaderValue::from_static(value));
+                }
+                res
+            }
         };
     }
     let stream = shared

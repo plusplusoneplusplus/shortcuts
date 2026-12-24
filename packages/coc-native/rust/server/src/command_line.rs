@@ -9,13 +9,14 @@
 //! ends with the same exit code.
 //!
 //! There is no way back to the TypeScript command. The script sends `coc serve`
-//! only while `COC_SERVE_RUST_FRONT=1` starts servers through coc-server.
+//! too, unless `COC_SERVE_RUST_FRONT=0` keeps servers in Node.
 
 mod admin;
 mod api;
 mod console;
 mod git_credential;
 mod help;
+mod move_db;
 mod parser;
 mod place;
 mod plugins;

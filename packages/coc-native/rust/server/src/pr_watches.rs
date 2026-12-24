@@ -412,6 +412,11 @@ impl PrWatches {
     // What a person changes
     // ------------------------------------------------------------------
 
+    /// The server that the started clocks ask.
+    pub(crate) fn node(&self) -> Option<&Upstream> {
+        self.0.node.get()
+    }
+
     /// Whether the clocks are started.
     pub fn on(&self) -> bool {
         self.0.node.get().is_some()
@@ -487,7 +492,7 @@ impl PrWatches {
     /// with `fix` watch those of a project's thread, unless it is the chat that
     /// leads the project. Every turn's end looks at the whole chat, so what a
     /// restart cut off is made up for by the next.
-    async fn turn_ended(&self, chat: String, fix: bool) -> Result<(), String> {
+    pub(crate) async fn turn_ended(&self, chat: String, fix: bool) -> Result<(), String> {
         let id = chat.clone();
         let facts = self.0.chats.transaction(move |database| {
             let head = get_process_head_json(database, &id, true)?;

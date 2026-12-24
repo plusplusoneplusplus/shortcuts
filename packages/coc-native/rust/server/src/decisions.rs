@@ -7,7 +7,9 @@
 use std::time::{Duration, Instant};
 
 use coc_native_core::decisions;
+use coc_native_core::executors::tool_ledger;
 use coc_native_core::ralph::json::Js;
+use coc_native_core::transcripts::json::Json;
 
 use crate::rpc::Upstream;
 use crate::transforms::{Failure, Transform, Transforms};
@@ -87,6 +89,30 @@ fn add_usage(total: Js, usage: &Js) -> Js {
     let count = |value: &Js| if value.is_nullish() { 0.0 } else { value.to_number() };
     let sum = |key| (key, Js::Num(count(&total.prop(key)) + count(&usage.prop(key))));
     Js::obj(["inputTokens", "outputTokens", "totalTokens"].map(sum).into())
+}
+
+/// The chat's tool calls, oldest first, for `query` (`{excludeId?, scope}`): of
+/// the turn that runs (`live`) and, unless only those are asked for, of the
+/// `stored` ones. Coc's `createToolCallLedger`.
+pub(crate) fn tool_calls(live: &Js, stored: &Js, query: &Js) -> Js {
+    let json = |value: &Js| value.stringify().and_then(|text| Json::parse(&text));
+    let timeline = |turn: &Js| {
+        let timeline = turn.prop("timeline");
+        let calls = match &timeline {
+            Js::Arr(items) => items.iter().filter(|item| item.prop("toolCall").truthy()).collect(),
+            _ => Vec::new(),
+        };
+        calls.into_iter().filter_map(json).collect::<Vec<_>>()
+    };
+    let stored = match stored {
+        Js::Arr(turns) if query.prop("scope") == Js::str("any") => {
+            Some(turns.iter().map(|turn| Json::Arr(timeline(turn))).collect::<Vec<_>>())
+        }
+        _ => None,
+    };
+    let exclude = json(&query.prop("excludeId"));
+    let calls = tool_ledger::list(&timeline(live), stored.as_deref(), exclude.as_ref());
+    Js::parse(&Json::Arr(calls).stringify()).unwrap_or(Js::Undef)
 }
 
 /// Answer `questions` about `state` for a chat that works in `folder`:

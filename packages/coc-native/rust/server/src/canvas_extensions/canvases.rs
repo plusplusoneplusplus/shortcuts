@@ -287,7 +287,7 @@ impl CanvasExtensions {
         let (store, of, id) = (self.records()?, owner.clone(), record.to_owned());
         let record = off_thread(move || {
             let canvas = store
-                .get_canvas(&of.workspace_id, &id)
+                .get_canvas(&of.workspace_id, &id)?
                 .filter(|canvas| to_js(canvas).prop("processId") == Js::str(&of.process_id));
             let missing = || Failure::error("Canvas is unavailable in this conversation");
             let canvas = canvas.ok_or_else(missing)?;

@@ -46,6 +46,12 @@ interface DashboardConfig {
     /** Whether cross-clone cherry-pick transfer in the Git tab is enabled (feature flag). */
     /** Chat Pad sticky note in chats (feature flag `features.chatPad`, default off). */
     chatPadEnabled?: boolean;
+    /** Big tasks as linked pull requests (feature flag `features.linkedPullRequests`, default off). */
+    linkedPullRequestsEnabled?: boolean;
+    /** Moving threads to another computer (feature flag `features.moveThreads`, default off). */
+    moveThreadsEnabled?: boolean;
+    /** AI reviews on pull requests (feature flag `features.reviewTesting`, default off). */
+    reviewTestingEnabled?: boolean;
     /** Whether opt-in Git worktree execution is enabled (feature flag). */
     gitWorktreeExecutionEnabled?: boolean;
     /**
@@ -322,6 +328,21 @@ export function isGitCommitLookupEnabled(): boolean {
 /** The Chat Pad card is opt-in (`features.chatPad`). */
 export function isChatPadEnabled(): boolean {
     return getConfig().chatPadEnabled === true;
+}
+
+/** Big tasks as linked pull requests are opt-in (`features.linkedPullRequests`). */
+export function isLinkedPullRequestsEnabled(): boolean {
+    return getConfig().linkedPullRequestsEnabled === true;
+}
+
+/** Moving threads to another computer is opt-in (`features.moveThreads`). */
+export function isMoveThreadsEnabled(): boolean {
+    return getConfig().moveThreadsEnabled === true;
+}
+
+/** AI reviews on pull requests are opt-in (`features.reviewTesting`). */
+export function isReviewTestingEnabled(): boolean {
+    return getConfig().reviewTestingEnabled === true;
 }
 
 /** Returns true when opt-in Git worktree execution is enabled on the active server. */

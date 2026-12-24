@@ -356,6 +356,12 @@ timeout: 300
             }
         });
 
+        it('refuses while the chats are in a Postgres database, instead of starting an empty one', () => {
+            fs.writeFileSync(path.join(tmpDir, 'chat-database.json'), '{}');
+            expect(() => createProcessStore(tmpDir)).toThrow('the chats are in a Postgres database');
+            expect(fs.existsSync(path.join(tmpDir, 'processes.db'))).toBe(false);
+        });
+
         it('warns and ignores a configured file backend', () => {
             const warning = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
             try {
@@ -597,6 +603,8 @@ timeout: 300
                 '  botManagedConversations: true',
                 '  chatPad: true',
                 '  linkedPullRequests: true',
+                '  moveThreads: true',
+                '  reviewTesting: true',
                 '  gitWorktreeExecution: true',
                 '  teamsAiAnswerRelay: true',
                 '  teamsBridgeObservability: true',
@@ -895,9 +903,11 @@ timeout: 300
                     "gitWorktreeExecution": true,
                     "linkedPullRequests": false,
                     "mcpServer": true,
+                    "moveThreads": false,
                     "projectsShell": true,
                     "repoGroupAggregatedChats": false,
                     "repoGroupExclusiveWriter": false,
+                    "reviewTesting": false,
                     "sensitiveInput": false,
                     "teamsAiAnswerRelay": true,
                     "teamsBridgeObservability": false,
@@ -1106,9 +1116,11 @@ timeout: 300
                   "features.gitWorktreeExecution": "file",
                   "features.linkedPullRequests": "default",
                   "features.mcpServer": "default",
+                  "features.moveThreads": "default",
                   "features.projectsShell": "default",
                   "features.repoGroupAggregatedChats": "default",
                   "features.repoGroupExclusiveWriter": "default",
+                  "features.reviewTesting": "default",
                   "features.sensitiveInput": "default",
                   "features.teamsAiAnswerRelay": "file",
                   "features.teamsBridgeObservability": "file",

@@ -14,6 +14,7 @@ import { connectNodeAdapter } from '@connectrpc/connect-node';
 import { RPC_PATH_PREFIX } from '@plusplusoneplusplus/coc-api';
 import { applyCorsHeaders, getDefaultCorsPolicy, type CorsPolicy } from '../shared/cors';
 import { getServerLogger } from '../logging/server-logger';
+import { artifactsFolderErrors } from './artifacts-folder';
 import { endPhases, phaseSummary, runWithPhases, type RequestPhases } from '../logging/request-phases';
 
 /** A unary call answers only once what it changed is stored. */
@@ -57,7 +58,7 @@ export function createRpcHandler(
     stored?: () => Promise<void>,
 ): RpcHandler {
     let registered: ConnectRouter | undefined;
-    const adapter = connectNodeAdapter({ routes: router => { registered = router; routes(router); }, requestPathPrefix: RPC_PATH_PREFIX, interceptors: stored && [afterStored(stored)] });
+    const adapter = connectNodeAdapter({ routes: router => { registered = router; routes(router); }, requestPathPrefix: RPC_PATH_PREFIX, interceptors: [artifactsFolderErrors, ...(stored ? [afterStored(stored)] : [])] });
     const prefix = `${RPC_PATH_PREFIX}/`;
     const policy: CorsPolicy = { ...corsPolicy, headers: [...new Set([...corsPolicy.headers, ...CONNECT_HEADERS])] };
     const handle = (req: http.IncomingMessage, res: http.ServerResponse): boolean => {

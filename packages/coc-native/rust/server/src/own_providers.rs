@@ -1,8 +1,9 @@
 //! What a chat turn asks about the agents' tools when no Node server runs
 //! ([`crate::own_answers`]): the entry of its model, which Claude Code to
-//! start, which version runs in WSL, and whether a provider is there. Node's
-//! words for them are in coc's `server/executors/front-turns.ts` and
-//! `server/queue/front-queue.ts`.
+//! start, which version runs in WSL, whether a provider is there, and how
+//! Copilot is asked for a small answer. Node's words for them are in coc's
+//! `server/executors/front-turns.ts`, `server/queue/front-queue.ts` and
+//! `server/agent-providers/front-agent-providers.ts`.
 //!
 //! A tool is looked for on every question, so one installed meanwhile is found.
 //! On purpose unlike Node:
@@ -13,6 +14,7 @@
 //! - Freehand stays Node's.
 
 use std::path::{Path, PathBuf};
+use tokio::time::Instant;
 
 use coc_native_core::agent_rules;
 use coc_native_core::ralph::json::Js;
@@ -24,6 +26,7 @@ use crate::claude_run::proxy_env;
 use crate::codex_provider::find_codex;
 use crate::copilot_clis::CliSettings;
 use crate::live_config::LiveConfig;
+use crate::one_shot::{OneShots, Question, Reply, STUCK};
 use crate::services::sandbox_service::{blocking, read_records};
 use crate::stores::Stores;
 
@@ -38,6 +41,7 @@ pub struct OwnProviders {
     data_dir: String,
     /// The coc package's `dist`: the tools are in a `node_modules` above it.
     dist: PathBuf,
+    questions: OneShots,
 }
 
 impl OwnProviders {
@@ -48,6 +52,7 @@ impl OwnProviders {
             chats: stores.chats.clone(),
             data_dir,
             dist: dist.to_owned(),
+            questions: OneShots::default(),
         }
     }
 
@@ -134,6 +139,36 @@ impl OwnProviders {
         Ok(json!({ "unavailable": why }))
     }
 
+    /// `copilot-transform`: over Copilot's own endpoint, or with its CLI, which
+    /// a question with `cli` always needs.
+    pub fn copilot_transform(&self, body: &Value) -> Result<Value, String> {
+        let way = self.setting("copilot", "transformTransport")?;
+        match &way {
+            Js::Str(way) if way == "direct" && body["cli"] != true => {
+                return Ok(json!({ "transport": "direct" }));
+            }
+            Js::Undef => {}
+            Js::Str(way) if way == "sdk" || way == "direct" => {}
+            _ => return Err(format!("unknown copilot.transformTransport: {}", way.js_string())),
+        }
+        let launch = self.launch("copilot")?;
+        let launch = launch.unwrap_or_else(|error| Launch { error: Some(error), ..<_>::default() });
+        Ok(json!({ "transport": "sdk", "launch": launch }))
+    }
+
+    /// The answer of `provider`'s model, outside any chat and with no tools of
+    /// the user's.
+    pub async fn ask(&self, provider: &str, question: &Question) -> Result<Reply, String> {
+        self.check_enabled(provider)?;
+        let launch = self.launch(provider)??;
+        if provider != "copilot" {
+            return self.questions.ask(provider, &launch, question).await;
+        }
+        let (none, deadline) = (Js::obj(vec![]), Instant::now() + question.limit + STUCK);
+        let answer = self.questions.ask_new_copilot(&launch, question, none, deadline).await;
+        answer.unwrap_or_else(|| Err("the Copilot CLI did not answer in time".into()))
+    }
+
     fn check_enabled(&self, provider: &str) -> Result<(), String> {
         let name = label(provider)?;
         if !self.enabled(provider)? {
@@ -148,7 +183,7 @@ impl OwnProviders {
         Ok(provider == "copilot" || self.setting(provider, "enabled")?.truthy())
     }
 
-    fn base_url(&self, provider: &str) -> Result<String, String> {
+    pub(crate) fn base_url(&self, provider: &str) -> Result<String, String> {
         Ok(match self.setting(provider, "baseUrl")? {
             Js::Str(url) => url.trim().to_owned(),
             _ => String::new(),
@@ -328,6 +363,7 @@ mod tests {
             chats: None,
             data_dir: "/data".into(),
             dist,
+            questions: OneShots::default(),
         }
     }
 
@@ -434,6 +470,23 @@ mod tests {
         ] {
             let version = if inside { json!({ "version": CLAUDE_VERSION }) } else { json!({}) };
             assert_eq!(providers.wsl_agent(&asked(folder)).await, version, "{folder}");
+        }
+    }
+
+    #[test]
+    fn asks_copilot_the_way_the_settings_say() {
+        let dir = tempfile::tempdir().unwrap();
+        let ask = |config: &str, cli: bool| {
+            providers(dir.path(), config).copilot_transform(&json!({ "cli": cli }))
+        };
+        let sdk = "copilot:\n  transformTransport: sdk\n";
+        assert_eq!(ask("{}\n", false), Ok(json!({ "transport": "direct" })));
+        for (config, cli) in [("{}\n", true), (sdk, false)] {
+            let answer = ask(config, cli).unwrap();
+            assert_eq!(answer["transport"], "sdk");
+            // A computer without the CLI has the reason instead.
+            let launch: Launch = serde_json::from_value(answer["launch"].clone()).unwrap();
+            assert_ne!(launch.command.is_empty(), launch.error.is_none());
         }
     }
 

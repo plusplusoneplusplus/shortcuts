@@ -4,7 +4,7 @@ import { createCocClient, SandboxService, SandboxState, type SandboxThread } fro
 import type { SandboxChat, SandboxInfo, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     applyModeJson, applyResultMessage, capacityMessage, closeCheckMessage, createSandboxRequestJson, pullRequestResultMessage,
-    sandboxMessage, sandboxOverviewMessage, sandboxThreadMessage,
+    sandboxListMessage, sandboxMessage, sandboxOverviewMessage, sandboxThreadMessage,
 } from '../sandboxes/sandbox-messages';
 import type { FrontRegistration } from '../front-events';
 import { answerRequests } from '@plusplusoneplusplus/coc-native';
@@ -53,7 +53,10 @@ const sandboxId = (id: string) => {
  * `machineName` names this server in a local sandbox thread's run location
  * (its configured name or short host name).
  */
-export function createSandboxService(deps: SandboxServiceDeps, machineName: () => string = serverMachineName): ServiceImpl<typeof SandboxService> {
+/** Without what only coc-server serves: moving threads to another computer. */
+type NodeSandboxMethods = Omit<ServiceImpl<typeof SandboxService>, 'listThreadLocalFiles' | 'createThreadMove' | 'listThreadMoves' | 'deleteThreadMove'>;
+
+export function createSandboxService(deps: SandboxServiceDeps, machineName: () => string = serverMachineName): NodeSandboxMethods {
     const host = () => {
         if (!deps.host) {throw new ConnectError('This server does not host sandboxes', Code.Unavailable);}
         return deps.host;
@@ -88,7 +91,7 @@ export function createSandboxService(deps: SandboxServiceDeps, machineName: () =
 
     return {
         listSandboxes: req => run(async () => req.origin
-            ? { sandboxes: (await hosting().list(req.origin)).map(sandboxMessage) }
+            ? { sandboxes: (await hosting().list(req.origin)).map(sandboxListMessage) }
             : { sandboxes: (await host().overview()).map(sandboxOverviewMessage) }),
 
         getSandboxCapacity: () => run(async () => capacityMessage(await host().status())),

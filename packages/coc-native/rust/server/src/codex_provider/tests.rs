@@ -378,6 +378,44 @@ async fn a_chats_process_is_kept_for_its_next_turn_until_it_leaves() {
 }
 
 #[tokio::test]
+async fn a_compaction_takes_the_thread_from_the_chats_process() {
+    let host = host!();
+    let session_id = host.run(host.turn("one")).await.0.session_id.unwrap();
+    let compaction = |session: &str, proxy: &str| Compaction {
+        chat: "chat".into(),
+        session_id: session.into(),
+        working_directory: String::new(),
+        instructions: Some("not for Codex".into()),
+        codex_base_url: proxy.into(),
+    };
+    let done = host.provider.compact(&compaction(&session_id, "")).await.unwrap();
+    // No rollout here: what the process said, 3000 before and 1200 after.
+    assert_eq!(done.prop("tokensRemoved"), Js::Num(1800.0));
+    assert_eq!(done.prop("contextUsage").prop("currentTokens"), Js::Num(1200.0));
+    assert!(!host.provider.clients().is_warm("chat"));
+    assert_eq!(host.logged("spawn").len(), 2);
+
+    let failed = |done| match done {
+        Err(CompactError::Failed(message)) => message,
+        other => panic!("{other:?}"),
+    };
+    let message = failed(host.provider.compact(&compaction("missing", "")).await);
+    assert!(message.starts_with("Codex thread/resume failed for thread missing"), "{message}");
+    failed(host.provider.compact(&compaction(&session_id, "http://127.0.0.1:1")).await);
+    assert_eq!(host.logged("spawn").len(), 3, "not without its proxy");
+
+    let day = host.data.path().join("sessions/2026/01/01");
+    std::fs::create_dir_all(&day).unwrap();
+    let count = json!({ "type": "event_msg", "payload": { "type": "token_count", "info": {
+        "last_token_usage": { "total_tokens": 9000 }, "model_context_window": 272_000,
+    } } });
+    std::fs::write(day.join("rollout-2026-thread-1.jsonl"), format!("{count}\n")).unwrap();
+    let done = host.provider.compact(&compaction(&session_id, "")).await.unwrap();
+    // The rollout names no compaction, so the process's word stands.
+    assert_eq!(done.prop("tokensRemoved"), Js::Num(1800.0));
+}
+
+#[tokio::test]
 async fn a_question_outside_a_chat_is_answered_or_ends_in_time() {
     let host = host!();
     let question = |prompt: &str, limit| Question {

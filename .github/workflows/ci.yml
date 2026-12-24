@@ -552,6 +552,18 @@ jobs:
     # native-rust-warm must match: rust-cache keys on CARGO_* variables.
     env: &rust-checks-env
       CARGO_PROFILE_DEV_DEBUG: '0'
+    services:
+      # The chat database's tests run on it too. No service where the image is
+      # empty (macOS, Windows).
+      postgres:
+        image: ${{ matrix.postgres }}
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+        env:
+          # No password: only this job can reach it.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 15
     strategy:
       fail-fast: false
       matrix:
@@ -560,6 +572,7 @@ jobs:
         include:
           - os: ubuntu-latest
             container: ghcr.io/plusplusoneplusplus/shortcuts/ci-node:24-bookworm
+            postgres: ghcr.io/plusplusoneplusplus/shortcuts/ci-postgres:16-alpine
     steps: &rust-checks-steps
       - uses: actions/checkout@v5
         with:
@@ -580,6 +593,8 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Rust formatting, lint and crate suites
         shell: bash
+        env:
+          COC_TEST_POSTGRES: ${{ matrix.postgres && 'postgres://postgres@postgres/postgres?sslmode=disable' || '' }}
         run: bash scripts/ci/native-rust-checks.sh
 
   # The macOS leg of native-rust-checks, as its own job so that on a pull
@@ -593,6 +608,8 @@ jobs:
     strategy:
       matrix:
         os: [macos-15]
+        # No Postgres service on macOS; the steps read matrix.postgres.
+        postgres: ['']
     steps: *rust-checks-steps
 
   # macOS runners are few (5) and slow to get. A pull request's macOS jobs
@@ -969,7 +986,7 @@ jobs:
       - uses: ./.github/actions/native-artifact
         with:
           os: ubuntu-latest
-          executables: coc-symbols-lsp.*
+          executables: coc-symbols-lsp.* coc-server.*
 
       - name: Run Playwright E2E tests (shard ${{ matrix.shard }}/4)
         working-directory: packages/coc
@@ -999,20 +1016,21 @@ jobs:
           name: server-build
       - name: Unpack the server build output
         run: tar -xzf server-build.tar.gz && rm server-build.tar.gz
+      # coc-server comes from coc-native-linux, which built it from the same
+      # commit; compiling another copy here took 3 to 5 minutes.
       - uses: ./.github/actions/native-artifact
         with:
           os: ubuntu-latest
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.100.1  # = rust-toolchain.toml
-      - name: Compile the coc-server Rust front
-        run: cargo build --locked --manifest-path packages/coc-native/rust/Cargo.toml -p coc-server
+          executables: 'coc-server.*'
       - name: Run the conformance suite with everything in Rust
         working-directory: packages/coc
         env:
           COC_CONFORMANCE_TARGET: rust-front
           COC_CONFORMANCE_OWNERS: all
-        run: npx vitest run test/conformance
+        run: |
+          COC_SERVER_BIN=$(realpath -e ../coc-native/coc-server.linux-x64-gnu)  # fails the step, where a missing binary would only skip the tests
+          export COC_SERVER_BIN
+          npx vitest run test/conformance
 
   coc-serve-smoke:
     runs-on: ${{ matrix.os }}
@@ -1039,6 +1057,7 @@ jobs:
       - uses: ./.github/actions/native-artifact
         with:
           os: ${{ matrix.os }}
+          executables: 'coc-server.*'
 
       # stdin stays open through the pipe from sleep (Windows readline would
       # otherwise read 'close' and shut down).
@@ -1054,21 +1073,17 @@ jobs:
 
       # The Rust front (packages/coc-native/rust/server): coc-server spawns the
       # built `coc serve` above and proxies to it, and the Connect conformance
-      # suite runs through it. A debug build is enough and needs no cache: the
-      # crate's dependencies are tokio and hyper only.
-      - uses: dtolnay/rust-toolchain@master
-        if: runner.os == 'Linux'
-        with:
-          toolchain: 1.100.1  # = rust-toolchain.toml
-      - name: Compile the coc-server Rust front
-        if: runner.os == 'Linux'
-        run: cargo build --locked --manifest-path packages/coc-native/rust/Cargo.toml -p coc-server
+      # suite runs through it. The coc-server is the one coc-native-linux built
+      # from the same commit; compiling another copy here took 4 to 5 minutes.
       - name: Run the conformance suite through the Rust front
         if: runner.os == 'Linux'
         working-directory: packages/coc
         env:
           COC_CONFORMANCE_TARGET: rust-front
-        run: npx vitest run test/conformance
+        run: |
+          COC_SERVER_BIN=$(realpath -e ../coc-native/coc-server.linux-x64-gnu)  # fails the step, where a missing binary would only skip the tests
+          export COC_SERVER_BIN
+          npx vitest run test/conformance
       # Windows paths (drives, UNC, backslashes, junctions) are where the Rust
       # and Node answers could differ, so compare them there too, with the
       # coc-server the coc-native job built.

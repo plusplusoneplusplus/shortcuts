@@ -8,9 +8,11 @@ mod common;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 
+use coc_native_core::canvas::{js, CanvasStore};
 use coc_native_core::chat_tools::side_notes::file_name;
 use coc_native_core::chat_tools::thread_resolve::ThreadResolveRequests;
 use coc_native_core::sqlite::{Database, Value as SqlValue};
+use coc_native_core::store::documents::Documents;
 use coc_native_core::store::process_ops::{
     get_process_head_json, insert_process_json, update_process_json,
 };
@@ -362,6 +364,37 @@ async fn a_thread_comes_back_when_its_reminder_is_due() {
 }
 
 #[tokio::test]
+async fn a_sandbox_thread_waits_for_the_pull_request_of_an_unregistered_repo() {
+    let data = tempfile::tempdir().unwrap();
+    let (_, _, node_side) = upkeep(data.path(), json!([])).await;
+    let asked = "2026-10-01T00:00:00.000Z";
+    add_chat(&node_side, "sandbox-s1", "queue_part", "completed", json!({}));
+    ThreadResolveRequests::new(node_side.clone()).unwrap().request("queue_part", asked).unwrap();
+    let bind = "INSERT INTO pull_request_chat_bindings (workspace_id, pr_id, task_id, created_at) \
+                VALUES ('gh_acme_part', '2', 'part', '2026-10-01')";
+    node_side.exec(bind).unwrap();
+    let pull_request_is = |pull_request: Value| {
+        let repo = json!({
+            "name": "part", "url": "https://github.com/acme/part", "pullRequest": pull_request,
+        });
+        let record = json!({ "id": "s1", "workspaceId": "sandbox-s1", "repos": [repo] });
+        let records = Documents::new(node_side.clone(), "sandboxes").unwrap();
+        records.put("_server", "s1", &record.to_string(), 0).unwrap();
+    };
+    let (node, _) = node_answering([]).await;
+    let chats = ChatDatabase::default();
+    chats.open(data.path().to_str().unwrap()).unwrap();
+    let read: ReadState = Arc::new(|_| panic!("its record says it"));
+    let resolves = ThreadResolves::new(chats, read);
+
+    let later = 1_790_812_800_000 + 60_000;
+    pull_request_is(json!({ "id": 2 }));
+    assert_eq!(resolves.run(&node, later).await.ok(), Some(0));
+    pull_request_is(json!({ "id": 2, "state": "merged" }));
+    assert_eq!(resolves.run(&node, later).await.ok(), Some(1));
+}
+
+#[tokio::test]
 async fn a_thread_that_asked_is_resolved_once_nothing_waits() {
     let data = tempfile::tempdir().unwrap();
     let (_, _, node_side) = upkeep(data.path(), json!([])).await;
@@ -610,4 +643,61 @@ async fn a_reset_waits_for_node_to_hold_the_chat_and_refuses_one_that_is_not_idl
         (&json!("codex"), &json!("m-2"))
     );
     assert_eq!(chat["sdkSessionId"], Value::Null);
+}
+
+#[tokio::test]
+async fn moves_a_projects_artifacts_and_names_a_missing_folder() {
+    let front = Front::start("PROJECT_SERVICE").await;
+    let data = tempfile::tempdir().unwrap();
+    let place = tempfile::tempdir().unwrap();
+    front.store("sqlite/open", json!({ "dataDir": data.path() })).await;
+    let database = project_with_chats(data.path(), &[]);
+    front.node_got();
+    // A thread's sandbox on this server saves with its project.
+    let thread = json!({ "id": "sb1", "workspaceId": "sandbox-sb1", "local": true, "origin": { "project": "group-a" } });
+    Documents::new(database, "sandboxes")
+        .unwrap()
+        .put("_server", "sb1", &thread.to_string(), 0)
+        .unwrap();
+    let data_dir = data.path().to_str().unwrap();
+    let store = CanvasStore::new(data_dir);
+    for workspace in ["group-a", "sandbox-sb1"] {
+        let plan = json!({ "id": "plan", "workspaceId": workspace, "title": "Plan", "type": "markdown", "content": "# Plan" });
+        store.create_canvas(&js::parse(&plan.to_string()).unwrap(), NOW).unwrap();
+    }
+
+    let ask = |name: &'static str, more: Value| {
+        let mut body = json!({ "projectId": "group-a" });
+        body.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        front.rpc(name, body)
+    };
+    const GET: &str = "ProjectService/GetArtifactsFolder";
+    const MOVE: &str = "ProjectService/MoveArtifactsFolder";
+    let folder = place.path().join("artifacts");
+    let path = folder.to_str().unwrap();
+    assert_eq!(ask(MOVE, json!({ "path": "relative" })).await["code"], "invalid_argument");
+    ask(MOVE, json!({ "path": path })).await;
+    let moved = loop {
+        let now = ask(GET, json!({})).await["folder"].take();
+        if now["move"]["running"] != true {
+            break now;
+        }
+    };
+    assert_eq!((&moved["path"], &moved["artifactCount"]), (&json!(path), &json!(2)), "{moved}");
+    assert!(folder.join("group-a").join("plan").is_dir());
+    assert!(folder.join("sandbox-sb1").join("plan").is_dir());
+
+    std::fs::rename(&folder, place.path().join("unplugged")).unwrap();
+    let missing = ask(GET, json!({})).await;
+    let reason = missing["folder"]["missingReason"].as_str().unwrap();
+    assert!(reason.contains("Reconnect the drive"), "{missing}");
+    let refused = ask(MOVE, json!({})).await;
+    assert_eq!(
+        (&refused["code"], &refused["message"]),
+        (&json!("failed_precondition"), &json!(reason))
+    );
+    assert_eq!(ask("ProjectService/CancelArtifactsMove", json!({})).await, json!({}));
+    let unknown = front.rpc(GET, json!({ "projectId": "group-gone" })).await;
+    assert_eq!(unknown["code"], "not_found");
+    assert_eq!(front.node_got(), [], "nothing was proxied");
 }

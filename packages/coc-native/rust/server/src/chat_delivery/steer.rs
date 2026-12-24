@@ -11,7 +11,9 @@
 //!
 //! Without Node this process also gives a running turn what waits behind it
 //! ([`ChatDelivery::join_waiting`]), at once when the agent is done and only
-//! background work keeps the turn open, else after [`STEER_AFTER_MS`].
+//! background work keeps the turn open, else after [`STEER_AFTER_MS`]. What
+//! still waits once a task is over gets the next turn ([`take_up_left`]), as
+//! Node's `takeUpMessages` does.
 
 use std::time::Duration;
 
@@ -28,11 +30,13 @@ use coc_native_core::store::process_ops::{
 use coc_native_core::store::relay::relay_turn_index;
 use serde_json::{json, Value};
 use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::person::{compacting, is_text};
 use super::{head, tell_changed, waiting_messages, workspace, ChatDelivery};
 use crate::chat_runner::{ChatTurns, Joinable};
 use crate::rpc::{self, Upstream};
+use crate::task_queues::Ended;
 
 /// A message that waited this long behind a turn joins it. An ordinary reply
 /// is over by then, and the message its next turn.
@@ -83,6 +87,8 @@ impl ChatDelivery {
     /// any. Then it sees to the messages that wait behind them, too.
     pub fn runs_turns(&self, node: &Upstream, turns: ChatTurns, alone: bool) {
         if self.turns.set(Turns { turns: turns.clone(), alone }).is_ok() && alone {
+            let ended = self.queues.listen();
+            tokio::spawn(take_up_left(ended, turns.clone()));
             tokio::spawn(self.clone().see_to_waiting(node.clone(), turns));
         }
     }
@@ -293,6 +299,19 @@ impl ChatDelivery {
                 }
                 _ => return,
             }
+        }
+    }
+}
+
+/// Give the messages that waited behind each task that ends their turn, when
+/// the turn did not see them any more. Those behind a chat's failed first turn
+/// stay, as the turn left them; a stopped chat does not go on by itself.
+async fn take_up_left(mut ended: UnboundedReceiver<Ended>, turns: ChatTurns) {
+    while let Some(ended) = ended.recv().await {
+        let later = ended.payload.prop("processId").truthy();
+        if ended.started && (ended.status == "completed" || (ended.status == "failed" && later)) {
+            let turns = turns.clone();
+            tokio::spawn(async move { turns.take_up(ended.queue, &ended.chat_id).await });
         }
     }
 }

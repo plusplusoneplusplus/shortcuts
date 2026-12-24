@@ -78,10 +78,12 @@ use crate::pull_request_lookup::Lookup;
 use crate::pull_request_opener::{remote_url, Opener};
 use crate::rpc::{self, Upstream};
 use crate::services::linked_plans::LinkedPlans;
+use crate::services::thread_moves::ThreadMoves;
 use crate::transforms::Transforms;
 
 pub use browser::Browsers;
 pub use machines::Machines;
+use messages::Images;
 pub use messages::Messages;
 use resolved_comments::Resolving;
 pub use timers::Timers;
@@ -176,6 +178,7 @@ struct Inner {
     canvas_extensions: OnceLock<CanvasExtensions>,
     messages: OnceLock<Messages>,
     linked_plans: OnceLock<LinkedPlans>,
+    thread_moves: OnceLock<ThreadMoves>,
     browsers: OnceLock<Browsers>,
     node: OnceLock<Upstream>,
     registrations: Mutex<HashMap<String, Registration>>,
@@ -243,6 +246,7 @@ impl AgentTools {
             canvas_extensions: OnceLock::new(),
             messages: OnceLock::new(),
             linked_plans: OnceLock::new(),
+            thread_moves: OnceLock::new(),
             browsers: OnceLock::new(),
             node: OnceLock::new(),
             registrations: Mutex::default(),
@@ -276,6 +280,14 @@ impl AgentTools {
     pub fn with_linked_plans(self, plans: Option<LinkedPlans>) -> Self {
         if let Some(plans) = plans {
             let _ = self.0.linked_plans.set(plans);
+        }
+        self
+    }
+
+    /// What moves threads to other servers; without it `move_thread` fails.
+    pub fn with_thread_moves(self, moves: Option<ThreadMoves>) -> Self {
+        if let Some(moves) = moves {
+            let _ = self.0.thread_moves.set(moves);
         }
         self
     }
@@ -468,6 +480,11 @@ impl AgentTools {
         self.0.linked_plans.get().ok_or_else(missing)
     }
 
+    fn thread_moves(&self) -> Result<&ThreadMoves, ToolError> {
+        let missing = || ToolError::new("this server can't move threads");
+        self.0.thread_moves.get().ok_or_else(missing)
+    }
+
     fn node(&self) -> Result<&Upstream, ToolError> {
         self.0.node.get().ok_or_else(|| ToolError::new("the CoC server is still starting"))
     }
@@ -496,6 +513,15 @@ impl AgentTools {
     pub(crate) async fn directory(&self) -> ToolResult {
         let (host, context) = (ServerHost { tools: self, node_turn: None }, Js::obj(Vec::new()));
         host.bound(&context).answer("directory.list", Vec::new()).await
+    }
+
+    /// An operation on the machines chats run on, for a caller that is no chat.
+    pub(crate) async fn machine(&self, op: &str, args: Vec<Js>) -> ToolResult {
+        let (host, context) = (ServerHost { tools: self, node_turn: None }, Js::obj(Vec::new()));
+        let answer = host.bound(&context).machine_answer(op, &args).await;
+        answer.unwrap_or_else(|| {
+            Err(ToolError::new("this CoC server does not keep the sandboxes and other servers"))
+        })
     }
 
     /// The operations Node calls.
@@ -560,13 +586,17 @@ impl AgentTools {
                     })?;
                 let (args, context) =
                     (Js::from_value(&body["args"]), Js::from_value(&body["context"]));
-                let host = ServerHost { tools: &this, node_turn: None };
-                Ok(match host.run(tool, &args, context).await {
+                Ok(match this.run_shared(tool, &args, context).await {
                     Ok(value) => json!({ "ok": value.stringify() }),
                     Err(error) => json!({ "error": error.message }),
                 })
             }
         });
+    }
+
+    /// Run the operation `tool`, one of [`SHARED`], for no turn.
+    pub(crate) async fn run_shared(&self, tool: &str, args: &Js, context: Js) -> ToolResult {
+        ServerHost { tools: self, node_turn: None }.run(tool, args, context).await
     }
 }
 
@@ -643,8 +673,7 @@ struct BoundHost<'a> {
     takeovers: Option<f64>,
     /// The other project that `project_threads` was asked for.
     shown_project: Mutex<Option<String>>,
-    /// The ids of the images this call sends along.
-    images: Mutex<Js>,
+    images: Mutex<Images>,
 }
 
 async fn off_thread<T: Send + 'static>(
@@ -797,7 +826,8 @@ impl BoundHost<'_> {
         let workspace = self.context.prop("workspaceId").js_string();
         let (folder, id) = (data_dir.clone(), id.to_owned());
         let record = off_thread(move || CanvasStore::new(&folder).get_canvas(&workspace, &id));
-        let Some(record) = record.await? else { return refused("not-found", Js::Undef) };
+        let record = record.await?.map_err(|error| ToolError::new(error.message))?;
+        let Some(record) = record else { return refused("not-found", Js::Undef) };
         let asked = Query::of(asked, "query");
         let overrides = Overrides {
             query: Some(asked.text),

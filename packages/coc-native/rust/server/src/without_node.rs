@@ -34,19 +34,13 @@ use crate::streams;
 /// What no switch moves: the work of the Node server that has no Rust yet.
 /// Whoever moves one takes its line out.
 const NOT_MOVED: &[&str] = &[
-    "opening what phones, the chat apps, terminals and other CoC servers keep, which Node's first calls do",
-    "the later messages of a chat, the chats of projects and sandboxes, and tasks that are no chats",
-    "CoC's own MCP server at /mcp",
+    "opening what phones and terminals keep, which Node's first calls do",
+    "tasks that are no chats",
     "what chats that hang or leave commands running need, dreams",
 ];
 
 /// The lines that say what this process misses, for its log.
-pub fn missing(
-    stores: &StoreOwners,
-    services: &ServiceOwners,
-    turns: &TurnOwners,
-    options: &[String],
-) -> Vec<String> {
+pub fn missing(stores: &StoreOwners, services: &ServiceOwners, turns: &TurnOwners) -> Vec<String> {
     let node = StoreOwner::Node;
     let mut switches: Vec<String> = stores
         .iter()
@@ -58,9 +52,6 @@ pub fn missing(
     let mut lines: Vec<String> = NOT_MOVED.iter().map(|&line| line.to_owned()).collect();
     if !switches.is_empty() {
         lines.push(format!("what these leave to Node: {}", switches.join(", ")));
-    }
-    if !options.is_empty() {
-        lines.push(format!("these options, which only Node reads: {}", options.join(", ")));
     }
     lines
 }
@@ -123,7 +114,9 @@ fn refuse(
 /// for [`own_answer`].
 fn own_stream(req: &Request<()>) -> Option<&str> {
     let name = req.uri().path().strip_prefix(internal::PATH_PREFIX)?.strip_prefix("stream/")?;
-    let own = matches!(name, "changes" | "run-task");
+    let own =
+        matches!(name, "changes" | "run-task" | "page-updates" | "browser-updates" | "chat-hold")
+            || name.starts_with("canvas-");
     (own && !req.headers().contains_key("x-forwarded-for")).then_some(name)
 }
 
@@ -134,10 +127,15 @@ async fn answer_stream(
     body: Incoming,
 ) -> Option<Response<UnsyncBoxBody<Bytes, Infallible>>> {
     let line = |value: serde_json::Value| Ok(Frame::data((value.to_string() + "\n").into()));
-    if name == "run-task" {
+    if name != "changes" {
         let body = body.collect().await.map(|body| body.to_bytes()).unwrap_or_default();
         let body = serde_json::from_slice(&body).unwrap_or_default();
-        let lines = answers.run_task(body)?;
+        let lines = match name {
+            "run-task" => answers.run_task(body)?,
+            "chat-hold" => answers.hold_chat(&body)?,
+            "page-updates" | "browser-updates" => answers.browser.follow(name)?,
+            _ => answers.canvases.as_ref()?.follow(name, &body)?,
+        };
         let lines = stream::unfold(lines, move |mut lines| async move {
             Some((line(lines.recv().await?), lines))
         });
@@ -258,16 +256,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn names_the_switches_and_options_that_need_node() {
+    fn names_the_switches_that_need_node() {
         let vars = |name: &str| (name == "COC_STORE_OWNER_SETTINGS").then(|| "server".to_owned());
         let stores = StoreOwners::from_env(vars).unwrap();
-        let options = ["--mcp".into()];
-        let lines = missing(&stores, &ServiceOwners::default(), &TurnOwners::default(), &options);
+        let lines = missing(&stores, &ServiceOwners::default(), &TurnOwners::default());
         let switches = lines.iter().find(|line| line.starts_with("what these leave")).unwrap();
         assert!(switches.contains("COC_STORE_OWNER_SQLITE"), "{switches}");
         assert!(switches.contains("COC_SERVICE_OWNER_CHAT_SERVICE"), "{switches}");
         assert!(switches.contains("COC_TURN_OWNER_CLAUDE"), "{switches}");
         assert!(!switches.contains("COC_STORE_OWNER_SETTINGS"), "{switches}");
-        assert_eq!(lines.last().unwrap(), "these options, which only Node reads: --mcp");
     }
 }

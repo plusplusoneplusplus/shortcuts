@@ -7,7 +7,7 @@
 //! `ask_user` posted, and shown on the live turn. A call goes on only when the
 //! user picked one of the two approvals: a skip, any other answer, the end of
 //! the turn and every failure refuse it. The cards of an earlier process hold
-//! nothing any more, so they can't be answered here.
+//! nothing any more: answering one is [`crate::own_questions`]'.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 

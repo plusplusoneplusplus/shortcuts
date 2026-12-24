@@ -48,3 +48,16 @@ jobs:
           done
           docker tag "$src" "$dst"
           docker push "$dst"
+      - name: Copy postgres:16-alpine
+        shell: bash
+        run: |
+          set -euo pipefail
+          src=public.ecr.aws/docker/library/postgres:16-alpine
+          dst=ghcr.io/${GITHUB_REPOSITORY,,}/ci-postgres:16-alpine
+          for i in 1 2 3; do
+            docker pull "$src" && break
+            if [ "$i" = 3 ]; then src=docker.io/library/postgres:16-alpine; docker pull "$src"; break; fi
+            sleep $((i * 60))
+          done
+          docker tag "$src" "$dst"
+          docker push "$dst"

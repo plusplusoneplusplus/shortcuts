@@ -54,7 +54,9 @@ impl ChatPlans {
 
     pub async fn head(&self, chat: &str) -> Result<Option<Js>, String> {
         let chat = chat.to_owned();
-        self.chats.transaction(move |database| head(database, &chat)).await
+        let database = self.chats.get().ok_or("the chat database is not open")?;
+        let head = tokio::task::spawn_blocking(move || head(&database, &chat)).await;
+        head.map_err(|error| error.to_string())?.map_err(|error| error.to_string())
     }
 
     /// The plan that a chat's record holds, when it is one.

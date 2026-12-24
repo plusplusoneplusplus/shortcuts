@@ -1,6 +1,9 @@
 //! Relay projections of `store::relay`. forge's relay projection suite covers
 //! the mapping to `RelayRequestProjection`.
 
+#[path = "support/chat_database.rs"]
+mod chat_database;
+
 use coc_native_core::sqlite::{Database, Row, Value};
 use coc_native_core::store::relay::{self, RelayFailure};
 use coc_native_core::store::{process, schema};
@@ -10,7 +13,7 @@ fn text(value: &str) -> Value {
 }
 
 fn open(metadata: &str) -> Database {
-    let database = Database::open(":memory:", false).unwrap();
+    let database = chat_database::open();
     schema::initialize(&database).unwrap();
     let mut row = Row::new();
     row.insert("id".into(), text("p"));
@@ -59,6 +62,25 @@ fn admission_counts_user_turns_and_pending_messages() {
     assert!(!relay::has_relay_request_admission(&database, "p", "r2").unwrap());
     assert!(relay::has_relay_receipt_turn(&database, "p", "r2").unwrap());
     assert!(!relay::has_relay_receipt_turn(&database, "p", "queued").unwrap());
+}
+
+#[test]
+fn tells_a_persons_message_from_the_others() {
+    let database = open("{}");
+    let person = || relay::person_wrote_last(&database, "p", "result:").unwrap();
+    assert!(!person());
+    let mut timer = turn(3, "user", "look", None);
+    timer.insert("turn_source".into(), text("{\"source\":\"cron\"}"));
+    for (sent, expected) in [
+        (turn(0, "user", "hi", Some("phone")), true),
+        (turn(1, "assistant", "ok", None), true),
+        (turn(2, "user", "done", Some("result:1")), false),
+        (timer, false),
+        (turn(4, "user", "move it", None), true),
+    ] {
+        process::insert_turns(&database, &[sent]).unwrap();
+        assert_eq!(person(), expected);
+    }
 }
 
 #[test]

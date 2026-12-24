@@ -187,7 +187,7 @@ pub fn insert_process(database: &Database, process: &Row, turns: &[Row]) -> Resu
         .collect::<Vec<_>>();
     database.transaction(|| {
         database
-            .prepare(insert_sql("INSERT", "processes", &PROCESS_INSERT_COLUMNS))
+            .prepare(insert_sql("processes", &PROCESS_INSERT_COLUMNS))
             .run(&named(&PROCESS_INSERT_COLUMNS, &row))?;
         let id = text_column(&row, "id").unwrap_or_default();
         upsert_results(database, id, &results)?;
@@ -198,8 +198,7 @@ pub fn insert_process(database: &Database, process: &Row, turns: &[Row]) -> Resu
 /// Insert turns; each row carries its own `process_id`. Tool args and
 /// results shared within a turn are stored once ([`tool_output`]).
 pub fn insert_turns(database: &Database, turns: &[Row]) -> Result<()> {
-    let statement =
-        database.prepare(insert_sql("INSERT", "conversation_turns", &TURN_INSERT_COLUMNS));
+    let statement = database.prepare(insert_sql("conversation_turns", &TURN_INSERT_COLUMNS));
     for turn in turns {
         let mut turn = turn.clone();
         tool_output::pack_turn_row(&mut turn);
@@ -209,10 +208,10 @@ pub fn insert_turns(database: &Database, turns: &[Row]) -> Result<()> {
 }
 
 /// The process row alone.
-/// The process row without `process_results` and with `full_prompt` NULL. Rows
-/// are maps, so the trailing NULL columns replace the row's own copies.
-const LIGHT_PROCESS_BY_ID: &str =
-    "SELECT processes.*, NULL AS full_prompt, NULL AS result, NULL AS structured_result FROM processes WHERE processes.id = ?";
+/// The process columns without `process_results` and with `full_prompt` NULL.
+/// Rows are maps, so the trailing NULL columns replace the row's own copies.
+const LIGHT_PROCESS_COLUMNS: &str =
+    "processes.*, NULL AS full_prompt, NULL AS result, NULL AS structured_result";
 
 pub fn get_process_row(database: &Database, id: &str) -> Result<Option<Row>> {
     database.prepare(process_by("processes.id = ?")).get(&positional(vec![text(id)]))
@@ -313,23 +312,23 @@ pub fn get_process_history(
 ) -> Result<Option<HistoryPage>> {
     // Chat views read this every second; never wait behind a streaming write.
     database.read_transaction(|| {
-        let process = if light {
-            database.prepare(LIGHT_PROCESS_BY_ID).get(&positional(vec![text(id)]))?
-        } else {
-            get_process_row(database, id)?
+        let (columns, from) = match light {
+            true => (LIGHT_PROCESS_COLUMNS, "processes"),
+            false => (FULL_PROCESS_COLUMNS, FULL_PROCESS_FROM),
         };
-        let Some(process) = process else { return Ok(None) };
+        // In one statement: each is a trip to a hosted database.
+        let process = database
+            .prepare(format!(
+                "SELECT {columns}, (SELECT COUNT(*) FROM conversation_turns \
+                 WHERE process_id = processes.id AND deleted_at IS NULL) AS total_turns FROM {from} WHERE processes.id = ?"
+            ))
+            .get(&positional(vec![text(id)]))?;
+        let Some(mut process) = process else { return Ok(None) };
+        let total_turns = integer(&process, "total_turns").unwrap_or(0);
+        process.remove("total_turns");
         if workspace_id.is_some_and(|workspace| text_column(&process, "workspace_id") != Some(workspace)) {
             return Ok(None);
         }
-        let total_turns = database
-            .prepare(
-                "SELECT COUNT(*) AS total FROM conversation_turns \
-                 WHERE process_id = ? AND deleted_at IS NULL",
-            )
-            .get(&positional(vec![text(id)]))?
-            .and_then(|row| integer(&row, "total"))
-            .unwrap_or(0);
         let mut values = vec![text(id)];
         let cursor = match before_turn_index {
             Some(before) => {
@@ -338,13 +337,15 @@ pub fn get_process_history(
             }
             None => "",
         };
-        values.push(Value::Integer(limit + 1));
+        // One that may join the page, and one that shows whether more are left.
+        values.push(Value::Integer(limit.max(0) + 2));
         let mut rows = database
             .prepare(format!(
                 "SELECT * FROM conversation_turns WHERE process_id = ? AND deleted_at IS NULL{cursor} \
                  ORDER BY turn_index DESC LIMIT ?"
             ))
             .all(&positional(values))?;
+        let read = rows.len();
         let page_size = usize::try_from(limit).unwrap_or(0);
         let extra = if rows.len() > page_size { rows.drain(page_size..).next() } else { None };
         let starts_with_answer =
@@ -354,18 +355,9 @@ pub fn get_process_history(
                 rows.push(extra);
             }
         }
+        let has_more = !rows.is_empty() && read > rows.len();
         rows.reverse();
         let rows = tool_output::unpack_turn_rows(rows);
-        let has_more = match rows.first().and_then(|row| integer(row, "turn_index")) {
-            Some(oldest) => database
-                .prepare(
-                    "SELECT 1 FROM conversation_turns \
-                     WHERE process_id = ? AND turn_index < ? AND deleted_at IS NULL LIMIT 1",
-                )
-                .get(&positional(vec![text(id), Value::Integer(oldest)]))?
-                .is_some(),
-            None => false,
-        };
         Ok(Some(HistoryPage { process, turns: rows, total_turns, has_more }))
     })
 }
@@ -732,7 +724,7 @@ pub fn update_turn_content(
             .prepare(
                 "UPDATE processes SET history_revision = history_revision + 1 WHERE id = ? \
                  AND EXISTS (SELECT 1 FROM conversation_turns WHERE process_id = ? \
-                 AND turn_index = ? AND streaming = 1 AND content IS NOT ?)",
+                 AND turn_index = ? AND streaming = 1 AND content IS DISTINCT FROM ?)",
             )
             .run(&positional(vec![
                 text(process_id),

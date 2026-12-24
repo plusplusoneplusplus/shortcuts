@@ -5,9 +5,10 @@
  * entry point (index.ts) sends the command on before the CLI loads: same
  * arguments, same terminal, and the exit code comes back.
  * There is no fallback: without a coc-server binary the command fails.
+ * `coc admin move-db` goes there whoever owns the others: Node has no Postgres.
  *
- * `coc serve` goes there too, but only while `COC_SERVE_RUST_FRONT=1` starts
- * servers through coc-server (serve-launcher.ts).
+ * `coc serve` goes there too, unless `COC_SERVE_RUST_FRONT=0` keeps servers in
+ * Node (serve-launcher.ts).
  */
 
 import { spawn, type ChildProcess } from 'child_process';
@@ -18,8 +19,12 @@ import { readCocVersion } from '../server/core/build-metadata';
 import { CLI_OWNER_ENV, rustCliIsOn } from '../cli-owner';
 import { signalExitCode } from './serve-front';
 
+function isOnlyInRust(argv: readonly string[]): boolean {
+    return argv[2] === 'admin' && argv[3] === 'move-db';
+}
+
 export function usesRustCli(argv: readonly string[], env: NodeJS.ProcessEnv): boolean {
-    return rustCliIsOn(env) && argv[2] !== 'serve';
+    return isOnlyInRust(argv) || (rustCliIsOn(env) && argv[2] !== 'serve');
 }
 
 /** forge's bundled skills, found without loading forge. */
@@ -44,7 +49,7 @@ export function scriptPlace(): ScriptPlace {
     };
 }
 
-/** What `coc serve` needs besides: the Node server to start, and the file that says it answers. */
+/** What `coc serve` needs besides: the Node server to start, and the file it writes its address to once it answers. */
 export interface ServePlace {
     node: string;
     entry: string;
@@ -81,12 +86,12 @@ export function runRustCli(options: RustCliOptions = {}): Promise<number> {
     const log = options.log ?? (line => process.stderr.write(`${line}\n`));
     const start = options.start ?? ((binary, args, childEnv) => spawn(binary, args, { env: childEnv, stdio: 'inherit' }));
     const cannotStart = (reason: string): number => {
-        log(`coc: coc-server can't start: ${reason}. Rebuild it on this machine (\`npm run build:native -w packages/coc-native\`), or remove ${CLI_OWNER_ENV}.`);
+        log(`coc: coc-server can't start: ${reason}. Rebuild it on this machine (\`npm run build:native -w packages/coc-native\`)${rustCliIsOn(env) ? `, or remove ${CLI_OWNER_ENV}` : ''}.`);
         return 1;
     };
     const binary = findCocServerBinary(env);
     if (!binary) {
-        return Promise.resolve(cannotStart(`${CLI_OWNER_ENV}=server but no coc-server binary was found (or set COC_SERVER_BIN)`));
+        return Promise.resolve(cannotStart(`${rustCliIsOn(env) ? `${CLI_OWNER_ENV}=server but ` : ''}no coc-server binary was found (or set COC_SERVER_BIN)`));
     }
     const args = rustCliArgs((options.argv ?? process.argv).slice(2), scriptPlace());
     return new Promise(resolve => {

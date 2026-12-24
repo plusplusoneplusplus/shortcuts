@@ -1818,6 +1818,54 @@
       "key": "features.linkedPullRequests",
       "default": false,
       "runtime": "live",
+      "runtimeFlag": "linkedPullRequestsEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "aiModes",
+        "hint": "The project chat can split a big task into GitHub pull requests that build on each other. You approve the plan once; each part gets its own thread, and CoC merges them in order as their checks pass.",
+        "label": "Linked pull requests",
+        "order": 55,
+        "tab": "ai",
+        "testId": "toggle-linked-pull-requests-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.reviewTesting",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "reviewTestingEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "aiModes",
+        "hint": "Adds a Review button to pull requests. Claude, Codex or Copilot looks for bugs in the change, following the rules in the repo's REVIEW.md if it has one.",
+        "label": "AI review",
+        "order": 56,
+        "tab": "ai",
+        "testId": "toggle-review-testing-enabled"
+      },
+      "value": {
+        "kind": "boolean"
+      },
+      "hasDefault": true
+    },
+    {
+      "key": "features.moveThreads",
+      "default": false,
+      "runtime": "live",
+      "runtimeFlag": "moveThreadsEnabled",
+      "ui": {
+        "badge": "experimental",
+        "group": "sandboxes",
+        "hint": "A project thread's menu can move it to another CoC server, with its chats, code changes and ignored files such as .env. The other server must have this on too, and host sandboxes for other servers.",
+        "label": "Move threads between computers",
+        "order": 25,
+        "tab": "sandboxes",
+        "testId": "toggle-move-threads-enabled"
+      },
       "value": {
         "kind": "boolean"
       },

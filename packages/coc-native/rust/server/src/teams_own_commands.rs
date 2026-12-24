@@ -9,8 +9,8 @@
 //! a failure there is not tried again.
 //!
 //! Everything starts anew when the feature, the workspace or the region
-//! changes. Node queues the commands (`teams-own-command`), because it knows a
-//! chat's settings and lets one thing at a time happen to a chat.
+//! changes. The commands are queued here ([`crate::teams_launches`]) when this
+//! process has the chats' locks, and else by Node (`teams-own-command`).
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -47,6 +47,7 @@ use crate::task_queues::Ended;
 use crate::teams_chats::client::{ChatClient, Failure};
 use crate::teams_chats::region;
 use crate::teams_connection::{follow_notifications, notifications_json, TeamsConnection};
+use crate::teams_launches::{Launches, OwnCommand};
 use crate::teams_replies::{Compliance, NotSent, SourceChat, Trigger, Workplace};
 use crate::whatsapp_answers::Chats;
 
@@ -125,6 +126,14 @@ impl OwnCommandsStatus {
         status
     }
 
+    /// The status, for a part that runs until `stop`. `None` once it was
+    /// stopped: what it still finds out must not cover what comes after it.
+    fn of(&self, stop: &CancellationToken) -> Option<MutexGuard<'_, Shown>> {
+        // Asked under the lock, as `restart` comes after the stop.
+        let shown = lock(&self.0);
+        (!stop.is_cancelled()).then_some(shown)
+    }
+
     fn restart(&self, state: &'static str) {
         let mut shown = lock(&self.0);
         let compliance = shown.compliance.take();
@@ -185,6 +194,8 @@ impl Trouble {
 pub struct Parts {
     pub teams: TeamsConnection,
     pub chats: Arc<dyn Chats>,
+    /// Queues here in place of Node.
+    pub launches: Option<Launches>,
     pub compliance: Compliance,
     pub status: OwnCommandsStatus,
 }
@@ -363,7 +374,7 @@ impl Reader {
             self.reconcile |= all;
             let wait = trouble.retry_after.unwrap_or_default().max(PAUSE);
             self.retry_at = Instant::now() + wait;
-            let mut shown = lock(&self.parts.status.0);
+            let Some(mut shown) = self.parts.status.of(&self.stop) else { return };
             shown.state = "error";
             shown.checked_at = Some(trouble.at.clone());
             shown.error = Some(trouble);
@@ -372,12 +383,13 @@ impl Reader {
 
     /// Shows that a request went through, or not.
     fn checked(&mut self, trouble: Option<Trouble>) {
-        let mut shown = lock(&self.parts.status.0);
+        let went_through = trouble.is_none();
+        self.trouble = trouble.or(self.trouble.take());
+        let Some(mut shown) = self.parts.status.of(&self.stop) else { return };
         shown.checked_at = Some(now());
-        if trouble.is_none() {
+        if went_through {
             shown.connected_at = shown.checked_at.clone();
         }
-        self.trouble = trouble.or(self.trouble.take());
         shown.state = if self.trouble.is_some() { "degraded" } else { "connected" };
         shown.error = self.trouble.clone();
     }
@@ -440,8 +452,8 @@ impl Reader {
                 let _ = wake.send(hint);
             };
             let shown = |notifications| {
-                if !stop.is_cancelled() {
-                    lock(&status.0).notifications = notifications;
+                if let Some(mut status) = status.of(&stop) {
+                    status.notifications = notifications;
                 }
             };
             tokio::select! {
@@ -697,14 +709,26 @@ impl Answers {
             let code = Trouble::of(&failure, "messageProcessing").code;
             eprintln!("[teams-own-commands] Could not mark {id} as seen ({code})");
         }
-        let input = json!({
-            "workspaceId": command.workspace_id, "id": id, "prompt": prompt,
-            "conversationId": chat_id,
-        });
+        let workspace_id = command.workspace_id.clone();
         lock(&self.0.pending).insert(id.clone(), command);
-        let body = json!({ "input": input.to_string() });
-        let node = &self.0.parts.compliance.node;
-        if let Err(error) = rpc::query_and_wait(node, "teams-own-command", &body).await {
+        let queued = match &self.0.parts.launches {
+            Some(launches) => {
+                let (id, workspace_id, conversation_id) = (&*id, &*workspace_id, &*chat_id);
+                let command = OwnCommand { id, workspace_id, conversation_id, prompt };
+                launches.own_command(&command).await
+            }
+            None => {
+                let input = json!({
+                    "workspaceId": workspace_id, "id": id, "prompt": prompt,
+                    "conversationId": chat_id,
+                });
+                let body = json!({ "input": input.to_string() });
+                let node = &self.0.parts.compliance.node;
+                let queued = rpc::query_and_wait(node, "teams-own-command", &body).await;
+                queued.map(drop).map_err(|error| error.to_string())
+            }
+        };
+        if let Err(error) = queued {
             lock(&self.0.pending).remove(&id);
             return eprintln!("[teams-own-commands] Could not queue {id}: {error}");
         }

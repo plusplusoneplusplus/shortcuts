@@ -26,12 +26,13 @@ use base64::engine::DecodePaddingMode;
 use base64::Engine;
 use coc_api::v1::run_canvas_request::Op;
 use coc_api::v1::{
-    CreateFileRequest, DocumentInfo, DocumentKind, File, GetFileRequest, GetFileResponse,
+    CreateFileRequest, DocumentInfo, DocumentKind, ExtensionOpen, File, GetFileRequest, GetFileResponse,
     ListFilesRequest, ListFilesResponse, Root, RunCanvasRequest, RunCanvasResponse,
     UpdateFileRequest,
 };
+use coc_native_core::canvas_extensions::Owner;
 use coc_native_core::canvas::edits::{save, SaveOutcome};
-use coc_native_core::canvas::{js, CanvasStore};
+use coc_native_core::canvas::{fsx::Failure, js, location::FOLDER_MISSING, CanvasStore};
 use coc_native_core::canvas::ids::{is_artifact_canvas_type, is_valid_canvas_id};
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::forge_utils::js_trim;
@@ -46,6 +47,7 @@ use super::file_roots::Roots;
 use super::file_service::{blocking, invalid, required};
 use super::sandbox_messages::{text, time};
 use super::{failed, node_query_failed, Answer, Code, ConnectError};
+use crate::canvas_extensions::CanvasExtensions;
 use crate::chat_database::ChatDatabase;
 use crate::chats::GLOBAL_WORKSPACE;
 use crate::kusto::{CanvasRun, Kusto, NotSaved, Overrides, Settings};
@@ -59,6 +61,8 @@ const DOCUMENT_ID: GeneralPurpose = GeneralPurpose::new(
         .with_decode_padding_mode(DecodePaddingMode::Indifferent),
 );
 
+/// The type of an extension's canvas.
+const EXTENSION_CANVAS: &str = "copilot-extension";
 /// Formats a phone can edit as text.
 const EDITABLE_FORMATS: [&str; 4] = ["markdown", "code", "svg", "html"];
 /// How long the query of a canvas the user runs may take.
@@ -81,6 +85,8 @@ pub struct Artifacts {
     /// The chat database, when this process owns it.
     pub chats: Option<ChatDatabase>,
     pub kusto: Kusto,
+    /// The canvas extensions, when this process runs them.
+    pub extensions: Option<CanvasExtensions>,
 }
 
 /// The workspace a root names, and the chat its records are of, if any.
@@ -134,7 +140,7 @@ impl Artifacts {
                 .with(move |records| {
                     let found = records.find(&req.path, &root.name)?;
                     let head = file_of(&found.record);
-                    let mut versions = records.store.list_versions(&found.workspace, &found.id);
+                    let mut versions = records.store.list_versions(&found.workspace, &found.id).map_err(unusable)?;
                     versions.sort_by(|a, b| {
                         let revision = |version: &Json| js::to_number(js::get(version, "revision"));
                         revision(b).total_cmp(&revision(a))
@@ -150,6 +156,7 @@ impl Artifacts {
             let mut files: Vec<File> = records
                 .store
                 .list_canvases(&scope.workspace, chat)
+                .map_err(unusable)?
                 .iter()
                 .filter(|record| is_artifact_canvas_type(field(record, "type")) != req.canvases)
                 .map(file_of)
@@ -173,11 +180,13 @@ impl Artifacts {
                 (head, field(&found.record, "content").to_owned())
             } else {
                 let digits = req.revision.bytes().all(|byte| byte.is_ascii_digit());
-                let version = digits.then(|| js::string_to_number(&req.revision)).and_then(
-                    |revision| {
-                        records.store.get_version(&found.workspace, &found.id, revision)
-                    },
-                );
+                let version = match digits.then(|| js::string_to_number(&req.revision)) {
+                    Some(revision) => records
+                        .store
+                        .get_version(&found.workspace, &found.id, revision)
+                        .map_err(unusable)?,
+                    None => None,
+                };
                 let version = version
                     .ok_or_else(|| not_found(format!("version {} not found", req.revision)))?;
                 (version_of(&head, &version), field(&version, "content").to_owned())
@@ -220,7 +229,7 @@ impl Artifacts {
             let record = records
                 .store
                 .create_canvas(&Json::Obj(input), &iso_from_millis(now_millis()))
-                .map_err(|error| failed("creating the artifact", error.message))?;
+                .map_err(|error| refused_or("creating the artifact", error))?;
             let id = field(&record, "id").to_owned();
             Ok(Found { workspace: scope.workspace, id, record })
         });
@@ -259,7 +268,7 @@ impl Artifacts {
             let now = iso_from_millis(now_millis());
             let outcome =
                 save(&records.store, &found.workspace, &found.id, &Json::Obj(input), &now);
-            match outcome.map_err(|error| failed("saving the document", error.message))? {
+            match outcome.map_err(|error| refused_or("saving the document", error))? {
                 SaveOutcome::Ok(record) => {
                     found.record = record;
                     Ok(found)
@@ -302,7 +311,11 @@ impl Artifacts {
         }
         let asked = match req.op {
             Some(Op::Kusto(asked)) => asked,
-            Some(Op::OpenExtension(_)) => return Err(Answer::Decline),
+            Some(Op::OpenExtension(asked)) => {
+                let extensions = self.extensions.clone().ok_or(Answer::Decline)?;
+                let chat = req.root.unwrap_or_default().name;
+                return self.open_extension(extensions, chat, req.path, asked).await;
+            }
             None => return Err(invalid("op is required")),
         };
         required(&req.path, "path")?;
@@ -367,6 +380,70 @@ impl Artifacts {
         let stored = stored.await.map_err(|error| failed("storing the run", error))??;
         stored.map_err(refused)
     }
+
+    /// Opens the canvas `path` of an extension, or without one the first canvas
+    /// of an extension in `chat`.
+    async fn open_extension(
+        self,
+        extensions: CanvasExtensions,
+        chat: String,
+        path: String,
+        asked: ExtensionOpen,
+    ) -> Result<RunCanvasResponse, Answer> {
+        let off = || not_found("Canvas extensions are turned off".into());
+        let refuse = |message: String| ConnectError::new(Code::FailedPrecondition, message);
+        let (owner, canvas) = if path.is_empty() {
+            if chat.is_empty() || asked.extension_key.is_empty() {
+                return Err(invalid(
+                    "path, or root.name (a chat) and extension_key, required",
+                ));
+            }
+            if !extensions.enabled() {
+                return Err(off());
+            }
+            let root = Root { name: chat, ..Root::default() };
+            let scope = self.with(move |records| records.scope(root)).await?;
+            (Owner { workspace_id: scope.workspace, process_id: scope.chat }, None)
+        } else {
+            let place = document(&path);
+            let place = place.ok_or_else(|| not_found(format!("document {path} not found")))?;
+            if !is_valid_canvas_id(&place.1) {
+                return Err(invalid("Invalid canvas ID"));
+            }
+            if !extensions.enabled() {
+                return Err(off());
+            }
+            let of = place.clone();
+            let found = self.with(move |records| {
+                records.store.get_canvas(&of.0, &of.1).map_err(unusable)
+            });
+            let found = found.await?.filter(|canvas| field(canvas, "type") == EXTENSION_CANVAS);
+            let found = found.ok_or_else(|| not_found("Canvas not found".into()))?;
+            let chat = field(&found, "processId");
+            if chat.is_empty() {
+                return Err(refuse("Canvas has no owning conversation".into()).into());
+            }
+            (Owner { workspace_id: place.0, process_id: chat.to_owned() }, Some(place.1))
+        };
+        let workspace = owner.workspace_id.clone();
+        let opened = extensions.open_page(owner, canvas, asked.extension_key, asked.reload).await;
+        let opened = opened.map_err(|error| refuse(error.shown()))?;
+        let id = text(&opened.prop("canvasId"));
+        let record = self.with(move |records| {
+            records.store.get_canvas(&workspace, &id).map_err(unusable)
+        });
+        let record = record.await?;
+        let record =
+            record.ok_or_else(|| refuse("Canvas record is missing after opening".into()))?;
+        Ok(RunCanvasResponse {
+            file: Some(file_of(&record)),
+            url: text(&opened.prop("url")),
+            embed: text(&opened.prop("embed")),
+            instance_id: text(&opened.prop("instanceId")),
+            extension_key: text(&opened.prop("extensionKey")),
+            ..Default::default()
+        })
+    }
 }
 
 /// `DeleteFile` and `SearchFiles` on an artifacts root.
@@ -419,6 +496,7 @@ impl Records {
         let record = self
             .store
             .get_canvas(&workspace, &artifact)
+            .map_err(unusable)?
             .ok_or_else(|| not_found(format!("document {id} not found")))?;
         Ok(Found { workspace, id: artifact, record })
     }
@@ -431,17 +509,31 @@ impl Records {
         }
         if !chat.is_empty() {
             let workspace = self.chat_workspace(chat)?;
-            let here = workspace.filter(|ws| self.store.get_canvas(ws, id).is_some());
-            return here.map(|ws| Some((ws, id.to_owned()))).ok_or(Answer::Decline);
+            if let Some(ws) = workspace {
+                if self.store.get_canvas(&ws, id).map_err(unusable)?.is_some() {
+                    return Ok(Some((ws, id.to_owned())));
+                }
+            }
+            return Err(Answer::Decline);
         }
-        let mut found: Vec<Json> = self
-            .store
-            .find_workspace_ids(id)
-            .iter()
-            .filter_map(|workspace| self.store.get_canvas(workspace, id))
-            .collect();
+        let mut found = Vec::new();
+        for workspace in self.store.find_workspace_ids(id).map_err(unusable)? {
+            found.extend(self.store.get_canvas(&workspace, id).map_err(unusable)?);
+        }
         found.sort_by(|a, b| field(b, "updatedAt").cmp(field(a, "updatedAt")));
         Ok(found.first().map(|record| (field(record, "workspaceId").to_owned(), id.to_owned())))
+    }
+}
+
+/// The records can't be read: above all, the artifacts folder is not there.
+pub(super) fn unusable(error: Failure) -> Answer {
+    refused_or("reading the artifacts", error)
+}
+
+pub(super) fn refused_or(what: &str, error: Failure) -> Answer {
+    match error.code.as_deref() {
+        Some(FOLDER_MISSING) => ConnectError::new(Code::FailedPrecondition, error.message).into(),
+        _ => failed(what, error.message),
     }
 }
 

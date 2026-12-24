@@ -32,6 +32,11 @@ pub fn failure_text_json() -> String {
     .stringify()
 }
 
+/// The message of this name.
+pub fn failure_text(name: &str) -> &'static str {
+    FAILURE_TEXT.iter().find(|(kind, _)| *kind == name).map_or("", |(_, text)| *text)
+}
+
 /// `/\.(?:png|jpe?g|gif|webp)$/i.test(path)`.
 pub fn is_image_path(path: &str) -> bool {
     let lower = path.get(path.len().saturating_sub(5)..).map(str::to_ascii_lowercase);

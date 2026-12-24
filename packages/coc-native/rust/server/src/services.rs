@@ -312,6 +312,7 @@ pub type StreamHandler = Arc<dyn Fn(Codec, Bytes) -> Items + Send + Sync>;
 
 /// A plain HTTP request that this front answers itself.
 pub struct HttpCall {
+    pub peer: SocketAddr,
     pub path: String,
     pub query: Option<String>,
     pub headers: HeaderMap,
@@ -772,6 +773,16 @@ fn local_origin(headers: &HeaderMap) -> Option<&HeaderValue> {
     is_loopback_origin(origin.to_str().ok()?).then_some(origin)
 }
 
+/// Whether a program on this machine made this request, by an address of this
+/// machine: neither a phone, nor a web page whose host name leads here.
+pub fn from_this_machine(peer: SocketAddr, headers: &HeaderMap) -> bool {
+    let host = headers.get(header::HOST).and_then(|host| host.to_str().ok());
+    is_loopback(peer.ip())
+        && !from_phone(headers)
+        && host.is_some_and(|host| is_loopback_origin(&format!("http://{host}")))
+        && (!headers.contains_key(header::ORIGIN) || local_origin(headers).is_some())
+}
+
 /// The offset that a page token names; none starts at the first item.
 pub fn page_offset(token: &str) -> Result<u64, Answer> {
     let offset = coc_api_core::paging::parse_offset_token(&token.as_bytes().to_vec());
@@ -825,6 +836,17 @@ pub fn refuse(status: StatusCode, request: &HeaderMap) -> Response<ProxyBody> {
     *res.status_mut() = status;
     add_cors(res.headers_mut(), request);
     res
+}
+
+/// Headers a method's handler in Node sets on its answer (`ctx.responseHeader`),
+/// by the path of the call (`/coc.v1.<Service>/<Method>`, with or without `/rpc`).
+pub fn method_headers(path: &str) -> &'static [(&'static str, &'static str)] {
+    let method = path.trim_start_matches("/rpc").trim_start_matches('/');
+    match method {
+        // coc's `rpc/server-service.ts`: the live state of the server.
+        server_info::GET_SERVER => &[("cache-control", "no-store")],
+        _ => &[],
+    }
 }
 
 /// The response for an answered call, with the headers connect-node and coc's

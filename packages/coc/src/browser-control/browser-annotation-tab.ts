@@ -211,9 +211,9 @@ export class BrowserAnnotationTab {
                     image = await this.capture(event);
                 } catch (error) {
                     if (this.closed) return;
-                    await this.evaluateCommand({ action: 'captured', session: this.session, selection: event,
-                        error: (error instanceof Error ? error.message : String(error)).slice(0, 500) });
-                    events.push(event);
+                    const captureError = (error instanceof Error ? error.message : String(error)).slice(0, 500);
+                    await this.evaluateCommand({ action: 'captured', session: this.session, selection: event, error: captureError });
+                    events.push({ ...event, captureError });
                     continue;
                 }
                 if (this.closed) return;

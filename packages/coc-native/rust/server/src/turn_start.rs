@@ -1,4 +1,4 @@
-//! What is around the first turn of a chat when no Node server runs
+//! What is around a chat's turn when no Node server runs
 //! (`without_node`): the stream `run-task` and the queries `turn-event` and
 //! `turn-ended` that [`crate::turns`] and [`crate::chat_runner`] have for Node.
 //! Its rules are those of coc's `server/executors/process-lifecycle-runner.ts`
@@ -7,10 +7,15 @@
 //! [`TurnStarts::run`] finishes the record of the chat that
 //! [`crate::own_queues`] stored with its task, adds the user's message and hands
 //! the turn over. Then it waits for the turn's end, and settles a chat whose turn
-//! ended without saying so in the database.
+//! ended without saying so in the database. What a later message of a chat needs
+//! before and after its turn is in `follow_up`.
 //!
-//! What it cannot do yet fails the task and says so: tasks other than a chat's
-//! first message, a provider that CoC picks, and the pull request gate of plans.
+//! What it cannot do yet fails the task and says so: tasks that are no chats, a
+//! provider that CoC picks, and the pull request gate of plans.
+
+mod follow_up;
+
+pub(crate) use follow_up::came_since;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -21,7 +26,7 @@ use coc_native_core::executors::process_lifecycle::{as_plan_file_path, settled_s
 use coc_native_core::executors::{chat_mode, prompt_text};
 use coc_native_core::messaging::job_ledger::is_job_origin;
 use coc_native_core::preferences::Val;
-use coc_native_core::queue_ops::create::{chat_mode as known_mode, provider};
+use coc_native_core::queue_ops::create::{chat_mode as known_mode, provider as known_provider};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sqlite::{Database, Result as Stored};
 use coc_native_core::store::process_ops::{
@@ -44,14 +49,17 @@ use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::services::sandbox_thread_asks::relay_sender;
 use crate::stores::Stores;
 use crate::task_queues::TaskQueues;
+use crate::turn_after::TurnAfter;
+use crate::turn_context::{self, TurnPlaces};
 use crate::turn_end::{blocking, now_iso, ordered, spread, to_value};
 use crate::turn_prompt::first_style;
 use crate::turn_settings::sent_images;
-use crate::{turn_context, turn_writes};
+use crate::turn_writes;
 
 const PROMPT_PREVIEW: usize = 200;
+const TURN_FAILED: &str = "The turn failed in coc-server";
 
-/// The first turns that run now.
+/// The turns that run now.
 #[derive(Clone)]
 pub struct TurnStarts(Arc<Inner>);
 
@@ -61,7 +69,9 @@ struct Inner {
     settings: LiveConfig,
     locks: ChatLocks,
     running_work: Option<RunningWork>,
+    after: Option<TurnAfter>,
     data_dir: String,
+    places: TurnPlaces,
     /// By task.
     turns: Mutex<HashMap<String, Begun>>,
 }
@@ -71,6 +81,18 @@ struct Begun {
     chat: String,
     ended: Option<oneshot::Sender<End>>,
     tools: InventoryTurn,
+    /// The task's, with what is known by now.
+    payload: Js,
+    /// The chat's metadata before a later message changed it.
+    metadata: Option<Js>,
+}
+
+/// What a task that began comes to.
+enum Start {
+    Turn(Box<Begun>),
+    /// Nothing is left to do for it, which is its result.
+    Done(Option<&'static str>),
+    Stopped,
 }
 
 /// How a turn ended (coc's `ServerTurnEnd`).
@@ -122,20 +144,26 @@ fn failed(message: &str) -> Value {
     json!({ "outcome": "failed", "message": message })
 }
 
+fn done(result: Option<Value>) -> Value {
+    json!({ "outcome": "done", "result": result.map(|result| result.to_string()) })
+}
+
 fn cancelled() -> Value {
     json!({ "outcome": "cancelled" })
 }
 
 impl TurnStarts {
     /// `None` unless this process owns the queues and the chats.
-    pub fn new(stores: &Stores, data_dir: &str) -> Option<Self> {
+    pub fn new(stores: &Stores, data_dir: &str, places: TurnPlaces) -> Option<Self> {
         Some(Self(Arc::new(Inner {
             chats: stores.chats.clone()?,
             queues: stores.queue.clone()?,
             settings: stores.settings.clone()?,
             locks: stores.chat_delivery.as_ref().map(ChatDelivery::locks).unwrap_or_default(),
             running_work: stores.running_work.clone(),
+            after: stores.turn_after.clone(),
             data_dir: data_dir.to_owned(),
+            places,
             turns: Mutex::default(),
         })))
     }
@@ -143,7 +171,10 @@ impl TurnStarts {
     /// The answer to the query `name`; `None` for one that isn't about turns.
     pub async fn answer(&self, name: &str, body: &Value) -> Option<Result<Option<Value>, String>> {
         Some(match name {
-            "turn-context" => turn_context::answer(&self.0.settings, &self.0.data_dir, body),
+            "turn-context" => {
+                let own = &self.0;
+                turn_context::answer(&own.settings, &own.data_dir, &own.places, body).await
+            }
             "turn-event" => self.0.event(body).await,
             "turn-ended" => Ok(self.0.ended(body)),
             _ => return None,
@@ -161,11 +192,19 @@ impl TurnStarts {
         let end = match self.0.started(body) {
             Some(started) => {
                 let end = self.0.run(&started, &lines, &changed).await;
+                self.0.clean(&started);
                 changed(&started.chat);
                 end
             }
             // Stopped meanwhile.
-            None => cancelled(),
+            None => {
+                if let Some(stopped) = self.0.task(body) {
+                    self.0.stopped(&stopped).await;
+                    self.0.clean(&stopped);
+                    changed(&stopped.chat);
+                }
+                cancelled()
+            }
         };
         let _ = lines.send(end);
     }
@@ -182,13 +221,19 @@ impl Inner {
 
     /// The task, while it runs.
     fn started(&self, body: &Value) -> Option<Started> {
+        self.task(body).filter(|found| text(&found.task, "status") == "running")
+    }
+
+    fn task(&self, body: &Value) -> Option<Started> {
         let (queue, id) = (body["queue"].as_u64()?, body["task"].as_str()?);
         let found = self.queues.read(Some(queue), |queue| {
-            let task = queue.tasks.task(id).filter(|task| text(task, "status") == "running");
-            task.map(|task| (task.clone(), queue.root_path.to_owned()))
+            queue.tasks.task(id).map(|task| (task.clone(), queue.root_path.to_owned()))
         });
         let (task, folder) = found.into_iter().flatten().next()?;
-        let chat = format!("{QUEUE_PREFIX}{id}");
+        let chat = match text(&task.prop("payload"), "processId") {
+            "" => format!("{QUEUE_PREFIX}{id}"),
+            chat => chat.to_owned(),
+        };
         Some(Started { queue, folder, task, id: id.to_owned(), chat })
     }
 
@@ -207,32 +252,44 @@ impl Inner {
         if kind != "chat" {
             return failed(&needs_node(&format!("tasks of the kind '{kind}'")));
         }
-        if payload.prop("processId").truthy() {
-            return failed(&needs_node("the later messages of a chat"));
-        }
-        let begun = match self.begin(started).await {
-            Ok(Some(begun)) => begun,
-            Ok(None) => return cancelled(),
+        let later = started.later();
+        let start = match later {
+            true => self.begin_later(started).await,
+            false => self.begin(started).await,
+        };
+        let begun = match start {
+            Ok(Start::Turn(begun)) => begun,
+            Ok(Start::Done(result)) => return done(result.map(|result| json!(result))),
+            Ok(Start::Stopped) => {
+                self.stopped(started).await;
+                return cancelled();
+            }
             Err(message) => {
-                if let Err(error) = self.keep_unstarted(started, &message).await {
+                let kept = match later {
+                    true => self.fail_later(started, &message).await,
+                    false => self.keep_unstarted(started, &message).await,
+                };
+                if let Err(error) = kept {
                     eprintln!("[coc-server] could not record the failed start of a chat: {error}");
                 }
                 return failed(&message);
             }
         };
         let (ended, end) = oneshot::channel();
-        self.turns().insert(started.id.clone(), Begun { ended: Some(ended), ..begun });
+        // As JSON text, which keeps the keys in this order.
+        let payload =
+            begun.payload.spread(vec![("provider", Js::str(&*begun.tools.provider))]).stringify();
+        let metadata = begun.metadata.as_ref().map(to_value);
+        self.turns().insert(started.id.clone(), Begun { ended: Some(ended), ..*begun });
         let _handed = Handed(self, &started.id);
         changed(&started.chat);
-        // As JSON text, which keeps the keys in this order.
-        let provider = self.turns().get(&started.id).map(|turn| turn.tools.provider.clone());
-        let payload = payload.spread(vec![("provider", Js::opt_str(provider.as_deref()))]);
         let _ = lines.send(json!({ "turn": {
             "processId": started.chat,
+            "metadata": metadata,
             "enqueuedAt": to_value(&started.task.prop("createdAt")),
             // Nothing here can show one yet.
             "signIns": false,
-            "payload": payload.stringify(),
+            "payload": payload,
             "config": started.task.prop("config").stringify().unwrap_or_else(|| "{}".to_owned()),
         }}));
         let end = tokio::select! {
@@ -241,15 +298,17 @@ impl Inner {
             () = lines.closed() => None,
         };
         let end = end.unwrap_or(End::Failed { message: None });
+        if later {
+            return self.end_later(started, end).await;
+        }
         match end {
             // The reply and the chat's state are stored by then.
             End::Done { response, session_id } => {
-                let result = json!({ "response": response, "sessionId": session_id });
-                json!({ "outcome": "done", "result": result.to_string() })
+                done(Some(json!({ "response": response, "sessionId": session_id })))
             }
             End::Cancelled => cancelled(),
             End::Failed { message } => {
-                let message = message.unwrap_or_else(|| "The turn failed in coc-server".to_owned());
+                let message = message.unwrap_or_else(|| TURN_FAILED.to_owned());
                 if let Err(error) = self.settle(started, &message).await {
                     eprintln!("[coc-server] could not record the failed turn of a chat: {error}");
                 }
@@ -258,8 +317,8 @@ impl Inner {
         }
     }
 
-    /// Do what comes before the turn; `None` when the task was stopped.
-    async fn begin(&self, started: &Started) -> Result<Option<Begun>, String> {
+    /// Do what comes before a chat's first turn.
+    async fn begin(&self, started: &Started) -> Result<Start, String> {
         let database = self.database()?;
         let config = self.settings.snapshot().ok_or("the settings are not open")?.config;
         let (task, folder) = (started.task.clone(), started.folder.clone());
@@ -268,18 +327,12 @@ impl Inner {
         let plan = plan.map_err(|error| error.to_string())??;
         let _held = self.locks.hold(&started.chat).await;
         if !self.still_runs(started) {
-            return Ok(None);
+            return Ok(Start::Stopped);
         }
         let workspace = plan.record.iter().find(|(key, _)| *key == "metadata");
         let workspace = workspace.map(|(_, metadata)| text(metadata, "workspaceId").to_owned());
-        let mut tools = InventoryTurn {
-            workspace_id: workspace.unwrap_or_default(),
-            process_id: started.chat.clone(),
-            turn_id: uuid::Uuid::new_v4().to_string(),
-            turn_index: 0.0,
-            provider: plan.provider.clone(),
-            started_at: iso_from_millis(now_millis()),
-        };
+        let mut tools =
+            tools_of(&started.chat, &workspace.unwrap_or_default(), plan.provider.clone(), 0.0);
         let (chat, task) = (started.chat.clone(), started.id.clone());
         let tools = blocking(&database, "the start of a chat", move |database| {
             ensure_tool_inventory_table(database)?;
@@ -292,7 +345,8 @@ impl Inner {
         let tools = tools.await?;
         let named = Js::obj(vec![("processId", Js::str(&*started.chat))]);
         self.queues.make(started.queue, "amendTask", &[Js::str(&*started.id), named])?;
-        Ok(Some(Begun { chat: started.chat.clone(), ended: None, tools }))
+        let (chat, payload) = (started.chat.clone(), started.task.prop("payload"));
+        Ok(Start::Turn(Box::new(Begun { chat, ended: None, tools, payload, metadata: None })))
     }
 
     /// Keep the message of a chat that failed before its first turn, so that it
@@ -347,8 +401,11 @@ impl Inner {
         let (Some(task), Some(kind)) = (body["task"].as_str(), event["kind"].as_str()) else {
             return Ok(None);
         };
-        let turn = self.turns().get(task).map(|turn| (turn.chat.clone(), turn.tools.clone()));
-        let Some((chat, tools)) = turn else { return Ok(Some(json!({}))) };
+        let turn = self
+            .turns()
+            .get(task)
+            .map(|turn| (turn.chat.clone(), turn.tools.clone(), turn.metadata.is_some()));
+        let Some((chat, tools, later)) = turn else { return Ok(Some(json!({}))) };
         let value = event["value"].clone();
         match kind {
             "prepared" => {
@@ -359,6 +416,11 @@ impl Inner {
                         Some(spread(metadata, vec![("systemPrompt", prompt)]))
                     })
                     .await?;
+                }
+                if let Some(effort) = event.get("chatEffort").filter(|_| later) {
+                    let effort = Js::from_value(effort);
+                    self.note(&chat, move |metadata| follow_up::with_effort(metadata, effort))
+                        .await?;
                 }
             }
             "tools" => {
@@ -456,6 +518,17 @@ impl Inner {
     }
 }
 
+fn tools_of(chat: &str, workspace: &str, provider: String, turn_index: f64) -> InventoryTurn {
+    InventoryTurn {
+        workspace_id: workspace.to_owned(),
+        process_id: chat.to_owned(),
+        turn_id: uuid::Uuid::new_v4().to_string(),
+        turn_index,
+        provider,
+        started_at: iso_from_millis(now_millis()),
+    }
+}
+
 fn residual(rule: &str, value: &Value) -> Result<Value, String> {
     shared_runtime::call(rule, &json!([value])).map_err(str::to_owned)
 }
@@ -484,12 +557,12 @@ fn plan(database: &Database, config: &Js, task: &Js, folder: &str) -> Result<Pla
     }
 
     let (own, default) = (payload.prop("provider"), config.prop("defaultProvider"));
-    let named = match provider(&own) {
+    let named = match known_provider(&own) {
         Some(named) => named,
         None if is_true(&context.prop("autoProviderRouting"), "requested") => {
             return Err(needs_node("chats whose provider CoC picks"));
         }
-        None => provider(&default).unwrap_or("copilot"),
+        None => known_provider(&default).unwrap_or("copilot"),
     };
     let model = models::resolve_for_provider(&Js::str(named), &asked.prop("model"))?;
     if is_true(&model, "coerced") {

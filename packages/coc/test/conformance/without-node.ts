@@ -14,8 +14,9 @@ const FAKE_CLAUDE = path.resolve(__dirname, '../fixtures/claude-remote/fake-clau
 /**
  * Start one with its files in `dir`: `data`, the folder `repo` for the repo `repo`, whose settings are
  * `preferences`, `cli.log` and `claude.log` with what the CLIs got, and `cli.pid` of the Copilot CLI.
+ * `config` is added to its settings, `env` to its environment.
  */
-export function startWithoutNode(dir: string, repo: string, preferences: object = {}): Promise<RustFront> {
+export function startWithoutNode(dir: string, repo: string, preferences: object = {}, config = '', env: Record<string, string> = {}): Promise<RustFront> {
     for (const folder of [`data/repos/${repo}`, 'repo', 'home', 'node_modules/@plusplusoneplusplus/forge/resources']) {fs.mkdirSync(path.join(dir, folder), { recursive: true });}
     const program = path.join(dir, 'copilot.cjs');
     fs.writeFileSync(program, `require('fs').writeFileSync(${JSON.stringify(path.join(dir, 'cli.pid'))}, String(process.pid));\nrequire(${JSON.stringify(FAKE_COPILOT)});\n`);
@@ -24,7 +25,7 @@ export function startWithoutNode(dir: string, repo: string, preferences: object 
     writeFakeProgram(path.join(dir, 'node_modules/@anthropic-ai', `claude-agent-sdk-${platform}`, 'claude'), FAKE_CLAUDE);
     const entry = path.join(dir, 'entry.cjs');
     fs.writeFileSync(entry, 'throw new Error("this test runs without Node");\n');
-    fs.writeFileSync(path.join(dir, 'data/config.yaml'), 'defaultProvider: copilot\nclaude:\n  enabled: true\ndangerousCommandGuard:\n  enabled: true\nterminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\n');
+    fs.writeFileSync(path.join(dir, 'data/config.yaml'), 'defaultProvider: copilot\nclaude:\n  enabled: true\ndangerousCommandGuard:\n  enabled: true\nterminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\n' + config);
     fs.writeFileSync(path.join(dir, `data/repos/${repo}/preferences.json`), JSON.stringify(preferences));
     return startRustFront('127.0.0.1', {
         ...everythingInRust(),
@@ -37,5 +38,6 @@ export function startWithoutNode(dir: string, repo: string, preferences: object 
         ANTHROPIC_API_KEY: 'fake',
         FAKE_CLAUDE_LOG: path.join(dir, 'claude.log'),
         FAKE_CLAUDE_LAST_LINE: '1',
+        ...env,
     }, false, path.join(dir, 'data'), [], entry);
 }

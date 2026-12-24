@@ -53,6 +53,7 @@ use crate::teams_connection::graph::Message;
 use crate::workspace_directory::Directory;
 
 use crate::teams_connection::{ChannelReader, Known, NewMessage, TeamsConnection, Threads};
+use crate::teams_launches::Launches;
 use crate::teams_own_commands::{self as own_commands, OwnCommands, OwnCommandsStatus};
 use crate::teams_reactions::{self as reactions, Reactions, ReactionsStatus};
 use crate::teams_replies::Compliance;
@@ -200,7 +201,7 @@ impl Messaging {
     }
 
     /// Settles what an earlier run left; the first call counts.
-    async fn restore(&self) -> Result<(), String> {
+    pub(crate) async fn restore(&self) -> Result<(), String> {
         if self.0.past.borrow().is_none() {
             let past = self.open();
             if let Ok(past) = &past {
@@ -303,6 +304,7 @@ impl Messaging {
         OwnCommands::new(own_commands::Parts {
             teams: self.0.apps.teams.clone(),
             chats: self.own_chats(),
+            launches: self.launches(&node),
             compliance: self.compliance(node),
             status: self.0.own_commands.clone(),
         })
@@ -312,6 +314,7 @@ impl Messaging {
         Reactions::new(reactions::Parts {
             teams: self.0.apps.teams.clone(),
             chats: self.own_chats(),
+            launches: self.launches(&node),
             compliance: self.compliance(node),
             status: self.0.reactions.clone(),
         })
@@ -319,6 +322,13 @@ impl Messaging {
 
     fn own_chats(&self) -> Arc<OwnChats> {
         Arc::new(OwnChats { chats: self.0.chats.clone(), queues: self.0.queues.clone() })
+    }
+
+    /// `None` while Node queues what starts in the user's own Teams chats.
+    fn launches(&self, node: &Upstream) -> Option<Launches> {
+        let chats = self.own_chats();
+        let admission = admission(&self.0.apps, &chats, node)?;
+        Some(Launches { chats, admission })
     }
 
     fn compliance(&self, node: Upstream) -> Compliance {
@@ -360,6 +370,21 @@ impl Messaging {
         past?.call("track", job).await.map_err(|error| error.message)
     }
 
+    pub fn own_commands_status(&self) -> Value {
+        self.0.own_commands.shown()
+    }
+
+    pub(crate) fn reactions_status(&self) -> Value {
+        self.0.reactions.shown()
+    }
+
+    /// Ask the questions of a turn of this process in the chat app it came
+    /// from too, if any. They wait in their chat.
+    pub(crate) async fn ask(&self, request: Request, questions: Vec<Js>) -> Result<(), String> {
+        self.parts().await?.questions.ask(request, questions, None);
+        Ok(())
+    }
+
     async fn past(&self) -> Result<Past, String> {
         let mut past = self.0.past.subscribe();
         let past = past.wait_for(Option::is_some).await.map_err(|error| error.to_string())?;
@@ -376,8 +401,8 @@ impl Messaging {
 
     async fn call(&self, op: &str, input: &Js) -> Result<Value, ChannelError> {
         match op {
-            "own-commands-status" => return Ok(self.0.own_commands.shown()),
-            "reactions-status" => return Ok(self.0.reactions.shown()),
+            "own-commands-status" => return Ok(self.own_commands_status()),
+            "reactions-status" => return Ok(self.reactions_status()),
             "restore" => self.restore().await.map_err(internal)?,
             "track" | "queue-result" | "reconcile" => {
                 self.past().await.map_err(internal)?.call(op, input).await?;

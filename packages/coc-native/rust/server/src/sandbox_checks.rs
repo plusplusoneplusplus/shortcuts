@@ -159,11 +159,15 @@ fn space(about: &std::fs::Metadata) -> u64 {
 }
 
 /// Look now and then, until this process ends.
-pub async fn start(reads: Reads) {
-    match query_and_wait(&reads.node, "sandbox-recovered", &json!({})).await {
-        Ok(answer) if answer["host"] == true => {}
-        Ok(_) => return,
-        Err(error) => return eprintln!("[coc-server] no sandbox checks: {error}"),
+pub async fn start(reads: Reads, stop: tokio_util::sync::CancellationToken) {
+    let answer = crate::startup_retry::until_ready(
+        &stop,
+        "[coc-server] sandbox checks: waiting for recovery",
+        || async { query_and_wait(&reads.node, "sandbox-recovered", &json!({})).await },
+    )
+    .await;
+    if !answer.is_some_and(|answer| answer["host"] == true) {
+        return;
     }
     let first = reads.clone();
     tokio::spawn(async move {

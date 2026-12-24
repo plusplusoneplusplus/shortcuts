@@ -63,6 +63,7 @@ mod kusto;
 pub mod language_servers;
 pub mod live;
 pub mod live_config;
+pub(crate) mod markdown_page;
 pub mod mcp_client;
 pub mod mcp_sign_ins;
 pub mod messaging;
@@ -72,18 +73,30 @@ pub mod messaging_commands;
 pub mod notes_sync;
 pub mod one_shot;
 pub mod own_answers;
+mod own_browser;
+mod own_canvases;
 mod own_cards;
 mod own_changes;
+pub mod own_chat_apps;
+mod own_chat_edits;
 mod own_chat_ends;
+mod own_chat_histories;
+mod own_mcp;
+mod own_messages;
+mod own_peers;
+mod own_project_pauses;
 mod own_projects;
 mod own_providers;
+mod own_pull_requests;
+mod own_questions;
 mod own_queues;
 mod own_sandboxes;
+mod own_schedules;
 mod own_skills;
 pub mod own_start;
 mod own_stop;
 pub mod own_turn_tools;
-mod owner_defaults;
+pub mod owner_defaults;
 pub mod page_sockets;
 pub mod pairings;
 pub mod peer_links;
@@ -92,6 +105,7 @@ pub mod peer_rpc_client;
 pub mod phone_ports;
 pub mod plan_pr_watches;
 pub mod pr_watches;
+mod project_clones;
 pub mod project_replies;
 pub mod prompt_completion;
 pub mod proxy;
@@ -106,6 +120,7 @@ mod restart_recovery;
 pub mod rpc;
 pub mod running_work;
 mod sandbox_checks;
+mod sandbox_plugins;
 mod sandbox_pull_requests;
 mod sandbox_setup;
 pub mod sandboxes;
@@ -117,6 +132,7 @@ pub mod services;
 mod shell_scripts;
 pub mod snippets;
 pub mod start_chores;
+mod startup_retry;
 pub mod storage_accounts;
 pub mod stores;
 pub mod streams;
@@ -124,6 +140,7 @@ pub mod task_queues;
 pub mod teams_answers;
 pub mod teams_chats;
 pub mod teams_connection;
+pub mod teams_launches;
 pub mod teams_mcp_tokens;
 pub mod teams_own_commands;
 pub mod teams_reactions;
@@ -137,6 +154,7 @@ pub mod transforms;
 pub mod turn_after;
 mod turn_context;
 pub mod turn_end;
+mod turn_folder;
 pub mod turn_goal;
 pub mod turn_guard;
 pub mod turn_prompt;
@@ -451,7 +469,7 @@ impl Ended {
 /// Run the front until it ends. The error is for a start that nobody could try.
 pub fn run_to_end(options: cli::Options) -> Result<Ended, String> {
     serve_loop::take();
-    owner_defaults::take();
+    owner_defaults::take(options.without_node);
     let found = || {
         let exe = std::env::current_exe().ok();
         let cwd = std::env::current_dir().ok();
@@ -487,6 +505,12 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
             return Ended::before_ready(2);
         }
     };
+    if let (Some(logs), false) = (&stores.logs, options.without_node) {
+        if let Err(error) = log_lines::show(logs.clone()) {
+            eprintln!("[coc-server] {error}");
+            return Ended::before_ready(2);
+        }
+    }
     let turns_here = match chat_turns_here(&stores, &entry) {
         Ok(turns) => turns,
         Err(error) => {
@@ -494,8 +518,8 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
             return Ended::before_ready(2);
         }
     };
-    let missing = |options: &[String]| match (process_store_owners(), process_turn_owners()) {
-        (Ok(stores), Ok(turns)) => without_node::missing(stores, &owners, turns, options),
+    let missing = || match (process_store_owners(), process_turn_owners()) {
+        (Ok(stores), Ok(turns)) => without_node::missing(stores, &owners, turns),
         // A bad switch has stopped the start above.
         _ => Vec::new(),
     };
@@ -590,7 +614,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
     } else {
         None
     };
-    let left = home.as_ref().map(|home| home.options_left()).unwrap_or_default();
+    let mcp = home.as_ref().is_some_and(own_start::Home::mcp);
     let drain = home.as_ref().and_then(own_start::Home::drain);
 
     if let Some(mut child_stdin) = node.as_mut().and_then(|node| node.stdin.take()) {
@@ -647,6 +671,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
     tokio::pin!(health);
     let mut health_done = false;
     let mut signals = Signals::new();
+    let startup_stop = CancellationToken::new();
     let (mut ready, mut stopped) = (false, false);
     let (without_node, controlled) = (options.without_node, options.forward_stdin);
     // Else the Node child reads it.
@@ -662,6 +687,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
         tokio::select! {
             Some(may_finish) = control.recv() => {
                 stopped = true;
+                startup_stop.cancel();
                 if stops_at_once(&own, &mut stopping, may_finish.then_some(Duration::MAX)) {
                     break 0;
                 }
@@ -767,6 +793,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                             if let Some(starts) = &stores.thread_starts {
                                 links.start_threads(starts);
                             }
+                            if let Some(moves) = &stores.thread_moves {
+                                links.move_threads(moves);
+                            }
                         }
                         if let Some(projects) = &stores.projects {
                             projects.start(&node);
@@ -774,6 +803,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         let mut services = services::Registry::for_owners(&owners, &node, &stores);
                         if let Some(answers) = &own_answers {
                             answers.serve_health(&mut services);
+                            answers.serve_mcp(&mut services, mcp);
                         }
                         services
                     });
@@ -803,7 +833,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         tokio::spawn(delivery.start(node.clone()));
                     }
                     if let Some(timers) = stores.chat_timers.clone() {
-                        tokio::spawn(timers.start(node.clone()));
+                        tokio::spawn(timers.start(node.clone(), startup_stop.clone()));
                     }
                     if let Some(watches) = stores.pr_watches.clone() {
                         tokio::spawn(watches.start(node.clone()));
@@ -815,13 +845,16 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         tokio::spawn(runs.start(node.clone()));
                     }
                     if let Some(sandboxes) = stores.sandboxes.clone() {
-                        tokio::spawn(sandboxes.check_regularly());
+                        tokio::spawn(sandboxes.check_regularly(startup_stop.clone()));
                     }
                     if let Some(starts) = &stores.thread_starts {
                         starts.start(&node);
                     }
                     if let Some(plans) = stores.linked_plans.clone() {
                         tokio::spawn(plans.start(node.clone()));
+                    }
+                    if let Some(moves) = stores.thread_moves.clone() {
+                        tokio::spawn(moves.start(node.clone()));
                     }
                     if let Some(results) = &stores.thread_results {
                         results.start(node.clone());
@@ -836,23 +869,25 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         tokio::spawn(work.watch(node.clone()));
                     }
                     if let Some(notes) = stores.notes_sync.clone() {
-                        tokio::spawn(notes.start(node.clone()));
+                        tokio::spawn(notes.start(node.clone(), startup_stop.clone()));
                     }
                     if let Some(auto_pull) = stores.auto_pull.clone() {
-                        tokio::spawn(async move { auto_pull.start(node).await });
+                        let (node, stop) = (node.clone(), startup_stop.clone());
+                        tokio::spawn(async move { auto_pull.start(node, stop).await });
                     }
                     let _ = ready_tx.send(Readiness::Ready(upstream));
                     ready = true;
                     if let Some(file) = &options.ready_file {
-                        if let Err(error) = std::fs::write(file, "") {
+                        if let Err(error) = std::fs::write(file, format!("{public}\n")) {
                             eprintln!("[coc-server] cannot write {}: {error}", file.display());
                         }
                     }
                     if let Some(answers) = own_answers {
+                        answers.start_extensions(&command.node).await;
                         answers.begin().await;
                         own = Some(answers);
                         eprintln!("[coc-server] ready, without Node, so these are missing:");
-                        for line in missing(&left) {
+                        for line in missing() {
                             eprintln!("[coc-server]   - {line}");
                         }
                         continue;
@@ -881,6 +916,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
             }
             signal = signals.recv() => {
                 stopped = true;
+                startup_stop.cancel();
                 match &mut node {
                     Some(node) => child::forward_signal(node, signal),
                     None if stops_at_once(&own, &mut stopping, drain) => break 0,
@@ -889,6 +925,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
             }
         }
     };
+    startup_stop.cancel();
     // Last, so that whoever started this process shows the reason.
     let code = match stores.chats.as_ref().and_then(ChatDatabase::failure) {
         Some(reason) => {

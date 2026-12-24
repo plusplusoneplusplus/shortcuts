@@ -3,6 +3,9 @@
 //! the `.github/schedules/` writer and the snapshot repository's schedule
 //! files and `schedule_runs` rows.
 
+#[path = "support/chat_database.rs"]
+mod chat_database;
+
 use std::path::Path;
 
 use coc_native_core::js_yaml;
@@ -225,6 +228,29 @@ fn insert_row(db: &Database, row: &Json) {
     .unwrap();
 }
 
+#[test]
+fn cancelled_runs_are_trimmed_like_other_finished_runs() {
+    let db = Database::open(":memory:", false).unwrap();
+    db.exec(SCHEDULE_RUNS_SQL).unwrap();
+    for (id, status, time) in [
+        ("old-cancelled", "cancelled", "2026-01-01"),
+        ("new-cancelled", "cancelled", "2026-01-02"),
+        ("running", "running", "2026-01-03"),
+    ] {
+        let row = Json::parse(&format!(
+            r#"{{"id":"{id}","scheduleId":"s","repoId":"r","startedAt":"{time}","status":"{status}"}}"#
+        ))
+        .unwrap();
+        insert_row(&db, &row);
+    }
+    schedule_run::trim_runs(&db, "r", 2).unwrap();
+    let runs = schedule_run::load_runs(&db, "r", "s").unwrap();
+    assert_eq!(
+        runs.iter().map(|run| run.id.as_str()).collect::<Vec<_>>(),
+        ["running", "new-cancelled"]
+    );
+}
+
 fn value_json(value: &Value) -> Json {
     match value {
         Value::Null => Json::Null,
@@ -240,6 +266,18 @@ fn sorted_object(json: &Json) -> Vec<(String, Json)> {
     let mut entries = entries.clone();
     entries.sort_by(|a, b| a.0.cmp(&b.0));
     entries
+}
+
+/// Expected JSON with its numbers as the database gives them back.
+fn read_back(json: &Json) -> Json {
+    match json {
+        Json::Num(number) => Json::Num(chat_database::read_back(*number)),
+        Json::Arr(items) => Json::Arr(items.iter().map(read_back).collect()),
+        Json::Obj(entries) => {
+            Json::Obj(entries.iter().map(|(key, value)| (key.clone(), read_back(value))).collect())
+        }
+        other => other.clone(),
+    }
 }
 
 /// Test-only stand-in for coc's js-yaml read of existing schedule ids: the
@@ -270,7 +308,7 @@ fn snapshot_repository_matches_typescript() {
     for scenario in items(&golden, "snapshot") {
         let name = s(scenario, "name");
         let (_guard, root) = temp_root();
-        let db = Database::open(":memory:", false).unwrap();
+        let db = chat_database::open();
         db.exec(SCHEDULE_RUNS_SQL).unwrap();
         for row in scenario.get("rows").and_then(Json::as_array).unwrap_or(&[]) {
             insert_row(&db, row);
@@ -322,7 +360,7 @@ fn snapshot_repository_matches_typescript() {
             .map(|row| row.iter().map(|(k, v)| (k.clone(), value_json(v))).collect())
             .collect();
         let expected: Vec<Vec<(String, Json)>> =
-            items(scenario, "dbRows").iter().map(sorted_object).collect();
+            items(scenario, "dbRows").iter().map(|row| sorted_object(&read_back(row))).collect();
         assert_eq!(rows, expected, "{name}");
 
         let groups = schedule_run::snapshot_runs_by_repo(&db).unwrap();
@@ -339,14 +377,14 @@ fn snapshot_repository_matches_typescript() {
         let expected: Vec<Json> = items(scenario, "collectedRuns")
             .iter()
             .filter(|group| !items(group, "scheduleRuns").is_empty())
-            .cloned()
+            .map(read_back)
             .collect();
         assert_eq!(groups, expected, "{name}");
         assert_eq!(schedule_run::count_runs(&db).unwrap(), num(scenario, "count"), "{name}");
         schedule_run::delete_all_runs(&db).unwrap();
         assert_eq!(schedule_run::count_runs(&db).unwrap(), 0.0);
     }
-    let db = Database::open(":memory:", false).unwrap();
+    let db = chat_database::open();
     assert!(schedule_run::count_runs(&db).is_err());
     assert!(schedule_run::snapshot_runs_by_repo(&db).is_err());
 }

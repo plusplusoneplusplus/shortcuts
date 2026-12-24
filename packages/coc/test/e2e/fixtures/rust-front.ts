@@ -1,27 +1,24 @@
 /**
- * COC_E2E_OWNERS=all runs the browser tests against a server whose every store
- * and service is in coc-server: each fixture server gets its own coc-server in
- * front of it, and the page talks to that one. The server itself stays in the
+ * The browser tests run as users do: each fixture server gets its own
+ * coc-server in front of it, which owns what it owns by default, and the page
+ * talks to that one. COC_E2E_OWNERS=all gives it every store and service. The server itself stays in the
  * test process, where the tests reach its mock AI, so chat turns stay with Node.
  * The switches are the whole process's, so a second server gets a process of
  * its own (`secondary-server.ts`).
  */
-import { everythingInRust } from '../../helpers/rust-switches';
+import { defaultsInRust, everythingInRust } from '../../helpers/rust-switches';
 import { findCocServerBinary, spawnFrontBesideStandIn, type FrontProcess } from '../../helpers/stand-in-front';
 
 const { prepareChatDatabase } = require('../../../dist/server/front');
 
-export const EVERYTHING_IN_RUST = process.env.COC_E2E_OWNERS === 'all';
-
 /**
  * Start a coc-server, for a server whose process gets `env`: the switches, and
- * what coc-server gives its Node child. Undefined when the tests run without one.
+ * what coc-server gives its Node child.
  */
-export async function spawnE2EFront(): Promise<{ front: FrontProcess; env: Record<string, string> } | undefined> {
-    if (!EVERYTHING_IN_RUST) {return undefined;}
+export async function spawnE2EFront(): Promise<{ front: FrontProcess; env: Record<string, string> }> {
     const binary = findCocServerBinary();
-    if (!binary) {throw new Error('COC_E2E_OWNERS=all needs coc-server: npm run build:native:core -w packages/coc-native');}
-    const owners = everythingInRust(false);
+    if (!binary) {throw new Error('The browser tests need coc-server: npm run build:native:core -w packages/coc-native');}
+    const owners = process.env.COC_E2E_OWNERS === 'all' ? everythingInRust(false) : defaultsInRust();
     const front = await spawnFrontBesideStandIn(binary, owners);
     const { hostname, port } = new URL(front.url);
     return { front, env: {
@@ -33,14 +30,9 @@ export async function spawnE2EFront(): Promise<{ front: FrontProcess; env: Recor
     } };
 }
 
-/**
- * Start a coc-server for the server this process starts next on `dataDir`.
- * Answers it, or undefined when the tests run without one.
- */
-export async function startE2EFront(dataDir: string): Promise<FrontProcess | undefined> {
-    const started = await spawnE2EFront();
-    if (!started) {return undefined;}
-    const { front, env } = started;
+/** Start a coc-server for the server this process starts next on `dataDir`. */
+export async function startE2EFront(dataDir: string): Promise<FrontProcess> {
+    const { front, env } = await spawnE2EFront();
     // The server takes them out of the environment again.
     Object.assign(process.env, env);
     try {

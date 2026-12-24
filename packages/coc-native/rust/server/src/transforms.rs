@@ -4,10 +4,11 @@
 //! model, such as decisions (`decisions`) and dictation fixes (`voice`).
 //!
 //! `copilot.transformTransport` in the config picks the way, and Node says which
-//! it started with: `sdk` runs one turn of the Copilot CLI ([`OneShots`]),
-//! `direct` sends the text to Copilot's own endpoint
-//! ([`coc_native_core::copilot_http`]) with the account the CLI is signed in to.
-//! That token is read here and stays here. Neither way falls back to the other.
+//! it started with (without Node, [`crate::own_providers`]): `sdk` runs one turn
+//! of the Copilot CLI ([`OneShots`]), `direct` sends the text to Copilot's own
+//! endpoint ([`coc_native_core::copilot_http`]) with the account the CLI is
+//! signed in to. That token is read here and stays here. Neither way falls back
+//! to the other.
 //! A picture always goes to the CLI, because the endpoint takes only text.
 
 use std::sync::Arc;

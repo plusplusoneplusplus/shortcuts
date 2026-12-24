@@ -1,6 +1,9 @@
 //! `result` and `structured_result` live in `process_results`, not in the
 //! `processes` row, so list reads never walk a large result's overflow pages.
 
+#[path = "support/chat_database.rs"]
+mod chat_database;
+
 use coc_native_core::sqlite::process_reads::{self, ProcessFilter};
 use coc_native_core::sqlite::{Database, Parameters, Row, Value};
 use coc_native_core::store::{process, schema};
@@ -34,7 +37,7 @@ fn scalar(database: &Database, sql: &str) -> Value {
 }
 
 fn open() -> Database {
-    let database = Database::open(":memory:", false).unwrap();
+    let database = chat_database::open();
     schema::initialize(&database).unwrap();
     database
 }
@@ -125,7 +128,8 @@ fn upgrading_from_v42_moves_stored_results_once() {
 
 #[test]
 fn summaries_and_list_reads_do_not_read_results() {
-    let database = open();
+    let database = Database::open(":memory:", false).unwrap();
+    schema::initialize(&database).unwrap();
     // A result too large to read back quickly if a summary touched it.
     let big = "r".repeat(4 << 20);
     for index in 0..20 {

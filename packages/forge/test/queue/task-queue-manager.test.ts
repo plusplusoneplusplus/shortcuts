@@ -3841,6 +3841,16 @@ describe('amendTask', () => {
     const input = (id: string) => ({ id, type: 'chat', priority: 'normal' as const,
         payload: { prompt: 'hi', provider: 'auto' }, config: { model: 'm1', reasoningEffort: 'high' as const } });
 
+    it('retains execution output when the task moves to failed history', () => {
+        const manager = new TaskQueueManager();
+        manager.enqueue(input('a'));
+        const task = manager.markStarted('a')!;
+        const result = { success: false, result: { stdout: 'partial', stderr: 'details', exitCode: 3 } };
+        manager.amendTask(task, { result });
+        manager.markFailed('a', 'Exit code 3');
+        expect(manager.getTask('a')).toMatchObject({ status: 'failed', error: 'Exit code 3', result });
+    });
+
     it('sets and removes the named fields of a running task without an event', () => {
         const manager = new TaskQueueManager();
         manager.enqueue(input('a'));

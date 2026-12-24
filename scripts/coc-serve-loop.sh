@@ -3,7 +3,8 @@
 # Runs `coc serve` in a rebuild-restart loop.
 # Hit POST /api/admin/restart from any browser/node to trigger a rebuild + restart.
 #
-# 1. Builds all coc packages (forge → coc) and npm-links them.
+# 1. Builds and npm-links the packages, unless the last successful build is
+#    still current in a clean checkout. Use --force-build to rebuild anyway.
 # 2. Starts `coc serve --no-open`.
 # 3. When the server exits with code 75 (restart requested), loops back to step 1.
 # 4. Any other exit code (0 = clean shutdown, Ctrl+C, etc.) stops the loop, and
@@ -38,6 +39,7 @@
 #   ./scripts/coc-serve-loop.sh
 #   ./scripts/coc-serve-loop.sh -p 8080
 #   ./scripts/coc-serve-loop.sh --skip-initial-build
+#   ./scripts/coc-serve-loop.sh --force-build
 #   ./scripts/coc-serve-loop.sh --prebuild
 #   ./scripts/config-devtunnel.sh --tunnel-id my-remote-coc
 #   ./scripts/coc-serve-loop.sh --tunnel-id my-remote-coc
@@ -50,6 +52,7 @@ PORT=4000
 PORT_PROVIDED=false
 HOST=127.0.0.1
 SKIP_INITIAL_BUILD=false
+FORCE_BUILD=false
 PREBUILD=false
 PREBUILT=""
 TUNNEL_ID=""
@@ -73,6 +76,10 @@ while [[ $# -gt 0 ]]; do
             SKIP_INITIAL_BUILD=true
             shift
             ;;
+        --force-build)
+            FORCE_BUILD=true
+            shift
+            ;;
         --prebuild)
             PREBUILD=true
             shift
@@ -86,7 +93,7 @@ while [[ $# -gt 0 ]]; do
             shift 2
             ;;
         -h|--help)
-            echo "Usage: $0 [-p|--port PORT] [-H|--host ADDR] [-t|--tunnel-id ID] [--skip-initial-build] [--prebuild | --prebuilt FOLDER]"
+            echo "Usage: $0 [-p|--port PORT] [-H|--host ADDR] [-t|--tunnel-id ID] [--skip-initial-build] [--force-build] [--prebuild | --prebuilt FOLDER]"
             echo ""
             echo "Options:"
             echo "  -p, --port PORT        Port to serve on (default: 4000). Cannot be used"
@@ -96,6 +103,7 @@ while [[ $# -gt 0 ]]; do
             echo "  -t, --tunnel-id ID     Host the Dev Tunnel with this ID and serve on its"
             echo "                         configured HTTP port (see config-devtunnel.sh)."
             echo "  --skip-initial-build   Skip the first build"
+            echo "  --force-build          Rebuild on every start or restart"
             echo "  --prebuild             Build only the Rust addon and helpers, then exit"
             echo "                         (safe while a server is running; exit 0 = ready to restart)"
             echo "  --prebuilt FOLDER      Verify and stage a downloaded native-update artifact, then exit"
@@ -134,6 +142,110 @@ fi
 # changes, so the old JavaScript never meets a new addon.
 native_stage_dir() { echo "$REPO_ROOT/packages/coc-native/.native-stage"; }
 STAGE_LOCK=false
+
+build_marker() {
+    printf '%s\n' "$REPO_ROOT/.cache/coc-serve-loop-build"
+}
+
+build_snapshot() {
+    local status files commit lock node_version
+    status="$(git -C "$REPO_ROOT" status --porcelain --untracked-files=all --ignore-submodules=none)" || return 1
+    [[ -z "$status" ]] || return 1
+    files="$(git -C "$REPO_ROOT" ls-files -v)" || return 1
+    if grep -qE '^[a-zS] ' <<< "$files"; then return 1; fi
+    commit="$(git -C "$REPO_ROOT" rev-parse --verify HEAD)" || return 1
+    lock="$(git -C "$REPO_ROOT" hash-object -- "$REPO_ROOT/package-lock.json")" || return 1
+    node_version="$(node --version)" || return 1
+    printf '%s\n%s\n%s\n' "$commit" "$lock" "$node_version"
+}
+
+build_outputs_exist() {
+    local package name names coc_path
+    [[ -d "$REPO_ROOT/node_modules" && -f "$REPO_ROOT/packages/coc-dashboard/dist/bundle.js" ]] || return 1
+    [[ -f "$REPO_ROOT/packages/coc-native/dist/src/index.js" ]] || return 1
+    for package in coc-core coc-shared forge coc-api coc; do
+        [[ -f "$REPO_ROOT/packages/$package/dist/index.js" ]] || return 1
+    done
+    names="$(prebuilt_names)" || return 1
+    [[ -n "$names" ]] || return 1
+    while IFS= read -r name; do
+        [[ -f "$REPO_ROOT/packages/coc-native/$name" ]] || return 1
+    done <<< "$names"
+    # ensure:native may deliberately continue with stale binaries after a
+    # failed build. Do not cache that fallback; the next restart must retry.
+    node --input-type=module - "$REPO_ROOT" <<'NODE' || return 1
+import { pathToFileURL } from 'node:url';
+const root = process.argv[2];
+const native = await import(pathToFileURL(`${root}/packages/coc-native/scripts/ensure-native.mjs`));
+if (native.checkStaleness(native.builtBinaryPaths(), native.CORE_SOURCE_DIRS).stale ||
+    native.checkStaleness([native.sdksBinaryPath()], native.SDKS_DIR).stale) process.exit(1);
+NODE
+    coc_path="$(command -v coc)" || return 1
+    node -e 'const fs = require("fs"); process.exit(fs.realpathSync(process.argv[1]) === fs.realpathSync(process.argv[2]) ? 0 : 1)' \
+        "$coc_path" "$REPO_ROOT/packages/coc/dist/index.js"
+}
+
+build_is_current() {
+    local marker snapshot saved
+    ${FORCE_BUILD:-false} && return 1
+    [[ ! -e "$(native_stage_dir)" && ! -e "$REPO_ROOT/packages/coc-native/.native-prebuilt-pending" ]] || return 1
+    marker="$(build_marker)" || return 1
+    [[ -f "$marker" ]] || return 1
+    snapshot="$(build_snapshot)" || return 1
+    saved="$(cat "$marker")" || return 1
+    [[ "$snapshot" == "$saved" ]] || return 1
+    build_outputs_exist
+}
+
+rebuild_reason() {
+    local marker status untracked snapshot saved
+    if ${FORCE_BUILD:-false}; then
+        echo "forced by --force-build"
+    elif [[ -e "$(native_stage_dir)" || -e "$REPO_ROOT/packages/coc-native/.native-prebuilt-pending" ]]; then
+        echo "native update is waiting"
+    elif ! status="$(git -C "$REPO_ROOT" status --porcelain --untracked-files=all --ignore-submodules=none)"; then
+        echo "could not check working tree"
+    elif [[ -n "$status" ]]; then
+        untracked="$(printf '%s\n' "$status" | awk '/^\?\? / { if (!count) first = substr($0, 4); count++ } END { if (count) printf "%d untracked file%s (first: %.160s)", count, (count == 1 ? "" : "s"), first }')"
+        if [[ -n "$untracked" ]]; then
+            echo "$untracked"
+        else
+            echo "working tree has changed files"
+        fi
+    elif ! marker="$(build_marker)" || [[ ! -f "$marker" ]]; then
+        echo "no successful build mark"
+    elif ! snapshot="$(build_snapshot)" || ! saved="$(cat "$marker")"; then
+        echo "could not verify the last build"
+    elif [[ "${snapshot%%$'\n'*}" != "${saved%%$'\n'*}" ]]; then
+        echo "new commit ${snapshot%%$'\n'*}"
+    elif [[ "$(printf '%s\n' "$snapshot" | sed -n '2p')" != "$(printf '%s\n' "$saved" | sed -n '2p')" ]]; then
+        echo "lockfile changed"
+    elif [[ "$(printf '%s\n' "$snapshot" | sed -n '3p')" != "$(printf '%s\n' "$saved" | sed -n '3p')" ]]; then
+        echo "Node version changed"
+    else
+        echo "build outputs are missing, stale, or cannot be verified"
+    fi
+}
+
+invalidate_build_marker() {
+    local marker
+    marker="$(build_marker)" || return 0
+    rm -f "$marker"
+}
+
+record_build_marker() {
+    local before="$1" marker after temp
+    [[ -n "$before" ]] || return 0
+    after="$(build_snapshot)" || return 0
+    [[ "$before" == "$after" ]] || return 0
+    build_outputs_exist || return 0
+    marker="$(build_marker)" || return 0
+    temp="$marker.$$"
+    if ! { mkdir -p "$REPO_ROOT/.cache" && printf '%s\n' "$after" > "$temp" && mv -f "$temp" "$marker"; }; then
+        echo "Could not record the successful build; the next restart will rebuild." >&2
+        rm -f "$temp"
+    fi
+}
 
 lock_native_stage() {
     local lock
@@ -300,6 +412,7 @@ prebuild_native_unlocked() {
 prebuild_native() {
     local status=0
     lock_native_stage || return 1
+    invalidate_build_marker || { unlock_native_stage; return 1; }
     prebuild_native_unlocked || status=$?
     unlock_native_stage
     return "$status"
@@ -309,6 +422,7 @@ prepare_native_update() {
     local stage status=0
     stage="$(native_stage_dir)"
     lock_native_stage || return 1
+    invalidate_build_marker || { unlock_native_stage; return 1; }
     if [[ -e "$stage/.prebuilt-commit" ]]; then
         if [[ ! -f "$stage/.complete" ]]; then
             echo "Prebuilt check FAILED: stage is incomplete." >&2
@@ -332,13 +446,20 @@ publish_native_stage() {
 }
 
 build_coc() {
-    echo ""
-    echo -e "\033[36m=== Installing dependencies ===\033[0m"
-    local status prebuilt=false stage pending
+    local status prebuilt=false stage pending snapshot
     pushd "$REPO_ROOT" > /dev/null
     stage="$(native_stage_dir)"
     pending="$REPO_ROOT/packages/coc-native/.native-prebuilt-pending"
     lock_native_stage || { popd > /dev/null; return 1; }
+    if build_is_current; then
+        echo "Build is current; skipping install and build."
+        unlock_native_stage
+        popd > /dev/null
+        return 0
+    fi
+    echo "Rebuilding: $(rebuild_reason)"
+    invalidate_build_marker || { unlock_native_stage; popd > /dev/null; return 1; }
+    snapshot="$(build_snapshot)" || snapshot=""
     if [[ -e "$stage/.prebuilt-commit" ]]; then
         prebuilt=true
         if [[ ! -f "$stage/.complete" ]] || ! verify_prebuilt "$stage" "$stage/.prebuilt-commit"; then
@@ -369,10 +490,12 @@ build_coc() {
         popd > /dev/null
         return 1
     }
-    unlock_native_stage
+    echo ""
+    echo -e "\033[36m=== Installing dependencies ===\033[0m"
     npm install || {
         status=$?
         echo -e "\033[31mnpm install failed with exit code $status.\033[0m"
+        unlock_native_stage
         popd > /dev/null
         return 1
     }
@@ -385,6 +508,7 @@ build_coc() {
         npm run ensure:native || {
             status=$?
             echo -e "\033[31mNative addon build failed with exit code $status.\033[0m"
+            unlock_native_stage
             popd > /dev/null
             return 1
         }
@@ -392,7 +516,7 @@ build_coc() {
         echo "Using verified prebuilt native binaries; skipping the local native build."
     fi
     echo -e "\033[36m=== Building coc packages ===\033[0m"
-    if npm run coc:link; then
+    if COC_BUILD_DEPS_ALREADY_BUILT=1 npm run coc:link; then
         # Re-run npm install after coc:link because npm link inside workspace packages
         # (packages/forge, packages/coc) triggers a workspace tree re-evaluation that
         # prunes optional peer dependencies (@openai/codex-sdk)
@@ -400,20 +524,25 @@ build_coc() {
         npm install || {
             status=$?
             echo -e "\033[31mPost-link npm install failed with exit code $status.\033[0m"
+            unlock_native_stage
             popd > /dev/null
             return 1
         }
         if $prebuilt && ! rm -f "$pending"; then
             echo "Could not clear the pending prebuilt update." >&2
+            unlock_native_stage
             popd > /dev/null
             return 1
         fi
+        record_build_marker "$snapshot"
+        unlock_native_stage
         echo -e "\033[32mBuild succeeded.\033[0m"
         popd > /dev/null
         return 0
     else
         status=$?
         echo -e "\033[31mBuild failed with exit code $status.\033[0m"
+        unlock_native_stage
         popd > /dev/null
         return 1
     fi
@@ -729,7 +858,7 @@ while true; do
         if $UPDATE_REQUESTED && kill -0 "$SERVER_PID" 2>/dev/null; then
             UPDATE_REQUESTED=false
             echo -e "\n\033[33mUpdate requested. Building while the server keeps serving...\033[0m"
-            if prepare_native_update; then
+            if build_is_current || prepare_native_update; then
                 echo -e "\033[33mStopping the server for the rest of the build...\033[0m"
                 kill -TERM "$SERVER_PID" 2>/dev/null || true
                 set +e

@@ -51,6 +51,8 @@ use tokio::sync::OnceCell;
 use crate::chat_database::ChatDatabase;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, send_event, Upstream};
+use crate::services::chat_delete::chat_of;
+use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::task_queues::{self, TaskQueues};
 use crate::turn_end::ordered;
 
@@ -305,6 +307,54 @@ impl RunningWork {
             let body = json!({ "chatId": chat, "change": "updated" });
             send_event(node, "chat-changed", &body).await;
         }
+    }
+
+    /// End the turn of `chat`, which shows `reason`, and the commands it left
+    /// running. What waits in the chat stays. An error when that can't be done
+    /// now.
+    pub(crate) async fn halt(&self, chat: &str, reason: &str) -> Result<(), String> {
+        let node = self.0.node.get().ok_or("the Node server is not connected yet")?;
+        for (queue, task) in self.tasks_of(chat, true) {
+            if self.0.queues.work_of(&task).is_some_and(|work| !work.stoppable) {
+                return Err("This running operation cannot be stopped".into());
+            }
+            let args = vec![Js::str(&*task), Js::str(reason)];
+            let failed = task_queues::change(node, queue, "forceFailTask", args).await;
+            failed.map_err(|error| error.to_string())?;
+            self.failed(&task, reason).await;
+        }
+        self.stop(chat).await.map(drop)
+    }
+
+    /// Take the tasks of `chat` that wait out of the queue.
+    pub(crate) async fn drop_waiting(&self, chat: &str) -> Result<(), String> {
+        let node = self.0.node.get().ok_or("the Node server is not connected yet")?;
+        for (queue, task) in self.tasks_of(chat, false) {
+            let dropped = task_queues::change(node, queue, "cancelTask", vec![Js::str(task)]).await;
+            dropped.map_err(|error| error.to_string())?;
+        }
+        Ok(())
+    }
+
+    /// The tasks of `chat` that run or that wait, each with its queue.
+    fn tasks_of(&self, chat: &str, running: bool) -> Vec<(u64, String)> {
+        let tasks = self.0.queues.read(None, |queue| {
+            let of = |task: &Js| {
+                let id = task.prop("id").js_string();
+                let of = chat_of(task).unwrap_or_else(|| format!("{QUEUE_PREFIX}{id}"));
+                (of == chat).then_some((queue.id, id))
+            };
+            match running {
+                true => queue.tasks.running().filter_map(of).collect::<Vec<_>>(),
+                false => queue
+                    .tasks
+                    .items()
+                    .filter(|item| item.get("kind").is_none())
+                    .filter_map(of)
+                    .collect(),
+            }
+        });
+        tasks.into_iter().flatten().collect()
     }
 
     async fn fail_hanging(&self, now: f64) {

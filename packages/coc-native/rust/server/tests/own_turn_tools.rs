@@ -26,7 +26,7 @@ use tokio::sync::mpsc;
 
 const CHAT: &str = "queue_task";
 /// The tools of these turns that need Node.
-const NODE_ONLY: [&str; 2] = ["run_tool_script", "create_pull_request"];
+const NODE_ONLY: [&str; 1] = ["run_tool_script"];
 
 struct Setup {
     dir: tempfile::TempDir,
@@ -212,11 +212,15 @@ impl Setup {
         self.stores.chats.as_ref().unwrap().live_turns().begin(CHAT)
     }
 
-    /// `None`: no call waits for this card.
     async fn answer(&self, batch: &Value, answer: Value) -> Option<Value> {
         let args = json!({ "batch": batch, "answers": [answer] });
         let body = json!({ "chatId": CHAT, "act": "answer", "args": args });
         self.own.answer("chat-act", &body).await.map(Result::unwrap)
+    }
+
+    /// The status of an answer that no open card takes.
+    async fn refused(&self, batch: &Value, answer: Value) -> Value {
+        self.answer(batch, answer).await.unwrap()["refused"]["status"].clone()
     }
 
     /// The next card on the live turn.
@@ -319,19 +323,17 @@ async fn a_dangerous_command_waits_on_a_card() {
             let id = &card["questionId"];
             // Not an answer to this card, so it still waits.
             let other = json!({ "questionId": "other", "answer": "approve-once" });
-            let refused = server.answer(&card["batchId"], other).await.unwrap();
-            assert_eq!(refused["refused"]["status"], 404, "{refused}");
+            assert_eq!(server.refused(&card["batchId"], other).await, 404);
             let answer = json!({ "questionId": id, "answer": said });
-            assert_eq!(server.answer(&json!("other"), answer.clone()).await, None);
+            assert_eq!(server.refused(&json!("other"), answer.clone()).await, 404);
             assert!(server.answer(&card["batchId"], answer.clone()).await.is_some());
-            assert_eq!(server.answer(&card["batchId"], answer).await, None);
+            assert_eq!(server.refused(&card["batchId"], answer).await, 404);
         };
         let ask = server.ask("turn-approval", json!({ "turn": "t", "request": request }));
         assert_eq!(tokio::join!(ask, user).0, said);
     }
-    // An act of a chat that is not an answer is for others.
-    let compact = json!({ "chatId": CHAT, "act": "compact", "args": {} });
-    assert!(server.own.answer("chat-act", &compact).await.is_none());
+    let unknown = json!({ "chatId": CHAT, "act": "no such act", "args": {} });
+    assert!(server.own.answer("chat-act", &unknown).await.is_none());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -363,7 +365,7 @@ async fn the_end_of_the_turn_refuses_what_waits() {
             assert!(server.own.hear("turn-tools-ended", &json!({ "turn": "t" })).await);
             assert_eq!(ids(&open_questions(&server)), [json!("p"), both[1].clone()]);
             let late = json!({ "questionId": both[0], "answer": "approve-once" });
-            assert_eq!(server.answer(&first["batchId"], late).await, None);
+            assert_eq!(server.refused(&first["batchId"], late).await, 404);
             assert!(server.own.hear("turn-tools-ended", &json!({ "turn": "next" })).await);
         };
         assert_eq!(tokio::join!(server.ask("turn-approval", approval), meanwhile).0, "deny");
@@ -618,9 +620,53 @@ async fn looks_up_what_the_tools_of_projects_ask() {
     // Its repos and projects, for the prompt.
     let entries = server.ask("repo-directory", json!({})).await;
     assert!(entries["entries"].is_array(), "{entries}");
+}
 
-    // Not yet without Node.
-    let start = server.operation("t", "threads.start", json!([{}])).await;
-    let error = start["error"]["message"].as_str().unwrap();
-    assert!(error.contains("runs without Node, which threads.start"), "{error}");
+#[tokio::test(flavor = "multi_thread")]
+async fn stops_a_chat() {
+    let server = project().await;
+    server.open("t", &of_project(true, false)).await;
+    let failed = json!({ "ok": {
+        "failed": { "message": "Conversation not found", "code": "NOT_FOUND" },
+    } });
+    for args in [json!(["nobody", null]), json!(["plain", "group-other"])] {
+        assert_eq!(server.operation("t", "chats.cancel", args).await, failed);
+    }
+    let answer = |cancelled: bool| {
+        json!({ "ok": {
+            "processId": "plain", "workspaceId": "group-app", "cancelled": cancelled,
+            "status": "cancelled",
+        } })
+    };
+    let args = json!(["plain", "group-app"]);
+    assert_eq!(server.operation("t", "chats.cancel", args.clone()).await, answer(true));
+    assert_eq!(server.operation("t", "chats.cancel", args).await, answer(false));
+    // By the name its first task would give it.
+    let by_task = server.operation("t", "chats.cancel", json!(["queue_plain"])).await;
+    assert_eq!(by_task, answer(false));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn asks_for_a_repo_of_the_project_on_a_card() {
+    let server = project().await;
+    server.open("t", &of_project(true, false)).await;
+    let live = server.live();
+    let (_, mut lines) = live.follow();
+    let approval = json!({
+        "kind": "project-access", "item": "repo", "name": "lib", "projectName": "App",
+        "location": "https://github.com/acme/lib", "readOnly": true,
+    });
+    let posted = server.operation("t", "projects.askAccess", json!([approval])).await;
+    let card = server.card(&mut lines).await;
+    assert_eq!(posted["ok"]["batchId"], card["batchId"], "{posted}");
+    assert_eq!(posted["ok"]["questionIds"], json!([card["questionId"]]));
+    let options = json!([
+        { "value": "allow", "label": "Allow" }, { "value": "deny", "label": "Don't Allow" },
+    ]);
+    assert_eq!((&card["type"], &card["options"]), (&json!("select"), &options));
+    assert!(card["question"].as_str().unwrap().starts_with("Add the repository lib to App?"));
+    let mut kept = card.clone();
+    kept["detached"] = json!(true);
+    assert_eq!(open_questions(&server), [kept]);
+    assert_eq!(card["approval"], approval);
 }

@@ -244,6 +244,20 @@ impl ChatTurns {
         }))
     }
 
+    /// End what `provider` keeps ready for the chat's next turn.
+    pub(crate) async fn leave(&self, provider: &str, chat: &str) {
+        if let Some(provider) = self.0.provider(provider) {
+            provider.leave(chat).await;
+        }
+    }
+
+    /// End what any provider keeps ready for the chat's next turn.
+    pub(crate) async fn close(&self, chat: &str) {
+        for (_, provider) in self.0.providers() {
+            provider.leave_many(&[chat]).await;
+        }
+    }
+
     /// Do what follows each turn here, before Node hears that it ended.
     pub fn after_turns(&self, after: TurnAfter) {
         let _ = self.0.after.set(after);
@@ -333,12 +347,36 @@ impl ChatTurns {
     async fn compact(&self, body: Value) -> Result<Value, ChannelError> {
         let request = serde_json::from_value(body)
             .map_err(|error| ChannelError::new(ErrorCode::InvalidArgument, error.to_string()))?;
-        let failed = |error: String| ChannelError::new(ErrorCode::Internal, error);
-        let (node, _) =
-            self.0.node.get().ok_or_else(|| failed("the Node server is not there yet".into()))?;
-        let database = turn_writes::TurnWrites::database(&self.0.chats).map_err(failed)?;
-        let provider = |name: &str| self.0.provider(name).cloned();
-        compaction::run(&database, node, provider, request).await.map_err(failed)
+        let compacted = self.compact_chat(request).await;
+        compacted.map_err(|error| ChannelError::new(ErrorCode::Internal, error))
+    }
+
+    /// Compact a chat that does nothing; see [`compaction::run`].
+    pub(crate) async fn compact_chat(&self, request: compaction::Request) -> Result<Value, String> {
+        let (node, _) = self.0.node.get().ok_or("the Node server is not there yet")?;
+        let database = turn_writes::TurnWrites::database(&self.0.chats)?;
+        compaction::run(&database, node, |name| self.provider(name), request).await
+    }
+
+    /// What runs the turns of the provider `name`, when they run here.
+    pub(crate) fn provider(&self, name: &str) -> Option<Arc<dyn Provider>> {
+        self.0.provider(name).cloned()
+    }
+
+    /// Give the next message that waits in `chat` its turn in `queue`, when
+    /// what follows a turn is this process's.
+    pub(crate) async fn hand_on(&self, queue: u64, chat: &str) {
+        if let (Some(after), Some((node, _))) = (self.0.after.get(), self.0.node.get()) {
+            after.hand_on(node, queue, chat).await;
+        }
+    }
+
+    /// Give messages that wait in `chat` their turn, now that its task in
+    /// `queue` is over.
+    pub(crate) async fn take_up(&self, queue: u64, chat: &str) {
+        if let (Some(after), Some((node, _))) = (self.0.after.get(), self.0.node.get()) {
+            after.take_up(node, queue, chat).await;
+        }
     }
 
     /// Whether the task of `chat` runs here, with or without its provider yet.

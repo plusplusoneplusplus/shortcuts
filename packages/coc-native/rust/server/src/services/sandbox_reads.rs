@@ -25,7 +25,7 @@ use coc_native_core::transcripts::json::Json;
 use tokio::sync::Notify;
 
 use super::sandbox_messages::{
-    capacity_message, close_check_message, items, sandbox_message, text,
+    capacity_message, close_check_message, items, sandbox_list_message, sandbox_message, text,
 };
 use super::sandbox_thread_asks::ThreadStarts;
 use super::sandbox_service::{blocking, chat_facts, read_records, Context, NoHost, NO_HOST};
@@ -139,7 +139,7 @@ impl Reads {
         hosting(context.enabled)?;
         let sandboxes = blocking(move || {
             let records = store.of_origin(&origin)?;
-            let full = |record| sandbox_message(&store.with_chats(record, &context.last_output)?);
+            let full = |record| sandbox_list_message(&store.with_chats(record, &context.last_output)?);
             records.iter().map(full).collect::<Result<_, _>>()
         });
         Ok(ListSandboxesResponse { sandboxes: sandboxes.await.map_err(unreadable)? })
@@ -363,7 +363,14 @@ impl Store {
         if rows.is_empty() {
             return Js::Arr(rows);
         }
-        let saved = Json::Arr(self.canvases.list_artifacts_unrepaired(workspace, None));
+        let saved = match self.canvases.list_artifacts_unrepaired(workspace, None) {
+            Ok(saved) => Json::Arr(saved),
+            // The threads still list while the artifacts folder is away.
+            Err(error) => {
+                eprintln!("[coc-server] artifacts of {workspace} not listed: {}", error.message);
+                return Js::Arr(rows);
+            }
+        };
         let saved = Js::parse(&saved.stringify()).unwrap_or(Js::Null);
         let mut by_chat: HashMap<String, Vec<Js>> = HashMap::new();
         for artifact in items(&saved) {

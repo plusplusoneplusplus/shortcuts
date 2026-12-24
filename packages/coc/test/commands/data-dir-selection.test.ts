@@ -32,7 +32,7 @@ describe.each(['serve', 'admin wipe-data'])('%s data directory', command => {
         vi.stubEnv('HOME', home);
         vi.stubEnv('USERPROFILE', home);
         vi.stubEnv('COC_DATA_DIR', envDir);
-        vi.stubEnv('COC_SERVE_RUST_FRONT', '');
+        vi.stubEnv('COC_SERVE_RUST_FRONT', '0');
         vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
         mocks.serve.mockClear();
         mocks.wipe.mockClear();

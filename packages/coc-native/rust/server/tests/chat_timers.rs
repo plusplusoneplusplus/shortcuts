@@ -6,10 +6,12 @@ mod common;
 use std::sync::Mutex;
 use std::time::Duration;
 
+use coc_api_core::thread_move::SourceCommand;
 use coc_native_core::sandbox_manager::date_parse;
 use coc_native_core::schedules::iso_from_ms;
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::cron::{self, CronRecord, WakeupRecord};
+use coc_native_core::thread_moves::sides::Sides;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::chat_timers::ChatTimers;
 use coc_server::services::pull_request_cache::now_ms;
@@ -199,6 +201,33 @@ async fn timers_due_at_the_start_send_their_messages_earliest_due_first() {
     assert_eq!(
         fired(&server),
         ["cron-fire c1", "wakeup-fire w2", "cron-fire c3", "wakeup-fire w4", "cron-fire c5"]
+    );
+}
+
+#[tokio::test]
+async fn the_timers_of_a_thread_that_moves_wait() {
+    let server = start(answers(), |database| {
+        let metadata = json!({ "workspaceId": "sandbox-sb1" });
+        for id in ["chat-a", "chat-b"] {
+            chat(database, id, "completed", metadata.clone());
+        }
+        chat(database, "chat-c", "completed", json!({ "workspaceId": "sandbox-sb2" }));
+        cron::ensure_wakeups_table(database).unwrap();
+        cron::insert_cron(database, &cron("a", 0.0)).unwrap();
+        cron::insert_wakeup(database, &wakeup("b", 0.0)).unwrap();
+        cron::insert_cron(database, &cron("c", 300.0)).unwrap();
+        let sides = Sides::new(database.clone()).unwrap();
+        sides.source("m", "sb1", &SourceCommand::Hold).unwrap();
+    })
+    .await;
+    // Due last, so the others had their turn before.
+    server.until("c", || !server.asked("query/cron-fire").is_empty()).await;
+    let fired = server.asked("query/cron-fire");
+    assert_eq!(fired, [json!({ "id": "c" })]);
+    assert!(server.asked("query/wakeup-fire").is_empty());
+    assert_eq!(
+        (server.cron("a").status, server.wakeup("b").status),
+        ("active".into(), "pending".into())
     );
 }
 
