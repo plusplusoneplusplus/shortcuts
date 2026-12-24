@@ -78,3 +78,21 @@ pub fn request_failure(turns: &[Js], user: Option<usize>, process_error: Option<
     };
     failure_text(&failure, &FAILURE_TEXT.map(|(_, text)| text.to_owned()))
 }
+
+/// The request whose answer is the assistant turn numbered `turn_index`.
+pub fn answered_request(chat: &Js, turn_index: f64) -> Option<String> {
+    let Js::Arr(turns) = chat.prop("conversationTurns") else { return None };
+    let answers =
+        |turn: &Js| has_role(turn, "assistant") && turn.prop("turnIndex") == Js::Num(turn_index);
+    let answer = turns.iter().position(answers)?;
+    let user = turns[..answer].iter().rposition(|turn| has_role(turn, "user"))?;
+    match turns[user].prop("relayRequestId") {
+        Js::Str(id) if !id.is_empty() => return Some(id),
+        _ => {}
+    }
+    let first = !turns[..user].iter().any(|turn| has_role(turn, "user"));
+    match chat.prop("metadata").prop("queueTaskId") {
+        Js::Str(id) if first && !id.is_empty() => Some(id),
+        _ => None,
+    }
+}

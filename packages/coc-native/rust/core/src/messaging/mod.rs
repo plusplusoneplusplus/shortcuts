@@ -24,6 +24,7 @@
 //!   sent along with them.
 //! - [`attempts`]: the Teams connection history.
 //! - [`job_ledger`]: which completion notices are owed, sent or done.
+//! - [`job_notices`]: the notices coc-server owes each job, as saved.
 //! - [`echo`]: telling CoC's own messages from requests.
 //! - [`incoming_images`]: saving a message's images for its chat turn.
 //! - [`pending_images`]: images waiting for their instructions.
@@ -40,6 +41,7 @@ pub mod files;
 mod grammar;
 pub mod incoming_images;
 pub mod job_ledger;
+pub mod job_notices;
 mod js;
 mod markdown;
 pub mod notices;
@@ -47,6 +49,7 @@ pub mod pending_images;
 pub mod questions;
 pub mod relay;
 pub mod request_answer;
+mod saved_rows;
 pub mod status;
 pub mod teams;
 pub mod teams_chats;
