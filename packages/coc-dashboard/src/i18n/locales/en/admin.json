@@ -1034,5 +1034,21 @@
     "storageAccountsDescription": "Share artifacts with a link to a copy in your own cloud storage.",
     "connectName": "Connect {{name}}",
     "enterTheCodeThatVerificationUriShows": "Sign in at <link>{{verificationUri}}</link>, then enter the code it shows",
-    "signInCode": "Sign-in code"
+    "signInCode": "Sign-in code",
+    "storageLinks": "Links",
+    "storageLinksExpiring": "Links work for 7 days",
+    "storageLinksPermanent": "Links work until you stop sharing",
+    "storageLinksPermanentHint": "Anyone must be able to read the files, but not to list them. CoC checks this and doesn’t change your settings.",
+    "storageBucket": "Bucket",
+    "storageContainer": "Container",
+    "storageRegion": "Region",
+    "storageAccessKeyId": "Access key ID",
+    "storageSecretAccessKey": "Secret access key",
+    "storageAccountName": "Storage account name",
+    "storageAccountKey": "Account key",
+    "storageServiceAccountKey": "Service account key (contents of the JSON file)",
+    "storageAddress": "Endpoint (only if it isn’t the usual one, such as for Cloudflare R2 or MinIO)",
+    "storagePublicAddress": "Public address (only if files open at another one, such as your own domain)",
+    "storageKeyRights": "The key must be able to write, read and delete files. It is kept on this server, and the AI never gets it.",
+    "storageChecking": "Trying it with a test file…"
 }
