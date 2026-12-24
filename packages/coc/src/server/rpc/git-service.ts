@@ -4,7 +4,7 @@
  * (`BranchService`, `WorkingTreeService`, `GitOperationRunner`) directly.
  */
 
-import { BranchService, WorkingTreeService, forgetGitReads, gitStatusFromChar, resolveWorkingTreePath } from '@plusplusoneplusplus/coc-native';
+import { BranchService, RuleError, WorkingTreeService, forgetGitReads, gitStatusFromChar, resolveWorkingTreePath } from '@plusplusoneplusplus/coc-native';
 import { cloneInto } from '../git/git-clone';
 import { resolveSandboxRepo } from '../sandboxes/sandbox-repo-ids';
 import * as path from 'path';
@@ -860,6 +860,7 @@ async function clone(op: { url: string; parentDir: string; dirName: string }) {
     try {
         return { success: true, clonedPath: await cloneInto(op) };
     } catch (err) {
+        if (err instanceof RuleError) {throw new ConnectError(err.message, Code.InvalidArgument);}
         throw new ConnectError(err instanceof Error ? err.message : String(err), Code.Internal);
     }
 }
