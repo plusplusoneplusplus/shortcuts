@@ -1,6 +1,6 @@
 /**
  * Schedules started by coc-server (`COC_STORE_OWNER_SCHEDULE_RUNS=server`),
- * and the same by Node: a clock, a run by hand, API fires that wait for the
+ * and asked by its AutomationService, and the same by Node: a clock, a run by hand, API fires that wait for the
  * run before them, and a failure that stops its schedule must leave the same
  * runs. The runs are scripts that write down that they ran.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
@@ -39,7 +39,7 @@ describe.skipIf(why !== undefined)(`Rust front schedule runs${why ? ` [skipped: 
                 "setTimeout(() => { require('fs').appendFileSync('log.txt', `${name}\\n`); }, Number(ms));",
             ].join('\n'));
             const front = await startRustFront('127.0.0.1', {
-                COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_SCHEDULES: 'server', COC_STORE_OWNER_QUEUE: 'server', COC_STORE_OWNER_SCHEDULE_RUNS: owner,
+                COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_SCHEDULES: 'server', COC_STORE_OWNER_QUEUE: 'server', COC_STORE_OWNER_SCHEDULE_RUNS: owner, COC_SERVICE_OWNER_AUTOMATION_SERVICE: owner,
             });
             return { owner, front, root };
         }));

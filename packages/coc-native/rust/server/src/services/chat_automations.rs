@@ -331,7 +331,7 @@ fn of_wakeup(workspace: &str, wakeup: &WakeupRecord) -> Automation {
         state: state.into(),
         state_reason: if pending { String::new() } else { wakeup.status.clone() },
         created_at: instant(&wakeup.created_at),
-        next_run_at: fires_at.clone().filter(|_| pending),
+        next_run_at: fires_at.filter(|_| pending),
         run_count: i32::from(failed || wakeup.status == "fired"),
         last_run: fired.map(|at| AutomationRun {
             status: run_status(failed),
