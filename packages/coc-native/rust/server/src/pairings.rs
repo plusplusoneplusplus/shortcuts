@@ -4,13 +4,14 @@
 //! runs when Node owns the store. Every operation holds one lock, because
 //! auth-sdk reads the list, changes it and writes it back.
 //!
-//! Phones only ever reach Node: through the tailnet, the loopback port that
-//! SSH one-time keys forward to and the Dev Tunnel phone port, all behind
-//! its phone gate (coc's `server/phone-gate.ts`, which reads `devices.json`).
-//! The registry leaves every call that bears a phone's mark to Node too. Node
-//! hands on the two calls that phones make, `CreateDevice` and
-//! `RenewTunnelAccess`, once its gate has let them in (`call`); what proves
-//! the phone is the secret in the request, not where it came from.
+//! Phones come in through the tailnet, the loopback port that SSH one-time
+//! keys forward to and the Dev Tunnel phone port, all behind a phone gate that
+//! reads `devices.json`: Node's (coc's `server/phone-gate.ts`), or the one of
+//! [`crate::phone_ports`] with its switch. The registry leaves every call that
+//! bears a phone's mark to Node either way. Node hands on the two calls that
+//! phones make, `CreateDevice` and `RenewTunnelAccess`, once the gate has let
+//! them in (`call`); what proves the phone is the secret in the request, not
+//! where it came from.
 //!
 //! With `ServerService` here, its device methods are answered directly
 //! (`register`). A pairing asks Node to open the way in for the phone
