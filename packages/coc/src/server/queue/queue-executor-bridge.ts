@@ -1347,10 +1347,12 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             await run(synthesized, normalizeChatMode(proc.metadata?.mode) ?? 'ask');
         } finally {
             const after = await getProcessInfo(this.store, processId);
-            // Consume the durable answer in all cases. On failure, replace the
-            // raw provider error with a clear "couldn't resume" message (AC-05).
+            // Consume the durable answer in all cases, but not the answers that
+            // came while the turn ran: their own task hands those over. On failure,
+            // replace the raw provider error with a clear "couldn't resume" message (AC-05).
+            const since = after?.pendingAskUserAnswer?.answers.slice(pending.answers.length) ?? [];
             await this.store.updateProcess(processId, {
-                pendingAskUserAnswer: undefined,
+                pendingAskUserAnswer: since.length > 0 ? { ...after!.pendingAskUserAnswer!, answers: since } : undefined,
                 ...(after?.status === 'failed' ? { error: ASK_USER_RESUME_FAILED_MESSAGE } : {}),
             });
         }
