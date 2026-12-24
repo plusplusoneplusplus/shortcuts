@@ -165,7 +165,10 @@ describe.skipIf(why !== undefined)(`Rust front sandboxes${why ? ` [skipped: ${wh
 
     let project: string;
     beforeAll(async () => {
-        front = await startRustFront('127.0.0.1', { COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_SANDBOX_SERVICE: 'server' });
+        front = await startRustFront('127.0.0.1', {
+            COC_STORE_OWNER_SQLITE: 'server', COC_SERVICE_OWNER_SANDBOX_SERVICE: 'server',
+            ...(process.env.COC_CONFORMANCE_OWNERS === 'all' ? {} : { COC_STORE_OWNER_SANDBOXES: 'node' }),
+        });
         store = new SqliteProcessStore({ dbPath: path.join(front.dataDir, 'processes.db') });
         records = new DocumentCollection<Loose>(store.getDatabase(), 'sandboxes');
         project = (await createRepoGroup(front.dataDir, store, { name: 'Sandboxed', members: [] })).id;

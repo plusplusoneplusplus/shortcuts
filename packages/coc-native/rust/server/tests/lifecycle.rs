@@ -358,7 +358,7 @@ fn runs_without_node_and_says_what_is_missing() {
     let port = front.port();
     front.line("[coc-server] ready, without Node, so these are missing:");
     let left = front.line("[coc-server]   - what these leave to Node: ");
-    assert!(left.contains("COC_STORE_OWNER_QUEUE"), "{left}");
+    assert!(left.contains("COC_STORE_OWNER_AGENT_TOOLS"), "{left}");
     // Nobody set these either: they are coc-server's by default.
     for switch in coc_server::owner_defaults::switches() {
         assert!(!left.contains(&switch), "{switch}: {left}");

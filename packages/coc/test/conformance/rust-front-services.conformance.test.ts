@@ -423,11 +423,13 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 operation = (await git.getOperation({ repoId, id: jobId })).operation;
             }
             expect(operation).toMatchObject({ id: jobId, kind: 'pull', status: 'failed' });
-            // The schedule is Node's, so the same Node answers both here.
+            // The schedule is Node's, so the same Node answers both here. It hears of the setting a moment after coc-server saved it.
             await createCocClient(SettingService, transport).updateSettings({
                 scope: { kind: SettingScopeKind.WORKSPACE, id: repoId }, values: { autoPull: fromJson(ValueSchema, { enabled: true, intervalMinutes: 60 }) },
             });
-            const [status, statusFromNode] = await Promise.all(['', '?node'].map(query => post(rust.url, `/rpc/${GitService.typeName}/GetStatus${query}`, json, JSON.stringify({ repoId }))));
+            const statusFrom = (query: string) => post(rust.url, `/rpc/${GitService.typeName}/GetStatus${query}`, json, JSON.stringify({ repoId }));
+            await expect.poll(async () => Buffer.from((await statusFrom('?node')).body, 'base64').toString(), { timeout: 10_000 }).toContain('nextRunAt');
+            const [status, statusFromNode] = await Promise.all(['', '?node'].map(statusFrom));
             expect(status).toEqual(statusFromNode);
             expect(JSON.parse(Buffer.from(status.body, 'base64').toString())).toMatchObject({ autoPull: { enabled: true, intervalMinutes: 60, nextRunAt: expect.any(String) } });
             const url = `/rpc/${GitService.typeName}/GetOperation`;
@@ -602,7 +604,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 stores.forEach(store => store.close());
             }
             // coc-server answers it itself.
-            await sameServiceAnswer(rust.url, GitService, 'run', { repoId: sides[1].repoId, branchSwitch: 'gone' });
+            await sameServiceAnswer(rust.url, GitService, 'run', { repoId: sides[1].repoId, branchSwitch: 'gone' }, true, undefined, true);
             await both({ reset: { sha: 'topic' } });
             await both({ reset: { sha: 'nope' } });
             write('b.txt', 'ours\n');
