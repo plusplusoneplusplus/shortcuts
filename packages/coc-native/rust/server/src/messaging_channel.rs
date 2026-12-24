@@ -14,6 +14,9 @@ pub enum SendFailure {
 
 #[async_trait]
 pub trait MessagingChannel: Send + Sync {
+    /// Whether the bridge is switched on, connected or not.
+    fn enabled(&self) -> bool;
+
     /// Whether messages can be sent to the chat now.
     fn connected(&self) -> bool;
 
