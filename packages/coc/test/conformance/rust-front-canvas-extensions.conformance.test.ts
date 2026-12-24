@@ -74,7 +74,8 @@ describe.skipIf(why !== undefined)(`Rust front canvas extensions${why ? ` [skipp
             ephemeralQuery.mockResolvedValue({ answer: 'Three' });
             runScript.mockResolvedValue({ ok: true, result: 7, logs: [] });
             if (runs === 'server') {
-                front = await startFrontBesideStandIn({ COC_STORE_OWNER_CANVAS_EXTENSIONS: 'server', COC_STORE_OWNER_SQLITE: 'server' });
+                // What an extension says goes to `send` here; `gets a turn` below has coc-server send it.
+                front = await startFrontBesideStandIn({ COC_STORE_OWNER_CANVAS_EXTENSIONS: 'server', COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_CHAT_DELIVERY: 'node' });
                 await front.channel.call('sqlite', 'open', { dataDir: data });
             }
             store = new SqliteProcessStore({ dbPath: path.join(data, 'processes.db') });

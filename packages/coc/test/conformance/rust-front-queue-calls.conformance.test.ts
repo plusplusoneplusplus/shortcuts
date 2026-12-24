@@ -422,8 +422,6 @@ describe.skipIf(why !== undefined)(`Rust front queue calls${why ? ` [skipped: ${
             const task = rows.map(row => ({ ...row, payload: JSON.parse(row.payload), config: JSON.parse(row.config) })).find(row => row.payload.processId === chat(repo));
             const side = { status: answer.status, codes: ['coc-http-status', 'coc-error-code'].map(name => answer.headers.get(name)), body: await answer.json(), chat: stored, task };
             sides.push(alike(repo, JSON.parse(JSON.stringify(side, (key, value) => {
-                // Node makes a folder for every message, coc-server only for its files.
-                if (key === 'imageTempDir') {return undefined;}
                 if (key === 'id' && /^[0-9a-f]{12}$/.test(value)) {return 'row';}
                 return typeof value === 'string' ? value.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, 'uuid').replace(/coc-(attach|images)-\w+/g, 'FOLDER') : value;
             }))));

@@ -300,14 +300,14 @@ export function createChatMessageOps(ctx: ChatMessageOpsContext) {
         }
 
         // Process both new-style attachments and legacy images
-        const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-attach-'));
+        const hasFiles = [body.attachments, body.images].some(files => Array.isArray(files) && files.length > 0);
         const {
-            sdkAttachments: processedAttachments,
-            textContext,
+            sdkAttachments: processedAttachments = [],
+            textContext = '',
             imageTempDir,
             validatedImages,
             fileAttachmentMeta,
-        } = processMessageAttachments(body, tempDir);
+        } = hasFiles ? processMessageAttachments(body, fs.mkdtempSync(path.join(os.tmpdir(), 'coc-attach-'))) : {};
         const attachments: Attachment[] | undefined = processedAttachments.length > 0 ? processedAttachments : undefined;
         // Retain reviewed demos in user history while the provider receives ordinary file-path context.
         const demoHistoryContext = fields.browserDemo ? processedAttachments
