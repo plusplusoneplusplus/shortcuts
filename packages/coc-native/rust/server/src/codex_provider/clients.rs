@@ -18,13 +18,22 @@ use tokio::sync::OnceCell;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
+use crate::wsl_agent::WslAgent;
+
 /// Node's default idle lifetime of a warm client.
 pub const DEFAULT_TTL_MS: f64 = 300_000.0;
 /// Node's default number of pinned warm clients.
 pub const DEFAULT_PINNED_MAX: f64 = 8.0;
 
+/// A client, and what runs its process in WSL when that is not on this computer.
+#[derive(Clone)]
+struct Process {
+    client: Arc<CodexClient>,
+    wsl: Option<Arc<WslAgent>>,
+}
+
 /// A start of one warm key, shared by the turns that wait for it.
-type Start = Arc<OnceCell<Result<Arc<CodexClient>, String>>>;
+type Start = Arc<OnceCell<Result<Process, String>>>;
 
 struct Warm {
     scopes: WarmScopes,
@@ -49,7 +58,7 @@ pub struct Lease {
     clients: CodexClients,
     /// The warm key; `None` for a process of this turn alone.
     key: Option<String>,
-    client: Arc<CodexClient>,
+    process: Process,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -57,19 +66,25 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// Stop a client's process; dropping the last handle joins its thread.
-async fn close(client: Arc<CodexClient>) {
+async fn close(Process { client, wsl }: Process) {
     client.close();
     let _ = tokio::task::spawn_blocking(move || drop(client)).await;
+    if let Some(wsl) = wsl {
+        wsl.stop().await;
+    }
 }
 
 /// A client whose process has started and answered `initialize`.
-async fn connect(spawn: CodexAppServerSpawnOptions) -> Result<Arc<CodexClient>, String> {
-    let client = Arc::new(CodexClient::new(false));
-    let started = client.connect(spawn).await.unwrap_or_else(|_| Err(CLIENT_CLOSED.into()));
+async fn connect(
+    spawn: CodexAppServerSpawnOptions,
+    wsl: Option<Arc<WslAgent>>,
+) -> Result<Process, String> {
+    let process = Process { client: Arc::new(CodexClient::new(false)), wsl };
+    let started = process.client.connect(spawn).await.unwrap_or_else(|_| Err(CLIENT_CLOSED.into()));
     match started {
-        Ok(()) => Ok(client),
+        Ok(()) => Ok(process),
         Err(reason) => {
-            close(client).await;
+            close(process).await;
             Err(reason)
         }
     }
@@ -94,17 +109,18 @@ impl CodexClients {
     /// A client for one turn: the parked one of `key` (a chat's id), a new
     /// one kept for it, or, without a key or with warming off, one of the
     /// turn alone whose process stops whenever no turn runs. A parked one that
-    /// started with other arguments is replaced.
+    /// started with other arguments is replaced. `wsl` is what `spawn` runs in.
     pub async fn acquire(
         &self,
         key: Option<&str>,
         pin: bool,
         spawn: &CodexAppServerSpawnOptions,
+        wsl: Option<Arc<WslAgent>>,
     ) -> Result<Lease, String> {
         let key = key.filter(|key| !key.is_empty());
         let Some(key) = key.filter(|_| lock(&self.0.warm).scopes.warming_enabled()) else {
-            let client = Arc::new(CodexClient::new(true));
-            return Ok(Lease { clients: self.clone(), key: None, client });
+            let process = Process { client: Arc::new(CodexClient::new(true)), wsl };
+            return Ok(Lease { clients: self.clone(), key: None, process });
         };
         let other_args = lock(&self.0.warm)
             .starts
@@ -124,14 +140,14 @@ impl CodexClients {
             self.schedule(&mut warm);
             (generation, path, start)
         };
-        let started = start.get_or_init(|| connect(spawn.clone())).await.clone();
+        let started = start.get_or_init(|| connect(spawn.clone(), wsl)).await.clone();
         let mut warm = lock(&self.0.warm);
         match started {
-            Ok(client) => {
+            Ok(process) => {
                 if path == AcquirePath::Cold {
                     warm.scopes.cold_started(key, generation);
                 }
-                Ok(Lease { clients: self.clone(), key: Some(key.to_owned()), client })
+                Ok(Lease { clients: self.clone(), key: Some(key.to_owned()), process })
             }
             Err(message) => {
                 if path == AcquirePath::Cold {
@@ -168,8 +184,8 @@ impl CodexClients {
                 Err("The chat's Codex process was stopped while it started".to_owned())
             })
             .await;
-        if let Ok(client) = started {
-            close(Arc::clone(client)).await;
+        if let Ok(process) = started {
+            close(process.clone()).await;
         }
     }
 
@@ -213,20 +229,20 @@ impl CodexClients {
 impl Lease {
     /// The client, to run a turn on.
     pub fn client(&self) -> Arc<CodexClient> {
-        Arc::clone(&self.client)
+        Arc::clone(&self.process.client)
     }
 
     /// The turn is over. `keep` parks a warm process for the chat's next
     /// turn: say it only after a turn that ended well and was not stopped.
     pub async fn release(self, keep: bool) {
-        let Some(key) = self.key else { return close(self.client).await };
+        let Some(key) = self.key else { return close(self.process).await };
         let action = {
             let mut warm = lock(&self.clients.0.warm);
             let (action, _) = warm.scopes.release(&key, keep, self.clients.now());
             self.clients.schedule(&mut warm);
             action
         };
-        drop(self.client);
+        drop(self.process);
         if action == ReleaseAction::Evict {
             self.clients.evict(&key).await;
         }

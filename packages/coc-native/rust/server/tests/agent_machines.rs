@@ -19,6 +19,7 @@ use coc_server::peer_links::PeerLinks;
 use coc_server::remote_servers::RemoteServers;
 use coc_server::sandboxes::Sandboxes;
 use coc_server::stores::Stores;
+use coc_server::workspace_directory::{Directory, Failed};
 use common::remote::Remote;
 use common::{Answers, Front};
 use serde_json::{json, Value};
@@ -79,6 +80,7 @@ struct Server {
     chats: ChatDatabase,
     data: tempfile::TempDir,
     links: PeerLinks,
+    servers: RemoteServers,
 }
 
 async fn start() -> Server {
@@ -111,8 +113,9 @@ async fn start() -> Server {
     };
     let rules = json!({ "exclusiveWriter": true, "serverIds": [] });
     let answers = Answers::from([("project-rules", rules.into())]);
+    let servers = stores.remote_servers.clone().unwrap();
     let front = Front::start_with("CHAT_SERVICE", stores, answers, None).await;
-    Server { front, chats, data, links }
+    Server { front, chats, data, links, servers }
 }
 
 impl Server {
@@ -265,4 +268,137 @@ async fn a_thread_asks_to_be_resolved_and_takes_it_back() {
     assert_eq!(back["resolved"], "cancelled");
     assert!(!requests.cancel("c").unwrap());
     assert_eq!(server.asked_node(), 0);
+}
+
+/// Another server's chats: `c1` runs until it is stopped; `c2` is done; a
+/// stop of `c3` gets no answer, and `c3` keeps running.
+#[derive(Default)]
+struct Chats(std::sync::Mutex<Vec<String>>);
+
+impl Inbound for Chats {
+    fn handle(&self, _: &str, event: PeerEvent) -> HandleFuture {
+        let call: Value = serde_json::from_str(&event.payload_json).unwrap();
+        let body = BASE64_STANDARD.decode(call["body"].as_str().unwrap()).unwrap();
+        let body: Value = serde_json::from_slice(&body).unwrap();
+        let method = call["path"].as_str().unwrap().rsplit('/').next().unwrap().to_owned();
+        let stopped = self.0.lock().unwrap().clone();
+        let id = body["id"].as_str().unwrap_or_default().to_owned();
+        let (status, answer) = match method.as_str() {
+            "GetServer" => (
+                200,
+                json!({ "server": { "features": { "autoAgentProviderRoutingEnabled": true } } }),
+            ),
+            "ListExtensions" => {
+                assert_eq!(body, json!({ "kinds": ["EXTENSION_KIND_PROVIDER"] }));
+                let on = json!({ "id": "provider:copilot", "enabled": true, "agentProvider": { "available": true } });
+                let off = json!({ "id": "provider:claude", "enabled": true, "agentProvider": { "available": false } });
+                (200, json!({ "extensions": [on, off] }))
+            }
+            "GetChat" if id == "gone" => {
+                (404, json!({ "code": "not_found", "message": "no chat" }))
+            }
+            "GetChat" => {
+                assert_eq!(body["view"], "CHAT_VIEW_RECORD");
+                let status = match id.as_str() {
+                    "c2" => "completed",
+                    _ if stopped.contains(&id) && id != "c3" => "cancelled",
+                    _ => "running",
+                };
+                let chat = json!({ "id": id, "metadata": { "workspaceId": body["workspaceId"] }, "detail": { "status": status } });
+                (200, json!({ "chat": chat }))
+            }
+            "StopChat" => {
+                self.0.lock().unwrap().push(id.clone());
+                if id == "c3" {
+                    return Box::pin(async { Err("no answer in time".to_owned()) });
+                }
+                (200, json!({}))
+            }
+            _ => {
+                let why = format!("{method} cannot be called from another server");
+                return Box::pin(async move { Err(why) });
+            }
+        };
+        let body = BASE64_STANDARD.encode(answer.to_string());
+        let answer = json!({ "status": status, "header": {}, "trailer": {}, "body": body });
+        Box::pin(async move { Ok(Some(answer.to_string())) })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn chats_on_another_server_are_stopped_and_its_providers_read_over_the_channel() {
+    let server = start().await;
+    let remote = Remote::start("there").await;
+    server.front.store("remote_servers/open", json!({})).await;
+    let address = format!("http://127.0.0.1:{}", remote.port);
+    let input = json!({ "input": { "kind": "url", "label": "Far box", "url": address } });
+    let added = server.front.store("remote_servers/create", input).await;
+    let id = added["result"]["value"]["id"].as_str().unwrap().to_owned();
+    let directory =
+        Directory::new(server.servers.clone(), server.links.clone(), Default::default());
+
+    let mut options = Options::new("there", None);
+    options.retry_max = Duration::from_millis(200);
+    let chats = Arc::new(Chats::default());
+    let other = PeerChannel::open(options, chats.clone()).unwrap();
+    other.set_peers(vec![Peer { identity: "here".into(), url: server.front.url() }]);
+    let mut ready = false;
+    for _ in 0..500 {
+        ready = directory.auto_routing(&id).await == Ok(true);
+        if ready {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(ready);
+
+    assert_eq!(directory.validate_provider(&id, "copilot").await, Ok(()));
+    assert_eq!(
+        directory.validate_provider(&id, "claude").await.unwrap_err(),
+        "Provider 'claude' is not available on remote server \"Far box\"."
+    );
+    assert_eq!(
+        directory.auto_routing("nobody").await.unwrap_err(),
+        "Remote server \"nobody\" is offline"
+    );
+
+    let target = |chat: &str| {
+        coc_native_core::ralph::json::Js::parse(
+            &json!({ "serverId": id, "workspaceId": "ws1", "processId": chat }).to_string(),
+        )
+        .unwrap()
+    };
+    let as_json = |js: coc_native_core::ralph::json::Js| -> Value {
+        serde_json::from_str(&js.to_json()).unwrap()
+    };
+    let stopped = as_json(directory.cancel_chat(&target("c1")).await.unwrap());
+    assert_eq!(
+        stopped,
+        json!({ "serverIdentity": "there", "processId": "c1", "outcome": "stopped", "status": "cancelled" })
+    );
+    let done = as_json(directory.cancel_chat(&target("c2")).await.unwrap());
+    assert_eq!(done["outcome"], "already-finished");
+    assert_eq!(*chats.0.lock().unwrap(), vec!["c1".to_owned()]);
+
+    // The stop got no answer, and the chat still runs.
+    let lost = directory.cancel_chat(&target("c3")).await.unwrap_err();
+    assert_eq!(lost.message, "The stop did not take effect (the thread is still running).");
+    let gone = directory.cancel_chat(&target("gone")).await.unwrap_err();
+    assert_eq!(
+        gone,
+        Failed { message: "Remote server rejected the request (HTTP 404).".into(), kind: None }
+    );
+    let again = as_json(directory.cancel_chat(&target("c1")).await.unwrap());
+    assert_eq!(again["outcome"], "already-finished");
+    let bad = directory.cancel_chat(&target("")).await.unwrap_err();
+    assert_eq!(bad.message, "An exact remote workspace and process identity are required.");
+    let mut nobody = target("c1");
+    if let coc_native_core::ralph::json::Js::Obj(fields) = &mut nobody {
+        fields.retain(|(key, _)| key != "serverId");
+    }
+    let away = directory.cancel_chat(&nobody).await.unwrap_err();
+    assert_eq!(
+        away.js().prop("failed").prop("kind"),
+        coc_native_core::ralph::json::Js::str("offline")
+    );
 }

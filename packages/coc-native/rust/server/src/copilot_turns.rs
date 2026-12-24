@@ -89,6 +89,7 @@ use crate::chat_database::ChatDatabase;
 use crate::copilot_run::{Run, Shared, Writes};
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::turn_writes::{TurnWrites, SWITCH};
+use crate::wsl_agent::WslAgent;
 
 /// The channel area of these operations.
 pub const AREA: &str = "copilot_turns";
@@ -138,12 +139,15 @@ impl Routes {
 pub(crate) struct Conn {
     connection: CopilotConnection,
     routes: Arc<Routes>,
+    /// What runs the CLI in a WSL distribution, when it is not on this computer.
+    wsl: Option<Arc<WslAgent>>,
 }
 
 impl Conn {
     /// Start the CLI; `lines` gets what no run asked for, as Node's stream lines.
     pub(crate) async fn start(
         options: CopilotSpawnOptions,
+        wsl: Option<Arc<WslAgent>>,
         lines: impl Fn(Vec<Value>) + Send + Sync + 'static,
     ) -> Result<Arc<Conn>, String> {
         let routes: Arc<Routes> = Arc::default();
@@ -157,7 +161,7 @@ impl Conn {
         })
         .await
         .map_err(|error| error.to_string())??;
-        Ok(Arc::new(Conn { connection, routes }))
+        Ok(Arc::new(Conn { connection, routes, wsl }))
     }
 
     pub(crate) fn pid(&self) -> u32 {
@@ -181,10 +185,14 @@ impl Conn {
         self.connection.end_input();
     }
 
-    /// Kill the CLI's process tree; runs and requests on it fail.
+    /// Kill the CLI's process tree, also what it started in WSL; runs and
+    /// requests on it fail.
     pub(crate) async fn dispose(self: Arc<Self>) {
         self.connection.dispose();
         self.routes.close(DISPOSED_REASON);
+        if let Some(wsl) = &self.wsl {
+            wsl.stop().await;
+        }
         // Dropping the last handle waits for the child's threads.
         let _ = tokio::task::spawn_blocking(move || drop(self)).await;
     }
@@ -580,7 +588,7 @@ impl CopilotTurns {
         }
         let (out, lines) = mpsc::channel(LINE_QUEUE);
         let (events_tx, events) = mpsc::unbounded_channel();
-        let started = Conn::start(options, move |lines| {
+        let started = Conn::start(options, None, move |lines| {
             let _ = events_tx.send(lines);
         });
         let conn = match started.await {

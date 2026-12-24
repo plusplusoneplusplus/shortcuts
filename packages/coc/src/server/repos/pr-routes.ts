@@ -330,7 +330,7 @@ export async function fetchOriginPullRequestChecksHeadless(
     if (front.configured) {
         const scope = await pullRequestScope(options.dataDir, options.repo ? undefined : options.store, { ...repo, id: repoId });
         const snapshot = await front.call<OriginPullRequestChecksSnapshot | null>('pull_requests', 'checks', { repoId, scope, number: options.prId });
-        // null: coc-server leaves pull requests, or those of this repo, to this server.
+        // null: coc-server leaves pull requests to this server.
         if (snapshot) {return snapshot;}
     }
     const prSvc = await createPullRequestsServiceForRepo(options.dataDir, repo);

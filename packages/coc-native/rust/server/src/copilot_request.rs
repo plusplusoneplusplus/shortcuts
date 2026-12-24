@@ -50,6 +50,7 @@ pub fn cli_request(options: &Js) -> CliRequest {
         env: env.into_iter().map(|(name, value)| (name, value.js_string())).collect(),
         warm_key: text(options, "warmKey").filter(|_| warm),
         pin: options.prop("pinWarm").truthy(),
+        wsl: None,
     }
 }
 

@@ -221,6 +221,8 @@ export function sandboxFrontRegistration(
         events: {
             /** coc-server saved the record of a sandbox. */
             'sandbox-saved': { fields: ['workspaceId'], handle: ({ workspaceId }) => changes.notifyIn(workspaceId, 'sandboxes') },
+            /** coc-server moved a thread on, or forgot it. */
+            'sandbox-thread-changed': { fields: ['projectId', 'id'], handle: ({ projectId, id }) => deps.threads?.frontChanged(projectId, id) },
         },
         queries: {
             'sandbox-context': createSandboxContextQuery(deps),

@@ -14,6 +14,7 @@ import { agentProvidersFrontRegistration } from './agent-providers/front-agent-p
 import type { CanvasMutationService } from './canvas/canvas-mutation-service';
 import { artifactsFrontRegistration } from './canvas/front-registration';
 import type { CanvasExtensionOps } from './canvas-extensions/canvas-extension-ops';
+import type { FrontCanvasExtensions } from './canvas-extensions/front-canvas-extensions';
 import { canvasExtensionsFrontRegistration } from './canvas-extensions/front-registration';
 import { type CommentFrontDeps, commentsFrontRegistration } from './comments/front-registration';
 import type { QueueExecutorBridge } from './core/api-handler';
@@ -41,7 +42,6 @@ import { chatTerminalFrontRegistration, type ResumeProvider } from './processes/
 import { sideNotesFrontRegistration } from './processes/chat-sidenotes/front-side-notes';
 import { promptCompletionFrontRegistration } from './processes/prompt-completion-front';
 import { queueFrontRegistration } from './queue/front-queue';
-import { createImplementPlanPrMergeStatusFetcher } from './queue/implement-plan-pr-merge-watcher';
 import type { QueueLink } from './queue/queue-link';
 import { ralphFrontRegistration, type FrontRalphDeps } from './ralph/front-ralph';
 import { repoFilesFrontRegistration } from './repos/files-front-registration';
@@ -159,6 +159,8 @@ export interface FrontRegistrationDeps {
     canvases: Pick<CanvasMutationService, 'announceSaved' | 'kustoOwnerRefusal'>;
     /** The canvas extensions of the chats. */
     canvasExtensions: Pick<CanvasExtensionOps, 'runCommand'>;
+    /** The canvas extensions when `coc-server` runs them. */
+    frontCanvasExtensions: FrontCanvasExtensions | undefined;
     /** The agent of a chat that names none. */
     defaultAgent: () => Promise<ResumeProvider>;
     /** The remote servers when `coc-server` owns them, and how the pages hear of a change. */
@@ -182,6 +184,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         agentToolsFrontRegistration(),
         artifactsFrontRegistration(deps),
         canvasExtensionsFrontRegistration(deps),
+        deps.frontCanvasExtensions?.registration() ?? {},
         changesFrontRegistration(deps.changes),
         chatActivityFrontRegistration({ store }),
         chatActsFrontRegistration(deps),
@@ -213,7 +216,7 @@ export function frontRegistrations(deps: FrontRegistrationDeps): FrontRegistrati
         promptCompletionFrontRegistration(deps),
         prWatchesFrontRegistration(deps),
         pullRequestFrontRegistration(deps),
-        queueFrontRegistration({ queueLink: deps.queueLink, queue: deps.chats.queue?.front, planPullRequest: createImplementPlanPrMergeStatusFetcher(dataDir, store) }),
+        queueFrontRegistration({ queueLink: deps.queueLink, queue: deps.chats.queue?.front }),
         ralphFrontRegistration(deps),
         remoteServersFrontRegistration(deps),
         repoFilesFrontRegistration(deps),

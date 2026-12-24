@@ -51,6 +51,8 @@ import { usePublishBrowserAnnotationSend } from '../../shared/file-path/browser-
 import { usePublishCurrentChatSend } from '../repo-detail/unified-right-panel/currentChatSend';
 import { useServerBrowserChat } from '../repo-detail/unified-right-panel/useServerBrowserChat';
 import { WhisperSkillDetailDialogProvider } from './conversation/tool-calls/WhisperSkillDetailDialog';
+import { ToolOutputLoaderProvider, createToolOutputLoader } from './conversation/ToolOutputLoader';
+import { chatReads } from '../../api/chatReads';
 import { ChatCommitOpenerContext } from './conversation/chatCommitOpener';
 import { hydrateAskUserBatch } from './hooks/hydrateAskUserBatch';
 import { useSendMessage } from './hooks/useSendMessage';
@@ -809,6 +811,14 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         isInitialLoadRef.current = true;
         setIsScrolledUp(false);
     }, []);
+    // History reads cut tool output; an opened call reads its turn whole, once. Without paging nothing is cut.
+    const toolOutputLoader = useMemo(
+        () => pagingEnabled
+            ? createToolOutputLoader(turnIndex => chatReads(client).turn(processId, turnIndex).then(turn => turn as { toolCalls?: Array<{ id?: string; result?: unknown; error?: unknown }> } | undefined))
+            : undefined,
+        // A new chat or owner starts with an empty cache.
+        [pagingEnabled, client, processId, conversationStateKey],
+    );
     const historyPaging = useChatHistoryPaging({
         enabled: pagingEnabled,
         scopeKey: `${conversationStateKey}|${historyOwner ?? ''}|${historyBaseUrl ?? ''}`,
@@ -1987,6 +1997,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     }
 
     return (
+        <ToolOutputLoaderProvider value={toolOutputLoader}>
         <div className="flex-1 flex flex-col min-h-0" data-testid="activity-chat-detail" {...(workspaceId ? { 'data-ws-id': workspaceId } : {})}>
             {!hideHeader && (
                 <ChatHeader
@@ -2405,6 +2416,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             />
             <ToastContainer toasts={toasts} removeToast={removeToast} />
         </div>
+        </ToolOutputLoaderProvider>
     );
 }
 

@@ -27,7 +27,6 @@ use coc_native_core::repo_groups::values::is_group_id;
 use futures_util::future::join_all;
 use futures_util::{stream, StreamExt};
 use prost_types::{FieldMask, Timestamp};
-use serde_json::json;
 use tokio::time::Instant;
 
 use super::{off_thread, text, BoundHost, ToolError, ToolResult};
@@ -40,9 +39,8 @@ use crate::services::sandbox_service::{
     list_sandboxes, DELETE_SANDBOX, GET_CAPACITY, GET_SANDBOX, LIST_SANDBOXES, UPDATE_SANDBOX,
 };
 use crate::services::{repo_status, Answer};
+use crate::workspace_directory::{Directory, LIST_WAIT};
 
-/// How long a listing waits for another server.
-const LIST_WAIT: Duration = Duration::from_secs(4);
 /// How long another server may take to list or change its sandboxes.
 const SANDBOX_WAIT: Duration = Duration::from_secs(20);
 /// One deadline for every Git status a list shows, and how many are read at once.
@@ -52,8 +50,6 @@ const GIT_AT_ONCE: usize = 4;
 const ACTION_EVERY_MS: f64 = 30_000.0;
 
 const LOCAL: &str = "local";
-const LIST_REPOS: &str = "coc.v1.ProjectService/ListRepos";
-const GET_PROJECT: &str = "coc.v1.ProjectService/GetProject";
 
 /// The machines that this process owns; Node has the others.
 #[derive(Clone, Default)]
@@ -68,22 +64,16 @@ pub struct Machines {
 #[derive(Default)]
 pub struct Kept {
     /// What each server listed last, shown while it can't be reached.
-    listed: Mutex<HashMap<String, Js>>,
+    listed: Arc<Mutex<HashMap<String, Js>>>,
     /// When the last action on each server's link ran.
     actions: Mutex<HashMap<String, f64>>,
 }
 
-/// The other servers and the way to them.
-struct Remotes<'a> {
-    servers: &'a RemoteServers,
-    peers: &'a PeerLinks,
-    kept: &'a Kept,
-}
-
 impl Machines {
-    fn remotes(&self) -> Option<Remotes<'_>> {
-        let (servers, peers) = (self.servers.as_ref()?, self.peers.as_ref()?);
-        Some(Remotes { servers, peers, kept: &self.kept })
+    /// The other servers, when this process keeps them and the channel to them.
+    fn remotes(&self) -> Option<Directory> {
+        let (servers, peers) = (self.servers.clone()?, self.peers.clone()?);
+        Some(Directory::new(servers, peers, Arc::clone(&self.kept.listed)))
     }
 }
 
@@ -318,100 +308,6 @@ impl Host {
     }
 }
 
-// ---------------------------------------------------------------- the other servers' repos
-
-impl Remotes<'_> {
-    fn client(&self, server: &Js, wait: Duration) -> Result<PeerClient, CallError> {
-        PeerClient::new(self.peers, server, wait)
-    }
-
-    /// Whether `server` still leads to the same place.
-    fn unchanged(&self, server: &Js) -> bool {
-        let now = self.servers.with_connection(&server.prop("id").js_string());
-        now.is_some_and(|now| {
-            ["effectiveUrl", "serverIdentity"].iter().all(|key| now.prop(key) == server.prop(key))
-        })
-    }
-
-    async fn repos(client: &PeerClient) -> Result<Js, CallError> {
-        Ok(client.json(LIST_REPOS, &json!({ "all": true })).await?.prop("repos"))
-    }
-
-    /// The repos and projects `server` has now.
-    async fn entries(&self, server: &Js) -> ToolResult {
-        if !server.prop("effectiveUrl").truthy() {
-            return Err(ToolError::new("no reachable endpoint"));
-        }
-        let client = self.client(server, LIST_WAIT)?;
-        let repos = Self::repos(&client).await?;
-        let ids = items(&repos).iter().filter_map(|repo| text(repo, "id"));
-        // A project that can't be read is listed without its members.
-        let projects = join_all(ids.filter(|id| is_group_id(id)).map(|id| async {
-            let project = client.json(GET_PROJECT, &json!({ "id": id })).await;
-            Js::Arr(vec![Js::Str(id), project.unwrap_or(Js::Undef)])
-        }));
-        let projects = Js::Arr(projects.await);
-        let asked = vec![("server", server.clone()), ("repos", repos), ("projects", projects)];
-        rule("remoteEntries", asked)
-    }
-
-    /// A server's row and its entries, the last known ones while it is away.
-    async fn listed(&self, server: &Js) -> Result<(Js, Js), ToolError> {
-        let id = server.prop("id").js_string();
-        let entries = self.entries(server).await.ok().filter(|_| self.unchanged(server));
-        let online = entries.is_some();
-        let entries = match entries {
-            Some(entries) => {
-                super::lock(&self.kept.listed).insert(id, entries.clone());
-                entries
-            }
-            None => {
-                let known = super::lock(&self.kept.listed).get(&id).cloned();
-                let current = self.servers.with_connection(&id).unwrap_or(Js::Undef);
-                rule(
-                    "lastKnownEntries",
-                    vec![
-                        ("entries", known.unwrap_or(Js::Undef)),
-                        ("server", server.clone()),
-                        ("current", current),
-                    ],
-                )?
-            }
-        };
-        let label = Some(server.prop("label")).filter(Js::truthy);
-        let row = Js::obj(vec![
-            ("serverId", server.prop("id")),
-            ("server", label.unwrap_or_else(|| server.prop("id"))),
-            ("serverKind", server.prop("kind")),
-            ("online", Js::Bool(online)),
-        ]);
-        Ok((row, entries))
-    }
-
-    /// The Git status of a repo on `server`, as that server reads it.
-    async fn git(&self, server: &Js, workspace: &str) -> Result<Js, CallError> {
-        let client = self.client(server, LIST_WAIT)?;
-        let moved = || CallError::from("Remote destination changed during discovery".to_owned());
-        let of = |op: &str, repos: Js| {
-            let asked = vec![("repos", repos), ("workspaceId", Js::str(workspace))];
-            rule(op, asked).map_err(|error| CallError::from(error.message))
-        };
-        // Its list tells a folder without Git from a status it could not read.
-        let known = of("remoteGitRepo", Self::repos(&client).await?)?;
-        if !self.unchanged(server) {
-            return Err(moved());
-        }
-        if known != Js::Undef {
-            return Ok(known);
-        }
-        let status = client.json(LIST_REPOS, &json!({ "ids": [workspace], "git": true })).await?;
-        if !self.unchanged(server) {
-            return Err(moved());
-        }
-        of("remoteGitSummary", status.prop("repos"))
-    }
-}
-
 // ---------------------------------------------------------------- the operations
 
 impl BoundHost<'_> {
@@ -432,6 +328,22 @@ impl BoundHost<'_> {
             }
             "directory.list" => self.directory(machines.remotes()?).await,
             "workspaces.git" => self.git_summaries(machines.remotes()?, &first).await,
+            "directory.cancelChat" => match machines.remotes()?.cancel_chat(&first).await {
+                Ok(stopped) => Ok(stopped),
+                Err(failed) => Ok(failed.js()),
+            },
+            "servers.autoRouting" => machines
+                .remotes()?
+                .auto_routing(&first.js_string())
+                .await
+                .map(Js::Bool)
+                .map_err(ToolError::new),
+            "servers.validateProvider" => {
+                let provider = args.get(1).cloned().unwrap_or(Js::Undef).js_string();
+                let checked =
+                    machines.remotes()?.validate_provider(&first.js_string(), &provider).await;
+                checked.map(|()| Js::Undef).map_err(ToolError::new)
+            }
             _ => return None,
         })
     }
@@ -464,7 +376,7 @@ impl BoundHost<'_> {
     async fn manage(
         &self,
         sandboxes: Option<&Sandboxes>,
-        remotes: Option<Remotes<'_>>,
+        remotes: Option<Directory>,
         args: &Js,
     ) -> ToolResult {
         let servers = remotes.as_ref().map(|remotes| remotes.servers.list()).unwrap_or_default();
@@ -532,7 +444,7 @@ impl BoundHost<'_> {
 
     /// Every machine a thread can run on, this one first. One that can't say
     /// how much room it has is listed with the reason.
-    async fn servers(&self, sandboxes: &Sandboxes, remotes: Remotes<'_>) -> ToolResult {
+    async fn servers(&self, sandboxes: &Sandboxes, remotes: Directory) -> ToolResult {
         let with_room = |mut row: Js, status: ToolResult| {
             let summary =
                 status.and_then(|status| rule("sandboxCapacity", vec![("status", status)]));
@@ -598,7 +510,7 @@ impl BoundHost<'_> {
     }
 
     /// Every repo and project of this server and the registered ones.
-    async fn directory(&self, remotes: Remotes<'_>) -> ToolResult {
+    async fn directory(&self, remotes: Directory) -> ToolResult {
         let (workspaces, data_dir) = (self.workspaces().await?, Js::Str(self.data_dir()?));
         let local = vec![("workspaces", workspaces), ("dataDir", data_dir)];
         let local = off_thread(move || rule("localEntries", local)).await??;
@@ -608,18 +520,16 @@ impl BoundHost<'_> {
             ("serverKind", Js::str(LOCAL)),
             ("online", Js::Bool(true)),
         ])];
-        let servers = remotes.servers.list();
-        for listed in join_all(servers.iter().map(|server| remotes.listed(server))).await {
-            let (row, found) = listed?;
-            rows.push(row);
-            entries.extend_from_slice(items(&found));
-        }
+        let (remote_rows, remote_entries) =
+            remotes.remote_listings().await.map_err(ToolError::new)?;
+        rows.extend(remote_rows);
+        entries.extend(remote_entries);
         Ok(Js::obj(vec![("entries", Js::Arr(entries)), ("servers", Js::Arr(rows))]))
     }
 
     /// The Git status of each target, in order. One that is not read in time
     /// is `unavailable`.
-    async fn git_summaries(&self, remotes: Remotes<'_>, targets: &Js) -> ToolResult {
+    async fn git_summaries(&self, remotes: Directory, targets: &Js) -> ToolResult {
         let (workspaces, data_dir) = (self.workspaces().await?, self.data_dir()?);
         let own = off_thread(move || identity::get_or_create(&data_dir)).await?;
         let own = own.map_err(ToolError::new)?;
@@ -638,7 +548,7 @@ impl BoundHost<'_> {
     /// shows (`serverIdentity` and `workspaceId`).
     async fn git_summary(
         &self,
-        remotes: &Remotes<'_>,
+        remotes: &Directory,
         workspaces: &Js,
         own: &str,
         target: &Js,

@@ -1,9 +1,10 @@
 /**
  * Signing in to an MCP server must be the same whoever keeps the sign-ins: this
  * process (default), or coc-server (COC_STORE_OWNER_MCP_SIGN_INS=server). Both
- * read the same config files, ask the scripted Copilot tool, and get the same
- * scripted Teams sign-in; what the tool was told must match too. This test
- * process stands in for the Node server. Nothing leaves this machine.
+ * read the same config files and ask the scripted Copilot tool; what the tool
+ * was told must match too. This test process stands in for the Node server.
+ * Nothing leaves this machine, so no sign-in to Teams starts here: coc-server's
+ * is tested with a made-up Microsoft in `rust/server/tests/mcp_sign_ins.rs`.
  */
 import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
@@ -49,8 +50,8 @@ describe.skipIf(why !== undefined)(`Rust front MCP sign-ins${why ? ` [skipped: $
     const signIns = {} as Record<Owner, PendingSignIns>;
     /** What each side asked of the rest of the Node server. */
     const did: Record<Owner, unknown[]> = { node: [], server: [] };
-    /** The scripted Teams sign-in: which requests still run, and how a start fails. */
-    const teams = { waiting: new Set<string>(), fails: false };
+    /** The Teams messaging sign-ins that still run. */
+    const messaging = new Set<string>();
     let up = false;
     let declined = 0;
     const saved = { ...process.env };
@@ -77,16 +78,8 @@ describe.skipIf(why !== undefined)(`Rust front MCP sign-ins${why ? ` [skipped: $
     /** What the ops of `owner` are wired to. */
     const context = (owner: Owner): McpOauthOpsContext => ({
         dataDir: path.join(dir, 'data'), manager: signIns[owner], aiService: copilot,
-        startTeamsOAuth: async (serverUrl, of) => {
-            did[owner].push(['start', serverUrl, of?.workspaceId]);
-            if (teams.fails) {throw new Error('secret detail');}
-            const requestId = 'teams-1';
-            teams.waiting.add(requestId);
-            await signIns[owner].addPending({ requestId, serverName: 'Microsoft Teams', serverUrl, authorizationUrl: 'https://login.example', workspaceId: of?.workspaceId });
-            return { requestId, authorizationUrl: 'https://login.example' };
-        },
-        cancelTeamsOAuth: id => { if (teams.waiting.has(id)) {did[owner].push(['cancel', id]);} },
-        isTeamsOAuthPending: id => teams.waiting.has(id),
+        cancelTeamsOAuth: id => { if (messaging.delete(id)) {did[owner].push(['cancel', id]);} },
+        isTeamsOAuthPending: id => messaging.has(id),
         store: { emitProcessEvent: (id: string, event: unknown) => { did[owner].push([id, event]); } } as unknown as McpOauthOpsContext['store'],
         executeFollowUp: async (id, message) => {
             did[owner].push(['send', id, message]);
@@ -136,7 +129,7 @@ describe.skipIf(why !== undefined)(`Rust front MCP sign-ins${why ? ` [skipped: $
 
         const answer = createFrontEventHandler([{ queries: {
             'mcp-sign-in': body => mcpSignInFrontRegistration({ mcpSignIns: context('server') }).queries!['mcp-sign-in'](body),
-            'mcp-teams-sign-in': body => mcpSignInFrontRegistration({ mcpSignIns: context('server') }).queries!['mcp-teams-sign-in'](body),
+            'mcp-teams-messaging-sign-in': body => mcpSignInFrontRegistration({ mcpSignIns: context('server') }).queries!['mcp-teams-messaging-sign-in'](body),
             'mcp-sign-in-completed': body => mcpSignInFrontRegistration({ mcpSignIns: context('server') }).queries!['mcp-sign-in-completed'](body),
         } }]);
         server = http.createServer((req, res) => {
@@ -199,8 +192,7 @@ describe.skipIf(why !== undefined)(`Rust front MCP sign-ins${why ? ` [skipped: $
             did[owner].length = 0;
         }
         fs.rmSync(signedInFile());
-        teams.waiting.clear();
-        teams.fails = false;
+        messaging.clear();
     }, 40_000);
 
     afterAll(async () => {
@@ -309,27 +301,30 @@ describe.skipIf(why !== undefined)(`Rust front MCP sign-ins${why ? ` [skipped: $
         expect(await signIns.server.listPending()).toEqual([]);
     }, 40_000);
 
-    it('signs in to Teams with CoC\'s own account, never through Copilot', async () => {
-        expect((await create('Microsoft Teams')).server).toMatchObject({ request: { id: 'teams-1', authorizationUrl: 'https://login.example' } });
-        expect(did.server).toEqual([['start', TEAMS_URL, 'repo']]);
-        expect(told('server')).toEqual([]);
-        const finish = (status: McpAuthStatus, retry = false, id = 'teams-1') => both(client => client.updateMcpAuthRequest({ id, status, retry }), answer => shape(answer.request));
+    it('takes a Teams sign-in as done only once its account works', async () => {
+        const finish = (id: string, status: McpAuthStatus, retry = false) => both(client => client.updateMcpAuthRequest({ id, status, retry }), answer => shape(answer.request));
         const waits = '[failed_precondition] Teams native sign-in has not completed';
-        expect((await finish(COMPLETED)).server).toBe(waits);
-        teams.waiting.clear();
-        // Its flow ended, but left no account.
-        expect((await finish(COMPLETED)).server).toBe(waits);
-        expect((await finish(COMPLETED, true)).server).toBe(waits);
-        teams.waiting.add('teams-1');
-        expect((await finish(FAILED)).server).toMatchObject({ request: { status: FAILED } });
-        await both(client => client.deleteMcpAuthRequest({ id: 'teams-1' }));
-        expect(did.server.filter(what => (what as string[])[0] === 'cancel')).toHaveLength(2);
-        teams.fails = true;
-        expect((await create('Microsoft Teams', '', true)).server).toBe('[internal] Teams authentication failed');
+        await add({ requestId: 'teams', serverName: 'Microsoft Teams', serverUrl: TEAMS_URL });
+        // No account is signed in.
+        expect((await finish('teams', COMPLETED)).server).toBe(waits);
+        expect((await finish('teams', COMPLETED, true)).server).toBe(waits);
+        expect((await finish('teams', FAILED)).server).toMatchObject({ request: { status: FAILED } });
+        await both(client => client.deleteMcpAuthRequest({ id: 'teams' }));
 
         await add({ requestId: 'messaging', serverName: 'Teams messaging', serverUrl: 'teams-messaging' });
-        expect((await finish(COMPLETED, false, 'messaging')).server).toBe(waits);
+        expect((await finish('messaging', COMPLETED)).server).toBe(waits);
         for (const all of Object.values(signIns)) {await all.resolve('messaging', 'completed');}
-        expect((await finish(COMPLETED, true, 'messaging')).server).toMatchObject({ request: { status: COMPLETED } });
+        // Its account is not saved yet.
+        messaging.add('messaging');
+        expect((await finish('messaging', COMPLETED, true)).server).toBe(waits);
+        messaging.clear();
+        expect((await finish('messaging', COMPLETED, true)).server).toMatchObject({ request: { status: COMPLETED } });
+        for (const owner of ['server', 'node'] as const) {
+            messaging.add('messaging');
+            await clients[owner].updateMcpAuthRequest({ id: 'messaging', status: FAILED });
+        }
+        expect(did.server).toEqual([['cancel', 'messaging']]);
+        expect(did.node).toEqual(did.server);
+        expect(told('server')).toEqual([]);
     }, 40_000);
 });

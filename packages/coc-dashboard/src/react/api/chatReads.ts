@@ -10,6 +10,7 @@ import { ChatService, ChatView, MessageView, turnFromProto, type Message, type T
 import type { CocClient, CocRequestOptions } from './coc-client';
 import type { ConversationTurnsPage, PinnedTurnsResponse, ProcessDetailResponse, ProcessGetOptions, ProcessListQuery, ProcessListResponse, ProcessSearchQuery, ProcessSearchResponse, ProcessSummariesResponse, ProcessTurnsQuery } from '@plusplusoneplusplus/coc-shared/coc';
 import { rpcTargetOf as targetOf, createRpcClient } from './rpc';
+import { HISTORY_READ_LIMITS } from './toolOutputLimit';
 import { processFromChat, summaryFromChat } from './chatRecords';
 
 type CallOptions = Pick<CocRequestOptions, 'signal' | 'priority'>;
@@ -68,7 +69,7 @@ async function getChat(chats: Chats, id: string, query: ProcessGetOptions & { pr
     if (light) {
         // The record view has no prompt, result or structured result already.
     } else if (query.turnsLimit !== undefined) {
-        const page = await chats.listMessages({ chatId: chat!.id, pageSize: query.turnsLimit, view: MessageView.FULL }, { signal });
+        const page = await chats.listMessages({ chatId: chat!.id, pageSize: query.turnsLimit, view: MessageView.FULL, ...HISTORY_READ_LIMITS }, { signal });
         process.conversationTurns = turnsOf(page.messages, exclude);
         history = { oldestTurnIndex: page.oldestTurnIndex ?? null, hasMore: page.hasMore, totalTurns: page.totalTurns, historyRevision: Number(page.historyRevision) };
     } else {
@@ -98,7 +99,7 @@ export function chatReads(client: CocClient) {
         listTurns: (id: string, query: ProcessTurnsQuery = {}, options?: CallOptions): Promise<ConversationTurnsPage> =>
             call(async () => {
                 const page = await chats.listMessages({
-                    chatId: id, pageSize: query.limit ?? 0, view: MessageView.FULL,
+                    chatId: id, pageSize: query.limit ?? 0, view: MessageView.FULL, ...HISTORY_READ_LIMITS,
                     pageToken: query.beforeTurnIndex !== undefined ? String(query.beforeTurnIndex) : '',
                 }, { signal: options?.signal });
                 return {
@@ -107,9 +108,18 @@ export function chatReads(client: CocClient) {
                 };
             }),
 
+        /** One turn with its tool outputs whole: the list read above cuts them. Newest-first paging, so the token is index + 1. */
+        turn: (id: string, turnIndex: number, options?: Pick<CocRequestOptions, 'signal'>): Promise<TurnJson | undefined> =>
+            call(async () => {
+                const page = await chats.listMessages({
+                    chatId: id, pageSize: 1, pageToken: String(turnIndex + 1), view: MessageView.FULL, omitAttachmentData: true,
+                }, { signal: options?.signal });
+                return turnsOf(page.messages, []).find(t => t.turnIndex === turnIndex);
+            }),
+
         pinnedTurns: (id: string, query?: { workspace?: string }, options?: Pick<CocRequestOptions, 'signal'>): Promise<PinnedTurnsResponse> =>
             call(async () => {
-                const page = await chats.listMessages({ chatId: id, pinnedOnly: true, view: MessageView.FULL, workspaceId: query?.workspace ?? '' }, { signal: options?.signal });
+                const page = await chats.listMessages({ chatId: id, pinnedOnly: true, view: MessageView.FULL, ...HISTORY_READ_LIMITS, workspaceId: query?.workspace ?? '' }, { signal: options?.signal });
                 return { turns: turnsOf(page.messages, []) };
             }),
 

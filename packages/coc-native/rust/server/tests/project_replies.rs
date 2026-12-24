@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use coc_native_core::delegation;
+use coc_native_core::delegation::{self, replies};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::remote_servers::identity;
 use coc_native_core::sqlite::Database;
@@ -412,4 +412,79 @@ async fn this_process_puts_replies_into_chats_that_still_take_them() {
     server.changed().await;
     assert_eq!(why(server.until("m1", "failed").await), "Follow-up cancelled");
     assert_eq!(server.asked("query/queue-change").len(), 1);
+}
+
+/// Every state that a stop can leave between the steps of a reply's way: this
+/// process stores it in the chat, queues its task and notes that; the task
+/// starts, turns it into a turn and ends. Node's start removes the tasks that
+/// ran, so what is left of one is its turn, or the message that still waits.
+#[tokio::test]
+async fn a_reply_is_finished_wherever_the_last_run_was_cut_off() {
+    let context = json!({ "queue": 1, "global": {}, "commands": [], "botControl": false });
+    for noted in [false, true] {
+        for turn in [false, true] {
+            let answers = Answers::from([
+                ("queue-context", context.clone().into()),
+                ("queue-change", json!({ "results": ["id"] }).into()),
+            ]);
+            let server = start_with(answers, true, |earlier| {
+                earlier.sent("m1", LONG_AGO, json!({}));
+                let turns = [("user", "1", "m1"), ("assistant", "one", "")];
+                earlier.chat("answers", "beta", "completed", &turns);
+                let result = json!({ "terminalEventId": "e", "outcome": "completed", "summary": "one", "links": [] });
+                let change = |op: &str, more: Value| {
+                    let mut input = json!({ "jobId": "m1" });
+                    input.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+                    earlier.change(op, input);
+                };
+                change(
+                    "jobs.recordResult",
+                    json!({ "result": result, "delivery": { "state": "pending" } }),
+                );
+                let receipt = replies::receipt(&Js::from_value(&earlier.row("m1")));
+                if noted {
+                    let next = json!({ "state": "queued", "receiptId": receipt });
+                    change("jobs.delivery", json!({ "expected": "pending", "next": next }));
+                }
+                let receipts =
+                    Documents::new(earlier.database.clone(), "chat-message-receipts").unwrap();
+                receipts.put("alpha", &receipt, &json!({ "chatId": "asks" }).to_string(), now_ms() as i64).unwrap();
+                if turn {
+                    let turns = [("user", "one", &*receipt), ("assistant", "Error: cut off", "")];
+                    earlier.chat("asks", "alpha", "failed", &turns);
+                } else {
+                    earlier.chat("asks", "alpha", "completed", &[]);
+                    let waiting = json!([{ "id": receipt, "content": "one", "relayRequestId": receipt }]);
+                    let sql = format!(
+                        "UPDATE processes SET metadata = json_set(metadata, '$.__pendingMessages', json('{waiting}')) WHERE id = 'asks'"
+                    );
+                    earlier.database.exec(&sql).unwrap();
+                }
+            })
+            .await;
+            // Nothing else happens on this server that could have it look again.
+            if turn {
+                server.until("m1", "delivered").await;
+                assert_eq!(server.asked("query/queue-change").len(), 0, "it had its turn");
+                continue;
+            }
+            let row = server.until("m1", "queued").await;
+            let receipt = row["terminal"]["delivery"]["receiptId"].as_str().unwrap();
+            let mut asked = Vec::new();
+            for _ in 0..200 {
+                asked = server.asked("query/queue-change");
+                if !asked.is_empty() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            assert!(!asked.is_empty(), "noted {noted}: the message waits for ever");
+            let task: Value = serde_json::from_str(asked[0]["args"].as_str().unwrap()).unwrap();
+            assert_eq!(task[0]["id"], format!("pending-asks-{receipt}"));
+            server.queue("enqueue", task.clone()).await;
+            server.queue("markStarted", json!([task[0]["id"]])).await;
+            server.queue("markCompleted", json!([task[0]["id"], null])).await;
+            server.until("m1", "delivered").await;
+        }
+    }
 }
