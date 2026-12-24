@@ -314,6 +314,8 @@
   border: 1px solid var(--mcp-border);
   border-radius: 0 0 var(--mcp-radius) var(--mcp-radius);
   margin: 0 24px;
+  /* Rows follow the list's width: the panel can be a narrow side panel in a wide window. */
+  container: mcp-server-list / inline-size;
 }
 .mcp-servers-redesign .mcp-row-server {
   display: grid;
@@ -375,6 +377,45 @@
   display: flex;
   gap: 6px;
   align-items: center;
+}
+
+.mcp-servers-redesign .mcp-row-server .mcp-auth {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 10px;
+}
+/* Narrow list: name and switch on the first line, everything else wraps below. */
+@container mcp-server-list (max-width: 560px) {
+  .mcp-servers-redesign .mcp-row-server {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px 8px;
+  }
+  .mcp-servers-redesign .mcp-row-server .mcp-name-cell {
+    display: contents;
+  }
+  .mcp-servers-redesign .mcp-row-server .mcp-server-name {
+    /* Leaves room for the chevron, the dot and the switch only. */
+    flex: 1 0 calc(100% - 100px);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .mcp-servers-redesign .mcp-row-server .mcp-switch {
+    order: 1;
+  }
+  .mcp-servers-redesign .mcp-row-server :is(.mcp-server-desc, .mcp-auth, .mcp-meta, .mcp-tools-count) {
+    order: 2;
+  }
+  .mcp-servers-redesign .mcp-row-server .mcp-server-desc {
+    flex: 0 0 100%;
+    margin-left: 0;
+  }
+  .mcp-servers-redesign .mcp-row-server .mcp-auth {
+    flex-wrap: wrap;
+    margin-left: 0;
+  }
 }
 
 /* ---- Pills ---- */

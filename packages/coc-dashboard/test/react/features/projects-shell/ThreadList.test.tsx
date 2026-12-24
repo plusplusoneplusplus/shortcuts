@@ -234,6 +234,9 @@ describe('ThreadList', () => {
         expect(menu.parentElement).toHaveClass('pointer-events-none');
         expect(menu).toHaveClass('pointer-events-auto', '[@media(hover:hover)_and_(pointer:fine)]:pointer-events-none', 'group-hover/thread:pointer-events-auto', 'focus-visible:pointer-events-auto');
         expect(menu).toHaveClass('[@media(hover:none)]:h-9', '[@media(pointer:coarse)]:w-9');
+        // The open menu sits inside that click-through area, so it has to take clicks itself.
+        fireEvent.click(menu);
+        expect(within(thread).getByTestId('projects-thread-menu')).toHaveClass('pointer-events-auto');
     });
 
     it('runs row menu actions', () => {

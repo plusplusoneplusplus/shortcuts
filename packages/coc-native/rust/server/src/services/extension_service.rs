@@ -723,6 +723,11 @@ fn strings<'a>(names: impl Iterator<Item = &'a String>) -> Val {
     Val::Arr(names.map(|name| Val::Str(name.clone())).collect())
 }
 
+/// The tools that are off in the repo `repo_id`.
+pub(crate) fn disabled_tools(data_dir: &str, repo_id: &str) -> Vec<String> {
+    tool_policy(&repo_data_path(data_dir, repo_id, "preferences.json")).disabled
+}
+
 /// The effective lists of the repo with this `preferences.json`: the tools that
 /// are off, and those that ask.
 pub(crate) fn tool_policy(preferences_file: &str) -> LlmToolPolicy {
