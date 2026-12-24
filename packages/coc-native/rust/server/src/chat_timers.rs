@@ -404,6 +404,7 @@ impl ChatTimers {
                     text: &cron.prompt,
                     model: filled(cron.model.as_deref()),
                     source: source("cron", "cronId", &id),
+                    repair: false,
                 },
                 name: Some(&format!("[Cron] {what}")),
             };
@@ -562,6 +563,7 @@ impl ChatTimers {
                     text: &text,
                     model: filled(wakeup.model.as_deref()),
                     source: source("wakeup", "wakeupId", id),
+                    repair: false,
                 },
                 name: None,
             };
