@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use coc_native_core::agent_rules;
-use coc_native_core::dangerous_command::match_command;
+use coc_native_core::dangerous_command::{match_command, match_layers, DangerousCommandMatch};
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::ralph::json::Js;
 use serde_json::{json, Value};
@@ -100,10 +100,26 @@ impl Guard {
     /// Whether `command` may run; otherwise what to tell the model. Waits for
     /// the user when a rule matches.
     pub async fn check(&self, command: &str) -> Result<(), String> {
+        self.screen(command, match_command).await
+    }
+
+    /// [`Self::check`] for a command that may be a shell wrapper (`bash -lc
+    /// '<script>'`, PowerShell, `cmd /c`), as Codex reports them: every
+    /// layer is matched, and the user is asked about the whole command.
+    /// Node's `layeredMatcher`.
+    pub async fn check_wrapped(&self, command: &str) -> Result<(), String> {
+        self.screen(command, match_layers).await
+    }
+
+    async fn screen(
+        &self,
+        command: &str,
+        matcher: fn(&str) -> Option<DangerousCommandMatch>,
+    ) -> Result<(), String> {
         if !self.enabled || command.trim().is_empty() {
             return Ok(());
         }
-        let Some(rule) = match_command(command) else { return Ok(()) };
+        let Some(rule) = matcher(command) else { return Ok(()) };
         let remembered = self.approver.is_some() && self.approvals.has(&self.chat, &rule.rule_id);
         let answer = match &self.approver {
             None => Js::Undef,
@@ -244,6 +260,20 @@ pub(crate) mod tests {
         let refused = failing.check(DANGEROUS).await.unwrap_err();
         assert!(refused.contains("The approval prompt failed"), "{refused}");
         assert_eq!(audit(&mut events), ("denied".into(), false));
+    }
+
+    #[tokio::test]
+    async fn a_wrapped_command_is_screened_layer_by_layer() {
+        let (guard, answers, mut events) = guard(Some(Ok(Decision::Deny)));
+        // A layer's own words: the script of the inner wrapper ends at `;`.
+        let wrapped = r#"/bin/bash -lc "bash -c 'ls'; rm -rf ~""#;
+        assert!(guard.check_wrapped(wrapped).await.is_err());
+        assert_eq!(audit(&mut events), ("denied".into(), false));
+        let asked = answers.unwrap().1.lock().unwrap().clone();
+        // The card shows the whole command, and the layer that matched.
+        assert_eq!(asked[0]["command"], wrapped);
+        assert!(asked[0]["matchedSegment"].as_str().unwrap().contains("rm -rf ~"));
+        assert_eq!(guard.check_wrapped("/bin/bash -lc 'ls -la'").await, Ok(()));
     }
 
     #[test]
