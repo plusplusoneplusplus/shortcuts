@@ -29,6 +29,7 @@ use coc_base::store_owner::StoreId;
 use coc_native_core::forge_queue::{to_queue_process_id, to_task_id};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::sandbox_manager::date_parse;
+use coc_native_core::schedules::iso_from_ms;
 use coc_native_core::sqlite::{Database, Error};
 use coc_native_core::store::chat_bindings::{BoundTo, ChatBindings};
 use coc_native_core::store::process_ops::get_process_head_json;
@@ -300,6 +301,40 @@ impl PrWatches {
             self.tell(event, &id).await;
         }
         Ok(watch.0)
+    }
+
+    /// Watch the pull request a project thread opened, conflicts included, unless
+    /// that was done before: a watch that was turned off since stays off.
+    pub async fn create_once(
+        &self,
+        workspace: String,
+        chat: String,
+        origin: String,
+        pr: String,
+    ) -> Result<Option<Js>, NotCreated> {
+        let task = to_task_id(&chat).unwrap_or_else(|| chat.clone());
+        let key = [origin.clone(), pr.clone(), task];
+        let [asked_origin, asked_pr, asked_task] = key.clone();
+        let known = self.0.chats.transaction(move |database| {
+            trigger::ensure_auto_repair_table(database)?;
+            trigger::auto_repair_armed(database, &asked_origin, &asked_pr, &asked_task)
+        });
+        if known.await.map_err(NotCreated::Failed)? {
+            return Ok(None);
+        }
+        let event = json!({
+            "type": "condition-monitor", "monitor": "ci-failure",
+            "originId": origin, "prId": pr, "repairScope": "ci-and-conflicts",
+        });
+        let request = json!({ "processId": chat, "event": event });
+        let watch = self.create(workspace, request, true).await?;
+        let at = iso_from_ms((self.0.now)()).map_err(NotCreated::Failed)?;
+        let [origin, pr, task] = key;
+        let recorded = self.0.chats.transaction(move |database| {
+            trigger::record_auto_repair(database, &origin, &pr, &task, &at)
+        });
+        recorded.await.map_err(NotCreated::Failed)?;
+        Ok(Some(watch))
     }
 
     /// Send the chat one fix for the pull request's failed checks now, without
@@ -705,7 +740,7 @@ fn create(
 }
 
 /// The workspace of a stored chat, by its id or the one it has in the queue.
-fn workspace_of_chat(database: &Database, chat: &str) -> Result<Option<String>, Error> {
+pub(crate) fn workspace_of_chat(database: &Database, chat: &str) -> Result<Option<String>, Error> {
     let other = to_task_id(chat).unwrap_or_else(|| to_queue_process_id(chat));
     for id in [chat, &other] {
         if let Some(head) = get_process_head_json(database, id, true)? {
