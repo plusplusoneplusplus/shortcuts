@@ -24,6 +24,7 @@ use crate::chat_database::ChatDatabase;
 use crate::chat_delivery::ChatDelivery;
 use crate::chat_skills::ChatSkills;
 use crate::chat_timers::ChatTimers;
+use crate::dreams::Dreams;
 use crate::file_store::FileStore;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::kusto::Kusto;
@@ -124,6 +125,7 @@ pub struct Stores {
     pub schedule_runs: Option<ScheduleRuns>,
     pub projects: Option<ProjectUpkeep>,
     pub project_replies: Option<ProjectReplies>,
+    pub dreams: Option<Dreams>,
     /// What threads bring back to their chats; there with `chat_delivery`.
     pub thread_results: Option<ThreadResults>,
     /// Starts the threads in sandboxes, here and on other servers.
@@ -168,6 +170,12 @@ impl Stores {
         let project_replies = match (&chats, &queue) {
             (Some(chats), Some(queue)) if owned(StoreId::ProjectReplies) => {
                 Some(ProjectReplies::new(chats.clone(), queue.clone(), chat_delivery.clone()))
+            }
+            _ => None,
+        };
+        let dreams = match (&chats, &queue) {
+            (Some(chats), Some(queue)) if owned(StoreId::Dreams) => {
+                Some(Dreams::new(chats.clone(), queue.clone()))
             }
             _ => None,
         };
@@ -282,6 +290,7 @@ impl Stores {
             queue,
             projects: projects.map(ProjectUpkeep::new),
             project_replies,
+            dreams,
             thread_results,
             thread_starts,
             messaging,

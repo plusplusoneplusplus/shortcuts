@@ -17,6 +17,9 @@ import {
 } from '@plusplusoneplusplus/coc-native';
 import type { DreamInternalStepRunner } from './dream-internal-process';
 
+/** Has coc-server run the dream (`ServerTurns.dream`). */
+export type DreamHandOver = (job: DreamRunJob) => Promise<DreamRunResult>;
+
 export interface DreamRunExecutorOptions {
     store: DreamStore;
     processStore: ProcessStore;
@@ -45,12 +48,15 @@ function normalizeWorkspaceId(workspaceId: string): string {
 export class DreamRunExecutor {
     constructor(private readonly options: DreamRunExecutorOptions) {}
 
-    async runQueued(workspaceId: string, trigger: DreamRunTrigger, options: DreamRunRequestOptions = {}): Promise<DreamRunResult> {
+    /** `handOver` when coc-server runs this one; it stops the dream itself. */
+    async runQueued(workspaceId: string, trigger: DreamRunTrigger, options: DreamRunRequestOptions = {}, handOver?: DreamHandOver): Promise<DreamRunResult> {
         const { store, processStore, runInternalStep, resolveSystemPrompt } = this.options;
         const normalizedWorkspaceId = normalizeWorkspaceId(workspaceId);
         await this.assertEnabled(normalizedWorkspaceId);
         const { signal, ...job } = options;
-        return store.run({ ...job, workspaceId: normalizedWorkspaceId, trigger }, {
+        const run = { ...job, workspaceId: normalizedWorkspaceId, trigger };
+        if (handOver) {return handOver(run);}
+        return store.run(run, {
             listChats: async query => (await processStore.getProcessSummaries!(query)).entries,
             readTurns: processId => processStore.getConversationTurns!(processId),
             runStep: (request, onProcessStarted) => runInternalStep({
