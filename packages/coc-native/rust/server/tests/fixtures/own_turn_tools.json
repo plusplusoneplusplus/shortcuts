@@ -36,7 +36,7 @@
        "turns": true,
        "process": true,
        "summarize": false,
-       "remoteSummaries": false
+       "remoteSummaries": true
       }
      },
      "approval": false
@@ -48,9 +48,102 @@
        "process": true,
        "turns": true,
        "remoteThread": false,
-       "remoteTurns": false
+       "remoteTurns": true
       }
      },
+     "approval": false
+    },
+    {
+     "name": "send_message",
+     "context": {
+      "workspaceId": "ws",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": true,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "cancel_thread",
+     "context": {
+      "workspaceId": "ws",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": true,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_workspaces",
+     "context": {
+      "workspaceId": "ws"
+     },
+     "approval": false
+    },
+    {
+     "name": "list_projects",
+     "context": {
+      "workspaceId": "ws",
+      "can": {
+       "projects": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_remote_servers",
+     "context": {
+      "serverName": "Lab",
+      "workspaceId": "ws"
+     },
+     "approval": false
+    },
+    {
+     "name": "update_remote_server",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "manage_sandbox",
+     "context": {},
      "approval": false
     },
     {
@@ -194,7 +287,7 @@
        "turns": true,
        "process": true,
        "summarize": false,
-       "remoteSummaries": false
+       "remoteSummaries": true
       }
      },
      "approval": false
@@ -206,9 +299,96 @@
        "process": true,
        "turns": true,
        "remoteThread": false,
-       "remoteTurns": false
+       "remoteTurns": true
       }
      },
+     "approval": false
+    },
+    {
+     "name": "send_message",
+     "context": {
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": true,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "cancel_thread",
+     "context": {
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": true,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_workspaces",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "list_projects",
+     "context": {
+      "can": {
+       "projects": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_remote_servers",
+     "context": {
+      "serverName": "Lab"
+     },
+     "approval": false
+    },
+    {
+     "name": "update_remote_server",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "manage_sandbox",
+     "context": {},
      "approval": false
     },
     {
@@ -319,7 +499,7 @@
        "turns": true,
        "process": true,
        "summarize": false,
-       "remoteSummaries": false
+       "remoteSummaries": true
       }
      },
      "approval": false
@@ -331,9 +511,102 @@
        "process": true,
        "turns": true,
        "remoteThread": false,
-       "remoteTurns": false
+       "remoteTurns": true
       }
      },
+     "approval": false
+    },
+    {
+     "name": "send_message",
+     "context": {
+      "workspaceId": "ws",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": true,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "cancel_thread",
+     "context": {
+      "workspaceId": "ws",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": true,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_workspaces",
+     "context": {
+      "workspaceId": "ws"
+     },
+     "approval": false
+    },
+    {
+     "name": "list_projects",
+     "context": {
+      "workspaceId": "ws",
+      "can": {
+       "projects": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_remote_servers",
+     "context": {
+      "serverName": "Lab",
+      "workspaceId": "ws"
+     },
+     "approval": false
+    },
+    {
+     "name": "update_remote_server",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "manage_sandbox",
+     "context": {},
      "approval": false
     },
     {
@@ -512,7 +785,7 @@
        "turns": true,
        "process": true,
        "summarize": false,
-       "remoteSummaries": false
+       "remoteSummaries": true
       }
      },
      "approval": false
@@ -524,9 +797,102 @@
        "process": true,
        "turns": true,
        "remoteThread": false,
-       "remoteTurns": false
+       "remoteTurns": true
       }
      },
+     "approval": false
+    },
+    {
+     "name": "send_message",
+     "context": {
+      "workspaceId": "ws",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": true,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "cancel_thread",
+     "context": {
+      "workspaceId": "ws",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": true,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_workspaces",
+     "context": {
+      "workspaceId": "ws"
+     },
+     "approval": false
+    },
+    {
+     "name": "list_projects",
+     "context": {
+      "workspaceId": "ws",
+      "can": {
+       "projects": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_remote_servers",
+     "context": {
+      "serverName": "Lab",
+      "workspaceId": "ws"
+     },
+     "approval": false
+    },
+    {
+     "name": "update_remote_server",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "manage_sandbox",
+     "context": {},
      "approval": false
     },
     {
@@ -714,7 +1080,7 @@
        "turns": true,
        "process": true,
        "summarize": false,
-       "remoteSummaries": false
+       "remoteSummaries": true
       }
      },
      "approval": false
@@ -726,9 +1092,102 @@
        "process": true,
        "turns": true,
        "remoteThread": false,
-       "remoteTurns": false
+       "remoteTurns": true
       }
      },
+     "approval": false
+    },
+    {
+     "name": "send_message",
+     "context": {
+      "workspaceId": "ws",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": true,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "cancel_thread",
+     "context": {
+      "workspaceId": "ws",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": true,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_workspaces",
+     "context": {
+      "workspaceId": "ws"
+     },
+     "approval": false
+    },
+    {
+     "name": "list_projects",
+     "context": {
+      "workspaceId": "ws",
+      "can": {
+       "projects": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_remote_servers",
+     "context": {
+      "serverName": "Lab",
+      "workspaceId": "ws"
+     },
+     "approval": false
+    },
+    {
+     "name": "update_remote_server",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "manage_sandbox",
+     "context": {},
      "approval": false
     },
     {
@@ -947,10 +1406,103 @@
        "process": true,
        "turns": true,
        "remoteThread": false,
-       "remoteTurns": false
+       "remoteTurns": true
       }
      },
      "approval": true
+    },
+    {
+     "name": "send_message",
+     "context": {
+      "workspaceId": "ws",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": true,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "cancel_thread",
+     "context": {
+      "workspaceId": "ws",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": true,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_workspaces",
+     "context": {
+      "workspaceId": "ws"
+     },
+     "approval": false
+    },
+    {
+     "name": "list_projects",
+     "context": {
+      "workspaceId": "ws",
+      "can": {
+       "projects": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_remote_servers",
+     "context": {
+      "serverName": "Lab",
+      "workspaceId": "ws"
+     },
+     "approval": false
+    },
+    {
+     "name": "update_remote_server",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "manage_sandbox",
+     "context": {},
+     "approval": false
     },
     {
      "name": "react",
@@ -1122,7 +1674,7 @@
        "turns": true,
        "process": true,
        "summarize": false,
-       "remoteSummaries": false
+       "remoteSummaries": true
       }
      },
      "approval": false
@@ -1134,9 +1686,102 @@
        "process": true,
        "turns": true,
        "remoteThread": false,
-       "remoteTurns": false
+       "remoteTurns": true
       }
      },
+     "approval": false
+    },
+    {
+     "name": "send_message",
+     "context": {
+      "workspaceId": "ws",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": true,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "cancel_thread",
+     "context": {
+      "workspaceId": "ws",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": true,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_workspaces",
+     "context": {
+      "workspaceId": "ws"
+     },
+     "approval": false
+    },
+    {
+     "name": "list_projects",
+     "context": {
+      "workspaceId": "ws",
+      "can": {
+       "projects": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_remote_servers",
+     "context": {
+      "serverName": "Lab",
+      "workspaceId": "ws"
+     },
+     "approval": false
+    },
+    {
+     "name": "update_remote_server",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "manage_sandbox",
+     "context": {},
      "approval": false
     },
     {
@@ -1290,7 +1935,7 @@
        "turns": true,
        "process": true,
        "summarize": false,
-       "remoteSummaries": false
+       "remoteSummaries": true
       }
      },
      "approval": false
@@ -1302,9 +1947,102 @@
        "process": true,
        "turns": true,
        "remoteThread": false,
-       "remoteTurns": false
+       "remoteTurns": true
       }
      },
+     "approval": false
+    },
+    {
+     "name": "send_message",
+     "context": {
+      "workspaceId": "ws",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": false,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "cancel_thread",
+     "context": {
+      "workspaceId": "ws",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": false,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_workspaces",
+     "context": {
+      "workspaceId": "ws"
+     },
+     "approval": false
+    },
+    {
+     "name": "list_projects",
+     "context": {
+      "workspaceId": "ws",
+      "can": {
+       "projects": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_remote_servers",
+     "context": {
+      "serverName": "Lab",
+      "workspaceId": "ws"
+     },
+     "approval": false
+    },
+    {
+     "name": "update_remote_server",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "manage_sandbox",
+     "context": {},
      "approval": false
     },
     {
@@ -1500,7 +2238,7 @@
        "turns": true,
        "process": true,
        "summarize": false,
-       "remoteSummaries": false
+       "remoteSummaries": true
       }
      },
      "approval": false
@@ -1512,9 +2250,102 @@
        "process": true,
        "turns": true,
        "remoteThread": false,
-       "remoteTurns": false
+       "remoteTurns": true
       }
      },
+     "approval": false
+    },
+    {
+     "name": "send_message",
+     "context": {
+      "workspaceId": "ws",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": false,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "cancel_thread",
+     "context": {
+      "workspaceId": "ws",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": false,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_workspaces",
+     "context": {
+      "workspaceId": "ws"
+     },
+     "approval": false
+    },
+    {
+     "name": "list_projects",
+     "context": {
+      "workspaceId": "ws",
+      "can": {
+       "projects": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_remote_servers",
+     "context": {
+      "serverName": "Lab",
+      "workspaceId": "ws"
+     },
+     "approval": false
+    },
+    {
+     "name": "update_remote_server",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "manage_sandbox",
+     "context": {},
      "approval": false
     },
     {
@@ -1685,7 +2516,7 @@
        "turns": true,
        "process": true,
        "summarize": false,
-       "remoteSummaries": false
+       "remoteSummaries": true
       }
      },
      "approval": false
@@ -1697,9 +2528,102 @@
        "process": true,
        "turns": true,
        "remoteThread": false,
-       "remoteTurns": false
+       "remoteTurns": true
       }
      },
+     "approval": false
+    },
+    {
+     "name": "send_message",
+     "context": {
+      "workspaceId": "ws",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": false,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "cancel_thread",
+     "context": {
+      "workspaceId": "ws",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": false,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_workspaces",
+     "context": {
+      "workspaceId": "ws"
+     },
+     "approval": false
+    },
+    {
+     "name": "list_projects",
+     "context": {
+      "workspaceId": "ws",
+      "can": {
+       "projects": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_remote_servers",
+     "context": {
+      "serverName": "Lab",
+      "workspaceId": "ws"
+     },
+     "approval": false
+    },
+    {
+     "name": "update_remote_server",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "manage_sandbox",
+     "context": {},
      "approval": false
     },
     {
@@ -2240,6 +3164,2632 @@
    ],
    "overrides": [],
    "guidance": "\n\n<web_search_tool>\nYou have access to the `tavily_web_search` tool. Use it proactively when the user asks about recent events, version-specific behavior, newly released libraries/APIs, ongoing incidents, or anything likely past your knowledge cutoff.\n</web_search_tool>"
+  }
+ },
+ {
+  "name": "the chat of a project",
+  "config": {
+   "kusto": {
+    "enabled": true
+   },
+   "features": {
+    "chatPad": true
+   },
+   "browserControl": {
+    "serverBrowserEnabled": true,
+    "appPreviewEnabled": true
+   }
+  },
+  "preferences": {
+   "disabledLlmTools": []
+  },
+  "browser": true,
+  "chat": {
+   "metadata": {
+    "type": "chat",
+    "mode": "ask",
+    "workspaceId": "group-app",
+    "orchestrator": true
+   }
+  },
+  "request": {
+   "chatId": "queue_task",
+   "taskId": "task",
+   "first": true,
+   "provider": "copilot",
+   "mode": "ask",
+   "sessionCarriesHistory": false,
+   "payload": {
+    "kind": "chat",
+    "mode": "ask",
+    "prompt": "Hi",
+    "workspaceId": "group-app"
+   }
+  },
+  "answer": {
+   "tools": [
+    {
+     "name": "suggest_follow_ups",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "search_conversations",
+     "context": {
+      "workspaceId": "group-app",
+      "currentProcessId": "queue_task",
+      "can": {
+       "search": true,
+       "recent": true,
+       "summaries": true,
+       "turns": true,
+       "process": true,
+       "summarize": false,
+       "remoteSummaries": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "get_conversation",
+     "context": {
+      "can": {
+       "process": true,
+       "turns": true,
+       "remoteThread": true,
+       "remoteTurns": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "send_message",
+     "context": {
+      "workspaceId": "group-app",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": true,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "cancel_thread",
+     "context": {
+      "workspaceId": "group-app",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": true,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_workspaces",
+     "context": {
+      "workspaceId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "list_projects",
+     "context": {
+      "workspaceId": "group-app",
+      "can": {
+       "projects": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_remote_servers",
+     "context": {
+      "serverName": "Lab",
+      "workspaceId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "update_remote_server",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "manage_sandbox",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "ask_user",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "react",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "update_checklist",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "tavily_web_search",
+     "context": {
+      "timeoutMs": 30000,
+      "baseUrl": "https://api.tavily.com"
+     },
+     "approval": false
+    },
+    {
+     "name": "scheduleWakeup",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "write_artifact",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "save_artifact_file",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_artifact",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_canvas",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_artifact_comment",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_page_comment",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "kusto_query",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "execute_kusto_query",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "query_pull_request",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "project_threads",
+     "context": {
+      "projectId": "group-app",
+      "orchestratorProcessId": "queue_task",
+      "can": {
+       "summaries": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "request_decision",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "close_decision",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "set_thread_reminder",
+     "context": {
+      "projectId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "set_thread_resolved",
+     "context": {
+      "projectId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "update_project_instructions",
+     "context": {
+      "projectId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "add_project_repo",
+     "context": {
+      "projectId": "group-app",
+      "processId": "queue_task",
+      "can": {
+       "ask": true
+      }
+     },
+     "approval": false
+    }
+   ],
+   "overrides": [
+    "ask_user"
+   ],
+   "guidance": "\n\n<web_search_tool>\nYou have access to the `tavily_web_search` tool. Use it proactively when the user asks about recent events, version-specific behavior, newly released libraries/APIs, ongoing incidents, or anything likely past your knowledge cutoff.\n</web_search_tool>",
+   "browserGuidance": "the browser on this machine. It opens only pages this machine serves, such as http://localhost:3000."
+  }
+ },
+ {
+  "name": "the chat of a project with linked pull requests on",
+  "config": {
+   "features": {
+    "linkedPullRequests": true
+   }
+  },
+  "browser": false,
+  "chat": {
+   "metadata": {
+    "type": "chat",
+    "mode": "ask",
+    "workspaceId": "group-app",
+    "orchestrator": true
+   }
+  },
+  "request": {
+   "chatId": "queue_task",
+   "taskId": "task",
+   "first": true,
+   "provider": "copilot",
+   "mode": "ask",
+   "sessionCarriesHistory": false,
+   "payload": {
+    "kind": "chat",
+    "mode": "ask",
+    "prompt": "Hi",
+    "workspaceId": "group-app"
+   }
+  },
+  "answer": {
+   "tools": [
+    {
+     "name": "suggest_follow_ups",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "search_conversations",
+     "context": {
+      "workspaceId": "group-app",
+      "currentProcessId": "queue_task",
+      "can": {
+       "search": true,
+       "recent": true,
+       "summaries": true,
+       "turns": true,
+       "process": true,
+       "summarize": false,
+       "remoteSummaries": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "get_conversation",
+     "context": {
+      "can": {
+       "process": true,
+       "turns": true,
+       "remoteThread": true,
+       "remoteTurns": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "send_message",
+     "context": {
+      "workspaceId": "group-app",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": true,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "cancel_thread",
+     "context": {
+      "workspaceId": "group-app",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": true,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_workspaces",
+     "context": {
+      "workspaceId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "list_projects",
+     "context": {
+      "workspaceId": "group-app",
+      "can": {
+       "projects": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_remote_servers",
+     "context": {
+      "serverName": "Lab",
+      "workspaceId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "update_remote_server",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "manage_sandbox",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "ask_user",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "react",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "update_checklist",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "scheduleWakeup",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "write_artifact",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "save_artifact_file",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_artifact",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_canvas",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_artifact_comment",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_page_comment",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "query_pull_request",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "project_threads",
+     "context": {
+      "projectId": "group-app",
+      "orchestratorProcessId": "queue_task",
+      "can": {
+       "summaries": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "request_decision",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "close_decision",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "set_thread_reminder",
+     "context": {
+      "projectId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "set_thread_resolved",
+     "context": {
+      "projectId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "update_project_instructions",
+     "context": {
+      "projectId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "add_project_repo",
+     "context": {
+      "projectId": "group-app",
+      "processId": "queue_task",
+      "can": {
+       "ask": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "propose_linked_pull_requests",
+     "context": {
+      "projectId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    }
+   ],
+   "overrides": [
+    "ask_user"
+   ],
+   "guidance": ""
+  }
+ },
+ {
+  "name": "a later message of the chat of a project",
+  "config": {},
+  "browser": false,
+  "chat": {
+   "metadata": {
+    "type": "chat",
+    "mode": "ask",
+    "workspaceId": "group-app",
+    "orchestrator": true
+   }
+  },
+  "request": {
+   "chatId": "queue_task",
+   "taskId": "task",
+   "first": false,
+   "provider": "copilot",
+   "mode": "ask",
+   "sessionCarriesHistory": true,
+   "payload": {
+    "kind": "chat",
+    "mode": "ask",
+    "prompt": "Hi",
+    "workspaceId": "group-app"
+   }
+  },
+  "answer": {
+   "tools": [
+    {
+     "name": "suggest_follow_ups",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "search_conversations",
+     "context": {
+      "workspaceId": "group-app",
+      "currentProcessId": "queue_task",
+      "can": {
+       "search": true,
+       "recent": true,
+       "summaries": true,
+       "turns": true,
+       "process": true,
+       "summarize": false,
+       "remoteSummaries": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "get_conversation",
+     "context": {
+      "can": {
+       "process": true,
+       "turns": true,
+       "remoteThread": true,
+       "remoteTurns": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "send_message",
+     "context": {
+      "workspaceId": "group-app",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": false,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "cancel_thread",
+     "context": {
+      "workspaceId": "group-app",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": false,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_workspaces",
+     "context": {
+      "workspaceId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "list_projects",
+     "context": {
+      "workspaceId": "group-app",
+      "can": {
+       "projects": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_remote_servers",
+     "context": {
+      "serverName": "Lab",
+      "workspaceId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "update_remote_server",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "manage_sandbox",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "ask_user",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "react",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "update_checklist",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "scheduleWakeup",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "write_artifact",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "save_artifact_file",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_artifact",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_canvas",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_artifact_comment",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_page_comment",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "query_pull_request",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "project_threads",
+     "context": {
+      "projectId": "group-app",
+      "orchestratorProcessId": "queue_task",
+      "can": {
+       "summaries": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "request_decision",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "close_decision",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "set_thread_reminder",
+     "context": {
+      "projectId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "set_thread_resolved",
+     "context": {
+      "projectId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "update_project_instructions",
+     "context": {
+      "projectId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "add_project_repo",
+     "context": {
+      "projectId": "group-app",
+      "processId": "queue_task",
+      "can": {
+       "ask": true
+      }
+     },
+     "approval": false
+    }
+   ],
+   "overrides": [
+    "ask_user"
+   ],
+   "guidance": ""
+  }
+ },
+ {
+  "name": "a timer in the chat of a project",
+  "config": {},
+  "browser": false,
+  "chat": {
+   "metadata": {
+    "type": "chat",
+    "mode": "ask",
+    "workspaceId": "group-app",
+    "orchestrator": true
+   }
+  },
+  "request": {
+   "chatId": "queue_task",
+   "taskId": "task",
+   "first": false,
+   "provider": "copilot",
+   "mode": "ask",
+   "sessionCarriesHistory": false,
+   "payload": {
+    "kind": "chat",
+    "mode": "ask",
+    "prompt": "Hi",
+    "workspaceId": "group-app",
+    "context": {
+     "cronId": "c"
+    }
+   }
+  },
+  "answer": {
+   "tools": [
+    {
+     "name": "suggest_follow_ups",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "search_conversations",
+     "context": {
+      "workspaceId": "group-app",
+      "currentProcessId": "queue_task",
+      "can": {
+       "search": true,
+       "recent": true,
+       "summaries": true,
+       "turns": true,
+       "process": true,
+       "summarize": false,
+       "remoteSummaries": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "get_conversation",
+     "context": {
+      "can": {
+       "process": true,
+       "turns": true,
+       "remoteThread": true,
+       "remoteTurns": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "send_message",
+     "context": {
+      "workspaceId": "group-app",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": false,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "cancel_thread",
+     "context": {
+      "workspaceId": "group-app",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": false,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_workspaces",
+     "context": {
+      "workspaceId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "list_projects",
+     "context": {
+      "workspaceId": "group-app",
+      "can": {
+       "projects": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_remote_servers",
+     "context": {
+      "serverName": "Lab",
+      "workspaceId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "update_remote_server",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "manage_sandbox",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "ask_user",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "react",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "update_checklist",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "scheduleWakeup",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "write_artifact",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "save_artifact_file",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_artifact",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_canvas",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_artifact_comment",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_page_comment",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "query_pull_request",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "project_threads",
+     "context": {
+      "projectId": "group-app",
+      "orchestratorProcessId": "queue_task",
+      "can": {
+       "summaries": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "request_decision",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "close_decision",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "set_thread_reminder",
+     "context": {
+      "projectId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "set_thread_resolved",
+     "context": {
+      "projectId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "update_project_instructions",
+     "context": {
+      "projectId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "add_project_repo",
+     "context": {
+      "projectId": "group-app",
+      "processId": "queue_task",
+      "can": {
+       "ask": true
+      }
+     },
+     "approval": false
+    }
+   ],
+   "overrides": [
+    "ask_user"
+   ],
+   "guidance": ""
+  }
+ },
+ {
+  "name": "a thread in the project folder",
+  "config": {},
+  "preferences": {
+   "disabledLlmTools": [],
+   "approvalRequiredLlmTools": [
+    "send_message",
+    "request_decision"
+   ]
+  },
+  "browser": false,
+  "chat": {
+   "metadata": {
+    "type": "chat",
+    "mode": "ask",
+    "workspaceId": "group-app"
+   }
+  },
+  "request": {
+   "chatId": "queue_task",
+   "taskId": "task",
+   "first": true,
+   "provider": "copilot",
+   "mode": "ask",
+   "sessionCarriesHistory": false,
+   "payload": {
+    "kind": "chat",
+    "mode": "ask",
+    "prompt": "Hi",
+    "workspaceId": "group-app"
+   }
+  },
+  "answer": {
+   "tools": [
+    {
+     "name": "suggest_follow_ups",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "search_conversations",
+     "context": {
+      "workspaceId": "group-app",
+      "currentProcessId": "queue_task",
+      "can": {
+       "search": true,
+       "recent": true,
+       "summaries": true,
+       "turns": true,
+       "process": true,
+       "summarize": false,
+       "remoteSummaries": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "get_conversation",
+     "context": {
+      "can": {
+       "process": true,
+       "turns": true,
+       "remoteThread": true,
+       "remoteTurns": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "send_message",
+     "context": {
+      "workspaceId": "group-app",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "projectThread": {
+       "projectId": "group-app",
+       "toOrigin": false
+      },
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": true,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": true
+    },
+    {
+     "name": "list_workspaces",
+     "context": {
+      "workspaceId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "list_projects",
+     "context": {
+      "workspaceId": "group-app",
+      "can": {
+       "projects": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_remote_servers",
+     "context": {
+      "serverName": "Lab",
+      "workspaceId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "update_remote_server",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "manage_sandbox",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "ask_user",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "react",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "update_checklist",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "tavily_web_search",
+     "context": {
+      "timeoutMs": 30000,
+      "baseUrl": "https://api.tavily.com"
+     },
+     "approval": false
+    },
+    {
+     "name": "scheduleWakeup",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "cron",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "write_artifact",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "save_artifact_file",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_artifact",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_canvas",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_artifact_comment",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_page_comment",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "query_pull_request",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "run_tool_script",
+     "approval": false
+    },
+    {
+     "name": "request_decision",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "close_decision",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "set_thread_resolved",
+     "context": {
+      "processId": "queue_task",
+      "ownThread": true
+     },
+     "approval": false
+    }
+   ],
+   "overrides": [
+    "ask_user"
+   ],
+   "guidance": "\n\n<web_search_tool>\nYou have access to the `tavily_web_search` tool. Use it proactively when the user asks about recent events, version-specific behavior, newly released libraries/APIs, ongoing incidents, or anything likely past your knowledge cutoff.\n</web_search_tool>"
+  }
+ },
+ {
+  "name": "a thread in a sandbox of this server",
+  "config": {},
+  "browser": false,
+  "chat": {
+   "metadata": {
+    "type": "chat",
+    "mode": "autopilot",
+    "workspaceId": "sandbox-s1"
+   }
+  },
+  "sandbox": {
+   "id": "s1",
+   "workspaceId": "sandbox-s1",
+   "status": "ready",
+   "local": true,
+   "origin": {
+    "server": "this",
+    "project": "group-app"
+   },
+   "available": [
+    {
+     "name": "web",
+     "url": "https://example.com/web"
+    },
+    {
+     "name": "docs",
+     "url": "https://example.com/docs"
+    }
+   ]
+  },
+  "request": {
+   "chatId": "queue_task",
+   "taskId": "task",
+   "first": true,
+   "provider": "copilot",
+   "mode": "ask",
+   "sessionCarriesHistory": false,
+   "payload": {
+    "kind": "chat",
+    "mode": "ask",
+    "prompt": "Hi",
+    "workspaceId": "sandbox-s1"
+   }
+  },
+  "answer": {
+   "tools": [
+    {
+     "name": "suggest_follow_ups",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "search_conversations",
+     "context": {
+      "workspaceId": "sandbox-s1",
+      "currentProcessId": "queue_task",
+      "can": {
+       "search": true,
+       "recent": true,
+       "summaries": true,
+       "turns": true,
+       "process": true,
+       "summarize": false,
+       "remoteSummaries": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "get_conversation",
+     "context": {
+      "can": {
+       "process": true,
+       "turns": true,
+       "remoteThread": false,
+       "remoteTurns": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "send_message",
+     "context": {
+      "workspaceId": "sandbox-s1",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "projectThread": {
+       "projectId": "group-app",
+       "toOrigin": false
+      },
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": true,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_workspaces",
+     "context": {
+      "workspaceId": "sandbox-s1"
+     },
+     "approval": false
+    },
+    {
+     "name": "list_projects",
+     "context": {
+      "workspaceId": "sandbox-s1",
+      "can": {
+       "projects": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_remote_servers",
+     "context": {
+      "serverName": "Lab",
+      "workspaceId": "sandbox-s1"
+     },
+     "approval": false
+    },
+    {
+     "name": "update_remote_server",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "add_sandbox_repo",
+     "context": {
+      "workspaceId": "sandbox-s1"
+     },
+     "approval": false
+    },
+    {
+     "name": "ask_user",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "react",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "update_checklist",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "scheduleWakeup",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "cron",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "write_artifact",
+     "context": {
+      "workspaceId": "sandbox-s1",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "save_artifact_file",
+     "context": {
+      "workspaceId": "sandbox-s1",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_artifact",
+     "context": {
+      "workspaceId": "sandbox-s1",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_canvas",
+     "context": {
+      "workspaceId": "sandbox-s1",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_artifact_comment",
+     "context": {
+      "workspaceId": "sandbox-s1",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_page_comment",
+     "context": {
+      "workspaceId": "sandbox-s1",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "query_pull_request",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "run_tool_script",
+     "approval": false
+    },
+    {
+     "name": "request_decision",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "close_decision",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "set_thread_resolved",
+     "context": {
+      "processId": "queue_task",
+      "ownThread": true
+     },
+     "approval": false
+    }
+   ],
+   "overrides": [
+    "ask_user"
+   ],
+   "guidance": ""
+  }
+ },
+ {
+  "name": "a thread in a sandbox for another server",
+  "config": {},
+  "browser": false,
+  "chat": {
+   "metadata": {
+    "type": "chat",
+    "mode": "autopilot",
+    "workspaceId": "sandbox-s1"
+   }
+  },
+  "sandbox": {
+   "id": "s1",
+   "workspaceId": "sandbox-s1",
+   "status": "ready",
+   "origin": {
+    "server": "other",
+    "project": "group-app"
+   },
+   "available": []
+  },
+  "request": {
+   "chatId": "queue_task",
+   "taskId": "task",
+   "first": false,
+   "provider": "copilot",
+   "mode": "ask",
+   "sessionCarriesHistory": false,
+   "payload": {
+    "kind": "chat",
+    "mode": "ask",
+    "prompt": "Hi",
+    "workspaceId": "sandbox-s1"
+   }
+  },
+  "answer": {
+   "tools": [
+    {
+     "name": "suggest_follow_ups",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "search_conversations",
+     "context": {
+      "workspaceId": "sandbox-s1",
+      "currentProcessId": "queue_task",
+      "can": {
+       "search": true,
+       "recent": true,
+       "summaries": true,
+       "turns": true,
+       "process": true,
+       "summarize": false,
+       "remoteSummaries": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "get_conversation",
+     "context": {
+      "can": {
+       "process": true,
+       "turns": true,
+       "remoteThread": false,
+       "remoteTurns": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "send_message",
+     "context": {
+      "workspaceId": "sandbox-s1",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "projectThread": {
+       "toOrigin": true
+      },
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": false,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_workspaces",
+     "context": {
+      "workspaceId": "sandbox-s1"
+     },
+     "approval": false
+    },
+    {
+     "name": "list_projects",
+     "context": {
+      "workspaceId": "sandbox-s1",
+      "can": {
+       "projects": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_remote_servers",
+     "context": {
+      "serverName": "Lab",
+      "workspaceId": "sandbox-s1"
+     },
+     "approval": false
+    },
+    {
+     "name": "update_remote_server",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "ask_user",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "react",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "update_checklist",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "scheduleWakeup",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "cron",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "write_artifact",
+     "context": {
+      "workspaceId": "sandbox-s1",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "save_artifact_file",
+     "context": {
+      "workspaceId": "sandbox-s1",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_artifact",
+     "context": {
+      "workspaceId": "sandbox-s1",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_canvas",
+     "context": {
+      "workspaceId": "sandbox-s1",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_artifact_comment",
+     "context": {
+      "workspaceId": "sandbox-s1",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_page_comment",
+     "context": {
+      "workspaceId": "sandbox-s1",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "query_pull_request",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "run_tool_script",
+     "approval": false
+    },
+    {
+     "name": "request_decision",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "close_decision",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "set_thread_resolved",
+     "context": {
+      "processId": "queue_task",
+      "ownThread": true
+     },
+     "approval": false
+    }
+   ],
+   "overrides": [
+    "ask_user"
+   ],
+   "guidance": ""
+  }
+ },
+ {
+  "name": "a sandbox that is not ready",
+  "config": {},
+  "browser": false,
+  "chat": {
+   "metadata": {
+    "type": "chat",
+    "mode": "autopilot",
+    "workspaceId": "sandbox-s1"
+   }
+  },
+  "sandbox": {
+   "id": "s1",
+   "workspaceId": "sandbox-s1",
+   "status": "parked",
+   "local": true,
+   "available": [
+    {
+     "name": "web",
+     "url": "https://example.com/web"
+    }
+   ]
+  },
+  "request": {
+   "chatId": "queue_task",
+   "taskId": "task",
+   "first": true,
+   "provider": "copilot",
+   "mode": "ask",
+   "sessionCarriesHistory": false,
+   "payload": {
+    "kind": "chat",
+    "mode": "ask",
+    "prompt": "Hi",
+    "workspaceId": "sandbox-s1"
+   }
+  },
+  "answer": {
+   "tools": [
+    {
+     "name": "suggest_follow_ups",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "search_conversations",
+     "context": {
+      "workspaceId": "sandbox-s1",
+      "currentProcessId": "queue_task",
+      "can": {
+       "search": true,
+       "recent": true,
+       "summaries": true,
+       "turns": true,
+       "process": true,
+       "summarize": false,
+       "remoteSummaries": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "get_conversation",
+     "context": {
+      "can": {
+       "process": true,
+       "turns": true,
+       "remoteThread": false,
+       "remoteTurns": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "send_message",
+     "context": {
+      "workspaceId": "sandbox-s1",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "projectThread": {
+       "toOrigin": false
+      },
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": true,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_workspaces",
+     "context": {
+      "workspaceId": "sandbox-s1"
+     },
+     "approval": false
+    },
+    {
+     "name": "list_projects",
+     "context": {
+      "workspaceId": "sandbox-s1",
+      "can": {
+       "projects": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_remote_servers",
+     "context": {
+      "serverName": "Lab",
+      "workspaceId": "sandbox-s1"
+     },
+     "approval": false
+    },
+    {
+     "name": "update_remote_server",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "ask_user",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "react",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "update_checklist",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "scheduleWakeup",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "cron",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "write_artifact",
+     "context": {
+      "workspaceId": "sandbox-s1",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "save_artifact_file",
+     "context": {
+      "workspaceId": "sandbox-s1",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_artifact",
+     "context": {
+      "workspaceId": "sandbox-s1",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_canvas",
+     "context": {
+      "workspaceId": "sandbox-s1",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_artifact_comment",
+     "context": {
+      "workspaceId": "sandbox-s1",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_page_comment",
+     "context": {
+      "workspaceId": "sandbox-s1",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "query_pull_request",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "run_tool_script",
+     "approval": false
+    },
+    {
+     "name": "request_decision",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "close_decision",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "set_thread_resolved",
+     "context": {
+      "processId": "queue_task",
+      "ownThread": true
+     },
+     "approval": false
+    }
+   ],
+   "overrides": [
+    "ask_user"
+   ],
+   "guidance": ""
+  }
+ },
+ {
+  "name": "Ralph in a project folder",
+  "config": {},
+  "browser": false,
+  "chat": {
+   "metadata": {
+    "type": "chat",
+    "mode": "ask",
+    "workspaceId": "group-app"
+   }
+  },
+  "request": {
+   "chatId": "queue_task",
+   "taskId": "task",
+   "first": true,
+   "provider": "copilot",
+   "mode": "ralph",
+   "sessionCarriesHistory": false,
+   "payload": {
+    "kind": "chat",
+    "mode": "ralph",
+    "prompt": "Hi",
+    "workspaceId": "group-app",
+    "context": {
+     "ralph": {
+      "phase": "executing",
+      "sessionId": "s",
+      "currentIteration": 1,
+      "maxIterations": 2
+     }
+    }
+   }
+  },
+  "answer": {
+   "tools": [
+    {
+     "name": "suggest_follow_ups",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "search_conversations",
+     "context": {
+      "workspaceId": "group-app",
+      "currentProcessId": "queue_task",
+      "can": {
+       "search": true,
+       "recent": true,
+       "summaries": true,
+       "turns": true,
+       "process": true,
+       "summarize": false,
+       "remoteSummaries": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "get_conversation",
+     "context": {
+      "can": {
+       "process": true,
+       "turns": true,
+       "remoteThread": true,
+       "remoteTurns": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "send_message",
+     "context": {
+      "workspaceId": "group-app",
+      "parentProcessId": "queue_task",
+      "serverIdentity": "this",
+      "projectThread": {
+       "projectId": "group-app",
+       "toOrigin": false
+      },
+      "can": {
+       "post": true,
+       "cancel": true,
+       "ralph": true,
+       "origin": false,
+       "trackJobs": true,
+       "validateProvider": true,
+       "projects": true,
+       "remoteProjects": true,
+       "threads": true,
+       "remoteThread": true,
+       "reporting": true,
+       "threadModel": true,
+       "runOn": true,
+       "servers": true,
+       "remotePost": true,
+       "remoteCancel": true,
+       "remoteAuto": true,
+       "remoteValidate": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_workspaces",
+     "context": {
+      "workspaceId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "list_projects",
+     "context": {
+      "workspaceId": "group-app",
+      "can": {
+       "projects": true
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "list_remote_servers",
+     "context": {
+      "serverName": "Lab",
+      "workspaceId": "group-app"
+     },
+     "approval": false
+    },
+    {
+     "name": "update_remote_server",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "manage_sandbox",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "scheduleWakeup",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "cron",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "write_artifact",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "save_artifact_file",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_artifact",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_canvas",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_artifact_comment",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_page_comment",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "query_pull_request",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "create_pull_request",
+     "context": {
+      "workspaceId": "group-app",
+      "workingDirectory": "$DIR",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "run_tool_script",
+     "approval": false
+    },
+    {
+     "name": "request_decision",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "close_decision",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "set_thread_resolved",
+     "context": {
+      "processId": "queue_task",
+      "ownThread": true
+     },
+     "approval": false
+    }
+   ],
+   "overrides": [],
+   "guidance": ""
+  }
+ },
+ {
+  "name": "a note of a project with the browser on",
+  "config": {},
+  "browser": true,
+  "chat": {
+   "metadata": {
+    "type": "chat",
+    "mode": "ask",
+    "workspaceId": "group-app"
+   }
+  },
+  "request": {
+   "chatId": "queue_task",
+   "taskId": "task",
+   "first": true,
+   "provider": "copilot",
+   "mode": "ask",
+   "sessionCarriesHistory": false,
+   "payload": {
+    "kind": "chat",
+    "mode": "ask",
+    "prompt": "Hi",
+    "workspaceId": "group-app",
+    "context": {
+     "noteChat": {
+      "notePath": "a.md",
+      "noteTitle": "A"
+     }
+    }
+   }
+  },
+  "answer": {
+   "tools": [
+    {
+     "name": "suggest_follow_ups",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "search_conversations",
+     "context": {
+      "workspaceId": "group-app",
+      "currentProcessId": "queue_task",
+      "can": {
+       "search": true,
+       "recent": true,
+       "summaries": true,
+       "turns": true,
+       "process": true,
+       "summarize": false,
+       "remoteSummaries": false
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "get_conversation",
+     "context": {
+      "can": {
+       "process": true,
+       "turns": true,
+       "remoteThread": false,
+       "remoteTurns": false
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "browser",
+     "context": {
+      "workspaceId": "group-app",
+      "processId": "queue_task",
+      "browserKey": [
+       "server",
+       "group-app",
+       "queue_task"
+      ],
+      "turnId": "turn"
+     },
+     "approval": false
+    },
+    {
+     "name": "query_pull_request",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "request_decision",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "close_decision",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "set_thread_resolved",
+     "context": {
+      "processId": "queue_task",
+      "ownThread": true
+     },
+     "approval": false
+    }
+   ],
+   "overrides": [],
+   "guidance": ""
   }
  }
 ]

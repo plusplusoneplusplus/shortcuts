@@ -1,0 +1,108 @@
+/**
+ * ProcessLifecycleRunner — what follows a turn coc-server ran, when coc-server
+ * owns it (`COC_STORE_OWNER_TURN_AFTER=server`, `rust/server/src/turn_after.rs`):
+ * Node leaves the compaction, the waiting messages, the plan file and the
+ * cron or watch notices to coc-server, and does them itself otherwise.
+ */
+
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import type { QueuedTask } from '@plusplusoneplusplus/forge';
+import { ProcessLifecycleRunner } from '../../../src/server/executors/process-lifecycle-runner';
+import type { LifecycleRunnerOptions } from '../../../src/server/executors/process-lifecycle-runner';
+import { serverTurns } from '../../../src/server/executors/server-turns';
+import { createMockProcessStore } from '../helpers/mock-process-store';
+
+const owners = vi.hoisted(() => ({ turnAfter: undefined as string | undefined }));
+
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => {
+    const native = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
+    return {
+        ...native,
+        storeOwner: (id: string) => (id === 'turn_after' ? owners.turnAfter : native.storeOwner(id as never)),
+    };
+});
+
+vi.mock('../../../src/server/executors/image-store', async importOriginal => ({
+    ...await importOriginal<typeof import('../../../src/server/executors/image-store')>(),
+    saveImagesToTempFiles: vi.fn().mockReturnValue({ tempDir: undefined, attachments: [] }),
+    rehydrateImagesIfNeeded: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock('../../../src/server/processes/output-file-manager', () => ({
+    OutputFileManager: { saveOutput: vi.fn().mockResolvedValue(undefined) },
+}));
+
+const processId = 'queue_existing';
+
+function followUp(): QueuedTask {
+    return {
+        id: 'follow-up', type: 'chat', displayName: 'test', priority: 1, addedAt: new Date(), config: {},
+        payload: {
+            kind: 'chat', processId, prompt: 'Follow-up', workspaceId: 'ws-abc',
+            context: { source: 'trigger', triggerId: 'trigger', deliveryId: 'delivery', cronId: 'cron' },
+        },
+    } as unknown as QueuedTask;
+}
+
+describe('ProcessLifecycleRunner — what follows a turn coc-server ran', () => {
+    let store: ReturnType<typeof createMockProcessStore>;
+    let runner: ProcessLifecycleRunner;
+    let hooks: Required<Pick<LifecycleRunnerOptions,
+        'onResponseCompleted' | 'onDrainPendingMessages' | 'onTriggerActionComplete'>>;
+
+    beforeEach(async () => {
+        vi.clearAllMocks();
+        store = createMockProcessStore();
+        await store.addProcess({
+            id: processId, type: 'chat', status: 'completed', startTime: new Date(), promptPreview: 'initial',
+            metadata: { workspaceId: 'ws-abc' },
+        });
+        runner = new ProcessLifecycleRunner(store as any, '/data-dir', vi.fn());
+        hooks = { onResponseCompleted: vi.fn(), onDrainPendingMessages: vi.fn(), onTriggerActionComplete: vi.fn() };
+    });
+
+    afterEach(() => {
+        owners.turnAfter = undefined;
+        vi.restoreAllMocks();
+    });
+
+    function run(status: 'completed' | 'failed') {
+        return runner.run(followUp(), {
+            cancelledTasks: new Set<string>(),
+            executeFollowUpFn: async () => { await store.updateProcess(processId, { status, error: status === 'failed' ? 'boom' : undefined }); },
+            executeByTypeFn: vi.fn(),
+            getWorkingDirectoryFn: vi.fn().mockReturnValue('/tmp'),
+            ...hooks,
+        });
+    }
+
+    it.each([
+        ['coc-server owns it and ran the turn', 'server', true, false],
+        ['coc-server owns it but Node ran the turn', 'server', false, true],
+        ['Node owns it', 'node', true, true],
+        ['no owner is set', undefined, true, true],
+    ] as const)('after a completed follow-up when %s', async (_, owner, ran, inNode) => {
+        owners.turnAfter = owner;
+        vi.spyOn(serverTurns(), 'hasRun').mockReturnValue(ran);
+        const result = await run('completed');
+        expect(result.success).toBe(true);
+        const times = inNode ? 1 : 0;
+        expect(hooks.onResponseCompleted).toHaveBeenCalledTimes(times);
+        expect(hooks.onDrainPendingMessages).toHaveBeenCalledTimes(times);
+        expect(hooks.onTriggerActionComplete).toHaveBeenCalledTimes(times);
+        if (inNode) expect(hooks.onTriggerActionComplete).toHaveBeenCalledWith('trigger', true, 'delivery');
+    });
+
+    it.each([
+        ['server', 0],
+        ['node', 1],
+    ] as const)('after a failed follow-up when %s owns it', async (owner, times) => {
+        owners.turnAfter = owner;
+        vi.spyOn(serverTurns(), 'hasRun').mockReturnValue(true);
+        const result = await run('failed');
+        expect(result).toMatchObject({ success: false, error: new Error('boom') });
+        expect(hooks.onDrainPendingMessages).toHaveBeenCalledTimes(times);
+        expect(hooks.onTriggerActionComplete).toHaveBeenCalledTimes(times);
+        expect(hooks.onResponseCompleted).not.toHaveBeenCalled();
+    });
+});

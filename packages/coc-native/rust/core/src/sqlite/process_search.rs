@@ -98,8 +98,11 @@ pub fn search_conversations(
         if sanitized.is_empty() {
             return Ok(SearchPage { results: vec![], total: 0 });
         }
-        let mut predicates =
-            vec!["conversation_search MATCH ?".to_string(), "ct.interrupted = 0".to_string()];
+        let mut predicates = vec![
+            "conversation_search MATCH ?".to_string(),
+            "ct.interrupted = 0".to_string(),
+            "ct.deleted_at IS NULL".to_string(),
+        ];
         if !filter.include_archived && filter.earlier_in.is_none() {
             predicates.push("p.archived = 0".to_string());
         }
@@ -108,7 +111,7 @@ pub fn search_conversations(
         if let Some(chat) = &filter.earlier_in {
             active_at = "ct.timestamp";
             predicates.push(
-                "ct.deleted_at IS NULL AND ct.process_id = ? AND ct.turn_index < \
+                "ct.process_id = ? AND ct.turn_index < \
                  (SELECT MAX(turn_index) FROM conversation_turns \
                   WHERE process_id = ct.process_id AND role = 'user')"
                     .into(),

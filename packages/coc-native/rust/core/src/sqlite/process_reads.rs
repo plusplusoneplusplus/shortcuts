@@ -429,7 +429,8 @@ pub fn get_process_summaries(database: &Database, filter: &ProcessFilter) -> Res
              json_extract(metadata, '$.liveStatus.text') AS live_status, \
              json_extract(metadata, '$.usageLimitRetry') AS usage_limit_retry_json, \
              (SELECT substr(t.content, 1, 400) FROM conversation_turns t \
-              WHERE t.process_id = processes.id AND t.role = 'assistant' AND trim(COALESCE(t.content, '')) <> '' \
+              WHERE t.process_id = processes.id AND t.role = 'assistant' AND t.deleted_at IS NULL \
+              AND trim(COALESCE(t.content, '')) <> '' \
               ORDER BY t.turn_index DESC LIMIT 1) AS last_reply_preview, \
              (SELECT m.group_id FROM task_group_members m \
               JOIN task_groups g ON g.workspace_id = m.workspace_id AND g.group_id = m.group_id \

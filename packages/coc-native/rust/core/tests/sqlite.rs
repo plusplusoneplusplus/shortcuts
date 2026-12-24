@@ -446,13 +446,15 @@ fn process_search_uses_pooled_reads_and_rejects_unsupported_versions() {
         CREATE TABLE processes (id TEXT PRIMARY KEY, archived INTEGER, workspace_id TEXT, status TEXT,
           type TEXT, last_event_at TEXT, title TEXT, prompt_preview TEXT, start_time TEXT);
         CREATE TABLE conversation_turns (id INTEGER PRIMARY KEY, process_id TEXT, turn_index INTEGER,
-          role TEXT, content TEXT, interrupted INTEGER, timestamp TEXT);
+          role TEXT, content TEXT, interrupted INTEGER, timestamp TEXT, deleted_at TEXT);
         CREATE VIRTUAL TABLE conversation_search USING fts5(content);
         INSERT INTO processes VALUES ('first', 0, 'ws-a', 'completed', 'chat', '2026-01-02',
           NULL, 'preview', '2026-01-01');
-        INSERT INTO conversation_turns VALUES (1, 'first', 0, 'user', 'search search search', 0, '2026-01-01');
-        INSERT INTO conversation_turns VALUES (2, 'first', 1, 'assistant', 'search interrupted', 1, '2026-01-01');
-        INSERT INTO conversation_search(rowid, content) VALUES (1, 'search search search'), (2, 'search interrupted');
+        INSERT INTO conversation_turns VALUES (1, 'first', 0, 'user', 'search search search', 0, '2026-01-01', NULL);
+        INSERT INTO conversation_turns VALUES (2, 'first', 1, 'assistant', 'search interrupted', 1, '2026-01-01', NULL);
+        INSERT INTO conversation_turns VALUES (3, 'first', 2, 'user', 'search deleted', 0, '2026-01-01', '2026-01-02');
+        INSERT INTO conversation_search(rowid, content) VALUES (1, 'search search search'), (2, 'search interrupted'),
+          (3, 'search deleted');
     ").unwrap();
     assert_eq!(sanitize_fts_query(" \"search*\" (rust)-^:"), "\"search*\" \"(rust)-^:\"");
     assert_eq!(
@@ -550,7 +552,8 @@ fn process_reads_filter_and_group_turns_on_the_read_pool() {
           pinned_at TEXT, archived INTEGER, metadata TEXT
         );
         CREATE TABLE conversation_turns (
-          id INTEGER PRIMARY KEY, process_id TEXT, turn_index INTEGER, role TEXT, content TEXT
+          id INTEGER PRIMARY KEY, process_id TEXT, turn_index INTEGER, role TEXT, content TEXT,
+          deleted_at TEXT
         );
         CREATE TABLE task_groups (workspace_id TEXT, group_id TEXT, type TEXT);
         CREATE TABLE task_group_members (
@@ -562,7 +565,9 @@ fn process_reads_filter_and_group_turns_on_the_read_pool() {
             '{\"__pendingAskUser\":[{\"id\":1,\"detached\":true},{\"id\":2}],\"compaction\":{\"count\":2}}'),
           ('two', 'ws-b', 'one', 'running', 'chat', '2026-02-01', '2026-02-02',
             NULL, 'second', NULL, NULL, NULL, NULL, NULL, 0, NULL);
-        INSERT INTO conversation_turns VALUES (1, 'one', 2, 'assistant', 'second'), (2, 'one', 0, 'user', 'first');
+        INSERT INTO conversation_turns VALUES
+          (1, 'one', 2, 'assistant', 'second', NULL), (2, 'one', 0, 'user', 'first', NULL),
+          (3, 'one', 3, 'assistant', 'deleted', '2026-01-02');
         INSERT INTO task_groups VALUES
           ('ws-a', 'older', 'chat-folder'), ('ws-a', 'newer', 'chat-folder'),
           ('ws-a', 'other', 'ralph');
@@ -576,7 +581,7 @@ fn process_reads_filter_and_group_turns_on_the_read_pool() {
         .unwrap();
     assert!(get_conversation_turns(&database, "missing").unwrap().is_empty());
     let turns = get_conversation_turns(&database, "one").unwrap();
-    assert_eq!(turns.len(), 2);
+    assert_eq!(turns.len(), 3);
     assert_eq!(turns[0]["content"], Value::Text("first".into()));
     let turns_json: serde_json::Value =
         serde_json::from_str(&get_conversation_turns_json(&database, "one").unwrap()).unwrap();
@@ -893,7 +898,8 @@ fn summary_page_computes_per_row_columns_only_for_the_page() {
           pinned_at TEXT, archived INTEGER, metadata TEXT
         );
         CREATE TABLE conversation_turns (
-          id INTEGER PRIMARY KEY, process_id TEXT, turn_index INTEGER, role TEXT, content TEXT
+          id INTEGER PRIMARY KEY, process_id TEXT, turn_index INTEGER, role TEXT, content TEXT,
+          deleted_at TEXT
         );
         CREATE TABLE task_groups (workspace_id TEXT, group_id TEXT, type TEXT);
         CREATE TABLE task_group_members (
