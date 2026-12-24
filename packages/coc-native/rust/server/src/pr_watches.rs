@@ -21,7 +21,8 @@
 //! stored in.
 //!
 //! The clocks start once Node is healthy ([`PrWatches::start`]) and stop when
-//! it closes (`pr_watches/stop`).
+//! it closes (`pr_watches/stop`). A fix that a restart kept from its chat goes
+//! out right then, not when the pull request is looked at next.
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -260,10 +261,20 @@ impl PrWatches {
         // Before the rows are read: a change from now on sets its own clock.
         let _ = self.0.judge.set(judge);
         let _ = self.0.node.set(node);
-        let read = self.0.chats.transaction(|database| {
+        let now = (self.0.now)();
+        let read = self.0.chats.transaction(move |database| {
             trigger::ensure_table(database)?;
             let rows = trigger::get_all(database)?;
-            rows.iter().map(|row| Ok((Watch::of(row)?, row.id.clone()))).collect()
+            let resumed = |row: &TriggerRecord| {
+                let mut watch = Watch::of(row)?;
+                if let Some(patch) = lifecycle::resume_delivery(&watch.view()?, now) {
+                    watch.apply(patch);
+                    watch.set(&["nextTickAt"], Js::str(iso(now)?));
+                    watch.save(database)?;
+                }
+                Ok((watch, row.id.clone()))
+            };
+            rows.iter().map(resumed).collect()
         });
         let watches: Vec<(Watch, String)> = match read.await {
             Ok(watches) => watches,
