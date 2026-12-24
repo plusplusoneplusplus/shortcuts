@@ -21,7 +21,7 @@
 //! freezes by `coc_api_core::queue_timers`; this module only turns the items'
 //! strings into its facts and keys.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use coc_api_core::queue_insert;
 use coc_api_core::queue_pick::{self, ChainLink, PickFacts};
@@ -268,7 +268,8 @@ pub struct AdmissionPlan {
 ///
 /// Normally the new task waits for the last task of that conversation in
 /// admission order (the one no other task waits for), unless its config
-/// already names a predecessor. With `before_queued`, the new task instead
+/// already names a predecessor. A task that comes back under its own id
+/// (`task_id`) never waits for those that wait for it. With `before_queued`, the new task instead
 /// jumps ahead: it waits only for the conversation's running task, and the
 /// conversation's queued chain heads wait for it.
 pub fn plan_process_admission(
@@ -277,6 +278,7 @@ pub fn plan_process_admission(
     process_id: &str,
     has_predecessor_key: bool,
     before_queued: bool,
+    task_id: &str,
 ) -> AdmissionPlan {
     let same = |entry: &QueueEntry| entry.owner_process_id.as_deref() == Some(process_id);
     if process_id.is_empty() {
@@ -300,11 +302,19 @@ pub fn plan_process_admission(
     if has_predecessor_key {
         return AdmissionPlan::default();
     }
-    let predecessors: Vec<&QueueEntry> = running
+    let mut predecessors: Vec<&QueueEntry> = running
         .iter()
         .chain(queue.iter().filter(|item| !item.marker))
         .filter(|entry| same(entry))
         .collect();
+    let mut followers = HashSet::from([task_id]);
+    while let Some(next) = predecessors.iter().find(|entry| {
+        !followers.contains(entry.id.as_str())
+            && entry.predecessor_id.as_deref().is_some_and(|id| followers.contains(id))
+    }) {
+        followers.insert(&next.id);
+    }
+    predecessors.retain(|entry| !followers.contains(entry.id.as_str()));
     // Ids become numeric keys (one per distinct id) for the proved chain tail.
     let mut keys: HashMap<&str, u64> = HashMap::new();
     for id in predecessors
