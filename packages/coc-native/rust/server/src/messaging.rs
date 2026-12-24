@@ -53,6 +53,7 @@ use crate::teams_connection::graph::Message;
 use crate::workspace_directory::Directory;
 
 use crate::teams_connection::{ChannelReader, Known, NewMessage, TeamsConnection, Threads};
+use crate::teams_launches::Launches;
 use crate::teams_own_commands::{self as own_commands, OwnCommands, OwnCommandsStatus};
 use crate::teams_reactions::{self as reactions, Reactions, ReactionsStatus};
 use crate::teams_replies::Compliance;
@@ -303,6 +304,7 @@ impl Messaging {
         OwnCommands::new(own_commands::Parts {
             teams: self.0.apps.teams.clone(),
             chats: self.own_chats(),
+            launches: self.launches(&node),
             compliance: self.compliance(node),
             status: self.0.own_commands.clone(),
         })
@@ -312,6 +314,7 @@ impl Messaging {
         Reactions::new(reactions::Parts {
             teams: self.0.apps.teams.clone(),
             chats: self.own_chats(),
+            launches: self.launches(&node),
             compliance: self.compliance(node),
             status: self.0.reactions.clone(),
         })
@@ -319,6 +322,13 @@ impl Messaging {
 
     fn own_chats(&self) -> Arc<OwnChats> {
         Arc::new(OwnChats { chats: self.0.chats.clone(), queues: self.0.queues.clone() })
+    }
+
+    /// `None` while Node queues what starts in the user's own Teams chats.
+    fn launches(&self, node: &Upstream) -> Option<Launches> {
+        let chats = self.own_chats();
+        let admission = admission(&self.0.apps, &chats, node)?;
+        Some(Launches { chats, admission })
     }
 
     fn compliance(&self, node: Upstream) -> Compliance {
@@ -360,7 +370,7 @@ impl Messaging {
         past?.call("track", job).await.map_err(|error| error.message)
     }
 
-    pub(crate) fn own_commands_status(&self) -> Value {
+    pub fn own_commands_status(&self) -> Value {
         self.0.own_commands.shown()
     }
 

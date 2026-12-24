@@ -9,8 +9,9 @@
 //! passed on, not checked.
 //!
 //! Everything starts anew when the feature, the workspace, the skill settings
-//! or the region change. Node finds the skill (`teams-reaction-dispatcher`) and
-//! queues the chat (`teams-reaction`), because it knows a workspace's settings.
+//! or the region change. The skill is found and the chat is queued here
+//! ([`crate::teams_launches`]) when this process has the chats' locks, and else
+//! by Node (`teams-reaction-dispatcher` and `teams-reaction`).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -36,12 +37,14 @@ use tokio_util::sync::{CancellationToken, DropGuard};
 use url::Url;
 
 use crate::chat_messages::values::text;
+use crate::messaging_admission::Failed;
 use crate::rpc;
 use crate::services::queue_rows::QUEUE_PREFIX;
 use crate::task_queues::Ended;
 use crate::teams_chats::client::{ChatClient, Failure, Network};
 use crate::teams_chats::region;
 use crate::teams_connection::{follow_notifications, notifications_json, TeamsConnection};
+use crate::teams_launches::Launches;
 use crate::teams_own_commands::message;
 use crate::teams_replies::{Compliance, NotSent, SourceChat, Trigger, Workplace};
 use crate::whatsapp_answers::Chats;
@@ -126,6 +129,8 @@ impl ReactionsStatus {
 pub struct Parts {
     pub teams: TeamsConnection,
     pub chats: Arc<dyn Chats>,
+    /// Queues here in place of Node.
+    pub launches: Option<Launches>,
     pub compliance: Compliance,
     pub status: ReactionsStatus,
 }
@@ -462,11 +467,36 @@ fn why(failure: &Failure) -> String {
 
 impl Parts {
     /// The skill and the workspace it runs in:
-    /// `{workspaceId, workingDirectory, dispatcherSkill, dispatcherSkillPath}`.
+    /// `{workspaceId, workingDirectory, dispatcherSkillPath}`.
     async fn dispatcher(&self) -> Result<Value, String> {
+        if let Some(launches) = &self.launches {
+            return launches.dispatcher().await.map(|at| {
+                json!({
+                    "workspaceId": at.workspace_id, "workingDirectory": at.folder,
+                    "dispatcherSkillPath": at.skill,
+                })
+            });
+        }
         let body = json!({ "input": "{}" });
         let found = rpc::query(&self.compliance.node, "teams-reaction-dispatcher", &body);
         found.await.map_err(|error| error.to_string())
+    }
+
+    /// Queue the chat of the request `id`: its workspace and its id.
+    async fn launch(&self, id: &str, context: &str) -> Result<(String, String), Failed> {
+        if let Some(launches) = &self.launches {
+            let workspace_id = launches.reaction(id, context).await?;
+            return Ok((workspace_id, format!("{QUEUE_PREFIX}{id}")));
+        }
+        let input = json!({ "requestId": id, "messageContext": context });
+        let body = json!({ "input": input.to_string() });
+        let answer = rpc::query_and_wait(&self.compliance.node, "teams-reaction", &body).await;
+        let answer = answer.map_err(|error| Failed::Unknown(error.to_string()))?;
+        if let Some(refused) = answer["refused"].as_str() {
+            return Err(Failed::Refused(refused.to_owned()));
+        }
+        let field = |key: &str| answer[key].as_str().unwrap_or_default().to_owned();
+        Ok((field("workspaceId"), field("processId")))
     }
 }
 
@@ -658,17 +688,14 @@ impl Jobs {
             let ended = self.ended.subscribe();
             // Stays so when the call below ends without an answer.
             *blocked = true;
-            let input = json!({ "requestId": id, "messageContext": context });
-            let body = json!({ "input": input.to_string() });
-            let node = &self.parts.compliance.node;
-            let answer = rpc::query_and_wait(node, "teams-reaction", &body).await;
-            let answer = answer.map_err(|error| error.to_string())?;
-            if let Some(refused) = answer["refused"].as_str() {
-                *blocked = false;
-                return Err(refused.to_owned());
-            }
-            let field = |key: &str| answer[key].as_str().unwrap_or_default().to_owned();
-            let (workspace_id, chat_id) = (field("workspaceId"), field("processId"));
+            let (workspace_id, chat_id) = match self.parts.launch(&id, &context).await {
+                Ok(queued) => queued,
+                Err(Failed::Refused(why)) => {
+                    *blocked = false;
+                    return Err(why);
+                }
+                Err(Failed::Unknown(why)) => return Err(why),
+            };
             let status = self.end_of(&id, &workspace_id, &chat_id, ended).await?;
             *blocked = false;
             Ok(Job { workspace_id, chat_id, status })
