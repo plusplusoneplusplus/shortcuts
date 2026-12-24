@@ -10,8 +10,8 @@ use regex::Regex;
 /// Databases of their own, which stay SQLite files on this computer.
 const OWN_FILES: [&str; 2] = ["core/src/peer_channel/", "core/src/symbol_index/"];
 
-/// Move to `store` after the changes to them that are under way.
-const TO_MOVE: [&str; 2] = ["server/src/chat_delivery.rs", "server/src/restart_recovery.rs"];
+/// Moves to `store` after the change to it that is under way.
+const TO_MOVE: [&str; 1] = ["server/src/chat_delivery.rs"];
 
 fn sources(directory: &Path, found: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(directory).unwrap() {
