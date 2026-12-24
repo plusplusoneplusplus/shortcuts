@@ -21,12 +21,12 @@ use crate::services::sandbox_service::NoHost;
 const ANSWERS: &str = "askUserAnswers";
 
 /// One of core's `askUser` operations, which ask nothing of a host.
-fn rule(op: &str, args: Vec<(&str, Js)>) -> ToolResult {
+pub(crate) fn rule(op: &str, args: Vec<(&str, Js)>) -> ToolResult {
     run_ready(op, &Js::obj(args), &Js::Undef, &NoHost)
         .unwrap_or_else(|| Err(ToolError::new(format!("{op} did not answer"))))
 }
 
-fn list(value: Js) -> Vec<Js> {
+pub(crate) fn list(value: Js) -> Vec<Js> {
     match value {
         Js::Arr(items) => items,
         _ => Vec::new(),
@@ -45,6 +45,29 @@ fn post(database: &Database, chat: &str, batch: &[Js]) -> Result<bool, SqliteErr
         let updates = Js::obj(vec![("pendingAskUser", Js::Arr(open))]);
         write(database, chat, &updates, &["pendingAskUser"])?;
         Ok(true)
+    })
+}
+
+/// Keep the cards that calls wait for now (`held`) beside the posted ones, in
+/// place of those that nothing waits for any more. Answers all the open ones;
+/// `None` without the chat.
+pub(crate) fn keep_held(
+    database: &Database,
+    chat: &str,
+    held: impl FnOnce() -> Vec<Js>,
+) -> Result<Option<Vec<Js>>, SqliteError> {
+    database.transaction(|| {
+        let Some(chat_head) = head(database, chat)? else { return Ok(None) };
+        let before = list(chat_head.prop("pendingAskUser"));
+        let posted = before.iter().filter(|question| question.prop("detached").truthy());
+        let mut open: Vec<Js> = posted.cloned().collect();
+        open.extend(held());
+        if open != before {
+            let kept = if open.is_empty() { Js::Undef } else { Js::Arr(open.clone()) };
+            let updates = Js::obj(vec![("pendingAskUser", kept)]);
+            write(database, chat, &updates, &["pendingAskUser"])?;
+        }
+        Ok(Some(open))
     })
 }
 

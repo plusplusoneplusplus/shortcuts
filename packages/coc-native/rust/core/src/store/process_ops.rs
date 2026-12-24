@@ -137,7 +137,7 @@ pub fn truncate_conversation_json(
 }
 
 /// A chat row's preview of a user message.
-fn message_preview(content: &str) -> Option<String> {
+pub fn message_preview(content: &str) -> Option<String> {
     let content: Vec<u16> = content.encode_utf16().collect();
     compute_message_preview(&content, MESSAGE_PREVIEW_LENGTH)
         .map(|preview| String::from_utf16_lossy(&preview))

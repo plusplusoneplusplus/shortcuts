@@ -233,7 +233,7 @@ async fn list_extensions(
     if req.kinds == [ExtensionKind::LlmTool as i32] {
         let context = Context::ask(&node, &req.repo_id).await?;
         context.require_repo(&req.repo_id)?;
-        let policy = tool_policy(&context, &req.repo_id);
+        let policy = tool_policy(&context.preferences_file(&req.repo_id));
         return Ok(ListExtensionsResponse {
             extensions: context.tools().iter().map(|tool| tool_extension(tool, &policy)).collect(),
             conversation_retrieval_available: context.on("conversationRetrievalAvailable"),
@@ -383,7 +383,7 @@ async fn get_extension(
             let tools = context.tools();
             let tool = named(&tools, key)
                 .ok_or_else(|| not_found(format!("LLM tool '{key}' not found")))?;
-            tool_extension(tool, &tool_policy(&context, &req.repo_id))
+            tool_extension(tool, &tool_policy(&context.preferences_file(&req.repo_id)))
         }
         "provider" => {
             agent_providers::get(&node, &catalog.ok_or(Answer::Decline)?, key).await?
@@ -723,10 +723,16 @@ fn strings<'a>(names: impl Iterator<Item = &'a String>) -> Val {
     Val::Arr(names.map(|name| Val::Str(name.clone())).collect())
 }
 
-/// The repo's effective lists: the tools that are off, and those that ask.
-fn tool_policy(context: &Context, repo_id: &str) -> LlmToolPolicy {
+/// The tools that are off in the repo `repo_id`.
+pub(crate) fn disabled_tools(data_dir: &str, repo_id: &str) -> Vec<String> {
+    tool_policy(&repo_data_path(data_dir, repo_id, "preferences.json")).disabled
+}
+
+/// The effective lists of the repo with this `preferences.json`: the tools that
+/// are off, and those that ask.
+pub(crate) fn tool_policy(preferences_file: &str) -> LlmToolPolicy {
     let policy = ToolPolicy::current();
-    let preferences = read_repo_preferences(&context.preferences_file(repo_id), &policy);
+    let preferences = read_repo_preferences(preferences_file, &policy);
     let names = |key: &str| match preferences.get(key) {
         Some(Val::Arr(names)) => {
             Some(names.iter().filter_map(Val::as_str).map(str::to_owned).collect::<Vec<_>>())

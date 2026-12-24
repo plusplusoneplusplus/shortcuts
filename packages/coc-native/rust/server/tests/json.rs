@@ -54,9 +54,11 @@ fn reads_bodies_like_protobuf_es() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// The words after the first part are not V8's.
+/// Only a missing end is said in V8's words.
 #[test]
 fn refuses_what_is_no_json() {
+    let cut_off = decode_named("coc.v1.DiffRequest", b"[").unwrap_err();
+    assert!(cut_off.ends_with(" from JSON: Unexpected end of JSON input"), "{cut_off}");
     for body in ["", "{", "{\"a\":1}}", "{\"repoId\":\"\\ud800\"}"] {
         let why = decode_named("coc.v1.DiffRequest", body.as_bytes()).unwrap_err();
         assert!(why.starts_with("cannot decode message coc.v1.DiffRequest from JSON: "), "{why}");

@@ -1,0 +1,146 @@
+/**
+ * What this server offers for a number of turns, kept in
+ * `rust/server/tests/fixtures/own_turn_tools.json` of coc-native: coc-server
+ * without Node has to offer the same (`rust/server/tests/own_turn_tools.rs`).
+ * `COC_UPDATE_FIXTURES=1` writes the file again.
+ */
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { SqliteProcessStore, toQueueProcessId } from '@plusplusoneplusplus/forge';
+import { llmToolDefinition } from '@plusplusoneplusplus/coc-native';
+import { resolveConfig } from '../../../src/config';
+import { ExecutorRegistry } from '../../../src/server/executors/executor-registry';
+import { turnToolsFrontRegistration } from '../../../src/server/executors/front-turn-tools';
+import { BrowserToolStateStore } from '../../../src/server/llm-tools/browser-tools';
+import { writeRepoPreferences } from '../../../src/server/preferences-handler';
+import { createMockSDKService } from '../../helpers/mock-sdk-service';
+
+const FIXTURE = path.resolve(__dirname, '../../../../coc-native/rust/server/tests/fixtures/own_turn_tools.json');
+const CHAT = toQueueProcessId('task');
+/** The stores whose tools coc-server runs. */
+const OWNED = ['AGENT_TOOLS', 'CHAT_TIMERS', 'COMMENTS', 'PAGE_SOCKETS', 'SERVER_BROWSER'];
+const ALL_ON = {
+    kusto: { enabled: true }, features: { chatPad: true }, browserControl: { serverBrowserEnabled: true },
+};
+const NOTHING_OFF = { disabledLlmTools: [] };
+
+interface Case {
+    name: string;
+    /** `config.yaml`. */
+    config?: object;
+    /** The repo's `preferences.json`. */
+    preferences?: object;
+    /** Whether agents may use the browser. */
+    browser?: boolean;
+    first?: boolean;
+    mode?: string;
+    payload?: object;
+}
+
+const CASES: Case[] = [
+    { name: 'the first message of a chat' },
+    { name: 'a first message outside any repo', config: ALL_ON, browser: true, payload: { workspaceId: undefined } },
+    { name: 'everything on', config: ALL_ON, preferences: NOTHING_OFF, browser: true },
+    { name: 'autopilot', mode: 'autopilot', preferences: NOTHING_OFF },
+    {
+        name: 'tools turned off and tools that ask', config: ALL_ON, browser: true,
+        preferences: {
+            disabledLlmTools: ['read_canvas', 'search_conversations', 'cron', 'ask_user'],
+            approvalRequiredLlmTools: ['get_conversation', 'react', 'write_artifact', 'cron'],
+        },
+    },
+    { name: 'no questions, follow-ups or guidance to open pages', browser: true, config: { chat: { askUser: { enabled: false }, followUpSuggestions: { enabled: false } }, browserControl: { openPagesEnabled: false } } },
+    { name: 'a later message', first: false, config: ALL_ON, preferences: NOTHING_OFF, browser: true },
+    { name: 'a later message for a video of a page', first: false, browser: true, payload: { context: { browserDemo: { inputAllowed: false } } } },
+    { name: 'Ralph', mode: 'ralph', config: ALL_ON, preferences: NOTHING_OFF, browser: true, payload: { context: { ralph: { phase: 'executing', sessionId: 's', currentIteration: 1, maxIterations: 2 } } } },
+    { name: 'a task file', payload: { context: { taskGeneration: { targetFolder: '' } } } },
+    { name: 'a task file with the browser on', config: ALL_ON, browser: true, payload: { context: { taskGeneration: { targetFolder: '' } } } },
+    { name: 'comments to resolve', payload: { context: { resolveComments: { wsId: 'ws', filePath: 'plan.md', commentIds: ['1'] } } } },
+    { name: 'a commit', preferences: NOTHING_OFF, payload: { context: { commitChat: { commitHash: 'abc' } } } },
+    { name: 'a commit with the browser on', browser: true, payload: { context: { commitChat: { commitHash: 'abc' } } } },
+    { name: 'a note', browser: true, preferences: { ...NOTHING_OFF, approvalRequiredLlmTools: ['get_conversation', 'query_pull_request'] }, payload: { context: { noteChat: { notePath: 'a.md', noteTitle: 'A' } } } },
+];
+
+let dir: string;
+let store: SqliteProcessStore;
+const sdk = createMockSDKService();
+
+beforeEach(async () => {
+    OWNED.forEach(id => vi.stubEnv(`COC_STORE_OWNER_${id}`, 'server'));
+    dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-turn-tools-')));
+    store = new SqliteProcessStore({ dbPath: path.join(dir, 'processes.db') });
+    await store.addProcess({
+        id: CHAT, type: 'chat', promptPreview: 'Hi', fullPrompt: 'Hi', status: 'running', startTime: new Date(),
+        workingDirectory: dir, metadata: { type: 'chat', mode: 'ask', workspaceId: 'ws' },
+        conversationTurns: [{ role: 'user', content: 'Hi', timestamp: new Date(), turnIndex: 0, timeline: [] }],
+    });
+});
+afterEach(() => {
+    vi.unstubAllEnvs();
+    store.close();
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
+
+type Answer = {
+    tools: { name: string; description: string; inputSchema: object; context?: Record<string, unknown>; approval: boolean }[];
+    overrides: string[];
+    told: { names: string[]; guidance: string; browserGuidance?: string };
+};
+
+async function offered({ config = {}, preferences, browser = false, first = true, mode = 'ask', payload }: Case) {
+    const configFile = path.join(dir, 'config.yaml');
+    // YAML takes JSON.
+    fs.writeFileSync(configFile, JSON.stringify(config));
+    if (preferences) {writeRepoPreferences(dir, 'ws', preferences);}
+    const { chat, browserControl } = resolveConfig(configFile);
+    const browserState = new BrowserToolStateStore(dir);
+    const runtime = {
+        getCronInfra: () => ({}),
+        getBrowserControlRuntime: () => ({
+            getEnabled: () => browser,
+            getGuidance: () => browserControl.serverBrowserEnabled ? 'the browser on this machine. It opens only pages this machine serves, such as http://localhost:3000.' : undefined,
+        }),
+        getBrowserToolState: () => browserState,
+    };
+    const registry = new ExecutorRegistry(store, {
+        aiService: sdk.service, askUser: chat.askUser, followUpSuggestions: chat.followUpSuggestions, approvePermissions: true,
+        resolveSkillConfig: async () => ({}), resolveWorkspaceIdForPath: async () => 'ws', defaultWorkingDirectory: dir, dataDir: dir, runtime,
+    } as never);
+    const front = turnToolsFrontRegistration({ openTurnTools: request => registry.openTurnTools(request) });
+    const request = {
+        chatId: CHAT, taskId: 'task', first, provider: 'copilot', mode, sessionCarriesHistory: false,
+        payload: { kind: 'chat', mode, prompt: 'Hi', workspaceId: 'ws', ...payload },
+    };
+    const answer = await front.queries!['turn-tools']({ turn: 't', sessionId: null, request: { ...request, workingDirectory: dir } }) as Answer;
+    await front.events!['turn-tools-ended'].handle({ turn: 't' });
+    const tools = answer.tools.map(({ name, description, inputSchema, context, approval }) => {
+        // coc-server words a tool from the same place.
+        if (context) {
+            const { description: text, parameters } = llmToolDefinition(name);
+            expect({ description, inputSchema }, name).toEqual({ description: text, inputSchema: parameters });
+        }
+        if (typeof context?.browserKey === 'string') {
+            context = { ...context, browserKey: JSON.parse(context.browserKey).with(0, 'server'), turnId: 'turn' };
+        }
+        return { name, context, approval };
+    });
+    const { names, guidance, browserGuidance } = answer.told;
+    expect(names).toEqual(tools.map(tool => tool.name));
+    return { request, tools, overrides: answer.overrides, guidance, browserGuidance };
+}
+
+it.each(CASES)('$name', async example => {
+    const { name, config = {}, preferences, browser = false } = example;
+    const { request, ...answer } = await offered(example);
+    const found = JSON.parse(JSON.stringify({ name, config, preferences, browser, request, answer }).replaceAll(JSON.stringify(dir).slice(1, -1), '$DIR'));
+    const kept = fs.existsSync(FIXTURE) ? JSON.parse(fs.readFileSync(FIXTURE, 'utf8')) as { name: string }[] : [];
+    if (process.env.COC_UPDATE_FIXTURES) {
+        const others = new Map(kept.map(item => [item.name, item])).set(name, found);
+        const all = CASES.flatMap(item => others.get(item.name) ?? []);
+        fs.writeFileSync(FIXTURE, `${JSON.stringify(all, null, 1)}\n`);
+    } else {
+        expect(kept.find(item => item.name === name)).toEqual(found);
+    }
+});
