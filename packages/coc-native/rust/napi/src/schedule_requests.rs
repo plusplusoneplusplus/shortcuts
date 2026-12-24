@@ -35,8 +35,12 @@ pub fn schedule_request_parse(
                 ("error".into(), Json::Str(error)),
             ]),
         },
-        "create" => request::parse_result_json(&request::parse_schedule_create_body_in(&body, &clock)),
-        "update" => request::parse_result_json(&request::parse_schedule_update_body_in(&body, &clock)),
+        "create" => {
+            request::parse_result_json(&request::parse_schedule_create_body_in(&body, &clock))
+        }
+        "update" => {
+            request::parse_result_json(&request::parse_schedule_update_body_in(&body, &clock))
+        }
         other => {
             return Err(Error::new(
                 Status::InvalidArg,

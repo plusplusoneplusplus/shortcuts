@@ -64,7 +64,9 @@ async fn schedules_are_answered_here_once_the_store_is_open() {
     for (cron, reason) in [("0 25 * * *", "Hour must be 0 to 23"), ("0 9 31 2 *", "never exists")] {
         let mut bad = wanted();
         bad["triggers"] = json!([{ "cron": { "expression": cron } }]);
-        let refused = front.rpc("AutomationService/CreateAutomation", json!({ "repoId": "ws", "automation": bad })).await;
+        let refused = front
+            .rpc("AutomationService/CreateAutomation", json!({ "repoId": "ws", "automation": bad }))
+            .await;
         assert_eq!(refused["code"], "invalid_argument", "{cron:?}");
         assert!(refused["message"].as_str().unwrap().contains(reason), "{cron:?}: {refused}");
     }
@@ -109,7 +111,10 @@ async fn a_saved_form_the_check_refuses_keeps_its_next_run() {
     let dir = tempfile::tempdir().unwrap();
     front.store("schedules/open", json!({ "dataDir": dir.path().to_str().unwrap() })).await;
     let created = front
-        .rpc("AutomationService/CreateAutomation", json!({ "repoId": "ws", "automation": wanted() }))
+        .rpc(
+            "AutomationService/CreateAutomation",
+            json!({ "repoId": "ws", "automation": wanted() }),
+        )
         .await;
     let id = created["automation"]["id"].as_str().unwrap().to_owned();
     // The one schedule file the create wrote.

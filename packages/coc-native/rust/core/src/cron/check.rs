@@ -32,7 +32,14 @@ const WEEKDAYS: [&str; 7] = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 const SPECS: [Spec; 5] = [
     Spec { name: "Minute", min: 0, max: 59, names: &[], first_name_value: 0, hint: "0 to 59" },
     Spec { name: "Hour", min: 0, max: 23, names: &[], first_name_value: 0, hint: "0 to 23" },
-    Spec { name: "Day of month", min: 1, max: 31, names: &[], first_name_value: 1, hint: "1 to 31" },
+    Spec {
+        name: "Day of month",
+        min: 1,
+        max: 31,
+        names: &[],
+        first_name_value: 1,
+        hint: "1 to 31",
+    },
     Spec {
         name: "Month",
         min: 1,
@@ -93,16 +100,29 @@ fn out_of_range(spec: &Spec) -> CronError {
 fn value(token: &str, spec: &Spec) -> Result<u32, CronError> {
     if is_digits(token) {
         // More than five digits is past every field already.
-        let number: u32 = if token.len() > 5 { u32::MAX } else { token.parse().unwrap_or(u32::MAX) };
-        return if (spec.min..=spec.max).contains(&number) { Ok(number) } else { Err(out_of_range(spec)) };
+        let number: u32 =
+            if token.len() > 5 { u32::MAX } else { token.parse().unwrap_or(u32::MAX) };
+        return if (spec.min..=spec.max).contains(&number) {
+            Ok(number)
+        } else {
+            Err(out_of_range(spec))
+        };
     }
     if let Some(index) = spec.names.iter().position(|name| name.eq_ignore_ascii_case(token)) {
         return Ok(spec.first_name_value + index as u32);
     }
     if spec.names.is_empty() {
-        Err(invalid(format!("{} \"{token}\" is not a number. {}", spec.name, out_of_range_text(spec))))
+        Err(invalid(format!(
+            "{} \"{token}\" is not a number. {}",
+            spec.name,
+            out_of_range_text(spec)
+        )))
     } else {
-        Err(invalid(format!("{} \"{token}\" is not a number or name. {}", spec.name, out_of_range_text(spec))))
+        Err(invalid(format!(
+            "{} \"{token}\" is not a number or name. {}",
+            spec.name,
+            out_of_range_text(spec)
+        )))
     }
 }
 
@@ -225,7 +245,9 @@ pub fn check_cron_at(expr: &str, now_ms: i64, tz: &TimeZone) -> Result<CronField
     let fields = check_fields(expr)?;
     match next_cron_time(expr, now_ms, tz)? {
         Some(_) => Ok(fields),
-        None => Err(invalid("It does not run within the next year (29 February comes only in leap years)")),
+        None => Err(invalid(
+            "It does not run within the next year (29 February comes only in leap years)",
+        )),
     }
 }
 
@@ -288,8 +310,15 @@ mod tests {
     #[test]
     fn names_work_in_any_case_alone_in_ranges_and_in_lists() {
         for expr in [
-            "0 9 * * MON", "0 9 * * mon", "0 9 * * Mon-Fri", "0 9 * * SAT,SUN", "0 9 * * 1,wed,5",
-            "0 9 1 JAN *", "0 9 1 jan-mar *", "0 9 1 JAN,dec *", "0 9 * * MON-FRI/2",
+            "0 9 * * MON",
+            "0 9 * * mon",
+            "0 9 * * Mon-Fri",
+            "0 9 * * SAT,SUN",
+            "0 9 * * 1,wed,5",
+            "0 9 1 JAN *",
+            "0 9 1 jan-mar *",
+            "0 9 1 JAN,dec *",
+            "0 9 * * MON-FRI/2",
         ] {
             ok(expr);
         }
@@ -302,12 +331,18 @@ mod tests {
         ok("0 9 * * 5-7");
         ok("0 9 * * FRI-SUN");
         ok("0 9 * * 0-7");
-        assert_eq!(check_cron("0 9 * * FRI-SUN").unwrap().days_of_week, check_cron("0 9 * * 5,6,0").unwrap().days_of_week);
+        assert_eq!(
+            check_cron("0 9 * * FRI-SUN").unwrap().days_of_week,
+            check_cron("0 9 * * 5,6,0").unwrap().days_of_week
+        );
     }
 
     #[test]
     fn backwards_ranges_are_refused_with_the_way_to_write_them() {
-        assert_eq!(reason("0 9 * * 5-1"), "Day of week range \"5-1\" goes backwards; write 5-6,0-1 instead");
+        assert_eq!(
+            reason("0 9 * * 5-1"),
+            "Day of week range \"5-1\" goes backwards; write 5-6,0-1 instead"
+        );
         assert!(reason("0 22-6 * * *").contains("goes backwards"));
         assert!(reason("0 9 * * SAT-MON").contains("goes backwards"));
         ok("0 9 * * 5-6,0-1");
@@ -373,7 +408,7 @@ mod tests {
     const AT_RUN: i64 = 1_835_427_600_000; // 2028-02-29 09:00
     const AFTER_RUN: i64 = 1_835_427_660_000; // 2028-02-29 09:01
     const NEXT_DAY: i64 = 1_835_524_800_000; // 2028-03-01 12:00
-    // The year before: 366 days ahead is 2028-02-29 09:01 and 08:59.
+                                             // The year before: 366 days ahead is 2028-02-29 09:01 and 08:59.
     const YEAR_AHEAD_PLUS: i64 = 1_803_805_260_000; // 2027-02-28 09:01
     const YEAR_AHEAD_MINUS: i64 = 1_803_805_140_000; // 2027-02-28 08:59
     const DEC_2026: i64 = 1_798_113_600_000; // 2026-12-24 12:00
@@ -390,7 +425,10 @@ mod tests {
         assert!(at(leap_day, YEAR_AHEAD_PLUS).is_ok());
         // A minute past the edge: the run is beyond 366 days.
         let late = at(leap_day, YEAR_AHEAD_MINUS).unwrap_err();
-        assert!(matches!(&late, CronError::Invalid(r) if r.contains("within the next year")), "{late:?}");
+        assert!(
+            matches!(&late, CronError::Invalid(r) if r.contains("within the next year")),
+            "{late:?}"
+        );
         assert!(at(leap_day, DEC_2026).is_err());
         // At the run and just after it, the only match is in the past: the next is 2032.
         for now in [AT_RUN, AFTER_RUN, NEXT_DAY] {

@@ -9,8 +9,8 @@ use std::fs;
 use std::path::Path;
 
 use coc_native_core::cron::{
-    check_cron, check_fields, cron_reason, describe_cron, inspect_cron, next_cron_time, parse_cron, resolve_time_zone,
-    validate_cron, CronClock, CronError,
+    check_cron, check_fields, cron_reason, describe_cron, inspect_cron, next_cron_time, parse_cron,
+    resolve_time_zone, validate_cron, CronClock, CronError,
 };
 use coc_native_core::schedules::request::{
     parse_schedule_create_body_in, parse_schedule_update_body_in, validate_schedule_input_in,
@@ -39,11 +39,7 @@ fn validation_matches_typescript() {
                     assert_eq!(actual, error, "{expr:?}");
                 }
             }
-            None => assert_eq!(
-                validate_cron(expr).is_ok(),
-                check_cron(expr).is_ok(),
-                "{expr:?}"
-            ),
+            None => assert_eq!(validate_cron(expr).is_ok(), check_cron(expr).is_ok(), "{expr:?}"),
         }
     }
 }
@@ -57,7 +53,11 @@ fn descriptions_match_typescript() {
         let expr = case["expr"].as_str().unwrap();
         // A wrong expression is shown as typed; the old text for it was not true.
         if check_fields(expr).is_err() {
-            assert_eq!(describe_cron(expr), expr.trim_matches(|c: char| c.is_whitespace()), "{expr:?}");
+            assert_eq!(
+                describe_cron(expr),
+                expr.trim_matches(|c: char| c.is_whitespace()),
+                "{expr:?}"
+            );
             continue;
         }
         assert_eq!(describe_cron(expr), case["text"].as_str().unwrap(), "{expr:?}");
@@ -93,7 +93,14 @@ fn next_times_match_typescript_in_every_zone() {
 
 #[test]
 fn zero_steps_are_refused_wherever_they_are() {
-    for expr in ["*/0 * * * *", "0-10/0 0 * * *", "0 */00 * * *", "1,2,3-3/0 * * * *", "5-1/0 * * * *", "5/0 * * * *"] {
+    for expr in [
+        "*/0 * * * *",
+        "0-10/0 0 * * *",
+        "0 */00 * * *",
+        "1,2,3-3/0 * * * *",
+        "5-1/0 * * * *",
+        "5/0 * * * *",
+    ] {
         assert!(validate_cron(expr).is_err(), "{expr}");
     }
     // The field count is checked first.
@@ -161,13 +168,19 @@ fn ranges_across_the_weeks_end_and_steps_run_on_the_right_days() {
     // Wed 2025-01-01 00:00 UTC; every later weekday is a whole number of days after.
     let after = 1_735_689_600_000;
     // Friday 2025-01-03 09:00.
-    assert_eq!(next_cron_time("0 9 * * FRI-SUN", after, &tz).unwrap(), Some(after + 2 * day + 9 * 3_600_000));
+    assert_eq!(
+        next_cron_time("0 9 * * FRI-SUN", after, &tz).unwrap(),
+        Some(after + 2 * day + 9 * 3_600_000)
+    );
     // Saturday and Sunday are in the range, Monday is not.
     let sat = after + 3 * day + 9 * 3_600_000;
     assert_eq!(next_cron_time("0 9 * * 5-7", sat - 1, &tz).unwrap(), Some(sat));
     assert_eq!(next_cron_time("0 9 * * 5-7", sat + 2 * day, &tz).unwrap(), Some(sat + 6 * day));
     // A step over a range: minutes 0, 20, 40 of 10:00..
-    assert_eq!(next_cron_time("0-40/20 10 * * *", after, &tz).unwrap(), Some(after + 10 * 3_600_000));
+    assert_eq!(
+        next_cron_time("0-40/20 10 * * *", after, &tz).unwrap(),
+        Some(after + 10 * 3_600_000)
+    );
     assert!(check_cron("0 9 * * 5-1").is_err());
 }
 
@@ -249,9 +262,9 @@ fn a_saved_form_the_check_refuses_keeps_the_run_the_scheduler_reads() {
     let utc = resolve_time_zone("UTC");
     let now = 1_798_088_400_000; // 2026-12-24 05:00 UTC, a Thursday
     for (expr, next) in [
-        ("0/15 * * * *", 1_798_092_000_000),  // minute 0 of every hour: 06:00
-        ("1,60 * * * *", 1_798_088_460_000),  // minute 1: 05:01
-        ("0 9 * * 1,8", 1_798_448_400_000),   // Mondays: 2026-12-28 09:00
+        ("0/15 * * * *", 1_798_092_000_000), // minute 0 of every hour: 06:00
+        ("1,60 * * * *", 1_798_088_460_000), // minute 1: 05:01
+        ("0 9 * * 1,8", 1_798_448_400_000),  // Mondays: 2026-12-28 09:00
     ] {
         assert!(validate_cron(expr).is_err(), "{expr} is refused when new or changed");
         assert!(cron_reason(expr).is_some(), "{expr}");
