@@ -43,7 +43,7 @@ use coc_base::paths::get_wsl_unc_root;
 use tokio::sync::{oneshot, watch, OwnedMutexGuard};
 use tokio::task::{spawn_blocking, JoinSet};
 
-use super::{local_files, worktrees};
+use super::{local_files, network_options, worktrees};
 use crate::forge_git::repo::{submodule_update_args, worktree_add_args};
 use crate::forge_skills::node_fs::{exists, node_error};
 use crate::forge_skills::node_path::{relative, resolve};
@@ -1457,22 +1457,6 @@ impl<H: Host + Send + Sync> Inner<H> {
         Ok(self.ask_host("git", vec![args, Js::str(cwd), options]).await?.js_string())
     }
 
-    /// Clone, fetch: no time limit, this machine's own sign-in for `https` URLs.
-    async fn network(&self, parsed: &ParsedRepoUrl) -> Done<Js> {
-        let mut options = Js::obj(vec![("network", Js::Bool(true))]);
-        if rules::wants_auth_header(&parsed.url) {
-            let args = vec![Js::str(&parsed.host), Js::str(&parsed.url)];
-            if let Js::Str(header) = self.ask_host("credentialHeader", args).await? {
-                if !header.is_empty() {
-                    let env = rules::git_auth_env(&parsed.host, &header);
-                    let env = env.into_iter().map(|(key, value)| (key, Js::Str(value)));
-                    options.set("env", Js::Obj(env.collect()));
-                }
-            }
-        }
-        Ok(options)
-    }
-
     async fn free_bytes(&self, dir: &str) -> Option<f64> {
         match self.ask_host("freeBytes", vec![Js::str(dir)]).await {
             Ok(Js::Num(free)) => Some(free),
@@ -1580,7 +1564,7 @@ impl<H: Host + Send + Sync> Inner<H> {
     async fn ensure_clone(&self, location: &str, parsed: &ParsedRepoUrl) -> Done<String> {
         let clone = rules::clone_path(location, &parsed.url)?;
         let _lock = self.clone_locks.lock(&clone).await;
-        let network = self.network(parsed).await?;
+        let network = network_options(parsed, &self.host).await?;
         let fetch = ["fetch", "--quiet", "origin"];
         if !exists(&join(&clone, &["HEAD"])) {
             remove_tree(&clone).await?;
@@ -1766,7 +1750,7 @@ impl<H: Host + Send + Sync> Inner<H> {
         parsed: &ParsedRepoUrl,
     ) -> Done<()> {
         let Some(args) = submodule_update_args(checkout) else { return Ok(()) };
-        let mut options = match self.network(parsed).await {
+        let mut options = match network_options(parsed, &self.host).await {
             Ok(options) => options,
             Err(_) => Js::obj(vec![("network", Js::Bool(true))]),
         };
