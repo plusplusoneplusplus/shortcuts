@@ -53,7 +53,7 @@ import { getAccountsService } from './accounts/accounts-service';
 import { registerGitNetworkCredentials } from './accounts/git-credentials';
 import { keepGitRootsCurrent, startAgentGitCredentials } from './accounts/git-credential-helper';
 import { disposeAdoTokenResolver, ProviderFactory, ProviderType, warmAdoAccessToken } from '@plusplusoneplusplus/coc-native';
-import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, setClaudeBaseUrl, registerFreehandSDKService } from '../agents';
+import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, setCodexBaseUrl, registerClaudeSDKService, setClaudeBaseUrl, registerFreehandSDKService } from '../agents';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { cleanupAllStalePasteFiles } from '@plusplusoneplusplus/coc-native';
 import { createProcessWorkspaceResolver } from './processes/process-workspace-resolver';
@@ -445,6 +445,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Codex even when it was enabled after startup. Codex authentication is owned
     // by the Codex SDK/CLI rather than the CoC server.
     registerCodexSDKService();
+    setCodexBaseUrl(resolvedConfig.codex.baseUrl);
+    runtimeConfigService.onChange(({ config }) => setCodexBaseUrl(config.codex.baseUrl));
 
     // Register the Claude provider unconditionally so the /api/agent-providers
     // endpoint and per-chat routing can check availability regardless of whether

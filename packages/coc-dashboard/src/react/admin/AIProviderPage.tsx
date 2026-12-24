@@ -28,7 +28,12 @@ type AutoRule = NormalizedAutoProviderRoutingConfig['rules'][number];
 
 const FREEHAND_INSTALL = 'uv tool install freehand-ai';
 
-const PROXY_SETTING = ADMIN_SETTING_DEFINITIONS.find(def => def.key === 'claude.baseUrl')!;
+type ProxiedProvider = 'claude' | 'codex';
+
+const PROXY_SETTINGS = {
+    claude: { field: 'claudeBaseUrl', definition: ADMIN_SETTING_DEFINITIONS.find(def => def.key === 'claude.baseUrl')! },
+    codex: { field: 'codexBaseUrl', definition: ADMIN_SETTING_DEFINITIONS.find(def => def.key === 'codex.baseUrl')! },
+} as const;
 
 // ── What new chats use ──────────────────────────────────────────────────────
 
@@ -260,7 +265,7 @@ function rowStatus(id: Provider, { settings, availability, installStatuses, inst
     if (!settings.enabled[id]) return { tone: 'off', text: tr('common.off') };
     if (!state) return { tone: 'off', text: tr('admin.checking') };
     if (!state.available) return { tone: 'warn', text: tr('admin.notReady'), detail: state.error };
-    return { tone: 'ok', text: id === 'claude' && settings.claudeBaseUrl ? tr('admin.readyThroughAProxy') : tr('admin.ready') };
+    return { tone: 'ok', text: (id === 'claude' || id === 'codex') && settings[PROXY_SETTINGS[id].field] ? tr('admin.readyThroughAProxy') : tr('admin.ready') };
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -269,10 +274,30 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 interface ProxyDraft { on: boolean; url: string }
 
-function ClaudeConnection({ draft, setDraft, dirty, error, saving, onSave, onDirect, onTest }: {
-    draft: ProxyDraft; setDraft: (draft: ProxyDraft) => void; dirty: boolean; error: string | undefined; saving: boolean;
-    onSave: () => void; onDirect: () => void; onTest: (url: string) => Promise<string | null>;
-}) {
+/** A provider's proxy address. It's typed, so it's the one setting here with a draft. Until it's edited, it follows the saved value. */
+function useProxyAddress(id: ProxiedProvider, { settings, update, saving }: AdminProviderSettings) {
+    const { field, definition } = PROXY_SETTINGS[id];
+    const savedUrl = settings[field];
+    const [edit, setDraft] = useState<ProxyDraft | null>(null);
+    const draft = edit ?? { on: !!savedUrl, url: savedUrl ?? '' };
+    const url = draft.url.trim();
+    const dirty = draft.on && url !== '' && url !== savedUrl;
+    const error = validateAdminSettingValue(definition, url);
+    const save = async () => {
+        if (!dirty || error) return;
+        if (await update({ [field]: url })) setDraft(null);
+    };
+    const connectDirectly = () => {
+        // Keep the address on screen state, so switching back doesn't mean typing it again.
+        setDraft({ on: false, url: draft.url });
+        if (savedUrl) void update({ [field]: '' }).then(saved => { if (!saved) setDraft(null); });
+    };
+    return { id, offered: savedUrl !== undefined, draft, setDraft, dirty, error, saving, save, connectDirectly };
+}
+
+function ProviderConnection({ proxy, onTest }: { proxy: ReturnType<typeof useProxyAddress>; onTest: (url: string) => Promise<string | null> }) {
+    const { id, draft, setDraft, dirty, error, saving, save, connectDirectly } = proxy;
+    const direct = id === 'claude' ? { value: 'anthropic', label: tr('admin.anthropic') } : { value: 'openai', label: tr('admin.openai') };
     const url = draft.url.trim();
     /** The last test, which only counts for the address it tried. `problem` is undefined while it runs. */
     const [test, setTest] = useState<{ url: string; problem?: string | null } | null>(null);
@@ -286,28 +311,28 @@ function ClaudeConnection({ draft, setDraft, dirty, error, saving, onSave, onDir
     return (
         <Field label={tr('admin.connection')}>
             <AdminSeg
-                aria-label={tr('admin.claudeConnection')}
-                value={draft.on ? 'proxy' : 'anthropic'}
-                onChange={mode => mode === 'proxy' ? setDraft({ ...draft, on: true }) : onDirect()}
-                options={[{ value: 'anthropic', label: tr('admin.anthropic'), testId: 'claude-connection-anthropic' }, { value: 'proxy', label: tr('admin.proxy'), testId: 'claude-connection-proxy' }]}
+                aria-label={id === 'claude' ? tr('admin.claudeConnection') : tr('admin.codexConnection')}
+                value={draft.on ? 'proxy' : direct.value}
+                onChange={mode => mode === 'proxy' ? setDraft({ ...draft, on: true }) : connectDirectly()}
+                options={[{ ...direct, testId: `${id}-connection-${direct.value}` }, { value: 'proxy', label: tr('admin.proxy'), testId: `${id}-connection-proxy` }]}
             />
             {draft.on && (
-                <form className="aip-proxy" onSubmit={event => { event.preventDefault(); onSave(); }}>
+                <form className="aip-proxy" onSubmit={event => { event.preventDefault(); void save(); }}>
                     <input
                         type="url" className="ar-input" aria-label={tr('admin.proxyAddress')} placeholder="http://127.0.0.1:8080"
                         autoFocus={!draft.url} spellCheck={false} autoComplete="off"
                         value={draft.url} onChange={event => setDraft({ on: true, url: event.target.value })}
-                        data-testid="claude-proxy-url"
+                        data-testid={`${id}-proxy-url`}
                     />
-                    <button type="button" className="ar-btn ar-btn-secondary ar-btn-sm" disabled={!url || !!error || testing} onClick={() => void runTest()} data-testid="claude-proxy-test">
+                    <button type="button" className="ar-btn ar-btn-secondary ar-btn-sm" disabled={!url || !!error || testing} onClick={() => void runTest()} data-testid={`${id}-proxy-test`}>
                         {testing && <Spinner size="sm" />}{tr('admin.test')}
                     </button>
-                    <button type="submit" className="ar-btn ar-btn-primary ar-btn-sm" disabled={!dirty || !!error || saving} data-testid="claude-proxy-save">{tr('common.save')}</button>
+                    <button type="submit" className="ar-btn ar-btn-primary ar-btn-sm" disabled={!dirty || !!error || saving} data-testid={`${id}-proxy-save`}>{tr('common.save')}</button>
                 </form>
             )}
-            {draft.on && error && <div className="aip-field-error" role="alert" data-testid="claude-proxy-error">{error}</div>}
+            {draft.on && error && <div className="aip-field-error" role="alert" data-testid={`${id}-proxy-error`}>{error}</div>}
             {draft.on && current && !testing && (
-                <div className={current.problem ? 'aip-field-error' : 'aip-field-ok'} role="status" data-testid="claude-proxy-test-result">
+                <div className={current.problem ? 'aip-field-error' : 'aip-field-ok'} role="status" data-testid={`${id}-proxy-test-result`}>
                     {current.problem ?? tr('admin.theProxyAnswered')}
                 </div>
             )}
@@ -369,26 +394,11 @@ function ProviderRow({ id, providers, children }: { id: Provider; providers: Adm
 }
 
 export function AIProviderPage({ providers }: { providers: AdminProviderSettings }) {
-    const { settings, update, saving, quotaLoading, quotaError, refresh, testProxy } = providers;
-    const savedUrl = settings.claudeBaseUrl;
-
-    // The proxy address is typed, so it's the one setting here with a draft. Until it's edited, it follows the saved value.
-    const [proxyEdit, setProxyEdit] = useState<ProxyDraft | null>(null);
-    const proxy = proxyEdit ?? { on: !!savedUrl, url: savedUrl ?? '' };
-    const proxyUrl = proxy.url.trim();
-    const proxyDirty = proxy.on && proxyUrl !== '' && proxyUrl !== savedUrl;
-    const proxyError = validateAdminSettingValue(PROXY_SETTING, proxyUrl);
-    const saveProxy = async () => {
-        if (!proxyDirty || proxyError) return;
-        if (await update({ claudeBaseUrl: proxyUrl })) setProxyEdit(null);
-    };
-    const connectDirectly = () => {
-        // Keep the address on screen state, so switching back doesn't mean typing it again.
-        setProxyEdit({ on: false, url: proxy.url });
-        if (savedUrl) void update({ claudeBaseUrl: '' }).then(saved => { if (!saved) setProxyEdit(null); });
-    };
-    useAdminDirtyGuard('claude-proxy', { label: tr('admin.claudeProxyAddress'), dirty: proxyDirty, saving, save: saveProxy });
-    useAdminSaveShortcut(true, [{ dirty: proxyDirty, saving, onSave: saveProxy }]);
+    const { saving, quotaLoading, quotaError, refresh, testProxy } = providers;
+    const proxies = { claude: useProxyAddress('claude', providers), codex: useProxyAddress('codex', providers) };
+    useAdminDirtyGuard('claude-proxy', { label: tr('admin.claudeProxyAddress'), dirty: proxies.claude.dirty, saving, save: proxies.claude.save });
+    useAdminDirtyGuard('codex-proxy', { label: tr('admin.codexProxyAddress'), dirty: proxies.codex.dirty, saving, save: proxies.codex.save });
+    useAdminSaveShortcut(true, Object.values(proxies).map(({ dirty, save }) => ({ dirty, saving, onSave: save })));
 
     return (
         <div className="aip-page" data-testid="ai-provider-page">
@@ -403,10 +413,7 @@ export function AIProviderPage({ providers }: { providers: AdminProviderSettings
                 {quotaError && <div className="aip-error-banner" data-testid="quota-error-banner">{tr('admin.couldntLoadUsageQuotaError', { quotaError })}</div>}
                 {PROVIDER_IDS.map(id => (
                     <ProviderRow key={id} id={id} providers={providers}>
-                        {id === 'claude' && savedUrl !== undefined && (
-                            <ClaudeConnection draft={proxy} setDraft={setProxyEdit} dirty={proxyDirty} error={proxyError} saving={saving}
-                                onSave={() => void saveProxy()} onDirect={connectDirectly} onTest={testProxy} />
-                        )}
+                        {(id === 'claude' || id === 'codex') && proxies[id].offered && <ProviderConnection proxy={proxies[id]} onTest={testProxy} />}
                     </ProviderRow>
                 ))}
             </section>
