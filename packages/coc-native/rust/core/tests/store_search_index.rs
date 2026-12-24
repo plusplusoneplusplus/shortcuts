@@ -125,7 +125,7 @@ fn upgrading_from_v43_reindexes_turns_indexed_with_their_injected_blocks() {
 
     schema::initialize(&database).unwrap();
 
-    assert_eq!(schema::schema_version(&database).unwrap(), schema::SCHEMA_VERSION);
+    assert_eq!(database.schema_version().unwrap(), schema::SCHEMA_VERSION);
     assert_eq!(
         search(&database, "defensive"),
         vec![(2, "No <mark>defensive</mark> answer here".into())]
@@ -338,7 +338,7 @@ fn upgrading_from_v44_reindexes_thread_result_turns() {
 
     schema::initialize(&database).unwrap();
 
-    assert_eq!(schema::schema_version(&database).unwrap(), schema::SCHEMA_VERSION);
+    assert_eq!(database.schema_version().unwrap(), schema::SCHEMA_VERSION);
     assert_eq!(
         search(&database, "untrusted").iter().map(|hit| hit.0).collect::<Vec<_>>(),
         vec![2, 3]
@@ -463,7 +463,7 @@ fn upgrading_from_v45_reindexes_ask_user_resume_turns() {
 
     schema::initialize(&database).unwrap();
 
-    assert_eq!(schema::schema_version(&database).unwrap(), schema::SCHEMA_VERSION);
+    assert_eq!(database.schema_version().unwrap(), schema::SCHEMA_VERSION);
     assert_eq!(search(&database, "restarted").iter().map(|hit| hit.0).collect::<Vec<_>>(), vec![1]);
     assert_eq!(search(&database, "postgres").len(), 1);
 

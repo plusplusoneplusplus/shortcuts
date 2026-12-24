@@ -73,7 +73,7 @@ fn dump(database: &Database) -> Json {
         }
     }
     json!({
-        "userVersion": schema::schema_version(database).unwrap(),
+        "userVersion": database.schema_version().unwrap(),
         "master": master,
         "rows": rows,
     })
@@ -121,7 +121,7 @@ fn matches_the_typescript_initializer_in_every_scenario() {
 fn stamps_the_current_version_and_enables_foreign_keys() {
     let database = Database::open(":memory:", false).unwrap();
     schema::initialize(&database).unwrap();
-    assert_eq!(schema::schema_version(&database).unwrap(), SCHEMA_VERSION);
+    assert_eq!(database.schema_version().unwrap(), SCHEMA_VERSION);
     let foreign_keys = database.pragma("foreign_keys").unwrap();
     assert_eq!(foreign_keys[0]["foreign_keys"], Value::Integer(1));
 }

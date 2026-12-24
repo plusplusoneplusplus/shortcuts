@@ -76,7 +76,7 @@ fn open_with(
     let moved = moved(path);
     let stopped = |reason: &str| stopped(moved, reason);
     let database = Database::open(path, false).map_err(|error| stopped(&error.to_string()))?;
-    let version = schema::schema_version(&database).map_err(|error| stopped(&error.to_string()))?;
+    let version = database.schema_version().map_err(|error| stopped(&error.to_string()))?;
     // Nothing to lose yet, or nothing to do.
     if version == 0 || (moved && version >= schema::SCHEMA_VERSION) {
         schema::initialize(&database).map_err(|error| describe(&error))?;
@@ -234,7 +234,7 @@ mod tests {
     }
 
     fn version(database: &Database) -> i64 {
-        schema::schema_version(database).unwrap()
+        database.schema_version().unwrap()
     }
 
     fn files(folder: &Path) -> Vec<String> {
