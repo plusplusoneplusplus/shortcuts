@@ -82,9 +82,9 @@ impl Sandboxes {
     }
 
     /// Look at the sandboxes now and then ([`crate::sandbox_checks`]), once Node answers.
-    pub async fn check_regularly(self) {
+    pub async fn check_regularly(self, stop: tokio_util::sync::CancellationToken) {
         match self.reads().await {
-            Ok(reads) => sandbox_checks::start(reads).await,
+            Ok(reads) => sandbox_checks::start(reads, stop).await,
             Err(error) => eprintln!("[coc-server] no sandbox checks: {}", error.message),
         }
     }

@@ -45,10 +45,12 @@ use coc_native_core::transcripts::json::Json;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use tokio::runtime::Handle;
+use tokio_util::sync::CancellationToken;
 
 use crate::internal::{argument, ChannelError, ErrorCode, Registry};
 use crate::rpc::{self, Upstream};
 use crate::services::work_item_service::MY_WORK;
+use crate::startup_retry;
 use crate::transforms::Transforms;
 
 /// `DEFAULT_AUTOCOMMIT_INTERVAL_MS`.
@@ -264,15 +266,14 @@ impl NotesSync {
     }
 
     /// Start the timers of the repos that want one, and the mirror.
-    pub async fn start(self, node: Upstream) {
-        let Repos { data_dir, repos } = match rpc::query_as(&node, "auto-pull-repos", &json!({}))
+    pub async fn start(self, node: Upstream, stop: CancellationToken) {
+        let Some(Repos { data_dir, repos }) =
+            startup_retry::until_ready(&stop, "[notes] listing repos", || async {
+                rpc::query_as(&node, "auto-pull-repos", &json!({})).await
+            })
             .await
-        {
-            Ok(repos) => repos,
-            Err(error) => {
-                eprintln!("[notes] nothing is committed or synced: cannot list the repos: {error}");
-                return;
-            }
+        else {
+            return;
         };
         if self.0.place.set(Place { node, data_dir }).is_err() {
             return;
