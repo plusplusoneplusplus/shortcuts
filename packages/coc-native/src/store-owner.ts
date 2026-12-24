@@ -3,7 +3,8 @@
  * default for every store) or the Rust front `coc-server` (`server`). Set per
  * store with `COC_STORE_OWNER_<ID>=node|server` and read once per process by
  * `rust/base/src/store_owner.rs`; `coc-server`'s Node child inherits its
- * environment, so both read the same owners.
+ * environment, so both read the same owners. `coc-server` sets the switches that
+ * are on by default there first (`rust/server/src/owner_defaults.rs`).
  *
  * A store owned by `server` must not be opened in Node: its constructor throws
  * (see {@link assertNodeMayOpenStore}) and callers reach it through the
@@ -14,11 +15,11 @@ import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './load
 import type * as Bindings from './native-bindings';
 
 /** The stores that have an owner switch. */
-export type StoreId = 'comments' | 'schedules' | 'accounts' | 'teams_chats' | 'account_chats' | 'teams_connection' | 'whatsapp' | 'pairings' | 'phone_ports' | 'web_pages' | 'voice' | 'sandboxes' | 'terminals' | 'language_servers' | 'page_sockets' | 'server_browser' | 'canvas_extensions' | 'mcp_client' | 'mcp_sign_ins' | 'tool_scripts' | 'agent_catalog' | 'chat_skills' | 'remote_servers' | 'agent_tools' | 'logs' | 'sqlite' | 'git_ops' | 'git_status' | 'settings' | 'queue' | 'chat_timers' | 'chat_delivery' | 'pr_watches' | 'schedule_runs' | 'projects' | 'peer_channel' | 'project_replies' | 'messaging' | 'dreams' | 'notes_sync' | 'running_work';
+export type StoreId = 'comments' | 'schedules' | 'accounts' | 'teams_chats' | 'account_chats' | 'teams_connection' | 'whatsapp' | 'pairings' | 'phone_ports' | 'web_pages' | 'voice' | 'sandboxes' | 'terminals' | 'language_servers' | 'page_sockets' | 'server_browser' | 'canvas_extensions' | 'mcp_client' | 'mcp_sign_ins' | 'tool_scripts' | 'agent_catalog' | 'chat_skills' | 'remote_servers' | 'agent_tools' | 'logs' | 'sqlite' | 'git_ops' | 'git_status' | 'settings' | 'queue' | 'chat_timers' | 'chat_delivery' | 'pr_watches' | 'schedule_runs' | 'projects' | 'peer_channel' | 'project_replies' | 'messaging' | 'dreams' | 'notes_sync' | 'running_work' | 'turn_after';
 /** The process that opens a store. */
 export type StoreOwner = 'node' | 'server';
 
-export const STORE_IDS: readonly StoreId[] = ['comments', 'schedules', 'accounts', 'teams_chats', 'account_chats', 'teams_connection', 'whatsapp', 'pairings', 'phone_ports', 'web_pages', 'voice', 'sandboxes', 'terminals', 'language_servers', 'page_sockets', 'server_browser', 'canvas_extensions', 'mcp_client', 'mcp_sign_ins', 'tool_scripts', 'agent_catalog', 'chat_skills', 'remote_servers', 'agent_tools', 'logs', 'sqlite', 'git_ops', 'git_status', 'settings', 'queue', 'chat_timers', 'chat_delivery', 'pr_watches', 'schedule_runs', 'projects', 'peer_channel', 'project_replies', 'messaging', 'dreams', 'notes_sync', 'running_work'];
+export const STORE_IDS: readonly StoreId[] = ['comments', 'schedules', 'accounts', 'teams_chats', 'account_chats', 'teams_connection', 'whatsapp', 'pairings', 'phone_ports', 'web_pages', 'voice', 'sandboxes', 'terminals', 'language_servers', 'page_sockets', 'server_browser', 'canvas_extensions', 'mcp_client', 'mcp_sign_ins', 'tool_scripts', 'agent_catalog', 'chat_skills', 'remote_servers', 'agent_tools', 'logs', 'sqlite', 'git_ops', 'git_status', 'settings', 'queue', 'chat_timers', 'chat_delivery', 'pr_watches', 'schedule_runs', 'projects', 'peer_channel', 'project_replies', 'messaging', 'dreams', 'notes_sync', 'running_work', 'turn_after'];
 
 interface NativeStoreOwnerAddon {
     storeOwners: typeof Bindings.storeOwners;

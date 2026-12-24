@@ -596,6 +596,7 @@ timeout: 300
                 'features:',
                 '  botManagedConversations: true',
                 '  chatPad: true',
+                '  linkedPullRequests: true',
                 '  gitWorktreeExecution: true',
                 '  teamsAiAnswerRelay: true',
                 '  teamsBridgeObservability: true',

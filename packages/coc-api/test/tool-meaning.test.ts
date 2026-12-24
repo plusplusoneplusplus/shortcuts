@@ -23,6 +23,7 @@ describe('addToolMeanings', () => {
         expect(only(call('coc_llm_tools-task_complete', { summary: 'From input' }))?.summary).toBe('From input');
         expect(only(call('task_complete', { summary: 'From input' }, 'All done.'))?.summary).toBe('All done.');
         expect(only(call('request_decision', {}, '{"decision_id":"dec_1"}'))?.decisionId).toBe('dec_1');
+        expect(only(call('propose_linked_pull_requests', {}, '{"decision_id":"dec_2"}'))?.decisionId).toBe('dec_2');
         expect(only(call('react', { emoji: '👀' }, '', FAILED))).toBeUndefined();
         expect(only(call('task_complete', { summary: 'x' }, '', RUNNING))).toBeUndefined();
     });

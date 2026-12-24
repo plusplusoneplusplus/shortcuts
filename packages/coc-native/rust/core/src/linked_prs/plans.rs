@@ -58,6 +58,16 @@ pub struct Asked {
     pub times: u32,
 }
 
+/// [`check_plan`] for the parts of a plan that is not stored yet.
+pub fn check_parts(parts: &[PlanPart]) -> Result<(), String> {
+    let planned = parts.iter().map(|part| PlannedPart {
+        id: part.id.clone(),
+        title: part.title.clone(),
+        builds_on: part.builds_on.clone(),
+    });
+    check_plan(&planned.collect::<Vec<_>>())
+}
+
 #[derive(Clone)]
 pub struct Plans(Documents);
 
@@ -68,12 +78,7 @@ impl Plans {
 
     /// Stores a new plan, if it holds.
     pub fn add(&self, project: &str, plan: &Plan, now_ms: i64) -> Result<(), String> {
-        let planned = plan.parts.iter().map(|part| PlannedPart {
-            id: part.id.clone(),
-            title: part.title.clone(),
-            builds_on: part.builds_on.clone(),
-        });
-        check_plan(&planned.collect::<Vec<_>>())?;
+        check_parts(&plan.parts)?;
         self.step(|| {
             if self.get(project, &plan.id)?.is_some() {
                 return Err(format!("There is already a plan {}", plan.id));
