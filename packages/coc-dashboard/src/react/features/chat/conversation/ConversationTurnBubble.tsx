@@ -4,6 +4,7 @@ import { isProjectInstructionsUpdate, ProjectInstructionsLine, projectInstructio
 import { DecisionCard, decisionFromToolCall, closedDecisionFromToolCall } from './tool-calls/DecisionCard';
 import { isChecklistToolName } from './checklist';
 import { isUsageLimitError, plainChatFailure, PROMPT_NOT_DELIVERED_REASON, USAGE_LIMIT_RETRY_WAKEUP_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
+import { attachedFileBlocks, stripAttachedFileBlocks } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { cn, ImageGallery, ImageLightbox, Spinner } from '../../../ui';
 import { CONTEXT_TRIGGER_CLASS, formatTokenCount } from '../../../ui/ContextUsagePopover';
 import type { ClientConversationTurn, ClientTokenUsage, ToolCallApprovalOutcome } from '../../../types/dashboard';
@@ -25,6 +26,7 @@ import { SHOW_EXCALIDRAW_DIAGRAMS } from '../../../featureFlags';
 import { QuickAskTurnLayer } from '../quick-ask/QuickAskTurnLayer';
 import type { ClientSideNote, QuickAskSelection } from '../quick-ask/types';
 import { getSpaCocClient } from '../../../api/cocClient';
+import { lookupCloneBaseUrl } from '../../../repos/cloneRegistry';
 import { copyToClipboard, copyHtmlToClipboard, copyImageToClipboard, splitMarkdownSections } from '../../../utils/format';
 import { embedMathCssForCopy } from '../../../utils/snapshot-copy-utils';
 import { getLinkHrefFromEventTarget } from '@plusplusoneplusplus/tiptap-kit/link';
@@ -51,6 +53,7 @@ import { CompactionSummaryDisclosure } from './CompactionSummaryDisclosure';
 import { ProviderCompactionNotices } from './ProviderCompactionNotices';
 import { GoalCheckNotices } from './GoalCheckNotices';
 import { InjectedBlockChips } from './InjectedBlockChips';
+import { AttachedFiles } from './AttachedFiles';
 import { RepoGroupContextDisclosure } from './RepoGroupContextDisclosure';
 import { extractInjectedBlocks, projectChatModeContextForDisplay } from './injectedBlocks';
 import { parseTurnReferenceBlocks, turnReferenceExcerpt, type TurnReference } from './turnReference';
@@ -88,6 +91,12 @@ import { locale, tr } from '../../../../i18n';
 
 const NO_TEXT_RESPONSE = tr('chat.noTextResponse');
 const MAX_LARGE_PASTE_PROMPT_PREFIX_LENGTH = 500;
+
+function copyTurnContent(turn: ClientConversationTurn): string {
+    const text = turn.content || '';
+    const files = turn.role === 'user' ? attachedFileBlocks(text) : [];
+    return files.length > 0 && files.every(file => file.name) ? stripAttachedFileBlocks(text) : text;
+}
 
 function escapeAttr(value: string): string {
     return value
@@ -1477,7 +1486,10 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         () => parseTurnReferenceBlocks(isUser ? parsedUserContent.remainingContent : ''),
         [isUser, parsedUserContent.remainingContent],
     );
-    const userContentText = turnReferences.remainingContent;
+    const attachedFiles = useMemo(() => isUser ? attachedFileBlocks(turnReferences.remainingContent) : [], [isUser, turnReferences.remainingContent]);
+    const userContentText = attachedFiles.length > 0 && attachedFiles.every(file => file.name)
+        ? stripAttachedFileBlocks(turnReferences.remainingContent)
+        : turnReferences.remainingContent;
     const largePasteParts = useMemo(
         () => isUser && turn.pasteExternalized ? splitLargePasteTurnContent(userContentText) : null,
         [isUser, turn.pasteExternalized, userContentText],
@@ -1584,7 +1596,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
             label: tr('common.copy'),
             icon: '📋',
             onClick: async () => {
-                const text = showRaw ? buildRawContent(logicalTurn) : (logicalTurn.content || '');
+                const text = showRaw ? buildRawContent(logicalTurn) : copyTurnContent(logicalTurn);
                 try { await copyToClipboard(text); } catch {}
             },
         });
@@ -1593,8 +1605,9 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
             icon: '📄',
             onClick: async () => {
                 try {
-                    const html = chatMarkdownToHtml(logicalTurn.content || '', wsId, { htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled });
-                    await copyHtmlToClipboard(embedMathCssForCopy(html), logicalTurn.content || '');
+                    const text = copyTurnContent(logicalTurn);
+                    const html = chatMarkdownToHtml(text, wsId, { htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled });
+                    await copyHtmlToClipboard(embedMathCssForCopy(html), text);
                 } catch {}
             },
         });
@@ -1999,7 +2012,7 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                         aria-label={tr('common.copy')}
                         data-copied={copied || undefined}
                         onClick={async () => {
-                            const text = showRaw ? buildRawContent(logicalTurn) : (logicalTurn.content || '');
+                            const text = showRaw ? buildRawContent(logicalTurn) : copyTurnContent(logicalTurn);
                             try {
                                 await copyToClipboard(text);
                                 showCopied();
@@ -2094,8 +2107,9 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                                 data-copied={copiedHtml || undefined}
                                 onClick={async () => {
                                     try {
-                                        const html = chatMarkdownToHtml(logicalTurn.content || '', wsId, { htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled });
-                                        await copyHtmlToClipboard(embedMathCssForCopy(html), logicalTurn.content || '');
+                                        const text = copyTurnContent(logicalTurn);
+                                        const html = chatMarkdownToHtml(text, wsId, { htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled });
+                                        await copyHtmlToClipboard(embedMathCssForCopy(html), text);
                                         showCopiedHtml();
                                     } catch (e) {
                                         console.error('Copy HTML failed:', e);
@@ -2262,8 +2276,15 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                             </pre>
                         </div>
                     )}
-                    {isUser && turn.images && turn.images.length > 0 && (
-                        <ImageGallery images={turn.images} />
+                    {isUser && ((!showRaw && attachedFiles.length > 0) || (turn.images?.length ?? 0) > 0) && (
+                        <div className="flex flex-wrap items-start gap-2">
+                            {turn.images && turn.images.length > 0 && <ImageGallery images={turn.images} />}
+                            {!showRaw && attachedFiles.length > 0 && attachedFiles.every(file => file.name) && (
+                                <AttachedFiles files={attachedFiles} chatId={processId ?? taskId}
+                                    turnIndex={turnIndex ?? turn.turnIndex} imageCount={turn.images?.length || turn.imagesCount || 0}
+                                    sourceBaseUrl={sourceBaseUrl ?? (sourceSelectionId === wsId ? undefined : lookupCloneBaseUrl(sourceSelectionId ?? wsId))} />
+                            )}
+                        </div>
                     )}
                     {isUser && needsLazyImages && imageLoadState === 'idle' && (
                         <button

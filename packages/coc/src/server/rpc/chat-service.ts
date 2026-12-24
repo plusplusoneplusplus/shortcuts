@@ -1416,7 +1416,8 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 const imageCount = (turn.images ?? []).map(imageAttachment).filter(Boolean).length;
                 const index = message!.attachments.findIndex((a, i) => (a.id || attachmentIdOf(i)) === attachment.id);
                 const data = index >= imageCount ? fileBlockData(turn, index - imageCount) : undefined;
-                if (data) {attachment.data = data;}
+                if (!data) {throw new ConnectError(`attachment ${req.attachmentId} of message ${req.messageId} is unavailable`, Code.NotFound);}
+                attachment.data = data;
             }
             return { attachment };
         },

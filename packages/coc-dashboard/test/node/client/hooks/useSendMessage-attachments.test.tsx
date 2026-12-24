@@ -116,6 +116,17 @@ describe('useSendMessage – attachment forwarding', () => {
         expect(body.content).toBe('test message');
     });
 
+    it('sends an attachment-only follow-up', async () => {
+        const attachment = { name: 'file.txt', mimeType: 'text/plain', size: 2, dataUrl: 'data:text/plain;base64,aGk=' };
+        const options = createOptions({ toPayload: () => [attachment] });
+        const { result } = renderHook(() => useSendMessage(options as any));
+        await act(async () => { await result.current.sendFollowUp(''); });
+        expect(mockFetch).toHaveBeenCalled();
+        const body = JSON.parse(mockFetch.mock.calls[0][1].body);
+        expect(body.content).toBe('');
+        expect(body.attachments).toEqual([attachment]);
+    });
+
     it('omits attachments when toPayload returns empty array', async () => {
         const toPayload = vi.fn().mockReturnValue([]);
         const options = createOptions({ toPayload });

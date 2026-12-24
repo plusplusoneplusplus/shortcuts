@@ -78,6 +78,24 @@ describe('ConversationTurnBubble — user image gallery', () => {
         expect(userText.querySelector('strong')?.textContent).toBe('world');
         expect(screen.queryByTestId('markdown-view')).toBeNull();
     });
+
+    it('shows attached text as a file chip instead of message text', () => {
+        const content = 'Please read\n\n<attached_file name="a &quot;b&quot;&lt;.txt" type="text/plain" size="2">\nhi\n</attached_file>';
+        render(<ConversationTurnBubble turn={makeTurn({ content, images: ['data:image/png;base64,aaaa'] })} />);
+        expect(screen.getByTestId('user-plain-text').textContent).toBe('Please read');
+        expect(screen.getByTestId('sent-file-chip').textContent).toContain('a "b"<.txt');
+        expect(screen.getByTestId('sent-file-chip').textContent).toContain('2 B');
+        expect(screen.getByTestId('image-gallery')).toBeTruthy();
+        fireEvent.click(screen.getByTestId('sent-file-chip'));
+        expect(screen.getByText('hi')).toBeTruthy();
+    });
+
+    it('keeps a bare attached_file tag in user text', () => {
+        const content = 'I typed <attached_file> as text';
+        render(<ConversationTurnBubble turn={makeTurn({ content })} />);
+        expect(screen.getByTestId('user-plain-text').textContent).toBe(content);
+        expect(screen.queryByTestId('sent-file-chip')).toBeNull();
+    });
 });
 
 describe('ConversationTurnBubble — user image lightbox (AC-03)', () => {

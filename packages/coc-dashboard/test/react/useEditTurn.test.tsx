@@ -157,6 +157,15 @@ describe('useEditTurn', () => {
         expect(onError).toHaveBeenCalledWith(expect.stringMatching(/restored into the composer/i));
     });
 
+    it('restores an attachment-only edit when sending throws', async () => {
+        const { view, sendEdited, restoreComposer, onError } = setup();
+        sendEdited.mockRejectedValueOnce(new Error('send failed'));
+        act(() => view.result.current.startEdit(2));
+        await act(async () => { await view.result.current.submitEdit(2, { text: '', attachments: [IMAGE_ATTACHMENT] }); });
+        expect(restoreComposer).toHaveBeenCalledWith('', [IMAGE_ATTACHMENT]);
+        expect(onError).toHaveBeenCalled();
+    });
+
     it('a refresh failure between rewind and send does not block the send', async () => {
         const { view, refreshConversation, sendEdited } = setup();
         refreshConversation.mockRejectedValueOnce(new Error('network'));

@@ -137,6 +137,24 @@ describe('ConversationTurnBubble — semantic hooks', () => {
         await act(async () => { fireEvent.click(btn); });
         expect(spy).toHaveBeenCalledWith('Copy me!');
     });
+
+    it('copies a user message without appended file blocks', async () => {
+        const spy = vi.spyOn(formatUtils, 'copyToClipboard').mockResolvedValue(undefined);
+        const content = 'Read this\n\n<attached_file name="note.txt" type="text/plain" size="2">\nhi\n</attached_file>';
+        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'user', content })} />);
+        await act(async () => { fireEvent.click(container.querySelector('.bubble-copy-btn') as HTMLButtonElement); });
+        expect(spy).toHaveBeenCalledWith('Read this');
+    });
+
+    it('shows and copies a file-shaped block typed as ordinary text', async () => {
+        const spy = vi.spyOn(formatUtils, 'copyToClipboard').mockResolvedValue(undefined);
+        const content = 'Example:\n\n<attached_file name="note.txt" type="text/plain" size="2">\nhi\n</attached_file>';
+        const { container } = render(<ConversationTurnBubble turn={makeTurn({ role: 'user', content })} />);
+        expect(container.querySelector('[data-testid="user-plain-text"]')?.textContent).toContain('<attached_file');
+        expect(screen.queryByRole('button', { name: /note\.txt/ })).toBeNull();
+        await act(async () => { fireEvent.click(container.querySelector('.bubble-copy-btn') as HTMLButtonElement); });
+        expect(spy).toHaveBeenCalledWith(content);
+    });
 });
 
 describe('ConversationTurnBubble — whitespace-only content suppression', () => {

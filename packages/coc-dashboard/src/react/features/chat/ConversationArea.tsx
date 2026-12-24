@@ -60,11 +60,13 @@ export function buildInterruptedTurnFollowUpMessage(reason?: string | null): str
  * turn. Retry sends it again as it was, since the agent never received it.
  */
 export function undeliveredUserMessage(turns: ClientConversationTurn[], turn: ClientConversationTurn): string | undefined {
+    return undeliveredUserTurn(turns, turn)?.content?.trim() || undefined;
+}
+
+function undeliveredUserTurn(turns: ClientConversationTurn[], turn: ClientConversationTurn): ClientConversationTurn | undefined {
     if (turn.interruptionReason !== PROMPT_NOT_DELIVERED_REASON || turn.turnIndex === undefined) return undefined;
-    const user = [...turns].reverse().find(candidate => candidate.role === 'user' && !candidate.deletedAt
+    return [...turns].reverse().find(candidate => candidate.role === 'user' && !candidate.deletedAt
         && candidate.turnIndex !== undefined && candidate.turnIndex < turn.turnIndex!);
-    const content = user?.content?.trim();
-    return content || undefined;
 }
 
 export function hasProviderSegmentBoundary(
@@ -195,7 +197,7 @@ export interface ConversationAreaProps {
     /** Optional handle to the chat follow-up input. */
     inputRef?: React.RefObject<{ focus: () => void } | null> | null;
     /** Sends a generated raw follow-up for interrupted assistant turns. Falls back to focusing input when omitted. */
-    onSendInterruptedTurnFollowUp?: (message: string) => void;
+    onSendInterruptedTurnFollowUp?: (message: string, originalTurn?: ClientConversationTurn) => void;
     /** Authentication requests owned by this exact chat/server. */
     mcpOAuth?: ReturnType<typeof useChatMcpOAuthPrompts>;
     /** AI provider that owns this conversation. */
@@ -402,8 +404,10 @@ export function ConversationArea({
     const selectedCount = selectedTurns?.size ?? 0;
     const continueInterruptedTurn = (turn: ClientConversationTurn) => {
         if (onSendInterruptedTurnFollowUp) {
-            onSendInterruptedTurnFollowUp(undeliveredUserMessage(turns, turn)
-                ?? buildInterruptedTurnFollowUpMessage(turn.interruptionReason));
+            const original = undeliveredUserTurn(turns, turn);
+            const message = original ? original.content?.trim() ?? '' : buildInterruptedTurnFollowUpMessage(turn.interruptionReason);
+            if (original) onSendInterruptedTurnFollowUp(message, original);
+            else onSendInterruptedTurnFollowUp(message);
             return;
         }
         inputRef?.current?.focus();

@@ -253,9 +253,11 @@ fn demo_files(files: &MessageFiles) -> Result<String, Refusal> {
 /// `tmp_dir`, in the folder it names as `imageTempDir`.
 pub fn prepare(chat: &Js, body: &Js, settings: &Settings, tmp_dir: &Path) -> Result<Js, Refusal> {
     let content = body.prop("content");
-    // A message can be only images.
+    // A message can consist only of attachments.
     let has_images = matches!(body.prop("images"), Js::Arr(images) if !images.is_empty());
-    let content = text(&content).filter(|content| has_images || !content.is_empty());
+    let has_attachments = matches!(body.prop("attachments"), Js::Arr(files) if !files.is_empty());
+    let content =
+        text(&content).filter(|content| has_images || has_attachments || !content.is_empty());
     let content = content.ok_or_else(|| missing("content"))?;
     let session = session(chat);
     let own_provider = session.prop("provider");
@@ -384,6 +386,15 @@ mod tests {
         assert!(prepared(CHAT, r#"{"images":["data:image/png;base64,AAAA"]}"#).is_err());
         let input = prepared(CHAT, r#"{"content":"","images":["data:image/png;base64,AAAA"]}"#);
         assert_eq!(input.unwrap().prop("content"), Js::str(""));
+    }
+
+    #[test]
+    fn a_message_can_be_only_files() {
+        let body = r#"{"content":"","attachments":[{"name":"a.txt","mimeType":"text/plain","size":2,"dataUrl":"data:text/plain;base64,aGk="}]}"#;
+        let input = prepared(CHAT, body).unwrap();
+        assert_eq!(input.prop("content"), Js::str(""));
+        assert!(input.prop("contentWithContext").js_string().contains("<attached_file"));
+        assert!(prepared(CHAT, r#"{"content":"","attachments":[]}"#).is_err());
     }
 
     #[test]

@@ -1,6 +1,6 @@
 /** ChatDetail — unified detail surface for the Activity tab. */
 
-import { visiblePromptText } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
+import { attachedFileBlocks, stripAttachedFileBlocks, visiblePromptText } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { formatQuotedReply } from './quick-ask/quickReply';
 import { useChatMcpOAuthPrompts } from './hooks/useChatMcpOAuthPrompts';
 import { useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback } from 'react';
@@ -25,6 +25,8 @@ import { useQueue } from '../../contexts/QueueContext';
 import { useApp } from '../../contexts/AppContext';
 import { useReposOptional } from '../../contexts/ReposContext';
 import { useFileAttachments } from './hooks/useFileAttachments';
+import { restoreTurnFiles } from './utils/restoreTurnFiles';
+import { rewindImagesToAttachments } from './utils/rewindImages';
 import { useDesktopScreenshotAttach } from './hooks/useDesktopScreenshotAttach';
 import { useTextPaste } from './hooks/useTextPaste';
 import { useAttachedContext } from './hooks/useAttachedContext';
@@ -1118,14 +1120,38 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         return sendFollowUp(overrideContent, deliveryMode);
     }, [pendingPrefix, onClearPendingPrefix, sendFollowUp, followUpInputRef]);
 
-    const sendInterruptedTurnFollowUp = useCallback((message: string) => {
+    const sendInterruptedTurnFollowUp = useCallback((message: string, originalTurn?: ClientConversationTurn) => {
         const liveMode = normalizeChatMode(metadataProcess?.metadata?.mode);
         const baseMode = liveMode ?? selectedMode;
-        void sendFollowUp(message, 'enqueue', {
-            includeComposerContext: false,
-            modeOverride: baseMode === 'ralph' ? 'ask' : baseMode,
-        });
-    }, [sendFollowUp, selectedMode, metadataProcess]);
+        const files = originalTurn ? attachedFileBlocks(originalTurn.content) : [];
+        const hasFiles = files.length > 0 && files.every(file => file.name);
+        const images = rewindImagesToAttachments(originalTurn?.images);
+        if ((originalTurn?.imagesCount ?? 0) > images.length) {
+            setError(tr('notes.fileNotFound'));
+            return;
+        }
+        if (!hasFiles && images.length === 0) {
+            void sendFollowUp(message, 'enqueue', {
+                includeComposerContext: false,
+                modeOverride: baseMode === 'ralph' ? 'ask' : baseMode,
+            });
+            return;
+        }
+        void (async () => {
+            try {
+                if (!processId || originalTurn?.turnIndex === undefined) throw new Error('Chat unavailable');
+                const restored = hasFiles
+                    ? await restoreTurnFiles(client, processId, originalTurn.turnIndex, originalTurn.images?.length || originalTurn.imagesCount || 0, files)
+                    : [];
+                await sendFollowUp(hasFiles ? stripAttachedFileBlocks(message) : message, 'enqueue', {
+                    includeComposerContext: false, attachmentsOverride: [...images, ...restored],
+                    modeOverride: baseMode === 'ralph' ? 'ask' : baseMode,
+                });
+            } catch {
+                setError(tr('notes.fileNotFound'));
+            }
+        })();
+    }, [sendFollowUp, selectedMode, metadataProcess, processId, client, setError]);
 
     // Until the chat's record is in, mode, provider, model and effort would show
     // defaults and a send would carry them; hold both back instead.
@@ -1857,7 +1883,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         // this send — the editor is the only source — while the editor's own attachments ride along explicitly.
         sendEdited: useCallback(async (text: string, atts: ChatAttachment[]) => {
             lastFailedMessageRef.current = '';
-            await sendFollowUp(text, 'enqueue', { includeComposerContext: false, attachmentsOverride: atts });
+            await sendFollowUp(text, 'enqueue', { includeComposerContext: false, attachmentsOverride: atts, throwOnError: true });
         }, [sendFollowUp]),
         // `sendFollowUp` surfaces its own error and never rejects; this ref is
         // its record of the last send that failed.
@@ -1871,10 +1897,17 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         // The two bubble render sites index turns differently (stored
         // `turnIndex` vs. array position), so accept either.
         const turn = turns.find(t => t.turnIndex === turnIndex) ?? turns[turnIndex];
+        const content = typeof turn?.content === 'string' ? turn.content : '';
+        const files = attachedFileBlocks(content);
+        const hasFiles = files.length > 0 && files.every(file => file.name);
         return (
             <InlineTurnEditor
-                initialText={typeof turn?.content === 'string' ? turn.content : ''}
+                initialText={hasFiles ? stripAttachedFileBlocks(content) : content}
                 initialImages={turn?.images}
+                loadOriginalFiles={hasFiles ? () => {
+                    if (!processId) return Promise.reject(new Error('Chat unavailable'));
+                    return restoreTurnFiles(client, processId, turnIndex, turn?.images?.length || turn?.imagesCount || 0, files);
+                } : undefined}
                 workspaceId={workspaceId}
                 skills={augmentedSkills}
                 pending={edit.pending}
@@ -1883,7 +1916,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 onSubmit={(submission) => { void edit.submitEdit(turnIndex, submission); }}
             />
         );
-    }, [edit, turns, workspaceId, augmentedSkills]);
+    }, [edit, turns, workspaceId, augmentedSkills, client, processId]);
 
     const handleCancelPendingMessage = useCallback((messageId: string) => {
         if (!processId) return;

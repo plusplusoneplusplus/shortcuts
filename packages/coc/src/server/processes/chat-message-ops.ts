@@ -222,9 +222,10 @@ export function createChatMessageOps(ctx: ChatMessageOpsContext) {
         // (e.g. forked processes use bare UUIDs, but client may send queue_ prefix)
         id = proc.id;
 
-        // A message can be only images.
+        // A message can consist only of attachments.
         const hasImages = Array.isArray(body.images) && body.images.length > 0;
-        if (typeof body.content !== 'string' || (!body.content && !hasImages)) {
+        const hasAttachments = Array.isArray(body.attachments) && body.attachments.length > 0;
+        if (typeof body.content !== 'string' || (!body.content && !hasImages && !hasAttachments)) {
             throw missingFields(['content']);
         }
 

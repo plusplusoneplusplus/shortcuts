@@ -1203,6 +1203,8 @@ describe('Connect RPC: ChatService', () => {
             const image7 = await chats().getAttachment({ chatId: 'g9', messageId: 't0', attachmentId: 'a7' });
             expect([...image7.attachment!.data]).toEqual([...png]);
             fs.rmSync(dir, { recursive: true, force: true });
+            await expect(chats().getAttachment({ chatId: 'g9', messageId: 't0', attachmentId: 'a9' }))
+                .rejects.toMatchObject({ code: Code.NotFound });
         });
 
         it('sends what a file edit changed with the tool details, but not without them', async () => {

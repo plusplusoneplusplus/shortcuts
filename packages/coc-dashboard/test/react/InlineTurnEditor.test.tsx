@@ -9,7 +9,7 @@
 
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { InlineTurnEditor } from '../../src/react/features/chat/conversation/InlineTurnEditor';
 
 const PNG_DATA_URL = 'data:image/png;base64,iVBORw0KGgo=';
@@ -47,6 +47,26 @@ describe('InlineTurnEditor', () => {
     it('prefills the original turn images as removable chips', () => {
         renderEditor({ initialImages: [PNG_DATA_URL, JPEG_DATA_URL] });
         expect(screen.getAllByTestId('attachment-preview-image')).toHaveLength(2);
+    });
+
+    it('waits for original files before allowing an edit to be sent', async () => {
+        const file = { id: 'file', name: 'note.txt', mimeType: 'text/plain', size: 2, dataUrl: 'data:text/plain;base64,aGk=', category: 'text' as const };
+        let finish!: (files: typeof file[]) => void;
+        const loadOriginalFiles = () => new Promise<typeof file[]>(resolve => { finish = resolve; });
+        const { onSubmit } = renderEditor({ initialImages: [PNG_DATA_URL], loadOriginalFiles });
+        expect((screen.getByTestId('inline-turn-editor-save') as HTMLButtonElement).disabled).toBe(true);
+        finish([file]);
+        await waitFor(() => expect((screen.getByTestId('inline-turn-editor-save') as HTMLButtonElement).disabled).toBe(false));
+        expect(screen.getByTestId('attachment-preview-file').textContent).toContain('note.txt');
+        fireEvent.click(screen.getByTestId('inline-turn-editor-save'));
+        expect(onSubmit.mock.calls[0][0].attachments).toHaveLength(2);
+    });
+
+    it('does not send an edit if an original file cannot be loaded', async () => {
+        const { onSubmit } = renderEditor({ loadOriginalFiles: async () => { throw new Error('missing'); } });
+        expect(await screen.findByRole('alert')).toBeTruthy();
+        fireEvent.click(screen.getByTestId('inline-turn-editor-save'));
+        expect(onSubmit).not.toHaveBeenCalled();
     });
 
     it('renders no chips when the turn had no images', () => {

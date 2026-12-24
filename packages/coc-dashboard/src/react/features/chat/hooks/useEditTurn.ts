@@ -103,15 +103,18 @@ export function useEditTurn({
             // ignore — the send runs its own refresh afterwards
         }
 
+        let sendFailed = false;
         try {
             await sendEdited(submission.text, submission.attachments);
+        } catch {
+            sendFailed = true;
         } finally {
             setEditingTurnIndex(null);
             setPending(false);
             inFlightRef.current = false;
         }
 
-        if (didSendFail()) {
+        if (sendFailed || didSendFail()) {
             restoreComposer(submission.text, submission.attachments);
             onError(tr('chat.messageEditedButNotSentRestored'));
         }

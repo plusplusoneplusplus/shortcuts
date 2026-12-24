@@ -32,6 +32,8 @@ export interface InlineTurnEditorProps {
     initialText: string;
     /** Original turn images (base64 data URLs) restored as removable chips. */
     initialImages?: string[];
+    /** Loads the original non-image files before editing can be saved. */
+    loadOriginalFiles?: () => Promise<ChatAttachment[]>;
     /** Workspace the chat belongs to — drives `@file` and `#repo` mention sources. */
     workspaceId?: string;
     /** Skills offered by the `/` menu; same list the main composer uses. */
@@ -59,6 +61,7 @@ export interface InlineTurnEditorProps {
 export function InlineTurnEditor({
     initialText,
     initialImages,
+    loadOriginalFiles,
     workspaceId,
     skills,
     pending = false,
@@ -67,14 +70,13 @@ export function InlineTurnEditor({
     onSubmit,
 }: InlineTurnEditorProps) {
     const [text, setText] = useState(initialText);
+    const [fileLoadState, setFileLoadState] = useState<'loading' | 'ready' | 'error'>(loadOriginalFiles ? 'loading' : 'ready');
     const richTextRef = useRef<RichTextInputHandle>(null);
     const skillList = skills ?? [];
 
-    const { attachments, addFromPaste, addFromFileInput, removeAttachment, restoreAttachments, error: attachmentError, clearError } =
+    const { attachments, addFromPaste, addFromFileInput, removeAttachment, restoreAttachments, appendRestoredAttachments, error: attachmentError, clearError } =
         useFileAttachments();
 
-    // Prefill the image chips once, on mount. Only images survive on a turn — other attachment kinds were never
-    // persisted, so there is nothing to restore for them (the user can attach fresh ones).
     const prefilledRef = useRef(false);
     useEffect(() => {
         if (prefilledRef.current) return;
@@ -82,6 +84,22 @@ export function InlineTurnEditor({
         const restored = rewindImagesToAttachments(initialImages);
         if (restored.length > 0) restoreAttachments(restored);
     }, [initialImages, restoreAttachments]);
+
+    const loadFilesRef = useRef(loadOriginalFiles);
+    useEffect(() => {
+        const load = loadFilesRef.current;
+        if (!load) return;
+        let cancelled = false;
+        load().then(files => {
+            if (!cancelled) {
+                appendRestoredAttachments(files);
+                setFileLoadState('ready');
+            }
+        }, () => {
+            if (!cancelled) setFileLoadState('error');
+        });
+        return () => { cancelled = true; };
+    }, [appendRestoredAttachments]);
 
     useEffect(() => {
         richTextRef.current?.focus();
@@ -99,10 +117,10 @@ export function InlineTurnEditor({
     const slashCommands = useSlashCommands(skillList);
 
     const submit = useCallback(() => {
-        if (pending) return;
+        if (pending || fileLoadState !== 'ready') return;
         const value = richTextRef.current?.getValue() ?? text;
         onSubmit({ text: value, attachments });
-    }, [pending, text, attachments, onSubmit]);
+    }, [pending, fileLoadState, text, attachments, onSubmit]);
 
     function handleChange(val: string, cursorPos: number) {
         setText(val);
@@ -147,7 +165,7 @@ export function InlineTurnEditor({
     }
 
     const fileInputRef = useRef<HTMLInputElement>(null);
-    const inlineError = error ?? attachmentError;
+    const inlineError = error ?? attachmentError ?? (fileLoadState === 'error' ? tr('notes.fileNotFound') : null);
 
     return (
         <div
@@ -158,7 +176,7 @@ export function InlineTurnEditor({
                 ref={richTextRef}
                 value={text}
                 pillPaths
-                disabled={pending}
+                disabled={pending || fileLoadState !== 'ready'}
                 ghostText={fileMentions.menuVisible ? undefined : (slashCommands.activeCommandHint ?? undefined)}
                 placeholder={tr('chat.editYourMessage')}
                 className="w-full min-h-[32px] max-h-60 overflow-y-auto border-transparent bg-transparent px-1 py-1 text-[13px] focus:ring-transparent"
@@ -177,7 +195,7 @@ export function InlineTurnEditor({
                     type="button"
                     className="rounded bg-[#5b4bdb] px-2 py-1 text-[11px] font-medium text-white hover:bg-[#4a3bcc] disabled:opacity-60 disabled:cursor-not-allowed"
                     onClick={submit}
-                    disabled={pending}
+                    disabled={pending || fileLoadState !== 'ready'}
                     data-testid="inline-turn-editor-save"
                 >
                     {pending ? tr('chat.sending') : tr('chat.saveSend')}

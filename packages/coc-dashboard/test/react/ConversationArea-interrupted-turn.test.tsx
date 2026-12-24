@@ -135,7 +135,7 @@ describe('ConversationArea — interrupted turn affordance wiring', () => {
             fireEvent.click(getByTestId('mock-interrupted-continue'));
         });
 
-        expect(send).toHaveBeenCalledWith('Message after Stop');
+        expect(send).toHaveBeenCalledWith('Message after Stop', turns[2]);
     });
 
     it('falls back to focusing the normal follow-up input when no send handler is provided', async () => {

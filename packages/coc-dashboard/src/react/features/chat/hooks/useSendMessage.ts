@@ -536,7 +536,10 @@ export function useSendMessage({
             return;
         }
 
-        if (!rawContent) return;
+        const hasAttachments = options.attachmentsOverride
+            ? options.attachmentsOverride.length > 0
+            : includeComposerContext && ((toPayload?.().length ?? 0) > 0 || images.length > 0);
+        if (!rawContent && !hasAttachments && annotationSnapshot.length === 0) return;
 
         if (archivedChatIds.has(taskId)) {
             unarchiveChat(taskId);
@@ -722,7 +725,7 @@ export function useSendMessage({
                 void refreshConversation(processId);
             }
         }
-    }, [processId, taskId, draftKey, inputDisabled, sending, isActiveGeneration, selectedMode, images, archivedChatIds, unarchiveChat, modelOverride, providerOverride, activeProvider, buildMessageRequest, conversationRetrievalAvailable, workspaceId, messageOwnerWorkspaceId, commitContextOwner, compactConversation, compactionPending, scopedOwner, getMessageClient, sendScope, browserAnnotationOwner, getComposerAttachments, restoreComposerAttachments]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [processId, taskId, draftKey, inputDisabled, sending, isActiveGeneration, selectedMode, images, toPayload, archivedChatIds, unarchiveChat, modelOverride, providerOverride, activeProvider, buildMessageRequest, conversationRetrievalAvailable, workspaceId, messageOwnerWorkspaceId, commitContextOwner, compactConversation, compactionPending, scopedOwner, getMessageClient, sendScope, browserAnnotationOwner, getComposerAttachments, restoreComposerAttachments]); // eslint-disable-line react-hooks/exhaustive-deps
 
     return { sendFollowUp, compactNow, closeFollowUpStream, onSendComplete,
         onQueuedMessagesRestored: messages => {
