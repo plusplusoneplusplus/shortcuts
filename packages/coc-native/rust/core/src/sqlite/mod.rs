@@ -91,6 +91,8 @@ pub enum Error {
     SchemaTooOld(i64),
     /// An upgrade changed how many rows this table has; it was rolled back.
     RowsChanged(&'static str),
+    /// A read met no such column, or another kind of value in it.
+    InvalidColumn(String),
     /// A caller passed a column or value the typed store does not accept.
     InvalidArgument(String),
 }
@@ -125,6 +127,7 @@ impl std::fmt::Display for Error {
             Self::RowsChanged(table) => {
                 write!(formatter, "the upgrade changed the number of rows in {table}")
             }
+            Self::InvalidColumn(column) => write!(formatter, "Invalid column name: {column}"),
             Self::InvalidArgument(message) => formatter.write_str(message),
         }
     }
@@ -134,9 +137,11 @@ mod backup;
 pub mod process_reads;
 pub mod process_search;
 pub mod process_writes;
+mod reader;
 
-pub(super) fn check_process_schema(connection: &Connection) -> Result<()> {
-    let version: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+pub use reader::{Reader, RowRef, ValueRef};
+
+fn check_process_schema(version: i64) -> Result<()> {
     // Additive queue provenance, relay indexes and turn-source JSON preserve
     // the typed process layout; generic turn reads include added columns.
     // v44 to v48 changed only what the search index holds for user turns.
@@ -483,8 +488,8 @@ impl Database {
         }
     }
 
-    /// Use a pooled read connection, falling back to the writer for `:memory:`.
-    pub fn with_read_connection<T>(
+    /// Use a pooled read connection, or the writer for `:memory:`.
+    fn with_read_connection<T>(
         &self,
         operation: impl FnOnce(&Connection) -> Result<T>,
     ) -> Result<T> {

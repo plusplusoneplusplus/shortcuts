@@ -92,6 +92,11 @@ impl Setup {
         get_process_head_json(&self.database(), chat, true).unwrap().is_some()
     }
 
+    fn status(&self, chat: &str) -> Value {
+        let head = get_process_head_json(&self.database(), chat, true).unwrap().unwrap();
+        serde_json::from_str::<Value>(&head).unwrap()["status"].take()
+    }
+
     async fn ask(&self, name: &str, body: Value) -> Result<Value, String> {
         self.own.answer(name, &body).await.expect("answered without Node")
     }
@@ -160,14 +165,16 @@ async fn only_the_chats_of_a_deleted_sandbox_are_purged() {
 }
 
 #[tokio::test]
-async fn a_sandbox_whose_chats_cannot_be_stopped_says_so() {
+async fn the_chats_of_a_sandbox_are_stopped() {
     let server = setup(json!({}));
     let stop = || server.ask("sandbox-stop-chats", json!({ "id": "sb1" }));
     server.chat("done", "sandbox-sb1", "completed", json!([]));
     server.chat("elsewhere", "ws", "running", json!([]));
     assert_eq!(stop().await.unwrap(), json!({}));
     server.chat("going", "sandbox-sb1", "running", json!([]));
-    assert!(stop().await.is_err());
+    assert_eq!(stop().await.unwrap(), json!({}));
+    assert_eq!(server.status("going"), "cancelled");
+    assert_eq!(server.status("elsewhere"), "running");
 }
 
 #[tokio::test]

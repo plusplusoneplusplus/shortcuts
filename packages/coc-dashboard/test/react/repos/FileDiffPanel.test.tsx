@@ -216,6 +216,10 @@ import { FileDiffPanel } from '../../../src/react/features/git/diff/FileDiffPane
 import { UnifiedPanelHostProvider } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
 import { createBranchRangeDiffSource, createCommitDiffSource, createPrDiffSource } from '../../../src/react/features/git/diff/diffSource';
 import type { DiffSource } from '../../../src/react/features/git/diff/diffSource';
+import { getReviewChatOpenStorageKey } from '../../../src/react/features/git/commits/commitChatPlacement';
+
+/** Where CoC remembers that commit abc123's chat is open (one key per commit). */
+const OPEN_KEY = getReviewChatOpenStorageKey({ type: 'commit', workspaceId: 'ws1', commitHash: 'abc123' });
 import { getCocClientForWorkspace } from '../../../src/react/repos/cloneRegistry';
 
 // --- Helpers ---
@@ -323,7 +327,8 @@ describe('FileDiffPanel', () => {
         mockCrossFileNavOptions = null;
         mockUseDiffComments.mockReturnValue(makeCommentsHook());
         mockUseFileDiff.mockReturnValue(makeFileDiffHook());
-        try { localStorage.removeItem('coc.commitChat.open'); } catch { /* ignore */ }
+        // The chat's open, pinned and minimized state is kept per commit; start each test without it.
+        localStorage.clear();
     });
 
     describe('Monaco editor wiring', () => {
@@ -760,10 +765,10 @@ describe('FileDiffPanel', () => {
         render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={makeCommitSource()} />);
 
         fireEvent.click(screen.getByTestId('toggle-chat-btn'));
-        expect(localStorage.getItem('coc.commitChat.open')).toBe('true');
+        expect(localStorage.getItem(OPEN_KEY)).toBe('true');
 
         fireEvent.click(screen.getByTestId('toggle-chat-btn'));
-        expect(localStorage.getItem('coc.commitChat.open')).toBe('false');
+        expect(localStorage.getItem(OPEN_KEY)).toBe('false');
     });
 
     // ── File position indicator ──

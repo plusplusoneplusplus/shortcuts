@@ -272,15 +272,13 @@ fn file_database_supports_wal_pooled_reads_and_readonly_handles() {
     let database = Database::open(&path, false).unwrap();
     database.exec("PRAGMA journal_mode = WAL; CREATE TABLE items (value TEXT); INSERT INTO items VALUES ('visible')").unwrap();
     let rows = database
-        .with_read_connection(|connection| {
-            let value: String =
-                connection.query_row("SELECT value FROM items", [], |row| row.get(0))?;
-            let mmap_size: i64 = connection.query_row("PRAGMA mmap_size", [], |row| row.get(0))?;
+        .read(|reader| {
+            let mmap_size = reader.integer("PRAGMA mmap_size", &Parameters::None)?;
             assert_eq!(mmap_size, 64 * 1024 * 1024);
-            Ok(value)
+            reader.all("SELECT value FROM items", &Parameters::None)
         })
         .unwrap();
-    assert_eq!(rows, "visible");
+    assert_eq!(rows[0]["value"], Value::Text("visible".into()));
     database.close().unwrap();
 
     let readonly = Database::open(&path, true).unwrap();
@@ -293,8 +291,60 @@ fn file_database_supports_wal_pooled_reads_and_readonly_handles() {
         1
     );
     readonly.close().unwrap();
-    assert!(matches!(readonly.with_read_connection(|_| Ok(())), Err(Error::Closed)));
+    assert!(matches!(readonly.read(|_| Ok(())), Err(Error::Closed)));
     fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn a_reader_visits_rows_and_keeps_a_snapshot_to_one_moment() {
+    let directory = tempdir().unwrap();
+    let database = Database::open(directory.path().join("reader.sqlite"), false).unwrap();
+    database
+        .exec(
+            "PRAGMA journal_mode = WAL; CREATE TABLE items (id TEXT, size); \
+             INSERT INTO items VALUES ('a', 1), ('b', 2.5), ('c', NULL), ('d', x'01')",
+        )
+        .unwrap();
+    let count = "SELECT COUNT(*) FROM items";
+    database
+        .read(|reader| {
+            let mut seen = Vec::new();
+            reader.each("SELECT id, size FROM items ORDER BY id", &Parameters::None, |row| {
+                assert_eq!(row.columns(), ["id", "size"]);
+                let id = row.text("id")?.to_owned();
+                assert!(matches!(row.text("size"), Err(Error::InvalidColumn(_))));
+                assert!(matches!(row.text("none"), Err(Error::InvalidColumn(_))));
+                seen.push((id, format!("{:?}", row.value(1)?)));
+                Ok(())
+            })?;
+            let expected = ["Integer(1)", "Real(2.5)", "Null", "Blob([1])"];
+            assert_eq!(seen.iter().map(|(_, size)| size.as_str()).collect::<Vec<_>>(), expected);
+
+            reader.snapshot(|| {
+                assert_eq!(reader.integer(count, &Parameters::None)?, 4);
+                database.exec("DELETE FROM items")?;
+                assert_eq!(reader.integer(count, &Parameters::None)?, 4);
+                Ok(())
+            })?;
+            assert_eq!(reader.integer(count, &Parameters::None)?, 0);
+            // A read that fails ends its snapshot too.
+            assert!(reader.snapshot(|| reader.all("SELECT nothing", &Parameters::None)).is_err());
+            reader.snapshot(|| reader.integer(count, &Parameters::None)).map(drop)
+        })
+        .unwrap();
+}
+
+#[test]
+fn a_database_tells_its_tables_columns_and_version() {
+    let database = Database::open(":memory:", false).unwrap();
+    assert_eq!(database.schema_version().unwrap(), 0);
+    database.exec("CREATE TABLE items (id TEXT, size INTEGER)").unwrap();
+    database.set_schema_version(7).unwrap();
+    assert_eq!(database.schema_version().unwrap(), 7);
+    assert!(database.has_table("items").unwrap());
+    assert!(!database.has_table("others").unwrap());
+    assert_eq!(database.columns("items").unwrap(), ["id", "size"]);
+    assert!(database.columns("others").unwrap().is_empty());
 }
 
 #[test]
@@ -304,7 +354,7 @@ fn close_invalidates_database_and_retained_statements() {
     database.close().unwrap();
     assert!(matches!(database.exec("SELECT 1"), Err(Error::Closed)));
     assert!(matches!(statement.get(&Parameters::None), Err(Error::Closed)));
-    assert!(matches!(database.with_read_connection(|_| Ok(())), Err(Error::Closed)));
+    assert!(matches!(database.read(|_| Ok(())), Err(Error::Closed)));
     assert!(matches!(database.close(), Err(Error::Closed)));
 }
 
@@ -759,7 +809,7 @@ fn get_all_processes_batches_turns_without_changing_process_or_turn_order() {
         .unwrap();
     assert!(matches!(
         get_all_processes_json(&database, &filter),
-        Err(Error::Sqlite(rusqlite::Error::InvalidColumnName(column))) if column == "id"
+        Err(Error::InvalidColumn(column)) if column == "id"
     ));
     assert!(get_all_processes(
         &database,
