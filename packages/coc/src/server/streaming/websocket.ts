@@ -541,7 +541,7 @@ export function toCommentSummary(comment: MarkdownComment): MarkdownCommentSumma
  * to the correct server based on the request URL pathname.
  *
  * - `/ws`                 → processWs (ProcessWebSocketServer)
- * - `/ws/terminal`        → terminalWs (TerminalWebSocketServer), if provided
+ * - `/ws/terminal`        → terminalWs, if provided
  * - `/ws/language-server` → languageServerWs (LanguageServerWebSocketServer), if provided
  * - `/ws/browser`         → browserWs (BrowserStreamServer), if provided
  * - anything else         → socket.destroy()

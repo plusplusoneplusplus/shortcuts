@@ -412,7 +412,7 @@ export interface BrowserCommandResult {
   valueTruncated?: boolean
   handoffNote?: string
   lateBlock?: string
-  image?: { data: string; mimeType: 'image/jpeg' | 'image/png' }
+image?: { data: string; mimeType: 'image/jpeg' | 'image/png' }
 }
 
 export interface BrowserCommandRequest {
@@ -452,12 +452,12 @@ export interface BrowserTakeoverState {
 export interface BrowserAnnotationPayloadSelection {
   type: 'selection'
   kind: 'element' | 'area'
-  rect: { x: number; y: number; width: number; height: number }
-  tag?: string
-  immediate: boolean
-  page: { url: string; title: string; viewport: { width: number; height: number; devicePixelRatio: number } }
-  element?: { selector: string | null; shadowHosts: (string | null)[]; tag: string; id: string;
-  classes: string[]; text: string; outerHTML: string }
+rect: { x: number; y: number; width: number; height: number }
+tag?: string
+immediate: boolean
+page: { url: string; title: string; viewport: { width: number; height: number; devicePixelRatio: number } }
+element?: { selector: string | null; shadowHosts: (string | null)[]; tag: string; id: string;
+classes: string[]; text: string; outerHTML: string }
 }
 
 export interface BrowserAnnotationComment {
@@ -492,8 +492,8 @@ export interface AutoProviderRuleDecision {
   reason: string
   availabilityReason?: string
   normalThreshold: AutoProviderQuotaCheck
-  weeklyGuard: AutoProviderQuotaCheck & { enabled: boolean }
-  warnings: string[]
+weeklyGuard: AutoProviderQuotaCheck & { enabled: boolean }
+warnings: string[]
 }
 
 export interface AutoProviderFallbackDecision {

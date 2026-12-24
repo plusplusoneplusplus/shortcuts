@@ -16,7 +16,7 @@ import { trackWork } from '../logging/event-loop-watchdog';
 import { measurePhases, phaseSummary } from '../logging/request-phases';
 import { SLOW_RPC_MS } from './rpc-handler';
 import { TerminalOpError, type TerminalOps } from '../terminal/terminal-ops';
-import type { TerminalSessionInfo } from '@plusplusoneplusplus/coc-native';
+import type { TerminalSessionInfo } from '../terminal/types';
 import { VoiceOpError, type VoiceOps } from '../voice/voice-ops';
 
 type ForgeTokenUsage = TokenUsageStatsResponse['entries'][number]['dayTotal'];
@@ -244,11 +244,11 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
         },
 
         async fixDictation(req) {
-            return voiceOps().fix(req.text, req.context || undefined);
+            return voiceCall(() => voiceOps().fix(req.text, req.context || undefined));
         },
 
         async recordDictationFix(req) {
-            return { recorded: await voiceOps().recordFix(req.dictated, req.sent) };
+            return { recorded: await voiceCall(() => voiceOps().recordFix(req.dictated, req.sent)) };
         },
 
         async transcribeVoice(req) {

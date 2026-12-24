@@ -6,10 +6,11 @@
  * first, for the phone and origin checks, and are then handed on.
  */
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { internalChannel, type InternalChannelClient, type TerminalSessionInfo } from '@plusplusoneplusplus/coc-native';
+import { internalChannel, type InternalChannelClient } from '@plusplusoneplusplus/coc-native';
 
 import type { FrontRegistration } from '../front-events';
 import { TerminalOpError, type TerminalOps, type TerminalRestart } from './terminal-ops';
+import type { TerminalSessionInfo } from './types';
 
 type Answer<T> = { value: T } | { error: { kind: TerminalOpError['kind']; message: string } };
 

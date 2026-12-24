@@ -12,7 +12,7 @@
 //! Unset or empty means `node`, but `coc-server` first sets the switches that
 //! are on by default (`rust/server/src/owner_defaults.rs`). Any other value than
 //! `node` or `server` is a configuration error, so a typo never silently picks
-//! an owner.
+//! an owner. So is `node` for one of [`ONLY_IN_SERVER`].
 
 use std::fmt;
 use std::sync::OnceLock;
@@ -307,6 +307,11 @@ impl fmt::Display for StoreId {
     }
 }
 
+/// The stores that only `coc-server` can open: the Node server has no code for
+/// them, so `=node` is refused, and one that runs alone says that it needs
+/// `coc-server` (coc's `needs-rust-server.ts`).
+pub const ONLY_IN_SERVER: &[StoreId] = &[StoreId::Voice, StoreId::Terminals];
+
 /// A bad `COC_STORE_OWNER_*` value.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StoreOwnerConfigError {
@@ -316,6 +321,13 @@ pub struct StoreOwnerConfigError {
 
 impl fmt::Display for StoreOwnerConfigError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if StoreOwner::parse(&self.value) == Some(StoreOwner::Node) {
+            return write!(
+                f,
+                "{}=node can't be used: only coc-server has this part. Remove the setting",
+                self.variable
+            );
+        }
         write!(
             f,
             "{}={:?} is not a store owner (expected `node` or `server`)",
@@ -346,8 +358,13 @@ impl StoreOwners {
         for (id, owner) in owners.owners.iter_mut() {
             let variable = id.env_var();
             let Some(raw) = env(&variable) else { continue };
-            *owner =
-                StoreOwner::parse(&raw).ok_or(StoreOwnerConfigError { variable, value: raw })?;
+            let gone = |to: &StoreOwner| {
+                *to == StoreOwner::Node && !raw.trim().is_empty() && ONLY_IN_SERVER.contains(id)
+            };
+            match StoreOwner::parse(&raw).filter(|to| !gone(to)) {
+                Some(to) => *owner = to,
+                None => return Err(StoreOwnerConfigError { variable, value: raw }),
+            }
         }
         Ok(owners)
     }
@@ -432,6 +449,17 @@ mod tests {
         assert_eq!(error.variable, "COC_STORE_OWNER_SQLITE");
         assert_eq!(error.value, "sever");
         assert!(error.to_string().contains("expected `node` or `server`"));
+    }
+
+    #[test]
+    fn a_part_without_node_code_cannot_go_back_to_node() {
+        for id in ONLY_IN_SERVER {
+            let variable = id.env_var();
+            let error = owners(&[(&variable, " Node ")]).unwrap_err().to_string();
+            assert!(error.starts_with(&format!("{variable}=node can't be used")), "{error}");
+            assert_eq!(owners(&[(&variable, " ")]).unwrap().owner(*id), StoreOwner::Node);
+            assert_eq!(owners(&[(&variable, "server")]).unwrap().owner(*id), StoreOwner::Server);
+        }
     }
 
     #[test]

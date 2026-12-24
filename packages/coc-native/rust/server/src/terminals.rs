@@ -486,9 +486,13 @@ impl Terminals {
                 message = read.next() => match message {
                     Some(Ok(Message::Pong(_))) => alive = true,
                     Some(Ok(message @ (Message::Text(_) | Message::Binary(_)))) => {
-                        let Ok(message) = serde_json::from_slice(&message.into_data()) else {
+                        let message: Value =
+                            serde_json::from_slice(&message.into_data()).unwrap_or_default();
+                        if !is_page_message(&message) {
+                            let refused = error(None, "Invalid terminal message");
+                            let _ = send.send(Message::text(refused.to_string()));
                             continue;
-                        };
+                        }
                         let (terminals, context) = (self.clone(), Arc::clone(&context));
                         let repo = repo.clone();
                         let handled = tokio::task::spawn_blocking(move || {
@@ -631,6 +635,19 @@ fn reply(state: &State, client: u64, message: &Value) {
 
 fn error(id: Option<&str>, message: &str) -> Value {
     json!({ "type": "terminal-error", "sessionId": id, "message": message })
+}
+
+/// Whether this is a known message with its fields. A new shell's size has an
+/// error of its own.
+fn is_page_message(message: &Value) -> bool {
+    let of_session = message["sessionId"].is_string();
+    match message["type"].as_str().unwrap_or_default() {
+        "terminal-create" => true,
+        "terminal-attach" | "terminal-close" => of_session,
+        "terminal-input" => of_session && message["data"].is_string(),
+        "terminal-resize" => of_session && size(message, false).is_ok(),
+        _ => false,
+    }
 }
 
 /// The size a page asks for; one it leaves out has a default for a new shell.
