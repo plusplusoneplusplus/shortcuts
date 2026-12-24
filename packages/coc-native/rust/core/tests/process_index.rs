@@ -2,6 +2,9 @@
 //! `sqlite-process-store-index-golden.test.ts` replays
 //! `fixtures/process_index/golden.json` against them end to end.
 
+#[path = "support/chat_database.rs"]
+mod chat_database;
+
 use std::collections::HashMap;
 
 use coc_native_core::sqlite::process_reads::ProcessFilter;
@@ -19,7 +22,7 @@ fn row(entries: &[(&str, Value)]) -> Row {
 }
 
 fn open() -> Database {
-    let database = Database::open(":memory:", false).unwrap();
+    let database = chat_database::open();
     schema::initialize(&database).unwrap();
     database
 }
@@ -57,7 +60,8 @@ fn summaries(database: &Database, cache: &ReplyPreviews) -> Vec<Json> {
 
 #[test]
 fn heads_come_from_the_covering_index() {
-    let database = open();
+    let database = Database::open(":memory:", false).unwrap();
+    schema::initialize(&database).unwrap();
     for statuses in [0, 2] {
         let mut values = vec![text("ws")];
         values.extend((0..statuses).map(|_| text("completed")));

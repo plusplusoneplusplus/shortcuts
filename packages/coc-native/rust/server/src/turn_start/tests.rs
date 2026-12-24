@@ -4,6 +4,7 @@ use coc_native_core::store::process_ops::register_workspace_json;
 use coc_native_core::store::tool_inventory::read_inventory;
 
 use super::*;
+use crate::own_changes::OwnChanges;
 use crate::own_queues::{OwnQueues, QueueOptions};
 
 struct Server {
@@ -36,8 +37,10 @@ impl Server {
             settings: Some(settings),
             ..Default::default()
         };
+        let changes = Arc::new(OwnChanges::new(data_dir.clone()));
+        let places = TurnPlaces::new(&stores, &data_dir, changes);
         Self {
-            turns: TurnStarts::new(&stores, &data_dir).unwrap(),
+            turns: TurnStarts::new(&stores, &data_dir, places).unwrap(),
             queues: OwnQueues::new(&stores, &data_dir, QueueOptions::default()).unwrap(),
             _directory: directory,
         }

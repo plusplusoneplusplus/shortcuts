@@ -1,6 +1,9 @@
 //! Relay projections of `store::relay`. forge's relay projection suite covers
 //! the mapping to `RelayRequestProjection`.
 
+#[path = "support/chat_database.rs"]
+mod chat_database;
+
 use coc_native_core::sqlite::{Database, Row, Value};
 use coc_native_core::store::relay::{self, RelayFailure};
 use coc_native_core::store::{process, schema};
@@ -10,7 +13,7 @@ fn text(value: &str) -> Value {
 }
 
 fn open(metadata: &str) -> Database {
-    let database = Database::open(":memory:", false).unwrap();
+    let database = chat_database::open();
     schema::initialize(&database).unwrap();
     let mut row = Row::new();
     row.insert("id".into(), text("p"));

@@ -329,8 +329,7 @@ async fn a_dangerous_command_waits_on_a_card() {
         let ask = server.ask("turn-approval", json!({ "turn": "t", "request": request }));
         assert_eq!(tokio::join!(ask, user).0, said);
     }
-    // An act that nothing here knows is for others.
-    let unknown = json!({ "chatId": CHAT, "act": "unknown", "args": {} });
+    let unknown = json!({ "chatId": CHAT, "act": "no such act", "args": {} });
     assert!(server.own.answer("chat-act", &unknown).await.is_none());
 }
 

@@ -279,7 +279,7 @@ impl ChatQueue {
     }
 
     /// Bring back the sandbox of a chat that was put aside, or answer why it
-    /// can't be. Only Node can.
+    /// can't be.
     async fn workspace_refusal(&self, workspace: &str) -> Read<Option<Refused>> {
         #[derive(Deserialize)]
         struct Prepared {
