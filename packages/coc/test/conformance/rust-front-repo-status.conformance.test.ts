@@ -129,7 +129,10 @@ describe.skipIf(why !== undefined)(`Rust front repo status${why ? ` [skipped: ${
             fs.writeFileSync(path.join(root, 'b.txt'), `${front.url}\n`);
             await createClient(GitService, transport(front)).run({ repoId: 'clean', op: { case: 'stage', value: { paths: ['a.txt', 'b.txt'] } } });
         }
+        // No read of those changes is left to see the commit, which no server hears of.
+        expect((await same(true)).clean).toMatchObject({ dirty: true });
         git(root, 'commit', '-q', '-m', 'all');
+        expect((await same(false)).clean).toMatchObject({ dirty: true });
         for (const front of fronts) {
             await createClient(GitService, transport(front)).run({ repoId: 'clean', op: { case: 'branchCreate', value: { name: `made-${fronts.indexOf(front)}` } } });
         }
