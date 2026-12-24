@@ -5,7 +5,8 @@ import { PendingTaskInfoPanel } from '../../src/react/queue/PendingTaskInfoPanel
 import { QueuedTaskProvider } from '../../src/react/queue/QueuedTaskProvider';
 import { registerCloneBaseUrls, setActiveCloneForRouting } from '../../src/react/repos/cloneRegistry';
 import { WorkspaceOwnerContext } from '../../src/react/repos/workspaceOwnerContext';
-import { resetSpaCocClientForTests } from '../../src/react/api/cocClient';
+import { getSpaCocClient, resetSpaCocClientForTests } from '../../src/react/api/cocClient';
+import { readQueueTask } from '../../src/react/queue/queueRpc';
 
 // The real queueRpc: these tests check which server its ChatService calls reach.
 vi.unmock('../../src/react/queue/queueRpc');
@@ -48,6 +49,13 @@ function renderPanel(overrides = {}) {
 }
 
 describe('queued provider editing', () => {
+    it('preserves a real not-found response without treating an offline server as missing', async () => {
+        fetchMock.mockResolvedValueOnce(response({ code: 'not_found', message: 'Chat not found' }, 404));
+        await expect(readQueueTask(getSpaCocClient(), 'job')).rejects.toMatchObject({ status: 404 });
+        fetchMock.mockResolvedValueOnce(response({ code: 'unavailable', message: 'Server offline' }, 503));
+        await expect(readQueueTask(getSpaCocClient(), 'job')).rejects.not.toHaveProperty('status', 404);
+    });
+
     it('opens choices from the badge, saves selection, and refreshes badge and model', async () => {
         renderPanel();
         expect(screen.getByTestId('provider-badge').textContent).toContain('Auto (pending)');
