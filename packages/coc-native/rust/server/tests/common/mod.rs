@@ -335,6 +335,9 @@ impl Front {
         if let Some(skills) = &stores.chat_skills {
             skills.connect(&node);
         }
+        if let Some(delivery) = stores.chat_delivery.clone() {
+            tokio::spawn(delivery.start(node.clone()));
+        }
         if let Some(timers) = &stores.chat_timers {
             tokio::spawn(timers.clone().start(node.clone()));
         }

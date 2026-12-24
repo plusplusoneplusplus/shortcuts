@@ -666,11 +666,11 @@ export class ProcessMessageDeliveryService {
      * as queued messages steered into a long turn. Never buffers or starts a
      * turn: when no turn is running (or it cannot take a steer) the caller's
      * normal delivery applies. True when the turn took it, now or before.
-     * With `message` it is one of the chat's messages, whose receipt its turn
-     * carries and which never goes ahead of those that wait.
+     * With `message` it is one of the chat's messages, whose receipt and sender
+     * its turn carries and which never goes ahead of those that wait.
      */
     async steerNoticeOnce(
-        workspaceId: string, processId: string, receiptId: string, content: string, message = false,
+        workspaceId: string, processId: string, receiptId: string, content: string, message?: { relayFrom?: ChatRelaySource },
     ): Promise<boolean> {
         if (!receiptId.trim()) throw new ReviewDeliveryRejectedError('A stable notice receipt is required');
         return this.admission.runExclusive(processId, async () => {
@@ -690,7 +690,7 @@ export class ProcessMessageDeliveryService {
                 || hasLiveAskUser(proc.pendingAskUser) || proc.pendingAskUserAnswer) return false;
             const steered = await this.bridge.steerProcess(processId, content, receiptId);
             if (!steered) return false;
-            await recordSteeredUserTurn(this.store, proc, { id: receiptId, content, ...(message ? { relayRequestId: receiptId } : {}) }, steered, this.now);
+            await recordSteeredUserTurn(this.store, proc, { id: receiptId, content, ...(message ? { ...message, relayRequestId: receiptId } : {}) }, steered, this.now);
             return true;
         });
     }

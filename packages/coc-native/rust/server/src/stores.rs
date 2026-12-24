@@ -18,7 +18,7 @@ use serde_json::Value;
 
 use crate::account_chats::AccountChats;
 use crate::agent_catalog::AgentCatalog;
-use crate::agent_tools::{AgentTools, Machines, Timers};
+use crate::agent_tools::{AgentTools, Machines, Messages, Timers};
 use crate::canvas_extensions::CanvasExtensions;
 use crate::chat_database::ChatDatabase;
 use crate::chat_delivery::ChatDelivery;
@@ -230,8 +230,10 @@ impl Stores {
                 let mcp = mcp_client.clone().unwrap_or_default();
                 let timers =
                     Timers { chats: chat_timers.clone(), pull_requests: pr_watches.clone() };
+                let messages = Messages { delivery: chat_delivery.clone(), queues: queue.clone() };
                 AgentTools::new(chats, mcp, transforms.clone(), kusto.clone(), timers)
                     .with_machines(machines)
+                    .with_messages(messages)
             }),
             mcp_client,
             transforms,
