@@ -225,7 +225,8 @@ impl Setup {
             env,
         };
         let provider: Arc<dyn Provider> = Arc::new(CodexProvider::new(launch, chats.clone()));
-        let agent_tools = AgentTools::new(chats.clone(), Default::default(), None);
+        let agent_tools =
+            AgentTools::new(chats.clone(), Default::default(), None, Default::default());
         agent_tools.connect(&upstream);
         let prompt = TurnPrompt::new(chats.clone(), None);
         prompt.connect(&upstream);

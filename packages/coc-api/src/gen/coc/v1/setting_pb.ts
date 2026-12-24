@@ -339,8 +339,8 @@ export const SettingService: GenService<{
     output: typeof UpdateSettingsResponseSchema;
   },
   /**
-   * CheckClaudeProxy asks the server to reach a Claude proxy at its /health
-   * address, so a "claude.baseUrl" can be tried before it is saved. Sends no
+   * CheckClaudeProxy asks the server to reach a proxy at its /health address,
+   * so a "claude.baseUrl" or "codex.baseUrl" can be tried before it is saved. Sends no
    * credential. A URL the setting refuses is InvalidArgument, a proxy that
    * doesn't answer is Unavailable, and one that answers with an error is
    * FailedPrecondition; each message is for display.

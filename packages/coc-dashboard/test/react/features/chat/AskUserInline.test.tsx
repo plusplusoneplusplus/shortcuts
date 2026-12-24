@@ -367,9 +367,23 @@ describe('AskUserInline', () => {
             await waitFor(() => expect(note).not.toBeDisabled());
             expect(onAnswered).not.toHaveBeenCalled();
             expect(getAskUserDraft('proc-1', 'batch-1')?.answers['q-1'].note).toBe('Explain targets');
+            expect(screen.getByRole('alert')).toHaveTextContent('The answer was not sent. Try again.');
             fireEvent.keyDown(note, { key: 'Enter' });
             await waitFor(() => expect(onAnswered).toHaveBeenCalledTimes(1));
             expect(mocks.processes.askUserResponse).toHaveBeenCalledTimes(2);
+            expect(screen.queryByTestId('ask-user-submit-error')).toBeNull();
+        });
+
+        it('shows why the server refused the answer and keeps the entered answer', async () => {
+            mocks.processes.askUserResponse.mockRejectedValueOnce(new ConnectError('Answer is too long', Code.InvalidArgument));
+            const onAnswered = vi.fn();
+            render(<AskUserInline batch={makeBatch([makeQuestion({ type: 'yes-no', options: undefined })])} processId="proc-1" onAnswered={onAnswered} />);
+            fireEvent.click(screen.getByTestId('ask-user-no-radio'));
+            fireEvent.click(screen.getByTestId('ask-user-submit-all-btn'));
+            expect(await screen.findByTestId('ask-user-submit-error')).toHaveTextContent('Answer is too long');
+            expect(onAnswered).not.toHaveBeenCalled();
+            expect(screen.getByTestId('ask-user-no-radio')).toBeChecked();
+            expect(screen.getByTestId('ask-user-submit-all-btn')).not.toBeDisabled();
         });
 
         it.each(['remote-a', 'remote-b'])('routes Enter through the owning workspace client (%s)', async workspaceId => {

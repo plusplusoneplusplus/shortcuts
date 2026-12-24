@@ -29,6 +29,7 @@
     "noteNote": "备注：{{note}}",
     "recommended": "推荐",
     "theAiNeedsYourInput": "AI 需要你的输入",
+    "theAnswerWasNotSent": "答案未能发送，请重试。",
     "submitting": "正在提交...",
     "submit": "提交",
     "submitAll": "全部提交",

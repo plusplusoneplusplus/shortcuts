@@ -12,6 +12,8 @@ use bytes::Bytes;
 use coc_api::v1::{ListReposRequest, ListReposResponse, Repo};
 use coc_api::Message;
 use coc_base::service_owner::ServiceOwners;
+use coc_native_core::canvas::{js, CanvasStore};
+use coc_native_core::transcripts::json::Json;
 use coc_server::chat_database::ChatDatabase;
 use coc_server::rpc::Upstream;
 use coc_server::services::{self, Answer, Code, Registry};
@@ -106,6 +108,18 @@ async fn front_with(
                     record.lock().unwrap().push((name.clone(), body.clone()));
                     let result = if name == "data-dir" {
                         json!({ "dataDir": data_dir })
+                    } else if name == "kusto-settings" {
+                        json!({ "enabled": true })
+                    } else if name == "kusto-run" {
+                        // The chat `leaves` is gone once its query has run.
+                        let asked = record.lock().unwrap();
+                        let asked = asked.iter().filter(|(name, _)| name == "kusto-run").count();
+                        let gone = body["chatId"] == "leaves" && asked > 1;
+                        json!({
+                            "enabled": body["chatId"] != "off",
+                            "refused": gone.then_some("the chat is gone"),
+                            "denied": (body["chatId"] == "denied").then_some("not this tool"),
+                        })
                     } else if name == "settings-context" {
                         let known = ["r", "sandbox-s1"].iter().any(|id| body["repoId"] == *id);
                         json!({
@@ -183,11 +197,6 @@ async fn by_default_node_answers_every_method() {
     let node =
         Upstream { addr: "127.0.0.1:1".parse().unwrap(), secret: HeaderValue::from_static("s") };
     assert!(Registry::for_owners(&owners, &node, &Stores::default()).is_empty());
-    // With the switch on, the action that needs Node's canvases stays there.
-    let dirs = dirs();
-    let (registry, _) = front(dirs.data.path(), dirs.repo.path(), true, false).await;
-    let methods = registry.methods();
-    assert!(!methods.contains(&"coc.v1.FileService/RunCanvas"));
 }
 
 #[tokio::test]
@@ -479,8 +488,8 @@ async fn leaves_other_roots_and_shapes_to_node() {
         // So are the chats that wrote artifacts.
         ("ListFiles", json!({ "root": chat })),
         ("GetFile", json!({ "root": chat, "path": "note-1" })),
-        // Node knows whether Kusto is on.
-        ("CreateFile", json!({ "root": artifacts, "format": "kusto" })),
+        // Copilot extensions start in Node.
+        ("RunCanvas", json!({ "root": artifacts, "openExtension": {} })),
         // The chats of notes are in the chat database, which Node owns here.
         ("ListFiles", json!({ "root": notes, "noteChats": true })),
         ("DeleteFile", json!({ "root": notes, "path": "x" })),
@@ -1079,4 +1088,66 @@ async fn keeps_artifacts() {
     // No chat has this record here, but the chat may be on another server.
     let bare = json!({ "root": { "kind": "ROOT_KIND_ARTIFACTS", "name": "c1" }, "path": "note-1" });
     assert_eq!(call(&registry, "GetFile", bare).await, Err(Answer::Decline));
+}
+
+#[tokio::test]
+async fn runs_kusto_canvases_while_their_chat_may() {
+    let dirs = dirs();
+    let (registry, seen) = front_with_chats(&dirs).await;
+    let root = json!({ "kind": "ROOT_KIND_ARTIFACTS", "id": "r" });
+    let canvas = |chat: &str| {
+        let text = |text: &str| Json::Str(text.to_owned());
+        let content = json!({ "query": "mock: big 2", "clusterUrl": "https://c.kusto.windows.net", "database": "D" });
+        let input = [
+            ("workspaceId", text("r")),
+            ("processId", text(chat)),
+            ("type", text("kusto")),
+            ("id", text(&format!("of-{chat}"))),
+            ("title", text(chat)),
+            ("content", text(&content.to_string())),
+            ("editor", text("user")),
+        ];
+        let input = Json::Obj(input.map(|(key, value)| (key.to_owned(), value)).to_vec());
+        let store = CanvasStore::new(dirs.data.path().to_str().unwrap());
+        store.create_canvas(&input, "2026-01-01T00:00:00.000Z").unwrap();
+    };
+    for chat in ["c1", "denied", "off", "leaves"] {
+        canvas(chat);
+    }
+    let listed =
+        call(&registry, "ListFiles", json!({ "root": root, "canvases": true })).await.unwrap();
+    let path_of = |chat: &str| {
+        let files = listed["files"].as_array().unwrap();
+        files.iter().find(|file| file["name"] == chat).unwrap()["path"].as_str().unwrap().to_owned()
+    };
+    let run = |path: &str, kusto: Value| json!({ "root": root, "path": path, "kusto": kusto });
+    let last = |answer: &Value| {
+        let content: Value = serde_json::from_str(answer["content"].as_str().unwrap()).unwrap();
+        (content["lastRun"]["status"].clone(), content["lastRun"]["error"].clone())
+    };
+
+    let path = path_of("c1");
+    let ran = call(&registry, "RunCanvas", run(&path, json!({}))).await.unwrap();
+    assert_eq!((&ran["file"]["revision"], last(&ran).0), (&json!("2"), json!("success")));
+    let told = events(&seen).pop().unwrap();
+    assert_eq!(
+        told,
+        ("artifact-saved".to_owned(), json!({ "repoId": "r", "artifactId": "of-c1" }))
+    );
+    let failed = run(&path, json!({ "query": "mock: error: no luck" }));
+    let failed = call(&registry, "RunCanvas", failed).await.unwrap();
+    assert_eq!(last(&failed), (json!("error"), json!("no luck")));
+
+    let denied = call(&registry, "RunCanvas", run(&path_of("denied"), json!({}))).await.unwrap();
+    assert_eq!(last(&denied), (json!("error"), json!("not this tool")));
+    let off = refused(&registry, "RunCanvas", run(&path_of("off"), json!({}))).await;
+    assert_eq!(off, (Code::FailedPrecondition, "Kusto is turned off".to_owned()));
+
+    events(&seen);
+    let left = refused(&registry, "RunCanvas", run(&path_of("leaves"), json!({}))).await;
+    assert_eq!(left, (Code::Internal, "Failed to persist run: the chat is gone".to_owned()));
+    let store = CanvasStore::new(dirs.data.path().to_str().unwrap());
+    let kept = store.get_canvas("r", "of-leaves").unwrap();
+    assert_eq!(js::get(&kept, "revision"), Some(&Json::Num(1.0)));
+    assert!(events(&seen).iter().all(|(name, _)| name != "artifact-saved"));
 }

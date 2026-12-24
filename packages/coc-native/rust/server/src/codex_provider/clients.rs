@@ -28,8 +28,9 @@ type Start = Arc<OnceCell<Result<Arc<CodexClient>, String>>>;
 
 struct Warm {
     scopes: WarmScopes,
-    /// By key, with the generation the start belongs to.
-    starts: HashMap<String, (u64, Start)>,
+    /// By key, with the generation the start belongs to and the arguments of
+    /// its process.
+    starts: HashMap<String, (u64, Vec<String>, Start)>,
     /// Wakes for the next idle process.
     timer: Option<JoinHandle<()>>,
 }
@@ -92,7 +93,8 @@ impl CodexClients {
 
     /// A client for one turn: the parked one of `key` (a chat's id), a new
     /// one kept for it, or, without a key or with warming off, one of the
-    /// turn alone whose process stops whenever no turn runs.
+    /// turn alone whose process stops whenever no turn runs. A parked one that
+    /// started with other arguments is replaced.
     pub async fn acquire(
         &self,
         key: Option<&str>,
@@ -104,14 +106,21 @@ impl CodexClients {
             let client = Arc::new(CodexClient::new(true));
             return Ok(Lease { clients: self.clone(), key: None, client });
         };
+        let other_args = lock(&self.0.warm)
+            .starts
+            .get(key)
+            .is_some_and(|(_, args, _)| *args != spawn.prefix_args);
+        if other_args {
+            self.evict(key).await;
+        }
         let (generation, path, start) = {
             let mut warm = lock(&self.0.warm);
             let (generation, path, _) = warm.scopes.acquire(key, pin, self.now());
             let entry = warm.starts.entry(key.to_owned()).or_default();
             if entry.0 != generation {
-                *entry = (generation, Start::default());
+                *entry = (generation, spawn.prefix_args.clone(), Start::default());
             }
-            let start = Arc::clone(&entry.1);
+            let start = Arc::clone(&entry.2);
             self.schedule(&mut warm);
             (generation, path, start)
         };
@@ -152,7 +161,7 @@ impl CodexClients {
             self.schedule(&mut warm);
             start
         };
-        let Some((_, start)) = start else { return };
+        let Some((_, _, start)) = start else { return };
         // One that still starts is stopped once it has.
         let started = start
             .get_or_init(|| async {

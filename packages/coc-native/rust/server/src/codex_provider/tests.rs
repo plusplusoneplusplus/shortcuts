@@ -6,6 +6,7 @@ use std::sync::Mutex;
 
 use coc_native_core::sqlite::Database;
 use coc_native_core::store::process_ops::insert_process_json;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
@@ -374,6 +375,46 @@ async fn a_chats_process_is_kept_for_its_next_turn_until_it_leaves() {
     assert_eq!(host.logged("spawn").len(), 2);
 }
 
+/// A proxy that answers `/health`, and its address.
+async fn proxy() -> (tokio::task::JoinHandle<()>, String) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let serving = tokio::spawn(async move {
+        loop {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let _ = stream.read(&mut [0; 1024]).await;
+            let answer = b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+            let _ = stream.write_all(answer).await;
+        }
+    });
+    (serving, address)
+}
+
+#[tokio::test]
+async fn a_changed_proxy_gives_the_chat_a_new_process_and_a_dead_one_fails_the_turn() {
+    let host = host!();
+    let mut turn = host.turn("one");
+    assert_eq!(host.run(turn.clone()).await.0.error, None);
+
+    let (serving, address) = proxy().await;
+    turn.settings.codex_base_url = address.clone();
+    for _ in 0..2 {
+        assert_eq!(host.run(turn.clone()).await.0.text, "echo: one");
+    }
+    assert_eq!(host.logged("spawn").len(), 2, "one before the change, one after");
+
+    serving.abort();
+    let _ = serving.await;
+    let error = host.run(turn.clone()).await.0.error;
+    let expected = format!("Nothing answered at {address}. Check that the proxy is running.");
+    assert_eq!(error, Some(expected));
+    assert_eq!(host.logged("turn/start").len(), 3, "nothing went around it");
+
+    turn.settings.codex_base_url = String::new();
+    assert_eq!(host.run(turn).await.0.error, None);
+    assert_eq!(host.logged("spawn").len(), 3);
+}
+
 #[test]
 fn processes_never_get_the_owner_switches_and_get_the_chats_variables() {
     let launch = CodexLaunch {
@@ -386,12 +427,16 @@ fn processes_never_get_the_owner_switches_and_get_the_chats_variables() {
             .collect(),
     };
     let extra = json!({ "PATH": "/x", "N": 1 });
-    let spawn = launch.spawn(extra.as_object()).unwrap();
+    let spawn = launch.spawn("", extra.as_object()).unwrap();
     let env = spawn.env.unwrap();
     assert_eq!(env, [("N".to_owned(), "1".to_owned()), ("PATH".to_owned(), "/x".to_owned())]);
+    assert!(spawn.prefix_args.is_empty());
+    let proxied = launch.spawn("http://127.0.0.1:8080/", None).unwrap();
+    let base_url = "openai_base_url=\"http://127.0.0.1:8080/codex\"";
+    assert_eq!(proxied.prefix_args, ["-c", base_url]);
     assert_eq!(launch.sessions_root(), PathBuf::from("/home/.codex/sessions"));
     let missing = CodexLaunch { program: None, ..launch };
-    assert!(missing.spawn(None).unwrap_err().starts_with("Codex CLI not found"));
+    assert!(missing.spawn("", None).unwrap_err().starts_with("Codex CLI not found"));
 }
 
 #[test]

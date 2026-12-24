@@ -588,6 +588,7 @@ timeout: 300
                 '          minimumRemainingPercent: 10',
                 '    fallbackProvider: copilot',
                 'codex:',
+                '  baseUrl: http://127.0.0.1:8080',
                 '  enabled: true',
                 '  backgroundCompaction: true',
                 'claude:',
@@ -863,6 +864,7 @@ timeout: 300
                   },
                   "codex": {
                     "backgroundCompaction": false,
+                    "baseUrl": "",
                     "enabled": false,
                   },
                   "copilot": {
@@ -1084,6 +1086,7 @@ timeout: 300
                   "claude.baseUrl": "default",
                   "claude.enabled": "default",
                   "codex.backgroundCompaction": "default",
+                  "codex.baseUrl": "default",
                   "codex.enabled": "default",
                   "copilot.transformTransport": "default",
                   "cron.enabled": "file",

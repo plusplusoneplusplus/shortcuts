@@ -27,6 +27,7 @@ use crate::copilot_cli::CopilotCli;
 use crate::copilot_request::configured_servers;
 use crate::copilot_run::{Run, Shared};
 use crate::copilot_turns::Conn;
+use crate::proxy_check::{self, Problem};
 
 /// How long a Copilot turn that should have ended may take to say so.
 pub(crate) const STUCK: Duration = Duration::from_secs(60);
@@ -184,6 +185,9 @@ impl OneShots {
     }
 
     async fn ask_codex(&self, launch: &Launch, question: &Question) -> Result<Reply, String> {
+        if !launch.proxy.is_empty() {
+            proxy_check::check(&launch.proxy).await.map_err(Problem::into_text)?;
+        }
         let spawn = launch.codex();
         let env: Map<String, Value> =
             spawn.env.into_iter().flatten().map(|(key, value)| (key, value.into())).collect();
@@ -243,4 +247,31 @@ async fn global_mcp_servers() -> Js {
         return Js::Undef;
     }
     Js::parse(&Json::Obj(config.servers).stringify()).unwrap_or(Js::Undef)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn codex_is_not_started_when_its_proxy_does_not_answer() {
+        let ask = |proxy: &str| {
+            let launch = Launch {
+                command: "/no/such/codex".into(),
+                proxy: proxy.into(),
+                ..Launch::default()
+            };
+            async move {
+                let limit = Duration::from_secs(20);
+                let question = Question { prompt: "hi".into(), limit, ..Question::default() };
+                OneShots::default().ask("codex", &launch, &question).await.err().unwrap()
+            }
+        };
+        let error = ask("http://127.0.0.1:9").await;
+        assert_eq!(
+            error,
+            "Nothing answered at http://127.0.0.1:9. Check that the proxy is running."
+        );
+        assert!(ask("").await.contains("/no/such/codex"));
+    }
 }
