@@ -204,6 +204,13 @@ impl OwnAnswers {
         self.calls.handler(method)
     }
 
+    /// Whether coc-server answers the API call `method` for its clients.
+    pub fn serves(&self, method: &str) -> bool {
+        let served = self.served.get();
+        served
+            .is_some_and(|calls| calls.handler(method).is_some() || calls.stream(method).is_some())
+    }
+
     async fn settings(&self, repo_id: &str) -> Result<Value, String> {
         let live = self.stores.settings.as_ref().and_then(|live| live.snapshot());
         let repo_root = match repo_id {
