@@ -609,7 +609,7 @@ mod tests {
 
     #[test]
     fn syncs_less_often_while_it_fails() {
-        let minutes = |minutes| Duration::from_secs(minutes * 60);
+        let minutes = |minutes: u64| Duration::from_secs(minutes * 60);
         assert_eq!(next_pause(false, minutes(20), minutes(5)), minutes(5));
         assert_eq!(next_pause(true, minutes(5), minutes(5)), minutes(10));
         assert_eq!(next_pause(true, minutes(20), minutes(5)), minutes(30));
