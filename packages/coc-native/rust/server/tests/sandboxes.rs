@@ -711,7 +711,9 @@ fn unpushed_checkout(data: &Path, id: &str) -> Value {
     git(&clone, &["update-ref", "refs/remotes/origin/main", &base]);
     let branch = format!("coc/{id}");
     git(&clone, &["worktree", "add", "-q", "-b", &branch, repo.to_str().unwrap(), "main"]);
-    git(&repo, &["commit", "-q", "--allow-empty", "-m", "two"]);
+    std::fs::write(repo.join("two.txt"), "two").unwrap();
+    git(&repo, &["add", "-A"]);
+    git(&repo, &["commit", "-q", "-m", "two"]);
     json!([{
         "name": "app", "url": "https://github.com/o/app", "path": repo, "readOnly": false,
         "baseSha": base,
@@ -800,6 +802,44 @@ async fn opens_a_pull_request_with_the_text_and_account_of_node() {
     }]);
     assert_eq!(answer["results"], refused, "{answer}");
     assert_eq!(answer["sandbox"].get("pullRequests"), None);
+}
+
+const APPLY: &str = "SandboxService/ApplySandboxThread";
+
+#[tokio::test]
+async fn work_a_folder_has_already_is_no_change() {
+    let (front, data, db) = writing_front(true).await;
+    let repos = unpushed_checkout(data.path(), "sb1");
+    put(&db, "sb1", &on_disk(data.path(), "sb1", json!({ "repos": repos, "local": true })));
+    let folder = data.path().join("from");
+    for (key, value) in
+        [("user.name", "T"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")]
+    {
+        let mut run = std::process::Command::new("git");
+        let done = run.current_dir(&folder).args(["config", key, value]).status().unwrap();
+        assert!(done.success());
+    }
+    let project = data.path().join("repos").join("group-one");
+    std::fs::create_dir_all(&project).unwrap();
+    let file = json!({ "name": "One", "members": ["ws"] }).to_string();
+    std::fs::write(project.join("group.json"), file).unwrap();
+    let url = "https://github.com/o/app";
+    let workspace = json!({ "id": "ws", "name": "app", "rootPath": folder, "remoteUrl": url });
+    register_workspace_json(&db, &workspace.to_string()).unwrap();
+    let thread = link("rc1", "local", "sb1", json!({})).to_string();
+    threads(&db).put("group-one", "rc1", &thread, 0).unwrap();
+
+    let mut outcomes = Vec::new();
+    for mode in ["SQUASH", "SQUASH", "MERGE", "MERGE"] {
+        let mode = format!("SANDBOX_APPLY_MODE_{mode}");
+        let ask = json!({ "projectId": "group-one", "id": "rc1", "mode": mode });
+        let answer = front.rpc(APPLY, ask).await;
+        let outcome = answer["results"][0]["outcome"].as_str();
+        outcomes.push(outcome.unwrap_or_else(|| panic!("{answer}")).to_owned());
+    }
+    let wanted = ["APPLIED", "NO_CHANGES", "APPLIED", "NO_CHANGES"];
+    assert_eq!(outcomes, wanted.map(|outcome| format!("SANDBOX_APPLY_OUTCOME_{outcome}")));
+    assert!(folder.join("two.txt").exists());
 }
 
 const THREADS: &str = "SandboxService/ListSandboxThreads";

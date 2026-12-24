@@ -118,6 +118,12 @@ async fn reads_messages_once_the_chat_database_is_open() {
     assert!(full.contains(r#""args":{"z":1,"command":"ls"}"#), "{full}");
     assert!(full.contains(r#""totalTurns":2"#), "{full}");
 
+    // A deleted message leaves every client's list.
+    assert_eq!(set_turn_deleted(&node_side, "c", 0, Some("2026-01-02")).unwrap(), 1);
+    let left = messages(&registry, json!({ "chatId": "c" })).await;
+    assert_eq!(left["messages"].as_array().unwrap().len(), 1);
+    assert_eq!(left["messages"][0]["parts"][1]["text"], "Yes");
+
     let elsewhere = json!({ "chatId": "c", "workspaceId": "other" });
     assert_eq!(list(&registry, elsewhere).await, Answer::Decline);
     let token = list(&registry, json!({ "chatId": "c", "pageToken": "x" })).await;
