@@ -3,7 +3,7 @@
  * with each one's sandbox capacity (see `servers/server-list.ts`).
  */
 
-import { LIST_REMOTE_SERVERS_DESCRIPTION, type ServerListRow } from '../servers/server-list';
+import type { ServerListRow } from '../servers/server-list';
 import { nativeTool } from './native-tool';
 
 /**
@@ -17,7 +17,6 @@ export function createListRemoteServersTool(
     const tool = nativeTool<Record<string, never>>('list_remote_servers', {
         served: true,
         context: () => context,
-        description: LIST_REMOTE_SERVERS_DESCRIPTION,
         host: { 'servers.list': listServers, 'servers.projectDefault': () => projectDefault?.() },
     });
     return { tool };

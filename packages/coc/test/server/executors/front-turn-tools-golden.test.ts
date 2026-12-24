@@ -8,8 +8,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { SqliteProcessStore, toQueueProcessId } from '@plusplusoneplusplus/forge';
-import { llmToolDefinition } from '@plusplusoneplusplus/coc-native';
+import { SqliteProcessStore, toQueueProcessId, type AIProcess } from '@plusplusoneplusplus/forge';
+import { DocumentCollection, llmToolDefinition } from '@plusplusoneplusplus/coc-native';
 import { resolveConfig } from '../../../src/config';
 import { ExecutorRegistry } from '../../../src/server/executors/executor-registry';
 import { turnToolsFrontRegistration } from '../../../src/server/executors/front-turn-tools';
@@ -37,7 +37,21 @@ interface Case {
     first?: boolean;
     mode?: string;
     payload?: object;
+    /** Joins the chat's record. */
+    chat?: Partial<AIProcess>;
+    /** Of a sandbox chat: what is known of its sandbox. */
+    sandbox?: object;
+    /** The agent's session still has the chat's earlier turns. */
+    carries?: boolean;
 }
+
+const PROJECT = 'group-app';
+const inProject = { payload: { workspaceId: PROJECT }, chat: { metadata: { type: 'chat', mode: 'ask', workspaceId: PROJECT } } };
+const ofProject = { payload: { workspaceId: PROJECT }, chat: { metadata: { type: 'chat', mode: 'ask', workspaceId: PROJECT, orchestrator: true } } };
+const inSandbox = (sandbox: object) => ({
+    payload: { workspaceId: 'sandbox-s1' }, chat: { metadata: { type: 'chat', mode: 'autopilot', workspaceId: 'sandbox-s1' } },
+    sandbox: { id: 's1', workspaceId: 'sandbox-s1', status: 'ready', ...sandbox },
+});
 
 const CASES: Case[] = [
     { name: 'the first message of a chat' },
@@ -62,6 +76,15 @@ const CASES: Case[] = [
     { name: 'a commit', preferences: NOTHING_OFF, payload: { context: { commitChat: { commitHash: 'abc' } } } },
     { name: 'a commit with the browser on', browser: true, payload: { context: { commitChat: { commitHash: 'abc' } } } },
     { name: 'a note', browser: true, preferences: { ...NOTHING_OFF, approvalRequiredLlmTools: ['get_conversation', 'query_pull_request'] }, payload: { context: { noteChat: { notePath: 'a.md', noteTitle: 'A' } } } },
+    { name: 'the chat of a project', ...ofProject, config: ALL_ON, preferences: NOTHING_OFF, browser: true },
+    { name: 'a later message of the chat of a project', ...ofProject, first: false, carries: true },
+    { name: 'a timer in the chat of a project', first: false, chat: ofProject.chat, payload: { ...ofProject.payload, context: { cronId: 'c' } } },
+    { name: 'a thread in the project folder', ...inProject, preferences: { ...NOTHING_OFF, approvalRequiredLlmTools: ['send_message', 'request_decision'] } },
+    { name: 'a thread in a sandbox of this server', ...inSandbox({ local: true, origin: { server: 'this', project: PROJECT }, available: [{ name: 'web', url: 'https://example.com/web' }, { name: 'docs', url: 'https://example.com/docs' }] }) },
+    { name: 'a thread in a sandbox for another server', first: false, ...inSandbox({ origin: { server: 'other', project: PROJECT }, available: [] }) },
+    { name: 'a sandbox that is not ready', ...inSandbox({ local: true, status: 'parked', available: [{ name: 'web', url: 'https://example.com/web' }] }) },
+    { name: 'Ralph in a project folder', ...inProject, mode: 'ralph', payload: { workspaceId: PROJECT, context: { ralph: { phase: 'executing', sessionId: 's', currentIteration: 1, maxIterations: 2 } } } },
+    { name: 'a note of a project with the browser on', ...inProject, browser: true, payload: { workspaceId: PROJECT, context: { noteChat: { notePath: 'a.md', noteTitle: 'A' } } } },
 ];
 
 let dir: string;
@@ -90,11 +113,31 @@ type Answer = {
     told: { names: string[]; guidance: string; browserGuidance?: string };
 };
 
-async function offered({ config = {}, preferences, browser = false, first = true, mode = 'ask', payload }: Case) {
+/** All a running server has for `send_message` and the tools of projects; none of it is called here. */
+const never = () => { throw new Error('called while the tools were offered'); };
+const SEND = {
+    serverIdentity: 'this', localServerName: 'Lab', peers: { send: never },
+    cancelConversation: never, isAutoProviderRoutingAvailable: never, validateProvider: never, getEffortTiersForProvider: never,
+    trackMessagingJob: never, projectThreadModel: never, projectRunOn: never, listServers: never, updateServer: never, manageSandbox: never,
+    workspaceDirectory: {
+        list: never, postRemoteChat: never, startRemoteChat: never, cancelRemoteChat: never, getRemoteChatSummaries: never,
+        getRemoteChatTurns: never, isRemoteAutoProviderRoutingAvailable: never, validateRemoteProvider: never,
+    },
+    projectThreads: { start: never, list: async () => [], remoteThread: never, reportingThread: never },
+    projectMessages: { orchestrator: never, sendRemote: never, register: never, abandon: never },
+    projectInstructions: { read: never, write: never },
+    projectMembership: { addMember: never, addFolder: never, addRepo: never },
+    sandboxRepos: { add: never },
+};
+
+async function offered({ config = {}, preferences, browser = false, first = true, mode = 'ask', payload, chat: record, sandbox, carries = false }: Case) {
+    if (record) {await store.updateProcess(CHAT, record);}
+    if (sandbox) {new DocumentCollection(store.getDatabase(), 'sandboxes').put('_server', 's1', sandbox);}
+    const workspace = (payload as { workspaceId?: string } | undefined)?.workspaceId ?? 'ws';
     const configFile = path.join(dir, 'config.yaml');
     // YAML takes JSON.
     fs.writeFileSync(configFile, JSON.stringify(config));
-    if (preferences) {writeRepoPreferences(dir, 'ws', preferences);}
+    if (preferences) {writeRepoPreferences(dir, workspace, preferences);}
     const { chat, browserControl } = resolveConfig(configFile);
     const browserState = new BrowserToolStateStore(dir);
     const runtime = {
@@ -105,6 +148,8 @@ async function offered({ config = {}, preferences, browser = false, first = true
             getGuidance: () => browserControl.serverBrowserEnabled ? 'the browser on this machine. It opens only pages this machine serves, such as http://localhost:3000.' : undefined,
         }),
         getBrowserToolState: () => browserState,
+        getEnqueueChat: () => never, getSendMessage: () => never, getLaunchRalph: () => never,
+        getSendToConversationRuntime: () => SEND,
     };
     const registry = new ExecutorRegistry(store, {
         aiService: sdk.service, askUser: chat.askUser, followUpSuggestions: chat.followUpSuggestions, approvePermissions: true,
@@ -112,7 +157,7 @@ async function offered({ config = {}, preferences, browser = false, first = true
     } as never);
     const front = turnToolsFrontRegistration({ openTurnTools: request => registry.openTurnTools(request) });
     const request = {
-        chatId: CHAT, taskId: 'task', first, provider: 'copilot', mode, sessionCarriesHistory: false,
+        chatId: CHAT, taskId: 'task', first, provider: 'copilot', mode, sessionCarriesHistory: carries,
         payload: { kind: 'chat', mode, prompt: 'Hi', workspaceId: 'ws', ...payload },
     };
     const answer = await front.queries!['turn-tools']({ turn: 't', sessionId: null, request: { ...request, workingDirectory: dir } }) as Answer;
@@ -120,7 +165,10 @@ async function offered({ config = {}, preferences, browser = false, first = true
     const tools = answer.tools.map(({ name, description, inputSchema, context, approval }) => {
         // coc-server words a tool from the same place.
         if (context) {
-            const { description: text, parameters } = llmToolDefinition(name);
+            const available = (sandbox as { available?: { name: string }[] } | undefined)?.available ?? [];
+            const { description: text, parameters } = llmToolDefinition(name, {
+                projectThread: !!context.projectThread, ownThread: !!context.ownThread, repos: available.map(repo => repo.name),
+            });
             expect({ description, inputSchema }, name).toEqual({ description: text, inputSchema: parameters });
         }
         if (typeof context?.browserKey === 'string') {
@@ -134,9 +182,9 @@ async function offered({ config = {}, preferences, browser = false, first = true
 }
 
 it.each(CASES)('$name', async example => {
-    const { name, config = {}, preferences, browser = false } = example;
+    const { name, config = {}, preferences, browser = false, chat, sandbox } = example;
     const { request, ...answer } = await offered(example);
-    const found = JSON.parse(JSON.stringify({ name, config, preferences, browser, request, answer }).replaceAll(JSON.stringify(dir).slice(1, -1), '$DIR'));
+    const found = JSON.parse(JSON.stringify({ name, config, preferences, browser, chat, sandbox, request, answer }).replaceAll(JSON.stringify(dir).slice(1, -1), '$DIR'));
     const kept = fs.existsSync(FIXTURE) ? JSON.parse(fs.readFileSync(FIXTURE, 'utf8')) as { name: string }[] : [];
     if (process.env.COC_UPDATE_FIXTURES) {
         const others = new Map(kept.map(item => [item.name, item])).set(name, found);
