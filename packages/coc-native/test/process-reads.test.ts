@@ -82,8 +82,10 @@ describe('pooled native process reads', () => {
                     title TEXT, custom_title TEXT, last_message_preview TEXT, last_event_at TEXT,
                     pinned_at TEXT, archived INTEGER, metadata TEXT
                 );
-                CREATE TABLE conversation_turns (process_id TEXT, turn_index INTEGER, role TEXT, content TEXT);
-                INSERT INTO conversation_turns VALUES
+                CREATE TABLE conversation_turns (
+                    process_id TEXT, turn_index INTEGER, role TEXT, content TEXT, deleted_at TEXT
+                );
+                INSERT INTO conversation_turns (process_id, turn_index, role, content) VALUES
                     ('one', 0, 'user', 'question'), ('one', 1, 'assistant', 'Fixed the build'),
                     ('one', 2, 'assistant', ''), ('one', 3, 'user', 'thanks');
                 CREATE TABLE task_groups (workspace_id TEXT, group_id TEXT, type TEXT);
