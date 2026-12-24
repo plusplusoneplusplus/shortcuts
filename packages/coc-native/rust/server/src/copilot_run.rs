@@ -178,11 +178,15 @@ impl Run {
     }
 
     /// Put a part of the reply into the chat's live turn (`put` says whether
-    /// its row is due), and store the row when due. A reply that cannot be
-    /// stored fails the turn.
+    /// its row is due), and store the row when due, else a little later. A
+    /// reply that cannot be stored when due fails the turn.
     fn write(self: &Arc<Self>, put: impl FnOnce(&LiveTurn) -> bool) {
-        let Some(writes) = self.writes.as_ref().filter(|writes| put(&writes.live)) else { return };
+        let Some(writes) = &self.writes else { return };
         let (live, database) = (Arc::clone(&writes.live), writes.database.clone());
+        if !put(&live) {
+            let _tokio = self.tokio.enter();
+            return live.store_later(database);
+        }
         let run = Arc::clone(self);
         let flush = async move {
             let stored = live.flush(database, true).await;
