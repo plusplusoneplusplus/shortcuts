@@ -148,6 +148,8 @@ describe.skipIf(why !== undefined)(`Rust front chats${why ? ` [skipped: ${why}]`
             // The dashboard's history read: cut Message.turn and the parts, keep named tools whole, no attachment bytes.
             { view: 'MESSAGE_VIEW_FULL', toolOutputMaxBytes: 4, keepToolNames: ['mcp__x__Bash', 'task', 'apply_patch'], omitAttachmentData: true, pageSize: 30 },
             { view: 'MESSAGE_VIEW_FULL', toolOutputMaxBytes: 0, omitAttachmentData: true },
+            // The dashboard's read of one turn whole, by its index.
+            { view: 'MESSAGE_VIEW_FULL', pageSize: 1, pageToken: '2', omitAttachmentData: true },
         ]) {await same({ chatId, ...over });}
         for (const view of ['MESSAGE_VIEW_UNSPECIFIED', 'MESSAGE_VIEW_FULL']) {
             let pageToken = '';

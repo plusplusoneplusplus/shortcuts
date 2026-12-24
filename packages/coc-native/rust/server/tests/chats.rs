@@ -196,8 +196,11 @@ async fn cuts_tool_output_in_turns_and_parts_when_asked() {
     assert_eq!(reply["turn"]["toolCalls"][0]["args"]["command"], "cat big.log");
 
     let whole = read(json!({ "pageSize": 1, "pageToken": "2" })).await;
-    assert_eq!(whole["messages"].as_array().unwrap().len(), 1);
-    assert_eq!(results(&whole["messages"][0]["turn"]["toolCalls"]), [big.len(), big.len()]);
+    // A page that starts with a reply also holds the prompt before it, as in Node; the caller picks by turn index.
+    let messages = whole["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 2);
+    let reply = messages.iter().find(|m| m["turn"]["turnIndex"] == 1).unwrap();
+    assert_eq!(results(&reply["turn"]["toolCalls"]), [big.len(), big.len()]);
 }
 
 #[tokio::test]
