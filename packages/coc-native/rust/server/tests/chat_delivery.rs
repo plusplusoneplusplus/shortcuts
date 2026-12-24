@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use coc_native_core::processes::waiting_message::Note;
+use coc_native_core::processes::waiting_message::{Kind, Note};
 use coc_native_core::ralph::json::Js;
 use coc_native_core::schedules::iso_from_ms;
 use coc_native_core::sqlite::Database;
@@ -300,7 +300,7 @@ async fn a_wakeup_of_a_chat_that_is_gone_fails() {
 
 fn fix<'a>(receipt: &'a str) -> Message<'a> {
     let source = Js::parse(r#"{"source":"trigger","triggerId":"t"}"#).unwrap();
-    let note = Note { receipt, text: "Fix it", model: None, source, repair: true };
+    let note = Note { receipt, text: "Fix it", model: None, source, kind: Kind::Fix };
     Message { chat: CHAT, note, name: None }
 }
 

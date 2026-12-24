@@ -4,7 +4,9 @@
  * or Node. Each server starts on messages an earlier run left: answered,
  * cancelled, lost, or still open. A third server also has coc-server tell the
  * messaging apps (`COC_STORE_OWNER_MESSAGING=server`), with none connected: Node
- * hands it the settled results while both still start.
+ * hands it the settled results while both still start. A fourth has coc-server
+ * put the replies into the chats too (`COC_STORE_OWNER_CHAT_DELIVERY=server`),
+ * and a fifth like it is killed a few times on the way.
  * Runs with COC_CONFORMANCE_TARGET=rust-front.
  */
 import * as fs from 'fs';
@@ -24,7 +26,7 @@ interface Side { front: RustFront; store: SqliteProcessStore; jobs: DelegatedJob
 describe.skipIf(why !== undefined)(`Rust front project replies${why ? ` [skipped: ${why}]` : ''}`, () => {
     let sides: Side[] = [];
 
-    async function start(owners: Record<string, string>): Promise<Side> {
+    async function start(owners: Record<string, string>, kills: readonly number[] = []): Promise<Side> {
         const dataDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-replies-')));
         fs.writeFileSync(path.join(dataDir, 'config.yaml'), 'skills:\n  autoUpdate: false\n  defaultSkills: []\n');
         fs.writeFileSync(path.join(dataDir, 'server-identity.json'), JSON.stringify({ serverIdentity: '11111111-1111-4111-8111-111111111111' }));
@@ -56,9 +58,15 @@ describe.skipIf(why !== undefined)(`Rust front project replies${why ? ` [skipped
         message('failed', 'answers', 'asks-too');
         message('cancelled', 'stopped');
         message('lost', 'answers');
-        const front = await startRustFront('127.0.0.1', {
+        const serve = () => startRustFront('127.0.0.1', {
             COC_STORE_OWNER_SQLITE: 'server', COC_STORE_OWNER_QUEUE: 'server', ...owners,
         }, false, dataDir);
+        for (const ms of kills) {
+            const cutOff = await serve();
+            await new Promise(resolve => setTimeout(resolve, ms));
+            await cutOff.kill();
+        }
+        const front = await serve();
         return { front, store, jobs, dataDir };
     }
 
@@ -67,7 +75,7 @@ describe.skipIf(why !== undefined)(`Rust front project replies${why ? ` [skipped
         sides = await Promise.all([{ COC_STORE_OWNER_PROJECT_REPLIES: 'node' }, server, {
             ...server, COC_STORE_OWNER_AGENT_CATALOG: 'server', COC_STORE_OWNER_WHATSAPP: 'server',
             COC_STORE_OWNER_TEAMS_CONNECTION: 'server', COC_STORE_OWNER_SETTINGS: 'server', COC_STORE_OWNER_MESSAGING: 'server',
-        }].map(start));
+        }, { ...server, COC_STORE_OWNER_CHAT_DELIVERY: 'server' }].map(owners => start(owners)));
     }, 180_000);
     afterAll(async () => {
         for (const { front, store, dataDir } of sides) {
@@ -77,18 +85,22 @@ describe.skipIf(why !== undefined)(`Rust front project replies${why ? ` [skipped
         }
     });
 
+    /** What the ledger and the chats have, once every delivery is over. */
+    const settled = async ({ store, jobs }: Side) => {
+        const rows = () => jobs.list(ALPHA);
+        await vi.waitFor(() => expect(rows().map(row => row.terminal?.delivery.state)).toEqual(
+            rows().map(() => expect.stringMatching(/^(delivered|failed)$/))), { timeout: 60_000, interval: 100 });
+        const turns = (await Promise.all(['asks', 'asks-too'].map(id => store.getProcess(id)))).flatMap(chat => chat!.conversationTurns!);
+        const told = (job: DelegatedJob) => turns.filter(turn => turn.relayRequestId === delegatedReviewReceipt(job))
+            .map(({ role, content, displayOnly }) => ({ role, content, displayOnly }));
+        return rows().map(row => ({ id: row.id, terminal: row.terminal, told: told(row) }));
+    };
+
     it('delivers each result once, follows its turn to the end, and says what was lost', async () => {
-        const seen = await Promise.all(sides.map(async ({ store, jobs }) => {
-            const rows = () => jobs.list(ALPHA);
-            await vi.waitFor(() => expect(rows().map(row => row.terminal?.delivery.state)).toEqual(
-                rows().map(() => expect.stringMatching(/^(delivered|failed)$/))), { timeout: 60_000, interval: 100 });
-            const turns = (await Promise.all(['asks', 'asks-too'].map(id => store.getProcess(id)))).flatMap(chat => chat!.conversationTurns!);
-            const told = (job: DelegatedJob) => turns.filter(turn => turn.relayRequestId === delegatedReviewReceipt(job))
-                .map(({ role, content, displayOnly }) => ({ role, content, displayOnly }));
-            return rows().map(row => ({ id: row.id, terminal: row.terminal, told: told(row) }));
-        }));
+        const seen = await Promise.all(sides.map(settled));
         expect(seen[1]).toEqual(seen[0]);
         expect(seen[2]).toEqual(seen[0]);
+        expect(seen[3]).toEqual(seen[0]);
         expect(sides[2].front.log()).not.toMatch(/messaging.*(fail|error)/i);
         const [answered, failed, cancelled, lost] = seen[0];
         expect(answered).toMatchObject({ terminal: { result: { outcome: 'completed', summary: 'Yes, until Friday.' } }, told: [{ role: 'user' }] });
@@ -97,4 +109,11 @@ describe.skipIf(why !== undefined)(`Rust front project replies${why ? ` [skipped
         expect(cancelled.told).toEqual([{ role: 'assistant', content: 'Delegated job "Beta" in "beta" was cancelled.', displayOnly: true }]);
         expect(lost).toMatchObject({ terminal: { delivery: { state: 'failed' } }, told: [] });
     }, 90_000);
+
+    it('delivers each result once however often the servers are killed', async () => {
+        const side = await start({ COC_STORE_OWNER_PROJECT_REPLIES: 'server', COC_STORE_OWNER_CHAT_DELIVERY: 'server' }, [0, 50, 100, 200, 400]);
+        sides.push(side);
+        const told = Object.fromEntries((await settled(side)).map(row => [row.id, row.told.length]));
+        expect(told).toEqual({ answered: 1, failed: 1, cancelled: 1, lost: 0 });
+    }, 180_000);
 });
