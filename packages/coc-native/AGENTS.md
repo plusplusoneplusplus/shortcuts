@@ -11,6 +11,7 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 | `rust/api/`, `rust/api-core/` | Rust types for the `coc.v1` protos; pure decision logic proved with Verus |
 | `rust/base/` | Logging, errors, cancellation, retry |
 | `rust/lsp/` | `coc-symbols-lsp`, the bundled symbol server |
+| `rust/mock-onedrive/` | A mock of Microsoft sign-in and OneDrive, for tests and to run by hand; never shipped |
 | `rust/server/` | `coc-server`, the front process of the desktop server; the only crate here that links `auth-sdk` |
 | `sdks/` | Submodules `auth-sdk`, `messaging-sdk`, `skiff`, and the separate addon that links them |
 | `src/` | TypeScript wrappers and the loader |
@@ -40,7 +41,7 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 ## Rules
 
 - `src/index.ts` has one `export * from './<module>';` line per wrapper module, sorted by path. Add yours at its sorted place; list names only to rename or to settle a name clash. The startup stub test in coc copies every export from the real binary, so a new capability needs no change there.
-- SQL for the chat database belongs in `rust/core/src/store` (or `sqlite`), behind a named function; `tests/store_boundary.rs` refuses it elsewhere.
+- SQL for the chat database belongs in `rust/core/src/store` (or `sqlite`), behind a named function. Only `sqlite` uses the `rusqlite` library; use `Database::read` for several reads on one connection. `tests/store_boundary.rs` checks both.
 - A capability has one owner. Do not keep a TypeScript copy or fallback; missing exports fail visibly.
 - To add one: a module in `rust/core/src`, a binding in `rust/napi/src` registered in `lib.rs`, a wrapper in `src/`, and tests for both sides. Keep Node types out of `core` except behind the `napi` feature.
 - `src/native-bindings.ts` and `src/generated-*.ts` are generated and committed. CI fails on drift.
@@ -296,7 +297,8 @@ Rust capabilities for the CoC server, exposed to Node through N-API, plus a few 
 - Synchronous like its callers. Records cross as JSON text in the TypeScript's key order; `now` comes from the caller so fake timers still apply. coc keeps the mutation service, notifications, routes and the extension host.
 - `rust/core/tests/fixtures/canvas_store/golden.json` pins the TypeScript it replaced (`tests/canvas_store.rs`, `test/canvas-store-boundary.test.ts`).
 - `canvas::file` turns an artifact into a file of its kind, for downloads and sharing.
-- `cloud_storage` shares artifacts through a person's own cloud storage. `CloudStorage` is all CoC asks of a provider, so a new one (Dropbox) is another implementation of it; `onedrive` is the first. `shares` keeps `<dataDir>/artifact-shares.json`, the list of shared copies. Only a person's action may call it, never a tool of the AI. A copy is listed before its link is made, and a link for others than asked is removed. No caller uses it yet. Tests run against `fake_onedrive`, never a real account.
+- `cloud_storage` shares artifacts through a person's own cloud storage. `CloudStorage` is all CoC asks of a provider, so a new one (Dropbox) is another implementation of it; `onedrive` is the first. `shares` keeps `<dataDir>/artifact-shares.json`, the list of shared copies. Only a person's action may call it, never a tool of the AI. A copy is listed before its link is made, and a link for others than asked is removed. `coc-server` answers `ShareService` with it (`rust/server/src/services/share_service.rs`); Node has no copy of that service. It signs people in with a code (`storage_accounts/microsoft.rs`; auth-sdk's `common` authority, so personal and work accounts), in the Microsoft app that `COC_MICROSOFT_CLIENT_ID` names; without one there is no `ShareService`.
+- Sharing is tested against `rust/mock-onedrive`, never a real account: Microsoft's sign-in and OneDrive in memory, with a personal and a work account and pages to sign in, to open links and to cause errors. To try it by hand, `cargo run -p mock-onedrive` and start CoC with `COC_ONEDRIVE_MOCK_URL` set to its address; CoC then keeps the accounts and shares in `<dataDir>/onedrive-mock/`.
 
 ### Canvas extensions
 

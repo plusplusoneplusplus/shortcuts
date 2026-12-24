@@ -26,12 +26,14 @@ export interface TerminateProcessTreeOptions {
 export interface NativeProcessTreeAddon {
     captureProcessTree: typeof Bindings.captureProcessTree;
     terminateProcessTree: typeof Bindings.terminateProcessTree;
+    processStartedAt: typeof Bindings.processStartedAt;
 }
 
 function isProcessTreeAddon(addon: unknown): addon is NativeProcessTreeAddon {
     const candidate = addon as Partial<NativeProcessTreeAddon> | null;
     return typeof candidate?.captureProcessTree === 'function'
-        && typeof candidate.terminateProcessTree === 'function';
+        && typeof candidate.terminateProcessTree === 'function'
+        && typeof candidate.processStartedAt === 'function';
 }
 
 let cached: NativeProcessTreeAddon | undefined;
@@ -61,4 +63,13 @@ export function terminateProcessTree(
     options: TerminateProcessTreeOptions = {},
 ): Promise<ProcessTreeTermination> {
     return loadNativeProcessTree().terminateProcessTree(snapshot, options.graceMs);
+}
+
+/**
+ * When a running process started, as text to compare: a recycled PID has
+ * another start. Null when it is gone or does not let itself be read; may
+ * reject when it is gone.
+ */
+export function processStartedAt(pid: number): Promise<string | null> {
+    return loadNativeProcessTree().processStartedAt(pid);
 }

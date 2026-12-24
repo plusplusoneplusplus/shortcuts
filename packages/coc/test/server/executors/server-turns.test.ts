@@ -54,6 +54,22 @@ describe('ServerTurns', () => {
         expect(setup().turns.takes(task(payload), 'copilot')).toBe(false);
     });
 
+    it('says when a stop of the chat is over, also when it fails', async () => {
+        const { turns, call } = setup();
+        await turns.stopped('p1');
+        let fail: (error: Error) => void = () => undefined;
+        call.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+        const stop = turns.stop('p1');
+        const over = vi.fn();
+        const stopped = turns.stopped('p1').then(over);
+        await turns.stopped('p2');
+        expect(over).not.toHaveBeenCalled();
+        fail(new Error('gone'));
+        await expect(stop).rejects.toThrow('gone');
+        await stopped;
+        expect(over).toHaveBeenCalled();
+    });
+
     it('hands the turn over, passes its events on, and ends with it', async () => {
         const { turns, lines } = setup();
         const events: unknown[] = [];

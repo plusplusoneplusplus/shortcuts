@@ -88,18 +88,6 @@ pub fn update_workspace(database: &Database, id: &str, updates: &[(String, Value
     Ok(database.prepare(sql).run(&positional(values))?.changes)
 }
 
-fn column_exists(database: &Database, table: &str, column: &str) -> Result<bool> {
-    let table_exists = database
-        .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
-        .get(&positional(vec![text(table)]))?
-        .is_some();
-    if !table_exists {
-        return Ok(false);
-    }
-    let columns = database.pragma(&format!("table_info({table})"))?;
-    Ok(columns.iter().any(|info| info.get("name") == Some(&text(column))))
-}
-
 /// Re-key every reference to workspace `old_id` to `new_id` in one
 /// transaction: the workspace row, its processes (and the `workspaceId` in
 /// their metadata) and each existing reference column. Returns false, having
@@ -133,7 +121,7 @@ pub fn rename_workspace_id(database: &Database, old_id: &str, new_id: &str) -> R
             .prepare("UPDATE processes SET workspace_id = ? WHERE workspace_id = ?")
             .run(&pair)?;
         for (table, column) in WORKSPACE_ID_REFERENCE_COLUMNS {
-            if column_exists(database, table, column)? {
+            if database.columns(table)?.iter().any(|name| name == column) {
                 database
                     .prepare(format!("UPDATE {table} SET {column} = ? WHERE {column} = ?"))
                     .run(&pair)?;

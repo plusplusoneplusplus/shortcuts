@@ -236,6 +236,6 @@ mod tests {
         let error = store.open(directory.path().to_str().unwrap()).unwrap_err();
         assert!(error.message.contains("Start CoC v3.5.59 once"), "{}", error.message);
         assert!(store.get().is_none());
-        assert_eq!(schema::schema_version(&old).unwrap(), 12);
+        assert_eq!(old.schema_version().unwrap(), 12);
     }
 }
