@@ -97,6 +97,6 @@ export async function handleThreadMessage(deps: ThreadMessageDeps, event: PeerEv
     }
     const { chatId, title } = relayFrom;
     const forward: ThreadMessagePayload = { target: route.forward, content, from: { chatId, ...(title ? { title } : {}) } };
-    deps.channel.send(route.peer, THREAD_MESSAGE, forward, { id: `${event.id}:forward` });
+    await deps.channel.send(route.peer, THREAD_MESSAGE, forward, { id: `${event.id}:forward` });
     return { status: 'forwarded', chatId: route.forward };
 }

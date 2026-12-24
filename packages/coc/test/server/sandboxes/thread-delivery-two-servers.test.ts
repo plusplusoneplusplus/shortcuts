@@ -104,8 +104,8 @@ describe('a thread on another server', () => {
     });
 
     afterEach(async () => {
-        homeChannel.close();
-        hostChannel.close();
+        await homeChannel.close();
+        await hostChannel.close();
         await hop.cut();
         await new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); });
         hostStore.close();
