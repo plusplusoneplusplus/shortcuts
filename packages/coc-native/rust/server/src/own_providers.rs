@@ -461,9 +461,9 @@ mod tests {
         let ask = |config: &str, cli: bool| {
             providers(dir.path(), config).copilot_transform(&json!({ "cli": cli }))
         };
-        let direct = "copilot:\n  transformTransport: direct\n";
-        assert_eq!(ask(direct, false), Ok(json!({ "transport": "direct" })));
-        for (config, cli) in [(direct, true), ("{}\n", false)] {
+        let sdk = "copilot:\n  transformTransport: sdk\n";
+        assert_eq!(ask("{}\n", false), Ok(json!({ "transport": "direct" })));
+        for (config, cli) in [("{}\n", true), (sdk, false)] {
             let answer = ask(config, cli).unwrap();
             assert_eq!(answer["transport"], "sdk");
             // A computer without the CLI has the reason instead.

@@ -73,7 +73,7 @@ describe.skipIf(why !== undefined)(`Pull requests of agents without Node${why ? 
         git(repo, 'commit', '-q', '--allow-empty', '-m', 'Topic');
         github = await startFakeGitHub([]);
         vi.stubEnv('COC_TEST_GITHUB_API', github.url);
-        front = await startWithoutNode(dir, REPO, {}, 'sandboxes:\n  hostEnabled: true\n  prewarm: false\n  minFreeGb: 0\n');
+        front = await startWithoutNode(dir, REPO, {}, 'copilot:\n  transformTransport: sdk\nsandboxes:\n  hostEnabled: true\n  prewarm: false\n  minFreeGb: 0\n');
         await client(ProjectService).createRepo({ id: REPO, rootPath: repo, name: 'app', remoteUrl: URL_APP });
     }, 120_000);
 
