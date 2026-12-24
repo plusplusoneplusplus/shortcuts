@@ -109,6 +109,8 @@
     "codex.backgroundCompaction.hint": "Codex 对话使用 Codex 自己的异步压缩在后台压缩，因此不会暂停。对话的自动压缩阈值会成为 Codex 的压缩上限。Codex 仍将此功能标记为开发中。",
     "copilot.transformTransport.label": "Copilot 单次请求传输方式",
     "copilot.transformTransport.hint": "用于 System One、标题和其他单次请求。“直接 HTTP”使用 Copilot CLI 登录。重启服务器后生效。",
+    "features.reviewTesting.label": "AI 评审",
+    "features.reviewTesting.hint": "在拉取请求上添加“评审”按钮。Claude、Codex 或 Copilot 会查找更改中的错误；如果仓库有 REVIEW.md，则遵循其中的规则。",
     "features.moveThreads.label": "在电脑之间移动线程",
     "features.moveThreads.hint": "项目线程的菜单可以把它连同对话、代码更改和 .env 等被忽略的文件一起移到另一台 CoC 服务器。另一台服务器也必须打开此设置，并为其他服务器托管沙盒。",
     "features.chatPad.label": "对话便签",
