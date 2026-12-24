@@ -21,10 +21,12 @@ use tokio::sync::mpsc;
 use tokio::task::{AbortHandle, JoinHandle};
 use tokio::time::timeout;
 
-use super::prepare::{content, ready, Asker, Cli, Host, Ready};
+use super::prepare::{self, content, ready, Asker, Cli, Host, Ready};
 use super::turn::Command;
 use super::{Handle, Runs};
-use crate::chat_turns::{CompactError, Compaction, Event, Links, Prepared, Provider, Reply, Steer};
+use crate::chat_turns::{
+    CompactError, Compaction, Event, Links, Prepared, Provider, Reply, Rewind, Steer,
+};
 use crate::claude_turns::lock;
 use crate::one_shot::{Question, Reply as Answer};
 use crate::rpc::{self, Upstream};
@@ -210,6 +212,16 @@ impl Provider for ClaudeProvider {
         // Its CLI would go on with the whole history.
         self.runs.close_live(None, Some(&compaction.session_id));
         self.compact_session(compaction).await
+    }
+
+    async fn rewind(&self, rewind: &Rewind) -> Result<Option<String>, CompactError> {
+        self.runs.close_live(None, Some(&rewind.session_id));
+        let (cli, _) = self.cli(&rewind.working_directory).await?;
+        let rewind = rewind.clone();
+        let fork = tokio::task::spawn_blocking(move || {
+            prepare::rewind(&rewind.session_id, &rewind.event_id, &cli, &Host::this())
+        });
+        Ok(Some(fork.await.map_err(|error| error.to_string())??))
     }
 
     async fn answer(&self, question: Question, _codex_base_url: &str) -> Result<Answer, String> {

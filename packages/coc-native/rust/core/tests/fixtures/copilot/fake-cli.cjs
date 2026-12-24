@@ -39,6 +39,8 @@
 //                         (`broken`: failed)
 //   session.history.compact -> what it removed; an error when the
 //                         instructions say `fail`
+//   session.history.truncate -> how many events went; an error for the event
+//                         `gone`
 //   session.tasks.list -> the shells a turn started; session.permissions.
 //                         handlePendingPermissionRequest answers a prompt;
 //                         any other `session.*` call -> { success: true }
@@ -304,6 +306,9 @@ function onSession(id, method, params) {
                 success: true, tokensRemoved: 900, messagesRemoved: 1, summaryContent: 'They said hello.',
                 contextWindow: { tokenLimit: 1000, currentTokens: 100, messagesLength: 1, systemTokens: 30, conversationTokens: 60, toolDefinitionsTokens: 10 },
             } });
+            return;
+        case 'session.history.truncate':
+            write({ jsonrpc: '2.0', id, ...(params.eventId === 'gone' ? { error: { code: -32000, message: 'Event not found: gone' } } : { result: { eventsRemoved: 2 } }) });
             return;
         case 'session.plan.readSqlTodos':
             write({ jsonrpc: '2.0', id, result: { rows: [{ id: '1', title: 'Look', status: 'done' }, { id: '2', title: 'Leap', status: 'pending' }] } });
