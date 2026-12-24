@@ -1,16 +1,26 @@
 /**
  * Mock artifact shares: accounts connect as soon as their sign-in is asked for
- * again, and links lead nowhere. Error codes follow the real server
+ * again, a bucket takes any key, and links lead nowhere. Error codes follow the real server
  * (`coc-native/rust/server/src/services/share_service.rs`).
  */
 import { create } from '@bufbuild/protobuf';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
-    ShareAudience, ShareSchema, StorageAccountSchema, StorageSignInSchema, StorageSignInState,
+    ShareAudience, ShareSchema, StorageAccountSchema, StorageLinks, StorageSignInSchema, StorageSignInState,
     type Share, type ShareService, type StorageAccount, type StorageSignIn,
 } from '../gen/coc/v1/share_pb';
 
 const ONEDRIVE = { id: 'onedrive', name: 'OneDrive' };
+const S3 = {
+    id: 's3', name: 'Amazon S3',
+    fields: [
+        { id: 'bucket', name: 'Bucket' }, { id: 'region', name: 'Region' }, { id: 'accessKeyId', name: 'Access key ID' },
+        { id: 'secretAccessKey', name: 'Secret access key', isSecret: true },
+        { id: 'address', name: 'Endpoint, if not the usual one', isOptional: true },
+        { id: 'publicAddress', name: 'Public address, if files open at another one', isOptional: true },
+    ],
+};
+const LINK_MS = 7 * 24 * 60 * 60_000;
 const SIGN_IN_MS = 15 * 60_000;
 
 /** One personal and one work account; each sign-in connects the next one. */
@@ -31,8 +41,13 @@ export function createMockShareService(): ServiceImpl<typeof ShareService> {
         return found;
     };
 
+    const linkOf = (account: StorageAccount) => ({
+        url: `https://example.com/s/${++made}`,
+        expiresAt: account.links === StorageLinks.EXPIRING ? BigInt(Date.now() + LINK_MS) : 0n,
+    });
+
     return {
-        listStorageAccounts: () => ({ accounts: [...accounts.values()], providers: [ONEDRIVE] }),
+        listStorageAccounts: () => ({ accounts: [...accounts.values()], providers: [ONEDRIVE, S3] }),
         createStorageSignIn: req => {
             if (req.providerId !== ONEDRIVE.id) {throw new ConnectError('Unknown storage provider', Code.InvalidArgument);}
             const signIn = create(StorageSignInSchema, {
@@ -46,7 +61,7 @@ export function createMockShareService(): ServiceImpl<typeof ShareService> {
             const signIn = known(signIns, req.id, 'Unknown sign-in');
             if (signIn.state !== StorageSignInState.WAITING) {return { signIn };}
             const person = PEOPLE.find(p => !accounts.has(p.id)) ?? PEOPLE[0];
-            const account = create(StorageAccountSchema, { providerId: signIn.providerId, ...person });
+            const account = create(StorageAccountSchema, { providerId: signIn.providerId, links: StorageLinks.PERMANENT, ...person });
             accounts.set(account.id, account);
             const done = create(StorageSignInSchema, { id: signIn.id, providerId: signIn.providerId, state: StorageSignInState.DONE, account });
             signIns.set(done.id, done);
@@ -60,6 +75,18 @@ export function createMockShareService(): ServiceImpl<typeof ShareService> {
             known(signIns, req.id, 'Unknown sign-in');
             signIns.delete(req.id);
             return {};
+        },
+        createStorageAccount: req => {
+            if (req.providerId !== S3.id) {throw new ConnectError('Unknown storage provider', Code.InvalidArgument);}
+            const missing = S3.fields.find(field => !field.isOptional && !req.fields[field.id]?.trim());
+            if (missing) {throw new ConnectError(`${missing.name} is missing`, Code.InvalidArgument);}
+            if (!req.links) {throw new ConnectError('links is required', Code.InvalidArgument);}
+            const { bucket } = req.fields;
+            const account = create(StorageAccountSchema, {
+                id: `s3.${bucket}`, providerId: S3.id, login: bucket, audiences: [ShareAudience.ANYONE], links: req.links,
+            });
+            accounts.set(account.id, account);
+            return { account };
         },
         deleteStorageAccount: req => {
             known(accounts, req.id, 'Unknown account');
@@ -80,12 +107,22 @@ export function createMockShareService(): ServiceImpl<typeof ShareService> {
             }
             if (shares.has(req.documentId)) {throw new ConnectError('This artifact is already shared', Code.AlreadyExists);}
             const share = create(ShareSchema, {
-                documentId: req.documentId, accountId: account.id, audience, url: `https://example.com/s/${++made}`,
+                documentId: req.documentId, accountId: account.id, audience, ...linkOf(account),
             });
             shares.set(share.documentId, share);
             return { share };
         },
         updateShare: req => ({ share: known(shares, req.documentId, "This artifact isn't shared") }),
+        renewShare: req => {
+            const share = known(shares, req.documentId, "This artifact isn't shared");
+            const account = known(accounts, share.accountId, 'Unknown account');
+            if (account.links !== StorageLinks.EXPIRING) {
+                throw new ConnectError("This link doesn't end, so it needs no new one", Code.FailedPrecondition);
+            }
+            const renewed = create(ShareSchema, { ...share, ...linkOf(account) });
+            shares.set(renewed.documentId, renewed);
+            return { share: renewed };
+        },
         deleteShare: req => {
             known(shares, req.documentId, "This artifact isn't shared");
             shares.delete(req.documentId);

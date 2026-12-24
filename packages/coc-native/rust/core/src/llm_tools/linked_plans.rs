@@ -62,7 +62,16 @@ async fn post(args: &Js, ctx: &Js, host: &impl Host) -> ToolResult {
     let options = options.map(|(label, consequence)| {
         Js::obj(vec![("label", Js::str(label)), ("consequence", Js::str(consequence))])
     });
-    let plan = Plan { id: random_id("plan_", 16), title, repo_url, main_branch, parts };
+    let plan = Plan {
+        id: random_id("plan_", 16),
+        title,
+        repo_url,
+        main_branch,
+        parts,
+        chat: Some(ctx.prop("processId").js_string()),
+        told: None,
+        times_told: 0,
+    };
     let plan = serde_json::to_value(&plan).map_err(|error| ToolError::new(error.to_string()))?;
     let linked = vec![("projectId", project), ("plan", Js::from_value(&plan))];
     let shown = vec![

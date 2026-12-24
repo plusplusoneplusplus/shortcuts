@@ -55,6 +55,8 @@ pub enum ShareError {
     NotShared,
     /// Shared with another account or provider than the one at hand.
     OtherAccount,
+    /// Its link doesn't end by itself.
+    StaysValid,
     /// An artifact that can't be read.
     NotShareable,
     /// The list can't be read or written.
@@ -68,6 +70,7 @@ impl std::fmt::Display for ShareError {
             Self::AlreadyShared => f.write_str("This artifact is already shared"),
             Self::NotShared => f.write_str("This artifact isn't shared"),
             Self::OtherAccount => f.write_str("This artifact was shared with another account"),
+            Self::StaysValid => f.write_str("This link doesn't end, so it needs no new one"),
             Self::NotShareable => f.write_str("This can't be shared"),
             Self::List(message) => f.write_str(message),
         }
@@ -180,6 +183,25 @@ impl Shares {
         }
         share.revision = revision(record).ok_or(ShareError::NotShareable)?;
         storage.replace(&share.file_id, file.content_type, &file.bytes).await?;
+        self.put(&share)?;
+        Ok(share)
+    }
+
+    /// Makes a new link in place of one that ends by itself, or that is from
+    /// before the account's links did. An old one works until its end.
+    pub async fn renew(
+        &self,
+        storage: &dyn CloudStorage,
+        workspace_id: &str,
+        artifact_id: &str,
+    ) -> Result<Share, ShareError> {
+        let _changing = self.changing.lock().await;
+        let mut share = self.of_account(storage, workspace_id, artifact_id)?;
+        let link = share.link.as_ref().ok_or(ShareError::NotShared)?;
+        if link.expires_at.is_none() && !storage.links_expire() {
+            return Err(ShareError::StaysValid);
+        }
+        share.link = Some(storage.create_link(&share.file_id, link.audience).await?);
         self.put(&share)?;
         Ok(share)
     }

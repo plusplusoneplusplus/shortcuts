@@ -63,6 +63,7 @@ mod kusto;
 pub mod language_servers;
 pub mod live;
 pub mod live_config;
+pub(crate) mod markdown_page;
 pub mod mcp_client;
 pub mod mcp_sign_ins;
 pub mod messaging;
@@ -82,9 +83,12 @@ mod own_chat_ends;
 mod own_chat_histories;
 mod own_mcp;
 mod own_messages;
+mod own_peers;
 mod own_phones;
+mod own_project_pauses;
 mod own_projects;
 mod own_providers;
+mod own_questions;
 mod own_queues;
 mod own_sandboxes;
 mod own_skills;
@@ -500,6 +504,12 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
             return Ended::before_ready(2);
         }
     };
+    if let (Some(logs), false) = (&stores.logs, options.without_node) {
+        if let Err(error) = log_lines::show(logs.clone()) {
+            eprintln!("[coc-server] {error}");
+            return Ended::before_ready(2);
+        }
+    }
     let turns_here = match chat_turns_here(&stores, &entry) {
         Ok(turns) => turns,
         Err(error) => {

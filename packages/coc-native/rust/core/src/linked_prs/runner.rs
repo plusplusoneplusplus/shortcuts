@@ -7,7 +7,7 @@
 use std::future::Future;
 
 use super::moves::Moved;
-use super::plans::{Asked, Plan, PlanPart};
+use super::plans::{Asked, Plan, PlanPart, Pushed};
 use super::{
     held, next_steps, part_states, Base, Checks, OpenPart, Part, PartPullRequest, PartState,
     Progress, Step,
@@ -171,12 +171,22 @@ impl PlanPart {
 
 /// Reads the part's thread, and stores what is new about the part.
 async fn look(part: &mut PlanPart, host: &impl Host) -> Done<Thread> {
-    let thread = match part.thread.as_deref().filter(|_| !part.merged) {
+    let mut thread = match part.thread.as_deref().filter(|_| !part.merged) {
         Some(thread) => host.look(thread).await?,
         None => return Ok(Thread::Missing),
     };
     let mut seen = part.clone();
     seen.lost = false;
+    if let (Thread::Ready(sandbox), Some(pushed)) = (&mut thread, &part.pushed) {
+        match &mut sandbox.pull_request {
+            // Its checks and conflicts are those of the old commit.
+            Some(pr) if pr.state == PullRequestState::Open && pr.head == pushed.before => {
+                pr.head.clone_from(&pushed.head);
+                (pr.checks, pr.conflicts) = (Checks::Pending, false);
+            }
+            _ => seen.pushed = None,
+        }
+    }
     match &thread {
         Thread::Failed(reason) => {
             seen.stuck.get_or_insert_with(|| reason.clone());
@@ -309,9 +319,13 @@ async fn carry_out(
             let branch = branch_of(plan, onto.as_deref())?;
             let thread = part.thread.as_deref().ok_or("it has no thread")?;
             let moved = host.move_commits(thread, branch, own_from).await?;
-            if let Moved::Done { own_from, .. } = moved {
+            if let Moved::Done { own_from, head } = moved {
+                let before = sandbox.pull_request.as_ref().map(|pr| pr.head.clone());
+                let pushed = before.filter(|before| *before != head);
+                let pushed = pushed.map(|before| Pushed { before, head });
                 let change = move |part: &mut PlanPart| {
                     (part.sits_on, part.own_from, part.asked) = (onto, Some(own_from), None);
+                    part.pushed = pushed;
                 };
                 return host.change(part, change).await;
             }
@@ -433,6 +447,9 @@ mod tests {
                 repo_url: "https://github.com/acme/app".into(),
                 main_branch: "main".into(),
                 parts: vec![part("a", None), part("b", Some("a"))],
+                chat: Some("chat".into()),
+                told: None,
+                times_told: 0,
             };
             plans.add("project", &plan, 1).unwrap();
             Fake {
@@ -580,6 +597,56 @@ mod tests {
         f.merged("b");
         assert_eq!(f.pass().await, [""; 0]);
         assert!(f.part("b").merged);
+    }
+
+    #[tokio::test]
+    async fn the_old_commit_does_not_count_after_a_push() {
+        let f = Fake::new();
+        f.pass().await;
+        f.set("a", "m1", Some(("main", "a1", Pending)));
+        f.pass().await;
+        f.set("b", "a1", Some(("a-branch", "b1", Passed)));
+        f.pass().await;
+        f.merged("a");
+        f.set("b", "a1", Some(("main", "b1", Passed)));
+        *f.moved.lock().unwrap() = Moved::Done { own_from: "m2".into(), head: "b2".into() };
+        assert_eq!(f.pass().await, ["move t1 after a1 onto main"]);
+
+        // GitHub still shows the old commit: passed, or in conflict with main.
+        assert_eq!(f.pass().await, [""; 0]);
+        f.with("b", |sandbox| sandbox.pull_request.as_mut().unwrap().conflicts = true);
+        assert_eq!(f.pass().await, [""; 0]);
+        // A conflict of the new one counts.
+        f.with("b", |sandbox| sandbox.pull_request.as_mut().unwrap().head = "b2".into());
+        let log = f.pass().await;
+        assert!(log[0].starts_with("tell t1: Your pull request conflicts with main"), "{log:?}");
+        assert_eq!(f.part("b").pushed, None);
+        f.set("b", "a1", Some(("main", "b2", Passed)));
+        assert_eq!(f.pass().await, ["merge pr-b at b2"]);
+    }
+
+    #[test]
+    fn the_chat_hears_of_stuck_parts_and_of_the_end() {
+        let f = Fake::new();
+        let plan = || f.plans.get("project", "p").unwrap().unwrap();
+        assert_eq!(plan().news(), None);
+        let stuck = |part: &mut PlanPart| part.stuck = Some("It is lost.".into());
+        f.plans.change_part("project", "p", &f.part("b"), 2, stuck).unwrap();
+        let news = plan().news();
+        assert!(news.as_ref().unwrap().ends_with("page.\n\n- B: It is lost."), "{news:?}");
+        f.plans.told("project", "p", news.clone(), 3).unwrap();
+        assert_eq!((plan().told, plan().times_told), (news, 1));
+        f.plans.try_again("project", "p", "b", 4).unwrap();
+        f.plans.told("project", "p", plan().news(), 5).unwrap();
+        assert_eq!((plan().told, plan().times_told), (None, 1));
+        for id in ["a", "b"] {
+            let merged = move |part: &mut PlanPart| {
+                (part.merged, part.pull_request) = (true, Some(format!("pr-{id}")));
+            };
+            f.plans.change_part("project", "p", &f.part(id), 6, merged).unwrap();
+        }
+        let end = "All 2 linked pull requests of \"Big\" have merged into main:\n\n- [A](pr-a)\n- [B](pr-b)";
+        assert_eq!(plan().news().as_deref(), Some(end));
     }
 
     #[tokio::test]

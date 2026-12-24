@@ -946,7 +946,7 @@ jobs:
       - uses: ./.github/actions/native-artifact
         with:
           os: ubuntu-latest
-          executables: coc-symbols-lsp.*
+          executables: coc-symbols-lsp.* coc-server.*
 
       - name: Run Playwright E2E tests (shard ${{ matrix.shard }}/4)
         working-directory: packages/coc

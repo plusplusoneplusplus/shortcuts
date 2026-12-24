@@ -72,6 +72,7 @@ impl Inbound for There {
 struct Server {
     front: Front,
     threads: Documents,
+    starts: ThreadStarts,
     there: There,
     _other: PeerChannel,
     _remote: Remote,
@@ -101,7 +102,7 @@ async fn start() -> Server {
         sandboxes: Some(sandboxes),
         remote_servers: Some(servers),
         peer_channel: Some(links),
-        thread_starts: Some(starts),
+        thread_starts: Some(starts.clone()),
         ..Stores::default()
     };
     let reported = json!({ "state": "reported" }).to_string();
@@ -132,7 +133,7 @@ async fn start() -> Server {
         "createdAt": "2026-12-24T07:00:00.000Z", "updatedAt": "2026-12-24T07:00:00.000Z",
     });
     threads.put("group-p", "rt1", &link.to_string(), 0).unwrap();
-    Server { front, threads, there, _other: other, _remote: remote, _data: data }
+    Server { front, threads, starts, there, _other: other, _remote: remote, _data: data }
 }
 
 impl Server {
@@ -227,4 +228,50 @@ async fn a_run_that_ended_on_another_server_goes_back_to_its_chat_once() {
     let link: Value =
         serde_json::from_str(&server.threads.get("group-p", "rt1").unwrap().unwrap()).unwrap();
     assert_eq!(link["reportKey"], report["key"], "{link}");
+}
+
+/// `thread.run` without Node: the run goes into its thread's ledger, only from
+/// the server that runs the thread, and the report pass hands it back.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_told_by_its_server_is_kept_and_handed_back() {
+    let server = start().await;
+    server.listed().await;
+    server.front.node_got();
+    let reports = server.starts.reports();
+    let link = || -> Value {
+        serde_json::from_str(&server.threads.get("group-p", "rt1").unwrap().unwrap()).unwrap()
+    };
+    let chat = json!({ "processId": "c1", "status": "failed", "endTime": ENDED, "title": "Fix" });
+    let run = coc_native_core::ralph::json::Js::from_value(&json!({
+        "sandbox": { "id": "sb1", "chats": [chat] },
+        "result": { "reply": "It broke.", "error": "boom" },
+    }));
+    let before = link();
+    // Another server can't tell this one's run.
+    assert_eq!(reports.run_ended("group-p", run.clone(), "elsewhere").await, Ok(true));
+    assert_eq!(link(), before);
+    assert_eq!(reports.run_ended("group-p", run.clone(), "there").await, Ok(true));
+    assert_ne!(link(), before, "the run is in the thread's ledger");
+    let mut offered = vec![];
+    for _ in 0..200 {
+        let got = server.front.node_got();
+        offered.extend(
+            got.into_iter().filter(|(path, _)| path.ends_with("/query/sandbox-thread-report")),
+        );
+        if !offered.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(offered.len(), 1, "{offered:?}");
+    let body: Value = serde_json::from_str(&offered[0].1).unwrap();
+    let report: Value = serde_json::from_str(body["report"].as_str().unwrap()).unwrap();
+    assert_eq!(report["parentProcessId"], "p1", "{report}");
+
+    // A thread still starting here waits for its run.
+    let mut starting = before.clone();
+    starting["state"] = json!("preparing");
+    starting["processId"] = Value::Null;
+    server.threads.put("group-p", "rt1", &starting.to_string(), 0).unwrap();
+    assert_eq!(reports.run_ended("group-p", run, "there").await, Ok(false));
 }
