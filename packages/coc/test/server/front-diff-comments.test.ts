@@ -12,7 +12,7 @@ it('a diff comment changed by coc-server reaches the open pages', async () => {
         const sent: unknown[] = [];
         const { handle } = diffCommentsFrontRegistration({
             store: { getDatabase: () => database },
-            getWsServer: () => ({ broadcastProcessEvent: message => { sent.push(message); } }),
+            getWsServer: () => ({ broadcastProcessEvent: message => { sent.push(message); }, broadcastFileEvent: () => {} }),
         }).events!['diff-comment-changed'];
         const at = { workspaceId: 'ws', storageKey: manager.hashContext(context) };
         await handle({ ...at, action: 'added', commentId: comment.id });
@@ -25,4 +25,14 @@ it('a diff comment changed by coc-server reaches the open pages', async () => {
     } finally {
         database.close();
     }
+});
+
+it('a comment on a task file that coc-server resolved reaches the open pages', () => {
+    const sent: unknown[] = [];
+    const { handle } = diffCommentsFrontRegistration({
+        store: {} as never,
+        getWsServer: () => ({ broadcastProcessEvent: () => {}, broadcastFileEvent: (...event) => { sent.push(event); } }),
+    }).events!['file-comment-resolved'];
+    void handle({ filePath: 'plan.md', commentId: 'c' });
+    expect(sent).toEqual([['plan.md', { type: 'comment-resolved', filePath: 'plan.md', commentId: 'c' }]]);
 });

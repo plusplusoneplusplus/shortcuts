@@ -748,6 +748,26 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         expect(seen).toEqual([['first', 'resolved'], ['second', 'open']]);
     }, 60_000);
 
+    it('resolves every comment on a diff when the AI names none', async () => {
+        const target = { repoId: REPO, kind: 'diff', key: '' };
+        const seen = await same(async host => {
+            const comments = host.client(CommentService);
+            const { comment } = await comments.createComment({ target, data: {
+                filePath: 'a.ts', comment: 'why?', status: 'open', selectedText: 'a',
+                selection: { diffLineStart: 1, diffLineEnd: 1, side: 'added', startColumn: 1, endColumn: 2 },
+                context: { filePath: 'a.ts', oldRef: 'a', newRef: 'b', repositoryId: REPO },
+            } });
+            const [storageKey, commentId] = JSON.parse(Buffer.from(comment!.id, 'base64url').toString()).slice(-2);
+            const id = await host.open('hello', {
+                context: { resolveDiffCommentsMulti: { files: [{ storageKey, commentIds: [commentId], filePath: 'a.ts' }], wsId: REPO, oldRef: 'a', newRef: 'b' } },
+            });
+            await host.settled(id, 'completed', 2);
+            const { comments: after } = await comments.listComments({ target: { ...target, key: storageKey } });
+            return after.map(({ data }) => [data!.comment, data!.status]);
+        });
+        expect(seen).toEqual([['why?', 'resolved']]);
+    }, 60_000);
+
     describe.each(['copilot', 'claude'])('compacts a %s chat', provider => {
         // Which CLI Node compacts on depends on what other chats left running.
         const about = provider === 'copilot' ? /^session\./ : /./;
