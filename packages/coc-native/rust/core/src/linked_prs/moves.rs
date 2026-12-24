@@ -39,6 +39,9 @@ pub enum Moved {
     Conflict { files: Vec<String> },
     /// Its thread has to do the move, because a rebase would drop its merges.
     HasMerges,
+    /// Its thread has to do the move: the branch was rewritten, so which
+    /// commits are its own is no longer known.
+    Rewritten,
     /// Its thread left changes that are not committed.
     Uncommitted,
     /// The remote branch has commits the sandbox lacks.
@@ -93,11 +96,13 @@ pub async fn move_commits(part: Move<'_>, host: &impl Host) -> Done<Moved> {
         .await?
         .ok_or_else(|| ToolError::new(format!("The remote has no branch {onto}")))?;
     let own_from = git.commit(own_from).await?;
-    if own_from == onto_commit {
+    // Also when its thread did the move, or an earlier answer was lost.
+    if git.contains(&from, &onto_commit).await? {
+        let own_from = onto_commit;
         return Ok(Moved::Done { own_from, head: from });
     }
     if !git.contains(&from, &own_from).await? {
-        return Err(ToolError::new(format!("{branch} no longer contains {own_from}")));
+        return Ok(Moved::Rewritten);
     }
     if !git.run(&["rev-list", "--merges", &format!("{own_from}..{from}")]).await?.is_empty() {
         return Ok(Moved::HasMerges);
@@ -560,7 +565,6 @@ mod tests {
     #[tokio::test]
     async fn refuses_what_it_cannot_judge() {
         let f = Fixture::new();
-        let unrelated = f.push("below", "below", "2\n");
         let error = |part: Move<'static>| async move {
             let host = TestHost(Mutex::new(Box::new(|_| None)));
             move_commits(part, &host).await.unwrap_err().message
@@ -570,12 +574,27 @@ mod tests {
         assert_eq!(error(Move { onto: "part", ..part }).await, "Can't move part onto itself");
         assert_eq!(error(Move { branch: "below", ..part }).await, "The sandbox is not on below");
         assert_eq!(error(Move { onto: "gone", ..part }).await, "The remote has no branch gone");
-        git(&f.work, &["fetch", "-q"]).unwrap();
-        let not_below: &'static str = unrelated.clone().leak();
-        assert_eq!(
-            error(Move { own_from: not_below, ..part }).await,
-            format!("part no longer contains {unrelated}")
-        );
         f.assert_untouched();
+    }
+
+    #[tokio::test]
+    async fn knows_when_the_thread_did_the_move() {
+        let f = Fixture::new();
+        // The lower part was rewritten, so its old commits are gone.
+        git(&f.other, &["checkout", "-q", "--detach", "origin/main"]).unwrap();
+        let below = commit(&f.other, "below", "2\n");
+        git(&f.other, &["push", "-q", "-f", "origin", "HEAD:refs/heads/below"]).unwrap();
+        git(&f.work, &["fetch", "-q"]).unwrap();
+        git(&f.work, &["rebase", "-q", "--onto", "origin/below", &f.own_from]).unwrap();
+        // Its rebase is not pushed yet, so the two branches differ.
+        assert_eq!(f.run().await.unwrap(), Moved::PushedByOthers);
+        git(&f.work, &["push", "-q", "-f", "origin", "part"]).unwrap();
+        f.assert_moved(&f.run().await.unwrap(), &below);
+
+        // The base moved on again: nothing tells the part's own commits now.
+        git(&f.other, &["checkout", "-q", "--detach", "origin/main"]).unwrap();
+        commit(&f.other, "below", "3\n");
+        git(&f.other, &["push", "-q", "-f", "origin", "HEAD:refs/heads/below"]).unwrap();
+        assert_eq!(f.run().await.unwrap(), Moved::Rewritten);
     }
 }
