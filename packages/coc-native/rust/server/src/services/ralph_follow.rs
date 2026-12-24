@@ -30,7 +30,7 @@ use tokio::runtime::Handle;
 use tokio_util::sync::CancellationToken;
 
 use super::chat_queue::{head, workspace_of};
-use super::ralph_runs::{is_folder, now, repo_limit, show_phase, units};
+use super::ralph_runs::{group_chats, is_folder, now, repo_limit, show_phase, units};
 use super::ralph_starts::head_commit;
 use crate::chat_database::ChatDatabase;
 use crate::chat_messages::values::{slice, string, text};
@@ -438,8 +438,9 @@ impl RunHost for Host {
     fn store(&mut self, op: &Js) -> Result<Js, StoreError> {
         let answer = session_store::run(&self.data_dir, op, &self.now)?;
         if run::writes_record(op) {
-            let of = |key: &str| op.prop(key).js_string();
-            let body = json!({ "workspaceId": of("ws"), "sessionId": of("sid") });
+            let (repo, session) = (op.prop("ws").js_string(), op.prop("sid").js_string());
+            group_chats(&self.database, &self.data_dir, &repo, &session);
+            let body = json!({ "workspaceId": repo, "sessionId": session });
             self.on.block_on(send_event(&self.node, "ralph-session-changed", &body));
         }
         Ok(answer)

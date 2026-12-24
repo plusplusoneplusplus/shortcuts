@@ -90,7 +90,7 @@ Module._resolveFilename = (request, ...rest) => request.startsWith('@anthropic-a
     : resolve(request, ...rest);
 require(${JSON.stringify(COC_ENTRY)});
 `);
-        fs.writeFileSync(path.join(this.dir, 'data/config.yaml'),
+        fs.writeFileSync(path.join(this.dir, 'data/config.yaml'), 'ralph:\n  enabled: true\n' +
             'defaultProvider: copilot\nclaude:\n  enabled: true\ncodex:\n  enabled: true\ndangerousCommandGuard:\n  enabled: true\nterminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\ncron:\n  enabled: true\n');
         await this.serve();
         await this.client(ProjectService).createRepo({ id: REPO, rootPath: path.join(this.dir, 'repo'), name: 'turns' });
@@ -642,12 +642,19 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
                 expect(automation!.ralph!.phase).toBe(phase);
                 return { id, record: automation!.ralph!.record, sections: automation!.ralph!.sections.map(({ iteration, signal }) => [iteration, signal]) };
             });
-            /** As {@link same}, with the tasks that were queued. */
+            /** As {@link same}, with the tasks that were queued and how the chat list groups the chats. */
             const sameRun = <T>(play: (host: Host) => Promise<T>, sent: RegExp) => same(async host => {
                 const tasks = () => host.query('SELECT id, type, status, payload, config, error FROM queue_tasks ORDER BY rowid');
-                const known = new Set(tasks().map(({ id }) => id));
+                const groups = () => host.query('SELECT group_id, type, title, status, hidden, extra, completed_at IS NOT NULL AS ended FROM task_groups ORDER BY rowid');
+                const known = new Set([...tasks(), ...groups()].map(({ id, group_id }) => id ?? group_id));
                 const seen = await play(host);
-                return { seen, tasks: tasks().filter(({ id }) => !known.has(id)) };
+                return {
+                    seen,
+                    tasks: tasks().filter(({ id }) => !known.has(id)),
+                    groups: groups().filter(({ group_id }) => !known.has(group_id)).map(group => ({
+                        group, members: host.query(`SELECT role, task_id, process_id, item_key, member_index FROM task_group_members WHERE group_id = '${String(group.group_id)}' ORDER BY id`),
+                    })),
+                };
             }, sent, false, [alone, hosts[1]]);
             const shown = ({ record, sections }: Awaited<ReturnType<typeof run>>) => ({ record, sections });
 
@@ -730,6 +737,26 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
                     await host.send(id, 'and then?');
                     await host.settled(id, 'completed', 4);
                     return words(host, id);
+                }, about);
+            }, 60_000);
+
+            it('keeps the goal that an interview wrote, until the talk goes on', async () => {
+                await sameRun(async host => {
+                    const { ralph } = await host.client(AutomationService).createAutomation({
+                        ralph: { kind: { case: 'launch', value: { goalSpec: 'hello', repoId: REPO, entryPoint: 'grill', ai: { provider } } } },
+                    });
+                    const id = ralph!.chatId;
+                    const goal = async (turns: number) => {
+                        await host.settled(id, 'completed', turns);
+                        const { ralphGoal: kept, goalFilePath: file } = JSON.parse(String(host.chat(id).metadata));
+                        return { kept, text: file && fs.readFileSync(file, 'utf8') };
+                    };
+                    const asked = await goal(2);
+                    await host.send(id, 'write the goal');
+                    const written = await goal(4);
+                    expect(written).toMatchObject({ kept: { turnIndex: 3 }, text: expect.stringContaining('Say hello') });
+                    await host.send(id, 'and then?');
+                    return [asked, written, await goal(6), words(host, id)];
                 }, about);
             }, 60_000);
         });
@@ -1172,8 +1199,11 @@ describe.skipIf(why !== undefined).each(['node', 'server'] as const)(`messages c
 });
 
 describe.skipIf(why !== undefined)(`pull request fixes${why ? ` [skipped: ${why}]` : ''}`, () => {
-    /** A chat whose pull request fails, watched by coc-server; `sender` sends it the fix. */
-    async function fixed(sender: 'node' | 'server', kills: readonly number[]) {
+    /**
+     * A chat whose pull request fails, watched by coc-server; `sender` sends it the fix.
+     * `kills`: after how many ms each run is cut off, or by which query once it finds a row.
+     */
+    async function fixed(sender: 'node' | 'server', kills: readonly (number | string)[]) {
         const github = await startFakeGitHub([{ number: 4, title: 'Change', head: '4'.repeat(40), base: 'f'.repeat(40), diff: '', createdAt: '2026-03-01T00:00:00Z', ci: 'broken' }]);
         const host = new Host('server', { COC_STORE_OWNER_PR_WATCHES: 'server', COC_STORE_OWNER_CHAT_DELIVERY: sender, COC_TEST_GITHUB_API: github.url });
         try {
@@ -1199,9 +1229,10 @@ describe.skipIf(why !== undefined)(`pull request fixes${why ? ` [skipped: ${why}
             } finally {
                 db.close();
             }
-            for (const ms of kills) {
+            for (const when of kills) {
                 await host.serve();
-                await new Promise(resolve => setTimeout(resolve, ms));
+                if (typeof when === 'number') {await new Promise(resolve => setTimeout(resolve, when));}
+                else {await vi.waitFor(() => expect(host.query(when)).not.toEqual([]), { timeout: 60_000, interval: 1 });}
                 await host.front.kill();
             }
             await host.serve();
@@ -1234,8 +1265,12 @@ describe.skipIf(why !== undefined)(`pull request fixes${why ? ` [skipped: ${why}
         expect(server.tasks).toEqual([{ priority: 'high', status: 'completed' }]);
     }, 120_000);
 
-    it('come once however often the servers are killed', async () => {
-        const { said } = await fixed('server', [50, 200, 400, 600, 900]);
+    it.each([
+        { cutOff: 'however often the servers are killed', kills: [50, 200, 400, 600, 900] },
+        // The watch looks again only in an hour.
+        { cutOff: 'when the servers are killed before the chat has it', kills: [`SELECT 1 FROM triggers WHERE event LIKE '%"state":"pending"%'`] },
+    ])('come once $cutOff', async ({ kills }) => {
+        const { said } = await fixed('server', kills);
         expect(said.filter(({ source }) => source !== null)).toHaveLength(1);
     }, 180_000);
 });

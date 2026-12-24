@@ -64,7 +64,7 @@ type Env = HashMap<String, String>;
 #[derive(Clone, Debug)]
 pub struct CliSettings {
     /// Where the search for `node_modules/@github` starts and walks up from:
-    /// the folder of CoC's Node entry.
+    /// the real folder of CoC's Node entry.
     pub start_dir: PathBuf,
     /// A program to start instead of the installed runtime (tests).
     pub program: Option<(String, Vec<String>)>,
@@ -81,7 +81,7 @@ impl CliSettings {
             .filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)))
             .collect();
         Some(Self {
-            start_dir: entry.parent()?.to_owned(),
+            start_dir: coc_base::paths::real_entry(entry).parent()?.to_owned(),
             program: None,
             home: coc_base::paths::home_dir()?,
             env,

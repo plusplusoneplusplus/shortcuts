@@ -48,6 +48,10 @@ export function createRalphSessionOps(ctx: RalphSessionOpsContext) {
         ...createRalphPromoteOps(ctx),
         /** Queues a task of a session that coc-server built. */
         enqueueTask: (task: CreateTaskInput): Promise<string> => ctx.bridge.enqueue(task),
+        /** Tells the pages that coc-server changed a session; it has grouped its chats already. */
+        publishChanged: (changed: { workspaceId: string; sessionId: string }): void => {
+            ctx.getWsServer?.()?.broadcastProcessEvent({ type: 'ralph-session-changed', ...changed });
+        },
         /** Tells the pages that a session waits for the user's answers. */
         publishAwaitingInput: (asking: { workspaceId: string; sessionId: string; processId: string; iteration: number }): void => {
             ctx.getWsServer?.()?.broadcastProcessEvent({ type: 'ralph-session-awaiting-input', ...asking });

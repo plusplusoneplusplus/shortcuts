@@ -88,7 +88,7 @@ const SWITCH_PREFIXES: [&str; 3] = ["COC_STORE_OWNER_", "COC_SERVICE_OWNER_", "C
 #[derive(Clone, Debug)]
 pub struct CodexLaunch {
     /// Where the search for `node_modules/@openai` starts and walks up from:
-    /// the folder of CoC's Node entry.
+    /// the real folder of CoC's Node entry.
     pub start_dir: PathBuf,
     /// A program to start instead of the installed Codex (tests).
     pub program: Option<(String, Vec<String>)>,
@@ -104,7 +104,7 @@ impl CodexLaunch {
             .filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)))
             .collect();
         Some(Self {
-            start_dir: entry.parent()?.to_owned(),
+            start_dir: coc_base::paths::real_entry(entry).parent()?.to_owned(),
             program: None,
             home: coc_base::paths::home_dir()?,
             env,

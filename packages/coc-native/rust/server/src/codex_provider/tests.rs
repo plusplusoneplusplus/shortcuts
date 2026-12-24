@@ -482,6 +482,24 @@ fn a_native_codex_is_found_above_the_entry() {
     panic!("found {missing:?} in an empty folder");
 }
 
+/// An installed `coc` is a link in a `bin` folder: the search starts where the
+/// link leads, as Node's does.
+#[cfg(unix)]
+#[test]
+fn the_search_starts_in_the_real_folder_of_a_linked_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let (dist, bin) = (root.join("lib/coc/dist"), root.join("bin"));
+    std::fs::create_dir_all(&dist).unwrap();
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::write(dist.join("index.js"), "").unwrap();
+    std::os::unix::fs::symlink("../lib/coc/dist/index.js", bin.join("coc")).unwrap();
+    assert_eq!(CodexLaunch::for_process(&bin.join("coc")).unwrap().start_dir, dist);
+    // An entry inside an `app.asar` is no file on disk.
+    let packed = root.join("app.asar/dist/index.js");
+    assert_eq!(CodexLaunch::for_process(&packed).unwrap().start_dir, root.join("app.asar/dist"));
+}
+
 #[test]
 fn input_is_text_or_text_and_images() {
     assert_eq!(input("hi", None, &[], None), "\"hi\"");

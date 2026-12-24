@@ -6,7 +6,6 @@
  * who listens that a session changed, asks, ended, or runs the goal of an
  * interview.
  */
-import { RalphSessionStore } from '@plusplusoneplusplus/coc-native';
 import type { CreateTaskInput } from '@plusplusoneplusplus/forge';
 import type { FrontRegistration } from '../front-events';
 import type { QueueLink } from '../queue/queue-link';
@@ -14,18 +13,17 @@ import type { QueueRuntimeConfig } from '../queue/queue-runtime-config';
 import type { RalphSessionOps } from './ralph-session-ops';
 
 export interface FrontRalphDeps {
-    dataDir: string;
-    ralphSessions: Pick<RalphSessionOps, 'capabilities' | 'enqueueTask' | 'executionAdmitted' | 'publishEnded' | 'publishAwaitingInput'>;
+    ralphSessions: Pick<RalphSessionOps, 'capabilities' | 'enqueueTask' | 'executionAdmitted' | 'publishChanged' | 'publishEnded' | 'publishAwaitingInput'>;
     queueConfig: Pick<QueueRuntimeConfig, 'getRalphFinalCheckPolicy'>;
     queueLink: QueueLink | undefined;
 }
 
-export function ralphFrontRegistration({ dataDir, ralphSessions, queueConfig, queueLink }: FrontRalphDeps): FrontRegistration {
+export function ralphFrontRegistration({ ralphSessions, queueConfig, queueLink }: FrontRalphDeps): FrontRegistration {
     return {
         events: {
             'ralph-session-changed': {
                 fields: ['workspaceId', 'sessionId'],
-                handle: ({ workspaceId, sessionId }) => new RalphSessionStore({ dataDir }).announceChange(workspaceId, sessionId),
+                handle: ({ workspaceId, sessionId }) => ralphSessions.publishChanged({ workspaceId, sessionId }),
             },
         },
         queries: {

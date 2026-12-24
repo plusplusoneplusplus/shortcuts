@@ -100,7 +100,8 @@ fn open_all(
         git_ops.open_in(folder).map_err(|error| error.message)?;
     }
     if let Some(pages) = &stores.web_pages {
-        pages.open(data_dir.clone(), dashboard(entry), host)?;
+        let entry = coc_base::paths::real_entry(entry);
+        pages.open(data_dir.clone(), dashboard(&entry), host)?;
     }
     eprintln!("[coc-server] data folder: {shown}");
     Ok(())
