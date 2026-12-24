@@ -27,7 +27,7 @@ export interface MessagingConnectionOps {
     accounts?: Pick<AccountChatsRuntime, 'network' | 'getStatus' | 'updateConfig' | 'reconnect'>[];
     /** The accounts when `coc-server` has them, instead of `accounts`. */
     frontAccounts?: Pick<FrontAccountChats, 'isAbout' | 'connections'>;
-    /** IC3 own-commands connectivity status, when that runtime runs. */
+    /** IC3 own-commands connectivity status, when that runtime runs; a promise when `coc-server` runs it. */
     teamsIc3OwnCommandsStatus?: () => unknown;
     /** Teams reactions runtime status, when that runtime runs. */
     teamsReactionsStatus?: () => unknown;
@@ -74,17 +74,17 @@ function connection(ops: MessagingConnectionOps, provider: MessagingProvider): C
 }
 
 /** An optional status: absent or failing = unset. */
-function optional(read: (() => unknown) | undefined): JsonObject | undefined {
+async function optional(read: (() => unknown) | undefined): Promise<JsonObject | undefined> {
     if (!read) {return undefined;}
-    try { return struct(read()); } catch { return undefined; }
+    try { return struct(await read()); } catch { return undefined; }
 }
 
 /** The parts of the Teams connection's answer that stay in this server when `coc-server` owns the connection. */
-export function teamsConnectionParts(ops: MessagingConnectionOps) {
+export async function teamsConnectionParts(ops: MessagingConnectionOps) {
     return {
         features: teams(ops).getFeatures(),
-        ownCommands: optional(ops.teamsIc3OwnCommandsStatus),
-        reactions: optional(ops.teamsReactionsStatus),
+        ownCommands: await optional(ops.teamsIc3OwnCommandsStatus),
+        reactions: await optional(ops.teamsReactionsStatus),
     };
 }
 
@@ -102,8 +102,8 @@ export function createMessagingConnectionRpcs(ops: MessagingConnectionOps = {}):
             if (req.provider !== MessagingProvider.TEAMS) {return { status: current };}
             return {
                 status: current,
-                ic3OwnCommands: optional(ops.teamsIc3OwnCommandsStatus),
-                reactions: optional(ops.teamsReactionsStatus),
+                ic3OwnCommands: await optional(ops.teamsIc3OwnCommandsStatus),
+                reactions: await optional(ops.teamsReactionsStatus),
             };
         }),
 

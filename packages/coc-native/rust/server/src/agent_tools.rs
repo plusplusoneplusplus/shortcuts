@@ -829,7 +829,7 @@ impl BoundHost<'_> {
                 (Some(transforms), Some(node)) => {
                     let (state, questions) = (next(), next());
                     let folder = self.context.prop("workingDirectory").js_string();
-                    Ok(decisions::evaluate(transforms, node, state, questions, &folder).await)
+                    Ok(decisions::evaluate(transforms, node, state, questions, &folder, true).await)
                 }
                 _ => self.host.node(op, args.collect()).await,
             },

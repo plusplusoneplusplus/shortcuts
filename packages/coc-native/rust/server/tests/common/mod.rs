@@ -7,6 +7,7 @@ pub mod graph;
 pub mod microsoft;
 pub mod phone;
 pub mod remote;
+pub mod queue;
 
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -342,6 +343,9 @@ impl Front {
         }
         if let Some(runs) = &stores.schedule_runs {
             tokio::spawn(runs.clone().start(node.clone()));
+        }
+        if let Some(results) = &stores.thread_results {
+            results.start(node.clone());
         }
         if let Some(replies) = &stores.project_replies {
             tokio::spawn(replies.clone().start(node.clone()));

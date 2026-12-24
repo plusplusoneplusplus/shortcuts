@@ -14,23 +14,24 @@
 //!
 //! The JavaScript regexes run on `regress`, so `\b`, `\s`, `^`/`$` with the
 //! `m` flag and `.` keep their JavaScript meaning. Operations on one session
-//! hold the session store's per-session lock.
+//! hold the session store's per-session lock, and its file lock when they write.
 
-use std::fs;
 use std::sync::LazyLock;
+use std::{fmt, fs};
 
 use regress::Regex;
 use sha2::{Digest, Sha256};
 
 use super::json::Js;
 use super::session_store::{
-    mkdir_p, read_text, session_dir, session_lock, StoreError, StoreErrorKind,
+    lock_sessions, mkdir_p, read_text, session_dir, session_lock, StoreError, StoreErrorKind,
 };
 use crate::forge_queue::to_queue_process_id;
 use crate::forge_skills::node_path;
 use crate::forge_utils::js_trim;
 
 const GRILLING_FILE: &str = "grilling.json";
+const ADMISSION_FILE: &str = "admission.json";
 const INVALID_IDENTITY: &str = "Invalid Ralph session identity";
 const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
 
@@ -49,6 +50,16 @@ pub enum GrillingError {
 impl From<StoreError> for GrillingError {
     fn from(error: StoreError) -> Self {
         GrillingError::Store(error)
+    }
+}
+
+impl fmt::Display for GrillingError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(match self {
+            Self::Store(error) => &error.message,
+            Self::Json(_) => "the file is not valid JSON",
+            Self::Zod(issues) => issues,
+        })
     }
 }
 
@@ -579,6 +590,43 @@ pub fn project(data_dir: &str, workspace_id: &str, session_id: &str, process: &J
     Ok(Js::obj(patch))
 }
 
+/// Adds the user's Start approval to `seen`, the state it was given for.
+/// Answers the new state, or `undefined` when the stored one is another by now.
+pub fn start(data_dir: &str, seen: &Js, start: Js) -> Result<Js> {
+    let text = |key: &str| seen.prop(key).js_string();
+    if read(data_dir, &text("workspaceId"), &text("sessionId"))? != *seen {
+        return Ok(Js::Undef);
+    }
+    let next = seen.spread(vec![("start", start)]);
+    write(data_dir, &next)?;
+    Ok(next)
+}
+
+/// The record of a launch that must happen only once: the goal, how it starts,
+/// `admitting`, `admitted` or `rejected`, and the result.
+fn admission_path(data_dir: &str, workspace_id: &str, session_id: &str) -> Result<String> {
+    let grilling = grilling_path(data_dir, workspace_id, session_id)?;
+    Ok(node_path::join(&[&dirname(&grilling), ADMISSION_FILE]))
+}
+
+pub fn read_admission(data_dir: &str, workspace_id: &str, session_id: &str) -> Result<Js> {
+    let Some(raw) = read_file(&admission_path(data_dir, workspace_id, session_id)?)? else {
+        return Ok(Js::Undef);
+    };
+    Js::parse(&raw).ok_or(GrillingError::Json(raw))
+}
+
+pub fn write_admission(
+    data_dir: &str,
+    workspace_id: &str,
+    session_id: &str,
+    admission: &Js,
+) -> Result<()> {
+    let file = admission_path(data_dir, workspace_id, session_id)?;
+    mkdir_p(&dirname(&file))?;
+    atomic_write(&file, &admission.stringify().unwrap_or_default())
+}
+
 /// `resolveRalphExecutionOwner` once the caller has a session and a data
 /// dir: the admitted `start.execution` when there is one (`undefined` when
 /// it runs remotely), else the child's own workspace and session.
@@ -595,8 +643,8 @@ pub fn execution_owner(data_dir: &str, workspace_id: &str, session_id: &str) -> 
 // ============================================================================
 
 /// Runs one operation: `op` is `read`, `write`, `validatedGoal`, `admit`,
-/// `reconcile`, `project` or `executionOwner`, with `ws`, `sid`, `state`, `processId` and
-/// `process` as each needs. Holds the session's lock.
+/// `reconcile`, `project`, `executionOwner` or `start`, with `ws`, `sid`, `state`,
+/// `processId`, `process` and `start` as each needs. Holds the session's lock.
 pub fn run(data_dir: &str, op: &Js) -> Result<Js> {
     let name = op.prop("op").js_string();
     let state = op.prop("state");
@@ -607,6 +655,8 @@ pub fn run(data_dir: &str, op: &Js) -> Result<Js> {
     };
     let lock = session_lock(&session_dir(data_dir, &ws, &sid));
     let _held = lock.lock().unwrap_or_else(|p| p.into_inner());
+    let writes = matches!(name.as_str(), "write" | "reconcile" | "start");
+    let _file = if writes { lock_sessions(data_dir, &ws)? } else { None };
     match name.as_str() {
         "read" => read(data_dir, &ws, &sid),
         "write" => write(data_dir, &state).map(|()| Js::Undef),
@@ -614,6 +664,7 @@ pub fn run(data_dir: &str, op: &Js) -> Result<Js> {
         "admit" => admit(data_dir, &ws, &sid, &op.prop("processId").js_string()),
         "reconcile" => reconcile(data_dir, &ws, &sid, &op.prop("process")),
         "project" => project(data_dir, &ws, &sid, &op.prop("process")),
+        "start" => start(data_dir, &state, op.prop("start")),
         "executionOwner" => execution_owner(data_dir, &ws, &sid),
         other => Err(plain(&format!("unknown Ralph grilling operation: {other}"))),
     }

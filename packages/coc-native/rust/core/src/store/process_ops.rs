@@ -14,6 +14,7 @@ use super::sql::{positional, text, text_column};
 use super::tool_output::Object;
 use super::workspace;
 use crate::forge_utils::preview::compute_message_preview;
+use crate::ralph::json::Js;
 use crate::shared_chat::{build_prompt_preview, INJECTED_PROMPT_BLOCK_TAGS};
 use crate::sqlite::process_reads::{self, ProcessFilter};
 use crate::sqlite::{Database, Error, Result, Row, Value};
@@ -227,6 +228,26 @@ pub fn insert_process_json(
 /// Insert one turn (`JSON.stringify(turn)`) of a process.
 pub fn insert_turn_json(database: &Database, process_id: &str, turn_json: &str) -> Result<()> {
     process::insert_turns(database, &[domain::turn_insert_row(turn_json, process_id)?])
+}
+
+/// Append `turn` to a process as its next one, as forge's
+/// `appendConversationTurn`; a user's turn also becomes the preview. Returns
+/// false when the process is gone.
+pub fn append_turn(database: &Database, process_id: &str, mut turn: Js, now: &str) -> Result<bool> {
+    database.transaction(|| {
+        if process::get_process_row(database, process_id)?.is_none() {
+            return Ok(false);
+        }
+        let index = conversation::claim_turn_index(database, process_id, false)?;
+        turn.set("turnIndex", Js::Num(index as f64));
+        insert_turn_json(database, process_id, &turn.stringify().unwrap_or_default())?;
+        let preview = match turn.prop("role") == Js::str("user") {
+            true => message_preview(&turn.prop("content").js_string()),
+            false => None,
+        };
+        conversation::touch_process(database, process_id, now, preview.as_deref())?;
+        Ok(true)
+    })
 }
 
 /// Apply a partial update (`JSON.stringify(updates)`, `Object.keys(updates)`).

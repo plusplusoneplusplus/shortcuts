@@ -14,9 +14,6 @@ use crate::transforms::{Failure, Transform, Transforms};
 
 const MODEL: &str = "gpt-6-luna";
 const LIMIT: Duration = Duration::from_secs(120);
-/// The first try and one more for an answer that does not fit.
-const ATTEMPTS: u32 = 2;
-
 /// Why there is no decision: a code of the decision API, the message, and
 /// details for the caller.
 pub(crate) struct Refusal {
@@ -93,16 +90,18 @@ fn add_usage(total: Js, usage: &Js) -> Js {
 }
 
 /// Answer `questions` about `state` for a chat that works in `folder`:
-/// `{ model, backend, answers, usage?, metadata }`, or `{ refused }`.
+/// `{ model, backend, answers, usage?, metadata }`, or `{ refused }`. An answer
+/// that does not fit is asked for once more only if `repair`.
 pub(crate) async fn evaluate(
     transforms: &Transforms,
     node: &Upstream,
     state: Js,
     questions: Js,
     folder: &str,
+    repair: bool,
 ) -> Js {
     let started = Instant::now();
-    let answer = decide(transforms, node, state, questions, folder).await;
+    let answer = decide(transforms, node, state, questions, folder, repair).await;
     let ms = started.elapsed().as_millis();
     match answer {
         Ok((answers, usage, attempts)) => Js::obj(vec![
@@ -132,6 +131,7 @@ async fn decide(
     state: Js,
     questions: Js,
     folder: &str,
+    repair: bool,
 ) -> Result<(Js, Js, u32), Refusal> {
     let body =
         Js::obj(vec![("backend", Js::str("copilot")), ("state", state), ("questions", questions)]);
@@ -179,7 +179,7 @@ async fn decide(
             }
             None => parsed.prop("errors"),
         };
-        if attempt == ATTEMPTS {
+        if attempt == 2 || !repair {
             return Err(Refusal {
                 details: Js::obj(vec![("errors", errors)]),
                 ..Refusal::new(
