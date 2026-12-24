@@ -54,13 +54,26 @@ describe.skipIf(why !== undefined).each([
     const link = (id: string) => links().find(item => item.id === id)!;
     const madeFor = (title: string) => read<{ json: string }>('far', "SELECT json FROM documents WHERE collection = 'sandboxes'")
         .map(({ json }) => JSON.parse(json) as { id: string; title: string }).filter(sandbox => sandbox.title === title);
-    /** The first message is queued once in the only sandbox of the thread. */
-    const startedOnce = async (id: string, title: string) => {
+    /**
+     * The first message is queued once in the only sandbox of the thread.
+     * `restarted`: the other server may have started again after the task
+     * ended, and Node drops the tasks that ended when it starts: then the
+     * chat of the message is what shows it was queued.
+     */
+    const startedOnce = async (id: string, title: string, restarted = false) => {
         await until(() => expect(link(id), JSON.stringify(link(id))).toMatchObject({ state: 'started' }));
         const made = madeFor(title);
         expect(made).toHaveLength(1);
         expect(link(id)).toMatchObject({ sandboxId: made[0].id, processId: `queue_first-${made[0].id}` });
-        expect(read('far', 'SELECT id FROM queue_tasks WHERE id = ?', `first-${made[0].id}`)).toHaveLength(1);
+        const tasks = read('far', 'SELECT id FROM queue_tasks WHERE id = ?', `first-${made[0].id}`);
+        if (restarted && host === 'node' && tasks.length === 0) {
+            // It ran: a chat still queued with no task would be a lost message.
+            const chats = read<{ status: string }>('far', 'SELECT status FROM processes WHERE id = ?', `queue_first-${made[0].id}`);
+            expect(chats).toHaveLength(1);
+            expect(chats[0].status).not.toBe('queued');
+        } else {
+            expect(tasks).toHaveLength(1);
+        }
         const [chat] = read<{ json: string }>('far', "SELECT json FROM documents WHERE collection = 'sandbox-first-chats' AND id = ?", made[0].id);
         expect(JSON.parse(chat.json)).toMatchObject({ state: 'started' });
     };
@@ -129,7 +142,8 @@ describe.skipIf(why !== undefined).each([
         if (cutOff.state === 'failed') {
             expect(cutOff.error).toEqual(expect.stringMatching(/./));
         } else {
-            await startedOnce(cutOff.id, 'Host killed');
+            // Killed after it started the message, whose task may have ended by then.
+            await startedOnce(cutOff.id, 'Host killed', true);
         }
 
         // Killed after it queued the first message, and before it kept that it did.
