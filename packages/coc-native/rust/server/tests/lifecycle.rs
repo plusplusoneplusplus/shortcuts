@@ -335,6 +335,15 @@ fn opens_its_data_folder_without_node() {
     let data = dir.path().join("data");
     std::fs::create_dir(&data).unwrap();
     std::fs::write(data.join("config.yaml"), "serve:\n  serverName: Lab\n").unwrap();
+    let account = r#"{"id":"github:github.com/me","provider":"github","host":"github.com","login":"me","source":"pat","addedAt":"2026-01-01T00:00:00.000Z"}"#;
+    let accounts = format!(r#"{{"version":1,"accounts":[{account}]}}"#);
+    std::fs::write(data.join("accounts.json"), accounts).unwrap();
+    let old_paste = data.join("repos").join("gone").join("paste-context").join("a.txt");
+    std::fs::create_dir_all(old_paste.parent().unwrap()).unwrap();
+    let day = Duration::from_secs(24 * 60 * 60);
+    let pasted = std::fs::File::create(&old_paste).unwrap();
+    pasted.set_modified(std::time::SystemTime::now() - day).unwrap();
+    drop(pasted);
     let entry = dist.join("index.js");
     let front = Front::start_with_env(
         "no-such-node",
@@ -379,7 +388,8 @@ fn opens_its_data_folder_without_node() {
     let init = Command::new("git").args(["init", "-q"]).arg(&folder).status();
     assert!(init.unwrap().success());
     std::fs::write(folder.join("a.txt"), "hi").unwrap();
-    let create = serde_json::json!({ "rootPath": folder });
+    let remote = "https://github.com/me/repo.git";
+    let create = serde_json::json!({ "rootPath": folder, "remoteUrl": remote });
     let repo = ask("ProjectService/CreateRepo", &create.to_string())["repo"].take();
     let status = ask("GitService/GetStatus", &format!(r#"{{"repoId":{}}}"#, repo["id"]));
     assert_eq!(status["changes"][0]["path"], "a.txt", "{status}");
@@ -390,6 +400,11 @@ fn opens_its_data_folder_without_node() {
     let id = repo["id"].as_str().unwrap();
     let address = format!("/api/raw?root=repo&id={id}&download=1&path=a.txt");
     assert_eq!(get(port, &address), (200, "hi".into()));
+
+    // Git's credential helper learns of the repo before the call is answered.
+    let roots = std::fs::read_to_string(data.join("accounts-git-roots.json")).unwrap();
+    assert!(roots.contains(&format!(r#""repoId":{}"#, repo["id"])), "{roots}");
+    assert!(!old_paste.exists());
 
     let (status, health) = get(port, "/api/health");
     assert_eq!(status, 200, "{health}");

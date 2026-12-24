@@ -4,7 +4,7 @@
 //! Handlers know the Node server by an address ([`Upstream`](crate::rpc::Upstream)).
 //! Here that address is this module's own loopback port, which refuses every
 //! request in the form its caller reads and names in the log, once, what was
-//! asked of Node. Only the questions in [`OwnAnswers`] get an answer.
+//! asked of Node. Only what [`OwnAnswers`] knows gets an answer.
 
 use std::collections::BTreeSet;
 use std::convert::Infallible;
@@ -35,7 +35,6 @@ use crate::streams;
 /// Whoever moves one takes its line out.
 const NOT_MOVED: &[&str] = &[
     "opening what phones, the chat apps, the queue, sandboxes, terminals and other CoC servers keep, which Node's first calls do",
-    "the start chores for connected accounts: the Git credential helper and its repos, old tokens' move to the system's store",
     "bringing back the chats a restart cut off",
     "CoC's own MCP server at /mcp and schedules fired from outside",
     "callers that are not on this computer, and calls in encodings only Node reads",
@@ -139,6 +138,10 @@ async fn own_answer(
         };
     }
     let path = path.strip_prefix(internal::PATH_PREFIX)?;
+    if let Some(name) = path.strip_prefix("event/") {
+        let answer = serde_json::json!({ "result": null });
+        return answers.hear(name).await.then(|| json_answer(StatusCode::OK, answer.to_string()));
+    }
     let name = path.strip_prefix("query/")?;
     let body = body.collect().await.map(|body| body.to_bytes()).unwrap_or_default();
     let body = serde_json::from_slice(&body).unwrap_or_default();

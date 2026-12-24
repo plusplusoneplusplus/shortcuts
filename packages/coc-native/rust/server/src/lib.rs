@@ -15,6 +15,7 @@ pub mod account_chats;
 pub mod accounts;
 pub mod acp_turns;
 pub mod agent_catalog;
+pub mod agent_git;
 pub mod agent_tools;
 pub mod azure_cli;
 pub mod batch;

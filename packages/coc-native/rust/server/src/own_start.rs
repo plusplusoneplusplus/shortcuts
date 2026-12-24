@@ -55,6 +55,9 @@ pub async fn open(
     served: Arc<OnceLock<Registry>>,
 ) -> Result<OwnAnswers, String> {
     let live = stores.settings.clone();
+    let (with_accounts, tokens_of) = (stores.accounts.is_some(), home.data_dir.clone());
+    let pasted = tokens_of.clone();
+    tokio::task::spawn_blocking(move || start_chores::old_pastes(&pasted));
     let (folder, dist) = (home.data_dir.clone(), coc_dist(&entry));
     let work = move || {
         open_all(&stores, &home, &entry, &host, port)?;
@@ -70,6 +73,10 @@ pub async fn open(
             tokio::task::spawn_blocking(move || start_chores::skills(&config, &folder, &dist));
         }
         tokio::spawn(start_chores::my_work_notes(live, folder));
+    }
+    opened.refresh_git_roots().await;
+    if with_accounts {
+        tokio::spawn(start_chores::tokens(tokens_of));
     }
     Ok(opened)
 }
