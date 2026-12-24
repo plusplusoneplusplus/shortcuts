@@ -62,8 +62,7 @@
 //!   `writesTurn: true` and the chat's `processId` (both switches on: this one
 //!   and `COC_STORE_OWNER_SQLITE=server`), the turn's reply is also written
 //!   here (`turn_writes`): each `chunk` and `tool` goes into the chat's live
-//!   turn too, and a cancelled turn fails its open tool calls. A reply that
-//!   cannot be stored fails the turn.
+//!   turn too, and a cancelled turn fails its open tool calls.
 //! - `answer` `{run, id, result?|error?}`, `steer` `{run, message}` →
 //!   `{steered}`, `abort` `{run}` (the turn ends with what it has), `detach`
 //!   `{run}` (the turn fails), `cancel` `{run}` (the caller's own signal).
