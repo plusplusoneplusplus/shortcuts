@@ -119,11 +119,16 @@ require(${JSON.stringify(COC_ENTRY)});
 
     /**
      * What the Copilot CLI has been sent, but for looks at its background tasks, which
-     * depend on timing. Node may tell it twice to abort.
+     * depend on timing. Node may tell it twice to abort a turn, also after it detached.
      */
     sent(): Sent[] {
-        return this.log('cli.log').filter(({ method }) => method !== 'session.tasks.list')
-            .filter(({ method }, at, kept) => method !== 'session.abort' || kept[at - 1]?.method !== method);
+        let aborted = false;
+        return this.log('cli.log').filter(({ method }) => {
+            const again = aborted && method === 'session.abort';
+            if (method === 'session.abort') {aborted = true;}
+            if (method === 'session.send') {aborted = false;}
+            return !again && method !== 'session.tasks.list';
+        });
     }
 
     /**

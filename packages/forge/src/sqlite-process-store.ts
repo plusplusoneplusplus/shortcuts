@@ -988,6 +988,7 @@ export class SqliteProcessStore implements ProcessStore {
                 limit: filter?.limit,
                 offset: filter?.offset,
                 includeArchived: filter?.includeArchived,
+                earlierIn: filter?.earlierIn,
             });
             if (page.total === 0) return empty;
             return {
@@ -1003,6 +1004,7 @@ export class SqliteProcessStore implements ProcessStore {
                     processType: row.processType,
                     workspaceId: row.workspaceId,
                     startTime: row.startTime,
+                    timestamp: row.timestamp,
                 })),
                 total: page.total,
             };

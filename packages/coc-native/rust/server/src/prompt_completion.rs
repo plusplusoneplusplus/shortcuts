@@ -32,7 +32,7 @@ use tokio::time::Instant;
 use crate::agent_catalog::Launch;
 use crate::chat_database::ChatDatabase;
 use crate::copilot_cli::CopilotCli;
-use crate::one_shot::{OneShots, Question};
+use crate::one_shot::{OneShots, Question, COPILOT_BACKSTOP};
 use crate::rpc::{self, Upstream};
 use crate::services::{failed, node_query_failed, Answer};
 
@@ -42,7 +42,6 @@ const KEEP_FOUND: Duration = Duration::from_secs(30);
 const KEEP_NOTHING: Duration = Duration::from_secs(8);
 const COPILOT: &str = "copilot";
 const WARM_UP_TIMEOUT_MS: f64 = 30_000.0;
-const COPILOT_BACKSTOP: Duration = Duration::from_secs(60);
 /// Asked once at the start, so the first real one is quick.
 const WARM_UP: &str = r#"Reply with JSON only: {"completion":null}"#;
 
@@ -289,11 +288,9 @@ impl PromptCompletion {
         let question = Question {
             prompt: prompt.to_owned(),
             model: Some(model.to_owned()).filter(|model| !model.is_empty()),
-            mode: None,
             // Copilot's is the deadline below, which also stops the model.
             limit: if copilot { COPILOT_BACKSTOP } else { limit },
-            work: false,
-            folder: None,
+            ..Question::default()
         };
         let reply = if copilot {
             let deadline = Instant::now() + limit;

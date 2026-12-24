@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
-use auth::{Account, ErrorCode as AuthCode};
+use auth::{Account, AuthError, ErrorCode as AuthCode};
 use coc_api::v1::{Channel, Team};
 use coc_connector::graph_request::{
     graph_channel_messages_url, graph_message_payload, graph_page_url, graph_page_valid,
@@ -42,13 +42,13 @@ const MAX_LIST_PAGES: usize = 100;
 /// Where a Graph token comes from.
 #[async_trait]
 pub trait GraphTokens: Send + Sync {
-    /// `None` when the sign-in gives none. Never logged.
+    /// Never logged.
     async fn token(
         &self,
         sign_in: &TeamsSignIn,
         account: &Account,
         force_refresh: bool,
-    ) -> Option<String>;
+    ) -> Result<String, AuthError>;
 }
 
 /// The sign-in that Node keeps with auth-sdk.
@@ -61,10 +61,13 @@ impl GraphTokens for StoredGraphTokens {
         sign_in: &TeamsSignIn,
         account: &Account,
         force_refresh: bool,
-    ) -> Option<String> {
-        let token = sign_in.token(account, force_refresh, None).await.ok()?;
+    ) -> Result<String, AuthError> {
+        let token = sign_in.token(account, force_refresh, None).await?;
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis();
-        (u128::from(token.expires_at) > now).then(|| token.access_token.expose().to_owned())
+        if u128::from(token.expires_at) <= now {
+            return Err(AuthError::new(AuthCode::TokenExpired));
+        }
+        Ok(token.access_token.expose().to_owned())
     }
 }
 
@@ -343,7 +346,7 @@ impl Graph {
         loop {
             let token = self.network.graph.token(&self.sign_in, account, refresh).await;
             let bearer =
-                token.and_then(|token| HeaderValue::from_str(&format!("Bearer {token}")).ok());
+                token.ok().and_then(|token| HeaderValue::from_str(&format!("Bearer {token}")).ok());
             let mut bearer = bearer.ok_or_else(sign_in_again)?;
             bearer.set_sensitive(true);
             let mut headers = HeaderMap::from_iter([(AUTHORIZATION, bearer)]);

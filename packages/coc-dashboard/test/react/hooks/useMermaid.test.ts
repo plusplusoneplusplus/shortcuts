@@ -27,6 +27,8 @@ function containerHtml(source: string): string {
 
 /** Fake runtime that renders like Mermaid with useMaxWidth: true. */
 function installFakeMermaid(): void {
+    // jsdom has no matchMedia, which the loader asks when the page names no theme.
+    document.documentElement.setAttribute('data-theme', 'light');
     (globalThis as any).mermaid = {
         initialize: vi.fn(),
         run: vi.fn(async ({ nodes }: { nodes: NodeListOf<Element> }) => {
