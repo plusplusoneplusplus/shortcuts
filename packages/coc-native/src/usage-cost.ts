@@ -13,6 +13,7 @@
 import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
 import type * as Bindings from './native-bindings';
 import type { TokenUsage } from './generated-agent-contract';
+import type { StoredTokenUsageTurn } from './sqlite';
 
 /** The slice of the addon this capability needs. */
 export interface NativeUsageCostAddon {
@@ -94,7 +95,7 @@ export interface CostTurn {
 }
 
 function usageInput(usage: unknown): Bindings.PartialTokenUsage | undefined {
-    return usage && typeof usage === 'object' ? usage as Bindings.PartialTokenUsage : undefined;
+    return usage && typeof usage === 'object' && !Array.isArray(usage) ? usage as Bindings.PartialTokenUsage : undefined;
 }
 
 /**
@@ -141,20 +142,45 @@ export interface UsageProcess {
     startTime?: string | number | Date;
     metadata?: { model?: unknown; provider?: unknown } | Record<string, unknown>;
     cumulativeTokenUsage?: TokenUsage;
+    usageTurns?: readonly UsageTurn[];
+}
+
+/** Usage and attribution fields read from one stored conversation turn. */
+export interface UsageTurn {
+    timestamp: string | number | Date;
+    model?: unknown;
+    provider?: unknown;
+    tokenUsage?: unknown;
 }
 
 function records(processes: readonly UsageProcess[]): Bindings.UsageRecordInput[] {
     const out: Bindings.UsageRecordInput[] = [];
     for (const process of processes) {
         const usage = usageInput(process.cumulativeTokenUsage);
-        if (!usage) continue;
         const metadata = (process.metadata ?? {}) as { model?: unknown; provider?: unknown };
+        const turns = (process.usageTurns ?? []).flatMap(turn => {
+            const tokenUsage = usageInput(turn.tokenUsage);
+            if (!tokenUsage) return [];
+            const model = typeof turn.model === 'string' && turn.model.trim() ? turn.model : metadata.model;
+            const provider = typeof turn.provider === 'string' && turn.provider.trim() ? turn.provider : metadata.provider;
+            const timestampMs = turn.timestamp instanceof Date
+                ? turn.timestamp.getTime()
+                : typeof turn.timestamp === 'number' ? turn.timestamp : new Date(turn.timestamp).getTime();
+            return [{
+                timestampMs,
+                model: typeof model === 'string' ? model : undefined,
+                provider: typeof provider === 'string' ? provider : undefined,
+                usage: tokenUsage,
+            }];
+        });
+        if (!usage && turns.length === 0) continue;
         out.push({
             id: process.id,
             startMs: new Date(process.startTime as string).getTime(),
             model: typeof metadata.model === 'string' ? metadata.model : undefined,
             provider: typeof metadata.provider === 'string' ? metadata.provider : undefined,
             usage,
+            turns,
         });
     }
     return out;
@@ -199,7 +225,7 @@ export function sumTokenUsage(usages: Iterable<TokenUsage>): TokenUsage {
     return loadNativeUsageCost().sumTokenUsage(input) as TokenUsage;
 }
 
-/** One chat's stored usage, with an estimated cost for its model. */
+/** One chat's stored usage, with turn costs priced on each turn's model. */
 export interface ChatTokenUsage {
     id: string;
     model: string;

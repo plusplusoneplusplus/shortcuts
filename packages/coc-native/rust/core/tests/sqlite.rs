@@ -2,7 +2,8 @@ use std::fs;
 
 use coc_native_core::sqlite::process_reads::{
     get_all_processes, get_all_processes_json, get_conversation_turns, get_conversation_turns_json,
-    get_process_summaries, list_recent_processes, ProcessFilter, RecentFilter,
+    get_process_summaries, get_token_usage_turns, list_recent_processes, ProcessFilter,
+    RecentFilter,
 };
 use coc_native_core::sqlite::process_search::{
     sanitize_fts_query, search_conversations, SearchFilter,
@@ -19,6 +20,36 @@ fn positional(values: impl IntoIterator<Item = Value>) -> Parameters {
 fn database_handles_can_cross_worker_threads() {
     fn assert_send_sync<T: Send + Sync>() {}
     assert_send_sync::<Database>();
+}
+
+#[test]
+fn token_usage_turn_read_selects_only_usage_fields_including_deleted_turns() {
+    let database = Database::open(":memory:", false).unwrap();
+    coc_native_core::store::schema::initialize(&database).unwrap();
+    database
+        .exec(
+            "INSERT INTO processes (id, workspace_id, status, start_time) VALUES \
+             ('one', 'ws', 'completed', '2026-12-10T00:00:00Z'), \
+             ('two', 'ws', 'completed', '2026-12-10T00:00:00Z'); \
+             INSERT INTO conversation_turns (process_id, turn_index, role, content, timestamp, token_usage, model, provider) \
+             VALUES ('one', 0, 'assistant', 'must not be read', '2026-12-11T00:00:00Z', '{\"inputTokens\":3}', 'm1', 'copilot'); \
+             INSERT INTO conversation_turns (process_id, turn_index, role, content, timestamp, token_usage, deleted_at) \
+             VALUES ('one', 1, 'assistant', 'deleted', '2026-12-12T00:00:00Z', '{\"inputTokens\":4}', '2026-12-13T00:00:00Z'); \
+             INSERT INTO conversation_turns (process_id, turn_index, role, content, timestamp, token_usage) \
+             VALUES ('two', 0, 'assistant', 'other chat', '2026-12-12T00:00:00Z', '{\"inputTokens\":5}');",
+        )
+        .unwrap();
+
+    let rows = get_token_usage_turns(&database, Some(&["one".to_owned()])).unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(
+        rows[0].keys().map(String::as_str).collect::<Vec<_>>(),
+        ["model", "process_id", "provider", "timestamp", "token_usage"]
+    );
+    assert_eq!(rows[0]["process_id"], Value::Text("one".into()));
+    assert_eq!(rows[0]["token_usage"], Value::Text("{\"inputTokens\":3}".into()));
+    assert_eq!(rows[1]["timestamp"], Value::Text("2026-12-12T00:00:00Z".into()));
+    assert_eq!(rows[1]["token_usage"], Value::Text("{\"inputTokens\":4}".into()));
 }
 
 #[test]

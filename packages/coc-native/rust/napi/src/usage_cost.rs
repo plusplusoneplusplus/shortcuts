@@ -5,7 +5,7 @@
 use coc_native_core::agent_contract::{
     AgentCostSource, PartialTokenUsage, TokenCostBreakdown, TokenUsage,
 };
-use coc_native_core::usage_cost::{self, CostTurn, UsageCounts, UsageRecord};
+use coc_native_core::usage_cost::{self, CostTurn, UsageCounts, UsageRecord, UsageTurn};
 use napi_derive::napi;
 
 /// What `usage` costs at a model's Copilot rates.
@@ -148,6 +148,16 @@ pub struct UsageRecordInput {
     pub model: Option<String>,
     /// `metadata.provider` when a string.
     pub provider: Option<String>,
+    pub usage: Option<PartialTokenUsage>,
+    pub turns: Option<Vec<UsageTurnInput>>,
+}
+
+/// One stored turn's usage and attribution fields.
+#[napi(object)]
+pub struct UsageTurnInput {
+    pub timestamp_ms: f64,
+    pub model: Option<String>,
+    pub provider: Option<String>,
     pub usage: PartialTokenUsage,
 }
 
@@ -184,6 +194,29 @@ fn records(input: &[UsageRecordInput]) -> Vec<UsageRecord> {
             start_ms: r.start_ms,
             model_key: usage_cost::usage_model_key(r.model.as_deref(), r.provider.as_deref()),
             usage: r.usage.clone(),
+            turns: r
+                .turns
+                .as_deref()
+                .unwrap_or_default()
+                .iter()
+                .map(|turn| {
+                    let model = turn
+                        .model
+                        .as_deref()
+                        .filter(|model| !model.trim().is_empty())
+                        .or_else(|| r.model.as_deref());
+                    let provider = turn
+                        .provider
+                        .as_deref()
+                        .filter(|provider| !provider.trim().is_empty())
+                        .or_else(|| r.provider.as_deref());
+                    UsageTurn {
+                        timestamp_ms: turn.timestamp_ms,
+                        model_key: usage_cost::usage_model_key(model, provider),
+                        usage: turn.usage.clone(),
+                    }
+                })
+                .collect(),
         })
         .collect()
 }
@@ -192,8 +225,9 @@ fn model_rows(rows: Vec<(String, TokenUsage)>) -> Vec<ModelUsage> {
     rows.into_iter().map(|(model, usage)| ModelUsage { model, usage }).collect()
 }
 
-/// Usage per day and model for processes started in the last `days` (all
-/// when undefined), days in `timeZone` (UTC when absent or unknown). Throws
+/// Usage per day and model for turns in the last `days` (all
+/// when undefined), days in `timeZone` (UTC when absent or unknown). Chat-total
+/// usage not represented by retained turns stays on the chat's start day. Throws
 /// `Invalid time value` for an unparsable start time.
 #[napi]
 pub fn aggregate_token_usage_stats(
