@@ -11,13 +11,10 @@ import { ProcessWebSocketServer, toProcessSummary, attachWebSocketUpgradeHandler
 import type { FrontPageSockets } from '../streaming/front-page-sockets';
 import { gitInfoCache } from '../git/git-info-cache';
 import { invalidateGitStatus } from '../git/repo-git-status';
-import type { AIProcess, ProcessStore, QueuedTask } from '@plusplusoneplusplus/forge';
+import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import { RepoQueueRegistry, toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import type { ScheduleManager } from '../schedule/schedule-manager';
-import { projectQueueTaskBotControl } from '../processes/bot-control-read-model';
-import { getServerLogger } from '../logging/server-logger';
-import { projectQueueJobModes } from '../shared/queue-job-mode';
 import { isRalphTask } from '@plusplusoneplusplus/coc-native';
 
 // ============================================================================
@@ -30,7 +27,7 @@ import { isRalphTask } from '@plusplusoneplusplus/coc-native';
  *
  * @param store           - Process store whose changes are forwarded over WS.
  * @param bridge          - Multi-repo bridge for drain and queue-change events.
- * @param registry        - Queue registry used to build aggregate queue snapshots.
+ * @param registry        - Queue registry: which queues hold a chat's tasks, and their counts for the log.
  * @param scheduleManager - Schedule manager for schedule-change events.
  */
 export function createWebSocketInfrastructure(
@@ -122,159 +119,32 @@ export function createWebSocketInfrastructure(
         if (((enabled && controlChanged) || modeChanged) && event.process
             && (event.type === 'process-added' || event.type === 'process-updated')) {
             const process = event.process;
-            for (const [repoPath, manager] of registry.getAllQueues()) {
+            for (const [, manager] of registry.getAllQueues()) {
                 const affectedRepoIds = new Set([...manager.getQueued(), ...manager.getRunning()]
                     .filter(task => task.type === 'chat'
                         && (task.payload.processId ?? task.processId ?? toQueueProcessId(task.id)) === process.id)
                     .map(task => task.repoId));
                 for (const repoId of affectedRepoIds) {
-                    if (repoId) broadcastQueueSnapshot({ repoPath, repoId, type: event.type });
+                    if (repoId) signalQueue({ repoId, type: event.type });
                 }
             }
         }
     };
 
-    // Helper to map task arrays to WS-friendly summaries
-    const mapQueued = (t: any, executionMode?: string | null) => ({
-        id: t.id, repoId: t.repoId, processId: t.processId, type: t.type, priority: t.priority,
-        ...(t.type === 'chat' ? { executionMode: executionMode ?? null } : {}),
-        status: t.status, displayName: t.displayName, createdAt: t.createdAt,
-        // Freeze state has to ride along: this payload replaces the SPA's queue
-        // wholesale on every change, so anything omitted here makes the frozen
-        // badge and the Unfreeze menu item vanish until the next HTTP refetch.
-        frozen: t.frozen, frozenUntil: t.frozenUntil,
-        workingDirectory: (t.payload as any)?.workingDirectory,
-        payload: {
-            kind: (t.payload as any)?.kind,
-            mode: (t.payload as any)?.mode,
-            provider: (t.payload as any)?.provider,
-            prompt: (t.payload as any)?.prompt,
-            planFilePath: (t.payload as any)?.planFilePath,
-            filePath: (t.payload as any)?.filePath,
-            workingDirectory: (t.payload as any)?.workingDirectory,
-            context: (t.payload as any)?.context?.files
-                ? { files: (t.payload as any).context.files }
-                : undefined,
-            data: (t.payload as any)?.data ? {
-                originalTaskPath: (t.payload as any)?.data?.originalTaskPath,
-            } : undefined,
-        },
-    });
-    const mapRunning = (t: any, executionMode?: string | null) => ({
-        ...mapQueued(t, executionMode), startedAt: t.startedAt,
-    });
-    const taskKey = (task: { id: string; repoId?: string }) => JSON.stringify([task.repoId, task.id]);
-    let queueRevision = 0;
-    const repoRevisions = new Map<string, number>();
-    // Bridge queue change events from all repos to WebSocket
-    // History is NOT included — the HTTP /queue/history endpoint is the single
-    // authoritative source. Clients detect task departures and refetch.
-    function broadcastQueueSnapshot(event: { repoPath: string; repoId: string; type: string; taskId?: string }): void {
-        // 1) Per-repo scoped broadcast
-        const repoManager = registry.getQueueForRepo(event.repoPath);
-        const repoStats = repoManager.getStats();
-        const repoGate = repoManager.getRepoGate(event.repoId);
-        const revision = ++queueRevision;
-        repoRevisions.set(event.repoId, revision);
-        const repoQueued = repoManager.getQueued();
-        const repoRunning = repoManager.getRunning();
-        const repoModes = projectQueueJobModes(store, [...repoQueued, ...repoRunning]);
-        const repoSnapshot = {
-            type: 'queue-updated',
-            queue: {
-                repoId: event.repoId,
-                queued: repoQueued.map(task => mapQueued(task, repoModes.get(task))),
-                running: repoRunning.map(task => mapRunning(task, repoModes.get(task))),
-                stats: {
-                    queued: repoStats.queued,
-                    running: repoStats.running,
-                    total: repoStats.total,
-                    isPaused: repoStats.isPaused,
-                    isDraining: repoStats.isDraining,
-                    ...(repoGate ? { repoGate } : {}),
-                },
-            },
-        } as const;
-
-        // 2) Global aggregate broadcast (no repoId) for top-level stats badge
-        const allQueued: QueuedTask[] = [];
-        const allRunning: QueuedTask[] = [];
-        const combinedStats = { queued: 0, running: 0, total: 0, isPaused: false, isDraining: false };
-        let allPaused = true;
-        let anyManager = false;
-        let anyDraining = false;
-
+    // A signal only: clients that watch the queue read it again (ChatService).
+    function signalQueue(event: { repoId: string; type: string; taskId?: string }): void {
+        let queued = 0;
+        let running = 0;
         for (const [, manager] of registry.getAllQueues()) {
-            allQueued.push(...manager.getQueued());
-            allRunning.push(...manager.getRunning());
-            const s = manager.getStats();
-            combinedStats.queued += s.queued;
-            combinedStats.running += s.running;
-            combinedStats.total += s.total;
-            if (!s.isPaused) { allPaused = false; }
-            if (s.isDraining) { anyDraining = true; }
-            anyManager = true;
+            const stats = manager.getStats();
+            queued += stats.queued;
+            running += stats.running;
         }
-        combinedStats.isPaused = anyManager && allPaused;
-        combinedStats.isDraining = anyDraining;
-        const allModes = projectQueueJobModes(store, [...allQueued, ...allRunning]);
-
         const taskInfo = event.taskId ? ` task=${event.taskId}` : '';
-        process.stderr.write(`[Queue] ${event.type}${taskInfo} — queued=${combinedStats.queued} running=${combinedStats.running} ws_clients=${wsServer.clientCount}\n`);
-
-        const aggregateSnapshot = {
-            type: 'queue-updated',
-            queue: {
-                queued: allQueued.map(task => mapQueued(task, allModes.get(task))),
-                running: allRunning.map(task => mapRunning(task, allModes.get(task))),
-                stats: combinedStats,
-            },
-        } as const;
-
-        // Keep disabled notifications synchronous, including the queue admission
-        // boundary. Enabled ownership reads are async and must not revive an older snapshot.
-        if (!botManagedConversationsEnabled()) {
-            wsServer.broadcastProcessEvent(repoSnapshot);
-            wsServer.broadcastProcessEvent(aggregateSnapshot);
-            return;
-        }
-        const tasks = [...new Set([...repoQueued, ...repoRunning, ...allQueued, ...allRunning])];
-        void Promise.all(tasks.map(async task => [
-            taskKey(task), await projectQueueTaskBotControl(task, store, true),
-        ] as const)).then(entries => {
-            const controls = new Map(entries);
-            const enabled = botManagedConversationsEnabled();
-            const enrich = (task: ReturnType<typeof mapQueued>) => {
-                const botControl = enabled ? controls.get(taskKey(task)) : undefined;
-                return botControl ? { ...task, botControl } : task;
-            };
-            if (repoRevisions.get(event.repoId) === revision) {
-                wsServer.broadcastProcessEvent({
-                    ...repoSnapshot,
-                    queue: {
-                        ...repoSnapshot.queue,
-                        queued: repoSnapshot.queue.queued.map(enrich),
-                        running: repoSnapshot.queue.running.map(enrich),
-                    },
-                });
-            }
-            if (queueRevision === revision) {
-                wsServer.broadcastProcessEvent({
-                    ...aggregateSnapshot,
-                    queue: {
-                        ...aggregateSnapshot.queue,
-                        queued: aggregateSnapshot.queue.queued.map(enrich),
-                        running: aggregateSnapshot.queue.running.map(enrich),
-                    },
-                });
-            }
-        }).catch(() => {
-            // An event observer cannot return a read failure to its caller. Do
-            // not broadcast a success-shaped snapshot or log private store errors.
-            getServerLogger().error('Unable to project bot control for queue WebSocket snapshot');
-        });
+        process.stderr.write(`[Queue] ${event.type}${taskInfo} — queued=${queued} running=${running} ws_clients=${wsServer.clientCount}\n`);
+        wsServer.broadcastProcessEvent({ type: 'queue-updated', repoId: event.repoId });
     }
-    bridge.on('queueChange', broadcastQueueSnapshot);
+    bridge.on('queueChange', signalQueue);
 
     // Bridge schedule change events to WebSocket
     scheduleManager.on('change', (event: any) => {

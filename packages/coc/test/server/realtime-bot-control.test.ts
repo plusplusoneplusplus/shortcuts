@@ -14,9 +14,9 @@ import { toProcessSummary, type ProcessWebSocketServer, type ServerMessage } fro
 import { MultiRepoQueueRouter } from '../../src/server/queue/multi-repo-queue-router';
 import type { ScheduleManager } from '../../src/server/schedule/schedule-manager';
 import { createBotControlMetadata } from '../../src/server/messaging/bot-control-metadata';
+import { readRepoQueueSnapshot } from '../../src/server/routes/queue-stats';
 import type { ApiRouteContext } from '../../src/server/routes/api-shared';
 import { createRouter } from '../../src/server/shared/router';
-import { getServerLogger } from '../../src/server/logging/server-logger';
 import { parseSSEFrames } from '../helpers/sse-test-utils';
 import type { Route } from '../../src/server/types';
 import { chatReadDepsOf, registerChatReadTestRoutes } from '../helpers/chat-read-routes';
@@ -128,9 +128,9 @@ describe('bot control realtime read boundary', () => {
             event.type === 'queue-updated');
     }
 
-    async function waitForQueues(count = 2) {
-        await vi.waitFor(() => expect(queueEvents()).toHaveLength(count));
-        return queueEvents();
+    /** What a client reads after a queue signal. */
+    function queue(workspaceId = 'ws-first') {
+        return readRepoQueueSnapshot({ bridge, store, botManagedConversationsEnabled: () => enabled }, workspaceId);
     }
 
     it.each(['teams', 'whatsapp'] as const)('projects %s process changes and reconnect snapshots without private authority', async source => {
@@ -247,8 +247,7 @@ describe('bot control realtime read boundary', () => {
         expect(toProcessSummary(proc, true)).not.toHaveProperty('botControl');
         expect((await snapshot()).frames[0].data).toMatchObject({ botControl: null });
         const task = enqueue(undefined, 'ws-first', 'topic');
-        const messages = await waitForQueues();
-        expect(messages[0].queue.queued.find(row => row.id === task.id)).not.toHaveProperty('botControl');
+        expect((await queue()).queued.find(row => row.id === task.id)).not.toHaveProperty('botControl');
     });
 
     it.each(['https://teams.microsoft.com/l/message/thread/item?token=private-value', 'javascript:private-value'])(
@@ -259,32 +258,25 @@ describe('bot control realtime read boundary', () => {
             expect(events[0]).toMatchObject({ process: { botControl: presentation('teams') } });
         });
 
-    it.each(['teams', 'whatsapp'] as const)('projects %s queued admission on scoped and aggregate snapshots', async source => {
+    it.each(['teams', 'whatsapp'] as const)('signals a %s admission once, and the queue then shows who controls it', async source => {
         const task = enqueue(source);
-        const messages = await waitForQueues();
-        expect(messages[0].queue.repoId).toBe('ws-first');
-        expect(messages[1].queue.repoId).toBeUndefined();
-        for (const message of messages) {
-            expect(message.queue.queued[0]).toMatchObject({ id: task.id, repoId: 'ws-first', botControl: presentation(source) });
-        }
+        expect(queueEvents()).toEqual([{ type: 'queue-updated', repoId: 'ws-first' }]);
+        expect((await queue()).queued[0]).toMatchObject({ id: task.id, repoId: 'ws-first', botControl: presentation(source) });
         expect(task.botControl).toEqual(createBotControlMetadata(source));
     });
 
-    it('preserves queued/running control while current ownership supersedes stale provenance', async () => {
+    it('signals a queued or running task whose chat changes hands, and shows the current owner', async () => {
         const task = enqueue('teams');
-        await waitForQueues();
         events.length = 0;
         await add('whatsapp', { id: `queue_${task.id}`, status: 'running' });
-        await waitForQueues();
-        expect(queueEvents()[0].queue.queued[0].botControl).toEqual(presentation('whatsapp'));
-        events.length = 0;
+        expect(queueEvents()).toEqual([{ type: 'queue-updated', repoId: 'ws-first' }]);
+        expect((await queue()).queued[0].botControl).toEqual(presentation('whatsapp'));
         bridge.registry.getQueueForRepo(path.join(dir, 'ws-first')).markStarted(task.id);
-        await waitForQueues();
-        expect(queueEvents()[0].queue.running[0].botControl).toEqual(presentation('whatsapp'));
+        expect((await queue()).running[0].botControl).toEqual(presentation('whatsapp'));
         events.length = 0;
         await store.updateProcess(`queue_${task.id}`, { metadata: { type: 'chat', workspaceId: 'ws-first' } });
-        await waitForQueues();
-        expect(queueEvents()[0].queue.running[0]).not.toHaveProperty('botControl');
+        expect(queueEvents()).toEqual([{ type: 'queue-updated', repoId: 'ws-first' }]);
+        expect((await queue()).running[0]).not.toHaveProperty('botControl');
     });
 
     it('keeps human/automated follow-ups controlled without claiming ordinary automation', async () => {
@@ -292,16 +284,15 @@ describe('bot control realtime read boundary', () => {
         enqueue(undefined, 'ws-first', 'topic');
         const automated = enqueue('whatsapp', 'ws-first', 'topic');
         const ordinary = enqueue();
-        await vi.waitFor(() => expect(queueEvents().at(-1)?.queue.queued).toHaveLength(3));
-        const rows = queueEvents().at(-1)!.queue.queued;
+        const rows = (await queue()).queued;
+        expect(rows).toHaveLength(3);
         expect(rows.find(row => row.id === automated.id)?.botControl).toEqual(presentation('teams'));
         expect(rows.find(row => row.id === ordinary.id)).not.toHaveProperty('botControl');
     });
 
-    it('does not reread every queued target on unrelated streaming process updates', async () => {
+    it('neither signals the queue nor rereads its chats on unrelated process updates', async () => {
         await add('teams');
         enqueue(undefined, 'ws-first', 'topic');
-        await waitForQueues();
         events.length = 0;
         const read = vi.spyOn(store, 'getProcess');
         await store.updateProcess('topic', { title: 'Updated title' });
@@ -315,90 +306,28 @@ describe('bot control realtime read boundary', () => {
         await add('teams');
         const other = enqueue('whatsapp', 'ws-second');
         const mismatch = enqueue('whatsapp', 'ws-second', 'topic');
-        await vi.waitFor(() => expect(queueEvents().at(-1)?.queue.queued).toHaveLength(2));
-        const rows = queueEvents().at(-1)!.queue.queued;
+        const rows = (await queue('ws-second')).queued;
+        expect(rows).toHaveLength(2);
+        expect((await queue()).queued).toHaveLength(0);
         expect(rows.find(row => row.id === other.id)?.botControl).toEqual(presentation('whatsapp'));
         expect(rows.find(row => row.id === mismatch.id)).not.toHaveProperty('botControl');
     });
 
-    it('refreshes the original queue when its controlled target moves to another workspace', async () => {
+    it('signals the original queue when its controlled target moves to another workspace', async () => {
         await add('teams');
         enqueue('whatsapp', 'ws-first', 'topic');
-        await waitForQueues();
         events.length = 0;
         await store.updateProcess('topic', { metadata: { type: 'chat', workspaceId: 'ws-second',
             botControl: createBotControlMetadata('teams') } });
-        const messages = await waitForQueues();
-        expect(messages[0].queue.repoId).toBe('ws-first');
-        expect(messages[0].queue.queued[0]).not.toHaveProperty('botControl');
-        expect(messages[1].queue.queued[0]).not.toHaveProperty('botControl');
+        expect(queueEvents()).toEqual([{ type: 'queue-updated', repoId: 'ws-first' }]);
+        expect((await queue()).queued[0]).not.toHaveProperty('botControl');
     });
 
-    it('does no ownership reads when disabled and retains synchronous default behavior', () => {
-        enabled = false;
+    it('signals without reading any chat', () => {
         const read = vi.spyOn(store, 'getProcess');
         enqueue('teams');
-        expect(queueEvents()).toHaveLength(2);
-        expect(queueEvents()[0].queue.queued[0]).not.toHaveProperty('botControl');
+        expect(queueEvents()).toHaveLength(1);
         expect(read).not.toHaveBeenCalled();
-    });
-
-    it('prevents a slow old queue snapshot from reviving cancelled work', async () => {
-        let resolveRead!: (process: AIProcess | undefined) => void;
-        vi.spyOn(store, 'getProcess').mockImplementationOnce(() => new Promise(resolve => { resolveRead = resolve; }));
-        const task = enqueue('teams');
-        bridge.registry.getQueueForRepo(path.join(dir, 'ws-first')).cancelTask(task.id);
-        await waitForQueues();
-        expect(queueEvents()[0].queue.queued).toHaveLength(0);
-        resolveRead(undefined);
-        await new Promise(resolve => setImmediate(resolve));
-        expect(queueEvents()).toHaveLength(2);
-    });
-
-    it('prevents an in-flight ownership read from reviving released process control', async () => {
-        const proc = await add('teams');
-        let resolveRead!: (process: AIProcess | undefined) => void;
-        vi.spyOn(store, 'getProcess').mockImplementationOnce(() => new Promise(resolve => { resolveRead = resolve; }));
-        enqueue('whatsapp', 'ws-first', 'topic');
-        await store.updateProcess('topic', { metadata: { type: 'chat', workspaceId: 'ws-first' } });
-        await waitForQueues();
-        expect(queueEvents()[0].queue.queued[0]).not.toHaveProperty('botControl');
-        resolveRead(proc);
-        await new Promise(resolve => setImmediate(resolve));
-        expect(queueEvents()).toHaveLength(2);
-    });
-
-    it('preserves independent per-workspace snapshots when another workspace supersedes the aggregate', async () => {
-        let resolveRead!: (process: AIProcess | undefined) => void;
-        vi.spyOn(store, 'getProcess').mockImplementationOnce(() => new Promise(resolve => { resolveRead = resolve; }));
-        enqueue('teams');
-        enqueue('whatsapp', 'ws-second');
-        await waitForQueues();
-        resolveRead(undefined);
-        const messages = await waitForQueues(3);
-        expect(messages.filter(message => !message.queue.repoId)).toHaveLength(1);
-        expect(messages.find(message => message.queue.repoId === 'ws-first')?.queue.queued[0].botControl).toEqual(presentation('teams'));
-        expect(messages.find(message => message.queue.repoId === 'ws-second')?.queue.queued[0].botControl).toEqual(presentation('whatsapp'));
-    });
-
-    it('rechecks the gate before broadcasting an asynchronously projected queue snapshot', async () => {
-        let resolveRead!: (process: AIProcess | undefined) => void;
-        vi.spyOn(store, 'getProcess').mockImplementationOnce(() => new Promise(resolve => { resolveRead = resolve; }));
-        enqueue('teams');
-        enabled = false;
-        resolveRead(undefined);
-        const messages = await waitForQueues();
-        expect(messages[0].queue.queued[0]).not.toHaveProperty('botControl');
-    });
-
-    it('logs failed ownership reads without broadcasting false control or leaking store errors; retry succeeds', async () => {
-        const error = vi.spyOn(getServerLogger(), 'error');
-        vi.spyOn(store, 'getProcess').mockRejectedValueOnce(new Error('private-value'));
-        enqueue('teams');
-        await vi.waitFor(() => expect(error).toHaveBeenCalledWith('Unable to project bot control for queue WebSocket snapshot'));
-        expect(queueEvents()).toHaveLength(0);
-        bridge.emit('queueChange', { repoPath: path.join(dir, 'ws-first'), repoId: 'ws-first', type: 'refresh' });
-        expect((await waitForQueues())[0].queue.queued[0].botControl).toEqual(presentation('teams'));
     });
 
     it('sends safe managed process updates over an actual WebSocket (its browser-control relay)', async () => {
