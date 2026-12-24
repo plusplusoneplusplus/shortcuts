@@ -123,6 +123,16 @@ impl TurnAfter {
         } else if outcome != "failed" {
             after.first_turn().await;
         }
+        // Node's backstop at the end of every turn, also a failed one: the pull
+        // requests the chat opened are bound to it, and a project thread's are
+        // watched.
+        let (chat, fix) = (task.process_id.clone(), auto_repair_project_threads(&self.0.chats));
+        if let Err(error) = self.0.watches.turn_ended(chat, fix).await {
+            eprintln!(
+                "[coc-server] cannot bind the pull requests of chat {}: {error}",
+                task.process_id
+            );
+        }
     }
 
     /// Give the next message that waits in `chat` its turn in `queue`.
@@ -994,15 +1004,25 @@ fn planned(metadata: &Js, write: &Json) -> Js {
     next
 }
 
+/// The data directory's `config.yaml`, when there is one that reads.
+fn config_file(chats: &ChatDatabase) -> Option<Js> {
+    let file = chats.data_dir()?.join("config.yaml");
+    let text = std::fs::read_to_string(&file).ok()?;
+    coc_native_core::config_file::parse(&text, &file.to_string_lossy()).ok()?.config
+}
+
 /// `codex.backgroundCompaction` of the config file (`readNativeCompactionSettings`).
 fn codex_background_compaction(chats: &ChatDatabase) -> bool {
-    let Some(file) = chats.data_dir().map(|dir| dir.join("config.yaml")) else { return false };
-    let Ok(text) = std::fs::read_to_string(&file) else { return false };
-    let parsed = coc_native_core::config_file::parse(&text, &file.to_string_lossy());
-    let Ok(parsed) = parsed else { return false };
-    parsed
-        .config
-        .is_some_and(|config| config.prop("codex").prop("backgroundCompaction") == Js::Bool(true))
+    let config = config_file(chats);
+    config.is_some_and(|config| config.prop("codex").prop("backgroundCompaction") == Js::Bool(true))
+}
+
+/// `pullRequests.autoRepairProjectThreads` of the config file, which is on
+/// unless it says `false`.
+fn auto_repair_project_threads(chats: &ChatDatabase) -> bool {
+    let config = config_file(chats);
+    !config
+        .is_some_and(|c| c.prop("pullRequests").prop("autoRepairProjectThreads") == Js::Bool(false))
 }
 
 fn to_json(value: &Js) -> Option<Json> {

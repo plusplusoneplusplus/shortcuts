@@ -1,6 +1,7 @@
 //! What follows a chat turn that ran here (`turn_after.rs`): the compaction,
 //! the messages that waited, the plan file and the cron or pull request watch
-//! that sent the message, and the chat's title, against a real chat database and queue and a fake
+//! that sent the message, the chat's title and binding the pull requests it
+//! opened, against a real chat database and queue and a fake
 //! Node that records the queue changes it is asked for.
 
 mod common;
@@ -742,4 +743,46 @@ async fn a_title_stays_unset_when_its_provider_is_not_here_or_another_model_answ
     assert_eq!(asked.lock().unwrap().len(), 1);
     assert!(setup.chat().get("title").is_none_or(Value::is_null), "{}", setup.chat());
     assert_eq!(setup.asked(), Vec::new());
+}
+
+/// A turn whose agent opened `https://github.com/acme/app/pull/7` in the repo
+/// `w1`, whose remote is that repo.
+async fn opened_a_pull_request() -> Setup {
+    let call = json!({
+        "type": "tool-complete", "timestamp": "2026-12-24T09:00:30.000Z", "toolCall": {
+            "id": "t0", "name": "bash", "args": { "command": "gh pr create --fill" },
+            "result": "https://github.com/acme/app/pull/7", "status": "completed",
+            "startTime": "2026-12-24T09:00:30.000Z",
+        },
+    });
+    let turns = json!([user(0, "Open a PR", json!({})), assistant(1, json!([call]))]);
+    let setup = start(json!({}), turns).await;
+    let root = setup._data.path().to_str().unwrap().replace('\'', "''");
+    let rows = format!(
+        "INSERT INTO workspaces (id, name, root_path, remote_url, virtual)
+         VALUES ('w1', 'App', '{root}', 'https://github.com/acme/app', 0)"
+    );
+    setup.database.exec(&rows).unwrap();
+    setup
+}
+
+fn owner_of_pull_request(setup: &Setup) -> Option<String> {
+    use coc_native_core::store::chat_bindings::{BoundTo, ChatBindings};
+    let bindings = ChatBindings::new(setup.database.clone(), BoundTo::PullRequest);
+    bindings.get("gh_acme_app", "7").unwrap().map(|binding| binding.task_id)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_pull_requests_a_turn_opened_are_bound_to_its_chat_also_when_it_failed() {
+    let setup = opened_a_pull_request().await;
+    let failed = json!({ "outcome": "failed", "message": "The agent crashed" });
+    setup.after(&first(), failed, false).await;
+    assert_eq!(owner_of_pull_request(&setup), Some("a".into()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_later_turn_binds_the_pull_requests_the_chat_opened_too() {
+    let setup = opened_a_pull_request().await;
+    setup.done(&later(json!({}))).await;
+    assert_eq!(owner_of_pull_request(&setup), Some("a".into()));
 }
