@@ -17,7 +17,7 @@ import { fromJson, toJson, type JsonObject } from '@bufbuild/protobuf';
 import { timestampNow } from '@bufbuild/protobuf/wkt';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
-import { AutomationService, ChatMode, ChatService, CommentService, decodeCommentId, CompactChatResponseSchema, DeliveryMode, EventService, ProjectService, WatchRequestSchema, WatchResponseSchema } from '@plusplusoneplusplus/coc-api';
+import { AutomationService, AutomationState, ChatMode, ChatService, CommentService, decodeCommentId, CompactChatResponseSchema, DeliveryMode, EventService, ProjectService, WatchRequestSchema, WatchResponseSchema } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { DocumentCollection, NativeCronStore, NativeDatabase, NativeWakeupStore, PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import type { CronEntry } from '../../src/server/cron/cron-types';
@@ -26,7 +26,7 @@ import { bareTaskIdForProcess } from '../../src/server/processes/record-pull-req
 import { TriggerStore } from '../../src/server/triggers/trigger-store';
 import type { Trigger } from '../../src/server/triggers/trigger-types';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
-import { GITHUB_TOKEN, startFakeGitHub } from '../helpers/fake-github';
+import { GITHUB_TOKEN, startFakeGitHub, type FakeGitHub } from '../helpers/fake-github';
 import { writeFakeProgram } from '../helpers/fake-program';
 import { everythingInRust } from '../helpers/rust-switches';
 import { COC_ENTRY, rustFrontUnavailable, startRustFront, type RustFront } from './targets';
@@ -1580,6 +1580,132 @@ describe.skipIf(why !== undefined)(`pull request fixes${why ? ` [skipped: ${why}
         const { said } = await fixed('server', kills);
         expect(said.filter(({ source }) => source !== null)).toHaveLength(1);
     }, 180_000);
+});
+
+describe.skipIf(why !== undefined)(`what follows a turn${why ? ` [skipped: ${why}]` : ''}`, () => {
+    const ORIGIN = 'https://github.com/acme/app.git';
+    let github: FakeGitHub;
+    let hosts: Host[];
+
+    beforeAll(async () => {
+        const pull = { title: 'Change', base: 'f'.repeat(40), diff: '', createdAt: '2026-03-01T00:00:00Z', ci: 'broken' as const };
+        github = await startFakeGitHub([4, 5].map(number => ({ ...pull, number, head: String(number).repeat(40) })));
+        hosts = ['node', 'server'].map(owner => new Host('server', {
+            COC_STORE_OWNER_TURN_AFTER: owner,
+            COC_SERVICE_OWNER_CHAT_SERVICE: 'server',
+            COC_STORE_OWNER_CHAT_DELIVERY: 'server',
+            COC_STORE_OWNER_CHAT_TIMERS: 'server',
+            COC_STORE_OWNER_PR_WATCHES: 'server',
+            COC_TEST_GITHUB_API: github.url,
+        }));
+        await Promise.all(hosts.map(async host => {
+            await host.start();
+            const cwd = path.join(host.dir, 'repo');
+            execFileSync('git', ['init', '-q'], { cwd });
+            execFileSync('git', ['remote', 'add', 'origin', ORIGIN], { cwd });
+            fs.writeFileSync(path.join(host.dir, 'data/providers.json'), JSON.stringify({ providers: { github: { token: GITHUB_TOKEN } } }));
+        }));
+    }, 180_000);
+    afterAll(async () => {
+        await Promise.all((hosts ?? []).map(host => host.close()));
+        await github?.close();
+    });
+
+    const metadata = (host: Host, id: string) => JSON.parse(String(host.chat(id).metadata)) as Record<string, JsonObject | undefined>;
+    const said = (host: Host, id: string) => host.turns(id).map(({ content }) => String(content).split('\n').at(-1));
+    /** What `play` answers, which has to be the same whoever does what follows. */
+    async function same<T>(play: (host: Host) => Promise<T>): Promise<T> {
+        const [node, server] = await Promise.all(hosts.map(async host => host.plain(await play(host))));
+        expect(server).toEqual(node);
+        return server;
+    }
+
+    it('keeps the plan file that the first turn of an Ask chat wrote', async () => {
+        const seen = await same(async host => {
+            const asked = await host.create('write a plan', ChatMode.ASK);
+            const worked = await host.create('write a plan', ChatMode.AUTOPILOT);
+            const later = await host.create('hello', ChatMode.ASK);
+            await host.settled(later, 'completed', 2);
+            await host.send(later, 'write a plan');
+            await host.settled(later, 'completed', 4);
+            for (const id of [asked, worked]) {await host.settled(id, 'completed', 2);}
+            return [asked, worked, later].map(id => metadata(host, id).planFilePath ?? null);
+        });
+        expect(seen).toEqual(['/notes/fix.plan.md', null, null]);
+    }, 60_000);
+
+    it.each(['first', 'later'])('compacts a full chat after its %s turn, before the message that waits', async turn => {
+        const seen = await same(async host => {
+            const waits = async () => [...host.codex().values()].flat().filter(({ method, params }) => method === 'turn/start' && JSON.stringify(params).includes('please wait')).length;
+            const before = await waits();
+            const id = await host.create(turn === 'first' ? 'please wait' : 'hello', ChatMode.UNSPECIFIED, 'codex');
+            if (turn === 'later') {
+                await host.settled(id, 'completed', 2);
+                await host.send(id, 'please wait');
+            }
+            await until(async () => expect(await waits()).toBe(before + 1));
+            const session = await until(() => {
+                const { sdk_session_id: session } = host.chat(id);
+                expect(session).toBeTruthy();
+                return String(session);
+            });
+            const sessions = path.join(host.dir, 'home/.codex/sessions/2026/01/01');
+            fs.mkdirSync(sessions, { recursive: true });
+            fs.writeFileSync(path.join(sessions, `rollout-2026-01-01T00-00-00-${session}.jsonl`),
+                JSON.stringify({ type: 'event_msg', payload: { type: 'token_count', info: { last_token_usage: { total_tokens: 20 }, model_context_window: 1000 } } }) + '\n');
+            const chats = host.client(ChatService);
+            await chats.updateChat({ chat: { id, autoCompact: { enabled: true, thresholdTokens: 5n } }, updateMask: { paths: ['auto_compact'] } });
+            await chats.sendMessage({ chatId: id, text: 'and then?', workspaceId: REPO, delivery: DeliveryMode.QUEUE });
+            await chats.sendMessage({ chatId: id, text: 'hurry up', workspaceId: REPO, delivery: DeliveryMode.STEER });
+            // The chat is still full after the second message.
+            await host.settled(id, 'completed', turn === 'first' ? 7 : 9);
+            const { compaction, autoCompact } = metadata(host, id);
+            return { said: said(host, id), compaction: compaction?.state, autoCompact: { ...autoCompact, taskId: undefined }, tasks: host.query('SELECT status FROM queue_tasks WHERE process_id = ?', id) };
+        });
+        expect(seen.compaction).toBe('completed');
+        const compacted = expect.stringContaining('Context compacted');
+        expect(seen.said.slice(-4)).toEqual([compacted, 'and then?', 'echo: and then?', compacted]);
+    }, 90_000);
+
+    it.each([['4', 'its watch was deleted'], ['5', 'its pull request has a new commit']])('drops a waiting fix of pull request %s when %s', async prId => {
+        const pull = github.pulls.find(({ number }) => String(number) === prId)!;
+        const originId = resolveCanonicalOriginId({ remoteUrl: ORIGIN, workspaceId: REPO });
+        const automations = (host: Host) => host.client(AutomationService);
+        const watch = (host: Host, id: string) => JSON.parse(String(host.query('SELECT event FROM triggers WHERE process_id = ?', id)[0].event)) as JsonObject;
+        // Busy until its card is answered.
+        const chats = await Promise.all(hosts.map(async host => {
+            const id = await host.create('ask permission: rm -rf /', ChatMode.ASK);
+            const { id: question } = await host.question(id);
+            const db = new NativeDatabase(path.join(host.dir, 'data/processes.db'));
+            try {
+                new PullRequestChatBindingStore(db).bind(originId, prId, bareTaskIdForProcess(id));
+            } finally {
+                db.close();
+            }
+            const { automation } = await automations(host).createAutomation({
+                repoId: REPO, chatId: id, automation: { triggers: [{ kind: { case: 'pullRequest', value: { originId, prId } } }] },
+            });
+            const set = (state: AutomationState) => automations(host).updateAutomation({ automation: { id: automation!.id, state }, updateMask: { paths: ['state'] } });
+            const every = (ms: number) => host.query(`UPDATE triggers SET event = json_set(event, '$.pollIntervalMs', ${ms}) WHERE process_id = ?`, id);
+            // A new watch looks in a minute, and one that goes on after its interval: once now, then in an hour.
+            await set(AutomationState.PAUSED);
+            every(1000);
+            await set(AutomationState.ACTIVE);
+            every(3_600_000);
+            await until(() => expect(JSON.stringify(metadata(host, id).__pendingMessages ?? [])).toContain('is failing'));
+            if (prId === '4') {await automations(host).deleteAutomation({ id: automation!.id });}
+            return { id, question };
+        }));
+        if (prId === '5') {pull.head = '6'.repeat(40);}
+        const seen = await same(async host => {
+            const { id, question } = chats[hosts.indexOf(host)];
+            await host.client(ChatService).answerQuestion({ chatId: id, questionId: question, answer: 'deny' });
+            await host.settled(id, 'completed', 2);
+            await until(() => expect(String(watch(host, id).repairStatus)).toContain('Skipped an outdated fix request'));
+            return { said: said(host, id), waiting: metadata(host, id).__pendingMessages ?? [], status: watch(host, id).repairStatus };
+        });
+        expect(seen.said).toHaveLength(2);
+    }, 90_000);
 });
 
 describe.skipIf(why !== undefined)(`results of project threads${why ? ` [skipped: ${why}]` : ''}`, () => {
