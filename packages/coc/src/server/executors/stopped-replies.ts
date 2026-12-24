@@ -34,6 +34,8 @@ type WriteStopped = (turn: RunningTurn) => Promise<void>;
 interface Open extends RunningTurn {
     chat: string;
     taskKey?: string;
+    /** Position among the chat's turns: a higher one started later. */
+    seq: number;
     stored: Promise<void>;
     finish: () => void;
     write?: WriteStopped;
@@ -45,6 +47,8 @@ interface Open extends RunningTurn {
 const STORE_RETRY_MS = [200, 1_000];
 /** Turns whose stopped reply Stop stored, kept by task for the late final write of the turn. */
 const KEPT_BY_TASK = 64;
+/** Chats whose latest turn is remembered, to tell a turn from a newer one. */
+const LATEST_KEPT = 1_000;
 
 const pause = (ms: number) => new Promise<void>(resolve => { setTimeout(resolve, ms).unref?.(); });
 
@@ -67,6 +71,7 @@ class StoppedReplies {
     readonly #current = new Map<string, Open>();
     readonly #byController = new WeakMap<object, Open>();
     readonly #byTask = new Map<string, Open>();
+    readonly #latest = new Map<string, number>();
 
     /** A turn of the chat starts. `write` stores its stopped reply. */
     begin(chat: string, ref: TurnRef, write?: WriteStopped): void {
@@ -74,8 +79,12 @@ class StoppedReplies {
         if (previous) {this.#retire(previous);}
         let finish!: () => void;
         const stored = new Promise<void>(resolve => { finish = resolve; });
+        const seq = (this.#latest.get(chat) ?? 0) + 1;
+        this.#latest.delete(chat);
+        this.#latest.set(chat, seq);
+        if (this.#latest.size > LATEST_KEPT) {this.#latest.delete(this.#latest.keys().next().value as string);}
         const open: Open = {
-            chat, stored, finish, write,
+            chat, seq, stored, finish, write,
             isOpen: () => this.#current.get(chat) === open && !open.result,
             record: reply => { open.result = reply; },
         };
@@ -126,6 +135,12 @@ class StoppedReplies {
     /** The reply Stop stored for this turn, even when a newer turn of the chat runs. */
     result(chat: string, ref: TurnRef): StoredReply | undefined {
         return this.#find(chat, ref)?.result;
+    }
+
+    /** True when a newer turn of the chat started after this one, finished or not. */
+    superseded(chat: string, ref: TurnRef): boolean {
+        const open = this.#find(chat, ref);
+        return open !== undefined && open.seq < (this.#latest.get(chat) ?? 0);
     }
 
     #find(chat: string, ref: TurnRef): Open | undefined {

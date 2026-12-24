@@ -20,11 +20,11 @@ class TestExecutor extends BaseExecutor {
     }
 
     /** The turn's own final write, as the executors make it. */
-    appendFinal(processId: string, content: string, ref: TurnRef) {
+    appendFinal(processId: string, content: string, ref: TurnRef, updates?: Partial<AIProcess>) {
         return this.appendFinalConversationTurn(
             processId,
             (turnIndex) => ({ role: 'assistant' as const, content, timestamp: new Date(), turnIndex, timeline: [] }),
-            { filterStreaming: true },
+            { filterStreaming: true, ...(updates ? { additionalUpdates: () => updates } : {}) },
             ref,
         );
     }
@@ -78,6 +78,46 @@ describe('a stopped turn whose final write comes late', () => {
         expect(await stored()).toEqual([
             'user: first', 'assistant(stopped): partial A', 'user: second', 'assistant(stopped): partial B',
         ]);
+    });
+
+    describe("the chat's own state, when the late write comes after a newer turn started", () => {
+        const fromA = { status: 'cancelled', sdkSessionId: 'session-a', endTime: new Date(1), error: 'error-a' } as unknown as Partial<AIProcess>;
+        const state = async () => {
+            const { status, sdkSessionId, endTime, error } = (await store.getProcess(PID))!;
+            return { status, sdkSessionId, endTime, error };
+        };
+
+        async function stopAThenStartB() {
+            executor.newTurn(PID, turnA, 'partial A');
+            await stoppedReplies().store(PID);
+            await store.appendConversationTurn(PID, index => user('second', index));
+            executor.newTurn(PID, turnB, 'B');
+            await store.updateProcess(PID, { status: 'running', sdkSessionId: 'session-b' });
+        }
+
+        it('leaves B alone while B runs', async () => {
+            await stopAThenStartB();
+            await executor.appendFinal(PID, 'late A', turnA, fromA);
+            expect(await state()).toMatchObject({ status: 'running', sdkSessionId: 'session-b' });
+            expect((await state()).error).toBeUndefined();
+            expect((await state()).endTime).toBeUndefined();
+        });
+
+        it('leaves B alone after B finished', async () => {
+            await stopAThenStartB();
+            const endTime = new Date(5);
+            await executor.appendFinal(PID, 'reply B', turnB, { status: 'completed', endTime } as Partial<AIProcess>);
+            await executor.appendFinal(PID, 'late A', turnA, fromA);
+            expect(await state()).toMatchObject({ status: 'completed', sdkSessionId: 'session-b', endTime });
+            expect((await state()).error).toBeUndefined();
+        });
+
+        it('still applies to the chat when no newer turn started', async () => {
+            executor.newTurn(PID, turnA, 'partial A');
+            await stoppedReplies().store(PID);
+            await executor.appendFinal(PID, 'late A', turnA, fromA);
+            expect(await state()).toMatchObject({ status: 'cancelled', sdkSessionId: 'session-a', error: 'error-a' });
+        });
     });
 
     it('a newer turn finishing normally is not taken for the stopped one', async () => {

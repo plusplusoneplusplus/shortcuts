@@ -558,9 +558,12 @@ export abstract class BaseExecutor {
             // Stop already stored this turn's reply: it is the only one.
             const stopped = turn && stoppedReplies().result(processId, turn);
             if (stopped) {
-                // The reply stays as Stop stored it; the rest of this write
-                // (session and token details, the final status) still applies.
+                // The reply stays as Stop stored it. The rest of this write
+                // (session and token details, the final status) is about the
+                // chat itself: it applies only while this is the chat's latest
+                // turn. Once a newer turn started, the newer turn's state wins.
                 const more = options?.additionalUpdates;
+                if (!more || stoppedReplies().superseded(processId, turn!)) {return stopped;}
                 const current = typeof more === 'function' ? await getProcessInfo(this.store, processId) : undefined;
                 const updates = typeof more === 'function' ? (current ? more(current) : undefined) : more;
                 if (updates && Object.keys(updates).length > 0) {
