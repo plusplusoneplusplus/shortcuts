@@ -158,7 +158,8 @@
     "chatPad": true
    },
    "browserControl": {
-    "serverBrowserEnabled": true
+    "serverBrowserEnabled": true,
+    "appPreviewEnabled": true
    }
   },
   "browser": true,
@@ -263,7 +264,8 @@
     "chatPad": true
    },
    "browserControl": {
-    "serverBrowserEnabled": true
+    "serverBrowserEnabled": true,
+    "appPreviewEnabled": true
    }
   },
   "preferences": {
@@ -640,6 +642,241 @@
   }
  },
  {
+  "name": "autopilot with everything on",
+  "config": {
+   "kusto": {
+    "enabled": true
+   },
+   "features": {
+    "chatPad": true
+   },
+   "browserControl": {
+    "serverBrowserEnabled": true,
+    "appPreviewEnabled": true
+   }
+  },
+  "preferences": {
+   "disabledLlmTools": []
+  },
+  "browser": true,
+  "request": {
+   "chatId": "queue_task",
+   "taskId": "task",
+   "first": true,
+   "provider": "copilot",
+   "mode": "autopilot",
+   "sessionCarriesHistory": false,
+   "payload": {
+    "kind": "chat",
+    "mode": "autopilot",
+    "prompt": "Hi",
+    "workspaceId": "ws"
+   }
+  },
+  "answer": {
+   "tools": [
+    {
+     "name": "browser",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task",
+      "browserKey": [
+       "server",
+       "ws",
+       "queue_task"
+      ],
+      "turnId": "turn"
+     },
+     "approval": false
+    },
+    {
+     "name": "app_preview",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "suggest_follow_ups",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "search_conversations",
+     "context": {
+      "workspaceId": "ws",
+      "currentProcessId": "queue_task",
+      "can": {
+       "search": true,
+       "recent": true,
+       "summaries": true,
+       "turns": true,
+       "process": true,
+       "summarize": false,
+       "remoteSummaries": false
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "get_conversation",
+     "context": {
+      "can": {
+       "process": true,
+       "turns": true,
+       "remoteThread": false,
+       "remoteTurns": false
+      }
+     },
+     "approval": false
+    },
+    {
+     "name": "ask_user",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "react",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "update_checklist",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "tavily_web_search",
+     "context": {
+      "timeoutMs": 30000,
+      "baseUrl": "https://api.tavily.com"
+     },
+     "approval": false
+    },
+    {
+     "name": "scheduleWakeup",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "cron",
+     "context": {
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "write_artifact",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "save_artifact_file",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_artifact",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "read_canvas",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_artifact_comment",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "reply_page_comment",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "kusto_query",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "execute_kusto_query",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "execute_kusto_command",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": true
+    },
+    {
+     "name": "query_pull_request",
+     "context": {},
+     "approval": false
+    },
+    {
+     "name": "pad_set",
+     "context": {
+      "workspaceId": "ws",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "create_pull_request",
+     "context": {
+      "workspaceId": "ws",
+      "workingDirectory": "$DIR",
+      "processId": "queue_task"
+     },
+     "approval": false
+    },
+    {
+     "name": "run_tool_script",
+     "approval": false
+    }
+   ],
+   "overrides": [
+    "ask_user"
+   ],
+   "guidance": "\n\nWeb pages: when you build or change a page that a local dev server shows, open it with `browser` (action open) as soon as it runs, so the user can watch it beside the chat and comment on it. If it is already open in a tab, use that tab. The user may be typing: click or type in the page only when the task needs it. If the browser is not available, go on without it.\n\nApp preview: when you change an app with a web page, start it with `app_preview` instead of a shell command. The user then sees it beside the chat, and it stops with the chat. Click through what you changed with `browser` before you call it done.\n\n<web_search_tool>\nYou have access to the `tavily_web_search` tool. Use it proactively when the user asks about recent events, version-specific behavior, newly released libraries/APIs, ongoing incidents, or anything likely past your knowledge cutoff.\n</web_search_tool>",
+   "browserGuidance": "the browser on this machine. It opens only pages this machine serves, such as http://localhost:3000."
+  }
+ },
+ {
   "name": "tools turned off and tools that ask",
   "config": {
    "kusto": {
@@ -649,7 +886,8 @@
     "chatPad": true
    },
    "browserControl": {
-    "serverBrowserEnabled": true
+    "serverBrowserEnabled": true,
+    "appPreviewEnabled": true
    }
   },
   "preferences": {
@@ -997,7 +1235,8 @@
     "chatPad": true
    },
    "browserControl": {
-    "serverBrowserEnabled": true
+    "serverBrowserEnabled": true,
+    "appPreviewEnabled": true
    }
   },
   "preferences": {
@@ -1383,7 +1622,8 @@
     "chatPad": true
    },
    "browserControl": {
-    "serverBrowserEnabled": true
+    "serverBrowserEnabled": true,
+    "appPreviewEnabled": true
    }
   },
   "preferences": {
@@ -1627,7 +1867,8 @@
     "chatPad": true
    },
    "browserControl": {
-    "serverBrowserEnabled": true
+    "serverBrowserEnabled": true,
+    "appPreviewEnabled": true
    }
   },
   "browser": true,

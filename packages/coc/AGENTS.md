@@ -50,7 +50,7 @@ Declare a setting once in the [registry](../../.github/skills/coc-knowledge/refe
 - Serve files only from inside an allowed root, checked after resolving links.
 - Messaging sends are account-pinned. The compliance check blocks when it cannot decide.
 - Browser control needs its setting, an active turn and site approval. Reviewed demos never allow input.
-- The server browser (`server/server-browser/`) is off by default. It opens only loopback pages, in a separate context per chat with a temporary profile, and never downloads a browser. While a user comments on a page, the agent cannot use that page. A sign-in shared from the desktop browser (`browserControl.shareSignInEnabled`, off by default) lives in its own context, known only to viewers that hold its key. Never expose that context to the `browser` tool, and never put cookie values in chats, logs, errors or storage.
+- The server browser (`server/server-browser/`) is off by default. It opens only loopback pages, in a separate context per chat with a temporary profile, and never downloads a browser. A chat's own app (`browserControl.appPreviewEnabled`, off by default) runs only in `coc-server`, in the chat's checkout, for writing chats only, and must stop with its chat. While a user comments on a page, the agent cannot use that page. A sign-in shared from the desktop browser (`browserControl.shareSignInEnabled`, off by default) lives in its own context, known only to viewers that hold its key. Never expose that context to the `browser` tool, and never put cookie values in chats, logs, errors or storage.
 
 ## Sentinel
 

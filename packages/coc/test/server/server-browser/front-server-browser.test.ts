@@ -4,7 +4,7 @@ import { FrontServerBrowser, serverBrowserFrontRegistration } from '../../../src
 import { ServerBrowserRuntime } from '../../../src/server/server-browser/server-browser-runtime';
 
 function browser(answer: object = {}) {
-    const settings = { enabled: true, sharing: false };
+    const settings = { enabled: true, sharing: false, apps: false };
     const channel = {
         call: vi.fn(async () => null), upgrade: vi.fn(),
         stream: vi.fn(async (_store: string, _op: string, _body: unknown, onLine: (line: unknown) => void) => { onLine(answer); }),
@@ -13,28 +13,29 @@ function browser(answer: object = {}) {
 }
 const store = { getProcess: async (id: string) => {
     if (id === 'broken') {throw new Error('no store');}
-    return (id === 'p' ? { id, metadata: { workspaceId: 'w' } } : undefined) as never;
-} };
+    return ({ p: { id, workingDirectory: '/work', metadata: { workspaceId: 'w' } }, done: { id, metadata: { workspaceId: 'w', threadResolution: { resolved: true } } } }[id]) as never;
+}, getWorkspaces: async () => [{ id: 'w', name: 'w', rootPath: '/repo' }] };
 
 describe('front server browser', () => {
     it('streams the settings, and again after a change', () => {
         const { front, settings } = browser();
         const lines: unknown[] = [];
-        const stop = serverBrowserFrontRegistration({ serverBrowser: front, store }).streams!['browser-updates']({}, line => lines.push(line))!;
+        const stop = serverBrowserFrontRegistration({ serverBrowser: front, store, dataDir: '/data' }).streams!['browser-updates']({}, line => lines.push(line))!;
         settings.sharing = true;
         front.syncEnabled();
         stop();
         front.syncEnabled();
-        expect(lines).toEqual([{ enabled: true, sharing: false }, { enabled: true, sharing: true }]);
+        expect(lines).toEqual([{ enabled: true, sharing: false, apps: false }, { enabled: true, sharing: true, apps: false }]);
     });
 
     it('has no stream for a server that runs its own browser', () => {
-        expect(serverBrowserFrontRegistration({ serverBrowser: undefined, store }).streams!['browser-updates']({}, () => {})).toBeUndefined();
+        expect(serverBrowserFrontRegistration({ serverBrowser: undefined, store, dataDir: '/data' }).streams!['browser-updates']({}, () => {})).toBeUndefined();
     });
 
-    it('knows which chats may be watched', async () => {
-        const known = serverBrowserFrontRegistration({ serverBrowser: undefined, store }).queries!['browser-chat'];
-        await expect(known({ workspaceId: 'w', processId: 'p' })).resolves.toEqual({ known: true });
+    it('knows which chats may be watched, and where their app runs', async () => {
+        const known = serverBrowserFrontRegistration({ serverBrowser: undefined, store, dataDir: '/data' }).queries!['browser-chat'];
+        await expect(known({ workspaceId: 'w', processId: 'p' })).resolves.toEqual({ known: true, done: false, folder: '/work', dataDir: '/data' });
+        await expect(known({ workspaceId: 'w', processId: 'done' })).resolves.toEqual({ known: true, done: true, folder: '/repo', dataDir: '/data' });
         for (const chat of [{ workspaceId: 'x', processId: 'p' }, { workspaceId: 'w', processId: 'q' }, { workspaceId: 'w', processId: 'broken' }]) {
             await expect(known(chat)).resolves.toEqual({ known: false });
         }
@@ -51,6 +52,8 @@ describe('front server browser', () => {
         await expect(run(good.front)).resolves.toEqual({ tab: 'tab' });
         expect(JSON.parse((good.channel.stream.mock.calls[0][2] as { request: string }).request)).toEqual({ workspaceId: 'w', processId: 'p', command: { action: 'click', ref: 'e1' }, selectedTab: 'tab' });
         await expect(run(browser({ error: 'No element' }).front)).rejects.toThrow('No element');
+        await expect(new ServerBrowserRuntime({ getEnabled: () => true, execute: vi.fn() }, good.front, () => true).runApp('w', 'p', { action: 'output' })).resolves.toEqual({ tab: 'tab' });
+        expect(good.channel.stream.mock.calls.at(-1)!.slice(0, 3)).toEqual(['server_browser', 'app', { request: '{"workspaceId":"w","processId":"p","args":{"action":"output"}}' }]);
         await good.front.closeChat('w', 'p');
         expect(good.channel.call).toHaveBeenCalledWith('server_browser', 'close-chat', { workspaceId: 'w', processId: 'p' });
     });

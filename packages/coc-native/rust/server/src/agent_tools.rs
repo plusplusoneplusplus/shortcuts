@@ -94,8 +94,8 @@ const SHARED: [&str; 4] = [
 ];
 /// The tools whose work is given up when their turn ends, so that a stopped
 /// turn keeps no late result.
-const END_WITH_TURN: [&str; 4] =
-    ["browser", "kusto_query", "execute_kusto_query", "execute_kusto_command"];
+const END_WITH_TURN: [&str; 5] =
+    ["app_preview", "browser", "kusto_query", "execute_kusto_query", "execute_kusto_command"];
 /// SQLite's code for a query it cannot parse.
 const SQLITE_ERROR: i32 = 1;
 
@@ -566,6 +566,11 @@ impl ServerHost<'_> {
         let chat = context.prop("processId").js_string();
         if tool == "reply_page_comment" {
             return self.tools.reply_page_comment(args, &context).await;
+        }
+        if tool == "app_preview" {
+            let browsers = self.tools.0.browsers.get();
+            let browsers = browsers.ok_or_else(|| ToolError::new("no browser runs here"))?;
+            return browsers.server.app(&context, args).await.map_err(ToolError::new);
         }
         let extension = text(&context, "canvasExtension");
         if extension.is_some() || CANVAS_TOOLS.contains(&tool) {
