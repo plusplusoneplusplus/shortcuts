@@ -13,7 +13,6 @@ import { ExecutorRegistry } from '../../../src/server/executors/executor-registr
 import type { ChatModeExecutorOptions } from '../../../src/server/executors/chat-base-executor';
 import { turnToolsFrontRegistration } from '../../../src/server/executors/front-turn-tools';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
-import { TaskCommentsManager } from '../../../src/server/tasks/comments/task-comments-manager';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 
 const CHAT = toQueueProcessId('task');
@@ -55,7 +54,7 @@ describe('tools of a turn that coc-server runs', () => {
             provider: 'copilot', mode: 'ask', workingDirectory: dir, sessionCarriesHistory: false, ...request,
         },
     }) as Promise<Answer>;
-    const end = (turn: string, outcome = 'stopped') => front.events!['turn-tools-ended'].handle({ turn, outcome });
+    const end = (turn: string) => front.events!['turn-tools-ended'].handle({ turn });
     const approve = (turn: string) => front.queries!['turn-approval']({ turn, request: command });
     const card = () => vi.waitFor(async () => {
         const [question] = (await store.getProcess(CHAT))!.pendingAskUser!;
@@ -150,22 +149,10 @@ describe('tools of a turn that coc-server runs', () => {
     describe('chats with tools of their own', () => {
         let registry: ExecutorRegistry;
         const file = 'plan.md';
-        const comment = { taskPath: file, selection: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 2 }, selectedText: 'x', comment: 'why?', status: 'open' };
         beforeEach(() => {
             registry = new ExecutorRegistry(store, { ...options, approvePermissions: true, dataDir: dir, runtime: {} } as never);
             front = turnToolsFrontRegistration({ openTurnTools: request => registry.openTurnTools(request) });
         });
-        const resolving = async () => {
-            const comments = new TaskCommentsManager(store.getDatabase());
-            const ids = [(await comments.addComment('ws', file, comment as never)).id, (await comments.addComment('ws', file, comment as never)).id];
-            const context = { resolveComments: { wsId: 'ws', filePath: file, commentIds: ids, documentContent: '', documentUri: file } };
-            const states = async () => {
-                const saved = await comments.getComments('ws', file);
-                return ids.map(id => saved.find(entry => entry.id === id)!.status);
-            };
-            return { ids, states, payload: { kind: 'chat', mode: 'ask', prompt: 'Resolve', workspaceId: 'ws', context } };
-        };
-
         it.each([
             ['task', { taskGeneration: { targetFolder: '' } }, undefined],
             ['Ralph', { ralph: { phase: 'executing', sessionId: 's', currentIteration: 1, maxIterations: 2 } }, 'search_conversations', 'ralph'],
@@ -188,21 +175,13 @@ describe('tools of a turn that coc-server runs', () => {
             await end('t');
         });
 
-        it('marks the comments the AI resolved once it has answered', async () => {
-            const { ids, states, payload } = await resolving();
-            await open('t', { payload });
+        // Its Rust test is `rust/server/tests/turn_tools.rs` in coc-native.
+        it('coc-server keeps what the AI resolves', async () => {
+            const context = { resolveComments: { wsId: 'ws', filePath: file, commentIds: ['1', '2'], documentContent: '', documentUri: file } };
+            const { tools } = await open('t', { payload: { kind: 'chat', mode: 'ask', prompt: 'Resolve', workspaceId: 'ws', context } });
+            expect(tools).toMatchObject([{ name: 'resolve_comment', context: {} }]);
             expect((await store.getProcess(CHAT))!.promptPreview).toBe(`Resolve 2 comment(s) in ${file}`);
-            await runTurnTool('t', 'resolve_comment', { commentId: ids[1], summary: 'done' });
-            await end('t', 'answered');
-            expect(await states()).toEqual(['open', 'resolved']);
-        });
-
-        it('leaves the comments open when the turn was stopped', async () => {
-            const { ids, states, payload } = await resolving();
-            await open('t', { payload });
-            await runTurnTool('t', 'resolve_comment', { commentId: ids[1], summary: 'done' });
             await end('t');
-            expect(await states()).toEqual(['open', 'open']);
         });
     });
 });

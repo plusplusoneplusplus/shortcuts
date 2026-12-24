@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { fromJson, toJson, type JsonObject } from '@bufbuild/protobuf';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
-import { AutomationService, ChatMode, ChatService, CommentService, CompactChatResponseSchema, DeliveryMode, EventService, ProjectService, WatchRequestSchema, WatchResponseSchema } from '@plusplusoneplusplus/coc-api';
+import { AutomationService, ChatMode, ChatService, CommentService, decodeCommentId, CompactChatResponseSchema, DeliveryMode, EventService, ProjectService, WatchRequestSchema, WatchResponseSchema } from '@plusplusoneplusplus/coc-api';
 import { DocumentCollection, NativeCronStore, NativeDatabase, NativeWakeupStore, PullRequestChatBindingStore } from '@plusplusoneplusplus/coc-native';
 import type { CronEntry } from '../../src/server/cron/cron-types';
 import type { WakeupEntry } from '../../src/server/cron/wakeup-types';
@@ -799,6 +799,26 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         expect(seen).toEqual([['first', 'resolved'], ['second', 'open']]);
     }, 60_000);
 
+    it('resolves every comment on a diff when the AI names none', async () => {
+        const target = { repoId: REPO, kind: 'diff', key: '' };
+        const seen = await same(async host => {
+            const comments = host.client(CommentService);
+            const { comment } = await comments.createComment({ target, data: {
+                filePath: 'a.ts', comment: 'why?', status: 'open', selectedText: 'a',
+                selection: { diffLineStart: 1, diffLineEnd: 1, side: 'added', startColumn: 1, endColumn: 2 },
+                context: { filePath: 'a.ts', oldRef: 'a', newRef: 'b', repositoryId: REPO },
+            } });
+            const { key: storageKey, commentId } = decodeCommentId(comment!.id)!;
+            const id = await host.open('hello', {
+                context: { resolveDiffCommentsMulti: { files: [{ storageKey, commentIds: [commentId], filePath: 'a.ts' }], wsId: REPO, oldRef: 'a', newRef: 'b' } },
+            });
+            await host.settled(id, 'completed', 2);
+            const { comments: after } = await comments.listComments({ target: { ...target, key: storageKey } });
+            return after.map(({ data }) => [data!.comment, data!.status]);
+        });
+        expect(seen).toEqual([['why?', 'resolved']]);
+    }, 60_000);
+
     describe.each(['copilot', 'claude'])('compacts a %s chat', provider => {
         // Which CLI Node compacts on depends on what other chats left running.
         const about = provider === 'copilot' ? /^session\./ : /./;
@@ -1203,5 +1223,104 @@ describe.skipIf(why !== undefined)(`results of project threads${why ? ` [skipped
         const [first, second] = await told('server', [0, 0, 30, 100]);
         expect(first.map(({ content }) => ['fine says', 'broken says'].filter(text => content.includes(text)))).toEqual([['fine says', 'broken says']]);
         expect(second).toHaveLength(1);
+    }, 240_000);
+});
+
+describe.skipIf(why !== undefined)(`messages agents send${why ? ` [skipped: ${why}]` : ''}`, () => {
+    /** A host whose turns, and the messages of their agents, are `sender`'s. */
+    const hostOf = (sender: 'node' | 'server') => new Host(sender, { COC_STORE_OWNER_AGENT_TOOLS: sender, COC_STORE_OWNER_CHAT_DELIVERY: sender });
+    /** The messages in a chat that it got from others, with who sent them. */
+    const got = (host: Host, id: string) => host.turns(id).filter(turn => turn.role === 'user' && turn.turn_index !== 0)
+        .map(turn => ({ content: String(turn.content), from: JSON.parse(String(turn.turn_source ?? 'null')) as unknown }))
+        .filter(({ content }) => !content.startsWith('Continue where you left off'));
+
+    it('arrive the same from coc-server and from Node', async () => {
+        const play = async (sender: 'node' | 'server') => {
+            const host = hostOf(sender);
+            try {
+                await host.start();
+                // Ones that only read can run at the same time.
+                const lead = await host.create('hello', ChatMode.ASK);
+                await host.settled(lead, 'completed', 2);
+                const other = await host.create('idle', ChatMode.ASK);
+                await host.settled(other, 'completed', 2);
+                let turns = 2;
+                const call = async (tool: string, args: object, busy = false) => {
+                    await host.send(lead, `call tool ${tool} ${JSON.stringify(args)}`);
+                    turns += 2;
+                    await until(() => {
+                        const done = host.turns(lead).filter(turn => !turn.streaming);
+                        expect(done).toHaveLength(turns);
+                        if (!busy) {expect(host.query("SELECT id FROM queue_tasks WHERE status IN ('queued', 'running')")).toEqual([]);}
+                    });
+                    return JSON.parse(String(host.turns(lead)[turns - 1].content).replace('tool said: ', '')) as Record<string, unknown>;
+                };
+                const answers = [await call('send_message', { thread: other, content: 'one' })];
+                await host.settled(other, 'completed', 4);
+                answers.push(
+                    await call('send_message', { thread: other, content: 'two', mode: 'autopilot', effort: 'high' }),
+                    await call('send_message', { thread: 'queue_none', content: 'lost' }),
+                    await call('send_message', { thread: other, content: ' ' }),
+                    await call('send_message', { content: 'Look at it', title: 'Look', model: 'fake-large' }),
+                );
+                const started = String(answers[4].thread);
+                await until(() => expect(host.chat(started)?.status, String(host.chat(started)?.error)).toBe('completed'));
+
+                const busy = await host.create('please wait', ChatMode.ASK);
+                await until(() => expect(host.sent().at(-1)).toMatchObject({ method: 'session.send', params: { prompt: expect.stringMatching(/please wait$/) } }));
+                answers.push(await call('send_message', { thread: busy, content: 'hurry up' }, true));
+                await until(() => expect(host.chat(busy).status).toBe('completed'));
+
+                const stopped = await host.create('please wait', ChatMode.ASK);
+                await until(() => expect(host.sent().at(-1)).toMatchObject({ method: 'session.send', params: { prompt: expect.stringMatching(/please wait$/) } }));
+                answers.push(await call('cancel_thread', { thread: stopped }, true));
+                await until(() => expect(host.chat(stopped).status).toBe('cancelled'));
+
+                const names = [[lead, 'LEAD'], [other, 'OTHER'], [started, 'NEW'], [busy, 'BUSY'], [stopped, 'STOPPED']]
+                    .flatMap(([id, name]) => [[id, name], [bareTaskIdForProcess(id), name]]);
+                const chats = [other, started, busy, stopped].map(id => ({ said: got(host, id), first: host.turns(id)[0].content, mode: (JSON.parse(String(host.chat(id).metadata)) as { mode: unknown }).mode }));
+                // Rust knows the turn of a queued message only once it starts.
+                return host.plain(JSON.parse(names.reduce((text, [id, name]) => text.replaceAll(id, name), JSON.stringify({ answers, chats }))
+                    .replace(/"turnIndex":-?\d+/g, '"turnIndex":0'))) as { answers: Record<string, unknown>[]; chats: { said: { content: string }[] }[] };
+            } finally {
+                await host.close();
+            }
+        };
+        const [node, server] = await Promise.all([play('node'), play('server')]);
+        expect(server).toEqual(node);
+        expect(server.answers.map(answer => answer.delivery)).toEqual(['queued', 'queued', undefined, undefined, undefined, 'steered', undefined]);
+        expect(server.chats.map(({ said }) => said.map(({ content }) => content))).toEqual([['one', 'two'], [], ['hurry up'], []]);
+    }, 180_000);
+
+    it('come once however often the servers are killed', async () => {
+        const host = hostOf('server');
+        try {
+            await host.start();
+            const lead = await host.create('hello', ChatMode.ASK);
+            await host.settled(lead, 'completed', 2);
+            const other = await host.create('idle', ChatMode.ASK);
+            await host.settled(other, 'completed', 2);
+            const receipts = () => host.query("SELECT id FROM documents WHERE collection = 'chat-message-receipts'").length;
+            const kills = [0, 0, 20, 50, 100, 200, 400];
+            const steps = new Set<string>();
+            for (const [n, ms] of kills.entries()) {
+                const before = receipts();
+                await host.send(lead, `call tool send_message ${JSON.stringify({ thread: other, content: `message ${n}` })}`);
+                await vi.waitFor(() => expect(receipts()).toBeGreaterThan(before), { timeout: 20_000, interval: 2 });
+                await new Promise(resolve => setTimeout(resolve, ms));
+                await host.front.kill();
+                const [{ tasks }] = host.query("SELECT COUNT(*) AS tasks FROM queue_tasks WHERE id LIKE 'pending-%'");
+                steps.add(`${String(tasks)} tasks, ${got(host, other).length} turns after ${n + 1}`);
+                await host.serve();
+            }
+            await vi.waitFor(() => {
+                expect(host.query("SELECT id FROM queue_tasks WHERE status IN ('queued', 'running')")).toEqual([]);
+                expect(JSON.parse(String(host.chat(other).metadata)).__pendingMessages ?? []).toEqual([]);
+                expect(got(host, other).length).toBeGreaterThanOrEqual(kills.length);
+            }, { timeout: 60_000, interval: 100 });
+            expect(got(host, other).map(({ content }) => content).sort(), [...steps].join('; ')).toEqual(kills.map((_, n) => `message ${n}`));
+        } finally {
+            await host.close();
+        }
     }, 240_000);
 });

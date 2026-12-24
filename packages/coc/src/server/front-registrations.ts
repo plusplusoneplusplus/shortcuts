@@ -88,7 +88,7 @@ export interface FrontRegistrationDeps {
     scheduleManager: ScheduleManager;
     repoTreeService: Pick<RepoTreeService, 'resolveRepoRecord' | 'refreshFileIndexes'>;
     /** The page sockets; undefined until they are up. */
-    getWsServer: () => Pick<ProcessWebSocketServer, 'broadcastGitChanged' | 'broadcastGitInfoRefreshed' | 'broadcastProcessEvent' | 'frontPages'> | undefined;
+    getWsServer: () => Pick<ProcessWebSocketServer, 'broadcastGitChanged' | 'broadcastGitInfoRefreshed' | 'broadcastFileEvent' | 'broadcastProcessEvent' | 'frontPages'> | undefined;
     /** The queue's hooks that chat events update. */
     bridge: Pick<QueueExecutorBridge, 'updateTaskDisplayName'>;
     /** ExtensionService's agent providers; undefined without a live config. */
