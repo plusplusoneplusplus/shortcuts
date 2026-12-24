@@ -22,6 +22,8 @@ interface Slot {
 interface Attempt { abort: AbortController; slots: Slot[]; seamless: Set<Slot>; ready: Set<Slot> }
 const servers = new Set<PageWatch>();
 export const HIDDEN_WATCH_GRACE_MS = 30_000;
+/** EventService.Watch heartbeats arrive every 15 s, with 10 s allowed for a missed one. */
+export const WATCH_RESPONSE_TIMEOUT_MS = 25_000;
 /**
  * How long a replaced stream stays open for its `changes` subscription. The server holds back a topic's signal for up
  * to a second after sending one (CHANGES_MIN_INTERVAL_MS), so a change made just before the handoff may still be on
@@ -50,18 +52,23 @@ let suspended = false;
 let listening = false;
 let nextId = 0;
 
-function visibilityChanged(): void {
+function onlineChanged(): void {
+    for (const server of servers) server.checkConnection();
+}
+
+function visibilityChanged(initial = false): void {
     clearTimeout(hiddenTimer);
     if (document.visibilityState === 'hidden') {
         hiddenTimer = setTimeout(() => {
             suspended = true;
             for (const server of servers) server.suspend();
         }, HIDDEN_WATCH_GRACE_MS);
-    } else if (suspended) {
-        suspended = false;
-        for (const server of servers) server.schedule();
+    } else {
+        if (suspended) suspended = false;
+        if (!initial) for (const server of servers) server.checkConnection();
     }
 }
+const handleVisibilityChange = () => visibilityChanged();
 
 class PageWatch {
     readonly slots = new Map<string, Slot>();
@@ -86,6 +93,18 @@ class PageWatch {
             this.forced = forced;
             this.schedule();
         }
+    }
+
+    checkConnection(): void {
+        if (this.held) return;
+        if (this.retry !== undefined) {
+            clearTimeout(this.retry);
+            this.retry = undefined;
+        }
+        this.retryMs = 3_000;
+        this.failures = 0;
+        this.stop(new Error('Checking Watch connection'));
+        this.schedule();
     }
 
     suspend(): void {
@@ -152,15 +171,18 @@ class PageWatch {
 
     private async connect(slots: Slot[]): Promise<void> {
         const attempt: Attempt = { abort: new AbortController(), slots,
-            seamless: new Set(slots.filter(slot => slot.source && !slot.source.abort.signal.aborted)),
-            ready: new Set() };
+            seamless: new Set(slots.filter(slot => slot.source && !slot.source.abort.signal.aborted)), ready: new Set() };
         this.pending = attempt;
         const { abort } = attempt;
         const ids = new Map(slots.map(slot => [slot.id, slot]));
         try {
-            for await (const response of watchEvents(this.target, {
+            const responses = watchEvents(this.target, {
                 subscriptions: slots.map(slot => ({ id: slot.id, target: slot.target })),
-            }, abort.signal)) {
+            }, abort.signal)[Symbol.asyncIterator]();
+            while (true) {
+                const next = await nextWatchResponse(responses);
+                if (next.done) break;
+                const response = next.value;
                 if (abort.signal.aborted) return;
                 this.retryMs = 3_000;
                 this.failures = 0;
@@ -188,7 +210,7 @@ class PageWatch {
                     if (event.case === 'synced') {
                         if (attempt.seamless.has(current) && current.synced && current.target.case === 'changes') {
                             // The old stream stays open long enough to deliver its held-back
-                            // signals, so nothing needs re-reading.
+                            // signals (see CHANGES_HANDOFF_DRAIN_MS).
                             continue;
                         }
                         if (attempt.seamless.has(current) && current.synced) {
@@ -264,9 +286,10 @@ export async function* watchPageEvents(
         listenToRegistry();
     }
     if (!listening && typeof document !== 'undefined') {
-        document.addEventListener('visibilitychange', visibilityChanged);
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        if (typeof window !== 'undefined') window.addEventListener('online', onlineChanged);
         listening = true;
-        visibilityChanged();
+        visibilityChanged(true);
     }
     const message = create(SubscriptionSchema, { target: subscription });
     // Chat snapshots are emitted only at subscription start, so a late reader
@@ -303,7 +326,8 @@ export async function* watchPageEvents(
             servers.delete(server);
         }
         if (!servers.size && listening) {
-            document.removeEventListener('visibilitychange', visibilityChanged);
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
+            if (typeof window !== 'undefined') window.removeEventListener('online', onlineChanged);
             clearTimeout(hiddenTimer);
             suspended = false;
             listening = false;
@@ -318,4 +342,21 @@ export async function* watchPageEvents(
             while (!signal.aborted && reader.queue.length) yield { event: reader.queue.shift()! };
         }
     } finally { dispose(); }
+}
+
+async function nextWatchResponse(iterator: AsyncIterator<WatchResponse>): Promise<IteratorResult<WatchResponse>> {
+    const next = iterator.next();
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return next;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+            if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+            reject(new Error('Watch response timed out'));
+        }, WATCH_RESPONSE_TIMEOUT_MS);
+    });
+    try {
+        return await Promise.race([next, timeout]);
+    } finally {
+        if (timer !== undefined) clearTimeout(timer);
+    }
 }

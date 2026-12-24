@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.unmock('../../../src/react/api/rpc');
-import { watchPageEvents, HIDDEN_WATCH_GRACE_MS, CHANGES_HANDOFF_DRAIN_MS, nextWatchRetryMs } from '../../../src/react/api/pageWatch';
+import { watchPageEvents, HIDDEN_WATCH_GRACE_MS, WATCH_RESPONSE_TIMEOUT_MS, CHANGES_HANDOFF_DRAIN_MS, nextWatchRetryMs } from '../../../src/react/api/pageWatch';
 import { remoteServerStateForApiBase, requestRemoteWatchRetry, resetRemoteConnectionStoreForTests, setRemoteServerStatuses } from '../../../src/react/features/remote-shell/remoteConnectionStatus';
 import { fakeWatchStream, type FakeWatchStream } from '../../helpers/watch-stream';
 
@@ -138,17 +138,61 @@ describe('page-local Watch owner', () => {
         expect(files.events).toHaveLength(1);
     });
 
-    it('does not reconnect for a short hidden interval', async () => {
-        listen({ case: 'changes', value: {} });
+    it('reconnects immediately on becoming visible, even before the hidden grace expires', async () => {
+        const changes = listen({ case: 'changes', value: {} });
+        await flush();
+        streams[0].push({ heartbeat: true });
+        streams[0].push({ subscriptionId: 'changes', synced: true });
         await flush();
         vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
         document.dispatchEvent(new Event('visibilitychange'));
         await vi.advanceTimersByTimeAsync(10_000);
         vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
         document.dispatchEvent(new Event('visibilitychange'));
-        await vi.advanceTimersByTimeAsync(30_000);
-        expect(streams).toHaveLength(1);
-        expect(streams[0].signal.aborted).toBe(false);
+        await flush();
+        expect(streams).toHaveLength(2);
+        streams[1].push({ heartbeat: true });
+        streams[1].push({ subscriptionId: 'changes', synced: true });
+        await flush();
+        expect(changes.events.filter((event: any) => event.case === 'synced')).toHaveLength(2);
+        expect(streams[0].signal.aborted).toBe(true);
+    });
+
+    it('reconnects a frozen stream after a missed Watch heartbeat', async () => {
+        const changes = listen({ case: 'changes', value: {} });
+        await flush();
+        streams[0].push({ heartbeat: true });
+        streams[0].push({ subscriptionId: 'changes', synced: true });
+        await flush();
+
+        await vi.advanceTimersByTimeAsync(WATCH_RESPONSE_TIMEOUT_MS);
+        await flush();
+        expect(changes.disconnect).toHaveBeenCalledWith(expect.objectContaining({ message: 'Watch response timed out' }));
+        expect(streams[0].signal.aborted).toBe(true);
+
+        await vi.advanceTimersByTimeAsync(3_000);
+        await flush();
+        expect(streams).toHaveLength(2);
+        streams[1].push({ heartbeat: true });
+        streams[1].push({ subscriptionId: 'changes', synced: true });
+        await flush();
+    });
+
+    it('checks every server stream immediately when the browser comes online', async () => {
+        const changes = listen({ case: 'changes', value: {} });
+        await flush();
+        streams[0].push({ heartbeat: true });
+        streams[0].push({ subscriptionId: 'changes', synced: true });
+        await flush();
+
+        window.dispatchEvent(new Event('online'));
+        await flush();
+        expect(streams).toHaveLength(2);
+        streams[1].push({ heartbeat: true });
+        streams[1].push({ subscriptionId: 'changes', synced: true });
+        await flush();
+        expect(changes.events.filter((event: any) => event.case === 'synced')).toHaveLength(2);
+        expect(streams[0].signal.aborted).toBe(true);
     });
 
     it('isolates a failed server and cancels its retry with its last subscriber', async () => {
@@ -161,7 +205,12 @@ describe('page-local Watch owner', () => {
         expect(streams[0].signal.aborted).toBe(false);
         expect(bad.disconnect).toHaveBeenCalledTimes(1);
         bad.abort.abort();
-        await vi.advanceTimersByTimeAsync(30_000);
+        await vi.advanceTimersByTimeAsync(15_000);
+        streams[0].push({ heartbeat: true });
+        await flush();
+        await vi.advanceTimersByTimeAsync(15_000);
+        streams[0].push({ heartbeat: true });
+        await flush();
         expect(streams).toHaveLength(2);
     });
 

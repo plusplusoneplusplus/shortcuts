@@ -94,6 +94,7 @@ export interface ConnectEventsOptions {
   reconnectBaseDelayMs?: number;
   reconnectMaxDelayMs?: number;
   pingIntervalMs?: number;
+  pingTimeoutMs?: number;
   onMessage: (event: ProcessEvent) => void;
   onStatusChange?: (status: ConnectionStatus) => void;
   onOpen?: () => void;
