@@ -226,6 +226,58 @@ impl PrWatches {
     }
 
     // ------------------------------------------------------------------
+    // What a person changes
+    // ------------------------------------------------------------------
+
+    /// Whether the clocks are started.
+    pub fn on(&self) -> bool {
+        self.0.node.get().is_some()
+    }
+
+    /// Set a watch to `active` or `paused`; answers it, or why it can't be.
+    /// `None`: it is gone.
+    pub async fn set_status(
+        &self,
+        id: String,
+        target: &'static str,
+    ) -> Result<Option<Result<Js, String>>, String> {
+        let (watch_id, now) = (id.clone(), (self.0.now)());
+        let changed = self.0.chats.transaction(move |database| {
+            let Some(mut watch) = Watch::read(database, &watch_id)? else { return Ok(None) };
+            let change = lifecycle::set_status(&watch.view()?, target, now);
+            let change = change.map_err(Error::InvalidArgument)?;
+            watch.apply(change.patch);
+            watch.save(database)?;
+            Ok(Some((change.emit, change.error.map_or(Ok(watch.0), |why| Err(why.to_owned())))))
+        });
+        let Some((event, changed)) = changed.await? else { return Ok(None) };
+        self.changed(id.clone()).await;
+        self.tell(event, &id).await;
+        Ok(Some(changed))
+    }
+
+    /// Stop a watch and delete it; one with a fix on its way is kept, stopped,
+    /// until that lands.
+    pub async fn remove(&self, id: String) -> Result<(), String> {
+        let watch_id = id.clone();
+        let stopped = self.0.chats.transaction(move |database| {
+            let Some(mut watch) = Watch::read(database, &watch_id)? else { return Ok(None) };
+            let (patch, keep) = lifecycle::remove(&watch.view()?);
+            watch.apply(patch);
+            watch.save(database)?;
+            Ok(Some(keep))
+        });
+        let Some(keep) = stopped.await? else { return Ok(()) };
+        self.changed(id.clone()).await;
+        // Node reads the row to tell the pages, so it goes only then.
+        self.tell("trigger-disarmed", &id).await;
+        if !keep {
+            self.0.chats.transaction(move |database| trigger::delete(database, &id)).await?;
+        }
+        Ok(())
+    }
+
+    // ------------------------------------------------------------------
     // Clocks
     // ------------------------------------------------------------------
 
@@ -696,6 +748,11 @@ fn recheck_siblings(
 
 fn all(database: &Database) -> Result<Vec<Trigger>, Error> {
     trigger::get_all(database)?.iter().map(|row| Watch::of(row)?.view()).collect()
+}
+
+/// A stored watch as coc's `trigger-store.ts` reads it.
+pub fn watch_of(row: &TriggerRecord) -> Result<Js, Error> {
+    Watch::of(row).map(|watch| watch.0)
 }
 
 impl Watch {
