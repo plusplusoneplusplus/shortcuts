@@ -251,6 +251,13 @@ impl ChatTurns {
         }
     }
 
+    /// End what any provider keeps ready for the chat's next turn.
+    pub(crate) async fn close(&self, chat: &str) {
+        for (_, provider) in self.0.providers() {
+            provider.leave_many(&[chat]).await;
+        }
+    }
+
     /// Do what follows each turn here, before Node hears that it ended.
     pub fn after_turns(&self, after: TurnAfter) {
         let _ = self.0.after.set(after);

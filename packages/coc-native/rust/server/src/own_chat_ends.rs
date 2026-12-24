@@ -137,6 +137,11 @@ impl ChatEnds {
         })
     }
 
+    /// Whether a task of `chat` waits or runs.
+    pub fn is_active(&self, chat: &str) -> bool {
+        !self.open(chat).is_empty()
+    }
+
     /// The tasks of `chat` that wait or run.
     fn open(&self, chat: &str) -> Vec<Open> {
         let of = self.queues.read(None, |queue| {

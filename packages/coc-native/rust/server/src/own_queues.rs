@@ -227,6 +227,26 @@ impl OwnQueues {
         self.blocking(move |inner| inner.set_provider(&task, &to)).await
     }
 
+    /// The ids of the repos and projects there are.
+    pub async fn workspace_ids(&self) -> Result<Vec<String>, String> {
+        let all = self.blocking(|inner| inner.workspaces(&mut inner.lock())).await?;
+        Ok(all.into_iter().map(|workspace| workspace.id).collect())
+    }
+
+    /// Hold the queue of `workspace`, or let it go on.
+    pub async fn hold(&self, workspace: &str, paused: bool) -> Result<(), String> {
+        let id = workspace.to_owned();
+        self.blocking(move |inner| {
+            // As a person's pause: the queue is made when there is none.
+            let context = inner.context(&json!({ "repoId": id, "create": true }))?;
+            let queue = context.and_then(|context| context["queue"].as_u64());
+            let queue = queue.ok_or_else(|| format!("no queue for {id}"))?;
+            let (op, args) = if paused { ("pause", &[Js::Undef][..]) } else { ("resume", &[][..]) };
+            inner.queues.make(queue, op, args).map(drop)
+        })
+        .await
+    }
+
     async fn blocking<T: Send + 'static>(
         &self,
         work: impl FnOnce(&Inner) -> Result<T, String> + Send + 'static,

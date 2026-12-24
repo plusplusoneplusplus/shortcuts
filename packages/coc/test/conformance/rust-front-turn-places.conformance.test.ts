@@ -1,8 +1,8 @@
 /**
  * Where chats of sandboxes and projects run on a coc-server without a Node server
  * (`COC_SERVER_WITHOUT_NODE`): a sandbox that was put aside comes back for a message, with the plugins
- * and skills it came with, and a project's repos are cloned before its chat runs. The CLI is the fake
- * one of other tests and `https://github.com/o/app` is a local repo. Runs with
+ * and skills it came with, a project's repos are cloned before its chat runs, and a program starts
+ * threads in sandboxes over `/mcp`. The CLI is the fake one of other tests and `https://github.com/o/app` is a local repo. Runs with
  * COC_CONFORMANCE_TARGET=rust-front.
  */
 import { execFileSync } from 'child_process';
@@ -126,5 +126,32 @@ describe.skipIf(why !== undefined)(`Where turns run without Node${why ? ` [skipp
         const prompt = asked('session.send').map(({ prompt }) => String(prompt)).find(text => text.startsWith('hello project'));
         expect(prompt).toContain(path.join(dir, 'data/clones/github.com/o/app'));
         expect(prompt).toMatch(/gone[^]*clone/i);
+    }, 120_000);
+
+    it('a program starts threads in sandboxes over /mcp', async () => {
+        const send = async (args: object) => {
+            const response = await fetch(`${front.url}/mcp`, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+                body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'send_message', arguments: { provider: 'copilot', ...args } } }),
+            });
+            const { result } = await response.json() as { result: { isError?: boolean; content: { text: string }[] } };
+            return result.isError ? result.content[0].text : JSON.parse(result.content[0].text);
+        };
+        const first = await send({ content: 'hello box', repos: [{ url: URL_APP }], title: 'Box', requestId: 'box' });
+        const id = String(first.sandbox.id);
+        expect(first.sandbox).toMatchObject({ title: 'Box', repos: [{ url: URL_APP }], firstChat: { state: 'pending' } });
+        await until(() => expect(sql('SELECT id FROM processes WHERE id = ?', `queue_first-${id}`)).toHaveLength(1));
+        await ended(`queue_first-${id}`);
+        // Asked again it is the same one.
+        expect((await send({ content: 'hello box', repos: [{ url: URL_APP }], title: 'Box', requestId: 'box' })).sandbox.id).toBe(id);
+
+        expect(await send({ content: 'hello', project: 'group-none' })).toContain("Project 'group-none' runs its chats in its folder");
+        expect(await send({ content: 'hello', project: 'group-places' })).toContain("Project 'group-places' runs its chats in its folder");
+        const thread = await send({ content: 'hello thread', project: 'group-places', server: 'local', repos: [{ url: URL_APP }], title: 'Thread' });
+        expect(thread).toEqual({ threadId: expect.any(String), state: 'preparing' });
+        const link = () => JSON.parse(String(sql("SELECT json FROM documents WHERE collection = 'remote-project-chats' AND id = ?", thread.threadId)[0].json)) as { state: string; processId: string };
+        await until(() => expect(link().state).toBe('started'));
+        await ended(link().processId);
     }, 120_000);
 });

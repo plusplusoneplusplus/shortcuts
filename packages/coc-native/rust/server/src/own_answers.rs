@@ -74,12 +74,12 @@ const FLUSH: Duration = Duration::from_millis(200);
 
 /// What this server is, fixed at its start.
 pub struct OwnAnswers {
-    stores: Stores,
+    pub(crate) stores: Stores,
     /// The API calls answered here.
     calls: Registry,
     /// The calls this process serves, known once it does.
-    served: Arc<OnceLock<Registry>>,
-    data_dir: String,
+    pub(crate) served: Arc<OnceLock<Registry>>,
+    pub(crate) data_dir: String,
     config_file: String,
     identity: String,
     host: String,
@@ -89,8 +89,8 @@ pub struct OwnAnswers {
     program: String,
     build: Build,
     git_roots: Option<GitRoots>,
-    queues: Option<OwnQueues>,
-    turn_tools: OwnTurnTools,
+    pub(crate) queues: Option<OwnQueues>,
+    pub(crate) turn_tools: OwnTurnTools,
     /// What Node knows of chats besides their records.
     chat_context: Option<ChatContext>,
     providers: Arc<OwnProviders>,
@@ -100,7 +100,7 @@ pub struct OwnAnswers {
     places: TurnPlaces,
     recovery: Option<RestartRecovery>,
     limits: Option<UsageLimits>,
-    ends: Option<ChatEnds>,
+    pub(crate) ends: Option<ChatEnds>,
     edits: Option<ChatEdits>,
     chat_apps: OwnChatApps,
     histories: Option<ChatHistories>,
@@ -192,6 +192,9 @@ impl OwnAnswers {
             }));
         }
         if let Some(queues) = &self.queues {
+            if let Err(error) = self.hold_paused(queues).await {
+                eprintln!("[Queue] cannot hold the queues of paused projects: {error}");
+            }
             if let Err(error) = queues.begin().await {
                 eprintln!("[Queue] the queues of the last run do not start: {error}");
             }
@@ -340,6 +343,7 @@ impl OwnAnswers {
             _ if own_chat_apps::OWN.iter().any(|own| name.starts_with(own)) => {
                 return self.chat_apps.answer(name, body).await;
             }
+            _ if name.starts_with("project-") => return self.project(name, body).await,
             _ if name.starts_with("sandbox-") => {
                 let stop = |chat| self.stop_chat(chat);
                 return self.sandboxes.as_ref()?.answer(name, body, &stop).await;
@@ -395,7 +399,7 @@ impl OwnAnswers {
     }
 
     /// Stop `chat` as its Stop button does.
-    fn stop_chat(&self, chat: String) -> BoxFuture<'_, Result<(), String>> {
+    pub(crate) fn stop_chat(&self, chat: String) -> BoxFuture<'_, Result<(), String>> {
         async move {
             let ends = self.ends.as_ref().ok_or("the queues are not this server's")?;
             let stopped = ends.stop(&chat).await;
@@ -659,6 +663,7 @@ impl OwnAnswers {
             served: self.served.clone(),
             agent_tools: self.stores.agent_tools.clone(),
             remotes: machines.remotes(),
+            projects: Some(self.turn_tools.projects.clone()),
         };
         own_mcp::serve(registry, tools, self.stores.settings.clone(), forced);
     }
