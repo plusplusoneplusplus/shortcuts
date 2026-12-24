@@ -2,7 +2,9 @@
  * The chat apps when `coc-server` answers them (`COC_STORE_OWNER_MESSAGING=server`,
  * `rust/server/src/messaging.rs` in coc-native): it reads the messages, sends
  * answers and questions, and tells how jobs ended. This process still queues
- * what somebody asks for, one change of a chat at a time. {@link FrontMessaging}
+ * what somebody asks for, one change of a chat at a time, unless `coc-server`
+ * owns `chat_delivery` too: then it queues them itself
+ * (`rust/server/src/messaging_admission.rs`; change both). {@link FrontMessaging}
  * hands over the questions of its turns and the jobs it starts, and
  * {@link FrontMessaging.front} is what `coc-server` asks.
  */

@@ -64,6 +64,7 @@ pub mod live_config;
 pub mod mcp_client;
 pub mod mcp_sign_ins;
 pub mod messaging;
+pub mod messaging_admission;
 pub mod messaging_channel;
 pub mod messaging_commands;
 mod one_shot;
