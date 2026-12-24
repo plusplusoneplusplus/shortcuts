@@ -10,6 +10,8 @@
 // FAKE_LOG_PARAMS adds each request's params to its log line.
 // A prompt containing "approve" asks the client to approve a command ("patch":
 // a file change, "mcp": an MCP tool call) and finishes with its answer.
+// With FAKE_CODEX_LAST_LINE set, only a prompt's last line picks the script:
+// what the user wrote, below what CoC adds.
 import readline from 'node:readline';
 import fs from 'node:fs';
 
@@ -120,7 +122,7 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
             const turnId = `turn-${++turnSeq}`;
             send({ id: msg.id, result: { turn: { id: turnId, status: 'inProgress' } } });
             notify('turn/started', { threadId, turn: { id: turnId, status: 'inProgress' } });
-            const text = textOf(input);
+            const text = process.env.FAKE_CODEX_LAST_LINE ? textOf(input).split('\n').at(-1) : textOf(input);
             notify('item/completed', { threadId, turnId, item: { type: 'userMessage', id: `u-${++itemSeq}`, content: input } });
             if (text.includes('fail')) {
                 notify('turn/completed', { threadId, turn: { id: turnId, status: 'failed', error: { message: 'model refused' } } });

@@ -76,6 +76,10 @@ impl Shared {
 
 #[async_trait]
 impl MessagingChannel for Shared {
+    async fn react(&self, _message_id: &str) -> Result<(), SendFailure> {
+        Ok(())
+    }
+
     fn enabled(&self) -> bool {
         true
     }
