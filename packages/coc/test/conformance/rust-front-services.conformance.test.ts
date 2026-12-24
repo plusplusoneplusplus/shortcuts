@@ -604,7 +604,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 stores.forEach(store => store.close());
             }
             // coc-server answers it itself.
-            await sameServiceAnswer(rust.url, GitService, 'run', { repoId: sides[1].repoId, branchSwitch: 'gone' });
+            await sameServiceAnswer(rust.url, GitService, 'run', { repoId: sides[1].repoId, branchSwitch: 'gone' }, true, undefined, true);
             await both({ reset: { sha: 'topic' } });
             await both({ reset: { sha: 'nope' } });
             write('b.txt', 'ours\n');
