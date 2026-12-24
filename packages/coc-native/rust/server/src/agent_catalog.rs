@@ -70,6 +70,9 @@ pub struct Launch {
     pub note: String,
     /// Copilot: the app its Microsoft sign-in is for.
     pub entra_client_id: Option<String>,
+    /// Codex: the proxy its `args` send it to, which must answer before a
+    /// question is asked: Codex itself waits for it without an end.
+    pub proxy: String,
     /// Claude: the version it is told that CoC speaks for.
     pub sdk_version: String,
     /// Claude: what its last turn said about the plan, as `quotaSnapshots`,

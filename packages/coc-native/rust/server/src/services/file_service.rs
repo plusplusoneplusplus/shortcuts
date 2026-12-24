@@ -38,8 +38,8 @@
 //!   `git ls-files` through its WSL adapter;
 //! - `ReplaceText` with a regular expression the matcher refuses: Node words
 //!   the error with its JavaScript engine;
-//! - `RunCanvas` (not registered): it runs Kusto queries with Node's accounts
-//!   and starts Copilot extensions in Node's canvas extension host.
+//! - `RunCanvas` of an extension's canvas: Copilot extensions start in Node's
+//!   canvas extension host.
 
 use std::net::SocketAddr;
 
@@ -74,6 +74,7 @@ pub const SERVICE: &str = "FileService";
 pub const LIST_FILES: &str = "coc.v1.FileService/ListFiles";
 pub const GET_FILE: &str = "coc.v1.FileService/GetFile";
 pub const SEARCH_FILES: &str = "coc.v1.FileService/SearchFiles";
+pub const RUN_CANVAS: &str = "coc.v1.FileService/RunCanvas";
 
 /// Node's `RepoTreeService` cap: entries per folder, or per recursive listing.
 const MAX_ENTRIES: usize = 5000;
@@ -95,7 +96,11 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
         },
         project_files: ProjectFiles { roots: roots.clone() },
         tasks: Tasks { node: context.node.clone() },
-        artifacts: Artifacts { roots: roots.clone(), chats: context.stores.chats.clone() },
+        artifacts: Artifacts {
+            roots: roots.clone(),
+            chats: context.stores.chats.clone(),
+            kusto: context.stores.kusto.clone(),
+        },
         repos: RepoSearch::new(roots.clone()),
         previews: Previews { roots: roots.clone(), chats: context.stores.chats.clone() },
     };
@@ -105,6 +110,8 @@ pub fn register(registry: &mut Registry, context: &ServiceContext) {
     registry.register_unary(GET_FILE, move |req| get(of.clone(), req));
     let of = files.clone();
     registry.register_unary(SEARCH_FILES, move |req| search(of.clone(), req));
+    let of = files.artifacts.clone();
+    registry.register_unary(RUN_CANVAS, move |req| of.clone().run(req));
     super::file_writes::register(registry, &files);
     super::file_roots::register(registry, context, roots);
 }

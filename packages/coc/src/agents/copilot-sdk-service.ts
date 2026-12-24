@@ -375,10 +375,10 @@ export class CopilotSDKService implements ISDKService {
         return { ...copilotCatalogLaunch(), entraClientId: DEFAULT_MICROSOFT_CLIENT_ID };
     }
 
-    /** How coc-server runs a {@link transform} itself: over Copilot's endpoint, or on a CLI started like this. */
-    public async transformLaunch(): Promise<{ transport: 'direct' } | { transport: 'sdk'; launch: AgentLaunch | { error: string } }> {
+    /** How coc-server runs a {@link transform} itself: over Copilot's endpoint, or on a CLI started like this; `cli` for one that needs the CLI. */
+    public async transformLaunch(cli = false): Promise<{ transport: 'direct' } | { transport: 'sdk'; launch: AgentLaunch | { error: string } }> {
         validateTransport(this.transformTransport);
-        return this.transformTransport === 'direct' ? { transport: 'direct' } : { transport: 'sdk', launch: await launchOrError(this) };
+        return this.transformTransport === 'direct' && !cli ? { transport: 'direct' } : { transport: 'sdk', launch: await launchOrError(this) };
     }
 
     public async getAccountQuota(gitHubToken?: string): Promise<IAccountQuotaResult> {

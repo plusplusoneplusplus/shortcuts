@@ -11,6 +11,7 @@
 
 mod notices;
 mod questions;
+pub mod requests;
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -55,10 +56,20 @@ impl MessagingChannel for WhatsAppConnection {
     }
 
     async fn send(&self, text: &str, reply_to: Option<&str>) -> Result<String, SendFailure> {
-        WhatsAppConnection::send(self, text, reply_to).await.map_err(|failure| match failure {
+        Ok(WhatsAppConnection::send(self, text, reply_to).await?)
+    }
+
+    async fn react(&self, message_id: &str) -> Result<(), SendFailure> {
+        Ok(WhatsAppConnection::react(self, message_id).await?)
+    }
+}
+
+impl From<Failure> for SendFailure {
+    fn from(failure: Failure) -> Self {
+        match failure {
             Failure::NotConnected => SendFailure::NotConnected,
             failure => SendFailure::Failed(failure.to_string()),
-        })
+        }
     }
 }
 
@@ -401,7 +412,7 @@ fn header(receipt: &Receipt, chat: &Js, workspaces: &[Js]) -> String {
 }
 
 /// The first `units` UTF-16 units.
-fn start(text: &str, units: usize) -> String {
+pub(crate) fn start(text: &str, units: usize) -> String {
     let units: Vec<u16> = text.encode_utf16().take(units).collect();
     String::from_utf16_lossy(&units)
 }

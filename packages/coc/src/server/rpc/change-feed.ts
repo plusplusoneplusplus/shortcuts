@@ -46,8 +46,7 @@ export function signalsOfServerMessage(message: { type: string }): { topics: Cha
         case 'project-order-changed':
             return { topics: ['projects', 'repos'] };
         case 'queue-updated':
-            // Every repo snapshot comes with an all-repos aggregate (no repoId): signal the repo's only.
-            return { topics: (m.queue as { repoId?: unknown } | undefined)?.repoId ? ['queue'] : [] };
+            return { topics: ['queue'] };
         case 'tasks-changed':
         case 'workflows-changed':
             return { topics: ['tasks'] };
@@ -87,8 +86,7 @@ export function signalsOfServerMessage(message: { type: string }): { topics: Cha
 export function workspaceOfServerMessage(message: { type: string }): string | undefined {
     const m = message as Message;
     const process = m.process as { workspaceId?: unknown } | undefined;
-    const queue = m.queue as { repoId?: unknown } | undefined;
-    for (const value of [m.workspaceId, process?.workspaceId, m.repoId, queue?.repoId]) {
+    for (const value of [m.workspaceId, process?.workspaceId, m.repoId]) {
         if (typeof value === 'string' && value) return value;
     }
     return undefined;

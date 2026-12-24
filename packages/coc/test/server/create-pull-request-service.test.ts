@@ -11,7 +11,7 @@ import {
 } from '../../src/server/git/create-pull-request-service';
 
 import { type PullRequestGit } from '@plusplusoneplusplus/coc-native';
-import { AutoMergeRefusedError, type AutoMergeRefusalReason, type IPullRequestsService, type ProviderPullRequest } from '@plusplusoneplusplus/coc-native';
+import { AutoMergeRefusedError, GitHubRateLimitError, type AutoMergeRefusalReason, type IPullRequestsService, type ProviderPullRequest } from '@plusplusoneplusplus/coc-native';
 
 type FakeApi = {
     listPullRequests: ReturnType<typeof vi.fn>;
@@ -77,6 +77,7 @@ describe('createPullRequest (typed git operations)', () => {
             url: 'https://github.com/example/repo/pull/42', id: 42, provider: 'github', branch: 'feature/x',
             base: 'main', existing: false, autoMerge: { requested: false, enabled: false },
         });
+
         expect(git.pushBranch).toHaveBeenCalledWith('/repo', 'feature/x');
         expect(apiFor).toHaveBeenCalledWith(GH_URL);
         expect(api.listPullRequests).toHaveBeenCalledWith('', expect.objectContaining({ status: 'open', sourceBranch: 'feature/x', targetBranch: 'main' }));
@@ -84,6 +85,22 @@ describe('createPullRequest (typed git operations)', () => {
             title: 'My PR', description: 'Body', sourceBranch: 'feature/x', targetBranch: 'main', isDraft: false,
         });
         expect(api.setAutoMerge).not.toHaveBeenCalled();
+    });
+
+    it('reports the GitHub request limit without calling it an authorization error', async () => {
+        const error = new GitHubRateLimitError(Date.parse('2030-01-01T00:00:00Z'));
+        api.listPullRequests.mockRejectedValue(error);
+        await expect(submit()).rejects.toMatchObject({ code: 'resource_exhausted', message: error.message });
+        expect(api.createPullRequest).not.toHaveBeenCalled();
+    });
+
+    it('reports a GitHub rate-limited push without raw diagnostics', async () => {
+        git.pushBranch.mockRejectedValue(new Error('The requested URL returned error: 429'));
+        await expect(submit()).rejects.toMatchObject({
+            code: 'resource_exhausted',
+            message: "GitHub's request limit for this account is used up. Try again later.",
+        });
+        expect(api.createPullRequest).not.toHaveBeenCalled();
     });
     it('opens a commits-mode PR without a worktree when Git can pick in memory', async () => {
         git.pickCommitsInMemory.mockResolvedValue({ kind: 'picked', tip: 'feed123' });

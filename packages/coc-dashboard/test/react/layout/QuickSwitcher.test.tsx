@@ -217,6 +217,15 @@ describe('QuickSwitcher', () => {
         expect(screen.getByText('alpha')).toBeTruthy();
     });
 
+    it('does not report no matches when chat search fails', async () => {
+        search.mockRejectedValue(new Error('database failed'));
+        render(<QuickSwitcher />);
+        pressCtrlK();
+        fireEvent.change(screen.getByRole('combobox'), { target: { value: 'no-such-chat' } });
+        await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Chat search failed.'));
+        expect(screen.queryByTestId('quick-switcher-empty')).toBeNull();
+    });
+
     it('opens through the existing Search event and cancels message search when filtering repos', async () => {
         render(<QuickSwitcher />);
         act(() => window.dispatchEvent(new Event('coc:open-quick-switcher')));

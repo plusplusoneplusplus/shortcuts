@@ -82,6 +82,7 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
     const cloneClient = useCocClient(workspaceId);
     const [pr, setPr] = useState<PullRequest | null>(null);
     const [threads, setThreads] = useState<CommentThread[]>([]);
+    const [threadsError, setThreadsError] = useState<string | null>(null);
     const [commits, setCommits] = useState<PullRequestCommit[]>([]);
     const [commitsError, setCommitsError] = useState<string | null>(null);
     const [diff, setDiff] = useState<FileChange[]>(EMPTY_FILES);
@@ -94,6 +95,8 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const requestRef = useRef(0);
+    const loadedKeyRef = useRef('');
     const requestedTab = TAB_DEFINITIONS.some(tab => tab.id === selectedTab) ? selectedTab as PrDetailTab : 'overview';
     const [detailTab, setDetailTab] = useState<PrDetailTab>(requestedTab);
     const [aiPassRunning, setAiPassRunning] = useState(false);
@@ -158,14 +161,23 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
     );
 
     const fetchAll = useCallback((force = false) => {
-        if (!force) setLoading(true);
+        const key = JSON.stringify([workspaceId, repoId, prId, originId]);
+        const changed = loadedKeyRef.current !== key;
+        const request = ++requestRef.current;
+        if (changed) {
+            loadedKeyRef.current = key;
+            setPr(null);
+            setThreads([]);
+            setDiff(EMPTY_FILES);
+            setRawDiff('');
+            setCommits([]);
+            setChecks([]);
+            setLoading(true);
+        }
         setError(null);
-        setDiff(EMPTY_FILES);
-        setRawDiff('');
+        setThreadsError(null);
         setDiffError(null);
-        setCommits([]);
         setCommitsError(null);
-        setChecks([]);
         setChecksError(null);
         const prIdStr = String(prId);
         const repoIdStr = String(repoId);
@@ -177,8 +189,11 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
                 .then(body => body as unknown as PullRequest),
             prReads(cloneClient)
                 .getThreadsForOrigin(originId, prIdStr, providerOptions)
-                .then(body => (body.threads ?? []) as CommentThread[])
-                .catch(() => [] as CommentThread[]),
+                .then(body => ({ kind: 'ok' as const, threads: (body.threads ?? []) as CommentThread[] }))
+                .catch((err: unknown) => ({
+                    kind: 'err' as const,
+                    message: getSpaCocClientErrorMessage(err, tr('git.failedToLoadComments')),
+                })),
             prReads(cloneClient)
                 .getDiffForOrigin(originId, prIdStr, providerOptions)
                 .then(text => ({ kind: 'ok' as const, parsed: parseDiffFileList(text), raw: text }))
@@ -201,9 +216,11 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
                     message: getSpaCocClientErrorMessage(err, tr('pullRequests.failedToLoadChecks')),
                 })),
         ])
-            .then(([prData, threadsData, diffResult, commitsResult, checksResult]) => {
+            .then(([prData, threadsResult, diffResult, commitsResult, checksResult]) => {
+                if (request !== requestRef.current) return;
                 setPr(prData);
-                setThreads(threadsData);
+                if (threadsResult.kind === 'ok') setThreads(threadsResult.threads);
+                else setThreadsError(threadsResult.message);
                 if (diffResult.kind === 'ok') {
                     setDiff(diffResult.parsed);
                     setRawDiff(diffResult.raw);
@@ -221,8 +238,11 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
                     setChecksError(checksResult.message);
                 }
             })
-            .catch(err => setError(getSpaCocClientErrorMessage(err, tr('pullRequests.failedToLoadPullRequest'))))
+            .catch(err => {
+                if (request === requestRef.current) setError(getSpaCocClientErrorMessage(err, tr('pullRequests.failedToLoadPullRequest')));
+            })
             .finally(() => {
+                if (request !== requestRef.current) return;
                 setLoading(false);
                 setRefreshing(false);
             });
@@ -320,7 +340,7 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
         );
     }
 
-    if (error || !pr) {
+    if (!pr) {
         return (
             <div className="px-4 py-4" data-testid="error-container">
                 {isMobile && (
@@ -352,6 +372,11 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
 
     return (
         <div className="flex h-full flex-col overflow-hidden bg-white dark:bg-gray-900" data-testid="pr-detail">
+            {error && (
+                <div className="shrink-0 border-b border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700 dark:border-red-700 dark:bg-red-900/30 dark:text-red-200" role="alert">
+                    {error}
+                </div>
+            )}
             <section className="shrink-0 border-b border-gray-200 dark:border-gray-700">
                 {isMobile && (
                     <button
@@ -552,6 +577,11 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
                                     />
                                 )}
                                 <PrConversationPanel events={timeline} />
+                                {threadsError && (
+                                    <div className="text-sm text-red-700 dark:text-red-200" role="alert">
+                                        {threadsError}
+                                    </div>
+                                )}
                                 {threads.length > 0 && (
                                     <section data-testid="threads-tab">
                                         <h2 className="m-0 mb-2 text-[15px] font-semibold text-gray-900 dark:text-gray-100"><Tr k="pullRequests.commentThreadsCount" vars={{ count: threads.length }} tags={{ span: <span className="font-normal text-gray-400" /> }} />
@@ -598,23 +628,24 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
 
                 {detailTab === 'commits' && (
                     <div className="w-full px-2.5 pb-7 pt-2" data-testid="commits-tab">
-                        {commitsError ? (
+                        {commitsError && (
                             <div
                                 className="rounded-[5px] border border-red-200 bg-red-50 px-2 py-1.5 text-[11px] text-red-700 dark:border-red-700 dark:bg-red-900/30 dark:text-red-200"
                                 data-testid="pr-commits-error"
                             >
                                 {tr('pullRequests.failedToLoadCommitsCommitsError', { commitsError })}
                             </div>
-                        ) : commits.length === 0 ? (
+                        )}
+                        {commits.length > 0 ? (
+                            <PrCommitTable rows={commitRows} />
+                        ) : !commitsError ? (
                             <div
                                 className="rounded-[5px] border border-dashed border-gray-200 bg-white px-2 py-3 text-[11px] text-gray-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-400"
                                 data-testid="pr-commits-empty"
                             >
                                 {tr('pullRequests.noCommitsReturnedForThisPull')}
                             </div>
-                        ) : (
-                            <PrCommitTable rows={commitRows} />
-                        )}
+                        ) : null}
                     </div>
                 )}
 

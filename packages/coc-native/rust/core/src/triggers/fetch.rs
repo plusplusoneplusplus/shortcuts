@@ -22,6 +22,7 @@ use super::js_text::{number_text, trim};
 use super::logs::{build_failure_excerpt, classify_failed_job, FailedJobInput, GithubActionsRun};
 use crate::github::request::encode_uri_component;
 use crate::providers::accounts::{AccountsFetch, FetchRequest, FetchResponse};
+use crate::providers::factory::{test_api, TEST_GITHUB_API};
 use crate::providers::github::github_api_base;
 
 /// Per-request guard (a single job log can be large).
@@ -40,7 +41,11 @@ pub fn ci_fetch_transport() -> AccountsFetch {
             let client = client.ok_or_else(|| "HTTP client unavailable".to_string())?;
             let method = reqwest::Method::from_bytes(request.method.as_bytes())
                 .map_err(|e| e.to_string())?;
-            let mut builder = client.request(method, &request.url);
+            let mut url = request.url;
+            if let Some(api) = test_api(std::env::var(TEST_GITHUB_API).ok()) {
+                url = url.replacen(&github_api_base("github.com"), &api, 1);
+            }
+            let mut builder = client.request(method, &url);
             for (name, value) in &request.headers {
                 builder = builder.header(name.as_str(), value.as_str());
             }

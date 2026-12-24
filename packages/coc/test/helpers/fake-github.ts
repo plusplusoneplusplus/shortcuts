@@ -22,6 +22,8 @@ export interface FakePull {
     createdAt: string;
     /** Its source branch; `topic-<number>` by default. */
     branch?: string;
+    /** The build of its head failed: because of the change, or of the network. */
+    ci?: 'broken' | 'network';
 }
 
 export interface FakeGitHub {
@@ -153,6 +155,16 @@ export async function startFakeGitHub(pulls: FakePull[], files: Record<string, s
         if (commit) {
             const found = pulls.filter(p => p.head === commit[1] || p.base === commit[1]);
             return found.length ? [200, found.map(pullJson)] : [422, { message: `No commit found for SHA: ${commit[1]}` }];
+        }
+        const failed = pulls.find(p => p.ci && (repo.includes(p.head) || repo.startsWith(`/actions/runs/${p.number}/`) || repo === `/actions/jobs/${p.number}/logs`));
+        if (failed) {
+            const { number } = failed;
+            const job = { id: number, name: 'build', status: 'completed', conclusion: 'failure', started_at: AT, completed_at: AT };
+            const link = `https://github.com/acme/app/actions/runs/${number}/job/${number}`;
+            if (/\/check-runs$/.test(repo)) {return [200, { total_count: 1, check_runs: [{ ...job, html_url: link, details_url: link, app: { name: 'Actions', slug: 'github-actions' } }] }];}
+            if (/\/jobs$/.test(repo)) {return [200, { jobs: [{ ...job, run_attempt: 1, steps: [] }] }];}
+            if (/\/logs$/.test(repo)) {return [200, `2026-03-04T05:06:07.123Z one\n2026-03-04T05:06:08.123Z ${failed.ci === 'network' ? 'npm error code ECONNRESET' : '##[error]é is wrong'}\n`];}
+            if (/\/rerun-failed-jobs$/.test(repo)) {return [201, {}];}
         }
         if (/\/check-runs$/.test(repo)) {
             return [200, { total_count: 2, check_runs: [

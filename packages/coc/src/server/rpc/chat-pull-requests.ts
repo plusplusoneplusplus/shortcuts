@@ -1,7 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import { ChecksState, DiffStatsSchema, PullRequestSchema, PullRequestState, type PullRequest } from '@plusplusoneplusplus/coc-api';
 import { type ProcessStore } from '@plusplusoneplusplus/forge';
-import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-native';
+import { GitHubRateLimitError, GitHubRequestError, resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-native';
 import { bareTaskIdForProcess } from '../processes/record-pull-request-binding';
 import {
     createPrChecksFetcher, createPrStatusFetcher, parsePullRequestUrl,
@@ -125,13 +125,19 @@ export function createChatPullRequests(deps: ChatPullRequestsDeps): ChatPullRequ
             const state = STATE[snapshot.status] ?? PullRequestState.UNSPECIFIED;
             let checks = ChecksState.UNSPECIFIED;
             if (state === PullRequestState.OPEN || state === PullRequestState.DRAFT) {
-                checks = checksState(await fetchChecks(entry.identity).catch(() => []));
+                checks = checksState(await fetchChecks(entry.identity).catch(error => {
+                    if (error instanceof GitHubRateLimitError || (error instanceof GitHubRequestError && error.kind === 'rate-limited')) throw error;
+                    return [];
+                }));
             }
             const diffStats = snapshot.additions !== undefined && snapshot.deletions !== undefined
                 ? create(DiffStatsSchema, { additions: snapshot.additions, deletions: snapshot.deletions, changedFiles: snapshot.changedFiles ?? 0 })
                 : entry.pr.diffStats;
             entry.pr = create(PullRequestSchema, { ...entry.pr, title: snapshot.title || entry.pr.title, state, checks, ...(diffStats ? { diffStats } : {}) });
-        } catch {
+        } catch (error) {
+            if (error instanceof GitHubRateLimitError || (error instanceof GitHubRequestError && error.kind === 'rate-limited')) {
+                entry.readAt = Math.max(entry.readAt, (error.retryAt ?? now() + stateMs) - stateMs);
+            }
             // Not signed in or offline: keep what we had and try again later.
         }
     }

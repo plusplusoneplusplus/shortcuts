@@ -1,0 +1,1274 @@
+[
+ {
+  "name": "green",
+  "trigger": {
+   "inFlight": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {}
+   }
+  },
+  "snapshot": {
+   "prStatus": "open",
+   "prNumber": 5,
+   "headRef": "topic",
+   "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "baseRef": "main",
+   "prKey": "acme/app#5",
+   "checksHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mergeability": {
+    "state": "mergeable"
+   },
+   "checks": [
+    {
+     "id": "check-70",
+     "name": "build",
+     "status": "success"
+    },
+    {
+     "id": "12",
+     "name": "b",
+     "status": "success"
+    },
+    {
+     "id": "3",
+     "name": "c",
+     "status": "skipped"
+    }
+   ]
+  },
+  "manualCi": false,
+  "now": 1767225600000,
+  "rerun": false,
+  "outcome": {
+   "fire": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {
+     "3": "skipped",
+     "12": "success",
+     "check-70": "success"
+    },
+    "attemptSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "attemptCount": 0,
+    "attemptNotified": false,
+    "prKey": "acme/app#5"
+   },
+   "changed": false
+  }
+ },
+ {
+  "name": "merged",
+  "trigger": {
+   "inFlight": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {}
+   }
+  },
+  "snapshot": {
+   "prStatus": "merged",
+   "prNumber": 5,
+   "headRef": "topic",
+   "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "baseRef": "main",
+   "prKey": "acme/app#5",
+   "checksHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mergeability": {
+    "state": "mergeable"
+   },
+   "checks": []
+  },
+  "manualCi": false,
+  "now": 1767225600000,
+  "rerun": false,
+  "outcome": {
+   "fire": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {}
+   },
+   "autoDisarm": {
+    "status": "disarmed",
+    "reason": "PR merged"
+   },
+   "settled": {
+    "status": "merged",
+    "prNumber": "5"
+   }
+  }
+ },
+ {
+  "name": "closed",
+  "trigger": {
+   "inFlight": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {},
+    "repairStatus": "x"
+   }
+  },
+  "snapshot": {
+   "prStatus": "closed",
+   "prNumber": 5,
+   "headRef": "topic",
+   "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "baseRef": "main",
+   "prKey": "acme/app#5",
+   "checksHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mergeability": {
+    "state": "mergeable"
+   },
+   "checks": []
+  },
+  "manualCi": false,
+  "now": 1767225600000,
+  "rerun": false,
+  "outcome": {
+   "fire": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {},
+    "repairStatus": "x"
+   },
+   "autoDisarm": {
+    "status": "disarmed",
+    "reason": "PR closed"
+   },
+   "settled": {
+    "status": "closed",
+    "prNumber": "5"
+   }
+  }
+ },
+ {
+  "name": "newly failing, no logs",
+  "trigger": {
+   "inFlight": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {}
+   }
+  },
+  "snapshot": {
+   "prStatus": "open",
+   "prNumber": 5,
+   "headRef": "topic",
+   "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "baseRef": "main",
+   "prKey": "acme/app#5",
+   "checksHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mergeability": {
+    "state": "mergeable"
+   },
+   "checks": [
+    {
+     "id": "check-70",
+     "name": "build",
+     "status": "failure",
+     "detailsUrl": "https://github.com/acme/app/actions/runs/7/job/70"
+    }
+   ]
+  },
+  "manualCi": false,
+  "now": 1767225600000,
+  "rerun": false,
+  "outcome": {
+   "fire": true,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {
+     "check-70": "failure"
+    },
+    "attemptSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "attemptCount": 1,
+    "attemptNotified": false,
+    "prKey": "acme/app#5",
+    "repairStatus": "Repairing current-head CI; provider policies still apply"
+   },
+   "repairKind": "ci",
+   "prAutoFix": {
+    "kind": "ci",
+    "prNumber": "5",
+    "failingChecks": 1
+   },
+   "actionPrompt": "The CI for PR #5 is failing. Please investigate and fix ALL of the failing CI checks below.\n\nFailing checks (1):\n- build — https://github.com/acme/app/actions/runs/7/job/70\n\nBefore you change anything:\n- Check that the failing run is for the PR's newest commit (compare the run's head SHA with the PR head, e.g. `gh pr view --json headRefOid`). If it is for an older commit, say so and end the turn.\n- Never run `gh run rerun` on a run that is not for the PR's newest commit. CI allows one run per branch, so that rerun cancels the run of the newest commit.\n- If the failure is not caused by this PR (it also fails on `main`, or a package server is broken), say so and end the turn. Do not fix it here.\n\nFix every listed failure in ONE push: each CI round takes a long time, so never push a fix for one failure while another listed failure is still unaddressed.\n- Read the logs of EACH failing job (the excerpt above may be cut; fetch the full logs where needed) and find the root cause of each one before editing.\n- Re-run only the failing tests/steps locally to confirm your fixes; do not run the whole suite.\n- Do not push until every listed failure is either fixed or shown to be unrelated to this PR (say which, and why).\nAlso read and address any unresolved review comments on the PR.\n\nHow to deliver the fix (follow exactly):\n- Work ONLY on the PR's existing branch `topic` in an isolated PR worktree; verify the PR identity and head before editing and pushing.\n- Validate, commit only the fix and push normally to that same branch. Preserve concurrent work and check for other PR writers.\n- Do NOT create a new pull request.\n- Do NOT switch branches while fixing this PR: no `git checkout`, no `git switch`. (This rule ends with this fix: once the PR merges, new work goes on a fresh branch from the latest base.)\n- Do NOT run `git reset --hard`.\n- Do NOT commit to `main`.\n- Do NOT resolve merge conflicts unless this monitor explicitly authorizes conflicts; report them as a blocker.\n- After you push: check once that the push arrived (the PR head is your new commit), then end the turn.\n- Do NOT sleep, poll or wait for CI (no `sleep`, no repeated `gh pr checks`, no `gh run watch`). CoC wakes this thread again if a check fails."
+  }
+ },
+ {
+  "name": "newly failing, with logs",
+  "trigger": {
+   "inFlight": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {},
+    "ciFailureWaitSince": 1767222000000
+   }
+  },
+  "snapshot": {
+   "prStatus": "open",
+   "prNumber": 5,
+   "headRef": "topic",
+   "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "baseRef": "main",
+   "prKey": "acme/app#5",
+   "checksHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mergeability": {
+    "state": "mergeable"
+   },
+   "checks": [
+    {
+     "id": "check-70",
+     "name": "build",
+     "status": "failure",
+     "detailsUrl": "https://github.com/acme/app/actions/runs/7/job/70"
+    },
+    {
+     "id": "check-71",
+     "name": "lint",
+     "status": "pending"
+    }
+   ],
+   "prUrl": "https://github.com/acme/app/pull/5"
+  },
+  "manualCi": false,
+  "now": 1767225600000,
+  "logs": {
+   "excerpt": "é is wrong",
+   "jobs": [
+    {
+     "name": "build",
+     "jobId": "70",
+     "run": {
+      "host": "github.com",
+      "owner": "acme",
+      "repo": "app",
+      "runId": "7",
+      "attempt": 1,
+      "completed": true
+     }
+    }
+   ]
+  },
+  "rerun": false,
+  "outcome": {
+   "fire": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {},
+    "ciFailureWaitSince": 1767225600000,
+    "attemptSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "attemptCount": 0,
+    "attemptNotified": false,
+    "prKey": "acme/app#5",
+    "repairStatus": "CI failing; waiting for 1 running check before repairing"
+   },
+   "changed": true
+  }
+ },
+ {
+  "name": "failing while others run",
+  "trigger": {
+   "inFlight": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {}
+   }
+  },
+  "snapshot": {
+   "prStatus": "open",
+   "prNumber": 5,
+   "headRef": "topic",
+   "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "baseRef": "main",
+   "prKey": "acme/app#5",
+   "checksHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mergeability": {
+    "state": "mergeable"
+   },
+   "checks": [
+    {
+     "id": "check-70",
+     "name": "build",
+     "status": "failure",
+     "detailsUrl": "https://github.com/acme/app/actions/runs/7/job/70"
+    },
+    {
+     "id": "check-71",
+     "name": "lint",
+     "status": "pending"
+    }
+   ]
+  },
+  "manualCi": false,
+  "now": 1767225600000,
+  "rerun": false,
+  "outcome": {
+   "fire": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {},
+    "attemptSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "attemptCount": 0,
+    "attemptNotified": false,
+    "ciFailureWaitSince": 1767225600000,
+    "prKey": "acme/app#5",
+    "repairStatus": "CI failing; waiting for 1 running check before repairing"
+   },
+   "changed": true
+  }
+ },
+ {
+  "name": "known failure",
+  "trigger": {
+   "inFlight": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {
+     "check-70": "failure"
+    },
+    "attemptSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "attemptCount": 1,
+    "attemptNotified": false
+   }
+  },
+  "snapshot": {
+   "prStatus": "open",
+   "prNumber": 5,
+   "headRef": "topic",
+   "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "baseRef": "main",
+   "prKey": "acme/app#5",
+   "checksHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mergeability": {
+    "state": "mergeable"
+   },
+   "checks": [
+    {
+     "id": "check-70",
+     "name": "build",
+     "status": "failure",
+     "detailsUrl": "https://github.com/acme/app/actions/runs/7/job/70"
+    }
+   ]
+  },
+  "manualCi": false,
+  "now": 1767225600000,
+  "rerun": false,
+  "outcome": {
+   "fire": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {
+     "check-70": "failure"
+    },
+    "attemptSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "attemptCount": 1,
+    "attemptNotified": false,
+    "prKey": "acme/app#5"
+   },
+   "changed": false
+  }
+ },
+ {
+  "name": "known failure, by hand",
+  "trigger": {
+   "inFlight": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {
+     "check-70": "failure"
+    },
+    "attemptSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "attemptCount": 1
+   }
+  },
+  "snapshot": {
+   "prStatus": "open",
+   "prNumber": 5,
+   "headRef": "topic",
+   "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "baseRef": "main",
+   "prKey": "acme/app#5",
+   "checksHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mergeability": {
+    "state": "mergeable"
+   },
+   "checks": [
+    {
+     "id": "check-70",
+     "name": "build",
+     "status": "failure",
+     "detailsUrl": "https://github.com/acme/app/actions/runs/7/job/70"
+    }
+   ]
+  },
+  "manualCi": true,
+  "now": 1767225600000,
+  "rerun": false,
+  "outcome": {
+   "fire": true,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {
+     "check-70": "failure"
+    },
+    "attemptSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "attemptCount": 2,
+    "attemptNotified": false,
+    "prKey": "acme/app#5",
+    "repairStatus": "Repairing current-head CI; provider policies still apply"
+   },
+   "repairKind": "ci",
+   "prAutoFix": {
+    "kind": "ci",
+    "prNumber": "5",
+    "failingChecks": 1
+   },
+   "actionPrompt": "The CI for PR #5 is failing. Please investigate and fix ALL of the failing CI checks below.\n\nFailing checks (1):\n- build — https://github.com/acme/app/actions/runs/7/job/70\n\nBefore you change anything:\n- Check that the failing run is for the PR's newest commit (compare the run's head SHA with the PR head, e.g. `gh pr view --json headRefOid`). If it is for an older commit, say so and end the turn.\n- Never run `gh run rerun` on a run that is not for the PR's newest commit. CI allows one run per branch, so that rerun cancels the run of the newest commit.\n- If the failure is not caused by this PR (it also fails on `main`, or a package server is broken), say so and end the turn. Do not fix it here.\n\nFix every listed failure in ONE push: each CI round takes a long time, so never push a fix for one failure while another listed failure is still unaddressed.\n- Read the logs of EACH failing job (the excerpt above may be cut; fetch the full logs where needed) and find the root cause of each one before editing.\n- Re-run only the failing tests/steps locally to confirm your fixes; do not run the whole suite.\n- Do not push until every listed failure is either fixed or shown to be unrelated to this PR (say which, and why).\nAlso read and address any unresolved review comments on the PR.\n\nHow to deliver the fix (follow exactly):\n- Work ONLY on the PR's existing branch `topic` in an isolated PR worktree; verify the PR identity and head before editing and pushing.\n- Validate, commit only the fix and push normally to that same branch. Preserve concurrent work and check for other PR writers.\n- Do NOT create a new pull request.\n- Do NOT switch branches while fixing this PR: no `git checkout`, no `git switch`. (This rule ends with this fix: once the PR merges, new work goes on a fresh branch from the latest base.)\n- Do NOT run `git reset --hard`.\n- Do NOT commit to `main`.\n- Do NOT resolve merge conflicts unless this monitor explicitly authorizes conflicts; report them as a blocker.\n- After you push: check once that the push arrived (the PR head is your new commit), then end the turn.\n- Do NOT sleep, poll or wait for CI (no `sleep`, no repeated `gh pr checks`, no `gh run watch`). CoC wakes this thread again if a check fails."
+  }
+ },
+ {
+  "name": "retry limit",
+  "trigger": {
+   "inFlight": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {},
+    "attemptSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "attemptCount": 99,
+    "attemptNotified": false
+   }
+  },
+  "snapshot": {
+   "prStatus": "open",
+   "prNumber": 5,
+   "headRef": "topic",
+   "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "baseRef": "main",
+   "prKey": "acme/app#5",
+   "checksHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mergeability": {
+    "state": "mergeable"
+   },
+   "checks": [
+    {
+     "id": "check-70",
+     "name": "build",
+     "status": "failure",
+     "detailsUrl": "https://github.com/acme/app/actions/runs/7/job/70"
+    }
+   ]
+  },
+  "manualCi": false,
+  "now": 1767225600000,
+  "rerun": false,
+  "outcome": {
+   "fire": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {
+     "check-70": "failure"
+    },
+    "attemptSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "attemptCount": 99,
+    "attemptNotified": true,
+    "prKey": "acme/app#5",
+    "repairStatus": "CI repair retry budget exhausted for this head; human action required"
+   },
+   "retryLimitReached": true
+  }
+ },
+ {
+  "name": "busy chat",
+  "trigger": {
+   "inFlight": true,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {}
+   }
+  },
+  "snapshot": {
+   "prStatus": "open",
+   "prNumber": 5,
+   "headRef": "topic",
+   "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "baseRef": "main",
+   "prKey": "acme/app#5",
+   "checksHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mergeability": {
+    "state": "mergeable"
+   },
+   "checks": [
+    {
+     "id": "check-70",
+     "name": "build",
+     "status": "failure",
+     "detailsUrl": "https://github.com/acme/app/actions/runs/7/job/70"
+    }
+   ]
+  },
+  "manualCi": false,
+  "now": 1767225600000,
+  "rerun": false,
+  "outcome": {
+   "fire": true,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {
+     "check-70": "failure"
+    },
+    "attemptSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "attemptCount": 1,
+    "attemptNotified": false,
+    "prKey": "acme/app#5",
+    "repairStatus": "Repairing current-head CI; provider policies still apply"
+   },
+   "repairKind": "ci",
+   "prAutoFix": {
+    "kind": "ci",
+    "prNumber": "5",
+    "failingChecks": 1
+   },
+   "actionPrompt": "The CI for PR #5 is failing. Please investigate and fix ALL of the failing CI checks below.\n\nFailing checks (1):\n- build — https://github.com/acme/app/actions/runs/7/job/70\n\nBefore you change anything:\n- Check that the failing run is for the PR's newest commit (compare the run's head SHA with the PR head, e.g. `gh pr view --json headRefOid`). If it is for an older commit, say so and end the turn.\n- Never run `gh run rerun` on a run that is not for the PR's newest commit. CI allows one run per branch, so that rerun cancels the run of the newest commit.\n- If the failure is not caused by this PR (it also fails on `main`, or a package server is broken), say so and end the turn. Do not fix it here.\n\nFix every listed failure in ONE push: each CI round takes a long time, so never push a fix for one failure while another listed failure is still unaddressed.\n- Read the logs of EACH failing job (the excerpt above may be cut; fetch the full logs where needed) and find the root cause of each one before editing.\n- Re-run only the failing tests/steps locally to confirm your fixes; do not run the whole suite.\n- Do not push until every listed failure is either fixed or shown to be unrelated to this PR (say which, and why).\nAlso read and address any unresolved review comments on the PR.\n\nHow to deliver the fix (follow exactly):\n- Work ONLY on the PR's existing branch `topic` in an isolated PR worktree; verify the PR identity and head before editing and pushing.\n- Validate, commit only the fix and push normally to that same branch. Preserve concurrent work and check for other PR writers.\n- Do NOT create a new pull request.\n- Do NOT switch branches while fixing this PR: no `git checkout`, no `git switch`. (This rule ends with this fix: once the PR merges, new work goes on a fresh branch from the latest base.)\n- Do NOT run `git reset --hard`.\n- Do NOT commit to `main`.\n- Do NOT resolve merge conflicts unless this monitor explicitly authorizes conflicts; report them as a blocker.\n- After you push: check once that the push arrived (the PR head is your new commit), then end the turn.\n- Do NOT sleep, poll or wait for CI (no `sleep`, no repeated `gh pr checks`, no `gh run watch`). CoC wakes this thread again if a check fails."
+  }
+ },
+ {
+  "name": "network failure re-run",
+  "trigger": {
+   "inFlight": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {}
+   }
+  },
+  "snapshot": {
+   "prStatus": "open",
+   "prNumber": 5,
+   "headRef": "topic",
+   "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "baseRef": "main",
+   "prKey": "acme/app#5",
+   "checksHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mergeability": {
+    "state": "mergeable"
+   },
+   "checks": [
+    {
+     "id": "check-70",
+     "name": "build",
+     "status": "failure",
+     "detailsUrl": "https://github.com/acme/app/actions/runs/7/job/70"
+    }
+   ]
+  },
+  "manualCi": false,
+  "now": 1767225600000,
+  "logs": {
+   "excerpt": "reset",
+   "jobs": [
+    {
+     "name": "build",
+     "jobId": "70",
+     "run": {
+      "host": "github.com",
+      "owner": "acme",
+      "repo": "app",
+      "runId": "7",
+      "attempt": 1,
+      "completed": true
+     },
+     "infraReason": "network timeout"
+    }
+   ]
+  },
+  "rerun": true,
+  "outcome": {
+   "fire": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {
+     "check-70": "failure"
+    },
+    "attemptSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "attemptCount": 0,
+    "attemptNotified": false,
+    "infraReruns": {
+     "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "runs": {
+      "github.com/acme/app/7": 1
+     },
+     "note": "Re-ran 1 job that failed on CI infrastructure (network timeout)"
+    },
+    "prKey": "acme/app#5",
+    "repairStatus": "Re-ran 1 job that failed on CI infrastructure (network timeout)"
+   },
+   "changed": true
+  }
+ },
+ {
+  "name": "network failure, re-run refused",
+  "trigger": {
+   "inFlight": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {}
+   }
+  },
+  "snapshot": {
+   "prStatus": "open",
+   "prNumber": 5,
+   "headRef": "topic",
+   "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "baseRef": "main",
+   "prKey": "acme/app#5",
+   "checksHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mergeability": {
+    "state": "mergeable"
+   },
+   "checks": [
+    {
+     "id": "check-70",
+     "name": "build",
+     "status": "failure",
+     "detailsUrl": "https://github.com/acme/app/actions/runs/7/job/70"
+    }
+   ]
+  },
+  "manualCi": false,
+  "now": 1767225600000,
+  "logs": {
+   "excerpt": "reset",
+   "jobs": [
+    {
+     "name": "build",
+     "jobId": "70",
+     "run": {
+      "host": "github.com",
+      "owner": "acme",
+      "repo": "app",
+      "runId": "7",
+      "attempt": 1,
+      "completed": true
+     },
+     "infraReason": "network timeout"
+    }
+   ]
+  },
+  "rerun": false,
+  "outcome": {
+   "fire": true,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {
+     "check-70": "failure"
+    },
+    "attemptSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "attemptCount": 1,
+    "attemptNotified": false,
+    "prKey": "acme/app#5",
+    "repairStatus": "Repairing current-head CI; provider policies still apply"
+   },
+   "repairKind": "ci",
+   "prAutoFix": {
+    "kind": "ci",
+    "prNumber": "5",
+    "failingChecks": 1
+   },
+   "actionPrompt": "The CI for PR #5 is failing. Please investigate and fix ALL of the failing CI checks below.\n\nEvery failing check is a CI infrastructure failure (it never got to test this PR's code), and CoC could not re-run it automatically:\n- build (network timeout)\nDo not change code for them. This overrides the instructions below: re-run only the failed jobs, once (`gh run rerun <run-id> --failed`, and only for a run of the PR's newest commit), then end the turn.\n\nFailing checks (1):\n- build (CI infrastructure failure: network timeout) — https://github.com/acme/app/actions/runs/7/job/70\n\nRecent failure log excerpt (truncated — fetch the full logs if you need more):\n```text\nreset\n```\n\nBefore you change anything:\n- Check that the failing run is for the PR's newest commit (compare the run's head SHA with the PR head, e.g. `gh pr view --json headRefOid`). If it is for an older commit, say so and end the turn.\n- Never run `gh run rerun` on a run that is not for the PR's newest commit. CI allows one run per branch, so that rerun cancels the run of the newest commit.\n- If the failure is not caused by this PR (it also fails on `main`, or a package server is broken), say so and end the turn. Do not fix it here.\n\nFix every listed failure in ONE push: each CI round takes a long time, so never push a fix for one failure while another listed failure is still unaddressed.\n- Read the logs of EACH failing job (the excerpt above may be cut; fetch the full logs where needed) and find the root cause of each one before editing.\n- Re-run only the failing tests/steps locally to confirm your fixes; do not run the whole suite.\n- Do not push until every listed failure is either fixed or shown to be unrelated to this PR (say which, and why).\nAlso read and address any unresolved review comments on the PR.\n\nHow to deliver the fix (follow exactly):\n- Work ONLY on the PR's existing branch `topic` in an isolated PR worktree; verify the PR identity and head before editing and pushing.\n- Validate, commit only the fix and push normally to that same branch. Preserve concurrent work and check for other PR writers.\n- Do NOT create a new pull request.\n- Do NOT switch branches while fixing this PR: no `git checkout`, no `git switch`. (This rule ends with this fix: once the PR merges, new work goes on a fresh branch from the latest base.)\n- Do NOT run `git reset --hard`.\n- Do NOT commit to `main`.\n- Do NOT resolve merge conflicts unless this monitor explicitly authorizes conflicts; report them as a blocker.\n- After you push: check once that the push arrived (the PR head is your new commit), then end the turn.\n- Do NOT sleep, poll or wait for CI (no `sleep`, no repeated `gh pr checks`, no `gh run watch`). CoC wakes this thread again if a check fails."
+  }
+ },
+ {
+  "name": "network failure again",
+  "trigger": {
+   "inFlight": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {},
+    "attemptSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "infraReruns": {
+     "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "runs": {
+      "github.com/acme/app/7": 1
+     },
+     "note": "n"
+    }
+   }
+  },
+  "snapshot": {
+   "prStatus": "open",
+   "prNumber": 5,
+   "headRef": "topic",
+   "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "baseRef": "main",
+   "prKey": "acme/app#5",
+   "checksHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mergeability": {
+    "state": "mergeable"
+   },
+   "checks": [
+    {
+     "id": "check-70",
+     "name": "build",
+     "status": "failure",
+     "detailsUrl": "https://github.com/acme/app/actions/runs/7/job/70"
+    }
+   ]
+  },
+  "manualCi": false,
+  "now": 1767225600000,
+  "logs": {
+   "jobs": [
+    {
+     "name": "build",
+     "jobId": "70",
+     "run": {
+      "host": "github.com",
+      "owner": "acme",
+      "repo": "app",
+      "runId": "7",
+      "attempt": 2,
+      "completed": true
+     },
+     "infraReason": "network timeout"
+    }
+   ]
+  },
+  "rerun": true,
+  "outcome": {
+   "fire": true,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {
+     "check-70": "failure"
+    },
+    "attemptSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "infraReruns": {
+     "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "runs": {
+      "github.com/acme/app/7": 1
+     },
+     "note": "n"
+    },
+    "attemptCount": 1,
+    "attemptNotified": false,
+    "prKey": "acme/app#5",
+    "repairStatus": "Repairing current-head CI; provider policies still apply"
+   },
+   "repairKind": "ci",
+   "prAutoFix": {
+    "kind": "ci",
+    "prNumber": "5",
+    "failingChecks": 1
+   },
+   "actionPrompt": "The CI for PR #5 is failing. Please investigate and fix ALL of the failing CI checks below.\n\nEvery failing check is a CI infrastructure failure, and CoC already re-ran the failed jobs once automatically; they failed on CI infrastructure again:\n- build (network timeout)\nDo not re-run them again and do not change code for them. This overrides the instructions below.\nPost ONE comment on PR #5 that names the blocker (job, reason, run link), then end the turn.\n\nFailing checks (1):\n- build (CI infrastructure failure: network timeout) — https://github.com/acme/app/actions/runs/7/job/70\n\nBefore you change anything:\n- Check that the failing run is for the PR's newest commit (compare the run's head SHA with the PR head, e.g. `gh pr view --json headRefOid`). If it is for an older commit, say so and end the turn.\n- Never run `gh run rerun` on a run that is not for the PR's newest commit. CI allows one run per branch, so that rerun cancels the run of the newest commit.\n- If the failure is not caused by this PR (it also fails on `main`, or a package server is broken), say so and end the turn. Do not fix it here.\n\nFix every listed failure in ONE push: each CI round takes a long time, so never push a fix for one failure while another listed failure is still unaddressed.\n- Read the logs of EACH failing job (the excerpt above may be cut; fetch the full logs where needed) and find the root cause of each one before editing.\n- Re-run only the failing tests/steps locally to confirm your fixes; do not run the whole suite.\n- Do not push until every listed failure is either fixed or shown to be unrelated to this PR (say which, and why).\nAlso read and address any unresolved review comments on the PR.\n\nHow to deliver the fix (follow exactly):\n- Work ONLY on the PR's existing branch `topic` in an isolated PR worktree; verify the PR identity and head before editing and pushing.\n- Validate, commit only the fix and push normally to that same branch. Preserve concurrent work and check for other PR writers.\n- Do NOT create a new pull request.\n- Do NOT switch branches while fixing this PR: no `git checkout`, no `git switch`. (This rule ends with this fix: once the PR merges, new work goes on a fresh branch from the latest base.)\n- Do NOT run `git reset --hard`.\n- Do NOT commit to `main`.\n- Do NOT resolve merge conflicts unless this monitor explicitly authorizes conflicts; report them as a blocker.\n- After you push: check once that the push arrived (the PR head is your new commit), then end the turn.\n- Do NOT sleep, poll or wait for CI (no `sleep`, no repeated `gh pr checks`, no `gh run watch`). CoC wakes this thread again if a check fails."
+  }
+ },
+ {
+  "name": "conflict not authorized",
+  "trigger": {
+   "inFlight": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {}
+   }
+  },
+  "snapshot": {
+   "prStatus": "open",
+   "prNumber": 5,
+   "headRef": "topic",
+   "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "baseRef": "main",
+   "prKey": "acme/app#5",
+   "checksHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mergeability": {
+    "state": "conflicting"
+   },
+   "checks": []
+  },
+  "manualCi": false,
+  "now": 1767225600000,
+  "rerun": false,
+  "outcome": {
+   "fire": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {},
+    "attemptSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "attemptCount": 0,
+    "attemptNotified": false,
+    "prKey": "acme/app#5",
+    "repairStatus": "Merge conflict requires explicit conflict repair authorization"
+   },
+   "changed": true
+  }
+ },
+ {
+  "name": "conflict",
+  "trigger": {
+   "inFlight": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {},
+    "repairScope": "ci-and-conflicts"
+   }
+  },
+  "snapshot": {
+   "prStatus": "open",
+   "prNumber": 5,
+   "headRef": "topic",
+   "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "baseRef": "main",
+   "prKey": "acme/app#5",
+   "checksHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mergeability": {
+    "state": "conflicting"
+   },
+   "checks": [],
+   "prUrl": "https://github.com/acme/app/pull/5"
+  },
+  "manualCi": false,
+  "now": 1767225600000,
+  "rerun": false,
+  "outcome": {
+   "fire": true,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {},
+    "repairScope": "ci-and-conflicts",
+    "attemptSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "attemptCount": 0,
+    "attemptNotified": false,
+    "prKey": "acme/app#5",
+    "repairStatus": "Repairing confirmed merge conflict",
+    "conflictAttemptKey": "[\"acme/app#5\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"]",
+    "conflictAttempts": {
+     "[\"acme/app#5\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"]": 1
+    },
+    "conflictAwaitingHead": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "conflictSteerKey": "[\"acme/app#5\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"]"
+   },
+   "repairKind": "conflict",
+   "prAutoFix": {
+    "kind": "conflict",
+    "prNumber": "5",
+    "prUrl": "https://github.com/acme/app/pull/5"
+   },
+   "actionPrompt": "PR #5 has a confirmed merge conflict. This existing-PR repair is explicitly authorized.\nProvider-qualified PR: acme/app#5\nExpected source branch: \"topic\"; head: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.\nExpected target branch: \"main\"; base: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.\nRe-read the PR in this owning workspace/server before editing and before pushing. Stop if identity, head, base or permissions changed.\nUse an isolated PR worktree on the existing PR branch; never switch the active workspace branch or modify its unrelated work.\nCheck for other PR writers first. If the branch is already being repaired, wait; do not race it.\nInspect both sides and their commit history; preserve both sides' intended behavior when merging the target into the source.\nNo blind ours/theirs resolution, destructive resets, force pushes, weakened coverage, or unrelated commits.\nIf intent is genuinely ambiguous, do not guess or push: report the exact ambiguity and request human resolution.\nValidate the resolved behavior with the existing targeted tests/build, add regression coverage, then commit only the resolution and push normally to this same PR branch.\nDo NOT create another PR or invoke create_pull_request or the submission workflow to resolve conflicts.\nDo not bypass provider policies, approvals or permission blockers. Report them.\nAfter you push: check once that the push arrived (the PR head is your new commit), then end the turn.\nDo NOT sleep, poll or wait for CI (no `sleep`, no repeated `gh pr checks`, no `gh run watch`). CoC wakes this thread again if a check fails.\nReport the new head SHA; this monitor checks fresh CI on that head, not stale green checks.",
+   "headsUp": {
+    "key": "[\"acme/app#5\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"]",
+    "text": "PR #5 now has a merge conflict with `main` (head aaaaaaa, `main` at bbbbbbb). Before you finish this turn, merge the latest `main` into `topic`, resolve the conflict and push. A queued conflict-fix request is dropped on its own once the PR has a new commit."
+   }
+  }
+ },
+ {
+  "name": "conflict in a busy chat",
+  "trigger": {
+   "inFlight": true,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {},
+    "repairScope": "ci-and-conflicts"
+   }
+  },
+  "snapshot": {
+   "prStatus": "open",
+   "prNumber": 5,
+   "headRef": "topic",
+   "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "baseRef": "main",
+   "prKey": "acme/app#5",
+   "checksHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mergeability": {
+    "state": "conflicting"
+   },
+   "checks": []
+  },
+  "manualCi": false,
+  "now": 1767225600000,
+  "rerun": false,
+  "outcome": {
+   "fire": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {},
+    "repairScope": "ci-and-conflicts",
+    "attemptSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "attemptCount": 0,
+    "attemptNotified": false,
+    "prKey": "acme/app#5",
+    "repairStatus": "Repair in flight; waiting for its new head",
+    "conflictAttemptKey": "[\"acme/app#5\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"]"
+   },
+   "changed": true,
+   "headsUp": {
+    "key": "[\"acme/app#5\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"]",
+    "text": "PR #5 now has a merge conflict with `main` (head aaaaaaa, `main` at bbbbbbb). Before you finish this turn, merge the latest `main` into `topic`, resolve the conflict and push. A queued conflict-fix request is dropped on its own once the PR has a new commit."
+   }
+  }
+ },
+ {
+  "name": "conflict given up",
+  "trigger": {
+   "inFlight": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {},
+    "repairScope": "ci-and-conflicts",
+    "conflictAttempts": {
+     "a": 10,
+     "b": 10
+    },
+    "conflictAttemptKey": "k"
+   }
+  },
+  "snapshot": {
+   "prStatus": "open",
+   "prNumber": 5,
+   "headRef": "topic",
+   "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "baseRef": "main",
+   "prKey": "acme/app#5",
+   "checksHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mergeability": {
+    "state": "conflicting"
+   },
+   "checks": []
+  },
+  "manualCi": false,
+  "now": 1767225600000,
+  "rerun": false,
+  "outcome": {
+   "fire": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {},
+    "repairScope": "ci-and-conflicts",
+    "conflictAttempts": {
+     "a": 10,
+     "b": 10
+    },
+    "conflictAttemptKey": "[\"acme/app#5\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"]",
+    "attemptSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "attemptCount": 0,
+    "attemptNotified": false,
+    "prKey": "acme/app#5",
+    "repairStatus": "Conflict repair retry budget exhausted; human action required"
+   },
+   "changed": true,
+   "notice": {
+    "key": "[\"acme/app#5\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"]",
+    "text": "Auto-fix couldn't resolve the merge conflict on PR #5: Conflict repair retry budget exhausted. Merge `main` into `topic`, resolve the conflict and push, or ask this thread to do it. Auto-fix tries again on its own once the PR has a new commit."
+   }
+  }
+ },
+ {
+  "name": "blocked",
+  "trigger": {
+   "inFlight": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {},
+    "repairScope": "ci-and-conflicts"
+   }
+  },
+  "snapshot": {
+   "prStatus": "open",
+   "prNumber": 5,
+   "headRef": "topic",
+   "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "baseRef": "main",
+   "prKey": "acme/app#5",
+   "checksHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mergeability": {
+    "state": "blocked",
+    "blockedReason": "fork"
+   },
+   "checks": []
+  },
+  "manualCi": false,
+  "now": 1767225600000,
+  "rerun": false,
+  "outcome": {
+   "fire": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {},
+    "repairScope": "ci-and-conflicts",
+    "attemptSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "attemptCount": 0,
+    "attemptNotified": false,
+    "prKey": "acme/app#5",
+    "repairStatus": "fork"
+   },
+   "changed": true
+  }
+ },
+ {
+  "name": "another pull request",
+  "trigger": {
+   "inFlight": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {},
+    "repairScope": "ci-and-conflicts",
+    "prKey": "other"
+   }
+  },
+  "snapshot": {
+   "prStatus": "open",
+   "prNumber": 5,
+   "headRef": "topic",
+   "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "baseRef": "main",
+   "prKey": "acme/app#5",
+   "checksHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mergeability": {
+    "state": "conflicting"
+   },
+   "checks": []
+  },
+  "manualCi": false,
+  "now": 1767225600000,
+  "rerun": false,
+  "outcome": {
+   "fire": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {},
+    "repairScope": "ci-and-conflicts",
+    "prKey": "other",
+    "attemptSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "attemptCount": 0,
+    "attemptNotified": false,
+    "repairStatus": "PR identity changed; reauthorize in the owner chat"
+   },
+   "changed": true
+  }
+ },
+ {
+  "name": "no head",
+  "trigger": {
+   "inFlight": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {}
+   }
+  },
+  "snapshot": {
+   "prStatus": "open",
+   "prNumber": 5,
+   "headRef": "topic",
+   "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "baseRef": "main",
+   "prKey": "acme/app#5",
+   "checksHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "mergeability": {
+    "state": "mergeable"
+   },
+   "checks": [
+    {
+     "id": "check-70",
+     "name": "build",
+     "status": "failure",
+     "detailsUrl": "https://github.com/acme/app/actions/runs/7/job/70"
+    }
+   ]
+  },
+  "manualCi": false,
+  "now": 1767225600000,
+  "rerun": false,
+  "outcome": {
+   "fire": false,
+   "event": {
+    "type": "condition-monitor",
+    "monitor": "ci-failure",
+    "originId": "o",
+    "prId": "5",
+    "pollIntervalMs": 60000,
+    "lastSeenChecks": {},
+    "attemptSha": "",
+    "attemptCount": 0,
+    "attemptNotified": false,
+    "prKey": "acme/app#5",
+    "repairStatus": "Waiting for fresh current-head CI"
+   },
+   "changed": true
+  }
+ }
+]

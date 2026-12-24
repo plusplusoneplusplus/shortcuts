@@ -30,8 +30,10 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::Duration;
 
 use async_trait::async_trait;
+use coc_native_core::dreams::now_millis;
 use coc_native_core::store::process_ops::get_process_json;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -40,12 +42,16 @@ use tokio_util::sync::CancellationToken;
 
 use crate::agent_tools::AgentTools;
 use crate::chat_database::ChatDatabase;
+use crate::chat_scripts::{self, ChatScripts};
 use crate::chat_turns::{Ask, Event, Links, Prepared, Prompt, Provider, Reply, Settings, Steer};
 use crate::copilot_request::configured_servers;
 use crate::internal::{ChannelError, ErrorCode, Registry};
+use crate::one_shot::OneShots;
 use crate::rpc::{self, Upstream};
+use crate::shell_scripts::ShellScripts;
 use crate::teams_mcp_tokens::TeamsMcpTokens;
 use crate::turn_end::TurnEnd;
+use crate::turn_goal::{self, GoalChecker};
 use crate::turn_guard::{Approvals, Guard};
 use crate::turn_prompt::TurnPrompt;
 use crate::turn_tools::{self, TurnTools};
@@ -65,6 +71,9 @@ struct Inner {
     /// Once the Node server is there ([`ChatTurns::runner`]).
     node: OnceLock<(Upstream, Providers)>,
     approvals: Approvals,
+    scripts: ShellScripts,
+    /// For the skills after a chat.
+    models: OneShots,
     /// By chat.
     running: Mutex<HashMap<String, Running>>,
 }
@@ -165,13 +174,20 @@ fn field<'a>(body: &'a Value, name: &str) -> Result<&'a str, ChannelError> {
 }
 
 impl ChatTurns {
-    pub fn new(chats: ChatDatabase, agent_tools: AgentTools, prompt: TurnPrompt) -> Self {
+    pub fn new(
+        chats: ChatDatabase,
+        agent_tools: AgentTools,
+        prompt: TurnPrompt,
+        scripts: ShellScripts,
+    ) -> Self {
         Self(Arc::new(Inner {
             chats,
             agent_tools,
             prompt,
             node: OnceLock::new(),
             approvals: Approvals::default(),
+            scripts,
+            models: OneShots::default(),
             running: Mutex::default(),
         }))
     }
@@ -269,6 +285,22 @@ impl ChatTurns {
     }
 }
 
+/// Checks a goal with the chat's own provider and model.
+struct ChatModel<'a> {
+    turns: &'a Inner,
+    settings: &'a Settings,
+}
+
+#[async_trait]
+impl GoalChecker for ChatModel<'_> {
+    async fn check(&self, prompt: &str) -> Result<String, String> {
+        let provider = self.turns.provider(&self.settings.provider);
+        let provider = provider.ok_or("the chat's provider does not run here")?;
+        let limit = Duration::from_millis(turn_goal::CHECK_TIMEOUT_MS);
+        provider.answer(prompt, self.settings.model.as_deref(), limit).await
+    }
+}
+
 struct ChatRunner {
     turns: Arc<Inner>,
     node: Upstream,
@@ -324,22 +356,56 @@ impl ChatRunner {
             // Node says so in the chat.
             Err(message) => return json!({ "outcome": "failed", "message": message }),
         };
-        let end = TurnEnd::begin(&self.turns.chats, &self.node, &ask, enqueued_at).await;
+        let mut end = TurnEnd::begin(&self.turns.chats, &self.node, &ask, enqueued_at).await;
         if let Some(message) = end.failed() {
             let reply = failed(message.to_owned());
             return self.finish(end, None, None, reply, stop).await;
         }
-        let settings = match turn_settings::resolve(&self.node, &self.turns.chats, &ask).await {
+        let live = Arc::clone(end.live());
+        let scripts = ChatScripts {
+            ask: &ask,
+            live: &live,
+            node: &self.node,
+            scripts: &self.turns.scripts,
+            models: &self.turns.models,
+            stop,
+        };
+        if !chat_scripts::any(&ask) {
+            let (settings, prompt, reply) = self.answer(task, &ask, &end, sign_ins, stop).await;
+            return self.finish(end, settings.as_ref(), prompt.as_ref(), reply, stop).await;
+        }
+        if let Err(message) = scripts.before().await {
+            scripts.after().await;
+            end.skip();
+            return self.finish(end, None, None, failed(message), stop).await;
+        }
+        live.set_waiting(false);
+        let began = now_millis();
+        let (settings, prompt, reply) = self.answer(task, &ask, &end, sign_ins, stop).await;
+        end.ran_within(began, now_millis());
+        scripts.after().await;
+        scripts.actions_after(&reply, &end.response(&reply)).await;
+        self.finish(end, settings.as_ref(), prompt.as_ref(), reply, stop).await
+    }
+
+    /// Prepare the turn and have its provider answer: the settings and prompt
+    /// it came to, and the reply.
+    async fn answer(
+        &self,
+        task: &Turn,
+        ask: &Ask,
+        end: &TurnEnd,
+        sign_ins: bool,
+        stop: &CancellationToken,
+    ) -> (Option<Settings>, Option<Prompt>, Reply) {
+        let settings = match turn_settings::resolve(&self.node, &self.turns.chats, ask).await {
             Ok(settings) => Settings { sign_ins, ..settings },
-            Err(message) => return self.finish(end, None, None, failed(message), stop).await,
+            Err(message) => return (None, None, failed(message)),
         };
-        let ready = match self.prepare(&ask, settings.clone()).await {
+        let Ready { turn, tools } = match self.prepare(ask, settings.clone()).await {
             Ok(ready) => ready,
-            Err(message) => {
-                return self.finish(end, Some(&settings), None, failed(message), stop).await
-            }
+            Err(message) => return (Some(settings), None, failed(message)),
         };
-        let Ready { turn, tools } = ready;
         self.tell(
             task,
             json!({
@@ -349,12 +415,22 @@ impl ChatRunner {
             }),
         )
         .await;
-        let reply = self.provide(&end, &turn, &tools, stop).await;
+        let reply = match turn_goal::parse_command(turn.ask.text()) {
+            None => self.provide(end, &turn, &tools, stop).await,
+            Some(condition) => {
+                let checker = ChatModel { turns: &self.turns, settings: &turn.settings };
+                let tools = &tools;
+                end.goal(&turn, &condition, &checker, stop, |round| async move {
+                    self.provide(end, &round, tools, stop).await
+                })
+                .await
+            }
+        };
         if reply.error.is_none() && !stop.is_cancelled() {
             tools.answered();
         }
         drop(tools);
-        self.finish(end, Some(&turn.settings), Some(&turn.prompt), reply, stop).await
+        (Some(turn.settings), Some(turn.prompt), reply)
     }
 
     async fn ask(&self, task: &Turn, begun: Begun) -> Result<Ask, String> {

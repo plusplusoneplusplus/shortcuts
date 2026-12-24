@@ -67,6 +67,7 @@ const mockBridge = {
 };
 
 const mockForgeExecGit = vi.fn();
+const mockBroadcastGitChanged = vi.fn();
 
 vi.mock('@plusplusoneplusplus/forge', async (importOriginal) => {
     const actual = await importOriginal<Record<string, unknown>>();
@@ -217,7 +218,9 @@ describe('Git Branches API endpoints', () => {
         const routes: Route[] = [];
         registerApiRoutes(routes, store, mockBridge as any, tmpDir);
         registerGitRestRoutes(routes, { store: store, bridge: mockBridge as any, dataDir: tmpDir });
-        const handleRequest = withGitRpc(createRouter({ routes, spaHtml: '<html></html>' }), { store, dataDir: tmpDir });
+        const handleRequest = withGitRpc(createRouter({ routes, spaHtml: '<html></html>' }), {
+            store, dataDir: tmpDir, getWsServer: () => ({ broadcastGitChanged: mockBroadcastGitChanged }),
+        });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
         port = (server.address() as any).port;
@@ -424,6 +427,19 @@ describe('Git Branches API endpoints', () => {
 
             expect(res.status).toBe(400);
         });
+    });
+
+    it.each([
+        ['branch-create', { branchCreate: { name: 'a', checkout: true } }, mockCreateBranch],
+        ['branch-rename', { branchRename: { oldName: 'a', newName: 'b' } }, mockRenameBranch],
+        ['branch-delete', { branchDelete: { name: 'b' } }, mockDeleteBranch],
+    ])('tells the pages of a %s, also of a failed one', async (reason, op, run) => {
+        for (const success of [true, false]) {
+            mockBroadcastGitChanged.mockClear();
+            run.mockResolvedValue({ success, error: 'no' });
+            await call(WORKSPACE_ID, op);
+            expect(mockBroadcastGitChanged.mock.calls).toEqual([[WORKSPACE_ID, reason]]);
+        }
     });
 
     // -----------------------------------------------------------------------

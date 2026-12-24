@@ -53,7 +53,7 @@ import { getAccountsService } from './accounts/accounts-service';
 import { registerGitNetworkCredentials } from './accounts/git-credentials';
 import { keepGitRootsCurrent, startAgentGitCredentials } from './accounts/git-credential-helper';
 import { disposeAdoTokenResolver, ProviderFactory, ProviderType, warmAdoAccessToken } from '@plusplusoneplusplus/coc-native';
-import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, registerClaudeSDKService, setClaudeBaseUrl, registerFreehandSDKService } from '../agents';
+import { CopilotSDKService, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_FREEHAND, modelMetadataStore, registerCodexSDKService, setCodexBaseUrl, registerClaudeSDKService, setClaudeBaseUrl, registerFreehandSDKService } from '../agents';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { cleanupAllStalePasteFiles } from '@plusplusoneplusplus/coc-native';
 import { createProcessWorkspaceResolver } from './processes/process-workspace-resolver';
@@ -79,7 +79,7 @@ import { ConversationToolInventoryStore } from '@plusplusoneplusplus/coc-native'
 import { createEnqueueWakeup } from './cron/enqueue-wakeup';
 import { createTriggerInfrastructure } from './infrastructure/trigger-infrastructure';
 import { wakeOwnerOnPrSettled } from './triggers/pr-settled-wake';
-import { createCiChecksFetcher } from './triggers/ci-checks-fetcher';
+import { createCiChecksFetcher, createCiRepoScope } from './triggers/ci-checks-fetcher';
 import { createCiInfraRerunner, createCiLogFetcher } from './triggers/ci-log-fetcher';
 import { createMcpOauthInfrastructure } from './mcp-oauth';
 import type { CronInfrastructure } from './infrastructure/cron-infrastructure';
@@ -445,6 +445,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     // Codex even when it was enabled after startup. Codex authentication is owned
     // by the Codex SDK/CLI rather than the CoC server.
     registerCodexSDKService();
+    setCodexBaseUrl(resolvedConfig.codex.baseUrl);
+    runtimeConfigService.onChange(({ config }) => setCodexBaseUrl(config.codex.baseUrl));
 
     // Register the Claude provider unconditionally so the /api/agent-providers
     // endpoint and per-chat routing can check availability regardless of whether
@@ -802,6 +804,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             } catch { /* best-effort broadcast */ }
         },
         ciChecksFetcher: createCiChecksFetcher({ dataDir, store }),
+        ciRepoScope: createCiRepoScope({ dataDir, store }),
         ciLogFetcher: createCiLogFetcher({ dataDir }),
         ciInfraRerunner: createCiInfraRerunner({ dataDir }),
         // A thread waiting on its PR (a pending wake-up) continues as soon as it merges.
@@ -1470,7 +1473,7 @@ export { detectRemoteUrl, normalizeRemoteUrl } from './core/api-handler';
 
 // WebSocket
 export { ProcessWebSocketServer, toProcessSummary, toCommentSummary, attachWebSocketUpgradeHandler, isWebSocketOriginAllowed } from './streaming/websocket';
-export type { WSClient, ProcessSummary, MarkdownCommentSummary, QueueTaskSummary, ServerMessage, ClientMessage, QueueSnapshot } from './streaming/websocket';
+export type { WSClient, ProcessSummary, MarkdownCommentSummary, ServerMessage, ClientMessage } from './streaming/websocket';
 
 // Terminal
 export { TerminalWebSocketServer } from './terminal/index';

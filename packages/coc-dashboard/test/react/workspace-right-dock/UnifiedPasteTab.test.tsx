@@ -88,7 +88,12 @@ describe('paste tab read-only markdown', () => {
 });
 
 describe('Mermaid diagram tab', () => {
-    afterEach(() => { delete (globalThis as any).mermaid; });
+    // jsdom has no matchMedia, which the loader asks when the page names no theme.
+    beforeEach(() => { document.documentElement.setAttribute('data-theme', 'light'); });
+    afterEach(() => {
+        delete (globalThis as any).mermaid;
+        document.documentElement.removeAttribute('data-theme');
+    });
 
     it('renders the stored diagram with the Mermaid toolbar and no paste actions', async () => {
         (globalThis as any).mermaid = {

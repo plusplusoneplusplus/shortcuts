@@ -1823,7 +1823,7 @@ describe('Connect RPC: ChatService', () => {
         expect(text.results.map(r => [r.chat?.id, r.messageId, r.snippet])).toEqual([['g1', 't1', 'Here is a plan']]);
         expect(text.results[0].highlights).toMatchObject([{ start: 0, length: 7 }]);
         expect((await chats().searchChats({ query: 'here is', projectId: PROJECT })).results).toEqual([]);
-        expect((await chats().searchChats({ query: 'bad"' })).results).toEqual([]);
+        await expect(chats().searchChats({ query: 'bad"' })).rejects.toThrow('fts5: syntax error');
     });
 
     it('carries pull request badges on chats', async () => {

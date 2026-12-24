@@ -1,5 +1,5 @@
 /**
- * Whole Copilot and Claude chats that coc-server takes from its own queue and runs
+ * Whole Copilot, Claude and Codex chats that coc-server takes from its own queue and runs
  * (`COC_TURN_OWNER_<PROVIDER>=server` with the queue, the chat database and the
  * agents' tools its own), and the same chats with Node running the turns: the
  * CLI must be sent the same, and the chat must end up the same.
@@ -10,18 +10,29 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { toJson, type JsonObject } from '@bufbuild/protobuf';
+import { fromJson, toJson, type JsonObject } from '@bufbuild/protobuf';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
-import { ChatMode, ChatService, CommentService, CompactChatResponseSchema, DeliveryMode, ProjectService } from '@plusplusoneplusplus/coc-api';
+import { ChatMode, ChatService, CommentService, CompactChatResponseSchema, DeliveryMode, EventService, ProjectService, WatchRequestSchema, WatchResponseSchema } from '@plusplusoneplusplus/coc-api';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { COC_ENTRY, rustFrontUnavailable, startRustFront, type RustFront } from './targets';
 
 const FAKE = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/copilot/fake-cli.cjs');
 const FAKE_CLAUDE = path.resolve(__dirname, '../fixtures/claude-remote/fake-claude.cjs');
+const FAKE_CODEX = path.resolve(__dirname, '../../../coc-native/rust/core/tests/fixtures/codex_client/fake-app-server.mjs');
+/** Where `@openai/codex` keeps its native binary, per platform. */
+const CODEX_TARGETS: Record<string, [string, string]> = {
+    'linux-x64': ['codex-linux-x64', 'x86_64-unknown-linux-musl'],
+    'linux-arm64': ['codex-linux-arm64', 'aarch64-unknown-linux-musl'],
+    'darwin-x64': ['codex-darwin-x64', 'x86_64-apple-darwin'],
+    'darwin-arm64': ['codex-darwin-arm64', 'aarch64-apple-darwin'],
+};
 const why = process.platform === 'win32' ? 'the fake CLIs are scripts, not executables, on Windows' : rustFrontUnavailable();
 const REPO = 'ws-turns';
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
+
+/** How the question starts whether a goal is met. */
+const GOAL_CHECK = 'You check whether an AI coding agent has met a goal.';
 
 const until = <T>(check: () => T | Promise<T>) => vi.waitFor(check, { timeout: 20_000, interval: 50 });
 
@@ -41,11 +52,22 @@ class Host {
 
     async start(): Promise<void> {
         this.dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'coc-conformance-turns-')));
-        for (const folder of ['data', 'repo', 'home']) {fs.mkdirSync(path.join(this.dir, folder));}
+        for (const folder of ['data', 'repo', 'home', 'codex']) {fs.mkdirSync(path.join(this.dir, folder));}
         const platform = `${process.platform}-${process.arch}`;
         const runtime = path.join(this.dir, 'node_modules/@github', `copilot-sdk-${platform}`, 'prebuilds', platform, 'copilot-runtime');
         fs.mkdirSync(path.dirname(runtime), { recursive: true });
         fs.writeFileSync(runtime, `#!/bin/sh\nexec "${process.execPath}" "${FAKE}" "$@"\n`, { mode: 0o755 });
+        // The native binary of `@openai/codex`: coc-server finds it from the entry up, Node by resolving the package.
+        const [codexPackage, triple] = CODEX_TARGETS[platform];
+        const codexHome = path.join(this.dir, 'node_modules/@openai', codexPackage);
+        fs.mkdirSync(path.join(codexHome, 'vendor', triple, 'bin'), { recursive: true });
+        fs.writeFileSync(path.join(codexHome, 'package.json'), JSON.stringify({ name: `@openai/${codexPackage}` }));
+        // The fake is an app-server only: `codex debug models` lists one model.
+        const models = JSON.stringify({ models: [{ slug: 'gpt-5', display_name: 'GPT 5', visibility: 'list' }] });
+        fs.writeFileSync(path.join(codexHome, 'vendor', triple, 'bin', 'codex'),
+            `#!/bin/sh\nif [ "$1" = debug ]; then printf '%s' '${models}'; exit 0; fi\n`
+            // A log per process, named in the order they start.
+            + `FAKE_CODEX_LOG="${this.dir}/codex/$(date +%s%N)-$$.log" exec "${process.execPath}" "${FAKE_CODEX}" "$@"\n`, { mode: 0o755 });
         // Both servers look for the CLI from their own code up; have Node look here instead.
         const entry = path.join(this.dir, 'entry.cjs');
         fs.writeFileSync(entry, `const path = require('path');
@@ -53,11 +75,13 @@ const join = path.join;
 path.join = (...parts) => parts[2] === '@github' ? join(__dirname, ...parts.slice(1)) : join(...parts);
 const Module = require('module');
 const resolve = Module._resolveFilename;
-Module._resolveFilename = (request, ...rest) => request.startsWith('@anthropic-ai/claude') ? ${JSON.stringify(FAKE_CLAUDE)} : resolve(request, ...rest);
+Module._resolveFilename = (request, ...rest) => request.startsWith('@anthropic-ai/claude') ? ${JSON.stringify(FAKE_CLAUDE)}
+    : request === ${JSON.stringify(`@openai/${codexPackage}/package.json`)} ? ${JSON.stringify(path.join(codexHome, 'package.json'))}
+    : resolve(request, ...rest);
 require(${JSON.stringify(COC_ENTRY)});
 `);
         fs.writeFileSync(path.join(this.dir, 'data/config.yaml'),
-            'defaultProvider: copilot\nclaude:\n  enabled: true\ndangerousCommandGuard:\n  enabled: true\nterminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\n');
+            'defaultProvider: copilot\nclaude:\n  enabled: true\ncodex:\n  enabled: true\ndangerousCommandGuard:\n  enabled: true\nterminal:\n  enabled: false\nskills:\n  autoUpdate: false\n  defaultSkills: []\n');
         await this.serve();
         await this.client(ProjectService).createRepo({ id: REPO, rootPath: path.join(this.dir, 'repo'), name: 'turns' });
     }
@@ -69,6 +93,7 @@ require(${JSON.stringify(COC_ENTRY)});
             COC_STORE_OWNER_AGENT_TOOLS: 'server',
             COC_TURN_OWNER_COPILOT: this.owner,
             COC_TURN_OWNER_CLAUDE: this.owner,
+            COC_TURN_OWNER_CODEX: this.owner,
             HOME: path.join(this.dir, 'home'),
             COPILOT_GITHUB_TOKEN: 'fake',
             FAKE_COPILOT_LOG: path.join(this.dir, 'cli.log'),
@@ -76,6 +101,8 @@ require(${JSON.stringify(COC_ENTRY)});
             ANTHROPIC_API_KEY: 'fake',
             FAKE_CLAUDE_LOG: path.join(this.dir, 'claude.log'),
             FAKE_CLAUDE_LAST_LINE: '1',
+            FAKE_LOG_PARAMS: '1',
+            FAKE_CODEX_LAST_LINE: '1',
         }, false, path.join(this.dir, 'data'), [], path.join(this.dir, 'entry.cjs'));
     }
 
@@ -110,29 +137,43 @@ require(${JSON.stringify(COC_ENTRY)});
     }
 
     /** All that the database has of a chat, with its JSON read. */
-    stored(id: string): unknown {
+    stored(id: string, racy = false): unknown {
         // A title comes later, on its own; how often a live reply was stored decides the turns' ids.
-        const rows = [{ ...this.chat(id), title: undefined }, ...this.turns(id).map(turn => ({ ...turn, id: undefined })), ...this.query('SELECT * FROM turn_performance WHERE process_id = ? ORDER BY turn_index', id)];
+        const chat = { ...this.chat(id), title: undefined };
+        if (racy) {
+            // A first turn's style record and a write of the chat's title at
+            // about the same time can lose it, whichever server ran the turn.
+            const metadata = JSON.parse(String(chat.metadata)) as Record<string, unknown>;
+            delete metadata.chatStyleContext;
+            chat.metadata = JSON.stringify(metadata);
+        }
+        const rows = [chat, ...this.turns(id).map(turn => ({ ...turn, id: undefined })), ...this.query('SELECT * FROM turn_performance WHERE process_id = ? ORDER BY turn_index', id)];
         return rows.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) =>
             [key, typeof value === 'string' && /^[[{]/.test(value) ? JSON.parse(value) as unknown : value])));
     }
 
     /**
      * What the Copilot CLI has been sent, but for looks at its background tasks, which
-     * depend on timing. Node may tell it twice to abort.
+     * depend on timing. Node may tell it twice to abort a turn, also after it detached.
      */
     sent(): Sent[] {
-        return this.log('cli.log').filter(({ method }) => method !== 'session.tasks.list')
-            .filter(({ method }, at, kept) => method !== 'session.abort' || kept[at - 1]?.method !== method);
+        let aborted = false;
+        return this.log('cli.log').filter(({ method }) => {
+            const again = aborted && method === 'session.abort';
+            if (method === 'session.abort') {aborted = true;}
+            if (method === 'session.send') {aborted = false;}
+            return !again && method !== 'session.tasks.list';
+        });
     }
 
     /**
      * How the Claude CLI was started for turns and to compact, and what it was
-     * sent in them: the ones for titles and models have no MCP servers and no hook.
+     * sent in them, checks of a goal too: the ones for titles and models have no MCP servers and no hook.
      */
     claude(): Sent[] {
         const all = this.log('claude.log');
         const turns = new Set(all.filter(({ method, params }) => (method === 'start' && Object.values(params!).includes('--mcp-config'))
+            || (method === 'user' && JSON.stringify(params).includes(GOAL_CHECK))
             || (method === 'initialize' && JSON.stringify(params).includes('PostCompact'))).map(({ pid }) => pid));
         return all.filter(({ pid }) => turns.has(pid)).map(({ method, params }) => ({
             method,
@@ -140,9 +181,27 @@ require(${JSON.stringify(COC_ENTRY)});
         }));
     }
 
-    private log(name: string): Sent[] {
+    /**
+     * What each `codex app-server` that ran chat turns was sent, by process: one
+     * line per request, its method and params. The ones for titles have no CoC tools.
+     */
+    codex(): Map<string, Sent[]> {
+        const dir = path.join(this.dir, 'codex');
+        const logs = fs.readdirSync(dir).sort().map(name => [name, this.log(path.join('codex', name), line => {
+            // `<method>[ config][ <params>]`, or `answer <decision>` and `spawn`.
+            const [, method, rest] = /^(\S+)(?: config)?(?: (.*))?$/.exec(line)!;
+            return rest === undefined ? { method } : { method, params: rest.startsWith('{') ? JSON.parse(rest) as Record<string, unknown> : [rest] };
+        })] as const);
+        const tools = ({ method, params }: Sent) => {
+            const servers = (params as { config?: { mcp_servers?: object } } | undefined)?.config?.mcp_servers;
+            return /^thread\/(start|resume)$/.test(method ?? '') && servers !== undefined && 'coc_llm_tools' in servers;
+        };
+        return new Map(logs.filter(([, sent]) => sent.some(tools)));
+    }
+
+    private log(name: string, read = (line: string) => JSON.parse(line) as Sent): Sent[] {
         const log = path.join(this.dir, name);
-        return fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line) as Sent) : [];
+        return fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').map(read) : [];
     }
 
     async create(text: string, mode = ChatMode.UNSPECIFIED, provider = 'copilot'): Promise<string> {
@@ -158,6 +217,59 @@ require(${JSON.stringify(COC_ENTRY)});
             payload: { kind: 'chat', mode: 'ask', prompt, workspaceId: REPO, workingDirectory: path.join(this.dir, 'repo'), provider, ...payload },
         } });
         return chat!.id;
+    }
+
+    /** A task that runs a script, and no agent. */
+    async script(script: string, config: JsonObject = {}): Promise<string> {
+        const { chat } = await this.client(ChatService).createChat({ task: {
+            type: 'run-script', repoId: REPO, displayName: 'Script', config,
+            payload: { kind: 'run-script', script, workingDirectory: path.join(this.dir, 'repo') },
+        } });
+        return chat!.id;
+    }
+
+    /**
+     * A chat with scripts around it, all of whose steps are heard: its first
+     * script waits until `watch` listens.
+     */
+    async scripted(prompt: string, payload: JsonObject & { beforeScript?: string }): Promise<string> {
+        const wait = 'while [ ! -e go ]; do sleep 0.05; done';
+        const id = await this.open(prompt, { ...payload, beforeScript: payload.beforeScript ? `${wait}; ${payload.beforeScript}` : wait });
+        await until(() => expect(this.chat(id)).toBeDefined());
+        return id;
+    }
+
+    /** What is told of the scripts around the chat, `count` times; `begun` is called once they are heard. */
+    async steps(chatId: string, count: number, begun: () => Promise<unknown> = async () => {}): Promise<JsonObject[]> {
+        const go = path.join(this.dir, 'repo/go');
+        const steps: JsonObject[] = [];
+        const closed = new AbortController();
+        const request = fromJson(WatchRequestSchema, { subscriptions: [{ id: 'c', chat: { activity: true, chatId } }] });
+        const watching = (async () => {
+            for await (const message of this.client(EventService).watch(request, { signal: closed.signal })) {
+                const { activity } = toJson(WatchResponseSchema, message) as { activity?: { kind: string; data: { hookStep: JsonObject } } };
+                if (activity?.kind === 'heartbeat' && !fs.existsSync(go)) {
+                    fs.writeFileSync(go, '');
+                    await begun();
+                }
+                // The first one was told before anybody listened.
+                if (activity?.kind === 'hook-step' && !(activity.data.hookStep.step === 'before' && activity.data.hookStep.status === 'running')) {
+                    steps.push({ ...activity.data.hookStep, ...('durationMs' in activity.data.hookStep ? { durationMs: 0 } : {}) });
+                }
+            }
+        })().catch((error: unknown) => { if (!closed.signal.aborted) {throw error;} });
+        try {
+            await Promise.race([until(() => expect(steps).toHaveLength(count)), watching]);
+        } finally {
+            closed.abort();
+            await watching;
+            fs.rmSync(go, { force: true });
+        }
+        return steps;
+    }
+
+    read(file: string): string {
+        return fs.readFileSync(path.join(this.dir, 'repo', file), 'utf8');
     }
 
     async send(id: string, text: string): Promise<void> {
@@ -189,9 +301,12 @@ require(${JSON.stringify(COC_ENTRY)});
             .replace(UUID, '<id>')
             .replace(/queue_\d+-[a-z0-9]+|\d{13}-[a-z0-9]+/g, '<task>')
             .replace(/127\.0\.0\.1:\d+/g, '<address>')
+            .replace(/(\*\*Duration:\*\*) \d+ms/g, '$1 0ms')
             .replace(/restart-resume_[0-9a-f]+/g, '<wakeup>')
             // The live reply may be stored by then or not.
             .replace(/"throughTurnIndex":\d+/g, '"throughTurnIndex":0')
+            // Its name is made of the folder's too.
+            .replace(/skills-effective\/[0-9a-f]+/g, 'skills-effective/<hash>')
             .replace(/seg-[a-z0-9]+-[a-z0-9]+/g, '<segment>')
             .replace(/"((?:generation|queue_wait|wall|ttft)_ms|tps_\w+)":[\d.]+/g, '"$1":0')
             .replace(/Bearer [^"\\]+/g, 'Bearer <token>')
@@ -210,13 +325,13 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
      * the chats it made and what the CLI was sent (of the methods in `about`)
      * must match.
      */
-    async function same<T>(play: (host: Host) => Promise<T>, about = /./): Promise<T> {
+    async function same<T>(play: (host: Host) => Promise<T>, about = /./, racy = false): Promise<T> {
         const [node, server] = await Promise.all(hosts.map(async host => {
-            const [copilot, claude] = [host.sent().length, host.claude().length];
+            const [copilot, claude, codex] = [host.sent().length, host.claude().length, host.codex()];
             const known = new Set(host.chats());
             const seen = await play(host);
-            const stored = host.chats().filter(id => !known.has(id)).map(id => host.stored(id));
-            const sent = [...host.sent().slice(copilot), ...host.claude().slice(claude)];
+            const stored = host.chats().filter(id => !known.has(id)).map(id => host.stored(id, racy));
+            const sent = [...host.sent().slice(copilot), ...host.claude().slice(claude), ...[...host.codex()].flatMap(([name, lines]) => lines.slice(codex.get(name)?.length ?? 0))];
             return host.plain({ seen, stored, sent: sent.filter(({ method }) => about.test(method ?? '')) });
         }));
         expect(server.sent).toEqual(node.sent);
@@ -346,6 +461,47 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         expect(seen[1][2][1]).toMatch(/^echo: Continue where you left off/);
     }, 90_000);
 
+    describe.each(['copilot', 'claude'])('/goal in a %s chat', provider => {
+        // Which CLI Node starts for a check depends on what other chats left running.
+        const about = provider === 'claude' ? /./ : /^session\./;
+        const timeline = (host: Host, id: string) => host.turns(id).map(turn => turn.timeline);
+
+        it('goes on until the check says that it is met, in a first message and in a later one', async () => {
+            const seen = await same(async host => {
+                const id = await host.create('/goal use a tool', ChatMode.UNSPECIFIED, provider);
+                await host.settled(id, 'completed', 2);
+                await host.send(id, '/goal say it twice');
+                await host.settled(id, 'completed', 4);
+                await host.send(id, 'and then?');
+                await host.settled(id, 'completed', 6);
+                return [words(host, id), timeline(host, id)];
+            }, about);
+            expect(JSON.stringify(seen)).toMatch(/Show more\..*That is so\./);
+        }, 60_000);
+
+        it.each([['impossible', 'have what never is'], ['without a verdict', 'mumble'], ['failing', 'break it']])('ends or goes on with a check that is %s', async (_name, goal) => {
+            await same(async host => {
+                const id = await host.create(`/goal ${goal}`, ChatMode.UNSPECIFIED, provider);
+                await host.settled(id, 'completed', 2);
+                return [words(host, id), timeline(host, id)];
+            }, about);
+        }, 60_000);
+
+        it('stops while it is checked', async () => {
+            const seen = await same(async host => {
+                const before = (provider === 'claude' ? host.claude() : host.sent()).length;
+                const id = await host.create('/goal be slow', ChatMode.UNSPECIFIED, provider);
+                const sent = () => JSON.stringify(provider === 'claude' ? host.claude().slice(before) : host.sent().slice(before));
+                await until(() => expect(sent()).toContain(GOAL_CHECK));
+                await host.client(ChatService).stopChat({ id });
+                await host.settled(id, 'cancelled', 2);
+                return [words(host, id), timeline(host, id)];
+                // Node lets the check go on.
+            }, /^session\.(create|send)$|^user$/);
+            expect(JSON.stringify(seen)).toContain('goal-1');
+        }, 60_000);
+    });
+
     const NOTE = { context: { noteChat: { notePath: 'Plans/a.md', noteTitle: 'A' } } };
 
     it.each<[string, JsonObject]>([
@@ -375,6 +531,105 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         });
         expect(seen[1][1]).toContain(told);
     }, 60_000);
+
+    describe('with scripts around the first message', () => {
+        const skill = (name: string, prompt?: string) => ({ type: 'skill', skillName: name, ...(prompt ? { prompt } : {}) });
+        const script = (text: string) => ({ type: 'script', script: text });
+
+        it('runs them in order, and an agent for a skill', async () => {
+            const [seen] = await same(async host => {
+                const folder = path.join(host.dir, 'repo/.github/skills/tidy');
+                fs.mkdirSync(folder, { recursive: true });
+                fs.writeFileSync(path.join(folder, 'SKILL.md'), '---\nname: tidy\n---\nTidy <up>.\n');
+                const id = await host.scripted('say <a> & b', {
+                    beforeScript: 'echo before >> order',
+                    afterScript: 'echo after >> order; echo out; echo err >&2',
+                    postActions: [script('echo action >> order; exit 3'), skill('tidy', 'please use a tool'), skill('missing'), script('cat order')],
+                });
+                const steps = await host.steps(id, 11);
+                await host.settled(id, 'completed', 2);
+                // The next message has none.
+                await host.send(id, 'and then?');
+                await host.settled(id, 'completed', 4);
+                return [steps, words(host, id), host.read('order')] as const;
+            });
+            const ended = seen.filter(({ status }) => status !== 'running');
+            expect(ended.map(({ step, status, output }) => [step, status, output])).toEqual([
+                ['before', 'done', undefined],
+                ['after', 'done', 'out\nerr'],
+                ['post-action-0', 'failed', ''],
+                ['post-action-1', 'done', expect.any(String)],
+                ['post-action-2', 'failed', 'Skill "missing" not found'],
+                ['post-action-3', 'done', 'before\nafter\naction'],
+            ]);
+        }, 60_000);
+
+        it('runs the others too when the turn failed', async () => {
+            const [, error] = await same(async host => {
+                const id = await host.scripted('please fail', { afterScript: 'echo after', postActions: [script('echo action')] });
+                const steps = await host.steps(id, 5);
+                await until(() => expect(host.chat(id).status).toBe('failed'));
+                return [steps, host.chat(id).error] as const;
+            });
+            expect(error).not.toContain('script');
+        }, 60_000);
+
+        it('asks no agent when the script before failed', async () => {
+            const [steps, error] = await same(async host => {
+                const id = await host.scripted('hello', { beforeScript: 'echo no >&2; exit 1', afterScript: 'echo after', postActions: [script('echo action')] });
+                const told = await host.steps(id, 3);
+                await until(() => expect(host.chat(id).status).toBe('failed'));
+                return [told, host.chat(id).error] as const;
+            });
+            expect(error).toBe('Before-script failed: no');
+            expect(steps.map(({ step, status }) => [step, status])).toEqual([['before', 'failed'], ['after', 'running'], ['after', 'done']]);
+        }, 60_000);
+
+        it('ends the script that runs when the chat is stopped', async () => {
+            const host = hosts[1];
+            const before = host.sent().length;
+            const id = await host.scripted('hello', { beforeScript: 'sleep 600', afterScript: 'echo after' });
+            const steps = await host.steps(id, 3, () => host.client(ChatService).stopChat({ id }));
+            expect(steps.map(({ step, status }) => [step, status])).toEqual([['before', 'failed'], ['after', 'running'], ['after', 'done']]);
+            await until(() => expect(host.chat(id).status).toBe('cancelled'));
+            expect(host.sent().slice(before).filter(({ method }) => method === 'session.create')).toEqual([]);
+        }, 60_000);
+    });
+
+    describe('a task that runs a script', () => {
+        it.each<[string, string, JsonObject, string]>([
+            ['answers what it said', 'pwd; echo err >&2', {}, 'completed'],
+            ['says how it failed', 'echo half; exit 4', {}, 'completed'],
+            ['ends at its time limit', 'exec sleep 600', { timeoutMs: 300 }, 'completed'],
+        ])('%s', async (_name, script, config, status) => {
+            const seen = await same(async host => {
+                const id = await host.script(script, config);
+                await host.settled(id, status, 2);
+                return words(host, id);
+            });
+            expect(seen[1][1]).toContain('**Script:**');
+        }, 60_000);
+
+        it('ends with what it started when it is stopped', async () => {
+            await same(async host => {
+                const id = await host.script('(while :; do date +%s%N > beat; sleep 0.05; done) & wait');
+                await until(() => expect(host.read('beat')).not.toBe(''));
+                await host.client(ChatService).stopChat({ id });
+                await host.settled(id, 'cancelled', 2);
+                const last = host.read('beat');
+                await new Promise(resolve => setTimeout(resolve, 300));
+                expect(host.read('beat')).toBe(last);
+            });
+        }, 60_000);
+
+        it('gives a script the same environment', async () => {
+            await same(async host => {
+                const id = await host.script("env | sed 's/=.*//' | sort");
+                await host.settled(id, 'completed', 2);
+                return words(host, id);
+            });
+        }, 60_000);
+    });
 
     it('resolves the comments that the AI says it addressed', async () => {
         const target = { repoId: REPO, kind: 'file', key: 'plan.md' };
@@ -499,6 +754,78 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
                 return [question, words(host, id)];
             });
             expect(JSON.stringify(seen[1])).toContain('allow');
+        }, 60_000);
+
+        it('stops a turn', async () => {
+            await same(async host => {
+                const id = await waiting(host);
+                await host.client(ChatService).stopChat({ id });
+                await host.settled(id, 'cancelled', 2);
+                await host.send(id, 'after the stop');
+                await host.settled(id, 'completed', 4);
+                return words(host, id);
+            });
+        }, 60_000);
+    });
+
+    describe('Codex', () => {
+        /** How many turns the app-servers were asked to start. */
+        const starts = (host: Host) => [...host.codex().values()].flat().filter(({ method }) => method === 'turn/start').length;
+        /** A chat whose turn waits, started on the app-server. */
+        const waiting = async (host: Host) => {
+            const before = starts(host);
+            const id = await host.create('please wait', ChatMode.UNSPECIFIED, 'codex');
+            await until(() => expect(starts(host)).toBe(before + 1));
+            return id;
+        };
+
+        it('answers a first message and goes on with the thread', async () => {
+            const seen = await same(async host => {
+                const id = await host.create('stream', ChatMode.UNSPECIFIED, 'codex');
+                await host.settled(id, 'completed', 2);
+                await host.send(id, 'and more');
+                await host.settled(id, 'completed', 4);
+                return [words(host, id), host.turns(id).map(turn => turn.timeline)];
+            });
+            expect((seen[0] as unknown[][])[1][1]).toContain('done');
+        }, 60_000);
+
+        it('stores the calls of a turn that changes files', async () => {
+            await same(async host => {
+                const id = await host.create('write files', ChatMode.UNSPECIFIED, 'codex');
+                await host.settled(id, 'completed', 2);
+                return [words(host, id), host.turns(id).map(turn => turn.timeline)];
+            }, /./, true);
+        }, 60_000);
+
+        it('shows the error of a turn that failed', async () => {
+            const seen = await same(async host => {
+                const id = await host.create('please fail', ChatMode.UNSPECIFIED, 'codex');
+                await until(() => expect(host.chat(id).status).toBe('failed'));
+                return host.chat(id).error;
+            });
+            expect(seen).toContain('model refused');
+        }, 60_000);
+
+        it('takes a message into the running turn', async () => {
+            const seen = await same(async host => {
+                const id = await waiting(host);
+                await host.client(ChatService).sendMessage({ chatId: id, text: 'hurry up', workspaceId: REPO, delivery: DeliveryMode.STEER });
+                await host.settled(id, 'completed', 3);
+                return words(host, id);
+            }, /./, true);
+            expect(JSON.stringify(seen)).toContain('steered: hurry up');
+        }, 60_000);
+
+        it.each([['approve-once', 'accept'], ['deny', 'decline']])('asks before a dangerous command: %s', async (answer, told) => {
+            const seen = await same(async host => {
+                const id = await host.create('approve this', ChatMode.ASK, 'codex');
+                const question = await host.question(id);
+                await host.client(ChatService).answerQuestion({ chatId: id, questionId: question.id, answer });
+                await host.settled(id, 'completed', 2);
+                return [question, words(host, id)];
+            }, /./, true);
+            expect(seen[1]).toContainEqual(['assistant', `decision:${told}`]);
         }, 60_000);
 
         it('stops a turn', async () => {

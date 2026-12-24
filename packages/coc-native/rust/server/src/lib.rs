@@ -22,6 +22,7 @@ pub mod canvas_extensions;
 pub mod chat_database;
 mod chat_messages;
 pub mod chat_runner;
+mod chat_scripts;
 pub mod chat_skills;
 pub mod chat_timers;
 pub mod chat_turns;
@@ -31,6 +32,7 @@ pub mod claude_run;
 pub mod claude_turns;
 pub mod cli;
 pub mod clocks;
+pub mod codex_provider;
 pub mod codex_turns;
 pub mod command_line;
 mod compaction;
@@ -48,6 +50,7 @@ pub mod incoming_images;
 pub mod internal;
 pub mod job_notices;
 pub mod json;
+mod kusto;
 pub mod language_servers;
 pub mod live;
 pub mod live_config;
@@ -62,6 +65,7 @@ pub mod pr_watches;
 pub mod project_replies;
 pub mod prompt_completion;
 pub mod proxy;
+mod proxy_check;
 mod pull_request_lookup;
 mod pull_request_opener;
 pub mod question_relay;
@@ -73,10 +77,12 @@ pub mod schedule_runs;
 pub mod server_browser;
 pub mod server_logs;
 pub mod services;
+mod shell_scripts;
 pub mod snippets;
 pub mod stores;
 pub mod streams;
 pub mod task_queues;
+pub mod teams_answers;
 pub mod teams_chats;
 pub mod teams_connection;
 pub mod teams_mcp_tokens;
@@ -93,6 +99,7 @@ pub mod turn_tools;
 pub mod turn_writes;
 pub mod turns;
 pub mod voice;
+pub mod watch_checks;
 pub mod websocket;
 pub mod whatsapp_answers;
 pub mod whatsapp_connection;
@@ -109,6 +116,7 @@ use tokio::sync::watch;
 use crate::chat_database::ChatDatabase;
 use crate::chat_runner::{ChatTurns, Providers};
 use crate::child::{FrontEnv, NodeCommand};
+use crate::codex_provider::{CodexLaunch, CodexProvider};
 use crate::copilot_clis::{CliSettings, CopilotClis};
 use crate::copilot_provider::CopilotProvider;
 use crate::proxy::Readiness;
@@ -195,13 +203,19 @@ fn chat_turns_here(stores: &Stores, entry: &Path) -> Result<Option<TurnsHere>, S
         return Ok(None);
     };
     let (copilot, claude) = (here(TurnProvider::Copilot), here(TurnProvider::Claude));
-    if !copilot && !claude {
+    let codex = here(TurnProvider::Codex);
+    if !copilot && !claude && !codex {
         return Ok(None);
     }
     let Some(agent_tools) = &stores.agent_tools else {
         return Err(format!(
             "{}=server with {}=server needs {}=server: a turn from this queue gets its tools here",
-            if copilot { TurnProvider::Copilot } else { TurnProvider::Claude }.env_var(),
+            match (copilot, claude) {
+                (true, _) => TurnProvider::Copilot,
+                (_, true) => TurnProvider::Claude,
+                _ => TurnProvider::Codex,
+            }
+            .env_var(),
             StoreId::Queue.env_var(),
             StoreId::AgentTools.env_var()
         ));
@@ -213,9 +227,23 @@ fn chat_turns_here(stores: &Stores, entry: &Path) -> Result<Option<TurnsHere>, S
     } else {
         None
     };
+    let codex = if codex {
+        let launch = CodexLaunch::for_process(entry).ok_or_else(|| {
+            format!("{}=server: the home folder is not known", TurnProvider::Codex.env_var())
+        })?;
+        Some(Arc::new(CodexProvider::new(launch, chats.clone())))
+    } else {
+        None
+    };
     Ok(Some(TurnsHere {
-        turns: ChatTurns::new(chats.clone(), agent_tools.clone(), prompt.clone()),
+        turns: ChatTurns::new(
+            chats.clone(),
+            agent_tools.clone(),
+            prompt.clone(),
+            stores.shell_scripts.clone(),
+        ),
         copilot,
+        codex,
         claude: claude.then(|| claude_turns::ClaudeTurns::writing_to(Some(chats.clone()))),
     }))
 }
@@ -224,6 +252,7 @@ fn chat_turns_here(stores: &Stores, entry: &Path) -> Result<Option<TurnsHere>, S
 struct TurnsHere {
     turns: ChatTurns,
     copilot: Option<Arc<CopilotProvider>>,
+    codex: Option<Arc<CodexProvider>>,
     claude: Option<claude_turns::ClaudeTurns>,
 }
 
@@ -232,6 +261,9 @@ impl TurnsHere {
         let mut providers = Providers::new();
         if let Some(copilot) = &self.copilot {
             providers.push(("copilot", copilot.clone()));
+        }
+        if let Some(codex) = &self.codex {
+            providers.push(("codex", codex.clone()));
         }
         if let Some(claude) = &self.claude {
             providers.push(("claude", Arc::new(claude.provider(node.clone()))));
@@ -630,6 +662,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
     if let Some(clients) = &stores.mcp_client {
         clients.stop().await;
     }
+    stores.shell_scripts.close().await;
     if let Some(TurnsHere { turns, .. }) = &turns_here {
         turns.stop().await;
     }

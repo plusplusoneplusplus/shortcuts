@@ -4,7 +4,7 @@
  * (`BranchService`, `WorkingTreeService`, `GitOperationRunner`) directly.
  */
 
-import { BranchService, RuleError, WorkingTreeService, forgetGitReads, gitStatusFromChar, resolveWorkingTreePath } from '@plusplusoneplusplus/coc-native';
+import { BranchService, GitHubRateLimitError, RuleError, WorkingTreeService, forgetGitReads, gitStatusFromChar, resolveWorkingTreePath } from '@plusplusoneplusplus/coc-native';
 import { cloneInto } from '../git/git-clone';
 import { resolveSandboxRepo } from '../sandboxes/sandbox-repo-ids';
 import * as path from 'path';
@@ -361,8 +361,11 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                 changed(ws, 'amend');
                 return { success: true, sha: result.hash ?? '' };
             }
-            case 'branchCreate':
-                return outcome(await branches.createBranch(root, required(op.value.name, 'name'), op.value.checkout));
+            case 'branchCreate': {
+                const result = await branches.createBranch(root, required(op.value.name, 'name'), op.value.checkout);
+                changed(ws, 'branch-create');
+                return outcome(result);
+            }
             case 'branchSwitch': {
                 const name = required(op.value, 'branch_switch');
                 const running = await gitOpsStore.getRunning(ws.id);
@@ -384,10 +387,16 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                 if (result.success) {changed(ws, 'branch-switch');}
                 return outcome(result);
             }
-            case 'branchRename':
-                return outcome(await branches.renameBranch(root, required(op.value.oldName, 'old_name'), required(op.value.newName, 'new_name')));
-            case 'branchDelete':
-                return outcome(await branches.deleteBranch(root, required(op.value.name, 'name'), op.value.force));
+            case 'branchRename': {
+                const result = await branches.renameBranch(root, required(op.value.oldName, 'old_name'), required(op.value.newName, 'new_name'));
+                changed(ws, 'branch-rename');
+                return outcome(result);
+            }
+            case 'branchDelete': {
+                const result = await branches.deleteBranch(root, required(op.value.name, 'name'), op.value.force);
+                changed(ws, 'branch-delete');
+                return outcome(result);
+            }
             case 'fetch': {
                 const result = op.value.currentBranchOnly
                     ? await branches.fetchCurrentBranch(root)
@@ -861,7 +870,7 @@ async function clone(op: { url: string; parentDir: string; dirName: string }) {
         return { success: true, clonedPath: await cloneInto(op) };
     } catch (err) {
         if (err instanceof RuleError) {throw new ConnectError(err.message, Code.InvalidArgument);}
-        throw new ConnectError(err instanceof Error ? err.message : String(err), Code.Internal);
+        throw new ConnectError(err instanceof Error ? err.message : String(err), err instanceof GitHubRateLimitError ? Code.ResourceExhausted : Code.Internal);
     }
 }
 

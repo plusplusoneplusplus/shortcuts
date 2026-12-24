@@ -4,7 +4,8 @@
  * `execute_kusto_command` uses fresh foreground approval for management commands:
  * its fixed name is always gated by applyLlmToolApprovalGate, including unattended
  * owner scripts, and no model-supplied approval field is accepted.
- * All are gated by `kusto.enabled` during tool assembly.
+ * All are gated by `kusto.enabled` during tool assembly. `coc-server` runs them
+ * itself when it serves the agents' tools (`rust/server/src/kusto`).
  */
 
 import type { Tool, ToolInvocation } from '../../agents';
@@ -46,6 +47,8 @@ export function createKustoTools(deps: KustoToolsDeps): { kustoQuery: Tool<unkno
     };
 
     const binding = {
+        served: true,
+        context: () => ({ workspaceId }),
         host: canvasHost(store, deps),
         // Every execution follows its call's cancellation.
         invocationHost: (invocation?: ToolInvocation): LlmToolHost => {

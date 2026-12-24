@@ -220,6 +220,23 @@ fn error_messages_match_octokit() {
     assert_eq!(error_message(&ResponseData::Binary(vec![1])), "Unknown error");
 }
 
+#[test]
+fn github_git_rate_limit_errors_are_sanitized() {
+    let message = coc_native_core::github::response::git_rate_limit_message(
+        "https://github.com/o/r",
+        "The requested URL returned error: 429",
+    );
+    assert_eq!(
+        message.as_deref(),
+        Some("GitHub's request limit for this account is used up. Try again later.")
+    );
+    assert!(coc_native_core::github::response::git_rate_limit_message(
+        "https://example.com/o/r",
+        "The requested URL returned error: 429",
+    )
+    .is_none());
+}
+
 // ── transport against a fixture server ───────────────────────
 
 struct Scripted {
@@ -387,7 +404,7 @@ async fn errors_map_status_message_kind_and_rate_limit() {
         ("x-ratelimit-used", "5000".to_string()),
         ("x-ratelimit-resource", "core".to_string()),
     ];
-    let (base, _) = serve(vec![
+    let replies = vec![
         reply(401, "application/json; charset=utf-8", fixture("unauthorized.json")),
         reply(403, "application/json; charset=utf-8", r#"{"message":"Resource not accessible by integration","documentation_url":"https://docs.github.com/rest"}"#.to_string()),
         reply(404, "application/json; charset=utf-8", fixture("not-found.json")),
@@ -401,11 +418,11 @@ async fn errors_map_status_message_kind_and_rate_limit() {
         reply(422, "application/json", fixture("validation-failed.json")),
         reply(304, "application/json", String::new()),
         reply(502, "text/html", "<html>bad gateway</html>".to_string()),
-    ]);
-    let client = client(&base);
+    ];
     let mut errors = Vec::new();
-    for _ in 0..9 {
-        let result = client
+    for reply in replies {
+        let (base, _) = serve(vec![reply]);
+        let result = client(&base)
             .request("pulls.get", &json(r#"{"owner":"o","repo":"r","pull_number":42}"#))
             .await
             .unwrap();
@@ -442,6 +459,94 @@ async fn errors_map_status_message_kind_and_rate_limit() {
     assert_eq!(errors[4].rate_limit.as_ref().unwrap().retry_after_seconds, Some(60));
     assert_eq!(errors[0].request.header("authorization"), Some("token [REDACTED]"));
     assert!(errors[0].response.is_some());
+}
+
+#[tokio::test]
+async fn limits_are_scoped_to_resource_and_token_and_expire() {
+    let reset =
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() + 2;
+    let (base, recorded) = serve(vec![
+        Scripted {
+            status: 403,
+            headers: vec![
+                ("x-ratelimit-remaining", "0".to_string()),
+                ("x-ratelimit-reset", reset.to_string()),
+                ("x-ratelimit-resource", "search".to_string()),
+            ],
+            body: "user ID 12345".to_string(),
+        },
+        reply(200, "application/json", "{}".to_string()),
+        reply(200, "application/json", "{}".to_string()),
+        reply(200, "application/json", "{}".to_string()),
+    ]);
+    let first = client(&base);
+    let other = GitHubClient::new(GitHubClientOptions {
+        token: Some("ghp_other".to_string()),
+        base_url: Some(base.clone()),
+        ..GitHubClientOptions::default()
+    })
+    .unwrap();
+    let search = json(r#"{"q":"is:pr"}"#);
+    let core = json(r#"{"owner":"o","repo":"r","pull_number":42}"#);
+
+    assert_eq!(
+        first.request("search.issuesAndPullRequests", &search).await.unwrap().unwrap_err().kind,
+        ErrorKind::RateLimited
+    );
+    assert!(first.request("pulls.get", &core).await.unwrap().is_ok());
+    assert!(other.request("search.issuesAndPullRequests", &search).await.unwrap().is_ok());
+    assert_eq!(
+        first.request("search.issuesAndPullRequests", &search).await.unwrap().unwrap_err().kind,
+        ErrorKind::RateLimited
+    );
+    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    assert!(first.request("search.issuesAndPullRequests", &search).await.unwrap().is_ok());
+    assert_eq!(recorded.lock().unwrap().len(), 4);
+}
+
+#[tokio::test]
+async fn secondary_limit_blocks_other_resources_for_its_token() {
+    let (base, recorded) = serve(vec![
+        Scripted {
+            status: 429,
+            headers: vec![("retry-after", "2".to_string())],
+            body: "slow down".to_string(),
+        },
+        reply(200, "application/json", "{}".to_string()),
+        reply(200, "application/json", "{}".to_string()),
+    ]);
+    let first = client(&base);
+    let other = GitHubClient::new(GitHubClientOptions {
+        token: Some("ghp_other".to_string()),
+        base_url: Some(base),
+        ..GitHubClientOptions::default()
+    })
+    .unwrap();
+    let search = json(r#"{"q":"is:pr"}"#);
+    let core = json(r#"{"owner":"o","repo":"r","pull_number":42}"#);
+
+    assert_eq!(
+        first.request("search.issuesAndPullRequests", &search).await.unwrap().unwrap_err().kind,
+        ErrorKind::RateLimited
+    );
+    assert_eq!(
+        first.request("pulls.get", &core).await.unwrap().unwrap_err().kind,
+        ErrorKind::RateLimited
+    );
+    assert!(other.request("pulls.get", &core).await.unwrap().is_ok());
+    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    assert!(first.request("pulls.get", &core).await.unwrap().is_ok());
+    assert_eq!(recorded.lock().unwrap().len(), 3);
+}
+
+#[test]
+fn rate_limit_reset_is_capped_at_65_minutes() {
+    let now = 1_700_000_000_000;
+    let limit = coc_native_core::github::response::RateLimit {
+        reset: Some(9_999_999_999),
+        ..Default::default()
+    };
+    assert_eq!(limit.retry_at_ms(now), Some(now + 65 * 60_000));
 }
 
 #[tokio::test]
@@ -542,13 +647,13 @@ fn graphql_error_messages_match_octokit() {
 async fn graphql_returns_data_errors_and_http_failures() {
     let (base, recorded) = serve(vec![
         reply(200, "application/json; charset=utf-8", r#"{"data":{"viewer":{"login":"octocat"}}}"#.to_string()),
+        reply(401, "application/json; charset=utf-8", r#"{"message":"Bad credentials","documentation_url":"https://docs.github.com/graphql"}"#.to_string()),
+        reply(200, "text/plain", "ok".to_string()),
         Scripted {
             status: 200,
             headers: vec![("content-type", "application/json".to_string()), ("x-github-request-id", "abc".to_string())],
             body: r#"{"data":{"search":null},"errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded"}]}"#.to_string(),
         },
-        reply(401, "application/json; charset=utf-8", r#"{"message":"Bad credentials","documentation_url":"https://docs.github.com/graphql"}"#.to_string()),
-        reply(200, "text/plain", "ok".to_string()),
     ]);
     let client = client(&base);
     let options = json(r#"{"q":"is:pr","first":1}"#);
@@ -558,6 +663,16 @@ async fn graphql_returns_data_errors_and_http_failures() {
         Some(r#"{"viewer":{"login":"octocat"}}"#)
     );
     assert_eq!(success.response.status, 200);
+
+    let Err(GraphqlError::Request(http)) = client.graphql("{ x }", &Json::Null).await.unwrap()
+    else {
+        panic!("expected an HTTP error");
+    };
+    assert_eq!((http.status, http.kind), (401, ErrorKind::Unauthorized));
+    assert_eq!(http.message, "Bad credentials - https://docs.github.com/graphql");
+
+    let text = client.graphql("{ x }", &Json::Null).await.unwrap().unwrap();
+    assert_eq!(text.data, None);
 
     let Err(GraphqlError::Response(error)) = client.graphql("{ x }", &options).await.unwrap()
     else {
@@ -577,16 +692,6 @@ async fn graphql_returns_data_errors_and_http_failures() {
     );
     assert_eq!(error.data().map(Json::stringify).as_deref(), Some(r#"{"search":null}"#));
     assert!(error.headers.contains(&("x-github-request-id".to_string(), "abc".to_string())));
-
-    let Err(GraphqlError::Request(http)) = client.graphql("{ x }", &Json::Null).await.unwrap()
-    else {
-        panic!("expected an HTTP error");
-    };
-    assert_eq!((http.status, http.kind), (401, ErrorKind::Unauthorized));
-    assert_eq!(http.message, "Bad credentials - https://docs.github.com/graphql");
-
-    let text = client.graphql("{ x }", &Json::Null).await.unwrap().unwrap();
-    assert_eq!(text.data, None);
 
     let recorded = recorded.lock().unwrap();
     assert_eq!(recorded[0].request_line, "POST /graphql HTTP/1.1");

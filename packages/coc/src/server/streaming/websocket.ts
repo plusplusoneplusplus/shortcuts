@@ -92,33 +92,6 @@ export interface ProcessSummary {
     autoCompact?: ProcessAutoCompactState;
 }
 
-/** Lightweight queue task summary for WebSocket messages. */
-export interface QueueTaskSummary {
-    botControl?: BotControlPresentation;
-    id: string;
-    type: string;
-    processId?: string;
-    priority: string;
-    status: string;
-    displayName?: string;
-    createdAt: number;
-    startedAt?: number;
-}
-
-/** Queue state snapshot sent via WebSocket. */
-export interface QueueSnapshot {
-    repoId?: string;
-    queued: QueueTaskSummary[];
-    running: QueueTaskSummary[];
-    stats: {
-        queued: number;
-        running: number;
-        total: number;
-        isPaused: boolean;
-        isDraining: boolean;
-    };
-}
-
 /** Server → Client message types */
 export type ServerMessage = DashboardDiscoveryServerEvent
     | { type: 'browser-command'; request: BrowserCommandRequest }
@@ -134,7 +107,7 @@ export type ServerMessage = DashboardDiscoveryServerEvent
     | { type: 'tool-inventory-changed'; workspaceId: string; processId: string; turnId: string; state: 'pending' | 'captured' }
     | { type: 'process-removed'; processId: string }
     | { type: 'processes-cleared'; count: number }
-    | { type: 'queue-updated'; queue: QueueSnapshot }
+    | { type: 'queue-updated'; repoId: string }
     | { type: 'drain-start'; queued: number; running: number }
     | { type: 'drain-progress'; queued: number; running: number }
     | { type: 'drain-complete'; outcome: 'completed'; queued: number; running: number }
