@@ -71,7 +71,8 @@ test("coc-native-linux and coc-native-macos are coc-native's other legs: same st
     // Each consumer waits for its own OS's leg alone, so a red Windows addon
     // does not hide the Linux results (or the macOS queue hold up either).
     for (const [name, job] of Object.entries(ciWorkflow.jobs)) {
-        if (name === "ci") continue;
+        // Gates: they wait for results, not for an addon to use.
+        if (name === "ci" || name === "macos-go") continue;
         const legs = ["coc-native-linux", "coc-native", "coc-native-macos"].filter((leg) => needsOf(name).includes(leg));
         assert.ok(legs.length <= 1, `${name} must wait for one OS's addon only, not ${legs}`);
         if (legs.length) {
@@ -227,7 +228,7 @@ test("the cross-platform coc suite uses its matching addon", () => {
 
 test("macOS CI builds and consumes native artifacts on the same pinned ARM64 runner", () => {
     for (const name of ["coc-native-macos", "forge-test-macos", "coc-test-macos", "coc-desktop-test-macos"]) {
-        const runners = new Set(jobBlock(ci, name).match(/\bmacos-[\w-]+/g));
+        const runners = new Set(jobBlock(ci, name).match(/\bmacos-(?!go\b)[\w-]+/g));
         assert.deepEqual(runners, new Set(["macos-15"]),
             `${name} must use the ARM64 pool and match the native artifact's architecture`);
         assert.equal(jobOf(name)["runs-on"], "${{ matrix.os }}");
@@ -1095,7 +1096,7 @@ test("main saves the Rust suites' dependency cache that pull requests restore", 
     const warmJob = jobOf("native-rust-warm");
     const warm = warmJob.steps.find((step) => step.uses === "Swatinem/rust-cache@v2");
     assert.equal(warmJob.if, "github.event_name == 'push'");
-    assert.deepEqual(warmJob.strategy.matrix.os, jobOf("native-rust-checks").strategy.matrix.os, "every OS the suites run on");
+    assert.deepEqual(warmJob.strategy.matrix.os.toSorted(), [...jobOf("native-rust-checks").strategy.matrix.os, ...jobOf("native-rust-checks-macos").strategy.matrix.os].sort(), "every OS the suites run on");
     assert.equal(warm.with["shared-key"], checks.with["shared-key"], "the same entry the suites restore");
     assert.equal(warm.with.workspaces, checks.with.workspaces);
     assert.deepEqual(checks.with.workspaces.trim().split("\n"), ["packages/coc-native/rust", "packages/coc-native/sdks/connector"],
@@ -1125,10 +1126,15 @@ test("the Rust lint and crate suites run beside coc-native, not ahead of it", ()
     assert.ok(!stepsOf("coc-native").some((step) => /native-rust-checks\.sh/.test(step.run ?? "")), "coc-native must not run the Rust suites");
     assert.ok(stepsOf("native-rust-checks").some((step) => step.run === "bash scripts/ci/native-rust-checks.sh"));
     const waiting = Object.keys(ciWorkflow.jobs).filter((name) => needsOf(name).includes("native-rust-checks"));
-    assert.deepEqual(waiting, ["ci"], "only the gate may wait on the Rust suites");
+    assert.deepEqual(waiting, ["macos-go", "ci"], "only the gates may wait on the Rust suites");
     assert.equal(jobOf("native-rust-checks").if, "github.event_name != 'push' && needs.changes.outputs.rust_changed == 'true'");
     const rustChecks = jobOf("native-rust-checks").strategy.matrix;
-    assert.deepEqual([...rustChecks.os].sort(), ["coc-native-linux", "coc-native", "coc-native-macos"].flatMap((leg) => jobOf(leg).strategy.matrix.os).sort(), "the suites run on every platform the addon builds on");
+    const macos = jobOf("native-rust-checks-macos");
+    assert.deepEqual([...rustChecks.os, ...macos.strategy.matrix.os].sort(), ["coc-native-linux", "coc-native", "coc-native-macos"].flatMap((leg) => jobOf(leg).strategy.matrix.os).sort(), "the suites run on every platform the addon builds on");
+    assert.deepEqual(macos.steps, jobOf("native-rust-checks").steps, "the macOS leg runs the same suites");
+    assert.deepEqual(macos.env, jobOf("native-rust-checks").env);
+    assert.equal(macos.if, `${jobOf("native-rust-checks").if} && needs.changes.outputs.macos == 'true'`);
+    assert.equal(macos.name, "native-rust-checks-macos (${{ matrix.os }})", "stranded.mjs maps a leg to its job id by name");
     assert.equal(rustChecks.exclude, jobOf("coc-native").strategy.matrix.exclude);
     assert.equal(jobOf("changes").outputs.skippable, "${{ steps.platforms.outputs.skippable }}");
 });
@@ -1199,6 +1205,68 @@ test("the gate fails anything but success, except the skips it was told to allow
     assert.ok(!gatePasses({ lint: "success", "coc-test": "skipped" }, { stranded: ["coc-native"] }), "a stranded leg never excuses a skipped consumer");
 });
 
+/** Runs macos-go's check against job results; true when it lets macOS start. */
+function macosGoPasses(event, results) {
+    const needs = Object.fromEntries(Object.entries(results).map(([name, result]) => [name, { result }]));
+    const run = spawnSync("bash", ["-e", "-o", "pipefail", "-c", jobOf("macos-go").steps[0].run], {
+        env: { ...process.env, EVENT: event, NEEDS: JSON.stringify(needs) },
+        encoding: "utf8",
+    });
+    assert.ifError(run.error);
+    return run.status === 0;
+}
+
+/** The jobs that run on macOS alone (the push-only cache warmers run on every OS). */
+const MACOS_JOBS = () => Object.keys(ciWorkflow.jobs).filter((name) => {
+    const os = [].concat(jobOf(name).strategy?.matrix?.os ?? jobOf(name)["runs-on"]);
+    return os.every((runner) => /^macos-\d/.test(runner));
+});
+
+// Most macOS runner time on pull requests went to runs whose Linux never
+// passed (failed, or cancelled by a newer push). A pull request's macOS jobs
+// now wait for macos-go, which passes only once every Linux job did.
+test("a pull request's macOS jobs start only after every Linux job passed", { skip: spawnSync("jq", ["--version"]).status !== 0 && "needs jq" }, () => {
+    const go = jobOf("macos-go");
+    assert.equal(go["runs-on"], "ubuntu-latest");
+    const linux = gateResults().needs.filter((name) => name !== "macos-go"
+        && [].concat(jobOf(name).strategy?.matrix?.os ?? jobOf(name)["runs-on"]).includes("ubuntu-latest"));
+    assert.deepEqual([...needsOf("macos-go")].sort(), linux.sort(), "macos-go waits for every Linux job the gate requires");
+    assert.deepEqual(MACOS_JOBS().sort(), ["coc-desktop-test-macos", "coc-native-macos", "coc-test-macos", "forge-test-macos", "native-rust-checks-macos"]);
+    for (const name of MACOS_JOBS()) {
+        const direct = needsOf(name).includes("macos-go");
+        assert.ok(direct || needsOf(name).includes("coc-native-macos"), `${name} must wait for macos-go`);
+        // No status function: a failed or skipped macos-go skips it.
+        if (direct) assert.doesNotMatch(jobOf(name).if, /always\(\)|cancelled\(\)|failure\(\)/, name);
+        else assert.match(jobOf(name).if, /needs\.coc-native-macos\.result == 'success'/, name);
+    }
+    assert.ok(macosGoPasses("pull_request", { lint: "success", "coc-test": "success", e2e: "skipped" }));
+    for (const result of ["failure", "cancelled"]) {
+        assert.ok(!macosGoPasses("pull_request", { lint: "success", "coc-test": result }), `a ${result} Linux job holds macOS back`);
+    }
+    // Main, manual and nightly runs report macOS whatever Linux did.
+    for (const event of ["push", "schedule", "workflow_dispatch"]) {
+        assert.ok(macosGoPasses(event, { lint: "success", "coc-test": "failure" }), event);
+    }
+});
+
+// Re-running only the failed jobs re-runs them and every job that needs them.
+// macos-go runs (not skips) when a Linux job failed, and fails: it is then a
+// failed job itself, and the macOS jobs depend on it, so the re-run starts
+// macOS once Linux passes. And as long as macOS did not run, the gate is red.
+test("macOS that never ran keeps ci red, also after re-running the failed jobs", { skip: spawnSync("jq", ["--version"]).status !== 0 && "needs jq" }, () => {
+    assert.equal(jobOf("macos-go").if, "${{ !cancelled() && needs.changes.outputs.macos == 'true' }}");
+    assert.ok(gateResults().needs.includes("macos-go"), "the gate requires macos-go");
+    for (const name of MACOS_JOBS()) assert.ok(gateResults().needs.includes(name), `the gate requires ${name}`);
+    // Linux red: macos-go failed, macOS skipped.
+    const linuxRed = { lint: "success", "coc-test": "failure", "macos-go": "failure", "coc-native-macos": "skipped", "native-rust-checks-macos": "skipped" };
+    assert.ok(!gatePasses(linuxRed));
+    // A re-run fixed Linux but macOS still did not run (as if macos-go were not re-run).
+    const macosNeverRan = { ...linuxRed, "coc-test": "success" };
+    assert.ok(!gatePasses(macosNeverRan), "macos-go's failure stays");
+    assert.ok(!gatePasses({ ...macosNeverRan, "macos-go": "success" }), "skipped macOS jobs fail the gate");
+    assert.ok(gatePasses({ ...macosNeverRan, "macos-go": "success", "coc-native-macos": "success", "native-rust-checks-macos": "success" }));
+});
+
 // GitHub's macOS pool sometimes never assigns a runner and cancels the job
 // after ~15 minutes. On a pull request that must not block the merge or skip
 // the Linux and Windows suites; nightly main still requires macOS.
@@ -1266,7 +1334,7 @@ test("main runs the full suite nightly, and a push only refreshes the native cac
     assert.ok("workflow_dispatch" in on);
     for (const [name, job] of Object.entries(ciWorkflow.jobs)) {
         const pushSkipped = /(^|\$\{\{ .*&& )github\.event_name != 'push'( && | \}\}|$)/.test(job.if ?? "");
-        if (["changes", "coc-native", "coc-native-linux", "coc-native-macos", "node-modules-warm", "native-rust-warm", "ci"].includes(name)) {
+        if (["changes", "coc-native", "coc-native-linux", "coc-native-macos", "macos-go", "node-modules-warm", "native-rust-warm", "ci"].includes(name)) {
             assert.ok(!pushSkipped, `${name} must run on a push to main`);
         } else if (name !== "coc-coverage") {
             const nightlyOnly = / && (github\.event_name == 'schedule'|\(github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_dispatch'\)) \}\}$/.test(job.if ?? "");
