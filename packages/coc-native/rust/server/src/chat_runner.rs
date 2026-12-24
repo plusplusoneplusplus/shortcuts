@@ -76,6 +76,8 @@ struct Inner {
     models: OneShots,
     /// By chat.
     running: Mutex<HashMap<String, Running>>,
+    /// Once this process ends.
+    stopping: AtomicBool,
 }
 
 /// The providers whose turns run here, by name.
@@ -189,6 +191,7 @@ impl ChatTurns {
             scripts,
             models: OneShots::default(),
             running: Mutex::default(),
+            stopping: AtomicBool::default(),
         }))
     }
 
@@ -198,8 +201,10 @@ impl ChatTurns {
         Arc::new(ChatRunner { turns: Arc::clone(&self.0), node })
     }
 
-    /// End what the providers keep running.
+    /// End what the providers keep running. A turn cut off by it stays a
+    /// running one in the database, which the next start settles.
     pub async fn stop(&self) {
+        self.0.stopping.store(true, Ordering::SeqCst);
         for (_, provider) in self.0.providers() {
             provider.stop().await;
         }
@@ -537,6 +542,10 @@ impl ChatRunner {
         reply: Reply,
         stop: &CancellationToken,
     ) -> Value {
+        if reply.error.is_some() && self.turns.stopping.load(Ordering::SeqCst) {
+            // Not the turn's own failure.
+            return std::future::pending().await;
+        }
         let (response, session) = (reply.text.clone(), reply.session_id.clone());
         match end.end(settings, prompt, reply, stop.is_cancelled()).await {
             Outcome::Done(_) => {

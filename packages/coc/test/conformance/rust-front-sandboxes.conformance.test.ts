@@ -260,7 +260,8 @@ describe.skipIf(why !== undefined)(`Rust front sandboxes${why ? ` [skipped: ${wh
         expect((await same('listSandboxes', { origin: 'srv-a:p1' })).sandboxes).not.toHaveLength(0);
     }, 60_000);
 
-    it('leaves the reads it does not build to Node', async () => {
+    // With everything on, coc-server has the sandboxes too.
+    it.skipIf(process.env.COC_CONFORMANCE_OWNERS === 'all')('leaves the reads it does not build to Node', async () => {
         // Node has the sandboxes here, and only their owner can look into a checkout or tell the room left.
         await same('getSandbox', { id: 'local', closeCheck: true }, false);
         await same('getSandboxCapacity', {}, false, ['freeBytes', 'hostLoad']);

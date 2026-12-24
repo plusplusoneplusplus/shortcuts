@@ -45,8 +45,18 @@ export function projectFrontRegistration(deps: ProjectFrontDeps): FrontRegistrat
             'repo-changed': {
                 fields: ['repoId', 'action'],
                 handle: async ({ repoId, action }) => {
-                    if (action === 'updated') {invalidateGitStatus(repoId);}
-                    if (action === 'removed') {await disposeLanguageServersForWorkspace(repoId);}
+                    // The store has it already. Watchers, the queue and the file indexes
+                    // follow repos by what this process asks of its store, so ask the same again.
+                    const repo = (await deps.store.getWorkspaces()).find(w => w.id === repoId);
+                    if (action === 'added' && repo) {await deps.store.registerWorkspace(repo);}
+                    if (action === 'updated') {
+                        invalidateGitStatus(repoId);
+                        await deps.store.updateWorkspace(repoId, {});
+                    }
+                    if (action === 'removed') {
+                        if (!repo) {await deps.store.removeWorkspace(repoId);}
+                        await disposeLanguageServersForWorkspace(repoId);
+                    }
                     deps.onRepoChanged?.(repoId, action as ChangeAction);
                 },
             },

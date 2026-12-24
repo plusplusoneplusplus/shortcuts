@@ -1332,6 +1332,9 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         process.stderr.write(`[ModelMetadataStore] warm-up failed: ${(err as Error)?.message ?? err}\n`);
     }
 
+    // Before the first connection: coc-server opens some at once and keeps them, and closing waits for those it can't end.
+    const activeSockets = new Set<import('net').Socket>();
+    server.on('connection', (socket) => { activeSockets.add(socket); socket.on('close', () => activeSockets.delete(socket)); });
     await new Promise<void>((resolve, reject) => { server.on('error', reject); server.listen(port, host, resolve); });
     if (phonePorts) {await openFrontPhonePorts({ dataDir, host: publicHost, port: front?.port ?? port, tunnelPort: useDedicatedPhonePort });}
     if (storeOwner('web_pages') === 'server') {
@@ -1423,8 +1426,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     const displayHost = publicHost === '0.0.0.0' || publicHost === '::' || publicHost === '127.0.0.1' ? 'localhost' : publicHost;
     const url = `http://${displayHost}:${publicPort}`;
 
-    const activeSockets = new Set<import('net').Socket>();
-    server.on('connection', (socket) => { activeSockets.add(socket); socket.on('close', () => activeSockets.delete(socket)); });
 
     return {
         server, store, wsServer, port: publicPort, host: publicHost, url,
