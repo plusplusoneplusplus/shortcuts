@@ -48,10 +48,11 @@ use crate::services::sandbox_thread_asks::relay_sender;
 use crate::stores::Stores;
 use crate::task_queues::TaskQueues;
 use crate::turn_after::TurnAfter;
+use crate::turn_context::{self, TurnPlaces};
 use crate::turn_end::{blocking, now_iso, ordered, spread, to_value};
 use crate::turn_prompt::first_style;
 use crate::turn_settings::sent_images;
-use crate::{turn_context, turn_writes};
+use crate::turn_writes;
 
 const PROMPT_PREVIEW: usize = 200;
 const TURN_FAILED: &str = "The turn failed in coc-server";
@@ -68,6 +69,7 @@ struct Inner {
     running_work: Option<RunningWork>,
     after: Option<TurnAfter>,
     data_dir: String,
+    places: TurnPlaces,
     /// By task.
     turns: Mutex<HashMap<String, Begun>>,
 }
@@ -150,7 +152,7 @@ fn cancelled() -> Value {
 
 impl TurnStarts {
     /// `None` unless this process owns the queues and the chats.
-    pub fn new(stores: &Stores, data_dir: &str) -> Option<Self> {
+    pub fn new(stores: &Stores, data_dir: &str, places: TurnPlaces) -> Option<Self> {
         Some(Self(Arc::new(Inner {
             chats: stores.chats.clone()?,
             queues: stores.queue.clone()?,
@@ -159,6 +161,7 @@ impl TurnStarts {
             running_work: stores.running_work.clone(),
             after: stores.turn_after.clone(),
             data_dir: data_dir.to_owned(),
+            places,
             turns: Mutex::default(),
         })))
     }
@@ -166,7 +169,10 @@ impl TurnStarts {
     /// The answer to the query `name`; `None` for one that isn't about turns.
     pub async fn answer(&self, name: &str, body: &Value) -> Option<Result<Option<Value>, String>> {
         Some(match name {
-            "turn-context" => turn_context::answer(&self.0.settings, &self.0.data_dir, body),
+            "turn-context" => {
+                let own = &self.0;
+                turn_context::answer(&own.settings, &own.data_dir, &own.places, body).await
+            }
             "turn-event" => self.0.event(body).await,
             "turn-ended" => Ok(self.0.ended(body)),
             _ => return None,
