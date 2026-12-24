@@ -4,6 +4,7 @@
 
 mod common;
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -217,7 +218,8 @@ impl Server {
 
     /// Puts a skill `go` in this folder of the data folder; its file.
     fn skill(&self, folder: &str) -> String {
-        let folder = self.dir.path().join(folder).join("go");
+        // Piece by piece, for Windows' own separators.
+        let folder = self.dir.path().join(folder.split('/').collect::<PathBuf>()).join("go");
         std::fs::create_dir_all(&folder).unwrap();
         let file = folder.join("SKILL.md");
         std::fs::write(&file, "Do it.").unwrap();
