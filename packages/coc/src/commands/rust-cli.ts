@@ -6,8 +6,8 @@
  * arguments, same terminal, and the exit code comes back.
  * There is no fallback: without a coc-server binary the command fails.
  *
- * `coc serve` goes there too, but only while `COC_SERVE_RUST_FRONT=1` starts
- * servers through coc-server (serve-launcher.ts).
+ * `coc serve` goes there too, unless `COC_SERVE_RUST_FRONT=0` keeps servers in
+ * Node (serve-launcher.ts).
  */
 
 import { spawn, type ChildProcess } from 'child_process';
@@ -44,7 +44,7 @@ export function scriptPlace(): ScriptPlace {
     };
 }
 
-/** What `coc serve` needs besides: the Node server to start, and the file that says it answers. */
+/** What `coc serve` needs besides: the Node server to start, and the file it writes its address to once it answers. */
 export interface ServePlace {
     node: string;
     entry: string;
