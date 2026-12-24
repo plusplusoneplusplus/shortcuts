@@ -238,7 +238,7 @@ impl NativePeerChannel {
     /// Queue an event for `peer`; returns its id. Sending again with the same
     /// `id` is the same event.
     #[napi]
-    pub fn send(
+    pub async fn send(
         &self,
         peer: String,
         event_type: String,
@@ -246,9 +246,13 @@ impl NativePeerChannel {
         coalesce_key: Option<String>,
         id: Option<String>,
     ) -> Result<String> {
-        self.channel
-            .send(&peer, &event_type, &payload_json, coalesce_key.as_deref(), id.as_deref())
-            .map_err(napi_err)
+        let channel = self.channel.clone();
+        napi::tokio::task::spawn_blocking(move || {
+            channel.send(&peer, &event_type, &payload_json, coalesce_key.as_deref(), id.as_deref())
+        })
+        .await
+        .map_err(|e| napi_err(e.to_string()))?
+        .map_err(napi_err)
     }
 
     /// Send one event straight to a dialed peer and resolve with its
@@ -373,20 +377,23 @@ impl NativePeerChannel {
 
     /// Events queued for `peer` after `afterSeq` of `epoch`, oldest first.
     #[napi]
-    pub fn pending(
+    pub async fn pending(
         &self,
         peer: String,
         after_seq: f64,
         epoch: String,
         limit: u32,
     ) -> Result<Vec<NativePeerEvent>> {
-        Ok(self
-            .channel
-            .pending(&peer, after_seq as i64, &epoch, limit)
-            .map_err(napi_err)?
-            .into_iter()
-            .map(Into::into)
-            .collect())
+        let channel = self.channel.clone();
+        Ok(napi::tokio::task::spawn_blocking(move || {
+            channel.pending(&peer, after_seq as i64, &epoch, limit)
+        })
+        .await
+        .map_err(|e| napi_err(e.to_string()))?
+        .map_err(napi_err)?
+        .into_iter()
+        .map(Into::into)
+        .collect())
     }
 
     /// Refuses (with why) a call named for another identity; an empty `to`
@@ -397,20 +404,38 @@ impl NativePeerChannel {
     }
 
     #[napi]
-    pub fn ack(&self, peer: String, up_to_seq: f64) -> Result<()> {
-        self.channel.ack(&peer, up_to_seq as i64).map_err(napi_err)
+    pub async fn ack(&self, peer: String, up_to_seq: f64) -> Result<()> {
+        let channel = self.channel.clone();
+        napi::tokio::task::spawn_blocking(move || channel.ack(&peer, up_to_seq as i64))
+            .await
+            .map_err(|e| napi_err(e.to_string()))?
+            .map_err(napi_err)
     }
 
     /// Events given up on, newest first.
     #[napi]
-    pub fn dead(&self, limit: u32) -> Result<Vec<NativeDeadPeerEvent>> {
-        Ok(self.channel.dead(limit).map_err(napi_err)?.into_iter().map(Into::into).collect())
+    pub async fn dead(&self, limit: u32) -> Result<Vec<NativeDeadPeerEvent>> {
+        let channel = self.channel.clone();
+        Ok(napi::tokio::task::spawn_blocking(move || channel.dead(limit))
+            .await
+            .map_err(|e| napi_err(e.to_string()))?
+            .map_err(napi_err)?
+            .into_iter()
+            .map(Into::into)
+            .collect())
     }
 
     /// Give up on expired events now.
     #[napi]
-    pub fn expire(&self) -> Result<Vec<NativeDeadPeerEvent>> {
-        Ok(self.channel.expire().map_err(napi_err)?.into_iter().map(Into::into).collect())
+    pub async fn expire(&self) -> Result<Vec<NativeDeadPeerEvent>> {
+        let channel = self.channel.clone();
+        Ok(napi::tokio::task::spawn_blocking(move || channel.expire())
+            .await
+            .map_err(|e| napi_err(e.to_string()))?
+            .map_err(napi_err)?
+            .into_iter()
+            .map(Into::into)
+            .collect())
     }
 
     #[napi]
@@ -430,7 +455,10 @@ impl NativePeerChannel {
     }
 
     #[napi]
-    pub fn close(&self) {
-        self.channel.close();
+    pub async fn close(&self) -> Result<()> {
+        let channel = self.channel.clone();
+        napi::tokio::task::spawn_blocking(move || channel.close())
+            .await
+            .map_err(|e| napi_err(e.to_string()))
     }
 }
