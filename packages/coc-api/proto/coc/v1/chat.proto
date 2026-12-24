@@ -971,8 +971,8 @@ message CreateChatRequest {
   // Starts an Ask chat in project_id (a workspace id) that summarizes these
   // chats (1-20); text, when set, is the user's extra instructions.
   repeated string summarize_chat_ids = 21;
-  // With summarize_chat_ids: the new chat inherits the commit chat lens.
-  bool lens_chat = 22;
+  reserved 22;
+  reserved "lens_chat";
   // Enqueue this task as the chat: the queue task body (type, payload,
   // config, priority, display_name, repo_id, folder_path, client_token...,
   // in camelCase as the queue stores it). The server validates it like any

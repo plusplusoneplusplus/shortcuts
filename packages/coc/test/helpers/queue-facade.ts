@@ -258,14 +258,14 @@ export function createQueueFacade(rpc: Client<typeof ChatService>) {
         },
 
         /** Starts an Ask chat summarizing up to 20 chats (`{ taskId }` of the new chat). */
-        async summarize(request: { processIds: readonly string[]; workspaceId: string; userPrompt?: string; lensChat?: unknown }) {
+        async summarize(request: { processIds: readonly string[]; workspaceId: string; userPrompt?: string }) {
             const ids: unknown = request.processIds;
             if (!Array.isArray(ids)) {throw new ConnectError('Missing or invalid field: processIds (must be an array)', Code.InvalidArgument);}
             if (ids.length < 1) {throw new ConnectError('processIds must contain at least 1 item', Code.InvalidArgument);}
             if (!ids.every(id => typeof id === 'string')) {throw new ConnectError('Each processId must be a non-empty string', Code.InvalidArgument);}
             if (typeof request.workspaceId !== 'string') {throw new ConnectError('Missing required field: workspaceId', Code.InvalidArgument);}
             const chat = (await rpc.createChat({
-                projectId: request.workspaceId, text: request.userPrompt ?? '', summarizeChatIds: [...request.processIds], lensChat: Boolean(request.lensChat),
+                projectId: request.workspaceId, text: request.userPrompt ?? '', summarizeChatIds: [...request.processIds],
             })).chat;
             return { taskId: taskIdOfChat(chat?.id ?? '') };
         },

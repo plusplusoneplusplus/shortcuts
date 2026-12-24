@@ -8,7 +8,6 @@ vi.mock('../../../src/react/utils/config', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../src/react/utils/config')>();
     return {
         ...actual,
-        isCommitChatLensEnabled: () => true,
     };
 });
 

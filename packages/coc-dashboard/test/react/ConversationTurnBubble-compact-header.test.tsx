@@ -11,7 +11,7 @@ import { ConversationTurnBubble, formatShortTimestamp, formatCostTime } from '..
 import type { ClientConversationTurn, ClientTokenUsage } from '../../src/react/types/dashboard';
 
 vi.mock('../../src/react/hooks/preferences/useDisplaySettings', () => ({
-    useDisplaySettings: () => ({ showReportIntent: false }),
+    useDisplaySettings: () => ({}),
 }));
 
 vi.mock('../../src/react/shared/MarkdownView', () => ({

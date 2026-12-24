@@ -26,7 +26,6 @@ function defaultAppState(): AppContextState {
         workspaces: [],
         selectedRepoId: null,
         activeRepoSubTab: 'settings',
-        reposSidebarCollapsed: false,
         selectedPipelineName: null,
         selectedExplorerPath: null,
         conversationCache: {},

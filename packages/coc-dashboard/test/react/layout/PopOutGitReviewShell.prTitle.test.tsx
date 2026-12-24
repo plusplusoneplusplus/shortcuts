@@ -115,8 +115,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     isAutoAgentProviderRoutingEnabled: () => false,
     isEffortLevelsEnabled: () => false,
     getDefaultChatStyle: () => 'default',
-    isCommitChatLensEnabled: () => false,
-    getCommitChatLensDormantMode: () => 'ghost' as const,
 }));
 
 import { PopOutGitReviewShell } from '../../../src/react/layout/PopOutGitReviewShell';

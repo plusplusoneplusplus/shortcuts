@@ -356,10 +356,7 @@ describe('feature toggle settings-tab placement', () => {
         'chat.threadResultBatching.maxWaitSeconds': 'chat',
         // Appearance — every UI-only preference and feature toggle
         'myWork.enabled': 'appearance',
-        'myWork.todayView': 'appearance',
         'features.repoGroupAggregatedChats': 'appearance',
-        'features.commitChatLens': 'appearance',
-        'features.commitChatLensDormantMode': 'appearance',
         'vimNavigation.enabled': 'appearance',
         'features.projectsShell': 'appearance',
         'features.browserSearchEngine': 'browser',
@@ -433,13 +430,9 @@ describe('feature toggle settings-tab placement', () => {
         }
         expect(getFeatureCardSettings('uiChat').map(d => d.key)).toEqual([
             'features.repoGroupAggregatedChats',
-            'features.commitChatLens',
-            'features.commitChatLensDormantMode',
         ]);
         expect(FEATURE_CARD_GROUPS.filter(g => ['uiGeneral', 'uiChat'].includes(g.id)).map(g => g.heading))
-            .toEqual(['Layout', 'Chat list & review chat']);
-        // Dependent rows stay on the same tab as their parent toggle.
-        expect(getFeatureSettingTab(getAdminSettingDefinition('features.commitChatLensDormantMode')!)).toBe('appearance');
+            .toEqual(['Layout', 'Chat list']);
     });
 
     // Voice dictation has its own Admin → Voice page; the model is picked by

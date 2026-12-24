@@ -163,35 +163,6 @@ describe('AdminPanel', () => {
         expect(wipeCalls.length).toBe(1);
     });
 
-    it('renders the intent announcements toggle in the Appearance Chat Display group', async () => {
-        mockFetch.mockImplementation((url: string) => {
-            if (url.includes('/admin/config')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({
-                        resolved: { model: 'gpt-4', parallel: 2, timeout: 60, output: 'json', showReportIntent: false },
-                        sources: { showReportIntent: 'default' },
-                    }),
-                });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-        });
-
-        await act(async () => {
-            renderWithProviders();
-        });
-
-        await gotoSettingsSubTab('appearance');
-
-        await waitFor(() => {
-            expect(screen.getByText('Intent announcements')).toBeDefined();
-        });
-
-        const toggle = screen.getByTestId('toggle-show-report-intent') as HTMLInputElement;
-        expect(toggle.checked).toBe(false);
-        expect(toggle.closest('details.ar-advanced')).not.toBeNull();
-    });
-
     it('saves only the task limits, leaving a saved model and output format alone', async () => {
         let capturedBody: any = null;
         mockFetch.mockImplementation((url: string, options?: any) => {
@@ -245,57 +216,6 @@ describe('AdminPanel', () => {
         });
 
         expect(capturedBody).toEqual({ parallel: 4, timeout: null, idleTimeout: null });
-    });
-
-    it('Intent toggle marks the Appearance card dirty, Save sends PUT with showReportIntent only from Appearance', async () => {
-        mockFetch.mockImplementation((url: string, options?: any) => {
-            if (url.includes('/admin/config') && options?.method === 'PUT') {
-                const body = JSON.parse(options.body);
-                expect(body).toEqual({ taskCardDensity: 'compact', showReportIntent: true, toolCompactness: 1 });
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({
-                        resolved: { showReportIntent: true },
-                        sources: { showReportIntent: 'file' },
-                    }),
-                });
-            }
-            if (url.includes('/admin/config')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({
-                        resolved: { model: 'gpt-4', parallel: 2, timeout: 60, output: 'json', showReportIntent: false },
-                        sources: { showReportIntent: 'default' },
-                    }),
-                });
-            }
-            return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-        });
-
-        await act(async () => {
-            renderWithProviders();
-        });
-
-        await gotoSettingsSubTab('appearance');
-
-        await waitFor(() => {
-            expect(screen.getByTestId('toggle-show-report-intent')).toBeDefined();
-        });
-
-        // Toggle intent announcements — makes the Appearance card dirty
-        await act(async () => {
-            fireEvent.click(screen.getByTestId('toggle-show-report-intent'));
-        });
-
-        // Click Appearance card Save
-        await act(async () => {
-            fireEvent.click(screen.getByTestId('settings-appearance-save'));
-        });
-
-        const putCalls = mockFetch.mock.calls.filter(
-            ([url, opts]: [string, any]) => url.includes('/admin/config') && opts?.method === 'PUT'
-        );
-        expect(putCalls.length).toBe(1);
     });
 
     describe('tool compactness segmented control', () => {
@@ -434,129 +354,7 @@ describe('AdminPanel', () => {
         });
     });
 
-    describe('task card density segmented control', () => {
-        function mockConfigWithDensity(taskCardDensity: string, sources: Record<string, string> = {}) {
-            mockFetch.mockImplementation((url: string) => {
-                if (url.includes('/admin/config')) {
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({
-                            resolved: { taskCardDensity },
-                            sources,
-                        }),
-                    });
-                }
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-            });
-        }
-
-        it('defaults to Compact when server returns no taskCardDensity', async () => {
-            mockFetch.mockImplementation((url: string) => {
-                if (url.includes('/admin/config')) {
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({
-                            resolved: {},
-                            sources: {},
-                        }),
-                    });
-                }
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-            });
-            await act(async () => { renderWithProviders(); });
-            await gotoSettingsSubTab('appearance');
-            await waitFor(() => {
-                expect(screen.getByTestId('task-card-density-compact')).toBeDefined();
-            });
-            const compact = screen.getByTestId('task-card-density-compact') as HTMLButtonElement;
-            const dense = screen.getByTestId('task-card-density-dense') as HTMLButtonElement;
-            expect(compact.getAttribute('aria-pressed')).toBe('true');
-            expect(dense.getAttribute('aria-pressed')).toBe('false');
-        });
-
-        it('renders Dense button with aria-pressed true when taskCardDensity is dense', async () => {
-            mockConfigWithDensity('dense');
-            await act(async () => { renderWithProviders(); });
-            await gotoSettingsSubTab('appearance');
-            await waitFor(() => {
-                expect(screen.getByTestId('task-card-density-dense')).toBeDefined();
-            });
-            const dense = screen.getByTestId('task-card-density-dense') as HTMLButtonElement;
-            expect(dense.getAttribute('aria-pressed')).toBe('true');
-        });
-
-        it('clicking Dense marks Appearance card dirty, Save fires PUT with taskCardDensity dense', async () => {
-            let capturedBody: any = null;
-            mockFetch.mockImplementation((url: string, options?: any) => {
-                if (options?.method === 'PUT' && url.includes('/admin/config')) {
-                    capturedBody = JSON.parse(options.body);
-                    return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-                }
-                if (url.includes('/admin/config')) {
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({ resolved: { taskCardDensity: 'compact' }, sources: {} }),
-                    });
-                }
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-            });
-
-            await act(async () => { renderWithProviders(); });
-            await gotoSettingsSubTab('appearance');
-            await waitFor(() => expect(screen.getByTestId('task-card-density-dense')).toBeDefined());
-
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('task-card-density-dense'));
-            });
-
-            expect((screen.getByTestId('task-card-density-dense') as HTMLButtonElement).getAttribute('aria-pressed')).toBe('true');
-
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('settings-appearance-save'));
-            });
-
-            await waitFor(() => expect(capturedBody).not.toBeNull());
-            expect(capturedBody.taskCardDensity).toBe('dense');
-        });
-
-        it('persists inline HTML previews as a global preference from Appearance', async () => {
-            let capturedBody: any = null;
-            mockFetch.mockImplementation((url: string, options?: any) => {
-                if (options?.method === 'PATCH' && url.includes('/preferences')) {
-                    capturedBody = JSON.parse(options.body);
-                    return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-                }
-                if (url.includes('/admin/config')) {
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({ resolved: { taskCardDensity: 'compact' }, sources: {} }),
-                    });
-                }
-                if (url.includes('/preferences')) {
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({ theme: 'auto', reposSidebarCollapsed: false, htmlEmbed: { enabled: false } }),
-                    });
-                }
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-            });
-
-            await act(async () => { renderWithProviders(); });
-            await gotoSettingsSubTab('appearance');
-            await waitFor(() => expect(screen.getByTestId('pref-html-embed-enabled')).toBeDefined());
-            capturedBody = null;
-
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('pref-html-embed-enabled'));
-            });
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('settings-appearance-save'));
-            });
-
-            await waitFor(() => expect(capturedBody).not.toBeNull());
-            expect(capturedBody.htmlEmbed).toEqual({ enabled: true });
-        });
-
+    describe('Appearance preferences and cancel', () => {
         it('persists prompt autocomplete AI toggles as global preferences from Appearance', async () => {
             let capturedBody: any = null;
             mockFetch.mockImplementation((url: string, options?: any) => {
@@ -567,7 +365,7 @@ describe('AdminPanel', () => {
                 if (url.includes('/admin/config')) {
                     return Promise.resolve({
                         ok: true,
-                        json: () => Promise.resolve({ resolved: { taskCardDensity: 'compact' }, sources: {} }),
+                        json: () => Promise.resolve({ resolved: { toolCompactness: 1 }, sources: {} }),
                     });
                 }
                 if (url.includes('/preferences')) {
@@ -575,8 +373,6 @@ describe('AdminPanel', () => {
                         ok: true,
                         json: () => Promise.resolve({
                             theme: 'auto',
-                            reposSidebarCollapsed: false,
-                            htmlEmbed: { enabled: true },
                             promptAutocomplete: { enabled: true, ai: { enabled: false } },
                         }),
                     });
@@ -608,7 +404,7 @@ describe('AdminPanel', () => {
                 if (url.includes('/admin/config')) {
                     return Promise.resolve({
                         ok: true,
-                        json: () => Promise.resolve({ resolved: { taskCardDensity: 'compact' }, sources: {} }),
+                        json: () => Promise.resolve({ resolved: { toolCompactness: 1 }, sources: {} }),
                     });
                 }
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
@@ -616,18 +412,18 @@ describe('AdminPanel', () => {
 
             await act(async () => { renderWithProviders(); });
             await gotoSettingsSubTab('appearance');
-            await waitFor(() => expect(screen.getByTestId('task-card-density-compact')).toBeDefined());
+            await waitFor(() => expect(screen.getByTestId('tool-compactness-compact')).toBeDefined());
 
             await act(async () => {
-                fireEvent.click(screen.getByTestId('task-card-density-dense'));
+                fireEvent.click(screen.getByTestId('tool-compactness-full'));
             });
 
             await act(async () => {
                 fireEvent.click(screen.getByTestId('settings-appearance-cancel'));
             });
 
-            expect((screen.getByTestId('task-card-density-compact') as HTMLButtonElement).getAttribute('aria-pressed')).toBe('true');
-            expect((screen.getByTestId('task-card-density-dense') as HTMLButtonElement).getAttribute('aria-pressed')).toBe('false');
+            expect((screen.getByTestId('tool-compactness-compact') as HTMLButtonElement).getAttribute('aria-pressed')).toBe('true');
+            expect((screen.getByTestId('tool-compactness-full') as HTMLButtonElement).getAttribute('aria-pressed')).toBe('false');
         });
     });
 
@@ -749,8 +545,7 @@ describe('AdminPanel', () => {
                         json: () => Promise.resolve({
                             resolved: {
                                 model: 'gpt-4', parallel: 2, timeout: 60, output: 'json',
-                                showReportIntent: false, toolCompactness: 1,
-                                taskCardDensity: 'compact',
+                                toolCompactness: 1,
                                 terminal: { enabled: false }, notes: { enabled: false },
                                 myWork: { enabled: false },
                                 chat: { followUpSuggestions: { enabled: true, count: 3 }, askUser: { enabled: true } },
@@ -764,7 +559,7 @@ describe('AdminPanel', () => {
                 if (url.includes('/preferences')) {
                     return Promise.resolve({
                         ok: true,
-                        json: () => Promise.resolve({ theme: 'auto', reposSidebarCollapsed: false }),
+                        json: () => Promise.resolve({ theme: 'auto' }),
                     });
                 }
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
@@ -792,13 +587,9 @@ describe('AdminPanel', () => {
             }
         });
 
-        it('defaults absent HTML embeds and local file link handler to enabled', async () => {
+        it('defaults the absent local file link handler to enabled', async () => {
             mockFullConfig();
             await act(async () => { renderWithProviders(); });
-            await gotoSettingsSubTab('appearance');
-            await waitFor(() => {
-                expect((screen.getByTestId('pref-html-embed-enabled') as HTMLInputElement).checked).toBe(true);
-            });
             await gotoSettingsSubTab('integrations');
             await waitFor(() => {
                 expect((screen.getByTestId('toggle-link-handler-file') as HTMLInputElement).checked).toBe(true);
@@ -1039,8 +830,8 @@ describe('AdminPanel', () => {
         // Every UI-only control lives on Appearance, exactly once; functional
         // settings stay on their domain tabs.
         const APPEARANCE_ONLY = [
-            'toggle-show-report-intent', 'tool-compactness-full', 'pref-theme', 'pref-html-embed-enabled',
-            'toggle-commit-chat-lens-enabled', 'toggle-repo-group-aggregated-chats-enabled',
+            'tool-compactness-full', 'pref-theme', 'pref-prompt-autocomplete-enabled',
+            'toggle-repo-group-aggregated-chats-enabled',
             'toggle-vim-navigation-enabled',
         ];
         const FUNCTIONAL_BY_TAB = {
@@ -1077,7 +868,7 @@ describe('AdminPanel', () => {
             await gotoSettingsSubTab('appearance');
             await waitFor(() => expect(screen.getByTestId('toggle-vim-navigation-enabled')).toBeDefined());
             await act(async () => {
-                fireEvent.click(screen.getByTestId('toggle-show-report-intent'));
+                fireEvent.click(screen.getByTestId('tool-compactness-full'));
                 fireEvent.click(screen.getByTestId('toggle-vim-navigation-enabled'));
             });
 
@@ -1086,8 +877,8 @@ describe('AdminPanel', () => {
 
             expect(event.defaultPrevented).toBe(true);
             await waitFor(() => expect(writes).toHaveLength(2));
-            const display = writes.find(w => 'showReportIntent' in w.body)!;
-            expect(display.body).toEqual({ taskCardDensity: 'compact', showReportIntent: true, toolCompactness: 1 });
+            const display = writes.find(w => 'toolCompactness' in w.body)!;
+            expect(display.body).toEqual({ toolCompactness: 0 });
             const registry = writes.find(w => 'vimNavigation.enabled' in w.body)!;
             expect(registry.body['vimNavigation.enabled']).toBe(true);
             expect(registry.body).not.toHaveProperty('chat.followUpSuggestions.enabled');
@@ -1367,7 +1158,6 @@ describe('AdminPanel', () => {
             expect(screen.getAllByTestId('toggle-terminal-enabled')).toHaveLength(1);
             await gotoSettingsSubTab('appearance');
             expect(screen.getAllByTestId('toggle-vim-navigation-enabled')).toHaveLength(1);
-            expect(screen.getAllByTestId('pref-html-embed-enabled')).toHaveLength(1);
             for (const sub of ['ai', 'chat', 'appearance', 'features', 'providers', 'integrations'] as const) {
                 await gotoSettingsSubTab(sub);
                 for (const id of BROWSER_TOGGLES) expect(screen.queryByTestId(id), `${sub}:${id}`).toBeNull();
@@ -1532,59 +1322,6 @@ describe('AdminPanel', () => {
             expect(capturedBody).not.toHaveProperty('features.panelSettings');
             expect(screen.queryByTestId('toggle-notes-enabled')).toBeNull();
             expect(screen.queryByTestId('toggle-panel-settings-enabled')).toBeNull();
-        });
-
-        it('commit chat lens toggle saves features.commitChatLens', async () => {
-            let capturedBody: Record<string, unknown> | null = null;
-            const configUpdates: Array<Record<string, unknown>> = [];
-            (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws', commitChatLensEnabled: false };
-            applyRuntimeConfigPatch({ commitChatLensEnabled: false });
-            window.addEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, ((event: CustomEvent) => {
-                configUpdates.push(event.detail.patch);
-            }) as EventListener);
-            mockFetch.mockImplementation((url: string, opts?: RequestInit) => {
-                if (url.includes('/preferences')) {
-                    return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-                }
-                if (opts?.method === 'PUT' && url.includes('/admin/config')) {
-                    capturedBody = JSON.parse(opts.body as string);
-                    return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-                }
-                if (url.includes('/admin/config')) {
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({
-                            resolved: {
-                                terminal: { enabled: false }, notes: { enabled: false },
-                                myWork: { enabled: false },
-                                features: { commitChatLens: false },
-                            },
-                            sources: {},
-                        }),
-                    });
-                }
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-            });
-
-            await act(async () => { renderWithProviders(); });
-            await gotoSettingsSubTab('appearance');
-            await waitFor(() => expect(screen.getByTestId('toggle-commit-chat-lens-enabled')).toBeDefined());
-
-            const toggle = screen.getByTestId('toggle-commit-chat-lens-enabled') as HTMLInputElement;
-            expect(toggle.checked).toBe(false);
-
-            await act(async () => {
-                fireEvent.click(toggle);
-            });
-            expect((screen.getByTestId('settings-tab-features-appearance-save') as HTMLButtonElement).disabled).toBe(false);
-
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('settings-tab-features-appearance-save'));
-            });
-            await waitFor(() => expect(capturedBody).not.toBeNull());
-            expect(capturedBody!['features.commitChatLens']).toBe(true);
-            expect(configUpdates.some((patch) => patch.commitChatLensEnabled === true)).toBe(true);
-            expect(isCommitChatLensEnabled()).toBe(true);
         });
 
     });

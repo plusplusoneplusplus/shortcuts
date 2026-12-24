@@ -79,15 +79,6 @@
       "hasDefault": true
     },
     {
-      "key": "showReportIntent",
-      "default": false,
-      "runtime": "live",
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
       "key": "toolCompactness",
       "default": 3,
       "runtime": "live",
@@ -97,20 +88,6 @@
         "max": 3,
         "message": "toolCompactness must be 0, 1, 2, or 3",
         "min": 0
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "taskCardDensity",
-      "default": "dense",
-      "runtime": "live",
-      "value": {
-        "kind": "enum",
-        "message": "taskCardDensity must be \"compact\" or \"dense\"",
-        "values": [
-          "compact",
-          "dense"
-        ]
       },
       "hasDefault": true
     },
@@ -558,24 +535,6 @@
         "label": "My Work",
         "order": 20,
         "testId": "toggle-mywork-enabled",
-        "tab": "appearance"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "myWork.todayView",
-      "default": false,
-      "runtime": "live",
-      "runtimeFlag": "myWorkTodayViewEnabled",
-      "ui": {
-        "group": "dashboard",
-        "hint": "Actionable Today tab in My Work with checkbox toggling and quick-add.",
-        "label": "My Work — Today view",
-        "order": 21,
-        "testId": "toggle-mywork-today-view-enabled",
         "tab": "appearance"
       },
       "value": {
@@ -1864,68 +1823,6 @@
       "hasDefault": true
     },
     {
-      "key": "features.commitChatLens",
-      "absentFallback": false,
-      "default": true,
-      "runtime": "live",
-      "runtimeFlag": "commitChatLensEnabled",
-      "ui": {
-        "badge": "experimental",
-        "group": "uiChat",
-        "hint": "Open unpinned commit and pull-request review chat as a desktop bottom-right lens instead of the side panel or drawer.",
-        "label": "Review chat lens",
-        "order": 50,
-        "tab": "appearance",
-        "testId": "toggle-commit-chat-lens-enabled"
-      },
-      "value": {
-        "kind": "boolean"
-      },
-      "hasDefault": true
-    },
-    {
-      "key": "features.commitChatLensDormantMode",
-      "default": "ghost",
-      "runtime": "live",
-      "runtimeFlag": "commitChatLensDormantMode",
-      "ui": {
-        "control": {
-          "options": [
-            {
-              "label": "Ghost fade",
-              "value": "ghost"
-            },
-            {
-              "label": "Collapse to pill",
-              "value": "pill"
-            },
-            {
-              "label": "Ghost fade, then pill",
-              "value": "ghost-then-pill"
-            }
-          ],
-          "type": "select"
-        },
-        "dependsOn": "features.commitChatLens",
-        "group": "uiChat",
-        "hint": "How the lens recedes when your cursor leaves it. Ghost fades to near-transparent; Pill collapses to a compact status pill; Ghost fade, then pill fades first and auto-collapses to the pill after 15s of inactivity.",
-        "label": "Lens dormant mode",
-        "order": 51,
-        "tab": "appearance",
-        "testId": "select-commit-chat-lens-dormant-mode"
-      },
-      "value": {
-        "kind": "enum",
-        "message": "features.commitChatLensDormantMode must be 'ghost', 'pill', or 'ghost-then-pill'",
-        "values": [
-          "ghost",
-          "pill",
-          "ghost-then-pill"
-        ]
-      },
-      "hasDefault": true
-    },
-    {
       "key": "features.autoAgentProviderRouting",
       "default": false,
       "runtime": "restartRequired",
@@ -2426,7 +2323,7 @@
     },
     {
       "id": "uiChat",
-      "heading": "Chat list & review chat",
+      "heading": "Chat list",
       "testId": "feature-group-ui-chat"
     },
     {
