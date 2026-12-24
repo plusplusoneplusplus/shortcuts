@@ -31,9 +31,24 @@ describe('project changes made by coc-server', () => {
     it('and to repos run them too, with the state kept here', async () => {
         const invalidate = vi.spyOn(gitInfoCache, 'invalidate');
         const calls: unknown[] = [];
-        const events = projectFrontRegistration({ onRepoChanged: (id, action) => { calls.push([action, id]); } } as unknown as ProjectFrontDeps).events!;
-        for (const action of ['added', 'updated', 'removed']) {await events['repo-changed'].handle({ repoId: 'ws-a', action });}
-        expect(calls).toEqual([['added', 'ws-a'], ['updated', 'ws-a'], ['removed', 'ws-a']]);
+        const repo = { id: 'ws-a', name: 'A', rootPath: '/a' };
+        let repos = [repo];
+        // What wraps these methods (watchers, the queue's folders, file indexes) hears of the change.
+        const store = Object.fromEntries(['registerWorkspace', 'updateWorkspace', 'removeWorkspace']
+            .map(method => [method, async (...args: unknown[]) => { calls.push([method, ...args]); }]));
+        const events = projectFrontRegistration({
+            store: { ...store, getWorkspaces: async () => repos },
+            onRepoChanged: (id, action) => { calls.push([action, id]); },
+        } as unknown as ProjectFrontDeps).events!;
+        for (const action of ['added', 'updated', 'removed']) {
+            if (action === 'removed') {repos = [];}
+            await events['repo-changed'].handle({ repoId: 'ws-a', action });
+        }
+        expect(calls).toEqual([
+            ['registerWorkspace', repo], ['added', 'ws-a'],
+            ['updateWorkspace', 'ws-a', {}], ['updated', 'ws-a'],
+            ['removeWorkspace', 'ws-a'], ['removed', 'ws-a'],
+        ]);
         expect(invalidate.mock.calls).toEqual([['ws-a']]);
         expect(disposeLanguageServersForWorkspace).toHaveBeenCalledExactlyOnceWith('ws-a');
         invalidate.mockRestore();

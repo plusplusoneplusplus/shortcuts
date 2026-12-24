@@ -50,6 +50,8 @@ describe.skipIf(why !== undefined)(`Rust front Ralph starts${why ? ` [skipped: $
         }
     }
     const tasks = (session: string) => rows('SELECT * FROM queue_tasks WHERE instr(payload, ?) ORDER BY rowid', session)
+        // The queue of a new worktree is not paused, so its task may have started.
+        .map(task => task.status === 'running' ? { ...task, status: 'queued', started_at: null, queue_position: 0 } : task)
         .map(({ payload, config, ...task }) => ({ ...Object.fromEntries(Object.entries(task).sort()), payload: inOrder(JSON.parse(payload)), config: JSON.parse(config) }));
     /** Node keeps the place of a field that was left out and is filled in later. */
     const inOrder = ({ workingDirectory, provider, ...payload }: Loose) => ({ ...payload, workingDirectory, provider });
