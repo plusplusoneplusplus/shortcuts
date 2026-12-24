@@ -113,6 +113,7 @@ pub mod watch_checks;
 pub mod websocket;
 pub mod whatsapp_answers;
 pub mod whatsapp_connection;
+pub mod workspace_directory;
 
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
