@@ -6,7 +6,7 @@
 //! `rust/server/src/internal.rs` and `src/internal-channel.ts`). Moving a store
 //! to `server` is a per-store switch, read once per process from the
 //! environment: `COC_STORE_OWNER_<ID>=server|node`, `<ID>` being the store id
-//! upper-cased (`COC_STORE_OWNER_NOTES_INDEX`). The front's Node child
+//! upper-cased (`COC_STORE_OWNER_COMMENTS`). The front's Node child
 //! inherits its environment, so both processes read the same owners.
 //!
 //! Unset or empty means `node`; any other value than `node` or `server` is a
@@ -54,8 +54,6 @@ impl fmt::Display for StoreOwner {
 /// The stores that have an owner switch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum StoreId {
-    /// The in-memory Notes content index (`buildNotesIndex`).
-    NotesIndex,
     /// Web page comments under the data dir (`PageCommentStore`). Task, diff
     /// and note comments are elsewhere (task and diff ones in `Sqlite`).
     Comments,
@@ -168,8 +166,7 @@ pub enum StoreId {
 }
 
 impl StoreId {
-    pub const ALL: [StoreId; 39] = [
-        StoreId::NotesIndex,
+    pub const ALL: [StoreId; 38] = [
         StoreId::Comments,
         StoreId::Schedules,
         StoreId::Accounts,
@@ -213,7 +210,6 @@ impl StoreId {
     /// The id used in the environment, the TS API and channel paths.
     pub fn as_str(self) -> &'static str {
         match self {
-            StoreId::NotesIndex => "notes_index",
             StoreId::Comments => "comments",
             StoreId::Schedules => "schedules",
             StoreId::Accounts => "accounts",
@@ -386,12 +382,12 @@ mod tests {
     #[test]
     fn reads_each_store_from_its_own_variable() {
         let o = owners(&[
-            ("COC_STORE_OWNER_NOTES_INDEX", "server"),
             ("COC_STORE_OWNER_COMMENTS", " Server "),
+            ("COC_STORE_OWNER_SCHEDULES", "server"),
             ("COC_STORE_OWNER_SQLITE", "node"),
         ])
         .unwrap();
-        assert_eq!(o.owner(StoreId::NotesIndex), StoreOwner::Server);
+        assert_eq!(o.owner(StoreId::Schedules), StoreOwner::Server);
         assert_eq!(o.owner(StoreId::Comments), StoreOwner::Server);
         assert_eq!(o.owner(StoreId::Sqlite), StoreOwner::Node);
         let error = o.check_node_may_open(StoreId::Comments).unwrap_err();
@@ -417,13 +413,14 @@ mod tests {
         for id in StoreId::ALL {
             assert_eq!(StoreId::parse(id.as_str()), Some(id));
         }
-        assert_eq!(StoreId::parse("NOTES_INDEX"), None);
-        assert_eq!(StoreId::NotesIndex.env_var(), "COC_STORE_OWNER_NOTES_INDEX");
+        assert_eq!(StoreId::parse("COMMENTS"), None);
+        assert_eq!(StoreId::Comments.env_var(), "COC_STORE_OWNER_COMMENTS");
+        // The notes index has no switch: coc-server never read it.
+        assert_eq!(StoreId::parse("notes_index"), None);
         let listed: Vec<_> = StoreOwners::default().iter().map(|(id, _)| id.as_str()).collect();
         assert_eq!(
             listed,
             [
-                "notes_index",
                 "comments",
                 "schedules",
                 "accounts",

@@ -672,6 +672,23 @@ export async function resolveRootPath(
     return undefined;
 }
 
+/** Give `manager` the pauses and delays that hold for all queues. */
+export function applyGlobalQueueState(manager: TaskQueueManager, state: QueueGlobalState): void {
+    normalizeGlobalQueueState(state);
+    if (state.globalPaused && !manager.getStats().isPaused) {
+        manager.pause(state.globalPausedUntil);
+    }
+    if (state.globalAutopilotPaused && !manager.getStats().isAutopilotPaused) {
+        manager.pauseAutopilot(state.globalAutopilotPausedUntil);
+    }
+    if (state.globalTaskDelayMinutes !== undefined) {
+        manager.setTaskDelayMinutes('all', state.globalTaskDelayMinutes);
+    }
+    if (state.globalAutopilotTaskDelayMinutes !== undefined) {
+        manager.setTaskDelayMinutes('autopilot', state.globalAutopilotTaskDelayMinutes);
+    }
+}
+
 /**
  * Enqueue a validated task input via the bridge, resolving rootPath from payload.
  */
@@ -682,7 +699,6 @@ export async function enqueueViaBridge(
     globalWorkspaceRootPath: string | undefined,
     store: ProcessStore | undefined
 ): Promise<string> {
-    normalizeGlobalQueueState(state);
     const fallback = globalWorkspaceRootPath ?? process.cwd();
     const rootPath = await resolveRootPath(input.payload, store, globalWorkspaceRootPath) || fallback;
     bridge.getOrCreateBridge(rootPath);
@@ -690,18 +706,7 @@ export async function enqueueViaBridge(
         input.repoId = bridge.getRepoIdForPath(rootPath);
     }
     const queueManager = bridge.registry.getQueueForRepo(rootPath);
-    if (state.globalPaused && !queueManager.getStats().isPaused) {
-        queueManager.pause(state.globalPausedUntil);
-    }
-    if (state.globalAutopilotPaused && !queueManager.getStats().isAutopilotPaused) {
-        queueManager.pauseAutopilot(state.globalAutopilotPausedUntil);
-    }
-    if (state.globalTaskDelayMinutes !== undefined) {
-        queueManager.setTaskDelayMinutes('all', state.globalTaskDelayMinutes);
-    }
-    if (state.globalAutopilotTaskDelayMinutes !== undefined) {
-        queueManager.setTaskDelayMinutes('autopilot', state.globalAutopilotTaskDelayMinutes);
-    }
+    applyGlobalQueueState(queueManager, state);
     return queueManager.enqueue(input);
 }
 
@@ -775,19 +780,7 @@ export async function getOrCreateManagerByRepoIdentifier(
     const manager = bridge.registry.getQueueForRepo(rootPath);
 
     // Mirror current global pause / autopilot-pause state onto the new manager.
-    normalizeGlobalQueueState(state);
-    if (state.globalPaused && !manager.getStats().isPaused) {
-        manager.pause(state.globalPausedUntil);
-    }
-    if (state.globalAutopilotPaused && !manager.getStats().isAutopilotPaused) {
-        manager.pauseAutopilot(state.globalAutopilotPausedUntil);
-    }
-    if (state.globalTaskDelayMinutes !== undefined) {
-        manager.setTaskDelayMinutes('all', state.globalTaskDelayMinutes);
-    }
-    if (state.globalAutopilotTaskDelayMinutes !== undefined) {
-        manager.setTaskDelayMinutes('autopilot', state.globalAutopilotTaskDelayMinutes);
-    }
+    applyGlobalQueueState(manager, state);
 
     return manager;
 }

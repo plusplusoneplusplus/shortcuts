@@ -144,6 +144,7 @@ fn decide(kind: &str, d: &Value) -> (Value, Value) {
                 d["processId"].as_str().unwrap(),
                 b(&d["hasPredecessorKey"]),
                 b(&d["beforeQueued"]),
+                "new",
             );
             let mut answer = json!({ "setPredecessor": plan.set_predecessor, "heads": plan.heads });
             if let Some(id) = plan.predecessor_id {

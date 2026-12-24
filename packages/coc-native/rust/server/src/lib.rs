@@ -61,6 +61,7 @@ pub mod messaging;
 pub mod messaging_channel;
 pub mod messaging_commands;
 mod one_shot;
+pub mod own_answers;
 pub mod own_start;
 pub mod page_sockets;
 pub mod pairings;
@@ -87,6 +88,7 @@ pub mod server_logs;
 pub mod services;
 mod shell_scripts;
 pub mod snippets;
+pub mod start_chores;
 pub mod stores;
 pub mod streams;
 pub mod task_queues;
@@ -514,7 +516,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
             }
         }
     };
-    let stand_in = if options.without_node {
+    let home = if options.without_node {
         let home = match own_start::Home::find(&command.extra, options.forward_stdin) {
             Ok(home) => home,
             Err(error) => {
@@ -522,13 +524,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                 return Ended::before_ready(CANNOT_START_EXIT);
             }
         };
-        match without_node::stand_in().await {
-            Ok(addr) => Some((addr, home)),
-            Err(error) => {
-                eprintln!("[coc-server] cannot take the Node server's place: {error}");
-                return Ended::before_ready(1);
-            }
-        }
+        Some(home)
     } else {
         None
     };
@@ -560,16 +556,28 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
     let timeout = options.ready_timeout;
     let (opened, entry) = (stores.clone(), command.entry.clone());
     let address = (options.host.clone(), public.port());
+    let served = Arc::clone(&local);
     let health = tokio::spawn(async move {
-        match stand_in {
-            Some((addr, home)) => match own_start::open(opened, home, entry, address).await {
-                Ok(()) => Some(addr),
-                Err(error) => {
-                    eprintln!("[coc-server] cannot open the data folder: {error}");
-                    None
-                }
-            },
-            None => child::wait_healthy(listening, timeout, moving).await,
+        match home {
+            Some(home) => {
+                let opened = own_start::open(opened, home, entry, address, served).await;
+                let answers = opened.map_err(|error| format!("open the data folder: {error}"));
+                let taken = match answers {
+                    Ok(answers) => {
+                        let answers = Arc::new(answers);
+                        let taken = without_node::stand_in(Arc::clone(&answers)).await;
+                        taken
+                            .map(|addr| (addr, Some(answers)))
+                            .map_err(|error| format!("take the Node server's place: {error}"))
+                    }
+                    Err(error) => Err(error),
+                };
+                taken.map_err(|error| eprintln!("[coc-server] cannot {error}")).ok()
+            }
+            None => {
+                let healthy = child::wait_healthy(listening, timeout, moving).await;
+                healthy.map(|addr| (addr, None))
+            }
         }
     });
     tokio::pin!(health);
@@ -603,7 +611,7 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
             }
             healthy = &mut health, if !health_done => {
                 health_done = true;
-                if let Ok(Some(upstream)) = healthy {
+                if let Ok(Some((upstream, own_answers))) = healthy {
                     let node = Upstream { addr: upstream, secret: secret.clone() };
                     let services = local.get_or_init(|| {
                         if let Some(chats) = &stores.teams_chats {
@@ -633,6 +641,9 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         if let Some(browser) = &stores.server_browser {
                             browser.connect(&node);
                         }
+                        if let Some(pairings) = &stores.pairings {
+                            pairings.connect(&node);
+                        }
                         if let Some(tools) = &stores.agent_tools {
                             tools.connect(&node);
                         }
@@ -650,7 +661,18 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         }
                         if let Some(queue) = &stores.queue {
                             let turns = turns_here.iter().map(|here| here.runner(&node));
-                            queue.start(node.clone(), turns.collect());
+                            let mut runners: Vec<Arc<dyn turns::Runner>> = turns.collect();
+                            runners.push(Arc::new(turns::NodeRunner { node: node.clone() }));
+                            if let Some(chats) = stores.chats.clone() {
+                                let follow = services::ralph_follow::RalphFollow {
+                                    node: node.clone(),
+                                    chats,
+                                    queues: queue.clone(),
+                                    others: runners.clone(),
+                                };
+                                runners.insert(0, Arc::new(follow));
+                            }
+                            queue.start(node.clone(), runners);
                             if let Some(chats) = stores.chats.clone() {
                                 let watches = PlanPrWatches::new(queue.clone(), chats);
                                 tokio::spawn(watches.run(node.clone()));
@@ -669,7 +691,11 @@ async fn run(options: cli::Options, entry: std::path::PathBuf) -> Ended {
                         if let Some(projects) = &stores.projects {
                             projects.start(&node);
                         }
-                        services::Registry::for_owners(&owners, &node, &stores)
+                        let mut services = services::Registry::for_owners(&owners, &node, &stores);
+                        if let Some(answers) = &own_answers {
+                            answers.serve_health(&mut services);
+                        }
+                        services
                     });
                     if let Some(links) = &stores.peer_channel {
                         links.answer_calls(services);

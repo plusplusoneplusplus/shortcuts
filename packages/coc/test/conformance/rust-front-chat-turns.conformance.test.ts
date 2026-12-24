@@ -145,6 +145,13 @@ require(${JSON.stringify(COC_ENTRY)});
         return this.query('SELECT * FROM conversation_turns WHERE process_id = ? ORDER BY turn_index', id);
     }
 
+    /** What the CLI of `provider` was told from now on, as text. */
+    listen(provider: string): () => string {
+        const all = { claude: () => this.claude(), codex: () => [...this.codex().values()].flat() }[provider] ?? (() => this.sent());
+        const before = all().length;
+        return () => JSON.stringify(all().slice(before));
+    }
+
     chats(): string[] {
         return this.query('SELECT id FROM processes ORDER BY rowid').map(({ id }) => String(id));
     }
@@ -319,6 +326,9 @@ require(${JSON.stringify(COC_ENTRY)});
             .replaceAll(this.dir, '<dir>')
             .replace(UUID, '<id>')
             .replace(/queue_\d+-[a-z0-9]+|\d{13}-[a-z0-9]+/g, '<task>')
+            .replace(/coc-attach-\w+/g, 'coc-attach-<x>')
+            // Each server has its parser's words.
+            .replace(/Malformed JSON: (?:expected \w+ at line \d+ column \d+|Unexpected token .*? is not valid JSON)/g, 'Malformed JSON: <why>')
             .replace(/127\.0\.0\.1:\d+/g, '<address>')
             .replace(/(\*\*Duration:\*\*) \d+ms/g, '$1 0ms')
             .replace(/restart-resume_[0-9a-f]+/g, '<wakeup>')
@@ -344,8 +354,8 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
      * the chats it made and what the CLI was sent (of the methods in `about`)
      * must match.
      */
-    async function same<T>(play: (host: Host) => Promise<T>, about = /./, racy = false): Promise<T> {
-        const [node, server] = await Promise.all(hosts.map(async host => {
+    async function same<T>(play: (host: Host) => Promise<T>, about = /./, racy = false, pair = hosts): Promise<T> {
+        const [node, server] = await Promise.all(pair.map(async host => {
             const [copilot, claude, codex] = [host.sent().length, host.claude().length, host.codex()];
             const known = new Set(host.chats());
             const seen = await play(host);
@@ -508,13 +518,13 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
 
         it('stops while it is checked', async () => {
             const seen = await same(async host => {
-                const all = () => ({ claude: host.claude(), codex: [...host.codex().values()].flat() })[provider] ?? host.sent();
-                const before = all().length;
+                const told = host.listen(provider);
                 const id = await host.create('/goal be slow', ChatMode.UNSPECIFIED, provider);
-                const sent = () => JSON.stringify(all().slice(before));
-                await until(() => expect(sent()).toContain(GOAL_CHECK));
+                await until(() => expect(told()).toContain(GOAL_CHECK));
                 await host.client(ChatService).stopChat({ id });
                 await host.settled(id, 'cancelled', 2);
+                // The stop frees the queue first; the chat's output is saved a little later.
+                await until(() => expect(host.chat(id).raw_stdout_file_path).toBeTruthy());
                 return [words(host, id), timeline(host, id)];
                 // Node lets the check go on.
             }, /^session\.(create|send)$|^user$|^thread\/|^turn\/start$/);
@@ -522,79 +532,120 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         }, 60_000);
     });
 
-    describe.each(['copilot', 'claude', 'codex'])('a Ralph run in %s chats', provider => {
-        const about = provider === 'copilot' ? /^session\./ : /./;
-        const start = async (host: Host, goalSpec: string) => {
-            const { ralph } = await host.client(AutomationService).createAutomation({
-                ralph: { kind: { case: 'launch', value: { goalSpec, repoId: REPO, ai: { provider } } } },
+    describe('Ralph runs', () => {
+        // With its own queue too, which decides what follows each step of a run.
+        const alone = new Host('node', { COC_STORE_OWNER_QUEUE: 'node', COC_SERVICE_OWNER_AUTOMATION_SERVICE: 'node' });
+        beforeAll(() => alone.start(), 180_000);
+        afterAll(() => alone.close());
+
+        describe.each(['copilot', 'claude', 'codex'])('in %s chats', provider => {
+            const about = provider === 'copilot' ? /^session\./ : /./;
+            const start = async (host: Host, goalSpec: string) => {
+                const { ralph } = await host.client(AutomationService).createAutomation({
+                    ralph: { kind: { case: 'launch', value: { goalSpec, repoId: REPO, ai: { provider } } } },
+                });
+                return ralph!.sessionId;
+            };
+            /** The run with its journal, once it is in `phase` and nothing runs any more. */
+            const run = (host: Host, session: string, phase: string) => until(async () => {
+                expect(host.query("SELECT id FROM queue_tasks WHERE status IN ('queued', 'running')")).toEqual([]);
+                const { automations } = await host.client(AutomationService).listAutomations({ repoId: REPO, ralph: true });
+                const { id } = automations.find(({ ralph }) => ralph?.id === session)!;
+                const { automation } = await host.client(AutomationService).getAutomation({ id });
+                expect(automation!.ralph!.phase).toBe(phase);
+                return { id, record: automation!.ralph!.record, sections: automation!.ralph!.sections.map(({ iteration, signal }) => [iteration, signal]) };
             });
-            return ralph!.sessionId;
-        };
-        /** The run with its journal, once it is in `phase` and nothing runs any more. */
-        const run = (host: Host, session: string, phase: string) => until(async () => {
-            expect(host.query("SELECT id FROM queue_tasks WHERE status IN ('queued', 'running')")).toEqual([]);
-            const { automations } = await host.client(AutomationService).listAutomations({ repoId: REPO, ralph: true });
-            const { id } = automations.find(({ ralph }) => ralph?.id === session)!;
-            const { automation } = await host.client(AutomationService).getAutomation({ id });
-            expect(automation!.ralph!.phase).toBe(phase);
-            return { id, record: automation!.ralph!.record, sections: automation!.ralph!.sections.map(({ iteration, signal }) => [iteration, signal]) };
+            /** As {@link same}, with the tasks that were queued. */
+            const sameRun = <T>(play: (host: Host) => Promise<T>, sent: RegExp) => same(async host => {
+                const tasks = () => host.query('SELECT id, type, status, payload, config, error FROM queue_tasks ORDER BY rowid');
+                const known = new Set(tasks().map(({ id }) => id));
+                const seen = await play(host);
+                return { seen, tasks: tasks().filter(({ id }) => !known.has(id)) };
+            }, sent, false, [alone, hosts[1]]);
+            const shown = ({ record, sections }: Awaited<ReturnType<typeof run>>) => ({ record, sections });
+
+            it.each([
+                ['to its end', 'Say hello', 3],
+                ['with a second loop for a gap', 'Say hello without a gap', 5],
+                ['with a final check that has to say it again', 'Say hello, garbled', 3],
+                ['with a final check whose result is no JSON at first', 'Say hello, mangled', 3],
+            ])('goes %s', async (_name, goal, chats) => {
+                await sameRun(async host => {
+                    const before = host.chats().length;
+                    const session = await start(host, goal);
+                    const ended = await run(host, session, 'complete');
+                    expect(host.chats()).toHaveLength(before + chats);
+                    return shown(ended);
+                }, about);
+            }, 90_000);
+
+            it('waits for an answer, goes on with it and opens the pull request', async () => {
+                await sameRun(async host => {
+                    const session = await start(host, 'Paint it, unclear');
+                    const asked = await run(host, session, 'awaiting-input');
+                    await host.client(AutomationService).runAutomation({
+                        id: asked.id, ralphAction: { case: 'ralphInput', value: { answers: [{ values: ['Red, please'] }] } },
+                    });
+                    const ended = await run(host, session, 'complete');
+                    await host.client(AutomationService).runAutomation({ id: asked.id, ralphAction: { case: 'ralphSubmitPr', value: {} } });
+                    const submitted = await run(host, session, 'complete');
+                    expect(JSON.stringify(submitted.record)).toContain('https://github.com/a/b/pull/1');
+                    return [asked, ended, submitted].map(shown);
+                }, about);
+            }, 90_000);
+
+            it('says why it broke', async () => {
+                await sameRun(async host => shown(await run(host, await start(host, 'Be broken'), 'executing')), about);
+            }, 90_000);
+
+            it.each([
+                ['an iteration', 'Be endless', 1, '<coc-ralph-instructions>', 'executing'],
+                ['the final check', 'Be patient', 3, '`final-check` section', 'complete'],
+            ])('ends when the user stops %s', async (_name, goal, chats, prompt, phase) => {
+                await sameRun(async host => {
+                    const before = host.chats().length;
+                    const told = host.listen(provider);
+                    const session = await start(host, goal);
+                    // It has its prompt, so the stop meets a turn that runs.
+                    const id = await until(() => {
+                        const made = host.chats().slice(before);
+                        expect(made).toHaveLength(chats);
+                        expect(told()).toContain(prompt);
+                        return made.at(-1)!;
+                    });
+                    await host.client(ChatService).stopChat({ id });
+                    const ended = await until(async () => {
+                        const seen = await run(host, session, phase);
+                        expect(seen.record!.completion).toMatchObject({ reason: 'user-stopped' });
+                        expect(JSON.stringify(seen.record!.finalChecks ?? [])).not.toMatch(/"status":"(queued|running)"/);
+                        return seen;
+                    });
+                    return shown(ended);
+                }, /^session\.(create|send)$|^user$|^thread\/|^turn\/start$/);
+            }, 90_000);
+
+            it('grows out of a chat', async () => {
+                await sameRun(async host => {
+                    const id = await host.open('hello', {}, provider);
+                    await host.settled(id, 'completed', 2);
+                    await host.client(AutomationService).createAutomation({
+                        ralph: { kind: { case: 'promote', value: { chatId: id, repoId: REPO, extraGuidance: 'Be short.' } } },
+                    });
+                    await host.settled(id, 'completed', 4);
+                    return words(host, id);
+                }, about);
+            }, 60_000);
+
+            it('starts with a talk about its goal', async () => {
+                await sameRun(async host => {
+                    const id = await host.open('hello', { context: { ralph: { phase: 'grilling', originalGoal: 'hello' } } }, provider);
+                    await host.settled(id, 'completed', 2);
+                    await host.send(id, 'and then?');
+                    await host.settled(id, 'completed', 4);
+                    return words(host, id);
+                }, about);
+            }, 60_000);
         });
-        const shown = ({ record, sections }: Awaited<ReturnType<typeof run>>) => ({ record, sections });
-
-        it.each([
-            ['to its end', 'Say hello', 3],
-            ['with a second loop for a gap', 'Say hello without a gap', 5],
-            ['with a final check that has to say it again', 'Say hello, garbled', 3],
-        ])('goes %s', async (_name, goal, chats) => {
-            await same(async host => {
-                const before = host.chats().length;
-                const session = await start(host, goal);
-                const ended = await run(host, session, 'complete');
-                expect(host.chats()).toHaveLength(before + chats);
-                return shown(ended);
-            }, about);
-        }, 90_000);
-
-        it('waits for an answer, goes on with it and opens the pull request', async () => {
-            await same(async host => {
-                const session = await start(host, 'Paint it, unclear');
-                const asked = await run(host, session, 'awaiting-input');
-                await host.client(AutomationService).runAutomation({
-                    id: asked.id, ralphAction: { case: 'ralphInput', value: { answers: [{ values: ['Red, please'] }] } },
-                });
-                const ended = await run(host, session, 'complete');
-                await host.client(AutomationService).runAutomation({ id: asked.id, ralphAction: { case: 'ralphSubmitPr', value: {} } });
-                const submitted = await run(host, session, 'complete');
-                expect(JSON.stringify(submitted.record)).toContain('https://github.com/a/b/pull/1');
-                return [asked, ended, submitted].map(shown);
-            }, about);
-        }, 90_000);
-
-        it('says why it broke', async () => {
-            await same(async host => shown(await run(host, await start(host, 'Be broken'), 'executing')), about);
-        }, 90_000);
-
-        it('grows out of a chat', async () => {
-            await same(async host => {
-                const id = await host.open('hello', {}, provider);
-                await host.settled(id, 'completed', 2);
-                await host.client(AutomationService).createAutomation({
-                    ralph: { kind: { case: 'promote', value: { chatId: id, repoId: REPO, extraGuidance: 'Be short.' } } },
-                });
-                await host.settled(id, 'completed', 4);
-                return words(host, id);
-            }, about);
-        }, 60_000);
-
-        it('starts with a talk about its goal', async () => {
-            await same(async host => {
-                const id = await host.open('hello', { context: { ralph: { phase: 'grilling', originalGoal: 'hello' } } }, provider);
-                await host.settled(id, 'completed', 2);
-                await host.send(id, 'and then?');
-                await host.settled(id, 'completed', 4);
-                return words(host, id);
-            }, about);
-        }, 60_000);
     });
 
     const NOTE = { context: { noteChat: { notePath: 'Plans/a.md', noteTitle: 'A' } } };

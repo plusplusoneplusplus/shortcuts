@@ -126,6 +126,7 @@ fn process_admission_matches_the_typescript() {
             case["processId"].as_str().unwrap(),
             b(&case["hasPredecessorKey"]),
             b(&case["beforeQueued"]),
+            "new",
         );
         let result = &case["result"];
         assert_eq!(plan.set_predecessor, b(&result["setPredecessor"]), "{case}");

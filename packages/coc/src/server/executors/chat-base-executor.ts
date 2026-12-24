@@ -27,6 +27,7 @@ import type {
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import type {
     AIProcess,
+    PendingAskUserQuestion,
     ProcessOutputEvent,
     ProcessStore,
     QueuedTask,
@@ -71,7 +72,7 @@ import { isMessagingJobOrigin } from '@plusplusoneplusplus/coc-native';
 import { sandboxExecutionPaths, executionSandbox } from '../sandboxes/sandbox-execution-path';
 import type { SandboxInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { formatResidualTasksStatus } from '@plusplusoneplusplus/coc-native';
-import type { AskUserToolDeps } from '../llm-tools/ask-user-tool';
+import type { AskUserEmitControl, AskUserSSEPayload, AskUserToolDeps } from '../llm-tools/ask-user-tool';
 import { closeAskUserQuestions } from '../llm-tools/ask-user-close';
 import { noteAskUserAnswers } from '../llm-tools/ask-user-answers';
 import type { SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
@@ -831,16 +832,48 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
             questionRelayRequestId?: () => string | undefined;
         },
     ): { enabled: boolean; deps: AskUserToolDeps } {
+        /** Where a card also goes, when a messaging app started the turn or the job. */
+        const relayOf = (process: AIProcess | undefined, questions: AskUserSSEPayload[]) => {
+            const origin = isMessagingJobOrigin(process?.metadata?.messagingOrigin)
+                ? process.metadata.messagingOrigin : undefined;
+            const requestId = opts.questionRelayRequestId?.() ?? (origin ? questions[0]?.batchId : undefined);
+            return { origin, requestId, relay: this.runtime.getAskUserQuestionRelay?.() };
+        };
+        /** Show stored questions on the pages and in the messaging app. */
+        const showCard = async (shown: AskUserSSEPayload[], { origin, requestId, relay }: ReturnType<typeof relayOf>, control?: AskUserEmitControl) => {
+            for (const askUser of shown) {
+                this.store.emitProcessEvent(processId, { type: 'ask-user', askUser });
+            }
+            // Approvals and secrets are answered in the dashboard only.
+            const questions = shown.filter(question => !question.approval && question.type !== 'sensitive-input');
+            if (requestId && questions.length > 0) {
+                await relay?.relay({ processId, requestId, origin, questions, control });
+            }
+        };
+        /** Show what is left open once questions were closed. */
+        const showRemaining = (remaining: PendingAskUserQuestion[] | undefined) => {
+            if (!remaining) {
+                this.store.emitProcessEvent(processId, { type: 'ask-user-cleared' });
+                return;
+            }
+            const next = remaining[0].batchId;
+            for (const question of remaining.filter(q => q.batchId === next)) {
+                this.store.emitProcessEvent(processId, { type: 'ask-user', askUser: question });
+            }
+        };
         return {
             enabled: this.askUser.enabled,
             deps: {
+                served: {
+                    processId,
+                    posted: async questions => showCard(questions, relayOf(await getProcessInfo(this.store, processId), questions)),
+                    closed: showRemaining,
+                },
                 emitQuestions: async (questionPayloads, control) => {
                     let questionsToEmit = questionPayloads;
                     const process = await getProcessInfo(this.store, processId);
-                    const origin = isMessagingJobOrigin(process?.metadata?.messagingOrigin)
-                        ? process.metadata.messagingOrigin : undefined;
-                    const requestId = opts.questionRelayRequestId?.() ?? (origin ? questionsToEmit[0]?.batchId : undefined);
-                    const relay = this.runtime.getAskUserQuestionRelay?.();
+                    const target = relayOf(process, questionsToEmit);
+                    const { origin, requestId, relay } = target;
                     // A connector-started turn has nobody at the desktop
                     // dashboard, the only place a secret can be pasted.
                     if (control && requestId && await relay?.owns?.({ processId, requestId, origin })) {
@@ -856,18 +889,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     const persisted = control ? questionsToEmit : questionsToEmit.map(question => ({ ...question, detached: true }));
                     const earlier = (process?.pendingAskUser ?? []).filter(question => question.detached);
                     await this.store.updateProcess(processId, { pendingAskUser: [...earlier, ...persisted] });
-                    for (const questionPayload of questionsToEmit) {
-                        this.store.emitProcessEvent(processId, {
-                            type: 'ask-user',
-                            askUser: questionPayload,
-                        });
-                    }
-                    // Approvals and secrets are answered in the dashboard only.
-                    const questions = questionsToEmit.filter(question =>
-                        !question.approval && question.type !== 'sensitive-input');
-                    if (requestId && questions.length > 0) {
-                        await relay?.relay({ processId, requestId, origin, questions, control });
-                    }
+                    await showCard(questionsToEmit, target, control);
                 },
                 closeQuestions: async (requests) => {
                     const process = await getProcessInfo(this.store, processId);
@@ -881,14 +903,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     await noteAskUserAnswers(this.store, processId, result.closed.flatMap(item => item.answer
                         ? [{ questionId: item.questionId, batchId: batchOf.get(item.questionId), answer: item.answer, inChat: true }]
                         : []), process?.pendingAskUser).catch(() => { /* the close itself went through */ });
-                    if (!remaining) {
-                        this.store.emitProcessEvent(processId, { type: 'ask-user-cleared' });
-                    } else {
-                        const next = remaining[0].batchId;
-                        for (const question of remaining.filter(q => q.batchId === next)) {
-                            this.store.emitProcessEvent(processId, { type: 'ask-user', askUser: question });
-                        }
-                    }
+                    showRemaining(remaining);
                     return result;
                 },
                 computeTurnIndex: opts.computeTurnIndex,

@@ -15,7 +15,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { createClient } from '@connectrpc/connect';
 import { createConnectTransport } from '@connectrpc/connect-node';
-import { AutomationService, ChatService, ChatView, CommentService, decodeCommentId, FileService, ProjectService, Role, RootKind } from '@plusplusoneplusplus/coc-api';
+import { AutomationService, ChatService, ChatView, CommentService, decodeCommentId, FileService, ProjectService, Role, RootKind, type Message } from '@plusplusoneplusplus/coc-api';
 import { findChromium } from '@plusplusoneplusplus/coc-native';
 import { GITHUB_TOKEN, startFakeGitHub, type FakeGitHub } from '../helpers/fake-github';
 import { rustFrontUnavailable, startRustFront, type RustFront } from './targets';
@@ -41,9 +41,17 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
     const client = <T extends Parameters<typeof createClient>[0]>(service: T) =>
         createClient(service, createConnectTransport({ baseUrl: `${front.url}/rpc`, httpVersion: '1.1' }));
     const until = <T>(check: () => T | Promise<T>) => vi.waitFor(check, { timeout: 15_000, interval: 50 });
-    const replies = async () => (await client(ChatService).listMessages({ chatId: chat, workspaceId: project, pageSize: 200 })).messages
-        .filter(message => message.role === Role.ASSISTANT)
-        .map(message => message.parts.map(part => part.kind.case === 'text' ? part.kind.value : '').join(''));
+    const replies = async () => {
+        const messages: Message[] = [];
+        let pageToken = '';
+        do {
+            const page = await client(ChatService).listMessages({ chatId: chat, workspaceId: project, pageSize: 200, pageToken });
+            messages.unshift(...page.messages);
+            pageToken = page.nextPageToken;
+        } while (pageToken);
+        return messages.filter(message => message.role === Role.ASSISTANT)
+            .map(message => message.parts.map(part => part.kind.case === 'text' ? part.kind.value : '').join(''));
+    };
     /** The answer of the endpoint to what the agent asked in this turn. */
     const answer = async () => {
         turns++;
@@ -284,6 +292,37 @@ describe.skipIf(why !== undefined).each(['node', 'server'])(`agent tools served 
         await call('close_decision', { decision_id: second, chose: 0 });
         expect((await decisions())[1]).toMatchObject({ state: 'answered', chosen: 0, answeredBy: 'agent' });
         expect(front.log().includes('serving agents their tools here')).toBe(owner === 'server');
+    }, 120_000);
+
+    it('questions the agent asks reach the chat, and the user or the agent answers them', async () => {
+        const open = async () => (await client(ChatService).getChat({ id: chat, workspaceId: project, view: ChatView.FULL })).chat!.pendingQuestions;
+        const color = { question: 'Which color?', type: 'select', options: [{ value: 'red', label: 'Red' }, { value: 'blue', label: 'Blue' }] };
+        const ask = async (...questions: object[]) => {
+            turns++;
+            const already = (await open()).length;
+            await client(ChatService).sendMessage({ chatId: chat, text: `COCTOOL ask_user ${JSON.stringify({ questions })}`, workspaceId: project });
+            await until(async () => expect(await replies()).toHaveLength(turns));
+            const posted = (await open()).slice(already);
+            const { result } = JSON.parse((await replies())[turns - 1].replace(/^[^{]*/, ''));
+            const { batchId, questionIds } = JSON.parse(result.content[0].text) as { batchId: string; questionIds: string[] };
+            made.push([batchId, `<batch ${made.length}>`], ...questionIds.map((id, at): [string, string] => [id, `<question ${made.length + at}>`]));
+            expect(posted.map(question => question.id)).toEqual(questionIds);
+            return questionIds;
+        };
+
+        const [tapped] = await ask(color);
+        await client(ChatService).answerQuestion({ chatId: chat, questionId: tapped, answer: 'blue' });
+        turns++;
+        await until(async () => expect(await replies()).toHaveLength(turns));
+        expect(await open()).toEqual([]);
+
+        const [said, left] = await ask(color, { question: 'Why?', type: 'text' });
+        const closed = await call('ask_user', { close: [{ questionId: said, answer: 'red' }, { questionId: 'gone' }] });
+        expect(JSON.parse(closed.text)).toMatchObject({ status: 'closed', closed: [{ questionId: said }], notFound: ['gone'] });
+        expect((await open()).map(question => question.id)).toEqual([left]);
+        await call('ask_user', { close: [{ questionId: left, answer: 'It is warm' }] });
+        expect(await open()).toEqual([]);
+        expect((await call('ask_user', { questions: [] })).isError).toBe(true);
     }, 120_000);
 
     it('runs Kusto queries, and asks before a command', async () => {

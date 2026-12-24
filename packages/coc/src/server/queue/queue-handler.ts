@@ -7,7 +7,7 @@ import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { StoredEffortTiersMap } from '../../agents';
 import type { Route } from '../types';
 import type { MultiRepoQueueRouter } from './multi-repo-queue-router';
-import type { QueueGlobalState } from '../routes/queue-shared';
+import { applyGlobalQueueState, type QueueGlobalState } from '../routes/queue-shared';
 import { createQueueEnqueueOps } from '../routes/queue-enqueue';
 import { createQueueProviderOps } from '../routes/queue-provider';
 import { createFrontQueue } from './front-queue';
@@ -49,6 +49,8 @@ export function registerQueueRoutes(
         globalAutopilotPausedUntil: undefined,
         resumeInProgress: new Set(),
     };
+    // Whoever makes a queue, such as the first task of a new worktree.
+    bridge.onQueueCreated = manager => applyGlobalQueueState(manager, state);
     const ctx = {
         bridge,
         store,

@@ -167,7 +167,7 @@ export class TaskQueueManager extends EventEmitter {
         if (task.processId && (beforeQueued || !hasPredecessorKey)) {
             // Dependencies retain admission order even when priority or UI reordering changes queue position.
             this.sweepExpiries();
-            const plan = this.state.planQueuedAdmission(task.processId, hasPredecessorKey, beforeQueued);
+            const plan = this.state.planQueuedAdmission(task.processId, hasPredecessorKey, beforeQueued, task.id);
             if (plan.setPredecessor) {
                 task.config = { ...task.config, processPredecessorId: plan.predecessorId ?? undefined };
             }

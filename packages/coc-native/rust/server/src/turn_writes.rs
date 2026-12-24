@@ -65,7 +65,7 @@
 //! `run` would, for `Turn::process_id`: [`LiveTurns::begin`] the chat's live
 //! turn before the run starts; run the turn as `codex_turns` does with
 //! `writesTurn` (its outputs go to [`LiveTurn::chunk`] / [`LiveTurn::tool`],
-//! [`LiveTurn::flush`] when they say the row is due, [`LiveTurn::publish`]
+//! [`LiveTurn::store_if`] with whether the row is due, [`LiveTurn::publish`]
 //! for the turn's other events, [`LiveTurn::settle_stopped`] once `cancel`
 //! stopped it); store the final turn with [`LiveTurn::finish`], its process
 //! updates made from the head it reads (`head`, again on
@@ -77,7 +77,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use coc_native_core::dreams::{iso_from_millis, now_millis};
 use coc_native_core::ralph::json::Js;
@@ -86,6 +86,7 @@ use coc_native_core::sqlite::Database;
 use coc_native_core::store::{conversation, domain, process_ops};
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
+use tokio::time::Instant;
 
 use crate::chat_database::ChatDatabase;
 use crate::internal::{ChannelError, ErrorCode, Registry};
@@ -98,7 +99,9 @@ pub const SWITCH: &str = "COC_STORE_OWNER_SQLITE=server";
 /// forge's `USER_STOP_INTERRUPTION_REASON`.
 const STOPPED: &str = "Stopped by user";
 /// coc's `BaseExecutor` throttle: the reply's row is stored on its first
-/// chunk, then every 400 chunks or 5 s.
+/// chunk, then every 400 chunks or 5 s. Unlike coc's, what is left when no more
+/// chunks come is stored too, 5 s after the last write ([`LiveTurn::store_if`]):
+/// a crash during a long command does not lose the text before it.
 const THROTTLE_CHUNKS: u32 = 400;
 const THROTTLE_TIME: Duration = Duration::from_secs(5);
 /// Its completion is a `suggestions` event Node makes, not a tool row.
@@ -194,6 +197,8 @@ struct State {
     followers: Vec<mpsc::UnboundedSender<Line>>,
     chunks_since_flush: u32,
     last_flush: Option<Instant>,
+    /// What the last write left is to be stored once its time comes.
+    storing_later: bool,
     /// The reply's row is in the database.
     row_stored: bool,
     /// What comes before the turn still runs: there is no reply to store.
@@ -886,13 +891,61 @@ impl LiveTurn {
         self.write_row(database, streaming).await
     }
 
+    /// [`LiveTurn::flush`] now when `due`, else once [`THROTTLE_TIME`] has
+    /// passed since the last write, unless a write came before that.
+    pub async fn store_if(self: &Arc<Self>, due: bool, database: Database) -> Result<(), String> {
+        if due {
+            return self.flush(database, true).await;
+        }
+        self.store_later(database);
+        Ok(())
+    }
+
+    /// [`LiveTurn::store_if`] for a part that is not due.
+    pub fn store_later(self: &Arc<Self>, database: Database) {
+        if std::mem::replace(&mut self.lock().storing_later, true) {
+            return;
+        }
+        let turn = Arc::clone(self);
+        tokio::spawn(async move {
+            while let Some(at) = turn.next_store() {
+                tokio::time::sleep_until(at).await;
+            }
+            // The next write, or the final turn, stores what this one could not.
+            if let Err(error) = turn.store_left(database).await {
+                eprintln!("[coc-server] {error}");
+            }
+        });
+    }
+
+    /// When [`LiveTurn::store_later`] may write; `None` once it may.
+    fn next_store(&self) -> Option<Instant> {
+        let mut state = self.lock();
+        let at = state.last_flush.map(|at| at + THROTTLE_TIME).filter(|at| *at > Instant::now());
+        state.storing_later = at.is_some();
+        at
+    }
+
+    /// Stores what came since the last write, unless the turn's events are over.
+    async fn store_left(&self, database: Database) -> Result<(), String> {
+        {
+            let mut state = self.lock();
+            if state.closed || state.chunks_since_flush == 0 {
+                return Ok(());
+            }
+            state.last_flush = Some(Instant::now());
+        }
+        self.flush(database, true).await
+    }
+
     /// [`LiveTurn::flush`], its caller holding `writes`.
     async fn write_row(&self, database: Database, streaming: bool) -> Result<(), String> {
         let (content, timeline) = {
-            let state = self.lock();
+            let mut state = self.lock();
             if state.finalized || state.waiting {
                 return Ok(());
             }
+            state.chunks_since_flush = 0;
             (state.content.clone(), stringify(&Js::Arr(merge_content(state.visible()))))
         };
         let process_id = self.process.clone();
@@ -1000,25 +1053,19 @@ impl Reply {
 
     /// Reply text into the live turn, its row stored when due.
     pub async fn chunk(&self, text: &str) -> Result<(), String> {
-        self.store_if(self.live.chunk(text)).await
+        self.live.store_if(self.live.chunk(text), self.database.clone()).await
     }
 
     /// A tool event (JSON) into the live turn, its row stored when due:
     /// tool-only replies are stored too, as coc's throttle does.
     pub async fn tool(&self, event: &str) -> Result<(), String> {
-        self.store_if(self.live.tool(&Js::parse(event).unwrap_or(Js::Null))).await
+        let due = self.live.tool(&Js::parse(event).unwrap_or(Js::Null));
+        self.live.store_if(due, self.database.clone()).await
     }
 
     /// The turn was stopped: its open tool calls fail.
     pub fn settle_stopped(&self) {
         self.live.settle_stopped();
-    }
-
-    async fn store_if(&self, due: bool) -> Result<(), String> {
-        match due {
-            true => self.live.flush(self.database.clone(), true).await,
-            false => Ok(()),
-        }
     }
 }
 
@@ -1225,13 +1272,12 @@ impl TurnWrites {
             let writes = writes.clone();
             async move {
                 let turn = writes.turn(&body)?;
-                if turn.nested(&json_field(&body, "eventJson")?) {
-                    let database = Self::database(&writes.chats)
-                        .map_err(|error| ChannelError::new(ErrorCode::Internal, error))?;
-                    turn.flush(database, true)
-                        .await
-                        .map_err(|error| ChannelError::new(ErrorCode::Internal, error))?;
-                }
+                let due = turn.nested(&json_field(&body, "eventJson")?);
+                let database = Self::database(&writes.chats)
+                    .map_err(|error| ChannelError::new(ErrorCode::Internal, error))?;
+                turn.store_if(due, database)
+                    .await
+                    .map_err(|error| ChannelError::new(ErrorCode::Internal, error))?;
                 Ok(Value::Null)
             }
         });

@@ -27,11 +27,15 @@ use coc_native_core::forge_git::repo::RepoGit;
 use coc_native_core::forge_git::safe_directory;
 use coc_native_core::forge_utils::js_trim;
 use coc_native_core::language_servers::runtimes::npath::NodePath;
+use coc_native_core::ralph::json::Js;
 use coc_native_core::server_git::auto_pull_state::date_parse;
 use coc_native_core::server_git::git_reads::{read_checkout, ReadCache, ReadError};
 use coc_native_core::store::chat_bindings::{BoundTo, ChatBindings};
 use coc_native_core::transcripts::json::Json;
 
+use super::auto_pull::AutoPull;
+use super::project_service::registered_repos;
+use super::sandbox_reads::sandbox_record;
 use super::{failed, git_run, git_worktrees, Answer, Code, ConnectError, Registry, ServiceContext};
 use crate::chat_database::ChatDatabase;
 use crate::rpc::{repo_root, repo_status};
@@ -395,6 +399,46 @@ async fn get_commit(
     })
 }
 
+/// `GetStatus` without the branch and the changes, for a start without Node:
+/// what Node says in [`repo_status`].
+pub(crate) async fn own_status(
+    chats: &ChatDatabase,
+    auto_pull: Option<&AutoPull>,
+    data_dir: &str,
+    id: String,
+) -> Result<GetStatusResponse, Answer> {
+    required(&id, "repo_id")?;
+    let registered = registered_repos(chats, vec![id.clone()]).await?.pop();
+    let root = match registered {
+        Some(repo) => Some(repo.root_path),
+        None => checkout(chats, &id)?,
+    };
+    let unknown = || ConnectError::new(Code::NotFound, format!("repo {id} not found"));
+    let repo = Repo { root: root.ok_or_else(unknown)?, id: id.clone() };
+    let mut status = GetStatusResponse::default();
+    stopped_operation(&repo.read("repoState", vec![]).await?, &mut status);
+    status.auto_pull = auto_pull.map(|pulls| pulls.status(data_dir, &repo.id));
+    status.root_path = repo.root;
+    Ok(status)
+}
+
+/// The folder of the sandbox checkout `sandbox-<id>/<repo name>` (coc's
+/// `sandboxes/sandbox-repo-ids.ts`).
+fn checkout(chats: &ChatDatabase, id: &str) -> Result<Option<String>, Answer> {
+    let Some((sandbox, name)) = id.strip_prefix("sandbox-").and_then(|id| id.split_once('/'))
+    else {
+        return Ok(None);
+    };
+    let unread = |error: String| failed("reading the sandbox", error);
+    let database = chats.get().ok_or_else(|| unread("the chat database is not open".into()))?;
+    let Js::Arr(repos) = sandbox_record(&database, sandbox).map_err(unread)?.prop("repos") else {
+        return Ok(None);
+    };
+    let repo = repos.iter().find(|repo| repo.prop("name") == Js::str(name));
+    let path = repo.map(|repo| repo.prop("path")).filter(Js::truthy);
+    Ok(path.map(|path| path.js_string()))
+}
+
 /// The branch and the changes are read here; the auto-pull schedule comes with
 /// the folder, from Node.
 async fn get_status(
@@ -438,13 +482,16 @@ async fn get_status(
         status.untracked_truncated = flag(changes, "untrackedTruncated");
         status.untracked_total = count(changes, "untrackedTotal");
         // As of the same read as the changes.
-        let state = changes.get("repoState").unwrap_or(&Json::Null);
-        let operation = Some(text(state, "operation")).filter(|name| *name != "none");
-        status.operation = operation.unwrap_or_default().to_owned();
-        let conflicts = items(state, "conflictFiles").iter().filter_map(Json::as_str);
-        status.conflict_paths = conflicts.map(str::to_owned).collect();
+        stopped_operation(changes.get("repoState").unwrap_or(&Json::Null), &mut status);
     }
     Ok(status)
+}
+
+fn stopped_operation(state: &Json, status: &mut GetStatusResponse) {
+    let operation = Some(text(state, "operation")).filter(|name| *name != "none");
+    status.operation = operation.unwrap_or_default().to_owned();
+    let conflicts = items(state, "conflictFiles").iter().filter_map(Json::as_str);
+    status.conflict_paths = conflicts.map(str::to_owned).collect();
 }
 
 /// A row of the working tree. The read's paths are absolute; the answer's are
@@ -626,4 +673,26 @@ async fn get_operation(
         metadata: None,
     };
     Ok(GetOperationResponse { operation: Some(operation) })
+}
+
+#[cfg(test)]
+mod tests {
+    use coc_native_core::store::documents::Documents;
+
+    use super::*;
+
+    #[test]
+    fn finds_the_checkouts_of_a_sandbox() {
+        let dir = tempfile::tempdir().unwrap();
+        let chats = ChatDatabase::default();
+        chats.open(dir.path().to_str().unwrap()).unwrap();
+        let records = Documents::new(chats.get().unwrap(), "sandboxes").unwrap();
+        let record = r#"{"id":"s1","repos":[{"name":"a","path":"/x/a"},{"name":"b"}]}"#;
+        records.put("_server", "s1", record, 0).unwrap();
+        let folder = |id: &str| checkout(&chats, id).unwrap();
+        assert_eq!(folder("sandbox-s1/a").as_deref(), Some("/x/a"));
+        for id in ["sandbox-s1/b", "sandbox-s1/c", "sandbox-s2/a", "sandbox-s1", "repo/a"] {
+            assert_eq!(folder(id), None, "{id}");
+        }
+    }
 }

@@ -102,7 +102,7 @@ describe('queue scheduler', () => {
             const state = stateWith();
             const indexOf = load(state, c.queue);
             for (const { predecessorStatus: _status, ...entry } of c.running as Entry[]) state.setRunning(entry, 'running');
-            const plan = state.planQueuedAdmission(c.processId, c.hasPredecessorKey, c.beforeQueued);
+            const plan = state.planQueuedAdmission(c.processId, c.hasPredecessorKey, c.beforeQueued, 'new');
             expect({ ...plan, predecessorId: plan.predecessorId ?? undefined, heads: plan.heads.map(indexOf) }, JSON.stringify(c))
                 .toEqual({ predecessorId: undefined, ...c.result });
         }
