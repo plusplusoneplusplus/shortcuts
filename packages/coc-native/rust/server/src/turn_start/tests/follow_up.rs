@@ -224,6 +224,46 @@ async fn answers_go_on_with_their_chat_and_are_used_once() {
 }
 
 #[tokio::test]
+async fn an_answer_that_comes_while_the_first_one_is_worked_on_gets_the_next_turn() {
+    let server = server(answered());
+    let resume = message("", json!({ "context": { "askUserResume": true } }));
+    let (mut running, _) = server.send(resume.clone()).await;
+    let mut record = Js::from_value(&server.stored()["pendingAskUserAnswer"]);
+    let mut answers = Js::from_value(&json!([
+        { "questionId": "q", "answer": "Both", "skipped": false },
+        { "questionId": "p", "question": "Port?", "answer": "8080", "skipped": false },
+    ]));
+    record.set("answers", answers.clone());
+    server.set(vec![("pendingAskUserAnswer", record)]);
+    server.end(&mut running, json!({ "outcome": "failed", "message": "gone" })).await;
+
+    let left = &server.stored()["pendingAskUserAnswer"];
+    if let Js::Arr(answers) = &mut answers {
+        answers.remove(0);
+    }
+    assert_eq!(Js::from_value(&left["answers"]), answers);
+    assert!(left.get("given").is_none(), "{left}");
+
+    let (mut running, _) = server.send(resume).await;
+    let turns = server.turns_of();
+    let next = turns.last().unwrap()["content"].as_str().unwrap();
+    assert!(next.contains("8080") && !next.contains("Both"), "{next}");
+    server.end(&mut running, json!({ "outcome": "failed", "message": "gone" })).await;
+    assert!(server.stored().get("pendingAskUserAnswer").is_none());
+}
+
+#[tokio::test]
+async fn answers_whose_turn_was_cut_off_are_in_the_chat_once() {
+    let server = server(answered());
+    let resume = message("", json!({ "context": { "askUserResume": true } }));
+    let (_cut_off, first) = server.send(resume.clone()).await;
+    let turns = server.turns_of();
+    let (_running, again) = server.send(resume).await;
+    assert_eq!(server.turns_of(), turns);
+    assert_eq!(payload_of(&again), payload_of(&first));
+}
+
+#[tokio::test]
 async fn a_turn_that_failed_unseen_says_so_in_its_chat() {
     let server = server(json!({}));
     let (mut running, _) = server.send(message("go", json!({ "relayRequestId": "r" }))).await;

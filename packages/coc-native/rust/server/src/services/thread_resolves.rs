@@ -7,6 +7,7 @@
 //! each thread resolved here (`chat-changed`).
 
 use std::collections::HashMap;
+use std::error::Error;
 use std::sync::Arc;
 
 use coc_native_core::chat_tools::thread_resolve::{
@@ -24,6 +25,7 @@ use futures_util::future::BoxFuture;
 use serde_json::json;
 
 use super::project_service::{items, text, with_database, Known};
+use super::sandbox_reads::sandbox_record;
 use super::{failed, Answer};
 use crate::chat_database::ChatDatabase;
 use crate::rpc::{send_event, Upstream};
@@ -58,7 +60,7 @@ impl ThreadResolves {
         let mut resolved = 0;
         for (chat, pull_requests) in due {
             let outcome = match pull_requests {
-                Some(pull_requests) => self.outcome(pull_requests).await,
+                Some((pull_requests, known)) => self.outcome(pull_requests, known).await,
                 None => "drop",
             };
             if outcome == "wait" {
@@ -77,9 +79,13 @@ impl ThreadResolves {
     }
 
     /// What a thread's pull requests lead to. The first open one decides.
-    async fn outcome(&self, pull_requests: Vec<PullRequest>) -> &'static str {
+    /// `states` are those of the ones that need no reading.
+    async fn outcome(
+        &self,
+        pull_requests: Vec<PullRequest>,
+        mut states: Vec<String>,
+    ) -> &'static str {
         let mut settled = self.settled.lock().await;
-        let mut states = Vec::new();
         for pull_request in pull_requests {
             if let Some(state) = settled.get(&pull_request) {
                 states.push(state.clone());
@@ -105,9 +111,12 @@ impl ThreadResolves {
 
 /// A request to decide now: with the thread's pull requests, or without them
 /// when it is only to be dropped.
-type Due = (String, Option<Vec<PullRequest>>);
+type Due = (String, Option<Bound>);
 
-fn due(database: &Database, known: &Known, now: i64) -> Result<Vec<Due>, SqliteError> {
+/// The pull requests to read, and the states of those of a sandbox's own repo.
+type Bound = (Vec<PullRequest>, Vec<String>);
+
+fn due(database: &Database, known: &Known, now: i64) -> Result<Vec<Due>, Box<dyn Error>> {
     let mut due = Vec::new();
     for (chat, requested_at) in ThreadResolveRequests::new(database.clone())?.list()? {
         let head = get_process_head_json(database, &chat, true)?;
@@ -122,7 +131,8 @@ fn due(database: &Database, known: &Known, now: i64) -> Result<Vec<Due>, SqliteE
         ])) {
             "wait" => {}
             "pullRequests" => {
-                let pull_requests = pull_requests(database, known, &chat)?;
+                let workspace = text(&head.prop("metadata"), "workspaceId");
+                let pull_requests = pull_requests(database, known, &chat, &workspace)?;
                 due.push((chat, Some(pull_requests)));
             }
             _ => due.push((chat, None)),
@@ -138,18 +148,20 @@ fn needs_user(head: &Js) -> bool {
         || items(&head.prop("decisions")).iter().any(|card| text(card, "state") == "open")
 }
 
-/// The pull requests a chat opened, newest first, by a repo of their origin. An
-/// origin that no registered repo has, or whose host has no pull requests here,
-/// can't be read, so it doesn't count.
+/// The pull requests a chat of `workspace` opened, newest first, by a repo of
+/// their origin. The repo of a sandbox may not be registered: the sandbox's
+/// record then says how its pull request is. Any other one can't be read, so it
+/// doesn't count.
 fn pull_requests(
     database: &Database,
     known: &Known,
     chat: &str,
-) -> Result<Vec<PullRequest>, SqliteError> {
+    workspace: &str,
+) -> Result<Bound, Box<dyn Error>> {
     let task = to_task_id(chat).unwrap_or_else(|| chat.to_owned());
     let bound = ProjectChats::new(database.clone()).pull_requests_of(&task)?;
     if bound.is_empty() {
-        return Ok(Vec::new());
+        return Ok(Bound::default());
     }
     let origins: Vec<(String, String)> = known
         .all()
@@ -159,11 +171,29 @@ fn pull_requests(
             (origin.provider != "git").then(|| (origin.origin_id, text(repo, "id")))
         })
         .collect();
-    let of = |(origin, number): (String, String)| {
-        let (_, repo) = origins.iter().find(|(id, _)| *id == origin)?;
-        Some((repo.clone(), number))
+    let sandbox = match workspace.strip_prefix("sandbox-") {
+        Some(id) => sandbox_record(database, id)?,
+        None => Js::Undef,
     };
-    Ok(bound.into_iter().filter_map(of).collect())
+    let repos = sandbox.prop("repos");
+    let (mut to_read, mut states) = Bound::default();
+    for (origin, number) in bound {
+        if let Some((_, repo)) = origins.iter().find(|(id, _)| *id == origin) {
+            to_read.push((repo.clone(), number));
+            continue;
+        }
+        let opened = items(&repos).iter().filter(|repo| {
+            let found = resolve_canonical_origin(Some(&text(repo, "url")), None);
+            found.is_ok_and(|found| found.origin_id == origin)
+        });
+        let opened = opened.map(|repo| repo.prop("pullRequest"));
+        let mut opened = opened.filter(|pr| pr.prop("id").js_string() == number);
+        if let Some(pr) = opened.next() {
+            let state = text(&pr, "state");
+            states.push(if state.is_empty() { "open".to_owned() } else { state });
+        }
+    }
+    Ok((to_read, states))
 }
 
 /// Takes the request and marks the thread; `false` when it is only dropped, or

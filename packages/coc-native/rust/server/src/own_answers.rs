@@ -7,13 +7,15 @@
 //! `server/git/front-registration.ts`. The tools of a chat turn are in
 //! [`crate::own_turn_tools`], what ends a chat's work in
 //! [`crate::own_chat_ends`], what shortens its history in
-//! [`crate::own_chat_histories`], the other changes to a chat in
+//! [`crate::own_chat_histories`], the user's answers to posted questions in
+//! [`crate::own_questions`], the other changes to a chat in
 //! [`crate::own_chat_edits`], and the chat apps in [`crate::own_chat_apps`].
 //!
 //! Some are API calls (`rpc::registered_repos`, `rpc::repo_status`). Only the
 //! form this process asks them in is answered: for the rest a client asks,
 //! their service has handlers of its own.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
@@ -37,13 +39,17 @@ use crate::agent_tools::Machines;
 use crate::chat_database::ChatDatabase;
 use crate::chat_runner::ChatTurns;
 use crate::credentials::{AccountScope, TokenStoreScope};
+use crate::own_browser::OwnBrowser;
+use crate::own_canvases::OwnCanvases;
 use crate::own_changes::OwnChanges;
 use crate::own_chat_apps::{self, OwnChatApps};
 use crate::own_chat_edits::ChatEdits;
 use crate::own_chat_ends::{ChatEnds, Stopped};
 use crate::own_chat_histories::ChatHistories;
 use crate::own_mcp::{self, ChatTools};
+use crate::own_peers::OwnPeers;
 use crate::own_providers::OwnProviders;
+use crate::own_questions::ChatQuestions;
 use crate::own_queues::{OwnQueues, QueueOptions};
 use crate::own_sandboxes::OwnSandboxes;
 use crate::own_skills::OwnSkills;
@@ -74,12 +80,12 @@ const FLUSH: Duration = Duration::from_millis(200);
 
 /// What this server is, fixed at its start.
 pub struct OwnAnswers {
-    stores: Stores,
+    pub(crate) stores: Stores,
     /// The API calls answered here.
     calls: Registry,
     /// The calls this process serves, known once it does.
-    served: Arc<OnceLock<Registry>>,
-    data_dir: String,
+    pub(crate) served: Arc<OnceLock<Registry>>,
+    pub(crate) data_dir: String,
     config_file: String,
     identity: String,
     host: String,
@@ -89,8 +95,8 @@ pub struct OwnAnswers {
     program: String,
     build: Build,
     git_roots: Option<GitRoots>,
-    queues: Option<OwnQueues>,
-    turn_tools: OwnTurnTools,
+    pub(crate) queues: Option<OwnQueues>,
+    pub(crate) turn_tools: OwnTurnTools,
     /// What Node knows of chats besides their records.
     chat_context: Option<ChatContext>,
     providers: Arc<OwnProviders>,
@@ -100,11 +106,17 @@ pub struct OwnAnswers {
     places: TurnPlaces,
     recovery: Option<RestartRecovery>,
     limits: Option<UsageLimits>,
-    ends: Option<ChatEnds>,
+    pub(crate) ends: Option<ChatEnds>,
     edits: Option<ChatEdits>,
+    /// Links to other CoC servers.
+    peers: Option<OwnPeers>,
     chat_apps: OwnChatApps,
     histories: Option<ChatHistories>,
+    questions: Option<ChatQuestions>,
     restart: Notify,
+    /// For the pages' browsers and the server's own.
+    pub(crate) browser: OwnBrowser,
+    pub(crate) canvases: Option<OwnCanvases>,
     /// What the live pages hear.
     pub(crate) changes: Arc<OwnChanges>,
 }
@@ -123,12 +135,19 @@ impl OwnAnswers {
         let changes = Arc::new(OwnChanges::new(data_dir.clone()));
         let identity = identity::get_or_create(&data_dir)?;
         let providers = Arc::new(OwnProviders::new(&stores, data_dir.clone(), dist));
+        let sandboxes = OwnSandboxes::new(
+            &stores,
+            served.clone(),
+            changes.clone(),
+            (data_dir.clone(), identity.clone()),
+        );
         let turn_tools = OwnTurnTools::new(
             stores.clone(),
             (data_dir.clone(), identity.clone()),
             changes.clone(),
             providers.clone(),
             served.clone(),
+            sandboxes.clone(),
         );
         let places = TurnPlaces::new(&stores, &data_dir, changes.clone());
         let queues = OwnQueues::new(&stores, &data_dir, queues);
@@ -142,22 +161,21 @@ impl OwnAnswers {
                 .map(|chats| GitRoots::new(chats, data_dir.clone().into())),
             histories: ChatHistories::new(&stores, queues.clone(), providers.clone()),
             edits: ChatEdits::new(&stores, queues.clone(), providers.clone(), &data_dir),
+            questions: ChatQuestions::new(&stores, queues.clone(), served.clone()),
             queues,
             turn_tools,
             chat_context: ChatContext::new(&stores),
             skills: (stores.chats.clone())
                 .map(|chats| OwnSkills::new(chats, &data_dir, &config_file, dist, &places.plugins)),
-            sandboxes: OwnSandboxes::new(
-                &stores,
-                served.clone(),
-                changes.clone(),
-                (data_dir.clone(), identity.clone()),
-            ),
+            sandboxes,
             turns: TurnStarts::new(&stores, &data_dir, places.clone()),
             places,
             recovery: RestartRecovery::new(&stores, &data_dir),
             limits: UsageLimits::new(&stores, providers.clone(), &data_dir),
             ends: ChatEnds::new(&stores),
+            peers: OwnPeers::new(&stores, &data_dir, &identity, changes.clone()),
+            browser: OwnBrowser::new(&stores, changes.clone(), data_dir.clone()),
+            canvases: OwnCanvases::new(&stores, providers.clone(), data_dir.clone(), dist),
             chat_apps: OwnChatApps::new(&stores, &data_dir),
             providers,
             identity,
@@ -182,8 +200,26 @@ impl OwnAnswers {
         self.recovery.as_ref().map_or(Ok(()), |recovery| recovery.settle(&continued))
     }
 
+    /// Open the links to other CoC servers; they dial once [`Self::begin`].
+    pub async fn open_links(&self) -> Result<(), String> {
+        match &self.peers {
+            Some(peers) => peers.open().await,
+            None => Ok(()),
+        }
+    }
+
+    /// Get the chats' canvas extensions going, which `node` runs.
+    pub async fn start_extensions(&self, node: &OsStr) {
+        if let Some(canvases) = &self.canvases {
+            canvases.start(node).await;
+        }
+    }
+
     /// Go on with what was brought back, now that this server is ready.
     pub async fn begin(&self) {
+        if let Some(peers) = &self.peers {
+            peers.start();
+        }
         self.chat_apps.connect().await;
         if let Some(histories) = self.histories.clone() {
             let changes = self.changes.clone();
@@ -192,6 +228,9 @@ impl OwnAnswers {
             }));
         }
         if let Some(queues) = &self.queues {
+            if let Err(error) = self.hold_paused(queues).await {
+                eprintln!("[Queue] cannot hold the queues of paused projects: {error}");
+            }
             if let Err(error) = queues.begin().await {
                 eprintln!("[Queue] the queues of the last run do not start: {error}");
             }
@@ -247,6 +286,8 @@ impl OwnAnswers {
     pub async fn answer(&self, name: &str, body: &Value) -> Option<Result<Value, String>> {
         Some(match name {
             "data-dir" => Ok(json!({ "dataDir": self.data_dir })),
+            "peer-event" => Ok(self.peers.as_ref()?.event(body).await),
+            "project-reply-send" => self.peers.as_ref()?.reply(body).await,
             "restart" => {
                 self.note_cut_off("restart");
                 self.restart.notify_one();
@@ -254,6 +295,15 @@ impl OwnAnswers {
             }
             "settings-context" => self.settings(body["repoId"].as_str().unwrap_or_default()).await,
             "server-info" => self.server(body).await,
+            "project-rules" => {
+                let features = self.stores.settings.as_ref()?.snapshot()?.config.prop("features");
+                let servers = self.stores.remote_servers.as_ref().map(|servers| servers.list());
+                let ids = servers.unwrap_or_default().into_iter();
+                Ok(json!({
+                    "exclusiveWriter": features.prop("repoGroupExclusiveWriter") == Js::Bool(true),
+                    "serverIds": ids.map(|server| server.prop("id").js_string()).collect::<Vec<_>>(),
+                }))
+            }
             "project-clones" => {
                 Ok(json!({ "hostname": hostname(), "clones": self.places.clones.states() }))
             }
@@ -269,6 +319,15 @@ impl OwnAnswers {
                 let host = body["host"].as_str().unwrap_or_default().to_owned();
                 self.read(move |database| github_repos(database, &host)).await.map(|all| json!(all))
             }
+            "browser-chat" => {
+                let repo = body["workspaceId"].as_str().unwrap_or_default().to_owned();
+                let root = match self.repos(vec![repo]).await {
+                    Ok(mut repos) => repos.pop().map(|repo| repo.root_path),
+                    Err(error) => return Some(Err(error)),
+                };
+                self.browser.chat(body, root).await
+            }
+            "canvas-extension-folders" => self.canvases.as_ref()?.folders(body).await,
             "turn-tools" => self.turn_tools.open(body).await,
             "turn-approval" => Ok(self.turn_tools.approve_command(body).await),
             "agent-tool-approval" => Ok(self.turn_tools.approve_tool(body).await),
@@ -282,6 +341,7 @@ impl OwnAnswers {
             "repo-directory" => Ok(self.turn_tools.directory().await),
             "kusto-settings" => self.turn_tools.kusto_settings(),
             "turn-model" => Ok(self.providers.turn_model(body).await),
+            "copilot-transform" => self.providers.copilot_transform(body),
             "claude-cli" => Ok(self.providers.claude_cli()),
             "wsl-agent" => Ok(self.providers.wsl_agent(body).await),
             "message-prepare" => {
@@ -340,6 +400,7 @@ impl OwnAnswers {
             _ if own_chat_apps::OWN.iter().any(|own| name.starts_with(own)) => {
                 return self.chat_apps.answer(name, body).await;
             }
+            _ if name.starts_with("project-") => return self.project(name, body).await,
             _ if name.starts_with("sandbox-") => {
                 let stop = |chat| self.stop_chat(chat);
                 return self.sandboxes.as_ref()?.answer(name, body, &stop).await;
@@ -368,13 +429,20 @@ impl OwnAnswers {
         if settled.is_some() {
             return settled;
         }
+        let chat = body["chatId"].as_str().unwrap_or_default();
+        if let Some((answer, open)) = self.questions.as_ref()?.act(body).await {
+            if let Some(open) = open {
+                self.turn_tools.cards.show_open(chat, &open);
+                self.work_changed(chat).await;
+            }
+            return Some(answer);
+        }
         if let Some(answer) = self.recovery.as_ref()?.act(body).await {
             return Some(answer);
         }
         if let Some(answer) = self.limits.as_ref()?.act(body).await {
             return Some(answer);
         }
-        let chat = body["chatId"].as_str().unwrap_or_default();
         let answer = match self.edits.as_ref()?.act(body).await {
             Some(answer) => {
                 // The copy that was made.
@@ -395,7 +463,7 @@ impl OwnAnswers {
     }
 
     /// Stop `chat` as its Stop button does.
-    fn stop_chat(&self, chat: String) -> BoxFuture<'_, Result<(), String>> {
+    pub(crate) fn stop_chat(&self, chat: String) -> BoxFuture<'_, Result<(), String>> {
         async move {
             let ends = self.ends.as_ref().ok_or("the queues are not this server's")?;
             let stopped = ends.stop(&chat).await;
@@ -543,6 +611,14 @@ impl OwnAnswers {
 
     /// Hear the event `name`; false when only Node can do all it asks for.
     pub async fn hear(&self, name: &str, body: &Value) -> bool {
+        if let ("peer-given-up", Some(peers)) = (name, &self.peers) {
+            peers.given_up(body).await;
+            return true;
+        }
+        // Only Node's copy of the list needs it.
+        if name == "remote-servers-listed" {
+            return true;
+        }
         if self.chat_apps.hear(name, body).await.is_some() {
             return true;
         }
@@ -553,6 +629,12 @@ impl OwnAnswers {
         if let ("message-delivered", Some(chat)) = (name, body["chatId"].as_str()) {
             self.message_delivered(chat, body["events"].as_str().unwrap_or_default());
             return true;
+        }
+        if let ("chat-deleted", Some(chat)) = (name, body["chat"].as_str()) {
+            self.browser.deleted(chat).await;
+        }
+        if let Some(canvases) = &self.canvases {
+            canvases.hear(name, body);
         }
         if let ("repo-settings-saved", Some(repo)) = (name, body["workspaceId"].as_str()) {
             if let Some(notes) = &self.stores.notes_sync {
@@ -589,19 +671,25 @@ impl OwnAnswers {
             }
         }
         let told = self.changes.tell(name, body);
-        accounts || (told && !MORE_IN_NODE.contains(&name))
+        let canvas = name == "canvas-extension-saved" && self.canvases.is_some();
+        accounts || canvas || (told && !MORE_IN_NODE.contains(&name))
     }
 
     /// Whoever follows the turn of `chat` hears of a message: coc's
     /// `emitDeliveryEvents`.
     fn message_delivered(&self, chat: &str, events: &str) {
         let live = self.stores.chats.as_ref().and_then(|chats| chats.live_turns().get(chat));
-        let (Some(live), Some(Js::Arr(events))) = (live, Js::parse(events)) else { return };
+        let Some(Js::Arr(events)) = Js::parse(events) else { return };
         for event in events {
             let kind = ("type", event.prop("kind"));
-            live.publish(Js::obj(vec![kind]).spread(
+            let event = Js::obj(vec![kind]).spread(
                 event.spread_entries().iter().map(|(key, value)| (&**key, value.clone())).collect(),
-            ));
+            );
+            match (&live, &self.canvases) {
+                (Some(live), _) => _ = live.publish(event),
+                (None, Some(canvases)) => canvases.said(chat, event),
+                (None, None) => {}
+            }
         }
     }
 
@@ -659,6 +747,7 @@ impl OwnAnswers {
             served: self.served.clone(),
             agent_tools: self.stores.agent_tools.clone(),
             remotes: machines.remotes(),
+            projects: Some(self.turn_tools.projects.clone()),
         };
         own_mcp::serve(registry, tools, self.stores.settings.clone(), forced);
     }

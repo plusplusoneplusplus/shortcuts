@@ -46,6 +46,19 @@ describe.skipIf(why)('the server log in the Rust front', () => {
         streams.forEach(s => s.close());
     });
 
+    it("shows coc-server's own lines among Node's, oldest first", async () => {
+        const streams = await open({});
+        await until('the first lines', () => streams.every(s => s.sent.length > 0));
+        for (const stream of streams) {
+            const lines = entries(stream) as { time: string; component?: string; message: string }[];
+            expect(lines).toContainEqual(expect.objectContaining({ component: 'coc-server', message: expect.stringContaining('listening on http://') }));
+            expect(lines.some(line => line.component !== 'coc-server')).toBe(true);
+            const times = lines.map(line => Date.parse(line.time));
+            expect(times).toEqual([...times].sort((x, y) => x - y));
+            stream.close();
+        }
+    });
+
     it('filters by level and session', async () => {
         const streams = await open({ minLevel: 'LOG_LEVEL_FATAL', sessionId: 'none' });
         await until('the first answers', () => streams.every(s => s.sent.length > 0));

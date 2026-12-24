@@ -63,9 +63,9 @@ describe('getTerminalOutcome', () => {
             .toEqual({ status: 'failed', error: 'boom' });
     });
 
-    it('maps cancelled to a failed outcome with a cancel reason', () => {
+    it('maps cancelled to a cancelled outcome', () => {
         expect(getTerminalOutcome({ id: 't', status: 'cancelled' } as never))
-            .toEqual({ status: 'failed', error: 'Task cancelled' });
+            .toEqual({ status: 'cancelled' });
     });
 
     it('returns undefined for non-terminal statuses', () => {
@@ -137,7 +137,7 @@ describe('awaitQueueTerminalOutcome (plain task)', () => {
         expect(((outcome as { error: Error }).error).message).toBe('kaboom');
     });
 
-    it('maps taskCancelled to a failed outcome with a cancel reason', async () => {
+    it('maps taskCancelled to a cancelled outcome', async () => {
         const { bus, emitter } = createFakeBus();
 
         const promise = awaitQueueTerminalOutcome({
@@ -148,7 +148,7 @@ describe('awaitQueueTerminalOutcome (plain task)', () => {
         });
 
         emitter.emit('taskCancelled', { id: 't1', status: 'cancelled' });
-        expect(await promise).toEqual({ status: 'failed', error: 'Task cancelled' });
+        expect(await promise).toEqual({ status: 'cancelled' });
     });
 
     it('ignores terminal events for other tasks', async () => {

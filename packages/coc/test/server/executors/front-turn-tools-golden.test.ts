@@ -22,7 +22,7 @@ const CHAT = toQueueProcessId('task');
 /** The stores whose tools coc-server runs. */
 const OWNED = ['AGENT_TOOLS', 'CHAT_TIMERS', 'COMMENTS', 'PAGE_SOCKETS', 'SERVER_BROWSER'];
 const ALL_ON = {
-    kusto: { enabled: true }, features: { chatPad: true }, browserControl: { serverBrowserEnabled: true, appPreviewEnabled: true },
+    kusto: { enabled: true }, features: { chatPad: true }, LLMToolSystemOne: { enabled: true }, browserControl: { serverBrowserEnabled: true, appPreviewEnabled: true },
 };
 const NOTHING_OFF = { disabledLlmTools: [] };
 
@@ -78,10 +78,14 @@ const CASES: Case[] = [
     { name: 'a note', browser: true, preferences: { ...NOTHING_OFF, approvalRequiredLlmTools: ['get_conversation', 'query_pull_request'] }, payload: { context: { noteChat: { notePath: 'a.md', noteTitle: 'A' } } } },
     { name: 'the chat of a project', ...ofProject, config: ALL_ON, preferences: NOTHING_OFF, browser: true },
     { name: 'the chat of a project with linked pull requests on', ...ofProject, config: { features: { linkedPullRequests: true } } },
+    { name: 'the chat of a project whose threads can move', ...ofProject, config: { features: { moveThreads: true } } },
     { name: 'a later message of the chat of a project', ...ofProject, first: false, carries: true },
     { name: 'a timer in the chat of a project', first: false, chat: ofProject.chat, payload: { ...ofProject.payload, context: { cronId: 'c' } } },
     { name: 'a thread in the project folder', ...inProject, preferences: { ...NOTHING_OFF, approvalRequiredLlmTools: ['send_message', 'request_decision'] } },
     { name: 'a thread in a sandbox of this server', ...inSandbox({ local: true, origin: { server: 'this', project: PROJECT }, available: [{ name: 'web', url: 'https://example.com/web' }, { name: 'docs', url: 'https://example.com/docs' }] }) },
+    { name: 'a thread in a sandbox that may change files', mode: 'autopilot', ...inSandbox({ local: true, origin: { server: 'this', project: PROJECT }, available: [] }) },
+    { name: 'the chat of a project that may change files', ...ofProject, mode: 'autopilot' },
+    { name: 'a commit that may change files with the browser on', mode: 'autopilot', config: ALL_ON, preferences: NOTHING_OFF, browser: true, payload: { context: { commitChat: { commitHash: 'abc' } } } },
     { name: 'a thread in a sandbox for another server', first: false, ...inSandbox({ origin: { server: 'other', project: PROJECT }, available: [] }) },
     { name: 'a sandbox that is not ready', ...inSandbox({ local: true, status: 'parked', available: [{ name: 'web', url: 'https://example.com/web' }] }) },
     { name: 'Ralph in a project folder', ...inProject, mode: 'ralph', payload: { workspaceId: PROJECT, context: { ralph: { phase: 'executing', sessionId: 's', currentIteration: 1, maxIterations: 2 } } } },
@@ -143,6 +147,7 @@ async function offered({ config = {}, preferences, browser = false, first = true
     const browserState = new BrowserToolStateStore(dir);
     const runtime = {
         getCronInfra: () => ({}),
+        getDecisionService: () => ({ evaluate: never }),
         getBrowserControlRuntime: () => ({
             getEnabled: () => browser,
             getAppPreviewEnabled: () => browser && browserControl.appPreviewEnabled === true,

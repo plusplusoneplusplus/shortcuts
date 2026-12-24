@@ -112,8 +112,10 @@ describe.skipIf(why !== undefined)(`Rust front chat lists${why ? ` [skipped: ${w
         await get({ id: 'finished' });
     });
 
-    it('leaves the lists it cannot build to Node', async () => {
-        await list({ projectId: project, projectFeed: {} }, false);
+    // The project feed needs the task queues (#2815): with every switch on,
+    // coc-server builds it the same as Node; with only the chat database, Node does.
+    it('builds the project feed only with the task queues, and leaves it to Node otherwise', async () => {
+        await list({ projectId: project, projectFeed: {} }, process.env.COC_CONFORMANCE_OWNERS === 'all');
     });
 
     it('lists the same when chats are put together at random', async () => {

@@ -18,7 +18,7 @@ use crate::rpc;
 use crate::services::sandbox_service::NoHost;
 
 /// Where the answers to posted cards are noted, in the chat's metadata.
-const ANSWERS: &str = "askUserAnswers";
+pub(crate) const ANSWERS: &str = "askUserAnswers";
 
 /// One of core's `askUser` operations, which ask nothing of a host.
 pub(crate) fn rule(op: &str, args: Vec<(&str, Js)>) -> ToolResult {

@@ -4,12 +4,16 @@
 
 mod common;
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use coc_base::store_owner::StoreOwners;
+use coc_native_core::messaging::teams_state::ChannelBinding;
 use coc_native_core::ralph::json::Js;
-use coc_native_core::store::process_ops::{insert_process_json, register_workspace_json};
+use coc_native_core::store::process_ops::{
+    get_process_json, insert_process_json, register_workspace_json, update_process_json,
+};
 use coc_server::mcp_sign_ins::Filter;
 use coc_server::messaging::{Apps, Messaging};
 use coc_server::messaging_admission::{Admission, Failed};
@@ -21,7 +25,7 @@ use coc_server::teams_connection::{Pace, TeamsConnection};
 use coc_server::teams_launches::{Launches, OwnCommand};
 use coc_server::whatsapp_answers::OwnChats;
 use coc_server::without_node::stand_in;
-use common::graph::{network, sign_in, Graph, ME, TENANT};
+use common::graph::{network, page, post, sign_in, Graph, AFTER, ME, POSTS, SEND, TENANT};
 use common::microsoft::Microsoft;
 use common::phone::{connection, inbound, Phone};
 use common::teams::SignIn;
@@ -216,7 +220,8 @@ impl Server {
 
     /// Puts a skill `go` in this folder of the data folder; its file.
     fn skill(&self, folder: &str) -> String {
-        let folder = self.dir.path().join(folder).join("go");
+        // Piece by piece, for Windows' own separators.
+        let folder = self.dir.path().join(folder.split('/').collect::<PathBuf>()).join("go");
         std::fs::create_dir_all(&folder).unwrap();
         let file = folder.join("SKILL.md");
         std::fs::write(&file, "Do it.").unwrap();
@@ -306,6 +311,82 @@ async fn a_message_from_the_group_becomes_a_chat_that_asks_there() {
     server.seen("Which database?").await;
     let calls = server.phone.lock().unwrap().calls.join("\n");
     assert_eq!(calls.matches("Which ").count(), 1, "{calls}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_typed_in_an_app_wakes_the_chat_once() {
+    let server = start(false, "{}").await;
+    server.chat("c1", "w1", "completed");
+    let database = server.stores.chats.as_ref().unwrap().get().unwrap();
+    let card = json!({ "pendingAskUser": [{
+        "questionId": "q", "batchId": "b", "question": "Which?", "type": "text", "detached": true,
+        "turnIndex": 0, "index": 0, "batchSize": 1,
+    }] });
+    update_process_json(&database, "c1", &card.to_string(), &["pendingAskUser".into()]).unwrap();
+    let answers = json!([{ "questionId": "q", "answer": "Both" }]);
+    let input = json!({ "processId": "c1", "batchId": "b", "answers": answers }).to_string();
+    let first = server.ask("messaging-answers", json!({ "input": input })).await;
+    let second = server.ask("messaging-answers", json!({ "input": input })).await;
+    assert_ne!(first, second, "the card is answered once");
+
+    let chat: Value =
+        serde_json::from_str(&get_process_json(&database, "c1").unwrap().unwrap()).unwrap();
+    assert!(chat.get("pendingAskUser").is_none(), "{chat}");
+    assert_eq!(chat["pendingAskUserAnswer"]["answers"][0]["answer"], "Both");
+    let tasks = server.stores.queue.as_ref().unwrap().read(None, |queue| {
+        let tasks = queue.tasks.items().chain(queue.tasks.running());
+        tasks.filter(|task| task.prop("processId").js_string() == "c1").count()
+    });
+    assert_eq!(tasks.iter().sum::<usize>(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_image_from_a_chat_app_reaches_the_turn_as_it_was_sent() {
+    let server = start(true, "{}").await;
+    server.begin().await;
+    server.teams_is("connected").await;
+    server.chat("c", "w1", "completed");
+    let teams = server.stores.teams_connection.as_ref().unwrap();
+    let binding = ChannelBinding {
+        identity: teams.identity().unwrap(),
+        workspace_id: "w1".into(),
+        process_id: "c".into(),
+    };
+    teams.bindings().unwrap().bind(&binding, || true).await.unwrap();
+
+    let messages = "/v1.0/teams/t1/channels/c1/messages";
+    let image = format!("{messages}/1/hostedContents/a/$value");
+    let get = format!("GET {image}");
+    server.graph.answer(&get, 200, json!("GIF89a, made up"));
+    server.graph.header(&get, "content-type", "image/gif");
+    let replies = "GET /beta/teams/t1/channels/c1/messages/1/replies?$top=50";
+    server.graph.answer(replies, 200, page(json!([])));
+    server.graph.answer(&format!("{SEND}/1/replies"), 201, json!({ "id": "19" }));
+    let text = format!("Look<img src=\"https://graph.microsoft.com{image}\">");
+    server.graph.answer(POSTS, 200, page(json!([post("1", AFTER, &text)])));
+
+    let queue = server.stores.queue.as_ref().unwrap();
+    let task = until("the task", || {
+        let first = queue.read(None, |queue| queue.tasks.items().next().map(|task| task.to_json()));
+        first.into_iter().flatten().next()
+    });
+    let task: Value = serde_json::from_str(&task.await).unwrap();
+    let payload = &task["payload"];
+    let file = payload["attachments"][0]["path"].as_str().unwrap();
+    assert_eq!(std::fs::read(file).unwrap(), b"GIF89a, made up");
+    let turn = json!({
+        "repoId": "w1", "chatId": "c", "folder": server.dir.path(), "provider": "",
+        "attachments": payload["attachments"], "attachmentsDir": payload["imageTempDir"],
+        "images": payload["images"],
+    });
+    let context = server.ask("turn-context", turn.clone()).await;
+    assert_eq!((&context["error"], &context["provider"]), (&Value::Null, &json!("copilot")));
+
+    std::fs::write(file, "GIF89a, another one").unwrap();
+    let error = server.ask("turn-context", turn).await["error"].take();
+    let missing =
+        "The saved images are missing or invalid. Send the images again with your instructions.";
+    assert_eq!(error, missing);
 }
 
 #[tokio::test(flavor = "multi_thread")]

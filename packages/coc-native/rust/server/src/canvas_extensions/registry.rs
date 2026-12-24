@@ -775,7 +775,7 @@ impl CanvasExtensions {
 
     /// Stops a chat's runtimes and publications. With `deleted` its generated
     /// canvases and what its extensions kept go too.
-    pub(super) async fn stop_chat(&self, owner: &Owner, deleted: bool) -> Done<()> {
+    pub(crate) async fn stop_chat(&self, owner: &Owner, deleted: bool) -> Done<()> {
         let publications = {
             let mut state = self.state();
             *state.owner_epochs.entry(owner.clone()).or_default() += 1;
@@ -822,7 +822,7 @@ impl CanvasExtensions {
     /// Cleans up after chats that are gone and stops those that were archived.
     /// With `recover`, at the start, undoes or finishes what a publication of
     /// the others left; it runs no extension.
-    pub(super) async fn sweep(&self, recover: bool) -> Done<()> {
+    pub(crate) async fn sweep(&self, recover: bool) -> Done<()> {
         let mut failed = None;
         for owner in self.owners().await? {
             let chat = self.chat(&owner).await?.1;
@@ -845,7 +845,7 @@ impl CanvasExtensions {
     }
 
     /// Whether extensions are on, and how they start; off stops them all.
-    pub(super) async fn configure(&self, enabled: bool, runtime: Runtime) {
+    pub(crate) async fn configure(&self, enabled: bool, runtime: Runtime) {
         {
             let mut state = self.state();
             (state.enabled, state.runtime) = (enabled, runtime);
@@ -871,7 +871,7 @@ impl CanvasExtensions {
 
     /// Stops the workspace's extensions and starts none until
     /// [`Self::workspace_removed`].
-    pub(super) async fn remove_workspace(&self, workspace_id: &str) -> Done<()> {
+    pub(crate) async fn remove_workspace(&self, workspace_id: &str) -> Done<()> {
         if !self.state().removing.insert(workspace_id.to_owned()) {
             return Err("Workspace removal is already pending".into());
         }
@@ -887,7 +887,7 @@ impl CanvasExtensions {
         stopped
     }
 
-    pub(super) async fn workspace_removed(&self, workspace_id: &str, removed: bool) -> Done<()> {
+    pub(crate) async fn workspace_removed(&self, workspace_id: &str, removed: bool) -> Done<()> {
         let done = async {
             if !removed {
                 return Ok(());

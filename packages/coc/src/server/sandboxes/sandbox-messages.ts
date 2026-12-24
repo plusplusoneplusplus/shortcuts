@@ -146,6 +146,15 @@ function repoSpecMessage(r: SandboxRepoRequest & { name?: string }): SandboxRepo
 
 /** A full sandbox record (`SandboxInfo`). */
 export function sandboxMessage(s: SandboxInfo): Sandbox {
+    return sandboxMessageWithOriginInstructions(s, true);
+}
+
+/** A sandbox list row; the origin's project instructions are not needed to list it. */
+export function sandboxListMessage(s: SandboxInfo): Sandbox {
+    return sandboxMessageWithOriginInstructions(s, false);
+}
+
+function sandboxMessageWithOriginInstructions(s: SandboxInfo, includeOriginInstructions: boolean): Sandbox {
     const prs = s.repos.flatMap(r => (r.pullRequest ? [pullRequestMessage(r.name, r.pullRequest)] : []));
     return create(SandboxSchema, {
         id: s.id, title: s.title, state: s.status === 'removed' ? SandboxState.UNSPECIFIED : STATE[s.status], branch: s.branch,
@@ -162,7 +171,7 @@ export function sandboxMessage(s: SandboxInfo): Sandbox {
         })),
         availableRepoDetails: (s.available ?? []).map(repoSpecMessage),
         origin: s.origin ? create(SandboxOriginSchema, {
-            server: s.origin.server, project: s.origin.project ?? '', instructions: s.origin.instructions ?? '', label: s.origin.label ?? '',
+            server: s.origin.server, project: s.origin.project ?? '', instructions: includeOriginInstructions ? s.origin.instructions ?? '' : '', label: s.origin.label ?? '',
         }) : undefined,
         updatedAt: time(s.updatedAt), requestId: s.requestId ?? '',
         firstChat: s.firstChat ? create(SandboxFirstChatStatusSchema, {

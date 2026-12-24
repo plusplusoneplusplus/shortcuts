@@ -423,11 +423,13 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 operation = (await git.getOperation({ repoId, id: jobId })).operation;
             }
             expect(operation).toMatchObject({ id: jobId, kind: 'pull', status: 'failed' });
-            // The schedule is Node's, so the same Node answers both here.
+            // The schedule is Node's, so the same Node answers both here. It hears of the setting a moment after coc-server saved it.
             await createCocClient(SettingService, transport).updateSettings({
                 scope: { kind: SettingScopeKind.WORKSPACE, id: repoId }, values: { autoPull: fromJson(ValueSchema, { enabled: true, intervalMinutes: 60 }) },
             });
-            const [status, statusFromNode] = await Promise.all(['', '?node'].map(query => post(rust.url, `/rpc/${GitService.typeName}/GetStatus${query}`, json, JSON.stringify({ repoId }))));
+            const statusFrom = (query: string) => post(rust.url, `/rpc/${GitService.typeName}/GetStatus${query}`, json, JSON.stringify({ repoId }));
+            await expect.poll(async () => Buffer.from((await statusFrom('?node')).body, 'base64').toString(), { timeout: 10_000 }).toContain('nextRunAt');
+            const [status, statusFromNode] = await Promise.all(['', '?node'].map(statusFrom));
             expect(status).toEqual(statusFromNode);
             expect(JSON.parse(Buffer.from(status.body, 'base64').toString())).toMatchObject({ autoPull: { enabled: true, intervalMinutes: 60, nextRunAt: expect.any(String) } });
             const url = `/rpc/${GitService.typeName}/GetOperation`;
@@ -602,7 +604,7 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
                 stores.forEach(store => store.close());
             }
             // coc-server answers it itself.
-            await sameServiceAnswer(rust.url, GitService, 'run', { repoId: sides[1].repoId, branchSwitch: 'gone' });
+            await sameServiceAnswer(rust.url, GitService, 'run', { repoId: sides[1].repoId, branchSwitch: 'gone' }, true, undefined, true);
             await both({ reset: { sha: 'topic' } });
             await both({ reset: { sha: 'nope' } });
             write('b.txt', 'ours\n');
@@ -655,6 +657,45 @@ describe.skipIf(why !== undefined)(`Rust front services${why ? ` [skipped: ${why
             write('b.txt', 'both\n');
             await both({ stage: { paths: ['b.txt'] } });
             await job({ continueOperation: {} }, 'success');
+            same('log', '--all', '--format=%H %P %s');
+            same('status', '--porcelain');
+
+            // A submodule: changed files in it, then another commit of it.
+            const { root: lib } = makeRepo(path.join(dir, 'lib'));
+            sides.forEach(side => {
+                side.git('clone', '-q', lib, 'sub');
+                side.git('-C', 'sub', 'checkout', '-q', '--detach', '-f', 'HEAD');
+            });
+            write('.gitmodules', '[submodule "sub"]\n\tpath = sub\n\turl = ../lib\n');
+            const status = async () => (await both({ stage: { paths: [] } }), await sides[1].run({}, 'GetStatus')).text;
+            const diffs = async (...stages: string[]) => {
+                for (const stage of stages) {
+                    for (const request of [{ stage }, { stage, path: 'sub' }, { stage, path: 'sub', sides: true }]) {
+                        const [fromNode, fromRust] = await Promise.all(sides.map(side => side.run(request, 'Diff')));
+                        expect({ request, ...fromRust }).toEqual({ request, ...fromNode });
+                    }
+                }
+            };
+            await both({ stage: { paths: ['.gitmodules', 'sub'] } });
+            expect(await status()).toContain('"path":"sub"');
+            await diffs('CHANGE_STAGE_STAGED');
+            await both({ commit: { message: 'add sub' } });
+            write('sub/b.txt', 'changed in sub\n');
+            expect(await status()).toContain('"path":"sub"');
+            await diffs('CHANGE_STAGE_UNSTAGED');
+            await both({ stage: { paths: ['sub'] } }); // nothing to stage: the commit is the same
+            await both({ discard: { paths: ['sub'] } });
+            sides.forEach(side => side.git('-C', 'sub', 'checkout', '-q', '-f', 'HEAD~1'));
+            await diffs('CHANGE_STAGE_UNSTAGED');
+            await both({ discard: { paths: ['sub'] } });
+            await both({ stage: { paths: ['sub'] } });
+            await diffs('CHANGE_STAGE_STAGED');
+            await both({ unstage: { paths: ['sub'] } });
+            await both({ stash: {} });
+            await both({ stage: { paths: ['sub'] } });
+            await both({ commit: { message: 'move sub' } });
+            await both({ branchSwitch: 'work' });
+            await both({ discardAll: {} });
             same('log', '--all', '--format=%H %P %s');
             same('status', '--porcelain');
         } finally {

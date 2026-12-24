@@ -50,9 +50,6 @@ const SHARED: f64 = 5.0;
 const EXCLUSIVE: f64 = 1.0;
 const PROMPT_PREVIEW: usize = 200;
 const WIN32: bool = cfg!(windows);
-/// Why a schedule's run that continues its chat is not queued here.
-pub const CONTINUES: &str =
-    "a schedule run that continues its chat needs the Node server: follow-up turns do not run without it yet";
 
 /// How the queues are kept, over a restart too.
 #[derive(Clone)]
@@ -166,10 +163,6 @@ impl OwnQueues {
     async fn schedule_task(&self, body: &Value) -> Answer {
         let task = body["task"].as_str().and_then(Js::parse);
         let Some(task @ Js::Obj(_)) = task else { return Ok(None) };
-        let continues = [task.prop("processId"), task.prop("payload").prop("processId")];
-        if continues.iter().any(|chat| matches!(chat, Js::Str(_))) {
-            return Ok(Some(json!({ "error": CONTINUES })));
-        }
         let queued = self.blocking(move |inner| inner.add(task, Some(cwd()))).await;
         Ok(Some(match queued.and_then(|queued| queued) {
             Ok(id) => json!({ "id": id }),
@@ -225,6 +218,26 @@ impl OwnQueues {
         to: String,
     ) -> Result<Result<(), OpError>, String> {
         self.blocking(move |inner| inner.set_provider(&task, &to)).await
+    }
+
+    /// The ids of the repos and projects there are.
+    pub async fn workspace_ids(&self) -> Result<Vec<String>, String> {
+        let all = self.blocking(|inner| inner.workspaces(&mut inner.lock())).await?;
+        Ok(all.into_iter().map(|workspace| workspace.id).collect())
+    }
+
+    /// Hold the queue of `workspace`, or let it go on.
+    pub async fn hold(&self, workspace: &str, paused: bool) -> Result<(), String> {
+        let id = workspace.to_owned();
+        self.blocking(move |inner| {
+            // As a person's pause: the queue is made when there is none.
+            let context = inner.context(&json!({ "repoId": id, "create": true }))?;
+            let queue = context.and_then(|context| context["queue"].as_u64());
+            let queue = queue.ok_or_else(|| format!("no queue for {id}"))?;
+            let (op, args) = if paused { ("pause", &[Js::Undef][..]) } else { ("resume", &[][..]) };
+            inner.queues.make(queue, op, args).map(drop)
+        })
+        .await
     }
 
     async fn blocking<T: Send + 'static>(

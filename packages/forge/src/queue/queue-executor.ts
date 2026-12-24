@@ -466,7 +466,9 @@ export class QueueExecutor extends EventEmitter {
      * Execute a task with timeout
      */
     private async executeWithTimeout(task: QueuedTask): Promise<TaskExecutionResult> {
-        const timeoutMs = forgeQueueTaskTimeout(task.config.timeoutMs);
+        const timeoutMs = this.taskExecutor.handlesTimeout?.(task)
+            ? undefined
+            : forgeQueueTaskTimeout(task.config.timeoutMs);
 
         const startTime = Date.now();
         this.queueManager.beginExecution(task);

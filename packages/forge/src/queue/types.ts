@@ -233,6 +233,8 @@ export type TaskUpdate = Partial<
 
 /** What a run learns about its own task. */
 export interface TaskAmendment {
+    /** Execution output to retain even when the task fails. */
+    result?: unknown;
     /** The conversation the task runs in. */
     processId?: string;
     /** Payload fields to set; `undefined` removes one. */
@@ -325,6 +327,9 @@ export interface TaskExecutor<TResult = unknown> {
      * @returns Promise resolving to the execution result
      */
     execute(task: QueuedTask): Promise<TaskExecutionResult<TResult>>;
+
+    /** Whether the executor enforces this task's time limit and waits for cleanup. */
+    handlesTimeout?(task: QueuedTask): boolean;
 
     /**
      * Cancel a running task (optional)

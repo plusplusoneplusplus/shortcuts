@@ -21,7 +21,7 @@ use crate::turn_after::{
     user_turn_of, waiting, waiting_model, waiting_request, waiting_turn, was_steered_already,
 };
 use crate::turn_end::active_session;
-use crate::turn_prompt::answers_text;
+use crate::turn_prompt::{answers_text, GIVEN};
 
 const STALE_FIX: &str = "Outdated PR auto-fix request skipped";
 const REMOVED: &str = "Pending message removed";
@@ -224,12 +224,36 @@ fn whole(database: &Database, chat: &str) -> Stored<Option<Js>> {
     Ok(get_process_json(database, chat)?.as_deref().and_then(Js::parse))
 }
 
+/// The chat's last message, when it says `text`.
+fn last_user_turn(turns: &Js, text: &str) -> Option<Js> {
+    let Js::Arr(turns) = turns else { return None };
+    let last = turns.iter().rev().find(|turn| turn.prop("role") == Js::str("user"));
+    last.filter(|turn| turn.prop("content") == Js::str(text)).cloned()
+}
+
+/// The stored answers without those the turn was given; its next turn has the
+/// ones that came while it ran.
+pub(crate) fn came_since(record: &Js) -> Js {
+    let (Js::Arr(answers), Js::Num(given)) = (record.prop("answers"), record.prop(GIVEN)) else {
+        return Js::Undef;
+    };
+    let rest: Vec<Js> = answers.into_iter().skip(given as usize).collect();
+    if rest.is_empty() {
+        return Js::Undef;
+    }
+    let mut record = record.spread(vec![("answers", Js::Arr(rest))]);
+    record.remove(GIVEN);
+    record
+}
+
 /// The answers were used, whatever came of them. Answers why the chat failed,
 /// if it did (`followUpFailureError`).
 fn used_answers(database: &Database, chat: &str, answers: bool) -> Stored<Option<String>> {
     if answers {
-        let status = head(database, chat)?.map(|chat| chat.prop("status"));
-        let mut fields = vec![("pendingAskUserAnswer", Js::Undef)];
+        let known = head(database, chat)?;
+        let status = known.as_ref().map(|chat| chat.prop("status"));
+        let record = known.map_or(Js::Undef, |chat| chat.prop("pendingAskUserAnswer"));
+        let mut fields = vec![("pendingAskUserAnswer", came_since(&record))];
         if status == Some(Js::str("failed")) {
             fields.push(("error", Js::str(CANNOT_RESUME)));
         }
@@ -344,8 +368,24 @@ fn ready(database: &Database, id: &str, mut payload: Js) -> Stored<Result<Ready,
         payload.set("historyCutoffTurnIndex", index);
     }
     if answers {
-        let message = rule!(answers_text(chat.prop("pendingAskUserAnswer")));
-        append(user(message, Vec::new()))?;
+        let mut record = chat.prop("pendingAskUserAnswer");
+        // Its turn was cut off by a restart: it has its message, and goes on
+        // with the same answers.
+        let again = matches!(record.prop(GIVEN), Js::Num(_));
+        if !again {
+            let given = match record.prop("answers") {
+                Js::Arr(answers) => answers.len(),
+                _ => 0,
+            };
+            record.set(GIVEN, Js::Num(given as f64));
+            update(database, id, vec![("pendingAskUserAnswer", record.clone())])?;
+        }
+        let message = rule!(answers_text(record));
+        let index = match last_user_turn(&turns, &message).filter(|_| again) {
+            Some(turn) => turn.prop("turnIndex"),
+            None => cutoff(append(user(message, Vec::new()))?),
+        };
+        payload.set("historyCutoffTurnIndex", index);
     }
 
     // The turn has the chat as it is now, without the choices of its message.

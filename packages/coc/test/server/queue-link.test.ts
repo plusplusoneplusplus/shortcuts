@@ -82,14 +82,16 @@ describe('QueueLink', () => {
         queue.enqueue(chat('a'));
         const task = queue.markStarted('a')!;
         queue.beginExecution(task);
-        queue.amendTask(task, { config: { model: 'm' } });
+        const result = { success: false, result: { stdout: 'partial', stderr: 'details', exitCode: 3 } };
+        queue.amendTask(task, { config: { model: 'm' }, result });
         queue.replaceBotControl('a', undefined, { state: 'x' } as never);
         queue.markFailed('a', new Error('broken'));
         await link.stored();
         expect(sent().slice(1)).toEqual([
-            ['markStarted', 'a'], ['beginExecution', 'a'], ['amendTask', 'a', { processId: 'queue_a', config: { model: 'm' } }],
+            ['markStarted', 'a'], ['beginExecution', 'a'], ['amendTask', 'a', { processId: 'queue_a', config: { model: 'm' }, result }],
             ['replaceBotControl', 'a', { state: 'x' }], ['markFailed', 'a', 'broken'],
         ]);
+        expect(queue.getTask('a')?.result).toEqual(result);
         // The id has a new task: the finished one is not the one coc-server would find.
         queue.enqueue(chat('a'));
         queue.amendTask(task, { config: { model: 'late' } });
@@ -200,6 +202,26 @@ describe('QueueLink', () => {
             expect(sent()).toEqual([['beginExecution', 'a'], ['endExecution', 'a']]);
             // Ending it is coc-server's to do.
             expect(queue.getRunning()).toHaveLength(1);
+        });
+
+        it('stores failed script output before sending the failure to coc-server', async () => {
+            await link.startNext({ queue: 1, seen: 3, item: 'a' });
+            const lines = run('a');
+            await vi.waitFor(() => expect(ran).toEqual(['a']));
+            await link.stored();
+            sent();
+            let store!: (value: object) => void;
+            answer = () => { answer = () => ({ result: null }); return new Promise(resolve => { store = resolve; }); };
+            const result = { success: false, result: { stdout: 'partial', stderr: 'details', exitCode: 3 } };
+            queue.amendTask(queue.getTask('a')!, { result });
+            finish({ success: false, result, error: new Error('Exit code 3') });
+            await vi.waitFor(() => expect(store).toBeTypeOf('function'));
+            expect(lines).toEqual([]);
+            store({ result: null });
+            await vi.waitFor(() => expect(lines).toEqual([{ outcome: 'failed', message: 'Exit code 3' }]));
+            expect(sent()).toEqual([
+                ['amendTask', 'a', { processId: 'queue_a', result }], ['endExecution', 'a'],
+            ]);
         });
 
         it('says why a task failed, and that one was cancelled', async () => {

@@ -174,7 +174,8 @@ impl Place {
 
     /// The tools of the chats of a project, which no setting turns off. `whole`
     /// is false for the chats with tools of their own, `asks` when the user can
-    /// be asked, `linked` while linked pull requests are on.
+    /// be asked, `linked` while linked pull requests are on, `moves` while
+    /// threads can be moved.
     pub fn tools(
         &self,
         chat: &str,
@@ -182,6 +183,7 @@ impl Place {
         whole: bool,
         asks: bool,
         linked: bool,
+        moves: bool,
     ) -> Vec<Offered> {
         let (of_chat, of_project) =
             (json!({ "processId": chat }), json!({ "projectId": workspace }));
@@ -212,12 +214,17 @@ impl Place {
                 let own = json!({ "projectId": workspace, "processId": chat });
                 tools.push(("propose_linked_pull_requests", own));
             }
+            if moves {
+                let own = json!({ "projectId": workspace, "processId": chat });
+                tools.push(("move_thread", own));
+            }
         }
         tools
     }
 }
 
 /// What the tools above look up, and the list of a project's threads.
+#[derive(Clone)]
 pub struct Projects {
     pub stores: Stores,
     pub data_dir: String,
@@ -370,7 +377,7 @@ impl Projects {
     }
 
     /// The project's file; `Undef` when there is none.
-    async fn project(&self, id: &str) -> Result<Js, String> {
+    pub(crate) async fn project(&self, id: &str) -> Result<Js, String> {
         if !is_group_id(id) {
             return Ok(Js::Undef);
         }
@@ -379,7 +386,7 @@ impl Projects {
     }
 
     /// The project's threads in sandboxes.
-    async fn threads(&self, project: &str) -> Result<Vec<Js>, String> {
+    pub(crate) async fn threads(&self, project: &str) -> Result<Vec<Js>, String> {
         let (Some(chats), Some(starts)) = (&self.stores.chats, &self.stores.thread_starts) else {
             return Err("this server does not keep the threads in sandboxes".into());
         };

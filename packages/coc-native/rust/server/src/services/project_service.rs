@@ -55,6 +55,7 @@ pub const SERVICE: &str = "ProjectService";
 /// Works only while this process owns these stores; the start checks.
 pub const STORES: &[StoreId] = &[StoreId::Sqlite];
 pub const GET_PROJECT: &str = "coc.v1.ProjectService/GetProject";
+pub const CREATE_REPO: &str = "coc.v1.ProjectService/CreateRepo";
 pub const LIST_REPOS: &str = "coc.v1.ProjectService/ListRepos";
 pub const LIST_CONTEXT_ITEMS: &str = "coc.v1.ProjectService/ListContextItems";
 

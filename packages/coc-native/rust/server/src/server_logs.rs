@@ -1,6 +1,6 @@
 //! The server's recent log lines, which only this process keeps, and the live
-//! stream of them, `ServerService.WatchLogs`. The log files stay Node's; without a Node server
-//! this process keeps its own lines ([`crate::log_lines`]).
+//! stream of them, `ServerService.WatchLogs`: this process's own lines
+//! ([`crate::log_lines`]) and Node's. The log files stay Node's.
 //!
 //! Node hands every line over (`logs/append`), a few at a time. Its own
 //! `WatchLogs`, for the callers it still answers, is `logs/watch` here.
@@ -71,7 +71,9 @@ impl ServerLogs {
             let recent = self.recent.lock().unwrap_or_else(PoisonError::into_inner);
             let found = recent.iter().rev().filter(|entry| matches(&request, entry));
             let mut found: Vec<_> = found.take(HISTORY).map(|entry| (**entry).clone()).collect();
+            // Node's lines come a little later than this process's own.
             found.reverse();
+            found.sort_by_key(|entry| entry.time.as_ref().map(|at| (at.seconds, at.nanos)));
             // Under the lock, so no line is missed or sent twice.
             (self.live.subscribe(), found)
         };
