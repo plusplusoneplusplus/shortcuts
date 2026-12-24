@@ -210,6 +210,7 @@ require(${JSON.stringify(COC_ENTRY)});
     /**
      * {@link sent} after its first `count` lines, but for what still ends chats of
      * before: the end of a session that was open then, and of a CLI told nothing else.
+     * What CLIs without a chat are told comes last: a look at the plan's usage runs beside the chat's next turn.
      */
     sentSince(count: number): Sent[] {
         const all = this.sentTo();
@@ -217,7 +218,9 @@ require(${JSON.stringify(COC_ENTRY)});
         const earlier = new Set(all.slice(0, count).map(session).filter(Boolean));
         const lines = all.slice(count).filter(line => !earlier.has(session(line)));
         const told = new Set(lines.filter(({ method }) => method !== 'runtime.shutdown').map(({ cli }) => cli));
-        return lines.filter(({ cli }) => told.has(cli)).map(({ cli: _cli, ...line }) => line);
+        const chats = new Set(lines.filter(session).map(({ cli }) => cli));
+        const order = [true, false].flatMap(chat => lines.filter(({ cli }) => told.has(cli) && chats.has(cli) === chat));
+        return order.map(({ cli: _cli, ...line }) => line);
     }
 
     /** {@link sent}, with the process that was told. */
