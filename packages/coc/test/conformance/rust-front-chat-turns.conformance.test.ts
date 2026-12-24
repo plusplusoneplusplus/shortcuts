@@ -407,6 +407,20 @@ describe.skipIf(why !== undefined)(`Copilot chats run by coc-server${why ? ` [sk
         expect(seen).toEqual(['low', 'low', 'high', 'high', null]);
     }, 60_000);
 
+    it.each([undefined, 'auto'])('runs a Copilot chat on model %s that has an effort', async model => {
+        await same(async host => {
+            const { chat } = await host.client(ChatService).createChat({ repoId: REPO, text: 'hello', title: 'Turns', model: { provider: 'copilot', model, effort: 'low' } });
+            const id = chat!.id;
+            await until(() => expect(host.chat(id)).toBeDefined());
+            await host.settled(id, 'completed', 2);
+            await host.send(id, 'again');
+            await host.settled(id, 'completed', 4);
+            await host.send(id, 'harder', { effort: 'high' });
+            await host.settled(id, 'completed', 6);
+            return words(host, id);
+        });
+    }, 60_000);
+
     it('shows the error of a turn that failed', async () => {
         await same(async host => {
             const id = await host.create('please fail');

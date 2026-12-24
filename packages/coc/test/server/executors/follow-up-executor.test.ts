@@ -1791,6 +1791,20 @@ describe('FollowUpExecutor', () => {
         expect((store.processes.get('proc-own-effort')?.metadata as { reasoningEffort?: string }).reasoningEffort).toBe(recorded);
     });
 
+    it.each([
+        ['auto', undefined], ['auto', 'low'], [undefined, undefined], [undefined, 'low'],
+    ] as const)('runs a Copilot chat on model %s without its effort (message: %s)', async (model, sent) => {
+        await store.addProcess(makeProcess({
+            id: 'proc-auto', sdkSessionId: 'sess-auto',
+            metadata: { type: 'chat', provider: 'copilot', ...(model ? { model } : {}), reasoningEffort: 'low' },
+        }));
+
+        await makeExecutor(store).executeFollowUp('proc-auto', 'msg', undefined, 'ask', undefined, undefined, undefined, undefined, undefined, sent);
+
+        expect(sdkMocks.mockSendMessage).toHaveBeenCalledOnce();
+        expect(sdkMocks.mockSendMessage.mock.calls[0][0].reasoningEffort).toBeUndefined();
+    });
+
     it('keeps model default reasoning effort when no per-turn effort is supplied', async () => {
         const proc = makeProcess({
             id: 'proc-claude-default-effort',

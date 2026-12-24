@@ -217,6 +217,44 @@ fn a_chat_keeps_its_own_effort() {
 }
 
 #[test]
+fn an_effort_is_left_out_when_copilot_picks_the_model() {
+    let run_on = |provider, model_id, model: Option<Value>, requested, chat| {
+        turn_policy::resolve_reasoning(&turn_policy::ReasoningInput {
+            provider,
+            model_id,
+            model: model.as_ref(),
+            requested_effort: requested,
+            chat_effort: chat,
+            lowest_effort: false,
+            models: None,
+        })
+    };
+    let run = |id, model, requested, chat| run_on("copilot", id, model, requested, chat);
+    let effort = |out| match out {
+        turn_policy::ReasoningOutcome::Selected { selection, warning, .. } => {
+            Ok((selection.reasoning_effort.map(|e| e.as_str()), warning.is_some()))
+        }
+        turn_policy::ReasoningOutcome::Failed { message, .. } => Err(message),
+    };
+    let none = json!({ "id": "auto", "supportedReasoningEfforts": [] });
+    let some = json!({ "id": "auto", "supportedReasoningEfforts": ["low", "high"] });
+    for id in [None, Some(""), Some("auto")] {
+        for (requested, chat) in [(Some("low"), None), (None, Some("low"))] {
+            assert_eq!(effort(run(id, None, requested, chat)), Ok((None, true)));
+            assert_eq!(effort(run(id, Some(none.clone()), requested, chat)), Ok((None, true)));
+            assert_eq!(
+                effort(run(id, Some(some.clone()), requested, chat)),
+                Ok((Some("low"), false))
+            );
+        }
+        assert!(effort(run(id, None, Some("huge"), None)).is_err());
+    }
+    // A model someone picked has to take it.
+    assert!(effort(run(Some("m"), Some(none.clone()), Some("low"), None)).is_err());
+    assert!(effort(run_on("claude", None, Some(none), Some("low"), None)).is_err());
+}
+
+#[test]
 fn approval_gate_rules_match_the_typescript() {
     let golden = golden();
     let constants = &golden["gateConstants"];

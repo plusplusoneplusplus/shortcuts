@@ -33,7 +33,8 @@ pub struct ReasoningInput<'a> {
     pub model_id: Option<&'a str>,
     /// Catalog metadata for the model, as JSON.
     pub model: Option<&'a Value>,
-    /// The explicit per-turn effort.
+    /// The explicit per-turn effort. Left out when it doesn't fit and
+    /// Copilot picks the model (none or `auto`).
     pub requested_effort: Option<&'a str>,
     /// The chat's own effort, for a message that names none.
     pub chat_effort: Option<&'a str>,
@@ -48,7 +49,7 @@ pub enum ReasoningOutcome {
     Selected {
         selection: ResolvedReasoningSelection,
         long_context: bool,
-        /// Set when a saved preference was ignored.
+        /// Set when an effort was ignored.
         warning: Option<String>,
     },
     /// Reasoning selection refused. `recoverable` failures go to the caller's
@@ -172,7 +173,17 @@ pub fn resolve_reasoning(input: &ReasoningInput) -> ReasoningOutcome {
         let requested = input.requested_effort.filter(|_| warning.is_none());
         match selected {
             Some(selection) => selection,
-            None => match select(input.model_id, requested, input.model) {
+            None => match select(input.model_id, requested, input.model).or_else(|message| {
+                // Copilot picks the model, so nothing has to take the effort.
+                let known = KNOWN_REASONING_EFFORTS.iter().any(|e| Some(e.as_str()) == requested);
+                let auto = input.provider == "copilot"
+                    && matches!(input.model_id, None | Some("" | "auto"));
+                if !(known && auto) {
+                    return Err(message);
+                }
+                warning = Some(format!("[ChatTurnPolicy] Running without an effort: {message}"));
+                select(input.model_id, None, input.model)
+            }) {
                 Ok(selection) => selection,
                 Err(message) => {
                     return ReasoningOutcome::Failed {
