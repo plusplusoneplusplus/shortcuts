@@ -7,6 +7,9 @@
 //! checkpoints (`store::schema::join`). The first time, the database moves
 //! here from Node; that and every later upgrade makes a checked backup first
 //! (`taking_over`).
+//!
+//! The chats can also be on a Postgres server (`hosted`). Node can't open them
+//! there, so CoC has to run without it.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,10 +24,14 @@ use serde_json::Value;
 use crate::internal::{ChannelError, ErrorCode, Registry};
 use crate::turn_writes::LiveTurns;
 
+pub(crate) mod hosted;
 mod taking_over;
 pub(crate) use taking_over::{moved, open as open_backed_up};
 
 const FILE: &str = "processes.db";
+const NODE_CANNOT: &str =
+    "the chats are in a Postgres database, which only a CoC that runs without \
+     Node can open. Set COC_SERVER_WITHOUT_NODE=1, or run `coc admin move-db --back`";
 const WATCH: Duration = Duration::from_secs(5 * 60);
 
 /// The open database and its path, once Node has asked for it.
@@ -85,14 +92,20 @@ impl ChatDatabase {
             };
         }
         self.opening.busy.store(true, Ordering::SeqCst);
-        let opened = taking_over::open(&path);
+        let opened = match hosted::address(Path::new(data_dir)) {
+            Ok(Some(address)) => hosted::open(&address),
+            Ok(None) => taking_over::open(&path),
+            Err(reason) => Err(reason),
+        };
         self.opening.busy.store(false, Ordering::SeqCst);
         let database = opened.map_err(|reason| {
             let mut failure = self.opening.failure.lock().unwrap_or_else(PoisonError::into_inner);
             *failure = Some(reason.clone());
             ChannelError::new(ErrorCode::Internal, reason)
         })?;
-        watch(Arc::downgrade(&self.open));
+        if !database.is_postgres() {
+            watch(Arc::downgrade(&self.open));
+        }
         *open = Some((path, database));
         Ok(())
     }
@@ -119,6 +132,9 @@ impl ChatDatabase {
                 let data_dir = data_dir.map(str::to_owned).ok_or_else(|| {
                     ChannelError::new(ErrorCode::InvalidArgument, "dataDir is required")
                 })?;
+                if hosted::address(Path::new(&data_dir)).map_or(true, |found| found.is_some()) {
+                    return Err(ChannelError::new(ErrorCode::Internal, NODE_CANNOT));
+                }
                 // An upgrade can take minutes.
                 match tokio::task::spawn_blocking(move || store.open(&data_dir)).await {
                     Ok(opened) => opened.map(|()| Value::Null),

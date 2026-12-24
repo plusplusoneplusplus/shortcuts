@@ -24,6 +24,11 @@ describe('usesRustCli', () => {
         }
         expect(usesRustCli(argv('serve', '--port', '1'), on)).toBe(false);
     });
+
+    it('sends admin move-db always: Node has no Postgres', () => {
+        expect(usesRustCli(argv('admin', 'move-db', '--back'), {})).toBe(true);
+        expect(usesRustCli(argv('admin', 'compact-db'), {})).toBe(false);
+    });
 });
 
 describe('rustCliArgs', () => {

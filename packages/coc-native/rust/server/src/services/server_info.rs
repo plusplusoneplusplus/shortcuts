@@ -107,13 +107,14 @@ const CHATS_NOT_OPEN: &str = "the Node server has not opened the chats yet";
 async fn data_stats(chats: &ChatDatabase, database: Database) -> Result<ServerDataStats, Answer> {
     let data_dir = chats.data_dir().ok_or_else(|| not_open(CHATS_NOT_OPEN))?;
     let data_dir = data_dir.to_string_lossy().into_owned();
+    let postgres = database.is_postgres();
     let count = move || {
         let summary = WipePlan::read(&data_dir)?.summary(&database);
         let db_path = join(&[&data_dir, "processes.db"]);
         let db_path = if Path::new(&db_path).exists() { db_path } else { String::new() };
         Ok(ServerDataStats {
             stats: Some(wipe_stats(summary)),
-            backend: "sqlite".to_owned(),
+            backend: if postgres { "postgres" } else { "sqlite" }.to_owned(),
             db_path,
         })
     };

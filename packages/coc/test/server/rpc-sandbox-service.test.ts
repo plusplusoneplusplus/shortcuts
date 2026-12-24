@@ -100,7 +100,7 @@ describe('Connect RPC: SandboxService', () => {
         expect(row).toMatchObject({ id: 'abc123', state: SandboxState.READY, serverLabel: 'Mac', projectId: 'p1', local: false });
         const [full] = (await client().listSandboxes({ origin: 'mac-id:p1' })).sandboxes;
         expect(host.list).toHaveBeenCalledWith('mac-id:p1');
-        expect(sandboxJson(full)).toEqual(info);
+        expect(sandboxJson(full)).toEqual({ ...info, origin: { server: 'mac-id', project: 'p1' } });
     });
 
     it('refuses origin reads while hosting is off', async () => {
@@ -136,6 +136,7 @@ describe('Connect RPC: SandboxService', () => {
     it('gets a sandbox with its close check, and 404s a missing one', async () => {
         const { sandbox, closeCheck } = await client().getSandbox({ id: 'abc123', closeCheck: true });
         expect(sandbox?.workspaceId).toBe('sandbox-abc123');
+        expect(sandboxJson(sandbox!)).toEqual(info);
         expect(closeCheckJson(closeCheck!)).toEqual({
             running: [{ processId: 'c2', status: 'running' }], waiting: [{ processId: 'c1', questions: 2 }], repos: [{ name: 'app', uncommitted: true, unpushedCommits: 3 }],
         });
