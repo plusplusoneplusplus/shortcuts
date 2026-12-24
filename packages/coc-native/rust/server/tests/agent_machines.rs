@@ -199,6 +199,7 @@ async fn other_servers_are_asked_over_the_event_channel_only() {
     let sandbox = |action: &str| json!({ "server": id, "action": action, "sandbox": "sb1" });
     let refused = server.call("manage_sandbox", json!({}), sandbox("delete")).await;
     assert_eq!(refused["blockers"]["running"], json!([{ "chatId": "c2", "title": "Busy" }]));
+    assert!(refused["refused"].as_str().unwrap().contains("pass force: true"), "{refused}");
     let mut forced = sandbox("delete");
     forced["force"] = json!(true);
     let forced = server.call("manage_sandbox", json!({}), forced).await;
