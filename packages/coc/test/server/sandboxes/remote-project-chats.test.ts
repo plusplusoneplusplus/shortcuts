@@ -10,7 +10,7 @@
 import { fetchPeers } from '../../helpers/fetch-peers';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { create } from '@bufbuild/protobuf';
-import { PullRequestSchema, PullRequestState } from '@plusplusoneplusplus/coc-api';
+import { createCocClient, createCocTransport, PullRequestSchema, PullRequestState, SandboxService as SandboxRpcService } from '@plusplusoneplusplus/coc-api';
 import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -395,6 +395,12 @@ describe('remote project chats', () => {
         const created = await chats.start(groupId, { content: 'Fix it', provider: 'claude', model: 'claude-opus-4-8', reasoningEffort: 'high' });
         expect((await host.get(created.sandboxId))!.origin).toEqual({ server: 'local-identity', project: groupId, instructions: 'Keep PRs small.', label: serverMachineName() });
         await settle(created.sandboxId);
+        expect(remoteStartChat.mock.calls[0][0].origin?.instructions).toBe('Keep PRs small.');
+        const rpc = createCocClient(SandboxRpcService, createCocTransport({ baseUrl: remote.url }));
+        const [listed] = (await rpc.listSandboxes({ origin: `local-identity:${groupId}` })).sandboxes;
+        expect(listed.origin?.instructions).toBe('');
+        expect((await rpc.getSandbox({ id: created.sandboxId })).sandbox?.origin?.instructions).toBe('Keep PRs small.');
+        expect(await chats.list(groupId)).toMatchObject([{ id: created.id, state: 'started' }]);
         expect(remoteStartChat.mock.calls[0][1]).toMatchObject({ provider: 'claude', model: 'claude-opus-4-8', reasoningEffort: 'high' });
 
         const tiered = await chats.start(groupId, { content: 'Fix more', provider: 'claude', effortTier: 'low' });
